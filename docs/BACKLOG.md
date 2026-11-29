@@ -35,6 +35,18 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 — 1.12.11: (2) and (3) of the entry below are in, (1) is not.**
+  The rings: setting `ledHuSleep` (seconds of head-unit silence, default 90),
+  not `0x81 00`: nobody has seen DUDU send it. Inbound frames are now logged
+  at INF (`[hu] R ..`), so the first ignition-off in the car on 1.12.11 says
+  what the unit sends; if `0x81 00` is there, the rings could go dark at once.
+  Not tested with a head unit: the bench has none (the setting only acts
+  after a first frame). «Restart» is the menu's last row, so one step back
+  from «< Exit» lands on it: a wrong click reboots (5 s), as «Power off»
+  there darkened the panel before. `g_cfg.s().ledHuSleepS` is read on the
+  knob task without the settings lock (one uint16). Where:
+  `src/app/HuLink.cpp` (`huSayFrame`, `quietMs`), `src/knobs/KnobService.cpp`,
+  `src/main.cpp`, `src/ui/MenuEngine.cpp`.
 - **2026-11-29 — the owner's asks at the end of the session, none started.**
   (1) Config sync through GitHub, decided: the car file goes up after every
   change; coming down is a button «Взяти з GitHub» plus a switch «брати

@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.11] - 2026-11-29
+
+### Added
+- The head unit's frames are in the log at the normal level: `[hu] R 81 01`, with the text column when it is text. A frame with the same bytes as one printed in the last minute is counted and not printed again. The pushed log now shows what the unit sends, also when it switches off.
+- Lights › «Radio asleep» (`ledHuSleep`, 90 s by default, 0 = never, the least is 70): the knob rings go dark after that long without a frame from the head unit and come back with the next one. A board that never heard a head unit keeps its lights.
+- Signal `hu_quiet`: seconds since the head unit's last frame, for a formula or a rule.
+- Panel menu: «Restart», the last row.
+
 ## [1.12.10] - 2026-11-26
 
 ### Added

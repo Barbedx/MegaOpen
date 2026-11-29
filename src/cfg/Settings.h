@@ -129,6 +129,12 @@ namespace Cfg
         // Flash the pressed key and what the head unit was told.
         bool     keyPopup   = true;
         uint16_t keyPopupMs = 2000;
+        // The knob lights go dark after this many seconds without a frame from
+        // the head unit (it sends its clock once a minute while awake), and
+        // come back with the next frame. 0 = never. Only once the unit has
+        // been heard this boot: a board without one keeps its lights.
+        uint16_t ledHuSleepS = 90;
+        static constexpr uint16_t LED_HU_SLEEP_MIN_S = 70;   // above the clock's minute
 
         // iPhone notifications as a panel popup. Off by default: a popup covers
         // now-playing. Notifications are captured in the web portal either way.

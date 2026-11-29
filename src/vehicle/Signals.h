@@ -286,6 +286,7 @@ namespace Vehicle
         SIG_BOARD_PSRAM,       // free PSRAM, kB
         SIG_BOARD_UPTIME,      // minutes since boot
         SIG_WIFI_RSSI,         // dBm; no value while not on a network
+        SIG_HU_QUIET,          // s since the head unit's last frame; no value before the first
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
@@ -301,7 +302,7 @@ namespace Vehicle
     constexpr bool isUser(uint8_t s) { return s >= SIG_USER_0 && s < SIG_COUNT; }
     // Read from an ECU by a diagnostic request (App::CarDiag), not decoded
     // from a broadcast frame: the live row's source 'r', verified as read.
-    constexpr bool fromBoard(uint8_t s) { return s >= SIG_BOARD_HEAP && s <= SIG_WIFI_RSSI; }
+    constexpr bool fromBoard(uint8_t s) { return s >= SIG_BOARD_HEAP && s <= SIG_HU_QUIET; }
     constexpr bool fromDiag(uint8_t s)
     {
         return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR);

@@ -385,6 +385,13 @@ namespace Cfg
             {"ledDashGain", "Dash gain", "lights", SType::Int, WM | F_LIVE, AP_KNOBS,
              Knobs::Config::DASH_GAIN_MIN, Knobs::Config::DASH_GAIN_MAX, 10, "%", nullptr,
              K_GET(k.dashGain), K_PUT(k.dashGain = (uint8_t)v)},
+            // Dark after this long without the head unit (Settings::ledHuSleepS);
+            // below the unit's one-a-minute clock it would blink: 1..69 is 70.
+            {"ledHuSleep", "Radio asleep", "lights", SType::Int, WM, AP_NONE,
+             0, 3600, 10, "s", nullptr, S_GET(s.ledHuSleepS),
+             S_PUT(s.ledHuSleepS = (uint16_t)(v <= 0 ? 0 : (v < Settings::LED_HU_SLEEP_MIN_S
+                                                            ? Settings::LED_HU_SLEEP_MIN_S : v))),
+             nullptr, nullptr, [](const Model& m) { return m.k != nullptr; }},
             G("lights.r", "Right knob", "lights", WM),
             {"ledR.react", "Reaction", "lights.r", SType::Enum, WM, AP_KNOBS,
              0, 0, 0, nullptr, &kReact, K_GET(k.zone[Knobs::ZONE_RIGHT].react),

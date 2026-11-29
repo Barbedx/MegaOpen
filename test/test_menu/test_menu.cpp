@@ -92,7 +92,8 @@ void test_root_rows()
     Fixture f;
     TEST_ASSERT_TRUE(f.e.isOpen());
     TEST_ASSERT_EQUAL(0, f.e.depth());
-    TEST_ASSERT_EQUAL(6, f.e.count());
+    TEST_ASSERT_EQUAL(7, f.e.count());
+    TEST_ASSERT_EQUAL_STRING("Restart", f.item(6).c_str());
     TEST_ASSERT_EQUAL_STRING("< Exit", f.item(0).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Display", ">").c_str(), f.item(1).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Lights", ">").c_str(), f.item(2).c_str());
@@ -116,7 +117,7 @@ void test_lights_hidden_without_knobs()
     Cfg::Model noKnobs{&f.s, nullptr};
     f.e.begin(&noKnobs, &f.car);
     f.e.open();
-    TEST_ASSERT_EQUAL(5, f.e.count());
+    TEST_ASSERT_EQUAL(6, f.e.count());
     TEST_ASSERT_TRUE(f.go("Car data"));
 }
 
@@ -292,6 +293,14 @@ void test_close_from_inside_an_edit()
     TEST_ASSERT_FALSE(f.e.editing());
 }
 
+void test_restart()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.go("Restart"));
+    TEST_ASSERT_EQUAL(Out::Restart, f.e.key(Cmd::Select));
+    TEST_ASSERT_FALSE(f.e.isOpen());
+}
+
 void test_power_off()
 {
     Fixture f;
@@ -311,7 +320,7 @@ void test_address_row()
     a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "IP 192.168.234.46"); };
     f.e.begin(&f.m, &f.car, &a);
     f.e.open();
-    TEST_ASSERT_EQUAL(7, f.e.count());
+    TEST_ASSERT_EQUAL(8, f.e.count());
     TEST_ASSERT_EQUAL_STRING("IP 192.168.234.46", f.item(5).c_str());
     TEST_ASSERT_EQUAL_STRING("Power off", f.item(6).c_str());
     TEST_ASSERT_TRUE(f.go("IP "));
@@ -333,7 +342,7 @@ void test_wifi_connect_row()
     a.join = [](void*) {};
     f.e.begin(&f.m, &f.car, &a);
     f.e.open();
-    TEST_ASSERT_EQUAL(8, f.e.count());
+    TEST_ASSERT_EQUAL(9, f.e.count());
     TEST_ASSERT_EQUAL_STRING("AP MegaOpen-4580", f.item(5).c_str());
     TEST_ASSERT_EQUAL_STRING("WiFi: connect", f.item(6).c_str());
     TEST_ASSERT_EQUAL_STRING("Power off", f.item(7).c_str());
@@ -379,7 +388,7 @@ void test_refresh_when_data_goes()
 // The window slides as MeganeCAN's and the OEM's did: the cursor is the panel's
 // highlight (s.sel), it moves inside the two rows, and the text scrolls by one
 // row only when it steps past an edge, the highlight staying on that edge.
-// Root: 0 < Exit, 1 Display, 2 Lights, 3 Service, 4 Car data, 5 Power off.
+// Root: 0 < Exit, 1 Display, 2 Lights, 3 Service, 4 Car data, 5 Power off, 6 Restart.
 void test_screen_sliding_window()
 {
     Fixture f;
@@ -401,13 +410,15 @@ void test_screen_sliding_window()
     f.e.key(Cmd::Next); at({1, 1, true, true});     // [Display  Lights*]
     f.e.key(Cmd::Next); at({2, 1, true, true});     // [Lights   Service*]
     f.e.key(Cmd::Next); at({3, 1, true, true});
-    f.e.key(Cmd::Next); at({4, 1, true, false});    // the last: no down arrow
-    f.e.key(Cmd::Prev); at({4, 0, true, false});    // up inside the window: highlight only
-    f.e.key(Cmd::Prev); at({3, 0, true, true});     // past the top edge: scroll, stay on top
+    f.e.key(Cmd::Next); at({4, 1, true, true});
+    f.e.key(Cmd::Next); at({5, 1, true, false});    // the last: no down arrow
+    f.e.key(Cmd::Prev); at({5, 0, true, false});    // up inside the window: highlight only
+    f.e.key(Cmd::Prev); at({4, 0, true, true});     // past the top edge: scroll, stay on top
+    f.e.key(Cmd::Prev); at({3, 0, true, true});
     f.e.key(Cmd::Prev); at({2, 0, true, true});
     f.e.key(Cmd::Prev); at({1, 0, true, true});
     f.e.key(Cmd::Prev); at({0, 0, false, true});    // "< Exit": no up arrow
-    f.e.key(Cmd::Prev); at({4, 1, true, false});    // wraps to the last row
+    f.e.key(Cmd::Prev); at({5, 1, true, false});    // wraps to the last row
     f.e.key(Cmd::Next); at({0, 0, false, true});    // and back to the first
     TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
 }
@@ -675,6 +686,7 @@ int main(int, char**)
     RUN_TEST(test_int_stops_at_its_end);
     RUN_TEST(test_close_from_inside_an_edit);
     RUN_TEST(test_power_off);
+    RUN_TEST(test_restart);
     RUN_TEST(test_address_row);
     RUN_TEST(test_wifi_connect_row);
     RUN_TEST(test_car_groups_with_data_only);

@@ -66,6 +66,7 @@ namespace MenuUi
         PowerOff,   // "Power off" chosen; the menu shut
         Address,    // the address row chosen; the menu shut (the glue shows it full size)
         WifiJoin,   // «WiFi: connect» chosen; the menu stays open (the address row follows)
+        Restart,    // "Restart" chosen; the menu shut (the glue reboots the board)
     };
 
     class Engine {
@@ -121,7 +122,7 @@ namespace MenuUi
         static constexpr uint8_t MAX_DEPTH = 4;
 
     private:
-        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal, Address, WifiJoin, PowerOff };
+        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal, Address, WifiJoin, PowerOff, Restart };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 

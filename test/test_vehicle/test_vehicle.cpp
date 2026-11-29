@@ -1054,7 +1054,7 @@ void test_signal_groups_have_ids_and_the_side_is_computed()
     TEST_ASSERT_EQUAL_STRING("", groupId(GRP_COUNT));
     for (char c : {'c', 'd', 'f', 'r', 'h'}) TEST_ASSERT_TRUE(fromCar(c));
     // The board's own signals: a group of their own, found by name like any other.
-    for (const char* n : {"board_heap", "board_heap_min", "board_psram", "board_uptime", "wifi_rssi"}) {
+    for (const char* n : {"board_heap", "board_heap_min", "board_psram", "board_uptime", "wifi_rssi", "hu_quiet"}) {
         const uint8_t sg = sigByName(n);
         TEST_ASSERT_TRUE_MESSAGE(sg < SIG_USER_0 && fromBoard(sg), n);
         TEST_ASSERT_EQUAL_UINT8(GRP_BOARD, meta(sg).group);

@@ -60,6 +60,10 @@ namespace Knobs
         // knob task once a frame; null: the lights never follow. Before begin().
         using DashFn = int16_t (*)();
         void setDashSource(DashFn f) { _dash = f; }
+        // True: the lights are to be dark now (the head unit is asleep). Called
+        // on the knob task once a frame; null: never. Before begin().
+        using SleepFn = bool (*)();
+        void setSleepSource(SleepFn f) { _sleep = f; }
 
         Config config();
         void   setConfig(const Config& c);
@@ -101,6 +105,7 @@ namespace Knobs
         PostFn            _post = nullptr;
         void*             _postCtx = nullptr;
         DashFn            _dash = nullptr;
+        SleepFn  _sleep = nullptr;
         TaskHandle_t      _task = nullptr;
         int               _regId = -1;      // App::Tasks entry; written before the task starts
     public:

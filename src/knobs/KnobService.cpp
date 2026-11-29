@@ -291,7 +291,7 @@ namespace Knobs
     {
         Config   c = config();
         uint32_t frameAt = 0, shownAt = 0;
-        bool     everShown = false;
+        bool     everShown = false, wasAsleep = false;
         uint8_t  sentMax = 0;
 
         TickType_t last = xTaskGetTickCount();
@@ -351,6 +351,16 @@ namespace Knobs
                 // (Config::dashMaster); its absence: the brightness itself.
                 if (c.dashFollow && _dash)
                     _lights.setMaster(Config::dashMaster(c.brightness, _dash(), c.dashGain));
+
+                // Asleep: dark over whatever the pot or the dash asked for; awake
+                // again, the set brightness unless one of them gives its own.
+                const bool asleep = _sleep && _sleep();
+                if (asleep) _lights.setMaster(0);
+                else if (wasAsleep && !(c.dashFollow && _dash) &&
+                         !(Board::PIN_KNOB_POT >= 0 && c.potMode == PotMode::Brightness))
+                    _lights.setMaster(c.brightness);
+                if (asleep != wasAsleep) LOGI("knobs", "lights %s", asleep ? "dark: the head unit is silent" : "back: the head unit is heard");
+                wasAsleep = asleep;
 
                 const bool changed = _lights.tick(now);
                 if (changed || !everShown || (uint32_t)(now - shownAt) >= REFRESH_MS) {

@@ -48,6 +48,8 @@ namespace App
             void (*showAddress)() = nullptr;
             // «WiFi: connect» (WifiManager::joinNow), null: no row. Any task.
             void (*wifiJoin)() = nullptr;
+            // "Restart": reboots the board (it does not return). ui task.
+            void (*restart)() = nullptr;
         };
 
         // setup(), before the keys and ui tasks start.

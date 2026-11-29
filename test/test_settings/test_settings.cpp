@@ -608,8 +608,8 @@ void test_settings_struct_unchanged()
         const SEntry& e = Registry::at(i);
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
     }
-    // 55 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six), all in the registry.
-    TEST_ASSERT_EQUAL(55, n);   // + huProtocol, - huTitleCmd/huArtistCmd (now raise.*)
+    // 56 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six), all in the registry.
+    TEST_ASSERT_EQUAL(56, n);   // + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep
     (void)kNotInRegistry;
 }
 

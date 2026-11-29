@@ -96,6 +96,7 @@ namespace MenuUi
                     if (_addr && _addr->row) add(Kind::Address, 0);
                     if (_addr && _addr->join) add(Kind::WifiJoin, 0);
                     add(Kind::PowerOff, 0);
+                    add(Kind::Restart, 0);
                 }
                 break;
             }
@@ -207,6 +208,7 @@ namespace MenuUi
             case Kind::Address:  close(); return Out::Address;
             case Kind::WifiJoin: return Out::WifiJoin;
             case Kind::PowerOff: close(); return Out::PowerOff;
+            case Kind::Restart:  close(); return Out::Restart;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
                 if (e.flags & F_RO) return Out::None;
@@ -238,6 +240,7 @@ namespace MenuUi
             case Kind::CarRoot:  lay(out, cap, "Car data", ">"); break;
             case Kind::CarGroup: lay(out, cap, _car->groupTag(_car->ctx, it.ref), ">"); break;
             case Kind::PowerOff: lay(out, cap, "Power off", nullptr); break;
+            case Kind::Restart:  lay(out, cap, "Restart", nullptr); break;
             case Kind::WifiJoin: lay(out, cap, "WiFi: connect", nullptr); break;
             case Kind::Address: {
                 char row[COLS + 1];

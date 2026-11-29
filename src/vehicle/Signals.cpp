@@ -209,6 +209,7 @@ namespace Vehicle
         {"board_psram",     "kB",     0,   16384, 0, false, GRP_BOARD},
         {"board_uptime",    "min",    0,   65535, 0, false, GRP_BOARD},
         {"wifi_rssi",       "dBm", -127,       0, 0, false, GRP_BOARD},
+        {"hu_quiet",        "s",      0,  999999, 0, false, GRP_BOARD},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,

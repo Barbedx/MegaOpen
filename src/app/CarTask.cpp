@@ -11,6 +11,7 @@
 #include "freertos/queue.h"
 #include <esp_heap_caps.h>
 #include <WiFi.h>
+#include "HuLink.h"
 #include <new>
 #include <atomic>
 #include <string.h>
@@ -308,6 +309,8 @@ namespace App
                 st->set(Vehicle::SIG_BOARD_UPTIME, (int32_t)(now / 60000), now);
                 if (WiFi.isConnected()) st->set(Vehicle::SIG_WIFI_RSSI, WiFi.RSSI(), now);
                 else st->clear(Vehicle::SIG_WIFI_RSSI);
+                const int32_t q = App::HuLink::quietMs(now);
+                if (q >= 0) st->set(Vehicle::SIG_HU_QUIET, q / 1000, now);
             }
 
             void refreshVerified()

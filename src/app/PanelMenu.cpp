@@ -293,6 +293,10 @@ namespace App
                         if (s_d.wifiJoin) s_d.wifiJoin();
                         LOGI("menu", "wifi: join now");
                         break;
+                    case MenuUi::Out::Restart:
+                        closeMenu(" (restart)");
+                        if (s_d.restart) s_d.restart();
+                        break;
                     case MenuUi::Out::PowerOff:
                         // Only from Open: a hold that closed the menu in the
                         // meantime wins, and the panel stays on.

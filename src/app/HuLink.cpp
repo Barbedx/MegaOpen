@@ -10,6 +10,7 @@
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include <esp_heap_caps.h>
+#include <atomic>
 #if FEATURE_DISPLAY_CAN
 #include "UiTask.h"
 #endif
@@ -309,9 +310,67 @@ namespace App
 #endif
             }
 
+            // When the head unit was last heard (quietMs): the rings go dark on a
+            // silent one, and `hu_quiet` shows it.
+            static std::atomic<uint32_t> s_heardMs{0};
+            static std::atomic<bool>     s_heard{false};
+
+            // The head unit's frames in the log at INF: `I [hu] R 81 01`. The log
+            // that reaches GitHub had none of them (2026-11-29: nobody could say
+            // what the unit sends when it goes to sleep). A frame with the same
+            // bytes as one printed in the last minute is counted, not printed:
+            // the unit repeats its requests every second until answered.
+            static void huSayFrame(uint8_t cmd, const uint8_t* p, uint8_t len, uint16_t total, uint32_t now)
+            {
+                struct Seen { uint32_t hash, atMs; uint16_t reps; bool used; };
+                static Seen s_seen[16];
+                static constexpr uint32_t SAME_MS = 60000;
+                uint32_t h = 2166136261u ^ cmd;
+                h *= 16777619u;
+                for (uint8_t i = 0; i < len; ++i) { h ^= p[i]; h *= 16777619u; }
+                Seen* slot = nullptr;
+                Seen* old = &s_seen[0];
+                for (Seen& s : s_seen) {
+                    if (s.used && s.hash == h) { slot = &s; break; }
+                    if (!s.used || (old->used && (uint32_t)(now - s.atMs) > (uint32_t)(now - old->atMs))) old = &s;
+                }
+                uint16_t reps = 0;
+                if (slot) {
+                    if ((uint32_t)(now - slot->atMs) < SAME_MS) { if (slot->reps < 0xFFFF) ++slot->reps; return; }
+                    reps = slot->reps;
+                } else {
+                    slot = old;
+                    slot->hash = h;
+                    slot->used = true;
+                }
+                slot->atMs = now;
+                slot->reps = 0;
+
+                static char b[LogBus::MAX_LINE];
+                int n = snprintf(b, sizeof(b), "R %02X", cmd);
+                for (uint8_t i = 0; i < len && n < (int)sizeof(b) - 60; ++i)
+                    n += snprintf(b + n, sizeof(b) - n, " %02X", p[i]);
+                if (total > len) n += snprintf(b + n, sizeof(b) - n, " (+%u cut)", (unsigned)(total - len));
+                if (reps) n += snprintf(b + n, sizeof(b) - n, " (+%u same before)", (unsigned)reps);
+                char txt[72];
+                if (len >= 4 && n < (int)sizeof(b) - 80 && huTextColumn(p, len, txt, sizeof(txt)))
+                    snprintf(b + n, sizeof(b) - n, "  |%s|", txt);
+                LOGI("hu", "%s", b);
+            }
+
             // Every head-unit frame, on the hu task, after its ack went out.
             static void onHuFrame(uint8_t cmd, const uint8_t* payload, uint8_t len, uint16_t total, void*)
             {
+                {
+                    const uint32_t now = millis();
+                    // Back from a silence the rings went dark on: say so once.
+                    if (s_heard.load(std::memory_order_relaxed) &&
+                        (uint32_t)(now - s_heardMs.load(std::memory_order_relaxed)) > 65000)
+                        LOGI("hu", "head unit heard again after %lu s of silence",
+                             (unsigned long)((now - s_heardMs.load(std::memory_order_relaxed)) / 1000));
+                    s_heardMs.store(now, std::memory_order_relaxed);
+                    s_heard.store(true, std::memory_order_release);
+                }
                 // Decoded, at DBG ("hu"); the frame itself is in the capture (bus 2).
                 // Static: the hu task is the only caller, and its stack is 3 kB.
                 static int8_t s_hurTag = -1;
@@ -340,6 +399,8 @@ namespace App
                         b[n] = '\0';
                     }
                     LogBus::line(b);
+                } else {
+                    huSayFrame(cmd, payload, len, total, millis());
                 }
                 huRecord('R', cmd, payload, len, total);
 
@@ -382,6 +443,13 @@ namespace App
 #endif
                 huDrainSerial();
             }
+        }
+
+        int32_t quietMs(uint32_t nowMs)
+        {
+            if (!s_heard.load(std::memory_order_acquire)) return -1;
+            const uint32_t d = nowMs - s_heardMs.load(std::memory_order_relaxed);
+            return d > 0x7FFFFFFFu ? 0 : (int32_t)d;     // a frame newer than `nowMs`
         }
 
         void beginUart(Cfg::Config& cfg)

@@ -26,6 +26,10 @@ namespace App
         Canbox::Emitter* emitter();
         Canbox::Decoder* decoder();
 
+        // Milliseconds since the head unit's last good frame; -1: none this
+        // boot (no head unit on the UART). Any task.
+        int32_t quietMs(uint32_t nowMs);
+
         // /api/canbox/last: newest first; `inOnly` = the head unit's frames alone.
         void lastFramesJson(bool inOnly, Catalog::Out& out);
     }

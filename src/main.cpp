@@ -221,6 +221,11 @@ void setup()
             LOGI("menu", "address on the panel: %s / %s\n", head, body);
         };
         m.wifiJoin = [] { g_wifi.joinNow(); };
+        m.restart = [] {
+            LOGI("sys", "reboot requested from the panel menu");
+            delay(300);                 // the glass gets its clear, the log its line
+            ESP.restart();
+        };
         App::PanelMenu::begin(m);
     }
 #endif
@@ -248,6 +253,12 @@ void setup()
             if (!g_state.fresh(Vehicle::SIG_BACKLIGHT, millis(), 3000)) return -1;
             const int32_t v = g_state.get(Vehicle::SIG_BACKLIGHT);
             return v < 0 || v >= 0xFF ? -1 : (int16_t)v;
+        });
+        // «Radio asleep»: dark once the head unit has been silent that long.
+        // A plain read of one uint16 the settings' owners write.
+        g_knobs.setSleepSource([]() -> bool {
+            const uint16_t s = g_cfg.s().ledHuSleepS;
+            return s && App::HuLink::quietMs(millis()) >= (int32_t)s * 1000;
         });
         // Each event straight onto the KeyBus: a click as one Tap item, so a
         // full lane drops the press and its release together or not at all.
