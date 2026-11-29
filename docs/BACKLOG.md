@@ -35,6 +35,30 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 20:13 — the car runs 1.12.12 (boot 316, 62b4251).** megaopen-logs
+  `mo-4580/boot-00316`: `[ota] CONFIRMED (healthy 60s)` at 70 s;
+  `[sync] mo-4580/config/car.json: 16338 bytes up, e6bcf07` at 141 s (real
+  GitHub, over WiFi); the app back on USB (`mounted=1 sof=1`, `bad=0`).
+- **2026-11-29 — DUDU says `81 00` at ignition-off and `81 01` at wake, and
+  keeps sending its clock in between, so `ledHuSleep` never fires.** Boot 316:
+  `R 81 00` at 998.572 s, then `R 9D 14 ..` at 1050, 1110, 1170, 1230 s (every
+  60 s), `R 81 01` at 1247.617 s; no `[knobs] lights dark` line. The rule
+  "N s of silence" (1.12.11) cannot work on this head unit; the sleep source
+  must be 81 00 / 81 01. Where: `src/app/HuLink.cpp` (`quietMs`), `src/main.cpp`
+  (the sleep source).
+- **2026-11-29 — the internal heap hits 612 bytes at start on 1.12.12.** Boot
+  316: `[mem] low min=1484 big=1012 at=7931`, `[hb] min=612`, `alloc failed
+  n=11 task=wifi` in the first 10 s (WiFi joining, the trial image, the app on
+  BLE/USB coming up); later lows of 19 kB with `ctx=job`. Boot 312 (1.12.9):
+  min 4220. Where: `src/app/Housekeeping.*`, the start order in `src/main.cpp`.
+- **2026-11-29 — the encoders: the expander answers, no step or click in 33
+  min.** Boot 316 status at 33 min: `knobs_ok`, `addr 63`, `i2cErrors 0`,
+  `right 0 left 0 clicks 0 lineErrors 0`, `encSteps 0`. The I2C side is alive;
+  if the owner turned them, the break is between the encoders and the
+  expander. Not confirmed that he turned them in this boot.
+- **2026-11-29 — `[key] n=0` in every line of boot 316 while `[panelkey]` shows
+  9 presses and `[hb] keys=18`.** The latency line does not count the panel's
+  keys, or is reset before it prints. Where: `src/app/KeysTask.*`.
 - **2026-11-29 night — the car, boots 308-312 (1.12.9): the update did not go
   through the USB link.** megaopen-logs `mo-4580/boot-00308`. (a) 290 s: the
   GitHub check through the app answered `UnknownHostException` (the tablet had
