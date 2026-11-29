@@ -35,6 +35,17 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 late — v1.12.13-rc1 (cfe7db3) is published and NOT verified on
+  the bench.** The rings on 81 00 / 81 01 (the entry below). CI and the Release
+  workflow are green, the asset's sha256 matches; the bench board answered
+  neither on WiFi (192.168.100.110: host unreachable) nor on USB (no VID 303A
+  device), so no `[ota] CONFIRMED` and no rc_smoke for this asset. Never seen
+  with a head unit either (the bench has none).
+- **2026-11-29 — the board loses power 4-5 min after the ignition goes off.**
+  Boots 292, 303, 305, 307, 313: the last log line is 241-302 s after the
+  panel's first `nobody ACKs`; the head unit's clock and the car CAN (420 fps)
+  run to the last line and no `[usb]` line precedes it: the board and the head
+  unit lose their supply together.
 - **2026-11-29 20:13 — the car runs 1.12.12 (boot 316, 62b4251).** megaopen-logs
   `mo-4580/boot-00316`: `[ota] CONFIRMED (healthy 60s)` at 70 s;
   `[sync] mo-4580/config/car.json: 16338 bytes up, e6bcf07` at 141 s (real
