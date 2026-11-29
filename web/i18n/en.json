@@ -1633,7 +1633,7 @@
  "k.set.ledDash": "Follow the dashboard",
  "k.set.ledDashGain": "Dashboard gain",
  "k.set.ledHuSleep": "Dark when the head unit is silent, s",
- "k.set.ledHuSleep.h": "Seconds without a single frame from the head unit before the rings go dark. The unit sends its clock once a minute, so the least is 70. 0 = never.",
+ "k.set.ledHuSleep.h": "The rings go dark at once when the head unit says it is switching off (ignition off) and come back when it wakes. For a unit that does not say so: seconds without a single frame from it before the rings go dark (the least is 70). 0 = never dark.",
  "bd.carFile": "The car's tables",
  "bd.carFileH": "The file carries {0}: they replace the current ones.",
  "bd.partMap": "the CAN bindings (with the ✓ checks)",

@@ -314,6 +314,10 @@ namespace App
             // silent one, and `hu_quiet` shows it.
             static std::atomic<uint32_t> s_heardMs{0};
             static std::atomic<bool>     s_heard{false};
+            // The head unit said it is switching off (81 00). DUDU keeps sending
+            // its clock every minute after that (the car, 2026-11-29: 81 00, the
+            // clock four times, 81 01), so silence alone never comes.
+            static std::atomic<bool>     s_off{false};
 
             // The head unit's frames in the log at INF: `I [hu] R 81 01`. The log
             // that reaches GitHub had none of them (2026-11-29: nobody could say
@@ -370,6 +374,15 @@ namespace App
                              (unsigned long)((now - s_heardMs.load(std::memory_order_relaxed)) / 1000));
                     s_heardMs.store(now, std::memory_order_relaxed);
                     s_heard.store(true, std::memory_order_release);
+                    // 81 00: off. Back on with 81 01, or with any frame but the
+                    // clock (9D), should a start come without its 81 01.
+                    const bool wasOff = s_off.load(std::memory_order_relaxed);
+                    const bool off = (cmd == 0x81 && len >= 1) ? payload[0] == 0x00
+                                                               : (wasOff && cmd == 0x9D);
+                    if (off != wasOff) {
+                        s_off.store(off, std::memory_order_release);
+                        LOGI("hu", "head unit %s", off ? "says it is off (81 00)" : "is back on");
+                    }
                 }
                 // Decoded, at DBG ("hu"); the frame itself is in the capture (bus 2).
                 // Static: the hu task is the only caller, and its stack is 3 kB.
@@ -444,6 +457,8 @@ namespace App
                 huDrainSerial();
             }
         }
+
+        bool saidOff() { return s_off.load(std::memory_order_acquire); }
 
         int32_t quietMs(uint32_t nowMs)
         {

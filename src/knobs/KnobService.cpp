@@ -359,7 +359,7 @@ namespace Knobs
                 else if (wasAsleep && !(c.dashFollow && _dash) &&
                          !(Board::PIN_KNOB_POT >= 0 && c.potMode == PotMode::Brightness))
                     _lights.setMaster(c.brightness);
-                if (asleep != wasAsleep) LOGI("knobs", "lights %s", asleep ? "dark: the head unit is silent" : "back: the head unit is heard");
+                if (asleep != wasAsleep) LOGI("knobs", "lights %s", asleep ? "dark: the head unit is off or silent" : "back: the head unit is on");
                 wasAsleep = asleep;
 
                 const bool changed = _lights.tick(now);

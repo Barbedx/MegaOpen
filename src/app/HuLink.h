@@ -29,6 +29,9 @@ namespace App
         // Milliseconds since the head unit's last good frame; -1: none this
         // boot (no head unit on the UART). Any task.
         int32_t quietMs(uint32_t nowMs);
+        // The head unit said it is off (81 00) and has not come back (81 01, or
+        // any frame but its clock). Any task.
+        bool saidOff();
 
         // /api/canbox/last: newest first; `inOnly` = the head unit's frames alone.
         void lastFramesJson(bool inOnly, Catalog::Out& out);

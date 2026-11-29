@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.13] - 2026-11-29
+
+### Fixed
+- The knob rings stayed lit after the ignition went off: the head unit (DUDU7) says `81 00` and then keeps sending its clock every minute, so the «Radio asleep» silence never came. The rings now go dark at once on `81 00` and come back on `81 01` (or on any frame but the clock). The silence time stays as the second way, for a unit that says nothing; 0 still means never dark. Log: `[hu] head unit says it is off (81 00)` / `is back on`.
+
 ## [1.12.12] - 2026-11-29
 
 ### Added
