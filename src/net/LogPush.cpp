@@ -1113,6 +1113,16 @@ namespace LogPush
         return nullptr;
     }
 
+    bool creds(char tok[TOKEN_MAX + 1], char repo[REPO_MAX + 1], char dev[16])
+    {
+        portENTER_CRITICAL(&s_mux);
+        memcpy(tok, s_tok, TOKEN_MAX + 1);
+        memcpy(repo, s_repo, REPO_MAX + 1);
+        memcpy(dev, s_dev, 16);
+        portEXIT_CRITICAL(&s_mux);
+        return tok[0] && repo[0];
+    }
+
     void pushSoon()
     {
         portENTER_CRITICAL(&s_mux);

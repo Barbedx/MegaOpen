@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.12] - 2026-11-29
+
+### Added
+- The car config (`/cfg/car.json`: signal bindings, the head unit's fields, formulas, rules) is kept as a copy on GitHub, in the log repository and with its token: `<repo>/<device>/config/car.json`. The board uploads it a minute after a change and once after boot. «Плата» › «Конфіг авто в GitHub»: which side is newer, «Взяти з GitHub», «Залити на GitHub», and the switch «Брати автоматично» (at start, takes a copy only GitHub's side changed). Changed on both sides is shown as a conflict and nothing is overwritten. A copy coming down is checked whole first; the file it replaces stays as `/cfg/car.prev`. `GET/POST /api/cfgsync`, log tag `[sync]`.
+
 ## [1.12.11] - 2026-11-29
 
 ### Added

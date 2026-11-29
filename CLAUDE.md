@@ -74,6 +74,7 @@ map; this file is the "where do I look" index for a session in the car.
 | `[app]` | what the head unit is, said by Companion on each connection: model, Android, the firmware build and its date, the launcher's and the canbox decoder's versions |
 | `[page]` | the web page's own errors, sent by the page: which screen, the text, the request that failed |
 | `[push]` | log push to GitHub: file sent, bytes queued, GitHub's refusal |
+| `[sync]` | the car file's copy on GitHub: uploaded, taken, which side is newer, a conflict, GitHub's refusal |
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
 | `[mem]`, `[win]`, `[stk]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps |
 
@@ -107,6 +108,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
 | remote log not arriving | `/api/logpush` (`state`, `err`), `[push]` | `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
+| car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`

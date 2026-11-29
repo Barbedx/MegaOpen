@@ -20,6 +20,7 @@
 #include "net/WebUi.h"
 #include "net/WifiManager.h"
 #include "net/LogPush.h"
+#include "net/CfgSync.h"
 #if FEATURE_IMPROV
 #include "net/ImprovSerial.h"
 #endif
@@ -171,6 +172,9 @@ void setup()
     // After the protocol (its field map is the protocol's) and the flash
     // log (which mounts LittleFS).
     CarStore::begin();
+#if FEATURE_LOG_PUSH
+    CfgSync::begin();
+#endif
     // The log's own settings, saved (docs/design/logging.md).
     App::LogSetup::apply(g_cfg.s());
     App::KeyPath::loadMap(g_cfg);

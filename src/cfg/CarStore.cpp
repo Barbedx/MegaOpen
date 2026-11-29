@@ -22,6 +22,7 @@ namespace CarStore
         bool          g_ready = false;
         Locks::Mutex  g_lock;
         constexpr uint32_t LOCK_WAIT_MS = 500;
+        void (*g_saved)() = nullptr;
 
         // The whole document to the file: written beside it, then renamed
         // over it (littlefs renames atomically).
@@ -37,6 +38,7 @@ namespace CarStore
                 LittleFS.remove(TMP);
                 return false;
             }
+            if (g_saved) g_saved();
             return true;
         }
 
@@ -87,6 +89,41 @@ namespace CarStore
     }
 
     bool ready() { return g_ready; }
+
+    void onSaved(void (*fn)()) { g_saved = fn; }
+
+    char* text(size_t& n)
+    {
+        n = 0;
+        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return nullptr;
+        const size_t need = measureJsonPretty(*g_doc);
+        char* b = (char*)PsHeap::malloc(need + 2);
+        if (b) {
+            n = serializeJsonPretty(*g_doc, b, need + 1);
+            b[n++] = '\n';                 // a text file ends with a newline
+            b[n] = '\0';
+        }
+        g_lock.give();
+        return b;
+    }
+
+    bool backup()
+    {
+        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
+        bool ok = false;
+        File in = LittleFS.open(PATH, "r");
+        File out = LittleFS.open("/cfg/car.prev", "w");
+        if (in && out) {
+            uint8_t buf[256];
+            ok = true;
+            for (int k; (k = in.read(buf, sizeof(buf))) > 0;)
+                if (out.write(buf, (size_t)k) != (size_t)k) { ok = false; break; }
+        }
+        if (in) in.close();
+        if (out) out.close();
+        g_lock.give();
+        return ok;
+    }
 
     void loadDecode(Vehicle::DecodeTable& t, const char*& from)
     {

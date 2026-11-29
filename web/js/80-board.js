@@ -14,7 +14,7 @@ const allSettings=(se,have)=>{let h='';for(const f of CAT.settings||[]){
  return h};
 SCR.board={title:'nav.board',async render(m){
  const B=has('ble');
- const[st,se,lg,lp,fw]=await Promise.all([API.get('/api/status'),API.get('/api/settings'),getIf(has('logfs'),'/api/logs'),getIf(has('logpush'),'/api/logpush'),getIf(has('ghota'),'/api/fw')]);
+ const[st,se,lg,lp,fw,sy]=await Promise.all([API.get('/api/status'),API.get('/api/settings'),getIf(has('logfs'),'/api/logs'),getIf(has('logpush'),'/api/logpush'),getIf(has('ghota'),'/api/fw'),getIf(has('logpush'),'/api/cfgsync')]);
  const ssid2=se.ssid2||'',un=t('bd.unchanged');
  m.innerHTML=
  card(t('bd.wifi'),row(t('bd.now'),'<span id="wNow" class="chip off">…</span>','<span id="wNowW"></span>')+
@@ -38,6 +38,10 @@ SCR.board={title:'nav.board',async render(m){
   (lp.canMB!==undefined?row(t('bd.pushCan'),sw('/api/logpush|can',lp.can),'',t('bd.pushCanH'))+
    row(t('bd.pushCanMB'),txt('/api/logpush|canMB',lp.canMB,'200','in','number','min="1" max="5000" style="max-width:8em"'),'<span id="pCan"></span>'):'')+
   `<div class="fr"><button class="btn" type="button" id="pNow">${t('bd.pushNow')}</button></div>`,'cPush'):'')+
+ /* конфіг авто (/cfg/car.json) і його копія в тому ж репозиторії (CfgSync) */
+ (sy?card(t('bd.sync'),row(t('bd.syncSt'),'<span id="sySt" class="chip off">…</span>','<span id="syW"></span>',t('bd.syncH',sy.path))+
+  row(t('bd.syncOn'),sw('/api/cfgsync|on',sy.on))+row(t('bd.syncAuto'),sw('/api/cfgsync|auto',sy.auto),'',t('bd.syncAutoH'))+
+  `<div class="fr"><button class="btn" type="button" id="syChk">${t('bd.check')}</button><button class="btn" type="button" id="syPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="syPush">${t('bd.syncPush')}</button></div>`,'cSync'):'')+
  /* «Журнал» (docs/design/logging.md): рівень, рядки стану, приймачі; рівні окремих тегів рядками */
  card(t('bd.journal'),setById(se,'logLevel',t('bd.logLevelH'))+setById(se,'logStatus')+
   setById(se,'logWeb')+setById(se,'logFlash',t('bd.logFlashH'))+setById(se,'logPush')+setById(se,'logSerial')+
@@ -53,6 +57,9 @@ SCR.board={title:'nav.board',async render(m){
  saver($('#cWifi'),genericSave,'[data-k]');
  saver($('#cAll'),genericSave,'[data-k]');
  this.logTags(se.logTags||'');
+ this.sy=!!sy;if(sy){saver($('#cSync'),genericSave,'[data-k]');
+  const act=(id,what,ask)=>$(id).onclick=e=>{if(ask&&!confirm(t(ask)))return;run(e.target,async()=>{await API.post('/api/cfgsync',{do:what});await this.sync()})};
+  act('#syChk','check');act('#syPull','pull','bd.syncPullQ');act('#syPush','push','bd.syncPushQ')}
  this.lp=!!lp;if(lp){saver($('#cPush'),genericSave,'[data-k]');$('#pNow').onclick=e=>run(e.target,async()=>{await API.post('/api/logpush',{now:true});await this.push()})}
  if(B){saver($('[data-k="rb:/api/settings|bleMode"]').closest('.card'),genericSave,'[data-k]');
  $('[data-k="rb:/api/settings|bleMode"]').addEventListener('change',e=>{$('#bHint').textContent=bleHint(e.target.value)});
@@ -127,9 +134,17 @@ async push(){const v=await API.get('/api/logpush');if(!$('#pSt'))return;
  setChip('#pSt',v.err&&v.state!=='stopped'?'warn':st,tx);
  $('#pW').textContent=t('bd.push.stats',v.files,fmtB(v.sent),fmtB(v.queued))+(v.okAgoMs?' · '+t('bd.push.ago',Math.round(v.okAgoMs/1000)):'')+(v.lost?' · '+t('bd.push.lost',fmtB(v.lost)):'')+(v.err?' · '+errLine(v.err):'')
  if($('#pCan'))$('#pCan').textContent=v.can?t('bd.push.can',fmtB(v.canToday),v.canMB)+(v.canBudget?' · '+t('bd.push.canFull'):''):''},
+/* CfgSync: хто новіший (плата чи GitHub), відбитки обох копій, помилка */
+async sync(){const v=await API.get('/api/cfgsync');if(!$('#sySt'))return;
+ const m={same:['ok','bd.sync.same'],push:['warn','bd.sync.push'],pull:['warn','bd.sync.pull'],conflict:['bad','bd.sync.conflict'],unknown:['off','bd.sync.unknown']}[v.verdict]||['off','bd.sync.unknown'];
+ const off=!v.on?'bd.sync.off':!v.ready?'bd.sync.noToken':'';
+ setChip('#sySt',off?'off':v.busy?'warn':m[0],t(off||(v.busy?'bd.sync.busy':m[1])));
+ const s7=x=>x?x.slice(0,7):'—';
+ $('#syW').textContent=(v.checkedAgoMs?t('bd.sync.shas',s7(v.local),s7(v.remote))+' · '+t('bd.push.ago',Math.round(v.checkedAgoMs/1000)):'')+(v.err?' · '+errLine(v.err):'')},
 async tick(){const[st,ble]=await Promise.all([API.get('/api/status'),getIf(has('display')&&has('ble')&&!this.bleOff,'/api/ble')]);if(!$('#wNow'))return;
  if(has('ghota'))await this.gh();
  if(this.lp)await this.push();
+ if(this.sy)await this.sync();
  wifiChip($('#wNow'),$('#wNowW'),st,t('bd.noNets'));
  if(this.bleOff||!ble)return;
  setChip('#bSt',ble.connected?'ok':ble.bonded?'warn':'off',ble.connected?t('bd.bt.connected'):ble.bonded?t('bd.bt.bonded'):t('bd.bt.none'));

@@ -107,5 +107,9 @@ namespace LogPush
     const char* setCan(const bool* on, const uint32_t* mb);
     // The page's "push now": the next tick starts a push when online.
     void pushSoon();
+    // The token, the repository and the board's folder, for CfgSync (the same
+    // repository holds the car file's copy). True: a token is stored. The
+    // caller wipes `tok` when done. Any task.
+    bool creds(char tok[TOKEN_MAX + 1], char repo[REPO_MAX + 1], char dev[16]);
 }
 #endif

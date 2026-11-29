@@ -400,6 +400,12 @@ private:
     };
     void mapToFile(ChunkOut& out);
     const char* mapFromFile(JsonObjectConst file, bool dry, FileParts& in);
+public:
+    // A copy of the car file from GitHub (net/CfgSync.h), as text: checked
+    // whole, then applied and saved like a settings file's car part. nullptr
+    // or a refusal code. Any task but httpd: takes the settings lock itself.
+    const char* carFromText(const char* json, size_t n);
+private:
     void routesRules();          // WebUiRules.cpp
     // A checked rule set into the car task, the keys task and the car file:
     // nullptr, "busy", "file_failed" (WebUiRules.cpp; POST /api/rules, /api/config).

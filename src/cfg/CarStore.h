@@ -39,6 +39,17 @@ namespace CarStore
     // Back to the factory set: the file's `formulas` is dropped.
     bool factoryFormulas();
 
+    // ---- for the copy on GitHub (net/CfgSync.h) -------------------------------
+    // The document as indented text, NUL-terminated, in a PsHeap block the
+    // caller frees (heap_caps_free); `n` its length. nullptr: not ready, busy
+    // or no memory. Indented: the copy is read and edited by a person.
+    char* text(size_t& n);
+    // The file as it is now, copied to /cfg/car.prev (before a copy from
+    // GitHub replaces it). False: not written.
+    bool backup();
+    // Called after every write of the file, on the writer's task.
+    void onSaved(void (*fn)());
+
     // The rules; none in the file = the factory set (RuleSet::factory).
     void loadRules(Vehicle::RuleSet& set);
     bool saveRules(const Vehicle::RuleSet& set);

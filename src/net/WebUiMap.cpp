@@ -755,6 +755,19 @@ const char* WebUi::mapFromFile(JsonObjectConst file, bool dry, FileParts& in)
     return nullptr;
 }
 
+const char* WebUi::carFromText(const char* json, size_t n)
+{
+    // The lock every route runs under (dispatch): mapFromFile's static table
+    // and the settings it reads are httpd's otherwise.
+    Cfg::Config::Guard cfgLock(*_cfg);
+    JsonDocument d(&PsramJson::instance());
+    if (deserializeJson(d, json, n) || !d.is<JsonObjectConst>()) return "bad_json";
+    FileParts in;
+    if (const char* why = mapFromFile(d.as<JsonObjectConst>(), true, in)) return why;
+    if (!in.any()) return "sync_empty";
+    return mapFromFile(d.as<JsonObjectConst>(), false, in);
+}
+
 #if FEATURE_DIAG
 // ---------------------------------------------------------------------------
 // /api/diag — the climate ECU's 21 C1 and 21 90 on CAN A (src/app/CarDiag.h)

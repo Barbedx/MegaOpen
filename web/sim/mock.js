@@ -561,6 +561,16 @@ const lpView=()=>{const v=S.lp||(S.lp={on:true,tok:false,repo:'Barbedx/megaopen-
   queued:Math.round(Math.min(now()-v.at,600000)/60000*9000),spool:1048576,okAgoMs:v.files?now()-v.at:0,nextInMs:live?Math.max(0,60000-(now()-v.at)):0,heapMin:S.heap,
   can:v.can,canMB:v.canMB,canToday:v.canToday,canFile:0,canBudget:v.canToday>=v.canMB*1048576}};
 g('/api/logpush',lpView);
+/* CfgSync (src/net/CfgSync.cpp): копія конфігу авто в тому ж репозиторії */
+const syView=()=>{const v=S.sy||(S.sy={on:true,auto:false,verdict:'unknown',local:'',remote:'',at:0,pushes:0,pulls:0});lpView();
+ return {on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:v.verdict,base:v.remote,local:v.local,remote:v.remote,status:v.at?200:0,
+  checkedAgoMs:v.at?now()-v.at+1:0,pushes:v.pushes,pulls:v.pulls,path:S.lp.repo+'/mo-4580/config/car.json'}};
+g('/api/cfgsync',syView);
+po('/api/cfgsync',q=>{syView();const v=S.sy;if(typeof q.on==='boolean')v.on=q.on;if(typeof q.auto==='boolean')v.auto=q.auto;
+ if(q.do){if(!S.lp.tok)return fail(400,'sync_no_token');if(!v.on)return fail(400,'sync_off');if(!/^(check|pull|push)$/.test(q.do))return fail(400,'do: param');
+  v.at=now();v.local=v.local||'3b18e512dba79e4c8300dd08aeb37f8e728b8dad';
+  if(q.do==='check'&&!v.remote)v.verdict='push';else{v.remote=v.local;v.verdict='same';if(q.do==='pull')v.pulls++;else v.pushes++}}
+ return ok});
 /* /api/hu/fields (src/net/WebUiMap.cpp): поля ГУ, їхні правила (S.fm) і значення, що йде */
 /* поля, що спершу вимкнені (Rav4Emitter::defaults) */
 const FM_DEF={eng_temp:1,prnd:1,fuel_pct:1},fmDef=id=>FM_DEF[id]?{from:'off',src:'',mul:1,div:1,add:0}:null;

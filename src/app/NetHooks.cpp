@@ -24,6 +24,7 @@
 #include "lwip/sockets.h"
 #include "../net/IpNotice.h"
 #include "../net/LogPush.h"
+#include "../net/CfgSync.h"
 #include "../net/WebUi.h"
 #include "../net/WifiManager.h"
 #include "../sinks/UartTx.h"
@@ -194,8 +195,16 @@ namespace App
                 const bool trial = App::OtaTrial::onTrial();
                 static bool s_trialSaid = false;
                 if (trial && !s_trialSaid) { s_trialSaid = true; LOGI("push", "held until the OTA trial confirms"); }
-                LogPush::tick(now, !trial && ((s_wifi->isSta() && !s_wifi->connecting() && WiFi.status() == WL_CONNECTED)
-                                              || AppLink::netAvailable()));
+                const bool online = !trial && ((s_wifi->isSta() && !s_wifi->connecting() && WiFi.status() == WL_CONNECTED)
+                                               || AppLink::netAvailable());
+                LogPush::tick(now, online);
+                // The car file's copy on GitHub, after the log's own job.
+                static bool s_syncUp = false;
+                if (!s_syncUp && s_web) {
+                    s_syncUp = true;
+                    CfgSync::setApply([](const char* json, size_t n) { return s_web->carFromText(json, n); });
+                }
+                CfgSync::tick(now, online);
 #endif
 #if FEATURE_DISPLAY_CAN
                 static IpNotice s_notice;

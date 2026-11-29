@@ -35,6 +35,21 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 — 1.12.12 (master, NOT tagged): the config sync is written and
+  has never talked to GitHub.** Host-tested: the blob sha against git's own,
+  who-is-newer. In the simulator: the card. Not run: the GET, the PUT, a copy
+  coming down through `WebUi::carFromText` on the network worker. The bench
+  board was not on the network or on USB on 2026-11-29 (no VID 303A device on
+  the PC at all), and it has no token. A bench build can point the sync at a
+  stand-in for the API (`-D CFGSYNC_BASE`, `src/net/CfgSync.cpp`); do that
+  before a tag. Known limits: a part missing from GitHub's copy (no `decode`)
+  leaves the board's part alone instead of going back to the factory's, as the
+  settings file's import does, and the board then uploads its own; rows naming
+  a signal this firmware does not know are dropped on the way in, so the
+  normalised upload loses them on GitHub too; the page's "newer" is by sha
+  against the last agreed one, a board that never synced and differs from
+  GitHub shows a conflict. `v1.12.11-rc1` is published and NOT OTA-verified
+  for the same reason (no bench).
 - **2026-11-29 — 1.12.11: (2) and (3) of the entry below are in, (1) is not.**
   The rings: setting `ledHuSleep` (seconds of head-unit silence, default 90),
   not `0x81 00`: nobody has seen DUDU send it. Inbound frames are now logged
