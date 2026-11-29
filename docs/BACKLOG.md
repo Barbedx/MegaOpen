@@ -35,6 +35,16 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 evening — `/ota/start` got no answer a second time.** OTA of
+  v1.12.12-rc1's asset to the bench: the first `/ota/start` (curl, 15 s)
+  returned nothing, and so did the `GET /api/status` 90 s later; the board
+  had not rebooted (uptime 617 s) and the smoke run right after passed 62/0
+  (63 normally: one check did not answer either). The retry minutes later
+  took, CONFIRMED, smoke 63/0. Same shape as 2026-11-26: the board had sat
+  about 8 minutes with no HTTP request before it. So the first request after
+  a quiet spell can go unanswered; Companion's three tries cover the app, the
+  page's own update does not retry. Not looked into. Where:
+  `src/net/WebUi.cpp` (httpd), WiFi power save is the first thing to check.
 - **2026-11-29 evening — the bench came back; 1.12.11-rc1's asset OTA
   CONFIRMED, rc_smoke 63/0; the sync ran on the bench against a stand-in for
   the contents API** (a test build with `-D CFGSYNC_BASE`, plain HTTP, the
