@@ -35,6 +35,24 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 — the owner's asks at the end of the session, none started.**
+  (1) Config sync through GitHub, decided: the car file goes up after every
+  change; coming down is a button «Взяти з GitHub» plus a switch «брати
+  автоматично», which checks at start. Compare by the file's blob sha the
+  board last saw, not by date (the board has no clock of its own); changed
+  on both sides = show a conflict, overwrite nothing. The file is
+  `/cfg/car.json` (`src/cfg/CarFile.h`, no secrets in it); the PUT exists
+  in `src/net/LogPush.cpp`, a GET of a repository file does not. (2) A
+  restart item in the menu (the panel menu, `src/app/PanelMenu.*`, has
+  none; he did not say which menu, the panel's is the likely one). (3) The
+  encoder rings stay lit long after the head unit goes off. The spec has
+  `0x81 [00]` "end of communication" from the head unit
+  (`docs/raise-protocol.md` §3); whether DUDU sends it when it sleeps is
+  not recorded anywhere: inbound frames are not logged at INF, so nothing
+  of it is in megaopen-logs. What the logs do show: `[hu] clock from head
+  unit` once a minute while it is up, so "no frame from the head unit for
+  ~90 s" is a usable sleep sign whatever `0x81` does. To do first: log
+  each inbound `0x81` at INF and look at one ignition-off in the car.
 - **2026-11-26 night — the car on 1.12.9: three open things from the
   owner's photos.** (1) No log has reached megaopen-logs since 19:47 (the
   last 1.11.0 boot); the owner updated at about 19:58, the page works, he
