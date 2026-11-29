@@ -35,6 +35,19 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 evening — the bench came back; 1.12.11-rc1's asset OTA
+  CONFIRMED, rc_smoke 63/0; the sync ran on the bench against a stand-in for
+  the contents API** (a test build with `-D CFGSYNC_BASE`, plain HTTP, the
+  script kept nowhere in the repo): first upload (404 then PUT, the board's
+  sha equal to git's), upload a minute after a rules save, an edit on the
+  other side seen as newer and taken by the button, both sides changed =
+  conflict with nothing written until «Залити», a copy with a bad rule and
+  one that is not JSON refused with the board's file kept, «брати
+  автоматично» taking the copy 51 s after a reboot. NOT covered: real GitHub
+  (TLS, its real answers), the path through the app on the link
+  (`AppLink::netOpen`), a head unit's frames for the `[hu] R` lines and the
+  rings (the bench has no head unit). The bench is left with a dummy token,
+  log push off and the sync off. The entry below was written before this.
 - **2026-11-29 — 1.12.12 (master, NOT tagged): the config sync is written and
   has never talked to GitHub.** Host-tested: the blob sha against git's own,
   who-is-newer. In the simulator: the card. Not run: the GET, the PUT, a copy
