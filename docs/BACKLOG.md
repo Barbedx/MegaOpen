@@ -35,6 +35,36 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-29 night — the car, boots 308-312 (1.12.9): the update did not go
+  through the USB link.** megaopen-logs `mo-4580/boot-00308`. (a) 290 s: the
+  GitHub check through the app answered `UnknownHostException` (the tablet had
+  no internet yet). (b) 1883-1943 s: a page upload ran 60 s and ended with no
+  flash; WiFi was off ("the app is on USB"), so the page came through the app;
+  `[sup] late task=net_svc`, back after 23 s; the link's `txWaitMax` 2 -> 1940.
+  (c) 2046 s: `[ota] github: through the app (usb, api.github.com)` then
+  `gh_json: InvalidInput`. The link's `bad` counter steps with each of these
+  (0 -> 2910 by 421 s, 12610 by 1922 s, 13580 by 2102 s) while the small log
+  pushes pass: a large reply through the USB link arrives damaged. Not
+  reproduced on the bench. Where: `src/link/LinkSession.cpp` (`_parser.bad()`),
+  `src/net/GhOta.cpp` (`runCheck`), the app's net relay.
+- **2026-11-29 night — the board sees no USB host since 19:14.** Boot 308,
+  2164 s: `[usb] host: bus reset or unplugged`, `no SOF`; boots 309-312:
+  `[usbbus] mounted=0 sof=0 addr=0 busUps=0`, the app comes over BLE
+  (Companion 1.12.12 from boot 309). No SOF is below the app: the port or the
+  cable. Asked of the owner: was it unplugged.
+- **2026-11-29 night — the internal heap runs out with the app on BLE and WiFi
+  on.** Boot 311: `[hb] min=2088`, `[mem] alloc failed n=13 task=wifi`; boot
+  312: `[mem] low min=4220 ctx=ble1`, `[push] held: heap free=14480 big=0 need=20480`.
+  With the app on USB the WiFi is switched off and the heap stays at 60 kB.
+- **2026-11-29 night — the owner: the gear shown is wrong** (3 -> 4 not shown;
+  a shift to 1st shown as 6). His own rule `gear` fired 53 times in boot 308;
+  the 10 s `[drive]` lines show no gear above 3 and no ratio above 300, so the
+  log does not hold the moment. Suspect, unproven: rolling with the clutch up
+  and the engine at idle before 1st goes in (30 km/h / 750 rpm = ratio 400,
+  inside 6th's band 431) with `neutral` not set. The captures of the drive are
+  in `mo-4580/cap`. Where: `src/vehicle/Derived.cpp` (`gear`, `gearFor`).
+- **2026-11-29 night — the owner confirms: DUDU's «78 %» next to the tank is
+  the coolant temperature; «135» is still not identified.**
 - **2026-11-29 evening — `/ota/start` got no answer a second time.** OTA of
   v1.12.12-rc1's asset to the bench: the first `/ota/start` (curl, 15 s)
   returned nothing, and so did the `GET /api/status` 90 s later; the board
