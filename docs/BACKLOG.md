@@ -35,6 +35,28 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-30 — the USB link's lost packets: a cause found by reading, a fix
+  in 1.12.13-rc2, NOT reproduced and NOT verified.** `UsbPipe::kick()` re-armed
+  OUT with a zero-byte read whenever the FIFO was empty; usbd clears the
+  endpoint's busy flag before it copies a finished packet into the 64 B FIFO,
+  so a kick between the two armed OUT for a packet the FIFO then had no room
+  for (the non-overwritable FIFO drops it). Fits the evidence: only long
+  app-to-board streams fail, `bad` grows by whole frames, the JSON arrives
+  with holes (`InvalidInput` 20 ms to 1 s after the head). The fix waits 3 ms
+  of "unarmed, empty, no packet in between" before the re-arm. To prove it:
+  `tools/usb_link.py` as the app on the bench, a long NET_DATA stream, `bad`
+  before and after. TinyUSB's sources are not in the toolchain (prebuilt): the
+  order "busy = 0, then xfer_cb" is upstream usbd.c as remembered, not read.
+  Also open there: the app's `bulkTransfer` with a 2 s timeout cannot say how
+  much of a frame went out before it gave up (`UsbLink.kt` `write`), and
+  GhOta does not log why a body read through the app ended.
+- **2026-11-30 — the panel menu "works badly" (the owner, the car, 1.12.9 and
+  1.12.12): nothing in the log to say how.** Keys inside the menu were not
+  logged. 1.12.13-rc2 logs each step (`[menu] next -> 3/9 top 2 ..`). The
+  encoders gave no steps that day, so the menu was driven by the panel's keys
+  (SrcNext / SrcPrev / Load). The engine's sequences pass their tests; the
+  heap was near zero in those boots (boot 311: min 2088 during the menu
+  session at 41-126 s).
 - **2026-11-29 late — v1.12.13-rc1 (cfe7db3) is published and NOT verified on
   the bench.** The rings on 81 00 / 81 01 (the entry below). CI and the Release
   workflow are green, the asset's sha256 matches; the bench board answered

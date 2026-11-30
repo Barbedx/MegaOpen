@@ -1,6 +1,7 @@
 #include "UsbPipe.h"
 #if FEATURE_USB_LINK
 #include <Arduino.h>
+#include <atomic>
 #include <string.h>
 #include "esp32-hal-tinyusb.h"
 #include "USB.h"
@@ -42,6 +43,11 @@ namespace UsbPipe
         static_assert(FIFO == Link::USB_PACKET, "the filler assumes a one-packet FIFO");
 
         void (*s_wake)() = nullptr;
+        // OUT packets TinyUSB has put in the FIFO (tud_vendor_rx_cb, its task).
+        std::atomic<uint32_t> s_rxCbs{0};
+        // kick(): OUT unarmed with an empty FIFO is re-armed only once it has
+        // stood so this long with no packet in between.
+        constexpr uint32_t REARM_MS = 3;
         BusStats s_bus;
         bool     s_busOn = false;        // SOFs lately
         bool     s_sofSeen = false;
@@ -92,20 +98,45 @@ namespace UsbPipe
             // busy endpoint refuses the claim, harmless); a flush sends a
             // tail.
             // Again next tick while OUT is still not armed with an empty FIFO,
-            // or a tail waits with IN idle: a lost claim costs a tick, not
-            // the 50 ms poll.
+            // or a tail waits with IN idle: a lost claim costs a few ticks,
+            // not the 50 ms poll.
+            //
+            // The re-arm waits REARM_MS. usbd clears the endpoint's busy flag
+            // first and copies the packet into the FIFO after: a zero-byte
+            // read between the two saw "empty, not busy" and armed OUT for a
+            // packet the 64 B FIFO, filled a moment later, had no room for,
+            // and the driver dropped it whole. Small exchanges passed; a body
+            // of hundreds of packets lost a few (the car, 2026-11-29, boots
+            // 308 and 313: `bad` up by thousands on each GitHub check through
+            // the app, `gh_json: InvalidInput`). Unarmed and empty for 3 ms
+            // with no packet in between is a lost claim, not a packet on its
+            // way in.
             bool kick() override
             {
-                if (!tud_vendor_n_mounted(ITF)) return false;
+                if (!tud_vendor_n_mounted(ITF)) { _idle = false; return false; }
                 uint8_t none;
                 const bool empty = !tud_vendor_n_available(ITF);
-                if (empty) tud_vendor_n_read(ITF, &none, 0);
+                const bool idle = empty && !usbd_edpt_busy(0, s_epOut);
+                const uint32_t cbs = s_rxCbs.load(std::memory_order_acquire);
+                const uint32_t now = millis();
+                if (!idle || !_idle || cbs != _idleCbs) {
+                    _idle = idle;
+                    _idleCbs = cbs;
+                    _idleAt = now;
+                } else if ((uint32_t)(now - _idleAt) >= REARM_MS) {
+                    tud_vendor_n_read(ITF, &none, 0);
+                    _idleAt = now;
+                }
                 if (tud_vendor_n_write_available(ITF) < FIFO) tud_vendor_n_write_flush(ITF);
                 // A busy IN completes and flushes by itself (a host that
                 // stopped reading must not keep us polling every tick).
                 const bool tail = tud_vendor_n_write_available(ITF) < FIFO;
                 return (empty && !usbd_edpt_busy(0, s_epOut)) || (tail && !usbd_edpt_busy(0, (uint8_t)(0x80 | s_epOut)));
             }
+        private:
+            bool     _idle = false;      // OUT unarmed with an empty FIFO, last pass
+            uint32_t _idleCbs = 0;       // s_rxCbs when that was first seen
+            uint32_t _idleAt = 0;
         } s_pipe;
     }
 
@@ -173,6 +204,7 @@ namespace UsbPipe
     void bus(BusStats& out) { out = s_bus; }
 
     void wakeFromRx() { if (s_wake) s_wake(); }   // rx and tx callbacks alike
+    void countRx() { s_rxCbs.fetch_add(1, std::memory_order_release); }
 }
 
 // The device descriptor, in place of the core's (a weak default there). With
@@ -206,6 +238,7 @@ extern "C" uint8_t const* tud_descriptor_device_cb(void)
 extern "C" void tud_vendor_rx_cb(uint8_t itf)
 {
     (void)itf;
+    UsbPipe::countRx();
     UsbPipe::wakeFromRx();
 }
 

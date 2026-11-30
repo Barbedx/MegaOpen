@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - The knob rings stayed lit after the ignition went off: the head unit (DUDU7) says `81 00` and then keeps sending its clock every minute, so the «Radio asleep» silence never came. The rings now go dark at once on `81 00` and come back on `81 01` (or on any frame but the clock). The silence time stays as the second way, for a unit that says nothing; 0 still means never dark. Log: `[hu] head unit says it is off (81 00)` / `is back on`.
+- USB link: a long reply from the app (the release list, a firmware image) lost packets on the way in, so an update through the app on USB failed with `gh_json: InvalidInput` while small exchanges passed. The board re-armed its receive endpoint a moment before the previous packet was stored, and the next one found no room. Written from the car's logs and the code; not reproduced on the bench.
+
+### Added
+- The panel menu writes each step to the log: `[menu] next -> 3/9 top 2 depth 0 "Lights"`.
 
 ## [1.12.12] - 2026-11-29
 

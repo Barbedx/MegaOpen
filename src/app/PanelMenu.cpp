@@ -265,7 +265,19 @@ namespace App
                     case K_SELECT: c = MenuUi::Cmd::Select; break;
                     default:       break;
                 }
-                switch (s_menu.key(c)) {
+                const MenuUi::Out out = s_menu.key(c);
+                // Each step in the log: what was pressed and where the cursor
+                // is after it (the car, 2026-11-29: "the menu works badly" and
+                // nothing in the log to say how).
+                {
+                    char row[MenuUi::COLS + 1] = "";
+                    if (s_menu.isOpen()) s_menu.item(s_menu.cursor(), row, sizeof(row));
+                    LOGI("menu", "%s -> %u/%u top %u depth %u%s \"%s\"",
+                         k == K_NEXT ? "next" : k == K_PREV ? "prev" : k == K_SELECT ? "select" : "close",
+                         (unsigned)s_menu.cursor() + 1, (unsigned)s_menu.count(), (unsigned)s_menu.top(),
+                         (unsigned)s_menu.depth(), s_menu.editing() ? " edit" : "", row);
+                }
+                switch (out) {
                     case MenuUi::Out::None:
                         break;
                     case MenuUi::Out::Redraw:
