@@ -210,6 +210,17 @@ namespace Vehicle
         {"board_uptime",    "min",    0,   65535, 0, false, GRP_BOARD},
         {"wifi_rssi",       "dBm", -127,       0, 0, false, GRP_BOARD},
         {"hu_quiet",        "s",      0,  999999, 0, false, GRP_BOARD},
+        {"wheel_fl",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
+        {"wheel_fr",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
+        {"wheel_rl",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
+        {"wheel_rr",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
+        {"tyre_fl",         "%",  -9999,    9999, 2, false, GRP_TPMS},
+        {"tyre_fr",         "%",  -9999,    9999, 2, false, GRP_TPMS},
+        {"tyre_rl",         "%",  -9999,    9999, 2, false, GRP_TPMS},
+        {"tyre_rr",         "%",  -9999,    9999, 2, false, GRP_TPMS},
+        {"tyre_state",      "0-5",    0,       5, 0, false, GRP_TPMS},
+        {"tyre_low",        "0-4",    0,       4, 0, false, GRP_TPMS},
+        {"starter",         "",       0,       1, 0, true,  GRP_ENGINE},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,

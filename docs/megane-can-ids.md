@@ -25,6 +25,10 @@ Extraction convention: `raw = big-endian(numBytes at startByte)`, then
 | `0x0C2` | 0-1 | steering angle | `raw - 0x7FFF`, 0.1°/LSB (X84 matrix: offset -3276.7; x0r had 0x8000) | medium |
 | `0x181` | 0-1 | engine rpm | `raw / 8` | medium |
 | `0x181` | 5 bit0 | brake pedal | 0/1 | low |
+| `0x1F9` | 0 bit4 | starter cranking | 0/1 | Racelogic's file; in the captures it rises only at 0 rpm |
+| `0x284` | 0-1, 2-3 | front wheels, right then left | the ABS's raw count, about 203 a km/h; big-endian | seen in the car's capture (2026-11-30); the sides by Racelogic's file, not checked in a turn |
+| `0x284` | 4-5 | road speed | km/h ×100; equals `0x354` | seen |
+| `0x285` | 0-1, 2-3 | rear wheels, right then left | as the front | seen; the sides as above |
 | `0x354` | 0-1 | road speed | km/h ×100 | medium |
 | `0x551` | 0 | coolant temperature | `raw - 40` °C | medium |
 | `0x5C5` | 0 bit2 | handbrake | 0/1 — x0r said bit3; the X84 matrix says bit2 (settled 2026-10-20) | medium |

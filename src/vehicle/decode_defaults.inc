@@ -26,8 +26,13 @@
 { 0x181,   3, 1,  0, 0xFFu,     423, 100,  -68, SIG_THROTTLE,   DF_HYPOTHESIS,               0 },  // pedal: % = raw x 0.423 - 6.768; 0x10 released
 { 0x181,   5, 1,  0, 0x3u,        1, 1,      0, SIG_BRAKE,      DF_STATE2,                   0 },  // b6.6/2
 { 0x181,   5, 1,  3, 0x3u,        1, 1,      0, SIG_CLUTCH,     DF_STATE2,                   0 },  // b6.3/2
+{ 0x1F9,   0, 1,  4, 0x1u,        1, 1,      0, SIG_STARTER,    DF_HYPOTHESIS,               0 },  // Racelogic: "Ignition - Starter Position"
 { 0x215,   1, 1,  4, 0x3u,        1, 1,      0, SIG_NEUTRAL,    DF_STATE2,                   0 },  // b2.2/2
 { 0x215,   1, 1,  6, 0x3u,        1, 1,      0, SIG_REVERSE_UPC, DF_STATE2,                  0 },  // b2.0/2
+{ 0x284,   0, 2,  0, 0xFFFFu,     1, 1,      0, SIG_WHEEL_FR,   DF_HYPOTHESIS,               0 },  // the ABS's raw count, ~203 a km/h; right by Racelogic's file, not checked in a turn
+{ 0x284,   2, 2,  0, 0xFFFFu,     1, 1,      0, SIG_WHEEL_FL,   DF_HYPOTHESIS,               0 },
+{ 0x285,   0, 2,  0, 0xFFFFu,     1, 1,      0, SIG_WHEEL_RR,   DF_HYPOTHESIS,               0 },
+{ 0x285,   2, 2,  0, 0xFFFFu,     1, 1,      0, SIG_WHEEL_RL,   DF_HYPOTHESIS,               0 },
 { 0x2A0,   0, 1,  0, 0xFFu,       5, 1,  -1000, SIG_ACCEL_LONG, DF_HYPOTHESIS,               0 },  // 0.05 m/s2, -10
 { 0x2A0,   1, 2,  0, 0xFFFFu,     4, 1, -131068, SIG_ACCEL_LAT, DF_HYPOTHESIS,               0 },  // 0.004 g, -131.068
 { 0x2A0,   3, 2,  0, 0xFFFFu,     2, 1, -65534, SIG_YAW_RATE,   DF_HYPOTHESIS,               0 },  // 0.2 deg/s, -6553.4

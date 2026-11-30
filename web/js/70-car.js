@@ -49,6 +49,16 @@ SCR.car={title:'nav.car',async render(m){
  (C2?card(t('ca.gears'),`<div class="kv"><div><small>${t('ca.gSpeed')}</small><b id="gV"></b></div><div><small>${t('ca.gRpm')}</small><b id="gR"></b></div><div><small>ratio</small><b id="gK"></b></div><div><small>${t('ca.gGear')}</small><b id="gG"></b></div><div><small>${t('ca.gClutch')}</small><b id="gC"></b></div></div>`+
   `<div class="tw"><table><thead><tr><th>#</th><th>${t('ca.gTable')}</th><th>${t('ca.gLearned')}</th><th></th></tr></thead><tbody id="gT">${[1,2,3,4,5,6].map(i=>`<tr data-g="${i}"><td>${i}</td><td>${num('/api/settings|gear'+i,'','min="0" max="999" style="max-width:6em"')}</td><td data-l class="mono"></td><td><button class="btn sm" type="button" data-set="${i}">${t('ca.gThis',i)}</button></td></tr>`).join('')}</tbody></table></div>`+
   row('','',t('ca.gearsH'))+`<div class="mono" id="gP"></div>`,'cGears'):'')+
+ /* шини (src/vehicle/Itpms.h): колеса й кермо наживо, калібрування, лівий/правий; тиск не міряється — порівнюються швидкості коліс */
+ (C2?card(t('ca.tyres'),row(t('ca.tySt'),'<span id="tySt" class="chip off">…</span>','<span id="tyW"></span>',t('ca.tyH'))+
+  `<div class="kv">${[0,1,2,3].map(i=>`<div><small>${t('ca.tyWh.'+i)}</small><b id="tyR${i}"></b><small id="tyD${i}"></small></div>`).join('')}<div><small>${t('ca.tySteer')}</small><b id="tyA"></b><small id="tyF"></small></div><div><small>${t('ca.gSpeed')}</small><b id="tyV"></b><small id="tyG"></small></div></div>`+
+  '<div class="pad"><div class="bar"><i id="tyBar"></i></div></div>'+
+  `<div class="fr"><button class="btn pri" type="button" id="tyCal">${t('ca.tyCal')}</button><button class="btn" type="button" id="tySwap">${t('ca.tySwap')}</button><button class="btn" type="button" id="tyBind" hidden>${t('ca.tyBind')}</button></div>`+
+  row(t('ca.tyTest'),`<button class="btn" type="button" id="tyTest">${t('ca.tyTestB')}</button>`,'',t('ca.tyTestH'))+
+  row('','',t('ca.tySideH'))+
+  row(t('k.set.tyreThr'),num('/api/settings|tyreThr','','min="0" max="100" style="max-width:6em"'),'',t('k.set.tyreThr.h'))+
+  row(t('k.set.tyreBarF'),num('/api/settings|tyreBarF','','min="0" max="45" style="max-width:6em"'),'',t('k.set.tyreBarF.h'))+
+  row(t('k.set.tyreBarR'),num('/api/settings|tyreBarR','','min="0" max="45" style="max-width:6em"')),'cTyres'):'')+
  (C2?card('CAN A',row(t('ca.bus'),'<span id="cSt" class="chip off">…</span>','<span id="cStW"></span>')+
   `<div class="kv"><div><small>${t('ca.fps')}</small><b id="cFps"></b></div><div><small>${t('ca.total')}</small><b id="cFr"></b></div><div><small>rec / tec</small><b id="cErr"></b></div><div><small>${t('ca.overflows')}</small><b id="cOv"></b></div></div>`+
   row(t('ca.speed'),sel('/api/can2|bitrate',enumOpts('canRates'),c2.setting||0),'',t('ca.speedH'))):notBuilt('CAN A','CAN A'))+
@@ -74,6 +84,10 @@ SCR.car={title:'nav.car',async render(m){
  const gt=$('#gT');if(gt)gt.onclick=e=>{const b=e.target.closest('[data-set]');if(!b)return;const i=+b.dataset.set;
   if(!this.gK){sv(svOf(b),'bad',t('ca.gNoRatio'));return}
   run(b,()=>API.post('/api/settings',{['gear'+i]:this.gK}),t('ca.gSaved',i,this.gK)).then(()=>this.gears())};
+ if($('#tyCal')){$('#tyCal').onclick=e=>ask(e.target,t('ca.tyCalAsk'),()=>run(e.target,()=>API.post('/api/tyres',{calibrate:true}),t('ca.tyCalSent')).then(()=>this.tyres()));
+  $('#tySwap').onclick=e=>ask(e.target,t('ca.tySwapAsk'),()=>run(e.target,()=>API.post('/api/tyres',{swap:true}),t('ca.tySwapped')).then(()=>this.tyres()));
+  $('#tyTest').onclick=e=>run(e.target,()=>API.post('/api/tyres',{test:true}).then(r=>({note:t('ca.tyTestSent',r.bytes||'')})));
+  $('#tyBind').onclick=e=>run(e.target,()=>API.post('/api/tyres',{bind:true}),t('ca.tyBound')).then(()=>this.tyres())}
  if(dg)$('#dSweep').onclick=e=>ask(e.target,t('ca.diagSweepAsk'),()=>run(e.target,async()=>{await API.post('/api/diag',{sweep:true});setTimeout(()=>this.diag(),2000)},t('ca.diagSent')));
  if(dg)$('#dProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{probe:true});setTimeout(()=>this.diag(),1500)},t('ca.diagSent'));
  if(CP){$('#cRec').onclick=e=>run(e.target,()=>API.post(e.target.classList.contains('on')?'/api/cap/stop':'/api/cap/start')).then(()=>this.tick(true));
@@ -107,7 +121,18 @@ async gears(){if(!$('#gT'))return;const g=await API.get('/api/gears');if(!$('#gT
   const p=(g.peaks||[]).map(x=>x[0]).reduce((b,x)=>b===null||Math.abs(x-g.table[i])<Math.abs(b-g.table[i])?x:b,null);
   $('[data-l]',tr).textContent=p!==null&&g.table[i]&&Math.abs(p-g.table[i])*100<=g.table[i]*20?p:DASH});
  $('#gP').textContent=(g.peaks||[]).length?t('ca.gPeaks',g.peaks.map(x=>x[0]+' ('+x[1]+' s)').join(', ')):t('ca.gNoPeaks')},
-async tick(force){this.n++;await this.gears();const[c2,cp]=await Promise.all([getIf(has('can2'),'/api/can2'),getIf(has('capture'),'/api/cap')]);if(!$('#cHu'))return;/* поки чекали — вже інша сторінка */
+/* картка шин: стан, колеса (сирий лічильник і відхилення останнього блоку), кермо, хід блоку чи калібрування */
+async tyres(){if(!$('#tySt'))return;const v=await API.get('/api/tyres');if(!$('#tySt'))return;const pc=x=>(x>0?'+':'')+(x/100).toFixed(2)+' %';
+ setChip('#tySt',v.state===5?'bad':v.state===4?'ok':v.state===0?'off':'warn',t('ca.tyS.'+v.state)+(v.low?' · '+t('ca.tyWh.'+(v.low-1)):''));
+ $('#tyW').textContent=!v.bound?t('ca.tyUnbound'):v.state===0?'':v.why?t('ca.tyWhy.'+v.why):t(v.state===2?'ca.tyCalRun':'ca.tyKeep',v.state===2?v.calS:v.blockS);
+ v.wheels.forEach((w,i)=>{$('#tyR'+i).textContent=w===null?DASH:w;$('#tyD'+i).textContent=v.have?pc(v.dev[i]):''});
+ $('#tyA').textContent=v.steer===null?DASH:(v.steer/10).toFixed(1)+'°';$('#tyV').textContent=v.speed===null?DASH:(v.speed/100).toFixed(1);
+ const fl=v.wheels[0],fr=v.wheels[1];$('#tyF').textContent=fl&&fr&&Math.abs(fl-fr)*100>fl+fr?t(fl>fr?'ca.tyFastL':'ca.tyFastR'):'';
+ $('#tyG').textContent=v.have?t('ca.tyDiag',pc(v.diag)):'';
+ const pb=$('#tyBar');pb.style.width=(v.state===2?v.calPct:v.blockPct)+'%';pb.style.background=v.state===2?'var(--warn)':'var(--acc)';
+ $('#tyBind').hidden=v.bound;$('#tySwap').disabled=!v.bound;
+ for(const[k,x]of[['tyreThr',v.thr],['tyreBarF',v.barF],['tyreBarR',v.barR]])put($(`[data-k="/api/settings|${k}"]`),x)},
+async tick(force){this.n++;await this.gears();await this.tyres();const[c2,cp]=await Promise.all([getIf(has('can2'),'/api/can2'),getIf(has('capture'),'/api/cap')]);if(!$('#cHu'))return;/* поки чекали — вже інша сторінка */
  if(c2){canChip($('#cSt'),c2);
  $('#cStW').textContent=c2.autobaud!=='manual'?t('ca.autobaud'):t('ca.manual',c2.setting/1000)+(c2.fps?'':t('ca.checkRate'));
  $('#cFps').textContent=fmtN(c2.fps);$('#cFr').textContent=fmtN(c2.frames);$('#cErr').textContent=c2.rec+' / '+c2.tec;$('#cOv').textContent=c2.hwOverflows;

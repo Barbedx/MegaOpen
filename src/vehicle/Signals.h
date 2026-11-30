@@ -288,6 +288,27 @@ namespace Vehicle
         SIG_WIFI_RSSI,         // dBm; no value while not on a network
         SIG_HU_QUIET,          // s since the head unit's last frame; no value before the first
 
+        // ---- the wheels (0x284 front, 0x285 rear; decode_defaults.inc) and the
+        // tyre check computed from them (Vehicle::Itpms). The wheels are the
+        // ABS's raw counts, about 203 a km/h: only their ratios are used.
+        SIG_WHEEL_FL,
+        SIG_WHEEL_FR,
+        SIG_WHEEL_RL,
+        SIG_WHEEL_RR,
+        // How much faster than at its calibration each wheel turns against the
+        // mean of the four, % x100, signed: a tyre that lost pressure is
+        // smaller and turns faster.
+        SIG_TYRE_FL,
+        SIG_TYRE_FR,
+        SIG_TYRE_RL,
+        SIG_TYRE_RR,
+        SIG_TYRE_STATE,        // Itpms::St: 0 no wheel data, 1 not calibrated, 2 calibrating,
+                               // 3 waiting for a straight road, 4 ok, 5 a tyre is low
+        SIG_TYRE_LOW,          // 0 none, 1 FL, 2 FR, 3 RL, 4 RR
+        // 0x1F9 byte 0 bit 4, from Racelogic's Megane II file: in the car's
+        // captures it rises only at 0 rpm (7 times in 5 sessions, 2026-11-30).
+        SIG_STARTER,           // the starter is cranking
+
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
         // not exist: its name is "" and no list shows it. Last: everything

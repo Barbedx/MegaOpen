@@ -20,6 +20,9 @@
 //               is at the old step's edge, and the km odo_cluster counts from
 //               there come off it. Until a step is seen: the step.
 //
+// The tyre check from the wheel speeds is its own class (Itpms.h); inputs()
+// lists its signals too, so the page and verified() treat them as computed.
+//
 // Nothing here goes to the head unit: these are new signals, not range,
 // fuel_inst or fuel_avg (the Raise ones). What reads as one formula left for
 // the factory's formulas (Formulas.h: fuel_pct, range_calc); what stays is

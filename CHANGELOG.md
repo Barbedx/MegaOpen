@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.14] - 2026-11-30
+
+### Added
+- A signal `starter` (the starter is cranking): `0x1F9` byte 0 bit 4, from Racelogic's file for the Mégane II; in the car's recordings it rises only at 0 rpm. A hypothesis until checked in the car.
+- «Авто» › «Шини» › «Показати пробну»: the head unit's tyre panel for 30 s with made-up values (the set pressures, the rear left at half, the alarm), to see whether the tablet draws it; no calibration or driving needed.
+- A tyre check from the wheel speeds (an indirect TPMS). The four wheels are on the car's bus (`0x284` front, `0x285` rear, 50 frames a second; new signals `wheel_fl` .. `wheel_rr`). No pressure is measured: a tyre that lost pressure is smaller and its wheel turns faster, about 0.15 % for a quarter of the pressure. On a straight road at a steady speed from 40 km/h the board compares the wheels in blocks of 30 s against a calibration and names the wheel that is off two blocks in a row (`tyre_state`, `tyre_low`, `tyre_fl` .. `tyre_rr`; log `[tyre]`). «Авто» has the card: the wheels and the steering live, «Калібрувати» (after pumping or changing tyres; a minute of steady driving), «Поміняти лівий і правий» (which bytes are the left wheel is not checked in the car yet). To the head unit it goes as the tyre panel (`0x25`): the pressure set in the card for a wheel that is fine, a lower estimate and the alarm for the low one; pressure 0 sends nothing. Settings `tyreThr`, `tyreBarF`, `tyreBarR`. Tested on three recorded drives of the owner's car (no warning as recorded; each wheel named when made 0.3 % faster); never run in the car. A map saved before this build has no wheel rows: the card offers «Додати колеса в мапу».
+
 ## [1.12.13] - 2026-11-29
 
 ### Fixed

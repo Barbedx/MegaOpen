@@ -876,6 +876,150 @@ void WebUi::routesAlerts()
         return replyDoc(r, d);
     });
 
+    // GET /api/tyres: the tyre card on the car page (Vehicle::Itpms), polled
+    // once a second. state 0 no wheel data, 1 not calibrated, 2 calibrating,
+    // 3 waiting for a straight road, 4 ok, 5 low; low 0 none, 1 FL .. 4 RR;
+    // why (the last 0.1 s was not kept) 0 kept, 1 slow, 2 turning, 3 speed
+    // changing, 4 no steering value. dev, diag: % x100 of the last block
+    // (have). wheels: the raw counts FL FR RL RR; steer: degrees x10; speed:
+    // km/h x100 (null without a value). bound: all four wheels have a CAN row.
+    // thr, barF, barR: Settings > Tyres as saved.
+    route("/api/tyres", HTTP_GET, [this](PsychicRequest* r) {
+        static const uint8_t kWheel[4] = {Vehicle::SIG_WHEEL_FL, Vehicle::SIG_WHEEL_FR, Vehicle::SIG_WHEEL_RL, Vehicle::SIG_WHEEL_RR};
+        const Vehicle::Itpms::View v = App::Car::tyres();
+        JsonDocument d(&PsramJson::instance());
+        d["state"] = v.st;
+        d["low"] = v.low;
+        d["why"] = v.why;
+        d["have"] = v.have;
+        JsonArray dev = d["dev"].to<JsonArray>();
+        for (int32_t x : v.dev) dev.add(x);
+        d["diag"] = v.diag;
+        d["blockPct"] = v.blockPct;
+        d["calPct"] = v.calPct;
+        d["blocks"] = v.blocks;
+        d["calibrated"] = v.cal.known;
+        JsonArray cal = d["cal"].to<JsonArray>();
+        for (int32_t x : v.cal.ppm) cal.add(Vehicle::Itpms::bp(x));
+        JsonArray w = d["wheels"].to<JsonArray>();
+        for (uint8_t s : kWheel) {
+            if (_state && _state->has(s)) w.add(_state->get(s));
+            else w.add(nullptr);
+        }
+        if (_state && _state->has(Vehicle::SIG_STEERING)) d["steer"] = _state->get(Vehicle::SIG_STEERING);
+        else d["steer"] = nullptr;
+        if (_state && _state->has(Vehicle::SIG_SPEED)) d["speed"] = _state->get(Vehicle::SIG_SPEED);
+        else d["speed"] = nullptr;
+        bool bound = true;
+        App::Car::decodeTable().read([&](const Vehicle::DecodeTable& t) {
+            for (uint8_t s : kWheel) if (t.rowOf(s) < 0) bound = false;
+        });
+        d["bound"] = bound;
+        d["calS"] = Vehicle::Itpms::CAL_BLOCKS * Vehicle::Itpms::BLOCK * Vehicle::Itpms::WIN / 50;
+        d["blockS"] = Vehicle::Itpms::BLOCK * Vehicle::Itpms::WIN / 50;
+        d["thr"] = _cfg->s().tyreThr;
+        d["barF"] = _cfg->s().tyreBarF;
+        d["barR"] = _cfg->s().tyreBarR;
+        return replyDoc(r, d);
+    });
+
+    // POST /api/tyres, one of:
+    //   {"calibrate":true}  a new calibration from now on (tyres pumped or changed);
+    //   {"swap":true}       the map's left and right wheel rows change places (the
+    //                       car's left wheel showed as the right one), the
+    //                       calibration with them;
+    //   {"bind":true}       the factory's rows for the wheels the saved map does
+    //                       not bind (a map saved before 0x284 / 0x285 were known);
+    //   {"test":true}       the head unit's tyre panel for 30 s with made-up
+    //                       values: the set pressures, the rear left at half and
+    //                       the alarm. No calibration and no driving needed: it
+    //                       shows whether the tablet draws the panel at all.
+    // swap and bind write the car file's map, as POST /api/map does.
+    route("/api/tyres", HTTP_POST, [this](PsychicRequest* r) {
+        using namespace Vehicle;
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        static const uint8_t kPair[2][2] = {{SIG_WHEEL_FL, SIG_WHEEL_FR}, {SIG_WHEEL_RL, SIG_WHEEL_RR}};
+        const bool swap = d["swap"] | false, bind = d["bind"] | false;
+        if (swap || bind) {
+            Scratch<DecodeTable> fac;
+            if (!fac) return r->reply(503, "text/plain", "no_memory");
+            if (bind) fac->factory();
+            const char* why = nullptr;
+            uint8_t done = 0;
+            if (!App::Car::decodeTable().edit([&](DecodeTable& t) {
+                    if (bind) {
+                        for (const auto& pair : kPair)
+                            for (uint8_t s : pair) {
+                                if (t.rowOf(s) >= 0 || t.constOf(s) >= 0) continue;
+                                const int f = fac->rowOf(s);
+                                if (f < 0) continue;
+                                if (!t.bindCan(s, fac->row[f])) { why = DecodeTable::WHY_ROWS; return; }
+                                ++done;
+                            }
+                        return;
+                    }
+                    for (const auto& pair : kPair)
+                        if (t.rowOf(pair[0]) < 0 || t.rowOf(pair[1]) < 0) { why = "tyres_unbound"; return; }
+                    for (uint16_t i = 0; i < t.row.size(); ++i) {
+                        uint8_t& s = t.row[i].sig;
+                        for (const auto& pair : kPair) {
+                            if (s == pair[0])      { s = pair[1]; break; }
+                            else if (s == pair[1]) { s = pair[0]; break; }
+                        }
+                    }
+                    done = 4;
+                }))
+                return r->reply(503, "text/plain", "busy");
+            if (why) return r->reply(409, "text/plain", why);
+            if (done) {
+                Scratch<DecodeTable> copy;
+                if (!copy) return r->reply(503, "text/plain", "no_memory");
+                if (!App::Car::decodeTable().read([&](const DecodeTable& t) { *copy = t; }))
+                    return r->reply(503, "text/plain", "busy");
+                if (!CarStore::saveDecode(*copy)) return r->reply(500, "text/plain", "file_failed");
+                if (swap && !bind) App::Car::tyresSwapped();
+                LOGI("tyre", "%s", bind ? "the wheels' factory rows added to the map" : "left and right wheels swapped in the map");
+            }
+        }
+        if (d["calibrate"] | false) App::Car::tyresCalibrate();
+        if (d["test"] | false) {
+            if (!_state) return r->reply(503, "text/plain", "not_built vehicle");
+            if (!_cfg->s().uartEnabled) return r->reply(409, "text/plain", "uart_off");
+            const Canbox::Protocol& P = Canbox::activeProtocol();
+            const int ti = P.findField("tpms_present");
+            if (ti < 0) return r->reply(404, "text/plain", "not_found");
+            const uint8_t msg = P.field((uint8_t)ti).msg;
+            const int32_t bf = _cfg->s().tyreBarF ? _cfg->s().tyreBarF : 22, br = _cfg->s().tyreBarR ? _cfg->s().tyreBarR : 20;
+            const struct { uint8_t sig; int32_t v; } k[] = {
+                {SIG_TPMS_PRESENT, 1}, {SIG_TPMS_UNIT, 0}, {SIG_TPMS_DIAGRAM, 1}, {SIG_TPMS_ALARM, 1},
+                {SIG_TPMS_FL, bf}, {SIG_TPMS_FR, bf}, {SIG_TPMS_RL, br / 2}, {SIG_TPMS_RR, br},
+            };
+            for (const auto& x : k) App::Car::test(x.sig, x.v, TEST_MS);
+            // The message is built from State: wait until the last pin is there.
+            const uint32_t t0 = millis();
+            while (!(_state->pinned(SIG_TPMS_PRESENT) && _state->pinned(SIG_TPMS_RR))) {
+                if ((uint32_t)(millis() - t0) > APPLY_WAIT_MS) return r->reply(503, "text/plain", "busy");
+                vTaskDelay(pdMS_TO_TICKS(5));
+            }
+            switch (App::Hu::sendNowWait(msg)) {
+                case App::Hu::SendNow::Sent: break;
+                case App::Hu::SendNow::NoData: return r->reply(409, "text/plain", "field_off");
+                default: return r->reply(503, "text/plain", "busy");
+            }
+            char hex[3 * Canbox::HU_FRAME_MAX + 1];
+            hex[0] = '\0';
+            uint8_t frame[Canbox::HU_FRAME_MAX], len = 0;
+            if (App::Hu::preview(msg, frame, len))
+                for (unsigned i = 0, o = 0; i < len; ++i) o += (unsigned)snprintf(hex + o, sizeof(hex) - o, i ? " %02X" : "%02X", frame[i]);
+            LOGI("tyre", "the head unit's panel, a test for %u s -> %s", (unsigned)(TEST_MS / 1000), hex);
+            char b[sizeof(hex) + 24];
+            snprintf(b, sizeof(b), "{\"ok\":true,\"bytes\":\"%s\"}", hex);
+            return r->reply(200, "application/json", b);
+        }
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
     route("/api/alerts", HTTP_GET, [](PsychicRequest* r) {
         const uint32_t since = r->hasParam("since") ? (uint32_t)strtoul(r->getParam("since")->value().c_str(), nullptr, 10) : 0;
         // t: the app's clock (ms since 1970), the board's date (src/utils/WallClock.h).

@@ -31,6 +31,12 @@ namespace Cfg
         // The driving reminders' speeds, km/h (src/vehicle/Derived.h); 0 = off.
         uint8_t  remindLightsKmh = 10;
         uint8_t  remindBrakeKmh  = 5;
+        // The tyre check (src/vehicle/Itpms.h): the warning's threshold, % x100
+        // on the diagonal (0 = no warning), and the pressures the head unit's
+        // tyre panel shows for a wheel that is fine, bar x10 (0 = nothing sent).
+        uint8_t  tyreThr  = 15;
+        uint8_t  tyreBarF = 22;
+        uint8_t  tyreBarR = 20;
         // The gears, km/h per 1000 rpm x10, 1st..6th (src/vehicle/Derived.h);
         // 0 = no such gear. Copy what [gear] learns, or the live gear_ratio.
         // The log (docs/design/logging.md): the global threshold, per-tag

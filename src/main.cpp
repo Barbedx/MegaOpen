@@ -404,6 +404,7 @@ void setup()
         App::Car::begin(cs);
         App::Car::setReminderSpeeds(g_cfg.s().remindLightsKmh, g_cfg.s().remindBrakeKmh);
         App::Car::setGears(g_cfg.s().gearRatio);
+        App::Car::setTyres(g_cfg.s().tyreThr, g_cfg.s().tyreBarF, g_cfg.s().tyreBarR);
         LOGI("cfg", "NVS: %d entries of 32 B free", g_cfg.nvsFreeEntries());
         App::Car::start();
 #if FEATURE_CAN2

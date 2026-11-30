@@ -53,6 +53,9 @@ namespace Cfg
         _s.wifiAuto = _p.getBool("wifiAuto", false);
         _s.remindLightsKmh = _p.getUChar("rmLights", 10);
         _s.remindBrakeKmh  = _p.getUChar("rmBrake", 5);
+        _s.tyreThr  = _p.getUChar("tyThr", 15);
+        _s.tyreBarF = _p.getUChar("tyBarF", 22);
+        _s.tyreBarR = _p.getUChar("tyBarR", 20);
         _s.logLevel  = _p.getUChar("logLv", 2);
         _s.logTags   = _p.getString("logTags", "");
         _s.logWeb    = _p.getUChar("logWeb", 4);
@@ -154,6 +157,9 @@ namespace Cfg
         _p.putBool  ("wifiAuto", _s.wifiAuto);
         _p.putUChar ("rmLights", _s.remindLightsKmh);
         _p.putUChar ("rmBrake",  _s.remindBrakeKmh);
+        _p.putUChar ("tyThr",    _s.tyreThr);
+        _p.putUChar ("tyBarF",   _s.tyreBarF);
+        _p.putUChar ("tyBarR",   _s.tyreBarR);
         _p.putUChar ("logLv",    _s.logLevel);
         _p.putString("logTags",  _s.logTags.c_str());
         _p.putUChar ("logWeb",   _s.logWeb);

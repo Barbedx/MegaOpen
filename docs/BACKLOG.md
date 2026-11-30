@@ -17,6 +17,85 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-11-30 — Racelogic's Mégane II file against `decode_defaults.inc`:
+  two rows it has and we do not, three where it disagrees.** The file
+  (`../decode/Renault-Megane II (2002-2010).REF`) holds 30 records, 20 signals
+  without the mph copies; its start bit counts from the frame's end (bit 63 =
+  byte 0 bit 7), which puts rpm, steering, pedal, handbrake and all nine
+  `0x60D` bits (acc 49, on 50, main beam 51, indicators 53 / 54, dipped 57,
+  side 58, doors 59 / 60) exactly on our rows, so `SIG_KEY_ACC` / `SIG_KEY_ON`
+  (`DF_HYPOTHESIS`) have a second source. Not in ours: `Brake_Position`
+  `0x35D` bit 28 (byte 4 bit 4; ours takes the brake from `0x181` byte 5, and
+  has byte 4 bit 6 as `SIG_ROLLING`, a hypothesis); `Ignition_-_Starter_Position`
+  `0x1F9` bit 60 (byte 0 bit 4; no `0x1F9` row at all). Disagrees: wipers
+  `0x35D` bits 41 / 42 / 43 (byte 2 bits 1-3: fast, trigger, once) against our
+  `SIG_WIPERS` at byte 2 bits 5-7; coolant `0x551` byte 0 as raw - 50 against
+  our raw - 40; `Fuel_Consumption` `0x551` byte 1 as 1 mm³ a count against
+  our 80 mm³ (`DF_HYPOTHESIS`). None of the five checked against a capture.
+- **2026-11-30 — the four wheel speeds are on the car's bus: `0x284` and
+  `0x285`, 50 frames/s each; the docs say the ids are unknown.** Racelogic's
+  Mégane II file (`../decode/Renault-Megane II (2002-2010).REF`, decoded):
+  `0x284` front, `0x285` rear, 16-bit big-endian at bytes 0-1 and 2-3
+  (its start bits 48 / 32 = FR / FL and RR / RL, by the same numbering that
+  puts rpm at `0x181` bytes 0-1: left/right not checked against a turn),
+  `0x284` bytes 4-5 = indicated speed x100. In the car's capture
+  (mo-4580 session 0607): bytes 4-5 equal `0x354` (71.10 vs 71.04 km/h),
+  the four fields agree on a straight (14443 / 14506 / 14387 / 14425) and
+  split by side in a turn (4312 / 4800 / 4256 / 4718); byte 6 counts, byte 7
+  changes each frame (a checksum?). Raw / speed there is about 203 per km/h,
+  so Racelogic's factors 0.00541 / 0.00537 read 78 km/h at an indicated 71:
+  the scale is not settled. Not in `decode_defaults.inc`;
+  `docs/raise-protocol.md` §6 (line 403, 432) and `docs/megane-can-ids.md`
+  have no ids for them. Asked for as the source of an indirect tyre-pressure
+  warning (owner, 2026-11-30). SAME DAY: four factory rows (hypothesis) and
+  `docs/megane-can-ids.md` have them; the tyre check is `src/vehicle/Itpms.*`.
+  A colleague's code for the same car reads bytes 0-1 as the LEFT wheel and
+  takes the speed from bytes 2-3 x0.01 (that is a wheel count: 145 at an
+  indicated 71 in our capture).
+- **2026-11-30 — the tyre check (Itpms) is written from recordings and has
+  never run in the car.** Open: (a) left / right of `0x284` / `0x285` (the
+  card's «Поміняти лівий і правий»; in ten long turns of sessions 0607, 0991,
+  1183, 0280 the bytes 2-3 wheel is the outer one exactly when `steering` is
+  positive, so the two questions are one); (b) the head unit's tyre panel
+  with our `0x25` has only ever been seen with pinned values; (c) the
+  threshold (0.15 %) and the pressure guess (0.15 % = a quarter) come from
+  general figures, not from a tyre let down on this car; (d) no factory rule
+  shows a popup for `tyre_low` (a rule `tyre_low != 0` does it by hand);
+  (e) the car's saved map has no wheel rows until «Додати колеса в мапу» is
+  pressed. Evidence for what is known: `test/test_itpms`, replayed on
+  sessions 0607 / 1183 / 0280 (diagonal within 0.03 % as recorded).
+- **2026-11-30 — Racelogic's Mégane II file against our rows, checked on the
+  car's 13 capture sessions (mo-4580).** (a) Coolant `0x551` b0: ours
+  (raw - 40) holds, theirs (raw - 50) does not: a cold start in session 0607
+  reads raw 48 = 8 °C with 5 °C outside (theirs: -2 °C), a warm engine raw
+  120-125 = 80-85 °C. (b) Fuel counter `0x551` b1: ours (80 mm³ a count)
+  gives 6.3 / 8.5 / 13.9 / 16.8 / 18.4 L/100 km over five short winter drives,
+  theirs (1 mm³) 0.1-0.2: the row is still flagged a hypothesis. (c) Their
+  brake, `0x35D` byte 4 bit 4, is the same signal as our `0x181` brake:
+  equal in 709 of 714 frames where either is set; nothing to add. (d) Their
+  starter, `0x1F9` byte 0 bit 4: rises 7 times in 5 sessions, each time at
+  0 rpm; we have no such signal. (e) Wipers `0x35D` byte 2: the values seen
+  are 00, 20, 40, C0, E0, so only bits 5-7 (our row) ever move; their bits
+  1-3 never do in these sessions (whether the wipers ran is not marked).
+  Not done: an audit of every factory row against the captures (the owner
+  asked for one).
+- **2026-11-30 — which frames a factory tyre-pressure system (SSPP) puts on
+  the bus is not known here.** The owner asked about SENDING them so the
+  cluster shows pressures. `../ddt-db` has only the diagnostic side (UCH
+  `2166`, the cluster's option `Présence SSPP`, write `3B110B10`); the X84
+  broadcast matrix the decode rows came from (commit daa4580, "DDT2000
+  v84.05") is not in `../ddt-db`, `../decode`, `../pyren-web/data` or the
+  repo. Sending on CAN A is against the listen-only rule as it stands.
+- **2026-11-30 — oil level (`0x715` byte 3, bits 2-5) over all 13 capture
+  sessions of mo-4580: 1 or 2 of 15, never more; not compared with the
+  cluster.** Raw byte `0x04` (level 1) in 11 sessions; `0x08` (level 2) from
+  144 s of session 0927 to 1306 s of session 0991, then `0x04` again; all
+  three changes with the engine stopped. One frame each of `0xC8` (0991,
+  360 s) and `0xC4` (1183, 1246 s): the top two bits, the `SIG_MIL`
+  hypothesis row, the level untouched. A colleague with the same formula sees
+  a different value after each engine start on his car. Item 12 of
+  `docs/car-test-can-signals.md` (compare with the cluster) is still open, so
+  whether 1-2 of 15 is a true reading is unknown.
 - **2026-11-25 — the car cannot update from GitHub (owner: "an error while
   downloading", over WiFi and through the app).** mo-4580 boots 297-298 are
   still 1.11.0 (no 1.12.x ever reached the car). Two installs of

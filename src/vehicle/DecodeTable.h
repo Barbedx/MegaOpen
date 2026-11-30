@@ -48,7 +48,7 @@ namespace Vehicle
 
     struct DecodeTable {
         // Sanity caps, not sizes: the arrays grow as a car needs (PsArray,
-        // in PSRAM). The factory has 62 rows.
+        // in PSRAM). The factory has 68 rows.
         static constexpr uint16_t MAX_ROWS   = CanDecode::MAX_ROWS;   // 512
         static constexpr uint16_t MAX_CONSTS = 128;
 

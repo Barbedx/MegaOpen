@@ -600,7 +600,7 @@ static const char* const kNotInRegistry[] = {"ssid", "pass", "mdnsName", "apName
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(592, sizeof(Settings),
+    TEST_ASSERT_EQUAL_MESSAGE(596, sizeof(Settings),
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
@@ -608,8 +608,8 @@ void test_settings_struct_unchanged()
         const SEntry& e = Registry::at(i);
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
     }
-    // 56 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six), all in the registry.
-    TEST_ASSERT_EQUAL(56, n);   // + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep
+    // 59 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the tyres three), all in the registry.
+    TEST_ASSERT_EQUAL(59, n);   // + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, + tyreThr/tyreBarF/tyreBarR
     (void)kNotInRegistry;
 }
 

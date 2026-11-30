@@ -591,6 +591,14 @@ g('/api/logs/tags',()=>({tags:['boot','wifi','hu','key','car','push','ota'].map(
 /* /api/gears (src/net/WebUiMap.cpp): живі значення передачі, таблиця, піки навчання */
 g('/api/gears',()=>{const v=S.car&&S.car.speed!==undefined?S.car.speed:4250,r=2100,k=Math.round(v/r*100);
  return {speed:v,rpm:r,ratio:k,gear:k>230?4:3,clutch:0,neutral:0,table:[80,147,207,275,359,431],peaks:[[147,40],[207,95]]}});
+/* /api/tyres (src/net/WebUiMap.cpp, Vehicle::Itpms): колеса наживо, блок росте, калібрування за хвилину */
+const tyView=()=>{const y=S.ty||(S.ty={cal:true,calAt:0,swap:false,bound:true});const v=S.car&&S.car.speed!==undefined?S.car.speed:7100,k=v*2.03;
+ const calib=y.calAt&&now()-y.calAt<60000,w=[1.0005,1.0018,0.9995,0.9982].map(x=>Math.round(k*x));if(y.swap)[w[0],w[1],w[2],w[3]]=[w[1],w[0],w[3],w[2]];
+ if(y.calAt&&!calib){y.cal=true;y.calAt=0}
+ return {state:calib?2:!y.cal?1:4,low:0,why:v<4000?1:0,have:y.cal&&!calib,dev:[1,-2,2,-1],diag:0,blockPct:Math.floor(now()/300)%100,calPct:calib?Math.floor((now()-y.calAt)/600):0,blocks:12,
+  calibrated:y.cal,cal:[5,18,-5,-18],wheels:w,steer:28,speed:v,bound:y.bound,calS:60,blockS:30,thr:S.set.tyreThr??15,barF:S.set.tyreBarF??22,barR:S.set.tyreBarR??20}};
+g('/api/tyres',tyView);
+po('/api/tyres',b=>{const y=(tyView(),S.ty);if(b.calibrate){y.calAt=now();y.cal=false}if(b.swap)y.swap=!y.swap;if(b.bind)y.bound=true;return b.test?{ok:true,bytes:'2E 25 06 C4 16 16 0A 14 FF 44'}:{ok:true}});
 /* CarDiag (src/app/CarDiag.cpp): 21 C1 клімату; проба — одна відповідь, опитування — салон повільно гріється */
 const dgView=()=>{const v=S.dg||(S.dg={on:false,session:false,interval:5,ok:0,sent:0,last:'',at:0,cabin:9.5,set:20,blower:0,dist:0,recirc:0,ac:0,clear:0});
  if(v.on&&now()-v.at>v.interval*1000){v.at=now();v.sent++;v.ok++;v.last='ok';v.cabin=Math.min(24,v.cabin+0.5)}

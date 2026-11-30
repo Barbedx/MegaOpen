@@ -553,7 +553,7 @@ void test_the_factory_table_loads_with_its_constants()
 {
     static DecodeTable a;
     a.factory();
-    TEST_ASSERT_EQUAL_UINT8(63, a.row.size());
+    TEST_ASSERT_EQUAL_UINT8(68, a.row.size());
     writeForTheSimulator(a);
     TEST_ASSERT_TRUE(a.bindConst(SIG_KEY_ON, 1));
     TEST_ASSERT_TRUE(a.bindConst(SIG_OUT_TEMP, -12));
