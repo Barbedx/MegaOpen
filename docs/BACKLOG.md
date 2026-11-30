@@ -52,6 +52,16 @@ where.
   A colleague's code for the same car reads bytes 0-1 as the LEFT wheel and
   takes the speed from bytes 2-3 x0.01 (that is a wheel count: 145 at an
   indicated 71 in our capture).
+- **2026-11-30 19:40 — v1.12.14 (605a2b3) is Latest; its rc1 asset is
+  bench-verified.** `megaopen-t2can-1.12.14.bin` (sha256 8d40bc85..) by OTA
+  to mo-8428 from 1.12.13: `[ota] CONFIRMED (healthy 60s)` at 72 s, rc_smoke
+  63/0. On the bench (no car bus): `GET /api/tyres` state 0, `bound` true;
+  `POST {"test":true}` sent `2E 25 06 C4 16 16 0A 14 FF C7` (seen in
+  `/api/canbox/last`), `{"calibrate":true}` 200; `starter` exists, no value.
+  The bench has no head unit and no wheels: the tablet's tyre panel and the
+  check itself are still unseen. The owner's idea the same day, not started:
+  a check list in the page for after an update (each signal's live value, a
+  step to do in the car, ✓ / ✗ into the map's confirm).
 - **2026-11-30 — the tyre check (Itpms) is written from recordings and has
   never run in the car.** Open: (a) left / right of `0x284` / `0x285` (the
   card's «Поміняти лівий і правий»; in ten long turns of sessions 0607, 0991,
