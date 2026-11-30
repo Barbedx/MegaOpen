@@ -35,6 +35,26 @@ where.
   on 1.12.x; if the car still idles at 20-35 kB, find the taker before
   touching the budget's numbers. Where: `src/net/GhOta.cpp`,
   `src/net/NetBudget.h`, `docs/design/stabilisation-1-12.md`.
+- **2026-11-30 — v1.12.13-rc2 (df16fe8) verified on the bench; the car's USB
+  failure is NOT reproduced there, so its fix is unproven.** The asset went in
+  through the USB link itself (`/ota/upload` in 1 kB HTTP_REQ frames from the
+  PC: 1836 frames in 23.5 s, the longest write 136 ms), `[ota] CONFIRMED`,
+  rc_smoke 63/0, `usb_link.py cable 25`: GOOD, four release-list checks
+  through the link (163 kB each): `bad 0`. But 1.12.12 passed the same before
+  the change (eight checks, `bad 0`), so the bench with a PC as the host does
+  not show what the car shows. What differs in the car: the host is the
+  tablet's app, the board is loaded (CAN 800 fps, the capture, the panel, the
+  push), and `bad` there grew before any long download (boot 308: 0 -> 2910
+  between 181 and 421 s, with `fails=1`: an app request to the board that
+  failed). Second suspect, in the app: `UsbLink.kt` `write` gives up after 2 s
+  (`bulkTransfer` cannot say how much of the frame went out), and the board
+  stops reading USB while a request waits for its web server (`reqWaiting`);
+  a write cut there leaves half a frame in the stream. The board's `txWaitMax
+  1940` in boot 308 is that 2 s. Not changed yet: needs the tablet.
+- **2026-11-30 — the first `/ota/start` after a quiet spell is not answered, a
+  third time, now through the link.** Bench, 1.12.12, up 20 min: `link FAIL:
+  timeout`; four more right after: 200 in 0.0 s. Not the WiFi then (the
+  request came over USB to 127.0.0.1): the web server or the route itself.
 - **2026-11-30 — the USB link's lost packets: a cause found by reading, a fix
   in 1.12.13-rc2, NOT reproduced and NOT verified.** `UsbPipe::kick()` re-armed
   OUT with a zero-byte read whenever the FIFO was empty; usbd clears the
