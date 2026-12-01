@@ -153,3 +153,19 @@ document.addEventListener('click',e=>{
  const mb=e.target.closest('.multi button');if(mb){mb.classList.toggle('on');const m=mb.parentElement;m.dataset.v=$$('button.on',m).map(b=>b.dataset.key).join(',');m.dispatchEvent(new Event('change',{bubbles:true}));return}
  const ib=e.target.closest('.i');if(ib){const h=(ib.closest('.l')||ib.parentElement).querySelector('.hint');if(h)h.hidden=!h.hidden}
 });
+/* редактор у вікні (.sheet): правило (.rule.open), поле ГУ (tr.mapEd), прив'язка сигналу (tr.bindEd)
+   стоять поверх сторінки, а не розкриваються в списку: на вузькому екрані знизу, на ширшому посередині.
+   Затемнення під ним; дотик поза ним, ✕ (data-sheetx) або Esc закриває. Розмітка лишається на місці
+   (збереження читає поля звідти), тож вікно стежить за DOM само, без викликів зі сторінок. */
+const SHEET={sel:'tr.mapEd,tr.bindEd,.rule.open',
+ cur(){return $(this.sel)},
+ close(){const el=this.cur();if(!el)return;if(el.matches('.rule')){const b=$('button[data-open]',el);if(b)b.click();return}el.remove()},
+ sync(){const on=!!this.cur();this.scrim.hidden=!on;document.body.classList.toggle('sheeted',on)},
+ init(){this.scrim=document.createElement('div');this.scrim.id='scrim';this.scrim.hidden=true;document.body.appendChild(this.scrim);
+  this.scrim.addEventListener('click',()=>this.close());
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&this.cur())this.close()});
+  document.addEventListener('click',e=>{if(e.target.closest('[data-sheetx]'))this.close()});
+  let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;this.sync()})}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']})}};
+if(document.body)SHEET.init();else document.addEventListener('DOMContentLoaded',()=>SHEET.init());
+/* голова вікна: назва і ✕ */
+const sheetHead=title=>`<div class="shh"><b>${esc(title)}</b><button class="btn sm" type="button" data-sheetx aria-label="${esc(t('x.close'))}" title="${esc(t('x.close'))}">✕</button></div>`;

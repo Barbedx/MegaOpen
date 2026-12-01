@@ -1586,6 +1586,7 @@
  "ru.idle": "—",
  "ru.off": "off",
  "ru.open": "open / close",
+ "x.close": "Close",
  "ru.tpl": "A template for the signal in «when»:",
  "ru.tplChanged": "on every change",
  "ru.tplRises": "when it appears",

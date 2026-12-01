@@ -41,7 +41,7 @@ const srcList=(M,live)=>M.map((m,i)=>{const x=((live||{}).sigs||[])[i]||[];retur
 const srcOpts=(L,cls)=>L.filter(s=>s.cls===cls).map(s=>[s.id,lvName(s.m)+' · '+s.id+(s.v==null?'':' = '+lvVal(s.m,s.v))]);
 const srcClsOpts=L=>LV_CLS.filter(c=>c!=='all'&&L.some(s=>s.cls===c)).map(c=>[c,t('lv.cls.'+c)+' · '+L.filter(s=>s.cls===c).length]);
 /* редактор «Звідки» поля ГУ; посилання [data-goto] — до сигналу на вкладці «Сигнали», з відкритою прив'язкою */
-const mapEd=(r,sigs,live)=>{const ru=r.rule||{from:'auto',src:'',mul:1,div:1,add:0},L=srcList(sigs||[],live),cur=L.find(s=>s.id===ru.src),cc=cur?cur.cls:((srcClsOpts(L)[0]||[])[0]||'none'),cs=ru.src||((srcOpts(L,cc)[0]||[])[0]||'');return `<tr class="mapEd" data-for="${r.id}"><td colspan="4"><div class="mg">
+const mapEd=(r,sigs,live)=>{const ru=r.rule||{from:'auto',src:'',mul:1,div:1,add:0},L=srcList(sigs||[],live),cur=L.find(s=>s.id===ru.src),cc=cur?cur.cls:((srcClsOpts(L)[0]||[])[0]||'none'),cs=ru.src||((srcOpts(L,cc)[0]||[])[0]||'');return `<tr class="mapEd" data-for="${r.id}"><td colspan="4">${sheetHead(r.name||r.id)}<div class="mg">
  <label>${t('ca.from')}${sel('#from',[['auto',r.def?t('ca.fromDefL',ruleLbl(r.def)):t('ca.fromOwn')],...(r.def?[['own',t('ca.fromOwnL')]]:[]),['sig',t('ca.fromSig')],['k',t('ca.fromK')],['off',t('ca.fromOff')]],ru.from,'data-str')}</label>
  <label data-fr="sig">${t('ca.fromCls')}${sel('#fcls',srcClsOpts(L),cc,'data-str')}</label>
  <label data-fr="sig">${t('ca.fromSigPick')}${sel('#fsrc',srcOpts(L,cc),cs,'data-str')}<a href="#" data-goto="${esc(cs)}" data-gosrc>${esc(lvName((sigs||[]).find(m=>m[0]===cs)||[cs]))}</a></label>
@@ -73,7 +73,7 @@ const ruSum=x=>{const g=x.gesture,acts=(x.do||[]).map(a=>ruEnum('ruleEffects',a.
 const ruTpl=()=>[['changed',t('ru.tplChanged')],['rises',t('ru.tplRises')],['falls',t('ru.tplFalls')]];
 const ruleHTML=(x,i,open)=>{const g=x.gesture,isG=!!g,keys=isG?(g.keys||[]).filter(k=>realActions().some(a=>a.id===k)):[];
  return `<div class="rule mac${open?' open':''}" data-r="${i}" data-kind="${isG?'g':'s'}">
- <div class="mh">${sw('#on',x.on!==false,`aria-label="${esc(t('ru.on'))}"`)}<input class="in grow" data-f="name" value="${esc(x.name||'')}" maxlength="31" aria-label="${esc(t('ru.name'))}"><span class="rsum" data-open title="${esc(t('ru.open'))}">${esc(ruSum(x))}</span><span class="chip off" data-live>${esc(ruLive(x.live))}</span><button class="btn sm" type="button" data-open aria-expanded="${open?'true':'false'}" title="${esc(t('ru.open'))}">${open?'▴':'▾'}</button></div>
+ <div class="mh">${sw('#on',x.on!==false,`aria-label="${esc(t('ru.on'))}"`)}<input class="in grow" data-f="name" value="${esc(x.name||'')}" maxlength="31" aria-label="${esc(t('ru.name'))}"${open?'':' readonly data-open'}><span class="rsum" data-open title="${esc(t('ru.open'))}">${esc(ruSum(x))}</span><span class="chip off" data-live>${esc(ruLive(x.live))}</span><button class="btn sm" type="button" data-open aria-expanded="${open?'true':'false'}" title="${esc(t('ru.open'))}">${open?'▴':'▾'}</button></div>
  <div class="rb">${isG?`<div class="multi" data-f="keys" data-v="${esc(keys.join(','))}">${realActions().map(a=>`<button type="button" data-key="${esc(a.id)}" class="${keys.includes(a.id)?'on':''}">${esc(a.name)}</button>`).join('')}</div>
  <div class="mg"><label>${t('ru.trigger')}${sel('#trigger',enumOpts('ruleTriggers').filter(o=>o[0]!=='off'),g.trigger,'data-str')}</label>
  <label data-taps>${t('ru.taps')}${num('#taps',g.taps||3,'min="2" max="10"')}</label><label data-taps>${t('ru.window')}${num('#windowMs',g.windowMs||600,'min="50" max="2000" step="50"')}</label>
@@ -82,7 +82,7 @@ const ruleHTML=(x,i,open)=>{const g=x.gesture,isG=!!g,keys=isG?(g.keys||[]).filt
  <label>${t('ru.pause')}${num('#pause',x.pause??(isG?0:5),`min="${isG?0:1}" max="65535"`)}</label></div>
  ${isG?'':`<div class="fr rtpl"><small class="muted">${t('ru.tpl')}</small>${ruTpl().map(([f,n])=>`<button class="btn sm" type="button" data-tpl="${f}">${esc(n)}</button>`).join('')}</div>`}
  <div class="acts">${(x.do||[]).map((a,k)=>actHTML(a,k)).join('')}</div>
- <div class="mf"><span class="mw"></span><button class="btn sm" type="button" data-addact>${t('ru.addAct')}</button><button class="btn sm" type="button" data-test>${t('ru.try')}</button><button class="btn sm dng" type="button" data-del>${t('ru.del')}</button></div></div></div>`};
+ <div class="mf"><span class="mw"></span><button class="btn sm" type="button" data-addact>${t('ru.addAct')}</button><button class="btn sm" type="button" data-test>${t('ru.try')}</button><button class="btn sm dng" type="button" data-del>${t('ru.del')}</button><button class="btn sm pri" type="button" data-rsave>${t('ca.save')}</button></div></div></div>`};
 const ruVis=c=>{$$('.act',c).forEach(a=>{const fld=ruFld($('[data-f="effect"]',a).value);$$('[data-show]',a).forEach(l=>l.hidden=!l.dataset.show.split(' ').includes(fld||'-'))});
  const tg=$('[data-f="trigger"]',c);if(tg)$$('[data-taps]',c).forEach(l=>l.hidden=tg.value!=='sequence')};
 const MAP_TABS={sig:'lvCard',fields:'cMap',formulas:'fmCard',rules:'ruCard'};
@@ -192,6 +192,8 @@ SCR.map={title:'map.title',hidden:true,async render(m){
   if(b.dataset.addact!==undefined){this.R=this.readRules();if(this.R[i].do.length>=3)return;this.R[i].do.push({effect:'popup',arg:''});this.drawRules();return}
   if(b.dataset.delact!==undefined){this.R=this.readRules();this.R[i].do.splice(+b.closest('.act').dataset.a,1);this.drawRules();return}
   if(b.dataset.test!==undefined){run(b,()=>API.post('/api/rules/test?id='+i),t('ru.queued'));return}
+  /* «Зберегти» у вікні: усі правила, як кнопка під списком; удача закриває вікно, помилка лишає його з причиною */
+  if(b.dataset.rsave!==undefined){const was=this.ro;this.ro=-1;run(b,()=>ruSave().catch(e=>{if(this.ro<0)this.ro=was;throw e}),t('ru.saved'));return}
   if(b.dataset.del!==undefined)ask(b,t('ru.delAsk',$('[data-f="name"]',c).value),()=>{this.R=this.readRules();this.R.splice(i,1);this.ro=-1;this.drawRules()})});
  $('#ruAddS').onclick=()=>{this.R=this.readRules();this.R.push({name:t('ru.newName'),on:true,when:'',pause:5,do:[{effect:'popup',arg:''}]});this.ro=this.R.length-1;this.drawRules();const n=$$('#ruT [data-f="when"]').pop();if(n)n.focus()};
  $('#ruAddG').onclick=()=>{this.R=this.readRules();this.R.push({name:t('ru.newName'),on:true,gesture:{trigger:'combo',keys:[],taps:3,windowMs:600,swallow:true},when:'',pause:0,do:[{effect:'key',codeHex:'07'}]});this.ro=this.R.length-1;this.drawRules();hlRow($$('#ruT .rule').pop())};

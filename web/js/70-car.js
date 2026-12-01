@@ -11,7 +11,7 @@ const fmtV=r=>r.v==null?DASH:r.kind==='b'?(r.v?t('ca.yes'):t('ca.no')):(+r.v).to
 /* прив'язка сигналу до машини: CAN-рядок, константа або вимк. Одна на сигнал (POST /api/map {rows:[{id,src,k,can}]},
    id — назва сигналу); редагується в таблиці сигналів («Мапа» › «Сигнали»), рядок — GET /api/map?sig=<назва> */
 const bindLbl=r=>r.src==='can'&&r.can?t('ca.byte',r.can.id,r.can.byte)+(r.can.len>1?'–'+(r.can.byte+r.can.len-1):''):r.src==='const'?t('ca.const',r.k):r.calc?t('ca.calc'):t('ca.unbound');
-const bindEd=(r,cols)=>{const c=r.can||{id:'',byte:0,len:1,shift:0,mask:'FF',mul:1,div:1,add:0,le:false,signed:false};return `<tr class="bindEd" data-for="${r.id}"><td colspan="${cols}"><div class="mg">
+const bindEd=(r,cols)=>{const c=r.can||{id:'',byte:0,len:1,shift:0,mask:'FF',mul:1,div:1,add:0,le:false,signed:false};return `<tr class="bindEd" data-for="${r.id}"><td colspan="${cols}">${sheetHead(tHas('k.sig.'+r.id)?t('k.sig.'+r.id):r.name||r.id)}<div class="mg">
  <label>${t('ca.src')}${sel('#src',enumOpts('mapSrc').map(o=>r.calc&&o[0]==='off'?['off',t('ca.calc')]:o),r.src,'data-str')}</label>
  <label data-s="can">ID<input class="in" data-f="id" list="idl" value="${esc(c.id)}" placeholder="0x354" autocomplete="off"></label>
  <label data-s="can">${t('ca.byteL')}${num('#byte',c.byte,'min="0" max="7"')}</label><label data-s="can">${t('ca.len')}${num('#len',c.len,'min="1" max="4"')}</label>

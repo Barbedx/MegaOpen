@@ -203,7 +203,19 @@ canvas.glassC{display:block;width:100%;height:auto;border-radius:8px;border:2px 
 .mapt td small{display:block;color:var(--mute);font-size:12px}
 .srcb{min-height:40px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
 .srcb.can{color:var(--ok);background:var(--okB);border-color:transparent}.srcb.k{color:var(--acc)}.srcb.no{color:var(--off);cursor:default}
-.mapEd td{background:var(--panel2)}
+/* редактор у вікні (SHEET, 20-kit.js): правило, поле ГУ, прив'язка сигналу — поверх сторінки,
+   знизу на вузькому екрані, посередині на ширшому; список під ним лишається одним рядком на запис */
+#scrim{position:fixed;inset:0;z-index:50;background:var(--ov)}
+body.sheeted{overflow:hidden}
+tr.mapEd,tr.bindEd,.rule.open{display:block;position:fixed;z-index:51;left:0;right:0;bottom:0;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+ background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -8px 32px var(--shd);padding:12px 12px calc(14px + env(safe-area-inset-bottom))}
+tr.mapEd>td,tr.bindEd>td{display:block;padding:0;border:0;background:none}
+@media (min-width:560px){tr.mapEd,tr.bindEd,.rule.open{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(460px,94vw);border-radius:16px;box-shadow:0 12px 40px var(--shd)}}
+.shh{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.shh b{flex:1;min-width:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rule.open .mh{position:sticky;top:-12px;z-index:1;background:var(--panel);margin:-12px -12px 0;padding:12px}
+/* закрите правило: ім'я читається як текст і відкриває вікно */
+.rule:not(.open) .mh .in.grow[readonly]{border-color:transparent;background:none;padding-left:2px;font-weight:700;cursor:pointer}
 .mapEd .mg{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
 .tcell{display:flex;gap:4px;align-items:center}
 .tcell .in{width:84px}

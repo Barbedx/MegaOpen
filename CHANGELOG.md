@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- The web page's editors no longer open inside their list: a rule, a head-unit field («Поля ГУ») and a signal's binding («Сигнали») open in a window over the page (from the bottom on a phone, in the middle on a wider screen such as the head unit's), with a dimmed page under it; a tap outside, ✕ or Esc closes it. The list stays one row a record. A closed rule's name reads as text and opens it; the rule's window has its own «Зберегти» (saves all rules and closes on success).
+
 ## [1.12.15] - 2026-12-01
 
 ### Added
