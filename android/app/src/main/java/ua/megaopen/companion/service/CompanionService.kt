@@ -59,6 +59,9 @@ class CompanionService : LifecycleService() {
         graph.usbSeen.start()
         graph.media.refresh()
         graph.mediaSender.start()
+        graph.snapshot.start()
+        // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
+        lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
         reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection) { text -> speak(text) }
         lifecycleScope.launch {
             graph.connection.alerts.collect { a ->
@@ -98,6 +101,8 @@ class CompanionService : LifecycleService() {
         reminders?.stop()
         window.remove()
         graph.mediaSender.stop()
+        graph.snapshot.stop()
+        graph.brightness.stop()
         try { unregisterReceiver(detach) } catch (_: Exception) {}
         graph.connection.stop()
         super.onDestroy()

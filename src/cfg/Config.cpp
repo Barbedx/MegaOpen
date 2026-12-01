@@ -122,6 +122,10 @@ namespace Cfg
         _s.keyPopup    = _p.getBool  ("keyPop",   true);
         _s.keyPopupMs  = _p.getUShort("keyPopMs", 2000);
         _s.ledHuSleepS = _p.getUShort("ledHuSleep", 90);
+        _s.huBright     = _p.isKey("huBr")     ? _p.getBool  ("huBr", false)     : false;
+        _s.huBrightGain = _p.isKey("huBrGain") ? _p.getUShort("huBrGain", 100)   : 100;
+        _s.huBrightMin  = _p.isKey("huBrMin")  ? _p.getUChar ("huBrMin", 0)      : 0;
+        _s.huBrightMax  = _p.isKey("huBrMax")  ? _p.getUChar ("huBrMax", 100)    : 100;
 
         _s.routeUart   = _p.getUChar("rtUart", Keys::CLASS_ALL);
         _s.routeAms    = _p.getUChar("rtAms",  Keys::CLASS_TRANSPORT);
@@ -216,6 +220,10 @@ namespace Cfg
         _p.putBool  ("keyPop",   _s.keyPopup);
         _p.putUShort("keyPopMs", _s.keyPopupMs);
         _p.putUShort("ledHuSleep", _s.ledHuSleepS);
+        _p.putBool  ("huBr",     _s.huBright);
+        _p.putUShort("huBrGain", _s.huBrightGain);
+        _p.putUChar ("huBrMin",  _s.huBrightMin);
+        _p.putUChar ("huBrMax",  _s.huBrightMax);
 
         _p.putUChar ("rtUart", _s.routeUart);
         _p.putUChar ("rtAms",  _s.routeAms);

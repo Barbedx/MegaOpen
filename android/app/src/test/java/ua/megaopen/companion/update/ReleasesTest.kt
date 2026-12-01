@@ -96,7 +96,7 @@ class ReleasesTest {
     }
 
     @Test fun theInfoLineGoesAsAForm() {
-        assertEquals("msg=tablet%3A+a+%26+b", String(ua.megaopen.companion.board.DeviceInfo.form("tablet: a & b")))
+        assertEquals("msg=tablet%3A+a+%26+b", String(ua.megaopen.companion.board.BoardLog.form("tablet: a & b")))
     }
 
     @Test fun sumLine() {

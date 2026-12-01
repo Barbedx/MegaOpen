@@ -113,6 +113,9 @@
     <string name="diag_usb_came">%1$s plugged in: %2$s (%3$s)</string>
     <string name="diag_usb_went">%1$s unplugged: %2$s (%3$s)</string>
     <string name="diag_last_error">Last error: %1$s</string>
+    <string name="diag_snapshot">Settings snapshot to the board's log</string>
+    <string name="diag_snapshot_note">Every Android setting of this head unit into the board's log (it goes to GitHub with the log). To find what a mode writes: press, switch the mode in the head unit's settings, press again. Changes are logged by themselves too while the app runs.</string>
+    <string name="diag_snapshot_sent">Sent: the rows reach the board's log in a few seconds.</string>
     <string name="diag_about">MegaOpen Companion %1$s · github.com/%2$s</string>
 
     <string name="channel_alerts">Alerts</string>

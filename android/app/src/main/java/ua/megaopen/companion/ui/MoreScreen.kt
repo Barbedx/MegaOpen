@@ -50,6 +50,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import ua.megaopen.companion.AppGraph
@@ -336,8 +337,23 @@ private fun DiagnosticsSection(graph: AppGraph) {
         Text(bleText(ctx, ble, now))
         LinkStatsNote(bleSt)
         UsbDevices(graph)
+        SnapshotRow(graph)
         Note(stringResource(R.string.diag_about, BuildConfig.VERSION_NAME, BuildConfig.RELEASES_REPO))
     }
+}
+
+// Every Android setting into the board's log, to find what the head unit's own
+// modes write (diag/SettingsSnapshot.kt): press, change the mode, press again.
+@Composable
+private fun SnapshotRow(graph: AppGraph) {
+    val board by graph.connection.board.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var sent by remember { mutableStateOf(false) }
+    OutlinedButton(enabled = board != null, onClick = {
+        sent = true
+        scope.launch(Dispatchers.IO) { graph.snapshot.full() }
+    }) { Text(stringResource(R.string.diag_snapshot)) }
+    Note(stringResource(if (sent) R.string.diag_snapshot_sent else R.string.diag_snapshot_note))
 }
 
 @Composable

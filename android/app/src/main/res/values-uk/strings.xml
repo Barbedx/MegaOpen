@@ -105,6 +105,9 @@
     <string name="diag_usb_came">%1$s підключено: %2$s (%3$s)</string>
     <string name="diag_usb_went">%1$s від\'єднано: %2$s (%3$s)</string>
     <string name="diag_last_error">Остання помилка: %1$s</string>
+    <string name="diag_snapshot">Знімок налаштувань у лог плати</string>
+    <string name="diag_snapshot_note">Усі налаштування Android цієї магнітоли — у лог плати (разом із ним — на GitHub). Щоб знайти, що пише якийсь режим: натисни, перемкни режим у налаштуваннях магнітоли, натисни ще раз. Зміни, поки додаток працює, теж пишуться самі.</string>
+    <string name="diag_snapshot_sent">Надіслано: рядки дійдуть у лог плати за кілька секунд.</string>
     <string name="diag_about">MegaOpen Компаньйон %1$s · github.com/%2$s</string>
 
     <string name="channel_alerts">Попередження</string>

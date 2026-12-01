@@ -17,6 +17,66 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-01 — the auto-lights button (left of the wheel, three dots)
+  sends nothing on CAN A, at least while the engine runs, the car stands and
+  the lights are off.** Owner's test, boot 318, capture session 1311
+  (`mo-4580/cap/1311`, r1311-r1334): lights off (`0x60D` b0 06→04 at 567.0 s),
+  dash rheostat down (`0x645` b1 F4→0D at 576.2 s), then 2 long + 3 short,
+  10 s, 2 long + 3 short, rheostat back up (`0x645` b1 0C→F3 at 634.7 s).
+  Between 577 and 634 s no byte of the 55 ids changes in that rhythm and no id
+  appears for the first time; what does change is counters (`0x551` b0 /
+  `0x60D` b5, `0x374`), `0x645` b1 ±1 jitter, `0x2A0` and the fuel level
+  (`0x5C5` b7 ±1). So the button goes to the UCH by wire, or its message lives on
+  another network; whether the auto mode shows up later as a state (dipped
+  beam switching on by itself in the dark, `0x60D` bit 17) is untested.
+  Side result: `0x645` b1 follows the rheostat again (row `SIG_BACKLIGHT`).
+- **2026-12-01 — `0x35D` byte 5 (`SIG_SUN_LUX`, hypothesis) behaves like a
+  light sensor, but only dark data exists.** Session 1311 (after sunset):
+  0 at rest, 1-3 at 93-95 s, flicking 0↔1 every few seconds while driving
+  345-430 s (street lights?). Every capture on GitHub (29.11, 01.12) is
+  after dark, so the scale (`1000 lux/LSB` in the row) is unchecked. Test: a
+  phone torch on the sensor behind the mirror, standing, or a daytime drive.
+- **2026-12-01 — wipers: `0x35D` byte 2 bits 5-7 is right, Racelogic's bits
+  1-3 are not; `0x625` byte 0 carries the wiper motor too.** Same session
+  1311, between two handbrake double-toggles (942.7-945.0 s and
+  990.2-991.4 s, `0x5C5` b0 40/44) the owner put the stalk in 1 for 3 s, 2
+  for 2 s, 0, then 1 → 4. `0x35D` b2: C0 948.1-949.0 (one wipe), C0
+  950.4-952.0, 00; then C0 982.3-983.2 (one wipe), C0 from 984.0, E0 from
+  985.9 to 993.7. So 0 = off, 6 = slow (an intermittent wipe shows as a short
+  6), 7 = fast: it reads the motor, not the stalk position (position 1 is not
+  its own value). `0x625` b0 at rest 82: 84/86 slow, 88/8A fast, bit 0x02
+  flipping about once a second while fast (the park switch, a guess). Nothing
+  else on the bus moved in that rhythm. Not checked: the stalk's single wipe
+  (down) and the washer.
+- **2026-12-01 — the car (1.12.12) cannot take an update from GitHub: it goes
+  through the app on USB and breaks off 3-5 kB short.** Boot 318: `[ota]
+  github: through the app (usb, release-assets.githubusercontent.com)`, then
+  `gh_broke 1888336 1891408` (1167 s) and `gh_broke 1886288 1891408`
+  (1248 s) for `megaopen-t2can-1.12.14.bin`. That is the lost-packet bug 1.12.13
+  fixed (`df16fe8`, `src/link/UsbPipe.cpp`), so the fix cannot arrive by the
+  route it fixes: `AppLink::netFirst()` prefers an app on USB over WiFi, with
+  no way to pick WiFi by hand. Same line: `this 1.12.12 (installed as
+  v1.11.0)`: the stored tag of the last GitHub install says v1.11.0, though
+  the car has had several builds since (`src/net/GhOta.cpp:340`).
+- **2026-12-01 — internal heap ran down to 1.7 kB in the car (1.12.12),
+  then WiFi/TLS allocations failed.** Boot 318: `[hb] heap` 59660 at 12 s,
+  ~33-37 k after 400 s; `W [mem] low min=1752 big=6132` at 2182 s right after
+  `[mem] alloc failed n=4 last size=323 task=wifi`; then `esp-tls-mbedtls:
+  mbedtls_ssl_handshake returned -0x7280` (2241 s) and `esp-aes: Failed to
+  allocate memory` (2347, 2518 s); log push to GitHub stopped arriving after
+  19:50 UTC while the board ran on. Running at the same time: cap push (r1377),
+  USB link with the app (`bad=9118` frames), the app's reconnect at 1856 s.
+  Not analysed which one holds the memory.
+- **2026-12-01 — Companion on the head unit sends no media: `mediaPosts=0`**
+  (health `app`, boot 318 status-0027) while the panel shows "Take/Leave /
+  OHKAYA": that came from the head unit's UART text (`HuMediaSource`, `[media]
+  hu frames=90 text=7`), not from the app's listener. The app does not try:
+  `[link] reqs=6` over 30 min, where `MediaSender` posts every 20 s while
+  `MediaWatch.now` is set; so `now` is null — no notification access, or the
+  playing app (DUDU's own player) has no MediaSession. The board cannot tell
+  which: Companion does not report its media access or the sessions it sees
+  to the board (`[app]` carries the tablet and app versions only).
+
 - **2026-11-30 — Racelogic's Mégane II file against `decode_defaults.inc`:
   two rows it has and we do not, three where it disagrees.** The file
   (`../decode/Renault-Megane II (2002-2010).REF`) holds 30 records, 20 signals

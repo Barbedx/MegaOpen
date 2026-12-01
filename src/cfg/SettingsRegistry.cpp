@@ -458,6 +458,16 @@ namespace Cfg
              0, 1, 0, nullptr, nullptr, S_GET(s.resEnabled), S_PUT(s.resEnabled = v != 0)},
             {"huTitleFirst", "Title first", "link", SType::Bool, W, AP_MEDIA,
              0, 1, 0, nullptr, nullptr, S_GET(s.huTitleFirst), S_PUT(s.huTitleFirst = v != 0)},
+            // The head unit's screen after the dash dimmer (src/app/HuBright.h),
+            // through Companion. Plain reads by the applink task: AP_NONE.
+            {"huBright", "Screen by dash", "link", SType::Bool, W, AP_NONE,
+             0, 1, 0, nullptr, nullptr, S_GET(s.huBright), S_PUT(s.huBright = v != 0)},
+            {"huBrightGain", "Screen gain", "link", SType::Int, W, AP_NONE,
+             10, 400, 10, "%", nullptr, S_GET(s.huBrightGain), S_PUT(s.huBrightGain = (uint16_t)v)},
+            {"huBrightMin", "Screen min", "link", SType::Int, W, AP_NONE,
+             0, 100, 5, nullptr, nullptr, S_GET(s.huBrightMin), S_PUT(s.huBrightMin = (uint8_t)v)},
+            {"huBrightMax", "Screen max", "link", SType::Int, W, AP_NONE,
+             0, 100, 5, nullptr, nullptr, S_GET(s.huBrightMax), S_PUT(s.huBrightMax = (uint8_t)v)},
 
             // ---- read at boot ----------------------------------------------
             G("system", "System", nullptr, W),

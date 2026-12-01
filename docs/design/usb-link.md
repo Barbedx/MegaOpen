@@ -119,7 +119,7 @@ returns what came on a timeout and so never showed the bug: verify on Android.
 | `11` CLOSE | app → board | give up `chan` |
 | `90` HTTP | board → app | raw response bytes; FIN when the server closed |
 | `91` FAIL | board → app | `chan` failed: `busy`, `connect`, `timeout`, `send` |
-| `A0` EVENT | board → app | JSON, `{"t":"alert",seq,sig,value,text}` |
+| `A0` EVENT | board → app | JSON, `{"t":"alert",seq,sig,value,text}` or `{"t":"bright","v":0..100}` |
 | `C0` NET_REQ | board → app | JSON `{"m","url","h":{..},"len"}`; FIN when no body |
 | `C1` NET_BODY | board → app | the request body, FIN on the last |
 | `C2` NET_ACK | board → app | u32: body bytes the board has taken (the credit) |
@@ -163,6 +163,12 @@ Measured on the bench (PC, `tools/usb_link.py bench`): the page (66 kB) at
 
 After a HELLO the board sends each new alert as an `A0` event, from the same
 ring as `/api/alerts`. What was raised before the HELLO is not sent.
+
+The head unit's screen level (`huBright`, src/app/HuBright.h) goes the same
+way: `{"t":"bright","v":n}` after each HELLO and whenever the dash dimmer
+moves it, at most every 300 ms, before any waiting alert. The app sets the
+head unit's brightness with it (android `screen/MsBrightness.kt`: DUDU7's
+`com.syu.ms` toolkit, command 10). Links only: over WiFi the app gets none.
 
 ## Net: the app's internet
 

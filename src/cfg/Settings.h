@@ -142,6 +142,16 @@ namespace Cfg
         uint16_t ledHuSleepS = 90;
         static constexpr uint16_t LED_HU_SLEEP_MIN_S = 70;   // above the clock's minute
 
+        // ---- the head unit's screen brightness (src/app/HuBright.h) ---------
+        // On: the dash dimmer (0x645 b1) as a level 0..100, sent to MegaOpen
+        // Companion as a link event; the app sets the head unit's brightness
+        // with it (DUDU7: com.syu.ms). Level = dimmer % x gain, then held
+        // inside min..max; the instruments unlit (0xFF) = max.
+        bool     huBright     = false;
+        uint16_t huBrightGain = 100;   // %
+        uint8_t  huBrightMin  = 0;
+        uint8_t  huBrightMax  = 100;
+
         // iPhone notifications as a panel popup. Off by default: a popup covers
         // now-playing. Notifications are captured in the web portal either way.
         bool     ancsPopup = false;

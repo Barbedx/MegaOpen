@@ -7,6 +7,7 @@
 #include "lwip/sockets.h"
 #include "../Version.h"
 #include "../app/CarTask.h"
+#include "../app/HuBright.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 #include "../utils/WallClock.h"
@@ -389,6 +390,7 @@ namespace Link
         static App::Car::AlertEntry none[1];
         App::Car::alertsSince(0, none, 0, _evSeq);
         _evMore = false;
+        _brSent = -1;     // a new app: the screen level again
         closeAll();     // a new HELLO is a new app: its old requests are gone
         // ... and the old app's data frame, unless half of it is out already.
         if (_data.n && !(_cur == &_data && _data.at)) {
@@ -424,11 +426,26 @@ namespace Link
         }
     }
 
-    // One alert into the data frame. An app gone quiet: the alerts wait
-    // (_evSeq stays) for it or the next HELLO.
+    namespace { BrightFn s_bright = nullptr; }
+    void setBrightSource(BrightFn fn) { s_bright = fn; }
+
+    // One event into the data frame: the screen level when it changed
+    // (HuBright, at most every EVENT_MS), else one alert. An app gone
+    // quiet: the alerts wait (_evSeq stays) for it or the next HELLO.
     bool Session::eventOne(uint32_t now)
     {
         if (!_hello || !hostLive()) return false;
+        if (s_bright) {
+            const int16_t b = s_bright(now);
+            if (b >= 0 && b != _brSent && now - _brAt >= HuBright::EVENT_MS) {
+                char out[32];
+                const int len = snprintf(out, sizeof(out), "{\"t\":\"bright\",\"v\":%d}", (int)b);
+                if (!fill(_data, EVENT, FIN, 0, (const uint8_t*)out, (size_t)len)) return false;
+                _brSent = b;
+                _brAt = now;
+                return true;
+            }
+        }
         if (!_evMore && now - _evAt < EVENT_MS) return false;
         _evAt = now;
         App::Car::AlertEntry e;

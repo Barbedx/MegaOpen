@@ -1,0 +1,164 @@
+package ua.megaopen.companion.diag
+
+import android.content.Context
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import org.json.JSONObject
+import ua.megaopen.companion.board.BoardLog
+import java.io.File
+
+/**
+ * The head unit's Android settings (System, Secure, Global) into the board's
+ * log, to find what its own modes write (DUDU7's «deep dark», its brightness
+ * levels) without adb in the car:
+ *  - on each connection, what changed since the last snapshot this app saw
+ *    (the first time: everything);
+ *  - every row on [full] (the «Знімок налаштувань» button);
+ *  - each change while the app runs, as it happens (`set <table> <key>: old -> new`).
+ * What Android refuses this app to read is said as a count, never guessed.
+ * Lines: `settings ...`, packed to [BoardLog.MAX].
+ */
+class SettingsSnapshot(private val ctx: Context, private val log: BoardLog) {
+    private class Table(val name: String, val uri: Uri)
+
+    private val tables = listOf(
+        Table("system", Settings.System.CONTENT_URI),
+        Table("secure", Settings.Secure.CONTENT_URI),
+        Table("global", Settings.Global.CONTENT_URI),
+    )
+    private val file = File(ctx.filesDir, "settings-snapshot.json")
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var known: Map<String, String> = emptyMap()
+    private var watching = false
+
+    private val observer = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            val segs = uri?.pathSegments ?: return
+            if (segs.size < 2) return
+            val table = segs[0]
+            val key = segs.last()
+            val now = readOne(table, key) ?: return
+            val id = "$table/$key"
+            val was = known[id]
+            if (was == now) return
+            known = known + (id to now)
+            log.say("settings set $table $key: ${cut(was ?: "(none)")} -> ${cut(now)}")
+        }
+    }
+
+    /** Follow the changes. On the main thread. */
+    fun start() {
+        if (watching) return
+        for (t in tables) {
+            try { ctx.contentResolver.registerContentObserver(t.uri, true, observer) } catch (_: Exception) {}
+        }
+        watching = true
+    }
+
+    fun stop() {
+        if (!watching) return
+        try { ctx.contentResolver.unregisterContentObserver(observer) } catch (_: Exception) {}
+        watching = false
+    }
+
+    /** A board connected: what changed since the last snapshot (all of it the first time). Off the main thread. */
+    fun onConnect() {
+        val (now, notes) = read()
+        val before = load()
+        known = now
+        save(now)
+        if (before == null) {
+            say("settings: first snapshot, ${now.size} rows; ${notes.joinToString(", ")}", now)
+            return
+        }
+        val changed = now.filter { (k, v) -> before[k] != v }
+        val gone = before.keys - now.keys
+        log.say("settings: ${now.size} rows, ${changed.size} changed and ${gone.size} gone since the last connection; ${notes.joinToString(", ")}")
+        pack(changed.map { (k, v) -> "$k=${cut(v)} (was ${cut(before[k] ?: "none")})" })
+        pack(gone.map { "$it gone" })
+    }
+
+    /** Every row, now (the button). Off the main thread. */
+    fun full() {
+        val (now, notes) = read()
+        known = now
+        save(now)
+        say("settings: snapshot by hand, ${now.size} rows; ${notes.joinToString(", ")}", now)
+    }
+
+    private fun say(head: String, rows: Map<String, String>) {
+        log.say(head)
+        pack(rows.toSortedMap().map { (k, v) -> "$k=${cut(v)}" })
+    }
+
+    // Rows joined with "; " into lines the board keeps whole.
+    private fun pack(items: List<String>) {
+        val sb = StringBuilder()
+        for (row in items) {
+            val item = row.take(BoardLog.MAX - PREFIX.length)
+            if (sb.isNotEmpty() && PREFIX.length + sb.length + 2 + item.length > BoardLog.MAX) {
+                log.say(PREFIX + sb)
+                sb.setLength(0)
+            }
+            if (sb.isNotEmpty()) sb.append("; ")
+            sb.append(item)
+        }
+        if (sb.isNotEmpty()) log.say(PREFIX + sb)
+    }
+
+    // "table/key" -> value, and a note per table: its row count or why none.
+    private fun read(): Pair<Map<String, String>, List<String>> {
+        val out = HashMap<String, String>()
+        val notes = ArrayList<String>()
+        for (t in tables) {
+            try {
+                var n = 0
+                ctx.contentResolver.query(t.uri, arrayOf("name", "value"), null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val k = c.getString(0) ?: continue
+                        out["${t.name}/$k"] = c.getString(1) ?: "null"
+                        ++n
+                    }
+                }
+                notes.add("${t.name} $n")
+            } catch (e: Exception) {
+                notes.add("${t.name} refused (${e.javaClass.simpleName}: ${e.message?.take(60)})")
+            }
+        }
+        return out to notes
+    }
+
+    private fun readOne(table: String, key: String): String? = try {
+        when (table) {
+            "system" -> Settings.System.getString(ctx.contentResolver, key)
+            "secure" -> Settings.Secure.getString(ctx.contentResolver, key)
+            "global" -> Settings.Global.getString(ctx.contentResolver, key)
+            else -> null
+        } ?: "null"
+    } catch (e: Exception) {
+        "(refused)"
+    }
+
+    private fun load(): Map<String, String>? = try {
+        if (!file.exists()) null else {
+            val j = JSONObject(file.readText())
+            j.keys().asSequence().associateWith { j.getString(it) }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun save(m: Map<String, String>) {
+        try { file.writeText(JSONObject(m as Map<*, *>).toString()) } catch (_: Exception) {}
+    }
+
+    private fun cut(v: String) = if (v.length > VALUE_MAX) v.take(VALUE_MAX) + "…" else v
+
+    private companion object {
+        const val PREFIX = "settings "
+        const val VALUE_MAX = 60
+    }
+}

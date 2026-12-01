@@ -66,6 +66,9 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     val board: StateFlow<Board?> = _board
     private val _alerts = MutableSharedFlow<Alert>(extraBufferCapacity = 16)
     val alerts: SharedFlow<Alert> = _alerts
+    private val _bright = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    /** The board's screen level for the head unit, 0..100 (an EVENT `{"t":"bright","v":n}`, links only). */
+    val bright: SharedFlow<Int> = _bright
     private val _boardName = MutableStateFlow("")
     /** The board's name as last met (HELLO, WiFi status), "" before: a hint for the Bluetooth picker. */
     val boardName: StateFlow<String> = _boardName
@@ -77,7 +80,14 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     fun start() {
         if (job != null) return
         job = scope.launch {
-            launch { merge(usb.events, ble.events).collect { j -> if (j.optString("t") == "alert") _alerts.emit(alertOf(j, 0)) } }
+            launch {
+                merge(usb.events, ble.events).collect { j ->
+                    when (j.optString("t")) {
+                        "alert" -> _alerts.emit(alertOf(j, 0))
+                        "bright" -> j.optInt("v", -1).takeIf { it in 0..100 }?.let { _bright.emit(it) }
+                    }
+                }
+            }
             loop()
         }
     }

@@ -46,6 +46,7 @@
 #include "app/CarDiag.h"
 #include "app/NetHooks.h"
 #include "app/OtaTrial.h"
+#include "app/HuBright.h"
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
 #include "net/NetJob.h"
 #endif
@@ -475,6 +476,19 @@ void setup()
 #endif
     g_web.begin(g_cfg, App::KeyPath::engine(), App::KeyPath::map(), App::KeyPath::keySink());
     memMark("web");
+#if FEATURE_APP_LINK
+    // The head unit's screen after the dash dimmer (src/app/HuBright.h):
+    // the level each session sends the app. Plain reads of the settings,
+    // as «Radio asleep» does; the dimmer stale after 3 s says nothing.
+    Link::setBrightSource([](uint32_t now) -> int16_t {
+        const Cfg::Settings& s = g_cfg.s();
+        HuBright::Cfg c;
+        c.on = s.huBright; c.gain = s.huBrightGain; c.min = s.huBrightMin; c.max = s.huBrightMax;
+        const int16_t raw = g_state.fresh(Vehicle::SIG_BACKLIGHT, now, 3000)
+                                ? (int16_t)g_state.get(Vehicle::SIG_BACKLIGHT) : -1;
+        return HuBright::level(raw, c);
+    });
+#endif
     // The app's link pipes to the web server: after it listens.
     AppLink::begin(g_wifi.apSsid().c_str());
     AppLink::setWifiOnline([]() { return g_wifi.isSta() && !g_wifi.connecting() && WiFi.status() == WL_CONNECTED; });

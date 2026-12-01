@@ -8,13 +8,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ua.megaopen.companion.board.BoardConnection
+import ua.megaopen.companion.board.BoardLog
 import ua.megaopen.companion.board.DeviceInfo
+import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
 import ua.megaopen.companion.link.UsbSeen
 import ua.megaopen.companion.media.MediaSender
 import ua.megaopen.companion.media.MediaWatch
+import ua.megaopen.companion.screen.MsBrightness
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.update.Updater
 import ua.megaopen.companion.voice.Speaker
@@ -39,6 +43,9 @@ class AppGraph(app: Application) {
     val connection = BoardConnection(app, scope, settings, usb, ble)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
+    val boardLog = BoardLog(scope, connection)
+    val snapshot = SettingsSnapshot(app, boardLog)
+    val brightness = MsBrightness(app, boardLog)
     val updater = Updater(app)
     val speaker by lazy { Speaker(app) }
 
@@ -48,7 +55,13 @@ class AppGraph(app: Application) {
     fun said(text: String) { _lastSaid.value = text }
 
     init {
-        // Each new way in to the board: what this head unit is, into the board's log.
-        scope.launch { connection.board.filterNotNull().collect { b -> DeviceInfo.send(app, b) } }
+        // Each new way in to the board: what this head unit is, and what changed
+        // in its settings since the last time, into the board's log.
+        scope.launch {
+            connection.board.filterNotNull().collect {
+                DeviceInfo.lines(app).forEach(boardLog::say)
+                withContext(Dispatchers.IO) { snapshot.onConnect() }
+            }
+        }
     }
 }

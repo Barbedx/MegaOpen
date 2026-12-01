@@ -74,6 +74,12 @@ namespace Link
         virtual bool kick() { return false; }
     };
 
+    // The head unit's screen level for the app (src/app/HuBright.h): 0..100,
+    // -1 = nothing to say. Set once at boot, before the applink task starts;
+    // asked on that task every pass.
+    using BrightFn = int16_t (*)(uint32_t now);
+    void setBrightSource(BrightFn fn);
+
     class Session {
     public:
         explicit Session(Pipe& pipe) : _pipe(pipe) {}
@@ -187,6 +193,8 @@ namespace Link
         bool         _evMore = false;     // the last ask found an alert: ask again now
         uint32_t     _evSeq = 0;
         uint32_t     _evAt = 0;
+        int16_t      _brSent = -1;        // the screen level the app has, -1 none
+        uint32_t     _brAt = 0;
         volatile uint32_t _lastRx = 0;
         volatile bool     _anyRx = false;
         SessionStats _st;

@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.15] - 2026-12-01
+
+### Added
+- The head unit's screen follows the dash dimmer (`0x645`, the instrument illumination). Settings «Магнітола»: `huBright` (off by default), `huBrightGain` (%), `huBrightMin`, `huBrightMax` (0-100); the instruments unlit = the max. The board sends the level to MegaOpen Companion as a link event (`{"t":"bright","v":n}`, USB or Bluetooth, at most every 300 ms); the app sets it through the DUDU7's `com.syu.ms` toolkit (command 10, the level of the day or night mode the unit is in; its range is the unit's own, about 60-100 % of the backlight). Found in the decompiled `com.syu.ms`; never run on the head unit. Log `[app] bright: ...`.
+- Companion: the head unit's Android settings (System, Secure, Global) into the board's log: what changed since the last connection on each connection (everything the first time), every row on «Знімок налаштувань у лог плати» (Діагностика), and each change as it happens (`[app] settings set <table> <key>: old -> new`). To find what the DUDU7's own modes (its «deep dark») write, without adb.
+- Companion: one queue for every line it puts into the board's log (`board/BoardLog.kt`), since the board takes one line every 300 ms and dropped the rest.
+
 ## [1.12.14] - 2026-11-30
 
 ### Added
