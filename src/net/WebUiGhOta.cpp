@@ -36,6 +36,8 @@ void WebUi::routesGhOta()
         d["phase"]  = GhOta::phaseId(v.phase);
         d["latest"] = v.latest;
         d["asset"]  = v.asset;
+        d["repo"]   = GhOta::repo();
+        if (v.url[0]) d["url"] = v.url;   // the image's link, for a phone (see View::url)
         d["size"]   = v.size;
         d["got"]    = v.got;
         if (v.queued) d["queued"] = true;   // waiting for the log push's part to finish

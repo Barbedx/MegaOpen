@@ -29,7 +29,9 @@ SCR.board={title:'nav.board',async render(m){
  card(t('bd.update'),`<div class="kv"><div><small>${t('bd.fw')}</small><b>${esc(se.fw)}</b></div><div><small>${t('bd.build')}</small><b>${esc(se.build)}</b></div><div><small>${t('bd.boot')}</small><b>${esc(st.boots)}</b></div></div>`+
   (has('ghota')?row(t('bd.gh'),'<span id="ghSt" class="chip off">…</span>','<span id="ghW"></span>',t('bd.ghH'))+
    row(t('bd.ghPre'),sw('/api/fw/channel|pre',fw&&fw.pre),'',t('bd.ghPreH'))+
-   `<div class="fr"><button class="btn" type="button" id="ghChk">${t('bd.check')}</button><button class="btn pri" type="button" id="ghGo" hidden>${t('bd.updateBtn')}</button></div><div class="pad" id="ghP" hidden><div class="bar big"><i id="ghBar"></i></div></div>`+row('','',t('bd.orFile')):'')+
+   `<div class="fr"><button class="btn" type="button" id="ghChk">${t('bd.check')}</button><button class="btn pri" type="button" id="ghGo" hidden>${t('bd.updateBtn')}</button></div><div class="pad" id="ghP" hidden><div class="bar big"><i id="ghBar"></i></div></div>`+
+   row(t('bd.gh.link'),`<a class="btn pri" id="ghA" href="#" target="_blank" rel="noopener" download>${t('bd.gh.linkBin')}</a> <a class="btn" id="ghR" href="#" target="_blank" rel="noopener">${t('bd.gh.linkPage')}</a>`,t('bd.gh.linkW'),'','ghL')+
+   row('','',t('bd.orFile')):'')+
   `<div class="fr"><input type="file" id="otaF" accept=".bin" class="in" style="flex:1"><button class="btn pri" type="button" id="otaGo">${t('bd.updateBtn')}</button></div><div class="pad" id="otaP" hidden><div class="bar big"><i id="otaBar"></i></div></div>`,'cOta','custom')+
  /* логи в GitHub (LogPush): токен ніколи не повертається, лише hasToken */
  (lp?card(t('bd.push'),row(t('bd.pushSt'),'<span id="pSt" class="chip off">…</span>','<span id="pW"></span>',t('bd.pushH'))+
@@ -114,6 +116,9 @@ async gh(){const v=await API.get('/api/fw');if(!$('#ghSt'))return;this.ghTag=v.l
   rebooting:['ok',t('bd.gh.rebooting'),t('bd.gh.rebootingW',v.latest)],failed:['bad',t('bd.gh.failed'),v.err?errLine(v.err):'']}[v.phase]||['off',v.phase,''];
  setChip('#ghSt',st,tx);$('#ghW').textContent=w;$('#ghChk').disabled=busy||v.phase==='written'||v.phase==='rebooting';
  const go=$('#ghGo');go.hidden=v.phase!=='available';go.textContent=t('bd.gh.updateTo',v.latest);
+ /* пряме посилання на образ і сторінка релізу: з телефона, коли плата сама не може скачати; лише https, лише GitHub */
+ const lk=(v.phase==='available'||v.phase==='failed')&&/^https:\/\//.test(v.url||'')&&v.latest;
+ $('#ghL').hidden=!lk;if(lk){$('#ghA').href=v.url;$('#ghA').setAttribute('download',v.asset||'');$('#ghR').href='https://github.com/'+v.repo+'/releases/tag/'+encodeURIComponent(v.latest)}
  $('#ghP').hidden=v.phase!=='downloading'||!!v.queued;$('#ghBar').style.width=pct+'%';
  if(v.phase==='rebooting'&&!REBOOTING)reboot(async()=>{},undefined,t('bd.gh.from',v.latest))},
 /* рівні окремих тегів: рядок "tag=LVL tag=LVL" (logTags) рядками; теги — ті, що плата бачила (/api/logs/tags) */

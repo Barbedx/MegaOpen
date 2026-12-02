@@ -547,7 +547,9 @@ const ghView=()=>{const v=S.gh||(S.gh={phase:'idle',latest:'',asset:'',size:0,go
  if(v.phase==='downloading'){v.queued=now()<v.at||undefined;v.got=Math.max(0,Math.min(v.size,Math.round((now()-v.at)/6000*v.size)));v.heapMin=Math.min(v.heapMin,v.heapStart-Math.round(rnd(3000,6000)));
   if(v.got>=v.size)v.phase='reboot'}
  if(v.phase==='reboot'){v.phase='rebooting';S.fw=v.latest.slice(1);S.build='github '+v.latest;setTimeout(()=>{S.gh=null;doBoot()},1500)}
- return {fw:S.fw,env:'t2can',...v,pre:!!S.ghPre}};
+ const out={fw:S.fw,env:'t2can',repo:'Barbedx/MegaOpen',...v,pre:!!S.ghPre};
+ if(v.phase==='available'&&v.latest)out.url='https://github.com/Barbedx/MegaOpen/releases/download/'+v.latest+'/'+v.asset;
+ return out};
 g('/api/fw',ghView);
 po('/api/fw/channel',q=>{if(typeof q.pre!=='boolean')return fail(400,'param pre');const v=ghView();if(v.phase==='checking'||v.phase==='downloading')return fail(409,'fw_running');
  S.ghPre=q.pre;if(['current','available','failed'].includes(S.gh.phase))Object.assign(S.gh,{phase:'idle',latest:'',asset:'',size:0});return ok});

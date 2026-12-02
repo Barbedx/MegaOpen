@@ -43,6 +43,11 @@ namespace GhOta
         Phase    phase = Phase::Idle;
         char     latest[24] = "";      // the release's tag
         char     asset[64]  = "";
+        // The asset's github.com/.../releases/download/... link, for a phone
+        // to download and upload by hand (the board's own download needs the
+        // heap TLS costs). Set by a check that found an image, GitHub's
+        // hosts over https only (GhRelease::trustedUrl); "" otherwise.
+        char     url[192]   = "";
         uint32_t size = 0, got = 0;    // bytes: the asset's, and downloaded so far
         char     err[96] = "";
         // Internal heap, bytes: free when the job started, and the lowest seen
@@ -64,6 +69,9 @@ namespace GhOta
         bool     queued = false;
     };
     void view(View& out);
+    // "owner/name" of the releases (GH_OTA_REPO): the page builds the release's
+    // page link from it and the tag.
+    const char* repo();
 
     // The channel a check reads, NVS "fw"/"pre": false (default) = the latest
     // final only; true = the newest of the ten newest releases, an rc

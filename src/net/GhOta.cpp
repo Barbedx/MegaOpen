@@ -329,6 +329,10 @@ namespace GhOta
             snprintf(s_v.latest, sizeof(s_v.latest), "%s", r.tag);
             snprintf(s_v.asset, sizeof(s_v.asset), "%s", r.asset);
             s_v.size = r.size;
+            // The link only for an accepted pick, and only a GitHub one: the
+            // page puts it in an href.
+            const bool link = p == GhRelease::Pick::OK && GhRelease::trustedUrl(r.binUrl);
+            snprintf(s_v.url, sizeof(s_v.url), "%s", link ? r.binUrl : "");
             portEXIT_CRITICAL(&s_mux);
             if (p != GhRelease::Pick::OK) { fail(GhRelease::pickText(p)); return; }
 
@@ -627,6 +631,8 @@ namespace GhOta
         portEXIT_CRITICAL(&s_mux);
     }
 
+    const char* repo() { return GH_OTA_REPO; }
+
     const char* check()
     {
         readPre();
@@ -655,7 +661,7 @@ namespace GhOta
         portENTER_CRITICAL(&s_mux);
         if (s_v.phase == Phase::Current || s_v.phase == Phase::Available || s_v.phase == Phase::Failed) {
             s_v.phase = Phase::Idle;
-            s_v.latest[0] = s_v.asset[0] = s_v.err[0] = 0;
+            s_v.latest[0] = s_v.asset[0] = s_v.err[0] = s_v.url[0] = 0;
             s_v.size = 0;
         }
         portEXIT_CRITICAL(&s_mux);
