@@ -17,6 +17,27 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-02 — one unexplained crash on the first boot after an OTA of the
+  settings-sync build (bench mo-8428, not reproduced).** The first OTA of the
+  test build (c6c89de + CFGSYNC_BASE stand-in, 1.12.14 stamp) panicked inside
+  its 60 s trial: `[crash] task=ipc0 pc=0x40384458 cause=65 vaddr=0x0
+  bt(corrupted): 0x40384458 0x403825b9 0x403807f8` (spinlock_acquire in
+  vTaskSwitchContext), coredump `/crash/00051.cdmp` on the bench, rolled back
+  by the trial (boots 51-52, `crashes=2`). The same image OTA'd again booted
+  clean, as did ~15 reboots after it (5 of them in the risky-setting trial)
+  and the rc3 asset (c6c89de, boots 61, CONFIRMED). Not tied to any code of the
+  sync; the backtrace is corrupted. Next time it shows: pull the coredump.
+  Where: `src/app/BootLog.cpp` (the summary), `src/app/OtaTrial.cpp`.
+- **2026-12-02 — settings.html: group names for `lights.r`, `lights.l`,
+  `cap`, `raise` show as their ids.** `GROUPS` in `installer/settings.html`
+  names ten groups; these four come from the registry's sub-groups and have no
+  word. Cosmetic. Seen in the headless Chrome run against the stand-in.
+- **2026-12-02 — GitHub's release list lagged the new release by minutes**
+  (`v1.12.15-rc3` published 19:19Z; the unauthenticated `/releases` list the
+  board's check reads still gave rc2 at the top 5+ min later, Cache-Control
+  max-age 60), and Actions took ~5 min to start CI after the push. A check on
+  the test channel right after a release can say "current".
+
 - **2026-12-02 — the board's /cfg/car.json (7135 B, 63 decode rows) is not
   the copy on GitHub (16338 B, 2026-11-29).** Boot 325: `[car] /cfg/car.json:
   7135 B`, `decode map: file, 63 rows`; `mo-4580/config/car.json` on
