@@ -43,7 +43,10 @@ SCR.board={title:'nav.board',async render(m){
  /* конфіг авто (/cfg/car.json) і його копія в тому ж репозиторії (CfgSync) */
  (sy?card(t('bd.sync'),row(t('bd.syncSt'),'<span id="sySt" class="chip off">…</span>','<span id="syW"></span>',t('bd.syncH',sy.path))+
   row(t('bd.syncOn'),sw('/api/cfgsync|on',sy.on))+row(t('bd.syncAuto'),sw('/api/cfgsync|auto',sy.auto),'',t('bd.syncAutoH'))+
-  `<div class="fr"><button class="btn" type="button" id="syChk">${t('bd.check')}</button><button class="btn" type="button" id="syPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="syPush">${t('bd.syncPush')}</button></div>`,'cSync'):'')+
+  `<div class="fr"><button class="btn" type="button" id="syChk">${t('bd.check')}</button><button class="btn" type="button" id="syPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="syPush">${t('bd.syncPush')}</button></div>`+
+  /* налаштування плати (settings.json): беруться з GitHub самі; тут стан і кнопки на випадок конфлікту */
+  (sy.settings?row(t('bd.syncSet'),'<span id="ssSt" class="chip off">…</span>','<span id="ssW"></span>',t('bd.syncSetH',sy.settings.path))+
+   `<div class="fr"><button class="btn" type="button" id="ssChk">${t('bd.check')}</button><button class="btn" type="button" id="ssPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="ssPush">${t('bd.syncPush')}</button></div>`:''),'cSync'):'')+
  /* «Журнал» (docs/design/logging.md): рівень, рядки стану, приймачі; рівні окремих тегів рядками */
  card(t('bd.journal'),setById(se,'logLevel',t('bd.logLevelH'))+setById(se,'logStatus')+
   setById(se,'logWeb')+setById(se,'logFlash',t('bd.logFlashH'))+setById(se,'logPush')+setById(se,'logSerial')+
@@ -61,7 +64,9 @@ SCR.board={title:'nav.board',async render(m){
  this.logTags(se.logTags||'');
  this.sy=!!sy;if(sy){saver($('#cSync'),genericSave,'[data-k]');
   const act=(id,what,ask)=>$(id).onclick=e=>{if(ask&&!confirm(t(ask)))return;run(e.target,async()=>{await API.post('/api/cfgsync',{do:what});await this.sync()})};
-  act('#syChk','check');act('#syPull','pull','bd.syncPullQ');act('#syPush','push','bd.syncPushQ')}
+  act('#syChk','check');act('#syPull','pull','bd.syncPullQ');act('#syPush','push','bd.syncPushQ');
+  if(sy.settings){const sact=(id,what,ask)=>$(id).onclick=e=>{if(ask&&!confirm(t(ask)))return;run(e.target,async()=>{await API.post('/api/cfgsync',{do:what,file:'settings'});await this.sync()})};
+   sact('#ssChk','check');sact('#ssPull','pull','bd.syncSetPullQ');sact('#ssPush','push','bd.syncSetPushQ')}}
  this.lp=!!lp;if(lp){saver($('#cPush'),genericSave,'[data-k]');$('#pNow').onclick=e=>run(e.target,async()=>{await API.post('/api/logpush',{now:true});await this.push()})}
  if(B){saver($('[data-k="rb:/api/settings|bleMode"]').closest('.card'),genericSave,'[data-k]');
  $('[data-k="rb:/api/settings|bleMode"]').addEventListener('change',e=>{$('#bHint').textContent=bleHint(e.target.value)});
@@ -145,7 +150,11 @@ async sync(){const v=await API.get('/api/cfgsync');if(!$('#sySt'))return;
  const off=!v.on?'bd.sync.off':!v.ready?'bd.sync.noToken':'';
  setChip('#sySt',off?'off':v.busy?'warn':m[0],t(off||(v.busy?'bd.sync.busy':m[1])));
  const s7=x=>x?x.slice(0,7):'—';
- $('#syW').textContent=(v.checkedAgoMs?t('bd.sync.shas',s7(v.local),s7(v.remote))+' · '+t('bd.push.ago',Math.round(v.checkedAgoMs/1000)):'')+(v.err?' · '+errLine(v.err):'')},
+ $('#syW').textContent=(v.checkedAgoMs?t('bd.sync.shas',s7(v.local),s7(v.remote))+' · '+t('bd.push.ago',Math.round(v.checkedAgoMs/1000)):'')+(v.err?' · '+errLine(v.err):'');
+ if(v.settings&&$('#ssSt')){const x=v.settings,mm={same:['ok','bd.sync.same'],push:['warn','bd.sync.push'],pull:['warn','bd.sync.pull'],conflict:['bad','bd.sync.conflict'],unknown:['off','bd.sync.unknown']}[x.verdict]||['off','bd.sync.unknown'];
+  const o=!v.on?'bd.sync.off':!x.ready?'bd.sync.noToken':'';
+  setChip('#ssSt',o?'off':x.trial?'warn':x.busy?'warn':mm[0],t(o||(x.trial?'bd.sync.trial':x.busy?'bd.sync.busy':mm[1])));
+  $('#ssW').textContent=(x.checkedAgoMs?t('bd.sync.shas',(x.local||'').slice(0,7)||'—',(x.remote||'').slice(0,7)||'—')+' · '+t('bd.push.ago',Math.round(x.checkedAgoMs/1000)):'')+(x.err?' · '+errLine(x.err):'')}},
 async tick(){const[st,ble]=await Promise.all([API.get('/api/status'),getIf(has('display')&&has('ble')&&!this.bleOff,'/api/ble')]);if(!$('#wNow'))return;
  if(has('ghota'))await this.gh();
  if(this.lp)await this.push();

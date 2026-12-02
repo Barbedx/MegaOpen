@@ -17,6 +17,26 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-02 — the board's /cfg/car.json (7135 B, 63 decode rows) is not
+  the copy on GitHub (16338 B, 2026-11-29).** Boot 325: `[car] /cfg/car.json:
+  7135 B`, `decode map: file, 63 rows`; `mo-4580/config/car.json` on
+  `megaopen-logs` is 16338 B. Either the file was shrunk by a later save and
+  the push never followed (the car had no internet), or the two differ in
+  wording. Not checked: `/api/cfgsync` on the board. Where: `src/net/CfgSync.cpp`,
+  `src/cfg/CarStore.cpp`.
+- **2026-12-02 — settings.json sync: a hand-made file before the board's first
+  push is a conflict, not a pull.** No `base` sha is stored, so `decide()`
+  answers Conflict for any difference (`CfgSyncLogic.h`); the owner presses
+  «Взяти з GitHub» once. Left as is (the safe answer); say so on the page if it
+  bites. The risky-entry trial waits up to 5 boots with no bus alive (a bench
+  with no CAN), then puts the old values back: a risky change taken on the
+  bench is undone by design.
+- **2026-12-02 — not synced, on purpose:** the knobs blob (rings, colours: its
+  own NVS record, no registry rows), the WiFi names/passwords, the AP
+  password, the GitHub token, the OTA channel, `radioCode` (a secret),
+  `wifiAuto` (a wrong value strands the board with no way to take the next
+  file). `src/cfg/SettingsSync.cpp` `never()`.
+
 - **2026-12-01 — the auto-lights button (left of the wheel, three dots)
   sends nothing on CAN A, at least while the engine runs, the car stands and
   the lights are off.** Owner's test, boot 318, capture session 1311

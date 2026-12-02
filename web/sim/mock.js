@@ -566,7 +566,8 @@ g('/api/logpush',lpView);
 /* CfgSync (src/net/CfgSync.cpp): копія конфігу авто в тому ж репозиторії */
 const syView=()=>{const v=S.sy||(S.sy={on:true,auto:false,verdict:'unknown',local:'',remote:'',at:0,pushes:0,pulls:0});lpView();
  return {on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:v.verdict,base:v.remote,local:v.local,remote:v.remote,status:v.at?200:0,
-  checkedAgoMs:v.at?now()-v.at+1:0,pushes:v.pushes,pulls:v.pulls,path:S.lp.repo+'/mo-4580/config/car.json'}};
+  checkedAgoMs:v.at?now()-v.at+1:0,pushes:v.pushes,pulls:v.pulls,path:S.lp.repo+'/mo-4580/config/car.json',
+  settings:{on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:'same',base:'',local:'',remote:'',status:0,checkedAgoMs:0,pushes:0,pulls:0,path:S.lp.repo+'/mo-4580/config/settings.json'}}};
 g('/api/cfgsync',syView);
 po('/api/cfgsync',q=>{syView();const v=S.sy;if(typeof q.on==='boolean')v.on=q.on;if(typeof q.auto==='boolean')v.auto=q.auto;
  if(q.do){if(!S.lp.tok)return fail(400,'sync_no_token');if(!v.on)return fail(400,'sync_off');if(!/^(check|pull|push)$/.test(q.do))return fail(400,'do: param');

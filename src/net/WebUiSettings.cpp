@@ -10,6 +10,7 @@
 #include "../keys/KeyDests.h"
 #include "GhOta.h"
 #include "LogPush.h"
+#include "CfgSync.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
 #include <ElegantOTA.h>
@@ -298,6 +299,11 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         _cfg->save();
         LOGI("cfg", "settings saved: %u value(s)%s%s", (unsigned)rd.n, file ? " from a file" : "",
                        restart ? ", pending reboot" : "");
+#if FEATURE_LOG_PUSH
+        // An edit by the owner (the form, the menu's POST): the copy on GitHub
+        // follows in a minute. A copy that came from GitHub is not sent back.
+        if (!file) CfgSync::changed(CfgSync::File::Settings);
+#endif
         // A file reports a part that did not take as part of a 200, so its
         // caller still applies the knobs and the page says exactly what
         // stayed behind; the form keeps its statuses.

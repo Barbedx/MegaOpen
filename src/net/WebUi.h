@@ -145,6 +145,7 @@ static inline esp_err_t replyDoc(PsychicRequest* r, JsonVariantConst v)
 #endif
 #include "../cfg/Config.h"
 #include "../cfg/SettingsJson.h"
+#include "../cfg/SettingsSync.h"
 #include "WifiManager.h"
 #include "../keys/KeyEngine.h"
 #include "../keys/GestureEngine.h"
@@ -405,7 +406,18 @@ public:
     // whole, then applied and saved like a settings file's car part. nullptr
     // or a refusal code. Any task but httpd: takes the settings lock itself.
     const char* carFromText(const char* json, size_t n);
+    // The settings file on GitHub (cfg/SettingsSync.h, net/CfgSync.h): the
+    // board's file as text (a PsHeap block, freed by the caller; nullptr: busy
+    // or no memory); a copy from GitHub applied and saved (reboot: a setting
+    // read once at boot changed); the old values of a failed trial put back;
+    // which buses show life. Any task but httpd: they take the settings lock.
+    char* settingsSyncText(size_t& n);
+    const char* settingsFromText(const char* json, size_t n, bool& reboot);
+    const char* settingsUndo(const char* json, size_t n, bool& reboot);
+    bool busesAlive(Cfg::SettingsSync::Alive& out);
 private:
+    const char* settingsApplySync(JsonObjectConst settings, bool arm, bool& reboot);
+
     void routesRules();          // WebUiRules.cpp
     // A checked rule set into the car task, the keys task and the car file:
     // nullptr, "busy", "file_failed" (WebUiRules.cpp; POST /api/rules, /api/config).

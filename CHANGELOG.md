@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The board's settings on GitHub** (`<device>/config/settings.json`, next to the car file; `src/cfg/SettingsSync.*`, `src/net/CfgSync.*`). Every registry setting except the WiFi password, the radio code and the WiFi auto-join goes up as a file with its own description (`meta`: type, range, unit, the options of an enum), and a copy edited on GitHub (by hand, or on the new page `installer/settings.html`) comes down BY ITSELF when only GitHub's side changed: at the first check after the link is up (45 s), then every 10 minutes. A setting that is read once at boot reboots the board 3 s after taking the copy, moving or not (the owner's call). The CAN speed, the panel's role and type, the head unit's protocol and baud are on a TRIAL: the old values are kept, and 2 minutes into the next boot every bus the change could break must show life (CAN frames, the panel registered, head unit frames) or the old values go back and the board reboots again (up to 5 boots with no bus alive at all, then back). Both sides changed is a conflict, as for the car file: shown on «Плата», two buttons. `/api/cfgsync` answers for both files (`settings` object, `do` + `file`).
+- `installer/settings.html`: one static page (GitHub Pages root, or a file) that reads the settings file with the owner's fine-grained token (kept in the browser's localStorage only), draws every setting with its Ukrainian words, and saves with a commit.
+- The Плата page's update section shows, once a check has found a newer release, the image's direct link and the release page, for a phone to download and upload by hand.
+
 ## [1.12.15] - 2026-12-01
 
 ### Changed

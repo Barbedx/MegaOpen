@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MegaOpen: налаштування плати</title>
+<style>
+:root{--bg:#0f1318;--card:#171d25;--line:#273140;--tx:#e6ebf2;--mut:#8b97a8;--acc:#4da3ff;--ok:#3ecf8e;--warn:#f5b942;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:0 0 90px}
+header{padding:16px 16px 4px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px}
+main{max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px;padding:4px 14px 10px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:12px 0 4px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row.chg{background:linear-gradient(90deg,rgba(77,163,255,.13),transparent);margin:0 -14px;padding-left:14px;padding-right:14px}
+.l{min-width:0}
+.l b{font-weight:500}
+.l small{display:block;color:var(--mut);font-size:12px}
+.tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.tag.rb{background:rgba(245,185,66,.16);color:var(--warn)}
+.tag.rk{background:rgba(255,107,107,.16);color:var(--bad)}
+.c{display:flex;align-items:center;gap:8px;flex:none}
+input[type=number],input[type=text],input[type=password],select{background:#0f141b;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;min-width:0}
+input[type=number]{width:7.5em}
+select{max-width:15em}
+.conn input{width:100%}
+.conn label{display:block;color:var(--mut);font-size:12px;margin:8px 0 3px}
+.sw{position:relative;width:46px;height:26px;flex:none}
+.sw input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;background:#2a3444;border-radius:13px;transition:.15s}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#cfd8e4;transition:.15s}
+.sw input:checked+i{background:var(--acc)}
+.sw input:checked+i::after{transform:translateX(20px);background:#fff}
+button{font:inherit;border:1px solid var(--line);background:#1f2733;color:var(--tx);border-radius:9px;padding:9px 14px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button.x{padding:4px 8px;font-size:12px;color:var(--mut)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(15,19,24,.94);backdrop-filter:blur(6px);border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;justify-content:center;align-items:center}
+#msg{max-width:760px;margin:8px auto 0;padding:0 16px;font-size:14px}
+#msg.ok{color:var(--ok)}#msg.bad{color:var(--bad)}#msg.warn{color:var(--warn)}
+.hint{padding:6px 0;color:var(--mut);font-size:13px}
+details>summary{cursor:pointer;padding:10px 0;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Налаштування MegaOpen</h1>
+  <div class="sub">Файл <code id="pth"></code> у репозиторії логів. Плата забирає зміну сама: при запуску і кожні ~10 хв.</div>
+</header>
+<main>
+  <div class="card conn">
+    <details id="connBox" open>
+      <summary>Підключення до GitHub</summary>
+      <label for="repo">Репозиторій (owner/name)</label>
+      <input id="repo" type="text" value="Barbedx/megaopen-logs" autocomplete="off" spellcheck="false">
+      <label for="dev">Плата (папка)</label>
+      <input id="dev" type="text" value="mo-4580" autocomplete="off" spellcheck="false">
+      <label for="tok">Токен (fine-grained, лише цей репозиторій, Contents: Read and write)</label>
+      <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+      <div class="hint">Токен зберігається лише в цьому браузері (localStorage) і йде тільки на api.github.com. У репозиторій він не потрапляє.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="pri" id="load">Завантажити</button>
+        <button id="forget">Забути токен</button>
+      </div>
+    </details>
+  </div>
+  <div id="msg"></div>
+  <div id="form"></div>
+</main>
+<div class="bar">
+  <button id="reset" disabled>Скасувати зміни</button>
+  <button class="pri" id="save" disabled>Зберегти</button>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const LS = {repo: 'mo.set.repo', dev: 'mo.set.dev', tok: 'mo.set.tok'};
+// Слова: з web/i18n/uk.json репозиторію плати (k.set.<id>, k.<dom>.<id>); немає — сам id.
+const WORDS_URL = 'https://raw.githubusercontent.com/Barbedx/MegaOpen/master/web/i18n/uk.json';
+const GROUPS = {display: 'Екран і панель', 'display.car': 'Екран авто', lights: 'Підсвітка ручок', keys: 'Клавіші',
+  link: 'Магнітола', system: 'Система', remind: 'Нагадування', gears: 'Передачі', tyres: 'Шини', service: 'Журнал'};
+let words = {}, doc = null, sha = '', orig = {}, cur = {};
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const W = (k, fb) => words[k] || fb;
+function msg(t, cls) { const m = $('#msg'); m.textContent = t || ''; m.className = cls || ''; }
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const b64enc = s => { const b = new TextEncoder().encode(s); let r = ''; for (const x of b) r += String.fromCharCode(x); return btoa(r); };
+const api = () => 'https://api.github.com/repos/' + $('#repo').value.trim() + '/contents/' + $('#dev').value.trim() + '/config/settings.json';
+const hdr = () => ({Authorization: 'Bearer ' + $('#tok').value.trim(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'});
+
+function restore() {
+  for (const k of ['repo', 'dev', 'tok']) { const v = localStorage.getItem(LS[k]); if (v) $('#' + k).value = v; }
+  $('#pth').textContent = $('#dev').value + '/config/settings.json';
+}
+function remember() { for (const k of ['repo', 'dev', 'tok']) localStorage.setItem(LS[k], $('#' + k).value.trim()); $('#pth').textContent = $('#dev').value.trim() + '/config/settings.json'; }
+
+async function loadWords() {
+  try { const r = await fetch(WORDS_URL); if (r.ok) words = await r.json(); } catch (e) { /* без слів: id */ }
+}
+
+async function load() {
+  remember();
+  if (!$('#tok').value.trim()) { msg('Встав токен.', 'warn'); $('#connBox').open = true; return; }
+  msg('Читаю з GitHub…');
+  let r;
+  try { r = await fetch(api(), {headers: hdr(), cache: 'no-store'}); } catch (e) { msg('Немає звʼязку з GitHub.', 'bad'); return; }
+  if (r.status === 401) { msg('Токен не прийнято (401).', 'bad'); return; }
+  if (r.status === 403) { msg('Токен без доступу до цього репозиторію (403).', 'bad'); return; }
+  if (r.status === 404) { msg('Файлу ще нема: плата заливає його при першому запуску з інтернетом після оновлення прошивки.', 'warn'); return; }
+  if (!r.ok) { msg('GitHub відповів ' + r.status + '.', 'bad'); return; }
+  const j = await r.json();
+  sha = j.sha;
+  try { doc = JSON.parse(b64dec(j.content)); } catch (e) { msg('Файл не читається як JSON.', 'bad'); return; }
+  if (doc.v !== 1 || !doc.settings || !doc.meta) { msg('Файл іншого формату (v=' + doc.v + ').', 'bad'); return; }
+  orig = JSON.parse(JSON.stringify(doc.settings));
+  cur = JSON.parse(JSON.stringify(doc.settings));
+  $('#connBox').open = false;
+  msg('Прошивка, що записала файл: ' + (doc.fw || '?') + '. ' + Object.keys(cur).length + ' налаштувань.', 'ok');
+  draw();
+}
+
+const label = (id) => W('k.set.' + id, id);
+const optWord = (dom, o) => W('k.' + dom + '.' + o, o);
+
+function control(id, m) {
+  const v = cur[id];
+  if (m.t === 'bool') return `<label class="sw"><input type="checkbox" data-id="${esc(id)}" ${v ? 'checked' : ''}><i></i></label>`;
+  if (m.t === 'int') return `<input type="number" data-id="${esc(id)}" value="${esc(v)}" min="${esc(m.min)}" max="${esc(m.max)}" step="${esc(m.step || 1)}">${m.u ? `<span class="sub">${esc(m.u)}</span>` : ''}`;
+  if (m.t === 'enum') {
+    const opts = (doc.meta.enums[m.dom] || []).slice();
+    if (v === null || !opts.includes(v)) opts.unshift(v);   // значення поза рядками (null): лишається як є
+    return `<select data-id="${esc(id)}">${opts.map(o => `<option value="${esc(o)}"${o === v ? ' selected' : ''}>${esc(o === null ? '—' : optWord(m.dom, o))}</option>`).join('')}</select>`;
+  }
+  return `<input type="text" data-id="${esc(id)}" value="${esc(v)}" maxlength="${esc(m.max || 64)}">`;
+}
+
+function draw() {
+  const ent = doc.meta.entries, groups = {};
+  for (const id of Object.keys(cur)) { if (!ent[id]) continue; (groups[ent[id].g || ''] = groups[ent[id].g || ''] || []).push(id); }
+  let h = '';
+  for (const g of Object.keys(groups)) {
+    h += `<div class="card"><h2>${esc(GROUPS[g] || g || 'Інше')}</h2>`;
+    for (const id of groups[g]) {
+      const m = ent[id];
+      h += `<div class="row" data-row="${esc(id)}"><div class="l"><b>${esc(label(id))}</b>` +
+        (m.risk ? '<span class="tag rk" title="Неправильне значення вимкне шину; плата перевіряє це після перезапуску й повертає старе">⚠ ризикове</span>' : '') +
+        (m.rb ? '<span class="tag rb" title="Плата перезавантажиться сама, щоб застосувати">⟳ перезапуск</span>' : '') +
+        `<small>${esc(id)}${m.t === 'int' ? ' · ' + m.min + '…' + m.max : ''}</small></div><div class="c">${control(id, m)}<button class="x" data-undo="${esc(id)}" hidden>↺</button></div></div>`;
+    }
+    h += '</div>';
+  }
+  $('#form').innerHTML = h || '<div class="card"><div class="hint">У файлі нема налаштувань.</div></div>';
+  mark();
+}
+
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function mark() {
+  let n = 0;
+  for (const row of document.querySelectorAll('[data-row]')) {
+    const id = row.dataset.row, ch = !same(cur[id], orig[id]);
+    row.classList.toggle('chg', ch);
+    row.querySelector('[data-undo]').hidden = !ch;
+    if (ch) n++;
+  }
+  $('#save').disabled = !n; $('#reset').disabled = !n;
+  $('#save').textContent = n ? 'Зберегти (' + n + ')' : 'Зберегти';
+  return n;
+}
+
+$('#form').addEventListener('input', e => {
+  const id = e.target.dataset && e.target.dataset.id; if (!id) return;
+  const m = doc.meta.entries[id];
+  if (m.t === 'bool') cur[id] = e.target.checked;
+  else if (m.t === 'int') { const x = parseInt(e.target.value, 10); cur[id] = isNaN(x) ? orig[id] : x; }
+  else cur[id] = e.target.value;
+  mark();
+});
+$('#form').addEventListener('click', e => {
+  const u = e.target.closest('[data-undo]'); if (!u) return;
+  cur[u.dataset.undo] = orig[u.dataset.undo]; draw();
+});
+$('#reset').onclick = () => { cur = JSON.parse(JSON.stringify(orig)); draw(); msg(''); };
+
+function validate() {
+  const ent = doc.meta.entries, bad = [];
+  for (const id of Object.keys(cur)) {
+    const m = ent[id]; if (!m || same(cur[id], orig[id])) continue;
+    if (m.t === 'int' && (cur[id] < m.min || cur[id] > m.max)) bad.push(label(id) + ': ' + m.min + '…' + m.max);
+  }
+  return bad;
+}
+
+async function save() {
+  const bad = validate();
+  if (bad.length) { msg('Поза межами: ' + bad.join('; '), 'bad'); return; }
+  const changed = Object.keys(cur).filter(id => !same(cur[id], orig[id]));
+  const risky = changed.filter(id => doc.meta.entries[id].risk), rb = changed.filter(id => doc.meta.entries[id].rb);
+  let q = 'Зберегти ' + changed.length + ' змін?\n' + changed.map(id => ' • ' + label(id)).join('\n');
+  if (rb.length) q += '\n\nПлата ПЕРЕЗАВАНТАЖИТЬСЯ сама (навіть на ходу) після того, як забере файл.';
+  if (risky.length) q += '\n\n⚠ Ризикові: ' + risky.map(label).join(', ') + '. Після перезапуску плата 2 хв дивиться, чи є CAN / панель / ГУ, і якщо ні, повертає старі значення.';
+  if (!confirm(q)) return;
+  const out = {v: doc.v, fw: doc.fw, settings: cur, meta: doc.meta};
+  const text = JSON.stringify(out, null, 2);
+  msg('Записую в GitHub…');
+  let r;
+  try {
+    r = await fetch(api(), {method: 'PUT', headers: Object.assign({'Content-Type': 'application/json'}, hdr()),
+      body: JSON.stringify({message: $('#dev').value.trim() + ' config settings.json: ' + changed.join(', ').slice(0, 120) + ' (settings page)', content: b64enc(text), sha})});
+  } catch (e) { msg('Немає звʼязку з GitHub.', 'bad'); return; }
+  if (r.status === 409 || r.status === 422) { msg('Файл на GitHub змінився (плата записала новіший). Завантаж ще раз і повтори.', 'bad'); return; }
+  if (r.status === 401 || r.status === 403 || r.status === 404) { msg('Токен не дозволяє писати в цей файл (' + r.status + '): Contents → Read and write.', 'bad'); return; }
+  if (!r.ok) { msg('GitHub відповів ' + r.status + '.', 'bad'); return; }
+  const j = await r.json();
+  sha = j.content.sha; doc.settings = JSON.parse(JSON.stringify(cur)); orig = JSON.parse(JSON.stringify(cur));
+  draw();
+  msg('Збережено. Плата забере зміну при наступному запуску з інтернетом або за ≤10 хв (коли вона увімкнена і в мережі).', 'ok');
+}
+$('#save').onclick = save;
+$('#load').onclick = load;
+$('#forget').onclick = () => { localStorage.removeItem(LS.tok); $('#tok').value = ''; msg('Токен забуто.', 'ok'); };
+
+restore();
+loadWords().then(() => { if ($('#tok').value) load(); else $('#connBox').open = true; });
+</script>
+</body>
+</html>

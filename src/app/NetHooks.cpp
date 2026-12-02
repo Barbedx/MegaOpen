@@ -202,7 +202,14 @@ namespace App
                 static bool s_syncUp = false;
                 if (!s_syncUp && s_web) {
                     s_syncUp = true;
-                    CfgSync::setApply([](const char* json, size_t n) { return s_web->carFromText(json, n); });
+                    CfgSync::setApply([](const char* json, size_t n, bool&) { return s_web->carFromText(json, n); });
+                    // The board's settings file: its text, a copy applied, the
+                    // old values back after a failed trial, and the trial's evidence.
+                    CfgSync::setSettings(
+                        [](size_t& n) { return s_web->settingsSyncText(n); },
+                        [](const char* json, size_t n, bool& rb) { return s_web->settingsFromText(json, n, rb); },
+                        [](Cfg::SettingsSync::Alive& a) { return s_web->busesAlive(a); },
+                        [](const char* json, size_t n, bool& rb) { return s_web->settingsUndo(json, n, rb); });
                 }
                 CfgSync::tick(now, online);
 #endif

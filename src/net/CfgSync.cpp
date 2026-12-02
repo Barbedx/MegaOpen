@@ -13,6 +13,7 @@
 #include "../cfg/CarStore.h"
 #include "../link/AppLink.h"
 #include "../utils/Log.h"
+#include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 #include "../utils/PsramJson.h"
 #include "../Version.h"
@@ -32,42 +33,80 @@ namespace CfgSync
         constexpr uint32_t FIRST_MS    = 45000;    // after the link comes up: the log's first files go first
         constexpr uint32_t CHANGED_MS  = 60000;    // after a save: an editing session is many saves
         constexpr uint32_t RETRY_MS    = 5 * 60000;
+        constexpr uint32_t PERIOD_MS   = 10 * 60000;   // the settings file: GitHub's side is asked this often
+        constexpr uint32_t REBOOT_MS   = 3000;     // after a copy that needs a reboot: the log goes to flash first
         constexpr size_t   BODY_MAX    = 768 * 1024;   // GitHub's answer: the file in base64 and its JSON
+        constexpr size_t   UNDO_MAX    = 384;      // the old values of the risky entries, as JSON
 
         enum class Want : uint8_t { None, Auto, Check, Pull, Push };
 
-        portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-        bool     s_on = true, s_auto = false;
-        char     s_base[SHA_LEN + 1] = "", s_local[SHA_LEN + 1] = "", s_remote[SHA_LEN + 1] = "";
-        Verdict  s_verdict = Verdict::Unknown;
-        char     s_err[40] = "";
-        int      s_status = 0;
-        uint32_t s_checkedAt = 0, s_pushes = 0, s_pulls = 0;
-        bool     s_checked = false;
-        bool     s_busy = false;
-        Want     s_want = Want::None;      // the page's button
-        bool     s_dueSet = false, s_first = true;
-        uint32_t s_dueAt = 0;
-        bool     s_wasOnline = false;
-        ApplyFn  s_apply = nullptr;
+        // One file: its sides' shas, its verdict, its schedule.
+        struct Chan {
+            const char* name;                 // for the log
+            const char* path;                 // under <device>/
+            const char* nvsBase;              // NVS "cfgsync": the agreed sha
+            bool        autoTake;             // takes a newer GitHub copy by itself, at every check
+            uint32_t    periodMs;             // 0: only after a change and at start
+            TextFn      text = nullptr;
+            ApplyFn     apply = nullptr;
+            char     base[SHA_LEN + 1] = "", local[SHA_LEN + 1] = "", remote[SHA_LEN + 1] = "";
+            Verdict  verdict = Verdict::Unknown;
+            char     err[40] = "";
+            int      status = 0;
+            uint32_t checkedAt = 0, pushes = 0, pulls = 0;
+            bool     checked = false;
+            Want     want = Want::None;       // the page's button
+            bool     dueSet = false, first = true;
+            uint32_t dueAt = 0;
+        };
 
-        void setErr(const char* code, int status)
+        portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+        Chan s_ch[FILES] = {
+            {"car file", "config/car.json", "base", false, 0},
+            {"settings", "config/settings.json", "sbase", true, PERIOD_MS},
+        };
+        bool     s_on = true, s_auto = false;
+        bool     s_busy = false;
+        bool     s_wasOnline = false;
+        bool     s_rebootDue = false;
+        uint32_t s_rebootAt = 0;
+
+        // The trial of a risky settings change (cfg/SettingsSync.h).
+        struct Trial {
+            bool    active = false;
+            bool    armedNow = false;         // armed during this boot: judged by the next
+            uint8_t buses = 0, boots = 0;
+            char    undo[UNDO_MAX] = "";
+        };
+        Trial       s_trial;
+        AliveFn     s_alive = nullptr;
+        ApplyFn     s_undo = nullptr;
+
+        Chan& ch(File f) { return s_ch[(uint8_t)f]; }
+
+        const char* fileName(const Chan& c)
+        {
+            const char* s = strrchr(c.path, '/');
+            return s ? s + 1 : c.path;
+        }
+
+        void setErr(Chan& c, const char* code, int status)
         {
             portENTER_CRITICAL(&s_mux);
-            snprintf(s_err, sizeof(s_err), "%s", code ? code : "");
-            s_status = status;
+            snprintf(c.err, sizeof(c.err), "%s", code ? code : "");
+            c.status = status;
             portEXIT_CRITICAL(&s_mux);
         }
 
-        void saveBase(const char* sha)
+        void saveBase(Chan& c, const char* sha)
         {
             portENTER_CRITICAL(&s_mux);
-            const bool same = !strcmp(s_base, sha);
-            snprintf(s_base, sizeof(s_base), "%s", sha);
+            const bool same = !strcmp(c.base, sha);
+            snprintf(c.base, sizeof(c.base), "%s", sha);
             portEXIT_CRITICAL(&s_mux);
             if (same) return;
             Preferences p;
-            if (p.begin("cfgsync", false)) { p.putString("base", sha); p.end(); }
+            if (p.begin("cfgsync", false)) { p.putString(c.nvsBase, sha); p.end(); }
         }
 
         // ---- one request, its whole answer in PSRAM --------------------------
@@ -204,35 +243,44 @@ namespace CfgSync
         }
 
         // The board's file as text and its sha. The text is PsHeap's.
-        char* localText(size_t& n, char sha[SHA_LEN + 1])
+        char* localText(Chan& c, size_t& n, char sha[SHA_LEN + 1])
         {
-            char* t = CarStore::text(n);
+            char* t = c.text ? c.text(n) : nullptr;
             if (t) blobSha((const uint8_t*)t, n, sha);
             return t;
         }
 
-        void publish(const char* local, const char* remote, bool checked)
+        void publish(Chan& c, const char* local, const char* remote, bool checked)
         {
             portENTER_CRITICAL(&s_mux);
-            snprintf(s_local, sizeof(s_local), "%s", local);
-            snprintf(s_remote, sizeof(s_remote), "%s", remote);
-            s_verdict = decide(s_base, s_local, s_remote);
-            if (checked) { s_checked = true; s_checkedAt = millis(); }
+            snprintf(c.local, sizeof(c.local), "%s", local);
+            snprintf(c.remote, sizeof(c.remote), "%s", remote);
+            c.verdict = decide(c.base, c.local, c.remote);
+            if (checked) { c.checked = true; c.checkedAt = millis(); }
             portEXIT_CRITICAL(&s_mux);
         }
 
-        void run(Want mode, bool first)
+        void rebootSoon(const char* why)
+        {
+            portENTER_CRITICAL(&s_mux);
+            s_rebootDue = true;
+            s_rebootAt = millis() + REBOOT_MS;
+            portEXIT_CRITICAL(&s_mux);
+            LOGI("sync", "rebooting in %u s: %s", (unsigned)(REBOOT_MS / 1000), why);
+        }
+
+        void run(Chan& c, Want mode, bool first)
         {
             char tok[LogPush::TOKEN_MAX + 1], repo[LogPush::REPO_MAX + 1], dev[16];
-            if (!LogPush::creds(tok, repo, dev)) { setErr("sync_no_token", 0); return; }
+            if (!LogPush::creds(tok, repo, dev)) { setErr(c, "sync_no_token", 0); return; }
             struct Wipe { char* t; size_t n; ~Wipe() { memset(t, 0, n); } } wipe{tok, sizeof(tok)};
             char url[260];
-            snprintf(url, sizeof(url), CFGSYNC_BASE "/repos/%s/contents/%s/config/car.json", repo, dev);
+            snprintf(url, sizeof(url), CFGSYNC_BASE "/repos/%s/contents/%s/%s", repo, dev, c.path);
 
             size_t n = 0;
             char local[SHA_LEN + 1] = "";
-            char* text = localText(n, local);
-            if (!text) { setErr("sync_file", 0); return; }
+            char* text = localText(c, n, local);
+            if (!text) { setErr(c, "sync_file", 0); return; }
             struct Free { char*& p; ~Free() { if (p) heap_caps_free(p); } } freeText{text};
 
             // GitHub's copy: its sha and its text.
@@ -248,15 +296,15 @@ namespace CfgSync
                 filter["encoding"] = true;
                 if (deserializeJson(doc, get.body, get.len, DeserializationOption::Filter(filter)) ||
                     !shaOk(doc["sha"] | "")) {
-                    setErr("sync_answer", 200);
+                    setErr(c, "sync_answer", 200);
                     LOGW("sync", "GitHub's answer for %s does not read", url);
                     return;
                 }
                 snprintf(remote, sizeof(remote), "%s", doc["sha"].as<const char*>());
                 if (!strcmp(doc["encoding"] | "", "base64")) content = doc["content"] | (const char*)nullptr;
             } else if (get.status != 404) {
-                setErr(httpCode(get.status), get.status);
-                LOGI("sync", "GitHub said %d reading the copy (%s)", get.status, httpCode(get.status));
+                setErr(c, httpCode(get.status), get.status);
+                LOGI("sync", "GitHub said %d reading the %s (%s)", get.status, c.name, httpCode(get.status));
                 return;
             }
             // 404 with a token that reads the repository: no copy yet. (A wrong
@@ -264,120 +312,212 @@ namespace CfgSync
 
             portENTER_CRITICAL(&s_mux);
             char base[SHA_LEN + 1];
-            memcpy(base, s_base, sizeof(base));
+            memcpy(base, c.base, sizeof(base));
             const bool autoPull = s_auto;
             portEXIT_CRITICAL(&s_mux);
             const Verdict v = decide(base, local, remote);
-            publish(local, remote, true);
+            publish(c, local, remote, true);
 
-            const bool pull = mode == Want::Pull || (mode == Want::Auto && v == Verdict::Pull && autoPull && first);
+            const bool pull = mode == Want::Pull ||
+                              (mode == Want::Auto && v == Verdict::Pull && (c.autoTake || (autoPull && first)));
             const bool push = mode == Want::Push || (mode == Want::Auto && v == Verdict::Push);
-            if (v == Verdict::Same) { saveBase(local); setErr("", get.status); }
+            if (v == Verdict::Same) { saveBase(c, local); setErr(c, "", get.status); }
 
             if (pull) {
-                if (!remote[0]) { setErr("sync_none", 404); return; }
+                if (!remote[0]) { setErr(c, "sync_none", 404); return; }
                 if (v == Verdict::Same) return;
-                if (!content || !s_apply) { setErr("sync_answer", 200); return; }
+                if (!content || !c.apply) { setErr(c, "sync_answer", 200); return; }
                 const size_t cl = strlen(content);
                 char* raw = (char*)PsHeap::malloc(cl * 3 / 4 + 4);
-                if (!raw) { setErr("no_memory", 0); return; }
+                if (!raw) { setErr(c, "no_memory", 0); return; }
                 size_t rn = 0;
                 const int e = mbedtls_base64_decode((unsigned char*)raw, cl * 3 / 4 + 3, &rn, (const unsigned char*)content, cl);
                 const char* why = e ? "sync_answer" : nullptr;
+                bool reboot = false;
                 if (!why) {
                     raw[rn] = '\0';
-                    if (!CarStore::backup()) LOGW("sync", "/cfg/car.prev not written: taking GitHub's copy all the same");
-                    why = s_apply(raw, rn);
+                    if (&c == &ch(File::Car) && !CarStore::backup())
+                        LOGW("sync", "/cfg/car.prev not written: taking GitHub's copy all the same");
+                    why = c.apply(raw, rn, reboot);
                 }
                 heap_caps_free(raw);
                 if (why) {
-                    setErr(why, 200);
-                    LOGW("sync", "GitHub's copy %.7s refused: %s; the board keeps its own", remote, why);
+                    setErr(c, why, 200);
+                    LOGW("sync", "GitHub's %s %.7s refused: %s; the board keeps its own", c.name, remote, why);
                     return;
                 }
                 // Agreed on GitHub's text; the board's wording of it may differ,
                 // and then goes up on the next check.
-                saveBase(remote);
+                saveBase(c, remote);
                 heap_caps_free(text);
-                text = localText(n, local);
-                publish(text ? local : "", remote, true);
+                text = localText(c, n, local);
+                publish(c, text ? local : "", remote, true);
                 portENTER_CRITICAL(&s_mux);
-                ++s_pulls;
+                ++c.pulls;
                 portEXIT_CRITICAL(&s_mux);
-                setErr("", 200);
-                LOGI("sync", "took GitHub's copy %.7s (%s)", remote, mode == Want::Pull ? "the button" : "automatically at start");
+                setErr(c, "", 200);
+                LOGI("sync", "took GitHub's %s %.7s (%s)", c.name, remote,
+                     mode == Want::Pull ? "the button" : (first ? "at start" : "automatically"));
+                if (reboot) rebootSoon("a setting is read once at boot");
                 return;
             }
 
             if (push) {
                 if (v == Verdict::Same) return;
                 char msg[96];
-                snprintf(msg, sizeof(msg), "%s config car.json (" MEGAOPEN_VERSION ")", dev);
+                snprintf(msg, sizeof(msg), "%s config %s (" MEGAOPEN_VERSION ")", dev, fileName(c));
                 size_t len = 0;
                 char* body = putBody(text, n, msg, remote, len);
-                if (!body) { setErr("no_memory", 0); return; }
+                if (!body) { setErr(c, "no_memory", 0); return; }
                 Reply put;
                 request(true, url, tok, body, len, put);
                 heap_caps_free(body);
                 if (put.status != 200 && put.status != 201) {
-                    setErr(httpCode(put.status), put.status);
-                    LOGI("sync", "GitHub said %d writing the copy (%s)", put.status, httpCode(put.status));
+                    setErr(c, httpCode(put.status), put.status);
+                    LOGI("sync", "GitHub said %d writing the %s (%s)", put.status, c.name, httpCode(put.status));
                     return;
                 }
-                saveBase(local);
-                publish(local, local, true);
+                saveBase(c, local);
+                publish(c, local, local, true);
                 portENTER_CRITICAL(&s_mux);
-                ++s_pushes;
+                ++c.pushes;
                 portEXIT_CRITICAL(&s_mux);
-                setErr("", put.status);
-                LOGI("sync", "%s/config/car.json: %u bytes up, %.7s%s", dev, (unsigned)n, local,
+                setErr(c, "", put.status);
+                LOGI("sync", "%s/%s: %u bytes up, %.7s%s", dev, c.path, (unsigned)n, local,
                      mode == Want::Push ? " (the button: the board's copy wins)" : "");
                 return;
             }
 
             if (v == Verdict::Pull)
-                LOGI("sync", "GitHub's copy %.7s is newer than the board's: «Взяти з GitHub» takes it", remote);
+                LOGI("sync", "GitHub's %s %.7s is newer than the board's: the button takes it", c.name, remote);
             else if (v == Verdict::Conflict)
-                LOGW("sync", "the car file changed on both sides (board %.7s, GitHub %.7s, agreed %.7s): nothing overwritten",
-                     local, remote, base[0] ? base : "none");
-            if (v != Verdict::Same) setErr("", get.status);
+                LOGW("sync", "the %s changed on both sides (board %.7s, GitHub %.7s, agreed %.7s): nothing overwritten",
+                     c.name, local, remote, base[0] ? base : "none");
+            if (v != Verdict::Same) setErr(c, "", get.status);
         }
 
-        struct JobArg { Want mode; bool first; };
+        struct JobArg { Chan* c; Want mode; bool first; };
         JobArg s_arg;
 
         void job(void*)
         {
-            run(s_arg.mode, s_arg.first);
+            run(*s_arg.c, s_arg.mode, s_arg.first);
             portENTER_CRITICAL(&s_mux);
             s_busy = false;
             portEXIT_CRITICAL(&s_mux);
+        }
+
+        void trialStore()
+        {
+            Preferences p;
+            if (!p.begin("cfgsync", false)) return;
+            if (s_trial.active) {
+                p.putString("undo", s_trial.undo);
+                p.putUChar("tbus", s_trial.buses);
+                p.putUChar("tboots", s_trial.boots);
+            } else {
+                p.remove("undo");
+                p.remove("tbus");
+                p.remove("tboots");
+            }
+            p.end();
+        }
+
+        // net_svc, every pass: judge a trial once the board has been up long
+        // enough. The old values go back through the same path a pulled copy
+        // takes, and the board reboots on them.
+        void judgeTrial(uint32_t now)
+        {
+            if (!s_trial.active || s_trial.armedNow || s_rebootDue || s_busy) return;
+            Cfg::SettingsSync::Alive a;
+            if (s_alive) s_alive(a);
+            const auto v = Cfg::SettingsSync::trial(s_trial.buses, a, now / 1000, s_trial.boots);
+            if (v == Cfg::SettingsSync::Trial::Wait) return;
+            if (v == Cfg::SettingsSync::Trial::Confirm) {
+                s_trial.active = false;
+                trialStore();
+                LOGI("sync", "the risky settings held (CAN %d, panel %d, head unit %d alive): kept",
+                     (int)a.car, (int)a.panel, (int)a.hu);
+                return;
+            }
+            LOGW("sync", "the risky settings did not hold (CAN %d, panel %d, head unit %d alive, boot %u of %u): old values back",
+                 (int)a.car, (int)a.panel, (int)a.hu, (unsigned)s_trial.boots, (unsigned)Cfg::SettingsSync::MAX_BOOTS);
+            bool reboot = false;
+            const char* why = s_undo ? s_undo(s_trial.undo, strlen(s_trial.undo), reboot) : "sync_undo";
+            if (why) LOGW("sync", "the old values were refused: %s", why);
+            s_trial.active = false;
+            trialStore();
+            rebootSoon("the old settings back");
         }
     }
 
     void begin()
     {
+        s_ch[(uint8_t)File::Car].text = [](size_t& n) { return CarStore::text(n); };
         Preferences p;
         p.begin("cfgsync", true);
         const bool on = p.getBool("on", true);
         const bool au = p.getBool("auto", false);
-        const String base = p.getString("base", "");
+        String bases[FILES];
+        for (uint8_t i = 0; i < FILES; ++i) bases[i] = p.getString(s_ch[i].nvsBase, "");
+        const String undo = p.getString("undo", "");
+        const uint8_t tbus = p.getUChar("tbus", 0), tboots = p.getUChar("tboots", 0);
         p.end();
         portENTER_CRITICAL(&s_mux);
         s_on = on;
         s_auto = au;
-        snprintf(s_base, sizeof(s_base), "%s", shaOk(base.c_str()) ? base.c_str() : "");
+        for (uint8_t i = 0; i < FILES; ++i)
+            snprintf(s_ch[i].base, sizeof(s_ch[i].base), "%s", shaOk(bases[i].c_str()) ? bases[i].c_str() : "");
         portEXIT_CRITICAL(&s_mux);
-        CarStore::onSaved(changed);
+        if (undo.length() && undo.length() < UNDO_MAX) {
+            s_trial.active = true;
+            s_trial.buses = tbus;
+            s_trial.boots = (uint8_t)(tboots + 1);
+            snprintf(s_trial.undo, sizeof(s_trial.undo), "%s", undo.c_str());
+            trialStore();   // the boot is counted before it is judged
+            LOGI("sync", "a risky settings change is on trial (boot %u of %u at most): judged %u s after start",
+                 (unsigned)s_trial.boots, (unsigned)Cfg::SettingsSync::MAX_BOOTS, (unsigned)Cfg::SettingsSync::TRIAL_S);
+        }
+        CarStore::onSaved([] { changed(File::Car); });
     }
 
-    void setApply(ApplyFn fn) { s_apply = fn; }
+    void setApply(ApplyFn car) { ch(File::Car).apply = car; }
 
-    void changed()
+    void setSettings(TextFn text, ApplyFn apply, AliveFn alive, ApplyFn undo)
     {
+        ch(File::Settings).text = text;
+        ch(File::Settings).apply = apply;
+        s_alive = alive;
+        s_undo = undo;
+    }
+
+    void armTrial(const char* undoJson, uint8_t buses)
+    {
+        if (!undoJson || strlen(undoJson) >= UNDO_MAX) return;
+        // Two risky changes in a row before the first was judged: the older
+        // old values stay (they are the ones the board had working).
+        if (!s_trial.active) snprintf(s_trial.undo, sizeof(s_trial.undo), "%s", undoJson);
+        s_trial.active = true;
+        s_trial.armedNow = true;
+        s_trial.buses = (uint8_t)(s_trial.buses | buses);
+        s_trial.boots = 0;
+        trialStore();
+        LOGI("sync", "risky settings change: old values kept for a trial (buses 0x%02X)", (unsigned)s_trial.buses);
+    }
+
+    void disarmTrial()
+    {
+        s_trial.active = false;
+        s_trial.armedNow = false;
+        trialStore();
+    }
+
+    void changed(File f)
+    {
+        Chan& c = ch(f);
         portENTER_CRITICAL(&s_mux);
-        s_dueAt = millis() + CHANGED_MS;
-        s_dueSet = true;
+        c.dueAt = millis() + CHANGED_MS;
+        c.dueSet = true;
         portEXIT_CRITICAL(&s_mux);
     }
 
@@ -386,56 +526,85 @@ namespace CfgSync
         char tok[LogPush::TOKEN_MAX + 1], repo[LogPush::REPO_MAX + 1], dev[16];
         const bool creds = LogPush::creds(tok, repo, dev);
         memset(tok, 0, sizeof(tok));
+
+        // A copy that needs a reboot, or the old values after a failed trial.
+        // No gate on the car moving (the owner's call, 2026-12-02).
         portENTER_CRITICAL(&s_mux);
-        // The boot's first check, once the link is up.
-        if (online && !s_wasOnline && s_first && !s_dueSet) { s_dueAt = now + FIRST_MS; s_dueSet = true; }
-        s_wasOnline = online;
+        const bool rb = s_rebootDue && (int32_t)(now - s_rebootAt) >= 0 && !s_busy;
+        portEXIT_CRITICAL(&s_mux);
+        if (rb) {
+            LOGI("sync", "rebooting now");
+            LogBus::flushAndWait(500);
+            ESP.restart();
+            return;
+        }
+        judgeTrial(now);
+
+        Chan* pick = nullptr;
         Want w = Want::None;
-        if (s_on && creds && online && !s_busy && CarStore::ready()) {
-            if (s_want != Want::None) w = s_want;
-            else if (s_dueSet && (int32_t)(now - s_dueAt) >= 0) w = Want::Auto;
+        const bool carReady = CarStore::ready();
+        portENTER_CRITICAL(&s_mux);
+        for (uint8_t i = 0; i < FILES; ++i) {
+            Chan& c = s_ch[i];
+            // The boot's first check, once the link is up.
+            if (online && !s_wasOnline && c.first && !c.dueSet) { c.dueAt = now + FIRST_MS; c.dueSet = true; }
+        }
+        s_wasOnline = online;
+        if (s_on && creds && online && !s_busy && !s_rebootDue) {
+            for (uint8_t i = 0; i < FILES && !pick; ++i) {
+                Chan& c = s_ch[i];
+                if (i == (uint8_t)File::Car && !carReady) continue;
+                if (c.want != Want::None) { pick = &c; w = c.want; }
+                else if (c.dueSet && (int32_t)(now - c.dueAt) >= 0) { pick = &c; w = Want::Auto; }
+            }
         }
         portEXIT_CRITICAL(&s_mux);
-        if (w == Want::None) return;
+        if (!pick) return;
         if (NetJob::busy() || !NetBudget::admit()) return;      // the next pass asks again
 
         portENTER_CRITICAL(&s_mux);
         s_busy = true;
-        s_arg = JobArg{w, s_first};
-        if (w == Want::Auto) s_dueSet = false; else s_want = Want::None;
+        s_arg = JobArg{pick, w, pick->first};
+        if (w == Want::Auto) pick->dueSet = false; else pick->want = Want::None;
         portEXIT_CRITICAL(&s_mux);
         if (!NetJob::post("cfgsync", job, nullptr)) {
             portENTER_CRITICAL(&s_mux);
             s_busy = false;
-            s_dueAt = now + RETRY_MS;
-            s_dueSet = true;
+            pick->dueAt = now + RETRY_MS;
+            pick->dueSet = true;
             portEXIT_CRITICAL(&s_mux);
             return;
         }
         portENTER_CRITICAL(&s_mux);
-        if (w == Want::Auto) s_first = false;
+        if (w == Want::Auto) {
+            pick->first = false;
+            // The settings file is asked again, so a change made at home arrives.
+            if (pick->periodMs) { pick->dueAt = now + pick->periodMs; pick->dueSet = true; }
+        }
         portEXIT_CRITICAL(&s_mux);
     }
 
-    void view(View& v)
+    void view(File f, View& v)
     {
+        Chan& c = ch(f);
         char tok[LogPush::TOKEN_MAX + 1], repo[LogPush::REPO_MAX + 1], dev[16];
         v.ready = LogPush::creds(tok, repo, dev);
         memset(tok, 0, sizeof(tok));
-        snprintf(v.path, sizeof(v.path), "%s/%s/config/car.json", repo, dev);
+        snprintf(v.path, sizeof(v.path), "%s/%s/%s", repo, dev, c.path);
         portENTER_CRITICAL(&s_mux);
         v.on = s_on;
         v.autoPull = s_auto;
-        v.busy = s_busy || s_want != Want::None;
-        v.verdict = s_verdict;
-        memcpy(v.base, s_base, sizeof(v.base));
-        memcpy(v.local, s_local, sizeof(v.local));
-        memcpy(v.remote, s_remote, sizeof(v.remote));
-        memcpy(v.err, s_err, sizeof(v.err));
-        v.lastStatus = s_status;
-        v.checkedAgoMs = s_checked ? (millis() - s_checkedAt) | 1 : 0;
-        v.pushes = s_pushes;
-        v.pulls = s_pulls;
+        v.busy = s_busy || c.want != Want::None;
+        v.verdict = c.verdict;
+        memcpy(v.base, c.base, sizeof(v.base));
+        memcpy(v.local, c.local, sizeof(v.local));
+        memcpy(v.remote, c.remote, sizeof(v.remote));
+        memcpy(v.err, c.err, sizeof(v.err));
+        v.lastStatus = c.status;
+        v.checkedAgoMs = c.checked ? (millis() - c.checkedAt) | 1 : 0;
+        v.pushes = c.pushes;
+        v.pulls = c.pulls;
+        v.trial = f == File::Settings && s_trial.active;
         portEXIT_CRITICAL(&s_mux);
     }
 
@@ -450,11 +619,11 @@ namespace CfgSync
         if (on) s_on = *on;
         if (autoPull) s_auto = *autoPull;
         portEXIT_CRITICAL(&s_mux);
-        LOGI("sync", "car file to GitHub %s, taking GitHub's copy at start %s", s_on ? "on" : "off", s_auto ? "on" : "off");
+        LOGI("sync", "config files to GitHub %s, taking GitHub's car file at start %s", s_on ? "on" : "off", s_auto ? "on" : "off");
         return nullptr;
     }
 
-    const char* act(const char* what)
+    const char* act(File f, const char* what)
     {
         Want w = Want::None;
         if (!strcmp(what, "check")) w = Want::Check;
@@ -467,10 +636,10 @@ namespace CfgSync
         if (!creds) return "sync_no_token";
         portENTER_CRITICAL(&s_mux);
         const bool on = s_on;
-        if (on) s_want = w;
+        if (on) ch(f).want = w;
         portEXIT_CRITICAL(&s_mux);
         if (!on) return "sync_off";
-        LOGI("sync", "%s asked from the page", what);
+        LOGI("sync", "%s of the %s asked from the page", what, ch(f).name);
         return nullptr;
     }
 }
