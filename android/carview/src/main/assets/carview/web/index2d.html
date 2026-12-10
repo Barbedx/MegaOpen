@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mégane 2D</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:Roboto,"Segoe UI",Arial,sans-serif;color:#eef0f3;user-select:none;-webkit-user-select:none}
+.bg{position:absolute;top:0;left:0;right:0;bottom:0}
+#bgp{background:radial-gradient(80% 50% at 50% 60%,#1a1c21 0%,#0f1013 58%,#0b0c0f 100%)}
+#bgd{opacity:0;background:linear-gradient(180deg,#050608 0%,#0c0e12 45%,#151a22 62%,#0a0b0e 100%)}
+#cv{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.ov{position:absolute;z-index:5}
+.tbar{right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.tbtn{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.08);background:rgba(28,31,37,.62);display:flex;align-items:center;justify-content:center;color:#c9ced6;padding:0;transition:background .2s,color .2s}
+.tbtn svg{width:20px;height:20px}
+.tbtn.on{color:#fff;background:#3d7bff;border-color:#3d7bff}
+.tbtn.haz.on{background:#e0574f;border-color:#e0574f;animation:hz .76s steps(1) infinite}
+@keyframes hz{50%{background:rgba(28,31,37,.62);border-color:rgba(255,255,255,.08)}}
+#btnColor .sw{width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+#colName,#btnColor,#btnLights,#btnHaz,#btnView{display:none}
+#warn{left:50%;bottom:104px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(224,87,79,.92);font-size:13px;display:none;white-space:nowrap}
+#hint{left:50%;bottom:104px;transform:translateX(-50%);font-size:12px;color:#7d8490;transition:opacity 1s;pointer-events:none;white-space:nowrap}
+#loading{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#8a919c;font-size:14px;z-index:4;pointer-events:none;text-align:center}
+#loading .s{width:30px;height:30px;border-radius:50%;border:3px solid #23272e;border-top-color:#3d7bff;animation:spin 1s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#colPop{position:absolute;left:10px;right:10px;bottom:10px;max-height:92%;padding:16px 16px 18px;background:rgba(20,22,27,.96);border:1px solid rgba(255,255,255,.07);border-radius:22px;z-index:30;display:none;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+#colPop.open{display:block;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+#colPop h3{margin:0 0 12px;font-size:16px;font-weight:500;display:flex;justify-content:space-between;align-items:center}
+#colPop h3 small{font-weight:400;color:#737a86;font-size:11px;display:block;margin-top:2px}
+#btnClosePop{border:0;background:#2a2e36;border-radius:999px;padding:7px 14px;font-size:13px}
+.swg{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}
+.swb{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:transparent;padding:5px 0;border-radius:12px}
+.swb i{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 -6px 10px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.18)}
+.swb.on i{box-shadow:inset 0 -6px 10px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.18),0 0 0 2px #111317,0 0 0 4px #3d7bff}
+.swb span{font-size:10.5px;color:#b8bec8;text-align:center;line-height:1.15}
+.sec{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:13px;color:#a3a9b3;flex-wrap:wrap}
+.sec>b{font-weight:500;width:80px;color:#d7dbe1}
+.seg{display:flex;background:#0f1114;border-radius:999px;padding:3px;gap:3px;flex:1;min-width:200px}
+.seg button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 4px;font-size:12px;color:#aab0ba}
+.seg button.on{background:#2a2e36;color:#fff}
+#customCol{width:40px;height:28px;border:0;padding:0;background:transparent}
+#hexOut{font-family:monospace;font-size:12px}
+</style>
+</head>
+<body>
+<div class="bg" id="bgp"></div><div class="bg" id="bgd"></div>
+<canvas id="cv"></canvas>
+<div class="ov tbar">
+  <button class="tbtn" id="btnColor" title="Колір кузова"><span class="sw" id="swNow"></span><span id="colName">Колір</span></button>
+  <button class="tbtn" id="btnLights" title="Фари"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13 5c4.5 0 7 3 7 7s-2.5 7-7 7c-1.2 0-2-1-2-2V7c0-1 .8-2 2-2z"/><path d="M8 7H3M8 10.3H3M8 13.6H3M8 17H3"/></svg></button>
+  <button class="tbtn haz" id="btnHaz" title="Аварійка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><path d="M12 9.2 7.6 17h8.8z"/></svg></button>
+  <button class="tbtn" id="btnView" title="Скинути ракурс"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
+</div>
+<div class="ov" id="warn">⚠ Двері відчинені під час руху</div>
+<div class="ov" id="hint">Утримуйте авто 2 с — колір</div>
+<div id="loading"><div><div class="s"></div>Завантажую 2D-вигляд…</div></div>
+<div id="colPop">
+  <h3><span>Колір кузова<small>палітра Mégane II, відтінки приблизні</small></span><button id="btnClosePop">Готово</button></h3>
+  <div class="swg" id="swg"></div>
+  <div class="sec"><b>Свій колір</b><input type="color" id="customCol" value="#20407a"><span id="hexOut">#20407A</span></div>
+  <div class="sec"><b>Покриття</b><div class="seg" id="segFin"><button data-v="metallic">Металік</button><button data-v="pearl">Перламутр</button><button data-v="solid">Неметалік</button><button data-v="matte">Мат</button></div></div>
+  <div class="sec"><b>Диски</b><div class="seg" id="segRim"><button data-v="silver">Срібло</button><button data-v="graphite">Графіт</button><button data-v="black">Чорні</button></div></div>
+  <div class="sec"><b>Габарити</b><div class="seg"><button data-lamp-color="position" data-v="warm">Тепле</button><button data-lamp-color="position" data-v="cold">Холодне</button></div></div>
+  <div class="sec"><b>Світло фар</b><div class="seg"><button data-lamp-color="low" data-v="warm">Тепле</button><button data-lamp-color="low" data-v="cold">Холодне</button></div></div>
+  <div class="sec"><b>Туманки</b><div class="seg"><button data-lamp-color="fog" data-v="warm">Тепле</button><button data-lamp-color="fog" data-v="cold">Холодне</button></div></div>
+  
+</div>
+<script src="car2d.js"></script>
+</body>
+</html>

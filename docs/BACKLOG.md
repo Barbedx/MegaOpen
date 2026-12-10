@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-10 — handbrake and lights-off warnings wait for speed (owner:
+  wrong).** `Derived::safety()` raises `SIG_DRIVE_HANDBRAKE` and
+  `SIG_DRIVE_NO_LIGHTS` only above a speed band; a car with the handbrake up
+  barely moves, and the lights warning comes late. Owner wants the intent to
+  drive instead: gear engaged / clutch released / throttle, engine running;
+  lights at once. Where: `src/vehicle/Derived.cpp:194`. Plan:
+  `docs/design/pip-dashboard.md` § Signal fixes.
+- **2026-12-10 — no heater (ТЕН/PTC) signal; no boost signal.** Owner does
+  not know if or when the PTC heater runs (guess: engine on + blower on +
+  coolant under a threshold). Boost has no source at all. Both wanted on the
+  PiP dashboard. Where: `src/vehicle/Signals.h` (neither exists).
+  Plan: `docs/design/pip-dashboard.md`.
 - **2026-12-02 — one unexplained crash on the first boot after an OTA of the
   settings-sync build (bench mo-8428, not reproduced).** The first OTA of the
   test build (c6c89de + CFGSYNC_BASE stand-in, 1.12.14 stamp) panicked inside
@@ -1020,6 +1032,59 @@ after another, each researched, planned, then implemented.
   brought it back. Fifteen runs after, burst and edge sizes included, never
   did it again. If it comes back: the `[usb]` lines, `/api/status` `usb`, and
   whether `tud_vendor_n_available` stays 0 (the OUT endpoint not re-armed).
+
+### Companion: PiP dashboard (owner 2026-12-10)
+
+Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
+
+- **PoC first.** The 3D car page from BoardLauncher (its author's
+  permission, 2026-12-10; `android/app/src/main/assets/car/`, see its
+  `AUTHORS.md`) in a Companion screen that can go to PiP. Answers: smooth,
+  fast, good-looking on the DUDU7? Measure FPS, first frame, memory, heat.
+  BUILT 2026-12-10 on Filament instead of the WebView: module
+  `android/carview`, Companion `car/` (CarActivity with PiP, CarFeed from
+  the canbox via com.syu.ms + the board, settings). Left: the car test
+  (checklist in the plan), lighting tuning, the boost graph (no source).
+- **Renderer: three.js (WebView) or Filament.** The author reports the page
+  hangs on weak head units. First: the model to 50-70k tris, fewer
+  materials, the page's `HU.setGraphics` (fps, scale, reflection) lower;
+  Filament (native, the same .glb) if still slow, 3-5 evenings.
+- **Lights on the model**: dipped, main, indicators, hazards (both
+  indicators), front/rear fog, position, brake — from CAN (the board's
+  signals). Check `steer` units and the indicator latch on the car.
+- **Doors and boot** open/close on the model (`door_*`, `boot`).
+- **Roof** (CC): not on CAN; from the ESP32 LINK. Low priority.
+- **Road marks** at the sides move with the speed and bend with the steering.
+- **Speed** in figures, **boost** as a graph. Boost has no source yet: a
+  MAP sensor on the board's ADC or the ESP32 LINK (owner to choose).
+- **Touch**: the car turns with a finger (orbit, zoom, reset).
+- **Status icons beside the car**: lights, handbrake, heater (ТЕН), tyres.
+- **Settings screen** for the mode (what shows, colours, graphics level,
+  graph span, PiP size).
+- **Mégane II CC phase 1 model** (next after Filament): full parity, roof
+  folded and up, animated; Claude finds the references. Before it, other
+  ready models (a hatch, a Mégane III) selectable for an experiment.
+- **Number plates** with the owner's text on the model.
+- **Filament driving scene**: done 2026-12-10 (skyline, lanes, edges, chase
+  camera; no traffic by the owner's call). Steering sign to check in the car.
+- **3D model**: PoC on the author's Grand Tour (estate); later the CC body
+  (draw in Blender over the hatch, adapt, or buy the Swan3DStudios CC).
+- **Data without the board**: the head unit's own canbox (Raise via
+  `com.syu.ms`) as the first source, the board/LINK only for what the
+  canbox lacks; so other Mégane owners can use it with no board. Research
+  how an app reads `com.syu.ms` without root (`dudu7-lab`).
+- **BoardLauncher with the author**: the launcher mode stays (for other
+  Mégane owners); take canbox data when a canbox is there, work with no
+  board at all. Needs the launcher's source from its author.
+- **iTPMS review**: what it can tell, wheel slip from the wheel-speed
+  spread, tyre pressure estimate; show it on the dashboard
+  (`src/vehicle/Itpms.*`).
+- **Handbrake / lights warnings**: on the intent to drive (gear, clutch,
+  throttle, engine running), not on speed; lights at once. See Findings
+  2026-12-10.
+- **Heater (ТЕН) signal**: does the car have one, when on/off (guess: engine
+  on + blower on + coolant under N °C). CAN frame or the climate diag read;
+  else a derived "probably on". See Findings 2026-12-10.
 
 ### Build / code health
 

@@ -1,0 +1,62 @@
+package ua.megaopen.companion.car
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.megaopen.carview.Door
+
+class CarFrameTest {
+    private fun v(code: Int, x: Int) = code to SyuCanbus.Value(code, intArrayOf(x), null, null, 0, 1)
+
+    @Test fun nothingKnown() {
+        assertFalse(CarFrame.known(emptyMap()))
+        val s = CarFrame.state(emptyMap(), false, false)
+        assertEquals(0f, s.speedKmh, 0f)
+        assertTrue(s.doors.isEmpty())
+    }
+
+    @Test fun canboxCodesMapToTheView() {
+        val syu = mapOf(
+            v(SyuCanbus.SPEED_KMH, 57), v(SyuCanbus.DOOR_FL, 1), v(SyuCanbus.DOOR_BOOT, 1), v(SyuCanbus.DOOR_RR, 0),
+            v(SyuCanbus.LAMP_DIPPED, 1), v(SyuCanbus.LAMP_POS, 1), v(SyuCanbus.LAMP_MAIN, 0), v(SyuCanbus.IND_LEFT, 1),
+        )
+        val m = CarFrame.fromSyu(syu)
+        assertTrue(CarFrame.known(m))
+        val s = CarFrame.state(m, leftOn = true, rightOn = false)
+        assertEquals(57f, s.speedKmh, 0f)
+        assertEquals(setOf(Door.FL, Door.BOOT), s.doors)
+        assertTrue(s.lamps.dipped); assertTrue(s.lamps.position); assertFalse(s.lamps.main)
+        assertTrue(s.indicatorLeft); assertFalse(s.hazard)
+    }
+
+    @Test fun bothIndicatorsAreHazards() {
+        val s = CarFrame.state(emptyMap(), leftOn = true, rightOn = true)
+        assertTrue(s.hazard); assertFalse(s.indicatorLeft); assertFalse(s.indicatorRight)
+    }
+
+    @Test fun canboxWinsBoardFillsTheRest() {
+        val canbox = mapOf("speed" to 50.0, "door_fl" to 0.0)
+        val board = mapOf("speed" to 49.5, "door_fl" to 1.0, "steering" to -12.5, "fog_front" to 1.0)
+        val s = CarFrame.state(CarFrame.merge(canbox, board), false, false)
+        assertEquals(50f, s.speedKmh, 0f)
+        assertFalse(Door.FL in s.doors)
+        assertEquals(-12.5f, s.steeringDeg, 0f)
+        assertTrue(s.lamps.fogFront)
+    }
+
+    @Test fun latchHoldsThroughTheBlink() {
+        val l = IndicatorLatch(800)
+        assertTrue(l.update(true, 1000))
+        assertTrue(l.update(false, 1300))    // the off half of a blink
+        assertTrue(l.update(false, 1800))
+        assertFalse(l.update(false, 1801))
+    }
+
+    @Test fun boardLiveRows() {
+        val meta = JSONObject("""{"meta":[["speed","km/h",2,0,0,"0","655.35",""],["door_fl","",0,1,0,"0","1",""]]}""")
+        val live = JSONObject("""{"sigs":[[12.34,10,"c",1,0,1],[null,null,"c",0,0,1]]}""")
+        assertEquals(mapOf("speed" to 12.34), CarFrame.values(CarFrame.names(meta), live))
+    }
+}

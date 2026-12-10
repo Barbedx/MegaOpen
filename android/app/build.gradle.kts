@@ -72,7 +72,16 @@ android {
         }
     }
     buildTypes {
+        // A test build installs beside the released app (signed with another key).
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            // + x86_64: the PC emulator
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
         release {
+            // Head units are ARM; Filament (:carview) ships native code for every ABI otherwise.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (ks != null) "release" else "debug")
         }
@@ -107,6 +116,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation(project(":carview"))   // the 3D car (Filament)
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

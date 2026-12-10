@@ -85,6 +85,13 @@ fun HomeScreen(graph: AppGraph, openBoard: () -> Unit) {
             Button(onClick = openBoard, enabled = board != null) { Text(stringResource(R.string.home_open_page)) }
         }
 
+        Section(stringResource(R.string.car_title)) {
+            Note(stringResource(R.string.car_home_note))
+            Button(onClick = { ctx.startActivity(Intent(ctx, ua.megaopen.companion.car.CarActivity::class.java)) }) {
+                Text(stringResource(R.string.car_open))
+            }
+        }
+
         MediaSection(graph)
 
         Section(stringResource(R.string.home_voice)) {
