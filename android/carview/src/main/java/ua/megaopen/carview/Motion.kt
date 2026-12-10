@@ -40,7 +40,8 @@ object Motion {
      */
     fun curvature(steeringDeg: Float, wheelbase: Float): Float {
         val a = wheelAngle(steeringDeg).coerceIn(-0.6f, 0.6f)
-        return -tan(a) / (2f * wheelbase)
+        // half the real bend: the true circle looked too sharp on screen (owner)
+        return -tan(a) / (4f * wheelbase)
     }
 
     /** x of dash [i] for a road moved by [travel] metres: wraps in -span/2 ..< span/2. */
@@ -126,6 +127,9 @@ class Orbit(private val homeYaw: Float = 310f, private val homePitch: Float = 7.
     fun zoom(factor: Float) { dist = (dist / factor).coerceIn(4.2f, 14f) }
 
     fun reset() { yaw = homeYaw; pitch = homePitch; dist = homeDist }
+
+    /** How far the finger turned the view from home: yaw, pitch in degrees, the distance's ratio. */
+    fun offset() = floatArrayOf(yaw - homeYaw, pitch - homePitch, dist / homeDist)
 
     fun set(yawDeg: Float, pitchDeg: Float, distance: Float) {
         yaw = yawDeg % 360f; pitch = pitchDeg.coerceIn(4f, 70f); dist = distance.coerceIn(4.2f, 14f)

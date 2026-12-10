@@ -255,10 +255,17 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     }
 
     /** The camera: the orbit's [eye] parked, behind the car driving (car.js: from (-8.3, 3.1, 0) to (4.5, 0.6, 0)). */
-    fun look(eye: FloatArray) {
+    fun look(eye: FloatArray, offset: FloatArray) {
         val a = Motion.smooth(drive)
-        val e = Motion.lerp(eye, CHASE_EYE, a)
-        val t = Motion.lerp(model.center, CHASE_TARGET, a)
+        // driving, the finger still turns the view: the chase camera swung by the orbit's offset
+        val yaw = Math.toRadians(offset[0].toDouble()).toFloat()
+        val rel = Motion.lerp(floatArrayOf(0f, 0f, 0f), floatArrayOf(CHASE_EYE[0] - CHASE_TARGET[0], CHASE_EYE[1] - CHASE_TARGET[1] + offset[1] * 0.12f, CHASE_EYE[2] - CHASE_TARGET[2]), offset[2])
+        val c = kotlin.math.cos(yaw); val s = kotlin.math.sin(yaw)
+        val chase = floatArrayOf(CHASE_TARGET[0] + rel[0] * c - rel[2] * s, CHASE_TARGET[1] + rel[1].coerceAtLeast(0.4f), CHASE_TARGET[2] + rel[0] * s + rel[2] * c)
+        val e = Motion.lerp(eye, chase, a)
+        // turned away from behind, look at the car itself, not the road ahead of it
+        val toCar = (kotlin.math.abs(offset[0]) / 60f).coerceIn(0f, 1f)
+        val t = Motion.lerp(model.center, Motion.lerp(CHASE_TARGET, model.center, toCar), a)
         camera.lookAt(e[0].toDouble(), e[1].toDouble(), e[2].toDouble(),
             t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), 0.0, 1.0, 0.0)
     }

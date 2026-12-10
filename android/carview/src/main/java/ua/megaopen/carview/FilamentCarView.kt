@@ -189,7 +189,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             val moving = sc.step(state, dt, t)
             if (moving) wakeFrames = 2
             if (wakeFrames <= 0) return
-            sc.look(orbit.eye(model.center))
+            sc.look(orbit.eye(model.center), orbit.offset())
             val s = swap ?: return
             // A frame Filament skips (beginFrame false: the GPU is behind, the
             // surface is new) does not count: the view stays awake until drawn.
