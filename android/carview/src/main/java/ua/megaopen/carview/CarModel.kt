@@ -63,5 +63,11 @@ data class CarModel(
                 Door.BOOT to Hinge("TG", 'z', -1f, 1.28f),
             ),
         )
+
+        /**
+         * The same car with the roof cut off (tools/blender_cut_roof.py): the first
+         * step to the CC, roof down, no animation yet.
+         */
+        val MEGANE_OPEN = MEGANE_ESTATE.copy(car = "carview/megane_open.glb")
     }
 }

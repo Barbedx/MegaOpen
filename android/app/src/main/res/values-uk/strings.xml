@@ -205,6 +205,9 @@
     <string name="car_engine_filament">Filament (нативний)</string>
     <string name="car_t_auto">Авто їзда</string>
     <string name="car_t_live">Дані авто</string>
+    <string name="car_body">Кузов</string>
+    <string name="car_body_estate">Універсал</string>
+    <string name="car_body_open">Кабріолет (без даху)</string>
     <string name="car_src_none">немає даних машини</string>
     <string name="car_error">Помилка 3D: %1$s</string>
     <string name="car_pip">Картинка в картинці</string>

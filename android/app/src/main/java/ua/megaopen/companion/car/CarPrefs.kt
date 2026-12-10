@@ -17,6 +17,8 @@ class CarPrefs(ctx: Context) {
         val quality: Quality, val showFps: Boolean, val autoPip: Boolean, val demo: Boolean,
         /** "web": the author's three.js page; "filament": native. */
         val engine: String,
+        /** "estate" or "open" (no roof): Filament only. */
+        val body: String,
     )
 
     fun read() = Look(
@@ -30,12 +32,13 @@ class CarPrefs(ctx: Context) {
         autoPip = p.getBoolean("autoPip", true),
         demo = p.getBoolean("demo", false),
         engine = p.getString("engine", "web") ?: "web",
+        body = p.getString("body", "estate") ?: "estate",
     )
 
     fun write(l: Look) {
         p.edit().putInt("paint", l.paint).putString("finish", l.finish.name).putInt("rims", l.rims)
             .putString("head", l.head.name).putString("position", l.position.name)
-            .putString("quality", l.quality.name).putBoolean("fps", l.showFps).putBoolean("autoPip", l.autoPip).putBoolean("demo", l.demo).putString("engine", l.engine)
+            .putString("quality", l.quality.name).putBoolean("fps", l.showFps).putBoolean("autoPip", l.autoPip).putBoolean("demo", l.demo).putString("engine", l.engine).putString("body", l.body)
             .apply()
     }
 

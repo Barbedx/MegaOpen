@@ -59,6 +59,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarDisplay
+import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.CarView
 import ua.megaopen.carview.FilamentCarView
@@ -92,8 +93,9 @@ class CarActivity : ComponentActivity() {
         prefs = CarPrefs(this)
         var l = prefs.read()
         intent?.getStringExtra("engine")?.let { e -> l = l.copy(engine = e); prefs.write(l) }
+        intent?.getStringExtra("body")?.let { b -> l = l.copy(body = b); prefs.write(l) }
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this) else CarView(this)).apply {
+        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = if (l.body == "open") CarModel.MEGANE_OPEN else CarModel.MEGANE_ESTATE } else CarView(this)).apply {
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
@@ -125,7 +127,7 @@ class CarActivity : ComponentActivity() {
     }
 
     private fun applyLook(l: CarPrefs.Look) {
-        val engineChanged = l.engine != look?.engine
+        val engineChanged = l.engine != look?.engine || l.body != look?.body
         look = l
         prefs.write(l)
         if (engineChanged) { recreate(); return }
@@ -318,6 +320,7 @@ class CarActivity : ComponentActivity() {
                     Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                     Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                     Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
+                    if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "open"), l.body, { if (it == "open") R.string.car_body_open else R.string.car_body_estate }) { set(l.copy(body = it)) }
                     Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
                 }
             }
