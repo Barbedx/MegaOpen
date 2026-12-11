@@ -43,6 +43,7 @@
     <string name="lang_system">System</string>
     <string name="voice_volume">Volume %1$d%% (the music ducks while it speaks)</string>
     <string name="voice_sample">Volume check</string>
+    <string name="tyre_voice">Say tyre warnings (yellow / orange)</string>
     <string name="voice_tts_settings">Text-to-speech settings</string>
     <string name="voice_no_tts_settings">This device has no text-to-speech settings screen</string>
     <string name="voice_engine_note">The voice is this device\'s text-to-speech engine. No Ukrainian voice: install it in the engine\'s settings (the Google engine has one), or pick English.</string>

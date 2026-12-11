@@ -51,6 +51,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val notify: Boolean = true,
         /** Each alert (a rule's popup too) as a window over the other apps for a moment. */
         val window: Boolean = true,
+        /** Say a tyre's yellow / orange level (ItpmsAuto) once, then now and then while it lasts. */
+        val tyreVoice: Boolean = true,
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -87,6 +89,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
+            tyreVoice = p[TYRE_VOICE] ?: true,
         )
     }
 
@@ -107,6 +110,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
+    suspend fun setTyreVoice(v: Boolean) = edit { it[TYRE_VOICE] = v }
 
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {
@@ -132,6 +136,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val PENDING = stringPreferencesKey("pendingTag")
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
+        val TYRE_VOICE = booleanPreferencesKey("tyreVoice")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"

@@ -44,6 +44,7 @@ fun VoiceScreen(graph: AppGraph) {
     Page {
         Section(stringResource(R.string.voice_title)) {
             SwitchRow(stringResource(R.string.voice_on), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } })
+            SwitchRow(stringResource(R.string.tyre_voice), s.tyreVoice, { v -> scope.launch { graph.settings.setTyreVoice(v) } })
             Text(stringResource(R.string.voice_lang))
             val langs = listOf("uk" to R.string.lang_uk, "en" to R.string.lang_en, "" to R.string.lang_system)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
