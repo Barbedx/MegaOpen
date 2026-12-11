@@ -17,7 +17,7 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-11 — The door window is built on the main thread and can ANR; on
+- **2026-12-11 — The door window was built on the main thread (ANR): FIXED in pip-pages, see below; on Android 12+ it is capped at 80 % opacity.** (1) Fixed: the window is built once, kept parked (1 x 1 px, alpha 0) and only resized and faded when a door opens; a changed look is rebuilt while no popup is up; the first build is 4 s after the service starts (`DoorWindow.prewarm`). Before: `DoorWindow.make()` created a
   Android 12+ it is capped at 80 % opacity.** (1) `DoorWindow.make()` creates a
   Filament engine and loads a 3.8 MB model inside the frames' collector (main
   thread). On emulator-5574 (software GL) pressing BACK on the car screen just
