@@ -634,6 +634,13 @@ namespace GhOta
 
     const char* repo() { return GH_OTA_REPO; }
 
+    void runningTag(char* out, size_t n)
+    {
+        char installed[24];
+        installedTag(installed, sizeof(installed));
+        snprintf(out, n, "%s", GhRelease::shownTag(MegaOpen::releaseTag(), installed, MEGAOPEN_VERSION));
+    }
+
     const char* check()
     {
         readPre();

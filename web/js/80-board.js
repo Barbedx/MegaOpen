@@ -26,7 +26,7 @@ SCR.board={title:'nav.board',async render(m){
   row(t('bd.apPass'),txt('rb:/api/settings|apPass','',un,'in','password',rbA('rb:','',t('bd.apPassLbl'))+' minlength="8"'),t('bd.min8')),'cWifi')+
  (B?card('Bluetooth',row(t('bd.role'),sel('rb:/api/settings|bleMode',CAT.bleModes.map(b=>[b.id,b.name]),se.bleMode,'data-str'+rbA('rb:',se.bleMode,t('bd.roleLbl'))),`<span id="bHint">${esc(bleHint(se.bleMode))}</span>`)+
   `<div id="bLive"${se.bleMode==='off'?' hidden':''}>${row(t('bd.state'),'<span id="bSt" class="chip off">…</span>','<span id="bName"></span>')}<div class="fr"><button class="btn dng" type="button" id="bForget">${t('bd.forget')}</button></div></div>`):'')+
- card(t('bd.update'),`<div class="kv"><div><small>${t('bd.fw')}</small><b>${esc(se.fw)}</b></div><div><small>${t('bd.build')}</small><b>${esc(se.build)}</b></div><div><small>${t('bd.boot')}</small><b>${esc(st.boots)}</b></div></div>`+
+ card(t('bd.update'),`<div class="kv"><div><small>${t('bd.fw')}</small><b>${esc(st.tag||se.fw)}</b></div><div><small>${t('bd.build')}</small><b>${esc(se.build)}</b></div><div><small>${t('bd.boot')}</small><b>${esc(st.boots)}</b></div></div>`+
   (has('ghota')?row(t('bd.gh'),'<span id="ghSt" class="chip off">…</span>','<span id="ghW"></span>',t('bd.ghH'))+
    row(t('bd.ghPre'),sw('/api/fw/channel|pre',fw&&fw.pre),'',t('bd.ghPreH'))+
    `<div class="fr"><button class="btn" type="button" id="ghChk">${t('bd.check')}</button><button class="btn pri" type="button" id="ghGo" hidden>${t('bd.updateBtn')}</button></div><div class="pad" id="ghP" hidden><div class="bar big"><i id="ghBar"></i></div></div>`+
@@ -115,8 +115,8 @@ cfgBind(){
    queued: натиснуте чекає, поки журнал на GitHub допише свою частину, і йде наступним, саме */
 async gh(){const v=await API.get('/api/fw');if(!$('#ghSt'))return;this.ghTag=v.latest;
  const busy=v.phase==='checking'||v.phase==='downloading',pct=v.size?Math.floor(v.got/v.size*100):0;
- const[st,tx,w]=v.queued?['warn',t('bd.gh.queued'),t('bd.gh.queuedW')]:{idle:['off',t('bd.gh.idle'),t('bd.gh.this',v.fw)],checking:['warn',t('bd.gh.checking'),''],current:['ok',t('bd.gh.current'),t('bd.gh.latestThis',v.latest,v.fw)],
-  available:['warn',t('bd.gh.available',v.latest),t('bd.gh.this',v.fw)+' · '+fmtB(v.size)],downloading:['warn',t('bd.gh.dl',pct),t('bd.gh.of',fmtB(v.got),fmtB(v.size))],
+ const[st,tx,w]=v.queued?['warn',t('bd.gh.queued'),t('bd.gh.queuedW')]:{idle:['off',t('bd.gh.idle'),t('bd.gh.this',v.tag||v.fw)],checking:['warn',t('bd.gh.checking'),''],current:['ok',t('bd.gh.current'),t('bd.gh.latestThis',v.latest,v.tag||v.fw)],
+  available:['warn',t('bd.gh.available',v.latest),t('bd.gh.this',v.tag||v.fw)+' · '+fmtB(v.size)],downloading:['warn',t('bd.gh.dl',pct),t('bd.gh.of',fmtB(v.got),fmtB(v.size))],
   written:['warn',t('bd.gh.written',v.latest),t('bd.gh.writtenW')],
   rebooting:['ok',t('bd.gh.rebooting'),t('bd.gh.rebootingW',v.latest)],failed:['bad',t('bd.gh.failed'),v.err?errLine(v.err):'']}[v.phase]||['off',v.phase,''];
  setChip('#ghSt',st,tx);$('#ghW').textContent=w;$('#ghChk').disabled=busy||v.phase==='written'||v.phase==='rebooting';

@@ -63,6 +63,9 @@ namespace GhRelease
     // the last GitHub install wrote. An rc put on by hand (the page's file, a
     // USB flash) wrote no tag, and its rc2 was never offered (owner, 2026-12-11).
     const char* runningTag(const char* own, const char* installed);
+    // runningTag() as the board shows it (/api/status, /api/fw `tag`): only a
+    // tag of `version` (X.Y.Z), else "" (an older install's NVS tag is not this image).
+    const char* shownTag(const char* own, const char* installed, const char* version);
     const char* pickText(Pick p);
 
     // A URL the update may fetch: https:// and one of GitHub's hosts (the API,

@@ -243,6 +243,17 @@ void test_newer_tells_rc1_from_rc2_by_the_installed_tag()
     TEST_ASSERT_TRUE(newer(V("v1.0.0"), "garbage", nullptr));
 }
 
+// /api/status `tag`: the image's own, else the installed one of this version;
+// an older version's NVS tag is not shown (the car: "v1.11.0" under 1.12.15).
+void test_the_board_shows_its_full_tag()
+{
+    TEST_ASSERT_EQUAL_STRING("v1.12.16-rc2", shownTag("v1.12.16-rc2", "", "1.12.16"));
+    TEST_ASSERT_EQUAL_STRING("v1.12.16-rc3", shownTag("", "v1.12.16-rc3", "1.12.16"));
+    TEST_ASSERT_EQUAL_STRING("", shownTag("", "v1.11.0", "1.12.15"));
+    TEST_ASSERT_EQUAL_STRING("", shownTag(nullptr, nullptr, "1.12.16"));
+    TEST_ASSERT_EQUAL_STRING("v1.12.17", shownTag("v1.12.17", "v1.12.16-rc3", "1.12.17"));
+}
+
 // The image's own tag wins over the NVS one: an rc flashed by hand knows
 // it is rc1, so rc2 is offered (owner, 2026-12-11: rc1 never saw rc2).
 void test_the_image_knows_its_rc()
@@ -282,5 +293,6 @@ int main(int, char**)
     RUN_TEST(test_the_stable_list_skips_the_rc_and_the_draft);
     RUN_TEST(test_newer_tells_rc1_from_rc2_by_the_installed_tag);
     RUN_TEST(test_the_image_knows_its_rc);
+    RUN_TEST(test_the_board_shows_its_full_tag);
     return UNITY_END();
 }

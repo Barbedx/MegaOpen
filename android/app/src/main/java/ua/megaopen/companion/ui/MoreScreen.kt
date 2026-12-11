@@ -112,9 +112,18 @@ private fun UpdatesSection(graph: AppGraph) {
                         if (b == null) bStatus = ctx.getString(R.string.upd_board_none)
                         else {
                             val f = graph.updater.boardFirmware(b, s.pre)
-                            fw = f
-                            bStatus = if (f == null) ctx.getString(R.string.upd_board_no_image)
-                                      else ctx.getString(R.string.upd_board_found, b.json("/api/status").optString("fw"), f.tag)
+                            // The board's full tag (1.12.17+ says it: rc2 vs rc3), else its bare version.
+                            val st = b.json("/api/status")
+                            val has = Releases.boardTag(st.optString("fw"), st.optString("tag"))
+                            // No tag (a board before 1.12.17): its rc is unknown, so the image is offered as before.
+                            val tag = st.optString("tag")
+                            val newer = f != null && Releases.isNewerFirmware(f, if (tag.isEmpty()) null else Releases.mine(st.optString("fw"), "", tag))
+                            fw = if (newer) f else null
+                            bStatus = when {
+                                f == null -> ctx.getString(R.string.upd_board_no_image)
+                                newer -> ctx.getString(R.string.upd_board_found, has, f.tag)
+                                else -> ctx.getString(R.string.upd_board_current, has, f.tag)
+                            }
                         }
                     } catch (e: Exception) {
                         bStatus = ctx.getString(R.string.upd_board_error, e.message ?: e.javaClass.simpleName)

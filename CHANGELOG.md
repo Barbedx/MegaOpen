@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The board said only its version (`1.12.16`), never which rc it runs, though the image knows its tag (since 1.12.16): `/api/status`, `/api/health` and `/api/fw` give `tag` (`v1.12.16-rc2`; the image's own, else the last GitHub install's of this version; "" when unknown), the Плата page and the footer show it, and Companion shows it and offers the board's image only when it is newer by the full tag (rc1 < rc2 < final). A board without `tag` (1.12.16 and older) is offered the image as before.
+
 ## [1.12.16] - 2026-12-11
 
 ### Added (rc3)

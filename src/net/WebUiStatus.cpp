@@ -44,6 +44,22 @@ using namespace Keys;
 #include "WebUiKit.h"
 
 
+namespace
+{
+    // The full tag this image runs as (v1.12.16-rc2; "" when unknown): an rc
+    // and its final share MEGAOPEN_VERSION, so `fw` alone cannot tell them.
+    void putTag(JsonObject d)
+    {
+        char tag[24];
+#if FEATURE_GH_OTA
+        GhOta::runningTag(tag, sizeof(tag));
+#else
+        snprintf(tag, sizeof(tag), "%s", MegaOpen::releaseTag());
+#endif
+        d["tag"] = tag;
+    }
+}
+
 // GET /api/status's object; also the status snapshot LogPush sends to GitHub.
 void WebUi::statusJson(JsonObject d)
 {
@@ -53,6 +69,7 @@ void WebUi::statusJson(JsonObject d)
         d["rssi"]      = WiFi.RSSI();
         d["uptimeMs"]  = millis();
         d["fw"]        = MEGAOPEN_VERSION;
+        putTag(d);
         d["build"]     = MegaOpen::buildId();
         d["boots"]     = MegaOpen::bootNo();
         d["apName"]    = _wifi ? _wifi->apSsid() : String();
@@ -152,6 +169,7 @@ void WebUi::statusJson(JsonObject d)
 void WebUi::healthJson(JsonObject d)
 {
         d["fw"] = MEGAOPEN_VERSION;
+        putTag(d);
         // Which flash: the version above is the same in every image.
         d["build"] = MegaOpen::buildId();
         JsonArray chains = d["chains"].to<JsonArray>();
