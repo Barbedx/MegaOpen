@@ -8,69 +8,74 @@ import org.junit.Test
 class ItpmsMonitorTest {
     private val learned = ItpmsAuto.Saved(normal = doubleArrayOf(1.0, 1.0, 1.0, 1.0), km = 100.0)
 
-    private fun frame(bias: Double = 0.0) = mapOf(
+    private fun frame(bias: DoubleArray) = mapOf(
         "speed" to 90.0, "steering" to 0.0, "brake" to 0.0, "throttle" to 25.0,
-        "wheel_fl" to 2790.0, "wheel_fr" to 2790.0, "wheel_rl" to 2790.0, "wheel_rr" to 2790.0 * (1 + bias),
+        "wheel_fl" to 2790.0 * (1 + bias[0]), "wheel_fr" to 2790.0 * (1 + bias[1]),
+        "wheel_rl" to 2790.0 * (1 + bias[2]), "wheel_rr" to 2790.0 * (1 + bias[3]),
     )
 
+    private fun bias(wheel: Int, x: Double) = DoubleArray(4).also { it[wheel] = x }
+
     /** Drives [km] at 90 km/h in 0.1 s frames; every output, in order. */
-    private fun drive(m: ItpmsMonitor, km: Double, bias: Double, clock: LongArray): List<ItpmsMonitor.Output> {
-        val out = ArrayList<ItpmsMonitor.Output>()
-        repeat((km * 1000 / (90 / 3.6 * 0.1)).toInt()) { clock[0] = clock[0] + 100
-            out.add(m.update(frame(bias), 0.1, clock[0])) }
-        return out
+    private fun drive(m: ItpmsMonitor, km: Double, bias: DoubleArray = DoubleArray(4)): List<ItpmsMonitor.Output> =
+        List((km * 1000 / (90 / 3.6 * 0.1)).toInt()) { m.update(frame(bias), 0.1) }
+
+    @Test fun aSoftWheelRaisesYellowOnceThenOrangeOnce() {
+        val m = ItpmsMonitor(learned)
+        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsAuto.State.WATCH)), drive(m, 20.0, bias(3, 0.006)).flatMap { it.events })
+        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsAuto.State.LOW)), drive(m, 20.0, bias(3, 0.012)).flatMap { it.events })
     }
 
-    @Test fun aSoftWheelSaysYellowOnceThenOrangeOnce() {
-        val m = ItpmsMonitor(learned, ItpmsConfig(remindMin = 60))
-        val clock = longArrayOf(0)
-        val said = drive(m, 20.0, 0.006, clock).flatMap { it.say }
-        assertEquals(listOf(TyreVoice.Say(3, ItpmsAuto.State.WATCH)), said)
-        val more = drive(m, 20.0, 0.012, clock).flatMap { it.say }
-        assertEquals(listOf(TyreVoice.Say(3, ItpmsAuto.State.LOW)), more)
+    @Test fun goingDownALevelIsNoEvent() {
+        val m = ItpmsMonitor(learned)
+        drive(m, 20.0, bias(1, 0.012))
+        assertTrue(drive(m, 20.0, bias(1, 0.0)).flatMap { it.events }.isEmpty())
+        assertEquals(ItpmsAuto.State.OK, m.view().state[1])
     }
 
     @Test fun windowClosedMarksWhenToSave() {
         val m = ItpmsMonitor(learned)
-        val outs = drive(m, 5.0, 0.0, longArrayOf(0))
+        val outs = drive(m, 5.0)
         assertEquals(2, outs.count { it.windowClosed })         // 2 km windows: two in 5 km
         assertFalse(outs.first().windowClosed)
     }
 
-    @Test fun voiceOffSaysNothingButTheViewStillMoves() {
-        val m = ItpmsMonitor(learned, ItpmsConfig(voice = false))
-        val outs = drive(m, 20.0, 0.006, longArrayOf(0))
-        assertTrue(outs.all { it.say.isEmpty() })
-        assertEquals(ItpmsAuto.State.WATCH, m.view().state[3])
+    @Test fun aFlatTyreStaysOrangeAndIsNeverLearnedAsNormal() {
+        for (w in 0 until 4) {
+            val m = ItpmsMonitor(learned)
+            val outs = drive(m, 40.0, bias(w, 0.06))             // +6 %: the other three sit near -1.5 %
+            assertEquals("wheel $w", ItpmsAuto.State.LOW, m.view().state[w])
+            for (o in 0 until 4) if (o != w) assertEquals(ItpmsAuto.State.OK, m.view().state[o])
+            assertEquals(1.0, m.view().learned, 0.0)
+            assertEquals(ItpmsAuto.State.LOW, outs.flatMap { it.events }.last().level)
+            assertTrue(m.saved.normal != null)                   // not reset
+        }
     }
 
-    @Test fun switchingTheVoiceOnDoesNotReplayAnOldLevel() {
-        val m = ItpmsMonitor(learned, ItpmsConfig(voice = false, remindMin = 60))
-        val clock = longArrayOf(0)
-        drive(m, 20.0, 0.006, clock)
-        m.config = m.config.copy(voice = true)
-        assertTrue(drive(m, 2.0, 0.006, clock).all { it.say.isEmpty() })
+    @Test fun bothLeftWheelsFasterIsNotATyre() {
+        // a load or a bend: both wheels of a side +1 %; the diagonal stays at 0
+        val m = ItpmsMonitor(learned)
+        val outs = drive(m, 30.0, doubleArrayOf(0.01, 0.0, 0.01, 0.0))
+        assertTrue(outs.flatMap { it.events }.isEmpty())
+        assertTrue(m.view().state.all { it == ItpmsAuto.State.OK })
     }
 
-    @Test fun aHigherThresholdKeepsItQuiet() {
-        val m = ItpmsMonitor(learned, ItpmsConfig(watchPct = 1.0, lowPct = 2.0))
-        val outs = drive(m, 20.0, 0.006, longArrayOf(0))        // 0.45 % over: under the new yellow
-        assertTrue(outs.all { it.say.isEmpty() })
-        assertEquals(ItpmsAuto.State.OK, m.view().state[3])
-    }
-
-    @Test fun theReminderIntervalComesFromTheConfig() {
-        val m = ItpmsMonitor(learned, ItpmsConfig(remindMin = 1))
-        val clock = longArrayOf(0)
-        drive(m, 20.0, 0.006, clock)
-        val later = drive(m, 4.0, 0.006, clock)                  // ~160 s on: past one minute
-        assertTrue(later.flatMap { it.say }.isNotEmpty())
+    @Test fun aSwapOfUnequalTyresStillLearnsAgain() {
+        val m = ItpmsMonitor(learned)
+        drive(m, 4.0, doubleArrayOf(0.02, -0.02, 0.0, 0.0))
+        assertEquals(ItpmsAuto.State.LEARNING, m.view().state[0])
+        assertTrue(m.saved.normal == null)
     }
 
     @Test fun learnKmComesFromTheConfig() {
         val m = ItpmsMonitor(config = ItpmsConfig(learnKm = 10))
-        drive(m, 11.0, 0.0, longArrayOf(0))
+        drive(m, 11.0)
         assertEquals(ItpmsAuto.State.OK, m.view().state[0])
         assertEquals(1.0, m.view().learned, 0.0)
+    }
+
+    @Test fun aHigherThresholdKeepsItQuiet() {
+        val m = ItpmsMonitor(learned, ItpmsConfig(watchPct = 1.0, lowPct = 2.0))
+        assertTrue(drive(m, 20.0, bias(3, 0.006)).flatMap { it.events }.isEmpty())   // 0.45 % over: under the new yellow
     }
 }

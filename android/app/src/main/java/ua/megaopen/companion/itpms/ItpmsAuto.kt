@@ -14,9 +14,10 @@ import kotlin.math.abs
  * four's mean, summed over a window of [WINDOW_M] metres, gives a ratio; the
  * first [ItpmsConfig.learnKm] km of such windows give the normal (a median), then each
  * window is compared to it. A wheel off by [ItpmsConfig.watchPct] for [STREAK] windows in a
- * row turns yellow (check it), by [ItpmsConfig.lowPct] orange (going down). Two or more
- * wheels off by [RELEARN_PCT] at once means tyres swapped or changed: it
- * learns again (a change all round cancels in the ratios and needs nothing). Distances come from the speed, so no odometer is needed.
+ * row turns yellow (check it), by [ItpmsConfig.lowPct] orange (going down). The diagonal FL+RR-FR-RL must agree (a bend or a load
+ * does not fool it). Two or more wheels off by [RELEARN_PCT] at once, not as one
+ * flat tyre drags the other three, means tyres swapped or changed: it learns
+ * again (a change all round cancels in the ratios and needs nothing). Distances come from the speed, so no odometer is needed.
  */
 class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = ItpmsConfig()) {
     enum class State { LEARNING, OK, WATCH, LOW }
@@ -86,17 +87,26 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val dev = DoubleArray(4) { (r[it] - normal[it]) / normal[it] * 100 }
         lastDev = dev
         // two or more wheels far off at once (each against the four's mean, so a
-        // change all round cancels out): tyres swapped or changed: learn again
-        if (dev.count { abs(it) > RELEARN_PCT } >= 2) {
+        // change all round cancels out): tyres swapped or changed: learn again.
+        // Not when it is one wheel off and the other three moved with it (a flat:
+        // they sit at about -x/4 each): that wheel is the news, not the new normal.
+        if (dev.count { abs(it) > RELEARN_PCT } >= 2 && !oneWheelOff(dev)) {
             saved = saved.copy(normal = null, learnRatios = listOf(r))
             for (i in 0 until 4) { state[i] = State.LEARNING; streakWatch[i] = 0; streakLow[i] = 0 }
             lastDev = null
             return
         }
+        // FL + RR - FR - RL: a bend, the drive or a side's load move two wheels the
+        // same way and leave it alone; one wheel off by x moves it by x
+        val diag = dev[0] + dev[3] - dev[1] - dev[2]
         for (i in 0 until 4) {
-            // a soft tyre turns faster: a positive deviation
-            streakWatch[i] = if (dev[i] > config.watchPct) streakWatch[i] + 1 else 0
-            streakLow[i] = if (dev[i] > config.lowPct) streakLow[i] + 1 else 0
+            // a soft tyre turns faster: a positive deviation, and the diagonal says
+            // the same (its share is 0.75 of x), or it is twice the threshold (two
+            // tyres of one axle or side leave the diagonal alone)
+            val sign = if (i == 0 || i == 3) 1.0 else -1.0
+            fun hit(thr: Double) = dev[i] > thr && (DIAG_SHARE * sign * diag > thr || dev[i] > 2 * thr)
+            streakWatch[i] = if (hit(config.watchPct)) streakWatch[i] + 1 else 0
+            streakLow[i] = if (hit(config.lowPct)) streakLow[i] + 1 else 0
             state[i] = when {
                 streakLow[i] >= STREAK -> State.LOW
                 streakWatch[i] >= STREAK -> State.WATCH
@@ -104,6 +114,18 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
                 else -> state[i]
             }
         }
+    }
+
+    /**
+     * One wheel k off by x (its ratio up by 0.75 x) leaves the other three at -x/4
+     * each. True when [dev] is that picture, within a tolerance well above the
+     * noise (0.03 %) and well below a real swap's mismatch.
+     */
+    private fun oneWheelOff(dev: DoubleArray): Boolean {
+        val k = dev.indices.maxBy { abs(dev[it]) }
+        val x = dev[k] / DIAG_SHARE
+        val tol = maxOf(ONE_WHEEL_TOL_PCT, 0.1 * abs(x))
+        return dev.indices.all { it == k || abs(dev[it] + x / 4) <= tol }
     }
 
     fun view(): View {
@@ -121,6 +143,9 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         const val WINDOW_M = 2_000.0
         const val RELEARN_PCT = 1.2
         const val STREAK = 3
+        /** One wheel off by x shows as 0.75 x against the mean of four. */
+        const val DIAG_SHARE = 0.75
+        const val ONE_WHEEL_TOL_PCT = 0.3
 
         /** Saved as text for SharedPreferences: "normal;km;learn1|learn2…", each a comma list. */
         fun encode(s: Saved): String =

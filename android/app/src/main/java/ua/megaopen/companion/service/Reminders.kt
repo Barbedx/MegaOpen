@@ -42,6 +42,8 @@ class Reminders(
     private val settings: Settings,
     private val connection: BoardConnection,
     private val say: (String) -> Unit,
+    /** The alert's condition on this device (the tyre check), or null: not one of those, ask the board. */
+    private val local: (Alert) -> Boolean? = { null },
 ) {
     private val jobs = HashMap<String, Job>()
 
@@ -59,16 +61,17 @@ class Reminders(
         val s = settings.values.value
         val k = Phrases.kind(a.sig)
         val repeatS = k?.let { s.repeatOf(it.sig, it.repeatS) } ?: 0
-        jobs.remove(a.sig)?.cancel()
-        show(a.sig, k?.label, text, lasting = repeatS > 0)
+        val key = keyOf(a)
+        jobs.remove(key)?.cancel()
+        show(key, k?.label, text, lasting = repeatS > 0)
         if (repeatS <= 0) return
-        jobs[a.sig] = scope.launch {
+        jobs[key] = scope.launch {
             var lastSaid = SystemClock.elapsedRealtime()
             var errors = 0
             try {
                 while (isActive) {
                     delay(CHECK_MS)
-                    when (still(a.sig)) {
+                    when (local(a) ?: still(a.sig)) {
                         false -> break
                         null -> if (++errors >= MAX_ERRORS) break else continue
                         true -> errors = 0
@@ -76,13 +79,13 @@ class Reminders(
                     if (SystemClock.elapsedRealtime() - lastSaid >= repeatS * 1000L) {
                         val again = Phrases.say(a, settings.values.value) ?: break
                         say(again)
-                        show(a.sig, k?.label, again, lasting = true)
+                        show(key, k?.label, again, lasting = true)
                         lastSaid = SystemClock.elapsedRealtime()
                     }
                 }
             } finally {
-                clear(a.sig)
-                if (jobs[a.sig] === coroutineContext[Job]) jobs.remove(a.sig)
+                clear(key)
+                if (jobs[key] === coroutineContext[Job]) jobs.remove(key)
             }
         }
     }
@@ -134,6 +137,9 @@ class Reminders(
     }
 
     private fun clear(sig: String) = NotificationManagerCompat.from(ctx).cancel(idOf(sig))
+
+    /** One job and one notification per alert; per wheel for the tyres. */
+    private fun keyOf(a: Alert) = if (Phrases.kind(a.sig)?.perValue == true) "${a.sig}:${a.value}" else a.sig
 
     private fun idOf(sig: String) = 1000 + (sig.hashCode() and 0xFFFF)
 

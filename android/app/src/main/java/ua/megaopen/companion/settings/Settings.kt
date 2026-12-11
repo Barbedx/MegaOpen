@@ -53,7 +53,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val notify: Boolean = true,
         /** Each alert (a rule's popup too) as a window over the other apps for a moment. */
         val window: Boolean = true,
-        /** The tyre check's thresholds, learning km, reminder interval and voice (itpms/). */
+        /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
@@ -95,8 +95,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
                 watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
                 learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
-                remindMin = p[ITPMS_REMIND_MIN] ?: ItpmsConfig.DEFAULT_REMIND_MIN,
-                voice = p[TYRE_VOICE] ?: true,
             ).sane(),
         )
     }
@@ -122,8 +120,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setItpms(c: ItpmsConfig) = edit {
         val s = c.sane()
         it[ITPMS_WATCH] = s.watchPct; it[ITPMS_LOW] = s.lowPct
-        it[ITPMS_LEARN_KM] = s.learnKm; it[ITPMS_REMIND_MIN] = s.remindMin
-        it[TYRE_VOICE] = s.voice
+        it[ITPMS_LEARN_KM] = s.learnKm
     }
 
     /** The install went through: the pending tag is this install's now. */
@@ -150,11 +147,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val PENDING = stringPreferencesKey("pendingTag")
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
-        val TYRE_VOICE = booleanPreferencesKey("tyreVoice")
         val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
-        val ITPMS_REMIND_MIN = intPreferencesKey("itpmsRemindMin")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
