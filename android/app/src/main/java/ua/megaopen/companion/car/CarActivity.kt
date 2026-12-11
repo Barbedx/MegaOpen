@@ -178,7 +178,7 @@ class CarActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
 
-            CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, pip, Modifier.align(Alignment.TopStart))
+            CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, pip, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
             // buttons, top right
             if (!pip) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

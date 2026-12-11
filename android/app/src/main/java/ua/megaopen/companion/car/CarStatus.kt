@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * from ([source]: a [CarFeed.Frame.source], or the hand), the fps and the view's error.
  */
 @Composable
-internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: Int?, error: String, pip: Boolean, modifier: Modifier = Modifier) {
+internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: Int?, error: String, pip: Boolean, link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier) {
     Column(modifier.padding(if (pip) 6.dp else 18.dp)) {
         val kmh = shown?.speedKmh?.roundToInt()
         Row(verticalAlignment = Alignment.Bottom) {
@@ -39,6 +39,7 @@ internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: I
             Text(" " + stringResource(R.string.car_kmh), color = Color(0xFF9AA1AB),
                 fontSize = if (pip) 11.sp else 16.sp, modifier = Modifier.padding(bottom = if (pip) 4.dp else 10.dp))
         }
+        LinkBadgeView(link, nowMs, Modifier.padding(top = if (pip) 2.dp else 6.dp), small = pip)
         if (!pip) {
             val src = if (byHand) stringResource(R.string.car_src_manual) else when (source) {
                 "canbox" -> stringResource(R.string.car_src_canbox)

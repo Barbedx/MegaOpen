@@ -228,6 +228,13 @@
     <string name="tel_learning">вчу шини: %1$d%% (рівна їзда прямо)</string>
     <string name="car_src_none">немає даних машини</string>
     <string name="car_error">Помилка 3D: %1$s</string>
+    <string name="link_usb">USB</string>
+    <string name="link_ble">BLE</string>
+    <string name="link_wifi">WiFi</string>
+    <string name="link_none">немає плати</string>
+    <string name="link_age_s">%1$d с</string>
+    <string name="link_age_m">%1$d хв</string>
+    <string name="link_age_h">%1$d год</string>
     <string name="car_pip">Картинка в картинці</string>
     <string name="car_settings">Налаштування машинки</string>
     <string name="car_reset_view">Скинути ракурс</string>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material.icons.Icons
@@ -39,7 +40,10 @@ import org.json.JSONObject
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.board.BoardConnection
+import ua.megaopen.companion.car.CarFeed
+import ua.megaopen.companion.car.LinkBadgeView
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.media.Cover
 import ua.megaopen.companion.media.MediaSender
@@ -81,6 +85,7 @@ fun HomeScreen(graph: AppGraph, openBoard: () -> Unit) {
                 leadingContent = { Icon(icon, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
+            LinkRow(graph, state)
             Ways(graph, state)
             Button(onClick = openBoard, enabled = board != null) { Text(stringResource(R.string.home_open_page)) }
         }
@@ -215,4 +220,19 @@ private fun openListenerSettings(ctx: Context) {
     } catch (e: Exception) {
         toast(ctx, ctx.getString(R.string.media_no_settings))
     }
+}
+
+// The badge: the way in and how long ago the board last answered the car feed (the same badge as on the car screen).
+@Composable
+private fun LinkRow(graph: AppGraph, state: BoardConnection.State) {
+    val frame by graph.car.frames.collectAsStateWithLifecycle()
+    rememberClock()   // the age moves once a second even when no frame comes
+    val via = when (state) {
+        is BoardConnection.State.Usb -> Board.Via.Usb
+        is BoardConnection.State.Ble -> Board.Via.Ble
+        is BoardConnection.State.Wifi -> Board.Via.Wifi
+        else -> null
+    }
+    val link = frame?.link?.takeIf { it.via == via } ?: CarFeed.Link(via)
+    LinkBadgeView(link, System.currentTimeMillis(), Modifier.padding(vertical = 4.dp))
 }

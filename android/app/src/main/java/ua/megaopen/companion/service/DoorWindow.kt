@@ -17,6 +17,17 @@ import ua.megaopen.carview.Quality
 import ua.megaopen.companion.car.CarLook
 
 /**
+ * "All doors shut" starts the close timer once, not on every frame: [shut]
+ * says true only on the change from open (or from nothing) to shut.
+ */
+class ShutTimer {
+    private var armed = false
+    fun shut(): Boolean { if (armed) return false; armed = true; return true }
+    fun open() { armed = false }
+    fun reset() { armed = false }
+}
+
+/**
  * The 3D car in the middle of the screen, over whatever is on it, while a door
  * or the boot is open (the factory head unit does the same, plainly): the window
  * fades and grows in, the car shows shut first and the door opens on it;
@@ -32,6 +43,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private var side = ""
     private var latest = CarState()
     private val hide = Runnable { fadeOut() }
+    private val shutTimer = ShutTimer()
 
     private fun fadeOut() {
         val f = frame ?: return
@@ -41,12 +53,13 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     /** The car's state; opens, turns or closes the window as its doors say. */
     fun update(s: CarState) {
         if (s.doors.isEmpty()) {
-            if (frame != null) { main.removeCallbacks(hide); main.postDelayed(hide, CLOSE_MS) }
+            if (frame != null && shutTimer.shut()) { main.removeCallbacks(hide); main.postDelayed(hide, CLOSE_MS) }
             car?.set(s)
             latest = s
             return
         }
         if (!AlertWindow.allowed(ctx)) return
+        shutTimer.open()
         main.removeCallbacks(hide)
         frame?.let { it.animate().cancel(); it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }   // reopened while fading
         val fresh = car == null
@@ -76,6 +89,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     }
 
     fun remove() {
+        shutTimer.reset()
         main.removeCallbacks(hide)
         frame?.animate()?.cancel()
         val f = frame ?: return

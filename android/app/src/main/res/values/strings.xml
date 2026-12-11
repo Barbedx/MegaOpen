@@ -237,6 +237,13 @@
     <string name="tel_learning">learning the tyres: %1$d%% (steady straight driving)</string>
     <string name="car_src_none">no car data</string>
     <string name="car_error">3D error: %1$s</string>
+    <string name="link_usb">USB</string>
+    <string name="link_ble">BLE</string>
+    <string name="link_wifi">WiFi</string>
+    <string name="link_none">no board</string>
+    <string name="link_age_s">%1$d s</string>
+    <string name="link_age_m">%1$d min</string>
+    <string name="link_age_h">%1$d h</string>
     <string name="car_pip">Picture in picture</string>
     <string name="car_settings">Car settings</string>
     <string name="car_reset_view">Reset the view</string>
