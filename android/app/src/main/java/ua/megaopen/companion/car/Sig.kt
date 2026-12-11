@@ -9,6 +9,8 @@ import kotlin.math.roundToInt
  */
 object Sig {
     const val ROOF_POS = "roof_pos"
+    /** The dipped beam: "light_dip" on the board (not "light_dipped"). */
+    const val LIGHT_DIP = "light_dip"
     const val HEATER_W = "heater_w"
     const val WHEEL_SPREAD = "wheel_spread"
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */

@@ -50,7 +50,7 @@ object CarFrame {
         put("door_fl", SyuCanbus.DOOR_FL); put("door_fr", SyuCanbus.DOOR_FR)
         put("door_rl", SyuCanbus.DOOR_RL); put("door_rr", SyuCanbus.DOOR_RR)
         put("boot", SyuCanbus.DOOR_BOOT); put("bonnet", SyuCanbus.DOOR_BONNET)
-        put("light_pos", SyuCanbus.LAMP_POS); put("light_dipped", SyuCanbus.LAMP_DIPPED)
+        put("light_pos", SyuCanbus.LAMP_POS); put(Sig.LIGHT_DIP, SyuCanbus.LAMP_DIPPED)
         put("light_main", SyuCanbus.LAMP_MAIN)
         put("ind_left", SyuCanbus.IND_LEFT); put("ind_right", SyuCanbus.IND_RIGHT)
         return out
@@ -102,7 +102,7 @@ object CarFrame {
             steeringDeg = (v["steering"] ?: 0.0).toFloat(),
             doors = doors,
             lamps = Lamps(
-                position = on(v, "light_pos"), dipped = on(v, "light_dipped"), main = on(v, "light_main"),
+                position = on(v, "light_pos"), dipped = on(v, Sig.LIGHT_DIP), main = on(v, "light_main"),
                 fogFront = on(v, "fog_front"), fogRear = on(v, "fog_rear"),
                 brake = on(v, "brake"), reverse = reverse(v),
             ),

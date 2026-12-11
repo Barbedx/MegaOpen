@@ -116,7 +116,7 @@ object CanData {
             "door_rl" -> door(Door.RL); "door_rr" -> door(Door.RR)
             "boot" -> door(Door.BOOT)
             "light_pos" -> flag(state.lamps.position, on())
-            "light_dipped" -> flag(state.lamps.dipped, on())
+            Sig.LIGHT_DIP -> flag(state.lamps.dipped, on())
             "light_main" -> flag(state.lamps.main, on())
             "fog_front" -> flag(state.lamps.fogFront, on())
             "fog_rear" -> flag(state.lamps.fogRear, on())
