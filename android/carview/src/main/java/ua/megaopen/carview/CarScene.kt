@@ -270,7 +270,9 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         val a = Motion.smooth(drive)
         // driving, the finger still turns the view: the chase camera swung by the orbit's offset
         val yaw = Math.toRadians(offset[0].toDouble()).toFloat()
-        val rel = Motion.lerp(floatArrayOf(0f, 0f, 0f), floatArrayOf(CHASE_EYE[0] - CHASE_TARGET[0], CHASE_EYE[1] - CHASE_TARGET[1] + offset[1] * 0.12f, CHASE_EYE[2] - CHASE_TARGET[2]), offset[2])
+        // a tall slot: the chase camera closer, the car from behind fills about two thirds of the width
+        val pull = if (slotBackdrop) SLOT_CHASE_PULL else 1f
+        val rel = Motion.lerp(floatArrayOf(0f, 0f, 0f), floatArrayOf((CHASE_EYE[0] - CHASE_TARGET[0]) * pull, (CHASE_EYE[1] - CHASE_TARGET[1]) * pull + offset[1] * 0.12f, (CHASE_EYE[2] - CHASE_TARGET[2]) * pull), offset[2])
         val c = kotlin.math.cos(yaw); val s = kotlin.math.sin(yaw)
         val chase = floatArrayOf(CHASE_TARGET[0] + rel[0] * c - rel[2] * s, CHASE_TARGET[1] + rel[1].coerceAtLeast(0.4f), CHASE_TARGET[2] + rel[0] * s + rel[2] * c)
         val e = Motion.lerp(eye, chase, a)
@@ -283,6 +285,8 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
 
     private companion object {
         /** Backdrop and fog colour (linear): the near-black of the full screen, a blue-grey dusk for a tall slot. */
+        /** The chase camera's distance in a tall slot (share of the full-screen one). */
+        const val SLOT_CHASE_PULL = 0.78f
         val DEFAULT_SKY = floatArrayOf(0.007f, 0.0075f, 0.009f)
         val SLOT_SKY = floatArrayOf(0.035f, 0.05f, 0.08f)
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)

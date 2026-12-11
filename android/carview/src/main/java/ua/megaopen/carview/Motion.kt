@@ -23,8 +23,8 @@ object Motion {
 
     /** Below this width/height the window is a tall slot (the launcher's vertical slot, PiP): the car is brought closer. */
     const val TALL_ASPECT = 0.8
-    /** The field of view of a tall slot is this share of the narrow one: the car fills about 60-70 % of the width. */
-    const val TALL_ZOOM = 0.6
+    /** The field of view of a tall slot is this share of the narrow one (the parked car then fills about 70 % of the width). */
+    const val TALL_ZOOM = 0.8
 
     /**
      * The horizontal field of view in degrees for a narrow window: what 32°
