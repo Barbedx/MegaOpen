@@ -114,7 +114,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
 
         for (a in listOf(car, mirror)) {
             byNode(a, model.headGlass) { headGlass += it }
-            byNode(a, model.tailGlass) { tailGlass += it }
+            for (n in model.tailGlass) byNode(a, n) { tailGlass += it }
             byNode(a, model.highBrakeGlass) { highBrakeGlass += it }
         }
         // Brake discs belong to the body and stand still: dark, so the turning rims read as turning.

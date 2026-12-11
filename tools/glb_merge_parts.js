@@ -59,9 +59,10 @@ for (const ri of scene.nodes) {
   const byMat = new Map();
   for (const ci of root.children || []) {
     const c = j.nodes[ci];
+    if (c.mesh === undefined && !(c.children && c.children.length)) continue;   // a mesh cut away to nothing
     if (c.mesh === undefined || (c.children && c.children.length)) throw new Error('unexpected child ' + c.name);
     if (!isIdentity(c)) throw new Error('child with a transform: ' + c.name);
-    const mat = (c.name.split('|')[1]) || 'mesh';
+    const mat = ((c.name.split('|')[1]) || 'mesh').replace(/\.\d+$/, '');   // Blender's name.001
     if (!byMat.has(mat)) byMat.set(mat, []);
     for (const p of j.meshes[c.mesh].primitives) {
       if ((p.mode ?? 4) !== 4) throw new Error('not triangles: ' + c.name);

@@ -17,7 +17,7 @@ class CarPrefs(ctx: Context) {
         val quality: Quality, val showFps: Boolean, val autoPip: Boolean, val demo: Boolean,
         /** "web": the author's three.js page; "filament": native. */
         val engine: String,
-        /** "estate" or "open" (no roof): Filament only. */
+        /** "estate", "sedan" or "cc" (the CC, roof down): Filament only. */
         val body: String,
     )
 

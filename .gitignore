@@ -17,3 +17,4 @@ src/net/gen/
 # 3D car work files: the big .glb downloads and the merged models for BoardLauncher (docs/design/pip-dashboard.md)
 art/pip/*.glb
 art/pip/merged/
+art/pip/src/

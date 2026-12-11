@@ -14,3 +14,7 @@ CC BY 4.0, with meshes merged per part and material by `tools/glb_merge_parts.js
 `megane.glb`, `megane_lamps.glb` and `road.glb` beside this file are for
 `FilamentCarView` (experimental): the same model, MegaOpen's lamps and road
 (`tools/carview_assets.js`).
+
+`megane_sedan.glb`, `megane_cc_open.glb`: "Renault Megane 2 Phase 2 sedan" by azul88007,
+https://sketchfab.com/3d-models/renault-megane-2-phase-2-sedan-0b6392dcfbf74641afa77e6e7caa1f01,
+CC BY 4.0; rigged by `tools/blender_rig_sedan.py`, the CC cut by `tools/blender_cut_roof.py`.

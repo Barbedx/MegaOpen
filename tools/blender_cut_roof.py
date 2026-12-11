@@ -21,6 +21,10 @@ BELT = float(argv[2]) if len(argv) > 2 else 0.86
 TOP_X = float(argv[3]) if len(argv) > 3 else 0.48
 PNG = argv[4] if len(argv) > 4 else ""
 HEADLINER = 1.24          # the cabin's lining above this height goes too
+# Where the boot lid begins (a sedan, given): nothing behind it is cut, the lid stays whole.
+DECK_BACK = float(argv[5]) if len(argv) > 5 else -2.02
+SEDAN = len(argv) > 5
+DECK_FRONT, DECK_HALF = -0.95, 0.80   # the rear deck: from behind the rear seats, its half width
 SCREEN_HALF_WIDTH = 0.74  # the windscreen glass: |z| below this
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -43,14 +47,31 @@ for o in list(bpy.context.scene.objects):
     bm = bmesh.new()
     bm.from_mesh(me)
     mw = o.matrix_world
+    inv = mw.inverted()
+    # straight cuts first: along the belt, and across behind the windscreen's top
+    # (deleting whole triangles left a saw-tooth edge)
+    if not part.startswith('w') and not (SEDAN and part == 'TG'):
+        def plane(co, no):
+            p = inv @ Vector((co[0], -co[2], co[1]))
+            n = (inv.to_3x3().inverted().transposed() @ Vector((no[0], -no[2], no[1]))).normalized()
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p, plane_no=n)
+        plane((0, BELT, 0), (0, 1, 0))
+        plane((TOP_X, 0, 0), (1, 0, 0))
+        if SEDAN:
+            plane((DECK_BACK, 0, 0), (1, 0, 0))
     doomed = []
     for f in bm.faces:
         c = gl(mw @ f.calc_center_median())
         if part.startswith('w'):
             continue                           # wheels stay
+        if SEDAN and (part == 'TG' or c.x < DECK_BACK - 0.02):
+            continue                           # the boot and its surround stay
         if kind == 'glass':
             # the doors' glass goes down; of the body's, only the windscreen stays
-            keep = part == 'body' and c.x > TOP_X - 0.05 and abs(c.z) < SCREEN_HALF_WIDTH and c.y > BELT - 0.1
+            # the windscreen faces forward and up; a side glass (the quarter light by the pillar) faces sideways
+            n = gl((mw.to_3x3().inverted().transposed() @ f.normal).normalized())
+            keep = part == 'body' and c.x > TOP_X - 0.05 and abs(c.z) < SCREEN_HALF_WIDTH and c.y > BELT - 0.1 and abs(n.z) < 0.55
             if not keep and c.y > BELT - 0.12:
                 doomed.append(f)
             continue
@@ -97,20 +118,10 @@ def box(x0, x1, y0, y1, z0, z1):
     ]
 
 
-# The rear deck over the boot, behind the rear seats (a CC with its roof stowed), in the body colour.
-DECK_FRONT, DECK_BACK, DECK_HALF = -0.95, -2.02, 0.80
-add_quads("body|paint", box(DECK_BACK, DECK_FRONT, BELT - 0.04, BELT + 0.02, -DECK_HALF, DECK_HALF))
-# Black seals along the cut: they hide its ragged edge (body sides behind the doors, the doors' tops).
-seal = lambda x0, x1, z: box(x0, x1, BELT - 0.03, BELT + 0.035, z - 0.035, z + 0.035)
-add_quads("body|black", seal(DECK_BACK, -0.95, -0.80) + seal(DECK_BACK, -0.95, 0.80) + box(DECK_FRONT - 0.04, DECK_FRONT, BELT - 0.02, BELT + 0.12, -0.80, 0.80))
-for part, z in (("FL", -0.84), ("FR", 0.84), ("RL", -0.84), ("RR", 0.84)):
-    o = bpy.data.objects.get(part + "|black")
-    if o is None:
-        continue
-    # the door's span along x, in world space
-    xs = [ (o.matrix_world @ v.co).x for v in o.data.vertices ]
-    if xs:
-        add_quads(part + "|black", seal(min(xs) + 0.03, max(xs) - 0.03, z))
+# The rear deck over the boot, behind the rear seats (a CC with its roof stowed), in the body colour,
+# just under the belt; a thin black strip along its front edge.
+add_quads("body|paint", box(DECK_BACK, DECK_FRONT, BELT - 0.05, BELT - 0.01, -DECK_HALF, DECK_HALF))
+add_quads("body|black", box(DECK_FRONT - 0.03, DECK_FRONT, BELT - 0.05, BELT + 0.005, -DECK_HALF, DECK_HALF))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_apply=False,
                           export_extras=False, export_animations=False)
 

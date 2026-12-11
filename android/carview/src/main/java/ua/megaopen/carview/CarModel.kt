@@ -24,7 +24,7 @@ data class CarModel(
     val center: FloatArray = floatArrayOf(0.1f, 0.58f, 0f),
     /** The car's own lamp glass that glows: headlamps (dim with the side lights), tail lamps, the high brake lamp. */
     val headGlass: String = "body|lens",
-    val tailGlass: String = "body|red",
+    val tailGlass: List<String> = listOf("body|red"),
     val highBrakeGlass: String = "TG|red",
     /** Brake discs: darkened, they do not turn with the wheels. */
     val discs: String = "body|disc",
@@ -65,9 +65,23 @@ data class CarModel(
         )
 
         /**
-         * The same car with the roof cut off (tools/blender_cut_roof.py): the first
-         * step to the CC, roof down, no animation yet.
+         * Mégane II sedan (Sketchfab, azul88007, CC BY 4.0), rigged by
+         * tools/blender_rig_sedan.py: four doors, the boot lid hinged at its front
+         * edge; its tail lamps are split between the body and the lid.
          */
-        val MEGANE_OPEN = MEGANE_ESTATE.copy(car = "carview/megane_open.glb")
+        val MEGANE_SEDAN = MEGANE_ESTATE.copy(
+            car = "carview/megane_sedan.glb",
+            tailGlass = listOf("body|red", "TG|red"),
+            highBrakeGlass = "",
+            wheelbase = 2.625f,
+            doors = MEGANE_ESTATE.doors + (Door.BOOT to Hinge("TG", 'z', -1f, 1.05f)),
+        )
+
+        /**
+         * The CC with its roof stowed, made from the sedan (tools/blender_cut_roof.py:
+         * roof, pillars and side glass cut above the belt, a rear deck): the first
+         * step to the owner's car; no roof animation yet.
+         */
+        val MEGANE_CC_OPEN = MEGANE_SEDAN.copy(car = "carview/megane_cc_open.glb")
     }
 }
