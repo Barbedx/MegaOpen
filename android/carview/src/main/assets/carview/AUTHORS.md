@@ -26,3 +26,8 @@ changes were made to both, so the roof state can be switched without the car jum
 `web/megane.glb` (the raw conversion; the page authors its materials itself) are the
 same model for two engines (Filament, WebView), not copies; `web/megane_eco.glb`,
 `_standard` and `_ultra` are the page's detail levels.
+
+`models.json` lists every body both engines draw. `view/` is MegaOpen's own
+page for the WebView engine (three.js r170, MIT, in `view/vendor/three`).
+`megane_cc.glb` (Swan3DStudios, paid) is not in this repo: builds take it from
+the private repo megaopen-assets (android/carview/build.gradle.kts).

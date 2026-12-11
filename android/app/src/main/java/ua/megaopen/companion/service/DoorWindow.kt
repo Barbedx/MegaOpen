@@ -86,7 +86,7 @@ class DoorWindow(private val ctx: Context) {
     private fun make(): FilamentCarView? {
         val look = CarPrefs(ctx).read()
         val c = FilamentCarView(ctx).apply {
-            model = when (look.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.cc(context.assets); else -> CarModel.MEGANE_ESTATE }
+            model = CarModel.load(context.assets, look.body)
             quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality
             paint(look.paint, look.finish, look.rims)
             lampTint(look.head, look.position)

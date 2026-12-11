@@ -1,8 +1,8 @@
 """The car view's web module on this machine only (the CC model is paid: never publish it).
 
-    py tools/ccview/serve.py [port]     ->  http://127.0.0.1:8817/cc/
+    py tools/ccview/serve.py [port]     ->  http://127.0.0.1:8817/view/?body=cc
 
-Serves android/carview/src/main/assets/carview/ (the module in cc/, megane_cc.json) at /. The paid
+Serves android/carview/src/main/assets/carview/ (the page in view/, models.json, the free .glb files) at /. The paid
 megane_cc.glb comes from the private assets checkout when it is not beside them: $MEGAOPEN_ASSETS,
 else <repo>/../megaopen-assets (its assets/carview/), as the Android build takes it.
 """
@@ -38,7 +38,7 @@ def main():
     if not any(os.path.exists(os.path.join(d, "megane_cc.glb")) for d in (ROOT, PAID)):
         print(f"megane_cc.glb not found (looked in {ROOT} and {PAID})")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=ROOT))
-    print(f"car view: http://127.0.0.1:{port}/cc/   (Ctrl+C to stop)")
+    print(f"car view: http://127.0.0.1:{port}/view/?body=cc   (Ctrl+C to stop)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

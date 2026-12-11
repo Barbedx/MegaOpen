@@ -104,7 +104,8 @@ class CarActivity : ComponentActivity() {
         intent?.getStringExtra("engine")?.let { e -> l = l.copy(engine = e); prefs.write(l) }
         intent?.getStringExtra("body")?.let { b -> l = l.copy(body = b); prefs.write(l) }
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.cc(assets); else -> CarModel.MEGANE_ESTATE } } else CarView(this).also { it.cc = l.body == "cc" && CarModel.available(assets, CarModel.MEGANE_CC) }).apply {
+        car = (if (l.engine == "filament") FilamentCarView(this) else CarView(this)).apply {
+            model = CarModel.load(assets, l.body)
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
@@ -200,7 +201,7 @@ class CarActivity : ComponentActivity() {
             if (fv == null || look?.body != "cc" || fv.model.roof.isNotEmpty() || roof == null || roof == roofUpShown) return@LaunchedEffect
             veil.animateTo(1f, tween(220))
             roofUpShown = roof
-            fv.model = if (roof) CarModel.MEGANE_SEDAN else CarModel.MEGANE_CC_OPEN
+            fv.model = CarModel.load(assets, if (roof) "sedan" else "cc_open")
             fv.reload()
             delay(250)
             veil.animateTo(0f, tween(350))

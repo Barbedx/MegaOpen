@@ -8,15 +8,20 @@ import org.json.JSONObject
  * One car the view can show: its .glb, its lamps file and how its parts move.
  * The .glb's scene roots are the parts (body, doors, wheels); their child meshes
  * are named "<part>|<material>" (tools/glb_merge_parts.js). Coordinates: x
- * forward, y up, z right; the ground at y = 0. Another body (the CC) is another
- * CarModel: no code changes.
+ * forward, y up, z right; the ground at y = 0.
+ *
+ * Every body is a row of carview/models.json ([load]); both engines read that
+ * file (FilamentCarView through this class, CarView's page carview/view itself),
+ * so a body, a hinge or a lamp is changed in one place.
  */
 data class CarModel(
+    /** Its row in models.json (after a fallback: the row shown). */
+    val id: String,
     /** Asset path of the car .glb. */
     val car: String,
     /** Asset path of its lamp glows (tools/carview_assets.js); nodes as in [lampNodes]. Empty: none, the model's own [glow] glass lights. */
-    val lamps: String,
-    val doors: Map<Door, Hinge>,
+    val lamps: String = "",
+    val doors: Map<Door, Hinge> = emptyMap(),
     /** Wheel nodes: front left, front right, rear left, rear right. */
     val wheels: List<String> = listOf("wFL", "wFR", "wRL", "wRR"),
     val wheelRadius: Float = 0.32f,
@@ -57,95 +62,106 @@ data class CarModel(
      */
     data class Glow(val node: String, val what: String, val level: Float, val tint: Char)
 
+    /** How lamps glow, for every body (models.json "light"); colours linear RGB. */
+    class Light(
+        val red: FloatArray, val amber: FloatArray, val tints: Map<String, FloatArray>,
+        val headGain: Float, val headLevel: Map<String, Float>,
+        val tailPosition: Float, val tailBrake: Float, val highBrake: Float,
+        /** Halo material name -> r, g, b, gain. */
+        val halo: Map<String, FloatArray>,
+    ) {
+        fun tint(t: LampTint): FloatArray = tints.getValue(t.name)
+    }
+
     companion object {
-        /** Whether [m]'s .glb is in the APK (the bought CC is only in local builds). */
-        fun available(assets: AssetManager, m: CarModel): Boolean = runCatching { assets.open(m.car).close() }.isSuccess
+        private const val CATALOGUE = "carview/models.json"
+        private var cache: JSONObject? = null
 
-        /** The CC: the bought one with its roof fold when the build has it, else the roofless one made from the sedan. */
-        fun cc(assets: AssetManager): CarModel =
-            if (available(assets, MEGANE_CC)) fromJson(assets.open("carview/megane_cc.json").use { it.readBytes().toString(Charsets.UTF_8) })
-            else MEGANE_CC_OPEN
+        /** Node names in a lamps file, by what lights them (models.json "lampNodes"). */
+        var lampNodes: Map<String, List<String>> = emptyMap()
+            private set
 
-        /** Node names in a lamps file, by what lights them. */
-        val lampNodes = mapOf(
-            "position" to emptyList(),   // the tail lamps' own glass glows (CarScene)
-            "dipped" to listOf("head_low_L", "head_low_R"),
-            "main" to listOf("head_main_L", "head_main_R"),
-            "fogFront" to listOf("fog_F_L", "fog_F_R"),
-            "fogRear" to listOf("fog_R_L"),
-            "brake" to emptyList(),      // the red glass glows brighter
-            "reverse" to listOf("rev_L", "rev_R"),
-            "left" to listOf("ind_F_L", "ind_S_L", "ind_R_L"),
-            "right" to listOf("ind_F_R", "ind_S_R", "ind_R_R"),
-        )
+        /** How lamps glow (models.json "light"); read with the first [load]. */
+        lateinit var light: Light
+            private set
 
-        /**
-         * Mégane II Grand Tour (estate). Model: tonielpro520 (Sketchfab, CC BY 4.0),
-         * split into parts by BoardLauncher's author; door angles are his.
-         */
-        val MEGANE_ESTATE = CarModel(
-            car = "carview/megane.glb",
-            lamps = "carview/megane_lamps.glb",
-            doors = mapOf(
-                Door.FL to Hinge("FL", 'y', -1f, 1.12f),
-                Door.FR to Hinge("FR", 'y', 1f, 1.12f),
-                Door.RL to Hinge("RL", 'y', -1f, 1.0f),
-                Door.RR to Hinge("RR", 'y', 1f, 1.0f),
-                Door.BOOT to Hinge("TG", 'z', -1f, 1.28f),
-            ),
-        )
+        private fun catalogue(text: (String) -> String): JSONObject = cache ?: JSONObject(text(CATALOGUE)).also { c ->
+            cache = c
+            val ln = c.getJSONObject("lampNodes")
+            lampNodes = ln.keys().asSequence().associateWith { k -> ln.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
+            val l = c.getJSONObject("light")
+            fun arr(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
+            fun map(o: JSONObject) = o.keys().asSequence().associateWith { arr(o.getJSONArray(it)) }
+            val hl = l.getJSONObject("headLevel")
+            light = Light(
+                red = arr(l.getJSONArray("red")), amber = arr(l.getJSONArray("amber")), tints = map(l.getJSONObject("tints")),
+                headGain = l.getDouble("headGain").toFloat(), headLevel = hl.keys().asSequence().associateWith { hl.getDouble(it).toFloat() },
+                tailPosition = l.getDouble("tailPosition").toFloat(), tailBrake = l.getDouble("tailBrake").toFloat(),
+                highBrake = l.getDouble("highBrake").toFloat(), halo = map(l.getJSONObject("halo")),
+            )
+        }
 
         /**
-         * Mégane II sedan (Sketchfab, azul88007, CC BY 4.0), rigged by
-         * tools/blender_rig_sedan.py: four doors, the boot lid hinged at its front
-         * edge; its tail lamps are split between the body and the lid.
+         * The body [id] ("estate", "sedan", "cc_open", "cc"; anything else: the estate). A body whose
+         * .glb is not in the build gives its "fallback" (the bought CC -> the one cut from the sedan).
          */
-        val MEGANE_SEDAN = MEGANE_ESTATE.copy(
-            car = "carview/megane_sedan.glb",
-            tailGlass = listOf("body|red", "TG|red"),
-            highBrakeGlass = "",
-            wheelbase = 2.625f,
-            doors = MEGANE_ESTATE.doors + (Door.BOOT to Hinge("TG", 'z', -1f, 1.05f)),
+        fun load(assets: AssetManager, id: String): CarModel = load(
+            // the paid models are only in builds with megaopen-assets
+            exists = { p -> runCatching { assets.open(p).close() }.isSuccess },
+            text = { p -> assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } },
+            id = id,
         )
 
-        /**
-         * The CC with its roof stowed, made from the sedan (tools/blender_cut_roof.py:
-         * roof, pillars and side glass cut above the belt, a rear deck): the first
-         * step to the owner's car; no roof animation yet.
-         */
-        val MEGANE_CC_OPEN = MEGANE_SEDAN.copy(car = "carview/megane_cc_open.glb")
+        /** [load] over any file source (tests read the module's assets folder). */
+        internal fun load(exists: (String) -> Boolean, text: (String) -> String, id: String): CarModel {
+            val c = catalogue(text)
+            val bodies = c.getJSONObject("bodies")
+            var name = if (bodies.has(id)) id else "estate"
+            while (true) {
+                val b = bodies.getJSONObject(name)
+                if (exists("carview/" + b.getString("car")) || !b.has("fallback")) break
+                name = b.getString("fallback")
+            }
+            return parse(merged(c, name), name)
+        }
 
-        /**
-         * The owner's car: the bought Mégane II CC phase 1 (Swan3DStudios, paid: the .glb is built
-         * locally by tools/blender_rig_cc.py and never committed; [available] says if it is in the APK).
-         * Two doors, the hood, the boot lid on two hinges, the roof in two halves folding into the boot.
-         * Its hinges, roof fold and lamps live in carview/megane_cc.json, which tools/ccview reads too.
-         */
-        val MEGANE_CC = CarModel(
-            car = "carview/megane_cc.glb",
-            lamps = "",
-            doors = emptyMap(),
-            headGlass = "", tailGlass = emptyList(), highBrakeGlass = "",
-        )
+        /** The body's rows over its bases' over the defaults. */
+        private fun merged(c: JSONObject, name: String): JSONObject {
+            val b = c.getJSONObject("bodies").getJSONObject(name)
+            val base = if (b.has("base")) merged(c, b.getString("base")) else JSONObject(c.getJSONObject("defaults").toString())
+            for (k in b.keys()) base.put(k, b.get(k))
+            return base
+        }
 
-        /** [MEGANE_CC] with the moving parts and lamps of [json] (carview/megane_cc.json). */
-        fun fromJson(json: String, base: CarModel = MEGANE_CC): CarModel {
-            val o = JSONObject(json)
+        private fun parse(o: JSONObject, id: String): CarModel {
             fun f(a: JSONArray, i: Int) = a.getDouble(i).toFloat()
             fun rows(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getJSONArray(it) } }
+            fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
+            fun num(key: String) = o.getDouble(key).toFloat()
             val d = o.getJSONObject("doors")
-            return base.copy(
-                car = o.optString("car", base.car),
-                wheelRadius = o.optDouble("wheelRadius", base.wheelRadius.toDouble()).toFloat(),
-                wheelbase = o.optDouble("wheelbase", base.wheelbase.toDouble()).toFloat(),
-                headlamps = rows("headlamps").map { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
-                roofSeconds = o.optDouble("roofSeconds", base.roofSeconds.toDouble()).toFloat(),
+            val lamps = o.getString("lamps")
+            return CarModel(
+                id = id,
+                car = "carview/" + o.getString("car"),
+                lamps = if (lamps.isEmpty()) "" else "carview/$lamps",
                 doors = d.keys().asSequence().associate { k ->
                     val r = d.getJSONArray(k)
                     Door.valueOf(k) to Hinge(r.getString(0), r.getString(1)[0], f(r, 2), f(r, 3))
                 },
+                wheels = strings("wheels"),
+                wheelRadius = num("wheelRadius"),
+                wheelbase = num("wheelbase"),
+                paint = o.getString("paint"),
+                rim = o.getString("rim"),
+                center = o.getJSONArray("center").let { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
+                headGlass = o.getString("headGlass"),
+                tailGlass = strings("tailGlass"),
+                highBrakeGlass = o.getString("highBrakeGlass"),
+                discs = o.getString("discs"),
+                headlamps = rows("headlamps").map { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
                 roof = rows("roof").map { Step(it.getString(0), it.getString(1)[0], it.getString(2)[0], f(it, 3), f(it, 4), f(it, 5)) },
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
+                roofSeconds = num("roofSeconds"),
             )
         }
     }

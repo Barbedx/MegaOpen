@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — one car view, two engines (branch car-one): what is left.**
+  Both engines now draw `carview/models.json` (bodies, hinges, roof fold,
+  lamps, light) and the same .glb files; CarView loads the page
+  `carview/view`. Left: (1) BoardLauncher's page `carview/web/` and its
+  `web/megane*.glb` (~15 MB) are no longer loaded by anything: delete after
+  the owner's OK (the author's page); (2) the page has no road, lane marks,
+  chase camera, mirror floor or fog (Filament's `Motion`/`road.glb`), so the
+  WebView engine has no "driving" look yet; (3) the scene's own constants
+  (door rate 1.4/s, key/fill lights, the beams' cone and candela) are still
+  written in both `CarScene.kt` and `view/index.html`; (4) WebView costs ~170 MB
+  more (its renderer process) on the emulator; DUDU numbers to measure.
+- **2026-12-11 — the paid model and public builds.** `ci.yml` checks out
+  `megaopen-assets` when `MEGAOPEN_ASSETS_KEY` is set, so its APK artifact
+  would carry the paid .glb, downloadable by anyone signed in to GitHub;
+  `release.yml` deliberately does not (a public release APK). Settle with the
+  licence before setting the secret.
 - **2026-12-11 — the bought CC model may not go into this public repo.**
   `megane_cc.glb` (Swan3DStudios, paid) is gitignored and built locally by
   `tools/blender_rig_cc.py`; no licence file came in the archives, and a public

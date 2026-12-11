@@ -1,0 +1,50 @@
+package ua.megaopen.carview
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** carview/models.json: every body loads, bases and fallbacks resolve (the page reads the same file). */
+class CarModelTest {
+    private val assets = File("src/main/assets")
+    private fun load(id: String, paid: Boolean) = CarModel.load(
+        exists = { p -> File(assets, p).exists() || (paid && p == "carview/megane_cc.glb") },
+        text = { p -> File(assets, p).readText() },
+        id = id,
+    )
+
+    @Test fun everyBodyLoadsAndItsFilesAreThere() {
+        for (id in listOf("estate", "sedan", "cc_open")) {
+            val m = load(id, paid = false)
+            assertEquals(id, m.id)
+            assertTrue(m.car, File(assets, m.car).exists())
+            if (m.lamps.isNotEmpty()) assertTrue(m.lamps, File(assets, m.lamps).exists())
+            assertTrue(m.doors.isNotEmpty())
+        }
+    }
+
+    @Test fun theBoughtCcFallsBackWithoutItsFile() {
+        assertEquals("cc_open", load("cc", paid = false).id)
+        val cc = load("cc", paid = true)
+        assertEquals("cc", cc.id)
+        assertEquals(setOf(Door.FL, Door.FR, Door.BOOT, Door.HOOD), cc.doors.keys)
+        assertTrue(cc.roof.isNotEmpty() && cc.glow.isNotEmpty())
+        assertEquals("", cc.lamps)
+    }
+
+    @Test fun basesAreInherited() {
+        val sedan = load("sedan", paid = false)
+        assertEquals("carview/megane_lamps.glb", sedan.lamps)   // from the estate
+        assertEquals(2.625f, sedan.wheelbase, 0f)                // its own
+        assertEquals(1.05f, sedan.doors.getValue(Door.BOOT).maxRad, 0f)
+        assertEquals("estate", load("nonsense", paid = false).id)
+    }
+
+    @Test fun lightIsRead() {
+        load("estate", paid = false)
+        assertEquals(2.35f, CarModel.light.headGain, 0f)
+        assertEquals(3, CarModel.light.tint(LampTint.COLD).size)
+        assertTrue(CarModel.lampNodes.getValue("left").isNotEmpty())
+    }
+}

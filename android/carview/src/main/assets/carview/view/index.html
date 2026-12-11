@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>MegaOpen — машина</title>
+<!-- The WebView engine of the car view (CarView) and the same page in a PC browser (tools/ccview/serve.py).
+     It draws what FilamentCarView draws: the body ?body=<id> of ../models.json (the rows CarModel.load
+     reads: hinges, wheels, roof fold, lamps, light), the same .glb files (the paid ones from the private
+     repo megaopen-assets; a body without its .glb falls back as in CarModel.load), the same state.
+     three.js r170 (MIT) in vendor/. Query: ?ui=0 no panel, ?q=low no shadows/bloom, pixel ratio 1,
+     ?scene=night; for scripted checks the state too: doors=FL+HOOD, roof=0.5, lamps=dipped+left, view=yaw,pitch,dist.
+     The app calls window.HU: update(state JSON: CarView.stateJson), setGraphics, setActive, stats, resetView, lookFrom;
+     paint and lamp colour from localStorage megane-look / megane-lamp-colors (CarView.paint, lampTint). -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0f; color: #d8dbe2; font: 13px/1.35 system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; top: 10px; left: 10px; width: 236px; max-height: calc(100% - 20px); overflow: auto;
+        background: rgba(18, 20, 26, .86); border: 1px solid #2a2e38; border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  #ui.hidden > :not(#hide) { display: none; }
+  h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8a91a2; }
+  h3:first-of-type { margin-top: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  button.t { background: #1d2029; color: #c9ced9; border: 1px solid #343947; border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  button.t.on { background: #3d6bd8; border-color: #5b86ee; color: #fff; }
+  button.t.amb.on { background: #c97a10; border-color: #e89a2c; }
+  button.t.red.on { background: #b52a22; border-color: #d8473f; }
+  input[type=range] { width: 100%; }
+  .val { color: #8a91a2; font-variant-numeric: tabular-nums; }
+  #hide { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #8a91a2; cursor: pointer; font-size: 15px; }
+  #msg { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); color: #8a91a2; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.min.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button id="hide" title="сховати панель (H)">✕</button>
+  <h3>Кузов</h3>
+  <div class="row" id="bodies"></div>
+  <h3>Двері</h3>
+  <div class="row" id="doors"></div>
+  <h3 id="roofh">Дах <span class="val" id="roofv"></span></h3>
+  <input type="range" id="roof" min="0" max="1" step="0.001" value="0">
+  <div class="row" id="roofb"><button class="t" id="fold">Скласти</button><button class="t" id="raise">Підняти</button></div>
+  <h3>Світло</h3>
+  <div class="row" id="lamps"></div>
+  <h3>Рух</h3>
+  <div class="val">Швидкість <span id="spv">0</span> км/год</div>
+  <input type="range" id="speed" min="0" max="120" step="1" value="0">
+  <div class="val">Кермо <span id="stv">0</span>°</div>
+  <input type="range" id="steer" min="-540" max="540" step="5" value="0">
+  <h3>Сцена</h3>
+  <div class="row" id="scene"></div>
+  <div class="row" style="margin-top:6px;align-items:center;gap:8px">
+    <label>Колір <input type="color" id="paint" value="#8c929a"></label>
+    <label><input type="checkbox" id="spin"> обертання</label>
+  </div>
+  <h3>Скріншот</h3>
+  <div class="row"><button class="t" data-shot="2">×2</button><button class="t" data-shot="3">×3</button><button class="t" data-shot="4">×4</button></div>
+  <div class="val" style="margin-top:8px">Миша: ліва — крутити, права — зсув, колесо — зум. H — панель.</div>
+</div>
+<div id="msg">завантаження…</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---- the same data and maths as FilamentCarView (CarModel.load, CarScene.step / foldRoof / setLamps, Motion) ----
+const DOOR_RATE = 1.4;                         // CarScene: a door opens at 1.4 per second
+const STEERING_RATIO = 15;                     // Motion.STEERING_RATIO
+const ease = t => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+const approach = (cur, target, rate, dt) => { const d = target - cur, s = rate * dt; return Math.abs(d) <= s ? target : cur + Math.sign(d) * s; };
+const rot = (axis, a) => axis === 'x' ? new THREE.Matrix4().makeRotationX(a) : axis === 'y' ? new THREE.Matrix4().makeRotationY(a) : new THREE.Matrix4().makeRotationZ(a);
+const slide = (axis, v) => new THREE.Matrix4().makeTranslation(axis === 'x' ? v : 0, axis === 'y' ? v : 0, axis === 'z' ? v : 0);
+
+const Q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1));
+let LOW = Q.get('q') === 'low';
+let quiet = 0;                                 // frames since the last change (see wake)
+if (Q.get('ui') === '0') document.getElementById('ui').style.display = 'none';
+
+const catalogue = await (await fetch('../models.json', { cache: 'no-store' })).json();
+const exists = async f => { try { return (await fetch('../' + f, { method: 'HEAD', cache: 'no-store' })).ok; } catch (e) { return false; } };
+function merged(name) {                        // CarModel.merged: the body over its bases over the defaults
+  const b = catalogue.bodies[name];
+  return Object.assign(b.base ? merged(b.base) : structuredClone(catalogue.defaults), structuredClone(b));
+}
+async function resolve(id) {                   // CarModel.load: unknown -> estate; no .glb -> its fallback
+  let name = catalogue.bodies[id] ? id : 'estate';
+  while (!(await exists(catalogue.bodies[name].car)) && catalogue.bodies[name].fallback) name = catalogue.bodies[name].fallback;
+  return { id: name, ...merged(name) };
+}
+const asked = Q.get('body') || 'cc';
+const M = await resolve(asked);
+const L = catalogue.light;
+
+// ---- renderer, scene ----
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.minDistance = 1.2; controls.maxDistance = 25; controls.maxPolarAngle = Math.PI * 0.495;
+function lookFrom(yaw, pitch, dist) {          // FilamentCarView.lookFrom: yaw 0 = from the front
+  const t = controls.target.set(...M.center), a = THREE.MathUtils.degToRad(yaw), e = THREE.MathUtils.degToRad(pitch);
+  camera.position.set(t.x + dist * Math.cos(e) * Math.cos(a), t.y + dist * Math.sin(e), t.z + dist * Math.cos(e) * Math.sin(a));
+  wake();
+}
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ roughness: 0.55 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const key = new THREE.DirectionalLight(0xffffff, 1.6);      // CarScene: key from (3, 7, -5), cool fill from (-6, 3, 5)
+key.position.set(3, 7, -5);
+key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.02;
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 });
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xbfd5ff, 0.6); fill.position.set(-6, 3, 5); scene.add(fill);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---- the car and its lamps file ----
+const loader = new GLTFLoader();
+const car = (await loader.loadAsync('../' + M.car)).scene;
+car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+scene.add(car);
+const lamps = M.lamps ? (await loader.loadAsync('../' + M.lamps)).scene : null;
+if (lamps) scene.add(lamps);
+const named = (root, n) => root.getObjectByName(n) || root.getObjectByName(n.replace(/[\[\]\.:\/]/g, '').replace(/\s/g, '_'));
+// matrixAutoUpdate off: every change of .matrix sets matrixWorldNeedsUpdate, or three keeps the old pose
+const part = n => { const o = named(car, n); if (!o) return null; o.updateMatrix(); o.matrixAutoUpdate = false; return { o, base: o.matrix.clone() }; };
+const matsOf = (root, n) => { const o = n && named(root, n), ms = []; if (o) o.traverse(m => { if (m.isMesh) for (const mt of [].concat(m.material)) if (!ms.includes(mt)) ms.push(mt); }); return ms; };
+const byKind = kind => { const ms = []; car.traverse(o => { if (o.isMesh && o.name.split('|')[1] === kind) for (const m of [].concat(o.material)) if (!ms.includes(m)) ms.push(m); }); return ms; };
+const doorParts = {}; for (const [d, [node]] of Object.entries(M.doors)) { const p = part(node); if (p) doorParts[d] = p; }
+const roofParts = {}; for (const n of new Set(M.roof.map(r => r[0]))) { const p = part(n); if (p) roofParts[n] = p; }
+const wheelParts = M.wheels.map(part).filter(Boolean);
+const glowMats = {}; for (const n of new Set(M.glow.map(g => g[0]))) glowMats[n] = matsOf(car, n);
+const headGlass = matsOf(car, M.headGlass), tailGlass = M.tailGlass.flatMap(n => matsOf(car, n)), highBrake = matsOf(car, M.highBrakeGlass);
+for (const m of matsOf(car, M.discs)) m.color.setRGB(0.05, 0.05, 0.055, THREE.LinearSRGBColorSpace);  // CarScene: discs stand still, dark
+const lampGroups = {};
+if (lamps) {
+  for (const [what, names] of Object.entries(catalogue.lampNodes)) lampGroups[what] = names.map(n => named(lamps, n)).filter(Boolean);
+  lamps.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { const h = L.halo[m.name]; if (h) m.color.setRGB(h[0] * h[3], h[1] * h[3], h[2] * h[3], THREE.LinearSRGBColorSpace); } });
+}
+const paintMats = byKind(M.paint);
+
+const beams = { low: [], main: [] };           // CarScene.spot: dipped 900 cd 26°, main 2600 cd 12°
+for (const at of M.headlamps) {
+  const side = at[2] < 0 ? -0.06 : 0.06;
+  for (const [kind, cd, cone, dir] of [['low', 900, 26, [1, -0.10, side]], ['main', 2600, 12, [1, -0.035, side * 0.5]]]) {
+    const s = new THREE.SpotLight(0xffe8d0, cd * 0.02, 70, THREE.MathUtils.degToRad(cone), 0.45, 2);
+    s.position.set(at[0] + 0.1, at[1], at[2]);
+    s.target.position.set(at[0] + 0.1 + dir[0] * 10, at[1] + dir[1] * 10, at[2] + dir[2] * 10);
+    s.visible = false; scene.add(s, s.target); beams[kind].push(s);
+  }
+}
+
+// ---- state ----
+const st = { doors: new Set(), roof: 0, roofTarget: null, lamps: new Set(), night: false, tint: 'WARM', spin: false, speed: 0, steer: 0 };
+const doorOpen = {};
+let spin = 0;
+
+function foldRoof(p) {                         // CarScene.foldRoof
+  for (const [node, { o, base }] of Object.entries(roofParts)) {
+    const m = new THREE.Matrix4();
+    for (const [n, kind, axis, amount, from, to] of M.roof) {
+      if (n !== node) continue;
+      const v = amount * ease((p - from) / (to - from));
+      m.multiply(kind === 't' ? slide(axis, v) : rot(axis, v));
+    }
+    o.matrix.copy(base).multiply(m); o.matrixWorldNeedsUpdate = true;
+  }
+}
+
+const emit = (ms, c, k) => { for (const m of ms) { m.emissive.setRGB(c[0] * k, c[1] * k, c[2] * k, THREE.LinearSRGBColorSpace); m.emissiveIntensity = 1; } };
+function setLamps(t) {                         // CarScene.setLamps
+  const S = st.lamps, blink = (t % 0.66) < 0.33; // Motion.blinkOn
+  const on = { dipped: S.has('dipped') || S.has('main'), main: S.has('main'), fogFront: S.has('fogFront'), fogRear: S.has('fogRear'),
+    brake: S.has('brake'), reverse: S.has('reverse'),
+    left: (S.has('left') || S.has('hazard')) && blink, right: (S.has('right') || S.has('hazard')) && blink };
+  on.position = S.has('position') || on.dipped;
+  for (const [what, objs] of Object.entries(lampGroups)) for (const o of objs) o.visible = !!on[what];
+  const tint = L.tints[st.tint];
+  emit(headGlass, tint, L.headGain * (on.main ? L.headLevel.main : on.dipped ? L.headLevel.dipped : on.position ? L.headLevel.position : 0));
+  emit(tailGlass, L.red, (on.position ? L.tailPosition : 0) + (on.brake ? L.tailBrake : 0));
+  emit(highBrake, L.red, on.brake ? L.highBrake : 0);
+  const sum = {};
+  for (const [node, what, level, ti] of M.glow) {
+    if (!on[what]) continue;
+    const c = ti === 'a' ? L.amber : ti === 'r' ? L.red : tint, a = sum[node] || (sum[node] = [0, 0, 0]);
+    for (let i = 0; i < 3; i++) a[i] += c[i] * level;
+  }
+  for (const [node, ms] of Object.entries(glowMats)) emit(ms, sum[node] || [0, 0, 0], 1);
+  for (const s of beams.low) { s.visible = on.dipped && !on.main; s.color.setRGB(...tint); }
+  for (const s of beams.main) { s.visible = on.main; s.color.setRGB(...tint); }
+}
+
+function setScene(night) {
+  st.night = night;
+  scene.background = new THREE.Color(night ? 0x07080b : 0x2a2d34);
+  scene.environmentIntensity = night ? 0.18 : 1.0;
+  key.intensity = night ? 0.25 : 1.6; fill.intensity = night ? 0.08 : 0.5;
+  renderer.toneMappingExposure = night ? 1.1 : 0.85;
+  bloom.strength = night ? 0.9 : 0.12; bloom.threshold = night ? 0.92 : 1.2;
+  floor.material.color.set(night ? 0x0c0d10 : 0x3a3e46);
+  refreshButtons();
+}
+
+function applyQuality(low) {                   // CarView.quality LOW: no shadows, no bloom, pixel ratio 1
+  LOW = low;
+  renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = !low; key.castShadow = !low;
+  bloom.enabled = !low;
+  scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  resize();
+}
+
+// ---- the panel (PC) ----
+const $ = id => document.getElementById(id);
+const DOORS = [['FL', 'Ліві'], ['FR', 'Праві'], ['RL', 'Задні ліві'], ['RR', 'Задні праві'], ['HOOD', 'Капот'], ['BOOT', 'Багажник']].filter(([d]) => doorParts[d]);
+const LAMPS = [['position', 'Габарити'], ['dipped', 'Ближнє'], ['main', 'Дальнє'], ['fogFront', 'Туманки'], ['fogRear', 'Задня туманка', 'red'],
+  ['brake', 'Стоп', 'red'], ['reverse', 'Задній хід'], ['left', '← Поворот', 'amb'], ['right', 'Поворот →', 'amb'], ['hazard', 'Аварійка', 'amb']];
+const btn = (parent, label, cls, click) => { const b = document.createElement('button'); b.className = 't ' + (cls || ''); b.textContent = label; b.onclick = click; parent.appendChild(b); return b; };
+const ui = { doors: {}, lamps: {}, scene: {}, bodies: {} };
+for (const id of Object.keys(catalogue.bodies)) ui.bodies[id] = btn($('bodies'), id, '', () => { const q = new URLSearchParams(location.search); q.set('body', id); location.search = q; });
+ui.bodies[M.id]?.classList.add('on');
+for (const [d, l] of DOORS) ui.doors[d] = btn($('doors'), l, '', () => { st.doors.has(d) ? st.doors.delete(d) : st.doors.add(d); refreshButtons(); });
+btn($('doors'), 'Всі', '', () => { const all = DOORS.every(([d]) => st.doors.has(d)); DOORS.forEach(([d]) => all ? st.doors.delete(d) : st.doors.add(d)); refreshButtons(); });
+for (const [k, l, c] of LAMPS) ui.lamps[k] = btn($('lamps'), l, c, () => { st.lamps.has(k) ? st.lamps.delete(k) : st.lamps.add(k); refreshButtons(); });
+btn($('lamps'), 'Все вимк.', '', () => { st.lamps.clear(); refreshButtons(); });
+ui.scene.day = btn($('scene'), 'День', '', () => setScene(false));
+ui.scene.night = btn($('scene'), 'Ніч', '', () => setScene(true));
+ui.scene.WARM = btn($('scene'), 'Тепле', '', () => { st.tint = 'WARM'; refreshButtons(); });
+ui.scene.COLD = btn($('scene'), 'Холодне', '', () => { st.tint = 'COLD'; refreshButtons(); });
+if (!M.roof.length) for (const id of ['roofh', 'roof', 'roofb']) $(id).style.display = 'none';
+function refreshButtons() {
+  wake();
+  for (const [d, b] of Object.entries(ui.doors)) b.classList.toggle('on', st.doors.has(d));
+  for (const [k, b] of Object.entries(ui.lamps)) b.classList.toggle('on', st.lamps.has(k));
+  ui.scene.day?.classList.toggle('on', !st.night); ui.scene.night?.classList.toggle('on', st.night);
+  ui.scene.WARM?.classList.toggle('on', st.tint === 'WARM'); ui.scene.COLD?.classList.toggle('on', st.tint === 'COLD');
+}
+$('roof').oninput = () => { st.roofTarget = null; st.roof = +$('roof').value; };
+$('fold').onclick = () => st.roofTarget = 1;
+$('raise').onclick = () => st.roofTarget = 0;
+$('speed').oninput = () => { st.speed = +$('speed').value; $('spv').textContent = st.speed; };
+$('steer').oninput = () => { st.steer = +$('steer').value; $('stv').textContent = st.steer; };
+const setPaint = hex => { for (const m of paintMats) m.color.set(hex); wake(); };
+$('paint').oninput = () => setPaint($('paint').value);
+$('spin').onchange = e => st.spin = e.target.checked;
+$('hide').onclick = () => $('ui').classList.toggle('hidden');
+addEventListener('keydown', e => { if ('hHрР'.includes(e.key)) $('ui').classList.toggle('hidden'); });
+
+function shot(scale) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(scale); composer.setPixelRatio(scale); composer.setSize(w, h);
+  composer.render();
+  canvas.toBlob(b => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = `megaopen-${M.id}-${w * scale}x${h * scale}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`; a.click();
+    renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize();
+  }, 'image/png');
+}
+for (const b of document.querySelectorAll('[data-shot]')) b.onclick = () => shot(+b.dataset.shot);
+
+function set(o) {                              // one state change (the panel, the address, the app)
+  if (o.doors) st.doors = new Set(o.doors);
+  if (o.lamps) st.lamps = new Set(o.lamps);
+  if (typeof o.roof === 'number') { st.roof = o.roof; st.roofTarget = null; }
+  if (typeof o.roofUp === 'boolean') st.roofTarget = o.roofUp ? 0 : 1;
+  if (typeof o.speed === 'number') st.speed = o.speed;
+  if (typeof o.steer === 'number') st.steer = o.steer;
+  if (o.scene) setScene(o.scene === 'night');
+  if (o.paint) { $('paint').value = o.paint; setPaint(o.paint); }
+  refreshButtons();
+}
+function fromQuery() {
+  const q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1)), o = {};
+  if (q.has('doors')) o.doors = q.get('doors').split(/[+ ]/).filter(Boolean);
+  if (q.has('lamps')) o.lamps = q.get('lamps').split(/[+ ]/).filter(Boolean);
+  if (q.has('roof')) o.roof = +q.get('roof');
+  if (q.has('scene')) o.scene = q.get('scene');
+  if (q.has('paint')) o.paint = '#' + q.get('paint');
+  if (q.has('speed')) o.speed = +q.get('speed');
+  if (q.has('steer')) o.steer = +q.get('steer');
+  set(o);
+  if (q.has('instant')) for (const d of Object.keys(doorParts)) doorOpen[d] = st.doors.has(d) ? 1 : 0;
+  if (q.has('view')) lookFrom(...q.get('view').split(',').map(Number));
+}
+addEventListener('hashchange', fromQuery);
+
+// the app's bridge: CarView calls these
+let frames = 0, active = true;
+window.HU = {
+  update(o) {                                  // CarView.stateJson
+    set({ doors: Object.entries(o.doors || {}).filter(([, v]) => v).map(([k]) => k),
+      lamps: Object.entries(o.lamps || {}).filter(([, v]) => v).map(([k]) => k),
+      speed: o.speed, steer: o.steer, ...(typeof o.roofUp === 'boolean' ? { roofUp: o.roofUp } : {}) });
+  },
+  setGraphics(mode) { applyQuality(mode === 'eco'); },
+  setActive(on) { active = !!on; wake(); },
+  resetView() { lookFrom(42, 14, 7.5); },
+  lookFrom,
+  stats() { return { frames, body: M.id }; },
+};
+window.car = { st, M, set };
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix(); wake();
+}
+addEventListener('resize', resize);
+
+// Draws only while something moves (a door, the roof, a blink, the wheels, the camera): idle, it costs nothing.
+function wake() { quiet = 0; }
+controls.addEventListener('change', wake);
+for (const ev of ['pointerdown', 'wheel', 'input', 'click']) addEventListener(ev, wake, true);
+
+setScene(false);
+try {
+  const look = JSON.parse(localStorage.getItem('megane-look') || 'null'); if (look && look.hex) $('paint').value = look.hex;
+  const lc = JSON.parse(localStorage.getItem('megane-lamp-colors') || 'null'); if (lc && lc.low) st.tint = lc.low === 'cold' ? 'COLD' : 'WARM';
+} catch (e) {}
+setPaint($('paint').value);
+applyQuality(LOW);
+HU.resetView();
+fromQuery();
+$('msg').textContent = M.id === asked ? '' : `${asked}: немає моделі в цій збірці, показано ${M.id}`;
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  const moving = Object.keys(doorParts).some(d => doorOpen[d] !== (st.doors.has(d) ? 1 : 0))
+    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || st.speed > 0.5
+    || ['left', 'right', 'hazard'].some(k => st.lamps.has(k));
+  if (moving) quiet = 0;
+  controls.update();
+  if (!active || quiet++ > 30) return;         // hidden, or half a second after the last change (the damping)
+  frames++;
+  for (const [d, { o, base }] of Object.entries(doorParts)) {   // CarScene.step: doors
+    const [, axis, sign, max] = M.doors[d];
+    const target = st.doors.has(d) ? 1 : 0;
+    const v = doorOpen[d] = approach(doorOpen[d] ?? target, target, DOOR_RATE, dt);
+    o.matrix.copy(base).multiply(rot(axis, sign * max * ease(v))); o.matrixWorldNeedsUpdate = true;
+  }
+  // CarScene.step: wheels turn with the speed (Motion.spinStep: at most 0.3 rad a frame), the front ones steer (Motion.wheelAngle)
+  spin -= Math.max(-0.3, Math.min(0.3, st.speed / 3.6 * dt / M.wheelRadius));
+  const steer = THREE.MathUtils.degToRad(st.steer / STEERING_RATIO);
+  wheelParts.forEach(({ o, base }, i) => { o.matrix.copy(base).multiply(i < 2 ? rot('y', steer) : new THREE.Matrix4()).multiply(rot('z', spin)); o.matrixWorldNeedsUpdate = true; });
+  if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / M.roofSeconds, dt);
+  $('roof').value = st.roof; $('roofv').textContent = st.roof < 0.001 ? 'піднятий' : st.roof > 0.999 ? 'складений' : Math.round(st.roof * 100) + ' %';
+  foldRoof(st.roof);
+  setLamps(t);
+  controls.autoRotate = st.spin; controls.autoRotateSpeed = 1.2;
+  composer.render();
+});
+</script>
+</body>
+</html>

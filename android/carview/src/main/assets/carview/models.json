@@ -1,0 +1,596 @@
+{
+ "_": "Every car body both engines draw (FilamentCarView, CarView's page carview/view): read by CarModel.load and the page. A body takes the rows of its 'base' and overrides them; a body whose .glb is not in the build takes its 'fallback'. Files are in carview/ (the paid ones come from the private repo megaopen-assets). Axes: x forward, y up, z right, metres. doors {Door: [node, axis, sign, radians]}; roof [[node, 'r' turn | 't' slide, axis, amount, from, to]] over the fold 0 up..1 stowed, eased, rows add up; glow [[node, what lights it, level, tint w/a/r]] rows add up; headGlass/tailGlass/highBrakeGlass: the glass the older models light; lampNodes: the lamps file's halo nodes by what lights them.",
+ "light": {
+  "_": "How lamps glow, both engines (CarScene.setLamps, the page): colours linear RGB; head glass = headGain x headLevel x tint; tail glass = red x (tailPosition with the side lights + tailBrake braking); the high brake lamp = red x highBrake; halo materials (the lamps file) = colour x its last number.",
+  "red": [
+   1,
+   0.0103,
+   0.005
+  ],
+  "amber": [
+   1,
+   0.42,
+   0.02
+  ],
+  "tints": {
+   "WARM": [
+    1.0,
+    0.9,
+    0.74
+   ],
+   "COLD": [
+    0.82,
+    0.9,
+    1.0
+   ]
+  },
+  "headGain": 2.35,
+  "headLevel": {
+   "main": 1.62,
+   "dipped": 0.72,
+   "position": 0.25
+  },
+  "tailPosition": 0.55,
+  "tailBrake": 1.0,
+  "highBrake": 1.2,
+  "halo": {
+   "halo_white": [
+    1,
+    0.92,
+    0.8,
+    1.6
+   ],
+   "halo_amber": [
+    1,
+    0.42,
+    0.02,
+    2.4
+   ],
+   "halo_red": [
+    1,
+    0.05,
+    0.03,
+    2.0
+   ],
+   "halo_reverse": [
+    0.95,
+    0.97,
+    1,
+    1.6
+   ]
+  }
+ },
+ "defaults": {
+  "wheels": [
+   "wFL",
+   "wFR",
+   "wRL",
+   "wRR"
+  ],
+  "wheelRadius": 0.32,
+  "wheelbase": 2.7,
+  "paint": "paint",
+  "rim": "rim",
+  "center": [
+   0.1,
+   0.58,
+   0
+  ],
+  "headGlass": "body|lens",
+  "tailGlass": [
+   "body|red"
+  ],
+  "highBrakeGlass": "TG|red",
+  "discs": "body|disc",
+  "headlamps": [
+   [
+    2.05,
+    0.73,
+    -0.6
+   ],
+   [
+    2.05,
+    0.73,
+    0.6
+   ]
+  ],
+  "roofSeconds": 6,
+  "roof": [],
+  "glow": [],
+  "lamps": "",
+  "doors": {}
+ },
+ "lampNodes": {
+  "position": [],
+  "dipped": [
+   "head_low_L",
+   "head_low_R"
+  ],
+  "main": [
+   "head_main_L",
+   "head_main_R"
+  ],
+  "fogFront": [
+   "fog_F_L",
+   "fog_F_R"
+  ],
+  "fogRear": [
+   "fog_R_L"
+  ],
+  "brake": [],
+  "reverse": [
+   "rev_L",
+   "rev_R"
+  ],
+  "left": [
+   "ind_F_L",
+   "ind_S_L",
+   "ind_R_L"
+  ],
+  "right": [
+   "ind_F_R",
+   "ind_S_R",
+   "ind_R_R"
+  ]
+ },
+ "bodies": {
+  "estate": {
+   "name": "Mégane II Grand Tour (estate)",
+   "credit": "tonielpro520, Sketchfab, CC BY 4.0; parts by BoardLauncher's author",
+   "car": "megane.glb",
+   "lamps": "megane_lamps.glb",
+   "doors": {
+    "FL": [
+     "FL",
+     "y",
+     -1,
+     1.12
+    ],
+    "FR": [
+     "FR",
+     "y",
+     1,
+     1.12
+    ],
+    "RL": [
+     "RL",
+     "y",
+     -1,
+     1.0
+    ],
+    "RR": [
+     "RR",
+     "y",
+     1,
+     1.0
+    ],
+    "BOOT": [
+     "TG",
+     "z",
+     -1,
+     1.28
+    ]
+   },
+   "headGlass": "body|lens",
+   "tailGlass": [
+    "body|red"
+   ],
+   "highBrakeGlass": "TG|red"
+  },
+  "sedan": {
+   "name": "Mégane II sedan",
+   "credit": "azul88007, Sketchfab, CC BY 4.0; tools/blender_rig_sedan.py",
+   "base": "estate",
+   "car": "megane_sedan.glb",
+   "tailGlass": [
+    "body|red",
+    "TG|red"
+   ],
+   "highBrakeGlass": "",
+   "wheelbase": 2.625,
+   "doors": {
+    "FL": [
+     "FL",
+     "y",
+     -1,
+     1.12
+    ],
+    "FR": [
+     "FR",
+     "y",
+     1,
+     1.12
+    ],
+    "RL": [
+     "RL",
+     "y",
+     -1,
+     1.0
+    ],
+    "RR": [
+     "RR",
+     "y",
+     1,
+     1.0
+    ],
+    "BOOT": [
+     "TG",
+     "z",
+     -1,
+     1.05
+    ]
+   }
+  },
+  "cc_open": {
+   "name": "Mégane II CC, roof stowed, cut from the sedan",
+   "credit": "azul88007 (CC BY 4.0), tools/blender_cut_roof.py",
+   "base": "sedan",
+   "car": "megane_cc_open.glb"
+  },
+  "cc": {
+   "name": "Mégane II CC phase 1 (bought)",
+   "credit": "Swan3DStudios, paid: private repo megaopen-assets, never public",
+   "fallback": "cc_open",
+   "car": "megane_cc.glb",
+   "lamps": "",
+   "headGlass": "",
+   "tailGlass": [],
+   "highBrakeGlass": "",
+   "wheelRadius": 0.319,
+   "wheelbase": 2.53,
+   "headlamps": [
+    [
+     1.9,
+     0.72,
+     -0.64
+    ],
+    [
+     1.9,
+     0.72,
+     0.64
+    ]
+   ],
+   "roofSeconds": 6,
+   "doors": {
+    "FL": [
+     "FL",
+     "y",
+     -1,
+     1.12
+    ],
+    "FR": [
+     "FR",
+     "y",
+     1,
+     1.12
+    ],
+    "BOOT": [
+     "TG",
+     "z",
+     -1,
+     1.05
+    ],
+    "HOOD": [
+     "HOOD",
+     "z",
+     1,
+     0.85
+    ]
+   },
+   "roof": [
+    [
+     "WIN_FL",
+     "t",
+     "y",
+     -0.4,
+     0,
+     0.15
+    ],
+    [
+     "WIN_FR",
+     "t",
+     "y",
+     -0.4,
+     0,
+     0.15
+    ],
+    [
+     "WIN_RL",
+     "t",
+     "y",
+     -0.4,
+     0,
+     0.15
+    ],
+    [
+     "WIN_RR",
+     "t",
+     "y",
+     -0.4,
+     0,
+     0.15
+    ],
+    [
+     "TGR",
+     "r",
+     "z",
+     1.15,
+     0.1,
+     0.3
+    ],
+    [
+     "TGR",
+     "r",
+     "z",
+     -1.15,
+     0.85,
+     1.0
+    ],
+    [
+     "RR",
+     "r",
+     "z",
+     3.0,
+     0.3,
+     0.85
+    ],
+    [
+     "RF",
+     "r",
+     "z",
+     -2.9,
+     0.35,
+     0.85
+    ]
+   ],
+   "glow": [
+    [
+     "lamp_head_L|lens",
+     "position",
+     0.35,
+     "w"
+    ],
+    [
+     "lamp_low_L|lens",
+     "dipped",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_low_L|lens",
+     "main",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_high_L|glass",
+     "main",
+     3.0,
+     "w"
+    ],
+    [
+     "lamp_fog_L|lens",
+     "fogFront",
+     2.0,
+     "w"
+    ],
+    [
+     "lamp_fog_L|glass",
+     "fogFront",
+     1.2,
+     "w"
+    ],
+    [
+     "lamp_tail_L|red",
+     "position",
+     0.6,
+     "r"
+    ],
+    [
+     "lamp_tailglass_L|red",
+     "position",
+     0.25,
+     "r"
+    ],
+    [
+     "lamp_tail_L|red",
+     "brake",
+     1.4,
+     "r"
+    ],
+    [
+     "lamp_tailglass_L|red",
+     "brake",
+     0.5,
+     "r"
+    ],
+    [
+     "lamp_brake3_L|red",
+     "brake",
+     1.6,
+     "r"
+    ],
+    [
+     "lamp_rev_L|lens",
+     "reverse",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_disc_L|lens",
+     "reverse",
+     1.6,
+     "w"
+    ],
+    [
+     "lamp_disc_L|chrome",
+     "reverse",
+     0.8,
+     "w"
+    ],
+    [
+     "lamp_indF_L|amber",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indS_L|amber",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indS_L|lens",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indR_L|amber",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_disc_L|lens",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_disc_L|chrome",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_head_R|lens",
+     "position",
+     0.35,
+     "w"
+    ],
+    [
+     "lamp_low_R|lens",
+     "dipped",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_low_R|lens",
+     "main",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_high_R|glass",
+     "main",
+     3.0,
+     "w"
+    ],
+    [
+     "lamp_fog_R|lens",
+     "fogFront",
+     2.0,
+     "w"
+    ],
+    [
+     "lamp_fog_R|glass",
+     "fogFront",
+     1.2,
+     "w"
+    ],
+    [
+     "lamp_tail_R|red",
+     "position",
+     0.6,
+     "r"
+    ],
+    [
+     "lamp_tailglass_R|red",
+     "position",
+     0.25,
+     "r"
+    ],
+    [
+     "lamp_tail_R|red",
+     "brake",
+     1.4,
+     "r"
+    ],
+    [
+     "lamp_tailglass_R|red",
+     "brake",
+     0.5,
+     "r"
+    ],
+    [
+     "lamp_brake3_R|red",
+     "brake",
+     1.6,
+     "r"
+    ],
+    [
+     "lamp_rev_R|lens",
+     "reverse",
+     1.8,
+     "w"
+    ],
+    [
+     "lamp_disc_R|lens",
+     "reverse",
+     1.6,
+     "w"
+    ],
+    [
+     "lamp_disc_R|chrome",
+     "reverse",
+     0.8,
+     "w"
+    ],
+    [
+     "lamp_indF_R|amber",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indS_R|amber",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indS_R|lens",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indR_R|amber",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_disc_R|lens",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_disc_R|chrome",
+     "right",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_tail_L|red",
+     "fogRear",
+     1.4,
+     "r"
+    ]
+   ]
+  }
+ }
+}

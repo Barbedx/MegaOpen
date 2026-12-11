@@ -39,7 +39,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
 
     /** The car shown; set before the view is attached, or call [reload]. */
-    var model: CarModel = CarModel.MEGANE_ESTATE
+    override var model: CarModel = CarModel.load(context.assets, "estate")
 
     override var quality: Quality = Quality.MID
         set(v) { field = v; scene?.quality(v); wake() }

@@ -133,13 +133,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         for (a in listOf(car, mirror)) byNode(a, model.discs) { it.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, 0.05f, 0.05f, 0.055f, 1f) }
         // Halos: HDR, so the bloom picks them up.
         for (e in lamps?.renderableEntities ?: IntArray(0)) eachMaterial(e) { mi ->
-            val c = when (mi.name) {
-                "halo_white" -> floatArrayOf(1f, 0.92f, 0.80f, 1.6f)
-                "halo_amber" -> floatArrayOf(1f, 0.42f, 0.02f, 2.4f)
-                "halo_red" -> floatArrayOf(1f, 0.05f, 0.03f, 2.0f)
-                "halo_reverse" -> floatArrayOf(0.95f, 0.97f, 1f, 1.6f)
-                else -> null
-            } ?: return@eachMaterial
+            val c = CarModel.light.halo[mi.name] ?: return@eachMaterial
             mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * c[3], c[1] * c[3], c[2] * c[3], 1f)
         }
 
@@ -283,8 +277,6 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     }
 
     private companion object {
-        val AMBER = floatArrayOf(1f, 0.42f, 0.02f)
-        val RED = floatArrayOf(1f, 0.0103f, 0.005f)
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)
         val CHASE_TARGET = floatArrayOf(4.5f, 0.6f, 0f)
     }
@@ -393,16 +385,16 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             for (e in lampGroups[what].orEmpty()) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, if (on) 1 else 0)
         }
         val position = mask and 1 != 0; val dipped = mask and 2 != 0; val main = mask and 4 != 0; val brake = mask and 32 != 0
-        // The glass itself: headlamps (blended glass: its emission is scaled by its alpha), tail lamps, high brake lamp.
-        // car.js: the lens glows tint x f x 2.35 (f: main 1.62, dipped 0.72), the red glass
-        // #FF1A10 x (0.72 with the tail lamps + 3.2 braking).
-        val head = 2.35f * when { main -> 1.62f; dipped -> 0.72f; position -> 0.25f; else -> 0f }
-        for (mi in headGlass) mi.setParameter("emissiveFactor", headTint.r * head, headTint.g * head, headTint.b * head)
-        // brake 1.5, not car.js' 3.2: past ~2 ACES turns the red orange
-        val tail = (if (position) 0.55f else 0f) + (if (brake) 1.0f else 0f)
-        for (mi in tailGlass) mi.setParameter("emissiveFactor", tail, tail * 0.0103f, tail * 0.005f)
-        val high = if (brake) 1.2f else 0f
-        for (mi in highBrakeGlass) mi.setParameter("emissiveFactor", high, high * 0.0103f, high * 0.005f)
+        // The glass itself: headlamps (blended glass: its emission is scaled by its alpha), tail lamps, high brake lamp
+        // (the numbers: models.json "light", after car.js; brake lower than its 3.2: past ~2 ACES turns the red orange).
+        val L = CarModel.light
+        val tint = L.tint(headTint)
+        val head = L.headGain * when { main -> L.headLevel["main"]; dipped -> L.headLevel["dipped"]; position -> L.headLevel["position"]; else -> 0f }!!
+        for (mi in headGlass) mi.setParameter("emissiveFactor", tint[0] * head, tint[1] * head, tint[2] * head)
+        val tail = (if (position) L.tailPosition else 0f) + (if (brake) L.tailBrake else 0f)
+        for (mi in tailGlass) mi.setParameter("emissiveFactor", L.red[0] * tail, L.red[1] * tail, L.red[2] * tail)
+        val high = if (brake) L.highBrake else 0f
+        for (mi in highBrakeGlass) mi.setParameter("emissiveFactor", L.red[0] * high, L.red[1] * high, L.red[2] * high)
         // The model's own lamp glass (the CC): each node, the sum of what lights it.
         if (glowGlass.isNotEmpty()) {
             val on = mapOf("position" to position, "dipped" to dipped, "main" to main, "fogFront" to (mask and 8 != 0),
@@ -411,7 +403,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             val sum = HashMap<String, FloatArray>()
             for (g in model.glow) {
                 if (on[g.what] != true) continue
-                val c = when (g.tint) { 'a' -> AMBER; 'r' -> RED; else -> floatArrayOf(headTint.r, headTint.g, headTint.b) }
+                val c = when (g.tint) { 'a' -> L.amber; 'r' -> L.red; else -> tint }
                 val acc = sum.getOrPut(g.node) { FloatArray(3) }
                 for (i in 0..2) acc[i] += c[i] * g.level
             }
@@ -450,9 +442,11 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     fun lampTint(head: LampTint, @Suppress("UNUSED_PARAMETER") position: LampTint) {
         headTint = head
         val lm = engine.lightManager
-        for (e in lowBeams + mainBeams) lm.setColor(lm.getInstance(e), head.r, head.g, head.b)
+        CarModel.light.tint(head).let { t -> for (e in lowBeams + mainBeams) lm.setColor(lm.getInstance(e), t[0], t[1], t[2]) }
         for (e in lamps?.renderableEntities ?: IntArray(0)) eachMaterial(e) { mi ->
-            if (mi.name == "halo_white") mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, head.r * 1.6f, head.g * 1.6f, head.b * 1.6f, 1f)
+            val h = CarModel.light.halo["halo_white"]
+            val t = CarModel.light.tint(head)
+            if (mi.name == "halo_white" && h != null) mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, t[0] * h[3], t[1] * h[3], t[2] * h[3], 1f)
         }
         val mask = shownLamps.coerceAtLeast(0)
         shownLamps = -1

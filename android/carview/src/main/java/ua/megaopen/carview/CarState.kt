@@ -33,9 +33,8 @@ enum class Finish(val metallic: Float, val roughness: Float) {
     METALLIC(0.65f, 0.28f), PEARL(0.45f, 0.20f), SOLID(0.0f, 0.32f), MATTE(0.1f, 0.75f)
 }
 
-enum class LampTint(val r: Float, val g: Float, val b: Float) {
-    WARM(1.0f, 0.90f, 0.74f), COLD(0.82f, 0.90f, 1.0f)
-}
+/** The headlamps' colour; its RGB is models.json "light.tints" (CarModel.light). */
+enum class LampTint { WARM, COLD }
 
 /** Render cost: LOW for weak head units. */
 enum class Quality(val scale: Float, val fps: Int, val shadows: Boolean, val bloom: Boolean, val msaa: Boolean) {

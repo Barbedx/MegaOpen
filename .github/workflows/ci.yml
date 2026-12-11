@@ -186,8 +186,20 @@ jobs:
     name: companion app (APK)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # the paid car models (private repo Barbedx/megaopen-assets, read with a deploy key): without
+      # the secret the app builds with the free models (android/carview/build.gradle.kts)
+      ASSETS_KEY: ${{ secrets.MEGAOPEN_ASSETS_KEY }}
+      MEGAOPEN_ASSETS: ${{ github.workspace }}/megaopen-assets
     steps:
       - uses: actions/checkout@v7
+      - name: paid car models (if the secret is set)
+        if: env.ASSETS_KEY != ''
+        uses: actions/checkout@v7
+        with:
+          repository: Barbedx/megaopen-assets
+          ssh-key: ${{ secrets.MEGAOPEN_ASSETS_KEY }}
+          path: megaopen-assets
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
