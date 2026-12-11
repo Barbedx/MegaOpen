@@ -79,3 +79,33 @@ class ItpmsMonitorTest {
         assertTrue(drive(m, 20.0, bias(3, 0.006)).flatMap { it.events }.isEmpty())   // 0.45 % over: under the new yellow
     }
 }
+
+/** What the numbers mean: one wheel x % faster reads x %, so a threshold of 0.35 is 0.35 %. */
+class ItpmsExcessTest {
+    private val learned = ItpmsAuto.Saved(normal = doubleArrayOf(1.0, 1.0, 1.0, 1.0), km = 100.0)
+
+    private fun frame(wheel: Int, x: Double) = mapOf(
+        "speed" to 90.0, "steering" to 0.0, "brake" to 0.0, "throttle" to 25.0,
+        "wheel_fl" to 2790.0 * (if (wheel == 0) 1 + x else 1.0), "wheel_fr" to 2790.0 * (if (wheel == 1) 1 + x else 1.0),
+        "wheel_rl" to 2790.0 * (if (wheel == 2) 1 + x else 1.0), "wheel_rr" to 2790.0 * (if (wheel == 3) 1 + x else 1.0),
+    )
+
+    @Test fun aWheelSixTenthsFasterReadsSixTenths() {
+        for (w in 0 until 4) {
+            val m = ItpmsMonitor(learned)
+            repeat(810) { m.update(frame(w, 0.006), 0.1) }          // 2 km at 90 km/h: one window
+            assertEquals("wheel $w", 0.6, m.view().devPct[w]!!, 0.01)
+            for (o in 0 until 4) if (o != w) assertTrue(m.view().devPct[o]!! <= 0.0)
+        }
+    }
+
+    @Test fun theThresholdsAreInThoseUnits() {
+        // 0.4 % faster is over the default yellow (0.35) and under orange (0.7); it was 0.3 % on the old scale
+        val m = ItpmsMonitor(learned)
+        repeat(810 * 4) { m.update(frame(2, 0.004), 0.1) }
+        assertEquals(ItpmsAuto.State.WATCH, m.view().state[2])
+        val q = ItpmsMonitor(learned)
+        repeat(810 * 4) { q.update(frame(2, 0.003), 0.1) }           // 0.3 %: under yellow
+        assertEquals(ItpmsAuto.State.OK, q.view().state[2])
+    }
+}

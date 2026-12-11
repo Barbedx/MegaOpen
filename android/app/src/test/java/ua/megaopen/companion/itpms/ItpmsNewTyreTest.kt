@@ -64,7 +64,7 @@ class ItpmsNewTyreTest {
     @Test fun aLeakThatKeepsGrowingStaysAnAlarmAndIsNeverLearned() {
         val m = ItpmsMonitor(learned)
         park(m)
-        val events = ramp(m, 3, 60, 0.008, 0.02)
+        val events = ramp(m, 3, 60, 0.0045, 0.02)
         assertTrue(events.any { it.kind == Kind.WATCH })
         assertTrue(events.contains(ItpmsMonitor.Event(3, Kind.LOW)))
         assertTrue(events.none { it.kind == Kind.CHANGED })
@@ -74,7 +74,7 @@ class ItpmsNewTyreTest {
     @Test fun aSlowGrowthUnderOrangeIsNotAChangeEither() {
         val m = ItpmsMonitor(learned)
         park(m)
-        val events = ramp(m, 0, 60, 0.006, 0.0088)               // 0.45 % to 0.66 %: yellow, still rising
+        val events = ramp(m, 0, 60, 0.0045, 0.0069)              // 0.45 % to 0.69 % over the others: yellow, still rising
         assertTrue(events.none { it.kind == Kind.CHANGED })
         assertEquals(ItpmsAuto.State.WATCH, m.view().state[0])
     }
