@@ -32,6 +32,8 @@
     <string name="alert_fuel">Мало пального</string>
     <string name="alert_tyre_watch">Шина: перевірте тиск</string>
     <string name="alert_tyre_low">Шина: тиск падає</string>
+    <string name="alert_tyre_new">Шину змінили (перевчено)</string>
+    <string name="tyre_changed_action">Міняв шину</string>
 
     <string name="voice_title">Голос</string>
     <string name="voice_on">Озвучувати попередження плати</string>

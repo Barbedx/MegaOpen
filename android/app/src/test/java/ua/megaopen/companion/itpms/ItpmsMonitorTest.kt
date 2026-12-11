@@ -22,8 +22,8 @@ class ItpmsMonitorTest {
 
     @Test fun aSoftWheelRaisesYellowOnceThenOrangeOnce() {
         val m = ItpmsMonitor(learned)
-        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsAuto.State.WATCH)), drive(m, 20.0, bias(3, 0.006)).flatMap { it.events })
-        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsAuto.State.LOW)), drive(m, 20.0, bias(3, 0.012)).flatMap { it.events })
+        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsMonitor.Kind.WATCH)), drive(m, 20.0, bias(3, 0.006)).flatMap { it.events })
+        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsMonitor.Kind.LOW)), drive(m, 20.0, bias(3, 0.012)).flatMap { it.events })
     }
 
     @Test fun goingDownALevelIsNoEvent() {
@@ -47,7 +47,7 @@ class ItpmsMonitorTest {
             assertEquals("wheel $w", ItpmsAuto.State.LOW, m.view().state[w])
             for (o in 0 until 4) if (o != w) assertEquals(ItpmsAuto.State.OK, m.view().state[o])
             assertEquals(1.0, m.view().learned, 0.0)
-            assertEquals(ItpmsAuto.State.LOW, outs.flatMap { it.events }.last().level)
+            assertEquals(ItpmsMonitor.Kind.LOW, outs.flatMap { it.events }.last().kind)
             assertTrue(m.saved.normal != null)                   // not reset
         }
     }

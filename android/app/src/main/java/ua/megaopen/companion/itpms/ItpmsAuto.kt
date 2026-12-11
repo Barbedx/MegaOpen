@@ -27,7 +27,14 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val normal: DoubleArray? = null,
         val learnRatios: List<DoubleArray> = emptyList(),
         val km: Double = 0.0,
+        /** The last window's deviations: what the first window after a stop is compared with. */
+        val lastDev: DoubleArray? = null,
+        /** A wheel that jumped after a stop and is being watched for [CAND_WINDOWS] windows. */
+        val cand: Candidate? = null,
     )
+
+    /** [wheel] jumped after a stop; [ratios] the windows since (each the four wheels' ratio). */
+    data class Candidate(val wheel: Int, val ratios: List<DoubleArray>)
 
     data class View(
         val state: List<State>,
@@ -43,7 +50,13 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
     private var winN = 0
     private val streakWatch = IntArray(4)
     private val streakLow = IntArray(4)
-    private var lastDev: DoubleArray? = null
+    private var lastDev: DoubleArray? = saved.lastDev
+    /** The newest window's ratios, for relearning at once ([changedTyre]); not saved. */
+    private var lastRatio: DoubleArray? = null
+    /** A stop was seen (no data for a while, or standing still): the next window is the first after it. */
+    private var parked = true
+    private var stoppedS = 0.0
+    private var changed: Int? = null
     private val state = Array(4) { if (saved.normal == null) State.LEARNING else State.OK }
 
     val saveState: Saved get() = saved
@@ -54,8 +67,10 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
      * last. Returns true when a window closed (the view changed).
      */
     fun update(v: Map<String, Double>, dtS: Double): Boolean {
+        if (dtS >= PARK_GAP_S) parked = true          // the car was off
         val speed = v["speed"] ?: return false
         if (dtS <= 0 || dtS > 1.0) return false
+        if (speed < 1.0) { stoppedS += dtS; if (stoppedS >= STOP_S) parked = true } else stoppedS = 0.0
         saved = saved.copy(km = saved.km + speed / 3.6 * dtS / 1000)
         val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] ?: return false }
         val steady = speed in 40.0..130.0 &&
@@ -84,18 +99,24 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
             } else saved = saved.copy(learnRatios = all)
             return
         }
+        lastRatio = r
         val dev = DoubleArray(4) { (r[it] - normal[it]) / normal[it] * 100 }
+        val pre = lastDev
         lastDev = dev
+        saved = saved.copy(lastDev = dev)
+        val afterStop = parked
+        parked = false
         // two or more wheels far off at once (each against the four's mean, so a
         // change all round cancels out): tyres swapped or changed: learn again.
         // Not when it is one wheel off and the other three moved with it (a flat:
         // they sit at about -x/4 each): that wheel is the news, not the new normal.
         if (dev.count { abs(it) > RELEARN_PCT } >= 2 && !oneWheelOff(dev)) {
-            saved = saved.copy(normal = null, learnRatios = listOf(r))
+            saved = saved.copy(normal = null, learnRatios = listOf(r)).copy(cand = null)
             for (i in 0 until 4) { state[i] = State.LEARNING; streakWatch[i] = 0; streakLow[i] = 0 }
             lastDev = null
             return
         }
+        if (watchNewTyre(r, dev, pre, afterStop, normal)) return
         // FL + RR - FR - RL: a bend, the drive or a side's load move two wheels the
         // same way and leave it alone; one wheel off by x moves it by x
         val diag = dev[0] + dev[3] - dev[1] - dev[2]
@@ -128,6 +149,64 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         return dev.indices.all { it == k || abs(dev[it] + x / 4) <= tol }
     }
 
+    /**
+     * A tyre changed while the car stood: one wheel's deviation jumps between two
+     * windows around a stop and then stays (a puncture or a leak keeps growing).
+     * Watched for [CAND_WINDOWS] windows (50 km); flat across them: the new tyre's
+     * size is the new normal, learned quietly ([changed] says which wheel). Never
+     * for a wheel that is orange (a low tyre that stopped dropping is still low)
+     * and never for a jump to orange: those are the alarm, or [changedTyre].
+     * True when it relearned (the rest of the window is moot).
+     */
+    private fun watchNewTyre(r: DoubleArray, dev: DoubleArray, pre: DoubleArray?, afterStop: Boolean, normal: DoubleArray): Boolean {
+        if (afterStop && pre != null) {
+            val jump = DoubleArray(4) { dev[it] - pre[it] }
+            val k = jump.indices.maxBy { abs(jump[it]) }
+            if (abs(jump[k]) >= NEW_TYRE_JUMP_PCT && oneWheelOff(jump) && dev[k] < config.lowPct) {
+                saved = saved.copy(cand = Candidate(k, listOf(r)))
+                return false
+            }
+        }
+        val c = saved.cand ?: return false
+        if (dev[c.wheel] >= config.lowPct) { saved = saved.copy(cand = null); return false }     // it is going down
+        val all = c.ratios + listOf(r)
+        if (all.size < CAND_WINDOWS) { saved = saved.copy(cand = c.copy(ratios = all)); return false }
+        val k = c.wheel
+        val devs = all.map { (it[k] - normal[k]) / normal[k] * 100 }
+        val third = CAND_WINDOWS / 3
+        val trend = devs.takeLast(third).average() - devs.take(third).average()
+        if (trend >= TREND_PCT) { saved = saved.copy(cand = null); return false }                 // still growing: a leak
+        val last = all.takeLast(third)
+        relearnFrom(DoubleArray(4) { i -> median(last.map { it[i] }) })
+        changed = k
+        return true
+    }
+
+    /** The wheels' normal is these ratios now; nothing to learn, every wheel is OK. */
+    private fun relearnFrom(n: DoubleArray) {
+        saved = saved.copy(normal = n, learnRatios = emptyList(), cand = null, lastDev = DoubleArray(4))
+        lastDev = DoubleArray(4)
+        for (i in 0 until 4) { state[i] = State.OK; streakWatch[i] = 0; streakLow[i] = 0 }
+    }
+
+    /** The wheel that was just taken for a changed tyre, once (then null). */
+    fun takeChangedWheel(): Int? = changed.also { changed = null }
+
+    /**
+     * The owner says a tyre was changed (the action on the tyre alert): the newest
+     * window is the normal now. Without one yet (just started) it learns from
+     * scratch.
+     */
+    fun changedTyre() {
+        val r = lastRatio
+        if (r != null) relearnFrom(r.copyOf())
+        else {
+            saved = saved.copy(normal = null, learnRatios = emptyList(), cand = null, lastDev = null)
+            lastDev = null
+            for (i in 0 until 4) { state[i] = State.LEARNING; streakWatch[i] = 0; streakLow[i] = 0 }
+        }
+    }
+
     fun view(): View {
         val learned = if (saved.normal != null) 1.0 else (saved.learnRatios.size * WINDOW_M / config.learnM).coerceIn(0.0, 1.0)
         val dev = lastDev
@@ -146,10 +225,28 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         /** One wheel off by x shows as 0.75 x against the mean of four. */
         const val DIAG_SHARE = 0.75
         const val ONE_WHEEL_TOL_PCT = 0.3
+        /** No data this long: the car was off. */
+        const val PARK_GAP_S = 120.0
+        /** Standing this long (speed 0): parked. */
+        const val STOP_S = 300.0
+        /** A wheel's own share jumping this much (%) across a stop: maybe a tyre change. */
+        const val NEW_TYRE_JUMP_PCT = 0.3
+        /** 25 windows = 50 km of steady driving. */
+        const val CAND_WINDOWS = 25
+        /** Growth (%) of the wheel's share, first third of those windows to the last, under which the jump counts as stable (about 3x the noise). */
+        const val TREND_PCT = 0.08
 
-        /** Saved as text for SharedPreferences: "normal;km;learn1|learn2…", each a comma list. */
-        fun encode(s: Saved): String =
-            listOf(s.normal?.joinToString(",") ?: "", s.km.toString(), s.learnRatios.joinToString("|") { it.joinToString(",") }).joinToString(";")
+        /**
+         * Saved as text for SharedPreferences: "normal;km;learn1|learn2…;lastDev;wheel:r1|r2…",
+         * each ratio a comma list of four (the last two fields came later; older text lacks them).
+         */
+        fun encode(s: Saved): String = listOf(
+            s.normal?.joinToString(",") ?: "",
+            s.km.toString(),
+            s.learnRatios.joinToString("|") { it.joinToString(",") },
+            s.lastDev?.joinToString(",") ?: "",
+            s.cand?.let { c -> "${c.wheel}:" + c.ratios.joinToString("|") { it.joinToString(",") } } ?: "",
+        ).joinToString(";")
 
         fun decode(t: String?): Saved {
             if (t.isNullOrBlank()) return Saved()
@@ -159,6 +256,11 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
                 normal = p.getOrNull(0)?.let { arr(it) },
                 km = p.getOrNull(1)?.toDoubleOrNull() ?: 0.0,
                 learnRatios = p.getOrNull(2)?.split('|')?.mapNotNull { arr(it) } ?: emptyList(),
+                lastDev = p.getOrNull(3)?.let { arr(it) },
+                cand = p.getOrNull(4)?.split(':', limit = 2)?.takeIf { it.size == 2 }?.let { (w, rs) ->
+                    val wheel = w.toIntOrNull()?.takeIf { it in 0..3 } ?: return@let null
+                    Candidate(wheel, rs.split('|').mapNotNull { arr(it) })
+                },
             )
         }
     }

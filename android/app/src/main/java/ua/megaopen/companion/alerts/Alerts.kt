@@ -33,6 +33,8 @@ object Phrases {
             repeatS = 600, perValue = true),
         Kind(TyreAlerts.LOW, R.string.alert_tyre_low, "Увага, {w} колесо: тиск падає, зупиніться й перевірте", "{w} tyre: pressure is dropping, stop and check",
             repeatS = 600, perValue = true),
+        Kind(TyreAlerts.CHANGED, R.string.alert_tyre_new, "Схоже, змінили шину: {w} — перевчаюсь", "Looks like the {w} tyre was changed: learning it again",
+            perValue = true),
     )
 
     private fun fill(text: String, a: Alert, s: Settings.Values): String? =

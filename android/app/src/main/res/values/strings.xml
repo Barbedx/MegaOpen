@@ -35,6 +35,8 @@
     <string name="alert_fuel">Low fuel</string>
     <string name="alert_tyre_watch">Tyre: check the pressure</string>
     <string name="alert_tyre_low">Tyre: pressure is dropping</string>
+    <string name="alert_tyre_new">Tyre changed (learned again)</string>
+    <string name="tyre_changed_action">Changed the tyre</string>
 
     <!-- Voice -->
     <string name="voice_title">Voice</string>

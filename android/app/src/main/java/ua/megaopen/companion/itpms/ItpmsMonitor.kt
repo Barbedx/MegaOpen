@@ -8,15 +8,20 @@ package ua.megaopen.companion.itpms
  * The service keeps the clock, the saving ([ItpmsStore]) and the hand-over.
  */
 class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConfig = ItpmsConfig()) {
-    /** A wheel (0 FL, 1 FR, 2 RL, 3 RR) went up to [level] (WATCH or LOW). */
-    data class Event(val wheel: Int, val level: ItpmsAuto.State)
+    enum class Kind { WATCH, LOW, CHANGED }
+
+    /**
+     * A wheel (0 FL, 1 FR, 2 RL, 3 RR) went up to yellow or orange, or was taken
+     * for a changed tyre and learned again ([Kind.CHANGED], quietly, once).
+     */
+    data class Event(val wheel: Int, val kind: Kind)
 
     /** What one frame changed. */
     data class Output(
         val view: ItpmsAuto.View,
         /** A 2 km window closed: the view changed and the learned data moved, save it. */
         val windowClosed: Boolean,
-        /** Wheels that just went up a level (yellow, or yellow to orange). Going down is no event. */
+        /** Wheels that just went up a level (yellow, or yellow to orange), or a changed tyre. Going down is no event. */
         val events: List<Event>,
     )
 
@@ -34,7 +39,8 @@ class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConf
 
     /**
      * [values]: the signals by the board's names (wheel_fl … wheel_rr raw, speed,
-     * steering, brake, throttle); [dtS] seconds since the last frame.
+     * steering, brake, throttle); [dtS] seconds since the last board frame (a long
+     * gap is the car having been off).
      */
     fun update(values: Map<String, Double>, dtS: Double): Output {
         val closed = auto.update(values, dtS)
@@ -43,10 +49,18 @@ class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConf
         for (i in 0 until 4) {
             val now = view.state[i]
             val lvl = if (now == ItpmsAuto.State.WATCH || now == ItpmsAuto.State.LOW) now else ItpmsAuto.State.OK
-            if (rank(lvl) > rank(last[i])) events += Event(i, lvl)
+            if (rank(lvl) > rank(last[i])) events += Event(i, if (lvl == ItpmsAuto.State.LOW) Kind.LOW else Kind.WATCH)
             last[i] = lvl
         }
+        auto.takeChangedWheel()?.let { events += Event(it, Kind.CHANGED) }
         return Output(view, closed, events)
+    }
+
+    /** The owner says a tyre was changed (the action on the tyre alert): learn again now. Save [saved] after. */
+    fun changedTyre(): ItpmsAuto.View {
+        auto.changedTyre()
+        last.fill(ItpmsAuto.State.OK)
+        return auto.view()
     }
 
     private fun rank(s: ItpmsAuto.State) = when (s) {

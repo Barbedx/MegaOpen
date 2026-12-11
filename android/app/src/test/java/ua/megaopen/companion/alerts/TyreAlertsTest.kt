@@ -15,19 +15,19 @@ class TyreAlertsTest {
     private fun view(vararg s: State) = ItpmsAuto.View(s.toList(), List(4) { null }, 1.0, 0.0)
 
     @Test fun anEventIsAnAlertLikeTheBoardsWithTheWheelInTheValue() {
-        val a = TyreAlerts.alert(ItpmsMonitor.Event(2, State.LOW))
+        val a = TyreAlerts.alert(ItpmsMonitor.Event(2, ItpmsMonitor.Kind.LOW))
         assertEquals(TyreAlerts.LOW, a.sig)
         assertEquals(3L, a.value)
-        assertEquals(TyreAlerts.WATCH, TyreAlerts.alert(ItpmsMonitor.Event(0, State.WATCH)).sig)
+        assertEquals(TyreAlerts.WATCH, TyreAlerts.alert(ItpmsMonitor.Event(0, ItpmsMonitor.Kind.WATCH)).sig)
     }
 
     @Test fun theSameVoiceSettingsApply() {
-        val a = TyreAlerts.alert(ItpmsMonitor.Event(3, State.WATCH))
+        val a = TyreAlerts.alert(ItpmsMonitor.Event(3, ItpmsMonitor.Kind.WATCH))
         val say = Phrases.say(a, uk)!!
         assertTrue(say, "праве заднє" in say && "перевірте тиск" in say)
         assertEquals("Check the pressure, rear right tyre", Phrases.say(a, uk.copy(voiceLang = "en")))
         assertNull(Phrases.say(a, uk.copy(off = setOf(TyreAlerts.WATCH))))                // the per-alert switch
-        assertEquals("своє, ліве переднє", Phrases.say(TyreAlerts.alert(ItpmsMonitor.Event(0, State.WATCH)),
+        assertEquals("своє, ліве переднє", Phrases.say(TyreAlerts.alert(ItpmsMonitor.Event(0, ItpmsMonitor.Kind.WATCH)),
             uk.copy(phrases = mapOf(TyreAlerts.WATCH to "своє, {w}"))))                   // the owner's own words
         assertEquals(600, Phrases.kind(TyreAlerts.LOW)!!.repeatS)
         assertTrue(Phrases.kind(TyreAlerts.LOW)!!.perValue)
@@ -41,5 +41,24 @@ class TyreAlertsTest {
         assertEquals(false, TyreAlerts.holds(watch, view(State.LEARNING, State.LEARNING, State.LEARNING, State.LEARNING)))
         assertNull(TyreAlerts.holds(Alert(0, "fuel_low", 1, ""), null))                                  // not ours: ask the board
         assertFalse(TyreAlerts.holds(watch, null)!!)
+    }
+}
+
+class TyreChangedAlertTest {
+    private val uk = Settings.Values(voiceLang = "uk")
+
+    @Test fun aChangedTyreIsSaidOnceInTheSameSystemAndHasNoActionOrRepeat() {
+        val a = TyreAlerts.alert(ItpmsMonitor.Event(2, ItpmsMonitor.Kind.CHANGED))
+        assertEquals(TyreAlerts.CHANGED, a.sig)
+        assertEquals("Схоже, змінили шину: ліве заднє — перевчаюсь", Phrases.say(a, uk))
+        assertEquals(0, Phrases.kind(TyreAlerts.CHANGED)!!.repeatS)
+        assertNull(Phrases.say(a, uk.copy(off = setOf(TyreAlerts.CHANGED))))
+        assertFalse(TyreAlerts.hasChangedAction(a))
+    }
+
+    @Test fun onlyTheLevelAlertsCarryTheChangedTyreAction() {
+        assertTrue(TyreAlerts.hasChangedAction(Alert(0, TyreAlerts.WATCH, 1, "")))
+        assertTrue(TyreAlerts.hasChangedAction(Alert(0, TyreAlerts.LOW, 4, "")))
+        assertFalse(TyreAlerts.hasChangedAction(Alert(0, "fuel_low", 1, "")))
     }
 }

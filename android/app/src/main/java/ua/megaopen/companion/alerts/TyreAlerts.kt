@@ -13,9 +13,17 @@ import java.util.Locale
 object TyreAlerts {
     const val WATCH = "tyre_watch"
     const val LOW = "tyre_low"
+    /** Said once: a tyre looks changed, the check learned it again. */
+    const val CHANGED = "tyre_new"
 
-    fun alert(e: ItpmsMonitor.Event): Alert =
-        Alert(0, if (e.level == ItpmsAuto.State.LOW) LOW else WATCH, e.wheel + 1L, "")
+    fun alert(e: ItpmsMonitor.Event): Alert = Alert(0, when (e.kind) {
+        ItpmsMonitor.Kind.LOW -> LOW
+        ItpmsMonitor.Kind.WATCH -> WATCH
+        ItpmsMonitor.Kind.CHANGED -> CHANGED
+    }, e.wheel + 1L, "")
+
+    /** The alerts that carry the «Changed the tyre» action (the owner's way to relearn at once). */
+    fun hasChangedAction(a: Alert) = a.sig == WATCH || a.sig == LOW
 
     /**
      * Does the alert's condition still hold on this view? Null: not a tyre alert

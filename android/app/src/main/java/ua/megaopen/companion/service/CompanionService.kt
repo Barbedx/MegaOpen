@@ -74,24 +74,25 @@ class CompanionService : LifecycleService() {
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
         // The door window: the car's doors, from the canbox (and the board), all the time.
         lifecycleScope.launch {
-            val store = ItpmsStore(getSharedPreferences("itpms", MODE_PRIVATE))
-            val itpms = ItpmsMonitor(store.load(), graph.settings.values.value.itpms)
+            val itpms = ItpmsMonitor(itpmsStore.load(), graph.settings.values.value.itpms)
+            this@CompanionService.itpms = itpms
             graph.tyres.value = itpms.view()
             var last = System.nanoTime()
             CarFeed(SyuCanbus(applicationContext), graph.connection.board).run(periodMs = 200, boardEveryMs = 400) { f ->
-                val now = System.nanoTime()
-                // the tyre check on the real data only (the board's wheels), never the demo
+                // the tyre check on the real data only (the board's wheels), never the demo;
+                // dt runs from the last board frame, so a long gap is the car having been off
                 if (f.source.contains("board")) {
+                    val now = System.nanoTime()
                     val st = graph.settings.values.value
                     if (itpms.config != st.itpms) itpms.config = st.itpms
                     val out = itpms.update(f.values, (now - last) / 1e9)
                     if (out.windowClosed) {
                         graph.tyres.value = out.view
-                        store.save(itpms.saved)
+                        itpmsStore.save(itpms.saved)
                     }
                     for (e in out.events) announce(TyreAlerts.alert(e))
+                    last = now
                 }
-                last = now
                 val s = graph.carOverride.value ?: f.state
                 if (CarPrefs(this@CompanionService).read().doorWindow) doors.update(s) else doors.remove()
             }
@@ -104,6 +105,8 @@ class CompanionService : LifecycleService() {
     }
 
     private var reminders: Reminders? = null
+    private val itpmsStore by lazy { ItpmsStore(getSharedPreferences("itpms", MODE_PRIVATE)) }
+    private var itpms: ItpmsMonitor? = null
 
     /** An alert, the board's or the tyre check's: the window, the voice, the notification and the repeat. Main thread. */
     private fun announce(a: Alert) {
@@ -127,6 +130,10 @@ class CompanionService : LifecycleService() {
 
     // Started again (the board plugged in opened the app): look for it now.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TYRE_CHANGED) {
+            // «Changed the tyre» on a tyre alert: the new normal is learned now
+            itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
+        }
         graph.connection.poke()
         return super.onStartCommand(intent, flags, startId)
     }
@@ -157,6 +164,7 @@ class CompanionService : LifecycleService() {
     }
 
     companion object {
+        const val ACTION_TYRE_CHANGED = "ua.megaopen.companion.TYRE_CHANGED"
         private const val CHANNEL = "board"
         private const val NOTE_ID = 1
 

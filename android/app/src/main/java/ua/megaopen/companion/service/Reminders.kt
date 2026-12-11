@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.alerts.TyreAlerts
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.MainActivity
@@ -63,7 +64,7 @@ class Reminders(
         val repeatS = k?.let { s.repeatOf(it.sig, it.repeatS) } ?: 0
         val key = keyOf(a)
         jobs.remove(key)?.cancel()
-        show(key, k?.label, text, lasting = repeatS > 0)
+        show(key, a, k?.label, text, lasting = repeatS > 0)
         if (repeatS <= 0) return
         jobs[key] = scope.launch {
             var lastSaid = SystemClock.elapsedRealtime()
@@ -79,7 +80,7 @@ class Reminders(
                     if (SystemClock.elapsedRealtime() - lastSaid >= repeatS * 1000L) {
                         val again = Phrases.say(a, settings.values.value) ?: break
                         say(again)
-                        show(key, k?.label, again, lasting = true)
+                        show(key, a, k?.label, again, lasting = true)
                         lastSaid = SystemClock.elapsedRealtime()
                     }
                 }
@@ -115,7 +116,7 @@ class Reminders(
         }
     }
 
-    private fun show(sig: String, label: Int?, text: String, lasting: Boolean) {
+    private fun show(sig: String, a: Alert, label: Int?, text: String, lasting: Boolean) {
         if (!settings.values.value.notify) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -131,6 +132,11 @@ class Reminders(
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
+        if (TyreAlerts.hasChangedAction(a)) {
+            val act = PendingIntent.getService(ctx, idOf(sig), Intent(ctx, CompanionService::class.java).setAction(CompanionService.ACTION_TYRE_CHANGED),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(0, ctx.getString(R.string.tyre_changed_action), act)
+        }
         // A once-only alert does not stay for ever.
         if (!lasting) b.setTimeoutAfter(ONCE_SHOWN_MS)
         NotificationManagerCompat.from(ctx).notify(idOf(sig), b.build())
