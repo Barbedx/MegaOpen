@@ -48,6 +48,11 @@ namespace App
             void (*showAddress)() = nullptr;
             // «WiFi: connect» (WifiManager::joinNow), null: no row. Any task.
             void (*wifiJoin)() = nullptr;
+            // The «WiFi: connect» row's text ("WiFi: joining.." while a join
+            // is asked for or under way), null: always «WiFi: connect». Ui task.
+            const char* (*wifiJoinText)() = nullptr;
+            // Wakes the ui task for a key just posted (App::Ui::wake). Keys task.
+            void (*wakeUi)() = nullptr;
             // "Restart": reboots the board (it does not return). ui task.
             void (*restart)() = nullptr;
         };
@@ -70,6 +75,9 @@ namespace App
         // `ready`: the panel is synced and transmitting. `popupUp`: a popup is
         // on the glass; the menu is redrawn when it goes.
         void service(uint32_t nowMs, bool ready, bool popupUp);
+        // A panel verdict (UiTask's completion queue). true: it was the
+        // menu's op in flight, nobody else's (MenuSender.h, #292).
+        bool onCompletion(uint16_t ticket, bool ok);
 
         // ---- net_svc -----------------------------------------------------------
         void applyPending();

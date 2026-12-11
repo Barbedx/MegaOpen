@@ -59,6 +59,9 @@ namespace App
             StaticQueue_t          s_qBuf;
             uint8_t                s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];
             QueueHandle_t          s_q = nullptr;
+            // wake(): an empty item (NO_TICKET) is in s_q. One at a time, so a
+            // fast turn of a knob cannot fill the queue the panel's answers use.
+            std::atomic<bool>      s_wakeQueued{false};
             std::atomic<uint32_t>  s_qDrops{0};
 
             // What each render was for, and the ones still owed.
@@ -766,7 +769,11 @@ namespace App
 
             void onCompletion(const UiWaits::Completion& c, uint32_t now)
             {
+                // wake()'s: no answer, only a pass now.
+                if (c.ticket == UiWaits::NO_TICKET) { s_wakeQueued.store(false, std::memory_order_release); return; }
                 ++s_completions;
+                // The panel menu's own op (one in flight, MenuSender.h).
+                if (PanelMenu::onCompletion(c.ticket, c.result == 0)) return;
                 uint8_t tag;
                 // Given up, replaced, or not this task's (the web, a key popup).
                 if (!s_waits.take(c.ticket, tag)) { ++s_stray; return; }
@@ -1291,6 +1298,13 @@ namespace App
         {
             if (!s_q || xQueueSend(s_q, &c, 0) != pdTRUE)
                 s_qDrops.fetch_add(1, std::memory_order_relaxed);
+        }
+
+        void wake()
+        {
+            if (!s_q || s_wakeQueued.exchange(true, std::memory_order_acq_rel)) return;
+            const UiWaits::Completion c{};
+            if (xQueueSend(s_q, &c, 0) != pdTRUE) s_wakeQueued.store(false, std::memory_order_release);
         }
 
         void armPopup(uint32_t ms)        { g_armPopupReq.post(ms); }

@@ -104,6 +104,9 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "dist/megaopen-companion-$VER.apk"
       - name: Build
         if: env.RC == '1'
+        env:
+          # tools/version.py bakes it in: the rc knows it is this rc (GhOta).
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           pip install "platformio==${PLATFORMIO_VERSION}"
           mkdir -p dist

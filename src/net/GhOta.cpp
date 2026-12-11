@@ -338,11 +338,12 @@ namespace GhOta
 
             char installed[24];
             installedTag(installed, sizeof(installed));
-            const bool newer = GhRelease::newer(r.ver, MEGAOPEN_VERSION, installed);
+            const char* running = GhRelease::runningTag(MegaOpen::releaseTag(), installed);
+            const bool newer = GhRelease::newer(r.ver, MEGAOPEN_VERSION, running);
             s_rel = r;
             setPhase(newer ? Phase::Available : Phase::Current);
             LOGI("ota", "github: %s %s, this %s (installed as %s): %s", pre ? "newest" : "latest",
-                           r.tag, MEGAOPEN_VERSION, installed[0] ? installed : "?",
+                           r.tag, MEGAOPEN_VERSION, running && running[0] ? running : "?",
                            newer ? "update available" : "up to date");
         }
 

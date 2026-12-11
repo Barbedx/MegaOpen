@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
     // Back from the system's settings: the notification access may have changed.
     override fun onResume() {
         super.onResume()

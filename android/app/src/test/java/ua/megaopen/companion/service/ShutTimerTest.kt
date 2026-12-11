@@ -27,9 +27,15 @@ class ShutTimerTest {
 }
 
 class DoorWindowWantedTest {
-    @Test fun notOverTheCarScreenItself() {
-        assertTrue(DoorWindow.wanted(enabled = true, carScreenShown = false))
-        assertFalse(DoorWindow.wanted(enabled = true, carScreenShown = true))
-        assertFalse(DoorWindow.wanted(enabled = false, carScreenShown = false))
+    @Test fun notOverOurOwnScreens() {
+        assertTrue(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = true, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted(enabled = false, ownScreenShown = false, speedKmh = 0f))
+    }
+
+    @Test fun notWhileMoving() {
+        assertTrue(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 4.9f))
+        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 5f))
+        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 60f))
     }
 }

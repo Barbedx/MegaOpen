@@ -139,6 +139,11 @@ namespace GhRelease
         return compare(rel, m) > 0;
     }
 
+    const char* runningTag(const char* own, const char* installed)
+    {
+        return own && own[0] ? own : installed;
+    }
+
     const char* pickText(Pick p)
     {
         switch (p) {
