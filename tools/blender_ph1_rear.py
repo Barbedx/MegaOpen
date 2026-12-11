@@ -25,9 +25,9 @@ STOWED = "stowed" in argv[2:]
 # ---- the design, in metres (glTF coordinates; lamps for the right side, |z|, mirrored for the left) ----
 # From the 2005-08 CC photos: tall at the inner end (where the round disc is), the top edge nearly level, the
 # bottom edge rising to a thin tip that wraps round the corner.
-LAMP = [(0.490, 0.720), (0.490, 0.930), (0.620, 0.942), (0.720, 0.937), (0.780, 0.912),
-        (0.778, 0.884), (0.705, 0.845), (0.630, 0.795), (0.560, 0.745), (0.520, 0.722)]   # outline (|z|, y)
-DISC = (0.585, 0.835, 0.047)                  # centre |z|, y, radius of the clear disc
+LAMP = [(0.440, 0.705), (0.440, 0.945), (0.590, 0.962), (0.710, 0.955), (0.790, 0.925),
+        (0.790, 0.890), (0.710, 0.845), (0.630, 0.785), (0.560, 0.735), (0.500, 0.708)]   # outline (|z|, y)
+DISC = (0.545, 0.832, 0.055)                  # centre |z|, y, radius of the clear disc
 GASKET = 0.012                                # the black rim around the lens
 OFF_GASKET, OFF_LENS, OFF_DISC = 0.006, 0.013, 0.020   # how far each layer stands off the tail
 BRAKE_BAR = (-1.66, 0.19, 0.012)              # third lamp: x, half-width (z), half-length (x)
@@ -106,6 +106,11 @@ class Adder:
         o.data.update()
 
 
+class Pt:
+    def __init__(self, x, y, z, ymax):
+        self.x, self.y, self.z, self.ymax = x, y, z, ymax
+
+
 def take_faces(src_name, pred):
     """Removes the faces [pred](centre in glTF coordinates) from [src_name]; returns them as world polygons."""
     o = obj(src_name)
@@ -115,7 +120,8 @@ def take_faces(src_name, pred):
     bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
     taken, doomed = [], []
     for f in bm.faces:
-        c = G(mw @ f.calc_center_median())
+        g = G(mw @ f.calc_center_median())
+        c = Pt(g.x, g.y, g.z, max(G(mw @ v.co).y for v in f.verts))    # the centre, and the face's highest point
         if pred(c):
             taken.append([mw @ v.co for v in f.verts]); doomed.append(f)
     if doomed:
@@ -143,6 +149,9 @@ for w in emblem:
 for n in ("body|black", "body|chrome", "body|lens"):
     for w in take_faces(n, lambda c: c.x < -1.7 and c.y > 0.72 and abs(c.z) > 0.38):
         a_paint_b.world_poly(w)
+if STOWED:    # the quarter panels' fins above the lid line, left by the sedan's boot shoulders
+    for n in ("body|paint", "body|black", "body|dash"):
+        take_faces(n, lambda c: -2.1 < c.x < -1.45 and abs(c.z) > 0.64 and c.ymax > 1.03)
 a_paint_b.flush(); a_paint_tg.flush(); a_em.flush()
 
 # ---- the tail as a target for ray casting ----
