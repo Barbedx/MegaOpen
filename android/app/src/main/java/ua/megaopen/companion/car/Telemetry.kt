@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,7 +119,7 @@ object Telemetry {
     @Composable
     fun Panel(v0: Map<String, Double>, history: History, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
         val v = withDerived(v0)
-        Column(modifier.width(300.dp).background(SURFACE, RoundedCornerShape(16.dp)).padding(12.dp),
+        Column(modifier.width(300.dp).background(SURFACE, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Wheels(v, tyres)
             for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))
