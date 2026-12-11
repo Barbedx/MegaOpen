@@ -272,7 +272,6 @@
     <string name="car_st_position">Side lights</string>
     <string name="car_st_fog">Fog</string>
     <string name="car_st_handbrake">Handbrake</string>
-    <string name="car_st_heater">PTC %1$d W</string>
     <string name="car_st_door">Door open</string>
     <string name="car_st_boot">Boot open</string>
     <string name="car_paint">Body colour</string>
@@ -337,4 +336,6 @@
     <string name="car_door_size">Door window size</string>
     <string name="car_door_opacity">Door window opacity</string>
     <string name="car_st_reverse">R</string>
+    <string name="car_st_heater_name">PTC heater</string>
+    <string name="car_page_opacity">Opacity of the tyres and graphs pages</string>
 </resources>

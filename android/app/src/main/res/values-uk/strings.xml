@@ -263,7 +263,6 @@
     <string name="car_st_position">Габарити</string>
     <string name="car_st_fog">Туманки</string>
     <string name="car_st_handbrake">Ручник</string>
-    <string name="car_st_heater">ТЕН %1$d Вт</string>
     <string name="car_st_door">Двері відчинені</string>
     <string name="car_st_boot">Багажник відчинений</string>
     <string name="car_paint">Колір кузова</string>
@@ -328,4 +327,6 @@
     <string name="car_door_size">Розмір вікна дверей</string>
     <string name="car_door_opacity">Прозорість вікна дверей</string>
     <string name="car_st_reverse">R (задній хід)</string>
+    <string name="car_st_heater_name">ТЕН</string>
+    <string name="car_page_opacity">Прозорість сторінок шин і графіків</string>
 </resources>

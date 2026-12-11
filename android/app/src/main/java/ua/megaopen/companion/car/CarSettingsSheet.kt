@@ -83,6 +83,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_size, listOf(55, 80, 100, 120), l.doorSize) { set(l.copy(doorSize = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
+                PctChoice(R.string.car_page_opacity, listOf(40, 55, 70, 85, 100), l.pageOpacity) { set(l.copy(pageOpacity = it)) }
                 if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
                 Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }

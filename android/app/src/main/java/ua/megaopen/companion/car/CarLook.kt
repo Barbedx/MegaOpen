@@ -38,6 +38,8 @@ data class CarLook(
     val doorSize: Int = 100,
     /** The door window's opacity, %. */
     val doorOpacity: Int = 100,
+    /** The opacity of the narrow window's tyres and graphs pages, %. */
+    val pageOpacity: Int = 70,
 ) {
     companion object {
         /** Mégane II body colours, roughly (name → sRGB). */
@@ -72,6 +74,7 @@ data class CarLook(
         private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
         private val DOOR_SIZE = intPreferencesKey(P + "doorSize")
         private val DOOR_OPACITY = intPreferencesKey(P + "doorOpacity")
+        private val PAGE_OPACITY = intPreferencesKey(P + "pageOpacity")
 
         fun read(p: Preferences): CarLook {
             val d = CarLook()
@@ -90,6 +93,7 @@ data class CarLook(
                 doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
                 doorSize = (p[DOOR_SIZE] ?: d.doorSize).coerceIn(40, 120),
                 doorOpacity = (p[DOOR_OPACITY] ?: d.doorOpacity).coerceIn(30, 100),
+                pageOpacity = (p[PAGE_OPACITY] ?: d.pageOpacity).coerceIn(30, 100),
             )
         }
 
@@ -97,7 +101,7 @@ data class CarLook(
             p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
             p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
-            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_OPACITY] = l.doorOpacity
+            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
         }
 
         /**

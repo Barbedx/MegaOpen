@@ -61,7 +61,7 @@ object Telemetry {
     private val INK_DIM = Color(0xFF8A919C)
     private val GRID = Color(0x22FFFFFF)
     private val SURFACE = Color(0xD914161B)
-    /** A page of the narrow window covers the car behind it: opaque. */
+    /** A page of the narrow window: its colour, the opacity is the setting's. */
     private val PAGE_BG = Color(0xFF14161B)
 
     /** One measure: its signal, a title, a unit, a fixed range (the graph never rescales mid-drive). */
@@ -144,18 +144,18 @@ object Telemetry {
 
     /** The wheels page of the narrow window (the launcher's slot, PiP): the four tyres from above, alone. */
     @Composable
-    fun TyresPage(v0: Map<String, Double>, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
+    fun TyresPage(v0: Map<String, Double>, tyres: ItpmsAuto.View?, opacity: Float, modifier: Modifier = Modifier) {
         val v = withDerived(v0)
-        Column(modifier.background(PAGE_BG).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier.background(PAGE_BG.copy(alpha = opacity)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TyresResettable { Wheels(v, tyres) }
         }
     }
 
     /** The graphs page of the narrow window: every measure's trace, scrolling. */
     @Composable
-    fun GraphsPage(v0: Map<String, Double>, history: History, modifier: Modifier = Modifier) {
+    fun GraphsPage(v0: Map<String, Double>, history: History, opacity: Float, modifier: Modifier = Modifier) {
         val v = withDerived(v0)
-        Column(modifier.background(PAGE_BG).verticalScroll(rememberScrollState()).padding(12.dp),
+        Column(modifier.background(PAGE_BG.copy(alpha = opacity)).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))
         }

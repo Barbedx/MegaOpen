@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,28 +60,31 @@ internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: I
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean, modifier: Modifier = Modifier) {
+    // (symbol, what it means, colour): the lamps as on a dashboard (Lamps.kt), the ISO colours
     val chips = buildList {
         val lamps = shown.lamps
-        if (lamps.main) add(R.string.car_st_main to Color(0xFF64B5F6))
-        else if (lamps.dipped) add(R.string.car_st_dipped to Color(0xFF81C784))
-        else if (lamps.position) add(R.string.car_st_position to Color(0xFF81C784))
-        if (lamps.fogFront || lamps.fogRear) add(R.string.car_st_fog to Color(0xFFFFD54F))
-        if ((values["handbrake"] ?: 0.0) != 0.0) add(R.string.car_st_handbrake to Color(0xFFE57373))
+        if (lamps.main) add(Triple(Lamps.main, R.string.car_st_main, Color(0xFF64B5F6)))
+        else if (lamps.dipped) add(Triple(Lamps.dipped, R.string.car_st_dipped, Color(0xFF81C784)))
+        else if (lamps.position) add(Triple(Lamps.position, R.string.car_st_position, Color(0xFF81C784)))
+        if (lamps.fogFront) add(Triple(Lamps.fogFront, R.string.car_st_fog, Color(0xFF81C784)))
+        if (lamps.fogRear) add(Triple(Lamps.fogRear, R.string.car_st_fog, Color(0xFFFFB74D)))
+        if ((values["handbrake"] ?: 0.0) != 0.0) add(Triple(Lamps.handbrake, R.string.car_st_handbrake, Color(0xFFE57373)))
         // Reverse (R): the source is unverified (CarFrame.reverse)
-        if (lamps.reverse) add(R.string.car_st_reverse to Color(0xFFFFF176))
-        if (shown.doors.isNotEmpty()) add(
-            (if (shown.doors == setOf(Door.BOOT)) R.string.car_st_boot else R.string.car_st_door) to Color(0xFFE57373))
+        if (lamps.reverse) add(Triple(Lamps.reverse, R.string.car_st_reverse, Color(0xFFF5F5F5)))
+        if (shown.doors.isNotEmpty()) {
+            val bootOnly = shown.doors == setOf(Door.BOOT)
+            add(Triple(if (bootOnly) Lamps.boot else Lamps.door, if (bootOnly) R.string.car_st_boot else R.string.car_st_door, Color(0xFFE57373)))
+        }
     }
     // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
     // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
     val heaterW = values["heater_w"]?.roundToInt()?.takeIf { it in 0..3000 }
-    val heaterText = heaterW?.let { stringResource(R.string.car_st_heater, it) }
-    if (chips.isNotEmpty() || heaterText != null) FlowRow(
+    if (chips.isNotEmpty() || heaterW != null) FlowRow(
         modifier.padding(if (pip) 4.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        chips.forEach { (text, c) -> Chip(stringResource(text), c, small = pip) }
-        if (heaterText != null) Chip(heaterText, if ((heaterW ?: 0) > 0) Color(0xFFFF8A65) else Color(0xFF7D8490), small = pip)
+        chips.forEach { (icon, what, c) -> Chip(icon, stringResource(what), c, null, small = pip) }
+        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Color(0xFFFF8A65) else Color(0xFF7D8490), "$heaterW", small = pip)
     }
 }
 
@@ -88,10 +93,15 @@ internal fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(46.dp)) { content() }
 }
 
+
+/** A status lamp: its symbol in its colour, and a value beside it when it has one (the heater's watts). */
 @Composable
-private fun Chip(text: String, c: Color, small: Boolean) {
-    Text(text, color = c, fontSize = if (small) 10.sp else 13.sp,
-        modifier = Modifier.background(Color(0xCC14161B), RoundedCornerShape(50))
-            .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 2.dp else 5.dp))
+private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, small: Boolean) {
+    Row(Modifier.background(Color(0xCC14161B), RoundedCornerShape(50))
+        .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
+        .padding(horizontal = if (small) 6.dp else 9.dp, vertical = if (small) 3.dp else 5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, what, tint = c, modifier = Modifier.size(if (small) 18.dp else 26.dp))
+        if (value != null) Text(value, color = c, fontSize = if (small) 11.sp else 14.sp, modifier = Modifier.padding(start = 4.dp))
+    }
 }

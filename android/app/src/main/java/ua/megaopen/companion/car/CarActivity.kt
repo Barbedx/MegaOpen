@@ -233,8 +233,8 @@ class CarActivity : ComponentActivity() {
             if (compact) {
                 HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                     when (page) {
-                        PAGE_TYRES -> Telemetry.TyresPage(f?.values.orEmpty(), tyres, Modifier.fillMaxSize())
-                        PAGE_GRAPHS -> Telemetry.GraphsPage(f?.values.orEmpty(), history, Modifier.fillMaxSize())
+                        PAGE_TYRES -> Telemetry.TyresPage(f?.values.orEmpty(), tyres, l.pageOpacity / 100f, Modifier.fillMaxSize())
+                        PAGE_GRAPHS -> Telemetry.GraphsPage(f?.values.orEmpty(), history, l.pageOpacity / 100f, Modifier.fillMaxSize())
                         else -> Box(Modifier.fillMaxSize())
                     }
                 }
