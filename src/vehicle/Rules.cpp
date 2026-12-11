@@ -140,7 +140,8 @@ namespace Vehicle
     void RuleSet::factory()
     {
         rows.clear();
-        putAlert(*this, SIG_FUEL_LOW, 300, true);
+        putAlert(*this, SIG_FUEL_LOW, FUEL_LOW_PAUSE_S, true);
+        snprintf(rows[rows.size() - 1].when, sizeof(rows[0].when), "%s", FUEL_LOW_WHEN);
         putAlert(*this, SIG_DRIVE_NO_LIGHTS, 60, true);
         putAlert(*this, SIG_DRIVE_HANDBRAKE, 30, true);
     }

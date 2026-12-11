@@ -51,6 +51,8 @@ Two primitives, both pure data, both edited on «Мапа»:
                       ELSE (condition gone)  set drive_no_lights = 0
    «Ручник»           WHEN handbrake = 1 AND speed > 5  FOR 2 s   DO popup
    «Мало пального»    WHEN fuel_low rises                         DO popup   pause 300 s
+                      (1.12.17: rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2)),
+                       pause 1800 s: the lamp flickers in a low tank)
    ```
 
    - **Condition**: `signal  op  value`, op = `>  <  =  ≠  rises  falls  changes

@@ -56,16 +56,16 @@ namespace
     }
 }
 
-// The three alerts 1.6 shipped are three rules; the low-fuel lamp fires once
-// on its rising edge, then not again until the pause has run out.
+// The three alerts 1.6 shipped are three rules. The low-fuel one waits for a
+// steady lamp (RuleSet::FUEL_LOW_WHEN, the owner's ask of 2026-12-11).
 void test_the_factory_rules_are_the_old_alerts()
 {
     RuleSet set;
     set.factory();
     TEST_ASSERT_EQUAL_UINT16(3, set.rows.size());
     TEST_ASSERT_EQUAL_STRING("fuel_low", set.rows[0].name);
-    TEST_ASSERT_EQUAL_STRING("rises(fuel_low)", set.rows[0].when);
-    TEST_ASSERT_EQUAL_UINT16(300, set.rows[0].pauseS);
+    TEST_ASSERT_EQUAL_STRING(RuleSet::FUEL_LOW_WHEN, set.rows[0].when);
+    TEST_ASSERT_EQUAL_UINT16(RuleSet::FUEL_LOW_PAUSE_S, set.rows[0].pauseS);
     TEST_ASSERT_EQUAL_STRING("drive_no_lights", set.rows[1].name);
     TEST_ASSERT_EQUAL_STRING("Lights off!", set.rows[1].act[0].arg);       // the reminders' words stay
     TEST_ASSERT_EQUAL_STRING("drive_handbrake", set.rows[2].name);
@@ -75,34 +75,71 @@ void test_the_factory_rules_are_the_old_alerts()
     TEST_ASSERT_TRUE(Rules::check(set, p));
     Rules r;
     TEST_ASSERT_TRUE(r.apply(set, p));
-    State s;
-    fresh();
-    s.set(SIG_FUEL_LOW, 0, 1);
-    pass(r, s, 1000);
-    TEST_ASSERT_EQUAL_UINT8(0, g_nFired);
-    s.set(SIG_FUEL_LOW, 1, 2);
-    pass(r, s, 2000);
-    TEST_ASSERT_EQUAL_UINT8(1, g_nFired);
-    TEST_ASSERT_EQUAL_UINT16(0, g_fired[0]);
-    TEST_ASSERT_TRUE(r.holds(0));
-    // Still on: no second fire. Off and on again inside the pause: none either.
-    pass(r, s, 3000);
-    s.set(SIG_FUEL_LOW, 0, 4);
-    pass(r, s, 4000);
-    TEST_ASSERT_FALSE(r.holds(0));
-    s.set(SIG_FUEL_LOW, 1, 5);
-    pass(r, s, 5000);
-    TEST_ASSERT_EQUAL_UINT8(1, g_nFired);
-    // After the pause: the next edge fires.
-    s.set(SIG_FUEL_LOW, 0, 6);
-    pass(r, s, 6000);
-    s.set(SIG_FUEL_LOW, 1, 7);
-    pass(r, s, 2000 + 300000);
-    TEST_ASSERT_EQUAL_UINT8(2, g_nFired);
     Rules::Live l;
     TEST_ASSERT_TRUE(r.live(0, l));
-    TEST_ASSERT_EQUAL_UINT32(2, l.fires);
     TEST_ASSERT_TRUE(l.on && !l.gesture && l.running);
+}
+
+namespace
+{
+    // The factory's low-fuel rule alone, driven a second at a time: `lamp(t)`
+    // says the lamp at second t. Returns the seconds it fired at.
+    template <typename F>
+    uint8_t fuelDrive(uint32_t seconds, F lamp, uint32_t* at = nullptr, uint8_t cap = 0)
+    {
+        RuleSet all;
+        all.factory();
+        RuleSet set;
+        set.rows.push(all.rows[0]);
+        Rules r;
+        RuleProblem p;
+        TEST_ASSERT_TRUE(r.apply(set, p));
+        State s;
+        fresh();
+        uint8_t n = 0;
+        for (uint32_t t = 1; t <= seconds; ++t) {
+            s.set(SIG_FUEL_LOW, lamp(t) ? 1 : 0, t * 1000);
+            const uint8_t before = g_nFired;
+            pass(r, s, t * 1000, true);
+            if (g_nFired != before && at && n < cap) at[n] = t;
+            if (g_nFired != before) ++n;
+        }
+        return n;
+    }
+}
+
+// A steady lamp: one warning, about two minutes in, and no more while it stays on.
+void test_low_fuel_waits_for_a_steady_lamp()
+{
+    uint32_t at[4] = {};
+    TEST_ASSERT_EQUAL_UINT8(1, fuelDrive(3600, [](uint32_t) { return true; }, at, 4));
+    TEST_ASSERT_TRUE(at[0] >= 120 && at[0] <= 180);
+}
+
+// The fuel sloshing in turns: the lamp half on, half off, for an hour. Never.
+void test_low_fuel_ignores_a_flickering_lamp()
+{
+    TEST_ASSERT_EQUAL_UINT8(0, fuelDrive(3600, [](uint32_t t) { return (t / 5) % 2 == 0; }));
+    // On in bursts of a few seconds now and then: never either.
+    TEST_ASSERT_EQUAL_UINT8(0, fuelDrive(3600, [](uint32_t t) { return t % 30 < 8; }));
+}
+
+// A low tank whose lamp drops out for a second now and then: still one warning.
+void test_low_fuel_tolerates_short_dropouts()
+{
+    TEST_ASSERT_EQUAL_UINT8(1, fuelDrive(3600, [](uint32_t t) { return t % 20 != 0; }));
+}
+
+// Refilled (the lamp off for long) and low again: a new warning. Low again
+// inside the 30 min pause: that one is not said (the pause drops it).
+void test_low_fuel_rearms_after_a_refill()
+{
+    uint32_t at[4] = {};
+    // on 10 min, off 40 min, on again: a second warning.
+    TEST_ASSERT_EQUAL_UINT8(2, fuelDrive(3 * 3600, [](uint32_t t) { return t < 600 || t > 3000; }, at, 4));
+    TEST_ASSERT_TRUE(at[1] >= at[0] + RuleSet::FUEL_LOW_PAUSE_S);
+    // on 10 min, off 10 min, on again: inside the pause, only the first.
+    TEST_ASSERT_EQUAL_UINT8(1, fuelDrive(3 * 3600, [](uint32_t t) { return t < 600 || t > 1200; }));
 }
 
 // True when first seen counts: the lamp lit before the board came up.
@@ -453,6 +490,10 @@ int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_rules_are_the_old_alerts);
+    RUN_TEST(test_low_fuel_waits_for_a_steady_lamp);
+    RUN_TEST(test_low_fuel_ignores_a_flickering_lamp);
+    RUN_TEST(test_low_fuel_tolerates_short_dropouts);
+    RUN_TEST(test_low_fuel_rearms_after_a_refill);
     RUN_TEST(test_true_at_first_sight_fires);
     RUN_TEST(test_a_saved_set_does_not_refire_what_already_holds);
     RUN_TEST(test_the_popup_text_is_cut_between_characters);

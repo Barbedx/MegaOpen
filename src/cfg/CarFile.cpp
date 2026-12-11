@@ -118,9 +118,27 @@ namespace CarFile
         for (uint16_t i = 0; i < set.rows.size(); ++i) formulaRowTo(a.add<JsonObject>(), set.rows[i]);
     }
 
+    // Version 1 -> 2: the driving reminders' rows into `formulas` (upgrade()).
+    void upgradeTo2(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
+
     bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh)
     {
-        if ((car["v"] | 0) >= VERSION) return false;
+        const int v = car["v"] | 0;
+        if (v >= VERSION) return false;
+        if (v < 2) upgradeTo2(car, lightsKmh, brakeKmh);
+        if (v < 3 && car["rules"].is<JsonArray>()) {
+            for (JsonObject o : car["rules"].as<JsonArray>()) {
+                if (strcmp(o["name"] | "", "fuel_low") || strcmp(o["when"] | "", "rises(fuel_low)")) continue;
+                o["when"] = Vehicle::RuleSet::FUEL_LOW_WHEN;
+                if ((o["pause"] | 0) == 300) o["pause"] = Vehicle::RuleSet::FUEL_LOW_PAUSE_S;
+            }
+        }
+        car["v"] = VERSION;
+        return true;
+    }
+
+    void upgradeTo2(JsonObject car, int16_t lightsKmh, int16_t brakeKmh)
+    {
         using Vehicle::FormulaSet;
         const uint8_t l = lightsKmh < 0 ? FormulaSet::LIGHTS_KMH : (uint8_t)lightsKmh;
         const uint8_t b = brakeKmh < 0 ? FormulaSet::BRAKE_KMH : (uint8_t)brakeKmh;
@@ -140,8 +158,6 @@ namespace CarFile
                     if (!strcmp(set.rows[i].name, r.name)) set.rows[i] = r;
             putFormulas(car, set);
         }
-        car["v"] = VERSION;
-        return true;
     }
 
     const char* getFormulas(JsonObjectConst car, Vehicle::FormulaSet& set)

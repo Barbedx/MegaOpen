@@ -261,7 +261,7 @@ void test_an_older_file_gains_the_reminder_rows()
                            {"name":"drive_handbrake","f":"handbrake","on":true}]})");
     JsonObject car = d.as<JsonObject>();
     TEST_ASSERT_TRUE(CarFile::upgrade(car, 20, -1));
-    TEST_ASSERT_EQUAL_INT(2, car["v"].as<int>());
+    TEST_ASSERT_EQUAL_INT(CarFile::VERSION, car["v"].as<int>());
     FormulaSet set;
     TEST_ASSERT_NULL(CarFile::getFormulas(car, set));
     TEST_ASSERT_EQUAL_UINT16(3, set.rows.size());
@@ -270,7 +270,7 @@ void test_an_older_file_gains_the_reminder_rows()
     TEST_ASSERT_EQUAL_STRING(FormulaSet::noLights(20).src, set.rows[2].src);
     FormulaProblem p;
     TEST_ASSERT_TRUE(Formulas::check(set, p));
-    TEST_ASSERT_FALSE(CarFile::upgrade(car, 30, 30));                     // version 2: done
+    TEST_ASSERT_FALSE(CarFile::upgrade(car, 30, 30));                     // up to date: done
 
     JsonDocument e;
     deserializeJson(e, R"({"v":1})");
@@ -290,6 +290,33 @@ void test_an_older_file_gains_the_reminder_rows()
     TEST_ASSERT_TRUE(off);
 }
 
+// Version 3 (1.12.17): the low-fuel rule as the factory wrote it waits for a
+// steady lamp now; one the owner changed stays as it is.
+void test_the_factory_fuel_rule_waits_for_a_steady_lamp()
+{
+    JsonDocument d;
+    deserializeJson(d, R"J({"v":2,"rules":[
+        {"name":"fuel_low","on":true,"when":"rises(fuel_low)","pause":300,"do":[{"effect":"popup","arg":""}]},
+        {"name":"mine","on":true,"when":"rises(fuel_low)","pause":300,"do":[{"effect":"popup","arg":""}]}]})J");
+    JsonObject car = d.as<JsonObject>();
+    TEST_ASSERT_TRUE(CarFile::upgrade(car, -1, -1));
+    TEST_ASSERT_EQUAL_INT(CarFile::VERSION, car["v"].as<int>());
+    RuleSet set;
+    TEST_ASSERT_NULL(CarFile::getRules(car, set));
+    TEST_ASSERT_EQUAL_STRING(RuleSet::FUEL_LOW_WHEN, set.rows[0].when);
+    TEST_ASSERT_EQUAL_UINT16(RuleSet::FUEL_LOW_PAUSE_S, set.rows[0].pauseS);
+    TEST_ASSERT_EQUAL_STRING("rises(fuel_low)", set.rows[1].when);          // not the factory's row
+    RuleProblem p;
+    TEST_ASSERT_TRUE(Rules::check(set, p));
+    // The owner's own edit of the factory row (another pause, another formula) is kept.
+    JsonDocument e;
+    deserializeJson(e, R"J({"v":2,"rules":[{"name":"fuel_low","on":true,"when":"rises(fuel_low)","pause":600,"do":[{"effect":"popup","arg":""}]},
+                                           {"name":"x","on":true,"when":"fuel_low","pause":5,"do":[{"effect":"popup","arg":""}]}]})J");
+    TEST_ASSERT_TRUE(CarFile::upgrade(e.as<JsonObject>(), -1, -1));
+    TEST_ASSERT_EQUAL_INT(600, e["rules"][0]["pause"].as<int>());            // the new formula, the owner's pause
+    TEST_ASSERT_EQUAL_STRING("fuel_low", e["rules"][1]["when"].as<const char*>());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -301,5 +328,6 @@ int main(int, char**)
     RUN_TEST(test_the_field_map_round_trips_per_protocol);
     RUN_TEST(test_a_rule_reads_like_the_api_sends_it);
     RUN_TEST(test_an_older_file_gains_the_reminder_rows);
+    RUN_TEST(test_the_factory_fuel_rule_waits_for_a_steady_lamp);
     return UNITY_END();
 }

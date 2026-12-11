@@ -88,8 +88,10 @@ namespace CarStore
         g_ready = true;
         if (!read()) { create(lightsKmh, brakeKmh); return; }
         LOGI("car", "%s: %u B, version %d", PATH, (unsigned)measureJson(*g_doc), (int)((*g_doc)["v"] | 0));
+        const int was = (*g_doc)["v"] | 0;
         if (CarFile::upgrade(g_doc->as<JsonObject>(), lightsKmh, brakeKmh)) {
-            if (write()) LOGI("car", "%s: up to version %d (the driving reminders are formula rows)", PATH, CarFile::VERSION);
+            if (write()) LOGI("car", "%s: version %d -> %d (2: the reminders as formula rows; 3: the low-fuel rule waits for a steady lamp)",
+                              PATH, was, CarFile::VERSION);
             else         LOGW("car", "%s: version %d not written, upgraded again next boot", PATH, CarFile::VERSION);
         }
     }

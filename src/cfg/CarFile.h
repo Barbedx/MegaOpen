@@ -34,14 +34,18 @@
 namespace CarFile
 {
     // 2 (audit step 6b): the formulas hold the driving reminders.
-    constexpr int VERSION = 2;
+    // 3 (1.12.17): the low-fuel rule waits for a steady lamp (RuleSet::FUEL_LOW_WHEN).
+    constexpr int VERSION = 3;
 
     // ---- an older file brought up to VERSION -----------------------------------
     // Before 2, the driving reminders were C++ (Derived) with their speeds in
     // NVS; a saved `formulas` set lacks their rows. Adds the missing ones from
     // these speeds (km/h, 0 = off, -1 = the factory's): into `formulas` when
     // the file has it; with none (the factory set), only for a speed that is
-    // not the factory's, as the whole factory set. Sets "v". True: changed.
+    // not the factory's, as the whole factory set. Before 3, the low-fuel rule
+    // as the factory wrote it (`rises(fuel_low)`) takes RuleSet::FUEL_LOW_WHEN
+    // and, with the factory's 300 s, FUEL_LOW_PAUSE_S; a rule the owner changed
+    // is left alone. Sets "v". True: changed.
     bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
 
     // ---- the decode table ---------------------------------------------------

@@ -92,6 +92,16 @@ namespace Vehicle
         // The three alerts 1.6 shipped: the cluster's low-fuel lamp, driving
         // without lights, driving with the handbrake up. Names the apps know.
         void factory();
+
+        // The low-fuel lamp as the owner asked (2026-12-11): it flickers in a
+        // low tank (the fuel sloshes in turns), so the rule takes the lamp
+        // averaged over a minute, on once it has stayed near 1 for two
+        // minutes, off only when it is back near 0 (a refill), and says it
+        // once per 30 min at most. Up to 1.12.16 the factory row was
+        // `rises(fuel_low)`, pause 300 s (CarFile::upgrade, version 3).
+        static constexpr const char* FUEL_LOW_WHEN =
+            "rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2))";
+        static constexpr uint16_t FUEL_LOW_PAUSE_S = 1800;
     };
 
     // What is wrong with one row: its index and the e.<code> (rule_name,
