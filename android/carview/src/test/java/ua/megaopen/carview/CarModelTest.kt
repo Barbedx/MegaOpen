@@ -36,7 +36,8 @@ class CarModelTest {
         assertEquals("cc", cc.id)
         assertEquals(setOf(Door.FL, Door.FR, Door.BOOT, Door.HOOD), cc.doors.keys)
         assertTrue(cc.roof.isNotEmpty() && cc.glow.isNotEmpty())
-        assertEquals(20f, cc.roofSeconds, 0f)   // about the car's own fold, not the old 6 s
+        assertEquals(19f, cc.roofFoldSeconds, 0f)    // the car's own (CAN log 3167: 18.9 / 18.1 s)
+        assertEquals(21f, cc.roofRaiseSeconds, 0f)   // (20.9 / 20.7 s)
         assertEquals("", cc.lamps)
     }
 

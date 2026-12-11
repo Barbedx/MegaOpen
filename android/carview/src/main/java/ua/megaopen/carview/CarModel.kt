@@ -43,8 +43,9 @@ data class CarModel(
     val roof: List<Step> = emptyList(),
     /** Lamp glass of its own (nodes "lamp_<what>_<L|R>|<kind>", tools/blender_rig_cc.py): what lights each and how much. */
     val glow: List<Glow> = emptyList(),
-    /** How long the roof's fold takes here (the car takes ~22 s). */
-    val roofSeconds: Float = 6f,
+    /** How long the roof takes to fold (up -> stowed) and to rise (stowed -> up), seconds: the car's own times. */
+    val roofFoldSeconds: Float = 6f,
+    val roofRaiseSeconds: Float = 6f,
     /** Never drawn by the WebView engine (its licence: the paid CC); [load] with webView = true falls back. */
     val filamentOnly: Boolean = false,
     /** Side glass that slides: the node, the axis and how far (metres, negative = down). */
@@ -179,7 +180,8 @@ data class CarModel(
                 headlamps = rows("headlamps").map { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
                 roof = rows("roof").map { Step(it.getString(0), it.getString(1)[0], it.getString(2)[0], f(it, 3), f(it, 4), f(it, 5)) },
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
-                roofSeconds = num("roofSeconds"),
+                roofFoldSeconds = num("roofFoldSeconds"),
+                roofRaiseSeconds = num("roofRaiseSeconds"),
                 filamentOnly = o.optBoolean("filamentOnly", false),
                 windows = o.getJSONObject("windows").let { w ->
                     w.keys().asSequence().associate { k -> val r = w.getJSONArray(k); Window.valueOf(k) to Slide(r.getString(0), r.getString(1)[0], f(r, 2)) }

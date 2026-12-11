@@ -347,7 +347,9 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         if (roofParts.isNotEmpty()) {
             val target = if (s.roofUp == false) 1f else 0f
             val cur = roofPos
-            val next = Motion.approach(cur ?: target, target, 1f / model.roofSeconds, dt)
+            // folding (towards 1) and rising take the car's own, different times
+            val secs = if (target > (cur ?: target)) model.roofFoldSeconds else model.roofRaiseSeconds
+            val next = Motion.approach(cur ?: target, target, 1f / secs, dt)
             if (cur == null || next != cur) {
                 roofPos = next
                 foldRoof(next)
