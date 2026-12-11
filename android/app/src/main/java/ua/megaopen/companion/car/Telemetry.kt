@@ -58,6 +58,7 @@ object Telemetry {
         Measure("boost", R.string.tel_boost, "bar", -0.8f, 1.6f, 2),
         Measure("eng_temp", R.string.tel_eng_temp, "°C", 20f, 120f),
         Measure("batt_v", R.string.tel_batt, "V", 11f, 15f, 1),
+        Measure("heater_w", R.string.tel_heater, "W", 0f, 1000f),
         Measure("accel_lat", R.string.tel_accel_lat, "g", -1f, 1f, 2),
     )
 

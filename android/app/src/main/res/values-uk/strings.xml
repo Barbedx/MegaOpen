@@ -223,6 +223,7 @@
     <string name="tel_throttle">Газ</string>
     <string name="tel_boost">Наддув</string>
     <string name="tel_eng_temp">Темп. двигуна</string>
+    <string name="tel_heater">ТЕН</string>
     <string name="tel_batt">Акумулятор</string>
     <string name="tel_accel_lat">Бокове прискорення</string>
     <string name="tel_learning">вчу шини: %1$d%% (рівна їзда прямо)</string>
@@ -244,6 +245,7 @@
     <string name="car_st_position">Габарити</string>
     <string name="car_st_fog">Туманки</string>
     <string name="car_st_handbrake">Ручник</string>
+    <string name="car_st_heater">ТЕН %1$d Вт</string>
     <string name="car_st_door">Двері відчинені</string>
     <string name="car_st_boot">Багажник відчинений</string>
     <string name="car_paint">Колір кузова</string>

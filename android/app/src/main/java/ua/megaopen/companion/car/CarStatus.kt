@@ -68,11 +68,16 @@ internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean
         if (shown.doors.isNotEmpty()) add(
             (if (shown.doors == setOf(Door.BOOT)) R.string.car_st_boot else R.string.car_st_door) to Color(0xFFE57373))
     }
-    if (chips.isNotEmpty()) FlowRow(
+    // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
+    // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
+    val heaterW = values["heater_w"]?.roundToInt()?.takeIf { it in 0..3000 }
+    val heaterText = heaterW?.let { stringResource(R.string.car_st_heater, it) }
+    if (chips.isNotEmpty() || heaterText != null) FlowRow(
         modifier.padding(if (pip) 4.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         chips.forEach { (text, c) -> Chip(stringResource(text), c, small = pip) }
+        if (heaterText != null) Chip(heaterText, if ((heaterW ?: 0) > 0) Color(0xFFFF8A65) else Color(0xFF7D8490), small = pip)
     }
 }
 
