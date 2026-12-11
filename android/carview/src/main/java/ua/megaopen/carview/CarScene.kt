@@ -283,8 +283,6 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     }
 
     private companion object {
-        /** The roof's fold here (the car takes ~22 s). */
-        const val ROOF_SECONDS = 6f
         val AMBER = floatArrayOf(1f, 0.42f, 0.02f)
         val RED = floatArrayOf(1f, 0.0103f, 0.005f)
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)
@@ -315,7 +313,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         if (roofParts.isNotEmpty()) {
             val target = if (s.roofUp == false) 1f else 0f
             val cur = roofPos
-            val next = Motion.approach(cur ?: target, target, 1f / ROOF_SECONDS, dt)
+            val next = Motion.approach(cur ?: target, target, 1f / model.roofSeconds, dt)
             if (cur == null || next != cur) {
                 roofPos = next
                 foldRoof(next)

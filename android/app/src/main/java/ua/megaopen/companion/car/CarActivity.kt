@@ -104,7 +104,7 @@ class CarActivity : ComponentActivity() {
         intent?.getStringExtra("engine")?.let { e -> l = l.copy(engine = e); prefs.write(l) }
         intent?.getStringExtra("body")?.let { b -> l = l.copy(body = b); prefs.write(l) }
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.cc(assets); else -> CarModel.MEGANE_ESTATE } } else CarView(this)).apply {
+        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.cc(assets); else -> CarModel.MEGANE_ESTATE } } else CarView(this).also { it.cc = l.body == "cc" && CarModel.available(assets, CarModel.MEGANE_CC) }).apply {
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
@@ -312,7 +312,7 @@ class CarActivity : ComponentActivity() {
                     chip(m.indicatorLeft, R.string.car_t_left) { put(m.copy(indicatorLeft = !m.indicatorLeft)) }
                     chip(m.indicatorRight, R.string.car_t_right) { put(m.copy(indicatorRight = !m.indicatorRight)) }
                     chip(m.hazard, R.string.car_t_hazard) { put(m.copy(hazard = !m.hazard)) }
-                    if (l.engine == "filament" && l.body == "cc") chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
+                    if (l.body == "cc") chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
                 }
             }
         }

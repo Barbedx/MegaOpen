@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Mégane CC — модель</title>
+<!-- The car view as a web module: the same page in a PC browser (tools/ccview/serve.py) and, later, in
+     the app's WebView. Reads ../megane_cc.json (hinges, roof fold, lamps: the same rows CarModel.fromJson
+     reads) and ../megane_cc.glb (paid, from the private assets repo). three.js r170 (MIT) in vendor/.
+     Query: ?ui=0 no panel, ?q=low no shadows/bloom, pixel ratio 1 (PiP, weak head units).
+     In the app it is CarView's page for the CC (the WebView engine): window.HU is the same API as
+     BoardLauncher's page (update, setGraphics, setActive, stats, resetView); paint and lamp colour
+     from localStorage 'megane-look' / 'megane-lamp-colors', as CarView sets them.
+     State: the address hash (#doors=FL+HOOD&roof=0.5&lamps=dipped+left&view=35,15,7&scene=night) or
+     window.cc.set({doors:[...], lamps:[...], roof: 0..1 | roofUp: bool, scene: 'night'}). -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0f; color: #d8dbe2; font: 13px/1.35 system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; top: 10px; left: 10px; width: 236px; max-height: calc(100% - 20px); overflow: auto;
+        background: rgba(18, 20, 26, .86); border: 1px solid #2a2e38; border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  #ui.hidden > :not(#hide) { display: none; }
+  h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8a91a2; }
+  h3:first-of-type { margin-top: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  button.t { background: #1d2029; color: #c9ced9; border: 1px solid #343947; border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  button.t.on { background: #3d6bd8; border-color: #5b86ee; color: #fff; }
+  button.t.amb.on { background: #c97a10; border-color: #e89a2c; }
+  button.t.red.on { background: #b52a22; border-color: #d8473f; }
+  input[type=range] { width: 100%; }
+  .val { color: #8a91a2; font-variant-numeric: tabular-nums; }
+  #hide { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #8a91a2; cursor: pointer; font-size: 15px; }
+  #msg { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); color: #8a91a2; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.min.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button id="hide" title="сховати панель (H)">✕</button>
+  <h3>Двері</h3>
+  <div class="row" id="doors"></div>
+  <h3>Дах <span class="val" id="roofv"></span></h3>
+  <input type="range" id="roof" min="0" max="1" step="0.001" value="0">
+  <div class="row"><button class="t" id="fold">Скласти</button><button class="t" id="raise">Підняти</button></div>
+  <h3>Світло</h3>
+  <div class="row" id="lamps"></div>
+  <h3>Сцена</h3>
+  <div class="row" id="scene"></div>
+  <div class="row" style="margin-top:6px;align-items:center;gap:8px">
+    <label>Колір <input type="color" id="paint" value="#8c929a"></label>
+    <label><input type="checkbox" id="spin" > обертання</label>
+  </div>
+  <h3>Скріншот</h3>
+  <div class="row"><button class="t" data-shot="2">×2</button><button class="t" data-shot="3">×3</button><button class="t" data-shot="4">×4</button></div>
+  <div class="val" style="margin-top:8px">Миша: ліва — крутити, права — зсув, колесо — зум. H — панель.</div>
+</div>
+<div id="msg">завантаження…</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---- the same data and maths as the app (CarModel.fromJson, CarScene.step / foldRoof / setLamps, Motion) ----
+const DOOR_RATE = 1.4;                         // CarScene: doors open at 1.4 per second
+const AMBER = [1, 0.42, 0.02], RED = [1, 0.0103, 0.005];
+const HEAD_TINT = { warm: [1.0, 0.90, 0.74], cold: [0.82, 0.90, 1.0] };
+const ease = t => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+const approach = (cur, target, rate, dt) => { const d = target - cur, s = rate * dt; return Math.abs(d) <= s ? target : cur + Math.sign(d) * s; };
+const rot = (axis, a) => axis === 'x' ? new THREE.Matrix4().makeRotationX(a) : axis === 'y' ? new THREE.Matrix4().makeRotationY(a) : new THREE.Matrix4().makeRotationZ(a);
+const slide = (axis, v) => new THREE.Matrix4().makeTranslation(axis === 'x' ? v : 0, axis === 'y' ? v : 0, axis === 'z' ? v : 0);
+
+const Q = new URLSearchParams(location.search);
+let LOW = Q.get('q') === 'low';
+let quiet = 0;                                 // frames since the last change (see wake)
+if (Q.get('ui') === '0') document.getElementById('ui').style.display = 'none';
+const cfg = await (await fetch('../megane_cc.json')).json();
+
+// ---- renderer, scene ----
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(LOW ? 1 : Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = !LOW;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 200);
+camera.position.set(5.2, 2.0, 5.4);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0.1, 0.58, 0);
+controls.enableDamping = true; controls.minDistance = 1.2; controls.maxDistance = 25; controls.maxPolarAngle = Math.PI * 0.495;
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.55, metalness: 0.0 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(3, 7, -5); key.castShadow = true;
+key.shadow.mapSize.set(LOW ? 512 : 4096, LOW ? 512 : 4096); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.02;
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 });
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xbfd5ff, 0.6); fill.position.set(-6, 3, 5); scene.add(fill);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
+composer.addPass(bloom);
+function applyQuality(low) {                   // CarView.quality: eco = LOW (no shadows, no bloom, pixel ratio 1)
+  LOW = low;
+  renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = !low; key.castShadow = !low;
+  bloom.enabled = !low;
+  scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
+  if (typeof resize === 'function') resize();
+}
+composer.addPass(new OutputPass());
+
+// ---- the car ----
+const gltf = await new GLTFLoader().loadAsync('../' + cfg.car.replace(/^.*\//, ''));
+const car = gltf.scene;
+car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+scene.add(car);
+const byName = n => car.getObjectByName(n) || car.getObjectByName(n.replace(/[\[\]\.:\/]/g, '').replace(/\s/g, '_'));
+const part = n => { const o = byName(n); if (!o) return null; o.updateMatrix(); o.matrixAutoUpdate = false; return { o, base: o.matrix.clone() }; };
+const doorParts = {}; for (const [d, [node]] of Object.entries(cfg.doors)) { const p = part(node); if (p) doorParts[d] = p; }
+const roofParts = {}; for (const n of new Set(cfg.roof.map(r => r[0]))) { const p = part(n); if (p) roofParts[n] = p; }
+const glowMats = {};
+for (const n of new Set(cfg.glow.map(g => g[0]))) {
+  const o = byName(n); if (!o) { console.warn('no lamp node', n); continue; }
+  const ms = []; o.traverse(m => { if (m.isMesh) for (const mt of [].concat(m.material)) ms.push(mt); });
+  glowMats[n] = ms;
+}
+const paintMats = []; car.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name === 'paint' && !paintMats.includes(m)) paintMats.push(m); });
+
+// headlamp beams (CarScene.spot: dipped 900 cd 26°, main 2600 cd 12°)
+const beams = { low: [], main: [] };
+for (const at of cfg.headlamps) {
+  const side = at[2] < 0 ? -0.06 : 0.06;
+  for (const [kind, cd, cone, dir] of [['low', 900, 26, [1, -0.10, side]], ['main', 2600, 12, [1, -0.035, side * 0.5]]]) {
+    const s = new THREE.SpotLight(0xffe8d0, cd * 0.02, 70, THREE.MathUtils.degToRad(cone), 0.45, 2);
+    s.position.set(at[0] + 0.1, at[1], at[2]);
+    s.target.position.set(at[0] + 0.1 + dir[0] * 10, at[1] + dir[1] * 10, at[2] + dir[2] * 10);
+    s.visible = false; scene.add(s, s.target); beams[kind].push(s);
+  }
+}
+
+// ---- state ----
+const st = { doors: new Set(), roof: 0, roofTarget: null, lamps: new Set(), night: false, tint: 'warm', spin: false };
+const doorOpen = {};
+
+function foldRoof(p) {                         // CarScene.foldRoof
+  for (const [node, { o, base }] of Object.entries(roofParts)) {
+    const m = new THREE.Matrix4();
+    for (const [n, kind, axis, amount, from, to] of cfg.roof) {
+      if (n !== node) continue;
+      const v = amount * ease((p - from) / (to - from));
+      m.multiply(kind === 't' ? slide(axis, v) : rot(axis, v));
+    }
+    o.matrix.copy(base).multiply(m);
+  }
+}
+
+function setLamps(t) {                         // CarScene.setLamps, the glow part
+  const L = st.lamps, blink = (t % 0.66) < 0.33;
+  const pos = L.has('position') || L.has('dipped') || L.has('main');
+  const on = { position: pos, dipped: L.has('dipped') || L.has('main'), main: L.has('main'), fogFront: L.has('fogFront'), fogRear: L.has('fogRear'),
+    brake: L.has('brake'), reverse: L.has('reverse'),
+    left: (L.has('left') || L.has('hazard')) && blink, right: (L.has('right') || L.has('hazard')) && blink };
+  const sum = {};
+  for (const [node, what, level, tint] of cfg.glow) {
+    if (!on[what]) continue;
+    const c = tint === 'a' ? AMBER : tint === 'r' ? RED : HEAD_TINT[st.tint];
+    const a = sum[node] || (sum[node] = [0, 0, 0]);
+    for (let i = 0; i < 3; i++) a[i] += c[i] * level;
+  }
+  for (const [node, ms] of Object.entries(glowMats)) {
+    const c = sum[node] || [0, 0, 0];
+    for (const m of ms) { m.emissive.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); m.emissiveIntensity = 1; }
+  }
+  for (const s of beams.low) s.visible = on.dipped && !on.main;
+  for (const s of beams.main) s.visible = on.main;
+}
+
+function setScene(night) {
+  st.night = night;
+  scene.background = new THREE.Color(night ? 0x07080b : 0x2a2d34);
+  scene.environmentIntensity = night ? 0.18 : 1.0;
+  key.intensity = night ? 0.25 : 1.6; fill.intensity = night ? 0.08 : 0.5;
+  renderer.toneMappingExposure = night ? 1.1 : 0.85;
+  bloom.strength = night ? 0.9 : 0.12; bloom.threshold = night ? 0.92 : 1.2;
+  floor.material.color.set(night ? 0x0c0d10 : 0x3a3e46);
+  refreshButtons();
+}
+
+// ---- UI ----
+const DOORS = [['FL', 'Ліві'], ['FR', 'Праві'], ['HOOD', 'Капот'], ['BOOT', 'Багажник']].filter(([d]) => doorParts[d]);
+const LAMPS = [['position', 'Габарити'], ['dipped', 'Ближнє'], ['main', 'Дальнє'], ['fogFront', 'Туманки'], ['fogRear', 'Задня туманка', 'red'],
+  ['brake', 'Стоп', 'red'], ['reverse', 'Задній хід'], ['left', '← Поворот', 'amb'], ['right', 'Поворот →', 'amb'], ['hazard', 'Аварійка', 'amb']];
+const btn = (parent, label, cls, click) => { const b = document.createElement('button'); b.className = 't ' + (cls || ''); b.textContent = label; b.onclick = click; parent.appendChild(b); return b; };
+const ui = { doors: {}, lamps: {}, scene: {} };
+for (const [d, l] of DOORS) ui.doors[d] = btn(document.getElementById('doors'), l, '', () => { st.doors.has(d) ? st.doors.delete(d) : st.doors.add(d); refreshButtons(); });
+btn(document.getElementById('doors'), 'Всі', '', () => { const all = DOORS.every(([d]) => st.doors.has(d)); DOORS.forEach(([d]) => all ? st.doors.delete(d) : st.doors.add(d)); refreshButtons(); });
+for (const [k, l, c] of LAMPS) ui.lamps[k] = btn(document.getElementById('lamps'), l, c, () => { st.lamps.has(k) ? st.lamps.delete(k) : st.lamps.add(k); refreshButtons(); });
+btn(document.getElementById('lamps'), 'Все вимк.', '', () => { st.lamps.clear(); refreshButtons(); });
+ui.scene.day = btn(document.getElementById('scene'), 'День', '', () => setScene(false));
+ui.scene.night = btn(document.getElementById('scene'), 'Ніч', '', () => setScene(true));
+ui.scene.warm = btn(document.getElementById('scene'), 'Тепле', '', () => { st.tint = 'warm'; refreshButtons(); });
+ui.scene.cold = btn(document.getElementById('scene'), 'Холодне', '', () => { st.tint = 'cold'; refreshButtons(); });
+function refreshButtons() {
+  if (typeof wake === 'function') wake();
+  for (const [d, b] of Object.entries(ui.doors)) b.classList.toggle('on', st.doors.has(d));
+  for (const [k, b] of Object.entries(ui.lamps)) b.classList.toggle('on', st.lamps.has(k));
+  ui.scene.day.classList.toggle('on', !st.night); ui.scene.night.classList.toggle('on', st.night);
+  ui.scene.warm.classList.toggle('on', st.tint === 'warm'); ui.scene.cold.classList.toggle('on', st.tint === 'cold');
+}
+const roofIn = document.getElementById('roof'), roofV = document.getElementById('roofv');
+roofIn.oninput = () => { st.roofTarget = null; st.roof = +roofIn.value; };
+document.getElementById('fold').onclick = () => st.roofTarget = 1;
+document.getElementById('raise').onclick = () => st.roofTarget = 0;
+const paintIn = document.getElementById('paint');
+const setPaint = hex => { for (const m of paintMats) m.color.set(hex); };
+paintIn.oninput = () => setPaint(paintIn.value);
+document.getElementById('spin').onchange = e => st.spin = e.target.checked;
+document.getElementById('hide').onclick = () => document.getElementById('ui').classList.toggle('hidden');
+addEventListener('keydown', e => { if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') document.getElementById('ui').classList.toggle('hidden'); });
+
+function shot(scale) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(scale); composer.setPixelRatio(scale); composer.setSize(w, h);
+  composer.render();
+  canvas.toBlob(b => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = `megane-cc-${w * scale}x${h * scale}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`; a.click();
+    renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize();
+  }, 'image/png');
+}
+for (const b of document.querySelectorAll('[data-shot]')) b.onclick = () => shot(+b.dataset.shot);
+
+// state from the address too (for scripted checks): #doors=FL+HOOD&roof=0.5&lamps=dipped+left&view=35,15,7&scene=night
+function fromHash() {
+  const q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1));
+  if (q.has('doors')) st.doors = new Set(q.get('doors').split(/[+ ]/).filter(Boolean));
+  if (q.has('lamps')) st.lamps = new Set(q.get('lamps').split(/[+ ]/).filter(Boolean));
+  if (q.has('roof')) { st.roof = +q.get('roof'); st.roofTarget = null; }
+  if (q.has('scene')) setScene(q.get('scene') === 'night');
+  if (q.has('paint')) { paintIn.value = '#' + q.get('paint'); setPaint(paintIn.value); }
+  if (q.has('view')) {
+    const [az, el, dist] = q.get('view').split(',').map(Number), t = controls.target;
+    const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+    camera.position.set(t.x + dist * Math.cos(e) * Math.cos(a), t.y + dist * Math.sin(e), t.z + dist * Math.cos(e) * Math.sin(a));
+  }
+  if (q.has('instant')) for (const d of Object.keys(doorParts)) doorOpen[d] = st.doors.has(d) ? 1 : 0;
+  refreshButtons();
+}
+addEventListener('hashchange', fromHash);
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize(); setScene(false); setPaint(paintIn.value);
+try {                                          // the app's look (CarView.paint / lampTint)
+  const look = JSON.parse(localStorage.getItem('megane-look') || 'null'); if (look && look.hex) { paintIn.value = look.hex; setPaint(look.hex); }
+  const lc = JSON.parse(localStorage.getItem('megane-lamp-colors') || 'null'); if (lc && lc.low) st.tint = lc.low === 'cold' ? 'cold' : 'warm';
+} catch (e) {}
+applyQuality(LOW); fromHash();
+document.getElementById('msg').textContent = '';
+// the app's side (CarView-like): one call per state change
+function set(o) {
+  if (o.doors) st.doors = new Set(o.doors);
+  if (o.lamps) st.lamps = new Set(o.lamps);
+  if (typeof o.roof === 'number') { st.roof = o.roof; st.roofTarget = null; }
+  if (typeof o.roofUp === 'boolean') st.roofTarget = o.roofUp ? 0 : 1;
+  if (o.scene) setScene(o.scene === 'night');
+  if (o.paint) { paintIn.value = o.paint; setPaint(o.paint); }
+  refreshButtons(); wake();
+}
+window.cc = { st, cfg, set, ready: true };
+
+// CarView's bridge (the same calls it makes on BoardLauncher's page). update(o): o.doors {FL,FR,RL,RR,TG,HOOD},
+// o.lamps {position, dipped, main, fogFront, fogRear, brake, reverse, left, right, hazard} (indicators as "on":
+// the page blinks), o.roofUp true/false/null. Without o.lamps, the page's lampMask (BoardLauncher's bits).
+let frames = 0, active = true;
+window.HU = {
+  update(o) {
+    const doors = [];
+    for (const [k, v] of Object.entries(o.doors || {})) if (v) doors.push(k === 'TG' ? 'BOOT' : k);
+    const lamps = [];
+    if (o.lamps) { for (const [k, v] of Object.entries(o.lamps)) if (v) lamps.push(k); }
+    else if (typeof o.lampMask === 'number') {
+      const m = o.lampMask;
+      [[1, 'left'], [2, 'right'], [4, 'position'], [8, 'dipped'], [16, 'main'], [32, 'fogFront'], [64, 'brake']].forEach(([b, k]) => { if (m & b) lamps.push(k); });
+    }
+    set({ doors, lamps, ...(typeof o.roofUp === 'boolean' ? { roofUp: o.roofUp } : {}) });
+  },
+  setGraphics(mode) { applyQuality(mode === 'eco'); wake(); },
+  setActive(on) { active = !!on; wake(); },
+  resetView() { camera.position.set(5.2, 2.0, 5.4); controls.target.set(0.1, 0.58, 0); wake(); },
+  stats() { return { frames }; },
+};
+
+// Draws only while something moves (a door, the roof, a blink, the camera): idle, the page costs nothing.
+function wake() { quiet = 0; }
+controls.addEventListener('change', wake);
+for (const ev of ['pointerdown', 'wheel', 'input', 'click']) addEventListener(ev, wake, true);
+addEventListener('resize', wake); addEventListener('hashchange', wake);
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  const moving = Object.keys(doorParts).some(d => doorOpen[d] !== (st.doors.has(d) ? 1 : 0))
+    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin
+    || ['left', 'right', 'hazard'].some(k => st.lamps.has(k));
+  if (moving) quiet = 0;
+  controls.update();
+  if (!active || quiet++ > 30) return;         // hidden, or half a second after the last change (the damping)
+  frames++;
+  for (const [d, { o, base }] of Object.entries(doorParts)) {   // CarScene.step: doors
+    const [, axis, sign, max] = cfg.doors[d];
+    const target = st.doors.has(d) ? 1 : 0;
+    const v = doorOpen[d] = approach(doorOpen[d] ?? target, target, DOOR_RATE, dt);
+    o.matrix.copy(base).multiply(rot(axis, sign * max * ease(v)));
+  }
+  if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / cfg.roofSeconds, dt);
+  roofIn.value = st.roof; roofV.textContent = st.roof < 0.001 ? 'піднятий' : st.roof > 0.999 ? 'складений' : Math.round(st.roof * 100) + ' %';
+  foldRoof(st.roof);
+  setLamps(t);
+  controls.autoRotate = st.spin; controls.autoRotateSpeed = 1.2;
+  composer.render();
+});
+</script>
+</body>
+</html>

@@ -25,6 +25,9 @@ import org.json.JSONObject
  *     car.quality = Quality.LOW        // weak head units: the page's lighter model and 20 fps
  *
  * [FilamentCarView] is the same API on Filament (experimental).
+ *
+ * [cc] = true shows the bought Mégane CC instead (assets/carview/cc: the same `window.HU` calls,
+ * its hinges, roof fold and lamps from carview/megane_cc.json, as [FilamentCarView] reads them).
  */
 @SuppressLint("SetJavaScriptEnabled")
 class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs), CarDisplay {
@@ -41,6 +44,12 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Called with a message when the page cannot run (no WebGL, a script error). */
     override var onError: ((String) -> Unit)? = null
 
+    /** The CC page (assets/carview/cc) instead of BoardLauncher's; its .glb must be in the APK ([CarModel.cc]). */
+    var cc: Boolean = false
+        set(v) { if (v == field) return; field = v; ready = false; web.loadUrl(pageUrl()) }
+
+    private fun pageUrl() = if (cc) "https://$HOST/carview/cc/index.html?ui=0&scene=night" else "https://$HOST/carview/web/index.html"
+
     private val web = WebView(context)
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
@@ -56,7 +65,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 if (req.url.host != HOST) return null
                 val path = req.url.path.orEmpty().trimStart('/')
-                if (!path.startsWith("carview/web/")) return null
+                if (!path.startsWith("carview/web/") && !path.startsWith("carview/cc/") && !path.startsWith("carview/megane_cc.")) return null
                 return try {
                     WebResourceResponse(mime(path), if (mime(path).startsWith("text")) "utf-8" else null, context.assets.open(path))
                 } catch (e: Exception) {
@@ -73,7 +82,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        web.loadUrl("https://$HOST/carview/web/index.html")
+        web.loadUrl(pageUrl())
     }
 
     /** The car's news. Cheap: call it as often as the source gives data. */
@@ -121,11 +130,18 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         // the page's steer: tenths of a degree of the steering wheel
         o.put("steer", (s.steeringDeg * 10f).toDouble())
         o.put("doors", JSONObject().put("FL", Door.FL in s.doors).put("FR", Door.FR in s.doors)
-            .put("RL", Door.RL in s.doors).put("RR", Door.RR in s.doors).put("TG", Door.BOOT in s.doors))
+            .put("RL", Door.RL in s.doors).put("RR", Door.RR in s.doors).put("TG", Door.BOOT in s.doors)
+            .put("HOOD", Door.HOOD in s.doors))
+        // the CC page reads these (BoardLauncher's ignores them): every lamp, the indicators as "on", the roof
+        val l = s.lamps
+        o.put("lamps", JSONObject().put("position", l.position).put("dipped", l.dipped).put("main", l.main)
+            .put("fogFront", l.fogFront).put("fogRear", l.fogRear).put("brake", l.brake).put("reverse", l.reverse)
+            .put("left", s.indicatorLeft).put("right", s.indicatorRight).put("hazard", s.hazard))
+        s.roofUp?.let { o.put("roofUp", it) }
         o.put("lampMask", lampMask(s, blinkOn))
         o.put("lampKnown", 127)
         js("window.HU&&HU.update($o)")
-        blinking = s.indicatorLeft || s.indicatorRight || s.hazard
+        blinking = !cc && (s.indicatorLeft || s.indicatorRight || s.hazard)   // the CC page blinks itself
         if (blinking) scheduleBlink()
     }
 
