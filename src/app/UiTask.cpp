@@ -772,6 +772,8 @@ namespace App
                 // wake()'s: no answer, only a pass now.
                 if (c.ticket == UiWaits::NO_TICKET) { s_wakeQueued.store(false, std::memory_order_release); return; }
                 ++s_completions;
+                // The panel menu's own op (one in flight, MenuSender.h).
+                if (PanelMenu::onCompletion(c.ticket, c.result == 0)) return;
                 uint8_t tag;
                 // Given up, replaced, or not this task's (the web, a key popup).
                 if (!s_waits.take(c.ticket, tag)) { ++s_stray; return; }

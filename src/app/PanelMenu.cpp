@@ -8,6 +8,7 @@
 #include "../display/PanelOps.h"
 #include "../ui/MenuEngine.h"
 #include "../ui/MenuInput.h"
+#include "../ui/MenuSender.h"
 #include "../ui/SignalText.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
@@ -125,13 +126,10 @@ namespace App
             uint32_t        s_retryAtMs = 0;  // a refused render, tried again
             uint32_t        s_refreshAtMs = 0;
             uint32_t        s_lastKeyMs = 0;  // the menu closes IDLE_MS after it
-            // What the glass shows: the screen (s_sentOk: it is current) and
-            // the highlighted row (-1: none; a new screen drops it). A move
-            // inside the window changes only the highlight and sends only
-            // that, as MeganeCAN did; a scroll sends the screen, then the row.
-            MenuUi::Engine::Screen s_sent;
-            bool            s_sentOk = false;
-            int8_t          s_hlSent = -1;
+            // What the glass shows, and the one op in flight (MenuSender.h, #292):
+            // nothing new goes out until the last op's verdict, then the cursor
+            // as it is now.
+            MenuUi::Sender  s_tx;
 
             constexpr uint32_t REFRESH_MS = 1000;   // live values, at most this often
             constexpr uint32_t RETRY_MS   = 100;
@@ -198,45 +196,41 @@ namespace App
                 return up && down ? C::kScrollBoth : up ? C::kScrollUp : down ? C::kScrollDown : C::kScrollNone;
             }
 
-            bool sameScreen(const MenuUi::Engine::Screen& a, const MenuUi::Engine::Screen& b)
-            {
-                return !strcmp(a.header, b.header) && !strcmp(a.row[0], b.row[0]) &&
-                       !strcmp(a.row[1], b.row[1]) && a.more_up == b.more_up && a.more_down == b.more_down;
-            }
-
-            // The screen if its text changed, then the highlight if its row
-            // did (or the screen was just sent: a new screen drops it). The
-            // two go through the panel's queue in that order (PanelOps:
-            // Highlight is FIFO, never coalesced ahead of a newer screen).
+            // One op a pass at most, and none while the last waits for its
+            // verdict (s_tx): the screen if its text changed, else the
+            // highlight if its row did. A screen drops the highlight, so its
+            // highlight follows once the screen is answered: never a screen
+            // overtaking highlights still queued (the library coalesces a
+            // screen at the old one's place, #292).
             void render(uint32_t now)
             {
                 MenuUi::Engine::Screen s;
                 s_menu.screen(s);
+                const MenuUi::Sender::Op op = s_tx.next(s, now);
+                if (op == MenuUi::Sender::Op::None) {
+                    if (!s_tx.busy(now)) s_dirty = false;      // the glass has it
+                    return;
+                }
                 MegaOpen::PanelOps::Req r;
                 // The ui task holds the glass while the menu is open (isOpen()
                 // is in its glassHeld()); a deliberate render would only start
                 // a hold timer that means nothing here.
                 r.deliberate = false;
                 r.quiet = true;
-                if (!s_sentOk || !sameScreen(s, s_sent)) {
+                if (op == MenuUi::Sender::Op::Screen) {
                     r.op = MegaOpen::PanelOps::Op::Menu;
                     snprintf(r.a, sizeof(r.a), "%s", s.header);
                     snprintf(r.b, sizeof(r.b), "%s", s.row[0]);
                     snprintf(r.c, sizeof(r.c), "%s", s.row[1]);
                     r.u16 = scrollByte(s.more_up, s.more_down);
-                    if (!s_d.ops->submit(r)) { s_retryAtMs = now + RETRY_MS; return; }
-                    s_sent = s;
-                    s_sentOk = true;
-                    s_hlSent = -1;
-                }
-                if (s_hlSent != (int8_t)s.sel) {
+                } else {
                     r.op = MegaOpen::PanelOps::Op::Highlight;
                     r.a[0] = r.b[0] = r.c[0] = 0;
                     r.u16 = s.sel;
-                    if (!s_d.ops->submit(r)) { s_retryAtMs = now + RETRY_MS; return; }
-                    s_hlSent = (int8_t)s.sel;
                 }
-                s_dirty = false;
+                const affa::Submitted res = s_d.ops->submit(r);
+                if (!res) { s_retryAtMs = now + RETRY_MS; return; }
+                s_tx.sent(op, s, res.ticket, now);
             }
 
             void commit(uint8_t index, int32_t value)
@@ -280,7 +274,7 @@ namespace App
                     refreshSnap();
                     refreshKnobs();
                     s_menu.open();
-                    s_sentOk = false;            // the glass shows something else
+                    s_tx.invalidate();           // the glass shows something else
                     s_dirty = true;
                     s_refreshAtMs = now + REFRESH_MS;
                     s_stepsKnob = s_stepsOther = 0;
@@ -420,6 +414,15 @@ namespace App
             return false;
         }
 
+        bool onCompletion(uint16_t ticket, bool ok)
+        {
+            // Every verdict passes here first; only the menu's op in flight is
+            // ours (closed or not: a verdict after closing just frees it).
+            if (!s_tx.done(ticket, ok)) return false;
+            s_dirty = true;     // the next op, the cursor as it is now
+            return true;
+        }
+
         bool isOpen()   { return mode() == Mode::Open; }
         bool panelOff() { return mode() == Mode::PanelOff; }
 
@@ -460,13 +463,13 @@ namespace App
                 if (!s_menu.editing()) s_menu.refresh();
                 MenuUi::Engine::Screen s;
                 s_menu.screen(s);
-                if (!s_sentOk || !sameScreen(s, s_sent) || s_hlSent != (int8_t)s.sel) s_dirty = true;
+                if (s_tx.next(s, now) != MenuUi::Sender::Op::None) s_dirty = true;
             }
             // The popup covered the list; draw it again, whole, once it is gone.
-            if (s_popupWas && !popupUp) { s_sentOk = false; s_dirty = true; }
+            if (s_popupWas && !popupUp) { s_tx.invalidate(); s_dirty = true; }
             s_popupWas = popupUp;
 
-            if (s_dirty && ready && !popupUp && (int32_t)(now - s_retryAtMs) >= 0) render(now);
+            if ((s_dirty || s_tx.busy(now)) && ready && !popupUp && (int32_t)(now - s_retryAtMs) >= 0) render(now);
         }
 
         void applyPending()

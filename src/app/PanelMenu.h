@@ -75,6 +75,9 @@ namespace App
         // `ready`: the panel is synced and transmitting. `popupUp`: a popup is
         // on the glass; the menu is redrawn when it goes.
         void service(uint32_t nowMs, bool ready, bool popupUp);
+        // A panel verdict (UiTask's completion queue). true: it was the
+        // menu's op in flight, nobody else's (MenuSender.h, #292).
+        bool onCompletion(uint16_t ticket, bool ok);
 
         // ---- net_svc -----------------------------------------------------------
         void applyPending();
