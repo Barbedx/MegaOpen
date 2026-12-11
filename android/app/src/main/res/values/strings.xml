@@ -263,6 +263,7 @@
     <string name="tel_throttle">Throttle</string>
     <string name="tel_boost">Boost</string>
     <string name="tel_eng_temp">Coolant</string>
+    <string name="tel_heater">PTC heater</string>
     <string name="tel_batt">Battery</string>
     <string name="tel_accel_lat">Lateral g</string>
     <string name="tel_yaw">Yaw rate (ESP)</string>
@@ -286,6 +287,7 @@
     <string name="car_st_position">Side lights</string>
     <string name="car_st_fog">Fog</string>
     <string name="car_st_handbrake">Handbrake</string>
+    <string name="car_st_heater">PTC %1$d W</string>
     <string name="car_st_door">Door open</string>
     <string name="car_st_boot">Boot open</string>
     <string name="car_paint">Body colour</string>
