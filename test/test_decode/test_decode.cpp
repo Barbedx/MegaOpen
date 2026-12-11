@@ -191,6 +191,29 @@ void test_x0r_sample_gives_fuel_odometer_and_handbrake()
     TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_HANDBRAKE));         // bit3 alone: off
 }
 
+// The wheels, as the Companion app's tyre check (ItpmsAuto) reads them: the
+// factory rows turn 0x284 / 0x285 into wheel_fl .. wheel_rr, raw (0 decimals),
+// bytes 0-1 / 2-3 big-endian, FR / FL in front, RR / RL behind. Session 0607's
+// straight: 14443 / 14506 / 14387 / 14425.
+void test_wheels_reach_the_signals_the_app_reads()
+{
+    CanDecode dec;
+    TEST_ASSERT_TRUE(dec.loadDefaults());
+    State s;
+    dec.apply(frame(0x284, {0x38, 0x6B, 0x38, 0xAA, 0x1B, 0xC6, 0x01, 0x00}), s, 10);   // FR 14443, FL 14506
+    dec.apply(frame(0x285, {0x38, 0x59, 0x38, 0x33, 0, 0, 0x01, 0x00}), s, 10);         // RR 14425, RL 14387
+    TEST_ASSERT_EQUAL_INT32(14506, s.get(SIG_WHEEL_FL));
+    TEST_ASSERT_EQUAL_INT32(14443, s.get(SIG_WHEEL_FR));
+    TEST_ASSERT_EQUAL_INT32(14387, s.get(SIG_WHEEL_RL));
+    TEST_ASSERT_EQUAL_INT32(14425, s.get(SIG_WHEEL_RR));
+    const char* const names[] = {"wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"};
+    const uint8_t sigs[] = {SIG_WHEEL_FL, SIG_WHEEL_FR, SIG_WHEEL_RL, SIG_WHEEL_RR};
+    for (uint8_t i = 0; i < 4; ++i) {
+        TEST_ASSERT_EQUAL_STRING(names[i], meta(sigs[i]).name);
+        TEST_ASSERT_EQUAL_UINT8(0, meta(sigs[i]).decimals);
+    }
+}
+
 void test_cluster_backup_battery_and_pedals()
 {
     CanDecode dec;
@@ -1062,6 +1085,7 @@ int main(int, char**)
     RUN_TEST(test_compiled_defaults_load_and_are_sorted);
     RUN_TEST(test_x84_rows_match_the_matrix_positions);
     RUN_TEST(test_x0r_sample_gives_fuel_odometer_and_handbrake);
+    RUN_TEST(test_wheels_reach_the_signals_the_app_reads);
     RUN_TEST(test_cluster_backup_battery_and_pedals);
     RUN_TEST(test_belts_lock_roof_climate_and_dynamics);
     RUN_TEST(test_measured_means_every_row_and_not_a_hypothesis);

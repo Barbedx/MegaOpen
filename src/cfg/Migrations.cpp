@@ -42,6 +42,14 @@ namespace Cfg
             {
                 if (s.has("g1") && s.getU16("g1", 0) == 80) s.remove("g1");
             }
+
+            // v5 -> v6 (after 1.12.15): the board's own tyre check is gone; the
+            // Companion app's ItpmsAuto does it from the wheel speeds the
+            // board passes on (owner, 2026-12-11). Its settings go with it.
+            void toV6(Store& s)
+            {
+                drop(s, {"tyThr", "tyBarF", "tyBarR"});
+            }
         }
 
         uint8_t run(Store& s, uint8_t& was)
@@ -58,6 +66,7 @@ namespace Cfg
             // fresh board (no "cfgVer") runs the steps from here as well.
             if (v < 4) toV4(s);
             if (v < 5) toV5(s);
+            if (v < 6) toV6(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

@@ -523,16 +523,6 @@ namespace Cfg
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[4]), S_PUT(s.gearRatio[4] = (uint16_t)v)},
             {"gear6", "6th", "gears", SType::Int, W, AP_NONE,
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[5]), S_PUT(s.gearRatio[5] = (uint16_t)v)},
-            // The tyre check (src/vehicle/Itpms.h): live, the car task reads the
-            // three like the reminders' speeds. The calibration itself is not a
-            // setting (the car page's card, POST /api/tyres).
-            G("tyres", "Tyres", nullptr, W),
-            {"tyreThr", "Warn from", "tyres", SType::Int, W, AP_NONE,
-             0, 100, 1, "0.01 %", nullptr, S_GET(s.tyreThr), S_PUT(s.tyreThr = (uint8_t)v)},
-            {"tyreBarF", "Front, bar x10", "tyres", SType::Int, W, AP_NONE,
-             0, 45, 1, nullptr, nullptr, S_GET(s.tyreBarF), S_PUT(s.tyreBarF = (uint8_t)v)},
-            {"tyreBarR", "Rear, bar x10", "tyres", SType::Int, W, AP_NONE,
-             0, 45, 1, nullptr, nullptr, S_GET(s.tyreBarR), S_PUT(s.tyreBarR = (uint8_t)v)},
             G("service", "Service", nullptr, WM),
             // The log (docs/design/logging.md): saved, applied at once.
             {"logLevel", "Log level", "service", SType::Enum, WM, AP_NONE,

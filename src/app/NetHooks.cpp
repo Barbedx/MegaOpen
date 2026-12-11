@@ -267,7 +267,6 @@ namespace App
                 // Settings › Reminders, live: two bytes, read without the settings lock.
                 App::Car::setReminderSpeeds(s_cfg->s().remindLightsKmh, s_cfg->s().remindBrakeKmh);
                 App::Car::setGears(s_cfg->s().gearRatio);
-                App::Car::setTyres(s_cfg->s().tyreThr, s_cfg->s().tyreBarF, s_cfg->s().tyreBarR);
                 App::Car::store();   // the odometer, the service edge: NVS from this task
                 // [stk] is a subset of [task] now. Kept until Step 6 retires it, so old
                 // logs and new ones still compare line for line.

@@ -8,7 +8,6 @@
 #include "../vehicle/DecodeTable.h"
 #include "../vehicle/Rules.h"
 #include "../vehicle/Formulas.h"
-#include "../vehicle/Itpms.h"
 #include "../utils/Staged.h"
 
 // The car task (docs/design/event-tasks.md, Step 5). Priority 4 on core 0 for
@@ -101,19 +100,6 @@ namespace App
         // The gear learner's peaks so far this boot (ratio, seconds steady),
         // lowest first; how many. Any task.
         uint8_t gearPeaks(uint16_t* ratio, uint32_t* secs, uint8_t max);
-
-        // ---- the tyre check (Vehicle::Itpms) ---------------------------------------
-        // Settings > Tyres: the warning's threshold (% x100, 0 = none) and the
-        // pressures the head unit shows (bar x10, 0 = nothing sent). Any task;
-        // read at the next frame.
-        void setTyres(uint8_t thr, uint8_t barFront, uint8_t barRear);
-        // What the page shows, about 4 times a second. Any task.
-        Vehicle::Itpms::View tyres();
-        // A new calibration from the next sample on (tyres pumped or changed).
-        void tyresCalibrate();
-        // The map's left and right wheel rows changed places (POST /api/tyres):
-        // the calibration follows them.
-        void tyresSwapped();
 
         // ---- any task: State's pins, applied by the car task ------------------
         // Zero wait; a full queue drops the edit and counts it.
