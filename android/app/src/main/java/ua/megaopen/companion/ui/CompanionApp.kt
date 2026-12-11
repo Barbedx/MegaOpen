@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -34,6 +35,7 @@ private enum class Tab(val route: String, @StringRes val label: Int, val icon: I
     Home("home", R.string.tab_home, Icons.Filled.Home),
     Voice("voice", R.string.tab_voice, Icons.Filled.RecordVoiceOver),
     Board("board", R.string.tab_board, Icons.Filled.Tune),
+    Can("can", R.string.tab_can, Icons.Filled.Sensors),
     More("more", R.string.tab_more, Icons.Filled.MoreHoriz),
 }
 
@@ -75,6 +77,7 @@ private fun Screens(nav: NavHostController, graph: AppGraph, go: (String) -> Uni
         composable(Tab.Home.route) { HomeScreen(graph, openBoard = { go(Tab.Board.route) }) }
         composable(Tab.Voice.route) { VoiceScreen(graph) }
         composable(Tab.Board.route) { BoardScreen(graph) }
+        composable(Tab.Can.route) { ua.megaopen.companion.canview.CanScreen(graph) }
         composable(Tab.More.route) { MoreScreen(graph) }
     }
 }
