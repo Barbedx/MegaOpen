@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - The low-fuel warning came often in a low tank: the cluster's lamp flickers as the fuel sloshes in turns, and the rule fired on each rise (`rises(fuel_low)`, at most every 5 min). It now waits for a steady lamp: the lamp averaged over a minute, on once it has stayed at 0.8 or more for two minutes, off again only below 0.2 (a refill), said at most once per 30 min (`RuleSet::FUEL_LOW_WHEN`, `latch()`/`held()`/`avg()`). A saved car file goes to version 3 once at boot: the factory's `fuel_low` row takes the new formula (and 1800 s for the factory's 300 s); a rule the owner changed is kept.
+- Companion: reversing looked like driving forwards in the car view; the road and the wheels now run backwards in reverse.
 - Companion: the car view's steering turned the wrong way (the board's angle is negative to the left, the view's positive).
 - The board said only its version (`1.12.16`), never which rc it runs, though the image knows its tag (since 1.12.16): `/api/status`, `/api/health` and `/api/fw` give `tag` (`v1.12.16-rc2`; the image's own, else the last GitHub install's of this version; "" when unknown), the Плата page and the footer show it, and Companion shows it and offers the board's image only when it is newer by the full tag (rc1 < rc2 < final). A board without `tag` (1.12.16 and older) is offered the image as before.
 
