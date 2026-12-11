@@ -32,4 +32,6 @@ The sedan and CC models' rear is reworked towards the phase 1 CC (2003-06) by `t
 diamond and lettering in chrome, the third brake lamp on the lid, and, for the CC with its roof stowed, a long rear
 deck. Shapes were taken from photos of 2005-08 CCs on Wikimedia Commons (CC BY 2.0 / CC BY-SA 3.0 / CC0; not
 included here) and the-blueprints.com's 2004 drawing (reference only).
+The nose likewise (`tools/blender_ph1_front.py`): phase 1 headlamps (wedge, round projector and reflector) and
+long grille bars with slat lines instead of the facelift sedan's. The bumper's shape is still the sedan's.
 
