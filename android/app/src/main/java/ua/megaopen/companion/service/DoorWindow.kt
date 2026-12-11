@@ -58,6 +58,8 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     /** Builds the window ahead of the first door, [afterMs] from now, once. */
     fun prewarm(afterMs: Long = WARM_DELAY_MS) {
+        // another model, quality or look of the window: build again, now, while no popup is up and a few seconds on
+        if (frame != null && !shown && builtFor != buildKey(look())) remove()
         if (frame != null || warming) return
         warming = true
         main.postDelayed(warm, afterMs)
@@ -94,7 +96,6 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         if (!AlertWindow.allowed(ctx)) return
         shutTimer.open()
         main.removeCallbacks(hide)
-        if (frame != null && builtFor != buildKey(look())) remove()      // another model or quality: build again
         val c = car ?: make() ?: return
         val f = frame ?: return
         if (!shown) {
