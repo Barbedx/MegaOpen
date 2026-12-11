@@ -38,7 +38,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
 
     data class View(
         val state: List<State>,
-        /** Each wheel's deviation from its normal, %, from the last window (null while learning). */
+        /** Each wheel's excess over the mean of the other three against its normal, %, from the last window: one wheel x % faster reads x (null while learning). */
         val devPct: List<Double?>,
         /** 0…1 while learning. */
         val learned: Double,
@@ -105,6 +105,10 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val pre = lastDev
         lastDev = dev
         saved = saved.copy(lastDev = dev)
+        // how far each wheel stands above the mean of the OTHER three, %: one wheel x faster
+        // reads x (against the mean of all four it would read 0.75 x), so the thresholds
+        // mean what the settings say
+        val ex = excess(dev)
         val afterStop = parked
         parked = false
         // two or more wheels far off at once (each against the four's mean, so a
@@ -117,25 +121,32 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
             lastDev = null
             return
         }
-        if (watchNewTyre(r, dev, pre, afterStop, normal)) return
+        if (watchNewTyre(r, dev, ex, pre, afterStop, normal)) return
         // FL + RR - FR - RL: a bend, the drive or a side's load move two wheels the
         // same way and leave it alone; one wheel off by x moves it by x
         val diag = dev[0] + dev[3] - dev[1] - dev[2]
         for (i in 0 until 4) {
             // a soft tyre turns faster: a positive deviation, and the diagonal says
-            // the same (its share is 0.75 of x), or it is twice the threshold (two
+            // the same (it reads x itself), or it is twice the threshold (two
             // tyres of one axle or side leave the diagonal alone)
             val sign = if (i == 0 || i == 3) 1.0 else -1.0
-            fun hit(thr: Double) = dev[i] > thr && (DIAG_SHARE * sign * diag > thr || dev[i] > 2 * thr)
+            fun hit(thr: Double) = ex[i] > thr && (sign * diag > thr || ex[i] > 2 * thr)
             streakWatch[i] = if (hit(config.watchPct)) streakWatch[i] + 1 else 0
             streakLow[i] = if (hit(config.lowPct)) streakLow[i] + 1 else 0
             state[i] = when {
                 streakLow[i] >= STREAK -> State.LOW
                 streakWatch[i] >= STREAK -> State.WATCH
-                dev[i] < config.watchPct * 0.6 -> State.OK          // back to normal (pumped up)
+                ex[i] < config.watchPct * 0.6 -> State.OK          // back to normal (pumped up)
                 else -> state[i]
             }
         }
+    }
+
+    /** [dev] (each wheel against the mean of all four) as each wheel against the mean of the other three. */
+    private fun excess(dev: DoubleArray): DoubleArray {
+        val q = DoubleArray(4) { 1 + dev[it] / 100 }
+        val sum = q.sum()
+        return DoubleArray(4) { (q[it] / ((sum - q[it]) / 3) - 1) * 100 }
     }
 
     /**
@@ -161,17 +172,17 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
      * and never for a jump to orange: those are the alarm, or [changedTyre].
      * True when it relearned (the rest of the window is moot).
      */
-    private fun watchNewTyre(r: DoubleArray, dev: DoubleArray, pre: DoubleArray?, afterStop: Boolean, normal: DoubleArray): Boolean {
+    private fun watchNewTyre(r: DoubleArray, dev: DoubleArray, ex: DoubleArray, pre: DoubleArray?, afterStop: Boolean, normal: DoubleArray): Boolean {
         if (afterStop && pre != null) {
             val jump = DoubleArray(4) { dev[it] - pre[it] }
             val k = jump.indices.maxBy { abs(jump[it]) }
-            if (abs(jump[k]) >= NEW_TYRE_JUMP_PCT && oneWheelOff(jump) && dev[k] < config.lowPct) {
+            if (abs(jump[k]) >= NEW_TYRE_JUMP_PCT && oneWheelOff(jump) && ex[k] < config.lowPct) {
                 saved = saved.copy(cand = Candidate(k, listOf(r), jump[k]))
                 return false
             }
         }
         val c = saved.cand ?: return false
-        if (dev[c.wheel] >= config.lowPct) { saved = saved.copy(cand = null); return false }     // it is going down
+        if (ex[c.wheel] >= config.lowPct) { saved = saved.copy(cand = null); return false }     // it is going down
         val all = c.ratios + listOf(r)
         if (all.size < CAND_WINDOWS) { saved = saved.copy(cand = c.copy(ratios = all)); return false }
         val k = c.wheel
@@ -221,7 +232,8 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
     fun view(): View {
         val learned = if (saved.normal != null) 1.0 else (saved.learnRatios.size * WINDOW_M / config.learnM).coerceIn(0.0, 1.0)
         val dev = lastDev
-        return View(state.toList(), List(4) { dev?.get(it) }, learned, saved.km)
+        val ex = dev?.let { excess(it) }
+        return View(state.toList(), List(4) { ex?.get(it) }, learned, saved.km)
     }
 
     private fun median(xs: List<Double>): Double {
