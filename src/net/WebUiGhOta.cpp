@@ -32,6 +32,9 @@ void WebUi::routesGhOta()
         GhOta::view(v);
         JsonDocument d(&PsramJson::instance());
         d["fw"]     = MEGAOPEN_VERSION;
+        char tag[24];
+        GhOta::runningTag(tag, sizeof(tag));
+        d["tag"]    = tag;   // the full tag (v1.12.16-rc2), "" when unknown
         d["env"]    = MegaOpen::envName();
         d["phase"]  = GhOta::phaseId(v.phase);
         d["latest"] = v.latest;

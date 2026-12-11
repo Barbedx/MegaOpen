@@ -41,6 +41,12 @@ object Releases {
 
     fun isNewer(r: Release, mine: List<Int>?): Boolean = mine == null || compare(order(r.tag)!!, mine) > 0
 
+    /** The board's image [f] against what the board runs ([mine] from its `fw` and `tag`): by the full tag, rc1 < rc2 < final. */
+    fun isNewerFirmware(f: Firmware, mine: List<Int>?): Boolean = mine == null || compare(order(f.tag)!!, mine) > 0
+
+    /** What the board runs, for the screen: its full tag (`v1.12.16-rc2`, /api/status `tag`) when it gives one, else `fw`. */
+    fun boardTag(fw: String, tag: String): String = tag.ifEmpty { fw }
+
     /** One release from GitHub's JSON, if it is a published release with our APK. */
     fun parse(o: JSONObject): Release? {
         if (o.optBoolean("draft")) return null

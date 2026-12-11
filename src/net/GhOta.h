@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "../Features.h"
 
@@ -72,6 +73,9 @@ namespace GhOta
     // "owner/name" of the releases (GH_OTA_REPO): the page builds the release's
     // page link from it and the tag.
     const char* repo();
+    // The full tag this image runs as (v1.12.16-rc2): its own, else what the
+    // last GitHub install wrote for this version; "" when unknown.
+    void runningTag(char* out, size_t n);
 
     // The channel a check reads, NVS "fw"/"pre": false (default) = the latest
     // final only; true = the newest of the ten newest releases, an rc

@@ -86,6 +86,7 @@
     <string name="upd_board_none">Плата не підключена: її прошивку не перевірено</string>
     <string name="upd_board_no_image">Для цієї плати в релізах прошивки нема</string>
     <string name="upd_board_found">На платі %1$s, на GitHub %2$s</string>
+    <string name="upd_board_current">На платі %1$s: найновіша (на GitHub %2$s)</string>
     <string name="upd_board_install">Оновити плату до %1$s</string>
     <string name="upd_board_downloading">Завантажую %1$s…</string>
     <string name="upd_board_sending">Передаю на плату (%1$s), до трьох хвилин. Не вимикайте запалювання</string>

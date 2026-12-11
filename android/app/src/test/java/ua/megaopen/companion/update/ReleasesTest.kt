@@ -66,6 +66,18 @@ class ReleasesTest {
         return JSONObject().put("tag_name", tag).put("prerelease", pre).put("assets", assets)
     }
 
+    @Test fun theBoardsFirmwareComparesByItsFullTag() {
+        fun fw(tag: String) = Releases.Firmware(tag, tag.removePrefix("v").substringBefore("-rc"), "u", "n", "s")
+        val rc2 = Releases.mine("1.12.16", "", "v1.12.16-rc2")
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16-rc3"), rc2))
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16"), rc2))
+        assertFalse(Releases.isNewerFirmware(fw("v1.12.16-rc2"), rc2))
+        assertFalse(Releases.isNewerFirmware(fw("v1.12.16-rc3"), Releases.mine("1.12.16", "", "v1.12.16")))
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16-rc3"), null))          // no tag known: offered
+        assertEquals("v1.12.16-rc2", Releases.boardTag("1.12.16", "v1.12.16-rc2"))
+        assertEquals("1.12.16", Releases.boardTag("1.12.16", ""))
+    }
+
     @Test fun theBoardsImageIsItsBuildsOtaFile() {
         val list = JSONArray()
             .put(fwRel("v1.12.6-rc1", true, "megaopen-t2can-1.12.6.bin", "megaopen-t2can-1.12.6-factory.bin",

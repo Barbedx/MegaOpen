@@ -144,6 +144,14 @@ namespace GhRelease
         return own && own[0] ? own : installed;
     }
 
+    const char* shownTag(const char* own, const char* installed, const char* version)
+    {
+        const char* t = runningTag(own, installed);
+        Ver a, b;
+        if (!t || !parse(t, a) || !parse(version, b)) return "";
+        return a.maj == b.maj && a.min == b.min && a.pat == b.pat ? t : "";
+    }
+
     const char* pickText(Pick p)
     {
         switch (p) {
