@@ -49,6 +49,36 @@ where.
   the speed band stays as the fallback; the reminder speed 0 switches both off.
   Repeat 30 s is the alert's (`Rules.cpp`). All the inputs are `DF_HYPOTHESIS`
   rows: car-test row 18. Not done: a gear lever position does not exist in CAN.
+- **2026-12-11 — architecture audit (read only, release/1.12.16 2e7f66b).**
+  The owner chose all ten steps of the plan; each is its own branch
+  (`audit/N-*`). What was seen:
+  (a) The two driving reminders are C++ (`Derived::safety`,
+  `src/vehicle/Derived.cpp:187-199`, speeds via `setReminderSpeeds` from both
+  `main.cpp:414` and net_svc's beat `app/NetHooks.cpp:267`), not rule rows as
+  `docs/design/rules.md` plans; the lights text lives three times
+  (`Rules.cpp:44` "Lights off!", Companion `alert_lights`, `Alerts.kt:30`
+  «Увімкніть фари»). Steps 6-7, after #317.
+  (b) Companion polls the board in 4-5 loops: `CarFeed` `/api/map?live=1`
+  every 400 ms, `CanPoller` the same every 1 s plus `/api/can/ids`,
+  `/api/messages`, `/api/canbox/last`; `Reminders.still()` `/api/signal`;
+  `BoardConnection` `/api/alerts`. Step 3.
+  (c) Signal names and meanings scattered in Kotlin: `wheel_fl..rr` six
+  times, `roof_pos` read twice (`CarFrame.roofUp`, `CanData.CanRoof`), the
+  heater's 0..3000 W twice (`CarStatus.kt:73`, `CanData.kt:129`). Step 4.
+  (d) Status colours outside the theme: 81C784/FFD54F/E57373 in `CanScreen`,
+  `CarStatus`, `LinkBadge`; D7DBE1 five times; nine font sizes 10-14 sp;
+  `CarSettingsSheet.kt:94-109` its own label/switch rows instead of
+  `Kit.SwitchRow`. Step 5.
+  (e) Firmware glue: 21 `attach*` raw pointers in `net/WebUi.h`, ~21
+  includes per route file; `CarTask.cpp` 987 lines (rules, popups, odometer,
+  formulas, tests), `UiTask.cpp` 1423; `env:t2can_usbhid` copies t2can's
+  `build_flags` instead of extending them. Steps 2, 8-10.
+  Checked and NOT a problem (the audit's first draft said otherwise): the
+  voice phrases in `Alerts.kt`/`TyreAlerts.kt` are by design in code, keyed by
+  `voiceLang` (not the UI locale), user-editable and unit-tested pure;
+  `car_label` and `media_listener` are used by the manifest. The CAN tab's
+  heater cell said "ТЕН 600 W" among English cells: now "PTC 600 W" (step 1).
+
 - **2026-12-11 — the door window opens over the car screen itself.** With a
   door open and the car screen in front, `DoorWindow` puts its own 3D car in
   the middle, over the full-screen one: two cars, the window's covering the
