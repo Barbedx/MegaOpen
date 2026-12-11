@@ -20,14 +20,13 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Phrases
-import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarPrefs
 import ua.megaopen.companion.car.ItpmsAuto
-import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
 
@@ -77,13 +76,15 @@ class CompanionService : LifecycleService() {
                 reminders?.onAlert(a, text)
             }
         }
-        // The door window: the car's doors, from the canbox (and the board), all the time.
+        // The car: one stream for the app (CarFeed), run while the service lives.
+        lifecycleScope.launch { graph.car.run() }
+        // The door window and the tyre check, on each of its frames.
         lifecycleScope.launch {
             val prefs = getSharedPreferences("itpms", MODE_PRIVATE)
             val itpms = ItpmsAuto(ItpmsAuto.decode(prefs.getString("saved", null)))
             graph.tyres.value = itpms.view()
             var last = System.nanoTime()
-            CarFeed(SyuCanbus(applicationContext), graph.connection.board).run(periodMs = 200, boardEveryMs = 400) { f ->
+            graph.car.frames.filterNotNull().collect { f ->
                 val now = System.nanoTime()
                 // the tyre check on the real data only (the board's wheels), never the demo
                 if (f.source.contains("board") && itpms.update(f.values, (now - last) / 1e9)) {
@@ -91,8 +92,7 @@ class CompanionService : LifecycleService() {
                     prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
                 }
                 last = now
-                val s = graph.carOverride.value ?: f.state
-                if (CarPrefs(this@CompanionService).read().doorWindow) doors.update(s) else doors.remove()
+                if (CarPrefs(this@CompanionService).read().doorWindow) doors.update(f.state) else doors.remove()
             }
         }
         lifecycleScope.launch {

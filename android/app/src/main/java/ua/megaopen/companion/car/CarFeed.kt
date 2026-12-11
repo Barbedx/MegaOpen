@@ -59,6 +59,14 @@ object CarFrame {
     /** The canbox first; the board for what the canbox lacks. */
     fun merge(canbox: Map<String, Double>, board: Map<String, Double>): Map<String, Double> = board + canbox
 
+    /** Which sources gave anything: "canbox", "board", "canbox+board" or "none". */
+    fun source(canbox: Map<String, Double>, board: Map<String, Double>) = when {
+        canbox.isNotEmpty() && board.isNotEmpty() -> "canbox+board"
+        canbox.isNotEmpty() -> "canbox"
+        board.isNotEmpty() -> "board"
+        else -> "none"
+    }
+
     /** Anything about the car at all (else the view stays still and says "no data"). */
     fun known(v: Map<String, Double>) = v.keys.any { it == "speed" || it.startsWith("door_") || it.startsWith("light_") || it.startsWith("ind_") }
 
@@ -103,22 +111,40 @@ class IndicatorLatch(private val holdMs: Long = 800) {
 }
 
 /**
- * While the car view is on screen: the canbox and, when there is one, the board;
- * each [Frame] to [send], every [periodMs].
+ * The car, one stream for the whole app: the canbox and, when there is one, the
+ * board, merged into a [Frame] every [run] period. The service runs it
+ * (CompanionService); the car screen, PiP, the door window and the tyre check
+ * read [frames]. Built once, in AppGraph.
+ *
+ * [demo]: while it says so, made-up driving (CarDemo) instead of the sources.
  */
-class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?>) {
-    data class Frame(val state: CarState, val values: Map<String, Double>, val source: String)
-
-    private val _source = MutableStateFlow("none")
-    /** "canbox", "board", "canbox+board", "demo" or "none". */
-    val source: StateFlow<String> = _source
-
-    @Volatile private var fromBoard: Map<String, Double> = emptyMap()
+class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?>, private val demo: () -> Boolean = { false }) {
+    /**
+     * The way to the board and when it last answered: [via] null = no board;
+     * [lastMs] (System.currentTimeMillis) 0 = no answer yet on this way.
+     */
+    data class Link(val via: Board.Via? = null, val lastMs: Long = 0)
 
     /**
-     * [demo]: while it says so, made-up driving (CarDemo) instead of the sources.
+     * [state]: what the car view shows; [values]: the signals as they came
+     * (never the hand's); [source]: "canbox", "board", "canbox+board", "demo"
+     * or "none"; [byHand]: [state] is the car screen's controls ([manual]);
+     * [atMs]: when it was made (each frame differs, so a StateFlow passes them all).
      */
-    suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400, demo: () -> Boolean = { false }, send: (Frame) -> Unit) {
+    data class Frame(val state: CarState, val values: Map<String, Double>, val source: String,
+                     val byHand: Boolean = false, val link: Link = Link(), val atMs: Long = 0)
+
+    private val _frames = MutableStateFlow<Frame?>(null)
+    /** The latest frame; null while the feed is not running. */
+    val frames: StateFlow<Frame?> = _frames
+
+    /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
+    val manual = MutableStateFlow<CarState?>(null)
+
+    @Volatile private var fromBoard: Map<String, Double> = emptyMap()
+    @Volatile private var link = Link()
+
+    suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400) {
         canbox.start()
         val left = IndicatorLatch()
         val right = IndicatorLatch()
@@ -130,12 +156,15 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
                     var namesOf: Board? = null
                     while (true) {
                         val b = board.value
+                        if (b?.via != link.via) link = Link(b?.via)
                         fromBoard = if (b == null) emptyMap() else try {
                             if (namesOf !== b || names.isEmpty()) {
                                 names = CarFrame.names(b.json("/api/map?meta=1"))
                                 namesOf = b
                             }
-                            CarFrame.values(names, b.json("/api/map?live=1"))
+                            CarFrame.values(names, b.json("/api/map?live=1")).also {
+                                link = Link(b.via, System.currentTimeMillis())
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -147,32 +176,30 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
                 }
                 val t0 = System.currentTimeMillis()
                 while (true) {
-                    if (demo()) {
-                        _source.value = "demo"
-                        val t = (System.currentTimeMillis() - t0) / 1000.0
-                        send(Frame(CarDemo.state(t), CarDemo.values(t), "demo"))
-                        delay(periodMs)
-                        continue
-                    }
-                    val b = fromBoard
-                    val c = CarFrame.fromSyu(canbox.values.value)
-                    val src = when {
-                        c.isNotEmpty() && b.isNotEmpty() -> "canbox+board"
-                        c.isNotEmpty() -> "canbox"
-                        b.isNotEmpty() -> "board"
-                        else -> "none"
-                    }
-                    _source.value = src
-                    val v = CarFrame.merge(c, b)
                     val now = System.currentTimeMillis()
-                    val l = left.update((v["ind_left"] ?: 0.0) != 0.0, now)
-                    val r = right.update((v["ind_right"] ?: 0.0) != 0.0, now)
-                    send(Frame(CarFrame.state(v, l, r), v, src))
+                    val base = if (demo()) {
+                        val t = (now - t0) / 1000.0
+                        Frame(CarDemo.state(t), CarDemo.values(t), "demo")
+                    } else {
+                        val b = fromBoard
+                        val c = CarFrame.fromSyu(canbox.values.value)
+                        val v = CarFrame.merge(c, b)
+                        val l = left.update((v["ind_left"] ?: 0.0) != 0.0, now)
+                        val r = right.update((v["ind_right"] ?: 0.0) != 0.0, now)
+                        Frame(CarFrame.state(v, l, r), v, CarFrame.source(c, b))
+                    }
+                    _frames.value = byHand(base, manual.value).copy(link = link, atMs = now)
                     delay(periodMs)
                 }
             }
         } finally {
+            _frames.value = null
             canbox.stop()
         }
+    }
+
+    companion object {
+        /** The hand's state over the sources' while there is one. */
+        fun byHand(f: Frame, hand: CarState?) = if (hand == null) f else f.copy(state = hand, byHand = true)
     }
 }

@@ -59,6 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarDisplay
 import ua.megaopen.carview.CarModel
@@ -71,6 +72,7 @@ import ua.megaopen.carview.LampTint
 import ua.megaopen.carview.Quality
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
+import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.CompanionTheme
 import kotlin.math.roundToInt
 
@@ -87,7 +89,7 @@ class CarActivity : ComponentActivity() {
     private var frame by mutableStateOf<CarFeed.Frame?>(null)
     private var fps by mutableIntStateOf(0)
     private var error by mutableStateOf("")
-    /** The test panel: while set, the car shows this, not the sources. */
+    /** The controls bar (and the adb test intent): while set, the car shows this, not the sources ([CarFeed.manual]). */
     private var manual by mutableStateOf<CarState?>(null)
     private val history = Telemetry.History()
 
@@ -105,16 +107,14 @@ class CarActivity : ComponentActivity() {
             onFps = { fps = it }
             onError = { error = it }
         }
-        val graph = (application as App).graph
-        val feed = CarFeed(SyuCanbus(applicationContext), graph.connection.board)
+        // The car's one stream runs in the service: opened from its own launcher icon, start it.
+        CompanionService.start(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                feed.run(demo = { look?.demo == true }) { f ->
+                graph.car.frames.filterNotNull().collect { f ->
                     history.add(f.values)
                     frame = f
-                    val shown = manual ?: f.state
-                    car.set(shown)
-                    graph.carOverride.value = if (manual != null || f.source == "demo") shown else null
+                    car.set(f.state)
                 }
             }
         }
@@ -130,14 +130,21 @@ class CarActivity : ComponentActivity() {
     }
 
     private fun testIntent(i: android.content.Intent?) {
-        i?.getStringExtra("test")?.let { manual = CarDemo.parse(it); car.set(manual!!) }
+        i?.getStringExtra("test")?.let { hand(CarDemo.parse(it)) }
         i?.getStringExtra("view")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 3 }
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
     override fun onDestroy() {
-        (application as App).graph.carOverride.value = null
+        graph.car.manual.value = null
         super.onDestroy()
+    }
+
+    /** The car by hand ([CarFeed.manual]), shown at once; null: back to the sources. */
+    private fun hand(s: CarState?) {
+        manual = s
+        graph.car.manual.value = s
+        s?.let { car.set(it) }
     }
 
     private fun applyLook(l: CarPrefs.Look) {
@@ -258,8 +265,7 @@ class CarActivity : ComponentActivity() {
         val m = manual ?: frame?.state ?: CarState()
         fun put(s: CarState) {
             if (l.demo) applyLook(l.copy(demo = false))
-            manual = s; car.set(s)
-            (application as App).graph.carOverride.value = s
+            hand(s)
         }
         @Composable
         fun chip(on: Boolean, text: Int, click: () -> Unit) =
@@ -273,8 +279,8 @@ class CarActivity : ComponentActivity() {
                     Slider(m.steeringDeg, { put(m.copy(steeringDeg = it)) }, valueRange = -540f..540f, modifier = Modifier.weight(1f))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    chip(l.demo, R.string.car_t_auto) { manual = null; applyLook(l.copy(demo = !l.demo)) }
-                    chip(manual == null && !l.demo, R.string.car_t_live) { manual = null; if (l.demo) applyLook(l.copy(demo = false)); car.set(frame?.state ?: CarState()) }
+                    chip(l.demo, R.string.car_t_auto) { hand(null); applyLook(l.copy(demo = !l.demo)) }
+                    chip(manual == null && !l.demo, R.string.car_t_live) { hand(null); if (l.demo) applyLook(l.copy(demo = false)) }
                     listOf(Door.FL to R.string.car_t_fl, Door.FR to R.string.car_t_fr, Door.RL to R.string.car_t_rl,
                         Door.RR to R.string.car_t_rr, Door.BOOT to R.string.car_t_boot).forEach { (d, name) ->
                         chip(d in m.doors, name) { put(m.copy(doors = if (d in m.doors) m.doors - d else m.doors + d)) }

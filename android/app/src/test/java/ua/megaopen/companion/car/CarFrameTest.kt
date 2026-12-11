@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 
 class CarFrameTest {
@@ -58,5 +59,23 @@ class CarFrameTest {
         val meta = JSONObject("""{"meta":[["speed","km/h",2,0,0,"0","655.35",""],["door_fl","",0,1,0,"0","1",""]]}""")
         val live = JSONObject("""{"sigs":[[12.34,10,"c",1,0,1],[null,null,"c",0,0,1]]}""")
         assertEquals(mapOf("speed" to 12.34), CarFrame.values(CarFrame.names(meta), live))
+    }
+
+    @Test fun sourceNamesWhoGaveData() {
+        val one = mapOf("speed" to 1.0)
+        assertEquals("none", CarFrame.source(emptyMap(), emptyMap()))
+        assertEquals("canbox", CarFrame.source(one, emptyMap()))
+        assertEquals("board", CarFrame.source(emptyMap(), one))
+        assertEquals("canbox+board", CarFrame.source(one, one))
+    }
+
+    @Test fun theHandOverridesTheStateNotTheValues() {
+        val f = CarFeed.Frame(CarState(speedKmh = 50f), mapOf("speed" to 50.0), "board")
+        assertEquals(f, CarFeed.byHand(f, null))
+        val h = CarFeed.byHand(f, CarState(doors = setOf(Door.FL)))
+        assertTrue(h.byHand)
+        assertEquals(setOf(Door.FL), h.state.doors)
+        assertEquals(f.values, h.values)
+        assertEquals("board", h.source)
     }
 }

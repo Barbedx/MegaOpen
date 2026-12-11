@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.board.BoardLog
 import ua.megaopen.companion.board.DeviceInfo
+import ua.megaopen.companion.car.CarFeed
+import ua.megaopen.companion.car.CarPrefs
+import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
@@ -46,8 +49,8 @@ class AppGraph(app: Application) {
     val boardLog = BoardLog(scope, connection)
     val snapshot = SettingsSnapshot(app, boardLog)
     val brightness = MsBrightness(app, boardLog)
-    /** The car screen's own state while it is driven by hand or by the demo: the door window follows it too (tests without a car). */
-    val carOverride = MutableStateFlow<ua.megaopen.carview.CarState?>(null)
+    /** The car, one stream for the app: run by the service, read by the car screen, PiP and the door window. */
+    val car = CarFeed(SyuCanbus(app), connection.board) { CarPrefs(app).read().demo }
     /** The app's own tyre check (car/ItpmsAuto.kt), run by the service, shown by the car screen. */
     val tyres = MutableStateFlow<ua.megaopen.companion.car.ItpmsAuto.View?>(null)
     val updater = Updater(app)
