@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — Companion: the door window never closes once the doors
+  shut.** `DoorWindow.update()` with no door open does
+  `removeCallbacks(hide); postDelayed(hide, CLOSE_MS)` on every frame; frames
+  come every 100–200 ms, so the 2 s `hide` is pushed back forever and the
+  window stays over the other apps until the service stops. Evidence:
+  BlueStacks, the car screen's bar: «Front left» on, then «Car data»: the
+  window still there after 6 s, on `pip-dashboard` 828674d and on
+  `car-cleanup` alike (not a regression of the tidy-up). Where:
+  `service/DoorWindow.kt` `update()` (post the hide only when it is not
+  already pending, or only on the open → shut change).
 - **2026-12-11 — Companion: no clear "the board is connected and talking"
   anywhere (owner).** The car screen says only the data source («канбокс»,
   «плата», «немає даних»); Home shows the link state in a list item, PiP and
