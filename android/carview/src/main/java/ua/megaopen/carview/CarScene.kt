@@ -372,12 +372,13 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             if (next != target) moving = true
         }
         // wheels and road
-        val v = s.speedKmh.coerceAtLeast(0f) * Motion.KMH
+        val v = Motion.groundSpeed(s.speedKmh, s.lamps.reverse)
         travel += v * dt
         // The rims turn no more than 0.3 rad a frame: faster, the spokes strobe
         // (they seem to stand or turn back); capped, they read as "fast".
         spin -= Motion.spinStep(v * dt / model.wheelRadius)
         if (travel > 1e4f) travel -= Motion.DASH_SPACING * Motion.DASHES * 100
+        if (travel < -1e4f) travel += Motion.DASH_SPACING * Motion.DASHES * 100
         spin %= (2 * Math.PI).toFloat()
         val wheel = Motion.wheelAngle(s.steeringDeg)
         wheelParts.forEachIndexed { i, p ->
@@ -390,7 +391,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             val (x, z, yaw) = Motion.mark(mk.i, mk.z0, travel, k, mk.spacing)
             tm.setTransform(tm.getInstance(mk.entity), Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw)))
         }
-        if (v > 0.05f) moving = true
+        if (kotlin.math.abs(v) > 0.05f) moving = true
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive
