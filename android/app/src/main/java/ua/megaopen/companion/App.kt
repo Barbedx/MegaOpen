@@ -52,6 +52,8 @@ class AppGraph(app: Application) {
     val car = CarFeed(SyuCanbus(app), connection.board) { settings.values.value.car.demo }
     /** The app's own tyre check (car/ItpmsAuto.kt), run by the service, shown by the car screen. */
     val tyres = MutableStateFlow<ua.megaopen.companion.car.ItpmsAuto.View?>(null)
+    /** The car screen is on screen (full or PiP): the side panel steps aside while it shows the car. */
+    val carScreen = MutableStateFlow(false)
     val updater = Updater(app)
     val speaker by lazy { Speaker(app) }
 

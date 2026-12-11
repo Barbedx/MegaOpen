@@ -118,6 +118,17 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
+    // On screen (full or PiP): the side panel steps aside (service/SidePanel.kt).
+    override fun onStart() {
+        super.onStart()
+        graph.carScreen.value = true
+    }
+
+    override fun onStop() {
+        graph.carScreen.value = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
         graph.car.manual.value = null
         super.onDestroy()
@@ -155,7 +166,8 @@ class CarActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (look?.autoPip == true) enterPip()
+        // with the side panel on, leaving the car screen goes back to the panel, not to PiP
+        if (look?.autoPip == true && look?.sidePanel == "off") enterPip()
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
