@@ -26,6 +26,7 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.companion.R
 import kotlin.math.roundToInt
+import ua.megaopen.companion.ui.Palette
 
 /**
  * The car screen's top left: the speed; full screen also where the data comes
@@ -50,7 +51,7 @@ internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: I
                 "demo" -> stringResource(R.string.car_src_demo)
                 else -> stringResource(R.string.car_src_none)
             }
-            Text(if (fps != null) "$src · $fps fps" else src, color = Color(0xFF7D8490), fontSize = 12.sp)
+            Text(if (fps != null) "$src · $fps fps" else src, color = Palette.Muted, fontSize = 12.sp)
             if (error.isNotEmpty()) Text(stringResource(R.string.car_error, error), color = Color(0xFFEF9A9A), fontSize = 12.sp)
         }
     }
@@ -64,27 +65,27 @@ internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean
     val chips = buildList {
         val lamps = shown.lamps
         if (lamps.main) add(Triple(Lamps.main, R.string.car_st_main, Color(0xFF64B5F6)))
-        else if (lamps.dipped) add(Triple(Lamps.dipped, R.string.car_st_dipped, Color(0xFF81C784)))
-        else if (lamps.position) add(Triple(Lamps.position, R.string.car_st_position, Color(0xFF81C784)))
-        if (lamps.fogFront) add(Triple(Lamps.fogFront, R.string.car_st_fog, Color(0xFF81C784)))
+        else if (lamps.dipped) add(Triple(Lamps.dipped, R.string.car_st_dipped, Palette.Ok))
+        else if (lamps.position) add(Triple(Lamps.position, R.string.car_st_position, Palette.Ok))
+        if (lamps.fogFront) add(Triple(Lamps.fogFront, R.string.car_st_fog, Palette.Ok))
         if (lamps.fogRear) add(Triple(Lamps.fogRear, R.string.car_st_fog, Color(0xFFFFB74D)))
-        if ((values["handbrake"] ?: 0.0) != 0.0) add(Triple(Lamps.handbrake, R.string.car_st_handbrake, Color(0xFFE57373)))
+        if ((values["handbrake"] ?: 0.0) != 0.0) add(Triple(Lamps.handbrake, R.string.car_st_handbrake, Palette.Bad))
         // Reverse (R): the source is unverified (CarFrame.reverse)
         if (lamps.reverse) add(Triple(Lamps.reverse, R.string.car_st_reverse, Color(0xFFF5F5F5)))
         if (shown.doors.isNotEmpty()) {
             val bootOnly = shown.doors == setOf(Door.BOOT)
-            add(Triple(if (bootOnly) Lamps.boot else Lamps.door, if (bootOnly) R.string.car_st_boot else R.string.car_st_door, Color(0xFFE57373)))
+            add(Triple(if (bootOnly) Lamps.boot else Lamps.door, if (bootOnly) R.string.car_st_boot else R.string.car_st_door, Palette.Bad))
         }
     }
     // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
     // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
-    val heaterW = values["heater_w"]?.roundToInt()?.takeIf { it in 0..3000 }
+    val heaterW = Sig.heaterW(values[Sig.HEATER_W])
     if (chips.isNotEmpty() || heaterW != null) FlowRow(
         modifier.padding(if (pip) 4.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         chips.forEach { (icon, what, c) -> Chip(icon, stringResource(what), c, null, small = pip) }
-        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Color(0xFFFF8A65) else Color(0xFF7D8490), "$heaterW", small = pip)
+        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Palette.Hot else Palette.Muted, "$heaterW", small = pip)
     }
 }
 
@@ -97,7 +98,7 @@ internal fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 /** A status lamp: its symbol in its colour, and a value beside it when it has one (the heater's watts). */
 @Composable
 private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, small: Boolean) {
-    Row(Modifier.background(Color(0xCC14161B), RoundedCornerShape(50))
+    Row(Modifier.background(Palette.GlassChip, RoundedCornerShape(50))
         .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
         .padding(horizontal = if (small) 6.dp else 9.dp, vertical = if (small) 3.dp else 5.dp),
         verticalAlignment = Alignment.CenterVertically) {

@@ -56,10 +56,10 @@ class CanDataTest {
     private fun state(v: Map<String, Double>) = CarFrame.state(v, false, false)
 
     @Test fun iconAgreesWithItsValue() {
-        val v = mapOf("door_fl" to 1.0, "light_dipped" to 1.0)
+        val v = mapOf("door_fl" to 1.0, "light_dip" to 1.0)
         val s = state(v)
         assertEquals(UiCell("open", true), CanData.ui("door_fl", v, s, null))
-        assertEquals(UiCell("on", true), CanData.ui("light_dipped", v, s, null))
+        assertEquals(UiCell("on", true), CanData.ui("light_dip", v, s, null))
         assertNull(CanData.ui("coolant", v, s, null))
     }
 

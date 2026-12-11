@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.R
 import ua.megaopen.companion.board.Board
+import ua.megaopen.companion.ui.Palette
 
 /** How alive the link to the board is: [Fresh] green, [Stale] yellow, [Gone] red. */
 enum class LinkHealth { Fresh, Stale, Gone }
@@ -60,9 +61,9 @@ object LinkBadge {
     }
 
     fun color(h: LinkHealth) = when (h) {
-        LinkHealth.Fresh -> Color(0xFF81C784)
-        LinkHealth.Stale -> Color(0xFFFFD54F)
-        LinkHealth.Gone -> Color(0xFFE57373)
+        LinkHealth.Fresh -> Palette.Ok
+        LinkHealth.Stale -> Palette.Warn
+        LinkHealth.Gone -> Palette.Bad
     }
 
     fun viaName(via: Board.Via?): Int = when (via) {
@@ -100,7 +101,7 @@ fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier
         }, age.value)
     }
     Row(
-        modifier.background(Color(0xCC14161B), RoundedCornerShape(50))
+        modifier.background(Palette.GlassChip, RoundedCornerShape(50))
             .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

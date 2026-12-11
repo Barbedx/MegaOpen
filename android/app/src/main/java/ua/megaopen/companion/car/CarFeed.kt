@@ -50,7 +50,7 @@ object CarFrame {
         put("door_fl", SyuCanbus.DOOR_FL); put("door_fr", SyuCanbus.DOOR_FR)
         put("door_rl", SyuCanbus.DOOR_RL); put("door_rr", SyuCanbus.DOOR_RR)
         put("boot", SyuCanbus.DOOR_BOOT); put("bonnet", SyuCanbus.DOOR_BONNET)
-        put("light_pos", SyuCanbus.LAMP_POS); put("light_dipped", SyuCanbus.LAMP_DIPPED)
+        put("light_pos", SyuCanbus.LAMP_POS); put(Sig.LIGHT_DIP, SyuCanbus.LAMP_DIPPED)
         put("light_main", SyuCanbus.LAMP_MAIN)
         put("ind_left", SyuCanbus.IND_LEFT); put("ind_right", SyuCanbus.IND_RIGHT)
         return out
@@ -84,7 +84,7 @@ object CarFrame {
      * the car yet; the canbox has none): 0 closed, 1 stowed; 2 closing / 3 opening and the
      * rest leave it "not known", so the view keeps the model it has until the roof settles.
      */
-    fun roofUp(v: Map<String, Double>): Boolean? = when (v["roof_pos"]?.toInt()) { 0 -> true; 1 -> false; else -> null }
+    fun roofUp(v: Map<String, Double>): Boolean? = Sig.roofUp(v[Sig.ROOF_POS])
 
     /**
      * What the view is told. [leftOn] / [rightOn]: the indicators after the
@@ -102,7 +102,7 @@ object CarFrame {
             steeringDeg = (v["steering"] ?: 0.0).toFloat(),
             doors = doors,
             lamps = Lamps(
-                position = on(v, "light_pos"), dipped = on(v, "light_dipped"), main = on(v, "light_main"),
+                position = on(v, "light_pos"), dipped = on(v, Sig.LIGHT_DIP), main = on(v, "light_main"),
                 fogFront = on(v, "fog_front"), fogRear = on(v, "fog_rear"),
                 brake = on(v, "brake"), reverse = reverse(v),
             ),
@@ -156,6 +156,17 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
     /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
     val manual = MutableStateFlow<CarState?>(null)
 
+    /**
+     * The board's last `/api/map?live=1` answer as it came, with the `?meta=1`
+     * it is read by and when it came: the CAN view and the reminders read it
+     * instead of asking the board again (its httpd is small). Null: no answer
+     * from [board] now.
+     */
+    data class BoardLive(val board: Board, val meta: JSONObject, val live: JSONObject, val atMs: Long)
+
+    private val _boardLive = MutableStateFlow<BoardLive?>(null)
+    val boardLive: StateFlow<BoardLive?> = _boardLive
+
     @Volatile private var fromBoard: Map<String, Double> = emptyMap()
     @Volatile private var link = Link()
 
@@ -168,24 +179,28 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
                 // The board on its own pace: a slow answer never holds the canbox back.
                 launch {
                     var names: List<String> = emptyList()
+                    var meta = JSONObject()
                     var namesOf: Board? = null
                     while (true) {
                         val b = board.value
                         if (b?.via != link.via) link = Link(b?.via)
                         fromBoard = if (b == null) emptyMap() else try {
                             if (namesOf !== b || names.isEmpty()) {
-                                names = CarFrame.names(b.json("/api/map?meta=1"))
+                                meta = b.json("/api/map?meta=1")
+                                names = CarFrame.names(meta)
                                 namesOf = b
                             }
-                            CarFrame.values(names, b.json("/api/map?live=1")).also {
-                                link = Link(b.via, System.currentTimeMillis())
-                            }
+                            val live = b.json("/api/map?live=1")
+                            val now = System.currentTimeMillis()
+                            _boardLive.value = BoardLive(b, meta, live, now)
+                            CarFrame.values(names, live).also { link = Link(b.via, now) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             names = emptyList()
                             emptyMap()
                         }
+                        if (fromBoard.isEmpty()) _boardLive.value = null
                         delay(if (fromBoard.isEmpty()) 3_000 else boardEveryMs)
                     }
                 }
@@ -209,6 +224,7 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
             }
         } finally {
             _frames.value = null
+            _boardLive.value = null
             canbox.stop()
         }
     }
@@ -216,5 +232,25 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
     companion object {
         /** The hand's state over the sources' while there is one. */
         fun byHand(f: Frame, hand: CarState?) = if (hand == null) f else f.copy(state = hand, byHand = true)
+
+        /** How old a [BoardLive] may be to stand in for a GET of its own: about two of the feed's rounds. */
+        const val FRESH_MS = 1_500L
+
+        /** [l] when it is [board]'s and younger than [FRESH_MS] at [nowMs], else null: ask the board. */
+        fun fresh(l: BoardLive?, board: Board?, nowMs: Long): BoardLive? =
+            l?.takeIf { board != null && it.board === board && nowMs - it.atMs in 0..FRESH_MS }
+
+        /**
+         * Is [sig] on (has a value, not 0) in [l], the way `/api/signal` says it:
+         * a signal with no value, or a name the board does not have, is off.
+         */
+        fun on(l: BoardLive, sig: String): Boolean {
+            val i = CarFrame.names(l.meta).indexOf(sig)
+            if (i < 0) return false
+            val row = l.live.optJSONArray("sigs")?.optJSONArray(i) ?: return false
+            if (row.isNull(0)) return false
+            val v = row.optDouble(0)
+            return !v.isNaN() && v != 0.0
+        }
     }
 }

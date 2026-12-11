@@ -44,6 +44,7 @@ import ua.megaopen.companion.itpms.ItpmsAuto
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import ua.megaopen.companion.ui.Palette
 
 /**
  * The telemetry panel beside the car: the tyres (iTPMS) and the wheels (ABS)
@@ -57,12 +58,12 @@ object Telemetry {
     val WARNING = Color(0xFFFBB315)
     val SERIOUS = Color(0xFFF18A59)
     val CRITICAL = Color(0xFFDC3C3D)
-    private val INK = Color(0xFFD7DBE1)
-    private val INK_DIM = Color(0xFF8A919C)
+    private val INK = Palette.Ink
+    private val INK_DIM = Palette.InkDim
     private val GRID = Color(0x22FFFFFF)
-    private val SURFACE = Color(0xD914161B)
+    private val SURFACE = Palette.Glass
     /** A page of the narrow window: its colour, the opacity is the setting's. */
-    private val PAGE_BG = Color(0xFF14161B)
+    private val PAGE_BG = Palette.Page
 
     /** One measure: its signal, a title, a unit, a fixed range (the graph never rescales mid-drive). */
     data class Measure(val sig: String, val title: Int, val unit: String, val min: Float, val max: Float, val decimals: Int = 0, val scale: Float = 1f)
@@ -74,10 +75,10 @@ object Telemetry {
         Measure("boost", R.string.tel_boost, "bar", -0.8f, 1.6f, 2),
         Measure("eng_temp", R.string.tel_eng_temp, "°C", 20f, 120f),
         Measure("batt_v", R.string.tel_batt, "V", 11f, 15f, 1),
-        Measure("heater_w", R.string.tel_heater, "W", 0f, 1000f),
+        Measure(Sig.HEATER_W, R.string.tel_heater, "W", 0f, 1000f),
         Measure("accel_lat", R.string.tel_accel_lat, "g", -1f, 1f, 2),
         Measure("yaw_rate", R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
-        Measure("wheel_spread", R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
+        Measure(Sig.WHEEL_SPREAD, R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
     )
 
     /** The last [n] samples of each signal, newest last; NaN where a sample had none. */
@@ -116,7 +117,7 @@ object Telemetry {
 
     /** Each wheel's speed against the four's mean, in %; null when stopped or unknown. */
     fun slips(v: Map<String, Double>): List<Double?> {
-        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] }
+        val w = Sig.WHEELS.map { v[it] }
         if (w.any { it == null }) return listOf(null, null, null, null)
         val mean = w.sumOf { it!! } / 4
         if (mean < 50) return listOf(null, null, null, null)   // raw counts: a crawl reads as noise
@@ -125,10 +126,10 @@ object Telemetry {
 
     /** [v] plus "wheel_spread": the four wheels' fastest-to-slowest gap, % of the mean (the ABS's speeds). */
     fun withDerived(v: Map<String, Double>): Map<String, Double> {
-        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] ?: return v }
+        val w = Sig.WHEELS.map { v[it] ?: return v }
         val mean = w.average()
         if (mean < 50) return v   // raw counts: a crawl reads as noise
-        return v + ("wheel_spread" to (w.max() - w.min()) / mean * 100)
+        return v + (Sig.WHEEL_SPREAD to (w.max() - w.min()) / mean * 100)
     }
 
     @Composable

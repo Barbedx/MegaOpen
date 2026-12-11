@@ -11,6 +11,13 @@ import ua.megaopen.carview.Door
 class CarFrameTest {
     private fun v(code: Int, x: Int) = code to SyuCanbus.Value(code, intArrayOf(x), null, null, 0, 1)
 
+    @Test fun theBoardsDippedBeamIsLightDip() {
+        // The board's name (src/vehicle/Signals.cpp): its value lights the model, and the canbox's lands on the same key.
+        assertTrue(CarFrame.state(mapOf(Sig.LIGHT_DIP to 1.0), false, false).lamps.dipped)
+        assertEquals(1.0, CarFrame.fromSyu(mapOf(v(SyuCanbus.LAMP_DIPPED, 1)))[Sig.LIGHT_DIP])
+        assertEquals("light_dip", Sig.LIGHT_DIP)
+    }
+
     @Test fun nothingKnown() {
         assertFalse(CarFrame.known(emptyMap()))
         val s = CarFrame.state(emptyMap(), false, false)
