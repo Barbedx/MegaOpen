@@ -214,7 +214,7 @@ at build time; here it is an on-device expression language:
   a rule condition a boolean one (`speed > 10 && !lights_dipped`), an HU field
   binding one (it replaces ×÷+);
 - state through functions, not loops: `min max abs clamp if delta rate
-  integral avg(x, n s) held(c, n s) lookup`;
+  integral avg(x, n s) held(c, n s) latch(set, reset) lookup`;
 - factory formulas ship as rows like everything else.
 - **Decided (owner, 2026-10-28): what reads as one formula moves.** `fuel_pct`,
   the range and the average speed become factory formulas in `Derived`'s

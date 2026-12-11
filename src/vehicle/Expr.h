@@ -37,6 +37,8 @@
 // avg(x, n) (a moving average: exponential, time constant n s; 63 % of a step
 // after n s, 95 % after 3n),
 // held(c, n) (1 once c has held for n s). n must be a constant.
+// latch(set, reset) (1 from when set holds until reset holds; reset wins:
+// a hysteresis, `latch(speed >= 10, speed < 5)`).
 //
 // Portable: env:native tests it (test_expr).
 namespace Expr
