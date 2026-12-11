@@ -1135,7 +1135,15 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   indicators), front/rear fog, position, brake — from CAN (the board's
   signals). Check `steer` units and the indicator latch on the car.
 - **Doors and boot** open/close on the model (`door_*`, `boot`).
-- **Roof** (CC): not on CAN; from the ESP32 LINK. Low priority.
+- **Roof** (CC): the board decodes `roof_pos` from `0x684` b1.0/3 (0 closed, 1 stowed,
+  2 closing, 3 opening; DF_HYPOTHESIS: **not measured in the car yet**, test sheet step 7
+  in `docs/car-test-can-signals.md`; the canbox has no roof, so it needs the board).
+  The CC body (Settings › Body) now follows it: closed → the sedan model, stowed → the CC
+  model, with a dip to black between (a fade, not a fold; moving/no signal keeps the model).
+  To do: (1) measure `roof_pos` on the car (values, and whether `0x684` is the CC's roof at
+  all; the old note said "not on CAN, from the ESP32 LINK"); (2) the real fold: the roof
+  as its own node(s) in the .glb (two panels fold into a V into the boot; one piece cannot
+  fit the 1 m deck) with `CarState.roof` 0..1 instead of the two models.
 - **Road marks** at the sides move with the speed and bend with the steering.
 - **Speed** in figures, **boost** as a graph. Boost has no source yet: a
   MAP sensor on the board's ADC or the ESP32 LINK (owner to choose).

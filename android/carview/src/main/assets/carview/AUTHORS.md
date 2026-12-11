@@ -18,3 +18,11 @@ CC BY 4.0, with meshes merged per part and material by `tools/glb_merge_parts.js
 `megane_sedan.glb`, `megane_cc_open.glb`: "Renault Megane 2 Phase 2 sedan" by azul88007,
 https://sketchfab.com/3d-models/renault-megane-2-phase-2-sedan-0b6392dcfbf74641afa77e6e7caa1f01,
 CC BY 4.0; rigged by `tools/blender_rig_sedan.py`, the CC cut by `tools/blender_cut_roof.py`.
+Both are thinned for weak head units by `tools/glb_decimate.mjs` (meshopt simplifier,
+~130-146k → ~66k triangles each; nodes, pivots and materials unchanged): the same
+changes were made to both, so the roof state can be switched without the car jumping.
+
+`megane.glb` here (authored materials: `tools/glb_author_materials.js`) and
+`web/megane.glb` (the raw conversion; the page authors its materials itself) are the
+same model for two engines (Filament, WebView), not copies; `web/megane_eco.glb`,
+`_standard` and `_ultra` are the page's detail levels.

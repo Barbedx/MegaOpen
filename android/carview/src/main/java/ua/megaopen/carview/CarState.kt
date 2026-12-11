@@ -12,6 +12,8 @@ data class CarState(
     val indicatorLeft: Boolean = false,
     val indicatorRight: Boolean = false,
     val hazard: Boolean = false,
+    /** The CC's roof: true up (closed), false stowed, null not known. The host picks the model by it (the roof does not fold in the view yet). */
+    val roofUp: Boolean? = null,
 )
 
 enum class Door { FL, FR, RL, RR, BOOT }

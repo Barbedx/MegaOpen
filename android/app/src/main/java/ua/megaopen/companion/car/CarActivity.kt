@@ -8,6 +8,9 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -36,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarDisplay
@@ -59,6 +65,8 @@ class CarActivity : ComponentActivity() {
     private val graph get() = (application as App).graph
     private lateinit var car: CarDisplay
     private var look by mutableStateOf<CarLook?>(null)
+    /** The CC model on screen: roof up (the sedan) or stowed; the view starts stowed. */
+    private var roofUpShown = false
     private var pip by mutableStateOf(false)
     private var frame by mutableStateOf<CarFeed.Frame?>(null)
     private var fps by mutableIntStateOf(0)
@@ -187,8 +195,23 @@ class CarActivity : ComponentActivity() {
         val l = look ?: return
         // No background here: the SurfaceView draws under the window, an opaque
         // parent would hide it.
+        // The CC's roof does not fold yet: the model changes with the roof's state (the sedan with its
+        // roof up, the CC stowed), behind a dip to black: fade out, swap, fade in.
+        val veil = remember { Animatable(0f) }
+        val roof = shown?.roofUp
+        LaunchedEffect(roof) {
+            val fv = car as? FilamentCarView
+            if (fv == null || look?.body != "cc" || roof == null || roof == roofUpShown) return@LaunchedEffect
+            veil.animateTo(1f, tween(220))
+            roofUpShown = roof
+            fv.model = if (roof) CarModel.MEGANE_SEDAN else CarModel.MEGANE_CC_OPEN
+            fv.reload()
+            delay(250)
+            veil.animateTo(0f, tween(350))
+        }
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
+            if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
 
             CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, pip, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
@@ -207,7 +230,7 @@ class CarActivity : ComponentActivity() {
             if (tele && !pip && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
             if (settings && !pip) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
             if (test && !pip) CarControls(
-                demo = l.demo, shown = shown ?: CarState(), byHand = manual != null,
+                demo = l.demo, shown = shown ?: CarState(), byHand = manual != null, roofChip = l.engine == "filament" && l.body == "cc",
                 put = { s -> if (l.demo) applyLook(l.copy(demo = false)); hand(s) },
                 live = { hand(null); if (l.demo) applyLook(l.copy(demo = false)) },
                 auto = { hand(null); applyLook(l.copy(demo = !l.demo)) },

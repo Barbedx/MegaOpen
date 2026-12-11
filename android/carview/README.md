@@ -61,6 +61,7 @@ the `paint` and `rim` materials. x forward, y up, z right, ground at y = 0.
 
 ## Files
 
-`src/main/assets/carview/`: `megane.glb` (see `AUTHORS.md`), `megane_lamps.glb`,
+`src/main/assets/carview/`: `megane.glb` (see `AUTHORS.md`), `megane_sedan.glb` and
+`megane_cc_open.glb` (~66k triangles each, `tools/glb_decimate.mjs`), `megane_lamps.glb`,
 `road.glb`. Filament 1.74.0 (`filament-android`, `gltfio-android`): Java only,
 no Kotlin runtime pulled in.

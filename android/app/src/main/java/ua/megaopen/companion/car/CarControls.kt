@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CarControls(
-    demo: Boolean, shown: CarState, byHand: Boolean,
+    demo: Boolean, shown: CarState, byHand: Boolean, roofChip: Boolean,
     put: (CarState) -> Unit, live: () -> Unit, auto: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val m = shown
@@ -68,6 +68,7 @@ internal fun CarControls(
                 chip(m.indicatorLeft, R.string.car_t_left) { put(m.copy(indicatorLeft = !m.indicatorLeft)) }
                 chip(m.indicatorRight, R.string.car_t_right) { put(m.copy(indicatorRight = !m.indicatorRight)) }
                 chip(m.hazard, R.string.car_t_hazard) { put(m.copy(hazard = !m.hazard)) }
+                if (roofChip) chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
             }
         }
     }

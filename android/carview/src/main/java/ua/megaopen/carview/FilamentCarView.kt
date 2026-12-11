@@ -52,7 +52,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     // A TextureView, not a SurfaceView: it draws inside the window, so the host's
     // views on top (Compose included) and PiP need nothing special.
-    private val surface = TextureView(context)
+    private var surface = TextureView(context)
     private val ui = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
     private val display = DisplayHelper(context)
     private var scene: CarScene? = null
@@ -121,7 +121,12 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** Builds the scene again (after [model] changed). */
     fun reload() {
         if (scene == null) return
-        stopScene(); startScene()
+        stopScene()
+        // a new TextureView: the old one's surface stays tied to the destroyed engine and stays black
+        removeView(surface)
+        surface = TextureView(context)
+        addView(surface, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        startScene()
     }
 
     override fun onAttachedToWindow() {

@@ -73,6 +73,13 @@ object CarFrame {
     private fun on(v: Map<String, Double>, name: String) = (v[name] ?: 0.0) != 0.0
 
     /**
+     * The CC's roof from the board's `roof_pos` (0x684 b1.0/3, a hypothesis not measured in
+     * the car yet; the canbox has none): 0 closed, 1 stowed; 2 closing / 3 opening and the
+     * rest leave it "not known", so the view keeps the model it has until the roof settles.
+     */
+    fun roofUp(v: Map<String, Double>): Boolean? = when (v["roof_pos"]?.toInt()) { 0 -> true; 1 -> false; else -> null }
+
+    /**
      * What the view is told. [leftOn] / [rightOn]: the indicators after the
      * latch ([IndicatorLatch]); the signals themselves may be blink pulses.
      */
@@ -93,6 +100,7 @@ object CarFrame {
                 brake = on(v, "brake"), reverse = on(v, "reverse"),
             ),
             indicatorLeft = leftOn && !both, indicatorRight = rightOn && !both, hazard = both,
+            roofUp = roofUp(v),
         )
     }
 }
