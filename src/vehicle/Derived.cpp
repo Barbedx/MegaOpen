@@ -12,8 +12,6 @@ namespace Vehicle
         const uint8_t kNoLights[]  = {SIG_SPEED, SIG_LIGHT_DIPPED, SIG_LIGHT_MAIN};
         const uint8_t kHandbrake[] = {SIG_SPEED, SIG_HANDBRAKE};
         const uint8_t kService[] = {SIG_SERVICE_KM, SIG_ODO_CLUSTER};
-        // Vehicle::Itpms: the tyre check and what it sends to the head unit.
-        const uint8_t kTyres[] = {SIG_WHEEL_FL, SIG_WHEEL_FR, SIG_WHEEL_RL, SIG_WHEEL_RR, SIG_STEERING};
 
         template <size_t N>
         uint8_t give(const uint8_t (&a)[N], const uint8_t*& list) { list = a; return (uint8_t)N; }
@@ -40,12 +38,6 @@ namespace Vehicle
             case SIG_DRIVE_NO_LIGHTS: return give(kNoLights, list);
             case SIG_DRIVE_HANDBRAKE: return give(kHandbrake, list);
             case SIG_SERVICE_CALC: return give(kService, list);
-            case SIG_TYRE_FL: case SIG_TYRE_FR: case SIG_TYRE_RL: case SIG_TYRE_RR:
-            case SIG_TYRE_STATE: case SIG_TYRE_LOW:
-            case SIG_TPMS_PRESENT: case SIG_TPMS_ALARM: case SIG_TPMS_SHOW_SPARE:
-            case SIG_TPMS_DIAGRAM: case SIG_TPMS_UNIT:
-            case SIG_TPMS_FL: case SIG_TPMS_FR: case SIG_TPMS_RL: case SIG_TPMS_RR:
-                                   return give(kTyres, list);
             default:             list = nullptr; return 0;
         }
     }

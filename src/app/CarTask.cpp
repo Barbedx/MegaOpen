@@ -6,7 +6,6 @@
 #include "CarDiag.h"
 #include "../vehicle/CanDecode.h"
 #include "../vehicle/Derived.h"
-#include "../vehicle/Itpms.h"
 #include "../utils/LogBus.h"
 #include "../utils/Snapshot.h"
 #include "freertos/queue.h"
@@ -33,7 +32,7 @@ namespace App
             uint32_t           s_paced = 0;          // times that sleep was taken ([car] paced=)
             constexpr uint32_t BUS_SILENT_MS = 5000; // no frame from any source: the values are stale
 
-            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try, TyreCal, TyreSwap };
+            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try };
             struct Cmd {
                 Op       op = Op::Pin;
                 uint8_t  sig = 0;
@@ -58,11 +57,6 @@ namespace App
             Vehicle::CanDecode s_decode;
             Vehicle::Derived   s_derived;
             volatile uint8_t   s_rmLights = Vehicle::Derived::LIGHTS_KMH, s_rmBrake = Vehicle::Derived::BRAKE_KMH;
-            // The tyre check (Vehicle::Itpms): Settings > Tyres as three bytes any
-            // task writes, the view the page reads.
-            Vehicle::Itpms     s_itpms;
-            volatile uint8_t   s_tyThr = 15, s_tyBarF = 22, s_tyBarR = 20;
-            Snapshot<Vehicle::Itpms::View> s_tyrePub;
             // Settings › Gears: written by any task, applied by this one.
             portMUX_TYPE       s_gearMux = portMUX_INITIALIZER_UNLOCKED;
             uint16_t           s_gearSet[6] = {91, 147, 207, 275, 359, 431};
@@ -157,7 +151,6 @@ namespace App
             struct Keep {
                 int32_t km = -1, kmC = -1;
                 Vehicle::Derived::Service svc;
-                Vehicle::Itpms::Cal tyre;
                 bool restored = false;
             };
             Keep           s_keepNow;      // this task's
@@ -165,8 +158,6 @@ namespace App
 
             void svcRestore();
             extern Vehicle::Derived::Service s_svcSaved;
-            void tyreRestore();
-            extern Vehicle::Itpms::Cal s_tyreSaved;
 
             void odoRestore(uint32_t now)
             {
@@ -183,11 +174,9 @@ namespace App
                     LOGI("car", "odometer from NVS: %ld km (cluster %ld km), until the car sends it",
                                    (long)km, (long)kmC);
                 svcRestore();
-                tyreRestore();
                 s_keepNow.km = km;
                 s_keepNow.kmC = kmC;
                 s_keepNow.svc = s_svcSaved;
-                s_keepNow.tyre = s_tyreSaved;
                 s_keepNow.restored = true;
                 s_keep.publish(s_keepNow);
             }
@@ -225,65 +214,6 @@ namespace App
                                (long)v.base, (long)v.odo, (long)v.step);
             }
 
-            // The tyre check's calibration (Itpms::Cal): "odo" tyK, ty0..ty3 (ppm,
-            // FL FR RL RR). Saved when a calibration ends or the sides are swapped.
-            Vehicle::Itpms::Cal s_tyreSaved;
-            uint8_t             s_tyreSt = 0xFF, s_tyreLow = 0;   // the last ones logged
-
-            void tyreRestore()
-            {
-                Preferences p;
-                p.begin("odo", true);
-                Vehicle::Itpms::Cal c;
-                c.known = p.getBool("tyK", false);
-                c.ppm[0] = p.getInt("ty0", 0);
-                c.ppm[1] = p.getInt("ty1", 0);
-                c.ppm[2] = p.getInt("ty2", 0);
-                c.ppm[3] = p.getInt("ty3", 0);
-                p.end();
-                s_tyreSaved = c;
-                s_itpms.setCal(c);
-                if (c.known)
-                    LOGI("tyre", "calibration from NVS: FL %ld FR %ld RL %ld RR %ld ppm",
-                         (long)c.ppm[0], (long)c.ppm[1], (long)c.ppm[2], (long)c.ppm[3]);
-            }
-
-            // After a sample: a calibration that ended goes to NVS (through
-            // net_svc), a verdict that changed goes to the log.
-            void tyreKeep()
-            {
-                const Vehicle::Itpms::Cal& c = s_itpms.cal();
-                if (!(c == s_tyreSaved)) {
-                    s_tyreSaved = c;
-                    s_keepNow.tyre = c;
-                    s_keepNow.restored = false;
-                    s_keep.publish(s_keepNow);
-                    LOGI("tyre", "calibration: FL %ld FR %ld RL %ld RR %ld ppm against the mean of the four",
-                         (long)c.ppm[0], (long)c.ppm[1], (long)c.ppm[2], (long)c.ppm[3]);
-                }
-                const uint8_t st = s_itpms.state();
-                if (st == s_tyreSt && s_itpms.low() == s_tyreLow) return;
-                const Vehicle::Itpms::View v = s_itpms.view();
-                s_tyreSt = v.st;
-                s_tyreLow = v.low;
-                static const char* const kSt[] = {"no wheel data", "not calibrated", "calibrating", "waiting for a straight road", "ok", "LOW"};
-                static const char* const kWheel[] = {"", " FL", " FR", " RL", " RR"};
-                if (v.st == Vehicle::Itpms::ST_LOW)
-                    LOGW("tyre", "%s%s: FL %+ld FR %+ld RL %+ld RR %+ld, diagonal %+ld (%% x100)", kSt[v.st], kWheel[v.low],
-                         (long)v.dev[0], (long)v.dev[1], (long)v.dev[2], (long)v.dev[3], (long)v.diag);
-                else
-                    LOGI("tyre", "%s", kSt[v.st]);
-            }
-
-            // With [car], while there is a block to show.
-            void tyreLine()
-            {
-                const Vehicle::Itpms::View v = s_itpms.view();
-                if (!v.have || v.st == Vehicle::Itpms::ST_NONE) return;
-                LOGS("tyre", "st=%u low=%u FL %+ld FR %+ld RL %+ld RR %+ld diag %+ld (%% x100) blocks=%lu block=%u%% why=%u",
-                     (unsigned)v.st, (unsigned)v.low, (long)v.dev[0], (long)v.dev[1], (long)v.dev[2], (long)v.dev[3],
-                     (long)v.diag, (unsigned long)v.blocks, (unsigned)v.blockPct, (unsigned)v.why);
-            }
 
             void odoKeep(uint32_t now)
             {
@@ -618,14 +548,6 @@ namespace App
                     case Op::Try:
                         performRow(c.row, true);
                         return;
-                    case Op::TyreCal:
-                        s_itpms.calibrate();
-                        LOGI("tyre", "calibration asked: %u s of straight, steady driving above 40 km/h",
-                             (unsigned)(Vehicle::Itpms::CAL_BLOCKS * Vehicle::Itpms::BLOCK * Vehicle::Itpms::WIN / 50));
-                        return;
-                    case Op::TyreSwap:
-                        s_itpms.swapSides();
-                        return;
                 }
                 s_testsPub.publish(s_tests);
                 refreshVerified();
@@ -730,11 +652,6 @@ namespace App
                         s_derived.setGears(gs);
                     }
                     s_derived.update(*s_s.state, now);
-                    Vehicle::Itpms::Cfg tc;
-                    tc.thr = s_tyThr; tc.barF = s_tyBarF; tc.barR = s_tyBarR;
-                    s_itpms.setCfg(tc);
-                    s_itpms.update(*s_s.state, now, s_derived);
-                    tyreKeep();
                     learn(*s_s.state, now);
                     odoKeep(now);
                     svcKeep();
@@ -768,7 +685,6 @@ namespace App
                 for (uint8_t i = 0; i < s_s.n; ++i) s.srcDropped += s_s.src[i]->stats().dropped;
                 s.sources       = s_s.n;
                 s_stats.publish(s);
-                s_tyrePub.publish(s_itpms.view());
             }
 
             void logWindow()
@@ -797,7 +713,6 @@ namespace App
                 s_drainMax = 0;
                 s_busyMaxUs = 0;
                 driveLine();
-                tyreLine();
                 learnLog(millis());
             }
 
@@ -956,17 +871,6 @@ namespace App
             s_rmBrake = brakeKmh;
         }
 
-        void setTyres(uint8_t thr, uint8_t barFront, uint8_t barRear)
-        {
-            s_tyThr = thr;
-            s_tyBarF = barFront;
-            s_tyBarR = barRear;
-        }
-
-        Vehicle::Itpms::View tyres() { return s_tyrePub.read(); }
-        void tyresCalibrate() { Cmd c; c.op = Op::TyreCal; post(c); }
-        void tyresSwapped()   { Cmd c; c.op = Op::TyreSwap; post(c); }
-
         void pin(uint8_t sig, int32_t value)
         {
             Cmd c;
@@ -988,6 +892,21 @@ namespace App
         {
             static uint32_t seen = 0;
             static Keep     w;          // what NVS holds, as far as this task knows
+            // The board's own tyre check is gone (the app's ItpmsAuto took it,
+            // 2026-12-11): its calibration, "odo" tyK / ty0..ty3, goes once
+            // (no leftovers, as src/cfg/Migrations.h asks of Config's keys).
+            static bool tyresDropped = false;
+            if (!tyresDropped) {
+                tyresDropped = true;
+                Preferences p;
+                p.begin("odo", false);
+                uint8_t n = 0;
+                static const char* const kOld[] = {"tyK", "ty0", "ty1", "ty2", "ty3"};
+                for (const char* key : kOld)
+                    if (p.isKey(key) && p.remove(key)) ++n;
+                p.end();
+                if (n) LOGI("car", "the old tyre check's calibration dropped from NVS (%u key(s))", (unsigned)n);
+            }
             if (s_keep.seq() == seen) return;
             Keep k;
             seen = s_keep.read(k);
@@ -1001,13 +920,6 @@ namespace App
                 p.putInt("svB", k.svc.base);
                 p.putInt("svO", k.svc.odo);
                 p.putInt("svS", k.svc.step);
-            }
-            if (!(k.tyre == w.tyre)) {
-                p.putBool("tyK", k.tyre.known);
-                p.putInt("ty0", k.tyre.ppm[0]);
-                p.putInt("ty1", k.tyre.ppm[1]);
-                p.putInt("ty2", k.tyre.ppm[2]);
-                p.putInt("ty3", k.tyre.ppm[3]);
             }
             p.end();
             w = k;

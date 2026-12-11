@@ -226,6 +226,14 @@ void setup()
             LOGI("menu", "address on the panel: %s / %s\n", head, body);
         };
         m.wifiJoin = [] { g_wifi.joinNow(); };
+        // The row answers a press: WiFi off while the app is on USB (a press
+        // does nothing then), a join asked or under way, else the offer.
+        m.wifiJoinText = []() -> const char* {
+            if (g_wifi.off()) return "WiFi off: app on USB";
+            if (g_wifi.joinPending() || g_wifi.connecting()) return "WiFi: joining..";
+            return "WiFi: connect";
+        };
+        m.wakeUi = App::Ui::wake;
         m.restart = [] {
             LOGI("sys", "reboot requested from the panel menu");
             delay(300);                 // the glass gets its clear, the log its line
@@ -405,7 +413,6 @@ void setup()
         App::Car::begin(cs);
         App::Car::setReminderSpeeds(g_cfg.s().remindLightsKmh, g_cfg.s().remindBrakeKmh);
         App::Car::setGears(g_cfg.s().gearRatio);
-        App::Car::setTyres(g_cfg.s().tyreThr, g_cfg.s().tyreBarF, g_cfg.s().tyreBarR);
         LOGI("cfg", "NVS: %d entries of 32 B free", g_cfg.nvsFreeEntries());
         App::Car::start();
 #if FEATURE_CAN2

@@ -4,6 +4,7 @@
 #include <string>
 #include "ui/MenuEngine.h"
 #include "ui/MenuInput.h"
+#include "ui/MenuSender.h"
 #include "ui/SignalText.h"
 
 // The panel menu without a panel: the tree it builds from the registry and a
@@ -59,7 +60,7 @@ namespace
         {
             for (uint8_t i = 0; i < e.count(); ++i) {
                 if (item(i).rfind(text, 0) == 0) {
-                    while (e.cursor() != i) e.key(Cmd::Next);
+                    while (e.cursor() != i) e.key(e.cursor() < i ? Cmd::Next : Cmd::Prev);
                     return true;
                 }
             }
@@ -153,14 +154,19 @@ void test_submenu_and_back_keep_the_cursor()
     TEST_ASSERT_EQUAL(2, f.e.cursor());     // back on Lights
 }
 
-void test_cursor_wraps()
+// The ends stop the cursor (the Carminat's menus, MeganeCAN's "no wrap"): a
+// fast turn cannot lap the list (#292).
+void test_cursor_stops_at_the_ends()
 {
     Fixture f;
-    f.e.key(Cmd::Prev);                     // onto "< Exit"
-    f.e.key(Cmd::Prev);
-    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());
-    f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Prev));   // onto "< Exit"
     TEST_ASSERT_EQUAL(0, f.e.cursor());
+    TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Prev));     // stays
+    TEST_ASSERT_EQUAL(0, f.e.cursor());
+    for (uint8_t i = 0; i < 3 * f.e.count(); ++i) f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());     // the last, not round again
+    TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Next));
+    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());
 }
 
 // ---- editing ------------------------------------------------------------------------
@@ -350,6 +356,9 @@ void test_wifi_connect_row()
     TEST_ASSERT_EQUAL(Out::WifiJoin, f.e.key(Cmd::Select));
     TEST_ASSERT_TRUE(f.e.isOpen());
     TEST_ASSERT_EQUAL(6, f.e.cursor());
+    // The glue's text for the row: a join under way shows where the cursor is.
+    a.joinRow = [](void*, char* out, size_t cap) { snprintf(out, cap, "WiFi: joining.."); };
+    TEST_ASSERT_EQUAL_STRING("WiFi: joining..", f.item(6).c_str());
 }
 
 // ---- the car ------------------------------------------------------------------------
@@ -418,8 +427,8 @@ void test_screen_sliding_window()
     f.e.key(Cmd::Prev); at({2, 0, true, true});
     f.e.key(Cmd::Prev); at({1, 0, true, true});
     f.e.key(Cmd::Prev); at({0, 0, false, true});    // "< Exit": no up arrow
-    f.e.key(Cmd::Prev); at({5, 1, true, false});    // wraps to the last row
-    f.e.key(Cmd::Next); at({0, 0, false, true});    // and back to the first
+    f.e.key(Cmd::Prev); at({0, 0, false, true});    // the first: stays
+    f.e.key(Cmd::Next); at({0, 1, false, true});    // back down inside the window
     TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
 }
 
@@ -449,7 +458,7 @@ void test_every_row_fits()
     auto check = [&]() {
         Engine::Screen s;
         for (uint8_t i = 0; i < f.e.count(); ++i) {
-            while (f.e.cursor() != i) f.e.key(Cmd::Next);
+            while (f.e.cursor() != i) f.e.key(f.e.cursor() < i ? Cmd::Next : Cmd::Prev);
             f.e.screen(s);
             // The header on the small font, the item rows on the big one.
             TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
@@ -662,6 +671,112 @@ void test_every_menu_row_is_ascii()
     }
 }
 
+// ---- one op in flight (MenuSender, #292) --------------------------------------------
+// A fake panel: each accepted op gets a ticket and is "on the glass" only when
+// its verdict comes. What the glass shows is replayed in verdict order.
+using Sender = MenuUi::Sender;
+struct Glass {
+    Sender tx;
+    uint16_t next = 1, inFlight = 0;
+    Sender::Op op = Sender::Op::None;
+    Engine::Screen pending{}, screen{};
+    int8_t hl = -1;
+    std::string log;
+    // One ui pass: send what the sender says for `want`.
+    void pass(const Engine::Screen& want, uint32_t now)
+    {
+        const Sender::Op o = tx.next(want, now);
+        if (o == Sender::Op::None) return;
+        TEST_ASSERT_EQUAL_UINT16(0, inFlight);          // never two at once
+        inFlight = next++;
+        op = o;
+        pending = want;
+        tx.sent(o, want, inFlight, now);
+        log += o == Sender::Op::Screen ? "S" : "H";
+    }
+    // The panel answers the op in flight.
+    void answer(bool ok = true)
+    {
+        if (!inFlight) return;
+        if (ok) {
+            if (op == Sender::Op::Screen) { screen = pending; hl = -1; }
+            else hl = (int8_t)pending.sel;
+        }
+        TEST_ASSERT_TRUE(tx.done(inFlight, ok));
+        inFlight = 0;
+    }
+};
+
+void test_sender_folds_a_fast_turn_into_one_op_and_ends_on_the_cursor()
+{
+    Fixture f;
+    Glass g;
+    Engine::Screen s;
+    f.e.screen(s);
+    g.pass(s, 0);                                   // the menu opens: its screen
+    TEST_ASSERT_EQUAL_STRING("S", g.log.c_str());
+    // A fast turn while that screen waits: nothing else leaves.
+    for (int i = 0; i < 6; ++i) { f.e.key(Cmd::Next); f.e.screen(s); g.pass(s, 1 + i); }
+    TEST_ASSERT_EQUAL_STRING("S", g.log.c_str());
+    // Answers come one at a time; each pass sends what the cursor needs NOW.
+    for (uint32_t t = 100; g.inFlight; ++t) {
+        g.answer();
+        g.pass(s, t);
+    }
+    TEST_ASSERT_EQUAL(Sender::Op::None, g.tx.next(s, 200));
+    // The glass ends on the cursor: the right window, the right row highlighted.
+    TEST_ASSERT_TRUE(Sender::sameScreen(g.screen, s));
+    TEST_ASSERT_EQUAL_INT8((int8_t)s.sel, g.hl);
+    // Six steps cost at most a screen and a highlight after the first screen.
+    TEST_ASSERT_TRUE(g.log.size() <= 3);
+}
+
+void test_sender_highlight_waits_for_its_screen()
+{
+    Fixture f;
+    Glass g;
+    Engine::Screen s;
+    f.e.screen(s);
+    g.pass(s, 0);
+    g.answer();
+    g.pass(s, 1);                                   // the highlight of the open screen
+    g.answer();
+    // Past the window's edge: a new screen; its highlight not before its verdict.
+    for (int i = 0; i < 3; ++i) f.e.key(Cmd::Next);
+    f.e.screen(s);
+    g.pass(s, 10);
+    TEST_ASSERT_EQUAL_STRING("SHS", g.log.c_str());
+    g.pass(s, 11);
+    TEST_ASSERT_EQUAL_STRING("SHS", g.log.c_str());  // still waiting
+    g.answer();
+    g.pass(s, 12);
+    g.answer();
+    TEST_ASSERT_EQUAL_STRING("SHSH", g.log.c_str());
+    TEST_ASSERT_EQUAL_INT8((int8_t)s.sel, g.hl);
+}
+
+void test_sender_a_refused_op_or_a_lost_verdict_draws_again()
+{
+    Fixture f;
+    Glass g;
+    Engine::Screen s;
+    f.e.screen(s);
+    g.pass(s, 0);
+    g.answer(false);                                // the panel did not show it
+    g.pass(s, 1);
+    TEST_ASSERT_EQUAL_STRING("SS", g.log.c_str());
+    g.answer();
+    g.pass(s, 2);                                   // its highlight
+    TEST_ASSERT_EQUAL_STRING("SSH", g.log.c_str());
+    // No verdict at all: held for TIMEOUT_MS, then the screen again.
+    TEST_ASSERT_TRUE(g.tx.busy(2 + Sender::TIMEOUT_MS - 1));
+    TEST_ASSERT_EQUAL(Sender::Op::None, g.tx.next(s, 2 + Sender::TIMEOUT_MS - 1));
+    TEST_ASSERT_FALSE(g.tx.busy(2 + Sender::TIMEOUT_MS));
+    TEST_ASSERT_EQUAL(Sender::Op::Screen, g.tx.next(s, 2 + Sender::TIMEOUT_MS));
+    // Someone else's verdict is not ours.
+    TEST_ASSERT_FALSE(g.tx.done(999, true));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -676,7 +791,10 @@ int main(int, char**)
     RUN_TEST(test_lights_hidden_without_knobs);
     RUN_TEST(test_web_only_settings_stay_out);
     RUN_TEST(test_submenu_and_back_keep_the_cursor);
-    RUN_TEST(test_cursor_wraps);
+    RUN_TEST(test_cursor_stops_at_the_ends);
+    RUN_TEST(test_sender_folds_a_fast_turn_into_one_op_and_ends_on_the_cursor);
+    RUN_TEST(test_sender_highlight_waits_for_its_screen);
+    RUN_TEST(test_sender_a_refused_op_or_a_lost_verdict_draws_again);
     RUN_TEST(test_bool_toggles_at_once);
     RUN_TEST(test_bool_pressed_twice_toggles_twice);
     RUN_TEST(test_int_edit_in_brackets_then_commit);

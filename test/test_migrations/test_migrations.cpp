@@ -117,6 +117,20 @@ void test_v5_drops_the_guessed_first_gear_only()
     TEST_ASSERT_FALSE(f.has("g1"));
 }
 
+// v6: the board's tyre check went to the app; its three settings go. Safe twice.
+void test_v6_drops_the_tyre_settings()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "5"}, {"tyThr", "15"}, {"tyBarF", "22"}, {"tyBarR", "20"}, {"g2", "147"}};
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+    TEST_ASSERT_FALSE(f.has("tyThr"));
+    TEST_ASSERT_FALSE(f.has("tyBarF"));
+    TEST_ASSERT_FALSE(f.has("tyBarR"));
+    TEST_ASSERT_TRUE(f.has("g2"));
+    f.kv["cfgVer"] = "5";
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -149,6 +163,7 @@ int main(int, char**)
     RUN_TEST(test_v4_keeps_a_stored_role);
     RUN_TEST(test_v4_leaves_no_old_key);
     RUN_TEST(test_v5_drops_the_guessed_first_gear_only);
+    RUN_TEST(test_v6_drops_the_tyre_settings);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();
