@@ -17,12 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-11 — Companion's CAN view looks for `light_dipped`; the board's
-  signal is `light_dip`.** Its "what the app shows" cell for the dipped beam
-  never matches a row. Seen while writing the reminder formulas (audit 6b:
-  `light_dipped` failed with `expr_name`). Where:
-  `android/.../canview/CanData.kt` (`"light_dipped" ->`), against
-  `src/vehicle/Signals.cpp:39`.
+- **2026-12-11 — audit step 7 ("one alert text") closed without a change.**
+  The glass and the voice need two texts: the panel shows ASCII only
+  (`affa::toAscii`, `src/display/TextFold.h`), so the rule's popup is "Lights
+  off!", while the voice speaks in the app's voice language (Companion
+  `Phrases`, keyed by `voiceLang`, editable per alert). Not a duplicate.
+  Where: `src/vehicle/Rules.cpp` `reminderText`, `android/.../alerts/Alerts.kt`.
+- **2026-12-11 — Companion used `light_dipped`; the board's signal is
+  `light_dip`.** Worse than the CAN view's cell: `CarFrame` put the canbox's
+  dipped beam under `light_dipped` and read the model's dipped lamp from it, so
+  the board's `light_dip` never lit the model. Seen while writing the
+  reminder formulas (audit 6b: `expr_name`). FIXED on `audit/fix-light-dip`
+  (`Sig.LIGHT_DIP`).
 - **2026-12-11 — a settings file exported before car file version 2 does not
   get the reminder rows when imported.** `CarFile::upgrade` runs on the
   board's own `/cfg/car.json` at boot; `/api/config` and the GitHub copy
