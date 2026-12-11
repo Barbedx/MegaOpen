@@ -184,8 +184,6 @@
     <string name="car_demo">Демо: вигадана поїздка</string>
     <string name="car_src_manual">вручну</string>
     <string name="car_test">Перевірка вручну</string>
-    <string name="car_test_on">Вручну</string>
-    <string name="car_test_note">Увімкни: машинка слухає ці кнопки, а не канбокс чи плату.</string>
     <string name="car_t_fl">Передні ліві</string>
     <string name="car_t_fr">Передні праві</string>
     <string name="car_t_rl">Задні ліві</string>

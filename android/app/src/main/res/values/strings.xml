@@ -193,8 +193,6 @@
     <string name="car_demo">Demo: made-up driving</string>
     <string name="car_src_manual">by hand</string>
     <string name="car_test">Test by hand</string>
-    <string name="car_test_on">By hand</string>
-    <string name="car_test_note">Turn it on: the car shows these buttons, not the canbox or the board.</string>
     <string name="car_t_fl">Front left</string>
     <string name="car_t_fr">Front right</string>
     <string name="car_t_rl">Rear left</string>
