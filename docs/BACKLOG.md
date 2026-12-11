@@ -17,6 +17,41 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — #292's root cause is f079b6f (2026-11-24, the panel's
+  highlight): a menu screen coalesces in place, its highlights queue FIFO
+  behind it.** Since f079b6f a step inside the window sends only a Highlight,
+  enqueued plain FIFO (`PanelOps::render`, `d.enqueue`), while a scroll sends
+  `showMenu`, which the library puts in `RenderSlot::Menu` and coalesces at
+  the OLD job's place (`CarminatDisplay.cpp:242`). A fast turn queues
+  [screen1][hl][hl]; the next scroll's screen2 replaces screen1 in front, so
+  the glass shows screen2 and then the stale highlights of screen1's window
+  (the row jumps), and every highlight is an acknowledged frame, so the
+  queue drains late ("nothing, then suddenly again"). This is the mirror of
+  the reordering f079b6f fixed. fix/menu-292 (wake the ui task per key, stop
+  at the ends) treats the symptom; waking more often submits more
+  highlights and can lengthen that queue. The fix: one menu op in flight,
+  the next render only after its completion ticket, always the latest
+  cursor (the ui task already tracks tickets, UiWaits). Not done; not seen
+  on glass yet, read from the code. Where: `src/app/PanelMenu.cpp`
+  `render()`, `src/display/PanelOps.cpp` Highlight.
+- **2026-12-11 — boost over K-line? the friend's diesel sketch reads OBD
+  PID 0x0B the same way.** `OBD_DZIAŁA_PRAWIE_NEW.ino` (owner's Downloads):
+  ESP32, OBD2_KLine library, ISO 14230 fast init, header `C0 33 F1`, OBD
+  mode 01 PIDs 0D speed, 05 coolant, 0B MAP (kPa, shown /100 as bar), 0C rpm:
+  a diagnostic poll over K-line, no broadcast frame. On our car the engine's
+  Renault reads work on CAN (`ATSH 7E0`, `21A0`, the 2026-06-14 DDT4all log);
+  the standard OBD probe `7DF 02 01 00` seen on CAN in session 0607 got no
+  answer with the engine idling (788 rpm), so the legal OBD may be on K-line
+  (pin 7) here: not checked. K-line would give PID 0x0B, the MAP after the
+  throttle, not the boost sensor; the T-2CAN has no K-line transceiver.
+  What the captures cover: CAN A only (the car bus, 500k: ECM, ABS, UCH,
+  cluster, UPC, clim all on it); `can2` in the dumps is the head unit's UART.
+  Loaded driving is in them: full pedal (252/255) and torque up to 74 % in
+  sessions 1183 and 2335, 15 and 20 s at >= 50 % torque above 2500 rpm, so
+  boost was built while recording; every varying byte of every frame is a
+  field of the X84 matrix. What would make "not broadcast" proof: one
+  capture with a boost reading beside it (Car Scanner or the experiment
+  branch below) and `tools/can_corr.py corr`.
 - **2026-12-11 — boost IS there: the engine ECU's diagnostic read `21A0`
   (7E0/7E8), as Car Scanner shows it; it is in no broadcast frame.** (Corrects
   this session's first entry, "not on the car's bus", which the owner rightly
