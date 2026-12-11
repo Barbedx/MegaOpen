@@ -45,6 +45,8 @@ data class CarModel(
     val glow: List<Glow> = emptyList(),
     /** How long the roof's fold takes here (the car takes ~22 s). */
     val roofSeconds: Float = 6f,
+    /** Never drawn by the WebView engine (its licence: the paid CC); [load] with webView = true falls back. */
+    val filamentOnly: Boolean = false,
 ) {
     /** A door's turn: the node, the axis (y = a side door, z = a tailgate), its sign and the full angle in radians. */
     data class Hinge(val node: String, val axis: Char, val sign: Float, val maxRad: Float)
@@ -105,21 +107,30 @@ data class CarModel(
          * The body [id] ("estate", "sedan", "cc_open", "cc"; anything else: the estate). A body whose
          * .glb is not in the build gives its "fallback" (the bought CC -> the one cut from the sedan).
          */
-        fun load(assets: AssetManager, id: String): CarModel = load(
+        fun load(assets: AssetManager, id: String, webView: Boolean = false): CarModel = load(
             // the paid models are only in builds with megaopen-assets
             exists = { p -> runCatching { assets.open(p).close() }.isSuccess },
             text = { p -> assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } },
             id = id,
+            webView = webView,
         )
 
+        /** File names of the bodies the WebView engine must not show (CarView refuses to serve them). */
+        fun filamentOnlyFiles(assets: AssetManager): Set<String> {
+            val bodies = catalogue { p -> assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getJSONObject("bodies")
+            return bodies.keys().asSequence().map { bodies.getJSONObject(it) }
+                .filter { it.optBoolean("filamentOnly", false) }.map { it.getString("car") }.toSet()
+        }
+
         /** [load] over any file source (tests read the module's assets folder). */
-        internal fun load(exists: (String) -> Boolean, text: (String) -> String, id: String): CarModel {
+        internal fun load(exists: (String) -> Boolean, text: (String) -> String, id: String, webView: Boolean = false): CarModel {
             val c = catalogue(text)
             val bodies = c.getJSONObject("bodies")
             var name = if (bodies.has(id)) id else "estate"
             while (true) {
                 val b = bodies.getJSONObject(name)
-                if (exists("carview/" + b.getString("car")) || !b.has("fallback")) break
+                val allowed = !(webView && b.optBoolean("filamentOnly", false))
+                if ((allowed && exists("carview/" + b.getString("car"))) || !b.has("fallback")) break
                 name = b.getString("fallback")
             }
             return parse(merged(c, name), name)
@@ -162,6 +173,7 @@ data class CarModel(
                 roof = rows("roof").map { Step(it.getString(0), it.getString(1)[0], it.getString(2)[0], f(it, 3), f(it, 4), f(it, 5)) },
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
                 roofSeconds = num("roofSeconds"),
+                filamentOnly = o.optBoolean("filamentOnly", false),
             )
         }
     }

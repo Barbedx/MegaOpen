@@ -39,8 +39,13 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Called with a message when the page cannot run (no WebGL, a script error). */
     override var onError: ((String) -> Unit)? = null
 
-    override var model: CarModel = CarModel.load(context.assets, "estate")
-        set(v) { if (v.id == field.id) return; field = v; ready = false; web.loadUrl(pageUrl()) }
+    override var model: CarModel = CarModel.load(context.assets, "estate", webView = true)
+        set(v) {
+            // a Filament-only body (the paid CC: its licence forbids WebGL) is shown by its fallback here
+            val m = if (v.filamentOnly) CarModel.load(context.assets, v.id, webView = true) else v
+            if (m.id == field.id) return
+            field = m; ready = false; web.loadUrl(pageUrl())
+        }
 
     private fun pageUrl() = "https://$HOST/carview/view/index.html?ui=0&scene=night&body=${model.id}"
 
@@ -60,6 +65,9 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                 if (req.url.host != HOST) return null
                 val path = req.url.path.orEmpty().trimStart('/')
                 if (!path.startsWith("carview/")) return null
+                // the page never gets a Filament-only body's file, whatever it asks for
+                if (path.substringAfterLast('/') in CarModel.filamentOnlyFiles(context.assets))
+                    return WebResourceResponse("text/plain", "utf-8", 403, "Filament only", emptyMap(), "".byteInputStream())
                 return try {
                     WebResourceResponse(mime(path), if (mime(path).startsWith("text")) "utf-8" else null, context.assets.open(path))
                 } catch (e: Exception) {

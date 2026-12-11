@@ -24,7 +24,8 @@ android {
 // Paid car models (the Mégane CC: Swan3DStudios, no redistribution) live in a private repo,
 // megaopen-assets, laid out as assets/carview/<file>. Taken from -PmegaopenAssets, $MEGAOPEN_ASSETS
 // or a checkout beside this repo (../megaopen-assets); without one the build has the free models
-// only and CarModel.cc falls back to them. CI: .github/workflows/ci.yml (secret MEGAOPEN_ASSETS_KEY).
+// only and CarModel.load falls back to them. Never in CI or a release: the licence (TurboSquid
+// Standard) forbids an open format such as .glb in anything distributed; local builds only.
 val paidAssets = ((findProperty("megaopenAssets") as String?) ?: System.getenv("MEGAOPEN_ASSETS")
     ?: rootDir.resolve("../../megaopen-assets").path).let { file(it).resolve("assets") }
 if (paidAssets.isDirectory) {

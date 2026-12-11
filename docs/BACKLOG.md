@@ -28,11 +28,15 @@ where.
   (door rate 1.4/s, key/fill lights, the beams' cone and candela) are still
   written in both `CarScene.kt` and `view/index.html`; (4) WebView costs ~170 MB
   more (its renderer process) on the emulator; DUDU numbers to measure.
-- **2026-12-11 — the paid model and public builds.** `ci.yml` checks out
-  `megaopen-assets` when `MEGAOPEN_ASSETS_KEY` is set, so its APK artifact
-  would carry the paid .glb, downloadable by anyone signed in to GitHub;
-  `release.yml` deliberately does not (a public release APK). Settle with the
-  licence before setting the secret.
+- **2026-12-11 — the paid CC's licence (TurboSquid Standard, b).** No open
+  format (.glb, glTF, OBJ, an open-standard encrypted archive) and no WebGL
+  other than Unity/Unreal/Lumberyard/Stingray exports in anything
+  distributed. So: the CI step that fetched megaopen-assets is gone (CI is
+  out of minutes anyway); `cc` is `filamentOnly` in models.json (CarModel.load
+  with webView, CarView refuses the file, the page shows it only on
+  127.0.0.1 for the owner's own viewer). Open, awaiting the owner: a
+  proprietary binary format for Filament (keys in the private repo), ~3-3.5
+  days; until then the paid model is in local builds only.
 - **2026-12-11 — the bought CC model may not go into this public repo.**
   `megane_cc.glb` (Swan3DStudios, paid) is gitignored and built locally by
   `tools/blender_rig_cc.py`; no licence file came in the archives, and a public

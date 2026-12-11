@@ -8,11 +8,17 @@ import java.io.File
 /** carview/models.json: every body loads, bases and fallbacks resolve (the page reads the same file). */
 class CarModelTest {
     private val assets = File("src/main/assets")
-    private fun load(id: String, paid: Boolean) = CarModel.load(
+    private fun load(id: String, paid: Boolean, webView: Boolean = false) = CarModel.load(
         exists = { p -> File(assets, p).exists() || (paid && p == "carview/megane_cc.glb") },
         text = { p -> File(assets, p).readText() },
         id = id,
+        webView = webView,
     )
+
+    @Test fun thePaidCcIsNeverTheWebViewsBody() {
+        assertEquals("cc_open", load("cc", paid = true, webView = true).id)
+        assertTrue(load("cc", paid = true).filamentOnly)
+    }
 
     @Test fun everyBodyLoadsAndItsFilesAreThere() {
         for (id in listOf("estate", "sedan", "cc_open")) {

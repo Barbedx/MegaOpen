@@ -95,9 +95,13 @@ function merged(name) {                        // CarModel.merged: the body over
   const b = catalogue.bodies[name];
   return Object.assign(b.base ? merged(b.base) : structuredClone(catalogue.defaults), structuredClone(b));
 }
-async function resolve(id) {                   // CarModel.load: unknown -> estate; no .glb -> its fallback
+// A filamentOnly body (the paid CC: its licence forbids WebGL in anything distributed) is shown only by the
+// owner's own PC viewer (tools/ccview/serve.py on 127.0.0.1); in the app the page takes its fallback (CarView refuses the file too).
+const PC = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+async function resolve(id) {                   // CarModel.load(webView = true): unknown -> estate; no .glb or Filament-only -> its fallback
   let name = catalogue.bodies[id] ? id : 'estate';
-  while (!(await exists(catalogue.bodies[name].car)) && catalogue.bodies[name].fallback) name = catalogue.bodies[name].fallback;
+  const allowed = b => PC || !b.filamentOnly;
+  while (!(allowed(catalogue.bodies[name]) && await exists(catalogue.bodies[name].car)) && catalogue.bodies[name].fallback) name = catalogue.bodies[name].fallback;
   return { id: name, ...merged(name) };
 }
 const asked = Q.get('body') || 'cc';
