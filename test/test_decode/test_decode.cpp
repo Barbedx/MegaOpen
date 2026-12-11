@@ -134,7 +134,7 @@ void test_x84_rows_match_the_matrix_positions()
         {SIG_REVERSE_UPC, 0x215, 2, 0, 2},   {SIG_ACCEL_LONG, 0x2A0, 1, 0, 8},
         {SIG_AC_REQUEST, 0x35D, 1, 7, 1},    {SIG_REAR_DEFROST_REQ, 0x35D, 1, 5, 2},
         {SIG_WIPERS, 0x35D, 3, 0, 3},        {SIG_ROLLING, 0x35D, 5, 1, 1},
-        {SIG_SUN_LUX, 0x35D, 6, 0, 8},       {SIG_CLIM_AIR_SET, 0x374, 1, 0, 8},
+        {SIG_HEATER_W, 0x35D, 4, 3, 5},     {SIG_SUN_LUX, 0x35D, 6, 0, 8},       {SIG_CLIM_AIR_SET, 0x374, 1, 0, 8},
         {SIG_CLIM_FAN_STATE, 0x374, 2, 1, 2}, {SIG_CLIM_AC_SEL, 0x374, 2, 3, 1},
         {SIG_CLIM_EVAP, 0x374, 3, 0, 8},     {SIG_ENG_TEMP, 0x551, 1, 0, 8},
         {SIG_FUEL_COUNTER, 0x551, 2, 0, 8},  {SIG_FUEL_LOW, 0x5C5, 1, 2, 1},
@@ -271,6 +271,9 @@ void test_belts_lock_roof_climate_and_dynamics()
     TEST_ASSERT_EQUAL_INT32(3, s.get(SIG_WIPERS));
     TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_ROLLING));
     TEST_ASSERT_EQUAL_INT32(20000, s.get(SIG_SUN_LUX));
+    // 0x35D byte 4 low 5 bits x100 W: the PTC stage 6 = 600 W; the top 3 bits are not ours.
+    dec.apply(frame(0x35D, {0, 0, 0, 0xE6, 0, 0, 0, 0}), s, 10);
+    TEST_ASSERT_EQUAL_INT32(600, s.get(SIG_HEATER_W));
     // 0x2A0 at rest: 200 = 0 m/s2, 0x7FFF = 0 g and 0 deg/s; then -1 m/s2.
     dec.apply(frame(0x2A0, {200, 0x7F, 0xFF, 0x7F, 0xFF}), s, 10);
     TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_ACCEL_LONG));
@@ -553,7 +556,7 @@ void test_the_factory_table_loads_with_its_constants()
 {
     static DecodeTable a;
     a.factory();
-    TEST_ASSERT_EQUAL_UINT8(68, a.row.size());
+    TEST_ASSERT_EQUAL_UINT8(69, a.row.size());
     writeForTheSimulator(a);
     TEST_ASSERT_TRUE(a.bindConst(SIG_KEY_ON, 1));
     TEST_ASSERT_TRUE(a.bindConst(SIG_OUT_TEMP, -12));

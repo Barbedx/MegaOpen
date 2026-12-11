@@ -1531,6 +1531,7 @@
  "k.sig.tyre_state": "Tyres: state of the check",
  "k.sig.tyre_low": "Tyres: the low wheel (1 FL, 2 FR, 3 RL, 4 RR)",
  "k.sig.starter": "Starter cranking",
+ "k.sig.heater_w": "PTC heater: power commanded",
  "lv.cls.const": "Constants",
  "lv.cls.none": "No source",
  "lv.alerts": "Rules",

@@ -17,6 +17,14 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — the PTC heater (ТЕН) is on this car: `0x35D` b4.3/5 x100 W, factory row `heater_w` (DF_HYPOTHESIS).**
+  DDT (`ddt-db`): UCH `21 C1` byte 5 «PTCPowerDriven» x100 W is "identique CAN UCH_SystemControl.PTC"; the climate ECU's
+  `21 C2` byte 5 «Puissance électrique commandée» is the same field (5 bits, x100 W); `0x35D` already carries the UCH's
+  A/C and rear-defrost requests, so it is UCH_SystemControl. Captures (mo-4580, 8 sessions): 300 / 600 / 1000 W in 3-6 s
+  steps, 100-210 s after the engine started in the cold, off at 38-70 C of coolant (once flapping at 38/40 C, 1311); two
+  warm restarts (61 C, 74 C) also stepped. The climate sweep's `61 C0 08 00 00 00 00` («Type CTP» 0) is wrong or
+  uncoded: its evaporator-probe byte is 0 too, while the probe reads. Unconfirmed: the sign of the stages against
+  `21 C2` (car-test row 17). Where: `src/vehicle/decode_defaults.inc`, `Signals.h` `SIG_HEATER_W`.
 - **2026-12-02 — one unexplained crash on the first boot after an OTA of the
   settings-sync build (bench mo-8428, not reproduced).** The first OTA of the
   test build (c6c89de + CFGSYNC_BASE stand-in, 1.12.14 stamp) panicked inside

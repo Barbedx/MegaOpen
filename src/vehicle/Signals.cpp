@@ -221,6 +221,7 @@ namespace Vehicle
         {"tyre_state",      "0-5",    0,       5, 0, false, GRP_TPMS},
         {"tyre_low",        "0-4",    0,       4, 0, false, GRP_TPMS},
         {"starter",         "",       0,       1, 0, true,  GRP_ENGINE},
+        {"heater_w",        "W",      0,    3100, 0, false, GRP_CLIMATE},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,
