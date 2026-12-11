@@ -1,0 +1,115 @@
+package ua.megaopen.companion.car
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ua.megaopen.carview.Finish
+import ua.megaopen.carview.LampTint
+import ua.megaopen.carview.Quality
+import ua.megaopen.companion.R
+
+/** The car screen's settings sheet (the gear button): the look and the behaviour ([CarLook]). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { close() }) {
+        Surface(
+            Modifier.align(Alignment.CenterEnd).padding(12.dp).widthIn(max = 460.dp).clickable(enabled = false) {},
+            shape = RoundedCornerShape(20.dp), color = Color(0xF214161B),
+        ) {
+            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.car_settings), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalIconButton(onClick = close) { Icon(Icons.Filled.Close, stringResource(R.string.car_close)) }
+                }
+                Label(R.string.car_paint)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CarLook.PALETTE.forEach { (name, c) -> Swatch(stringResource(name), c, l.paint == c) { set(l.copy(paint = c)) } }
+                }
+                Choice(R.string.car_finish, Finish.entries, l.finish, {
+                    when (it) { Finish.METALLIC -> R.string.car_fin_metallic; Finish.PEARL -> R.string.car_fin_pearl
+                        Finish.SOLID -> R.string.car_fin_solid; Finish.MATTE -> R.string.car_fin_matte }
+                }) { set(l.copy(finish = it)) }
+                Label(R.string.car_rims)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CarLook.RIMS.forEach { (name, c) -> Swatch(stringResource(name), c, l.rims == c) { set(l.copy(rims = c)) } }
+                }
+                Choice(R.string.car_head_tint, LampTint.entries, l.head, ::tintName) { set(l.copy(head = it)) }
+                Choice(R.string.car_pos_tint, LampTint.entries, l.position, ::tintName) { set(l.copy(position = it)) }
+                Choice(R.string.car_quality, Quality.entries, l.quality, {
+                    when (it) { Quality.LOW -> R.string.car_q_low; Quality.MID -> R.string.car_q_mid; Quality.HIGH -> R.string.car_q_high }
+                }) { set(l.copy(quality = it)) }
+                Text(stringResource(R.string.car_quality_note), color = Color(0xFF7D8490), fontSize = 12.sp)
+                Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
+                Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
+                Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
+                Toggle(R.string.car_pip_tall, l.pipTall) { set(l.copy(pipTall = it)) }
+                Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
+                if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
+                Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
+            }
+        }
+    }
+}
+
+private fun tintName(t: LampTint) = if (t == LampTint.WARM) R.string.car_tint_warm else R.string.car_tint_cold
+
+@Composable
+private fun Label(id: Int) = Text(stringResource(id), color = Color(0xFFD7DBE1), fontSize = 14.sp)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <E> Choice(label: Int, all: List<E>, cur: E, name: (E) -> Int, pick: (E) -> Unit) {
+    Label(label)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { e -> FilterChip(selected = e == cur, onClick = { pick(e) }, label = { Text(stringResource(name(e))) }) }
+    }
+}
+
+@Composable
+private fun Toggle(label: Int, on: Boolean, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), color = Color(0xFFD7DBE1), fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = set)
+    }
+}
+
+@Composable
+private fun Swatch(name: String, c: Int, on: Boolean, pick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { pick() }) {
+        Box(Modifier.size(34.dp).background(Color(c), CircleShape)
+            .border(if (on) 3.dp else 1.dp, if (on) Color(0xFF3D7BFF) else Color(0x33FFFFFF), CircleShape))
+        Text(name, fontSize = 10.sp, color = Color(0xFFB8BEC8))
+    }
+}
