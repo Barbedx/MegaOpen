@@ -33,6 +33,16 @@
     <string name="alert_lights">Driving without headlights</string>
     <string name="alert_handbrake">Driving with the handbrake on</string>
     <string name="alert_fuel">Low fuel</string>
+    <string name="alert_tyre_watch">Tyre: check the pressure</string>
+    <string name="alert_tyre_low">Tyre: pressure is dropping</string>
+    <string name="alert_tyre_new">Tyre changed (learned again)</string>
+    <string name="tyre_changed_action">Changed the tyre</string>
+    <string name="alert_tyre_ask">Tyre changed? (asks)</string>
+    <string name="tyre_ask_yes">Yes</string>
+    <string name="tel_reset_title">Pressure set?</string>
+    <string name="tel_reset_text">Remember the tyres as they are now as the normal, for all four wheels. Do it after inflating, changing or rotating.</string>
+    <string name="tel_reset_yes">Remember</string>
+    <string name="tel_reset_no">Cancel</string>
 
     <!-- Voice -->
     <string name="voice_title">Voice</string>
@@ -43,6 +53,11 @@
     <string name="lang_system">System</string>
     <string name="voice_volume">Volume %1$d%% (the music ducks while it speaks)</string>
     <string name="voice_sample">Volume check</string>
+    <string name="tyre_title">Tyre check</string>
+    <string name="tyre_watch">Yellow (check it) from %1$.2f %% faster than normal</string>
+    <string name="tyre_low">Orange (going down) from %1$.2f %%</string>
+    <string name="tyre_learn">Learn the normal over %1$d km of steady driving</string>
+    <string name="tyre_defaults">Back to defaults</string>
     <string name="voice_tts_settings">Text-to-speech settings</string>
     <string name="voice_no_tts_settings">This device has no text-to-speech settings screen</string>
     <string name="voice_engine_note">The voice is this device\'s text-to-speech engine. No Ukrainian voice: install it in the engine\'s settings (the Google engine has one), or pick English.</string>
@@ -121,6 +136,7 @@
     <string name="channel_alerts">Alerts</string>
     <string name="repeat_once">Once</string>
     <string name="repeat_every">every %1$d s</string>
+    <string name="repeat_every_min">every %1$d min</string>
     <string name="voice_speeds_note">From which speed the lights and handbrake reminders start: the board\'s settings › Reminders.</string>
     <string name="notify_title">Notifications</string>
     <string name="notify_on">Show the alerts as notifications</string>

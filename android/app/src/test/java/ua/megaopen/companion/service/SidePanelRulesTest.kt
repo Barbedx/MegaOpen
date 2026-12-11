@@ -5,10 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import ua.megaopen.companion.car.ItpmsAuto
-import ua.megaopen.companion.car.ItpmsAuto.State.LOW
-import ua.megaopen.companion.car.ItpmsAuto.State.OK
-import ua.megaopen.companion.car.ItpmsAuto.State.WATCH
+import ua.megaopen.companion.itpms.ItpmsAuto
+import ua.megaopen.companion.itpms.ItpmsAuto.State.LOW
+import ua.megaopen.companion.itpms.ItpmsAuto.State.OK
+import ua.megaopen.companion.itpms.ItpmsAuto.State.WATCH
 import ua.megaopen.companion.service.SidePanelRules.Tyres.Kind
 
 class SidePanelRulesTest {

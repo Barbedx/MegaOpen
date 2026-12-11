@@ -66,6 +66,10 @@ fun VoiceScreen(graph: AppGraph) {
             Note(stringResource(R.string.voice_engine_note))
         }
 
+        Section(stringResource(R.string.tyre_title)) {
+            ItpmsSettings(s.itpms) { c -> scope.launch { graph.settings.setItpms(c) } }
+        }
+
         Section(stringResource(R.string.voice_what)) {
             for (k in Phrases.KNOWN) {
                 SwitchRow(stringResource(k.label), k.sig !in s.off, { v -> scope.launch { graph.settings.setAlertOn(k.sig, v) } })
@@ -84,12 +88,12 @@ fun VoiceScreen(graph: AppGraph) {
                 }
                 // While it lasts: once, or again every N seconds until it is fixed.
                 val rep = s.repeatOf(k.sig, k.repeatS)
-                val choices = listOf(0, 15, 30, 60)
+                val choices = (listOf(0, 15, 30, 60) + k.repeatS).distinct().sorted()
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     choices.forEachIndexed { i, sec ->
                         SegmentedButton(selected = rep == sec, onClick = { scope.launch { graph.settings.setRepeat(k.sig, sec) } },
                             shape = SegmentedButtonDefaults.itemShape(i, choices.size)) {
-                            Text(if (sec == 0) stringResource(R.string.repeat_once) else stringResource(R.string.repeat_every, sec))
+                            Text(if (sec == 0) stringResource(R.string.repeat_once) else if (sec >= 120 && sec % 60 == 0) stringResource(R.string.repeat_every_min, sec / 60) else stringResource(R.string.repeat_every, sec))
                         }
                     }
                 }

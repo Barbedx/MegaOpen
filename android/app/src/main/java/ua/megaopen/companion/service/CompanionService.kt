@@ -24,8 +24,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
+import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
-import ua.megaopen.companion.car.ItpmsAuto
+import ua.megaopen.companion.itpms.ItpmsMonitor
+import ua.megaopen.companion.itpms.ItpmsStore
+import ua.megaopen.companion.alerts.TyreAlerts
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
 
@@ -64,33 +67,32 @@ class CompanionService : LifecycleService() {
         graph.snapshot.start()
         // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
         lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
-        reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection) { text -> speak(text) }
-        lifecycleScope.launch {
-            graph.connection.alerts.collect { a ->
-                val s = graph.settings.values.value
-                // Shown whether it is said or not: a gear is a window, not a phrase.
-                if (s.window) Phrases.show(a, s)?.let { window.show(it) }
-                val text = Phrases.say(a, s) ?: return@collect
-                speak(text)
-                reminders?.onAlert(a, text)
-            }
-        }
+        reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection, { text -> speak(text) },
+            local = { a -> TyreAlerts.holds(a, graph.tyres.value) })
+        lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
         // The door window and the tyre check, on each of its frames.
         lifecycleScope.launch {
-            val prefs = getSharedPreferences("itpms", MODE_PRIVATE)
-            val itpms = ItpmsAuto(ItpmsAuto.decode(prefs.getString("saved", null)))
+            val itpms = ItpmsMonitor(itpmsStore.load(), graph.settings.values.value.itpms)
+            this@CompanionService.itpms = itpms
             graph.tyres.value = itpms.view()
             var last = System.nanoTime()
             graph.car.frames.filterNotNull().collect { f ->
-                val now = System.nanoTime()
-                // the tyre check on the real data only (the board's wheels), never the demo
-                if (f.source.contains("board") && itpms.update(f.values, (now - last) / 1e9)) {
-                    graph.tyres.value = itpms.view()
-                    prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
+                // the tyre check on the real data only (the board's wheels), never the demo;
+                // dt runs from the last board frame, so a long gap is the car having been off
+                if (f.source.contains("board")) {
+                    val now = System.nanoTime()
+                    val st = graph.settings.values.value
+                    if (itpms.config != st.itpms) itpms.config = st.itpms
+                    val out = itpms.update(f.values, (now - last) / 1e9)
+                    if (out.windowClosed) {
+                        graph.tyres.value = out.view
+                        itpmsStore.save(itpms.saved)
+                    }
+                    for (e in out.events) announce(TyreAlerts.alert(e))
+                    last = now
                 }
-                last = now
                 if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value) && !panel.showing) doors.update(f.state) else doors.remove()
             }
         }
@@ -110,6 +112,18 @@ class CompanionService : LifecycleService() {
     }
 
     private var reminders: Reminders? = null
+    private val itpmsStore by lazy { ItpmsStore(getSharedPreferences("itpms", MODE_PRIVATE)) }
+    private var itpms: ItpmsMonitor? = null
+
+    /** An alert, the board's or the tyre check's: the window, the voice, the notification and the repeat. Main thread. */
+    private fun announce(a: Alert) {
+        val s = graph.settings.values.value
+        // Shown whether it is said or not: a gear is a window, not a phrase.
+        if (s.window) Phrases.show(a, s)?.let { window.show(it) }
+        val text = Phrases.say(a, s) ?: return
+        speak(text)
+        reminders?.onAlert(a, text)
+    }
     private val window by lazy { AlertWindow(this) }
     private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
     private val panel by lazy { SidePanel(this, graph) }
@@ -124,6 +138,10 @@ class CompanionService : LifecycleService() {
 
     // Started again (the board plugged in opened the app): look for it now.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TYRE_CHANGED) {
+            // «Changed the tyre» on a tyre alert: the new normal is learned now
+            itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
+        }
         graph.connection.poke()
         return super.onStartCommand(intent, flags, startId)
     }
@@ -155,6 +173,7 @@ class CompanionService : LifecycleService() {
     }
 
     companion object {
+        const val ACTION_TYRE_CHANGED = "ua.megaopen.companion.TYRE_CHANGED"
         private const val CHANNEL = "board"
         private const val NOTE_ID = 1
 

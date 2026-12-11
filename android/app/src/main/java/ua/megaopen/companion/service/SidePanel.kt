@@ -49,7 +49,7 @@ import ua.megaopen.companion.car.CarChips
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.car.LinkBadgeView
-import ua.megaopen.companion.car.ItpmsAuto
+import ua.megaopen.companion.itpms.ItpmsAuto
 import ua.megaopen.companion.car.RoundButton
 import ua.megaopen.companion.ui.CompanionTheme
 

@@ -1,7 +1,7 @@
-package ua.megaopen.companion.car
+package ua.megaopen.companion.itpms
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sin
@@ -24,10 +24,10 @@ class ItpmsAutoTest {
 
     @Test fun learnsOnItsOwnThenOk() {
         val t = ItpmsAuto()
-        drive(t, 10.0)
+        drive(t, 4.0)
         assertEquals(ItpmsAuto.State.LEARNING, t.view().state[0])
-        assertTrue(t.view().learned in 0.2..0.5)
-        drive(t, 25.0)
+        assertTrue(t.view().learned in 0.3..0.5)          // 10 km by default: two of five windows
+        drive(t, 8.0)
         assertTrue(t.view().state.all { it == ItpmsAuto.State.OK })
         assertEquals(1.0, t.view().learned, 0.0)
     }
@@ -62,7 +62,7 @@ class ItpmsAutoTest {
         drive(t, 32.0)
         val back = ItpmsAuto(ItpmsAuto.decode(ItpmsAuto.encode(t.saveState)))
         assertTrue(back.view().state.all { it == ItpmsAuto.State.OK })
-        assertNull(back.view().devPct[0])
+        assertNotNull(back.view().devPct[0])      // the last window's deviations are saved too
         drive(back, 8.0, doubleArrayOf(0.006, 0.0, 0.0, 0.0))
         assertEquals(ItpmsAuto.State.WATCH, back.view().state[0])
     }

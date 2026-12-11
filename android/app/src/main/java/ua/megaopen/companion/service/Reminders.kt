@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.alerts.TyreAlerts
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.MainActivity
@@ -42,6 +43,8 @@ class Reminders(
     private val settings: Settings,
     private val connection: BoardConnection,
     private val say: (String) -> Unit,
+    /** The alert's condition on this device (the tyre check), or null: not one of those, ask the board. */
+    private val local: (Alert) -> Boolean? = { null },
 ) {
     private val jobs = HashMap<String, Job>()
 
@@ -59,16 +62,17 @@ class Reminders(
         val s = settings.values.value
         val k = Phrases.kind(a.sig)
         val repeatS = k?.let { s.repeatOf(it.sig, it.repeatS) } ?: 0
-        jobs.remove(a.sig)?.cancel()
-        show(a.sig, k?.label, text, lasting = repeatS > 0)
+        val key = keyOf(a)
+        jobs.remove(key)?.cancel()
+        show(key, a, k?.label, text, lasting = repeatS > 0 || k?.sticky == true)
         if (repeatS <= 0) return
-        jobs[a.sig] = scope.launch {
+        jobs[key] = scope.launch {
             var lastSaid = SystemClock.elapsedRealtime()
             var errors = 0
             try {
                 while (isActive) {
                     delay(CHECK_MS)
-                    when (still(a.sig)) {
+                    when (local(a) ?: still(a.sig)) {
                         false -> break
                         null -> if (++errors >= MAX_ERRORS) break else continue
                         true -> errors = 0
@@ -76,13 +80,13 @@ class Reminders(
                     if (SystemClock.elapsedRealtime() - lastSaid >= repeatS * 1000L) {
                         val again = Phrases.say(a, settings.values.value) ?: break
                         say(again)
-                        show(a.sig, k?.label, again, lasting = true)
+                        show(key, a, k?.label, again, lasting = true)
                         lastSaid = SystemClock.elapsedRealtime()
                     }
                 }
             } finally {
-                clear(a.sig)
-                if (jobs[a.sig] === coroutineContext[Job]) jobs.remove(a.sig)
+                clear(key)
+                if (jobs[key] === coroutineContext[Job]) jobs.remove(key)
             }
         }
     }
@@ -112,7 +116,7 @@ class Reminders(
         }
     }
 
-    private fun show(sig: String, label: Int?, text: String, lasting: Boolean) {
+    private fun show(sig: String, a: Alert, label: Int?, text: String, lasting: Boolean) {
         if (!settings.values.value.notify) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -128,12 +132,20 @@ class Reminders(
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
+        if (TyreAlerts.hasChangedAction(a)) {
+            val act = PendingIntent.getService(ctx, idOf(sig), Intent(ctx, CompanionService::class.java).setAction(CompanionService.ACTION_TYRE_CHANGED),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(0, ctx.getString(if (a.sig == TyreAlerts.ASK) R.string.tyre_ask_yes else R.string.tyre_changed_action), act)
+        }
         // A once-only alert does not stay for ever.
         if (!lasting) b.setTimeoutAfter(ONCE_SHOWN_MS)
         NotificationManagerCompat.from(ctx).notify(idOf(sig), b.build())
     }
 
     private fun clear(sig: String) = NotificationManagerCompat.from(ctx).cancel(idOf(sig))
+
+    /** One job and one notification per alert; per wheel for the tyres. */
+    private fun keyOf(a: Alert) = if (Phrases.kind(a.sig)?.perValue == true) "${a.sig}:${a.value}" else a.sig
 
     private fun idOf(sig: String) = 1000 + (sig.hashCode() and 0xFFFF)
 

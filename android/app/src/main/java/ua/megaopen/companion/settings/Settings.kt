@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.itpms.ItpmsConfig
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
@@ -57,6 +59,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val window: Boolean = true,
         /** The car view (car/CarLook.kt). */
         val car: CarLook = CarLook(),
+        /** The tyre check's thresholds and learning km (itpms/). */
+        val itpms: ItpmsConfig = ItpmsConfig(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -94,6 +98,11 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
             car = CarLook.read(p),
+            itpms = ItpmsConfig(
+                watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
+                lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
+                learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
+            ).sane(),
         )
     }
 
@@ -115,6 +124,12 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
+    /** The whole tyre config at once (sane values only reach the store). */
+    suspend fun setItpms(c: ItpmsConfig) = edit {
+        val s = c.sane()
+        it[ITPMS_WATCH] = s.watchPct; it[ITPMS_LOW] = s.lowPct
+        it[ITPMS_LEARN_KM] = s.learnKm
+    }
 
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {
@@ -140,6 +155,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val PENDING = stringPreferencesKey("pendingTag")
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
+        val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
+        val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
+        val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"

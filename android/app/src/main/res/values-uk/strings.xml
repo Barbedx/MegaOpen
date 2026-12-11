@@ -30,6 +30,16 @@
     <string name="alert_lights">Їду без фар</string>
     <string name="alert_handbrake">Їду на ручнику</string>
     <string name="alert_fuel">Мало пального</string>
+    <string name="alert_tyre_watch">Шина: перевірте тиск</string>
+    <string name="alert_tyre_low">Шина: тиск падає</string>
+    <string name="alert_tyre_new">Шину змінили (перевчено)</string>
+    <string name="tyre_changed_action">Міняв шину</string>
+    <string name="alert_tyre_ask">Шину змінили? (питає)</string>
+    <string name="tyre_ask_yes">Так</string>
+    <string name="tel_reset_title">Тиск виставлено?</string>
+    <string name="tel_reset_text">Запам\'ятати шини такими, як зараз, як норму для всіх чотирьох коліс. Роби це після підкачки, заміни чи перестановки.</string>
+    <string name="tel_reset_yes">Запам\'ятати</string>
+    <string name="tel_reset_no">Скасувати</string>
 
     <string name="voice_title">Голос</string>
     <string name="voice_on">Озвучувати попередження плати</string>
@@ -39,6 +49,11 @@
     <string name="lang_system">Системна</string>
     <string name="voice_volume">Гучність %1$d%% (музика стишується, поки говорить)</string>
     <string name="voice_sample">Перевірка гучності</string>
+    <string name="tyre_title">Перевірка шин</string>
+    <string name="tyre_watch">Жовтий (перевір) від %1$.2f %% швидше за норму</string>
+    <string name="tyre_low">Помаранчевий (спускає) від %1$.2f %%</string>
+    <string name="tyre_learn">Вчити норму на %1$d км рівної їзди</string>
+    <string name="tyre_defaults">Типові значення</string>
     <string name="voice_tts_settings">Налаштування синтезу мовлення</string>
     <string name="voice_no_tts_settings">На цьому пристрої немає екрана синтезу мовлення</string>
     <string name="voice_engine_note">Голос — це синтез мовлення цього пристрою. Немає українського голосу: поставте його в налаштуваннях рушія (у Google він є) або оберіть English.</string>
@@ -113,6 +128,7 @@
     <string name="channel_alerts">Попередження</string>
     <string name="repeat_once">Раз</string>
     <string name="repeat_every">кожні %1$d с</string>
+    <string name="repeat_every_min">кожні %1$d хв</string>
     <string name="voice_speeds_note">З якої швидкості нагадувати про фари й ручник — у налаштуваннях плати › Нагадування.</string>
     <string name="notify_title">Сповіщення</string>
     <string name="notify_on">Показувати попередження сповіщеннями</string>
