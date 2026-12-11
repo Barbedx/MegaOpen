@@ -141,6 +141,9 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
     /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
     val manual = MutableStateFlow<CarState?>(null)
 
+    /** The car screen (full or PiP) is on the display: it shows the doors itself, so the door window stays away. */
+    @Volatile var screenShown = false
+
     @Volatile private var fromBoard: Map<String, Double> = emptyMap()
     @Volatile private var link = Link()
 

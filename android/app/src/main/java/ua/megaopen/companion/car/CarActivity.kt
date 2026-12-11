@@ -118,6 +118,9 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
+    override fun onStart() { super.onStart(); graph.car.screenShown = true }
+    override fun onStop() { graph.car.screenShown = false; super.onStop() }
+
     override fun onDestroy() {
         graph.car.manual.value = null
         super.onDestroy()

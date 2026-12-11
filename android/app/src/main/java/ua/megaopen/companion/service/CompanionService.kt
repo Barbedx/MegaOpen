@@ -91,7 +91,7 @@ class CompanionService : LifecycleService() {
                     prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
                 }
                 last = now
-                if (graph.settings.values.value.car.doorWindow) doors.update(f.state) else doors.remove()
+                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.car.screenShown)) doors.update(f.state) else doors.remove()
             }
         }
         lifecycleScope.launch {
