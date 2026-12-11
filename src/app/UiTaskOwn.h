@@ -64,6 +64,7 @@ namespace App
 
             // ---- the car screen: three signals, instead of now-playing --------
             extern bool g_carScreen;
+            extern bool g_carIcon;        // the rows beside the pane, the pane a picture (CarIcon)
             extern uint8_t g_carSig[3];
             extern uint8_t g_carPreset;   // Cfg::CarPreset
             extern char s_carSent[3][MegaOpen::PanelOps::STR_MAX];

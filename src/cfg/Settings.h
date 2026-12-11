@@ -21,8 +21,8 @@ namespace Cfg
     // What the panel shows when nothing else holds the glass: one choice
     // (the owner, 2026-12-11: two switches left "which one wins" unclear).
     // Music: now-playing. Car: the car rows in its place. CarIcon: the car
-    // rows with a picture beside them (drawn as Car until its own screen
-    // lands). Clock: nothing of ours, the panel's own clock.
+    // rows beside the pane, the pane the first row's picture (CarIcon.h).
+    // Clock: nothing of ours, the panel's own clock.
     // Stored as the number, so new modes are appended.
     enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, _Count };
     inline bool showsMedia(uint8_t m) { return m != (uint8_t)ScreenMode::Clock; }

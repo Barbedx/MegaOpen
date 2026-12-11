@@ -403,6 +403,7 @@ void WebUi::routesMedia()
                 else if (mode == (uint8_t)Cfg::ScreenMode::Clock) mode = (uint8_t)Cfg::ScreenMode::Music;
                 m.mediaAuto = Cfg::showsMedia(mode);
                 m.carScreen = Cfg::showsCar(mode);
+                m.carIcon   = mode == (uint8_t)Cfg::ScreenMode::CarIcon;
                 save = true;
             }
             // Pane scene or "off", persisted by name like the style. "auto"

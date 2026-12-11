@@ -793,7 +793,7 @@
  "sc.noPanel": "display",
  "sc.panel": "Display",
  "sc.show": "Show",
- "sc.showH": "One choice: music, car data (with a picture beside it: drawn as car data for now) or only the clock.",
+ "sc.showH": "One choice: music, car data across the display, car data beside a picture of the first row (battery, thermometer, else a clock), or only the clock.",
  "sc.preview": "Display preview",
  "sc.layout": "Layout",
  "sc.onlyLayouts": "{0} supports only: {1}",

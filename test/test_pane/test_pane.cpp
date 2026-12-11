@@ -6,6 +6,9 @@
 #include <initializer_list>
 #include "display/MediaPane.h"
 #include "display/PaneImages.h"
+#include "display/CarIcon.h"
+#include <stdio.h>
+#include <stdlib.h>
 
 using MegaOpen::MediaPane;
 
@@ -961,9 +964,83 @@ static void test_the_clock_ring_is_closed_rather_than_dashed()
     }
 }
 
+// ---- the car screen's picture (CarIcon, ScreenMode::CarIcon) -----------------------
+
+namespace
+{
+    bool pixel(const uint8_t* b, int x, int y) { return b[y * 6 + x / 8] & (0x80 >> (x % 8)); }
+
+    int inked(const uint8_t* b)
+    {
+        int n = 0;
+        for (int i = 0; i < MediaPane::BYTES; ++i) n += __builtin_popcount(b[i]);
+        return n;
+    }
+
+    // MO_ICON_ASCII=1 prints each picture, to look at off the glass.
+    void show(const char* what, const uint8_t* b)
+    {
+        if (!getenv("MO_ICON_ASCII")) return;
+        printf("%s\n", what);
+        for (int y = 0; y < 48; ++y) {
+            for (int x = 0; x < 48; ++x) putchar(pixel(b, x, y) ? '#' : '.');
+            putchar('\n');
+        }
+    }
+}
+
+// The first row's unit picks the picture.
+void test_car_icon_by_unit()
+{
+    using MegaOpen::CarIcon::Icon;
+    using MegaOpen::CarIcon::forUnit;
+    TEST_ASSERT_TRUE(forUnit("V") == Icon::Battery);
+    TEST_ASSERT_TRUE(forUnit("C") == Icon::Thermometer);
+    TEST_ASSERT_TRUE(forUnit("km/h") == Icon::Clock);
+    TEST_ASSERT_TRUE(forUnit("") == Icon::Clock);
+    TEST_ASSERT_TRUE(forUnit(nullptr) == Icon::Clock);
+}
+
+// Three different pictures, each drawn inside the pane with some margin, the
+// same bytes every time (a still picture goes on the wire once); the clock
+// follows the time it is given.
+void test_car_icons_are_distinct_still_pictures()
+{
+    using MegaOpen::CarIcon::Icon;
+    using MegaOpen::CarIcon::draw;
+    uint8_t bat[MediaPane::BYTES], th[MediaPane::BYTES], clk[MediaPane::BYTES], again[MediaPane::BYTES];
+    draw(Icon::Battery, 0, bat);
+    draw(Icon::Thermometer, 0, th);
+    draw(Icon::Clock, 10 * 3600 + 56 * 60, clk);
+    show("battery", bat);
+    show("thermometer", th);
+    show("clock 10:56", clk);
+    for (const uint8_t* b : {bat, th, clk}) {
+        TEST_ASSERT_TRUE(inked(b) > 100);           // a picture, not a dot
+        TEST_ASSERT_TRUE(inked(b) < 48 * 48 / 2);   // not a block
+    }
+    TEST_ASSERT_TRUE(memcmp(bat, th, sizeof(bat)) != 0);
+    TEST_ASSERT_TRUE(memcmp(bat, clk, sizeof(bat)) != 0);
+    TEST_ASSERT_TRUE(memcmp(th, clk, sizeof(th)) != 0);
+    draw(Icon::Battery, 12345, again);                // the time means nothing to it
+    TEST_ASSERT_EQUAL_MEMORY(bat, again, sizeof(bat));
+    draw(Icon::Clock, 10 * 3600 + 57 * 60, again);
+    TEST_ASSERT_TRUE(memcmp(clk, again, sizeof(clk)) != 0);
+    // The battery and the thermometer leave the outer columns and rows clear.
+    for (const uint8_t* b : {bat, th})
+        for (int i = 0; i < 48; ++i) {
+            TEST_ASSERT_FALSE(pixel(b, 0, i));
+            TEST_ASSERT_FALSE(pixel(b, 47, i));
+            TEST_ASSERT_FALSE(pixel(b, i, 0));
+            TEST_ASSERT_FALSE(pixel(b, i, 47));
+        }
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_car_icon_by_unit);
+    RUN_TEST(test_car_icons_are_distinct_still_pictures);
     RUN_TEST(test_a_two_digit_remaining_time_is_not_truncated);
     RUN_TEST(test_two_long_times_drop_the_second_rather_than_overlapping);
     RUN_TEST(test_an_absurd_progress_ratio_does_not_iterate_millions_of_pixels);

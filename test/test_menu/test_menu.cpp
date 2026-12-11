@@ -156,7 +156,7 @@ void test_screen_modes()
     TEST_ASSERT_TRUE(Cfg::showsMedia((uint8_t)ScreenMode::Music));
     TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)ScreenMode::Music));
     TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::Car));
-    TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::CarIcon));     // drawn as Car for now
+    TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::CarIcon));     // the car rows, beside a picture
     TEST_ASSERT_FALSE(Cfg::showsMedia((uint8_t)ScreenMode::Clock));
     TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)ScreenMode::Clock));
     TEST_ASSERT_NULL(find("mediaScreen"));

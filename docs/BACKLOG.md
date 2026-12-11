@@ -23,10 +23,13 @@ where.
   listed only «Power off» (no address, «WiFi: connect» or «Restart» rows). Rewritten with
   the new tree on fix/menu. Left from the same audit, not done: Display › Music's «Layout»
   (15 layouts) and «Scene» (20 scenes) both offer `clock`, `vu` and `tape`
-  (`MediaScreen.cpp` layout list, `MediaPane.h` Scene), two names for one look each;
-  «Car+icon» is a choice drawn as «Car» until its screen lands (step 2: the car rows
-  with a 48x48 picture beside them; the art is AffaDisplay `d4583fd^:tools/gen_navicons.js`,
-  on glass in ebbdda3, bitmaps in its `examples/shared/nav_images.h`).
+  (`MediaScreen.cpp` layout list, `MediaPane.h` Scene), two names for one look each.
+  «Car+icon» (feat/car-icon) is written but never on glass: unchecked are the switch
+  from the car fullscreen to the info screen (a fullscreen left up swallows later text,
+  Settings.h `mediaLayout`), which side of the glass the pane is on (the owner asked for
+  the picture on the right; the panel decides), and how the 8-column rows read
+  ("ba 12.4V": `signalRow` keeps the value and cuts the name). The clock picture has a
+  second hand, so it is a new image every second, as the Clock scene is.
 
 - **2026-12-11 — rc3 in the car: the roof fold started only at "stowed"; the DUDU slot showed the menu.**
   Roof: `Sig.roofUp` dropped `roof_pos` 2/3 (closing/opening) as "unknown", so the view waited
