@@ -234,6 +234,8 @@
     <string name="tel_eng_temp">Coolant</string>
     <string name="tel_batt">Battery</string>
     <string name="tel_accel_lat">Lateral g</string>
+    <string name="tel_yaw">Yaw rate (ESP)</string>
+    <string name="tel_spread">Wheel spread (ABS)</string>
     <string name="tel_learning">learning the tyres: %1$d%% (steady straight driving)</string>
     <string name="car_src_none">no car data</string>
     <string name="car_error">3D error: %1$s</string>

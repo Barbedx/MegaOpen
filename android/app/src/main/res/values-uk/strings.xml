@@ -225,6 +225,8 @@
     <string name="tel_eng_temp">Темп. двигуна</string>
     <string name="tel_batt">Акумулятор</string>
     <string name="tel_accel_lat">Бокове прискорення</string>
+    <string name="tel_yaw">Рискання (ESP)</string>
+    <string name="tel_spread">Розбіг коліс (ABS)</string>
     <string name="tel_learning">вчу шини: %1$d%% (рівна їзда прямо)</string>
     <string name="car_src_none">немає даних машини</string>
     <string name="car_error">Помилка 3D: %1$s</string>

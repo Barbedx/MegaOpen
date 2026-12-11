@@ -1166,6 +1166,20 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   boost, coolant, battery, lateral g) and the wheels; boost has no source yet.
 - **Door window over every app** (2026-12-11, `service/DoorWindow.kt`):
   checked in BlueStacks; left to check in the car.
+- **Door window and the bonnet** (2026-12-11): reacts to the four doors and
+  the boot (`Door.BOOT`, view from behind). NOT the bonnet: `Door` has no
+  HOOD, the model has no hood node (3D work, #288-#290) and the car has no
+  source (`bonnet` signal exists, no factory row; bind by hand if a contact
+  exists, `docs/hu-decoder.md` §2a). Needs: the contact on CAN or a wire, a
+  hood hinge in the glb, `Door.HOOD` + `CarFeed` + a "front" view.
+- **Telemetry graphs without a source** (2026-12-11). Have and drawn: speed,
+  rpm, throttle, coolant, battery, lateral g, yaw rate (ESP, 0x2A0), wheel
+  spread (ABS wheel speeds 0x284/0x285, the iTPMS's input). Missing:
+  **boost / MAP** (no CAN frame decoded, `boost` has no board signal: needs a
+  MAP sensor on an ADC or the ECU's frame found in a capture); **ABS / ESP
+  intervention flag** (no bit decoded in 0x284/0x285/0x2A0: needs a capture
+  of an ABS stop on a gravel / wet road to find it); per-wheel iTPMS deviation
+  graph (the numbers are on the panel, the history is not kept: `ItpmsAuto`).
 - **Test bench**: BlueStacks (Android 9, 1920x1080, adb 127.0.0.1:5555) runs
   one app + one PiP only; the launcher + 3 PiP layout needs the Android 14
   emulator (freeform) or the DUDU.

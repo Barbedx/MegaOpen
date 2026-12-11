@@ -24,6 +24,10 @@ map; this file is the "where do I look" index for a session in the car.
   (date, what, evidence, where), even when it is off the task. Do not fix it on
   the side. The owner asks for a sweep from time to time; only then are entries
   fixed, moved to an Open section or dropped.
+- **Log reviews leave a trace.** After reading the board's logs
+  (`Barbedx/megaopen-logs`), add or extend an entry in `docs/BACKLOG.md` →
+  «Log reviews» (which board, boots, captures, what was not read, where the
+  next review starts). The next session starts after it, not from zero.
 - **Stored settings change format only through `src/cfg/Migrations.*`.**
   Config reads and writes today's NVS keys only; a renamed, retyped or dropped
   key is a step there (the recipe is in `Migrations.h`). A step removes the
