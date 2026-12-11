@@ -149,7 +149,8 @@ class CarFeed(private val canbox: SyuCanbus, private val board: StateFlow<Board?
                 while (true) {
                     if (demo()) {
                         _source.value = "demo"
-                        send(Frame(CarDemo.state((System.currentTimeMillis() - t0) / 1000.0), emptyMap(), "demo"))
+                        val t = (System.currentTimeMillis() - t0) / 1000.0
+                        send(Frame(CarDemo.state(t), CarDemo.values(t), "demo"))
                         delay(periodMs)
                         continue
                     }

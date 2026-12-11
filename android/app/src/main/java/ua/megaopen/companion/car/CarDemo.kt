@@ -30,6 +30,30 @@ object CarDemo {
         )
     }
 
+    /**
+     * Made-up telemetry for the same loop: rpm, throttle, a boost, temperatures,
+     * the battery, the lateral g, the wheels' raw speeds (the front left spins a
+     * little pulling away) and the tyres (the rear right a bit soft).
+     */
+    fun values(tSeconds: Double): Map<String, Double> {
+        val t = tSeconds % PERIOD
+        val s = state(tSeconds)
+        val v = s.speedKmh.toDouble()
+        val gear = when { v < 15 -> 1; v < 30 -> 2; v < 50 -> 3; v < 70 -> 4; else -> 5 }
+        val ratio = doubleArrayOf(0.0, 8.2, 14.5, 21.0, 28.5, 36.0)[gear]
+        val pulling = t < 10 || (t in 10.0..25.0 && sin(t * 1.7) > 0.3)
+        val throttle = when { t < 10 -> 70.0; t < 25 -> if (pulling) 45.0 else 18.0; t < 32 -> 0.0; else -> 8.0 }
+        val wheel = v * 31.0
+        val spin = if (t in 0.6..2.2) 1.09 else 1.0
+        return mapOf(
+            "speed" to v, "rpm" to maxOf(850.0, v / ratio * 1000), "throttle" to throttle,
+            "boost" to (throttle / 100 * 1.25 - 0.55 + if (t < 10) 0.25 else 0.0),
+            "eng_temp" to 89.0, "batt_v" to 14.1, "accel_lat" to s.steeringDeg / 540.0 * v / 160.0 * 1.4,
+            "wheel_fl" to wheel * spin, "wheel_fr" to wheel, "wheel_rl" to wheel * 0.998, "wheel_rr" to wheel * 1.004,
+            "tyre_fl" to 0.4, "tyre_fr" to -0.6, "tyre_rl" to 0.8, "tyre_rr" to -3.6, "tyre_low" to 0.0,
+        )
+    }
+
     fun state(tSeconds: Double): CarState {
         val t = tSeconds % PERIOD
         val speed = when {

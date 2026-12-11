@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — Companion: no clear "the board is connected and talking"
+  anywhere (owner).** The car screen says only the data source («канбокс»,
+  «плата», «немає даних»); Home shows the link state in a list item, PiP and
+  the door window show nothing. Wanted: one always-visible link badge (USB /
+  BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
+  Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
+- **2026-12-11 — Companion's car code grew in one go and needs tidying
+  (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
+  controls bar, the settings sheet, PiP, the test intent and the override
+  plumbing; settings are SharedPreferences (`CarPrefs`) beside the app's
+  DataStore `Settings`; two `CarFeed`s run at once (the service's for the door
+  window and iTPMS, the screen's own) and both poll the board; `graph.carOverride`
+  is a test hook living in AppGraph; strings `car_test_on`/`car_test_note`
+  are unused since the live controls. Plan: one feed in the service shared by
+  a StateFlow, the screen split into files (controls, settings, status), the
+  look into DataStore `Settings`. Where: `android/app/.../car/`, `service/`.
 - **2026-12-10 — handbrake and lights-off warnings wait for speed (owner:
   wrong).** `Derived::safety()` raises `SIG_DRIVE_HANDBRAKE` and
   `SIG_DRIVE_NO_LIGHTS` only above a speed band; a car with the handbrake up
@@ -1079,6 +1095,22 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 - **iTPMS review**: what it can tell, wheel slip from the wheel-speed
   spread, tyre pressure estimate; show it on the dashboard
   (`src/vehicle/Itpms.*`).
+  STARTED 2026-12-11 in the app (owner: no calibrate button, learn by itself,
+  spare the board): `car/ItpmsAuto.kt` + tests, run by CompanionService from
+  the board's raw `wheel_*`: steady straight windows of 2 km, normal learnt over
+  30 km (median), yellow at +0.35 % for 3 windows, orange at +0.7 %, relearn when
+  two wheels jump; saved in SharedPreferences `itpms`. Shown in the car screen's
+  telemetry panel. Left: thresholds checked on real drives (the logs), the
+  board's own Itpms (manual calibration) retired or kept as a fallback, an
+  alert (voice/window) when a wheel turns orange. Needs the board: the canbox
+  has no wheel speeds (Raise RAV4 0x25 only carries the TPMS screen out).
+- **Telemetry panel** (2026-12-11): small graphs (speed, rpm, throttle,
+  boost, coolant, battery, lateral g) and the wheels; boost has no source yet.
+- **Door window over every app** (2026-12-11, `service/DoorWindow.kt`):
+  checked in BlueStacks; left to check in the car.
+- **Test bench**: BlueStacks (Android 9, 1920x1080, adb 127.0.0.1:5555) runs
+  one app + one PiP only; the launcher + 3 PiP layout needs the Android 14
+  emulator (freeform) or the DUDU.
 - **Handbrake / lights warnings**: on the intent to drive (gear, clutch,
   throttle, engine running), not on speed; lights at once. See Findings
   2026-12-10.

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
@@ -87,6 +89,7 @@ class CarActivity : ComponentActivity() {
     private var error by mutableStateOf("")
     /** The test panel: while set, the car shows this, not the sources. */
     private var manual by mutableStateOf<CarState?>(null)
+    private val history = Telemetry.History()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +110,7 @@ class CarActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 feed.run(demo = { look?.demo == true }) { f ->
+                    history.add(f.values)
                     frame = f
                     val shown = manual ?: f.state
                     car.set(shown)
@@ -165,12 +169,16 @@ class CarActivity : ComponentActivity() {
         pip = inPip
     }
 
+    private val graph get() = (application as App).graph
+
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Screen() {
         var settings by remember { mutableStateOf(false) }
         // the controls bar: on screen from the start (the owner tests with it); the tune button hides it
         var test by remember { mutableStateOf(true) }
+        var tele by remember { mutableStateOf(false) }
+        val tyres by graph.tyres.collectAsStateWithLifecycle()
         val f = frame
         val shown = manual ?: f?.state
         val l = look ?: return
@@ -204,6 +212,7 @@ class CarActivity : ComponentActivity() {
             // buttons, top right
             if (!pip) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (Build.VERSION.SDK_INT >= 26) RoundButton({ enterPip() }) { Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) }
+                RoundButton({ tele = !tele }) { Icon(Icons.Filled.ShowChart, stringResource(R.string.tel_title)) }
                 RoundButton({ test = !test; settings = false }) { Icon(Icons.Filled.Tune, stringResource(R.string.car_test)) }
                 RoundButton({ settings = !settings; test = false }) { Icon(Icons.Filled.Settings, stringResource(R.string.car_settings)) }
                 RoundButton({ car.resetView() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.car_reset_view)) }
@@ -231,6 +240,7 @@ class CarActivity : ComponentActivity() {
                 }
             }
 
+            if (tele && !pip && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp))
             if (settings && !pip) Settings(l, { applyLook(it) }) { settings = false }
             if (test && !pip) Controls(Modifier.align(Alignment.BottomCenter))
         }
