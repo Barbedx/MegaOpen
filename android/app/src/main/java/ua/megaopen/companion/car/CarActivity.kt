@@ -98,6 +98,9 @@ class CarActivity : ComponentActivity() {
             var l = stored
             intent?.getStringExtra("engine")?.let { l = l.copy(engine = it) }
             intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
+            // adb test hooks, like engine and body: the door window's size and opacity (%)
+            intent?.getStringExtra("doorSize")?.toIntOrNull()?.let { l = l.copy(doorSize = it.coerceIn(40, 120)) }
+            intent?.getStringExtra("doorOpacity")?.toIntOrNull()?.let { l = l.copy(doorOpacity = it.coerceIn(30, 100)) }
             if (l != stored) graph.settings.setCar(l)
             start(l)
         }
