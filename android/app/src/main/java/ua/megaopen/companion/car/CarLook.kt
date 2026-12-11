@@ -36,6 +36,8 @@ data class CarLook(
     val doorWindow: Boolean = true,
     /** Picture in picture upright (9:16), for a narrow slot beside other apps. */
     val pipTall: Boolean = false,
+    /** The car as a panel over half the screen (service/SidePanel.kt): "off", "left" or "right". */
+    val sidePanel: String = "off",
 ) {
     companion object {
         /** Mégane II body colours, roughly (name → sRGB). */
@@ -69,6 +71,7 @@ data class CarLook(
         private val BODY = stringPreferencesKey(P + "body")
         private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
         private val PIP_TALL = booleanPreferencesKey(P + "pipTall")
+        private val SIDE_PANEL = stringPreferencesKey(P + "sidePanel")
 
         fun read(p: Preferences): CarLook {
             val d = CarLook()
@@ -86,6 +89,7 @@ data class CarLook(
                 body = p[BODY] ?: d.body,
                 doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
                 pipTall = p[PIP_TALL] ?: d.pipTall,
+                sidePanel = p[SIDE_PANEL] ?: d.sidePanel,
             )
         }
 
@@ -94,6 +98,7 @@ data class CarLook(
             p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
             p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[PIP_TALL] = l.pipTall
+            p[SIDE_PANEL] = l.sidePanel
         }
 
         /**

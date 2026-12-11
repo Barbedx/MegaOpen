@@ -218,6 +218,17 @@
     <string name="car_body_cc">CC, roof down</string>
     <string name="car_pip_tall">Picture in picture upright (9:16)</string>
     <string name="car_door_window">The car over every app when a door opens</string>
+    <string name="side_title">Side panel (the car over half the screen)</string>
+    <string name="side_off">Off</string>
+    <string name="side_left">Left half</string>
+    <string name="side_right">Right half</string>
+    <string name="side_note">Over every app; the other half stays yours. A tap on the car opens this screen.</string>
+    <string name="side_open">Open the car screen</string>
+    <string name="side_tyres">Tyres</string>
+    <string name="side_fl">FL</string>
+    <string name="side_fr">FR</string>
+    <string name="side_rl">RL</string>
+    <string name="side_rr">RR</string>
     <string name="tel_title">Telemetry</string>
     <string name="tel_wheels">Tyres (iTPMS) and wheels (ABS)</string>
     <string name="tel_wheel_line">tyre %1$s%% · slip %2$s%%</string>
