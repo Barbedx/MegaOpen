@@ -24,10 +24,10 @@ class ItpmsAutoTest {
 
     @Test fun learnsOnItsOwnThenOk() {
         val t = ItpmsAuto()
-        drive(t, 10.0)
+        drive(t, 4.0)
         assertEquals(ItpmsAuto.State.LEARNING, t.view().state[0])
-        assertTrue(t.view().learned in 0.2..0.5)
-        drive(t, 25.0)
+        assertTrue(t.view().learned in 0.3..0.5)          // 10 km by default: two of five windows
+        drive(t, 8.0)
         assertTrue(t.view().state.all { it == ItpmsAuto.State.OK })
         assertEquals(1.0, t.view().learned, 0.0)
     }

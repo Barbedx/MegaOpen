@@ -34,6 +34,12 @@
     <string name="alert_tyre_low">Шина: тиск падає</string>
     <string name="alert_tyre_new">Шину змінили (перевчено)</string>
     <string name="tyre_changed_action">Міняв шину</string>
+    <string name="alert_tyre_ask">Шину змінили? (питає)</string>
+    <string name="tyre_ask_yes">Так</string>
+    <string name="tel_reset_title">Тиск виставлено?</string>
+    <string name="tel_reset_text">Запам\'ятати шини такими, як зараз, як норму для всіх чотирьох коліс. Роби це після підкачки, заміни чи перестановки.</string>
+    <string name="tel_reset_yes">Запам\'ятати</string>
+    <string name="tel_reset_no">Скасувати</string>
 
     <string name="voice_title">Голос</string>
     <string name="voice_on">Озвучувати попередження плати</string>

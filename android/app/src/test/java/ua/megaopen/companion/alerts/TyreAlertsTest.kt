@@ -62,3 +62,17 @@ class TyreChangedAlertTest {
         assertFalse(TyreAlerts.hasChangedAction(Alert(0, "fuel_low", 1, "")))
     }
 }
+
+class TyreAskAlertTest {
+    private val uk = Settings.Values(voiceLang = "uk")
+
+    @Test fun theQuestionIsAnAlertWithTheYesActionThatStaysUntilAnswered() {
+        val a = TyreAlerts.alert(ItpmsMonitor.Event(1, ItpmsMonitor.Kind.ASK))
+        assertEquals(TyreAlerts.ASK, a.sig)
+        assertEquals("Змінили шину? праве переднє колесо тримається швидшим", Phrases.say(a, uk))
+        assertTrue(TyreAlerts.hasChangedAction(a))
+        assertTrue(Phrases.kind(TyreAlerts.ASK)!!.sticky)
+        assertEquals(0, Phrases.kind(TyreAlerts.ASK)!!.repeatS)
+        assertNull(Phrases.say(a, uk.copy(off = setOf(TyreAlerts.ASK))))
+    }
+}

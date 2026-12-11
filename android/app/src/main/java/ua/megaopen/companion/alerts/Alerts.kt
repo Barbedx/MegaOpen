@@ -17,7 +17,9 @@ object Phrases {
     class Kind(val sig: String, @StringRes val label: Int, private val uk: String, private val en: String,
                val repeatS: Int = 0,
                /** One alert per [Alert.value] (a wheel): each its own repeat and notification. */
-               val perValue: Boolean = false) {
+               val perValue: Boolean = false,
+               /** Its notification stays until dismissed or answered (a question), not a minute. */
+               val sticky: Boolean = false) {
         fun default(lang: String): String = when (lang.ifEmpty { Locale.getDefault().language }) {
             "uk", "ru" -> uk
             else -> en
@@ -35,6 +37,8 @@ object Phrases {
             repeatS = 600, perValue = true),
         Kind(TyreAlerts.CHANGED, R.string.alert_tyre_new, "Схоже, змінили шину: {w} — перевчаюсь", "Looks like the {w} tyre was changed: learning it again",
             perValue = true),
+        Kind(TyreAlerts.ASK, R.string.alert_tyre_ask, "Змінили шину? {w} колесо тримається швидшим", "Was the {w} tyre changed? It stays faster than the others",
+            perValue = true, sticky = true),
     )
 
     private fun fill(text: String, a: Alert, s: Settings.Values): String? =

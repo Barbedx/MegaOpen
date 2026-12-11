@@ -15,15 +15,18 @@ object TyreAlerts {
     const val LOW = "tyre_low"
     /** Said once: a tyre looks changed, the check learned it again. */
     const val CHANGED = "tyre_new"
+    /** Asked, with a «Yes» action: a wheel stayed faster after a stop; a new tyre, or a low one? */
+    const val ASK = "tyre_ask"
 
     fun alert(e: ItpmsMonitor.Event): Alert = Alert(0, when (e.kind) {
         ItpmsMonitor.Kind.LOW -> LOW
         ItpmsMonitor.Kind.WATCH -> WATCH
         ItpmsMonitor.Kind.CHANGED -> CHANGED
+        ItpmsMonitor.Kind.ASK -> ASK
     }, e.wheel + 1L, "")
 
     /** The alerts that carry the «Changed the tyre» action (the owner's way to relearn at once). */
-    fun hasChangedAction(a: Alert) = a.sig == WATCH || a.sig == LOW
+    fun hasChangedAction(a: Alert) = a.sig == WATCH || a.sig == LOW || a.sig == ASK
 
     /**
      * Does the alert's condition still hold on this view? Null: not a tyre alert

@@ -8,11 +8,12 @@ package ua.megaopen.companion.itpms
  * The service keeps the clock, the saving ([ItpmsStore]) and the hand-over.
  */
 class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConfig = ItpmsConfig()) {
-    enum class Kind { WATCH, LOW, CHANGED }
+    enum class Kind { WATCH, LOW, CHANGED, ASK }
 
     /**
      * A wheel (0 FL, 1 FR, 2 RL, 3 RR) went up to yellow or orange, or was taken
-     * for a changed tyre and learned again ([Kind.CHANGED], quietly, once).
+     * for a changed tyre and learned again ([Kind.CHANGED], quietly, once), or stayed faster
+     * after a stop and is to be asked about ([Kind.ASK]: a new tyre, or a low one?).
      */
     data class Event(val wheel: Int, val kind: Kind)
 
@@ -53,6 +54,7 @@ class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConf
             last[i] = lvl
         }
         auto.takeChangedWheel()?.let { events += Event(it, Kind.CHANGED) }
+        auto.takeAskedWheel()?.let { events += Event(it, Kind.ASK) }
         return Output(view, closed, events)
     }
 

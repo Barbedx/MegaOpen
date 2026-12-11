@@ -9,7 +9,7 @@ class ItpmsConfigTest {
         val c = ItpmsConfig()
         assertEquals(0.35, c.watchPct, 0.0)
         assertEquals(0.7, c.lowPct, 0.0)
-        assertEquals(30_000.0, c.learnM, 0.0)
+        assertEquals(10_000.0, c.learnM, 0.0)
         assertEquals(c, c.sane())
     }
 

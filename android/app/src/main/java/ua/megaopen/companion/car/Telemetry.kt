@@ -13,6 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import ua.megaopen.companion.service.CompanionService
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -108,9 +119,33 @@ object Telemetry {
     fun Panel(v: Map<String, Double>, history: History, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
         Column(modifier.width(300.dp).background(SURFACE, RoundedCornerShape(16.dp)).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Wheels(v, tyres)
+            TyresResettable { Wheels(v, tyres) }
             for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))
         }
+    }
+
+    /**
+     * Long press on the tyres: «pressure set, remember it» for all four wheels, after
+     * a question (a slip would hide a leak). Same hand-over as the alert's action.
+     */
+    @Composable
+    private fun TyresResettable(content: @Composable () -> Unit) {
+        val ctx = LocalContext.current
+        var ask by remember { mutableStateOf(false) }
+        Column(Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { ask = true }) },
+            verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        if (ask) AlertDialog(
+            onDismissRequest = { ask = false },
+            title = { Text(stringResource(R.string.tel_reset_title)) },
+            text = { Text(stringResource(R.string.tel_reset_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    ask = false
+                    ctx.startService(Intent(ctx, CompanionService::class.java).setAction(CompanionService.ACTION_TYRE_CHANGED))
+                }) { Text(stringResource(R.string.tel_reset_yes)) }
+            },
+            dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.tel_reset_no)) } },
+        )
     }
 
     @Composable

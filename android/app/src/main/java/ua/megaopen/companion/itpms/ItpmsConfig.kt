@@ -34,7 +34,7 @@ data class ItpmsConfig(
     companion object {
         const val DEFAULT_WATCH_PCT = 0.35
         const val DEFAULT_LOW_PCT = 0.7
-        const val DEFAULT_LEARN_KM = 30
+        const val DEFAULT_LEARN_KM = 10
         const val STEP_PCT = 0.05
         val WATCH_RANGE = 0.1..3.0
         val LEARN_RANGE = 10..100

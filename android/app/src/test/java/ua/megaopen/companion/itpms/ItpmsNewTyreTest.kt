@@ -40,12 +40,24 @@ class ItpmsNewTyreTest {
         assertEquals(null, m.saved.cand)
     }
 
-    @Test fun aNewTyreOnTheOtherSideOfTheSizeSwitchAlsoCounts() {
-        // slightly smaller: faster by 0.5 % (under orange), stays: still a tyre change
+    @Test fun aFasterWheelThatStaysIsAskedAboutNeverLearned() {
+        // a smaller new tyre, or a low one: the same picture, so nothing is learned on its own
         val m = ItpmsMonitor(learned)
         park(m)
         val events = drive(m, 60.0, bias(2, 0.005))
-        assertTrue(events.contains(ItpmsMonitor.Event(2, Kind.CHANGED)))
+        assertEquals(1, events.count { it.kind == Kind.ASK })
+        assertTrue(events.contains(ItpmsMonitor.Event(2, Kind.ASK)))
+        assertTrue(events.none { it.kind == Kind.CHANGED })
+        assertEquals(1.0, m.saved.normal!![2], 0.0)               // the normal is untouched
+        assertEquals(null, m.saved.cand)
+    }
+
+    @Test fun theAnswerYesLearnsItAtOnce() {
+        val m = ItpmsMonitor(learned)
+        park(m)
+        drive(m, 60.0, bias(2, 0.005))
+        m.changedTyre()                                            // «Yes» on the question
+        assertTrue(drive(m, 10.0, bias(2, 0.005)).isEmpty())
         assertEquals(ItpmsAuto.State.OK, m.view().state[2])
     }
 

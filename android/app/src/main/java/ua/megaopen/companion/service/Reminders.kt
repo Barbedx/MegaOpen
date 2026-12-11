@@ -64,7 +64,7 @@ class Reminders(
         val repeatS = k?.let { s.repeatOf(it.sig, it.repeatS) } ?: 0
         val key = keyOf(a)
         jobs.remove(key)?.cancel()
-        show(key, a, k?.label, text, lasting = repeatS > 0)
+        show(key, a, k?.label, text, lasting = repeatS > 0 || k?.sticky == true)
         if (repeatS <= 0) return
         jobs[key] = scope.launch {
             var lastSaid = SystemClock.elapsedRealtime()
@@ -135,7 +135,7 @@ class Reminders(
         if (TyreAlerts.hasChangedAction(a)) {
             val act = PendingIntent.getService(ctx, idOf(sig), Intent(ctx, CompanionService::class.java).setAction(CompanionService.ACTION_TYRE_CHANGED),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(0, ctx.getString(R.string.tyre_changed_action), act)
+            b.addAction(0, ctx.getString(if (a.sig == TyreAlerts.ASK) R.string.tyre_ask_yes else R.string.tyre_changed_action), act)
         }
         // A once-only alert does not stay for ever.
         if (!lasting) b.setTimeoutAfter(ONCE_SHOWN_MS)
