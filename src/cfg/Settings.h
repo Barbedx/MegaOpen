@@ -28,9 +28,6 @@ namespace Cfg
         // WiFi off while MegaOpen Companion is on the USB link (src/net/WifiManager.h):
         // the app carries the page, the alerts and the internet then.
         bool     wifiAuto = false;
-        // The driving reminders' speeds, km/h (src/vehicle/Derived.h); 0 = off.
-        uint8_t  remindLightsKmh = 10;
-        uint8_t  remindBrakeKmh  = 5;
         // The gears, km/h per 1000 rpm x10, 1st..6th (src/vehicle/Derived.h);
         // 0 = no such gear. Copy what [gear] learns, or the live gear_ratio.
         // The log (docs/design/logging.md): the global threshold, per-tag

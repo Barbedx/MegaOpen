@@ -118,6 +118,32 @@ namespace CarFile
         for (uint16_t i = 0; i < set.rows.size(); ++i) formulaRowTo(a.add<JsonObject>(), set.rows[i]);
     }
 
+    bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh)
+    {
+        if ((car["v"] | 0) >= VERSION) return false;
+        using Vehicle::FormulaSet;
+        const uint8_t l = lightsKmh < 0 ? FormulaSet::LIGHTS_KMH : (uint8_t)lightsKmh;
+        const uint8_t b = brakeKmh < 0 ? FormulaSet::BRAKE_KMH : (uint8_t)brakeKmh;
+        const Vehicle::FormulaRow rows[2] = {FormulaSet::noLights(l), FormulaSet::handbrake(b)};
+        if (car["formulas"].is<JsonArray>()) {
+            JsonArray a = car["formulas"].as<JsonArray>();
+            for (const Vehicle::FormulaRow& r : rows) {
+                bool there = false;
+                for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", r.name);
+                if (!there) formulaRowTo(a.add<JsonObject>(), r);
+            }
+        } else if (l != FormulaSet::LIGHTS_KMH || b != FormulaSet::BRAKE_KMH) {
+            FormulaSet set;
+            set.factory();
+            for (uint16_t i = 0; i < set.rows.size(); ++i)
+                for (const Vehicle::FormulaRow& r : rows)
+                    if (!strcmp(set.rows[i].name, r.name)) set.rows[i] = r;
+            putFormulas(car, set);
+        }
+        car["v"] = VERSION;
+        return true;
+    }
+
     const char* getFormulas(JsonObjectConst car, Vehicle::FormulaSet& set)
     {
         set.rows.clear();

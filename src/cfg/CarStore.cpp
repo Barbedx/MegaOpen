@@ -44,9 +44,11 @@ namespace CarStore
 
         // No file yet (a fresh board, a factory reset): the version only, every
         // part absent = the factory's.
-        void create()
+        void create(int16_t lightsKmh, int16_t brakeKmh)
         {
-            (*g_doc)["v"] = CarFile::VERSION;
+            // From version 1 up: speeds carried from NVS still reach the rows.
+            (*g_doc)["v"] = 1;
+            CarFile::upgrade(g_doc->as<JsonObject>(), lightsKmh, brakeKmh);
             if (write()) LOGI("car", "%s made (factory)", PATH);
             else         LOGW("car", "%s not written: factory tables, made again next boot", PATH);
         }
@@ -68,7 +70,7 @@ namespace CarStore
 
     }
 
-    void begin()
+    void begin(int16_t lightsKmh, int16_t brakeKmh)
     {
         void* m = PsHeap::malloc(sizeof(JsonDocument));
 #if FEATURE_LOGFS
@@ -84,8 +86,12 @@ namespace CarStore
         g_doc = new (m) JsonDocument(&PsramJson::instance());
         if (!LittleFS.exists(DIR)) LittleFS.mkdir(DIR);
         g_ready = true;
-        if (read()) LOGI("car", "%s: %u B, version %d", PATH, (unsigned)measureJson(*g_doc), (int)((*g_doc)["v"] | 0));
-        else        create();
+        if (!read()) { create(lightsKmh, brakeKmh); return; }
+        LOGI("car", "%s: %u B, version %d", PATH, (unsigned)measureJson(*g_doc), (int)((*g_doc)["v"] | 0));
+        if (CarFile::upgrade(g_doc->as<JsonObject>(), lightsKmh, brakeKmh)) {
+            if (write()) LOGI("car", "%s: up to version %d (the driving reminders are formula rows)", PATH, CarFile::VERSION);
+            else         LOGW("car", "%s: version %d not written, upgraded again next boot", PATH, CarFile::VERSION);
+        }
     }
 
     bool ready() { return g_ready; }

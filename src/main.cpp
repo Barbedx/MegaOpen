@@ -172,7 +172,7 @@ void setup()
     // The car's configuration (/cfg/car.json; none yet: the factory's).
     // After the protocol (its field map is the protocol's) and the flash
     // log (which mounts LittleFS).
-    CarStore::begin();
+    CarStore::begin(g_cfg.carried().lightsKmh, g_cfg.carried().brakeKmh);
 #if FEATURE_LOG_PUSH
     CfgSync::begin();
 #endif
@@ -411,7 +411,6 @@ void setup()
         App::CarDiag::begin(&g_state);   // the switches, before the car task runs
 #endif
         App::Car::begin(cs);
-        App::Car::setReminderSpeeds(g_cfg.s().remindLightsKmh, g_cfg.s().remindBrakeKmh);
         App::Car::setGears(g_cfg.s().gearRatio);
         LOGI("cfg", "NVS: %d entries of 32 B free", g_cfg.nvsFreeEntries());
         App::Car::start();

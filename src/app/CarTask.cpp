@@ -56,7 +56,6 @@ namespace App
             Setup              s_s;
             Vehicle::CanDecode s_decode;
             Vehicle::Derived   s_derived;
-            volatile uint8_t   s_rmLights = Vehicle::Derived::LIGHTS_KMH, s_rmBrake = Vehicle::Derived::BRAKE_KMH;
             // Settings › Gears: written by any task, applied by this one.
             portMUX_TYPE       s_gearMux = portMUX_INITIALIZER_UNLOCKED;
             uint16_t           s_gearSet[6] = {91, 147, 207, 275, 359, 431};
@@ -642,7 +641,6 @@ namespace App
             void frame(const Frame& f, uint32_t now)
             {
                 if (s_s.state && s_decode.apply(f, *s_s.state, now)) {
-                    s_derived.setReminderSpeeds(s_rmLights, s_rmBrake);
                     if (s_gearDirty) {
                         Vehicle::Derived::Gears gs;
                         portENTER_CRITICAL(&s_gearMux);
@@ -863,12 +861,6 @@ namespace App
                 s_gearDirty = true;
             }
             portEXIT_CRITICAL(&s_gearMux);
-        }
-
-        void setReminderSpeeds(uint8_t lightsKmh, uint8_t brakeKmh)
-        {
-            s_rmLights = lightsKmh;
-            s_rmBrake = brakeKmh;
         }
 
         void pin(uint8_t sig, int32_t value)

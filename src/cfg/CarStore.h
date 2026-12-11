@@ -16,7 +16,9 @@ namespace CarStore
 {
     // After the flash log mounted LittleFS (LogFile::begin). No file yet: a
     // new one, every part the factory's.
-    void begin();
+    // The reminders' speeds a settings migration carried (Migrations::Carry,
+    // -1 = none) for an older file's upgrade (CarFile::upgrade).
+    void begin(int16_t lightsKmh = -1, int16_t brakeKmh = -1);
     // Whether the file is the configuration's home on this boot (LittleFS
     // mounted, the document in memory). False: saves fail, loads are factory.
     bool ready();

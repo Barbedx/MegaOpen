@@ -9,8 +9,6 @@ namespace Vehicle
         const uint8_t kRatio[] = {SIG_SPEED, SIG_RPM};
         const uint8_t kRate[]  = {SIG_FUEL_COUNTER};
         const uint8_t kCons[]  = {SIG_FUEL_COUNTER, SIG_SPEED};
-        const uint8_t kNoLights[]  = {SIG_SPEED, SIG_LIGHT_DIPPED, SIG_LIGHT_MAIN};
-        const uint8_t kHandbrake[] = {SIG_SPEED, SIG_HANDBRAKE, SIG_RPM, SIG_NEUTRAL, SIG_CLUTCH, SIG_REVERSE, SIG_REVERSE_UPC};
         const uint8_t kService[] = {SIG_SERVICE_KM, SIG_ODO_CLUSTER};
 
         template <size_t N>
@@ -35,8 +33,6 @@ namespace Vehicle
             case SIG_TRIP_KM:
             case SIG_AVG_SPEED:
             case SIG_TRIP_ELAPSED: return give(kCons, list);
-            case SIG_DRIVE_NO_LIGHTS: return give(kNoLights, list);
-            case SIG_DRIVE_HANDBRAKE: return give(kHandbrake, list);
             case SIG_SERVICE_CALC: return give(kService, list);
             default:             list = nullptr; return 0;
         }
@@ -75,7 +71,6 @@ namespace Vehicle
             _speedTs = s.stamp(SIG_SPEED);
             _rpmTs   = s.stamp(SIG_RPM);
             gear(s, now);
-            safety(s, now);
         }
         if (s.stamp(SIG_FUEL_COUNTER) != _cntTs) {
             _cntTs = s.stamp(SIG_FUEL_COUNTER);
@@ -178,38 +173,5 @@ namespace Vehicle
         if (km10 < AVG_MIN_KM || !_totMm) return;
         const int64_t avg = (int64_t)(_totCounts * 80000 / _totMm);
         put(s, SIG_CONS_AVG, avg, now);
-    }
-}
-
-namespace Vehicle
-{
-    // Moving with no headlights, or with the handbrake up: each a yes/no with
-    // its own speed band (on at or above, off below the lower edge), so a car
-    // crawling round the threshold does not flicker. No speed, no light or no
-    // handbrake value: no.
-    void Derived::safety(State& s, uint32_t now)
-    {
-        const int32_t v = s.has(SIG_SPEED) ? s.get(SIG_SPEED) : 0;   // km/h x100
-        _movingLights = _lightsOn != INT32_MAX && v >= (_movingLights ? _lightsOn / 2 : _lightsOn);
-        _movingBrake  = _brakeOn != INT32_MAX && v >= (_movingBrake ? _brakeOn / 2 : _brakeOn);
-        const bool beams = (s.has(SIG_LIGHT_DIPPED) && s.get(SIG_LIGHT_DIPPED)) ||
-                           (s.has(SIG_LIGHT_MAIN) && s.get(SIG_LIGHT_MAIN));
-        const bool knownLights = s.has(SIG_LIGHT_DIPPED) || s.has(SIG_LIGHT_MAIN);
-        put(s, SIG_DRIVE_NO_LIGHTS, _movingLights && knownLights && !beams ? 1 : 0, now);
-        // The intent (task #317): shifting with the handbrake still up. Reverse
-        // (either of its two bits), or a gear taken out of neutral while the clutch
-        // is pressed; a neutral that reads 0 with the clutch up is NOT enough (it
-        // stays 0 through long idles in the captures). Needs every input present.
-        const bool hb = s.has(SIG_HANDBRAKE) && s.get(SIG_HANDBRAKE);
-        const bool rev = (s.has(SIG_REVERSE) && s.get(SIG_REVERSE)) ||
-                         (s.has(SIG_REVERSE_UPC) && s.get(SIG_REVERSE_UPC));
-        const bool shifting = s.has(SIG_NEUTRAL) && !s.get(SIG_NEUTRAL) &&
-                              s.has(SIG_CLUTCH) && s.get(SIG_CLUTCH);
-        const bool intent = _brakeOn != INT32_MAX && hb && v < _brakeOn &&
-                            s.has(SIG_RPM) && s.get(SIG_RPM) > MIN_RPM && (rev || shifting);
-        if (!intent) _intent = false;
-        else if (!_intent) { _intent = true; _intentMs = now; }
-        const bool held = _intent && now - _intentMs >= INTENT_MS;
-        put(s, SIG_DRIVE_HANDBRAKE, (_movingBrake && hb) || held ? 1 : 0, now);
     }
 }

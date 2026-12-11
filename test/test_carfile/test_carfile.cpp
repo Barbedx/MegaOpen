@@ -250,6 +250,46 @@ void test_the_document_owns_its_strings()
     TEST_ASSERT_EQUAL_STRING("a|b|c", back.act[0].arg);
 }
 
+// Version 2 (audit step 6b): an older file's formulas gain the driving
+// reminders' rows from the speeds the settings carried; a row the owner already
+// has is left alone; a file with no formulas stays without, unless a speed was
+// the owner's; a version-2 file is not touched.
+void test_an_older_file_gains_the_reminder_rows()
+{
+    JsonDocument d;
+    deserializeJson(d, R"({"v":1,"formulas":[{"name":"fuel_pct","f":"fuel_level * 100 / 60"},
+                           {"name":"drive_handbrake","f":"handbrake","on":true}]})");
+    JsonObject car = d.as<JsonObject>();
+    TEST_ASSERT_TRUE(CarFile::upgrade(car, 20, -1));
+    TEST_ASSERT_EQUAL_INT(2, car["v"].as<int>());
+    FormulaSet set;
+    TEST_ASSERT_NULL(CarFile::getFormulas(car, set));
+    TEST_ASSERT_EQUAL_UINT16(3, set.rows.size());
+    TEST_ASSERT_EQUAL_STRING("handbrake", set.rows[1].src);               // the owner's row stays
+    TEST_ASSERT_EQUAL_STRING("drive_no_lights", set.rows[2].name);
+    TEST_ASSERT_EQUAL_STRING(FormulaSet::noLights(20).src, set.rows[2].src);
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(Formulas::check(set, p));
+    TEST_ASSERT_FALSE(CarFile::upgrade(car, 30, 30));                     // version 2: done
+
+    JsonDocument e;
+    deserializeJson(e, R"({"v":1})");
+    TEST_ASSERT_TRUE(CarFile::upgrade(e.as<JsonObject>(), -1, -1));
+    TEST_ASSERT_TRUE(e["formulas"].isNull());                            // still the factory set
+    JsonDocument f;
+    deserializeJson(f, R"({"v":1})");
+    TEST_ASSERT_TRUE(CarFile::upgrade(f.as<JsonObject>(), 10, 0));        // the handbrake one was off
+    FormulaSet g;
+    TEST_ASSERT_NULL(CarFile::getFormulas(f.as<JsonObject>(), g));
+    FormulaSet factory;
+    factory.factory();
+    TEST_ASSERT_EQUAL_UINT16(factory.rows.size(), g.rows.size());
+    bool off = false;
+    for (uint16_t i = 0; i < g.rows.size(); ++i)
+        if (!strcmp(g.rows[i].name, "drive_handbrake")) off = !g.rows[i].on;
+    TEST_ASSERT_TRUE(off);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -260,5 +300,6 @@ int main(int, char**)
     RUN_TEST(test_rows_come_back_sorted_by_id);
     RUN_TEST(test_the_field_map_round_trips_per_protocol);
     RUN_TEST(test_a_rule_reads_like_the_api_sends_it);
+    RUN_TEST(test_an_older_file_gains_the_reminder_rows);
     return UNITY_END();
 }

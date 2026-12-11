@@ -895,72 +895,6 @@ void test_derived_signals_name_their_inputs()
 
 
 
-// Task #317: the handbrake warning on the intent, before the car moves.
-void test_handbrake_warns_when_a_gear_goes_in()
-{
-    Derived d;
-    State s;
-    uint32_t t = 1000;
-    auto at = [&](uint32_t ms, int32_t kmh100 = 0, int32_t rpm = 800) {
-        t += ms; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, rpm, t); d.update(s, t);
-    };
-    s.set(SIG_HANDBRAKE, 1, t); s.set(SIG_NEUTRAL, 1, t); s.set(SIG_CLUTCH, 0, t);
-    s.set(SIG_REVERSE, 0, t); s.set(SIG_REVERSE_UPC, 0, t);
-    at(50);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));     // neutral at the lights
-    s.set(SIG_NEUTRAL, 0, t); at(50);                           // not neutral, clutch up: a long idle reads so
-    at(2000);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    s.set(SIG_CLUTCH, 1, t); at(100);                           // clutch down, a gear in: not yet 400 ms
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(400);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    s.set(SIG_CLUTCH, 0, t); at(50);                            // off at once
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    s.set(SIG_NEUTRAL, 1, t); s.set(SIG_REVERSE_UPC, 1, t);     // reverse: either bit, any clutch
-    at(100);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(400);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    at(50, 100, 300);                                           // engine under 400 rpm (stalling): off
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(500);                                                    // and back: the clock restarts
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(450);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    s.set(SIG_HANDBRAKE, 0, t); at(50);                         // handbrake down: off
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    s.set(SIG_HANDBRAKE, 1, t); at(500); at(500);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    at(500, 900);                                               // rolling at 9 km/h: the old band holds it on
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    d.setReminderSpeeds(10, 0);                                 // the reminder switched off: no intent either
-    at(500, 0); at(500, 0);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-}
-
-// Settings › Reminders: the speeds move, and 0 switches one off.
-void test_reminder_speeds_are_settable()
-{
-    Derived d;
-    State s;
-    uint32_t t = 100;
-    d.setReminderSpeeds(20, 0);
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t); s.set(SIG_HANDBRAKE, 1, t);
-    at(1200);                                                   // 12 km/h: under 20
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));     // off at any speed
-    at(2100);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(1100);                                                   // above half (10): still on
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(900);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(6000);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-}
-
 // A computed field the owner bound on the head-unit map: the computation
 // stands down, the binding's value stays.
 void test_a_bound_derived_signal_is_left_to_its_binding()
@@ -968,17 +902,16 @@ void test_a_bound_derived_signal_is_left_to_its_binding()
     Derived d;
     State s;
     uint32_t t = 100;
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t);
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    d.setBound(SIG_DRIVE_NO_LIGHTS, true);
-    s.set(SIG_DRIVE_NO_LIGHTS, 0, t);           // what the binding says
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
+    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 1850, t); d.update(s, t); };
+    at(5000);                                   // 50 km/h at 1850 rpm: 4th
+    TEST_ASSERT_EQUAL_INT32(4, s.get(SIG_GEAR));
+    d.setBound(SIG_GEAR, true);
+    s.set(SIG_GEAR, 2, t);                      // what the binding says
+    at(5000);
+    TEST_ASSERT_EQUAL_INT32(2, s.get(SIG_GEAR));
     d.clearBound();
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
+    at(5000);
+    TEST_ASSERT_EQUAL_INT32(4, s.get(SIG_GEAR));
 }
 
 // km to the service (Derived::svc): the 150-km step until it goes down, then
@@ -1013,30 +946,6 @@ void test_service_counts_down_from_the_step_edge()
     TEST_ASSERT_EQUAL_INT32(30000, s2.get(SIG_SERVICE_CALC));
 }
 
-// The safety pair (Derived::safety): moving with no beam on, or with the
-// handbrake up, each with its own speed band; and the text the panel shows.
-void test_driving_without_lights_or_with_the_handbrake()
-{
-    Derived d;
-    State s;
-    uint32_t t = 100;
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t); s.set(SIG_HANDBRAKE, 1, t);
-    at(0);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(600);                                                    // 6 km/h: the handbrake band only
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    at(1200);                                                   // 12 km/h, no beams
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(700);                                                    // under 10, above 5: still on
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    s.set(SIG_LIGHT_DIPPED, 1, t); at(700);                     // dipped on: off
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    s.set(SIG_HANDBRAKE, 0, t); at(700);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-}
 
 
 
@@ -1103,9 +1012,6 @@ int main(int, char**)
 
 {
     UNITY_BEGIN();
-    RUN_TEST(test_driving_without_lights_or_with_the_handbrake);
-    RUN_TEST(test_handbrake_warns_when_a_gear_goes_in);
-    RUN_TEST(test_reminder_speeds_are_settable);
     RUN_TEST(test_a_bound_derived_signal_is_left_to_its_binding);
     RUN_TEST(test_service_counts_down_from_the_step_edge);
     RUN_TEST(test_state2_invalid_leaves_the_signal_and_is_counted);

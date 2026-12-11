@@ -33,7 +33,16 @@
 // Portable: env:native tests it (test_carfile).
 namespace CarFile
 {
-    constexpr int VERSION = 1;
+    // 2 (audit step 6b): the formulas hold the driving reminders.
+    constexpr int VERSION = 2;
+
+    // ---- an older file brought up to VERSION -----------------------------------
+    // Before 2, the driving reminders were C++ (Derived) with their speeds in
+    // NVS; a saved `formulas` set lacks their rows. Adds the missing ones from
+    // these speeds (km/h, 0 = off, -1 = the factory's): into `formulas` when
+    // the file has it; with none (the factory set), only for a speed that is
+    // not the factory's, as the whole factory set. Sets "v". True: changed.
+    bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
 
     // ---- the decode table ---------------------------------------------------
     void putDecode(JsonObject car, const Vehicle::DecodeTable& t);

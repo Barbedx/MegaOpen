@@ -242,11 +242,134 @@ void test_check_says_which_row()
     TEST_ASSERT_FALSE(s.has(sigByName("first")));
 }
 
+// The driving reminders as factory rows (were Derived::safety up to 1.12.16).
+// The same cases as the C++ had: each speed band with its half, and the
+// handbrake on the intent (task #317).
+namespace
+{
+    struct Drive {
+        Formulas f;
+        State s;
+        uint32_t t = 1000;
+        explicit Drive(uint8_t lights = FormulaSet::LIGHTS_KMH, uint8_t brake = FormulaSet::BRAKE_KMH)
+        {
+            FormulaSet set;
+            set.rows.push(FormulaSet::noLights(lights));
+            set.rows.push(FormulaSet::handbrake(brake));
+            FormulaProblem p;
+            TEST_ASSERT_TRUE_MESSAGE(f.apply(set, p), p.e.code ? p.e.code : "apply");
+        }
+        // ms later, at this speed (km/h x100) and rpm; the formulas on each 100 ms tick.
+        void at(uint32_t ms, int32_t kmh100 = 0, int32_t rpm = 800)
+        {
+            const uint32_t end = t + ms;
+            s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, rpm, t);
+            do { t = t + 100 < end ? t + 100 : end; pass(f, s, t, true); } while (t < end);
+        }
+        int32_t lights() { return s.has(SIG_DRIVE_NO_LIGHTS) ? s.get(SIG_DRIVE_NO_LIGHTS) : -1; }
+        int32_t brake()  { return s.has(SIG_DRIVE_HANDBRAKE) ? s.get(SIG_DRIVE_HANDBRAKE) : -1; }
+    };
+}
+
+void test_the_reminders_are_factory_rows()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    TEST_ASSERT_TRUE(f.targets().has(SIG_DRIVE_NO_LIGHTS) && f.targets().has(SIG_DRIVE_HANDBRAKE));
+    TEST_ASSERT_TRUE(FormulaSet::noLights(0).on == false && FormulaSet::handbrake(7).on);
+    TEST_ASSERT_NOT_NULL(strstr(FormulaSet::handbrake(7).src, "speed >= 7, !has(speed) || speed < 3.5"));
+}
+
+void test_driving_without_lights_or_with_the_handbrake()
+{
+    Drive d;
+    d.s.set(SIG_LIGHT_DIPPED, 0, d.t); d.s.set(SIG_LIGHT_MAIN, 0, d.t); d.s.set(SIG_HANDBRAKE, 1, d.t);
+    d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_CLUTCH, 0, d.t);
+    d.at(50, 0, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(50, 600, 2000);                                        // 6 km/h: the handbrake band only
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(50, 1200, 2000);                                       // 12 km/h, no beams
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 700, 2000);                                        // under 10, above 5: still on
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.s.set(SIG_LIGHT_DIPPED, 1, d.t); d.at(50, 700, 2000);     // dipped on: off
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    d.s.set(SIG_HANDBRAKE, 0, d.t); d.at(50, 700, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+}
+
+// Settings › Reminders' speeds are the rows' now: 20 for the lights, the
+// handbrake row off.
+void test_reminder_speeds_are_the_rows()
+{
+    Drive d(20, 0);
+    d.s.set(SIG_LIGHT_DIPPED, 0, d.t); d.s.set(SIG_LIGHT_MAIN, 0, d.t); d.s.set(SIG_HANDBRAKE, 1, d.t);
+    d.at(50, 1200, 2000);                                       // 12 km/h: under 20
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(-1, d.brake());                     // its row is off: no value at all
+    d.at(50, 2100, 2000);
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 1100, 2000);                                       // above half (10): still on
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 900, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+}
+
+// Task #317: the handbrake warning on the intent, before the car moves.
+void test_handbrake_warns_when_a_gear_goes_in()
+{
+    Drive d;
+    d.s.set(SIG_HANDBRAKE, 1, d.t); d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_CLUTCH, 0, d.t);
+    d.s.set(SIG_REVERSE, 0, d.t); d.s.set(SIG_REVERSE_UPC, 0, d.t);
+    d.at(50);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());                      // neutral at the lights
+    d.s.set(SIG_NEUTRAL, 0, d.t); d.at(50);                     // not neutral, clutch up: a long idle reads so
+    d.at(2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_CLUTCH, 1, d.t); d.at(100);                     // clutch down, a gear in: not yet 400 ms
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(400);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.s.set(SIG_CLUTCH, 0, d.t); d.at(50);                      // off at once
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_REVERSE_UPC, 1, d.t);   // reverse: either bit, any clutch
+    d.at(100);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(400);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(50, 100, 300);                                         // engine under 400 rpm (stalling): off
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(300);                                                  // and back: the clock restarts
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(200);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.s.set(SIG_HANDBRAKE, 0, d.t); d.at(50);                   // handbrake down: off
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_HANDBRAKE, 1, d.t); d.at(500); d.at(500);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(500, 900);                                             // rolling at 9 km/h: the band holds it on
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    Drive off(10, 0);                                           // the reminder switched off: no intent either
+    off.s.set(SIG_HANDBRAKE, 1, off.t); off.s.set(SIG_REVERSE, 1, off.t);
+    off.at(1000);
+    TEST_ASSERT_EQUAL_INT32(-1, off.brake());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_formulas_replace_derived);
     RUN_TEST(test_the_factory_climate_rows_fill_the_panel_fields);
+    RUN_TEST(test_the_reminders_are_factory_rows);
+    RUN_TEST(test_driving_without_lights_or_with_the_handbrake);
+    RUN_TEST(test_reminder_speeds_are_the_rows);
+    RUN_TEST(test_handbrake_warns_when_a_gear_goes_in);
     RUN_TEST(test_a_user_signal_is_a_signal);
     RUN_TEST(test_a_name_keeps_its_slot);
     RUN_TEST(test_a_bound_target_stands_down);

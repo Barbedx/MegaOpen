@@ -50,9 +50,21 @@ namespace Cfg
             {
                 drop(s, {"tyThr", "tyBarF", "tyBarR"});
             }
+
+            // v6 -> v7 (audit step 6b): the driving reminders are formula rows
+            // in the car file (Vehicle::FormulaSet::noLights / handbrake), not
+            // C++ with two speeds in Settings › Reminders. The speeds go to
+            // the car file's rows (carry: CarFile::upgrade, the same boot) and
+            // the keys go.
+            void toV7(Store& s, Carry& c)
+            {
+                if (s.has("rmLights")) c.lightsKmh = s.getU8("rmLights", 10);
+                if (s.has("rmBrake"))  c.brakeKmh  = s.getU8("rmBrake", 5);
+                drop(s, {"rmLights", "rmBrake"});
+            }
         }
 
-        uint8_t run(Store& s, uint8_t& was)
+        uint8_t run(Store& s, uint8_t& was, Carry& carry)
         {
             const uint8_t v = s.getU8("cfgVer", 0);
             was = v;
@@ -67,6 +79,7 @@ namespace Cfg
             if (v < 4) toV4(s);
             if (v < 5) toV5(s);
             if (v < 6) toV6(s);
+            if (v < 7) toV7(s, carry);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include "../Features.h"
+#include "Migrations.h"
 #include "../keys/KeyMap.h"
 #if FEATURE_DISPLAY_CAN
 // AffaMap.h pulls in AffaDisplay.h; a build without the panel must not.
@@ -108,12 +109,15 @@ namespace Cfg
         // (cfg/Migrations.h).
         uint8_t version() const { return _ver; }
         uint8_t migratedFrom() const { return _verWas; }
+        // What this boot's migrations took out of NVS for elsewhere.
+        const Migrations::Carry& carried() const { return _carry; }
 
     private:
         Text<32> _carSigName[3];    // the car screen rows, as saved
         bool _carSigPending[3] = {}; // named, not yet a signal
         uint8_t     _ver = 0;      // what is stored now, after the migrations
         uint8_t     _verWas = 0;   // what was stored when this boot started
+        Migrations::Carry _carry;
         Preferences _p;
         Settings    _s;
         StaticSemaphore_t     _mxBuf;
