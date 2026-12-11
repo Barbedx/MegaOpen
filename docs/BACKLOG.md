@@ -17,27 +17,31 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-11 — boost is not on the car's bus; the matrix's manifold
-  pressure lives in a frame this car never sends.** X84 broadcast matrix
-  (DDT2000 `v84.05`, in ecu.zip): the only pressure is `0x061 ECM_to_GCU`
-  b4.4/12 «Pression collecteur» x3.7+103 mbar (absolute MAP), beside b8 air
-  intake temperature. `0x061` is for an LPG/CNG controller: it is in none of
-  the 13 captures (sessions 0607-2527, 5.7 M frames; the recorder has no id
-  filter: change-only keeps a keyframe per id every 5 s), so the car file's
-  `intake_temp` row on `0x061` never gets a value either. Every byte of the
-  engine's frames (`0x161`, `0x181`, `0x1F9`, `0x551`) is a matrix field
-  (`tools/can_scan.py corr`); none is a pressure. Nearest broadcast stand-ins:
-  `0x181` b3 «Couple moyen effectif» (x0.5-25 %, r=0.85 with the pedal) and
-  `0x161` b3 «Couple maximal instantané» (x0.5-25 %, r=0.99 with rpm), which
-  climbs with rpm the way a turbo's available torque does: session 0607's
-  hardest pull, 1424 -> 2914 rpm in 3.5 s, effective 24 -> 67 %, max 40 ->
-  71 %; lift-off -10 %. The real values are diag only: S3000 (7E0) `21A0`
-  bytes 6-7 «Pression collecteur absolue mesurée» and 16-17 «Pression de
-  suralimentation» (x0.0578+103 mbar), byte 20 wastegate duty. Reading 7E0 is
-  outside CarDiag's allowlist (0x744 only): the owner's call. To confirm in
-  the car: a FULL-mode capture while DDT4all reads `21A0`, then
-  `tools/can_corr.py corr --item Pression` (expected: no broadcast match).
-  The car is a turbo: its 2026-06-14 DDT scan held a wastegate DTC.
+- **2026-12-11 — boost IS there: the engine ECU's diagnostic read `21A0`
+  (7E0/7E8), as Car Scanner shows it; it is in no broadcast frame.** (Corrects
+  this session's first entry, "not on the car's bus", which the owner rightly
+  refused.) Car Scanner's own profile for the car
+  (`../MeganeCAN/notes/PR_7E0_7E8_10088_ru.csv`): «PR_ДАВЛЕНИЕ НАДДУВА» (PR041)
+  = request `21A0`, header `7E0`, `0.0578125*(N*256+O)+103` mbar, 120..2200;
+  «PR_ДАВЛЕНИЕ ВПУСКА» (PR032) `0.0578*(D*256+E)+103`; «PR_АТМОСФЕРНОЕ
+  ДАВЛЕНИЕ» `1047-3.7*F`; wastegate duty (PR846) `100*R/256` %. Car Scanner's
+  A is the byte after `61 A0`, so N,O = DDT `21A0` bytes 16-17 «Pression de
+  suralimentation», D,E = bytes 6-7 «Pression collecteur»: the same fields.
+  Decoded from `../MeganeCAN/notes/dt4all log` (2026-06-14, warm idle):
+  `61 A0 B3 BE 65 0D 7A 0D .. 3C 70 5F 00 03` = 13.75 V, 78.8 °C, MAP 302 mbar,
+  atmosphere 999 mbar, boost 998 mbar (atmospheric at idle: the sensor sits
+  before the throttle), wastegate 1.2 %. The old tool's sequence: `ATSH 7E0`,
+  `10 C0`, `3E` keep-alive, `21A0` (a 26-byte multi-frame reply). Not in
+  the broadcast: `0x061` «Pression collecteur» is the LPG frame, absent from
+  all 13 captures; a wider search (every id, every byte and 16-bit word
+  against torque gated by rpm, `tools/can_scan.py corr` and a word scan) finds
+  only the documented torque / pedal fields. The captures hold no 7E0/7E8
+  traffic (no Car Scanner session was recorded alongside). For the board to
+  show it: the owner's OK to add `0x7E0` to CarDiag's allowlist (`10 C0`,
+  `3E 01`, `21 A0`, `10 81`; reads only) and a boost poll beside the climate
+  one, flow control in answer to the reply; CLAUDE.md's CAN A rule and
+  `tools/check_rules.py` change with it. Until then the broadcast stand-ins:
+  `0x181` b3 effective torque, `0x161` b3 max torque.
 - **2026-12-11 — the PTC heater (ТЕН): warm-up fields that switch off with
   the coolant, four sessions.** `tools/can_scan.py warmup`: while the coolant
   is cold, `0x1F9` b2.3/5 «Puissance mécanique maximale autorisée» = 1300 W
