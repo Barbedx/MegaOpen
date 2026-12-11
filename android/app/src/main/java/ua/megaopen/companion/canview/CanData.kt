@@ -128,7 +128,7 @@ object CanData {
             "heater_w" -> {   // CarChips: 0..3000 W; 3100 is the UCH's "invalid" (31 x 100) and has no chip
                 // CarChips: the heater chip shows 0..3000 W only
                 val w = v?.roundToInt()?.takeIf { it in 0..3000 }
-                UiCell(w?.let { "ТЕН $it W" } ?: "no chip", w != null || v == null || v > 3000)
+                UiCell(w?.let { "PTC $it W" } ?: "no chip", w != null || v == null || v > 3000)
             }
             "roof_pos" -> {
                 val up = state.roofUp
