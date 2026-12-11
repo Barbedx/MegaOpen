@@ -84,7 +84,7 @@ object CarFrame {
      * the car yet; the canbox has none): 0 closed, 1 stowed; 2 closing / 3 opening and the
      * rest leave it "not known", so the view keeps the model it has until the roof settles.
      */
-    fun roofUp(v: Map<String, Double>): Boolean? = when (v["roof_pos"]?.toInt()) { 0 -> true; 1 -> false; else -> null }
+    fun roofUp(v: Map<String, Double>): Boolean? = Sig.roofUp(v[Sig.ROOF_POS])
 
     /**
      * What the view is told. [leftOn] / [rightOn]: the indicators after the

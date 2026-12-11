@@ -78,7 +78,7 @@ internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean
     }
     // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
     // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
-    val heaterW = values["heater_w"]?.roundToInt()?.takeIf { it in 0..3000 }
+    val heaterW = Sig.heaterW(values[Sig.HEATER_W])
     if (chips.isNotEmpty() || heaterW != null) FlowRow(
         modifier.padding(if (pip) 4.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

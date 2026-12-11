@@ -74,10 +74,10 @@ object Telemetry {
         Measure("boost", R.string.tel_boost, "bar", -0.8f, 1.6f, 2),
         Measure("eng_temp", R.string.tel_eng_temp, "°C", 20f, 120f),
         Measure("batt_v", R.string.tel_batt, "V", 11f, 15f, 1),
-        Measure("heater_w", R.string.tel_heater, "W", 0f, 1000f),
+        Measure(Sig.HEATER_W, R.string.tel_heater, "W", 0f, 1000f),
         Measure("accel_lat", R.string.tel_accel_lat, "g", -1f, 1f, 2),
         Measure("yaw_rate", R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
-        Measure("wheel_spread", R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
+        Measure(Sig.WHEEL_SPREAD, R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
     )
 
     /** The last [n] samples of each signal, newest last; NaN where a sample had none. */
@@ -116,7 +116,7 @@ object Telemetry {
 
     /** Each wheel's speed against the four's mean, in %; null when stopped or unknown. */
     fun slips(v: Map<String, Double>): List<Double?> {
-        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] }
+        val w = Sig.WHEELS.map { v[it] }
         if (w.any { it == null }) return listOf(null, null, null, null)
         val mean = w.sumOf { it!! } / 4
         if (mean < 50) return listOf(null, null, null, null)   // raw counts: a crawl reads as noise
@@ -125,10 +125,10 @@ object Telemetry {
 
     /** [v] plus "wheel_spread": the four wheels' fastest-to-slowest gap, % of the mean (the ABS's speeds). */
     fun withDerived(v: Map<String, Double>): Map<String, Double> {
-        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] ?: return v }
+        val w = Sig.WHEELS.map { v[it] ?: return v }
         val mean = w.average()
         if (mean < 50) return v   // raw counts: a crawl reads as noise
-        return v + ("wheel_spread" to (w.max() - w.min()) / mean * 100)
+        return v + (Sig.WHEEL_SPREAD to (w.max() - w.min()) / mean * 100)
     }
 
     @Composable

@@ -3,6 +3,7 @@ package ua.megaopen.companion.canview
 import org.json.JSONObject
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
+import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.itpms.ItpmsAuto
 import kotlin.math.roundToInt
 
@@ -125,18 +126,17 @@ object CanData {
             "ind_left" -> UiCell(if (state.indicatorLeft || state.hazard) "on" else "off", true)
             "ind_right" -> UiCell(if (state.indicatorRight || state.hazard) "on" else "off", true)
             "speed" -> UiCell("${state.speedKmh.roundToInt()} km/h", v == null || state.speedKmh.roundToInt() == v.roundToInt())
-            "heater_w" -> {   // CarChips: 0..3000 W; 3100 is the UCH's "invalid" (31 x 100) and has no chip
-                // CarChips: the heater chip shows 0..3000 W only
-                val w = v?.roundToInt()?.takeIf { it in 0..3000 }
-                UiCell(w?.let { "ТЕН $it W" } ?: "no chip", w != null || v == null || v > 3000)
+            Sig.HEATER_W -> {   // the heater chip shows what Sig.heaterW keeps (0..3000 W)
+                val w = Sig.heaterW(v)
+                UiCell(w?.let { "PTC $it W" } ?: "no chip", w != null || v == null || v > 3000)
             }
-            "roof_pos" -> {
+            Sig.ROOF_POS -> {
                 val up = state.roofUp
-                val want = CanRoof.of(v)
+                val want = Sig.roofUp(v)
                 UiCell(when (up) { true -> "roof up"; false -> "roof stowed"; null -> "unknown" }, want == up || want == null)
             }
-            "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" -> {
-                val i = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").indexOf(name)
+            in Sig.WHEELS -> {
+                val i = Sig.WHEELS.indexOf(name)
                 val s = tyres?.state?.getOrNull(i)
                 UiCell(s?.name?.lowercase() ?: "no tyre data", true)
             }
@@ -145,9 +145,6 @@ object CanData {
     }
 
     private fun flag(shown: Boolean, wanted: Boolean) = UiCell(if (shown) "on" else "off", shown == wanted)
-
-    /** The roof's state the way the car view reads `roof_pos` (CarFrame.roofUp). */
-    object CanRoof { fun of(v: Double?): Boolean? = when (v?.toInt()) { 0 -> true; 1 -> false; else -> null } }
 
     /** A row of the signals table. */
     data class Row(

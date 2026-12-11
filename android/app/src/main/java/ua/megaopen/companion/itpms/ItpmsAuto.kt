@@ -1,5 +1,6 @@
 package ua.megaopen.companion.itpms
 
+import ua.megaopen.companion.car.Sig
 import kotlin.math.abs
 
 /**
@@ -73,7 +74,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         if (dtS <= 0 || dtS > 1.0) return false
         if (speed < 1.0) { stoppedS += dtS; if (stoppedS >= STOP_S) parked = true } else stoppedS = 0.0
         saved = saved.copy(km = saved.km + speed / 3.6 * dtS / 1000)
-        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] ?: return false }
+        val w = Sig.WHEELS.map { v[it] ?: return false }
         val steady = speed in 40.0..130.0 &&
             abs(v["steering"] ?: 0.0) < 15 &&
             (v["brake"] ?: 0.0) == 0.0 &&
