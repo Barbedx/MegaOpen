@@ -26,8 +26,9 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Phrases
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarPrefs
-import ua.megaopen.companion.alerts.TyreVoice
-import ua.megaopen.companion.car.ItpmsAuto
+import ua.megaopen.companion.itpms.ItpmsMonitor
+import ua.megaopen.companion.itpms.ItpmsStore
+import ua.megaopen.companion.itpms.TyreVoice
 import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
@@ -80,24 +81,22 @@ class CompanionService : LifecycleService() {
         }
         // The door window: the car's doors, from the canbox (and the board), all the time.
         lifecycleScope.launch {
-            val prefs = getSharedPreferences("itpms", MODE_PRIVATE)
-            val itpms = ItpmsAuto(ItpmsAuto.decode(prefs.getString("saved", null)))
+            val store = ItpmsStore(getSharedPreferences("itpms", MODE_PRIVATE))
+            val itpms = ItpmsMonitor(store.load(), graph.settings.values.value.itpms)
             graph.tyres.value = itpms.view()
-            val tyreVoice = TyreVoice()
             var last = System.nanoTime()
             CarFeed(SyuCanbus(applicationContext), graph.connection.board).run(periodMs = 200, boardEveryMs = 400) { f ->
                 val now = System.nanoTime()
                 // the tyre check on the real data only (the board's wheels), never the demo
-                if (f.source.contains("board") && itpms.update(f.values, (now - last) / 1e9)) {
-                    graph.tyres.value = itpms.view()
-                    prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
-                }
                 if (f.source.contains("board")) {
                     val st = graph.settings.values.value
-                    // updated every sample even when off, so switching on later never replays old levels as news
-                    for (w in tyreVoice.update(itpms.view().state, now / 1_000_000)) {
-                        if (st.tyreVoice) speak(TyreVoice.text(w, st.voiceLang))
+                    if (itpms.config != st.itpms) itpms.config = st.itpms
+                    val out = itpms.update(f.values, (now - last) / 1e9, now / 1_000_000)
+                    if (out.windowClosed) {
+                        graph.tyres.value = out.view
+                        store.save(itpms.saved)
                     }
+                    for (w in out.say) speak(TyreVoice.text(w, st.voiceLang))
                 }
                 last = now
                 val s = graph.carOverride.value ?: f.state

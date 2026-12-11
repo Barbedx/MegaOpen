@@ -1,4 +1,4 @@
-package ua.megaopen.companion.car
+package ua.megaopen.companion.itpms
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

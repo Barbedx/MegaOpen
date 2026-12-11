@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.R
+import ua.megaopen.companion.itpms.ItpmsAuto
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

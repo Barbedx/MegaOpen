@@ -39,7 +39,14 @@
     <string name="lang_system">Системна</string>
     <string name="voice_volume">Гучність %1$d%% (музика стишується, поки говорить)</string>
     <string name="voice_sample">Перевірка гучності</string>
+    <string name="tyre_title">Перевірка шин</string>
     <string name="tyre_voice">Озвучувати попередження про шини (жовтий / помаранчевий)</string>
+    <string name="tyre_note">Один раз, коли колесо змінило рівень, і знову, поки він тримається. Перевірка й екран авто працюють і без голосу.</string>
+    <string name="tyre_watch">Жовтий (перевір) від %1$.2f %% швидше за норму</string>
+    <string name="tyre_low">Помаранчевий (спускає) від %1$.2f %%</string>
+    <string name="tyre_learn">Вчити норму на %1$d км рівної їзди</string>
+    <string name="tyre_remind">Нагадувати раз на %1$d хв, поки триває</string>
+    <string name="tyre_defaults">Типові значення</string>
     <string name="voice_tts_settings">Налаштування синтезу мовлення</string>
     <string name="voice_no_tts_settings">На цьому пристрої немає екрана синтезу мовлення</string>
     <string name="voice_engine_note">Голос — це синтез мовлення цього пристрою. Немає українського голосу: поставте його в налаштуваннях рушія (у Google він є) або оберіть English.</string>

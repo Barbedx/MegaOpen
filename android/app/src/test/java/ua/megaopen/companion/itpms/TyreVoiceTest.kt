@@ -1,14 +1,15 @@
-package ua.megaopen.companion.alerts
+package ua.megaopen.companion.itpms
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import ua.megaopen.companion.car.ItpmsAuto.State.*
+import ua.megaopen.companion.itpms.ItpmsAuto.State.*
+
 
 class TyreVoiceTest {
     private val min = 60_000L
     private fun ok() = listOf(OK, OK, OK, OK)
-    private fun at(i: Int, s: ua.megaopen.companion.car.ItpmsAuto.State) = ok().toMutableList().also { it[i] = s }
+    private fun at(i: Int, s: ItpmsAuto.State) = ok().toMutableList().also { it[i] = s }
 
     @Test fun silentWhileOkOrLearning() {
         val v = TyreVoice()

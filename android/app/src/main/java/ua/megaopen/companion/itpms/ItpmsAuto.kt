@@ -1,4 +1,4 @@
-package ua.megaopen.companion.car
+package ua.megaopen.companion.itpms
 
 import kotlin.math.abs
 
@@ -12,13 +12,13 @@ import kotlin.math.abs
  * Only steady straight driving counts (40-130 km/h, the wheel near centre, no
  * brake, moderate throttle: no slip, no cornering). Each wheel's speed over the
  * four's mean, summed over a window of [WINDOW_M] metres, gives a ratio; the
- * first [LEARN_M] metres of such windows give the normal (a median), then each
- * window is compared to it. A wheel off by [WATCH_PCT] for [STREAK] windows in a
- * row turns yellow (check it), by [LOW_PCT] orange (going down). Two or more
+ * first [ItpmsConfig.learnKm] km of such windows give the normal (a median), then each
+ * window is compared to it. A wheel off by [ItpmsConfig.watchPct] for [STREAK] windows in a
+ * row turns yellow (check it), by [ItpmsConfig.lowPct] orange (going down). Two or more
  * wheels off by [RELEARN_PCT] at once means tyres swapped or changed: it
  * learns again (a change all round cancels in the ratios and needs nothing). Distances come from the speed, so no odometer is needed.
  */
-class ItpmsAuto(private var saved: Saved = Saved()) {
+class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = ItpmsConfig()) {
     enum class State { LEARNING, OK, WATCH, LOW }
 
     /** What survives a restart (SharedPreferences): the normal and the progress. */
@@ -77,7 +77,7 @@ class ItpmsAuto(private var saved: Saved = Saved()) {
         val normal = saved.normal
         if (normal == null) {
             val all = saved.learnRatios + listOf(r)
-            if (all.size * WINDOW_M >= LEARN_M) {
+            if (all.size * WINDOW_M >= config.learnM) {
                 saved = saved.copy(normal = DoubleArray(4) { i -> median(all.map { it[i] }) }, learnRatios = emptyList())
                 for (i in 0 until 4) state[i] = State.OK
             } else saved = saved.copy(learnRatios = all)
@@ -95,19 +95,19 @@ class ItpmsAuto(private var saved: Saved = Saved()) {
         }
         for (i in 0 until 4) {
             // a soft tyre turns faster: a positive deviation
-            streakWatch[i] = if (dev[i] > WATCH_PCT) streakWatch[i] + 1 else 0
-            streakLow[i] = if (dev[i] > LOW_PCT) streakLow[i] + 1 else 0
+            streakWatch[i] = if (dev[i] > config.watchPct) streakWatch[i] + 1 else 0
+            streakLow[i] = if (dev[i] > config.lowPct) streakLow[i] + 1 else 0
             state[i] = when {
                 streakLow[i] >= STREAK -> State.LOW
                 streakWatch[i] >= STREAK -> State.WATCH
-                dev[i] < WATCH_PCT * 0.6 -> State.OK          // back to normal (pumped up)
+                dev[i] < config.watchPct * 0.6 -> State.OK          // back to normal (pumped up)
                 else -> state[i]
             }
         }
     }
 
     fun view(): View {
-        val learned = if (saved.normal != null) 1.0 else (saved.learnRatios.size * WINDOW_M / LEARN_M).coerceIn(0.0, 1.0)
+        val learned = if (saved.normal != null) 1.0 else (saved.learnRatios.size * WINDOW_M / config.learnM).coerceIn(0.0, 1.0)
         val dev = lastDev
         return View(state.toList(), List(4) { dev?.get(it) }, learned, saved.km)
     }
@@ -119,9 +119,6 @@ class ItpmsAuto(private var saved: Saved = Saved()) {
 
     companion object {
         const val WINDOW_M = 2_000.0
-        const val LEARN_M = 30_000.0
-        const val WATCH_PCT = 0.35
-        const val LOW_PCT = 0.7
         const val RELEARN_PCT = 1.2
         const val STREAK = 3
 

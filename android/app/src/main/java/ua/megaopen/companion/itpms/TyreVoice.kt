@@ -1,6 +1,5 @@
-package ua.megaopen.companion.alerts
+package ua.megaopen.companion.itpms
 
-import ua.megaopen.companion.car.ItpmsAuto
 
 /**
  * When to say a tyre warning (the words only, no Android): once when a wheel goes
@@ -9,7 +8,7 @@ import ua.megaopen.companion.car.ItpmsAuto
  * nothing and starts that level's reminder clock; back to normal clears the wheel.
  * Feed it the four states on every sample; it returns what to say now.
  */
-class TyreVoice(private val remindMs: Long = REMIND_MS) {
+class TyreVoice(var remindMs: Long = REMIND_MS) {
     /** The wheel (0 FL, 1 FR, 2 RL, 3 RR) and its level (WATCH or LOW). */
     data class Say(val wheel: Int, val level: ItpmsAuto.State)
 
@@ -42,7 +41,7 @@ class TyreVoice(private val remindMs: Long = REMIND_MS) {
     }
 
     companion object {
-        const val REMIND_MS = 10 * 60_000L
+        const val REMIND_MS = ItpmsConfig.DEFAULT_REMIND_MIN * 60_000L
 
         private val UK = listOf("ліве переднє", "праве переднє", "ліве заднє", "праве заднє")
         private val EN = listOf("front left", "front right", "rear left", "rear right")

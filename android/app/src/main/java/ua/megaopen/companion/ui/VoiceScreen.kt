@@ -44,7 +44,6 @@ fun VoiceScreen(graph: AppGraph) {
     Page {
         Section(stringResource(R.string.voice_title)) {
             SwitchRow(stringResource(R.string.voice_on), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } })
-            SwitchRow(stringResource(R.string.tyre_voice), s.tyreVoice, { v -> scope.launch { graph.settings.setTyreVoice(v) } })
             Text(stringResource(R.string.voice_lang))
             val langs = listOf("uk" to R.string.lang_uk, "en" to R.string.lang_en, "" to R.string.lang_system)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -65,6 +64,10 @@ fun VoiceScreen(graph: AppGraph) {
                 catch (e: Exception) { toast(ctx, ctx.getString(R.string.voice_no_tts_settings)) }
             }) { Text(stringResource(R.string.voice_tts_settings)) }
             Note(stringResource(R.string.voice_engine_note))
+        }
+
+        Section(stringResource(R.string.tyre_title)) {
+            ItpmsSettings(s.itpms) { c -> scope.launch { graph.settings.setItpms(c) } }
         }
 
         Section(stringResource(R.string.voice_what)) {

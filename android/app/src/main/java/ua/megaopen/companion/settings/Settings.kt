@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import ua.megaopen.companion.itpms.ItpmsConfig
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -51,8 +53,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val notify: Boolean = true,
         /** Each alert (a rule's popup too) as a window over the other apps for a moment. */
         val window: Boolean = true,
-        /** Say a tyre's yellow / orange level (ItpmsAuto) once, then now and then while it lasts. */
-        val tyreVoice: Boolean = true,
+        /** The tyre check's thresholds, learning km, reminder interval and voice (itpms/). */
+        val itpms: ItpmsConfig = ItpmsConfig(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -89,7 +91,13 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
-            tyreVoice = p[TYRE_VOICE] ?: true,
+            itpms = ItpmsConfig(
+                watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
+                lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
+                learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
+                remindMin = p[ITPMS_REMIND_MIN] ?: ItpmsConfig.DEFAULT_REMIND_MIN,
+                voice = p[TYRE_VOICE] ?: true,
+            ).sane(),
         )
     }
 
@@ -110,7 +118,13 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
-    suspend fun setTyreVoice(v: Boolean) = edit { it[TYRE_VOICE] = v }
+    /** The whole tyre config at once (sane values only reach the store). */
+    suspend fun setItpms(c: ItpmsConfig) = edit {
+        val s = c.sane()
+        it[ITPMS_WATCH] = s.watchPct; it[ITPMS_LOW] = s.lowPct
+        it[ITPMS_LEARN_KM] = s.learnKm; it[ITPMS_REMIND_MIN] = s.remindMin
+        it[TYRE_VOICE] = s.voice
+    }
 
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {
@@ -137,6 +151,10 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
         val TYRE_VOICE = booleanPreferencesKey("tyreVoice")
+        val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
+        val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
+        val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
+        val ITPMS_REMIND_MIN = intPreferencesKey("itpmsRemindMin")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
