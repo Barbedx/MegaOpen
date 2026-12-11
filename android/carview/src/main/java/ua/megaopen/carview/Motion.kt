@@ -82,6 +82,16 @@ object Motion {
      */
     fun spinStep(rad: Float): Float = rad.coerceIn(-0.3f, 0.3f)
 
+    /**
+     * The car's speed over the ground in m/s, negative backwards: in reverse (the reverse lamps,
+     * which the host lights from the gear) or when the source gives a negative speed. The wheels
+     * and the road go by it (the owner, rc1: reversing looked like driving forwards).
+     */
+    fun groundSpeed(speedKmh: Float, reverse: Boolean): Float {
+        val v = kotlin.math.abs(speedKmh) * KMH
+        return if (reverse || speedKmh < 0f) -v else v
+    }
+
     /** Eases [cur] toward [target] at [rate] per second. */
     fun approach(cur: Float, target: Float, rate: Float, dt: Float): Float {
         val d = target - cur

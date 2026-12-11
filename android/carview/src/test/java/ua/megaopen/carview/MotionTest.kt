@@ -46,6 +46,16 @@ class MotionTest {
         assertTrue(e[1] > 0.6f)
         assertTrue(abs(o.dist - 4.2f) < 1e-4f)
     }
+    @Test fun reverseGoesBackwards() {
+        assertEquals(10f, Motion.groundSpeed(36f, reverse = false), 1e-4f)
+        assertEquals(-10f, Motion.groundSpeed(36f, reverse = true), 1e-4f)    // the reverse gear: backwards
+        assertEquals(-10f, Motion.groundSpeed(-36f, reverse = false), 1e-4f)  // a signed speed: backwards too
+        assertEquals(-10f, Motion.groundSpeed(-36f, reverse = true), 1e-4f)   // not twice
+        assertEquals(0f, Motion.groundSpeed(0f, reverse = true), 0f)
+        // the road moves the other way: a dash ahead comes towards the car going forwards, goes away in reverse
+        val fwd = Motion.dashX(2, 1f); val back = Motion.dashX(2, -1f)
+        assertTrue(fwd < Motion.dashX(2, 0f) && back > Motion.dashX(2, 0f))
+    }
 }
 
 class TallSlotZoomTest {
@@ -57,4 +67,5 @@ class TallSlotZoomTest {
         val narrowAt = { a: Double -> Motion.narrowFovH(a) }
         org.junit.Assert.assertTrue(narrowAt(Motion.TALL_ASPECT + 0.01) > narrowAt(Motion.TALL_ASPECT - 0.01))
     }
+
 }

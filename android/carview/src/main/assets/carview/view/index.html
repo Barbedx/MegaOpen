@@ -453,7 +453,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   const moving = Object.keys(doorParts).some(d => doorOpen[d] !== (st.doors.has(d) ? 1 : 0))
     || Object.keys(windowParts).some(w => windowPos[w] !== ((st.windows[w] ?? (st.roofTarget === 1 || st.roof > 0)) ? 1 : 0))
-    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || st.speed > 0.5 || drive > 0
+    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || Math.abs(st.speed) > 0.5 || drive > 0
     || ['left', 'right', 'hazard'].some(k => st.lamps.has(k));
   if (moving) quiet = 0;
   controls.update();
@@ -466,11 +466,12 @@ renderer.setAnimationLoop(() => {
     o.matrix.copy(base).multiply(rot(axis, sign * max * ease(v))); o.matrixWorldNeedsUpdate = true;
   }
   // CarScene.step: wheels turn with the speed (Motion.spinStep: at most 0.3 rad a frame), the front ones steer (Motion.wheelAngle)
-  const v = Math.max(st.speed, 0) / 3.6;
+  // Motion.groundSpeed: m/s, negative backwards (reverse engaged, or a negative speed)
+  const v = Math.abs(st.speed) / 3.6 * ((st.lamps.has('reverse') || st.speed < 0) ? -1 : 1);
   spin -= Math.max(-SC.spinCap, Math.min(SC.spinCap, v * dt / M.wheelRadius));
   const steer = wheelAngle(st.steer);
   // CarScene.step: the road moves under the car and bends with the steering
-  travel += v * dt; if (travel > 1e4) travel -= SC.dashSpacing * SC.dashes * 100;
+  travel += v * dt; if (travel > 1e4) travel -= SC.dashSpacing * SC.dashes * 100; if (travel < -1e4) travel += SC.dashSpacing * SC.dashes * 100;
   const k = curvature(st.steer, M.wheelbase);
   for (const m of marks) { const [x, z, yaw] = mark(m.i, m.z0, travel, k, m.spacing); m.o.matrix.makeRotationY(yaw).setPosition(x, 0, z); m.o.matrixWorldNeedsUpdate = true; }
   stoppedFor = st.speed > SC.driveSpeed ? 0 : stoppedFor + dt;
