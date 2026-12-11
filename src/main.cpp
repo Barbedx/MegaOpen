@@ -322,11 +322,14 @@ void setup()
     ImprovSerial::begin(g_wifi);
 #endif
     memMark("wifi");
-    g_web.attachWifi(&g_wifi);
-    g_web.attachCounters(App::KeyPath::ghosts(), App::KeyPath::encSteps());
+    // What the web's routes read, gathered here and handed over before begin().
+    WebUi::Deps web;
+    web.wifi = &g_wifi;
+    web.ghosts = App::KeyPath::ghosts();
+    web.encSteps = App::KeyPath::encSteps();
     {
         // What the web edits and another task applies (Staged<T>, app/KeyPath.h).
-        WebUi::Staging st;
+        WebUi::Staging& st = web.st;
         st.routing = &App::KeyPath::routingCfg();
 #if FEATURE_BLE
         st.volToAms = []() { return App::KeyPath::volToAms(); };
@@ -344,21 +347,20 @@ void setup()
             App::KeyBus::kick();
         };
 #endif
-        g_web.attachStaging(st);
     }
 #if FEATURE_RESISTIVE_KEYS
-    g_web.attachResistive(&App::KeyPath::resSink());
+    web.res = &App::KeyPath::resSink();
 #endif
 #if FEATURE_KNOBS
-    g_web.attachKnobs(&g_knobs);
+    web.knobs = &g_knobs;
     App::NetHooks::attachKnobs(&g_knobs);
 #endif
 #if FEATURE_CAN2
     // CAN A: the car's bus on the board itself. Listen-only in the controller, its rate found by listening; started
     // on the car task, which owns the SPI from its first instruction.
     Mcp2518Source::instance().configure(g_cfg.s().can2Bitrate, g_cfg.s().can2Detected);
-    g_web.attachCan2(&Mcp2518Source::instance().status(),
-                     [](uint32_t bps) { Mcp2518Source::instance().requestRate(bps); });
+    web.can2 = &Mcp2518Source::instance().status();
+    web.can2Rate = [](uint32_t bps) { Mcp2518Source::instance().requestRate(bps); };
 #endif
     // ---- the car task: its sources are chosen here, at boot -----------------
     // CAN A on the T-2CAN, the TWAI on env:direct.
@@ -426,7 +428,7 @@ void setup()
     // live screen and pane are the ui task's, and httpd never touches them.
     {
         const App::Ui::Words w = App::Ui::words();
-        WebUi::UiView v;
+        WebUi::UiView& v = web.ui;
         v.settings     = &App::Ui::settings();
         v.paneBits     = &App::Ui::paneBits();
         v.status       = &App::Ui::status();
@@ -438,48 +440,60 @@ void setup()
         v.keyPopup     = w.keyPopup;
         v.keyPopupMs   = w.keyPopupMs;
         v.glassHoldMs  = w.glassHoldMs;
-        g_web.attachUi(v);
     }
     // Who else is on the bus, for health `panel` and the [panel] lines
     // (panelWatchStep). The link transmits from its first poll() in either
     // role: no listen window, no gate of ours (the library keeps its own TX
     // gate for a bus where nobody ACKs).
-    g_web.attachPanelWatch(&App::Loop::panelWatch());
+    web.panelWatch = &App::Loop::panelWatch();
     // The panel through its snapshot only: httpd never calls the library.
-    g_web.attachDisplay(&App::Panel::statusSnapshot(), App::Loop::canRx(), &App::Panel::ops());
-    g_web.attachAffaKeys(&App::KeyPath::affaMap(), &App::KeyPath::affaKeys(), &App::KeyPath::keyLast());
+    web.panel = &App::Panel::statusSnapshot();
+    web.canRx = App::Loop::canRx();
+    web.ops = &App::Panel::ops();
+    web.affaMap = &App::KeyPath::affaMap();
+    web.affaSrc = &App::KeyPath::affaKeys();
+    web.keyLast = &App::KeyPath::keyLast();
 #if FEATURE_BLE
-    g_web.attachPhone([]() { return Bluetooth::IsConnected(); }, &App::Media::router());
-    g_web.attachHuMedia(&App::Media::hu());
-    g_web.attachAppMedia(&App::Media::app());
-    g_web.attachBle([]() { return Bluetooth::GetStatusJson(); },
-                    []() { Bluetooth::ClearBonds(); });
+    web.phoneConnected = []() { return Bluetooth::IsConnected(); };
+    web.router = &App::Media::router();
+    web.hu = &App::Media::hu();
+    web.appMedia = &App::Media::app();
+    web.bleStatus = []() { return Bluetooth::GetStatusJson(); };
+    web.bleUnbond = []() { Bluetooth::ClearBonds(); };
     // Null for a sink not in the chain, so /api/health (keys.dest) can report it as not live.
-    g_web.attachRouting(App::KeyPath::amsSinkLive() ? &App::KeyPath::amsKeys() : nullptr,
-                        App::KeyPath::hidSinkLive() ? &App::KeyPath::hidKeys() : nullptr);
+    web.amsSink = App::KeyPath::amsSinkLive() ? &App::KeyPath::amsKeys() : nullptr;
+    web.hidSink = App::KeyPath::hidSinkLive() ? &App::KeyPath::hidKeys() : nullptr;
 #if FEATURE_ANCS
-    g_web.attachHealth(BleService::ancsCount(), App::KeyPath::engineEvents());
+    web.ancsCount = BleService::ancsCount();
+    web.keyEvents = App::KeyPath::engineEvents();
 #else
-    g_web.attachHealth(nullptr, App::KeyPath::engineEvents());
+    web.keyEvents = App::KeyPath::engineEvents();
 #endif
 #else
     // No BLE compiled in: report no phone.
-    g_web.attachPhone([]() { return false; }, &App::Media::router());
+    web.phoneConnected = []() { return false; };
+    web.router = &App::Media::router();
     // The head-unit source is attached in both branches.
-    g_web.attachHuMedia(&App::Media::hu());
-    g_web.attachAppMedia(&App::Media::app());
+    web.hu = &App::Media::hu();
+    web.appMedia = &App::Media::app();
 #endif
 #endif
 #if FEATURE_VEHICLE_CAN
-    g_web.attachCan(&g_sniffer);
+    web.sniffer = &g_sniffer;
 #endif
-    g_web.attachVehicle(g_state, App::HuLink::emitter(), App::HuLink::tx(), App::KeyPath::keySink(), App::HuLink::decoder());
-    g_web.attachHuRing(App::HuLink::lastFramesJson);
+    web.state = &g_state;
+    web.emitter = App::HuLink::emitter();
+    web.tx = &App::HuLink::tx();
+    web.keySink = &App::KeyPath::keySink();
+    web.huRx = App::HuLink::decoder();
+    web.huDump = App::HuLink::lastFramesJson;
 #if FEATURE_DISPLAY_CAN
-    g_web.attachPopupArm(App::Ui::armPopup);
+    web.armPopup = App::Ui::armPopup;
     // Clear is only a count in PanelOps; the ui task acts on it.
-    g_web.attachNotify(App::Ui::queueNotification, []() { App::Panel::ops().postClear(); });
+    web.notify = App::Ui::queueNotification;
+    web.clear = []() { App::Panel::ops().postClear(); };
 #endif
+    g_web.attach(web);
     g_web.begin(g_cfg, App::KeyPath::engine(), App::KeyPath::map(), App::KeyPath::keySink());
     memMark("web");
 #if FEATURE_APP_LINK

@@ -48,23 +48,23 @@ using namespace Keys;
 // The newest settings, applied or not: what the page should show.
 bool WebUi::mediaSettings(App::Ui::MediaSettings& out) const
 {
-    return _ui.settings && _ui.settings->peek(out);
+    return _d.ui.settings && _d.ui.settings->peek(out);
 }
 
 void WebUi::routesMedia()
 {
     route("/api/media", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_ui.media || !_ui.settings) return r->reply(503, "text/plain", "not_built display");
+        if (!_d.ui.media || !_d.ui.settings) return r->reply(503, "text/plain", "not_built display");
         // Copies only: the ui task owns the screen and the pane. Not on the
         // stack (~320 + ~1200 bytes on a 4 kB httpd stack) and not static
         // (internal RAM): for this request only (Scratch).
         Scratch<MegaOpen::MediaScreen> box;
         if (!box) return r->reply(503, "text/plain", "no_memory");
         MegaOpen::MediaScreen& media = *box;
-        if (!_ui.media->copy(media)) return r->reply(503, "text/plain", "busy");
+        if (!_d.ui.media->copy(media)) return r->reply(503, "text/plain", "busy");
         App::Ui::MediaSettings ms;
         if (!mediaSettings(ms)) return r->reply(503, "text/plain", "busy");
-        const App::Ui::UiStatus us = _ui.status ? _ui.status->read() : App::Ui::UiStatus{};
+        const App::Ui::UiStatus us = _d.ui.status ? _d.ui.status->read() : App::Ui::UiStatus{};
 
         JsonDocument d(&PsramJson::instance());
         d["auto"]     = ms.mediaAuto;
@@ -104,32 +104,32 @@ void WebUi::routesMedia()
         d["hasTransport"] = media.hasTransport();
 
         // ---- which source, and what the head unit has told us ---------------
-        if (_router) {
-            d["source"]       = MediaRouter::modeStr(_router->mode());
-            d["sourceActive"] = _router->sourceName();   // what `auto` actually picked
-            d["sourceLive"]   = _router->active();
-            d["sourceStatus"] = _router->statusText();
+        if (_d.router) {
+            d["source"]       = MediaRouter::modeStr(_d.router->mode());
+            d["sourceActive"] = _d.router->sourceName();   // what `auto` actually picked
+            d["sourceLive"]   = _d.router->active();
+            d["sourceStatus"] = _d.router->statusText();
             // What the source sent, UTF-8, before the panel's ASCII fold:
             // `title`/`artist` above are the glass's copy (Cyrillic transliterated).
-            const MediaInfo sm = _router->snapshot();
+            const MediaInfo sm = _d.router->snapshot();
             d["srcTitle"]  = sm.title;
             d["srcArtist"] = sm.artist;
             d["srcAlbum"]  = sm.album;
         }
-        if (_hu) {
+        if (_d.hu) {
             // huFrames climbing with huTextFrames at 0: the unit talks but sends
             // no text. Both 0: dead UART. huLearned* is what the learner chose,
             // hu*Cmd is what was pinned.
-            const Canbox::TextChannels tc = _huRx ? _huRx->textChannels() : Canbox::TextChannels{};
-            d["huFrames"]        = _hu->frames();
-            d["huTextFrames"]    = _huRx ? _huRx->stats().textFrames : 0;
+            const Canbox::TextChannels tc = _d.huRx ? _d.huRx->textChannels() : Canbox::TextChannels{};
+            d["huFrames"]        = _d.hu->frames();
+            d["huTextFrames"]    = _d.huRx ? _d.huRx->stats().textFrames : 0;
             d["huLearnedTitle"]  = tc.learnedTitle;
             d["huLearnedArtist"] = tc.learnedArtist;
             d["huTitleCmd"]      = tc.titleCmd;
             d["huArtistCmd"]     = tc.artistCmd;
-            d["huTitleFirst"]    = _hu->titleFirst();
+            d["huTitleFirst"]    = _d.hu->titleFirst();
             // A copy under the source's mutex: the hu task writes these strings.
-            const MediaInfo hm = _hu->snapshot();
+            const MediaInfo hm = _d.hu->snapshot();
             d["huTitle"]         = hm.title;
             d["huArtist"]        = hm.artist;
             d["huAlbum"]         = hm.album;
@@ -138,8 +138,8 @@ void WebUi::routesMedia()
         // ---- was it drawn, or only queued -----------------------------------
         // `busy`: wire mid-transfer, so a repaint was skipped. `superseded`
         // tracking `delivered` means repaints outrun the panel.
-        if (_panel) {
-            const MegaOpen::PanelStatus ps = _panel->read();
+        if (_d.panel) {
+            const MegaOpen::PanelStatus ps = _d.panel->read();
             d["txBusy"]       = ps.busy;
             d["txDelivered"]  = ps.delivered;
             d["txSuperseded"] = ps.superseded;
@@ -148,13 +148,13 @@ void WebUi::routesMedia()
         }
 
         // Where the metadata comes from ("no title" and "no phone" look the same).
-        d["phone"]    = _phoneConnected ? _phoneConnected() : false;
+        d["phone"]    = _d.phoneConnected ? _d.phoneConnected() : false;
         d["autoTime"] = ms.autoTime;
         d["bleMode"]  = _cfg ? _cfg->s().bleMode.c_str() : "off";
-        if (_router) {
+        if (_d.router) {
             // snapshot(), not current(): AMS writes MediaInfo from NimBLE's host
             // task; the copy is taken under the source's mutex.
-            const MediaInfo m = _router->snapshot();
+            const MediaInfo m = _d.router->snapshot();
             d["srcTitle"]  = m.title;
             d["srcArtist"] = m.artist;
             d["srcAlbum"]  = m.album;
@@ -184,7 +184,7 @@ void WebUi::routesMedia()
             char    hex[MegaOpen::MediaPane::BYTES * 2 + 1];
         };
         Scratch<PaneWork> pw;
-        if (pw && _ui.pane && _ui.pane->copy(pw->snap)) {
+        if (pw && _d.ui.pane && _d.ui.pane->copy(pw->snap)) {
             JsonObject pn = d["pane"].to<JsonObject>();
             pn["scene"]     = MegaOpen::MediaPane::sceneName(pw->snap.scene());
             pn["on"]        = pw->snap.on();
@@ -211,12 +211,12 @@ void WebUi::routesMedia()
             // This is the only place httpd composes a pane.
             if (pw->snap.scene() == MegaOpen::MediaPane::Scene::Custom) {
                 memset(pw->bits, 0, sizeof(pw->bits));
-                if (_ui.paneBits)
-                    _ui.paneBits->read([&](const App::Ui::PaneBits& p) { memcpy(pw->bits, p.bits, sizeof(pw->bits)); });
+                if (_d.ui.paneBits)
+                    _d.ui.paneBits->read([&](const App::Ui::PaneBits& p) { memcpy(pw->bits, p.bits, sizeof(pw->bits)); });
             } else if (pw->snap.scene() == MegaOpen::MediaPane::Scene::Cover) {
                 // The same for the cover: the source's copy, under its mutex;
                 // none, and the scene draws Media (on our copy, pointer dropped).
-                if (!_appMedia || !_appMedia->art(pw->bits)) {
+                if (!_d.appMedia || !_d.appMedia->art(pw->bits)) {
                     pw->snap.setCover(nullptr);
                     pw->snap.compose(pw->bits);
                 }
@@ -234,16 +234,16 @@ void WebUi::routesMedia()
     // BLE state. `bonded` false while advertising: pairing never completed on the
     // phone. `bonded` true, `connected` false: stale bond, forget on both sides.
     route("/api/ble", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_bleStatus) return r->reply(503, "text/plain", "not_built ble");
-        const String s = _bleStatus();
+        if (!_d.bleStatus) return r->reply(503, "text/plain", "not_built ble");
+        const String s = _d.bleStatus();
         return replyJson(r, s);
     });
 
     // Forgets every bond (no per-peer delete). Clears a half-pair only if the
     // phone also does "Forget This Device".
     route("/api/ble/unbond", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_bleUnbond) return r->reply(503, "text/plain", "not_built ble");
-        _bleUnbond();
+        if (!_d.bleUnbond) return r->reply(503, "text/plain", "not_built ble");
+        _d.bleUnbond();
         LOGI("ble", "all bonds cleared — now Forget This Device on the phone too");
         return r->reply(200, "application/json",
                         "{\"ok\":true,\"note\":\"forget it on the phone as well\"}");
@@ -254,7 +254,7 @@ void WebUi::routesMedia()
     // MegaOpen Companion posts what plays on the head unit, on every change
     // and every 20 s; the same over USB, BLE and WiFi (it is plain HTTP).
     route("/api/app/media", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_appMedia) return r->reply(503, "text/plain", "not_built media");
+        if (!_d.appMedia) return r->reply(503, "text/plain", "not_built media");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         const char* st = d["state"] | "";
@@ -278,7 +278,7 @@ void WebUi::routesMedia()
             if (strlen(art) != 8 || !end || *end) return r->reply(400, "text/plain", "param art");
             u.artHash = (uint32_t)h;
         }
-        const bool needArt = _appMedia->post(u, millis());
+        const bool needArt = _d.appMedia->post(u, millis());
         return r->reply(200, "application/json", needArt ? "{\"ok\":true,\"needArt\":true}"
                                                          : "{\"ok\":true,\"needArt\":false}");
     });
@@ -287,7 +287,7 @@ void WebUi::routesMedia()
     // hex), its CRC-32 as `h`. Refused when the bits do not match `h` or the
     // track has moved on.
     route("/api/app/art", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_appMedia) return r->reply(503, "text/plain", "not_built media");
+        if (!_d.appMedia) return r->reply(503, "text/plain", "not_built media");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         const char* h = d["h"] | "";
@@ -296,12 +296,12 @@ void WebUi::routesMedia()
         if (strlen(h) != 8 || !end || *end) return r->reply(400, "text/plain", "param h");
         uint8_t bits[AppMediaSource::ART_BYTES];
         if (!MegaOpen::MediaPane::fromHex(d["bits"] | "", bits)) return r->reply(400, "text/plain", "param bits");
-        if (!_appMedia->putArt((uint32_t)hash, bits)) return r->reply(409, "text/plain", "art_stale");
+        if (!_d.appMedia->putArt((uint32_t)hash, bits)) return r->reply(409, "text/plain", "art_stale");
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
     route("/api/media", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_ui.settings) return r->reply(503, "text/plain", "not_built display");
+        if (!_d.ui.settings) return r->reply(503, "text/plain", "not_built display");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         using MegaOpen::MediaPane;
@@ -316,7 +316,7 @@ void WebUi::routesMedia()
             const char* hex = d["bits"].as<const char*>();
             if (!MediaPane::fromHex(hex, nullptr))
                 return r->reply(400, "text/plain", "param bits");
-            if (!_ui.paneBits || !_ui.paneBits->edit([&](App::Ui::PaneBits& p) {
+            if (!_d.ui.paneBits || !_d.ui.paneBits->edit([&](App::Ui::PaneBits& p) {
                     MediaPane::fromHex(hex, p.bits);
                     p.set = true;
                 }))
@@ -325,13 +325,13 @@ void WebUi::routesMedia()
             // The ui task only try-takes it (Staged::applyIfDirty), so it never
             // waits: the new picture lands on its first pass after this.
             bool saved = false;
-            _ui.paneBits->read([&](const App::Ui::PaneBits& p) { saved = _cfg->savePaneBits(p.bits, sizeof(p.bits)); });
+            _d.ui.paneBits->read([&](const App::Ui::PaneBits& p) { saved = _cfg->savePaneBits(p.bits, sizeof(p.bits)); });
             if (!saved) return r->reply(500, "text/plain", "nvs_failed");
         }
         const char* paneName = hasBits ? "custom" : d["pane"].as<const char*>();
         if (paneName && !strcmp(paneName, "custom") && !hasBits) {
             bool drawn = false;
-            if (_ui.paneBits) _ui.paneBits->read([&](const App::Ui::PaneBits& p) { drawn = p.set; });
+            if (_d.ui.paneBits) _d.ui.paneBits->read([&](const App::Ui::PaneBits& p) { drawn = p.set; });
             if (!drawn) return r->reply(409, "text/plain", "no_custom_pic");
         }
 
@@ -339,7 +339,7 @@ void WebUi::routesMedia()
         // pass (Staged<T>, §3.1). Nothing here touches the live screen or pane.
         bool save = false;
         bool splashNow = false;
-        const bool ok = _ui.settings->edit([&](App::Ui::MediaSettings& m) {
+        const bool ok = _d.ui.settings->edit([&](App::Ui::MediaSettings& m) {
             // The test fields: one poke, held until the source's next update.
             App::Ui::MediaPoke& pk = m.poke;
             pk.has = 0;
@@ -446,7 +446,7 @@ void WebUi::routesMedia()
         // NVS outside the staging mutex: a flash write can take tens of ms.
         if (save) _cfg->save();
         // Fire one now for the current track.
-        if (splashNow && _ui.splashNow) _ui.splashNow();
+        if (splashNow && _d.ui.splashNow) _d.ui.splashNow();
 
         return r->reply(200, "application/json", "{\"ok\":true}");
     });

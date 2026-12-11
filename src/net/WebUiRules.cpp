@@ -115,8 +115,8 @@ const char* WebUi::applyRules(const Vehicle::RuleSet& set, bool factory, uint8_t
     if (!++s_gen) s_gen = 1;
     const uint16_t gen = s_gen;
     if (!App::Car::ruleSet().edit([&](Vehicle::RuleSet& s) { s = set; s.gen = gen; })) return "busy";
-    if (_st.gestures) {
-        const bool ok = _st.gestures->edit([&](Keys::GestureTable& t) {
+    if (_d.st.gestures) {
+        const bool ok = _d.st.gestures->edit([&](Keys::GestureTable& t) {
             gestures = Vehicle::Rules::gestures(set, t, Keys::GestureTable::COUNT);
             for (uint8_t i = 0; i < Keys::GestureTable::COUNT; ++i) t.m[i].gen = gen;
         });

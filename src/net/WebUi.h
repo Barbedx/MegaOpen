@@ -190,45 +190,19 @@ public:
                Sinks::CanboxUartSink& uart);
     void loop();   // ElegantOTA's reboot after an upload
 
-    // Separate so the keypad page works with no CAN transceiver. The canbox
-    // console sends 0x20 key frames and reports what the head unit sent back.
-    // `emitter`: the head-unit protocol's live one, null when none was made.
-    void attachVehicle(Vehicle::State& state, const Canbox::Emitter* emitter, UartTx& tx,
-                       Sinks::CanboxUartSink& keySink, Canbox::Decoder* huRx) {
-        _state = &state; _emitter = emitter; _tx = &tx;
-        _keySink = &keySink; _huRx = huRx;
-    }
+    // ---- what the routes read, set once before begin() (main.cpp) -------------
+    // Every pointer and hook the web is handed, in one place. Null = not in
+    // this build or not live (the route reports that, never guesses).
+    using PhoneStateFn = bool (*)();
+    using BleStatusFn  = String (*)();   // pointers, so WebUi compiles with FEATURE_BLE off
+    using BleUnbondFn  = void (*)();
+    using Can2RateFn   = void (*)(uint32_t bps);
+    using HuDumpFn     = void (*)(bool inOnly, Catalog::Out& out);
+    using ArmPopupFn   = void (*)(uint32_t ms);
+    using NotifyFn     = void (*)(const char* sender, const char* text);
+    using ClearFn      = void (*)();
 
 #if FEATURE_DISPLAY_CAN
-    // The OEM display. httpd renders through PanelOps (the library takes a
-    // render from any task) and reads the status the panel task publishes
-    // after every poll(), never the library's own observers.
-    void attachDisplay(const Snapshot<MegaOpen::PanelStatus>* status, const uint32_t* canRx,
-                       MegaOpen::PanelOps* ops) {
-        _panel = status; _canRx = canRx; _ops = ops;
-    }
-
-    // The stalk mapping, the source that reports codes with no row, and the
-    // last key as the keys task resolved it (a snapshot, copied).
-    void attachAffaKeys(Keys::AffaMap* map, Keys::AffaKeySource* src,
-                        const Snapshot<Keys::PanelKeyLast>* last) {
-        _affaMap = map; _affaSrc = src; _keyLast = last;
-    }
-
-    // The two BLE key sinks, for /api/health keys.dest. Null when BLE is off, and the
-    // endpoint reports that rather than accepting a mask for a missing sink.
-    // Read only: their masks are staged (attachStaging) and the keys task sets them.
-#if FEATURE_BLE
-    void attachRouting(Sinks::BleKeyProxy* ams, Sinks::BleKeyProxy* hid) {
-        _amsSink = ams; _hidSink = hid;
-    }
-#endif
-
-    // Read-only counters for /api/health, each written by one task.
-    void attachHealth(const uint32_t* ancsCount, const uint32_t* keyEvents) {
-        _ancsCount = ancsCount; _keyEvents = keyEvents;
-    }
-
     // The render policy: the now-playing screen, the 48x48 pane, the splash,
     // the clock push and the glass hold, all the ui task's (App::Ui, Step 4).
     // httpd never touches the live objects: it edits the staged settings
@@ -249,70 +223,7 @@ public:
         uint16_t* keyPopupMs  = nullptr;
         uint32_t* glassHoldMs = nullptr;
     };
-    void attachUi(const UiView& v) { _ui = v; }
-
-    // Phone connected, read-only, for /api/media status.
-    using PhoneStateFn = bool (*)();
-    void attachPhone(PhoneStateFn connected, MediaRouter* router) {
-        _phoneConnected = connected; _router = router;
-    }
-
-    // The head unit as a media source, changeable live, without a reboot.
-    void attachHuMedia(HuMediaSource* hu) { _hu = hu; }
-    void attachAppMedia(AppMediaSource* a) { _appMedia = a; }
-    // Which canbox profile the head unit speaks (health `hu`); hu task writes.
-    // Who else is on the panel bus (health `panel`).
-    void attachPanelWatch(const MegaOpen::PanelBusWatch* w) { _panelWatch = w; }
-
-    // BLE status string and bond reset. Function pointers so WebUi compiles
-    // with FEATURE_BLE off (bluetooth.h drags NimBLE in).
-    using BleStatusFn = String (*)();
-    using BleUnbondFn = void (*)();
-    void attachBle(BleStatusFn status, BleUnbondFn unbond) {
-        _bleStatus = status; _bleUnbond = unbond;
-    }
 #endif
-
-#if FEATURE_VEHICLE_CAN
-    // The loop task owns the controller. Its loopback test is a Request/Reply
-    // call into Diag::CanBench, and its counters a snapshot from there.
-    void attachCan(Vehicle::CanSniffer* sniffer) { _sniffer = sniffer; }
-#endif
-
-#if FEATURE_CAN2
-    // CAN A (/api/can2): the car task's snapshot, and a hand-set rate passed
-    // to it (0 = find it). The SPI is the car task's; httpd only reads copies.
-    using Can2RateFn = void (*)(uint32_t bps);
-    void attachCan2(const Snapshot<Mcp2518Source::Status>* status, Can2RateFn setRate) {
-        _can2 = status; _can2Rate = setRate;
-    }
-#endif
-
-#if FEATURE_RESISTIVE_KEYS
-    // KEY1/KEY2: the sink, read only (its live state, for /api/res/live).
-    // The ohms table and the learn hold go through Staging: the keys task owns
-    // both the sink and the map.
-    void attachResistive(const Sinks::ResistiveKeySink* sink) { _res = sink; }
-#endif
-
-#if FEATURE_KNOBS
-    // Front-panel knobs. Talk only to the Service: the decoder and lights belong
-    // to the knob task.
-    void attachKnobs(Knobs::Service* k) { _knobs = k; }
-#endif
-
-    // The head-unit UART ring as JSON, streamed; app/HuLink owns the storage.
-    using HuDumpFn = void (*)(bool inOnly, Catalog::Out& out);
-    void attachHuRing(HuDumpFn f) { _huDump = f; }
-
-    // Arm the popup's take-down `ms` from now. The deadline is the loop's
-    // render state; this only asks for it.
-    using ArmPopupFn = void (*)(uint32_t ms);
-    void attachPopupArm(ArmPopupFn f) { _armPopup = f; }
-    // /api/display/notify and /api/display/clear.
-    using NotifyFn = void (*)(const char* sender, const char* text);
-    using ClearFn  = void (*)();
-    void attachNotify(NotifyFn n, ClearFn c) { _notify = n; _clear = c; }
 
     // The configs the web edits and another task applies (Staged<T>, §3.1).
     // The routes write the staged copy and save it to NVS; the owner swaps it
@@ -337,14 +248,82 @@ public:
         void (*resLearn)(const App::KeysTask::ResLearn& q) = nullptr;
 #endif
     };
-    void attachStaging(const Staging& s) { _st = s; }
 
-    // The scan brackets the radio mode, which only WifiManager does safely next to BLE.
-    void attachWifi(WifiManager* w) { _wifi = w; }
-
-    void attachCounters(const uint32_t* ghosts, const uint32_t* encSteps) {
-        _ghosts = ghosts; _encSteps = encSteps;
-    }
+    struct Deps {
+        // The scan brackets the radio mode, which only WifiManager does safely next to BLE.
+        WifiManager*    wifi = nullptr;
+        const uint32_t* ghosts = nullptr;
+        const uint32_t* encSteps = nullptr;
+        Staging         st;
+        // Ungated: the CAN diagnostics page reports it too.
+        const uint32_t* canRx = nullptr;
+        // Read-only counters for /api/health, each written by one task.
+        const uint32_t* ancsCount = nullptr;
+        const uint32_t* keyEvents = nullptr;
+        // The keypad page works with no CAN transceiver: the canbox console sends
+        // 0x20 key frames and reports what the head unit sent back. `emitter`:
+        // the head-unit protocol's live one, null when none was made.
+        Vehicle::State*        state = nullptr;
+        const Canbox::Emitter* emitter = nullptr;
+        UartTx*                tx = nullptr;
+        Sinks::CanboxUartSink* keySink = nullptr;
+        Canbox::Decoder*       huRx = nullptr;   // the protocol's, inbound (forgetText from here)
+        // The head-unit UART ring as JSON, streamed; app/HuLink owns the storage.
+        HuDumpFn               huDump = nullptr;
+        // Arm the popup's take-down `ms` from now (the ui's render state; this only asks).
+        ArmPopupFn             armPopup = nullptr;
+        // /api/display/notify and /api/display/clear.
+        NotifyFn               notify = nullptr;
+        ClearFn                clear  = nullptr;
+        // Who else is on the panel bus (health `panel`).
+        const MegaOpen::PanelBusWatch* panelWatch = nullptr;
+#if FEATURE_DISPLAY_CAN
+        // The OEM display: httpd renders through PanelOps and reads the status
+        // the panel task publishes after every poll(), never the library's own.
+        const Snapshot<MegaOpen::PanelStatus>* panel = nullptr;   // a copy, never the library
+        MegaOpen::PanelOps*    ops = nullptr;       // every render goes through here
+        // The stalk mapping, the source that reports codes with no row, and the
+        // last key as the keys task resolved it (a snapshot, copied).
+        Keys::AffaMap*         affaMap = nullptr;
+        Keys::AffaKeySource*   affaSrc = nullptr;
+        const Snapshot<Keys::PanelKeyLast>* keyLast = nullptr;
+        UiView                 ui;
+        // Phone connected, for /api/media status; the router between the sources.
+        PhoneStateFn           phoneConnected = nullptr;
+        MediaRouter*           router = nullptr;
+        // BLE status string and bond reset.
+        BleStatusFn            bleStatus = nullptr;
+        BleUnbondFn            bleUnbond = nullptr;
+        // The head unit and the app as media sources, changeable live.
+        HuMediaSource*         hu = nullptr;
+        AppMediaSource*        appMedia = nullptr;
+#endif
+#if FEATURE_BLE
+        // The two BLE key sinks, for /api/health keys.dest. Null when not in the
+        // chain: the endpoint reports that rather than accepting a mask for a
+        // missing sink. Read only: their masks are staged (st) and the keys task sets them.
+        Sinks::BleKeyProxy*    amsSink = nullptr;
+        Sinks::BleKeyProxy*    hidSink = nullptr;
+#endif
+#if FEATURE_VEHICLE_CAN
+        Vehicle::CanSniffer*   sniffer = nullptr;
+#endif
+#if FEATURE_CAN2
+        // CAN A (/api/can2): the car task's snapshot, and a hand-set rate passed
+        // to it (0 = find it). The SPI is the car task's; httpd only reads copies.
+        const Snapshot<Mcp2518Source::Status>* can2 = nullptr;
+        Can2RateFn             can2Rate = nullptr;
+#endif
+#if FEATURE_RESISTIVE_KEYS
+        // KEY1/KEY2: the sink, read only (its live state, for /api/res/live).
+        const Sinks::ResistiveKeySink* res = nullptr;
+#endif
+#if FEATURE_KNOBS
+        // Front-panel knobs: only the Service (the decoder and lights are the knob task's).
+        Knobs::Service*        knobs = nullptr;
+#endif
+    };
+    void attach(const Deps& d) { _d = d; }
 
     // Not feature-gated: App::RuleActions reports effects this build lacks.
 
@@ -463,25 +442,9 @@ private:
     Keys::KeyEngine*       _engine = nullptr;
     Keys::KeyMap*          _map = nullptr;
     Sinks::CanboxUartSink* _uart = nullptr;
-#if FEATURE_RESISTIVE_KEYS
-    const Sinks::ResistiveKeySink* _res = nullptr;
-#endif
-#if FEATURE_KNOBS
-    Knobs::Service*        _knobs = nullptr;
-#endif
-    WifiManager*           _wifi = nullptr;
+    Deps                   _d;   // attach(): every route's pointers and hooks
 
-    const uint32_t*        _ghosts = nullptr;
-    const uint32_t*        _encSteps = nullptr;
-    // Ungated: the CAN diagnostics page reports it too.
-    const uint32_t*        _canRx = nullptr;
 #if FEATURE_DISPLAY_CAN
-    const Snapshot<MegaOpen::PanelStatus>* _panel = nullptr;   // a copy, never the library
-
-    MegaOpen::PanelOps*    _ops = nullptr;       // every render goes through here
-    Keys::AffaMap*         _affaMap = nullptr;
-    Keys::AffaKeySource*   _affaSrc = nullptr;
-    const Snapshot<Keys::PanelKeyLast>* _keyLast = nullptr;
     // `last` as JSON, for both /api/affamap shapes.
     void keyLastJson(char* out, size_t cap) const;
 #endif
@@ -500,39 +463,8 @@ private:
     uint16_t knobsFromJson(JsonVariantConst in, Knobs::Config& c,
                            Cfg::SettingsJson::Errors* err = nullptr) const;
 #endif
-#if FEATURE_BLE
-    Sinks::BleKeyProxy*    _amsSink = nullptr;
-    Sinks::BleKeyProxy*    _hidSink = nullptr;
-#endif
-    Staging                _st;
-    const uint32_t*        _ancsCount = nullptr;
-    const uint32_t*        _keyEvents = nullptr;
-    HuDumpFn               _huDump = nullptr;
-    ArmPopupFn             _armPopup = nullptr;
-    NotifyFn               _notify = nullptr;
-    ClearFn                _clear  = nullptr;
 #if FEATURE_DISPLAY_CAN
-    UiView                 _ui;
-    PhoneStateFn           _phoneConnected = nullptr;
-    MediaRouter*           _router = nullptr;
-    BleStatusFn            _bleStatus = nullptr;
-    BleUnbondFn            _bleUnbond = nullptr;
-    HuMediaSource*         _hu = nullptr;
-    AppMediaSource*        _appMedia = nullptr;
     // The newest settings (applied or not), for a reader; false when busy.
     bool mediaSettings(App::Ui::MediaSettings& out) const;
 #endif
-#if FEATURE_VEHICLE_CAN
-    Vehicle::CanSniffer*   _sniffer = nullptr;
-#endif
-#if FEATURE_CAN2
-    const Snapshot<Mcp2518Source::Status>* _can2 = nullptr;
-    Can2RateFn             _can2Rate = nullptr;
-#endif
-    Vehicle::State*        _state = nullptr;
-    const Canbox::Emitter* _emitter = nullptr;
-    UartTx*                _tx = nullptr;
-    Sinks::CanboxUartSink* _keySink = nullptr;
-    Canbox::Decoder*       _huRx = nullptr;   // the protocol's, inbound (forgetText from here)
-    const MegaOpen::PanelBusWatch* _panelWatch = nullptr;
 };

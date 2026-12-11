@@ -62,7 +62,7 @@ void WebUi::putDests(JsonObject out, const App::KeysTask::Routing& k) const
     // Live only while the head unit is heard: keys to a silent one go nowhere.
     // A build that cannot tell (no HuMediaSource) counts it live.
 #if FEATURE_DISPLAY_CAN
-    const bool heard = !_hu || _hu->heard(millis());
+    const bool heard = !_d.hu || _d.hu->heard(millis());
 #else
     const bool heard = true;
 #endif
@@ -71,10 +71,10 @@ void WebUi::putDests(JsonObject out, const App::KeysTask::Routing& k) const
 #if FEATURE_BLE
     // `volFallback`: volume goes to the phone because nothing live takes it
     // (Keys::volumeToAms); the mask is the user's, without the fallback bit.
-    const bool vol = _st.volToAms && _st.volToAms();
-    dest(Keys::DEST_AMS, k.amsCls, _amsSink != nullptr, "no_ams_role");
+    const bool vol = _d.st.volToAms && _d.st.volToAms();
+    dest(Keys::DEST_AMS, k.amsCls, _d.amsSink != nullptr, "no_ams_role");
     out[Keys::DEST_IDS[Keys::DEST_AMS]]["volFallback"] = vol;
-    dest(Keys::DEST_HID, k.hidCls, _hidSink != nullptr, "no_hid_role");
+    dest(Keys::DEST_HID, k.hidCls, _d.hidSink != nullptr, "no_hid_role");
 #else
     dest(Keys::DEST_AMS, 0, false, "not_built");
     dest(Keys::DEST_HID, 0, false, "not_built");
@@ -98,7 +98,7 @@ void WebUi::settingsOut(JsonObject d, bool forFile)
     // The emitter's, likewise (the hu task owns it). Per request (Scratch):
     // ~450 B with the field map, neither on httpd's stack nor static.
     Scratch<Canbox::HuConfig> huBox;
-    Canbox::HuConfig* hu = _emitter && huBox && App::Hu::emitterCfg().peek(*huBox) ? huBox.get() : nullptr;
+    Canbox::HuConfig* hu = _d.emitter && huBox && App::Hu::emitterCfg().peek(*huBox) ? huBox.get() : nullptr;
 #if FEATURE_CAPTURE
     Capture::Settings cs = Capture::settings();
     Capture::Settings* csp = &cs;
@@ -107,8 +107,8 @@ void WebUi::settingsOut(JsonObject d, bool forFile)
 #endif
 #if FEATURE_KNOBS
     Knobs::Config kc;
-    if (_knobs) kc = _knobs->config();
-    const Cfg::Model m{&s, _knobs ? &kc : nullptr, csp,
+    if (_d.knobs) kc = _d.knobs->config();
+    const Cfg::Model m{&s, _d.knobs ? &kc : nullptr, csp,
                        hu ? hu->tuning : nullptr, hu ? hu->msgOn : nullptr};
 #else
     const Cfg::Model m{&s, nullptr, csp, hu ? hu->tuning : nullptr, hu ? hu->msgOn : nullptr};
@@ -137,7 +137,7 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         Scratch<Canbox::HuConfig> huBox;
         if (!huBox) { out = "no_memory"; return 503; }
         Canbox::HuConfig& hu = *huBox;
-        const bool huOk = _emitter && App::Hu::emitterCfg().peek(hu);
+        const bool huOk = _d.emitter && App::Hu::emitterCfg().peek(hu);
         static uint8_t huWas[Canbox::HuConfig::TUNING_MAX];
         memcpy(huWas, hu.tuning, sizeof(huWas));
 #if FEATURE_CAPTURE
@@ -150,15 +150,15 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         // Read here, set whole at the end: safe because this handler holds the
         // settings lock throughout, as the menu's knob commits do (dispatch()).
         Knobs::Config kc;
-        if (_knobs) kc = _knobs->config();
-        Cfg::Model m{&s, _knobs ? &kc : nullptr, csp, huOk ? hu.tuning : nullptr, huOk ? hu.msgOn : nullptr};
+        if (_d.knobs) kc = _d.knobs->config();
+        Cfg::Model m{&s, _d.knobs ? &kc : nullptr, csp, huOk ? hu.tuning : nullptr, huOk ? hu.msgOn : nullptr};
 #else
         Cfg::Model m{&s, nullptr, csp, huOk ? hu.tuning : nullptr, huOk ? hu.msgOn : nullptr};
 #endif
         // A file skips what this board does not have, so a part that is
         // merely busy (its owner held it for the peek) must not pass for
         // missing: retry before anything is read or applied.
-        if (file && _emitter && !huOk) { out = "busy"; return 503; }
+        if (file && _d.emitter && !huOk) { out = "busy"; return 503; }
 
         // Everything that can be refused is checked before anything is applied
         // (the /api/map rule): a 400 lists every refusal and leaves the
@@ -237,17 +237,17 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         // encoder direction for the matrix sweep; the pulse, the links and
         // the class masks for the keys task.
         if (ap & Cfg::AP_KEYS) {
-            if (_st.keymap) {
+            if (_d.st.keymap) {
                 const Input::KeyDebouncer::Params t = s.timing;
                 const bool inv = s.encInverted;
-                _st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) { k.timing = t; k.encInverted = inv; });
+                _d.st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) { k.timing = t; k.encInverted = inv; });
             }
-            if (_st.routing) {
+            if (_d.st.routing) {
                 const uint16_t pulse = s.pulseMs;
                 const bool on = s.uartEnabled, resOn = s.resEnabled;
                 const uint8_t u = s.routeUart, a = s.routeAms, h = s.routeHid, rs = s.routeRes,
                               us = s.routeUsb;
-                if (!_st.routing->edit([&](App::KeysTask::Routing& k) {
+                if (!_d.st.routing->edit([&](App::KeysTask::Routing& k) {
                         k.pulseMs = pulse; k.uartOn = on; k.resOn = resOn;
                         k.uartCls = u; k.amsCls = a; k.hidCls = h; k.resCls = rs; k.usbCls = us;
                     }))
@@ -257,7 +257,7 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
             }
 #if FEATURE_RESISTIVE_KEYS
             // A rung held under a mask just changed would never see its Release.
-            if (_res && _st.resAllOff) _st.resAllOff();
+            if (_d.res && _d.st.resAllOff) _d.st.resAllOff();
 #endif
             App::KeyBus::kick();
         }
@@ -271,20 +271,20 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         // compared with the panel in view. Which commands carry it is the
         // protocol's (raise.titleCmd, applied by the hu task).
         if (ap & Cfg::AP_MEDIA) {
-            if (_router && s.mediaSource != src) _router->setMode(MediaRouter::modeFromStr(s.mediaSource.c_str()));
-            if (_hu && s.huTitleFirst != huFirst) _hu->setTitleFirst(s.huTitleFirst);
+            if (_d.router && s.mediaSource != src) _d.router->setMode(MediaRouter::modeFromStr(s.mediaSource.c_str()));
+            if (_d.hu && s.huTitleFirst != huFirst) _d.hu->setTitleFirst(s.huTitleFirst);
         }
         // "Throw away what you learned and watch again", for when the learner
         // latched onto a status frame that happened to look like text.
         if (!file && (d["huForget"] | false)) {
-            if (_huRx) _huRx->forgetText();
-            if (_hu) _hu->forget();
+            if (_d.huRx) _d.huRx->forgetText();
+            if (_d.hu) _d.hu->forget();
         }
 #endif
 
 #if FEATURE_KNOBS
-        if ((ap & Cfg::AP_KNOBS) && _knobs) {
-            _knobs->setConfig(kc);
+        if ((ap & Cfg::AP_KNOBS) && _d.knobs) {
+            _d.knobs->setConfig(kc);
             _cfg->saveKnobs(kc);
         }
 #endif
@@ -330,7 +330,7 @@ void WebUi::routesSettings()
     route("/api/keymap", HTTP_GET, [this](PsychicRequest* r) {
         // The newest edit, applied or not: what the page just saved.
         App::KeysTask::KeyMapCfg k;
-        if (!_st.keymap || !_st.keymap->peek(k)) return r->reply(503, "text/plain", "busy");
+        if (!_d.st.keymap || !_d.st.keymap->peek(k)) return r->reply(503, "text/plain", "busy");
         const KeyMap* const map = &k.map;
         JsonDocument d(&PsramJson::instance());
         JsonArray slots = d["slots"].to<JsonArray>();
@@ -353,14 +353,14 @@ void WebUi::routesSettings()
     // Staged: the task that sweeps the matrix applies it (and with it the
     // encoder phases and the fast-debounce mask) at its next pass.
     route("/api/keymap", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_st.keymap) return r->reply(503, "text/plain", "not_built keymap");
+        if (!_d.st.keymap) return r->reply(503, "text/plain", "not_built keymap");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
 
         _cfg->s().encInverted = d["encInverted"] | false;
         const bool inv = _cfg->s().encInverted;
         App::KeysTask::KeyMapCfg saved;
-        const bool ok = _st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) {
+        const bool ok = _d.st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) {
             for (JsonObject o : d["slots"].as<JsonArray>()) {
                 uint8_t pos = o["pos"] | 0xFF;
                 if (pos >= KeyMap::POSITIONS) continue;
@@ -381,9 +381,9 @@ void WebUi::routesSettings()
     });
 
     route("/api/keymap/defaults", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_st.keymap) return r->reply(503, "text/plain", "not_built keymap");
+        if (!_d.st.keymap) return r->reply(503, "text/plain", "not_built keymap");
         App::KeysTask::KeyMapCfg saved;
-        if (!_st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) { k.map.loadDefaults(); saved = k; }))
+        if (!_d.st.keymap->edit([&](App::KeysTask::KeyMapCfg& k) { k.map.loadDefaults(); saved = k; }))
             return r->reply(503, "text/plain", "busy");
         App::KeyBus::kick();
         _cfg->saveKeyMap(saved.map);
@@ -403,13 +403,13 @@ void WebUi::routesSettings()
         settingsOut(d.to<JsonObject>(), false);
         // Not settings: the network names (passwords never) and the build.
         d["ssid"]           = s.ssid.c_str();
-        d["ssid2"]          = _wifi ? _wifi->net2Ssid() : String();
+        d["ssid2"]          = _d.wifi ? _d.wifi->net2Ssid() : String();
         // fw is the build; cfgVer is the NVS schema version, not a build version.
         d["fw"]             = MEGAOPEN_VERSION;
         d["build"]          = MegaOpen::buildId();
         d["cfgVer"]         = _cfg->version();
         d["cfgVerWas"]      = _cfg->migratedFrom();
-        d["wifiSleep"]      = _wifi ? _wifi->sleeping() : false;   // derived, read-only
+        d["wifiSleep"]      = _d.wifi ? _d.wifi->sleeping() : false;   // derived, read-only
         return replyDoc(r, d);
     });
 
@@ -443,10 +443,10 @@ void WebUi::routesSettings()
             serializeJson(d, w);
         }
 #if FEATURE_KNOBS
-        if (_knobs) {
+        if (_d.knobs) {
             out.put(",\"knobs\":");
             JsonDocument d(&PsramJson::instance());
-            knobsJson(_knobs->config(), d.to<JsonObject>());
+            knobsJson(_d.knobs->config(), d.to<JsonObject>());
             serializeJson(d, w);
         }
 #endif
@@ -454,12 +454,12 @@ void WebUi::routesSettings()
 #if FEATURE_DISPLAY_CAN
         // The Custom scene's picture, when one was drawn: it lives only in
         // this board's NVS, so a reset or another board would lose it.
-        if (_ui.paneBits) {
+        if (_d.ui.paneBits) {
             struct Pic { uint8_t bits[MegaOpen::MediaPane::BYTES]; char hex[MegaOpen::MediaPane::BYTES * 2 + 1]; bool set; };
             Scratch<Pic> pic;   // ~870 B: not on httpd's stack
             if (pic) {
                 pic->set = false;
-                _ui.paneBits->read([&](const App::Ui::PaneBits& p) { pic->set = p.set; memcpy(pic->bits, p.bits, sizeof(pic->bits)); });
+                _d.ui.paneBits->read([&](const App::Ui::PaneBits& p) { pic->set = p.set; memcpy(pic->bits, p.bits, sizeof(pic->bits)); });
                 if (pic->set) {
                     MegaOpen::MediaPane::toHex(pic->bits, pic->hex);
                     out.put(",\"picture\":\"");
@@ -494,9 +494,9 @@ void WebUi::routesSettings()
         uint16_t clamped = 0;
 #if FEATURE_KNOBS
         Knobs::Config kc;
-        knobs = _knobs && kj.is<JsonObjectConst>();
+        knobs = _d.knobs && kj.is<JsonObjectConst>();
         if (knobs) {
-            kc = _knobs->config();
+            kc = _d.knobs->config();
             clamped = knobsFromJson(kj, kc, &kerr);
         }
 #endif
@@ -504,7 +504,7 @@ void WebUi::routesSettings()
         // settings. A build without the panel skips it.
         JsonVariantConst pj = d["picture"];
 #if FEATURE_DISPLAY_CAN
-        const bool picIn = !pj.isNull() && _ui.paneBits;
+        const bool picIn = !pj.isNull() && _d.ui.paneBits;
         if (!pj.isNull() && (!pj.is<const char*>() || !MegaOpen::MediaPane::fromHex(pj.as<const char*>(), nullptr)))
             return r->reply(400, "text/plain", "param picture");
 #else
@@ -526,10 +526,10 @@ void WebUi::routesSettings()
 #if FEATURE_DISPLAY_CAN
         if (!dry && picIn) {
             const char* hex = pj.as<const char*>();
-            if (!_ui.paneBits->edit([&](App::Ui::PaneBits& p) { MegaOpen::MediaPane::fromHex(hex, p.bits); p.set = true; }))
+            if (!_d.ui.paneBits->edit([&](App::Ui::PaneBits& p) { MegaOpen::MediaPane::fromHex(hex, p.bits); p.set = true; }))
                 return r->reply(503, "text/plain", "busy");
             bool saved = false;
-            _ui.paneBits->read([&](const App::Ui::PaneBits& p) { saved = _cfg->savePaneBits(p.bits, sizeof(p.bits)); });
+            _d.ui.paneBits->read([&](const App::Ui::PaneBits& p) { saved = _cfg->savePaneBits(p.bits, sizeof(p.bits)); });
             if (!saved) return r->reply(500, "text/plain", "nvs_failed");
             LOGI("media", "own picture set from a settings file");
         }
@@ -555,7 +555,7 @@ void WebUi::routesSettings()
         }
 #if FEATURE_KNOBS
         else if (knobs) {
-            _knobs->setConfig(kc);
+            _d.knobs->setConfig(kc);
             _cfg->saveKnobs(kc);
             LOGI("knobs", "set from a settings file");
         }
@@ -568,7 +568,7 @@ void WebUi::routesWifi()
 {
     // Blocks for a couple of seconds; explicit request only.
     route("/api/wifi/scan", HTTP_POST, [this](PsychicRequest* r) {
-        if (_wifi) _wifi->scanBegin();
+        if (_d.wifi) _d.wifi->scanBegin();
         const int n = WiFi.scanNetworks();
         JsonDocument d(&PsramJson::instance());
         JsonArray a = d["networks"].to<JsonArray>();
@@ -579,7 +579,7 @@ void WebUi::routesWifi()
             o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
         }
         WiFi.scanDelete();
-        if (_wifi) _wifi->scanEnd();
+        if (_d.wifi) _d.wifi->scanEnd();
         d["count"] = n;
         d["current"] = WiFi.isConnected() ? WiFi.SSID() : String();
         return replyDoc(r, d);
@@ -600,7 +600,7 @@ void WebUi::routesWifi()
             return r->reply(400, "text/plain", "param ssid");
         auto bad = [](const String& p) { return p.length() && (p.length() < 8 || p.length() > 64); };
         if (bad(p1) || bad(p2)) return r->reply(400, "text/plain", "pass_len");
-        if (has2 && !_wifi) return r->reply(503, "text/plain", "not_built wifi_manager");
+        if (has2 && !_d.wifi) return r->reply(503, "text/plain", "not_built wifi_manager");
         auto& s = _cfg->s();
         // Only the first network needs the reboot: WifiManager takes the second
         // (setNet2) at its next AP retry.
@@ -611,7 +611,7 @@ void WebUi::routesWifi()
             s.pass = p1;
             _cfg->save();
         }
-        if (has2) _wifi->setNet2(s2, p2);   // the same rule for an empty password
+        if (has2) _d.wifi->setNet2(s2, p2);   // the same rule for an empty password
         LOGI("wifi", "%s", changed ? "saved, pending reboot" : "saved");
         return r->reply(200, "application/json", changed ? "{\"ok\":true,\"pendingReboot\":true}"
                                                          : "{\"ok\":true}");

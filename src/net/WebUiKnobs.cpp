@@ -229,16 +229,16 @@ void WebUi::routesKnobs()
 {
     // ---- the whole configuration -------------------------------------------
     route("/api/knobs", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_knobs) return r->reply(503, "text/plain", "not_built knob_service");
+        if (!_d.knobs) return r->reply(503, "text/plain", "not_built knob_service");
         JsonDocument d(&PsramJson::instance());
-        knobsJson(_knobs->config(), d.to<JsonObject>());
+        knobsJson(_d.knobs->config(), d.to<JsonObject>());
         return replyDoc(r, d);
     });
 
     // ---- what the knobs are doing, polled ----------------------------------
     route("/api/knobs/live", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_knobs) return r->reply(503, "text/plain", "not_built knob_service");
-        const Service::Live v = _knobs->live();
+        if (!_d.knobs) return r->reply(503, "text/plain", "not_built knob_service");
+        const Service::Live v = _d.knobs->live();
         JsonDocument d(&PsramJson::instance());
         JsonObject e = d["enc"].to<JsonObject>();
         JsonObject e2 = d["enc2"].to<JsonObject>();
@@ -289,13 +289,13 @@ void WebUi::routesKnobs()
 
     // ---- settings ------------------------------------------------------------
     route("/api/knobs", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_knobs) return r->reply(503, "text/plain", "not_built knob_service");
+        if (!_d.knobs) return r->reply(503, "text/plain", "not_built knob_service");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
 
-        Config c = _knobs->config();
+        Config c = _d.knobs->config();
         knobsFromJson(d.as<JsonVariantConst>(), c);
-        _knobs->setConfig(c);
+        _d.knobs->setConfig(c);
 
         const bool save = d["save"] | true;
         if (save) {

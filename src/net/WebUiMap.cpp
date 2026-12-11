@@ -138,20 +138,20 @@ namespace
 // it (2026-11-26: the tank per cent that grew while driving).
 void WebUi::carJson(JsonObject d)
 {
-    if (!_state) return;
+    if (!_d.state) return;
     char v[16], b[160];
     JsonObject sg = d["sigs"].to<JsonObject>();
     for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
-        if (!Vehicle::exists(s) || !_state->has(s)) continue;
+        if (!Vehicle::exists(s) || !_d.state->has(s)) continue;
         const Vehicle::Meta& m = Vehicle::meta(s);
-        sg[m.name] = serialized(String(dec(v, sizeof(v), _state->get(s), m.decimals)));
+        sg[m.name] = serialized(String(dec(v, sizeof(v), _d.state->get(s), m.decimals)));
     }
     Scratch<Canbox::HuConfig> cfg;
     Scratch<Canbox::FieldMap> eff;
     if (!cfg || !eff || !App::Hu::emitterCfg().peek(*cfg)) return;
     const Canbox::Protocol& P = Canbox::activeProtocol();
     P.withDefaults(cfg->fields, *eff);
-    const Canbox::FieldView fv(*_state, eff.get());
+    const Canbox::FieldView fv(*_d.state, eff.get());
     d["proto"] = P.id();
     JsonObject hu = d["hu"].to<JsonObject>();
     JsonObject from = d["huFrom"].to<JsonObject>();
@@ -220,13 +220,13 @@ void WebUi::routesMap()
                     else if (ki >= 0) { kv = d.k[(uint16_t)ki].value; src = Vehicle::SRC_CONST; }
                 });
             const uint32_t left = t.sig < Vehicle::SIG_COUNT ? App::Car::testLeftMs(t.sig, now) : 0;
-            const bool has = _state && t.sig < Vehicle::SIG_COUNT && _state->has(t.sig);
+            const bool has = _d.state && t.sig < Vehicle::SIG_COUNT && _d.state->has(t.sig);
             const char* how = left ? "test" : uiId(Vehicle::MAP_SRC, src);
 
             out.put(b, fit(snprintf(b, sizeof(b), "%s{\"id\":\"%s\",\"src\":\"%s\",\"k\":%s,\"v\":%s,\"how\":\"%s\"",
                                 i ? "," : "", t.id, uiId(Vehicle::MAP_SRC, src),
                                 Canbox::fmtFixed(k, sizeof(k), kv, t.dec),
-                                has ? Canbox::fmtFixed(v, sizeof(v), _state->get(t.sig), t.dec) : "null", how), sizeof(b)));
+                                has ? Canbox::fmtFixed(v, sizeof(v), _d.state->get(t.sig), t.dec) : "null", how), sizeof(b)));
             if (left) out.put(b, fit(snprintf(b, sizeof(b), ",\"left\":%lu", (unsigned long)((left + 999) / 1000)), sizeof(b)));
             // Computed by the board (avg speed, trip time, gear...): unbound, the
             // page says "board -> HU"; bound, its editor offers that to go back.
@@ -242,8 +242,8 @@ void WebUi::routesMap()
                 const bool ext = (row.flags & Vehicle::DF_EXT) != 0;
                 const uint32_t key = ext ? (row.canId | 0x80000000u) : row.canId;
                 Vehicle::CanSniffer::Entry e;
-                for (uint8_t s = 0; _sniffer && s < _sniffer->count(); ++s) {
-                    if (!_sniffer->copyAt(s, e) || !e.used || e.id != key) continue;
+                for (uint8_t s = 0; _d.sniffer && s < _d.sniffer->count(); ++s) {
+                    if (!_d.sniffer->copyAt(s, e) || !e.used || e.id != key) continue;
                     int n = snprintf(b, sizeof(b), ",\"raw\":\"0x%0*lX:", ext ? 8 : 3, (unsigned long)row.canId);
                     for (uint8_t j = 0; j < e.len && j < 8; ++j) n += snprintf(b + n, sizeof(b) - n, " %02X", e.last[j]);
                     n += snprintf(b + n, sizeof(b) - n, "\"");
@@ -257,7 +257,7 @@ void WebUi::routesMap()
             out.put("}");
         }
         out.put("]");
-        if (live && _state) putLive(out, *_state, now);
+        if (live && _d.state) putLive(out, *_d.state, now);
         if (meta) putMeta(out);
         out.put("}");
         return out.finish();
@@ -277,7 +277,7 @@ void WebUi::routesMap()
     // "auto" drops the owner's rule (the default again); the rest set one.
     // Applied at the hu task's next pass and saved (the car file, CarStore).
     route("/api/hu/fields", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_state) return r->reply(503, "text/plain", "not_built vehicle");
+        if (!_d.state) return r->reply(503, "text/plain", "not_built vehicle");
         // ~450 B with the field map: per request (Scratch), not on httpd's 4 kB stack.
         Scratch<Canbox::HuConfig> cfgBox;
         if (!cfgBox) return r->reply(503, "text/plain", "no_memory");
@@ -287,7 +287,7 @@ void WebUi::routesMap()
         if (!eff) return r->reply(503, "text/plain", "no_memory");
         const Canbox::Protocol& P = Canbox::activeProtocol();
         P.withDefaults(cfg.fields, *eff);
-        const Canbox::FieldView fv(*_state, eff.get());
+        const Canbox::FieldView fv(*_d.state, eff.get());
         ChunkOut out(r);
         char b[220], v[16];
         auto rule = [&](const Canbox::FieldRule* ru, uint8_t) {
@@ -485,8 +485,8 @@ void WebUi::routesMap()
             const bool live = sig < Vehicle::SIG_COUNT && fr.on;
             o["sig"] = live ? fr.name : "";
             char b[16];
-            if (live && _state && _state->has(sig))
-                o["v"] = serialized(String(dec(b, sizeof(b), _state->get(sig), Vehicle::meta(sig).decimals)));
+            if (live && _d.state && _d.state->has(sig))
+                o["v"] = serialized(String(dec(b, sizeof(b), _d.state->get(sig), Vehicle::meta(sig).decimals)));
             else
                 o["v"] = nullptr;
         }
@@ -537,7 +537,7 @@ void WebUi::routesMap()
     // code, pos} (code an e.<code>, pos the byte). The editor's live check;
     // nothing is saved. Functions with state read their first evaluation.
     route("/api/expr", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_state) return r->reply(503, "text/plain", "not_built vehicle");
+        if (!_d.state) return r->reply(503, "text/plain", "not_built vehicle");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         if (!d["f"].is<const char*>()) return r->reply(400, "text/plain", "param f");
@@ -552,7 +552,7 @@ void WebUi::routesMap()
             o["pos"] = e.pos;
         } else {
             const uint32_t now = millis();
-            Vehicle::ExprCtx c{_state, now};
+            Vehicle::ExprCtx c{_d.state, now};
             const Expr::Num v = p->eval(*ps, Vehicle::exprRead, &c, now);
             o["ok"] = true;
             if (v == Expr::NONE) o["v"] = nullptr;
@@ -576,7 +576,7 @@ void WebUi::routesMap()
     // CAN) and the field's message goes to the head unit now, once. With
     // `send` on it keeps going out on its schedule until the 30 s are up.
     route("/api/map/test", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_state) return r->reply(503, "text/plain", "not_built vehicle");
+        if (!_d.state) return r->reply(503, "text/plain", "not_built vehicle");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         const char* id = d["id"] | "";
@@ -609,7 +609,7 @@ void WebUi::routesMap()
         // until the pin is there.
         App::Car::test(t.sig, v, TEST_MS);
         const uint32_t t0 = millis();
-        while (!(_state->pinned(t.sig) && _state->get(t.sig) == v)) {
+        while (!(_d.state->pinned(t.sig) && _d.state->get(t.sig) == v)) {
             if ((uint32_t)(millis() - t0) > APPLY_WAIT_MS)
                 return r->reply(503, "text/plain", "busy");
             vTaskDelay(pdMS_TO_TICKS(5));
@@ -853,7 +853,7 @@ void WebUi::routesAlerts()
     route("/api/gears", HTTP_GET, [this](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         auto sig = [&](const char* key, uint8_t s) {
-            if (_state && _state->has(s)) d[key] = _state->get(s);
+            if (_d.state && _d.state->has(s)) d[key] = _d.state->get(s);
             else d[key] = nullptr;
         };
         sig("speed", Vehicle::SIG_SPEED);
@@ -886,12 +886,12 @@ void WebUi::routesAlerts()
         JsonDocument d(&PsramJson::instance());
         JsonArray w = d["wheels"].to<JsonArray>();
         for (uint8_t s : kWheel) {
-            if (_state && _state->has(s)) w.add(_state->get(s));
+            if (_d.state && _d.state->has(s)) w.add(_d.state->get(s));
             else w.add(nullptr);
         }
-        if (_state && _state->has(Vehicle::SIG_STEERING)) d["steer"] = _state->get(Vehicle::SIG_STEERING);
+        if (_d.state && _d.state->has(Vehicle::SIG_STEERING)) d["steer"] = _d.state->get(Vehicle::SIG_STEERING);
         else d["steer"] = nullptr;
-        if (_state && _state->has(Vehicle::SIG_SPEED)) d["speed"] = _state->get(Vehicle::SIG_SPEED);
+        if (_d.state && _d.state->has(Vehicle::SIG_SPEED)) d["speed"] = _d.state->get(Vehicle::SIG_SPEED);
         else d["speed"] = nullptr;
         bool bound = true;
         App::Car::decodeTable().read([&](const Vehicle::DecodeTable& t) {
@@ -968,10 +968,10 @@ void WebUi::routesAlerts()
         const String name = r->getParam("name")->value();
         const uint8_t sig = Vehicle::sigByName(name.c_str());
         if (sig >= Vehicle::SIG_COUNT) return r->reply(404, "text/plain", "param name");
-        const bool has = _state && _state->has(sig);
+        const bool has = _d.state && _d.state->has(sig);
         char out[96];
         snprintf(out, sizeof(out), "{\"name\":\"%s\",\"has\":%s,\"value\":%ld}", Vehicle::meta(sig).name,
-                 has ? "true" : "false", has ? (long)_state->get(sig) : 0L);
+                 has ? "true" : "false", has ? (long)_d.state->get(sig) : 0L);
         return replyJson(r, String(out));
     });
 

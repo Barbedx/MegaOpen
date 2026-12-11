@@ -54,8 +54,8 @@ void WebUi::routesCan()
         // why busErr and twaiTx stop moving: say so here.
         bool txEnabled = false;
 #if FEATURE_DISPLAY_CAN
-        if (_panel) {
-            const MegaOpen::PanelStatus p = _panel->read();
+        if (_d.panel) {
+            const MegaOpen::PanelStatus p = _d.panel->read();
             txEnabled = !p.txGated;
             d["txGated"] = p.txGated;
             d["txGates"] = p.txGates;
@@ -84,12 +84,12 @@ void WebUi::routesCan()
         d["twaiTxFail"] = st.twaiTxFail;
         d["twaiRx"]     = st.twaiRx;
         d["twaiMode"]   = st.mode == TWAI_MODE_LISTEN_ONLY ? "listen-only" : "normal";
-        d["rxFrames"]  = _canRx ? *_canRx : 0;
-        if (_sniffer) {
-            d["ids"]      = _sniffer->count();
-            d["frames"]   = _sniffer->frames();
-            d["overflow"] = _sniffer->overflow();
-            d["sniff"]    = _sniffer->enabled();
+        d["rxFrames"]  = _d.canRx ? *_d.canRx : 0;
+        if (_d.sniffer) {
+            d["ids"]      = _d.sniffer->count();
+            d["frames"]   = _d.sniffer->frames();
+            d["overflow"] = _d.sniffer->overflow();
+            d["sniff"]    = _d.sniffer->enabled();
         }
         // The car task (Step 5): who decodes, and how much matched.
         {
@@ -154,15 +154,15 @@ void WebUi::routesCan()
 
     // Per-id table. `changed`: a bit per byte that differed since the baseline.
     route("/api/can/ids", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_sniffer) return r->reply(503, "text/plain", "not_built can");
+        if (!_d.sniffer) return r->reply(503, "text/plain", "not_built can");
         JsonDocument d(&PsramJson::instance());
-        d["overflow"] = _sniffer->overflow();
+        d["overflow"] = _d.sniffer->overflow();
         JsonArray a = d["ids"].to<JsonArray>();
         // copyAt: the panel task writes these rows while this runs on httpd.
-        const uint8_t rows = _sniffer->count();
+        const uint8_t rows = _d.sniffer->count();
         for (uint8_t i = 0; i < rows; ++i) {
             Vehicle::CanSniffer::Entry e;
-            if (!_sniffer->copyAt(i, e) || !e.used) continue;
+            if (!_d.sniffer->copyAt(i, e) || !e.used) continue;
             JsonObject o = a.add<JsonObject>();
             o["id"]      = e.id;
             o["count"]   = e.count;
@@ -178,16 +178,16 @@ void WebUi::routesCan()
     });
 
     route("/api/can/baseline", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_sniffer) return r->reply(503, "text/plain", "not_built can");
+        if (!_d.sniffer) return r->reply(503, "text/plain", "not_built can");
         // Applied by the panel task, which owns the table, before its next frame.
-        _sniffer->requestBaseline();
+        _d.sniffer->requestBaseline();
         LOGI("can", "baseline marked — now do the thing you want to find");
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
     route("/api/can/reset", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_sniffer) return r->reply(503, "text/plain", "not_built can");
-        _sniffer->requestReset();   // the table's owner applies it
+        if (!_d.sniffer) return r->reply(503, "text/plain", "not_built can");
+        _d.sniffer->requestReset();   // the table's owner applies it
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
@@ -195,9 +195,9 @@ void WebUi::routesCan()
     // the recorder is the tool and a busy car bus would pay a table search per
     // frame; on elsewhere. Not saved: every boot starts at the default.
     route("/api/can/sniff", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_sniffer) return r->reply(503, "text/plain", "not_built can");
+        if (!_d.sniffer) return r->reply(503, "text/plain", "not_built can");
         const bool on = paramStr(r, "on") == "1";
-        _sniffer->setEnabled(on);
+        _d.sniffer->setEnabled(on);
         LOGI("can", "sniffer %s", on ? "on" : "off");
         return r->reply(200, "application/json", on ? "{\"ok\":true,\"sniff\":true}"
                                                     : "{\"ok\":true,\"sniff\":false}");
@@ -213,8 +213,8 @@ void WebUi::routesCan()
 void WebUi::routesCan2()
 {
     route("/api/can2", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_can2) return r->reply(503, "text/plain", "not_built can2");
-        const Mcp2518Source::Status c = _can2->read();
+        if (!_d.can2) return r->reply(503, "text/plain", "not_built can2");
+        const Mcp2518Source::Status c = _d.can2->read();
         static const char* const kAb[] = {"searching", "locked", "manual"};
         JsonDocument d(&PsramJson::instance());
         d["live"]          = c.live;
@@ -246,14 +246,14 @@ void WebUi::routesCan2()
     // ?bitrate=125000|250000|500000|1000000 fixes the rate; 0 (or auto) goes
     // back to finding it. Saved; the car task applies it at once, no reboot.
     route("/api/can2", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_can2Rate) return r->reply(503, "text/plain", "not_built can2");
+        if (!_d.can2Rate) return r->reply(503, "text/plain", "not_built can2");
         const String v = paramStr(r, "bitrate");
         const uint32_t bps = (v == "auto" || !v.length()) ? 0u : (uint32_t)v.toInt();
         if (bps && !Bus::Autobaud::valid(bps))
             return r->reply(400, "text/plain", "param bitrate");
         _cfg->s().can2Bitrate = bps;
         _cfg->save();
-        _can2Rate(bps);
+        _d.can2Rate(bps);
         LOGI("can2", "rate %s", bps ? "set by hand" : "back to auto");
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
@@ -306,7 +306,7 @@ void WebUi::routesCanbox()
     // The hu task sends it (it owns the emitter and the UART's vehicle lane);
     // this handler waits up to 2 s for its answer.
     route("/api/messages/send", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_state || !_emitter) return r->reply(503, "text/plain", "not_built vehicle");
+        if (!_d.state || !_d.emitter) return r->reply(503, "text/plain", "not_built vehicle");
         if (!r->hasParam("id")) return r->reply(400, "text/plain", "param id");
         const uint8_t id = (uint8_t)atoi(paramStr(r, "id", "255").c_str());
         switch (App::Hu::sendNowWait(id)) {
@@ -326,10 +326,10 @@ void WebUi::routesCanbox()
     // 'J' rows are bytes outside any frame: a different dialect shows up there
     // while rxFrames stays 0.
     route("/api/canbox/last", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_huDump) return r->reply(503, "text/plain", "not_built uart_ring");
+        if (!_d.huDump) return r->reply(503, "text/plain", "not_built uart_ring");
         // ?in=1: the head unit's frames alone, kept apart from ours.
         ChunkOut out(r);
-        _huDump(paramStr(r, "in") == "1", out);
+        _d.huDump(paramStr(r, "in") == "1", out);
         return out.finish();
     });
 
@@ -341,7 +341,7 @@ void WebUi::routesCanbox()
     // the rest (Raise: the 0x2E header, length and checksum). No allow-list,
     // on purpose.
     route("/api/canbox/raw", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_tx) return r->reply(503, "text/plain", "not_built uart");
+        if (!_d.tx) return r->reply(503, "text/plain", "not_built uart");
         if (!r->hasParam("cmd")) return r->reply(400, "text/plain", "param cmd");
 
         const uint32_t cmd = paramU32(r, "cmd", "", 16);
@@ -373,7 +373,7 @@ void WebUi::routesCanbox()
     // (Raise 0x81-0x86) the second byte is a detent count, not a press state,
     // and there is no release.
     route("/api/canbox/key", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_keySink) return r->reply(503, "text/plain", "not_built uart");
+        if (!_d.keySink) return r->reply(503, "text/plain", "not_built uart");
         if (!r->hasParam("code")) return r->reply(400, "text/plain", "param code");
         const uint8_t code  = (uint8_t)paramU32(r, "code", "0", 16);
         const uint8_t state = (uint8_t)paramU32(r, "state", "1", 0);

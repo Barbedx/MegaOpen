@@ -213,11 +213,11 @@ const char* WebUi::settingsUndo(const char* json, size_t n, bool& reboot)
 bool WebUi::busesAlive(Cfg::SettingsSync::Alive& a)
 {
     a.car = App::Car::stats().frames > 0;
-    a.hu  = _huRx && _huRx->stats().frames > 0;
+    a.hu  = _d.huRx && _d.huRx->stats().frames > 0;
 #if FEATURE_DISPLAY_CAN
-    const MegaOpen::PanelStatus ps = _panel ? _panel->read() : MegaOpen::PanelStatus{};
+    const MegaOpen::PanelStatus ps = _d.panel ? _d.panel->read() : MegaOpen::PanelStatus{};
     const bool ext = ps.role == (uint8_t)MegaOpen::PanelRole::Extension;
-    a.panel = (ps.attached && ps.registered) || (ext && _canRx && *_canRx > 0);
+    a.panel = (ps.attached && ps.registered) || (ext && _d.canRx && *_d.canRx > 0);
 #else
     a.panel = false;
 #endif

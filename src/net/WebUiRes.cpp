@@ -20,7 +20,7 @@ uint8_t WebUi::resWantedActions(Keys::Action* out, uint8_t cap) const
 {
     uint8_t n = 0;
     App::KeysTask::KeyMapCfg k;
-    const bool haveMap = _st.keymap && _st.keymap->peek(k);
+    const bool haveMap = _d.st.keymap && _d.st.keymap->peek(k);
     bool seen[(uint8_t)Keys::Action::_Count] = {};
 
     auto add = [&](Keys::Action a) {
@@ -56,15 +56,15 @@ void WebUi::routesRes()
 {
     // ---- the whole configuration ------------------------------------------
     route("/api/res", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
         // The newest edit, applied or not: what the page just saved.
         Sinks::ResistiveMap m;
-        if (!_st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
+        if (!_d.st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
         JsonDocument d(&PsramJson::instance());
-        d["enabled"]    = _res->enabled();
+        d["enabled"]    = _d.res->enabled();
         d["activeHigh"] = m.activeHigh();
         d["spin"]       = (int)m.spin();
-        d["classes"]    = _res->classes();
+        d["classes"]    = _d.res->classes();
 
         const Sinks::ResistiveMap::Timing& t = m.timing();
         JsonObject to = d["timing"].to<JsonObject>();
@@ -157,28 +157,28 @@ void WebUi::routesRes()
 
     // ---- what is on the wire, polled --------------------------------------
     route("/api/res/live", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
         // Ohms from the staged map, not liveOhms(): that reads the keys task's
         // own copy, which it may be replacing right now.
         Sinks::ResistiveMap m;
-        if (!_st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
+        if (!_d.st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
         JsonDocument d(&PsramJson::instance());
         JsonArray chs = d["ch"].to<JsonArray>();
         for (uint8_t c = 0; c < Sinks::ResistiveMap::CHANNELS; ++c) {
             JsonObject o = chs.add<JsonObject>();
-            const uint8_t mask = _res->liveMask(c);
+            const uint8_t mask = _d.res->liveMask(c);
             o["mask"]  = mask;
             o["ohms"]  = m.ladder(c).ohmsFor(mask);
-            o["queue"] = _res->queued(c);
-            o["learn"] = _res->learning(c);
+            o["queue"] = _d.res->queued(c);
+            o["learn"] = _d.res->learning(c);
         }
-        d["presses"]  = _res->presses();
-        d["detents"]  = _res->detents();
-        d["dropped"]  = _res->dropped();
-        d["preempts"] = _res->preempts();
-        d["longs"]    = _res->longs();
+        d["presses"]  = _d.res->presses();
+        d["detents"]  = _d.res->detents();
+        d["dropped"]  = _d.res->dropped();
+        d["preempts"] = _d.res->preempts();
+        d["longs"]    = _d.res->longs();
         // Non-zero = a Release never arrived (fault upstream of the sink).
-        d["stuck"]    = _res->stuck();
+        d["stuck"]    = _d.res->stuck();
         return replyDoc(r, d);
     });
 
@@ -187,13 +187,13 @@ void WebUi::routesRes()
     // every rung as it does. The copy saved to NVS is taken out of the edit,
     // so the flash write never runs under the staging mutex.
     route("/api/res", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
 
         Sinks::ResistiveMap saved;
         Sinks::ResistiveMap::Timing t;
-        const bool ok = _st.resMap->edit([&](Sinks::ResistiveMap& m) {
+        const bool ok = _d.st.resMap->edit([&](Sinks::ResistiveMap& m) {
             if (d["activeHigh"].is<bool>()) m.setActiveHigh(d["activeHigh"].as<bool>());
             if (d["spin"].is<int>()) {
                 const int s = d["spin"].as<int>();
@@ -236,7 +236,7 @@ void WebUi::routesRes()
             // Staged for the keys task, which drives the ladder; setEnabled(false)
             // there also releases a stuck rung.
             const bool on = _cfg->s().resEnabled;
-            if (_st.routing) _st.routing->edit([&](App::KeysTask::Routing& k) { k.resOn = on; });
+            if (_d.st.routing) _d.st.routing->edit([&](App::KeysTask::Routing& k) { k.resOn = on; });
         }
         App::KeyBus::kick();
         _cfg->saveResMap(saved);
@@ -250,7 +250,7 @@ void WebUi::routesRes()
 
     // ---- one action's rungs -------------------------------------------------
     route("/api/res/map", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         const Keys::Action a = Keys::fromName(d["action"] | "");
@@ -260,7 +260,7 @@ void WebUi::routesRes()
         // resolves against the new one): the keys task lets go of every rung
         // when it applies this.
         Sinks::ResistiveMap saved;
-        const bool ok = _st.resMap->edit([&](Sinks::ResistiveMap& m) {
+        const bool ok = _d.st.resMap->edit([&](Sinks::ResistiveMap& m) {
             Sinks::ResistiveMap::Slot s = m.slot(a);
             if (d["ch"].is<int>())       s.ch       = (uint8_t)d["ch"].as<int>();
             if (d["mask"].is<int>())     s.mask     = (uint8_t)d["mask"].as<int>();
@@ -276,7 +276,7 @@ void WebUi::routesRes()
 
     // ---- give every button a rung -------------------------------------------
     route("/api/res/auto", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap) return r->reply(503, "text/plain", "not_built resistive_sink");
         JsonDocument d(&PsramJson::instance());
         deserializeJson(d, r->body());
         const uint8_t ch = (uint8_t)(d["ch"] | 0);
@@ -285,7 +285,7 @@ void WebUi::routesRes()
         const uint8_t n = resWantedActions(want, Sinks::ResistiveMap::ACTIONS);
         uint8_t placed = 0;
         Sinks::ResistiveMap saved;
-        const bool ok = _st.resMap->edit([&](Sinks::ResistiveMap& m) {
+        const bool ok = _d.st.resMap->edit([&](Sinks::ResistiveMap& m) {
             placed = m.autoAssign(ch, want, n);
             saved = m;
         });
@@ -308,18 +308,18 @@ void WebUi::routesRes()
     // fire a spare rung once. The rung is checked here against the staged map,
     // so the page still gets its 409; the hold itself is the keys task's.
     route("/api/res/learn", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_res || !_st.resMap || !_st.resLearn) return r->reply(503, "text/plain", "not_built resistive_sink");
+        if (!_d.res || !_d.st.resMap || !_d.st.resLearn) return r->reply(503, "text/plain", "not_built resistive_sink");
         JsonDocument d(&PsramJson::instance());
         deserializeJson(d, r->body());
 
         if (d["stop"].as<bool>()) {
             // allOff() also ends a learn hold.
-            if (_st.resAllOff) _st.resAllOff();
+            if (_d.st.resAllOff) _d.st.resAllOff();
             return r->reply(200, "application/json", "{\"ok\":true}");
         }
 
         Sinks::ResistiveMap m;
-        if (!_st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
+        if (!_d.st.resMap->peek(m)) return r->reply(503, "text/plain", "busy");
         App::KeysTask::ResLearn q;
         q.ms = (uint32_t)(d["ms"] | (int)Sinks::ResistiveKeySink::LEARN_MS);
 
@@ -333,7 +333,7 @@ void WebUi::routesRes()
                 return r->reply(409, "text/plain", "res_no_legs");
             q.op = App::KeysTask::ResLearn::Op::Action;
             q.action = (uint8_t)a;
-            _st.resLearn(q);
+            _d.st.resLearn(q);
             LOGI("res", "holding %s for %u ms — choose the function on the "
                         "head unit FIRST, then press this", Keys::name(a), (unsigned)q.ms);
             return r->reply(200, "application/json", "{\"ok\":true}");
@@ -348,7 +348,7 @@ void WebUi::routesRes()
         q.op = App::KeysTask::ResLearn::Op::Assert;
         q.ch = ch;
         q.mask = mask;
-        _st.resLearn(q);
+        _d.st.resLearn(q);
         LOGI("res", "holding ch%u mask 0x%02X (%u ohm) for %u ms",
                     (unsigned)ch, (unsigned)mask, (unsigned)ohms, (unsigned)q.ms);
         return r->reply(200, "application/json", "{\"ok\":true}");
