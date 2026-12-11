@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -126,7 +127,7 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
-    // On screen (full or PiP): the side panel steps aside (service/SidePanel.kt).
+    // On screen (full, PiP or the launcher's slot): the door window stays away, the car shows the doors itself.
     override fun onStart() {
         super.onStart()
         graph.carScreen.value = true
@@ -174,8 +175,7 @@ class CarActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // with the side panel on, leaving the car screen goes back to the panel, not to PiP
-        if (look?.autoPip == true && look?.sidePanel == "off") enterPip()
+        if (look?.autoPip == true) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
@@ -185,6 +185,9 @@ class CarActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
+        // PiP, or a narrow tall window (the launcher's vertical slot): the compact layout, no buttons or bars
+        val cfg = LocalConfiguration.current
+        val compact = pip || (cfg.screenWidthDp < 600 && cfg.screenHeightDp > cfg.screenWidthDp)
         var settings by remember { mutableStateOf(false) }
         // the controls bar: on screen from the start (the owner tests with it); the tune button hides it
         var test by remember { mutableStateOf(true) }
@@ -213,10 +216,10 @@ class CarActivity : ComponentActivity() {
             AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
             if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
 
-            CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, pip, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
+            CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
             // buttons, top right
-            if (!pip) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!compact) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (Build.VERSION.SDK_INT >= 26) RoundButton({ enterPip() }) { Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) }
                 RoundButton({ tele = !tele }) { Icon(Icons.Filled.ShowChart, stringResource(R.string.tel_title)) }
                 RoundButton({ test = !test; settings = false }) { Icon(Icons.Filled.Tune, stringResource(R.string.car_test)) }
@@ -225,11 +228,11 @@ class CarActivity : ComponentActivity() {
             }
 
             // status, bottom; in PiP the controls are gone: the status chips (the handbrake …) show there
-            if (f != null && shown != null && (pip || !test)) CarChips(shown, f.values, pip, Modifier.align(Alignment.BottomStart))
+            if (f != null && shown != null && (compact || !test)) CarChips(shown, f.values, compact, Modifier.align(Alignment.BottomStart))
 
-            if (tele && !pip && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
-            if (settings && !pip) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
-            if (test && !pip) CarControls(
+            if (tele && !compact && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
+            if (settings && !compact) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
+            if (test && !compact) CarControls(
                 demo = l.demo, shown = shown ?: CarState(), byHand = manual != null, roofChip = l.engine == "filament" && l.body == "cc",
                 put = { s -> if (l.demo) applyLook(l.copy(demo = false)); hand(s) },
                 live = { hand(null); if (l.demo) applyLook(l.copy(demo = false)) },
