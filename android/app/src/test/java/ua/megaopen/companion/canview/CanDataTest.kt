@@ -73,7 +73,7 @@ class CanDataTest {
     @Test fun heaterChipOnlyWithinItsRange() {
         val v = mapOf("heater_w" to 600.0)
         assertEquals(UiCell("ТЕН 600 W", true), CanData.ui("heater_w", v, state(v), null))
-        assertEquals(UiCell("no chip", false), CanData.ui("heater_w", mapOf("heater_w" to 9000.0), CarState(), null))   // 9000 W: out of the chip's range
+        assertEquals(UiCell("no chip", true), CanData.ui("heater_w", mapOf("heater_w" to 3100.0), CarState(), null))   // 31 = invalid: no chip is right
     }
 
     @Test fun roofFollowsRoofPos() {

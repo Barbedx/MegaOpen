@@ -54,6 +54,8 @@ class AppGraph(app: Application) {
     val tyres = MutableStateFlow<ua.megaopen.companion.itpms.ItpmsAuto.View?>(null)
     /** The car screen is on screen (full or PiP): the side panel steps aside while it shows the car. */
     val carScreen = MutableStateFlow(false)
+    /** The app's own main screen is in front: the door window stays away (it covered the service screens). */
+    val appShown = MutableStateFlow(false)
     val updater = Updater(app)
     val speaker by lazy { Speaker(app) }
 

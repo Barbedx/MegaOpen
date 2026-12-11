@@ -125,10 +125,10 @@ object CanData {
             "ind_left" -> UiCell(if (state.indicatorLeft || state.hazard) "on" else "off", true)
             "ind_right" -> UiCell(if (state.indicatorRight || state.hazard) "on" else "off", true)
             "speed" -> UiCell("${state.speedKmh.roundToInt()} km/h", v == null || state.speedKmh.roundToInt() == v.roundToInt())
-            "heater_w" -> {
+            "heater_w" -> {   // CarChips: 0..3000 W; 3100 is the UCH's "invalid" (31 x 100) and has no chip
                 // CarChips: the heater chip shows 0..3000 W only
                 val w = v?.roundToInt()?.takeIf { it in 0..3000 }
-                UiCell(w?.let { "ТЕН $it W" } ?: "no chip", w != null || v == null)
+                UiCell(w?.let { "ТЕН $it W" } ?: "no chip", w != null || v == null || v > 3000)
             }
             "roof_pos" -> {
                 val up = state.roofUp

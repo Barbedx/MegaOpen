@@ -93,7 +93,7 @@ class CompanionService : LifecycleService() {
                     for (e in out.events) announce(TyreAlerts.alert(e))
                     last = now
                 }
-                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value) && !panel.showing) doors.update(f.state) else doors.remove()
+                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value || graph.appShown.value) && !panel.showing) doors.update(f.state) else doors.remove()
             }
         }
         // The side panel: on its half while it is chosen and the car screen is not showing the car.

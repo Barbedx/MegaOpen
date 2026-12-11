@@ -33,6 +33,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); (application as App).graph.appShown.value = true }
+    override fun onStop() { (application as App).graph.appShown.value = false; super.onStop() }
+
     // Back from the system's settings: the notification access may have changed.
     override fun onResume() {
         super.onResume()
