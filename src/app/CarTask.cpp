@@ -1,5 +1,6 @@
 #include "../Features.h"
 #include "CarTask.h"
+#include "CarTaskOwn.h"
 #include "../utils/PsHeap.h"
 #include <Preferences.h>
 #include "Rt.h"
@@ -23,8 +24,20 @@ namespace App
 {
     namespace Car
     {
+        // The task's state its other files share (CarTaskOwn.h).
+        namespace Own
+        {
+            Setup              s_s;
+            Vehicle::Derived   s_derived;
+            // Settings › Gears: written by any task, applied by this one.
+            portMUX_TYPE       s_gearMux = portMUX_INITIALIZER_UNLOCKED;
+            uint16_t           s_gearSet[6] = {91, 147, 207, 275, 359, 431};
+            Expr::SigSet       s_changed;
+        }
+
         namespace
         {
+            using namespace Own;
             constexpr uint8_t  CMD_DEPTH  = 16;
             constexpr uint32_t PUBLISH_MS = 250;
             constexpr uint32_t LOG_MS     = 10000;   // the [car] line
@@ -53,182 +66,8 @@ namespace App
                 Tests() { for (uint8_t i = 0; i < MAX_TESTS; ++i) { sig[i] = NO_SIG; untilMs[i] = 0; } }
             };
 
-            Setup              s_s;
             Vehicle::CanDecode s_decode;
-            Vehicle::Derived   s_derived;
-            // Settings › Gears: written by any task, applied by this one.
-            portMUX_TYPE       s_gearMux = portMUX_INITIALIZER_UNLOCKED;
-            uint16_t           s_gearSet[6] = {91, 147, 207, 275, 359, 431};
             volatile bool      s_gearDirty = false;
-
-            // The gear learner: steady ratios with the clutch up, binned (2 units
-            // a bin, km/h per 1000 rpm x10), sampled at most every 200 ms; the
-            // peaks go to the log once a minute ([gear]). This task's own.
-            constexpr uint16_t LEARN_BINS = 300;
-            constexpr uint32_t LEARN_SAMPLE_MS = 200, LEARN_LOG_MS = 60000;
-            uint16_t s_hist[LEARN_BINS] = {};
-            int32_t  s_lastRatio = 0;
-            uint32_t s_learnAt = 0, s_learnLogAt = 0, s_learnN = 0;
-
-            void learn(const Vehicle::State& st, uint32_t now)
-            {
-                using namespace Vehicle;
-                if ((uint32_t)(now - s_learnAt) < LEARN_SAMPLE_MS) return;
-                s_learnAt = now;
-                if (!st.has(SIG_SPEED) || !st.has(SIG_RPM)) return;
-                const int32_t v = st.get(SIG_SPEED), rpm = st.get(SIG_RPM);
-                const bool clutch = st.has(SIG_CLUTCH) && st.get(SIG_CLUTCH);
-                const bool neutral = st.has(SIG_NEUTRAL) && st.get(SIG_NEUTRAL);
-                const bool rev = st.has(SIG_REVERSE) && st.get(SIG_REVERSE);
-                if (v < 1500 || rpm < 1100 || clutch || neutral || rev) { s_lastRatio = 0; return; }
-                const int32_t ratio = (int32_t)((int64_t)v * 100 / rpm);
-                // Steady: within 3 % of the last sample (no shift, no slip).
-                const bool steady = s_lastRatio && (ratio > s_lastRatio ? ratio - s_lastRatio : s_lastRatio - ratio) * 100 <= s_lastRatio * 3;
-                s_lastRatio = ratio;
-                if (!steady || ratio / 2 >= LEARN_BINS) return;
-                if (s_hist[ratio / 2] < 0xFFFF) ++s_hist[ratio / 2];
-                ++s_learnN;
-            }
-
-            // The peaks: bins (smoothed over 3) above their neighbours within
-            // ±8 %, each with at least 25 samples (5 s steady), up to 6.
-            // The peaks: bins (smoothed over 3) above their neighbours within
-            // ±8 %, each with at least 25 samples (5 s steady), up to max. Any
-            // task: the bins are read without a lock (a count off by one at worst).
-            uint8_t peaks(uint16_t* ratio, uint32_t* secs, uint8_t max)
-            {
-                uint8_t found = 0;
-                for (uint16_t b = 1; b + 1 < LEARN_BINS && found < max; ++b) {
-                    const uint32_t c = (uint32_t)s_hist[b - 1] + s_hist[b] + s_hist[b + 1];
-                    if (c < 25) continue;
-                    const uint16_t w = (uint16_t)(b * 8 / 100 + 1);
-                    bool top = true;
-                    for (uint16_t k = b > w ? b - w : 1; k <= b + w && k + 1 < LEARN_BINS && top; ++k) {
-                        if (k == b) continue;
-                        const uint32_t ck = (uint32_t)s_hist[k - 1] + s_hist[k] + s_hist[k + 1];
-                        if (ck > c || (ck == c && k < b)) top = false;
-                    }
-                    if (!top) continue;
-                    ratio[found] = (uint16_t)(b * 2 + 1);
-                    secs[found] = c * LEARN_SAMPLE_MS / 1000;
-                    ++found;
-                }
-                return found;
-            }
-
-            void learnLog(uint32_t now)
-            {
-                if ((uint32_t)(now - s_learnLogAt) < LEARN_LOG_MS || s_learnN < 25) return;
-                s_learnLogAt = now;
-                char out[160];
-                int n = 0;
-                uint16_t pr[6];
-                uint32_t ps[6];
-                const uint8_t found = peaks(pr, ps, 6);
-                for (uint8_t i = 0; i < found; ++i)
-                    n += snprintf(out + n, sizeof(out) - n, " %u (%lu s)", (unsigned)pr[i], (unsigned long)ps[i]);
-                uint16_t g[6];
-                portENTER_CRITICAL(&s_gearMux);
-                memcpy(g, s_gearSet, sizeof(g));
-                portEXIT_CRITICAL(&s_gearMux);
-                LOGI("gear", "steady ratios seen (km/h per 1000 rpm x10, clutch up):%s; table %u %u %u %u %u %u",
-                               found ? out : " none yet", g[0], g[1], g[2], g[3], g[4], g[5]);
-            }
-
-            // The odometers come rarely (0x5FD, 0x5C5: at ignition, then per km):
-            // a board that starts or reboots after that frame had none for the
-            // drive. The last ones are kept in NVS ("odo": km, kmC), saved on a
-            // change at most once a minute, and stand in after a boot until the
-            // car sends its own.
-            constexpr uint32_t ODO_SAVE_MS = 60000;
-            int32_t  s_odoSaved = -1, s_odoCSaved = -1;
-            uint32_t s_odoAt = 0;
-
-            // What this task wants kept in NVS ("odo"). It only publishes:
-            // net_svc writes it (Car::store), so no frame waits for a flash
-            // write. `restored` = read from NVS at start, nothing to write.
-            struct Keep {
-                int32_t km = -1, kmC = -1;
-                Vehicle::Derived::Service svc;
-                bool restored = false;
-            };
-            Keep           s_keepNow;      // this task's
-            Snapshot<Keep> s_keep;
-
-            void svcRestore();
-            extern Vehicle::Derived::Service s_svcSaved;
-
-            void odoRestore(uint32_t now)
-            {
-                if (!s_s.state) return;
-                Preferences p;
-                p.begin("odo", true);
-                const int32_t km = (int32_t)p.getUInt("km", 0), kmC = (int32_t)p.getUInt("kmC", 0);
-                p.end();
-                s_odoSaved = km;
-                s_odoCSaved = kmC;
-                if (km && !s_s.state->has(Vehicle::SIG_ODOMETER)) s_s.state->set(Vehicle::SIG_ODOMETER, km, now);
-                if (kmC && !s_s.state->has(Vehicle::SIG_ODO_CLUSTER)) s_s.state->set(Vehicle::SIG_ODO_CLUSTER, kmC, now);
-                if (km || kmC)
-                    LOGI("car", "odometer from NVS: %ld km (cluster %ld km), until the car sends it",
-                                   (long)km, (long)kmC);
-                svcRestore();
-                s_keepNow.km = km;
-                s_keepNow.kmC = kmC;
-                s_keepNow.svc = s_svcSaved;
-                s_keepNow.restored = true;
-                s_keep.publish(s_keepNow);
-            }
-
-            // service_calc's edge (Derived::Service): saved when it moves, once
-            // in 150 km; "odo" svB/svO/svS, svK = known.
-            Vehicle::Derived::Service s_svcSaved;   // the last one published
-
-            void svcRestore()
-            {
-                Preferences p;
-                p.begin("odo", true);
-                Vehicle::Derived::Service v;
-                v.known = p.getBool("svK", false);
-                v.base = p.getInt("svB", 0);
-                v.odo = p.getInt("svO", 0);
-                v.step = p.getInt("svS", 0);
-                p.end();
-                s_svcSaved = v;
-                s_derived.setService(v);
-                if (v.known)
-                    LOGI("car", "service: edge %ld km at cluster %ld km (step %ld), from NVS",
-                                   (long)v.base, (long)v.odo, (long)v.step);
-            }
-
-            void svcKeep()
-            {
-                const Vehicle::Derived::Service& v = s_derived.service();
-                if (v == s_svcSaved) return;
-                s_svcSaved = v;
-                s_keepNow.svc = v;
-                s_keepNow.restored = false;
-                s_keep.publish(s_keepNow);
-                LOGI("car", "service: %s %ld km at cluster %ld km (step %ld)", v.known ? "edge" : "edge lost,",
-                               (long)v.base, (long)v.odo, (long)v.step);
-            }
-
-
-            void odoKeep(uint32_t now)
-            {
-                const Vehicle::State* st = s_s.state;
-                if (!st || (uint32_t)(now - s_odoAt) < ODO_SAVE_MS) return;
-                const int32_t km = st->has(Vehicle::SIG_ODOMETER) ? st->get(Vehicle::SIG_ODOMETER) : s_odoSaved;
-                const int32_t kmC = st->has(Vehicle::SIG_ODO_CLUSTER) ? st->get(Vehicle::SIG_ODO_CLUSTER) : s_odoCSaved;
-                if ((km == s_odoSaved || km <= 0) && (kmC == s_odoCSaved || kmC <= 0)) return;
-                s_odoAt = now;
-                if (km > 0) s_odoSaved = km;
-                if (kmC > 0) s_odoCSaved = kmC;
-                s_keepNow.km = s_odoSaved;
-                s_keepNow.kmC = s_odoCSaved;
-                s_keepNow.restored = false;
-                s_keep.publish(s_keepNow);
-            }
 
             // Every 10 s while the car moves or runs: what the gear and the
             // reminders are computed from, so a drive can be read afterwards.
@@ -255,22 +94,6 @@ namespace App
             Vehicle::Formulas           s_formulas;
             Snapshot<Expr::SigSet>      s_targetsPub;
             uint32_t                    s_formulaTick = 0;
-            Expr::SigSet                s_changed;
-            // The rules: httpd stages a set, this task applies it and runs it
-            // after the formulas (the same changed set and tick).
-            Staged<Vehicle::RuleSet> s_ruleSet;
-            Vehicle::Rules           s_rules;
-            RuleStats                s_ruleSt;
-            Snapshot<RuleStats>      s_rulePub;
-            // The one pending popup (newest wins), shown when the glass is free.
-            struct Pending { bool has = false, test = false; uint16_t row = 0; int32_t value = 0; uint32_t ms = 0; char text[48] = ""; };
-            // An event's popup waits for the glass this long, then it is old news.
-            constexpr uint32_t EVENT_POPUP_TTL_MS = 4000;
-            Pending                  s_pend;
-            // The recent alerts, a ring under its own lock (alertsSince()).
-            portMUX_TYPE s_logMux = portMUX_INITIALIZER_UNLOCKED;
-            AlertEntry   s_log[ALERT_LOG];
-            uint32_t     s_logSeq = 0;
             StaticQueue_t      s_cmdBuf;
             uint8_t            s_cmdStore[CMD_DEPTH * sizeof(Cmd)];
             QueueHandle_t      s_cmd = nullptr;
@@ -352,98 +175,6 @@ namespace App
                 const Expr::SigSet& f = s_formulas.targets();
                 for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s)
                     if (table.has(s) || f.has(s)) s_derived.setBound(s, true);
-            }
-
-            // ---- the rules --------------------------------------------------------------
-            // One popup pending at a time, newest wins; shown when the glass is
-            // free. A state's popup is dropped if its rule no longer holds by then;
-            // an event's (changed, rises, falls) is owed whatever the formula
-            // says a pass later, for EVENT_POPUP_TTL_MS (a test shows
-            // regardless). The apps read the shown ones from the ring.
-            void queuePopup(uint16_t row, int32_t value, const char* text, bool test)
-            {
-                if (s_pend.has) ++s_ruleSt.overwritten;
-                s_pend.has = true;
-                s_pend.test = test;
-                s_pend.row = row;
-                s_pend.value = value;
-                s_pend.ms = millis();
-                snprintf(s_pend.text, sizeof(s_pend.text), "%s", text);
-            }
-
-            // The row's actions: the popup through the queue above, the rest
-            // posted to the task that owns each (App::RuleActions::perform).
-            void performRow(uint16_t row, bool test)
-            {
-                const Vehicle::RuleSet& set = s_ruleSet.live();
-                if (row >= set.rows.size() || !s_s.state) return;
-                const Vehicle::RuleRow& r = set.rows[row];
-                if (!test) ++s_ruleSt.fired;
-                LOGI("rule", "%s%s", r.name, test ? " (test)" : "");
-                for (uint8_t k = 0; k < r.nAct && k < Vehicle::RuleRow::MAX_ACTIONS; ++k) {
-                    const Vehicle::RuleAction& a = r.act[k];
-                    if (a.effect == Keys::Effect::Popup) {
-                        char text[48];
-                        const Expr::SigSet& in = s_rules.inputsOf(row);
-                        Vehicle::Rules::popupText(text, sizeof(text), r, a.arg, in, *s_s.state);
-                        queuePopup(row, Vehicle::Rules::popupValue(r, in, *s_s.state), text, test);
-                    } else if (s_s.perform) {
-                        s_s.perform(a);
-                    }
-                }
-                s_rulePub.publish(s_ruleSt);
-            }
-
-            void onFire(uint16_t row, void*) { performRow(row, false); }
-
-            void applyRules()
-            {
-                Vehicle::RuleProblem p;
-                if (!s_rules.apply(s_ruleSet.live(), p))
-                    LOGW("rule", "rule %u: %s at %u, that rule is off", (unsigned)(p.row + 1),
-                         p.e.code ? p.e.code : "?", (unsigned)p.e.pos);
-                // Every rule starts afresh: what it reads counts as changed.
-                for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) s_changed.set(s);
-                uint16_t on = 0, gestures = 0;
-                for (uint16_t i = 0; i < s_rules.rows(); ++i) {
-                    Vehicle::Rules::Live l;
-                    if (!s_rules.live(i, l) || !l.running) continue;
-                    ++on;
-                    if (l.gesture) ++gestures;
-                }
-                LOGI("rule", "%u rule(s) running, %u of them gestures", (unsigned)on, (unsigned)gestures);
-            }
-
-            void popups(uint32_t now)
-            {
-                if (!s_pend.has) return;
-                if (s_s.glassFree && !s_s.glassFree()) return;
-                const Vehicle::RuleSet& set = s_ruleSet.live();
-                const bool valid = s_pend.row < set.rows.size();
-                const bool holds = valid && (set.rows[s_pend.row].isGesture() ||
-                                             (s_rules.event(s_pend.row)
-                                                  ? (uint32_t)(now - s_pend.ms) < EVENT_POPUP_TTL_MS
-                                                  : s_rules.holds(s_pend.row)));
-                s_pend.has = false;
-                if (!valid || (!holds && !s_pend.test)) {
-                    ++s_ruleSt.dropped;
-                    s_rulePub.publish(s_ruleSt);
-                    return;
-                }
-                const Vehicle::RuleRow& r = set.rows[s_pend.row];
-                if (s_s.alert) s_s.alert(r.name, s_pend.text);
-                ++s_ruleSt.shown;
-                AlertEntry e;
-                e.ms = now;
-                e.row = s_pend.row;
-                e.value = s_pend.value;
-                snprintf(e.rule, sizeof(e.rule), "%s", r.name);
-                memcpy(e.text, s_pend.text, sizeof(e.text));
-                portENTER_CRITICAL(&s_logMux);
-                e.seq = ++s_logSeq;
-                s_log[(e.seq - 1) % ALERT_LOG] = e;
-                portEXIT_CRITICAL(&s_logMux);
-                s_rulePub.publish(s_ruleSt);
             }
 
             // signalsRenamed could not run (a lock was busy): the next chores pass.
@@ -850,8 +581,6 @@ namespace App
 
         TaskHandle_t task()    { return s_task; }
 
-        uint8_t gearPeaks(uint16_t* ratio, uint32_t* secs, uint8_t max) { return peaks(ratio, secs, max); }
-
         void setGears(const uint16_t ratio[6])
         {
             portENTER_CRITICAL(&s_gearMux);
@@ -880,43 +609,6 @@ namespace App
             post(c);
         }
 
-        void store()
-        {
-            static uint32_t seen = 0;
-            static Keep     w;          // what NVS holds, as far as this task knows
-            // The board's own tyre check is gone (the app's ItpmsAuto took it,
-            // 2026-12-11): its calibration, "odo" tyK / ty0..ty3, goes once
-            // (no leftovers, as src/cfg/Migrations.h asks of Config's keys).
-            static bool tyresDropped = false;
-            if (!tyresDropped) {
-                tyresDropped = true;
-                Preferences p;
-                p.begin("odo", false);
-                uint8_t n = 0;
-                static const char* const kOld[] = {"tyK", "ty0", "ty1", "ty2", "ty3"};
-                for (const char* key : kOld)
-                    if (p.isKey(key) && p.remove(key)) ++n;
-                p.end();
-                if (n) LOGI("car", "the old tyre check's calibration dropped from NVS (%u key(s))", (unsigned)n);
-            }
-            if (s_keep.seq() == seen) return;
-            Keep k;
-            seen = s_keep.read(k);
-            if (k.restored) { w = k; return; }
-            Preferences p;
-            p.begin("odo", false);
-            if (k.km > 0 && k.km != w.km) p.putUInt("km", (uint32_t)k.km);
-            if (k.kmC > 0 && k.kmC != w.kmC) p.putUInt("kmC", (uint32_t)k.kmC);
-            if (!(k.svc == w.svc)) {
-                p.putBool("svK", k.svc.known);
-                p.putInt("svB", k.svc.base);
-                p.putInt("svO", k.svc.odo);
-                p.putInt("svS", k.svc.step);
-            }
-            p.end();
-            w = k;
-        }
-
         void test(uint8_t sig, int32_t value, uint32_t forMs)
         {
             Cmd c;
@@ -943,37 +635,8 @@ namespace App
         Stats stats() { return s_stats.read(); }
         Staged<Vehicle::FormulaSet>& formulaSet() { return s_formulaSet; }
         Expr::SigSet formulaTargets() { return s_targetsPub.read(); }
-        Staged<Vehicle::RuleSet>& ruleSet() { return s_ruleSet; }
-        RuleStats ruleStats() { return s_rulePub.read(); }
-        bool ruleLive(uint16_t row, Vehicle::Rules::Live& out) { return s_rules.live(row, out); }
         void fireRule(uint16_t row, uint16_t gen) { Cmd c; c.op = Op::Fire; c.row = row; c.gen = gen; post(c); }
         void testRule(uint16_t row) { Cmd c; c.op = Op::Try;  c.row = row; post(c); }
 
-        void injectAlert(const char* rule, int32_t value, const char* text)
-        {
-            AlertEntry e;
-            e.ms = millis();
-            snprintf(e.rule, sizeof(e.rule), "%s", rule ? rule : "");
-            e.row = 0xFFFF;                // no rule: a test
-            e.value = value;
-            snprintf(e.text, sizeof(e.text), "%s", text ? text : "");
-            portENTER_CRITICAL(&s_logMux);
-            e.seq = ++s_logSeq;
-            s_log[(e.seq - 1) % ALERT_LOG] = e;
-            portEXIT_CRITICAL(&s_logMux);
-            LOGI("rule", "test for the apps: %s", e.text);
-        }
-
-        uint8_t alertsSince(uint32_t since, AlertEntry* out, uint8_t cap, uint32_t& last)
-        {
-            uint8_t n = 0;
-            portENTER_CRITICAL(&s_logMux);
-            last = s_logSeq;
-            const uint32_t oldest = s_logSeq > ALERT_LOG ? s_logSeq - ALERT_LOG + 1 : 1;
-            for (uint32_t q = since + 1 < oldest ? oldest : since + 1; q <= s_logSeq && n < cap; ++q)
-                out[n++] = s_log[(q - 1) % ALERT_LOG];
-            portEXIT_CRITICAL(&s_logMux);
-            return n;
-        }
     }
 }
