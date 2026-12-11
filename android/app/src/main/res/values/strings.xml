@@ -233,7 +233,6 @@
     <string name="car_body_estate">Estate</string>
     <string name="car_body_sedan">Sedan</string>
     <string name="car_body_cc">CC (roof from the car)</string>
-    <string name="car_pip_tall">Picture in picture upright (9:16)</string>
     <string name="car_door_window">The car over every app when a door opens</string>
     <string name="tel_title">Telemetry</string>
     <string name="tel_wheels">Tyres (iTPMS) and wheels (ABS)</string>
@@ -335,4 +334,6 @@
     <string name="can_we_sent">we sent</string>
     <string name="can_hu_said">HU parsed</string>
     <string name="can_dash">The head unit\'s dashboard (code 1049, index=value)</string>
+    <string name="car_door_size">Door window size</string>
+    <string name="car_door_opacity">Door window opacity</string>
 </resources>

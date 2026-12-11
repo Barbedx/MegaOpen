@@ -19,8 +19,22 @@ import ua.megaopen.companion.service.CompanionService
 class MainActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** A small window beside other apps (multi-window or PiP) that is narrower than tall: the launcher's vertical slot. A phone in portrait is full screen, not this. */
+    private fun inCarSlot(): Boolean {
+        val c = resources.configuration
+        val small = if (Build.VERSION.SDK_INT >= 24) isInMultiWindowMode else false
+        val pip = Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode
+        return (small || pip) && c.screenWidthDp < 600 && c.screenHeightDp > c.screenWidthDp
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Put in the launcher's narrow tall slot (or PiP): that is the car, not the menu.
+        if (inCarSlot()) {
+            startActivity(Intent(this, ua.megaopen.companion.car.CarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

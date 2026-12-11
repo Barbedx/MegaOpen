@@ -224,7 +224,6 @@
     <string name="car_body_estate">Універсал</string>
     <string name="car_body_sedan">Седан</string>
     <string name="car_body_cc">CC (дах за сигналом)</string>
-    <string name="car_pip_tall">Картинка в картинці вертикально (9:16)</string>
     <string name="car_door_window">Машинка поверх усіх програм, коли відчинені двері</string>
     <string name="tel_title">Телеметрія</string>
     <string name="tel_wheels">Шини (iTPMS) і колеса (ABS)</string>
@@ -326,4 +325,6 @@
     <string name="can_we_sent">шлемо</string>
     <string name="can_hu_said">ГУ розібрало</string>
     <string name="can_dash">Дашборд магнітоли (код 1049, індекс=значення)</string>
+    <string name="car_door_size">Розмір вікна дверей</string>
+    <string name="car_door_opacity">Прозорість вікна дверей</string>
 </resources>

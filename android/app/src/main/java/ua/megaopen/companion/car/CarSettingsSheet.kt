@@ -79,8 +79,10 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                 Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
-                Toggle(R.string.car_pip_tall, l.pipTall) { set(l.copy(pipTall = it)) }
+
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
+                if (l.doorWindow) PctChoice(R.string.car_door_size, listOf(55, 80, 100, 120), l.doorSize) { set(l.copy(doorSize = it)) }
+                if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
                 if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
                 Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }
@@ -116,5 +118,15 @@ private fun Swatch(name: String, c: Int, on: Boolean, pick: () -> Unit) {
         Box(Modifier.size(34.dp).background(Color(c), CircleShape)
             .border(if (on) 3.dp else 1.dp, if (on) Color(0xFF3D7BFF) else Color(0x33FFFFFF), CircleShape))
         Text(name, fontSize = 10.sp, color = Color(0xFFB8BEC8))
+    }
+}
+
+/** A choice among percentages ("80 %"). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PctChoice(label: Int, all: List<Int>, cur: Int, pick: (Int) -> Unit) {
+    Label(label)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { p -> FilterChip(selected = p == cur, onClick = { pick(p) }, label = { Text("$p %") }) }
     }
 }

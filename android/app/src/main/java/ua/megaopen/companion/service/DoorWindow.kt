@@ -61,7 +61,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         if (!AlertWindow.allowed(ctx)) return
         shutTimer.open()
         main.removeCallbacks(hide)
-        frame?.let { it.animate().cancel(); it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }   // reopened while fading
+        frame?.let { it.animate().cancel(); it.alpha = opacity(); it.scaleX = 1f; it.scaleY = 1f }   // reopened while fading
         val fresh = car == null
         val c = car ?: make() ?: return
         if (fresh) {
@@ -97,6 +97,9 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         try { wm.removeView(f) } catch (_: Exception) {}
     }
 
+    /** The setting's opacity as an alpha. */
+    private fun opacity() = look().doorOpacity / 100f
+
     private fun make(): FilamentCarView? {
         val look = look()
         val c = FilamentCarView(ctx).apply {
@@ -110,9 +113,9 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
             background = GradientDrawable().apply { setColor(0xFF0B0C0F.toInt()); cornerRadius = dp(18f).toFloat() }
             addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
-        // in the middle, about half the screen's width, 16:10
+        // in the middle, 16:10, sized by the setting (the first version was 0.55 of the base; 100 % is 0.95)
         val dm = ctx.resources.displayMetrics
-        val w = (minOf(dm.widthPixels, dm.heightPixels * 16 / 10) * 0.55f).toInt().coerceAtLeast(dp(320f))
+        val w = widthPx(dm.widthPixels, dm.heightPixels, look.doorSize)
         val lp = WindowManager.LayoutParams(
             w, w * 10 / 16,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -127,7 +130,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         return try {
             f.alpha = 0f; f.scaleX = 0.9f; f.scaleY = 0.9f
             wm.addView(f, lp)
-            f.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).start()
+            f.animate().alpha(look.doorOpacity / 100f).scaleX(1f).scaleY(1f).setDuration(260).start()
             frame = f; car = c
             c
         } catch (_: Exception) {
@@ -140,6 +143,12 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     companion object {
         /** Off by the setting; not while the car screen is itself shown (it has the doors); not while the car is moving. */
+        /** The window's width: [pct] % of 0.95 of the screen's base (the narrower of its width and 1.6 x its height), never past 0.98 of it, never under 320 dp-ish (240 px). */
+        fun widthPx(screenW: Int, screenH: Int, pct: Int): Int {
+            val base = minOf(screenW, screenH * 16 / 10)
+            return (base * (pct / 100f * 0.95f).coerceAtMost(0.98f)).toInt().coerceAtLeast(240)
+        }
+
         fun wanted(enabled: Boolean, ownScreenShown: Boolean, speedKmh: Float) = enabled && !ownScreenShown && speedKmh < MOVING_KMH
 
         /** From this speed the car is "in motion": no window. */

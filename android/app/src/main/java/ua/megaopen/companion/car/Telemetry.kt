@@ -139,6 +139,25 @@ object Telemetry {
         }
     }
 
+
+    /** The wheels page of the narrow window (the launcher's slot, PiP): the four tyres from above, alone. */
+    @Composable
+    fun TyresPage(v0: Map<String, Double>, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
+        val v = withDerived(v0)
+        Column(modifier.background(SURFACE).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TyresResettable { Wheels(v, tyres) }
+        }
+    }
+
+    /** The graphs page of the narrow window: every measure's trace, scrolling. */
+    @Composable
+    fun GraphsPage(v0: Map<String, Double>, history: History, modifier: Modifier = Modifier) {
+        val v = withDerived(v0)
+        Column(modifier.background(SURFACE).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))
+        }
+    }
     /**
      * Long press on the tyres: «pressure set, remember it» for all four wheels, after
      * a question (a slip would hide a leak). Same hand-over as the alert's action.

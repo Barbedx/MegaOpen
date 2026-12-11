@@ -12,6 +12,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +68,12 @@ import ua.megaopen.companion.ui.CompanionTheme
  * CarSettingsSheet, Telemetry.
  */
 class CarActivity : ComponentActivity() {
+    private companion object {
+        const val PAGE_TYRES = 0
+        const val PAGE_GRAPHS = 1
+        const val PAGE_CAR = 2
+    }
+
     private val graph get() = (application as App).graph
     private lateinit var car: CarDisplay
     private var look by mutableStateOf<CarLook?>(null)
@@ -167,7 +178,7 @@ class CarActivity : ComponentActivity() {
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26) return
         try {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(if (look?.pipTall == true) Rational(9, 16) else Rational(16, 10)).build())
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build())
         } catch (e: IllegalStateException) {
             // the head unit's firmware may not allow PiP for this app
         }
@@ -183,6 +194,7 @@ class CarActivity : ComponentActivity() {
         pip = inPip
     }
 
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     @Composable
     private fun Screen() {
         // PiP, or a narrow tall window (the launcher's vertical slot): the compact layout, no buttons or bars
@@ -216,7 +228,23 @@ class CarActivity : ComponentActivity() {
             AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
             if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
 
-            CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
+            // The narrow window (PiP, the launcher's slot): swipe between the pages, the car last and first shown
+            val pager = rememberPagerState(initialPage = PAGE_CAR) { 3 }
+            if (compact) {
+                HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                    when (page) {
+                        PAGE_TYRES -> Telemetry.TyresPage(f?.values.orEmpty(), tyres, Modifier.fillMaxSize())
+                        PAGE_GRAPHS -> Telemetry.GraphsPage(f?.values.orEmpty(), history, Modifier.fillMaxSize())
+                        else -> Box(Modifier.fillMaxSize())
+                    }
+                }
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(3) { Box(Modifier.size(6.dp).background(if (pager.currentPage == it) Color.White else Color(0x66FFFFFF), CircleShape)) }
+                }
+            }
+            val carPage = !compact || pager.currentPage == PAGE_CAR
+
+            if (carPage) CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
             // buttons, top right
             if (!compact) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -228,7 +256,7 @@ class CarActivity : ComponentActivity() {
             }
 
             // status, bottom; in PiP the controls are gone: the status chips (the handbrake …) show there
-            if (f != null && shown != null && (compact || !test)) CarChips(shown, f.values, compact, Modifier.align(Alignment.BottomStart))
+            if (carPage && f != null && shown != null && (compact || !test)) CarChips(shown, f.values, compact, Modifier.align(Alignment.BottomStart))
 
             if (tele && !compact && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
             if (settings && !compact) CarSettingsSheet(l, { applyLook(it) }) { settings = false }

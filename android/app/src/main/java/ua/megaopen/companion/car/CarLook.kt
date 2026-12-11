@@ -34,8 +34,10 @@ data class CarLook(
     val body: String = "estate",
     /** The car over every app while a door or the boot is open. */
     val doorWindow: Boolean = true,
-    /** Picture in picture upright (9:16), for a narrow slot beside other apps. */
-    val pipTall: Boolean = false,
+    /** The door window's size, % of its base (about 1.8x the first version at 100). */
+    val doorSize: Int = 100,
+    /** The door window's opacity, %. */
+    val doorOpacity: Int = 100,
 ) {
     companion object {
         /** Mégane II body colours, roughly (name → sRGB). */
@@ -68,7 +70,8 @@ data class CarLook(
         private val ENGINE = stringPreferencesKey(P + "engine")
         private val BODY = stringPreferencesKey(P + "body")
         private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
-        private val PIP_TALL = booleanPreferencesKey(P + "pipTall")
+        private val DOOR_SIZE = intPreferencesKey(P + "doorSize")
+        private val DOOR_OPACITY = intPreferencesKey(P + "doorOpacity")
 
         fun read(p: Preferences): CarLook {
             val d = CarLook()
@@ -85,7 +88,8 @@ data class CarLook(
                 engine = p[ENGINE] ?: d.engine,
                 body = p[BODY] ?: d.body,
                 doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
-                pipTall = p[PIP_TALL] ?: d.pipTall,
+                doorSize = (p[DOOR_SIZE] ?: d.doorSize).coerceIn(40, 120),
+                doorOpacity = (p[DOOR_OPACITY] ?: d.doorOpacity).coerceIn(30, 100),
             )
         }
 
@@ -93,7 +97,7 @@ data class CarLook(
             p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
             p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
-            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[PIP_TALL] = l.pipTall
+            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_OPACITY] = l.doorOpacity
         }
 
         /**
