@@ -60,14 +60,14 @@ class CanPoller(private val graph: AppGraph) {
                 if (!paused()) {
                     guard {
                         if (metas.isEmpty()) {
-                            val j = board.json("/api/map?live=1&meta=1")
+                            val j = get(board, "/api/map?live=1&meta=1")
                             metas = CanData.metas(j); live = CanData.live(metas, j)
-                        } else live = CanData.live(metas, board.json("/api/map?live=1"))
+                        } else live = CanData.live(metas, get(board, "/api/map?live=1"))
                     }
-                    guard { raw = CanData.frames(board.json("/api/can/ids")); ages.update(raw, System.currentTimeMillis()) }
+                    guard { raw = CanData.frames(get(board, "/api/can/ids")); ages.update(raw, System.currentTimeMillis()) }
                     if (n % 2 == 0) guard {
-                        sent = CanData.sent(board.json("/api/messages"))
-                        val u = board.json("/api/canbox/last")
+                        sent = CanData.sent(get(board, "/api/messages"))
+                        val u = get(board, "/api/canbox/last")
                         uart = CanData.uart(u); uartTotal = u.optLong("total")
                     }
                     n++
@@ -78,6 +78,9 @@ class CanPoller(private val graph: AppGraph) {
         }
       }
     }
+
+    /** A GET and its JSON parse on the IO pool: the main thread keeps only the state. */
+    private suspend fun get(board: Board, path: String) = withContext(Dispatchers.IO) { board.json(path) }
 
     private fun reset(board: Board) {
         metas = emptyList(); bindings.clear(); metasOf = board
@@ -96,7 +99,7 @@ class CanPoller(private val graph: AppGraph) {
         while (true) {
             val want = live.filter { it.value.src == "c" && it.key !in bindings }.keys.firstOrNull()
             if (want == null) { delay(2_000); continue }
-            try { bindings[want] = CanData.binding(board.json("/api/map?sig=$want")) }
+            try { bindings[want] = CanData.binding(get(board, "/api/map?sig=$want")) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { delay(3_000) }
             delay(60)
