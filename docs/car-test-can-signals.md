@@ -43,6 +43,7 @@ locked, 3 both.
 | 14 | Before/after refuelling | Пальне, л in both copies | `0x5C5` / `0x715` b5.0/7 |
 | 15 | A drive of 5 km+ | Витрата зараз/середня, Запас ходу (розрах.), vs the cluster's trip computer | `0x551` b2.0/8 counter |
 | 16 | A steady left turn, then hard braking in a straight line | `accel_lat` and `accel_long` on Сигнали: write down the sign of each. The G-метр (pick it on Екран → Картинка 48×48 → G-метр; it is not in the carousel) shows felt force, so its dot should go **right** in the left turn and **up** under braking. This confirms 0x2A0's signs | `0x2A0` b2.0/16, b1.0/8 |
+| 18 | Handbrake warning on a shift (#317): engine on, handbrake up, clutch down, 1st in | `drive_handbrake` 1 within ~0.5 s and the «Handbrake on!» popup; neutral again → 0. Then reverse: 1 even with the clutch up. Release the clutch in neutral at a long idle: stays 0. Write down `neutral`, `clutch`, `reverse`, `reverse_upc` on Сигнали at each step | `0x215` b2.2/2, b2.0/2; `0x181` b6.3/2; `0x60D` b7.2/2; `0x5C5` b1.5 |
 
 **After a check passes, press «✓ підтвердити» on that row** of Сигнали (a
 derived value has no button: confirm its inputs). The row is saved as measured

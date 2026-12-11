@@ -38,6 +38,17 @@ where.
   owner. Where: `decode_defaults.inc:31,74`, `android/.../car/CarFeed.kt`
   (`CarFrame.reverse`). Check on the car: R chip while reversing, and mark the
   rows `DF_HYPOTHESIS` until then.
+- **2026-12-11 — #317 the handbrake warning on the intent (done on `handbrake-intent`, not in a build).**
+  Owner: shifting with the handbrake still up should be shouted at at once,
+  not at 5 km/h. In 18 captures (mo-4580) `0x215` neutral and the two reverse
+  bits (`0x215` b2.0/2, `0x60D` b7.2/2) agree; neutral reads 0 for minutes at an idle
+  with the clutch up (0607 872-1211 s, 1311 968-1468 s: 1372 s over 10 sessions
+  against 59 s of real shifts), so "not neutral" alone would nag. Rule in
+  `Derived::safety`: handbrake up, rpm > 400, under the reminder speed, and
+  reverse, or neutral 0 with the clutch pressed, held 400 ms, off at once;
+  the speed band stays as the fallback; the reminder speed 0 switches both off.
+  Repeat 30 s is the alert's (`Rules.cpp`). All the inputs are `DF_HYPOTHESIS`
+  rows: car-test row 18. Not done: a gear lever position does not exist in CAN.
 - **2026-12-11 — the door window opens over the car screen itself.** With a
   door open and the car screen in front, `DoorWindow` puts its own 3D car in
   the middle, over the full-screen one: two cars, the window's covering the

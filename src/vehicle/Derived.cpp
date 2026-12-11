@@ -10,7 +10,7 @@ namespace Vehicle
         const uint8_t kRate[]  = {SIG_FUEL_COUNTER};
         const uint8_t kCons[]  = {SIG_FUEL_COUNTER, SIG_SPEED};
         const uint8_t kNoLights[]  = {SIG_SPEED, SIG_LIGHT_DIPPED, SIG_LIGHT_MAIN};
-        const uint8_t kHandbrake[] = {SIG_SPEED, SIG_HANDBRAKE};
+        const uint8_t kHandbrake[] = {SIG_SPEED, SIG_HANDBRAKE, SIG_RPM, SIG_NEUTRAL, SIG_CLUTCH, SIG_REVERSE, SIG_REVERSE_UPC};
         const uint8_t kService[] = {SIG_SERVICE_KM, SIG_ODO_CLUSTER};
 
         template <size_t N>
@@ -196,7 +196,20 @@ namespace Vehicle
                            (s.has(SIG_LIGHT_MAIN) && s.get(SIG_LIGHT_MAIN));
         const bool knownLights = s.has(SIG_LIGHT_DIPPED) || s.has(SIG_LIGHT_MAIN);
         put(s, SIG_DRIVE_NO_LIGHTS, _movingLights && knownLights && !beams ? 1 : 0, now);
-        put(s, SIG_DRIVE_HANDBRAKE,
-            _movingBrake && s.has(SIG_HANDBRAKE) && s.get(SIG_HANDBRAKE) ? 1 : 0, now);
+        // The intent (task #317): shifting with the handbrake still up. Reverse
+        // (either of its two bits), or a gear taken out of neutral while the clutch
+        // is pressed; a neutral that reads 0 with the clutch up is NOT enough (it
+        // stays 0 through long idles in the captures). Needs every input present.
+        const bool hb = s.has(SIG_HANDBRAKE) && s.get(SIG_HANDBRAKE);
+        const bool rev = (s.has(SIG_REVERSE) && s.get(SIG_REVERSE)) ||
+                         (s.has(SIG_REVERSE_UPC) && s.get(SIG_REVERSE_UPC));
+        const bool shifting = s.has(SIG_NEUTRAL) && !s.get(SIG_NEUTRAL) &&
+                              s.has(SIG_CLUTCH) && s.get(SIG_CLUTCH);
+        const bool intent = _brakeOn != INT32_MAX && hb && v < _brakeOn &&
+                            s.has(SIG_RPM) && s.get(SIG_RPM) > MIN_RPM && (rev || shifting);
+        if (!intent) _intent = false;
+        else if (!_intent) { _intent = true; _intentMs = now; }
+        const bool held = _intent && now - _intentMs >= INTENT_MS;
+        put(s, SIG_DRIVE_HANDBRAKE, (_movingBrake && hb) || held ? 1 : 0, now);
     }
 }
