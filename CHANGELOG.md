@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added (rc3)
 - The handbrake warning on the intent (#317): handbrake up, engine running and a gear going in (reverse, or out of neutral with the clutch down) for 0.4 s warns before the car moves, as well as the speed band.
 - The formula language's `latch(set, reset)`: on from when `set` holds until `reset` holds (a hysteresis).
+- Companion's car view (#316/#321): one car model table for both engines (`carview/models.json`, `CarModel.load`); the CC with its roof folding in the view, doors, hood and side windows, lamps per node; number plates (Settings of the car view, CC); the road and a chase camera while driving. The bought CC model is not in the public APK (the free `cc_open` is shown instead).
 - Companion PiP and the launcher's slot (#315): always upright; swipe between the clean car, the tyres and the graphs (pages translucent over the car, own opacity); status chips as lamp symbols; an R chip in reverse; a tall slot frames the car closer. The door window is built once and kept parked (no ANR when a door opens), sizes 70/85/100 %, a «car only» switch.
 
 ### Removed

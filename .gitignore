@@ -18,3 +18,6 @@ src/net/gen/
 art/pip/*.glb
 art/pip/merged/
 art/pip/src/
+
+# the bought CC (Swan3DStudios, paid, no redistribution): built locally by tools/blender_rig_cc.py, never committed
+android/carview/src/main/assets/carview/megane_cc.glb

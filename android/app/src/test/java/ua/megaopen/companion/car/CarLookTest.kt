@@ -32,6 +32,14 @@ class CarLookTest {
         assertEquals(l, CarLook.read(p))
     }
 
+    @Test fun thePlateIsKeptOnceSet() {
+        val p = mutablePreferencesOf()
+        CarLook.write(CarLook(), p)
+        assertEquals(null, CarLook.read(p).plate)                       // unset: the build's owner.json decides
+        CarLook.write(CarLook(plate = ua.megaopen.carview.Plate("AA 1234 BB", "UA")), p)
+        assertEquals(ua.megaopen.carview.Plate("AA 1234 BB", "UA"), CarLook.read(p).plate)
+    }
+
     @Test fun nothingStoredIsTheDefaults() {
         assertEquals(CarLook(), CarLook.read(mutablePreferencesOf()))
     }

@@ -14,9 +14,14 @@ data class CarState(
     val hazard: Boolean = false,
     /** The CC's roof: true up (closed), false stowed, null not known. The host picks the model by it (the roof does not fold in the view yet). */
     val roofUp: Boolean? = null,
+    /** Side glass: true down, false up; a window not here goes with the roof (down while it folds or is stowed). */
+    val windows: Map<Window, Boolean> = emptyMap(),
 )
 
-enum class Door { FL, FR, RL, RR, BOOT }
+enum class Door { FL, FR, RL, RR, BOOT, HOOD }
+
+/** Side glass that slides (the CC: all four). */
+enum class Window { FL, FR, RL, RR }
 
 data class Lamps(
     val position: Boolean = false,
@@ -33,9 +38,8 @@ enum class Finish(val metallic: Float, val roughness: Float) {
     METALLIC(0.65f, 0.28f), PEARL(0.45f, 0.20f), SOLID(0.0f, 0.32f), MATTE(0.1f, 0.75f)
 }
 
-enum class LampTint(val r: Float, val g: Float, val b: Float) {
-    WARM(1.0f, 0.90f, 0.74f), COLD(0.82f, 0.90f, 1.0f)
-}
+/** The headlamps' colour; its RGB is models.json "light.tints" (CarModel.light). */
+enum class LampTint { WARM, COLD }
 
 /** Render cost: LOW for weak head units. */
 enum class Quality(val scale: Float, val fps: Int, val shadows: Boolean, val bloom: Boolean, val msaa: Boolean) {

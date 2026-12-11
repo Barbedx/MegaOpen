@@ -161,13 +161,14 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private fun applyLook(c: FilamentCarView, look: CarLook) {
         c.paint(look.paint, look.finish, look.rims)
         c.lampTint(look.head, look.position)
+        c.plate(CarLook.plateOr(look, ctx.assets))
     }
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {
         val look = look()
         val c = FilamentCarView(ctx).apply {
-            model = when (look.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE }
+            model = CarModel.load(context.assets, look.body)
             quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality
             carOnly = look.doorCarOnly
         }

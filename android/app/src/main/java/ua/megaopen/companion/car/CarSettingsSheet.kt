@@ -1,5 +1,8 @@
 package ua.megaopen.companion.car
 
+import androidx.compose.material3.OutlinedTextField
+import ua.megaopen.carview.Plate
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +89,17 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 if (l.doorWindow) Toggle(R.string.car_door_car_only, l.doorCarOnly) { set(l.copy(doorCarOnly = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
                 PctChoice(R.string.car_page_opacity, listOf(40, 55, 70, 85, 100), l.pageOpacity) { set(l.copy(pageOpacity = it)) }
-                if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
+                Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
+                if (l.body == "cc") {
+                    val p = l.plate ?: Plate()
+                    Label(R.string.car_plate)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = p.text, singleLine = true, modifier = Modifier.weight(1f),
+                            onValueChange = { set(l.copy(plate = p.copy(text = it.take(12)))) })
+                        OutlinedTextField(value = p.country, singleLine = true, modifier = Modifier.width(72.dp),
+                            onValueChange = { set(l.copy(plate = p.copy(country = it.take(3)))) })
+                    }
+                }
                 Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }
         }

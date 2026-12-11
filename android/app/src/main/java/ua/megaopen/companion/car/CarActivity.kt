@@ -109,10 +109,12 @@ class CarActivity : ComponentActivity() {
 
     private fun start(l: CarLook) {
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE } } else CarView(this)).apply {
+        car = (if (l.engine == "filament") FilamentCarView(this) else CarView(this)).apply {
+            model = CarModel.load(assets, l.body)
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
+            plate(CarLook.plateOr(l, assets))
             onFps = { fps = it }
             onError = { error = it }
         }
@@ -177,6 +179,7 @@ class CarActivity : ComponentActivity() {
         car.quality = l.quality
         car.paint(l.paint, l.finish, l.rims)
         car.lampTint(l.head, l.position)
+        car.plate(CarLook.plateOr(l, assets))
     }
 
     private fun enterPip() {
@@ -220,10 +223,11 @@ class CarActivity : ComponentActivity() {
         val roof = shown?.roofUp
         LaunchedEffect(roof) {
             val fv = car as? FilamentCarView
-            if (fv == null || look?.body != "cc" || roof == null || roof == roofUpShown) return@LaunchedEffect
+            // the bought CC folds its roof itself (CarScene): no swap
+            if (fv == null || look?.body != "cc" || fv.model.roof.isNotEmpty() || roof == null || roof == roofUpShown) return@LaunchedEffect
             veil.animateTo(1f, tween(220))
             roofUpShown = roof
-            fv.model = if (roof) CarModel.MEGANE_SEDAN else CarModel.MEGANE_CC_OPEN
+            fv.model = CarModel.load(assets, if (roof) "sedan" else "cc_open")
             fv.reload()
             delay(250)
             veil.animateTo(0f, tween(350))
@@ -265,7 +269,7 @@ class CarActivity : ComponentActivity() {
             if (tele && !compact && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
             if (settings && !compact) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
             if (test && !compact) CarControls(
-                demo = l.demo, shown = shown ?: CarState(), byHand = manual != null, roofChip = l.engine == "filament" && l.body == "cc",
+                demo = l.demo, shown = shown ?: CarState(), byHand = manual != null, roofChip = l.body == "cc",
                 put = { s -> if (l.demo) applyLook(l.copy(demo = false)); hand(s) },
                 live = { hand(null); if (l.demo) applyLook(l.copy(demo = false)) },
                 auto = { hand(null); applyLook(l.copy(demo = !l.demo)) },

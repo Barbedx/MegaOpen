@@ -1,10 +1,11 @@
 # carview — the 3D car
 
-An Android library: one `CarView` that shows the car, the road with moving
-lane marks, the lights, the doors and the wheels. It is BoardLauncher's
-three.js page (its author's, with his permission; `assets/carview/web`) in a
-WebView, behind a small Kotlin API. `FilamentCarView` is the same API on
-Filament, experimental (it does not look as good yet). It has **no data source**:
+An Android library: the car, the road with moving lane marks, the lights,
+the doors, the windows, the roof and the wheels, in two engines behind one
+Kotlin API (`CarDisplay`): `FilamentCarView` (native) and `CarView` (a
+WebView with MegaOpen's three.js page `assets/carview/view`). Both draw the
+bodies of `assets/carview/models.json` from the same .glb files; only the
+drawing differs. It has **no data source**:
 the host app tells it what the car does, from whatever it reads (a canbox, a
 board, a serial line). Icons and figures on top are the host's own views.
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
+import ua.megaopen.carview.Window
 import ua.megaopen.companion.R
 import kotlin.math.roundToInt
 import ua.megaopen.companion.ui.Palette
@@ -41,8 +42,8 @@ internal fun CarControls(
 ) {
     val m = shown
     @Composable
-    fun chip(on: Boolean, text: Int, click: () -> Unit) =
-        FilterChip(selected = on, onClick = click, label = { Text(stringResource(text), fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
+    fun chip(on: Boolean, text: Int, suffix: String = "", click: () -> Unit) =
+        FilterChip(selected = on, onClick = click, label = { Text(stringResource(text) + suffix, fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
     Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(16.dp), color = Palette.Glass) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -52,10 +53,10 @@ internal fun CarControls(
                 Slider(m.steeringDeg, { put(m.copy(steeringDeg = it)) }, valueRange = -540f..540f, modifier = Modifier.weight(1f))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                chip(demo, R.string.car_t_auto, auto)
-                chip(!byHand && !demo, R.string.car_t_live, live)
+                chip(demo, R.string.car_t_auto, click = auto)
+                chip(!byHand && !demo, R.string.car_t_live, click = live)
                 listOf(Door.FL to R.string.car_t_fl, Door.FR to R.string.car_t_fr, Door.RL to R.string.car_t_rl,
-                    Door.RR to R.string.car_t_rr, Door.BOOT to R.string.car_t_boot).forEach { (d, name) ->
+                    Door.RR to R.string.car_t_rr, Door.BOOT to R.string.car_t_boot, Door.HOOD to R.string.car_t_hood).forEach { (d, name) ->
                     chip(d in m.doors, name) { put(m.copy(doors = if (d in m.doors) m.doors - d else m.doors + d)) }
                 }
                 val lp = m.lamps
@@ -70,6 +71,13 @@ internal fun CarControls(
                 chip(m.indicatorRight, R.string.car_t_right) { put(m.copy(indicatorRight = !m.indicatorRight)) }
                 chip(m.hazard, R.string.car_t_hazard) { put(m.copy(hazard = !m.hazard)) }
                 if (roofChip) chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
+                // each window (the CC): with the roof -> down -> up -> with the roof
+                if (roofChip) listOf(Window.FL to R.string.car_t_win_fl, Window.FR to R.string.car_t_win_fr, Window.RL to R.string.car_t_win_rl, Window.RR to R.string.car_t_win_rr).forEach { (w, name) ->
+                    val v = m.windows[w]
+                    chip(v != null, name, if (v == true) " ↓" else if (v == false) " ↑" else "") {
+                        put(m.copy(windows = when (v) { null -> m.windows + (w to true); true -> m.windows + (w to false); false -> m.windows - w }))
+                    }
+                }
             }
         }
     }

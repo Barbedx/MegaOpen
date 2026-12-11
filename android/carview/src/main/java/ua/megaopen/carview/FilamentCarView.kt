@@ -42,7 +42,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     var carOnly: Boolean = false
 
     /** The car shown; set before the view is attached, or call [reload]. */
-    var model: CarModel = CarModel.MEGANE_ESTATE
+    override var model: CarModel = CarModel.load(context.assets, "estate")
 
     override var quality: Quality = Quality.MID
         set(v) { field = v; scene?.quality(v); wake() }
@@ -116,6 +116,14 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         applyLook()
     }
 
+    private var plate: Plate? = null
+
+    override fun plate(p: Plate) {
+        if (p == plate) return
+        plate = p
+        applyLook()
+    }
+
     override fun resetView() { orbit.reset(); wake() }
 
     /** The camera around the car: [yawDeg] 0 = from the front, 180 = from behind, 270 = from the left. */
@@ -178,6 +186,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             sc.rims(lin(Color.red(r)), lin(Color.green(r)), lin(Color.blue(r)))
         }
         sc.lampTint(tints.first, tints.second)
+        plate?.let { sc.plate(Plate.render(it)) }
         wake()
     }
 

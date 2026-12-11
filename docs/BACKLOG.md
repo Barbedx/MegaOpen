@@ -163,6 +163,47 @@ where.
   Failed to allocate memory`, `[mem] low min=1652` during a page upload; not
   seen on 1.12.15. (d) `[push] no answer (ESP_FAIL)` ×10 with retries, none
   lost. Where: `src/app/CarDiag.*`, `web/js/`, `src/net/LogPush.*`.
+- **2026-12-11 — one car view, two engines (branch car-one): what is left.**
+  Both engines draw `carview/models.json` (bodies, hinges, roof fold, lamps,
+  light) and the same .glb files; CarView loads the page `carview/view`, which
+  now has the road (lane dashes, edges, the city), the bend with the steering,
+  the chase camera while driving and the narrow-window field of view; the
+  scene's numbers are models.json `scene`, held equal to Motion by SceneTest.
+  Left: (1) BoardLauncher's page `carview/web/` and `web/megane*.glb` (~15 MB)
+  are loaded by nothing: delete after the owner's OK; (2) the page has no
+  mirror floor (Filament's reflection) and none of the tall-slot zoom /
+  dusk backdrop / car-only popup that pip-pages adds to CarScene; (3)
+  CarScene's own numbers (door rate, lights, beams, chase eye/target) are in
+  models.json but CarScene still has them in code, checked by hand only
+  (CarScene is being changed by pip-pages and the audit); (4) WebView costs
+  ~170 MB more (its renderer process) on the emulator; DUDU numbers to measure.
+- **2026-12-11 — own binary format for the paid CC (owner: later).** For now
+  the paid model is only for the owner's own builds (private megaopen-assets
+  beside the repo or MEGAOPEN_ASSETS). A proprietary format for Filament
+  (keys in the private repo) is the way to ship it; ~3-3.5 days.
+- **2026-12-11 — the paid CC's licence (TurboSquid Standard, b).** No open
+  format (.glb, glTF, OBJ, an open-standard encrypted archive) and no WebGL
+  other than Unity/Unreal/Lumberyard/Stingray exports in anything
+  distributed. So: the CI step that fetched megaopen-assets is gone (CI is
+  out of minutes anyway); `cc` is `filamentOnly` in models.json (CarModel.load
+  with webView, CarView refuses the file, the page shows it only on
+  127.0.0.1 for the owner's own viewer). Open, awaiting the owner: a
+  proprietary binary format for Filament (keys in the private repo), ~3-3.5
+  days; until then the paid model is in local builds only.
+- **2026-12-11 — the bought CC model may not go into this public repo.**
+  `megane_cc.glb` (Swan3DStudios, paid) is gitignored and built locally by
+  `tools/blender_rig_cc.py`; no licence file came in the archives, and a public
+  repo or a public APK asset is redistribution. Until the owner settles it
+  (which shop, its licence; a private assets repo or a CI secret), only local
+  builds have it; others fall back to `MEGANE_CC_OPEN` (`CarModel.cc`).
+- **2026-12-11 — CC model on the emulator (branch cc-bought): rough edges.**
+  One thin bar stays above the rear seats with the roof stowed (a leftover
+  piece of `Side_window_frames` or `Interior_base`); the rear fog barely
+  shows (the driver's tail lamp a bit brighter); the headlamp beams on the
+  road are not seen at the default camera; which headlamp reflector is
+  dipped vs main is a guess (`blender_rig_cc.py` LAMPS); the fold order and
+  angles (`CarModel.MEGANE_CC.roof`) are not from the real car (owner's video
+  to compare). Clips: `Downloads/megaopen-can/model-*.mp4|gif`.
 - **2026-12-11 — Companion: no clear "the board is connected and talking"
   anywhere (owner).** The car screen says only the data source («канбокс»,
   «плата», «немає даних»); Home shows the link state in a list item, PiP and

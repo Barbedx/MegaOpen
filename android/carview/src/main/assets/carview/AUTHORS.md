@@ -1,12 +1,11 @@
 # The car view's files
 
-`web/` (`index.html`, `car.js`, `index2d.html`, `car2d.js`, `drive2d/`) is
-BoardLauncher's 3D car page (packages `ua.megane.hu`, `ua.board.audio`, its
-version 1.27), used as it is with its author's permission, given to the
-MegaOpen owner on 2026-12-10; MegaOpen and BoardLauncher are developed
-together for Mégane II owners. `car.js` bundles three.js r162 (MIT).
+BoardLauncher's page (`web/index.html`, `car.js`, the 2D page) was removed on
+2026-12-11: the WebView engine is MegaOpen's own page `view/`. Its author's
+lighter estates stay in `web/` (`megane_eco.glb`, `megane_standard.glb`,
+`megane_ultra.glb`, the same model with fewer triangles).
 
-The `.glb` files in `web/` are the author's conversion (body, doors FL/FR/RL/RR,
+The `.glb` files in `web/` and `megane.glb` beside this file are the author's conversion (body, doors FL/FR/RL/RR,
 tailgate TG, wheels; four detail levels) of "2006 Renault Mégane Grand Tour"
 by tonielpro520, https://sketchfab.com/3d-models/0e5443d16a374c349e54f29acdcd7b8f,
 CC BY 4.0, with meshes merged per part and material by `tools/glb_merge_parts.js`.
@@ -26,3 +25,8 @@ changes were made to both, so the roof state can be switched without the car jum
 `web/megane.glb` (the raw conversion; the page authors its materials itself) are the
 same model for two engines (Filament, WebView), not copies; `web/megane_eco.glb`,
 `_standard` and `_ultra` are the page's detail levels.
+
+`models.json` lists every body both engines draw. `view/` is MegaOpen's own
+page for the WebView engine (three.js r170, MIT, in `view/vendor/three`).
+`megane_cc.glb` (Swan3DStudios, paid) is not in this repo: builds take it from
+the private repo megaopen-assets (android/carview/build.gradle.kts).

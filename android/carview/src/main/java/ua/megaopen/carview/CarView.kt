@@ -14,17 +14,15 @@ import android.widget.FrameLayout
 import org.json.JSONObject
 
 /**
- * The 3D car: BoardLauncher's three.js page (assets/carview/web, its author's,
- * with his permission) in a WebView. No data source of its own: the host calls
- * [set] with a [CarState] from whatever it reads; the view turns it into the
- * page's `window.HU.update`. Overlays (icons, figures) are the host's views on top.
+ * The 3D car in a WebView: the page assets/carview/view (three.js), drawing the same [CarModel]
+ * (carview/models.json, the same .glb files) from the same [CarState] as [FilamentCarView]; only
+ * the drawing differs. No data source of its own: the host calls [set]; the view sends the state
+ * to the page's `window.HU.update`. Overlays (icons, figures) are the host's views on top.
  *
  *     val car = CarView(context)
  *     car.set(CarState(speedKmh = 50f, doors = setOf(Door.FL)))
  *     car.paint(Color.rgb(32, 64, 122), Finish.METALLIC)
- *     car.quality = Quality.LOW        // weak head units: the page's lighter model and 20 fps
- *
- * [FilamentCarView] is the same API on Filament (experimental).
+ *     car.quality = Quality.LOW        // weak head units: no shadows or bloom, pixel ratio 1
  */
 @SuppressLint("SetJavaScriptEnabled")
 class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs), CarDisplay {
@@ -41,6 +39,16 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Called with a message when the page cannot run (no WebGL, a script error). */
     override var onError: ((String) -> Unit)? = null
 
+    override var model: CarModel = CarModel.load(context.assets, "estate", webView = true)
+        set(v) {
+            // a Filament-only body (the paid CC: its licence forbids WebGL) is shown by its fallback here
+            val m = if (v.filamentOnly) CarModel.load(context.assets, v.id, webView = true) else v
+            if (m.id == field.id) return
+            field = m; ready = false; web.loadUrl(pageUrl())
+        }
+
+    private fun pageUrl() = "https://$HOST/carview/view/index.html?ui=0&scene=night&body=${model.id}"
+
     private val web = WebView(context)
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
@@ -56,7 +64,10 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 if (req.url.host != HOST) return null
                 val path = req.url.path.orEmpty().trimStart('/')
-                if (!path.startsWith("carview/web/")) return null
+                if (!path.startsWith("carview/")) return null
+                // the page never gets a Filament-only body's file, whatever it asks for
+                if (path.substringAfterLast('/') in CarModel.filamentOnlyFiles(context.assets))
+                    return WebResourceResponse("text/plain", "utf-8", 403, "Filament only", emptyMap(), "".byteInputStream())
                 return try {
                     WebResourceResponse(mime(path), if (mime(path).startsWith("text")) "utf-8" else null, context.assets.open(path))
                 } catch (e: Exception) {
@@ -67,13 +78,14 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             override fun onPageFinished(view: WebView, url: String) {
                 ready = true
                 js("window.HU&&HU.setGraphics('${graphicsMode(quality)}')")
+                plate?.let { plate(it) }
                 push()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        web.loadUrl("https://$HOST/carview/web/index.html")
+        web.loadUrl(pageUrl())
     }
 
     /** The car's news. Cheap: call it as often as the source gives data. */
@@ -94,6 +106,13 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         setLook("megane-look", look)
     }
 
+    override fun plate(p: Plate) {
+        val o = JSONObject().put("text", p.text).put("country", p.country)
+        js("window.HU&&HU.plate&&HU.plate($o)")
+        plate = p
+    }
+    private var plate: Plate? = null
+
     override fun lampTint(head: LampTint, position: LampTint) {
         val t = { l: LampTint -> if (l == LampTint.COLD) "cold" else "warm" }
         setLook("megane-lamp-colors", JSONObject().put("low", t(head)).put("fog", t(head)).put("position", t(position)))
@@ -102,8 +121,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** The camera home (a double tap on the car does it too). */
     override fun resetView() = js("window.HU&&HU.resetView()")
 
-    /** The page keeps its own camera: back to its home view. */
-    override fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) = resetView()
+    override fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) = js("window.HU&&HU.lookFrom($yawDeg,$pitchDeg,$distance)")
 
     private fun setLook(key: String, v: JSONObject) {
         val s = JSONObject.quote(v.toString())
@@ -114,36 +132,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     private fun push() {
         if (!ready) return
-        val s = state
-        val o = JSONObject()
-        o.put("demo", false)
-        o.put("speed", s.speedKmh.toDouble())
-        // the page's steer: tenths of a degree of the steering wheel
-        o.put("steer", (s.steeringDeg * 10f).toDouble())
-        o.put("doors", JSONObject().put("FL", Door.FL in s.doors).put("FR", Door.FR in s.doors)
-            .put("RL", Door.RL in s.doors).put("RR", Door.RR in s.doors).put("TG", Door.BOOT in s.doors))
-        o.put("lampMask", lampMask(s, blinkOn))
-        o.put("lampKnown", 127)
-        js("window.HU&&HU.update($o)")
-        blinking = s.indicatorLeft || s.indicatorRight || s.hazard
-        if (blinking) scheduleBlink()
-    }
-
-    // The page shows the indicators as they are given: the blink is ours.
-    private var blinkOn = true
-    private var blinking = false
-    private var blinkPosted = false
-    private val blink = Runnable {
-        blinkPosted = false
-        if (!blinking) { blinkOn = true; return@Runnable }
-        blinkOn = !blinkOn
-        push()
-    }
-
-    private fun scheduleBlink() {
-        if (blinkPosted) return
-        blinkPosted = true
-        main.postDelayed(blink, 330)
+        js("window.HU&&HU.update(${stateJson(state)})")
     }
 
     private val fpsTick = object : Runnable {
@@ -165,7 +154,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     override fun onDetachedFromWindow() {
-        main.removeCallbacks(fpsTick); main.removeCallbacks(blink)
+        main.removeCallbacks(fpsTick)
         super.onDetachedFromWindow()
     }
 
@@ -192,17 +181,17 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             "png" -> "image/png"; "json" -> "application/json"; else -> "application/octet-stream"
         }
 
-        /** The page's lampMask: 1 left, 2 right, 4 position, 8 dipped, 16 main, 32 fog, 64 brake. */
-        fun lampMask(s: CarState, blinkOn: Boolean): Int {
-            var m = 0
-            if (blinkOn && (s.indicatorLeft || s.hazard)) m = m or 1
-            if (blinkOn && (s.indicatorRight || s.hazard)) m = m or 2
-            if (s.lamps.position) m = m or 4
-            if (s.lamps.dipped) m = m or 8
-            if (s.lamps.main) m = m or 16
-            if (s.lamps.fogFront || s.lamps.fogRear) m = m or 32
-            if (s.lamps.brake) m = m or 64
-            return m
+        /** The state as the page reads it (carview/view: HU.update): indicators as "on", the page blinks them. */
+        fun stateJson(s: CarState): JSONObject {
+            val l = s.lamps
+            return JSONObject()
+                .put("speed", s.speedKmh.toDouble()).put("steer", s.steeringDeg.toDouble())
+                .put("doors", JSONObject().apply { for (d in Door.entries) put(d.name, d in s.doors) })
+                .put("lamps", JSONObject().put("position", l.position).put("dipped", l.dipped).put("main", l.main)
+                    .put("fogFront", l.fogFront).put("fogRear", l.fogRear).put("brake", l.brake).put("reverse", l.reverse)
+                    .put("left", s.indicatorLeft).put("right", s.indicatorRight).put("hazard", s.hazard))
+                .apply { s.roofUp?.let { put("roofUp", it) } }
+                .put("windows", JSONObject().apply { for ((w, down) in s.windows) put(w.name, down) })
         }
     }
 }

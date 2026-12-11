@@ -3,6 +3,7 @@ package ua.megaopen.companion.car
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.Lamps
+import ua.megaopen.carview.Window
 import kotlin.math.sin
 
 /**
@@ -15,7 +16,7 @@ object CarDemo {
 
     /**
      * A fixed state for tests (adb: am start ... --es test "speed=40,steer=200,lamps=pos+dipped+brake+left,doors=FL+BOOT").
-     * lamps: pos, dipped, main, fogf, fogr, brake, rev, left, right, hazard.
+     * lamps: pos, dipped, main, fogf, fogr, brake, rev, left, right, hazard. doors: FL, FR, RL, RR, BOOT, HOOD. roof: up, down.
      */
     fun parse(spec: String): CarState {
         val m = spec.split(',').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 } }.associate { it[0].trim() to it[1].trim() }
@@ -27,6 +28,10 @@ object CarDemo {
             lamps = Lamps(position = "pos" in lamps, dipped = "dipped" in lamps, main = "main" in lamps, fogFront = "fogf" in lamps,
                 fogRear = "fogr" in lamps, brake = "brake" in lamps, reverse = "rev" in lamps),
             indicatorLeft = "left" in lamps, indicatorRight = "right" in lamps, hazard = "hazard" in lamps,
+            roofUp = when (m["roof"]) { "up" -> true; "down" -> false; else -> null },
+            // win=FL+RR down, winup=FL up; the rest with the roof
+            windows = m["win"].orEmpty().split('+').mapNotNull { w -> Window.entries.firstOrNull { it.name == w } }.associateWith { true } +
+                m["winup"].orEmpty().split('+').mapNotNull { w -> Window.entries.firstOrNull { it.name == w } }.associateWith { false },
         )
     }
 

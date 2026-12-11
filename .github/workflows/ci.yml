@@ -186,6 +186,8 @@ jobs:
     name: companion app (APK)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # No paid car models here: the CC's licence (TurboSquid Standard) forbids an open format (.glb)
+    # in anything distributed, and this APK is downloadable. Local builds only (carview/build.gradle.kts).
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
