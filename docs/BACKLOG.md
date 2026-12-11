@@ -25,6 +25,70 @@ where.
   door window's logic is unchanged from car-link-badge). Where:
   `service/CompanionService.kt` (the frames' collector calls `doors.update`
   without looking at `graph.carScreen`).
+- **2026-12-11 — the panel menu jumps under a fast turn (#292; owner: "скаче,
+  потім не робить нічого, і раптом знову").** mo-4580 boot 338 (2026-12-09,
+  `flash-00.log` 955-1009 s): 35 steps in 1.7 s (958.034-959.713), the 9-row
+  list lapped three times through the wrap `Restart -> < Exit`; steps land
+  two or three in one ms (`958.562/958.563/958.563 prev`), else ~33 ms apart.
+  Cause in the code: `PanelMenu::filter` pushes into `s_keys` and wakes no one
+  (`src/app/PanelMenu.cpp:368`); the ui task runs on a panel completion or
+  every `WAIT_MS` = 50 ms (`src/app/UiTask.cpp:51`, `:1176`), so the cursor
+  moves on the glass in jumps of 2-3 rows. Then «WiFi: connect» selected at
+  960.359 with nothing on the glass to say so; pressed three more times
+  (963.643 / .846 / .998, `join now: already joining`), 45 s without a key,
+  `closed (idle 45 s)` at 1009.048. No freeze: `loopGapMax=12616 us`,
+  `[ui] timeouts=0 uiqDrops=0`, `[panel] failed=0`, no reset in that boot.
+  Not in the log: whether the steps came from the encoder or the panel keys
+  (menu keys are swallowed before `onKeyEvent`, so `encSteps` / `[key]` never
+  count them; the health `knobs` counters were snapshotted only at 1 and 11
+  min). `s_keys.push` ignores a full ring (16) silently. Plan (not started):
+  wake the ui task on a menu key; stop at the list's ends instead of wrapping;
+  a visible answer to «WiFi: connect»; log the knob's detents / line errors
+  and a full `s_keys`; check `ppd` against clicks on `/api/knobs/live`.
+- **2026-12-11 — the car's tyre check gets no wheels: the saved map still has
+  no `0x284` / `0x285` rows.** Every boot 316-340 logs `[tyre] no wheel data`
+  and never another `[tyre]` line, with `[can2] fps=811` (bus alive);
+  `mo-4580/config/car.json` (pushed 2026-12-02) has no wheel rows. So the
+  board's `Itpms` never ran in the car, and Companion's `ItpmsAuto`
+  (`CompanionService.kt`, fed from `/api/map?live=1`) would get no `wheel_*`
+  either. The fix is the owner's button «Додати колеса в мапу» (entry
+  2026-11-30 (e)). Where: `src/vehicle/Itpms.*`, the car file.
+- **2026-12-11 — `ItpmsAuto` learns a puncture as the new normal.** Replayed
+  offline on the car's captures (sessions 0607-2527, a Python port of
+  `ItpmsAuto.kt` at 828674d, wheels from `0x284`/`0x285`), with one wheel made
+  faster by hand after 80 km: +0.5 % → yellow, +1.2 % → orange, but +6 % (a
+  flat) → `RELEARN` after 3 km and all four OK. One wheel off by x moves the
+  other three by about -x/4 against the mean of four, so past ~4.8 % three
+  wheels exceed `RELEARN_PCT` = 1.2 and the "tyres swapped" rule fires. Where:
+  `android/.../car/ItpmsAuto.kt` `closeWindow`.
+- **2026-12-11 — `ItpmsAuto` thresholds: no false alarm seen, but they react
+  late, and 30 km of learning is ~75 km of this owner's driving.** Same
+  replay: 7 steady 2 km windows in 34.5 km of capture; window ratios move
+  ±0.03 % (FL 1.00189-1.00251); no wheel above 0.045 % from its normal
+  without injection. Yellow (0.35 % against the mean) needs the wheel ~0.47 %
+  faster (+0.35 % injected: max 0.307, no warning); by the firmware's own
+  guess (0.15 % = a quarter of the pressure, `Itpms.h`, unmeasured) that is far
+  past a quarter. The noise would allow ~0.15 %. Where: `ItpmsAuto.kt`
+  constants.
+- **2026-12-11 — the board's last crash: `task=logbus` on 4294987
+  (2026-12-03).** Boot 330 `reason=task_wdt`, `[crash] task=logbus
+  pc=0x403781be cause=29 ... bt(corrupted)`, coredump pushed as
+  `mo-4580/boot-00329/coredump.bin`; none since on c6c89de (`crashes=73`
+  through boot 340). Not decoded. Where: the coredump against 4294987's ELF.
+- **2026-12-11 — smaller things in the car's logs (boots 316-340).** (a) The
+  climate read: `[diag] climate 21C1 refused: 7F 21 80 (not in this session);
+  polling stopped` in boots 332-340, timeouts in 332-336. (b) `[page] home:
+  Cannot read properties of undefined (reading 'filter')` (boot 338, 248 s).
+  (c) On 1.12.12 (boots 318, 322) the heap ran out under TLS: `esp-aes:
+  Failed to allocate memory`, `[mem] low min=1652` during a page upload; not
+  seen on 1.12.15. (d) `[push] no answer (ESP_FAIL)` ×10 with retries, none
+  lost. Where: `src/app/CarDiag.*`, `web/js/`, `src/net/LogPush.*`.
+- **2026-12-11 — Companion: no clear "the board is connected and talking"
+  anywhere (owner).** The car screen says only the data source («канбокс»,
+  «плата», «немає даних»); Home shows the link state in a list item, PiP and
+  the door window show nothing. Wanted: one always-visible link badge (USB /
+  BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
+  Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
 - **2026-12-11 — Companion's car code grew in one go and needs tidying
   (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
   controls bar, the settings sheet, PiP, the test intent and the override
@@ -1110,6 +1174,20 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   boost, coolant, battery, lateral g) and the wheels; boost has no source yet.
 - **Door window over every app** (2026-12-11, `service/DoorWindow.kt`):
   checked in BlueStacks; left to check in the car.
+- **Door window and the bonnet** (2026-12-11): reacts to the four doors and
+  the boot (`Door.BOOT`, view from behind). NOT the bonnet: `Door` has no
+  HOOD, the model has no hood node (3D work, #288-#290) and the car has no
+  source (`bonnet` signal exists, no factory row; bind by hand if a contact
+  exists, `docs/hu-decoder.md` §2a). Needs: the contact on CAN or a wire, a
+  hood hinge in the glb, `Door.HOOD` + `CarFeed` + a "front" view.
+- **Telemetry graphs without a source** (2026-12-11). Have and drawn: speed,
+  rpm, throttle, coolant, battery, lateral g, yaw rate (ESP, 0x2A0), wheel
+  spread (ABS wheel speeds 0x284/0x285, the iTPMS's input). Missing:
+  **boost / MAP** (no CAN frame decoded, `boost` has no board signal: needs a
+  MAP sensor on an ADC or the ECU's frame found in a capture); **ABS / ESP
+  intervention flag** (no bit decoded in 0x284/0x285/0x2A0: needs a capture
+  of an ABS stop on a gravel / wet road to find it); per-wheel iTPMS deviation
+  graph (the numbers are on the panel, the history is not kept: `ItpmsAuto`).
 - **Test bench**: BlueStacks (Android 9, 1920x1080, adb 127.0.0.1:5555) runs
   one app + one PiP only; the launcher + 3 PiP layout needs the Android 14
   emulator (freeform) or the DUDU.
@@ -1293,3 +1371,21 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 - **The Text-layout marquee wrote into an open popup's frame** (seen on camera):
   the Text layout no longer repaints while a popup is up.
 - **Track splash** uses the OEM fullscreen geometry: three full rows.
+
+## Log reviews
+
+Which board logs (`Barbedx/megaopen-logs`) have been read, so the next review
+starts after them. Newest at the bottom.
+
+- **2026-12-11** (repo at `d0257f5`, last push 2026-12-09 17:03). Board
+  `mo-4580` (the car), uploads 2026-12-01 .. 2026-12-09: `boot-00316`,
+  `00318`, `00320`, `00322`, `00323`, `00325`, `00327`, `00329`
+  (`coredump.bin`, not decoded), `00330`, `00331`, `00332`, `00334`,
+  `00336`, `00338`, `00339`, `00340` (all `NNNN.log`, `flash-NN.log`,
+  `status-NNNN.json`); `config/car.json`, `config/settings.json`; captures
+  `cap/0607`, `0991`, `1183` (2026-11-29), `1311`, `1503`, `1631`, `1695`,
+  `1759` (12-01/02), `2079`, `2143`, `2271` (12-03), `2335`, `2527` (12-07/09,
+  up to `r2576.bin`). For the menu only: `[menu]` lines of every older boot.
+  Not read: `mo-8428` (bench, last push 2026-11-07). Next review: `mo-4580`
+  from `boot-00341` and captures after `r2576`. Findings: the 2026-12-11
+  entries above (#292 menu, tyre check, crash, smaller things).

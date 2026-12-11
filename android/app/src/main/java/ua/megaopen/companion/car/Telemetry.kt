@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,8 @@ object Telemetry {
         Measure("eng_temp", R.string.tel_eng_temp, "°C", 20f, 120f),
         Measure("batt_v", R.string.tel_batt, "V", 11f, 15f, 1),
         Measure("accel_lat", R.string.tel_accel_lat, "g", -1f, 1f, 2),
+        Measure("yaw_rate", R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
+        Measure("wheel_spread", R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
     )
 
     /** The last [n] samples of each signal, newest last; NaN where a sample had none. */
@@ -67,7 +71,8 @@ object Telemetry {
         private var at = 0
         var count = 0; private set
 
-        fun add(v: Map<String, Double>) {
+        fun add(v0: Map<String, Double>) {
+            val v = withDerived(v0)
             for (m in MEASURES) {
                 val a = data.getOrPut(m.sig) { FloatArray(n) { Float.NaN } }
                 a[at] = v[m.sig]?.toFloat()?.times(m.scale) ?: Float.NaN
@@ -103,9 +108,18 @@ object Telemetry {
         return w.map { (it!! - mean) / mean * 100 }
     }
 
+    /** [v] plus "wheel_spread": the four wheels' fastest-to-slowest gap, % of the mean (the ABS's speeds). */
+    fun withDerived(v: Map<String, Double>): Map<String, Double> {
+        val w = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr").map { v[it] ?: return v }
+        val mean = w.average()
+        if (mean < 50) return v   // raw counts: a crawl reads as noise
+        return v + ("wheel_spread" to (w.max() - w.min()) / mean * 100)
+    }
+
     @Composable
-    fun Panel(v: Map<String, Double>, history: History, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
-        Column(modifier.width(300.dp).background(SURFACE, RoundedCornerShape(16.dp)).padding(12.dp),
+    fun Panel(v0: Map<String, Double>, history: History, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
+        val v = withDerived(v0)
+        Column(modifier.width(300.dp).background(SURFACE, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Wheels(v, tyres)
             for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))

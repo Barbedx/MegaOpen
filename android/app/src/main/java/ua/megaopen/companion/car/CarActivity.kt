@@ -204,7 +204,7 @@ class CarActivity : ComponentActivity() {
             // status, bottom; in PiP the controls are gone: the status chips (the handbrake …) show there
             if (f != null && shown != null && (pip || !test)) CarChips(shown, f.values, pip, Modifier.align(Alignment.BottomStart))
 
-            if (tele && !pip && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp))
+            if (tele && !pip && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
             if (settings && !pip) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
             if (test && !pip) CarControls(
                 demo = l.demo, shown = shown ?: CarState(), byHand = manual != null,
