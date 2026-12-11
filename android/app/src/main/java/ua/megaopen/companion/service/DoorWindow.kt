@@ -139,8 +139,11 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, x, ctx.resources.displayMetrics).toInt()
 
     companion object {
-        /** The window is for the other apps: off by the setting, and while one of our own screens (the car, the app) is in front. */
-        fun wanted(enabled: Boolean, ownScreenShown: Boolean) = enabled && !ownScreenShown
+        /** Off by the setting; not while the car screen is itself shown (it has the doors); not while the car is moving. */
+        fun wanted(enabled: Boolean, ownScreenShown: Boolean, speedKmh: Float) = enabled && !ownScreenShown && speedKmh < MOVING_KMH
+
+        /** From this speed the car is "in motion": no window. */
+        const val MOVING_KMH = 5f
 
         const val CLOSE_MS = 2_000L
         /** The car shows shut this long before the door opens on it. */

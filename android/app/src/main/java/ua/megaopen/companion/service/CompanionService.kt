@@ -93,15 +93,7 @@ class CompanionService : LifecycleService() {
                     for (e in out.events) announce(TyreAlerts.alert(e))
                     last = now
                 }
-                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value || graph.appShown.value) && !panel.showing) doors.update(f.state) else doors.remove()
-            }
-        }
-        // The side panel: on its half while it is chosen and the car screen is not showing the car.
-        lifecycleScope.launch {
-            graph.settings.values.combine(graph.carScreen) { s, cs -> s.car to cs }.collect { (l, cs) ->
-                val side = SidePanelRules.side(l.sidePanel)
-                if (side != null && SidePanelRules.shown(side, AlertWindow.allowed(this@CompanionService), cs)) panel.show(side, l)
-                else panel.remove()
+                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.remove()
             }
         }
         lifecycleScope.launch {
@@ -126,7 +118,6 @@ class CompanionService : LifecycleService() {
     }
     private val window by lazy { AlertWindow(this) }
     private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
-    private val panel by lazy { SidePanel(this, graph) }
 
     // Said only with the voice on; the notification goes either way.
     private fun speak(text: String) {
@@ -150,7 +141,6 @@ class CompanionService : LifecycleService() {
         reminders?.stop()
         window.remove()
         doors.remove()
-        panel.remove()
         graph.mediaSender.stop()
         graph.snapshot.stop()
         graph.brightness.stop()

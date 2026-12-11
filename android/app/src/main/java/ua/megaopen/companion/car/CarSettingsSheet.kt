@@ -81,16 +81,6 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
                 Toggle(R.string.car_pip_tall, l.pipTall) { set(l.copy(pipTall = it)) }
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
-                Choice(R.string.side_title, listOf("off", "left", "right"), l.sidePanel, {
-                    when (it) { "left" -> R.string.side_left; "right" -> R.string.side_right; else -> R.string.side_off }
-                }) { set(l.copy(sidePanel = it)) }
-                if (l.sidePanel != "off") Choice(R.string.side_width, listOf(3, 2), l.sideParts, { if (it == 2) R.string.side_half else R.string.side_third }) { set(l.copy(sideParts = it)) }
-                Text(stringResource(R.string.side_note), color = Color(0xFF7D8490), fontSize = 12.sp)
-                val ctx = LocalContext.current
-                if (l.sidePanel != "off" && !AlertWindow.allowed(ctx)) OutlinedButton(onClick = {
-                    ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { Text(stringResource(R.string.window_allow)) }
                 if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
                 Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }
