@@ -25,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +42,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
+import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.SwitchRow
 
 /** The car screen's settings sheet (the gear button): the look and the behaviour ([CarLook]). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,7 +52,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { close() }) {
         Surface(
             Modifier.align(Alignment.CenterEnd).padding(12.dp).widthIn(max = 460.dp).clickable(enabled = false) {},
-            shape = RoundedCornerShape(20.dp), color = Color(0xF214161B),
+            shape = RoundedCornerShape(20.dp), color = Palette.Sheet,
         ) {
             Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +76,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Choice(R.string.car_quality, Quality.entries, l.quality, {
                     when (it) { Quality.LOW -> R.string.car_q_low; Quality.MID -> R.string.car_q_mid; Quality.HIGH -> R.string.car_q_high }
                 }) { set(l.copy(quality = it)) }
-                Text(stringResource(R.string.car_quality_note), color = Color(0xFF7D8490), fontSize = 12.sp)
+                Text(stringResource(R.string.car_quality_note), color = Palette.Muted, fontSize = 12.sp)
                 Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                 Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
@@ -94,7 +95,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
 private fun tintName(t: LampTint) = if (t == LampTint.WARM) R.string.car_tint_warm else R.string.car_tint_cold
 
 @Composable
-private fun Label(id: Int) = Text(stringResource(id), color = Color(0xFFD7DBE1), fontSize = 14.sp)
+private fun Label(id: Int) = Text(stringResource(id), color = Palette.Ink, fontSize = 14.sp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -106,12 +107,7 @@ private fun <E> Choice(label: Int, all: List<E>, cur: E, name: (E) -> Int, pick:
 }
 
 @Composable
-private fun Toggle(label: Int, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(label), color = Color(0xFFD7DBE1), fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = set)
-    }
-}
+private fun Toggle(label: Int, on: Boolean, set: (Boolean) -> Unit) = SwitchRow(stringResource(label), on, set)
 
 @Composable
 private fun Swatch(name: String, c: Int, on: Boolean, pick: () -> Unit) {

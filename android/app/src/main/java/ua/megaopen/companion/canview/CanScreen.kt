@@ -38,11 +38,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
+import ua.megaopen.companion.ui.Palette
 
-private val OK = Color(0xFF81C784)
-private val BAD = Color(0xFFFF8A65)
-private val DIM = Color(0xFF8A919C)
-private val HI = Color(0xFFFFD54F)
+private val OK = Palette.Ok
+private val BAD = Palette.Hot
+private val DIM = Palette.InkDim
+private val HI = Palette.Warn
 private val MONO = FontFamily.Monospace
 
 /**

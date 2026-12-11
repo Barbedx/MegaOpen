@@ -25,6 +25,7 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.companion.R
 import kotlin.math.roundToInt
+import ua.megaopen.companion.ui.Palette
 
 /**
  * Live controls on the car screen, no menu: speed, steering, auto drive (the
@@ -42,12 +43,12 @@ internal fun CarControls(
     @Composable
     fun chip(on: Boolean, text: Int, click: () -> Unit) =
         FilterChip(selected = on, onClick = click, label = { Text(stringResource(text), fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
-    Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(16.dp), color = Color(0xD914161B)) {
+    Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(16.dp), color = Palette.Glass) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.car_t_speed, m.speedKmh.roundToInt()), color = Color(0xFFD7DBE1), fontSize = 12.sp, modifier = Modifier.widthIn(min = 96.dp))
+                Text(stringResource(R.string.car_t_speed, m.speedKmh.roundToInt()), color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.widthIn(min = 96.dp))
                 Slider(m.speedKmh, { put(m.copy(speedKmh = it)) }, valueRange = 0f..160f, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.car_t_steer, m.steeringDeg.roundToInt()), color = Color(0xFFD7DBE1), fontSize = 12.sp, modifier = Modifier.widthIn(min = 96.dp))
+                Text(stringResource(R.string.car_t_steer, m.steeringDeg.roundToInt()), color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.widthIn(min = 96.dp))
                 Slider(m.steeringDeg, { put(m.copy(steeringDeg = it)) }, valueRange = -540f..540f, modifier = Modifier.weight(1f))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

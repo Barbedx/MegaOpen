@@ -44,6 +44,7 @@ import ua.megaopen.companion.itpms.ItpmsAuto
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import ua.megaopen.companion.ui.Palette
 
 /**
  * The telemetry panel beside the car: the tyres (iTPMS) and the wheels (ABS)
@@ -57,12 +58,12 @@ object Telemetry {
     val WARNING = Color(0xFFFBB315)
     val SERIOUS = Color(0xFFF18A59)
     val CRITICAL = Color(0xFFDC3C3D)
-    private val INK = Color(0xFFD7DBE1)
-    private val INK_DIM = Color(0xFF8A919C)
+    private val INK = Palette.Ink
+    private val INK_DIM = Palette.InkDim
     private val GRID = Color(0x22FFFFFF)
-    private val SURFACE = Color(0xD914161B)
+    private val SURFACE = Palette.Glass
     /** A page of the narrow window: its colour, the opacity is the setting's. */
-    private val PAGE_BG = Color(0xFF14161B)
+    private val PAGE_BG = Palette.Page
 
     /** One measure: its signal, a title, a unit, a fixed range (the graph never rescales mid-drive). */
     data class Measure(val sig: String, val title: Int, val unit: String, val min: Float, val max: Float, val decimals: Int = 0, val scale: Float = 1f)
