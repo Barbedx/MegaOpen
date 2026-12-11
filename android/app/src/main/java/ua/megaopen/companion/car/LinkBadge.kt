@@ -4,7 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,26 +73,39 @@ object LinkBadge {
     }
 }
 
-/** The compact "board link" badge: a dot in the health's colour, the way, the age of the last answer. */
+/** The way's symbol: the USB trident, Bluetooth, WiFi; a crossed WiFi when there is no board. */
+fun LinkBadge.icon(via: Board.Via?): ImageVector = when (via) {
+    Board.Via.Usb -> Icons.Filled.Usb
+    Board.Via.Ble -> Icons.Filled.Bluetooth
+    Board.Via.Wifi -> Icons.Filled.Wifi
+    null -> Icons.Filled.WifiOff
+}
+
+/**
+ * The compact "board link" badge: the way's symbol in the health's colour and
+ * the age of the last answer ("2 s"); with no board, the crossed symbol and
+ * "no board". The way's name is the symbol's description.
+ */
 @Composable
 fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier, small: Boolean = false) {
-    val h = LinkBadge.health(link, nowMs)
-    val c = LinkBadge.color(h)
+    val c = LinkBadge.color(LinkBadge.health(link, nowMs))
     val age = LinkBadge.age(link, nowMs)
-    val ageText = age?.let {
-        stringResource(when (it.unit) {
+    val text = when {
+        link.via == null -> stringResource(R.string.link_none)
+        age == null -> ""
+        else -> stringResource(when (age.unit) {
             LinkAge.Unit.Sec -> R.string.link_age_s
             LinkAge.Unit.Min -> R.string.link_age_m
             LinkAge.Unit.Hour -> R.string.link_age_h
-        }, it.value)
+        }, age.value)
     }
-    val text = stringResource(LinkBadge.viaName(link.via)) + (ageText?.let { " · $it" } ?: "")
     Row(
         modifier.background(Color(0xCC14161B), RoundedCornerShape(50))
             .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.size(if (small) 6.dp else 8.dp).background(c, CircleShape)) {}
-        Text(text, color = c, fontSize = if (small) 10.sp else 12.sp, modifier = Modifier.padding(start = 5.dp))
+        Icon(LinkBadge.icon(link.via), stringResource(LinkBadge.viaName(link.via)), tint = c,
+            modifier = Modifier.size(if (small) 14.dp else 20.dp))
+        if (text.isNotEmpty()) Text(text, color = c, fontSize = if (small) 10.sp else 14.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }
