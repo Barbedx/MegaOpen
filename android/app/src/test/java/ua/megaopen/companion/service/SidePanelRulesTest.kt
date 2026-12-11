@@ -26,9 +26,11 @@ class SidePanelRulesTest {
         assertFalse(SidePanelRules.shown(PanelSide.RIGHT, allowed = true, carScreen = true))
     }
 
-    @Test fun halfTheScreen() {
-        assertEquals(640, SidePanelRules.width(1280))
-        assertEquals(1000, SidePanelRules.width(2000))
+    @Test fun aThirdByDefaultAHalfAsAnOption() {
+        assertEquals(426, SidePanelRules.width(1280, 3))
+        assertEquals(640, SidePanelRules.width(1280, 2))
+        assertEquals(426, SidePanelRules.width(1280, 0))   // anything else: a third
+        assertEquals(666, SidePanelRules.width(2000, 3))
     }
 
     private fun view(vararg s: ItpmsAuto.State, learned: Double = 1.0) =

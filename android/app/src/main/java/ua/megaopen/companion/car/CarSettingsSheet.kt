@@ -84,6 +84,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Choice(R.string.side_title, listOf("off", "left", "right"), l.sidePanel, {
                     when (it) { "left" -> R.string.side_left; "right" -> R.string.side_right; else -> R.string.side_off }
                 }) { set(l.copy(sidePanel = it)) }
+                if (l.sidePanel != "off") Choice(R.string.side_width, listOf(3, 2), l.sideParts, { if (it == 2) R.string.side_half else R.string.side_third }) { set(l.copy(sideParts = it)) }
                 Text(stringResource(R.string.side_note), color = Color(0xFF7D8490), fontSize = 12.sp)
                 val ctx = LocalContext.current
                 if (l.sidePanel != "off" && !AlertWindow.allowed(ctx)) OutlinedButton(onClick = {

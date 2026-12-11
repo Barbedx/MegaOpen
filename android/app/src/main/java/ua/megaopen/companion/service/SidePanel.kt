@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -45,7 +48,7 @@ import ua.megaopen.companion.car.CarActivity
 import ua.megaopen.companion.car.CarChips
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarLook
-import ua.megaopen.companion.car.CarSpeed
+import ua.megaopen.companion.car.LinkBadgeView
 import ua.megaopen.companion.car.ItpmsAuto
 import ua.megaopen.companion.car.RoundButton
 import ua.megaopen.companion.ui.CompanionTheme
@@ -65,8 +68,8 @@ object SidePanelRules {
     /** On screen: a side chosen, "display over other apps" granted, and the car screen not showing the car itself. */
     fun shown(side: PanelSide?, allowed: Boolean, carScreen: Boolean) = side != null && allowed && !carScreen
 
-    /** Half the screen's width. */
-    fun width(screenW: Int) = screenW / 2
+    /** The panel's width: [parts] 3 a third of the screen (the default, a phone upright), 2 a half. */
+    fun width(screenW: Int, parts: Int) = screenW / (if (parts == 2) 2 else 3)
 
     /** The tyre line: [wheels] are 0…3 (FL, FR, RL, RR) for [Kind.WATCH] / [Kind.LOW]. */
     data class Tyres(val kind: Kind, val pct: Int = 0, val wheels: List<Int> = emptyList()) {
@@ -86,7 +89,7 @@ object SidePanelRules {
 }
 
 /**
- * The car as a panel over the left or right half of the screen, beside the
+ * The car as a panel over a third (or a half) of the screen, left or right, beside the
  * launcher or the player (owner, 2026-12-11: "upright, to drive", the screen
  * "split in two"): the speed, the link badge, the 3D car as on the car screen
  * (the doors), the chips (the handbrake, lamps) and the tyre check, all from the
@@ -102,6 +105,7 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
     private var owner: WindowOwner? = null
     private var side: PanelSide? = null
     private var look: CarLook? = null
+    private var parts = 0
 
     /** The panel is on screen (the door window then stays away: the panel shows the doors). */
     val showing get() = root != null
@@ -109,17 +113,17 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
     /** On [s]'s half, with the car in [l]'s look; moved or rebuilt when either changed. */
     fun show(s: PanelSide, l: CarLook) {
         // only what the car looks like: the other switches never rebuild it
-        val bodyLook = l.copy(sidePanel = "", demo = false, doorWindow = true, pipTall = false, autoPip = true, showFps = true)
+        val bodyLook = l.copy(sidePanel = "", sideParts = 3, demo = false, doorWindow = true, pipTall = false, autoPip = true, showFps = true)
         if (root != null && look != bodyLook) remove()
         val r = root
         if (r != null) {
-            if (s != side) {
-                side = s
-                try { wm.updateViewLayout(r, params(s)) } catch (_: Exception) {}
+            if (s != side || l.sideParts != parts) {
+                side = s; parts = l.sideParts
+                try { wm.updateViewLayout(r, params(s, parts)) } catch (_: Exception) {}
             }
             return
         }
-        make(s, bodyLook)
+        make(s, bodyLook, l.sideParts)
     }
 
     fun remove() {
@@ -129,20 +133,20 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
         owner?.destroy(); owner = null
     }
 
-    private fun params(s: PanelSide) = WindowManager.LayoutParams(
-        SidePanelRules.width(ctx.resources.displayMetrics.widthPixels),
+    private fun params(s: PanelSide, parts: Int) = WindowManager.LayoutParams(
+        SidePanelRules.width(ctx.resources.displayMetrics.widthPixels, parts),
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        // not focusable implies not touch-modal: a touch outside the panel goes to the app under it
+        // not focusable implies not touch-modal: a touch outside the panel goes to the app under it;
+        // laid out between the status and the navigation bars (no FLAG_LAYOUT_IN_SCREEN)
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = (if (s == PanelSide.LEFT) Gravity.START else Gravity.END) or Gravity.TOP
     }
 
-    private fun make(s: PanelSide, l: CarLook) {
+    private fun make(s: PanelSide, l: CarLook, n: Int) {
         if (!AlertWindow.allowed(ctx)) return
         val car = FilamentCarView(ctx).apply {
             model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE }
@@ -157,8 +161,8 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
             setContent { CompanionTheme { Panel(car) } }
         }
         try {
-            wm.addView(v, params(s))
-            root = v; owner = o; side = s; look = l
+            wm.addView(v, params(s, n))
+            root = v; owner = o; side = s; look = l; parts = n
         } catch (_: Exception) {
             o.destroy()      // the permission was taken back between the check and here
         }
@@ -174,24 +178,30 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
         val tyres by graph.tyres.collectAsStateWithLifecycle()
         val frame = f
         SideEffect { frame?.let { car.set(it.state) } }
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0C0F))) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                CarSpeed(frame?.state, frame?.source, frame?.byHand == true, null, "", false,
-                    frame?.link ?: CarFeed.Link(), frame?.atMs ?: System.currentTimeMillis(),
-                    Modifier.weight(1f))
-                Box(Modifier.padding(14.dp)) {
-                    RoundButton({ openCarScreen() }) { Icon(Icons.Filled.OpenInFull, stringResource(R.string.side_open)) }
-                }
+        // a narrow upright column, like a phone: each thing on its own row, nothing side by side but the top bar
+        Column(Modifier.fillMaxSize().background(Color(0xFF0B0C0F)).padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LinkBadgeView(frame?.link ?: CarFeed.Link(), frame?.atMs ?: System.currentTimeMillis())
+                Spacer(Modifier.weight(1f))
+                RoundButton({ openCarScreen() }) { Icon(Icons.Filled.OpenInFull, stringResource(R.string.side_open)) }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White,
+                    fontWeight = FontWeight.Light, fontSize = 72.sp)
+                Text(" " + stringResource(R.string.car_kmh), color = Color(0xFF9AA1AB), fontSize = 18.sp,
+                    modifier = Modifier.padding(bottom = 14.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(factory = { car }, modifier = Modifier.fillMaxSize())
                 // the car takes no gestures here: a touch opens the car screen
                 Box(Modifier.fillMaxSize().clickable { openCarScreen() })
             }
-            if (frame != null) CarChips(frame.state, frame.values, false)
-            TyreLine(SidePanelRules.tyres(tyres), Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
+            if (frame != null) CarChips(frame.state, frame.values, false, Modifier.fillMaxWidth())
+            TyreLine(SidePanelRules.tyres(tyres), Modifier.fillMaxWidth().padding(top = 4.dp))
         }
     }
+
 
     @Composable
     private fun TyreLine(t: SidePanelRules.Tyres, modifier: Modifier) {
@@ -205,8 +215,8 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
             SidePanelRules.Tyres.Kind.LOW -> stringResource(R.string.tel_low) + ": " + wheels to Color(0xFFF18A59)
         }
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.side_tyres), color = Color(0xFF7D8490), fontSize = 12.sp)
-            Text(text, color = c, fontSize = 16.sp)
+            Text(stringResource(R.string.side_tyres), color = Color(0xFF7D8490), fontSize = 13.sp)
+            Text(text, color = c, fontSize = 18.sp)
         }
     }
 
