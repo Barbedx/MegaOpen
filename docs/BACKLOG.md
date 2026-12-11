@@ -18,16 +18,23 @@ or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
 - **2026-12-11 — one car view, two engines (branch car-one): what is left.**
-  Both engines now draw `carview/models.json` (bodies, hinges, roof fold,
-  lamps, light) and the same .glb files; CarView loads the page
-  `carview/view`. Left: (1) BoardLauncher's page `carview/web/` and its
-  `web/megane*.glb` (~15 MB) are no longer loaded by anything: delete after
-  the owner's OK (the author's page); (2) the page has no road, lane marks,
-  chase camera, mirror floor or fog (Filament's `Motion`/`road.glb`), so the
-  WebView engine has no "driving" look yet; (3) the scene's own constants
-  (door rate 1.4/s, key/fill lights, the beams' cone and candela) are still
-  written in both `CarScene.kt` and `view/index.html`; (4) WebView costs ~170 MB
-  more (its renderer process) on the emulator; DUDU numbers to measure.
+  Both engines draw `carview/models.json` (bodies, hinges, roof fold, lamps,
+  light) and the same .glb files; CarView loads the page `carview/view`, which
+  now has the road (lane dashes, edges, the city), the bend with the steering,
+  the chase camera while driving and the narrow-window field of view; the
+  scene's numbers are models.json `scene`, held equal to Motion by SceneTest.
+  Left: (1) BoardLauncher's page `carview/web/` and `web/megane*.glb` (~15 MB)
+  are loaded by nothing: delete after the owner's OK; (2) the page has no
+  mirror floor (Filament's reflection) and none of the tall-slot zoom /
+  dusk backdrop / car-only popup that pip-pages adds to CarScene; (3)
+  CarScene's own numbers (door rate, lights, beams, chase eye/target) are in
+  models.json but CarScene still has them in code, checked by hand only
+  (CarScene is being changed by pip-pages and the audit); (4) WebView costs
+  ~170 MB more (its renderer process) on the emulator; DUDU numbers to measure.
+- **2026-12-11 — own binary format for the paid CC (owner: later).** For now
+  the paid model is only for the owner's own builds (private megaopen-assets
+  beside the repo or MEGAOPEN_ASSETS). A proprietary format for Filament
+  (keys in the private repo) is the way to ship it; ~3-3.5 days.
 - **2026-12-11 — the paid CC's licence (TurboSquid Standard, b).** No open
   format (.glb, glTF, OBJ, an open-standard encrypted archive) and no WebGL
   other than Unity/Unreal/Lumberyard/Stingray exports in anything

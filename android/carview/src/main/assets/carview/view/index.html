@@ -77,8 +77,6 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ---- the same data and maths as FilamentCarView (CarModel.load, CarScene.step / foldRoof / setLamps, Motion) ----
-const DOOR_RATE = 1.4;                         // CarScene: a door opens at 1.4 per second
-const STEERING_RATIO = 15;                     // Motion.STEERING_RATIO
 const ease = t => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
 const approach = (cur, target, rate, dt) => { const d = target - cur, s = rate * dt; return Math.abs(d) <= s ? target : cur + Math.sign(d) * s; };
 const rot = (axis, a) => axis === 'x' ? new THREE.Matrix4().makeRotationX(a) : axis === 'y' ? new THREE.Matrix4().makeRotationY(a) : new THREE.Matrix4().makeRotationZ(a);
@@ -86,6 +84,7 @@ const slide = (axis, v) => new THREE.Matrix4().makeTranslation(axis === 'x' ? v 
 
 const Q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1));
 let LOW = Q.get('q') === 'low';
+const DEBUG = Q.has('debug');                  // the state in the title, for headless checks
 let quiet = 0;                                 // frames since the last change (see wake)
 if (Q.get('ui') === '0') document.getElementById('ui').style.display = 'none';
 
@@ -106,7 +105,17 @@ async function resolve(id) {                   // CarModel.load(webView = true):
 }
 const asked = Q.get('body') || 'cc';
 const M = await resolve(asked);
-const L = catalogue.light;
+const L = catalogue.light, SC = catalogue.scene;     // SC: Motion's / CarScene's numbers (SceneTest keeps them equal)
+
+// Motion.kt, line for line
+const smooth = t => t * t * (3 - 2 * t);
+const wheelAngle = deg => THREE.MathUtils.degToRad(deg / SC.steeringRatio);
+const curvature = (deg, wheelbase) => -Math.tan(Math.max(-0.6, Math.min(0.6, wheelAngle(deg)))) / (4 * wheelbase);
+function mark(i, z0, travel, k, spacing) {     // Motion.mark: (x, z, yaw) of road mark i on the bent road
+  const span = SC.dashSpacing * SC.dashes, x0 = i * spacing - travel, x = x0 - span * Math.floor((x0 + span / 2) / span);
+  return [x, z0 + k * x * x, -Math.atan(2 * k * x)];
+}
+const driveMode = (cur, kmh, stoppedFor, dt) => approach(cur, (kmh > SC.driveSpeed || (cur > 0 && stoppedFor < SC.driveOut)) ? 1 : 0, 1 / SC.driveIn, dt);
 
 // ---- renderer, scene ----
 const canvas = document.getElementById('c');
@@ -116,7 +125,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);   // CarScene: near 0.1, far 200
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.minDistance = 1.2; controls.maxDistance = 25; controls.maxPolarAngle = Math.PI * 0.495;
 function lookFrom(yaw, pitch, dist) {          // FilamentCarView.lookFrom: yaw 0 = from the front
@@ -125,13 +134,14 @@ function lookFrom(yaw, pitch, dist) {          // FilamentCarView.lookFrom: yaw 
   wake();
 }
 const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ roughness: 0.55 }));
-floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const key = new THREE.DirectionalLight(0xffffff, 1.6);      // CarScene: key from (3, 7, -5), cool fill from (-6, 3, 5)
-key.position.set(3, 7, -5);
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; floor.receiveShadow = true; scene.add(floor);   // under road.glb's ground
+const key = new THREE.DirectionalLight(0xffffff, SC.keyLight.intensity);      // CarScene: the key light with the shadows, a cool fill
+key.position.set(...SC.keyLight.from);
 key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.02;
 Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 });
 scene.add(key);
-const fill = new THREE.DirectionalLight(0xbfd5ff, 0.6); fill.position.set(-6, 3, 5); scene.add(fill);
+const fill = new THREE.DirectionalLight(new THREE.Color().setRGB(...SC.fillLight.color, THREE.LinearSRGBColorSpace), SC.fillLight.intensity);
+fill.position.set(...SC.fillLight.from); scene.add(fill);
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
@@ -145,6 +155,21 @@ car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true;
 scene.add(car);
 const lamps = M.lamps ? (await loader.loadAsync('../' + M.lamps)).scene : null;
 if (lamps) scene.add(lamps);
+// the road (CarScene: road.glb's ground, the lane dashes dash_<L|R>_NN every 4 m, the edges edge_<L|R>_NN every 2 m, the city shown while driving)
+const road = (await loader.loadAsync('../road.glb')).scene;
+road.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+scene.add(road);
+const marks = [];
+let city = null;
+road.traverse(o => {
+  const n = o.name;
+  if (n === 'city') { city = o; o.visible = false; return; }
+  const m = /^(dash|edge)_([LR])_(\d\d)$/.exec(n);
+  if (!m) return;
+  const z0 = (m[1] === 'dash' ? SC.laneHalf : SC.edgeZ) * (m[2] === 'L' ? -1 : 1);
+  o.matrixAutoUpdate = false;
+  marks.push({ o, z0, i: +m[3], spacing: m[1] === 'edge' ? SC.edgeSpacing : SC.dashSpacing });
+});
 const named = (root, n) => root.getObjectByName(n) || root.getObjectByName(n.replace(/[\[\]\.:\/]/g, '').replace(/\s/g, '_'));
 // matrixAutoUpdate off: every change of .matrix sets matrixWorldNeedsUpdate, or three keeps the old pose
 const part = n => { const o = named(car, n); if (!o) return null; o.updateMatrix(); o.matrixAutoUpdate = false; return { o, base: o.matrix.clone() }; };
@@ -165,8 +190,9 @@ const paintMats = byKind(M.paint);
 
 const beams = { low: [], main: [] };           // CarScene.spot: dipped 900 cd 26°, main 2600 cd 12°
 for (const at of M.headlamps) {
-  const side = at[2] < 0 ? -0.06 : 0.06;
-  for (const [kind, cd, cone, dir] of [['low', 900, 26, [1, -0.10, side]], ['main', 2600, 12, [1, -0.035, side * 0.5]]]) {
+  const sgn = at[2] < 0 ? -1 : 1;
+  for (const [kind, b] of Object.entries({ low: SC.beams.low, main: SC.beams.main })) {
+    const cd = b.candela, cone = b.cone, dir = [b.dir[0], b.dir[1], b.dir[2] * sgn];
     const s = new THREE.SpotLight(0xffe8d0, cd * 0.02, 70, THREE.MathUtils.degToRad(cone), 0.45, 2);
     s.position.set(at[0] + 0.1, at[1], at[2]);
     s.target.position.set(at[0] + 0.1 + dir[0] * 10, at[1] + dir[1] * 10, at[2] + dir[2] * 10);
@@ -177,7 +203,18 @@ for (const at of M.headlamps) {
 // ---- state ----
 const st = { doors: new Set(), roof: 0, roofTarget: null, lamps: new Set(), night: false, tint: 'WARM', spin: false, speed: 0, steer: 0 };
 const doorOpen = {};
-let spin = 0;
+let spin = 0, travel = 0, drive = 0, stoppedFor = 0;
+const parked = { eye: new THREE.Vector3(), target: new THREE.Vector3() };   // the orbit's view, back when the car stops
+
+// CarScene.look: the camera goes from the orbit's eye to behind the car while driving
+function look() {
+  const a = smooth(drive);
+  if (a <= 0) { if (!controls.enabled) { camera.position.copy(parked.eye); controls.target.copy(parked.target); controls.enabled = true; } return; }
+  if (controls.enabled) { parked.eye.copy(camera.position); parked.target.copy(controls.target); controls.enabled = false; }
+  camera.position.lerpVectors(parked.eye, new THREE.Vector3(...SC.chaseEye), a);
+  controls.target.lerpVectors(parked.target, new THREE.Vector3(...SC.chaseTarget), a);
+  camera.lookAt(controls.target);
+}
 
 function foldRoof(p) {                         // CarScene.foldRoof
   for (const [node, { o, base }] of Object.entries(roofParts)) {
@@ -217,6 +254,7 @@ function setLamps(t) {                         // CarScene.setLamps
 function setScene(night) {
   st.night = night;
   scene.background = new THREE.Color(night ? 0x07080b : 0x2a2d34);
+  scene.fog = new THREE.FogExp2(scene.background, night ? SC.fog.density * 0.45 : SC.fog.density * 0.25);   // Filament: fog from 12 m
   scene.environmentIntensity = night ? 0.18 : 1.0;
   key.intensity = night ? 0.25 : 1.6; fill.intensity = night ? 0.08 : 0.5;
   renderer.toneMappingExposure = night ? 1.1 : 0.85;
@@ -327,7 +365,15 @@ window.car = { st, M, set };
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
-  camera.aspect = w / h; camera.updateProjectionMatrix(); wake();
+  // CarScene.resize: wide windows keep a 30° vertical view; narrow ones (a tall PiP) keep the car's length (Motion.narrowFovH)
+  const aspect = w / Math.max(h, 1), rad = THREE.MathUtils.degToRad;
+  if (aspect >= SC.wideAspect) camera.fov = 30;
+  else {
+    const base = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(rad(15)) * SC.wideAspect));
+    const fovH = Math.min(base + (SC.wideAspect - Math.max(aspect, 0.3)) * 18, 75);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(rad(fovH) / 2) / aspect));
+  }
+  camera.aspect = aspect; camera.updateProjectionMatrix(); wake();
 }
 addEventListener('resize', resize);
 
@@ -351,7 +397,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   const moving = Object.keys(doorParts).some(d => doorOpen[d] !== (st.doors.has(d) ? 1 : 0))
-    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || st.speed > 0.5
+    || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || st.speed > 0.5 || drive > 0
     || ['left', 'right', 'hazard'].some(k => st.lamps.has(k));
   if (moving) quiet = 0;
   controls.update();
@@ -360,12 +406,23 @@ renderer.setAnimationLoop(() => {
   for (const [d, { o, base }] of Object.entries(doorParts)) {   // CarScene.step: doors
     const [, axis, sign, max] = M.doors[d];
     const target = st.doors.has(d) ? 1 : 0;
-    const v = doorOpen[d] = approach(doorOpen[d] ?? target, target, DOOR_RATE, dt);
+    const v = doorOpen[d] = approach(doorOpen[d] ?? target, target, SC.doorRate, dt);
     o.matrix.copy(base).multiply(rot(axis, sign * max * ease(v))); o.matrixWorldNeedsUpdate = true;
   }
   // CarScene.step: wheels turn with the speed (Motion.spinStep: at most 0.3 rad a frame), the front ones steer (Motion.wheelAngle)
-  spin -= Math.max(-0.3, Math.min(0.3, st.speed / 3.6 * dt / M.wheelRadius));
-  const steer = THREE.MathUtils.degToRad(st.steer / STEERING_RATIO);
+  const v = Math.max(st.speed, 0) / 3.6;
+  spin -= Math.max(-SC.spinCap, Math.min(SC.spinCap, v * dt / M.wheelRadius));
+  const steer = wheelAngle(st.steer);
+  // CarScene.step: the road moves under the car and bends with the steering
+  travel += v * dt; if (travel > 1e4) travel -= SC.dashSpacing * SC.dashes * 100;
+  const k = curvature(st.steer, M.wheelbase);
+  for (const m of marks) { const [x, z, yaw] = mark(m.i, m.z0, travel, k, m.spacing); m.o.matrix.makeRotationY(yaw).setPosition(x, 0, z); m.o.matrixWorldNeedsUpdate = true; }
+  stoppedFor = st.speed > SC.driveSpeed ? 0 : stoppedFor + dt;
+  drive = driveMode(drive, st.speed, stoppedFor, dt);
+  if (city) city.visible = drive > 0.02;
+  floor.visible = drive < 0.6;
+  look();
+  if (DEBUG) $('msg').textContent = `frames=${frames} drive=${drive.toFixed(2)} travel=${travel.toFixed(1)}`;
   wheelParts.forEach(({ o, base }, i) => { o.matrix.copy(base).multiply(i < 2 ? rot('y', steer) : new THREE.Matrix4()).multiply(rot('z', spin)); o.matrixWorldNeedsUpdate = true; });
   if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / M.roofSeconds, dt);
   $('roof').value = st.roof; $('roofv').textContent = st.roof < 0.001 ? 'піднятий' : st.roof > 0.999 ? 'складений' : Math.round(st.roof * 100) + ' %';
