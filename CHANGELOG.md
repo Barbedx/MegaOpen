@@ -5,15 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-## [1.12.15] - 2026-12-11
+## [1.12.16] - 2026-12-11
 
 ### Removed
 - The board's own tyre check (`src/vehicle/Itpms.*`): its calibration, its warning, its pressures to the head unit's tyre panel (`0x25`), the `tyre_*` signals, Settings › Tyres (`tyreThr`, `tyreBarF`, `tyreBarR`, dropped from NVS by settings schema v6) and the calibration in NVS (`odo` tyK, ty0..ty3, dropped once at boot). The tyre check is the Companion app's (`ItpmsAuto`), from the raw wheel speeds the board passes on (`wheel_fl` .. `wheel_rr` in `/api/map?live=1`, over USB, Bluetooth or WiFi). The car page keeps a «Колеса» card: the four raw counts live and «Додати колеса в мапу» (`POST /api/tyres {"bind":true}`).
+
+### Fixed
+- An rc put on by hand never saw the next rc (1.12.15-rc1 did not offer rc2): the image's version is the final's, and only a GitHub install wrote which rc it was. The release workflow now bakes the tag into the rc it builds (`RELEASE_TAG` -> `tools/version.py` -> `MegaOpen::releaseTag()`), and the update check uses it first (`GhRelease::runningTag`): 1.12.16-rc1 < rc2 < 1.12.16.
 
 ### Changed
 - The panel menu (#292): one op on the panel at a time (`src/ui/MenuSender.*`): nothing new goes out until the last screen or highlight is answered, then the cursor as it is now, so a screen never overtakes highlights still queued (the library coalesces a menu screen at the old one's place; broken since the panel's highlight, f079b6f). Every step reaches the glass at once (the keys wake the ui task), the cursor stops at the first and last rows instead of wrapping (the Carminat's own menus), «WiFi: connect» reads "WiFi: joining.." (or "WiFi off: app on USB") on its own row. Log: each `[menu]` step says `knob` or `panel/web`, the closing line counts steps and lost ones, and `[knobs]` gives the knobs' totals every 10 s when they changed.
 
 
+
+## [1.12.15] - 2026-12-01
 
 ### Changed
 - The web page's editors no longer open inside their list: a rule, a head-unit field («Поля ГУ») and a signal's binding («Сигнали») open in a window over the page (from the bottom on a phone, in the middle on a wider screen such as the head unit's), with a dimmed page under it; a tap outside, ✕ or Esc closes it. The list stays one row a record. A closed rule's name reads as text and opens it; the rule's window has its own «Зберегти» (saves all rules and closes on success).

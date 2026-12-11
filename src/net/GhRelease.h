@@ -58,6 +58,11 @@ namespace GhRelease
     // Unknown (null, another version): the image counts as the final, and no
     // rc of its own version is offered. A `mine` that does not parse: newer.
     bool newer(const Ver& rel, const char* mine, const char* installed);
+    // What this image is, as a tag for newer(): its own release tag when it
+    // was built by the release workflow (MegaOpen::releaseTag()), else the tag
+    // the last GitHub install wrote. An rc put on by hand (the page's file, a
+    // USB flash) wrote no tag, and its rc2 was never offered (owner, 2026-12-11).
+    const char* runningTag(const char* own, const char* installed);
     const char* pickText(Pick p);
 
     // A URL the update may fetch: https:// and one of GitHub's hosts (the API,

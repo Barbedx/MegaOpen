@@ -243,6 +243,26 @@ void test_newer_tells_rc1_from_rc2_by_the_installed_tag()
     TEST_ASSERT_TRUE(newer(V("v1.0.0"), "garbage", nullptr));
 }
 
+// The image's own tag wins over the NVS one: an rc flashed by hand knows
+// it is rc1, so rc2 is offered (owner, 2026-12-11: rc1 never saw rc2).
+void test_the_image_knows_its_rc()
+{
+    TEST_ASSERT_EQUAL_STRING("v1.12.15-rc1", runningTag("v1.12.15-rc1", ""));
+    TEST_ASSERT_EQUAL_STRING("v1.12.15-rc1", runningTag("v1.12.15-rc1", "v1.11.0"));
+    TEST_ASSERT_EQUAL_STRING("v1.12.15-rc2", runningTag("", "v1.12.15-rc2"));
+    TEST_ASSERT_EQUAL_STRING("v1.11.0", runningTag(nullptr, "v1.11.0"));
+    // rc1 < rc2 < the final, by the image's own tag.
+    TEST_ASSERT_TRUE(newer(V("v1.12.15-rc2"), "1.12.15", runningTag("v1.12.15-rc1", "")));
+    TEST_ASSERT_TRUE(newer(V("v1.12.15"), "1.12.15", runningTag("v1.12.15-rc2", "")));
+    TEST_ASSERT_FALSE(newer(V("v1.12.15-rc1"), "1.12.15", runningTag("v1.12.15-rc2", "")));
+    // The car today: 1.12.15 by hand (no tag in the image), "v1.11.0" in NVS.
+    // An rc of its own version is not offered; the next version is.
+    TEST_ASSERT_FALSE(newer(V("v1.12.15-rc6"), "1.12.15", runningTag("", "v1.11.0")));
+    TEST_ASSERT_FALSE(newer(V("v1.12.15"), "1.12.15", runningTag("", "v1.11.0")));
+    TEST_ASSERT_TRUE(newer(V("v1.12.16-rc1"), "1.12.15", runningTag("", "v1.11.0")));
+    TEST_ASSERT_TRUE(newer(V("v1.12.16"), "1.12.15", runningTag("", "v1.11.0")));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -261,5 +281,6 @@ int main(int, char**)
     RUN_TEST(test_the_test_channel_takes_the_newest_rc_and_its_xyz_asset);
     RUN_TEST(test_the_stable_list_skips_the_rc_and_the_draft);
     RUN_TEST(test_newer_tells_rc1_from_rc2_by_the_installed_tag);
+    RUN_TEST(test_the_image_knows_its_rc);
     return UNITY_END();
 }
