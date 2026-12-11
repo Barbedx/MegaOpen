@@ -245,6 +245,14 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         }
     }
 
+    private var slotBackdrop = false
+
+    private fun applyBackdrop() {
+        val c = if (slotBackdrop) SLOT_SKY else DEFAULT_SKY
+        renderer.clearOptions = Renderer.ClearOptions().apply { clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), 1.0); clear = true }
+        view.fogOptions = view.fogOptions.apply { color = c }
+    }
+
     fun resize(w: Int, h: Int) {
         view.viewport = Viewport(0, 0, w, h)
         val aspect = w.toDouble() / h.coerceAtLeast(1)
@@ -252,6 +260,9 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         // phone-like PiP) keep the car's length in: the field of view widens.
         if (aspect >= Motion.WIDE_ASPECT) camera.setProjection(30.0, aspect, 0.1, 200.0, Camera.Fov.VERTICAL)
         else camera.setProjection(Motion.narrowFovH(aspect), aspect, 0.1, 200.0, Camera.Fov.HORIZONTAL)
+        // a tall slot gets a lighter dusk behind the car: a red car does not melt into a black backdrop
+        val tall = aspect < Motion.TALL_ASPECT
+        if (tall != slotBackdrop) { slotBackdrop = tall; applyBackdrop() }
     }
 
     /** The camera: the orbit's [eye] parked, behind the car driving (car.js: from (-8.3, 3.1, 0) to (4.5, 0.6, 0)). */
@@ -271,6 +282,9 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     }
 
     private companion object {
+        /** Backdrop and fog colour (linear): the near-black of the full screen, a blue-grey dusk for a tall slot. */
+        val DEFAULT_SKY = floatArrayOf(0.007f, 0.0075f, 0.009f)
+        val SLOT_SKY = floatArrayOf(0.035f, 0.05f, 0.08f)
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)
         val CHASE_TARGET = floatArrayOf(4.5f, 0.6f, 0f)
     }

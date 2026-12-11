@@ -47,3 +47,14 @@ class MotionTest {
         assertTrue(abs(o.dist - 4.2f) < 1e-4f)
     }
 }
+
+class TallSlotZoomTest {
+    @org.junit.Test fun aTallSlotIsZoomedInAndOthersAreNot() {
+        val tall = Motion.narrowFovH(9.0 / 16.0)
+        org.junit.Assert.assertTrue(tall < 36.0)                                   // the car fills the slot's width
+        org.junit.Assert.assertTrue(Motion.narrowFovH(1.0) > tall)                 // a squarer window keeps the wide view
+        // just under the limit: the narrow view, zoomed by TALL_ZOOM; just over: not
+        val narrowAt = { a: Double -> Motion.narrowFovH(a) }
+        org.junit.Assert.assertTrue(narrowAt(Motion.TALL_ASPECT + 0.01) > narrowAt(Motion.TALL_ASPECT - 0.01))
+    }
+}

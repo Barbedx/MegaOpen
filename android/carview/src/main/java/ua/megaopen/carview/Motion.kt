@@ -21,6 +21,11 @@ object Motion {
     /** Below this width/height the camera keeps the width instead of the height. */
     const val WIDE_ASPECT = 1.3
 
+    /** Below this width/height the window is a tall slot (the launcher's vertical slot, PiP): the car is brought closer. */
+    const val TALL_ASPECT = 0.8
+    /** The field of view of a tall slot is this share of the narrow one: the car fills about 60-70 % of the width. */
+    const val TALL_ZOOM = 0.6
+
     /**
      * The horizontal field of view in degrees for a narrow window: what 32°
      * vertical gives at [WIDE_ASPECT], a little wider as the window narrows
@@ -28,7 +33,8 @@ object Motion {
      */
     fun narrowFovH(aspect: Double): Double {
         val base = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.tan(Math.toRadians(15.0)) * WIDE_ASPECT))
-        return (base + (WIDE_ASPECT - aspect.coerceAtLeast(0.3)) * 18).coerceAtMost(75.0)
+        val fov = (base + (WIDE_ASPECT - aspect.coerceAtLeast(0.3)) * 18).coerceAtMost(75.0)
+        return if (aspect < TALL_ASPECT) fov * TALL_ZOOM else fov
     }
 
     /** The front wheels' angle in radians, positive = left. */
