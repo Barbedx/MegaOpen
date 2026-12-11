@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- The driving reminders (`drive_no_lights`, `drive_handbrake`, with the handbrake's intent of #317) are two factory formula rows on «Мапа › Формули» instead of C++ in `Derived`: the speed band is the new `latch(set, reset)` (on at 10 / 5 km/h, off below half), the intent `held(..., 0.4)`. The owner edits them like any row; the rules' popups are unchanged.
+
+### Removed
+- Settings › Reminders (`remindLightsKmh`, `remindBrakeKmh`): settings schema v7 carries the two speeds into the car file's reminder rows (0 = the row off) and drops `rmLights` / `rmBrake` from NVS. A saved `/cfg/car.json` goes to version 2 once at boot: its `formulas` gain the two rows (a row of that name already there is kept). A settings file exported before this and imported later does not get them added.
+
 ## [1.12.16] - 2026-12-11
 
 ### Removed

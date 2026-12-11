@@ -131,6 +131,32 @@ void test_v6_drops_the_tyre_settings()
     TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
 }
 
+// v7: the reminders' speeds leave NVS for the car file (carried), both keys go.
+void test_v7_carries_the_reminder_speeds()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "6"}, {"rmLights", "20"}, {"rmBrake", "0"}, {"g2", "147"}};
+    uint8_t was = 0;
+    Migrations::Carry c;
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, was, c));
+    TEST_ASSERT_EQUAL_INT16(20, c.lightsKmh);
+    TEST_ASSERT_EQUAL_INT16(0, c.brakeKmh);
+    TEST_ASSERT_FALSE(f.has("rmLights"));
+    TEST_ASSERT_FALSE(f.has("rmBrake"));
+    TEST_ASSERT_TRUE(f.has("g2"));
+    // Nothing stored: nothing carried; and run twice, nothing either.
+    Fake none;
+    none.kv = {{"cfgVer", "6"}};
+    Migrations::Carry n;
+    Migrations::run(none, was, n);
+    TEST_ASSERT_EQUAL_INT16(-1, n.lightsKmh);
+    TEST_ASSERT_EQUAL_INT16(-1, n.brakeKmh);
+    f.kv["cfgVer"] = "6";
+    Migrations::Carry again;
+    Migrations::run(f, was, again);
+    TEST_ASSERT_EQUAL_INT16(-1, again.lightsKmh);
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -164,6 +190,7 @@ int main(int, char**)
     RUN_TEST(test_v4_leaves_no_old_key);
     RUN_TEST(test_v5_drops_the_guessed_first_gear_only);
     RUN_TEST(test_v6_drops_the_tyre_settings);
+    RUN_TEST(test_v7_carries_the_reminder_speeds);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

@@ -14,7 +14,7 @@ namespace Expr
             // pure functions
             F_MIN, F_MAX, F_ABS, F_CLAMP, F_IF, F_HAS, F_ROUND, F_LOOKUP, F_AGE,
             // with state
-            F_DELTA, F_CHANGED, F_RISES, F_FALLS, F_RATE, F_INTEGRAL, F_AVG, F_HELD,
+            F_DELTA, F_CHANGED, F_RISES, F_FALLS, F_RATE, F_INTEGRAL, F_AVG, F_HELD, F_LATCH,
         };
 
         // A function: its op, how many arguments (min..max; 0xFF any), whether
@@ -43,6 +43,7 @@ namespace Expr
             {"integral", F_INTEGRAL, 1, 1, true, true, false},
             {"avg", F_AVG, 2, 2, true, true, true},
             {"held", F_HELD, 2, 2, true, true, true},
+            {"latch", F_LATCH, 2, 2, true, false, false},
         };
 
         bool isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -450,6 +451,17 @@ namespace Expr
                     stk[sp++] = r;
                     break;
                 }
+                case F_LATCH: {
+                    // latch(set, reset): 1 from when set holds until reset
+                    // holds (reset wins when both do); NONE holds neither.
+                    // Slot bit 2 = latched.
+                    State::Slot& z = st.s[o.slot];
+                    const Num rs = stk[--sp], set = stk[sp - 1];
+                    if (truthy(rs)) z.seen &= (uint8_t)~4;
+                    else if (truthy(set)) z.seen |= 4;
+                    stk[sp - 1] = bin(z.seen & 4);
+                    break;
+                }
                 case F_AGE: {
                     Num v = NONE;
                     uint32_t age = 0;
@@ -459,7 +471,7 @@ namespace Expr
                 default: {
                     // With state. Slot: a = the last input (or the running
                     // value), b = the last output, t = its time, seen bit 0 =
-                    // an input was seen, bit 1 = held started.
+                    // an input was seen, bit 1 = held started (bit 2: latch's).
                     State::Slot& z = st.s[o.slot];
                     const Num x = stk[sp - 1];
                     Num r = NONE;

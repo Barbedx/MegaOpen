@@ -151,6 +151,30 @@ void test_functions_of_change()
     TEST_ASSERT_EQUAL_UINT16(2, two.p.stateSlots());
 }
 
+void test_latch_is_a_hysteresis()
+{
+    F l("latch(speed >= 10, speed < 5)");
+    TEST_ASSERT_TRUE(l.ok);
+    TEST_ASSERT_FALSE(l.p.timed());
+    TEST_ASSERT_EQUAL_UINT16(1, l.p.stateSlots());
+    car(7, 0, false, 30);  TEST_ASSERT_EQUAL_INT64(0, l.at());       // between: still off
+    car(10, 0, false, 30); TEST_ASSERT_EQUAL_INT64(SCALE, l.at());   // set
+    car(7, 0, false, 30);  TEST_ASSERT_EQUAL_INT64(SCALE, l.at());   // between: kept on
+    car(4, 0, false, 30);  TEST_ASSERT_EQUAL_INT64(0, l.at());       // reset
+    car(7, 0, false, 30);  TEST_ASSERT_EQUAL_INT64(0, l.at());       // between: kept off
+    // Reset wins when both hold; a NONE holds neither.
+    F both("latch(speed > 1, speed > 2)");
+    car(10, 0, false, 30); TEST_ASSERT_EQUAL_INT64(0, both.at());
+    F none("latch(nosuch_value, speed < 5)");
+    TEST_ASSERT_FALSE(none.ok);                                      // an unknown name is refused
+    g_have[0] = false;
+    TEST_ASSERT_EQUAL_INT64(0, l.at());                              // no speed: stays off, never NONE
+    car(12, 0, false, 30); TEST_ASSERT_EQUAL_INT64(SCALE, l.at());
+    g_have[0] = false;
+    TEST_ASSERT_EQUAL_INT64(SCALE, l.at());                          // no speed: stays on
+    refused("latch(speed > 1)", "expr_args", 0);
+}
+
 void test_functions_of_time()
 {
     car(10, 0, false, 30);
@@ -339,5 +363,6 @@ int main(int, char**)
     RUN_TEST(test_raw_values_both_ways);
     RUN_TEST(test_formulas_read_the_cars_signals);
     RUN_TEST(test_state_says_what_changed);
+    RUN_TEST(test_latch_is_a_hysteresis);
     return UNITY_END();
 }

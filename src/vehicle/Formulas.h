@@ -34,8 +34,17 @@ namespace Vehicle
         // Built-ins the factory computes, and the owner's own.
         static constexpr uint16_t MAX_ROWS = 128;
         PsArray<FormulaRow> rows;
-        // fuel_pct and range_calc: what Derived computed in C++ up to 1.6.
+        // fuel_pct and range_calc: what Derived computed in C++ up to 1.6;
+        // the two driving reminders, Derived's up to 1.12.16.
         void factory();
+
+        // The driving reminders as rows, from a speed in km/h (0 = the row
+        // is off): drive_no_lights from `lightsKmh`, drive_handbrake from
+        // `brakeKmh` (and on the intent below it, task #317). Each goes off
+        // below half its speed (latch), so a crawl does not flicker.
+        static constexpr uint8_t LIGHTS_KMH = 10, BRAKE_KMH = 5;
+        static FormulaRow noLights(uint8_t lightsKmh);
+        static FormulaRow handbrake(uint8_t brakeKmh);
     };
 
     // What is wrong with one row: its index and the e.<code> (an Expr error, or

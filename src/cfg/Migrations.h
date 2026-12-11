@@ -39,7 +39,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 6;
+        inline constexpr uint8_t CURRENT = 7;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {
@@ -55,10 +55,19 @@ namespace Cfg
             virtual ~Store() = default;
         };
 
+        // What a step took out of NVS for a place outside it, handed on by
+        // the boot (main.cpp) and used there the same boot.
+        struct Carry {
+            // v7: Settings › Reminders' speeds, km/h (0 = off), for the car
+            // file's reminder rows (CarFile::upgrade); -1 = not stored.
+            int16_t lightsKmh = -1, brakeKmh = -1;
+        };
+
         // From the stored "cfgVer" to CURRENT. Returns the version stored
         // after: CURRENT, or the old one when the version write failed (the
         // steps then run again next boot). `was` gets the version this boot
-        // started from.
-        uint8_t run(Store& s, uint8_t& was);
+        // started from; `carry` what a step handed on.
+        uint8_t run(Store& s, uint8_t& was, Carry& carry);
+        inline uint8_t run(Store& s, uint8_t& was) { Carry c; return run(s, was, c); }
     }
 }

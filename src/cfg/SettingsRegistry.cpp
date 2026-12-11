@@ -500,16 +500,8 @@ namespace Cfg
             // ---- service: RAM only ------------------------------------------
             // TRC costs the CAN path real time, so the level is never saved:
             // every boot starts at INF.
-            // The driving reminders (src/vehicle/Derived.h): live, the car task
-            // takes them within a heartbeat (hkBeat). 0 switches one off.
-            G("remind", "Reminders", nullptr, W),
-            {"remindLightsKmh", "No lights km/h", "remind", SType::Int, W, AP_NONE,
-             0, 60, 1, "km/h", nullptr, S_GET(s.remindLightsKmh), S_PUT(s.remindLightsKmh = (uint8_t)v)},
-            {"remindBrakeKmh", "Handbrake km/h", "remind", SType::Int, W, AP_NONE,
-             0, 60, 1, "km/h", nullptr, S_GET(s.remindBrakeKmh), S_PUT(s.remindBrakeKmh = (uint8_t)v)},
-
             // The gear table (src/vehicle/Derived.h): km/h per 1000 rpm x10,
-            // live, the car task reads it like the reminders' speeds.
+            // live, the car task takes it within a heartbeat (hkBeat).
             G("gears", "Gears", nullptr, W),
             {"gear1", "1st", "gears", SType::Int, W, AP_NONE,
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[0]), S_PUT(s.gearRatio[0] = (uint16_t)v)},

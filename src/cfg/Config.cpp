@@ -36,7 +36,7 @@ namespace Cfg
         // everything below reads only those (cfg/Migrations.h).
         {
             NvsStore st(_p);
-            _ver = Migrations::run(st, _verWas);
+            _ver = Migrations::run(st, _verWas, _carry);
         }
 
         // Read first, seed afterwards. The seed calls save(), which writes every
@@ -51,8 +51,6 @@ namespace Cfg
         _s.mdnsName = _p.getString("mdns", "megaopen");
         _s.mdnsOn   = _p.isKey("mdnsOn") ? _p.getBool("mdnsOn", true) : true;
         _s.wifiAuto = _p.getBool("wifiAuto", false);
-        _s.remindLightsKmh = _p.getUChar("rmLights", 10);
-        _s.remindBrakeKmh  = _p.getUChar("rmBrake", 5);
         _s.logLevel  = _p.getUChar("logLv", 2);
         _s.logTags   = _p.getString("logTags", "");
         _s.logWeb    = _p.getUChar("logWeb", 4);
@@ -156,8 +154,6 @@ namespace Cfg
         _p.putString("mdns", _s.mdnsName.c_str());
         _p.putBool  ("mdnsOn", _s.mdnsOn);
         _p.putBool  ("wifiAuto", _s.wifiAuto);
-        _p.putUChar ("rmLights", _s.remindLightsKmh);
-        _p.putUChar ("rmBrake",  _s.remindBrakeKmh);
         _p.putUChar ("logLv",    _s.logLevel);
         _p.putString("logTags",  _s.logTags.c_str());
         _p.putUChar ("logWeb",   _s.logWeb);

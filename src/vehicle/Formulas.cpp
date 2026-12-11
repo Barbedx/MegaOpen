@@ -1,5 +1,6 @@
 #include "Formulas.h"
 #include <new>
+#include <stdio.h>
 #include <string.h>
 #include "ExprState.h"
 
@@ -60,6 +61,50 @@ namespace Vehicle
         }
     }
 
+    namespace
+    {
+        // km/h and its half as the language's numbers ("5", "2.5").
+        void speeds(uint8_t kmh, char* on, char* off)
+        {
+            snprintf(on, 8, "%u", (unsigned)kmh);
+            snprintf(off, 8, "%u%s", (unsigned)(kmh / 2), kmh & 1 ? ".5" : "");
+        }
+    }
+
+    FormulaRow FormulaSet::noLights(uint8_t lightsKmh)
+    {
+        const uint8_t k = lightsKmh ? lightsKmh : LIGHTS_KMH;
+        char on[8], off[8], src[Expr::Program::MAX_SRC + 1];
+        speeds(k, on, off);
+        // Moving, no beam on: a light that is not known is not on; with
+        // neither known, no.
+        snprintf(src, sizeof(src),
+                 "latch(speed >= %s, !has(speed) || speed < %s) && (has(light_dip) || has(light_main))"
+                 " && !if(has(light_dip), light_dip, 0) && !if(has(light_main), light_main, 0)", on, off);
+        FormulaRow r;
+        put(r, "drive_no_lights", src);
+        r.on = lightsKmh != 0;
+        return r;
+    }
+
+    FormulaRow FormulaSet::handbrake(uint8_t brakeKmh)
+    {
+        const uint8_t k = brakeKmh ? brakeKmh : BRAKE_KMH;
+        char on[8], off[8], src[Expr::Program::MAX_SRC + 1];
+        speeds(k, on, off);
+        // Moving with it up; or, under that speed with the engine running
+        // (400 rpm, Derived::MIN_RPM), a gear going in for 0.4 s: reverse
+        // (either bit) or out of neutral with the clutch down (task #317).
+        snprintf(src, sizeof(src),
+                 "if(has(handbrake), handbrake, 0) && (latch(speed >= %s, !has(speed) || speed < %s)"
+                 " || held((!has(speed) || speed < %s) && rpm > 400"
+                 " && (reverse == 1 || reverse_upc == 1 || (neutral == 0 && clutch == 1)), 0.4))", on, off, on);
+        FormulaRow r;
+        put(r, "drive_handbrake", src);
+        r.on = brakeKmh != 0;
+        return r;
+    }
+
     void FormulaSet::factory()
     {
         rows.clear();
@@ -98,6 +143,9 @@ namespace Vehicle
         rows.push(r);
         put(r, "ac_defog",      "clim_clear");
         rows.push(r);
+        // The driving reminders (the rules' popups fire on them: RuleSet::factory).
+        rows.push(noLights(LIGHTS_KMH));
+        rows.push(handbrake(BRAKE_KMH));
     }
 
     bool Formulas::check(const FormulaSet& set, FormulaProblem& p)
