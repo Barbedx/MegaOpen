@@ -1,4 +1,5 @@
 #include "UiTask.h"
+#include "UiTaskOwn.h"
 #if FEATURE_DISPLAY_CAN
 #include "PanelOwner.h"
 #include "PanelMenu.h"
@@ -42,412 +43,92 @@ namespace App
 {
     namespace Ui
     {
-        namespace
+        namespace Own
         {
-            using MegaOpen::PanelOps;
-            using UiWaits::Ticket;
-            using UiWaits::NO_TICKET;
-
-            constexpr uint32_t WAIT_MS   = 50;      // the pass rate with nothing to answer
-            constexpr uint8_t  UIQ_DEPTH = 16;
-            constexpr uint32_t LOG_MS    = 10000;   // the [ui] line
-
-            Deps s_d;
-            int  s_id = -1;
-
-            // ---- the UiQ: verdicts from the panel task --------------------------
-            StaticQueue_t          s_qBuf;
-            uint8_t                s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];
-            QueueHandle_t          s_q = nullptr;
-            // wake(): an empty item (NO_TICKET) is in s_q. One at a time, so a
-            // fast turn of a knob cannot fill the queue the panel's answers use.
-            std::atomic<bool>      s_wakeQueued{false};
-            std::atomic<uint32_t>  s_qDrops{0};
-
-            // What each render was for, and the ones still owed.
-            enum Tag : uint8_t { T_CLOCK = 1, T_PANE, T_ROWS, T_SPLASH, T_NOTIFY, T_PROBE, T_HIDE };
-            UiWaits::Waits    s_waits;
-            uint32_t          s_completions = 0, s_stray = 0;
-
-            // ---- the now-playing screen. Off until asked ----------------------
-            MegaOpen::MediaScreen g_media3;
-            bool                  g_mediaAuto = false;
-
-            // ---- the car screen: three signals, instead of now-playing --------
-            bool     g_carScreen = false;
-            uint8_t  g_carSig[3] = {Vehicle::SIG_COUNT, Vehicle::SIG_COUNT, Vehicle::SIG_COUNT};
+            // The state UiTaskOwn.h declares: defined here, once.
             uint8_t  g_carPreset = 0;   // Cfg::CarPreset
-            char     s_carSent[3][MegaOpen::PanelOps::STR_MAX] = {};
-            uint32_t s_carPaintMs = 0, s_carFullMs = 0;
-
-            // Scroll indicator beside the rows. Default none: now-playing is not a list.
             uint8_t g_mediaScroll = 0x00;   // carminat::kScrollNone
-
-            // "Newer data exists"; set by either source, cleared on this task
-            // before it reads under the source's own lock, so a racing set is
-            // seen on the next pass.
-            volatile bool g_mediaPending = false;
-            uint32_t      s_mediaLockMisses = 0;
-
-            // The rows render still owed an answer, and the paint floor's clock.
-            Ticket   g_rowsReq = NO_TICKET;
-            uint32_t s_lastPaintMs = 0;
-
-            // ---- the 48x48 pane, the graphic half of the same screen ----------
-            // A layer on 0x1F1 owning half the glass. Only setText and
-            // showInfoMenu leave it visible (Layout::Info, Layout::Text); menu
-            // and fullscreen cover it. See MediaPane.h.
-            MegaOpen::MediaPane g_pane;
-
-            // The next image is composed into s_paneNext; s_paneSent holds the
-            // last one taken by the library (which copies it): the sameness
-            // reference.
-            uint8_t  s_paneNext[MegaOpen::MediaPane::BYTES];
-            uint8_t  s_paneSent[MegaOpen::MediaPane::BYTES];
-            // In flight, or NO_TICKET. One pane at a time: rate-limits to the wire.
-            Ticket   g_paneReq = NO_TICKET;
-            uint32_t g_panesSent = 0, g_panesFailed = 0;
-            // Send the next composition even if byte-identical to the last posted one.
-            bool g_paneResend = false;
-            // Animation steps per delivered image — see Cfg::Settings::paneSpeed.
-            uint8_t g_paneSpeed = 1;
-            // Carousel. g_paneAuto comes from the settings; the deadline is this
-            // task's alone. 0 = not armed.
-            bool     g_paneAuto     = false;
-            uint16_t g_paneCycleS   = 30;
-            uint32_t g_paneCycleAtMs = 0;
-
-            // ---- the track splash ---------------------------------------------
-            // On a title change in the pane layouts (8 columns), a fullscreen
-            // title/artist/album takes the glass for g_splashMs. AMS sends
-            // attributes tens of ms apart, so the splash is owed for
-            // SPLASH_SETTLE_MS before it is composed.
             uint16_t g_splashMs      = 4000;     // 0 = off; from NVS, editable
             uint32_t g_splashDueMs   = 0;        // non-zero: owed at this time
             uint32_t g_splashUntilMs = 0;        // non-zero: on the glass until then
-            Ticket   s_splashReq     = NO_TICKET;
-            constexpr uint32_t SPLASH_SETTLE_MS = 300;   // AMS sends title, artist, album ~10-70 ms apart
-            inline bool splashUp(uint32_t now)
-            {
-                return g_splashUntilMs && (int32_t)(now - g_splashUntilMs) < 0;
-            }
-
-            // A phone notification, drawn as a fullscreen (the popup's frame gets
-            // overwritten by the Text marquee). Rides g_splashUntilMs. Written on
-            // the NimBLE task, drawn on this one: rows cross under g_notifyMux;
-            // g_notifySeq detects newer rows.
-            constexpr uint32_t NOTIFY_MS = 6000;
-            portMUX_TYPE g_notifyMux = portMUX_INITIALIZER_UNLOCKED;
-            bool     g_notifyDue = false;
-            uint32_t g_notifySeq = 0;
             bool     g_notifyPolite = false;   // the owed one waits out glassHeld()
-            char     g_notifyRows[3][MegaOpen::MediaScreen::ROW_MAX] = {};
-            Ticket   s_notifyReq = NO_TICKET;
-
-            // ---- who owns the glass right now ----------------------------------
-            // Held when the library accepts a deliberate screen (the count in
-            // PanelOps moves); the automatic repaints (media rows, pane,
-            // splash) stand down until it expires. A deadline, not a flag, so
-            // the media screen comes back on its own. g_glassHoldMs 0 = hold
-            // indefinitely. Repaints carry s_holdSeq, the count acted on:
-            // PanelOps refuses one decided before a newer deliberate screen.
-            uint32_t g_glassHeldUntilMs = 0;
-            uint32_t g_glassHoldMs = 10000;
-            uint16_t s_holdSeq = 0;
-            // True while a posted screen owns the glass. False on a fresh boot.
-            // The panel menu holds it while open, and nothing repaints a panel
-            // switched off from the menu.
-            inline bool glassHeld(uint32_t now)
-            {
-                if (PanelMenu::isOpen() || PanelMenu::panelOff()) return true;
-                if (!g_glassHeldUntilMs) return false;
-                if (!g_glassHoldMs) return true;            // held until explicitly released
-                return (int32_t)(now - g_glassHeldUntilMs) < 0;
-            }
-
-            // Push the clock to the panel (NVS, runtime-editable). Sources: the
-            // phone, and the head unit's 0x9D (see postHuClock).
-            bool g_autoTime = true;
-
-            // ---- the clock, as a tracked one-shot -------------------------------
-            // Latest HH:MM from the phone; pending until confirmed drawn.
-            char     g_clockHhmm[5] = {0};
-            bool     g_clockPending = false;
-            Ticket   g_clockReq     = NO_TICKET;
-            // Who set it last, and to what (GET /api/media clockSrc, clockAt).
-            ClockSrc g_clockSrc = ClockSrc::None;
-            uint16_t g_clockAt  = 0;
-            uint32_t g_clockSetMs = 0;
-            void clockFrom(ClockSrc src, uint16_t hm)
-            {
-                g_clockSrc = src;
-                g_clockAt = hm;
-                g_clockSetMs = millis();
-            }
-            // Earliest retry time; with the single request, stops a failing
-            // render owning the bus.
-            uint32_t g_clockNextMs  = 0;
-
-            // ---- the popup, as a deadline ---------------------------------------
-            // millis() to take the popup down, or 0. This task's alone: the keys
-            // task, macros and the web ask for it through g_armPopupReq.
-            uint32_t g_popupUntilMs = 0;
-            Ticket   s_hideReq = NO_TICKET;
-
-            // ---- requests from other tasks --------------------------------------
-            // One-shot slots, latest wins (app/OneShot.h). Taken at the top of
-            // every pass; nothing else writes the state behind them.
             OneShot<uint32_t> g_armPopupReq;      // take the popup down this many ms from now
             OneShot<uint8_t>  g_releaseGlassReq;  // hand the glass back to the repaints
             OneShot<uint8_t>  g_sceneReq;         // a macro's pane scene (MediaPane::Scene)
             OneShot<uint16_t> g_clockReqSlot;     // the head unit's 0x9D: hours << 8 | minutes
             OneShot<uint16_t> g_manualClockSlot;  // /api/display/clock, already posted
             OneShot<uint8_t>  g_splashNowReq;     // the media page's "splash now"
-
-            // ---- the key popup ---------------------------------------------------
-            // Shows what was pressed and what the head unit was told.
-            // Runtime-switchable. Shares g_popupUntilMs: the panel has one popup
-            // layer, so one deadline.
-            bool     g_keyPopup   = true;
-            uint16_t g_keyPopupMs = 2000;
-            std::atomic<uint32_t> g_keyPopups{0};
-
-            // ---- resyncs ---------------------------------------------------------
-            // PEER_ALIVE is not a health flag: set by the panel's ~1 Hz `69` ping
-            // and cleared on the next heartbeat (sync 0x0A and 0x08 are both
-            // healthy). What counts is losing FUNCSREG, when the peer deadline
-            // expires and the queue is cancelled.
             uint32_t g_resyncs = 0;         // times registration was lost since boot
-            uint32_t g_lastResyncMs = 0;
+            bool                  g_mediaAuto = false;
+            bool     g_carScreen = false;
+            bool g_paneResend = false;
+            bool     g_paneAuto     = false;
+            bool     g_notifyDue = false;
+            bool g_autoTime = true;
+            bool     g_clockPending = false;
+            bool     g_keyPopup   = true;
             bool     g_wasRegistered = false;
-            // The last resync, asked or automatic: 30 s between automatic ones.
-            uint32_t s_lastAutoMs = 0;
-            // Resyncs this task asked for and has not yet seen counted: they
-            // are not then logged a second time as "requested".
-            uint32_t s_ownResyncs = 0;
-
-            // ---- the panel's counts, as last acted on ----------------------------
-            uint32_t s_syncSeen = 0, s_clearsSeen = 0, s_resyncsSeen = 0;
-
-            // ---- the render circuit breaker --------------------------------------
-            // Consecutive delivery failures (PanelStatus::failStreak). A
-            // three-row screen is 14 frames; repainting into failures drove the
-            // controller to BUS_OFF on the bench. Past the threshold the repaint
-            // backs off to one attempt every few seconds until something completes.
-            constexpr uint16_t kFailStreakTrip = 5;
-
-            // ---- the bring-up self-test: text only once the panel has answered ---
-            uint32_t s_nextTryMs = 8000;
-            uint8_t  s_tries = 0;
             bool     s_ok = false;
             bool     s_wasListenOnly = true;
             bool     s_wasSynced = false;
-            Ticket   s_probeReq = NO_TICKET;
-
-            // Something was rendered this pass: the published busy() cannot know yet.
             bool s_postedThisPass = false;
-
-            // ---- what the web reads ------------------------------------------------
+            Deps s_d;
+            int  s_id = -1;
+            StaticQueue_t          s_qBuf;
+            uint8_t                s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];
+            QueueHandle_t          s_q = nullptr;
+            std::atomic<bool>      s_wakeQueued{false};
+            std::atomic<uint32_t>  s_qDrops{0};
+            UiWaits::Waits    s_waits;
+            uint32_t          s_completions = 0, s_stray = 0;
+            MegaOpen::MediaScreen g_media3;
+            uint8_t  g_carSig[3] = {Vehicle::SIG_COUNT, Vehicle::SIG_COUNT, Vehicle::SIG_COUNT};
+            char     s_carSent[3][MegaOpen::PanelOps::STR_MAX] = {};
+            uint32_t s_carPaintMs = 0, s_carFullMs = 0;
+            volatile bool g_mediaPending = false;
+            uint32_t      s_mediaLockMisses = 0;
+            Ticket   g_rowsReq = NO_TICKET;
+            uint32_t s_lastPaintMs = 0;
+            MegaOpen::MediaPane g_pane;
+            uint8_t  s_paneNext[MegaOpen::MediaPane::BYTES];
+            uint8_t  s_paneSent[MegaOpen::MediaPane::BYTES];
+            Ticket   g_paneReq = NO_TICKET;
+            uint32_t g_panesSent = 0, g_panesFailed = 0;
+            uint8_t g_paneSpeed = 1;
+            uint16_t g_paneCycleS   = 30;
+            uint32_t g_paneCycleAtMs = 0;
+            Ticket   s_splashReq     = NO_TICKET;
+            portMUX_TYPE g_notifyMux = portMUX_INITIALIZER_UNLOCKED;
+            uint32_t g_notifySeq = 0;
+            char     g_notifyRows[3][MegaOpen::MediaScreen::ROW_MAX] = {};
+            Ticket   s_notifyReq = NO_TICKET;
+            uint32_t g_glassHeldUntilMs = 0;
+            uint32_t g_glassHoldMs = 10000;
+            uint16_t s_holdSeq = 0;
+            char     g_clockHhmm[5] = {0};
+            Ticket   g_clockReq     = NO_TICKET;
+            ClockSrc g_clockSrc = ClockSrc::None;
+            uint16_t g_clockAt  = 0;
+            uint32_t g_clockSetMs = 0;
+            uint32_t g_clockNextMs  = 0;
+            uint32_t g_popupUntilMs = 0;
+            Ticket   s_hideReq = NO_TICKET;
+            uint16_t g_keyPopupMs = 2000;
+            std::atomic<uint32_t> g_keyPopups{0};
+            uint32_t g_lastResyncMs = 0;
+            uint32_t s_lastAutoMs = 0;
+            uint32_t s_ownResyncs = 0;
+            uint32_t s_syncSeen = 0, s_clearsSeen = 0, s_resyncsSeen = 0;
+            uint32_t s_nextTryMs = 8000;
+            uint8_t  s_tries = 0;
+            Ticket   s_probeReq = NO_TICKET;
             Staged<MediaSettings>          s_settings;
             Staged<PaneBits>               s_paneBits;
             uint16_t                       s_sceneSeqSeen = 0, s_pokeSeqSeen = 0;
             Snapshot<UiStatus>             s_status;
             Mirror<MegaOpen::MediaScreen>  s_mediaMirror;
             Mirror<MegaOpen::MediaPane>    s_paneMirror;
-
-            // The [ui] line's window.
             uint32_t s_busyWinUs = 0;
-
-            // `s` over two rows of `cols`, broken at spaces; what does not fit
-            // ends the second row with "..". Rows must hold cols + 1.
-            void wrapTwoEllipsis(const char* s, uint8_t cols, char* a, char* b)
-            {
-                auto take = [](const char*& p, uint8_t cols, char* out) {
-                    while (*p == ' ') ++p;
-                    size_t len = strlen(p);
-                    size_t n = len <= cols ? len : cols;
-                    if (len > cols) {                       // break at the last space that fits
-                        size_t k = cols;
-                        while (k > 0 && p[k] != ' ') --k;
-                        if (k > 0) n = k;
-                    }
-                    memcpy(out, p, n);
-                    out[n] = '\0';
-                    p += n;
-                };
-                const char* p = s;
-                take(p, cols, a);
-                take(p, cols, b);
-                while (*p == ' ') ++p;
-                if (*p) {                                   // more left: mark the cut
-                    size_t n = strlen(b);
-                    if (n + 2 > cols) n = cols - 2;
-                    while (n > 0 && b[n - 1] == ' ') --n;
-                    b[n] = '.'; b[n + 1] = '.'; b[n + 2] = '\0';
-                }
-            }
-
-            // ---- rendering -------------------------------------------------------
-            void answer(Tag tag, Ticket t, affa::Result res, bool synth, uint32_t now);
-
-            // Every render this task makes. Taken, its ticket is waited on and
-            // the panel's verdict comes back as a Completion; refused at the
-            // call, the refusal is answered now. NO_TICKET either way when
-            // nothing is owed; `taken` says which.
-            Ticket submitTracked(PanelOps::Req& r, Tag tag, uint32_t now, bool* taken = nullptr)
-            {
-                r.quiet = true;
-                const affa::Submitted s = s_d.ops->submit(r);
-                if (taken) *taken = s.ok();
-                if (!s) {
-                    answer(tag, NO_TICKET, s.result, true, now);
-                    return NO_TICKET;
-                }
-                s_postedThisPass = true;
-                // A full table cannot time the render out, so it is not waited on.
-                if (!s_waits.add(s.ticket, tag, now)) return NO_TICKET;
-                return s.ticket;
-            }
-
-            // Three rows as a fullscreen. The library's showFullscreenText
-            // sends the OEM geometry on a Carminat (0x69 / 0x49, rows read
-            // from byte 32, ~22 columns) since AffaDisplay v1.1.0.
-            void fullscreenReq(PanelOps::Req& r, const char* l1, const char* l2, const char* l3)
-            {
-                auto put = [](char* dst, const char* s) {
-                    snprintf(dst, PanelOps::STR_MAX, "%s", s ? s : "");
-                };
-                r.op = PanelOps::Op::Fullscreen;
-                put(r.a, l1); put(r.b, l2); put(r.c, l3);
-                r.deliberate = false;
-            }
-
-            // MediaInfo -> the three rows. Not BLE-gated: the head unit is also
-            // a source.
-            void fillMediaScreen(const MediaInfo& m, uint32_t nowMs, bool linkUp)
-            {
-                // Fold to ASCII before MediaScreen, which measures the marquee in
-                // bytes (UTF-8 Cyrillic would scroll at half speed and split
-                // mid-sequence). normalizeTitle also strips the Apple Music video
-                // tag ("• Є відео"). Static: this task alone calls it, and its
-                // stack is sized without them (TaskPlan.h, UI_STACK).
-                static char t[MegaOpen::MediaScreen::ROW_MAX * 2];
-                static char a[MegaOpen::MediaScreen::ROW_MAX * 2];
-
-                // The head unit reports no play state or position (Raise protocol).
-                g_media3.setHasTransport(s_d.router->activeSource() != s_d.hu);
-
-                if (!linkUp) {
-                    // Show the missing source rather than leaving a stale track up.
-                    affa::toAscii(s_d.router->statusText(), t, sizeof(t));
-                    const IMediaSource* const as = s_d.router->activeSource();
-                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO PHONE";
-                    g_media3.setTitle(t[0] ? t : none);
-                    g_media3.setArtist("");
-                    g_media3.setAlbum("");
-                    g_media3.setState(MegaOpen::MediaScreen::State::Paused);
-                    g_media3.setProgress(0, 0);
-                    return;
-                }
-
-                // AMS puts the video tag on the artist too.
-                static char pre[MegaOpen::MediaScreen::ROW_MAX * 4];
-                MegaOpen::preFold(m.title.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, t, sizeof(t));
-                MegaOpen::preFold(m.artist.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, a, sizeof(a));
-
-                // Empty title is normal for a freshly paired phone (nothing played yet).
-                g_media3.setTitle(t[0] ? t : "---");
-                g_media3.setArtist(a);
-                // Only the `flow` style draws it. Reuses `a`: setArtist() already copied.
-                MegaOpen::preFold(m.album.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, a, sizeof(a));
-                g_media3.setAlbum(a);
-
-                switch (m.playbackState) {
-                    case MediaInfo::PlaybackState::Playing:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Playing); break;
-                    case MediaInfo::PlaybackState::Rewinding:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Rewinding); break;
-                    case MediaInfo::PlaybackState::FastForwarding:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Forwarding); break;
-                    default:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Paused); break;
-                }
-                g_media3.setProgress((uint16_t)m.elapsedAt(nowMs), (uint16_t)m.duration);
-            }
-
-            // The only place MediaScreen is written from the sources. Refills when:
-            //   1. the track changed (g_mediaPending);
-            //   2. once a second, the position (AMS only reports changes;
-            //      elapsedAt() extrapolates; a bar cell is ~18 s of a 3-minute track);
-            //   3. the router's active source or its liveness changed.
-            void serviceMediaScreen(uint32_t now)
-            {
-                // The head-unit sources expire on silence, so they need the time.
-                s_d.hu->setNow(now);
-                if (s_d.app) s_d.app->setNow(now);
-
-                static MediaInfo     s_shown;
-                static uint32_t      s_mediaMs = 0;
-                static IMediaSource* s_wasSrc = nullptr;
-                static int8_t        s_wasLive = -1;      // -1: not yet decided either way
-
-                IMediaSource* const src = s_d.router->activeSource();
-                const bool live = s_d.router->active();
-
-                // The cover on the pane (Scene::Cover): the app's, while the app is the
-                // source on the glass; fetched once per track (its hash moves).
-                if (s_d.app) {
-                    static uint32_t s_coverHash = 0;
-                    const uint32_t want = (src == s_d.app && live) ? s_d.app->artHash() : 0;
-                    if (want != s_coverHash) {
-                        static uint8_t s_cover[MegaOpen::MediaPane::BYTES];
-                        if (!want)                       { g_pane.setCover(nullptr);  s_coverHash = 0; }
-                        else if (s_d.app->art(s_cover))  { g_pane.setCover(s_cover);  s_coverHash = want; }
-                    }
-                }
-
-                if (g_mediaPending || src != s_wasSrc || s_wasLive != (int8_t)live) {
-                    // The copy is taken under the source's mutex, which the AMS
-                    // writer (NimBLE) or a web reader may hold: at most 5 ms, and
-                    // only this task waits for it now, at priority 2. A miss
-                    // consumes nothing, so the refill happens on a later pass.
-                    MediaInfo fresh;
-                    if (live && !s_d.router->trySnapshot(fresh, 5)) {
-                        ++s_mediaLockMisses;
-                        return;
-                    }
-                    g_mediaPending = false;
-                    s_wasSrc  = src;
-                    s_wasLive = (int8_t)live;
-                    s_shown = live ? fresh : MediaInfo{};
-                    fillMediaScreen(s_shown, now, live);
-                    s_mediaMs = now;
-
-                    // A new (normalised) title owes a splash; only while live.
-                    static char s_lastTitle[MegaOpen::MediaScreen::ROW_MAX * 2] = {0};
-                    if (live && strcmp(s_lastTitle, g_media3.title()) != 0) {
-                        snprintf(s_lastTitle, sizeof(s_lastTitle), "%s", g_media3.title());
-                        g_media3.restartMarquee(now);
-                        if (g_splashMs && strcmp(s_lastTitle, "---") != 0)
-                            g_splashDueMs = now + SPLASH_SETTLE_MS;
-                    }
-
-                    // Single-line fallback when the three-row screen is off. Posted
-                    // with deliberate=false, or it would arm the glass hold and
-                    // starve the pane.
-                    if (!g_mediaAuto && live && s_d.ops->postText(g_media3.title(), /*deliberate=*/false))
-                        s_postedThisPass = true;
-                } else if (live && (uint32_t)(now - s_mediaMs) >= 1000) {
-                    s_mediaMs = now;
-                    // Only where there is a position (not the head unit).
-                    if (g_media3.hasTransport())
-                        g_media3.setProgress((uint16_t)s_shown.elapsedAt(now),
-                                             (uint16_t)s_shown.duration);
-                }
-            }
 
             // ---- the web's settings and pokes, applied here --------------------------
             void applySettings()
@@ -539,135 +220,6 @@ namespace App
                              (unsigned)(hm >> 8), (unsigned)(hm & 0xFF));
                     g_media3.setClock(g_clockHhmm);
                     clockFrom(ClockSrc::Manual, hm);
-                }
-            }
-
-            // ---- what the panel task did since the last pass ----------------------
-            // Counts, not events, so nothing is lost however long this task was
-            // away; each one stands for a callback the old inline policy got.
-            void watchPanel(const MegaOpen::PanelStatus& ps, uint32_t now)
-            {
-                // Sync changed (either edge): re-owe the clock, and resend the
-                // pane: the panel forgets every layer on a new session, and the
-                // pane only sends on change. The waits are dropped.
-                if (ps.syncChanges != s_syncSeen) {
-                    s_syncSeen = ps.syncChanges;
-                    if (g_clockHhmm[0]) g_clockPending = true;
-                    if (g_clockReq) { s_waits.forget(g_clockReq); g_clockReq = NO_TICKET; }
-                    g_paneResend = true;
-                    if (g_paneReq) { s_waits.forget(g_paneReq); g_paneReq = NO_TICKET; }
-                    // And the rows: they are credited at post time, so a new
-                    // session would otherwise keep a blank glass until they change.
-                    g_media3.invalidate();
-                }
-
-                // A person's screen was accepted: hold the glass from now.
-                const uint16_t deliberate = s_d.ops->deliberateSeq();
-                if (deliberate != s_holdSeq) {
-                    s_holdSeq = deliberate;
-                    g_glassHeldUntilMs = now + g_glassHoldMs;
-                    if (!g_glassHeldUntilMs) g_glassHeldUntilMs = 1;
-                }
-
-                // Clear: ends a splash or notification, takes a popup down, drops
-                // the glass hold and forces the text and the pane to be sent again.
-                const uint32_t clears = s_d.ops->clears();
-                if (clears != s_clearsSeen) {
-                    s_clearsSeen = clears;
-                    g_glassHeldUntilMs = 0;
-                    if (g_splashUntilMs) g_splashUntilMs = now;
-                    g_popupUntilMs = now ? now : 1;
-                    g_media3.invalidate();
-                    g_paneResend = true;
-                }
-
-                // The handshake was re-run: re-owe the clock, and hold the 30 s
-                // automatic resync off for a full period.
-                const uint32_t resyncs = s_d.ops->resyncs();
-                if (resyncs != s_resyncsSeen) {
-                    const uint32_t n = resyncs - s_resyncsSeen;
-                    s_resyncsSeen = resyncs;
-                    s_lastAutoMs = now;
-                    if (g_clockHhmm[0]) g_clockPending = true;
-                    const uint32_t own = n < s_ownResyncs ? n : s_ownResyncs;
-                    s_ownResyncs -= own;
-                    if (n > own) LOGI("disp", "resync: FSMs reset, queue cleared (requested)");
-                }
-
-                const bool listenOnly = Diag::CanBench::listenOnly();
-                // Re-arm the bring-up probe when listen-only is switched off.
-                if (s_wasListenOnly && !listenOnly) {
-                    s_tries = 0; s_ok = false; s_nextTryMs = now + 500;
-                    LOGI("disp", "transmit enabled — retrying registration");
-                }
-                s_wasListenOnly = listenOnly;
-
-                if (ps.synced != s_wasSynced) {
-                    s_wasSynced = ps.synced;
-                    LOGI("disp", "sync %s", s_wasSynced ? "ESTABLISHED" : "lost");
-                    if (s_wasSynced) { s_tries = 0; s_ok = false; s_nextTryMs = now + 200; }
-                }
-
-                // ---- the opening phase, logged on change ---------------------------
-                // Says what the opening is waiting for, e.g. stuck at Announced (panel
-                // never heard us) vs AwaitPeerChannel (panel never opened its 1C1).
-                {
-                    static uint8_t s_phase = 0;
-                    static bool s_phaseSeen = false;
-                    if (!s_phaseSeen || ps.phase != s_phase) {
-                        LOGI("disp", "phase %s -> %s",
-                                       s_phaseSeen ? affa::phaseName((affa::Phase)s_phase) : "(boot)",
-                                       affa::phaseName((affa::Phase)ps.phase));
-                        s_phase = ps.phase;
-                        s_phaseSeen = true;
-                    }
-                }
-
-                // Why the last session ended.
-                {
-                    static uint32_t s_lostSeen = 0;
-                    if (ps.sessionsLost != s_lostSeen) {
-                        s_lostSeen = ps.sessionsLost;
-                        LOGI("disp", "session lost (#%u): %s", (unsigned)ps.sessionsLost,
-                                       affa::lossReasonName((affa::LossReason)ps.lastLoss));
-                    }
-                }
-
-                // ---- registration: watch it, and get it back -------------------------
-                // Losing FUNCSREG: the panel forgot us and the queue was cancelled.
-                if (ps.registered != g_wasRegistered) {
-                    g_wasRegistered = ps.registered;
-                    if (!ps.registered) {
-                        ++g_resyncs;
-                        g_lastResyncMs = now;
-                        LOGI("disp", "REGISTRATION LOST (#%u) — re-arming", (unsigned)g_resyncs);
-                        // Re-owe the clock (the library restores power itself).
-                        if (g_clockHhmm[0]) g_clockPending = true;
-                        // The queue was cancelled: the credited rows never landed.
-                        g_media3.invalidate();
-                    } else {
-                        LOGI("disp", "registered again after %u ms",
-                                       (unsigned)(now - g_lastResyncMs));
-                    }
-                }
-
-                // Resync after 30 s unregistered: begin() resets the FSMs, re-arms the
-                // peer deadline and cancels the queue. 30 s, because normal recovery
-                // (`61 11` + lazy 0x70 probes) takes a few seconds. From here
-                // the library posts begin() to the panel task.
-                {
-                    const bool stuck = !ps.registered && g_lastResyncMs &&
-                                       (uint32_t)(now - g_lastResyncMs) > 30000 &&
-                                       (uint32_t)(now - s_lastAutoMs) > 30000;
-                    if (stuck) {
-                        s_lastAutoMs = now;
-                        if (s_d.ops->postResync()) {
-                            ++s_ownResyncs;
-                            s_postedThisPass = true;
-                        }
-                        if (g_clockHhmm[0]) g_clockPending = true;
-                        LOGI("disp", "resync: FSMs reset, queue cleared (unregistered 30 s)");
-                    }
                 }
             }
 
@@ -1219,6 +771,8 @@ namespace App
                 }
             }
         }
+
+        using namespace Own;
 
         void begin(Cfg::Config& cfg, const Deps& d)
         {
