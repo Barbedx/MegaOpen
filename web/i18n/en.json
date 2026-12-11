@@ -1749,5 +1749,5 @@
  "k.sig.clim_clear": "Climate: clear view",
  "ca.diag.refused": "bus rate not found yet",
  "k.sig.drive_no_lights": "Driving without headlights",
- "k.sig.drive_handbrake": "Driving with the handbrake on"
+ "k.sig.drive_handbrake": "Handbrake up while driving or shifting a gear"
 }

@@ -44,6 +44,10 @@ namespace Vehicle
         // (Settings › Reminders). Each stops below half its speed, so a car
         // crawling round the threshold does not flicker.
         static constexpr uint8_t  LIGHTS_KMH = 10, BRAKE_KMH = 5;
+        // drive_handbrake also on the intent: handbrake up, engine running, under the
+        // speed above, and a gear going in (reverse, or not neutral with the clutch
+        // pressed), held this long (ms) so one odd frame does not shout.
+        static constexpr uint32_t INTENT_MS  = 400;
         static constexpr uint8_t  BAND_PCT   = 12;      // a gear matches within ±12 %
         static constexpr int32_t  SERVICE_STEP = 150;   // km a 0x715 service step (decode_defaults.inc)
 
@@ -120,6 +124,7 @@ namespace Vehicle
         uint64_t _winMm = 0;
         uint64_t _totCounts = 0, _totMm = 0;
         uint64_t _totMs = 0;       // engine-on time since boot (counter frames flowing)
-        bool     _movingLights = false, _movingBrake = false;
+        bool     _movingLights = false, _movingBrake = false, _intent = false;
+        uint32_t _intentMs = 0;
     };
 }
