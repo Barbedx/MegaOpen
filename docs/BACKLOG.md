@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — The door window is built on the main thread and can ANR; on
+  Android 12+ it is capped at 80 % opacity.** (1) `DoorWindow.make()` creates a
+  Filament engine and loads a 3.8 MB model inside the frames' collector (main
+  thread). On emulator-5574 (software GL) pressing BACK on the car screen just
+  as the window was built gave "MegaOpen Companion isn't responding"
+  (`Input dispatching timed out`, 5 s). A slow head unit may do the same. Fix
+  direction: build the engine off the main thread or keep one view alive.
+  (2) logcat: `has a system alert window (type = 2038) with FLAG_NOT_TOUCHABLE
+  and LayoutParams.alpha = 1.00 > 0.80, setting alpha to 0.80`: from Android 12
+  the system clamps such a window to 80 %, so the opacity setting's 100 % is
+  80 % there (a DUDU on Android 9/10 is not affected). Where:
+  `service/DoorWindow.kt` `make()`, the layout params.
 - **2026-12-11 — Reverse gear (R) in the Companion rests on unmeasured rows.**
   The owner asked for R in PiP and on the car (#315). `CarFrame.reverse` takes
   `reverse` (`0x60D` b7.2/2, `DF_STATE2`), `reverse_upc` (`0x215`) or the
