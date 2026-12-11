@@ -91,7 +91,7 @@ class CompanionService : LifecycleService() {
                     prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
                 }
                 last = now
-                if (graph.settings.values.value.car.doorWindow && !panel.showing) doors.update(f.state) else doors.remove()
+                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value) && !panel.showing) doors.update(f.state) else doors.remove()
             }
         }
         // The side panel: on its half while it is chosen and the car screen is not showing the car.
