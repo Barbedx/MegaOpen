@@ -781,8 +781,8 @@ namespace App
 
             const Cfg::Settings& s = cfg.s();
             g_autoTime  = s.autoTime;
-            g_mediaAuto = s.mediaScreen;
-            g_carScreen = s.carScreen;
+            g_mediaAuto = Cfg::showsMedia(s.screenMode);
+            g_carScreen = Cfg::showsCar(s.screenMode);
             memcpy(g_carSig, s.carSig, sizeof(g_carSig));
             g_carPreset = s.carPreset;
             g_media3.setLayout(MegaOpen::MediaScreen::layoutFromName(s.mediaLayout.c_str()));
@@ -949,7 +949,7 @@ namespace App
             const MediaPane::Scene scene = paneAuto ? MediaPane::Scene::Off
                                                     : MediaPane::sceneFromName(s.mediaPane.c_str());
             const bool ok = s_settings.edit([&](MediaSettings& m) {
-                m.mediaAuto = s.mediaScreen;
+                m.mediaAuto = Cfg::showsMedia(s.screenMode);
                 // Width follows the layout, as POST /api/media does.
                 if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());
@@ -964,7 +964,7 @@ namespace App
                 m.paneSpeed  = s.paneSpeed;
                 m.splashMs   = s.trackSplashMs;
                 m.autoTime   = s.autoTime;
-                m.carScreen  = s.carScreen;
+                m.carScreen  = Cfg::showsCar(s.screenMode);
                 memcpy(m.carSig, s.carSig, sizeof(m.carSig));
                 m.carPreset  = s.carPreset;
             });

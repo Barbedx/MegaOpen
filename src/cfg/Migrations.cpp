@@ -62,6 +62,24 @@ namespace Cfg
                 if (s.has("rmBrake"))  c.brakeKmh  = s.getU8("rmBrake", 5);
                 drop(s, {"rmLights", "rmBrake"});
             }
+
+            // v7 -> v8 (1.12.17): the panel menu's one «Screen» choice. The
+            // switches "mediaScr" (now-playing, default on) and "carScr" (the
+            // car rows in its place, default off) become "scrMode"
+            // (Cfg::ScreenMode). Carried over, so the glass looks the same
+            // after the update: the car switch on = Car (it won on the glass
+            // whatever the other said), else now-playing on = Music, both off
+            // = Clock.
+            void toV8(Store& s)
+            {
+                if (!s.has("scrMode")) {
+                    const uint8_t m = s.getBool("carScr", false)  ? 1     // Car
+                                    : s.getBool("mediaScr", true) ? 0     // Music
+                                    :                               3;    // Clock
+                    s.putU8("scrMode", m);
+                }
+                drop(s, {"mediaScr", "carScr"});
+            }
         }
 
         uint8_t run(Store& s, uint8_t& was, Carry& carry)
@@ -80,6 +98,7 @@ namespace Cfg
             if (v < 5) toV5(s);
             if (v < 6) toV6(s);
             if (v < 7) toV7(s, carry);
+            if (v < 8) toV8(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

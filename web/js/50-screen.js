@@ -15,14 +15,13 @@ SCR.screen={title:'nav.screen',async render(m){
  const srcs=enumList('mediaSrc').filter(e=>e.pick&&(ams||!e.ams)).map(e=>[e.v,e.name]),pv=mediaFlat(me).pane;
  m.innerHTML=
  card(t('sc.panel'),
-  row(t('sc.showMusic'),sw('/api/media|auto',me.auto))+
+  row(t('sc.show'),seg('/api/settings|screenMode',regOpts('screenMode'),se.screenMode),'',t('sc.showH'))+
   `<div class="glasswrap"><canvas id="glass" class="glassC" role="img" aria-label="${esc(t('sc.preview'))}"></canvas><small class="muted" id="glassW"></small></div>`+
   row(t('sc.layout'),sel('/api/media|layout',lays.map(l=>[l.id,l.name]),me.layout,'data-str'),lays.length<CAT.layouts.length?esc(t('sc.onlyLayouts',panel.name,lays.map(l=>l.name.split(' · ')[0].toLowerCase()).join(', '))):'')+
   '<div id="lp">'+lpHTML(me)+'</div>'+
   row(t('sc.textSrc'),seg('/api/settings|mediaSource',srcs,srcs.some(s=>s[0]===se.mediaSource)?se.mediaSource:srcs[0][0]),'<span id="srcNow"></span>',
    ams?t('sc.srcAuto'):t('sc.srcNoBle')),'cGlass','full')+
  card(t('sc.car'),
-  row(t('sc.carShow'),sw('/api/settings|carScreen',se.carScreen),'',t('sc.carShowH'))+
   row(t('sc.carWhat'),seg('/api/settings|carPreset',regOpts('carPreset'),se.carPreset),'',t('sc.carWhatH'))+
   `<div class="row muted" id="carHint"${se.carPreset==='trip'?'':' hidden'}>${esc(t('sc.carHint'))}</div>`+[1,2,3].map(i=>row(t('sc.row',i),sel('/api/settings|carSig'+i,regOpts('carSig'+i),se['carSig'+i],'data-str'))).join(''))+
  (hasPane?card(t('sc.pane'),

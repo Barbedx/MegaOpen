@@ -78,10 +78,12 @@ namespace Cfg
         _s.huProtocol  = _p.getString("huProto", "raise112");
         _s.radioCode   = _p.getString("radioCode", "");
         _s.autoTime    = _p.getBool  ("autoTime", true);
-        _s.mediaScreen = _p.getBool  ("mediaScr", true);
-        // isKey first: added after boards were seeded, and an absent key costs
-        // an IDF error line per boot.
-        _s.carScreen = _p.isKey("carScr") ? _p.getBool("carScr", false) : false;
+        {
+            // isKey first: an absent key costs an IDF error line per boot.
+            // 1.12.16's two switches become this in Migrations::toV8.
+            const uint8_t v = _p.isKey("scrMode") ? _p.getUChar("scrMode", 0) : 0;
+            _s.screenMode = v < (uint8_t)ScreenMode::_Count ? v : 0;
+        }
         {
             // By NAME ("carSigN<i>", "" = an empty row): a user signal's id is
             // known only once its formula is (resolveCarSigs). Absent: the
@@ -181,8 +183,7 @@ namespace Cfg
         _p.putString("huProto",  _s.huProtocol.c_str());
         _p.putString("radioCode", _s.radioCode.c_str());
         _p.putBool  ("autoTime", _s.autoTime);
-        _p.putBool  ("mediaScr", _s.mediaScreen);
-        _p.putBool  ("carScr",   _s.carScreen);
+        _p.putUChar ("scrMode",  _s.screenMode);
         {
             static const char* const kName[3] = {"carSigN0", "carSigN1", "carSigN2"};
             for (uint8_t i = 0; i < 3; ++i) {

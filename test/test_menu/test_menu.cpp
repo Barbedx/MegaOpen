@@ -2,6 +2,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <string>
+#include <functional>
+#include <initializer_list>
 #include "ui/MenuEngine.h"
 #include "ui/MenuInput.h"
 #include "ui/MenuSender.h"
@@ -66,6 +68,15 @@ namespace
             }
             return false;
         }
+        // Open each level in turn ("Display", "Popups"): go + Select.
+        bool into(std::initializer_list<const char*> levels)
+        {
+            for (const char* l : levels) {
+                if (!go(l)) return false;
+                e.key(Cmd::Select);
+            }
+            return true;
+        }
     };
 
     // A row as the menu lays it out: left text, right text flush with column w.
@@ -93,15 +104,63 @@ void test_root_rows()
     Fixture f;
     TEST_ASSERT_TRUE(f.e.isOpen());
     TEST_ASSERT_EQUAL(0, f.e.depth());
+    // The owner's audit (2026-12-11): no address or WiFi row without the
+    // glue's AddressView (test_network_level), Service last.
     TEST_ASSERT_EQUAL(7, f.e.count());
-    TEST_ASSERT_EQUAL_STRING("Restart", f.item(6).c_str());
     TEST_ASSERT_EQUAL_STRING("< Exit", f.item(0).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Display", ">").c_str(), f.item(1).c_str());
-    TEST_ASSERT_EQUAL_STRING(pad("Lights", ">").c_str(), f.item(2).c_str());
-    TEST_ASSERT_EQUAL_STRING(pad("Service", ">").c_str(), f.item(3).c_str());   // the log level
-    TEST_ASSERT_EQUAL_STRING(pad("Car data", ">").c_str(), f.item(4).c_str());
-    TEST_ASSERT_EQUAL_STRING("Power off", f.item(5).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Sources", ">").c_str(), f.item(2).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Lights", ">").c_str(), f.item(3).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Live data", ">").c_str(), f.item(4).c_str());
+    TEST_ASSERT_EQUAL_STRING("Screen off (knob on)", f.item(5).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Service", ">").c_str(), f.item(6).c_str());
     TEST_ASSERT_EQUAL(1, f.e.cursor());     // opens past "< Exit"
+}
+
+// Display: the one Screen choice, then its three groups.
+void test_display_level()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Display"}));
+    TEST_ASSERT_EQUAL(5, f.e.count());
+    TEST_ASSERT_EQUAL_STRING("< Back", f.item(0).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Screen", "music").c_str(), f.item(1).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Music", ">").c_str(), f.item(2).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Car", ">").c_str(), f.item(3).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Popups", ">").c_str(), f.item(4).c_str());
+    // Screen is an Enum: Select, step, Select stores the next mode.
+    f.go("Screen");
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
+    f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL_STRING(pad("Screen", "[car]").c_str(), f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
+    TEST_ASSERT_EQUAL_PTR(find("screenMode"), f.e.commitEntry());
+    TEST_ASSERT_EQUAL((uint8_t)Cfg::ScreenMode::Car, f.s.screenMode);
+    // Sources: the track's and the clock's.
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Sources"}));
+    TEST_ASSERT_TRUE(f.go("Track source"));
+    TEST_ASSERT_TRUE(f.go("Clock by phone"));
+}
+
+// One choice, and what each mode turns on on the glass (UiTask reads these).
+void test_screen_modes()
+{
+    using Cfg::ScreenMode;
+    const Cfg::SEntry* e = find("screenMode");
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_EQUAL_STRING("display", e->parent);
+    TEST_ASSERT_EQUAL((int)ScreenMode::_Count - 1, Cfg::Registry::maxOf(*e));
+    const char* const ids[] = {"music", "car", "caricon", "clock"};
+    for (uint8_t i = 0; i < 4; ++i) TEST_ASSERT_EQUAL_STRING(ids[i], Cfg::Registry::enumId(*e, i));
+    TEST_ASSERT_TRUE(Cfg::showsMedia((uint8_t)ScreenMode::Music));
+    TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)ScreenMode::Music));
+    TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::Car));
+    TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::CarIcon));     // drawn as Car for now
+    TEST_ASSERT_FALSE(Cfg::showsMedia((uint8_t)ScreenMode::Clock));
+    TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)ScreenMode::Clock));
+    TEST_ASSERT_NULL(find("mediaScreen"));
+    TEST_ASSERT_NULL(find("carScreen"));
 }
 
 void test_exit_row_closes()
@@ -119,7 +178,8 @@ void test_lights_hidden_without_knobs()
     f.e.begin(&noKnobs, &f.car);
     f.e.open();
     TEST_ASSERT_EQUAL(6, f.e.count());
-    TEST_ASSERT_TRUE(f.go("Car data"));
+    TEST_ASSERT_FALSE(f.go("Lights"));
+    TEST_ASSERT_TRUE(f.go("Live data"));
 }
 
 void test_web_only_settings_stay_out()
@@ -131,7 +191,7 @@ void test_web_only_settings_stay_out()
     f.e.key(Cmd::Select);
     TEST_ASSERT_EQUAL(1, f.e.depth());
     TEST_ASSERT_EQUAL_STRING("< Back", f.item(0).c_str());
-    TEST_ASSERT_TRUE(f.go("Audio screen"));
+    TEST_ASSERT_TRUE(f.go("Screen"));
     TEST_ASSERT_FALSE(f.go("Debounce"));
 }
 
@@ -151,7 +211,7 @@ void test_submenu_and_back_keep_the_cursor()
     f.go("< Back");
     f.e.key(Cmd::Select);
     TEST_ASSERT_EQUAL(0, f.e.depth());
-    TEST_ASSERT_EQUAL(2, f.e.cursor());     // back on Lights
+    TEST_ASSERT_EQUAL(3, f.e.cursor());     // back on Lights
 }
 
 // The ends stop the cursor (the Carminat's menus, MeganeCAN's "no wrap"): a
@@ -174,8 +234,7 @@ void test_cursor_stops_at_the_ends()
 void test_bool_toggles_at_once()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Popups"});
     f.go("Key popup");
     TEST_ASSERT_EQUAL_STRING(pad("Key popup", "On").c_str(), f.item(f.e.cursor()).c_str());
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
@@ -189,8 +248,7 @@ void test_bool_toggles_at_once()
 void test_bool_pressed_twice_toggles_twice()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Popups"});
     f.go("Key popup");
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
     TEST_ASSERT_EQUAL_INT32(0, f.e.commitValue());
@@ -205,8 +263,7 @@ void test_bool_pressed_twice_toggles_twice()
 void test_int_edit_in_brackets_then_commit()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Music"});
     f.go("Carousel");
     TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
     TEST_ASSERT_TRUE(f.e.editing());
@@ -249,8 +306,7 @@ void test_live_entry_commits_every_step()
 void test_edit_back_to_same_value_is_no_commit()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Music"});
     f.go("Text style");
     f.e.key(Cmd::Select);
     f.e.key(Cmd::Next);
@@ -261,8 +317,7 @@ void test_edit_back_to_same_value_is_no_commit()
 void test_enum_wraps_while_editing()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Music"});
     f.go("Text style");
     f.e.key(Cmd::Select);
     f.e.key(Cmd::Prev);
@@ -274,8 +329,7 @@ void test_int_stops_at_its_end()
 {
     Fixture f;
     f.s.paneSpeed = 6;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Music"});
     f.go("Scene speed");
     f.e.key(Cmd::Select);
     TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Next));
@@ -284,8 +338,7 @@ void test_int_stops_at_its_end()
 void test_close_from_inside_an_edit()
 {
     Fixture f;
-    f.go("Display");
-    f.e.key(Cmd::Select);
+    f.into({"Display", "Music"});
     f.go("Carousel");
     f.e.key(Cmd::Select);
     f.e.key(Cmd::Next);
@@ -299,66 +352,92 @@ void test_close_from_inside_an_edit()
     TEST_ASSERT_FALSE(f.e.editing());
 }
 
-void test_restart()
+// «Reboot board» reboots the board (not the panel) and asks first: the
+// question opens on «< No», which goes back without a reboot.
+void test_reboot_board_asks_first()
 {
     Fixture f;
-    TEST_ASSERT_TRUE(f.go("Restart"));
+    TEST_ASSERT_FALSE(f.go("Restart"));
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_TRUE(f.go("Log level"));
+    TEST_ASSERT_TRUE(f.go("Reboot board"));
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
+    TEST_ASSERT_EQUAL(2, f.e.depth());
+    Engine::Screen s;
+    f.e.screen(s);
+    TEST_ASSERT_EQUAL_STRING("Reboot board?", s.header);
+    TEST_ASSERT_EQUAL(2, f.e.count());
+    TEST_ASSERT_EQUAL_STRING("< No", f.item(0).c_str());
+    TEST_ASSERT_EQUAL_STRING("Yes, reboot", f.item(1).c_str());
+    TEST_ASSERT_EQUAL(0, f.e.cursor());                   // on «No»
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));  // No: back, nothing else
+    TEST_ASSERT_EQUAL(1, f.e.depth());
+    TEST_ASSERT_TRUE(f.e.isOpen());
+    TEST_ASSERT_TRUE(f.into({"Reboot board"}));
+    TEST_ASSERT_TRUE(f.go("Yes"));
     TEST_ASSERT_EQUAL(Out::Restart, f.e.key(Cmd::Select));
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
-void test_power_off()
+// «Screen off» darkens the glass only; its row says how it comes back.
+void test_screen_off()
 {
     Fixture f;
-    f.go("Power off");
+    TEST_ASSERT_FALSE(f.go("Power off"));
+    TEST_ASSERT_TRUE(f.go("Screen off"));
+    TEST_ASSERT_TRUE(f.item(f.e.cursor()).size() <= ROW_COLS);
     TEST_ASSERT_EQUAL(Out::PowerOff, f.e.key(Cmd::Select));
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
-
-// The address row: at the root before "Power off" when the glue gives one;
-// choosing it shuts the menu for the full-size notice.
-void test_address_row()
+// Network: one root row, before «Screen off», when the glue gives an address
+// or a join. Its header is the address; «Show address» shuts the menu for the
+// full-size notice; «Join WiFi» keeps it open on the same row.
+void test_network_level()
 {
     Fixture f;
-    TEST_ASSERT_FALSE(f.go("IP "));                 // no AddressView: no row
-    AddressView a;
-    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "IP 192.168.234.46"); };
-    f.e.begin(&f.m, &f.car, &a);
-    f.e.open();
-    TEST_ASSERT_EQUAL(8, f.e.count());
-    TEST_ASSERT_EQUAL_STRING("IP 192.168.234.46", f.item(5).c_str());
-    TEST_ASSERT_EQUAL_STRING("Power off", f.item(6).c_str());
-    TEST_ASSERT_TRUE(f.go("IP "));
-    Engine::Screen s;
-    f.e.screen(s);
-    TEST_ASSERT_TRUE(strlen(s.row[0]) <= ROW_COLS);
-    TEST_ASSERT_EQUAL(Out::Address, f.e.key(Cmd::Select));
-    TEST_ASSERT_FALSE(f.e.isOpen());
-}
-
-// «WiFi: connect»: below the address when the glue can join; Select asks for
-// the join and the menu stays open on the same row (the address row follows).
-void test_wifi_connect_row()
-{
-    Fixture f;
-    TEST_ASSERT_FALSE(f.go("WiFi"));
+    TEST_ASSERT_FALSE(f.go("Network"));               // no AddressView: no row
     AddressView a;
     a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "AP MegaOpen-4580"); };
     a.join = [](void*) {};
     f.e.begin(&f.m, &f.car, &a);
     f.e.open();
-    TEST_ASSERT_EQUAL(9, f.e.count());
-    TEST_ASSERT_EQUAL_STRING("AP MegaOpen-4580", f.item(5).c_str());
-    TEST_ASSERT_EQUAL_STRING("WiFi: connect", f.item(6).c_str());
-    TEST_ASSERT_EQUAL_STRING("Power off", f.item(7).c_str());
-    TEST_ASSERT_TRUE(f.go("WiFi"));
+    TEST_ASSERT_EQUAL(8, f.e.count());
+    TEST_ASSERT_EQUAL_STRING(pad("Network", ">").c_str(), f.item(5).c_str());
+    TEST_ASSERT_TRUE(f.item(6).rfind("Screen off", 0) == 0);
+    TEST_ASSERT_TRUE(f.into({"Network"}));
+    Engine::Screen s;
+    f.e.screen(s);
+    TEST_ASSERT_EQUAL_STRING("AP MegaOpen-4580", s.header);
+    TEST_ASSERT_EQUAL(3, f.e.count());
+    TEST_ASSERT_EQUAL_STRING("Show address", f.item(1).c_str());
+    TEST_ASSERT_EQUAL_STRING("Join WiFi", f.item(2).c_str());
+    TEST_ASSERT_TRUE(f.go("Join WiFi"));
     TEST_ASSERT_EQUAL(Out::WifiJoin, f.e.key(Cmd::Select));
     TEST_ASSERT_TRUE(f.e.isOpen());
-    TEST_ASSERT_EQUAL(6, f.e.cursor());
+    TEST_ASSERT_EQUAL(2, f.e.cursor());
     // The glue's text for the row: a join under way shows where the cursor is.
-    a.joinRow = [](void*, char* out, size_t cap) { snprintf(out, cap, "WiFi: joining.."); };
-    TEST_ASSERT_EQUAL_STRING("WiFi: joining..", f.item(6).c_str());
+    a.joinRow = [](void*, char* out, size_t cap) { snprintf(out, cap, "Joining WiFi.."); };
+    TEST_ASSERT_EQUAL_STRING("Joining WiFi..", f.item(2).c_str());
+    TEST_ASSERT_TRUE(f.go("Show address"));
+    TEST_ASSERT_EQUAL(Out::Address, f.e.key(Cmd::Select));
+    TEST_ASSERT_FALSE(f.e.isOpen());
+}
+
+// No join in the glue: Network holds the address alone.
+void test_network_without_join()
+{
+    Fixture f;
+    AddressView a;
+    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "IP 192.168.234.46"); };
+    f.e.begin(&f.m, &f.car, &a);
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Network"}));
+    TEST_ASSERT_EQUAL(2, f.e.count());
+    TEST_ASSERT_FALSE(f.go("Join"));
+    Engine::Screen s;
+    f.e.screen(s);
+    TEST_ASSERT_EQUAL_STRING("IP 192.168.234.46", s.header);
 }
 
 // ---- the car ------------------------------------------------------------------------
@@ -366,7 +445,7 @@ void test_wifi_connect_row()
 void test_car_groups_with_data_only()
 {
     Fixture f;
-    f.go("Car data");
+    f.go("Live data");
     f.e.key(Cmd::Select);
     TEST_ASSERT_EQUAL(2, f.e.count());                // Back + Engine; Body has none
     TEST_ASSERT_EQUAL_STRING(pad("Engine", ">").c_str(), f.item(1).c_str());
@@ -381,7 +460,7 @@ void test_car_groups_with_data_only()
 void test_refresh_when_data_goes()
 {
     Fixture f;
-    f.go("Car data");
+    f.go("Live data");
     f.e.key(Cmd::Select);
     f.go("Engine");
     f.e.key(Cmd::Select);
@@ -397,7 +476,7 @@ void test_refresh_when_data_goes()
 // The window slides as MeganeCAN's and the OEM's did: the cursor is the panel's
 // highlight (s.sel), it moves inside the two rows, and the text scrolls by one
 // row only when it steps past an edge, the highlight staying on that edge.
-// Root: 0 < Exit, 1 Display, 2 Lights, 3 Service, 4 Car data, 5 Power off, 6 Restart.
+// Root: 0 < Exit, 1 Display, 2 Sources, 3 Lights, 4 Live data, 5 Screen off, 6 Service.
 void test_screen_sliding_window()
 {
     Fixture f;
@@ -416,8 +495,8 @@ void test_screen_sliding_window()
     // Opens on Display: "< Exit" above it in the same window.
     at({0, 1, false, true});
     TEST_ASSERT_EQUAL_STRING("MENU", s.header);   // fixed: a step changes no header
-    f.e.key(Cmd::Next); at({1, 1, true, true});     // [Display  Lights*]
-    f.e.key(Cmd::Next); at({2, 1, true, true});     // [Lights   Service*]
+    f.e.key(Cmd::Next); at({1, 1, true, true});     // [Display  Sources*]
+    f.e.key(Cmd::Next); at({2, 1, true, true});     // [Sources  Lights*]
     f.e.key(Cmd::Next); at({3, 1, true, true});
     f.e.key(Cmd::Next); at({4, 1, true, true});
     f.e.key(Cmd::Next); at({5, 1, true, false});    // the last: no down arrow
@@ -437,11 +516,11 @@ void test_window_kept_across_a_submenu()
 {
     Fixture f;
     f.e.key(Cmd::Next);
-    f.e.key(Cmd::Next);                             // Service, window [Lights Service*]
+    f.e.key(Cmd::Next);                             // Lights, window [Sources Lights*]
     Engine::Screen s;
     f.e.screen(s);
     const uint8_t top = f.e.top(), sel = s.sel;
-    f.e.key(Cmd::Select);                           // into Service
+    f.e.key(Cmd::Select);                           // into Lights
     f.e.screen(s);
     TEST_ASSERT_EQUAL(0, f.e.top());
     TEST_ASSERT_EQUAL(0, s.sel);
@@ -468,13 +547,34 @@ void test_every_row_fits()
             }
         }
     };
-    check();
-    for (const char* g : {"Display", "Lights"}) {
-        f.e.open();
-        f.go(g);
-        f.e.key(Cmd::Select);
+    // Every level of the tree, the Network one and the reboot question too:
+    // each row ending in ">" is opened, checked, and left by "< Back"/"< No".
+    AddressView a;
+    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "AP MegaOpen-4580"); };
+    a.join = [](void*) {};
+    f.e.begin(&f.m, &f.car, &a);
+    f.e.open();
+    uint16_t levels = 0;
+    std::function<void()> walk = [&]() {
+        ++levels;
         check();
-    }
+        for (uint8_t i = 1; i < f.e.count(); ++i) {
+            const std::string r = f.item(i);
+            if (r.empty() || r.back() != '>') continue;
+            const uint8_t depth = f.e.depth();
+            while (f.e.cursor() != i) f.e.key(f.e.cursor() < i ? Cmd::Next : Cmd::Prev);
+            f.e.key(Cmd::Select);
+            TEST_ASSERT_EQUAL_MESSAGE(depth + 1, f.e.depth(), r.c_str());
+            walk();
+            while (f.e.cursor()) f.e.key(Cmd::Prev);
+            f.e.key(Cmd::Select);                  // the level's way back, row 0
+            TEST_ASSERT_EQUAL(depth, f.e.depth());
+        }
+    };
+    walk();
+    // Root, Display + Music/Car/Popups, Sources, Lights + 2 knobs, Live data +
+    // Engine, Network, Service + the question.
+    TEST_ASSERT_EQUAL(14, levels);
 }
 
 // ---- the keys ----------------------------------------------------------------------
@@ -539,7 +639,7 @@ void test_panel_off_knob_press_only_powers_on()
     TEST_ASSERT_FALSE(in.on(ev(Keys::Action::Ok, Keys::State::Press, 3), Mode::PanelOff).consumed());
 }
 
-// ---- one signal as text (the Car data rows and the car screen) ----------------------
+// ---- one signal as text (the Live data rows and the car screen) ----------------------
 
 void test_signal_value_forms()
 {
@@ -624,7 +724,7 @@ void test_trip_rows()
     TEST_ASSERT_EQUAL_STRING("Trip          123.4km?", c);
 }
 
-// Display › Car screen › Preset, stored as its number, by name on the wire.
+// Display › Car › Preset, stored as its number, by name on the wire.
 void test_car_preset_in_the_registry()
 {
     Cfg::Settings s;
@@ -639,7 +739,6 @@ void test_car_preset_in_the_registry()
     TEST_ASSERT_TRUE(Cfg::Registry::set(m, *e, Cfg::Registry::enumIndex(*e, "trip")));
     TEST_ASSERT_EQUAL((uint8_t)Cfg::CarPreset::Trip, s.carPreset);
     TEST_ASSERT_EQUAL_STRING("display.car", find("carSig1")->parent);
-    TEST_ASSERT_EQUAL_STRING("display.car", find("carScreen")->parent);
 }
 
 // The panel shows ASCII only: every row of every settings menu is a tag, a
@@ -655,15 +754,18 @@ void test_every_menu_row_is_ascii()
         }
     };
     rows("root");
-    for (const char* g : {"Display", "Lights", "Service"}) {
+    for (const char* g : {"Display", "Sources", "Lights", "Service"}) {
         TEST_ASSERT_TRUE_MESSAGE(f.go(g), g);
         f.e.key(Cmd::Select);
         rows(g);
-        if (!strcmp(g, "Display") && f.go("Car screen")) {
-            f.e.key(Cmd::Select);
-            rows("Car screen");
-            TEST_ASSERT_TRUE(f.go("< Back"));
-            f.e.key(Cmd::Select);
+        if (!strcmp(g, "Display")) {
+            for (const char* sub : {"Music", "Car", "Popups"}) {
+                TEST_ASSERT_TRUE_MESSAGE(f.go(sub), sub);
+                f.e.key(Cmd::Select);
+                rows(sub);
+                TEST_ASSERT_TRUE(f.go("< Back"));
+                f.e.key(Cmd::Select);
+            }
         }
         TEST_ASSERT_TRUE(f.go("< Back"));
         f.e.key(Cmd::Select);
@@ -803,10 +905,12 @@ int main(int, char**)
     RUN_TEST(test_enum_wraps_while_editing);
     RUN_TEST(test_int_stops_at_its_end);
     RUN_TEST(test_close_from_inside_an_edit);
-    RUN_TEST(test_power_off);
-    RUN_TEST(test_restart);
-    RUN_TEST(test_address_row);
-    RUN_TEST(test_wifi_connect_row);
+    RUN_TEST(test_display_level);
+    RUN_TEST(test_screen_modes);
+    RUN_TEST(test_screen_off);
+    RUN_TEST(test_reboot_board_asks_first);
+    RUN_TEST(test_network_level);
+    RUN_TEST(test_network_without_join);
     RUN_TEST(test_car_groups_with_data_only);
     RUN_TEST(test_refresh_when_data_goes);
     RUN_TEST(test_screen_sliding_window);

@@ -230,8 +230,8 @@ void setup()
         // does nothing then), a join asked or under way, else the offer.
         m.wifiJoinText = []() -> const char* {
             if (g_wifi.off()) return "WiFi off: app on USB";
-            if (g_wifi.joinPending() || g_wifi.connecting()) return "WiFi: joining..";
-            return "WiFi: connect";
+            if (g_wifi.joinPending() || g_wifi.connecting()) return "Joining WiFi..";
+            return "Join WiFi";
         };
         m.wakeUi = App::Ui::wake;
         m.restart = [] {

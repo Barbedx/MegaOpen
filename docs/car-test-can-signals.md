@@ -16,7 +16,7 @@ Mégane II. Doors, boot, lights and indicators are already measured.
   signal with its value, age, source and a ✓ (measured) or ? (hypothesis).
 - Optional, on the glass: Екран → "Екран авто замість аудіо" shows three
   chosen signals (rows 1-3) instead of now-playing, and the panel menu (hold
-  the right knob) has Car data. Both mark an unmeasured value with `?`.
+  the right knob) has Live data. Both mark an unmeasured value with `?`.
 
 **How the yes/no rows read.** Brake, clutch, neutral and both reverse rows
 are Renault 2-bit states: 01 is yes, 00 no, and 10/11 (reserved, not fitted,

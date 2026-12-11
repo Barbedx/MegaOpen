@@ -395,9 +395,14 @@ void WebUi::routesMedia()
                 _cfg->s().mediaStyle = MegaOpen::MediaScreen::styleName(m.style);
                 save = true;
             }
+            // The old switch, kept for the API: off = Clock (nothing of ours),
+            // on = Music unless a screen of ours is chosen already.
             if (d["auto"].is<bool>()) {
-                m.mediaAuto = d["auto"];
-                _cfg->s().mediaScreen = m.mediaAuto;
+                uint8_t& mode = _cfg->s().screenMode;
+                if (!d["auto"].as<bool>())                     mode = (uint8_t)Cfg::ScreenMode::Clock;
+                else if (mode == (uint8_t)Cfg::ScreenMode::Clock) mode = (uint8_t)Cfg::ScreenMode::Music;
+                m.mediaAuto = Cfg::showsMedia(mode);
+                m.carScreen = Cfg::showsCar(mode);
                 save = true;
             }
             // Pane scene or "off", persisted by name like the style. "auto"

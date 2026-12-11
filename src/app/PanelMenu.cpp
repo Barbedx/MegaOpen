@@ -138,7 +138,7 @@ namespace App
             // without a key (an edit in progress is dropped).
             constexpr uint32_t IDLE_MS    = 45000;
 
-            // ---- the car's signals, for "Car data" -----------------------------------
+            // ---- the car's signals, for "Live data" -----------------------------------
             const char* groupTag(void*, uint8_t g) { return Vehicle::groupTag(g); }
 
             uint8_t groups(void*) { return Vehicle::GRP_COUNT; }
@@ -166,7 +166,7 @@ namespace App
                 char body[40];
                 s_d.address(out, cap, body, sizeof(body));
             }
-            // «WiFi: connect» / "WiFi: joining..": the glue's word for the row.
+            // «Join WiFi» / "Joining WiFi..": the glue's word for the row.
             void joinRow(void*, char* out, size_t cap)
             {
                 snprintf(out, cap, "%s", s_d.wifiJoinText());
@@ -329,10 +329,10 @@ namespace App
                         if (s_d.showAddress) s_d.showAddress();
                         break;
                     case MenuUi::Out::WifiJoin:
-                        // The menu stays: the address row above shows the join
-                        // within a few seconds (it is refreshed every second).
+                        // The menu stays: the Network header (the address) shows
+                        // the join within a few seconds (refreshed every second).
                         if (s_d.wifiJoin) s_d.wifiJoin();
-                        // The row itself answers ("WiFi: joining.."), at once
+                        // The row itself answers ("Joining WiFi.."), at once
                         // and then on each refresh: a press with nothing on the
                         // glass was pressed three times more (#292).
                         s_dirty = true;
@@ -343,8 +343,8 @@ namespace App
                         if (s_d.restart) s_d.restart();
                         break;
                     case MenuUi::Out::PowerOff:
-                        // Only from Open: a hold that closed the menu in the
-                        // meantime wins, and the panel stays on.
+                        // «Screen off»: the glass only. Only from Open: a hold
+                        // that closed the menu meanwhile wins, the panel stays on.
                         if (moveMode(Mode::Open, Mode::PanelOff)) {
                             s_d.ops->postPower(false);
                             LOGI("menu", "panel off: a knob press switches it on");

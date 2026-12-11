@@ -39,15 +39,23 @@ Settings and car data on the car's own display.
 | leave a group | `< Back` |
 | close | `< Exit` (the top row), hold the right knob again, or wait 45 s |
 
-The root rows are **Display**, **Lights**, **Service**, **Car data**, the
-board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot)
-and **Power off**. Pressing the address shows it full size with the
-`megaopen.local` name and the boot number (`boot 204`: the number the
-board's log goes by, say it when reporting), the same as when WiFi connects. A yes/no setting toggles on a press; a number or a list opens
+The root rows:
+
+| row | what |
+| --- | --- |
+| **Display** | **Screen**: what the display shows, one choice: `music`, `car` (three rows of car data), `caricon` (for now the same as `car`), `clock` (nothing of ours). Then **Music** (layout, style, scene, carousel, track splash), **Car** (preset, rows 1-3), **Popups** (key popup, its time, notifications) |
+| **Sources** | track source, clock by phone |
+| **Lights** | the knob rings |
+| **Live data** | the car's signals, read-only |
+| **Network** | the header is the board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot). **Show address** shows it full size with the `megaopen.local` name and the boot number (`boot 204`: the number the board's log goes by, say it when reporting), the same as when WiFi connects. **Join WiFi** looks for the saved networks now |
+| **Screen off (knob on)** | the display only; the board runs on |
+| **Service** | log level; **Reboot board** restarts the MegaOpen board (not the display) and asks first: `< No` / `Yes, reboot` |
+
+A yes/no setting toggles on a press; a number or a list opens
 in `[brackets]`: turn to change, press to keep. Changes are saved at once and
 are the same values as on the web.
 
-**Power off** switches the display off. Press either knob to switch it back
+**Screen off** switches the display off. Press either knob to switch it back
 on; turning a knob still changes the volume. Volume keys work while the menu
 is open; track keys move the menu instead.
 
@@ -307,7 +315,7 @@ words beside it are the page's (`w.<code>` in `web/i18n/uk.json`, English in
 | `panel_beside_radio` | штатна магнітола веде шину, MegaOpen малює поверх неї | the extension role, and the stock radio is there | nothing: this is the extension setup |
 | `panel_no_radio` | роль «Доповнення магнітоли», а синхронізації штатної магнітоли нема — … | the extension role, but no stock radio syncs: nothing of ours shows | with no stock radio fitted, set the role to **Емулятор магнітоли**; else check the radio's power and CAN B |
 | `panel_cluster_only` | на цій шині лише щиток приладів, панелі AFFA нема | only an instrument cluster answers on this bus, no AFFA display | CAN B is wired to the wrong bus |
-| `media_off` | екран музики вимкнено | now playing switched off | **Екран → Показувати музику** |
+| `media_off` | екран музики вимкнено | now playing switched off | **Екран → Показувати** (меню щитка: Display › Screen) |
 | `media_no_panel` | панель не зареєстрована, нема де малювати | nothing can be drawn | see `panel_unregistered` |
 | `media_no_phone`, `ancs_no_phone` | телефон не підключено / телефон не підключено | no iPhone connected | pair from the iPhone's Bluetooth settings |
 | `clock_no_source` | нема ні телефона, ні часу від магнітоли | no iPhone, and no clock from the head unit for 2.5 min | pair the iPhone, or check the head unit's UART (health `hu`) |

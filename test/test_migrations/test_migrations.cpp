@@ -157,6 +157,42 @@ void test_v7_carries_the_reminder_speeds()
     TEST_ASSERT_EQUAL_INT16(-1, again.lightsKmh);
 }
 
+// v8: the two screen switches become one choice (Cfg::ScreenMode: 0 Music,
+// 1 Car, 3 Clock), the glass as it was: the car switch won over the other.
+void test_v8_screen_switches_become_one_choice()
+{
+    struct Case { const char* media; const char* car; const char* mode; };
+    const Case cases[] = {
+        {nullptr, nullptr, "0"},     // a board that never saved: the defaults, Music
+        {"1", "0", "0"},
+        {"1", "1", "1"},
+        {"0", "1", "1"},             // the car screen showed with music off
+        {"0", "0", "3"},             // neither: the panel's own clock
+        {"0", nullptr, "3"},
+    };
+    for (const Case& k : cases) {
+        Fake f;
+        f.kv = {{"cfgVer", "7"}};
+        if (k.media) f.kv["mediaScr"] = k.media;
+        if (k.car) f.kv["carScr"] = k.car;
+        TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+        TEST_ASSERT_EQUAL_STRING(k.mode, f.kv["scrMode"].c_str());
+        TEST_ASSERT_FALSE(f.has("mediaScr"));
+        TEST_ASSERT_FALSE(f.has("carScr"));
+    }
+}
+
+// A stored choice is the owner's; the old keys still go.
+void test_v8_keeps_a_stored_choice()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "7"}, {"scrMode", "2"}, {"carScr", "1"}, {"mediaScr", "1"}};
+    run(f);
+    TEST_ASSERT_EQUAL_STRING("2", f.kv["scrMode"].c_str());
+    TEST_ASSERT_FALSE(f.has("mediaScr"));
+    TEST_ASSERT_FALSE(f.has("carScr"));
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -191,6 +227,8 @@ int main(int, char**)
     RUN_TEST(test_v5_drops_the_guessed_first_gear_only);
     RUN_TEST(test_v6_drops_the_tyre_settings);
     RUN_TEST(test_v7_carries_the_reminder_speeds);
+    RUN_TEST(test_v8_screen_switches_become_one_choice);
+    RUN_TEST(test_v8_keeps_a_stored_choice);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

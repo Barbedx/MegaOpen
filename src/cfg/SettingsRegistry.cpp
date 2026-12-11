@@ -108,6 +108,18 @@ namespace Cfg
             [](uint8_t) -> const char* { return nullptr; },
             "carPreset",
         };
+
+        // Cfg::ScreenMode, row = value; the ids are what the panel menu shows.
+        const SEnum kScreenModes = {
+            [] { return (uint8_t)ScreenMode::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"music", "car", "caricon", "clock"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)ScreenMode::_Count, "one id a mode");
+                return i < (uint8_t)ScreenMode::_Count ? kId[i] : "music";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "screenMode",
+        };
 #endif
 
         const SEnum kBleModes = { Catalog::bleModeCount, Catalog::bleModeId, Catalog::bleModeName, "ble" };
@@ -324,52 +336,59 @@ namespace Cfg
         const SEntry kTable[] = {
 #if FEATURE_DISPLAY_CAN    // the screen: nothing to set on a build without the panel
             // ---- the screen ------------------------------------------------
+            // The panel menu shows this tree as it stands (MenuEngine): Display
+            // › Screen (the one choice of what the glass shows) and its three
+            // groups, then Sources. The owner's menu audit, 2026-12-11.
             G("display", "Display", nullptr, WM),
-            {"mediaScreen", "Audio screen", "display", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.mediaScreen), S_PUT(s.mediaScreen = v != 0)},
-            // Display › Car screen: on/off, the preset, the custom rows.
-            G("display.car", "Car screen", "display", WM),
-            {"carScreen", "Show", "display.car", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.carScreen), S_PUT(s.carScreen = v != 0)},
-            {"carPreset", "Preset", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kCarPresets, S_GET(s.carPreset), S_PUT(s.carPreset = (uint8_t)v)},
-            {"carSig1", "Car row 1", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[0])), S_PUT(s.carSig[0] = sigOfRow(v))},
-            {"carSig2", "Car row 2", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[1])), S_PUT(s.carSig[1] = sigOfRow(v))},
-            {"carSig3", "Car row 3", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[2])), S_PUT(s.carSig[2] = sigOfRow(v))},
-            {"mediaLayout", "Layout", "display", SType::Enum, WM, AP_UI,
+            {"screenMode", "Screen", "display", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kScreenModes, S_GET(s.screenMode), S_PUT(s.screenMode = (uint8_t)v)},
+            // Display › Music: how now-playing looks.
+            G("display.music", "Music", "display", WM),
+            {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kLayouts, S_GET(rowOf(kLayouts, s.mediaLayout)),
              S_PUT(s.mediaLayout = kLayouts.id((uint8_t)v))},
-            {"mediaStyle", "Text style", "display", SType::Enum, WM, AP_UI,
+            {"mediaStyle", "Text style", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kStyles, S_GET(rowOf(kStyles, s.mediaStyle)),
              S_PUT(s.mediaStyle = kStyles.id((uint8_t)v))},
-            {"mediaPane", "Scene", "display", SType::Enum, WM, AP_UI,
+            {"mediaPane", "Scene", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kPanes, S_GET(rowOf(kPanes, s.mediaPane)),
              S_PUT(s.mediaPane = kPanes.id((uint8_t)v))},
             // 5..600 s per stop (the /api/media rule).
-            {"paneCycleS", "Carousel", "display", SType::Int, WM, AP_UI,
+            {"paneCycleS", "Carousel", "display.music", SType::Int, WM, AP_UI,
              5, 600, 5, "s", nullptr, S_GET(s.paneCycleS), S_PUT(s.paneCycleS = (uint16_t)v)},
             // 1..6: past that it stops reading as motion at two images a second.
-            {"paneSpeed", "Scene speed", "display", SType::Int, WM, AP_UI,
+            {"paneSpeed", "Scene speed", "display.music", SType::Int, WM, AP_UI,
              1, 6, 1, nullptr, nullptr, S_GET(s.paneSpeed), S_PUT(s.paneSpeed = (uint8_t)v)},
             // 0 = off, else 1..20 s; a value under a second becomes one.
-            {"trackSplashMs", "Track splash", "display", SType::Int, WM, AP_UI,
+            {"trackSplashMs", "Track splash", "display.music", SType::Int, WM, AP_UI,
              0, 20000, 1000, "ms", nullptr, S_GET(s.trackSplashMs),
              S_PUT(s.trackSplashMs = (uint16_t)(v <= 0 ? 0 : (v < 1000 ? 1000 : v)))},
-            {"autoTime", "Phone clock", "display", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.autoTime), S_PUT(s.autoTime = v != 0)},
-            {"keyPopup", "Key popup", "display", SType::Bool, WM, AP_UI,
+            // Display › Car: the car screen's rows, the preset or the own three.
+            G("display.car", "Car", "display", WM),
+            {"carPreset", "Preset", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kCarPresets, S_GET(s.carPreset), S_PUT(s.carPreset = (uint8_t)v)},
+            {"carSig1", "Row 1", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[0])), S_PUT(s.carSig[0] = sigOfRow(v))},
+            {"carSig2", "Row 2", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[1])), S_PUT(s.carSig[1] = sigOfRow(v))},
+            {"carSig3", "Row 3", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[2])), S_PUT(s.carSig[2] = sigOfRow(v))},
+            // Display › Popups: what comes over the screen for a moment.
+            G("display.popups", "Popups", "display", WM),
+            {"keyPopup", "Key popup", "display.popups", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.keyPopup), S_PUT(s.keyPopup = v != 0)},
             // Shorter than a glance, or longer than a screen, is refused.
-            {"keyPopupMs", "Popup time", "display", SType::Int, WM, AP_UI,
+            {"keyPopupMs", "Popup time", "display.popups", SType::Int, WM, AP_UI,
              300, 10000, 100, "ms", nullptr, S_GET(s.keyPopupMs), S_PUT(s.keyPopupMs = (uint16_t)v)},
-            {"ancsPopup", "Notifications", "display", SType::Bool, WM, AP_UI,
+            {"ancsPopup", "Notifications", "display.popups", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.ancsPopup), S_PUT(s.ancsPopup = v != 0)},
-            {"mediaSource", "Track source", "display", SType::Enum, WM, AP_MEDIA,
+            // ---- where the track and the time come from -------------------
+            G("sources", "Sources", nullptr, WM),
+            {"mediaSource", "Track source", "sources", SType::Enum, WM, AP_MEDIA,
              0, 0, 0, nullptr, &kSources, S_GET(rowOf(kSources, s.mediaSource)),
              S_PUT(s.mediaSource = kSources.id((uint8_t)v))},
+            {"autoTime", "Clock by phone", "sources", SType::Bool, WM, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.autoTime), S_PUT(s.autoTime = v != 0)},
 #endif
 
             // ---- the knob lights -------------------------------------------

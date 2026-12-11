@@ -46,10 +46,10 @@ namespace App
             // 192.168.4.1). ui task. showAddress: the notice, full size.
             void (*address)(char* head, size_t hn, char* body, size_t bn) = nullptr;
             void (*showAddress)() = nullptr;
-            // «WiFi: connect» (WifiManager::joinNow), null: no row. Any task.
+            // «Join WiFi» (WifiManager::joinNow), null: no row. Any task.
             void (*wifiJoin)() = nullptr;
-            // The «WiFi: connect» row's text ("WiFi: joining.." while a join
-            // is asked for or under way), null: always «WiFi: connect». Ui task.
+            // The «Join WiFi» row's text ("Joining WiFi.." while a join
+            // is asked for or under way), null: always «Join WiFi». Ui task.
             const char* (*wifiJoinText)() = nullptr;
             // Wakes the ui task for a key just posted (App::Ui::wake). Keys task.
             void (*wakeUi)() = nullptr;

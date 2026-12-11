@@ -4,21 +4,27 @@
 #include "../cfg/SettingsRegistry.h"
 
 // The panel menu: a tree drawn from the settings registry, the car's live
-// signals and two actions, walked with four commands. It decides what the
+// signals and a few actions, walked with four commands. It decides what the
 // two rows say; it never renders, never stores, never sees a key event.
 //
 //   MENU
-//   ├─ < Exit     closes the menu (the cursor opens on the row below it)
-//   ├─ the registry's top-level F_MENU groups (Display, Lights), each a
-//   │  list of its available children; a child group opens another level
-//   ├─ Car data   one row per signal group the car has data for, then the
-//   │             signals of that group, read-only
-//   └─ Power off
+//   ├─ < Exit        closes the menu (the cursor opens on the row below it)
+//   ├─ the registry's top-level F_MENU groups but Service (Display, Sources,
+//   │  Lights), each a list of its available children; a child group opens
+//   │  another level (Display › Music, Car, Popups)
+//   ├─ Live data     one row per signal group the car has data for, then the
+//   │                signals of that group, read-only
+//   ├─ Network       header: the address; Show address (the full-size
+//   │                notice), Join WiFi (the glue's text while it joins)
+//   ├─ Screen off    the panel's glass only; a knob press lights it again
+//   └─ Service       the registry's Service group, then Reboot board, which
+//                    asks first: "< No" (the cursor) / "Yes, reboot"
 //
 // Every level below the root starts with "< Back". Next/Prev move the cursor
-// (wrapping); Select opens, toggles a Bool, or starts editing an Int/Enum,
-// whose value is then shown [in brackets] and stepped by Next/Prev until a
-// second Select commits it. Close shuts the menu from any depth.
+// and stop at the ends (no wrap, #292); Select opens, toggles a Bool, or starts
+// editing an Int/Enum, whose value is then shown [in brackets] and stepped by
+// Next/Prev (an Enum wraps) until a second Select commits it. Close shuts the
+// menu from any depth. The owner's menu audit (2026-12-11) set the names.
 //
 // A commit is reported, not applied: the caller hands the entry and value to
 // whoever owns the settings, and the next render reads the stored value.
@@ -46,15 +52,18 @@ namespace MenuUi
         void*       ctx = nullptr;
     };
 
-    // The board's address, from the glue: one row at the root ("IP 192.168.1.15",
-    // "AP MegaOpen-4580"), ASCII, at most ROW_COLS. Null: no row.
+    // The board's address and WiFi, from the glue: the Network level. Both
+    // null: no Network row at the root.
     struct AddressView {
+        // The address ("IP 192.168.1.15", "AP MegaOpen-4580"), ASCII, at most
+        // ROW_COLS: the Network level's header. Null: no «Show address» row
+        // and the header reads «Network».
         void  (*row)(void* ctx, char* out, size_t cap) = nullptr;
-        // Null: no «WiFi: connect» row. Set: the row below the address, and
-        // Select asks the glue to scan and join the saved networks now.
+        // Null: no «Join WiFi» row. Set: Select asks the glue to scan and join
+        // the saved networks now.
         void  (*join)(void* ctx) = nullptr;
-        // Null: the row reads «WiFi: connect». Set: its text, so a join under
-        // way shows on the row the cursor is on ("WiFi: joining..").
+        // Null: the row reads «Join WiFi». Set: its text, so a join under way
+        // shows on the row the cursor is on ("Joining WiFi..").
         void  (*joinRow)(void* ctx, char* out, size_t cap) = nullptr;
         void* ctx = nullptr;
     };
@@ -66,10 +75,10 @@ namespace MenuUi
         Redraw,     // the rows changed
         Commit,     // a value to store: commitEntry() / commitValue(); redraw too
         Closed,     // the menu shut
-        PowerOff,   // "Power off" chosen; the menu shut
-        Address,    // the address row chosen; the menu shut (the glue shows it full size)
-        WifiJoin,   // «WiFi: connect» chosen; the menu stays open (the address row follows)
-        Restart,    // "Restart" chosen; the menu shut (the glue reboots the board)
+        PowerOff,   // «Screen off» chosen; the menu shut (the glue darkens the glass)
+        Address,    // «Show address» chosen; the menu shut (the glue shows it full size)
+        WifiJoin,   // «Join WiFi» chosen; the menu stays open (the header follows)
+        Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
     };
 
     class Engine {
@@ -125,7 +134,10 @@ namespace MenuUi
         static constexpr uint8_t MAX_DEPTH = 4;
 
     private:
-        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal, Address, WifiJoin, PowerOff, Restart };
+        // Network and RebootAsk open a level (Network's rows; «< No» / «Yes,
+        // reboot»); Restart is that «Yes».
+        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
+                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 

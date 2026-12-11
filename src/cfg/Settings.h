@@ -18,6 +18,19 @@ namespace Cfg
     // Stored as the number, so new presets are appended.
     enum class CarPreset : uint8_t { Custom = 0, Trip, _Count };
 
+    // What the panel shows when nothing else holds the glass: one choice
+    // (the owner, 2026-12-11: two switches left "which one wins" unclear).
+    // Music: now-playing. Car: the car rows in its place. CarIcon: the car
+    // rows with a picture beside them (drawn as Car until its own screen
+    // lands). Clock: nothing of ours, the panel's own clock.
+    // Stored as the number, so new modes are appended.
+    enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, _Count };
+    inline bool showsMedia(uint8_t m) { return m != (uint8_t)ScreenMode::Clock; }
+    inline bool showsCar(uint8_t m)
+    {
+        return m == (uint8_t)ScreenMode::Car || m == (uint8_t)ScreenMode::CarIcon;
+    }
+
     struct Settings {
         // network
         Text<33> ssid = MO_WIFI_SSID;      // defaults: src/secrets.example.h
@@ -76,13 +89,12 @@ namespace Cfg
         // drawn inside the menu/media screen, so we compose one there.
         bool     autoTime = true;
 
-        // Show the now-playing screen. Persisted.
-        bool     mediaScreen = true;
+        // What the panel shows (ScreenMode). Persisted.
+        uint8_t  screenMode = (uint8_t)ScreenMode::Music;
 
-        // The car screen: three signals instead of now-playing, one per row
-        // of a fullscreen. carSig holds Vehicle::Sig ids, SIG_COUNT = an empty
+        // The car screen's rows (ScreenMode::Car): one signal per row of a
+        // fullscreen. carSig holds Vehicle::Sig ids, SIG_COUNT = an empty
         // row; NVS keeps their names (Config::resolveCarSigs).
-        bool     carScreen = false;
         uint8_t  carSig[3] = {Vehicle::SIG_ENG_TEMP, Vehicle::SIG_BATT_V, Vehicle::SIG_FUEL_LEVEL};
         // What the rows are: a CarPreset (0 = carSig, 1 = the trip rows).
         uint8_t  carPreset = 0;

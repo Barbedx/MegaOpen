@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — the panel menu audit (owner): the menu's header comment did not say what the code did.**
+  `src/ui/MenuEngine.h` said Next/Prev move the cursor "(wrapping)" while `Engine::key`
+  stops at the ends since #292 (9d8f633, `test_cursor_stops_at_the_ends`), and its tree
+  listed only «Power off» (no address, «WiFi: connect» or «Restart» rows). Rewritten with
+  the new tree on fix/menu. Left from the same audit, not done: Display › Music's «Layout»
+  (15 layouts) and «Scene» (20 scenes) both offer `clock`, `vu` and `tape`
+  (`MediaScreen.cpp` layout list, `MediaPane.h` Scene), two names for one look each;
+  «Car+icon» is a choice drawn as «Car» until its screen lands (step 2: the car rows
+  with a 48x48 picture beside them; the art is AffaDisplay `d4583fd^:tools/gen_navicons.js`,
+  on glass in ebbdda3, bitmaps in its `examples/shared/nav_images.h`).
+
 - **2026-12-11 — rc3 in the car: the roof fold started only at "stowed"; the DUDU slot showed the menu.**
   Roof: `Sig.roofUp` dropped `roof_pos` 2/3 (closing/opening) as "unknown", so the view waited
   for 1; now 3 folds and 2 raises at once (fix/roof-slot). `roof_pos` itself is still a
