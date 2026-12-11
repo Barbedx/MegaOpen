@@ -85,7 +85,7 @@ fun CanScreen(graph: AppGraph) {
             }
         }
         if (tab == 0) Signals(snap.rows.filter { CanData.matches(it, query) && (!onlyBad || it.mismatch) })
-        else Sent(snap, query)
+        else Sent(graph, snap, query)
     }
 }
 
@@ -144,7 +144,7 @@ private fun ago(ms: Long?): String = when {
 }
 
 @Composable
-private fun Sent(s: CanPoller.Snapshot, q: String) {
+private fun Sent(graph: AppGraph, s: CanPoller.Snapshot, q: String) {
     val t = q.trim().lowercase()
     LazyColumn(Modifier.fillMaxSize()) {
         item { Text(stringResource(R.string.can_sent_hu), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)) }
@@ -167,6 +167,36 @@ private fun Sent(s: CanPoller.Snapshot, q: String) {
                 Text(ago(f.ageMs), fontFamily = MONO, fontSize = 12.sp, color = DIM, modifier = Modifier.weight(0.7f))
             }
         }
+        item { HuParsed(graph, s, t) }
         item { Text(stringResource(R.string.can_panel_note), color = HI, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
+    }
+}
+
+/** "What the head unit parsed" (com.syu.ms) beside what the board sent: the same fact twice, differences marked. */
+@Composable
+private fun HuParsed(graph: AppGraph, s: CanPoller.Snapshot, t: String) {
+    val state by graph.syu.state.collectAsStateWithLifecycle()
+    val values by graph.syu.values.collectAsStateWithLifecycle()
+    val dash by graph.syu.dash.collectAsStateWithLifecycle()
+    val up = state == ua.megaopen.companion.car.SyuCanbus.State.Connected
+    Text(stringResource(R.string.can_hu_parsed), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+    if (!up) {
+        Text(stringResource(R.string.can_syu_none, state.name), color = HI, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
+        return
+    }
+    val rows = HuCompare.rows(HuCompare.sentPayloads(s.uart)) { values[it]?.ints?.firstOrNull() }
+        .filter { t.isEmpty() || it.label.lowercase().contains(t) }
+    if (rows.isEmpty()) Text(stringResource(R.string.can_hu_nothing), color = DIM, fontSize = 12.sp)
+    for (r in rows) Row(Modifier.fillMaxWidth().background(if (r.ok == false) Color(0x33FF8A65) else Color.Transparent).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(r.label, fontSize = 13.sp, modifier = Modifier.weight(2.4f))
+        Text(stringResource(R.string.can_we_sent) + " " + r.sent, fontFamily = MONO, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
+        Text(stringResource(R.string.can_hu_said) + " " + r.hu, fontFamily = MONO, fontSize = 12.sp, modifier = Modifier.weight(1.6f))
+        Text(when (r.ok) { true -> "✓"; false -> "≠"; null -> "—" }, color = when (r.ok) { true -> OK; false -> BAD; null -> DIM }, modifier = Modifier.weight(0.4f))
+    }
+    if (dash.isNotEmpty()) {
+        Text(stringResource(R.string.can_dash), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Text(dash.toSortedMap().entries.joinToString("   ") { (i, v) -> "${HuCompare.dashName(i) ?: "#$i"}=$v" },
+            fontFamily = MONO, fontSize = 12.sp, color = DIM)
     }
 }

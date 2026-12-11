@@ -329,4 +329,10 @@
     <string name="can_no_data">no data, not sent</string>
     <string name="can_uart">On the head unit UART, newest first (%1$d frames in all)</string>
     <string name="can_panel_note">The panel frames (AFFA) are not visible here: the board has no route for them (only the TRC log). The firmware needs an endpoint with the panel\'s last TX and RX frames.</string>
+    <string name="can_hu_parsed">What the head unit parsed (com.syu.ms) against what we sent</string>
+    <string name="can_syu_none">com.syu.ms is unavailable (%1$s): this is not an FYT head unit, or its service is not answering.</string>
+    <string name="can_hu_nothing">No comparable frame sent yet (0x24 doors, 0x7D 01 lights, 0x7D 03 speed).</string>
+    <string name="can_we_sent">we sent</string>
+    <string name="can_hu_said">HU parsed</string>
+    <string name="can_dash">The head unit\'s dashboard (code 1049, index=value)</string>
 </resources>

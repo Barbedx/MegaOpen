@@ -47,6 +47,10 @@ class SyuCanbus(private val ctx: Context) {
     /** code → its last update. */
     val values: StateFlow<Map<Int, Value>> = _values
 
+    private val _dash = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    /** Update code 1049 (the DUDU dashboard): index → its last value. */
+    val dash: StateFlow<Map<Int, Int>> = _dash
+
     private val lock = Any()
     private var module: IBinder? = null
     private var bound = false
@@ -67,6 +71,7 @@ class SyuCanbus(private val ctx: Context) {
                 _values.value = _values.value + (updateCode to
                     Value(updateCode, ints, flts, strs, SystemClock.elapsedRealtime(), (old?.count ?: 0) + 1))
             }
+            if (updateCode == DASH) _dash.value = ua.megaopen.companion.canview.HuCompare.dash(_dash.value, ints)
             if (LOG) Log.d(TAG, "u $updateCode ${ints?.contentToString()} ${flts?.contentToString()} ${strs?.contentToString()}")
             return true
         }
@@ -167,8 +172,12 @@ class SyuCanbus(private val ctx: Context) {
         const val LAMP_B1 = 143       // b1: free in our mask (fog later?)
         const val LAMP_B2 = 144       // b2: free
         const val SPEED_KMH = 1031    // km/h, whole
+        const val DASH = 1049         // {index, value}: the DUDU dashboard (docs/hu-decoder.md §1)
+        const val CANBUS_ID = 1000    // the canbus profile id
 
         val CODES: List<Int> = listOf(DOOR_BONNET, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, DOOR_BOOT,
-            LAMP_DIPPED, LAMP_MAIN, LAMP_POS, IND_RIGHT, IND_LEFT, LAMP_B1, LAMP_B2, SPEED_KMH)
+            LAMP_DIPPED, LAMP_MAIN, LAMP_POS, IND_RIGHT, IND_LEFT, LAMP_B1, LAMP_B2, SPEED_KMH,
+            // only for the CAN view (diagnosis): the car-info codes and the dashboard
+            97, 153, 154, CANBUS_ID, DASH)
     }
 }

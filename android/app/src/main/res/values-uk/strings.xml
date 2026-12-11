@@ -320,4 +320,10 @@
     <string name="can_no_data">немає даних, не шлеться</string>
     <string name="can_uart">UART магнітоли, найновіші зверху (усього кадрів: %1$d)</string>
     <string name="can_panel_note">Кадрів панелі (AFFA) тут не видно: у плати немає для них маршруту (лише TRC-лог). Від прошивки потрібен endpoint з останніми TX і RX кадрами панелі.</string>
+    <string name="can_hu_parsed">Що розібрала магнітола (com.syu.ms) проти того, що ми шлемо</string>
+    <string name="can_syu_none">com.syu.ms недоступний (%1$s): це не FYT-магнітола або її сервіс не відповідає.</string>
+    <string name="can_hu_nothing">Ще не надіслано кадрів, які можна порівняти (0x24 двері, 0x7D 01 світло, 0x7D 03 швидкість).</string>
+    <string name="can_we_sent">шлемо</string>
+    <string name="can_hu_said">ГУ розібрало</string>
+    <string name="can_dash">Дашборд магнітоли (код 1049, індекс=значення)</string>
 </resources>
