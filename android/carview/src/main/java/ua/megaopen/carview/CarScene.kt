@@ -69,7 +69,10 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     private val glowGlass = HashMap<String, List<MaterialInstance>>()
     private val wheelParts = ArrayList<List<Part>>()
     /** Road marks: entity, its lateral place, its index along the road. */
-    private class Mark(val entity: Int, val z0: Float, val i: Int, val spacing: Float)
+    private class Mark(val entity: Int, val z0: Float, val i: Int, val spacing: Float, val edge: Boolean)
+    private var roadStyle = CarModel.roadStyle(null)
+    /** The marks' travel: the road's, times the style's [CarModel.RoadStyle.move]. */
+    private var markTravel = 0f
     private val marks = ArrayList<Mark>()
     private var city = 0
     /** 0 parked … 1 driving (car.js modeT). */
@@ -121,7 +124,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
                 else -> { if (n == "city") city = e; continue }
             }
             // dashes every 4 m (16 a side), edge pieces every 2 m (32 a side)
-            marks += Mark(e, if (n[5] == 'L') -z0 else z0, n.takeLast(2).toInt(), if (n.startsWith("edge_")) 2f else Motion.DASH_SPACING)
+            marks += Mark(e, if (n[5] == 'L') -z0 else z0, n.takeLast(2).toInt(), if (n.startsWith("edge_")) 2f else Motion.DASH_SPACING, n.startsWith("edge_"))
         }
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, 0)
         if (lamps != null) for ((what, names) in CarModel.lampNodes)
@@ -177,7 +180,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             clearColor = doubleArrayOf(0.007, 0.0075, 0.009, 1.0); clear = true
         }
         view.fogOptions = View.FogOptions().apply {
-            enabled = true; distance = 12f; density = 0.08f; heightFalloff = 0.5f; maximumOpacity = 1f
+            enabled = true; distance = 12f; density = FOG_DENSITY; heightFalloff = 0.5f; maximumOpacity = 1f
             color = floatArrayOf(0.007f, 0.0075f, 0.009f)
         }
         setLamps(0)
@@ -314,6 +317,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     }
 
     private companion object {
+        const val FOG_DENSITY = 0.08f
         /** Backdrop and fog colour (linear): the near-black of the full screen, a blue-grey dusk for a tall slot. */
         /** The chase camera's distance in a tall slot (share of the full-screen one). */
         const val SLOT_CHASE_PULL = 0.78f
@@ -386,10 +390,15 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             val m = Motion.mul(steer, Motion.rotation('z', spin))
             for (q in p) tm.setTransform(tm.getInstance(q.entity), Motion.mul(q.base, m))
         }
-        val k = Motion.curvature(s.steeringDeg, model.wheelbase)
+        val k = Motion.curvature(s.steeringDeg, model.wheelbase) * roadStyle.bend
+        markTravel += Motion.groundSpeed(s.speedKmh, s.lamps.reverse) * dt * roadStyle.move
+        if (kotlin.math.abs(markTravel) > 1e4f) markTravel %= Motion.DASH_SPACING * Motion.DASHES
         for (mk in marks) {
-            val (x, z, yaw) = Motion.mark(mk.i, mk.z0, travel, k, mk.spacing)
-            tm.setTransform(tm.getInstance(mk.entity), Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw)))
+            // the style's lanes: the solid pieces run along our lane's sides instead of the road's edges
+            val z0 = if (mk.edge && roadStyle.lanes) kotlin.math.sign(mk.z0) * Motion.LANE_HALF else mk.z0
+            val (x, z, yaw) = Motion.mark(mk.i, z0, markTravel, k, mk.spacing)
+            tm.setTransform(tm.getInstance(mk.entity), Motion.mul(Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw)),
+                Motion.identity().also { it[10] = roadStyle.width }))   // the style's width: the marks narrower across
         }
         if (kotlin.math.abs(v) > 0.05f) moving = true
         // the driving view
@@ -479,6 +488,16 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             for (e in lowBeams) if (beams and 1 != 0) scene.addEntity(e) else scene.removeEntity(e)
             for (e in mainBeams) if (beams and 2 != 0) scene.addEntity(e) else scene.removeEntity(e)
         }
+    }
+
+    /** The road's look while driving ([CarModel.RoadStyle], Settings). */
+    fun road(style: CarModel.RoadStyle) {
+        roadStyle = style
+        for (mk in marks) if (rm.hasComponent(mk.entity))
+            rm.setLayerMask(rm.getInstance(mk.entity), 0xff, if (if (mk.edge) style.edges else style.dashes) 1 else 0)
+        val c = CarModel.lineColor
+        for (mk in marks) eachMaterial(mk.entity) { it.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * style.brightness, c[1] * style.brightness, c[2] * style.brightness, 1f) }
+        view.fogOptions = view.fogOptions.apply { density = FOG_DENSITY * style.fog }
     }
 
     /** The number plates' picture ([Plate.render]); bodies without plates ignore it. */

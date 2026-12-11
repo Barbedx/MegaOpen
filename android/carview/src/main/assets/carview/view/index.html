@@ -172,8 +172,17 @@ road.traverse(o => {
   if (!m) return;
   const z0 = (m[1] === 'dash' ? SC.laneHalf : SC.edgeZ) * (m[2] === 'L' ? -1 : 1);
   o.matrixAutoUpdate = false;
-  marks.push({ o, z0, i: +m[3], spacing: m[1] === 'edge' ? SC.edgeSpacing : SC.dashSpacing });
+  marks.push({ o, z0, i: +m[3], spacing: m[1] === 'edge' ? SC.edgeSpacing : SC.dashSpacing, edge: m[1] === 'edge' });
 });
+// CarScene.road: the road's look while driving, a style of models.json scene.roadStyles (Settings, HU.road, ?road=)
+const lineMats = new Set(); for (const m of marks) m.o.traverse(x => { if (x.isMesh) for (const mt of [].concat(x.material)) lineMats.add(mt); });
+let roadStyle = SC.roadStyles[SC.roadStyle], markTravel = 0;
+function setRoad(id) {
+  roadStyle = SC.roadStyles[id] || SC.roadStyles[SC.roadStyle];
+  for (const m of marks) m.o.visible = m.edge ? roadStyle.edges : roadStyle.dashes;
+  for (const mt of lineMats) mt.color.setRGB(...SC.lineColor.map(c => c * roadStyle.brightness), THREE.LinearSRGBColorSpace);
+  setScene(st.night);
+}
 const named = (root, n) => root.getObjectByName(n) || root.getObjectByName(n.replace(/[\[\]\.:\/]/g, '').replace(/\s/g, '_'));
 // matrixAutoUpdate off: every change of .matrix sets matrixWorldNeedsUpdate, or three keeps the old pose
 const part = n => { const o = named(car, n); if (!o) return null; o.updateMatrix(); o.matrixAutoUpdate = false; return { o, base: o.matrix.clone() }; };
@@ -280,7 +289,7 @@ function drawPlate(text, country) {
 function setScene(night) {
   st.night = night;
   scene.background = new THREE.Color(night ? 0x07080b : 0x2a2d34);
-  scene.fog = new THREE.FogExp2(scene.background, night ? SC.fog.density * 0.45 : SC.fog.density * 0.25);   // Filament: fog from 12 m
+  scene.fog = new THREE.FogExp2(scene.background, (night ? SC.fog.density * 0.45 : SC.fog.density * 0.25) * (typeof roadStyle === 'undefined' ? 1 : roadStyle.fog));   // Filament: fog from 12 m, x the road style's
   scene.environmentIntensity = night ? 0.18 : 1.0;
   key.intensity = night ? 0.25 : 1.6; fill.intensity = night ? 0.08 : 0.5;
   renderer.toneMappingExposure = night ? 1.1 : 0.85;
@@ -404,6 +413,7 @@ window.HU = {
   },
   setGraphics(mode) { applyQuality(mode === 'eco'); },
   plate(p) { if (plateMats.length) drawPlate(p.text, p.country); },
+  road(id) { setRoad(id); wake(); },
   setActive(on) { active = !!on; wake(); },
   resetView() { lookFrom(42, 14, 7.5); },
   lookFrom,
@@ -438,6 +448,7 @@ try {
 } catch (e) {}
 setPaint($('paint').value);
 applyQuality(LOW);
+setRoad(Q.get('road'));
 if (plateMats.length) {
   let p = { text: '', country: '' };
   try { const r = await fetch('../owner.json', { cache: 'no-store' }); if (r.ok) { const o = await r.json(); p = { text: o.plate || '', country: o.country || '' }; } } catch (e) {}
@@ -472,8 +483,12 @@ renderer.setAnimationLoop(() => {
   const steer = wheelAngle(st.steer);
   // CarScene.step: the road moves under the car and bends with the steering
   travel += v * dt; if (travel > 1e4) travel -= SC.dashSpacing * SC.dashes * 100; if (travel < -1e4) travel += SC.dashSpacing * SC.dashes * 100;
-  const k = curvature(st.steer, M.wheelbase);
-  for (const m of marks) { const [x, z, yaw] = mark(m.i, m.z0, travel, k, m.spacing); m.o.matrix.makeRotationY(yaw).setPosition(x, 0, z); m.o.matrixWorldNeedsUpdate = true; }
+  const k = curvature(st.steer, M.wheelbase) * roadStyle.bend;
+  markTravel += v * dt * roadStyle.move; if (Math.abs(markTravel) > 1e4) markTravel %= SC.dashSpacing * SC.dashes;
+  for (const m of marks) {
+    const z0 = m.edge && roadStyle.lanes ? Math.sign(m.z0) * SC.laneHalf : m.z0;   // the style's lanes: the solid pieces on our lane's sides
+    const [x, z, yaw] = mark(m.i, z0, markTravel, k, m.spacing);
+    m.o.matrix.makeRotationY(yaw).setPosition(x, 0, z).multiply(new THREE.Matrix4().makeScale(1, 1, roadStyle.width)); m.o.matrixWorldNeedsUpdate = true; }
   stoppedFor = st.speed > SC.driveSpeed ? 0 : stoppedFor + dt;
   drive = driveMode(drive, st.speed, stoppedFor, dt);
   if (city) city.visible = drive > 0.02;

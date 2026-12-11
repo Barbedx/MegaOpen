@@ -129,6 +129,55 @@
   "fog": {
    "distance": 12,
    "density": 0.08
+  },
+  "lineColor": [
+   0.55,
+   0.56,
+   0.58
+  ],
+  "roadStyle": "C",
+  "roadStyles": {
+   "_": "The road's look while driving (Settings: the road). dashes: our lane's dashes; edges: the solid pieces, at the road's edges (edgeZ) or, lanes=true, on our lane's sides; move: how fast the marks run (x the speed); bend: how much they bend with the steering; brightness: x lineColor; width: x the marks' width; fog: x the fog's density (the marks fade sooner).",
+   "A": {
+    "dashes": true,
+    "edges": true,
+    "lanes": false,
+    "move": 1,
+    "bend": 1,
+    "brightness": 1,
+    "fog": 1,
+    "width": 1
+   },
+   "B": {
+    "dashes": true,
+    "edges": false,
+    "lanes": false,
+    "move": 0.333,
+    "bend": 1,
+    "brightness": 0.3,
+    "fog": 2.2,
+    "width": 1
+   },
+   "C": {
+    "dashes": false,
+    "edges": true,
+    "lanes": true,
+    "move": 0,
+    "bend": 0.4,
+    "brightness": 0.12,
+    "fog": 2.2,
+    "width": 0.6
+   },
+   "D": {
+    "dashes": false,
+    "edges": false,
+    "lanes": false,
+    "move": 0,
+    "bend": 0,
+    "brightness": 1,
+    "fog": 2.2,
+    "width": 1
+   }
   }
  },
  "defaults": {

@@ -90,6 +90,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 if (l.doorWindow) Toggle(R.string.car_door_car_only, l.doorCarOnly) { set(l.copy(doorCarOnly = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
                 PctChoice(R.string.car_page_opacity, listOf(40, 55, 70, 85, 100), l.pageOpacity) { set(l.copy(pageOpacity = it)) }
+                Choice(R.string.car_road, listOf("C", "B", "A", "D"), l.road, { when (it) { "A" -> R.string.car_road_a; "B" -> R.string.car_road_b; "D" -> R.string.car_road_d; else -> R.string.car_road_c } }) { set(l.copy(road = it)) }
                 Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
                 if (l.body == "cc") {
                     val p = l.plate ?: Plate()

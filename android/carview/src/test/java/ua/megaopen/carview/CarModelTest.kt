@@ -55,4 +55,17 @@ class CarModelTest {
         assertEquals(3, CarModel.light.tint(LampTint.COLD).size)
         assertTrue(CarModel.lampNodes.getValue("left").isNotEmpty())
     }
+
+    @Test fun roadStyles() {
+        load("estate", paid = false)
+        assertEquals(setOf("A", "B", "C", "D"), CarModel.roadStyles.keys)
+        val c = CarModel.roadStyle(null)                       // the default: C, the owner's choice
+        assertEquals(CarModel.roadStyles.getValue("C"), c)
+        assertEquals(0f, c.move, 0f)                           // two still lines
+        assertTrue(c.lanes && c.edges && !c.dashes)
+        assertTrue(c.bend > 0f && c.bend < CarModel.roadStyle("A").bend)   // bend with the steering, less than before
+        assertTrue(c.width < 1f && c.brightness < CarModel.roadStyle("A").brightness)   // thin and faint
+        assertEquals(CarModel.roadStyle("A"), CarModel.roadStyle("A"))
+        assertEquals(c, CarModel.roadStyle("nonsense"))
+    }
 }

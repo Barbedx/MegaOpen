@@ -236,6 +236,11 @@
     <string name="car_engine_filament">Filament (native)</string>
     <string name="car_t_auto">Auto drive</string>
     <string name="car_t_live">Car data</string>
+    <string name="car_road">Road while driving</string>
+    <string name="car_road_c">Two still lines</string>
+    <string name="car_road_b">Our lane, calm</string>
+    <string name="car_road_a">Moving marks (as before)</string>
+    <string name="car_road_d">No marks</string>
     <string name="car_body">Body</string>
     <string name="car_body_estate">Estate</string>
     <string name="car_body_sedan">Sedan</string>

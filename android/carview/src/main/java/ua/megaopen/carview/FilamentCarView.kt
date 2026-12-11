@@ -117,6 +117,12 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     private var plate: Plate? = null
+    private var roadId: String? = null
+
+    override fun road(style: String?) {
+        roadId = style
+        applyLook()
+    }
 
     override fun plate(p: Plate) {
         if (p == plate) return
@@ -187,6 +193,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         }
         sc.lampTint(tints.first, tints.second)
         plate?.let { sc.plate(Plate.render(it)) }
+        sc.road(CarModel.roadStyle(roadId))
         wake()
     }
 

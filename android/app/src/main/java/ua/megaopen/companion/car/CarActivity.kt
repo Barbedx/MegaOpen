@@ -180,6 +180,7 @@ class CarActivity : ComponentActivity() {
         car.paint(l.paint, l.finish, l.rims)
         car.lampTint(l.head, l.position)
         car.plate(CarLook.plateOr(l, assets))
+        car.road(l.road)
     }
 
     private fun enterPip() {

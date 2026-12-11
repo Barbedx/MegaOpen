@@ -79,6 +79,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                 ready = true
                 js("window.HU&&HU.setGraphics('${graphicsMode(quality)}')")
                 plate?.let { plate(it) }
+                road(roadId)
                 push()
             }
 
@@ -104,6 +105,13 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             .put("fin", finish.name.lowercase())
             .put("rim", when { rim > 450 -> "silver"; rim > 150 -> "graphite"; else -> "black" })
         setLook("megane-look", look)
+    }
+
+    private var roadId: String? = null
+
+    override fun road(style: String?) {
+        roadId = style
+        js("window.HU&&HU.road&&HU.road(${org.json.JSONObject.quote(style ?: "")})")
     }
 
     override fun plate(p: Plate) {

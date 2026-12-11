@@ -162,6 +162,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         c.paint(look.paint, look.finish, look.rims)
         c.lampTint(look.head, look.position)
         c.plate(CarLook.plateOr(look, ctx.assets))
+        c.road(look.road)
     }
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */

@@ -72,6 +72,12 @@ data class CarModel(
      */
     data class Glow(val node: String, val what: String, val level: Float, val tint: Char)
 
+    /** The road's look while driving (models.json "scene.roadStyles"): see there. */
+    data class RoadStyle(
+        val dashes: Boolean, val edges: Boolean, val lanes: Boolean,
+        val move: Float, val bend: Float, val brightness: Float, val fog: Float, val width: Float = 1f,
+    )
+
     /** How lamps glow, for every body (models.json "light"); colours linear RGB. */
     class Light(
         val red: FloatArray, val amber: FloatArray, val tints: Map<String, FloatArray>,
@@ -91,6 +97,17 @@ data class CarModel(
         var lampNodes: Map<String, List<String>> = emptyMap()
             private set
 
+        /** The road styles by id ("A".."D") and the default one, and the road marks' colour (models.json "scene"). */
+        var roadStyles: Map<String, RoadStyle> = emptyMap()
+            private set
+        var roadStyleDefault: String = "A"
+            private set
+        var lineColor: FloatArray = floatArrayOf(0.55f, 0.56f, 0.58f)
+            private set
+
+        /** The style [id], else the default one. */
+        fun roadStyle(id: String?): RoadStyle = roadStyles[id] ?: roadStyles.getValue(roadStyleDefault)
+
         /** How lamps glow (models.json "light"); read with the first [load]. */
         lateinit var light: Light
             private set
@@ -99,6 +116,15 @@ data class CarModel(
             cache = c
             val ln = c.getJSONObject("lampNodes")
             lampNodes = ln.keys().asSequence().associateWith { k -> ln.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
+            val sc = c.getJSONObject("scene")
+            val rs = sc.getJSONObject("roadStyles")
+            roadStyles = rs.keys().asSequence().filter { it != "_" }.associateWith { k ->
+                val o = rs.getJSONObject(k)
+                RoadStyle(o.getBoolean("dashes"), o.getBoolean("edges"), o.getBoolean("lanes"),
+                    o.getDouble("move").toFloat(), o.getDouble("bend").toFloat(), o.getDouble("brightness").toFloat(), o.getDouble("fog").toFloat(), o.optDouble("width", 1.0).toFloat())
+            }
+            roadStyleDefault = sc.getString("roadStyle")
+            lineColor = sc.getJSONArray("lineColor").let { a -> FloatArray(3) { a.getDouble(it).toFloat() } }
             val l = c.getJSONObject("light")
             fun arr(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
             fun map(o: JSONObject) = o.keys().asSequence().associateWith { arr(o.getJSONArray(it)) }

@@ -47,6 +47,8 @@ data class CarLook(
     val plate: Plate? = null,
     /** The app put in the launcher's slot (a small embedded window) opens the car, not the menu. */
     val slotCar: Boolean = true,
+    /** The road while driving: a style of carview's models.json scene.roadStyles: "A" as before, "B" calm, "C" two still lines (default), "D" none. */
+    val road: String = "C",
 ) {
     companion object {
         /** Mégane II body colours, roughly (name → sRGB). */
@@ -84,6 +86,7 @@ data class CarLook(
         private val DOOR_OPACITY = intPreferencesKey(P + "doorOpacity")
         private val PAGE_OPACITY = intPreferencesKey(P + "pageOpacity")
         private val PLATE = stringPreferencesKey(P + "plate")
+        private val ROAD = stringPreferencesKey(P + "road")
         private val SLOT_CAR = booleanPreferencesKey(P + "slotCar")
         private val PLATE_COUNTRY = stringPreferencesKey(P + "plateCountry")
 
@@ -107,6 +110,7 @@ data class CarLook(
                 doorOpacity = (p[DOOR_OPACITY] ?: d.doorOpacity).coerceIn(30, 100),
                 pageOpacity = (p[PAGE_OPACITY] ?: d.pageOpacity).coerceIn(30, 100),
                 plate = p[PLATE]?.let { Plate(it, p[PLATE_COUNTRY] ?: "") },
+                road = p[ROAD] ?: d.road,
                 slotCar = p[SLOT_CAR] ?: d.slotCar,
             )
         }
@@ -117,6 +121,7 @@ data class CarLook(
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
             p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
             l.plate?.let { p[PLATE] = it.text; p[PLATE_COUNTRY] = it.country }
+            p[ROAD] = l.road
             p[SLOT_CAR] = l.slotCar
         }
 

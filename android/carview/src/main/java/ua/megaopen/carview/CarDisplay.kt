@@ -18,6 +18,9 @@ interface CarDisplay {
     fun set(s: CarState)
     fun paint(color: Int, finish: Finish = Finish.METALLIC, rims: Int = android.graphics.Color.rgb(190, 192, 196))
     fun lampTint(head: LampTint, position: LampTint = head)
+    /** The road's look while driving: a style id of models.json "scene.roadStyles" ("A".."D"; null: the default). */
+    fun road(style: String?)
+
     /** The number plates' text (the bodies with plates: the CC). */
     fun plate(p: Plate)
     fun resetView()
