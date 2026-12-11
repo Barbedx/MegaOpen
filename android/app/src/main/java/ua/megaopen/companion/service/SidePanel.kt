@@ -88,7 +88,7 @@ object SidePanelRules {
 /**
  * The car as a panel over the left or right half of the screen, beside the
  * launcher or the player (owner, 2026-12-11: "upright, to drive", the screen
- * "split in two"): the speed, the link badge, the 3D car from above and behind
+ * "split in two"): the speed, the link badge, the 3D car as on the car screen
  * (the doors), the chips (the handbrake, lamps) and the tyre check, all from the
  * app's one stream (CarFeed.frames). An overlay window, like [DoorWindow]: it
  * works the same on the head unit and in BlueStacks, which show one app and one
@@ -149,8 +149,6 @@ class SidePanel(private val ctx: Context, private val graph: AppGraph) {
             quality = if (l.quality == Quality.HIGH) Quality.MID else l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
-            // from behind and above: the car points up the panel, both sides' doors in sight
-            lookFrom(180f, 55f, 9.5f)
         }
         val o = WindowOwner()
         val v = ComposeView(ctx).apply {

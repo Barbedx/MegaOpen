@@ -17,6 +17,14 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — the door window opens over the car screen itself.** With a
+  door open and the car screen in front, `DoorWindow` puts its own 3D car in
+  the middle, over the full-screen one: two cars, the window's covering the
+  controls bar. Evidence: emulator-5574, the car screen with `--es test
+  "doors=FL+BOOT"` (side-panel branch, the panel off on the car screen; the
+  door window's logic is unchanged from car-link-badge). Where:
+  `service/CompanionService.kt` (the frames' collector calls `doors.update`
+  without looking at `graph.carScreen`).
 - **2026-12-11 — Companion's car code grew in one go and needs tidying
   (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
   controls bar, the settings sheet, PiP, the test intent and the override
