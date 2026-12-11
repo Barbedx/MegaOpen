@@ -99,7 +99,7 @@ object CarFrame {
         val both = leftOn && rightOn
         return CarState(
             speedKmh = (v["speed"] ?: 0.0).toFloat(),
-            steeringDeg = (v["steering"] ?: 0.0).toFloat(),
+            steeringDeg = Sig.steeringDeg(v[Sig.STEERING]),
             doors = doors,
             lamps = Lamps(
                 position = on(v, "light_pos"), dipped = on(v, Sig.LIGHT_DIP), main = on(v, "light_main"),

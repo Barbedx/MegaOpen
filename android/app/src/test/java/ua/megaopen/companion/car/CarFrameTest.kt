@@ -50,7 +50,7 @@ class CarFrameTest {
         val s = CarFrame.state(CarFrame.merge(canbox, board), false, false)
         assertEquals(50f, s.speedKmh, 0f)
         assertFalse(Door.FL in s.doors)
-        assertEquals(-12.5f, s.steeringDeg, 0f)
+        assertEquals(12.5f, s.steeringDeg, 0f)   // the board's -12.5 (left) is the view's +12.5 (left)
         assertTrue(s.lamps.fogFront)
     }
 
