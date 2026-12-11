@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarDisplay
 import ua.megaopen.carview.CarModel
@@ -83,8 +84,7 @@ import kotlin.math.roundToInt
  */
 class CarActivity : ComponentActivity() {
     private lateinit var car: CarDisplay
-    private lateinit var prefs: CarPrefs
-    private var look by mutableStateOf<CarPrefs.Look?>(null)
+    private var look by mutableStateOf<CarLook?>(null)
     private var pip by mutableStateOf(false)
     private var frame by mutableStateOf<CarFeed.Frame?>(null)
     private var fps by mutableIntStateOf(0)
@@ -95,10 +95,21 @@ class CarActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = CarPrefs(this)
-        var l = prefs.read()
-        intent?.getStringExtra("engine")?.let { e -> l = l.copy(engine = e); prefs.write(l) }
-        intent?.getStringExtra("body")?.let { b -> l = l.copy(body = b); prefs.write(l) }
+        // The car's one stream runs in the service: opened from its own launcher icon, start it.
+        CompanionService.start(this)
+        if (Build.VERSION.SDK_INT >= 26) pip = isInPictureInPictureMode
+        // The look is in the DataStore: the car view is built once it is read.
+        lifecycleScope.launch {
+            val stored = graph.settings.values.first { it.loaded }.car
+            var l = stored
+            intent?.getStringExtra("engine")?.let { l = l.copy(engine = it) }
+            intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
+            if (l != stored) graph.settings.setCar(l)
+            start(l)
+        }
+    }
+
+    private fun start(l: CarLook) {
         look = l
         car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE } } else CarView(this)).apply {
             quality = l.quality
@@ -107,8 +118,6 @@ class CarActivity : ComponentActivity() {
             onFps = { fps = it }
             onError = { error = it }
         }
-        // The car's one stream runs in the service: opened from its own launcher icon, start it.
-        CompanionService.start(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 graph.car.frames.filterNotNull().collect { f ->
@@ -118,7 +127,6 @@ class CarActivity : ComponentActivity() {
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= 26) pip = isInPictureInPictureMode
         testIntent(intent)
         setContent { CompanionTheme { Screen() } }
     }
@@ -126,7 +134,8 @@ class CarActivity : ComponentActivity() {
     // adb: --es test "<CarDemo.parse spec>" --es view "<yaw>,<pitch>,<distance>": a fixed scene to look at.
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        testIntent(intent)
+        setIntent(intent)
+        if (::car.isInitialized) testIntent(intent)
     }
 
     private fun testIntent(i: android.content.Intent?) {
@@ -147,11 +156,15 @@ class CarActivity : ComponentActivity() {
         s?.let { car.set(it) }
     }
 
-    private fun applyLook(l: CarPrefs.Look) {
+    private fun applyLook(l: CarLook) {
         val engineChanged = l.engine != look?.engine || l.body != look?.body
         look = l
-        prefs.write(l)
-        if (engineChanged) { recreate(); return }
+        lifecycleScope.launch {
+            graph.settings.setCar(l)
+            // the new view is built from the stored look: rebuild once it is there
+            if (engineChanged) recreate()
+        }
+        if (engineChanged) return
         car.quality = l.quality
         car.paint(l.paint, l.finish, l.rims)
         car.lampTint(l.head, l.position)
@@ -316,7 +329,7 @@ class CarActivity : ComponentActivity() {
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    private fun Settings(l: CarPrefs.Look, set: (CarPrefs.Look) -> Unit, close: () -> Unit) {
+    private fun Settings(l: CarLook, set: (CarLook) -> Unit, close: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { close() }) {
             Surface(
                 Modifier.align(Alignment.CenterEnd).padding(12.dp).widthIn(max = 460.dp).clickable(enabled = false) {},
@@ -329,7 +342,7 @@ class CarActivity : ComponentActivity() {
                     }
                     Label(R.string.car_paint)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CarPrefs.PALETTE.forEach { (name, c) -> Swatch(stringResource(name), c, l.paint == c) { set(l.copy(paint = c)) } }
+                        CarLook.PALETTE.forEach { (name, c) -> Swatch(stringResource(name), c, l.paint == c) { set(l.copy(paint = c)) } }
                     }
                     Choice(R.string.car_finish, Finish.entries, l.finish, {
                         when (it) { Finish.METALLIC -> R.string.car_fin_metallic; Finish.PEARL -> R.string.car_fin_pearl
@@ -337,7 +350,7 @@ class CarActivity : ComponentActivity() {
                     }) { set(l.copy(finish = it)) }
                     Label(R.string.car_rims)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CarPrefs.RIMS.forEach { (name, c) -> Swatch(stringResource(name), c, l.rims == c) { set(l.copy(rims = c)) } }
+                        CarLook.RIMS.forEach { (name, c) -> Swatch(stringResource(name), c, l.rims == c) { set(l.copy(rims = c)) } }
                     }
                     Choice(R.string.car_head_tint, LampTint.entries, l.head, ::tintName) { set(l.copy(head = it)) }
                     Choice(R.string.car_pos_tint, LampTint.entries, l.position, ::tintName) { set(l.copy(position = it)) }

@@ -14,7 +14,7 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.carview.Quality
-import ua.megaopen.companion.car.CarPrefs
+import ua.megaopen.companion.car.CarLook
 
 /**
  * The 3D car in the middle of the screen, over whatever is on it, while a door
@@ -24,7 +24,7 @@ import ua.megaopen.companion.car.CarPrefs
  * [CLOSE_MS] after the last one shuts. Takes no touches and no focus, like
  * [AlertWindow], and needs the same "display over other apps". Main thread only.
  */
-class DoorWindow(private val ctx: Context) {
+class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private var frame: FrameLayout? = null
@@ -84,7 +84,7 @@ class DoorWindow(private val ctx: Context) {
     }
 
     private fun make(): FilamentCarView? {
-        val look = CarPrefs(ctx).read()
+        val look = look()
         val c = FilamentCarView(ctx).apply {
             model = when (look.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE }
             quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality

@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Phrases
-import ua.megaopen.companion.car.CarPrefs
 import ua.megaopen.companion.car.ItpmsAuto
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
@@ -92,7 +91,7 @@ class CompanionService : LifecycleService() {
                     prefs.edit().putString("saved", ItpmsAuto.encode(itpms.saveState)).apply()
                 }
                 last = now
-                if (CarPrefs(this@CompanionService).read().doorWindow) doors.update(f.state) else doors.remove()
+                if (graph.settings.values.value.car.doorWindow) doors.update(f.state) else doors.remove()
             }
         }
         lifecycleScope.launch {
@@ -104,7 +103,7 @@ class CompanionService : LifecycleService() {
 
     private var reminders: Reminders? = null
     private val window by lazy { AlertWindow(this) }
-    private val doors by lazy { DoorWindow(this) }
+    private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
 
     // Said only with the voice on; the notification goes either way.
     private fun speak(text: String) {

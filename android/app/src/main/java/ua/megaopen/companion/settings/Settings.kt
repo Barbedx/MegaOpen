@@ -14,8 +14,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import ua.megaopen.companion.car.CarLook
 
-private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "settings")
+private val Context.store: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    produceMigrations = { ctx -> listOf(CarLook.migration(ctx)) },
+)
 
 /** Every setting the owner makes in the app, one DataStore, read as a StateFlow. */
 class Settings(ctx: Context, scope: CoroutineScope) {
@@ -51,6 +55,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val notify: Boolean = true,
         /** Each alert (a rule's popup too) as a window over the other apps for a moment. */
         val window: Boolean = true,
+        /** The car view (car/CarLook.kt). */
+        val car: CarLook = CarLook(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -87,6 +93,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
+            car = CarLook.read(p),
         )
     }
 
@@ -107,6 +114,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
+    suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
 
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {

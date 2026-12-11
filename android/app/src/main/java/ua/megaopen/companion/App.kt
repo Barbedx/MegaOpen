@@ -13,7 +13,6 @@ import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.board.BoardLog
 import ua.megaopen.companion.board.DeviceInfo
 import ua.megaopen.companion.car.CarFeed
-import ua.megaopen.companion.car.CarPrefs
 import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
@@ -50,7 +49,7 @@ class AppGraph(app: Application) {
     val snapshot = SettingsSnapshot(app, boardLog)
     val brightness = MsBrightness(app, boardLog)
     /** The car, one stream for the app: run by the service, read by the car screen, PiP and the door window. */
-    val car = CarFeed(SyuCanbus(app), connection.board) { CarPrefs(app).read().demo }
+    val car = CarFeed(SyuCanbus(app), connection.board) { settings.values.value.car.demo }
     /** The app's own tyre check (car/ItpmsAuto.kt), run by the service, shown by the car screen. */
     val tyres = MutableStateFlow<ua.megaopen.companion.car.ItpmsAuto.View?>(null)
     val updater = Updater(app)

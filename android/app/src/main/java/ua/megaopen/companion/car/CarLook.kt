@@ -1,0 +1,123 @@
+package ua.megaopen.companion.car
+
+import android.content.Context
+import android.graphics.Color
+import androidx.datastore.core.DataMigration
+import androidx.datastore.migrations.SharedPreferencesMigration
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import ua.megaopen.carview.Finish
+import ua.megaopen.carview.LampTint
+import ua.megaopen.carview.Quality
+import ua.megaopen.companion.R
+
+/**
+ * The car view's look and behaviour, kept on the head unit (not the board's
+ * settings): part of the app's DataStore (settings/Settings.kt), keys "car_*".
+ */
+data class CarLook(
+    val paint: Int = PALETTE[0].second,
+    val finish: Finish = Finish.METALLIC,
+    val rims: Int = RIMS[0].second,
+    val head: LampTint = LampTint.WARM,
+    val position: LampTint = LampTint.WARM,
+    val quality: Quality = Quality.MID,
+    val showFps: Boolean = true,
+    val autoPip: Boolean = true,
+    val demo: Boolean = false,
+    /** "web": the author's three.js page; "filament": native. */
+    val engine: String = "web",
+    /** "estate", "sedan" or "cc" (the CC, roof down): Filament only. */
+    val body: String = "estate",
+    /** The car over every app while a door or the boot is open. */
+    val doorWindow: Boolean = true,
+    /** Picture in picture upright (9:16), for a narrow slot beside other apps. */
+    val pipTall: Boolean = false,
+) {
+    companion object {
+        /** Mégane II body colours, roughly (name → sRGB). */
+        val PALETTE = listOf(
+            R.string.car_col_white to Color.rgb(236, 237, 239),
+            R.string.car_col_silver to Color.rgb(176, 180, 186),
+            R.string.car_col_graphite to Color.rgb(86, 90, 96),
+            R.string.car_col_black to Color.rgb(18, 19, 22),
+            R.string.car_col_blue to Color.rgb(28, 56, 112),
+            R.string.car_col_red to Color.rgb(150, 18, 22),
+            R.string.car_col_green to Color.rgb(48, 78, 60),
+            R.string.car_col_beige to Color.rgb(190, 176, 150),
+        )
+        val RIMS = listOf(
+            R.string.car_rim_silver to Color.rgb(190, 192, 196),
+            R.string.car_rim_graphite to Color.rgb(70, 72, 76),
+            R.string.car_rim_black to Color.rgb(20, 20, 22),
+        )
+
+        private const val P = "car_"
+        private val PAINT = intPreferencesKey(P + "paint")
+        private val FINISH = stringPreferencesKey(P + "finish")
+        private val RIMS_KEY = intPreferencesKey(P + "rims")
+        private val HEAD = stringPreferencesKey(P + "head")
+        private val POSITION = stringPreferencesKey(P + "position")
+        private val QUALITY = stringPreferencesKey(P + "quality")
+        private val FPS = booleanPreferencesKey(P + "fps")
+        private val AUTO_PIP = booleanPreferencesKey(P + "autoPip")
+        private val DEMO = booleanPreferencesKey(P + "demo")
+        private val ENGINE = stringPreferencesKey(P + "engine")
+        private val BODY = stringPreferencesKey(P + "body")
+        private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
+        private val PIP_TALL = booleanPreferencesKey(P + "pipTall")
+
+        fun read(p: Preferences): CarLook {
+            val d = CarLook()
+            return CarLook(
+                paint = p[PAINT] ?: d.paint,
+                finish = enumOr(p[FINISH], d.finish),
+                rims = p[RIMS_KEY] ?: d.rims,
+                head = enumOr(p[HEAD], d.head),
+                position = enumOr(p[POSITION], d.position),
+                quality = enumOr(p[QUALITY], d.quality),
+                showFps = p[FPS] ?: d.showFps,
+                autoPip = p[AUTO_PIP] ?: d.autoPip,
+                demo = p[DEMO] ?: d.demo,
+                engine = p[ENGINE] ?: d.engine,
+                body = p[BODY] ?: d.body,
+                doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
+                pipTall = p[PIP_TALL] ?: d.pipTall,
+            )
+        }
+
+        fun write(l: CarLook, p: MutablePreferences) {
+            p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
+            p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
+            p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
+            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[PIP_TALL] = l.pipTall
+        }
+
+        /**
+         * Before 2026-12-11 the look was SharedPreferences "car_view" with these
+         * names unprefixed: copied once into the DataStore as "car_<name>", the
+         * old file deleted ([SharedPreferencesMigration] removes what it moved).
+         */
+        fun migration(ctx: Context): DataMigration<Preferences> =
+            SharedPreferencesMigration(ctx, OLD_FILE) { old, cur: Preferences ->
+                cur.toMutablePreferences().also { fromOld(old.getAll(), it) }
+            }
+
+        const val OLD_FILE = "car_view"
+
+        /** The old file's values (name → Int / String / Boolean) under today's keys. */
+        fun fromOld(old: Map<String, Any?>, into: MutablePreferences) {
+            for ((k, v) in old) when (v) {
+                is Int -> into[intPreferencesKey(P + k)] = v
+                is String -> into[stringPreferencesKey(P + k)] = v
+                is Boolean -> into[booleanPreferencesKey(P + k)] = v
+            }
+        }
+
+        private inline fun <reified E : Enum<E>> enumOr(s: String?, d: E): E =
+            enumValues<E>().firstOrNull { it.name == s } ?: d
+    }
+}

@@ -1,0 +1,38 @@
+package ua.megaopen.companion.car
+
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import ua.megaopen.carview.Finish
+import ua.megaopen.carview.LampTint
+import ua.megaopen.carview.Quality
+
+class CarLookTest {
+    /** The old SharedPreferences "car_view", as CarPrefs wrote it, comes back whole from the DataStore. */
+    @Test fun theOldFileMigrates() {
+        val old = mapOf<String, Any?>(
+            "paint" to 123, "finish" to "PEARL", "rims" to 456, "head" to "COLD", "position" to "WARM",
+            "quality" to "HIGH", "fps" to false, "autoPip" to false, "demo" to true, "engine" to "filament",
+            "body" to "cc", "doorWindow" to false, "pipTall" to true,
+        )
+        val p = mutablePreferencesOf()
+        CarLook.fromOld(old, p)
+        assertEquals(
+            CarLook(paint = 123, finish = Finish.PEARL, rims = 456, head = LampTint.COLD, position = LampTint.WARM,
+                quality = Quality.HIGH, showFps = false, autoPip = false, demo = true, engine = "filament",
+                body = "cc", doorWindow = false, pipTall = true),
+            CarLook.read(p),
+        )
+    }
+
+    @Test fun writeReadRoundTrip() {
+        val l = CarLook(paint = 7, finish = Finish.MATTE, quality = Quality.LOW, engine = "filament", body = "sedan", pipTall = true)
+        val p = mutablePreferencesOf()
+        CarLook.write(l, p)
+        assertEquals(l, CarLook.read(p))
+    }
+
+    @Test fun nothingStoredIsTheDefaults() {
+        assertEquals(CarLook(), CarLook.read(mutablePreferencesOf()))
+    }
+}
