@@ -61,6 +61,8 @@ object Telemetry {
     private val INK_DIM = Color(0xFF8A919C)
     private val GRID = Color(0x22FFFFFF)
     private val SURFACE = Color(0xD914161B)
+    /** A page of the narrow window covers the car behind it: opaque. */
+    private val PAGE_BG = Color(0xFF14161B)
 
     /** One measure: its signal, a title, a unit, a fixed range (the graph never rescales mid-drive). */
     data class Measure(val sig: String, val title: Int, val unit: String, val min: Float, val max: Float, val decimals: Int = 0, val scale: Float = 1f)
@@ -144,7 +146,7 @@ object Telemetry {
     @Composable
     fun TyresPage(v0: Map<String, Double>, tyres: ItpmsAuto.View?, modifier: Modifier = Modifier) {
         val v = withDerived(v0)
-        Column(modifier.background(SURFACE).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier.background(PAGE_BG).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TyresResettable { Wheels(v, tyres) }
         }
     }
@@ -153,7 +155,7 @@ object Telemetry {
     @Composable
     fun GraphsPage(v0: Map<String, Double>, history: History, modifier: Modifier = Modifier) {
         val v = withDerived(v0)
-        Column(modifier.background(SURFACE).verticalScroll(rememberScrollState()).padding(12.dp),
+        Column(modifier.background(PAGE_BG).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in MEASURES) Spark(m, history.series(m.sig), v[m.sig]?.toFloat()?.times(m.scale))
         }
