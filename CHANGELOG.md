@@ -5,7 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.12.17] - 2026-12-11
+
+### Changed
+- Companion's car view: the CC's roof folds as soon as the board says it starts (`roof_pos` 3 opening, 2 closing), over 20 s (about the car's own fold, `models.json` `roofSeconds`); the head unit launcher's slot opens the car at once when the app runs embedded (another display, multi-window, PiP or a small window), switch «the slot opens the car» (on by default); the slot's figures go to the board's log.
+- The code, no behaviour change (architecture audit steps 8-10): the web takes its pointers and hooks as one `WebUi::Deps` (`g_web.attach`) instead of 21 `attach*` calls; the car task is split into `CarRules.cpp` (rules, popups, the alert ring), `CarKeep.cpp` (odometer and service edge) and `CarLearn.cpp` (the gear learner); the ui task into `UiMedia.cpp` (the now-playing rows) and `UiPanelWatch.cpp` (the panel's counts).
+
 ### Fixed
+- Companion: the car view's steering turned the wrong way (the board's angle is negative to the left, the view's positive).
 - The board said only its version (`1.12.16`), never which rc it runs, though the image knows its tag (since 1.12.16): `/api/status`, `/api/health` and `/api/fw` give `tag` (`v1.12.16-rc2`; the image's own, else the last GitHub install's of this version; "" when unknown), the Плата page and the footer show it, and Companion shows it and offers the board's image only when it is newer by the full tag (rc1 < rc2 < final). A board without `tag` (1.12.16 and older) is offered the image as before.
 
 ## [1.12.16] - 2026-12-11
