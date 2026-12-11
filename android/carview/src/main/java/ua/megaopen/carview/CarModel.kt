@@ -71,8 +71,7 @@ data class CarModel(
          */
         val MEGANE_SEDAN = MEGANE_ESTATE.copy(
             car = "carview/megane_sedan.glb",
-            tailGlass = listOf("body|red", "TG|red"),
-            highBrakeGlass = "",
+            tailGlass = listOf("body|red"),        // the ph1 lamps are all on the body; TG|red is the third brake lamp (tools/blender_ph1_rear.py)
             wheelbase = 2.625f,
             doors = MEGANE_ESTATE.doors + (Door.BOOT to Hinge("TG", 'z', -1f, 1.05f)),
         )

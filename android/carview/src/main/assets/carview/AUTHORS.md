@@ -26,3 +26,10 @@ changes were made to both, so the roof state can be switched without the car jum
 `web/megane.glb` (the raw conversion; the page authors its materials itself) are the
 same model for two engines (Filament, WebView), not copies; `web/megane_eco.glb`,
 `_standard` and `_ultra` are the page's detail levels.
+
+The sedan and CC models' rear is reworked towards the phase 1 CC (2003-06) by `tools/blender_ph1_rear.py`
+(MegaOpen's own work on the CC BY model above): new tail lamps (a wedge with the round clear disc), the Renault
+diamond and lettering in chrome, the third brake lamp on the lid, and, for the CC with its roof stowed, a long rear
+deck. Shapes were taken from photos of 2005-08 CCs on Wikimedia Commons (CC BY 2.0 / CC BY-SA 3.0 / CC0; not
+included here) and the-blueprints.com's 2004 drawing (reference only).
+
