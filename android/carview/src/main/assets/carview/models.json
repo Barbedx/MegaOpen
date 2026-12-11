@@ -165,7 +165,6 @@
     0.6
    ]
   ],
-  "roofSeconds": 6,
   "roof": [],
   "glow": [],
   "lamps": "",
@@ -173,7 +172,9 @@
   "filamentOnly": false,
   "windows": {},
   "plates": [],
-  "windowSeconds": 1.2
+  "windowSeconds": 1.2,
+  "roofFoldSeconds": 6,
+  "roofRaiseSeconds": 6
  },
  "lampNodes": {
   "position": [],
@@ -325,7 +326,6 @@
      0.64
     ]
    ],
-   "roofSeconds": 20,
    "doors": {
     "FL": [
      "FL",
@@ -628,12 +628,6 @@
      "a"
     ],
     [
-     "lamp_tail_L|red",
-     "fogRear",
-     1.4,
-     "r"
-    ],
-    [
      "lamp_indF_L|chrome",
      "left",
      2.4,
@@ -644,6 +638,24 @@
      "right",
      2.4,
      "a"
+    ],
+    [
+     "lamp_disc_L|lens",
+     "fogRear",
+     1.8,
+     "r"
+    ],
+    [
+     "lamp_disc_L|chrome",
+     "fogRear",
+     1.0,
+     "r"
+    ],
+    [
+     "lamp_tail_L|red",
+     "fogRear",
+     1.4,
+     "r"
     ]
    ],
    "filamentOnly": true,
@@ -673,7 +685,9 @@
     "plate_F|plate",
     "plate_R|plate"
    ],
-   "_roofSeconds": "about the car's own fold (~20-22 s, reviews); to set from the CAN log's start/stowed times"
+   "roofFoldSeconds": 19,
+   "roofRaiseSeconds": 21,
+   "_roofSeconds": "the car's own times (CAN log, session 3167: roof_pos 3 -> 1 in 18.9 / 18.1 s, 2 -> 0 in 20.9 / 20.7 s (the 26 s one held a short 3 -> 1 back)); no progress byte on 0x684, so a timer"
   }
  }
 }

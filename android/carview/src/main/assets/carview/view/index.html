@@ -32,7 +32,7 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "./vendor/three/build/three.module.min.js",
+  "three": "./vendor/three/three.module.min.js",
   "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
@@ -480,7 +480,8 @@ renderer.setAnimationLoop(() => {
   look();
   if (DEBUG) $('msg').textContent = `frames=${frames} drive=${drive.toFixed(2)} roof=${st.roof} win=${JSON.stringify(st.windows)} pos=${JSON.stringify(windowPos)} parts=${Object.keys(windowParts)}`;
   wheelParts.forEach(({ o, base }, i) => { o.matrix.copy(base).multiply(i < 2 ? rot('y', steer) : new THREE.Matrix4()).multiply(rot('z', spin)); o.matrixWorldNeedsUpdate = true; });
-  if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / M.roofSeconds, dt);
+  // CarScene: folding (towards 1) and rising take the car's own, different times
+  if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / (st.roofTarget > st.roof ? M.roofFoldSeconds : M.roofRaiseSeconds), dt);
   $('roof').value = st.roof; $('roofv').textContent = st.roof < 0.001 ? 'піднятий' : st.roof > 0.999 ? 'складений' : Math.round(st.roof * 100) + ' %';
   foldRoof(st.roof);
   const roofDown = st.roofTarget === 1 || st.roof > 0;          // CarScene: glass as told, else with the roof
