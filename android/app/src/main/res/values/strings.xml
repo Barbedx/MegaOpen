@@ -218,6 +218,8 @@
     <string name="car_body_estate">Estate</string>
     <string name="car_body_sedan">Sedan</string>
     <string name="car_body_cc">CC, roof down</string>
+    <string name="car_pip_tall">Picture in picture upright (9:16)</string>
+    <string name="car_door_window">The car over every app when a door opens</string>
     <string name="car_src_none">no car data</string>
     <string name="car_error">3D error: %1$s</string>
     <string name="car_pip">Picture in picture</string>

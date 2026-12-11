@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.car.CarFeed
+import ua.megaopen.companion.car.CarPrefs
+import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
 
@@ -73,6 +76,13 @@ class CompanionService : LifecycleService() {
                 reminders?.onAlert(a, text)
             }
         }
+        // The door window: the car's doors, from the canbox (and the board), all the time.
+        lifecycleScope.launch {
+            CarFeed(SyuCanbus(applicationContext), graph.connection.board).run(periodMs = 200, boardEveryMs = 1_000) { f ->
+                val s = graph.carOverride.value ?: f.state
+                if (CarPrefs(this@CompanionService).read().doorWindow) doors.update(s) else doors.remove()
+            }
+        }
         lifecycleScope.launch {
             graph.connection.state.combine(graph.settings.values) { st, _ -> stateText(this@CompanionService, st) }
                 .distinctUntilChanged()
@@ -82,6 +92,7 @@ class CompanionService : LifecycleService() {
 
     private var reminders: Reminders? = null
     private val window by lazy { AlertWindow(this) }
+    private val doors by lazy { DoorWindow(this) }
 
     // Said only with the voice on; the notification goes either way.
     private fun speak(text: String) {
@@ -100,6 +111,7 @@ class CompanionService : LifecycleService() {
     override fun onDestroy() {
         reminders?.stop()
         window.remove()
+        doors.remove()
         graph.mediaSender.stop()
         graph.snapshot.stop()
         graph.brightness.stop()

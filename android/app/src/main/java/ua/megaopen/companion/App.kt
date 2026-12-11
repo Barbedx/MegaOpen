@@ -46,6 +46,8 @@ class AppGraph(app: Application) {
     val boardLog = BoardLog(scope, connection)
     val snapshot = SettingsSnapshot(app, boardLog)
     val brightness = MsBrightness(app, boardLog)
+    /** The car screen's own state while it is driven by hand or by the demo: the door window follows it too (tests without a car). */
+    val carOverride = MutableStateFlow<ua.megaopen.carview.CarState?>(null)
     val updater = Updater(app)
     val speaker by lazy { Speaker(app) }
 

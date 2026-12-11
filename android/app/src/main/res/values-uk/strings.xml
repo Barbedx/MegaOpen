@@ -209,6 +209,8 @@
     <string name="car_body_estate">Універсал</string>
     <string name="car_body_sedan">Седан</string>
     <string name="car_body_cc">CC без даху</string>
+    <string name="car_pip_tall">Картинка в картинці вертикально (9:16)</string>
+    <string name="car_door_window">Машинка поверх усіх програм, коли відчинені двері</string>
     <string name="car_src_none">немає даних машини</string>
     <string name="car_error">Помилка 3D: %1$s</string>
     <string name="car_pip">Картинка в картинці</string>

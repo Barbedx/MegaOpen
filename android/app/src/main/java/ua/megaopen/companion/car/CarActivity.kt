@@ -106,7 +106,12 @@ class CarActivity : ComponentActivity() {
         val feed = CarFeed(SyuCanbus(applicationContext), graph.connection.board)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                feed.run(demo = { look?.demo == true }) { f -> frame = f; car.set(manual ?: f.state) }
+                feed.run(demo = { look?.demo == true }) { f ->
+                    frame = f
+                    val shown = manual ?: f.state
+                    car.set(shown)
+                    graph.carOverride.value = if (manual != null || f.source == "demo") shown else null
+                }
             }
         }
         if (Build.VERSION.SDK_INT >= 26) pip = isInPictureInPictureMode
@@ -126,6 +131,11 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
+    override fun onDestroy() {
+        (application as App).graph.carOverride.value = null
+        super.onDestroy()
+    }
+
     private fun applyLook(l: CarPrefs.Look) {
         val engineChanged = l.engine != look?.engine || l.body != look?.body
         look = l
@@ -139,7 +149,7 @@ class CarActivity : ComponentActivity() {
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26) return
         try {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 10)).build())
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(if (look?.pipTall == true) Rational(9, 16) else Rational(16, 10)).build())
         } catch (e: IllegalStateException) {
             // the head unit's firmware may not allow PiP for this app
         }
@@ -200,7 +210,8 @@ class CarActivity : ComponentActivity() {
             }
 
             // status, bottom
-            if (f != null && shown != null && !test) {
+            // in PiP the controls are gone: the status chips (the handbrake …) show there
+            if (f != null && shown != null && (pip || !test)) {
                 val v = f.values
                 val chips = buildList {
                     val lamps = shown.lamps
@@ -238,6 +249,7 @@ class CarActivity : ComponentActivity() {
         fun put(s: CarState) {
             if (l.demo) applyLook(l.copy(demo = false))
             manual = s; car.set(s)
+            (application as App).graph.carOverride.value = s
         }
         @Composable
         fun chip(on: Boolean, text: Int, click: () -> Unit) =
@@ -320,6 +332,8 @@ class CarActivity : ComponentActivity() {
                     Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                     Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                     Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
+                    Toggle(R.string.car_pip_tall, l.pipTall) { set(l.copy(pipTall = it)) }
+                    Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
                     if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
                     Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
                 }

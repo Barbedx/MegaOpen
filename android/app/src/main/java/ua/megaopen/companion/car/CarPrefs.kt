@@ -19,6 +19,10 @@ class CarPrefs(ctx: Context) {
         val engine: String,
         /** "estate", "sedan" or "cc" (the CC, roof down): Filament only. */
         val body: String,
+        /** The car over every app while a door or the boot is open. */
+        val doorWindow: Boolean,
+        /** Picture in picture upright (9:16), for a narrow slot beside other apps. */
+        val pipTall: Boolean,
     )
 
     fun read() = Look(
@@ -33,12 +37,14 @@ class CarPrefs(ctx: Context) {
         demo = p.getBoolean("demo", false),
         engine = p.getString("engine", "web") ?: "web",
         body = p.getString("body", "estate") ?: "estate",
+        doorWindow = p.getBoolean("doorWindow", true),
+        pipTall = p.getBoolean("pipTall", false),
     )
 
     fun write(l: Look) {
         p.edit().putInt("paint", l.paint).putString("finish", l.finish.name).putInt("rims", l.rims)
             .putString("head", l.head.name).putString("position", l.position.name)
-            .putString("quality", l.quality.name).putBoolean("fps", l.showFps).putBoolean("autoPip", l.autoPip).putBoolean("demo", l.demo).putString("engine", l.engine).putString("body", l.body)
+            .putString("quality", l.quality.name).putBoolean("fps", l.showFps).putBoolean("autoPip", l.autoPip).putBoolean("demo", l.demo).putString("engine", l.engine).putString("body", l.body).putBoolean("doorWindow", l.doorWindow).putBoolean("pipTall", l.pipTall)
             .apply()
     }
 
