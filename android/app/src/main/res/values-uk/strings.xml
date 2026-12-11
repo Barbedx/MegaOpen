@@ -327,4 +327,5 @@
     <string name="can_dash">Дашборд магнітоли (код 1049, індекс=значення)</string>
     <string name="car_door_size">Розмір вікна дверей</string>
     <string name="car_door_opacity">Прозорість вікна дверей</string>
+    <string name="car_st_reverse">R (задній хід)</string>
 </resources>

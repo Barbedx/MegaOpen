@@ -73,6 +73,13 @@ object CarFrame {
     private fun on(v: Map<String, Double>, name: String) = (v[name] ?: 0.0) != 0.0
 
     /**
+     * Reverse gear, from any of the board's three words for it: `reverse` (0x60D, the car's own line),
+     * `reverse_upc` (0x215, the parking module's copy) or the derived `gear` = -1. UNVERIFIED: none of the
+     * rows is measured on the car yet (docs/BACKLOG.md), so the chip shows what they say and nothing more.
+     */
+    fun reverse(v: Map<String, Double>) = on(v, "reverse") || on(v, "reverse_upc") || v["gear"] == -1.0
+
+    /**
      * The CC's roof from the board's `roof_pos` (0x684 b1.0/3, a hypothesis not measured in
      * the car yet; the canbox has none): 0 closed, 1 stowed; 2 closing / 3 opening and the
      * rest leave it "not known", so the view keeps the model it has until the roof settles.
@@ -97,7 +104,7 @@ object CarFrame {
             lamps = Lamps(
                 position = on(v, "light_pos"), dipped = on(v, "light_dipped"), main = on(v, "light_main"),
                 fogFront = on(v, "fog_front"), fogRear = on(v, "fog_rear"),
-                brake = on(v, "brake"), reverse = on(v, "reverse"),
+                brake = on(v, "brake"), reverse = reverse(v),
             ),
             indicatorLeft = leftOn && !both, indicatorRight = rightOn && !both, hazard = both,
             roofUp = roofUp(v),

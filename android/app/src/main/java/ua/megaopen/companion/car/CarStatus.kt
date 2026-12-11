@@ -65,6 +65,8 @@ internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean
         else if (lamps.position) add(R.string.car_st_position to Color(0xFF81C784))
         if (lamps.fogFront || lamps.fogRear) add(R.string.car_st_fog to Color(0xFFFFD54F))
         if ((values["handbrake"] ?: 0.0) != 0.0) add(R.string.car_st_handbrake to Color(0xFFE57373))
+        // Reverse (R): the source is unverified (CarFrame.reverse)
+        if (lamps.reverse) add(R.string.car_st_reverse to Color(0xFFFFF176))
         if (shown.doors.isNotEmpty()) add(
             (if (shown.doors == setOf(Door.BOOT)) R.string.car_st_boot else R.string.car_st_door) to Color(0xFFE57373))
     }

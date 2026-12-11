@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — Reverse gear (R) in the Companion rests on unmeasured rows.**
+  The owner asked for R in PiP and on the car (#315). `CarFrame.reverse` takes
+  `reverse` (`0x60D` b7.2/2, `DF_STATE2`), `reverse_upc` (`0x215`) or the
+  derived `gear` = -1. The owner calls `reverse` a hypothesis, but its row in
+  `src/vehicle/decode_defaults.inc:74` carries no `DF_HYPOTHESIS` flag (the
+  `/api/map` ✓ state would say "measured"); not measured on the car per the
+  owner. Where: `decode_defaults.inc:31,74`, `android/.../car/CarFeed.kt`
+  (`CarFrame.reverse`). Check on the car: R chip while reversing, and mark the
+  rows `DF_HYPOTHESIS` until then.
 - **2026-12-11 — the door window opens over the car screen itself.** With a
   door open and the car screen in front, `DoorWindow` puts its own 3D car in
   the middle, over the full-screen one: two cars, the window's covering the

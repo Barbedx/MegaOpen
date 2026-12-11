@@ -88,3 +88,13 @@ class CarFrameTest {
         assertEquals("board", h.source)
     }
 }
+
+class CarFrameReverseTest {
+    @org.junit.Test fun reverseFromAnyOfItsThreeWords() {
+        org.junit.Assert.assertFalse(CarFrame.reverse(mapOf("reverse" to 0.0, "gear" to 1.0)))
+        org.junit.Assert.assertTrue(CarFrame.reverse(mapOf("reverse" to 1.0)))
+        org.junit.Assert.assertTrue(CarFrame.reverse(mapOf("reverse_upc" to 1.0)))
+        org.junit.Assert.assertTrue(CarFrame.reverse(mapOf("gear" to -1.0)))
+        org.junit.Assert.assertTrue(CarFrame.state(mapOf("gear" to -1.0), false, false).lamps.reverse)
+    }
+}

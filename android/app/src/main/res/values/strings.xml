@@ -336,4 +336,5 @@
     <string name="can_dash">The head unit\'s dashboard (code 1049, index=value)</string>
     <string name="car_door_size">Door window size</string>
     <string name="car_door_opacity">Door window opacity</string>
+    <string name="car_st_reverse">R</string>
 </resources>
