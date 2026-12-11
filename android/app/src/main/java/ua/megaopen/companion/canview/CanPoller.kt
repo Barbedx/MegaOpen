@@ -1,6 +1,8 @@
 package ua.megaopen.companion.canview
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,15 +39,20 @@ class CanPoller(private val graph: AppGraph) {
     private val bindings = HashMap<String, Binding?>()
     private var live: Map<String, SigLive> = emptyMap()
     private var raw: Map<Long, RawFrame> = emptyMap()
-    private val ages = CanData.AgeTracker()
+    private var ages = CanData.AgeTracker()
     private var sent: List<SentMsg> = emptyList()
     private var uart: List<UartFrame> = emptyList()
     private var uartTotal = 0L
     private var error = ""
 
-    /** Polls [board] until cancelled; [paused] is read each round. */
-    suspend fun run(board: Board, paused: () -> Boolean) = coroutineScope {
-        if (metasOf !== board) { metas = emptyList(); bindings.clear(); metasOf = board }
+    /**
+     * Polls [board] until cancelled; [paused] is read each round. Everything below runs on the main
+     * thread (withContext), so the two loops share the fields without a lock: they only interleave
+     * at a suspension. A new board starts from nothing: no value of the old one is shown.
+     */
+    suspend fun run(board: Board, paused: () -> Boolean) = withContext(Dispatchers.Main.immediate) {
+      coroutineScope {
+        if (metasOf !== board) reset(board)
         launch { bindingsLoop(board) }
         launch {
             var n = 0
@@ -69,6 +76,14 @@ class CanPoller(private val graph: AppGraph) {
                 delay(1_000)
             }
         }
+      }
+    }
+
+    private fun reset(board: Board) {
+        metas = emptyList(); bindings.clear(); metasOf = board
+        live = emptyMap(); raw = emptyMap(); sent = emptyList(); uart = emptyList(); uartTotal = 0; error = ""
+        ages = CanData.AgeTracker()
+        _snap.value = Snapshot()
     }
 
     /** One try; a failure is shown, not thrown (a missing route is a board without CAN). */
