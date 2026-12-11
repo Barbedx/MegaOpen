@@ -82,6 +82,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Text(stringResource(R.string.car_quality_note), color = Palette.Muted, fontSize = 12.sp)
                 Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
+                Toggle(R.string.car_slot_car, l.slotCar) { set(l.copy(slotCar = it)) }
                 Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
 
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }

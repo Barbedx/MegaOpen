@@ -290,6 +290,7 @@
     <string name="car_quality_note">Низька — для слабких магнітол: менша роздільність, без тіней, 30 кадрів/с.</string>
     <string name="car_show_fps">Показувати fps</string>
     <string name="car_auto_pip">Картинка в картинці, коли виходиш</string>
+    <string name="car_slot_car">Слот лаунчера відкриває машину (не меню)</string>
     <string name="car_col_white">Білий</string>
     <string name="car_col_silver">Сріблястий</string>
     <string name="car_col_graphite">Графіт</string>

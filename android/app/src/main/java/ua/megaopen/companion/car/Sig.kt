@@ -16,8 +16,12 @@ object Sig {
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */
     val WHEELS = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")
 
-    /** `roof_pos` as the car view takes it: 0 the roof is up (closed), 1 stowed; null: unknown. */
-    fun roofUp(v: Double?): Boolean? = when (v?.toInt()) { 0 -> true; 1 -> false; else -> null }
+    /**
+     * `roof_pos` as the car view takes it: where the roof is going. 0 up (closed) and 2 closing: up;
+     * 1 stowed and 3 opening: stowed; null: unknown. The moving states start the view's fold at once
+     * (the owner, rc3: it only began at "stowed"); the car's own start-of-fold bit is still to be found.
+     */
+    fun roofUp(v: Double?): Boolean? = when (v?.toInt()) { 0, 2 -> true; 1, 3 -> false; else -> null }
 
     /** The PTC heater's watts, 0..3000; null when there is none or the UCH says "invalid" (3100 = 31 x 100). */
     fun heaterW(v: Double?): Int? = v?.roundToInt()?.takeIf { it in 0..3000 }

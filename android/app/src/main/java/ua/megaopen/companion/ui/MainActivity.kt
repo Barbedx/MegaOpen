@@ -19,19 +19,41 @@ import ua.megaopen.companion.service.CompanionService
 class MainActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    /** A small window beside other apps (multi-window or PiP) that is narrower than tall: the launcher's vertical slot. A phone in portrait is full screen, not this. */
-    private fun inCarSlot(): Boolean {
+    /**
+     * Where this activity was put: in the launcher's slot (DUDU's dashboard embeds the app's launch
+     * activity in a small window, which is neither multi-window nor PiP on some units), or full screen.
+     * Embedded = on another display than the default one (an ActivityView's virtual display), or
+     * multi-window / PiP, or a window much smaller than the screen. The figures go to the board's log.
+     */
+    private fun slot(): Pair<Boolean, String> {
         val c = resources.configuration
-        val small = if (Build.VERSION.SDK_INT >= 24) isInMultiWindowMode else false
+        val multi = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode
         val pip = Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode
-        return (small || pip) && c.screenWidthDp < 600 && c.screenHeightDp > c.screenWidthDp
+        @Suppress("DEPRECATION")
+        val displayId = windowManager.defaultDisplay.displayId
+        val screen = (getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.let { d ->
+                val m = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") d.getRealMetrics(it) }
+                (m.widthPixels / m.density).toInt() to (m.heightPixels / m.density).toInt()
+            } ?: (c.screenWidthDp to c.screenHeightDp)
+        val small = c.screenWidthDp * c.screenHeightDp < screen.first * screen.second * 6 / 10
+        val embedded = displayId != android.view.Display.DEFAULT_DISPLAY || multi || pip || small
+        val line = "slot: referrer=${referrer?.host ?: "-"} display=$displayId window=${c.screenWidthDp}x${c.screenHeightDp}dp " +
+            "screen=${screen.first}x${screen.second}dp multi=$multi pip=$pip -> ${if (embedded) "embedded" else "full"}"
+        return embedded to line
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Put in the launcher's narrow tall slot (or PiP): that is the car, not the menu.
-        if (inCarSlot()) {
-            startActivity(Intent(this, ua.megaopen.companion.car.CarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Put in the launcher's slot: that is the car, not the menu (Settings: car_slotCar). In the same
+        // task, so it stays in the slot (a new task would open full screen).
+        val graph0 = (application as App).graph
+        val (embedded, line) = slot()
+        val toCar = embedded && graph0.settings.values.value.car.slotCar
+        graph0.slotLine = "$line${if (toCar) " car" else ""}"
+        android.util.Log.i("MegaOpen", graph0.slotLine)
+        if (toCar) {
+            startActivity(Intent(this, ua.megaopen.companion.car.CarActivity::class.java))
             finish()
             return
         }
