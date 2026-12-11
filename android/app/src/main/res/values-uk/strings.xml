@@ -191,6 +191,7 @@
     <string name="car_t_rl">Задні ліві</string>
     <string name="car_t_rr">Задні праві</string>
     <string name="car_t_boot">Багажник</string>
+    <string name="car_t_hood">Капот</string>
     <string name="car_t_fog_f">Передні туманки</string>
     <string name="car_t_fog_r">Задня туманка</string>
     <string name="car_t_brake">Стоп</string>

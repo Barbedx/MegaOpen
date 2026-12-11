@@ -32,20 +32,31 @@ const AUTHOR = {
   dash:   [1974050,  0.85, 0.0, 0,   0,    1],
   grey:   [7171955,  0.6,  0.0, 0,   0,    1],
   disc:   [6185318,  0.4,  0.85, 0,  0,    1],
+  amber:  [16744448, 0.08, 0.0, 0,   0,    0.7],
 };
 // node "<part>|<kind>" → author material (car.js: rim → metal, the tailgate's red → red3)
 const kindOf = (part, kind) => kind === 'rim' ? 'metal' : (part === 'TG' && kind === 'red') ? 'red3' : (AUTHOR[kind] ? kind : 'grey');
 
 const mats = [], index = {};
-const matFor = (k) => {
-  if (index[k] !== undefined) return index[k];
+// a lamp node ("lamp_<what>_<side>|<kind>", tools/blender_rig_cc.py) gets a material of its own:
+// the view sets each lamp's glow alone, and gltfio shares an instance per glTF material
+const matFor = (k, own) => {
+  const key = own || k;
+  if (index[key] !== undefined) return index[key];
   const [c, r, m, cc, ccr, op] = AUTHOR[k];
   const mat = { name: k, doubleSided: true,
     pbrMetallicRoughness: { baseColorFactor: [...lin(c), op], metallicFactor: m, roughnessFactor: r } };
   if (op < 1) mat.alphaMode = 'BLEND';
   if (cc > 0) mat.extensions = { KHR_materials_clearcoat: { clearcoatFactor: cc, clearcoatRoughnessFactor: ccr } };
   if (k === 'lens' || k === 'red' || k === 'red3') mat.emissiveFactor = [0, 0, 0];
-  mats.push(mat); index[k] = mats.length - 1; return index[k];
+  if (k === 'amber') mat.emissiveFactor = [0, 0, 0];
+  if (own) {
+    mat.name = own; mat.emissiveFactor = [0, 0, 0];
+    // a bulb or reflector inside the lamp is opaque: a blended glass's glow is scaled by its alpha;
+    // only the outer covers (headlamp, tail lamp glass) stay see-through
+    if (!/^lamp_(head|tailglass)_/.test(own)) { mat.pbrMetallicRoughness.baseColorFactor[3] = 1; delete mat.alphaMode; }
+  }
+  mats.push(mat); index[key] = mats.length - 1; return index[key];
 };
 
 // each mesh node's part is its scene root
@@ -56,7 +67,7 @@ for (const [i, n] of j.nodes.entries()) {
   if (n.mesh === undefined) continue;
   const part = j.nodes[root(i)].name, kind = (n.name.split('|')[1] || '');
   const k = kindOf(part, kind);
-  for (const p of j.meshes[n.mesh].primitives) p.material = matFor(k);
+  for (const p of j.meshes[n.mesh].primitives) p.material = matFor(k, n.name.startsWith('lamp_') ? n.name : null);
 }
 j.materials = mats;
 // textures are no longer used (the author drops them too): keep the images out

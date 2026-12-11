@@ -16,7 +16,7 @@ data class CarState(
     val roofUp: Boolean? = null,
 )
 
-enum class Door { FL, FR, RL, RR, BOOT }
+enum class Door { FL, FR, RL, RR, BOOT, HOOD }
 
 data class Lamps(
     val position: Boolean = false,

@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — the bought CC model may not go into this public repo.**
+  `megane_cc.glb` (Swan3DStudios, paid) is gitignored and built locally by
+  `tools/blender_rig_cc.py`; no licence file came in the archives, and a public
+  repo or a public APK asset is redistribution. Until the owner settles it
+  (which shop, its licence; a private assets repo or a CI secret), only local
+  builds have it; others fall back to `MEGANE_CC_OPEN` (`CarModel.cc`).
+- **2026-12-11 — CC model on the emulator (branch cc-bought): rough edges.**
+  One thin bar stays above the rear seats with the roof stowed (a leftover
+  piece of `Side_window_frames` or `Interior_base`); the rear fog barely
+  shows (the driver's tail lamp a bit brighter); the headlamp beams on the
+  road are not seen at the default camera; which headlamp reflector is
+  dipped vs main is a guess (`blender_rig_cc.py` LAMPS); the fold order and
+  angles (`CarModel.MEGANE_CC.roof`) are not from the real car (owner's video
+  to compare). Clips: `Downloads/megaopen-can/model-*.mp4|gif`.
 - **2026-12-11 — Companion: no clear "the board is connected and talking"
   anywhere (owner).** The car screen says only the data source («канбокс»,
   «плата», «немає даних»); Home shows the link state in a list item, PiP and

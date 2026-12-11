@@ -200,6 +200,7 @@
     <string name="car_t_rl">Rear left</string>
     <string name="car_t_rr">Rear right</string>
     <string name="car_t_boot">Boot</string>
+    <string name="car_t_hood">Hood</string>
     <string name="car_t_fog_f">Front fogs</string>
     <string name="car_t_fog_r">Rear fog</string>
     <string name="car_t_brake">Brake</string>

@@ -47,6 +47,35 @@ material, the author's materials, a CarModel with the roof hinges and a
 
 Each goes through the same steps (parts, merge, materials, CarModel).
 
+## The bought model in the view (2026-12-11, branch cc-bought)
+
+Bought: Swan3DStudios "Renault Megane CC (2003 - 2006)", nine formats (3ds,
+Blender 2.79, C4D R16, FBX, LightWave 11.6, Max 2012, Maya 2011, OBJ,
+SketchUp 8) plus three JPGs (brake, bump, reflection), no licence file, no
+.mtl. The OBJ is used: 101 named groups (each lamp's bulb/glass apart),
+material names, text (nothing runs). 341k triangles (tyres 123k), inches,
+X right, Y forward, Z up; LHD; wheelbase 2.53 m, length 4.37 m: the real
+car's.
+
+`tools/blender_rig_cc.py` OBJ → our layout (nodes in its header): splits
+faces by place (doors L/R, the roof at the glass seam, the headliner, door
+cards, side glass and its frames), pivots, decimates to ~92k triangles;
+`tools/glb_author_materials.js` gives the author's materials, a material of
+its own to each lamp node (opaque bulbs, see-through covers). 3 MB.
+
+In the view (`CarModel.MEGANE_CC`, `CarScene`): doors FL/FR, `Door.HOOD`,
+the boot (front hinge `TG`), the roof fold from `CarState.roofUp` (0 up … 1
+stowed in 6 s: side glass down, the lid tips back on its rear hinge `TGR`,
+`RR` swings back into the boot carrying `RF`, which folds under it, the lid
+shuts; steps in `CarModel.Step`), the lamps from `CarModel.Glow` (side
+lights, dipped, main, front/rear fog, brake + high brake lamp, reverse,
+indicators/hazards front, side, rear). No model swap for this CC: it folds
+itself. The car screen's existing test chips drive all of it (Hood added);
+`am start ... --es test "doors=FL+HOOD,roof=down,lamps=pos+brake"`.
+
+Next: the owner's video of the real fold to set the order and angles; the
+licence; number plates; the vertical PiP (#315) takes the same CarModel.
+
 ## Number plates
 
 A quad on each plate mount with a texture made on the device from the

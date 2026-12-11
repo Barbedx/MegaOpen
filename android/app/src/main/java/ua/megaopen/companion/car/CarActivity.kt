@@ -104,7 +104,7 @@ class CarActivity : ComponentActivity() {
         intent?.getStringExtra("engine")?.let { e -> l = l.copy(engine = e); prefs.write(l) }
         intent?.getStringExtra("body")?.let { b -> l = l.copy(body = b); prefs.write(l) }
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE } } else CarView(this)).apply {
+        car = (if (l.engine == "filament") FilamentCarView(this).also { it.model = when (l.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.cc(assets); else -> CarModel.MEGANE_ESTATE } } else CarView(this)).apply {
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
@@ -196,7 +196,8 @@ class CarActivity : ComponentActivity() {
         val roof = shown?.roofUp
         LaunchedEffect(roof) {
             val fv = car as? FilamentCarView
-            if (fv == null || look?.body != "cc" || roof == null || roof == roofUpShown) return@LaunchedEffect
+            // the bought CC folds its roof itself (CarScene): no swap
+            if (fv == null || look?.body != "cc" || fv.model.roof.isNotEmpty() || roof == null || roof == roofUpShown) return@LaunchedEffect
             veil.animateTo(1f, tween(220))
             roofUpShown = roof
             fv.model = if (roof) CarModel.MEGANE_SEDAN else CarModel.MEGANE_CC_OPEN
@@ -297,7 +298,7 @@ class CarActivity : ComponentActivity() {
                     chip(l.demo, R.string.car_t_auto) { manual = null; applyLook(l.copy(demo = !l.demo)) }
                     chip(manual == null && !l.demo, R.string.car_t_live) { manual = null; if (l.demo) applyLook(l.copy(demo = false)); car.set(frame?.state ?: CarState()) }
                     listOf(Door.FL to R.string.car_t_fl, Door.FR to R.string.car_t_fr, Door.RL to R.string.car_t_rl,
-                        Door.RR to R.string.car_t_rr, Door.BOOT to R.string.car_t_boot).forEach { (d, name) ->
+                        Door.RR to R.string.car_t_rr, Door.BOOT to R.string.car_t_boot, Door.HOOD to R.string.car_t_hood).forEach { (d, name) ->
                         chip(d in m.doors, name) { put(m.copy(doors = if (d in m.doors) m.doors - d else m.doors + d)) }
                     }
                     val lp = m.lamps
