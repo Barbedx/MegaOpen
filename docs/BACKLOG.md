@@ -17,6 +17,53 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — boost is not on the car's bus; the matrix's manifold
+  pressure lives in a frame this car never sends.** X84 broadcast matrix
+  (DDT2000 `v84.05`, in ecu.zip): the only pressure is `0x061 ECM_to_GCU`
+  b4.4/12 «Pression collecteur» x3.7+103 mbar (absolute MAP), beside b8 air
+  intake temperature. `0x061` is for an LPG/CNG controller: it is in none of
+  the 13 captures (sessions 0607-2527, 5.7 M frames; the recorder has no id
+  filter: change-only keeps a keyframe per id every 5 s), so the car file's
+  `intake_temp` row on `0x061` never gets a value either. Every byte of the
+  engine's frames (`0x161`, `0x181`, `0x1F9`, `0x551`) is a matrix field
+  (`tools/can_scan.py corr`); none is a pressure. Nearest broadcast stand-ins:
+  `0x181` b3 «Couple moyen effectif» (x0.5-25 %, r=0.85 with the pedal) and
+  `0x161` b3 «Couple maximal instantané» (x0.5-25 %, r=0.99 with rpm), which
+  climbs with rpm the way a turbo's available torque does: session 0607's
+  hardest pull, 1424 -> 2914 rpm in 3.5 s, effective 24 -> 67 %, max 40 ->
+  71 %; lift-off -10 %. The real values are diag only: S3000 (7E0) `21A0`
+  bytes 6-7 «Pression collecteur absolue mesurée» and 16-17 «Pression de
+  suralimentation» (x0.0578+103 mbar), byte 20 wastegate duty. Reading 7E0 is
+  outside CarDiag's allowlist (0x744 only): the owner's call. To confirm in
+  the car: a FULL-mode capture while DDT4all reads `21A0`, then
+  `tools/can_corr.py corr --item Pression` (expected: no broadcast match).
+  The car is a turbo: its 2026-06-14 DDT scan held a wastegate DTC.
+- **2026-12-11 — the PTC heater (ТЕН): warm-up fields that switch off with
+  the coolant, four sessions.** `tools/can_scan.py warmup`: while the coolant
+  is cold, `0x1F9` b2.3/5 «Puissance mécanique maximale autorisée» = 1300 W
+  and `0x35D` b1.2/1 «Demande de ralenti accéléré (UCH)» = 1; `0x35D` b4.3/5
+  «Puissance électrique commandée (UCH)» steps 300 / 600 / 1000 W for part of
+  that window; all three drop (1F9 b1.6/2 «coupure consommateurs» -> 2) at a
+  coolant of 64-66 °C (0607, 2079) or 55-57 °C (2527, flapping once). 0607:
+  8 °C -> 300 W at 51-63 °C; 1503: 7 °C -> 600 then 1000 W from 17 °C;
+  2079: 56 °C -> 300/600 W; 2527 (28 °C) none. The same field name is the
+  climate ECU's `21C2` byte 5 (x100 W), and 300/600/1000 look like the
+  stages of a «CTP 1000W» (`21C0` byte 6). Against it: the board's sweep
+  (boot 195, 2026-10-28) read `21C0 -> 61 C0 08 00 00 00 00`, Type CTP 0
+  «pas de CTP», but its next byte says «no evaporator probe» while `0x374`
+  broadcasts a moving evaporator temperature, so this ECU file's config bytes
+  are not trusted yet. The alternator's `0x215` DF 100 % / rotor 12.04 A is
+  its unregulated value (also with the engine stopped), not the heater.
+  Confidence: `0x35D` b4 as the heater's commanded power, medium. To
+  confirm: a cold morning, blower on, heat full; the opt-in diag session
+  reading `21C2` (byte 5) beside `0x35D` b4; blower off should take it to 0;
+  a clamp on the PTC feed. Where: `docs/megane-can-ids.md` has none of these.
+- **2026-12-11 — something on the car's bus sent OBD functional requests.**
+  Session 0607 (2026-11-29): `7DF 02 01 00` and `18DB33F1 02 01 00` (mode 01
+  PID 00, 11- then 29-bit), twice, a typical OBD app's probe; no `7E8` answer.
+  Not the board (CarDiag sends only to 0x744). An ELM327 or the head unit's
+  OBD app? Nothing to fix; worth knowing before trusting a capture as "the
+  car alone".
 - **2026-12-11 — the panel menu jumps under a fast turn (#292; owner: "скаче,
   потім не робить нічого, і раптом знову").** mo-4580 boot 338 (2026-12-09,
   `flash-00.log` 955-1009 s): 35 steps in 1.7 s (958.034-959.713), the 9-row
@@ -1360,3 +1407,6 @@ starts after them. Newest at the bottom.
   Not read: `mo-8428` (bench, last push 2026-11-07). Next review: `mo-4580`
   from `boot-00341` and captures after `r2576`. Findings: the 2026-12-11
   entries above (#292 menu, tyre check, crash, smaller things).
+- **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
+  .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
+  (2026-10-28). Nothing newer than `d0257f5` was in the repo.
