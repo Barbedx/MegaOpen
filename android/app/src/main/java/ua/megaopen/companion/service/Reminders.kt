@@ -23,6 +23,7 @@ import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
 import ua.megaopen.companion.alerts.TyreAlerts
 import ua.megaopen.companion.board.BoardConnection
+import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.MainActivity
 import java.io.IOException
@@ -30,8 +31,9 @@ import java.io.IOException
 /**
  * An alert while its condition lasts. The board raises a reminder once, on
  * its rising edge; here, for an alert with a repeat (Голос › each alert), the
- * board is asked for the signal (`/api/signal`) every [CHECK_MS] and the
- * phrase is said again every N seconds until the signal is 0 again. Each
+ * signal is read every [CHECK_MS] (from the car feed's fresh answer, else
+ * `/api/signal`) and the phrase is said again every N seconds until the
+ * signal is 0 again. Each
  * alert also has a notification, there while it lasts.
  *
  * A board without `/api/signal` (before 1.6.0) or one gone for good: the
@@ -45,6 +47,8 @@ class Reminders(
     private val say: (String) -> Unit,
     /** The alert's condition on this device (the tyre check), or null: not one of those, ask the board. */
     private val local: (Alert) -> Boolean? = { null },
+    /** The car feed's last answer from the board (CarFeed.boardLive): read instead of a GET when fresh. */
+    private val boardLive: () -> CarFeed.BoardLive? = { null },
 ) {
     private val jobs = HashMap<String, Job>()
 
@@ -99,6 +103,7 @@ class Reminders(
     /** The signal still on: true; off: false; can't tell now: null; can't tell ever (no endpoint): false. */
     private suspend fun still(sig: String): Boolean? {
         val b = connection.board.value ?: return null
+        CarFeed.fresh(boardLive(), b, System.currentTimeMillis())?.let { return CarFeed.on(it, sig) }
         return try {
             val r = b.request("GET", "/api/signal?name=$sig", timeoutMs = 5_000)
             when (r.code) {

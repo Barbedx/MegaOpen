@@ -68,7 +68,7 @@ class CompanionService : LifecycleService() {
         // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
         lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
         reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection, { text -> speak(text) },
-            local = { a -> TyreAlerts.holds(a, graph.tyres.value) })
+            local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, boardLive = { graph.car.boardLive.value })
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
