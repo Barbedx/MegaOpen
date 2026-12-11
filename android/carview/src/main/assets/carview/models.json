@@ -1,5 +1,5 @@
 {
- "_": "Every car body both engines draw (FilamentCarView, CarView's page carview/view): read by CarModel.load and the page. A body takes the rows of its 'base' and overrides them; a body whose .glb is not in the build takes its 'fallback'. Files are in carview/ (the paid ones come from the private repo megaopen-assets). Axes: x forward, y up, z right, metres. doors {Door: [node, axis, sign, radians]}; roof [[node, 'r' turn | 't' slide, axis, amount, from, to]] over the fold 0 up..1 stowed, eased, rows add up; glow [[node, what lights it, level, tint w/a/r]] rows add up; headGlass/tailGlass/highBrakeGlass: the glass the older models light; lampNodes: the lamps file's halo nodes by what lights them. filamentOnly: the body is never drawn by the WebView engine (CarView, the page in the app) — its licence forbids WebGL other than Unity/Unreal exports; there it falls back like a missing file. The PC viewer (tools/ccview) may show it.",
+ "_": "Every car body both engines draw (FilamentCarView, CarView's page carview/view): read by CarModel.load and the page. A body takes the rows of its 'base' and overrides them; a body whose .glb is not in the build takes its 'fallback'. Files are in carview/ (the paid ones come from the private repo megaopen-assets). Axes: x forward, y up, z right, metres. doors {Door: [node, axis, sign, radians]}; roof [[node, 'r' turn | 't' slide, axis, amount, from, to]] over the fold 0 up..1 stowed, eased, rows add up; glow [[node, what lights it, level, tint w/a/r]] rows add up; headGlass/tailGlass/highBrakeGlass: the glass the older models light; lampNodes: the lamps file's halo nodes by what lights them. filamentOnly: the body is never drawn by the WebView engine (CarView, the page in the app) — its licence forbids WebGL other than Unity/Unreal exports; there it falls back like a missing file. The PC viewer (tools/ccview) may show it. windows {Window: [node, axis, metres down]}: each glass slides on its own (CarState.windows: true down, false up, absent = with the roof: down while it folds or is stowed), windowSeconds for the full travel. plates: the renderables the number plate texture goes on.",
  "light": {
   "_": "How lamps glow, both engines (CarScene.setLamps, the page): colours linear RGB; head glass = headGain x headLevel x tint; tail glass = red x (tailPosition with the side lights + tailBrake braking); the high brake lamp = red x highBrake; halo materials (the lamps file) = colour x its last number.",
   "red": [
@@ -170,7 +170,10 @@
   "glow": [],
   "lamps": "",
   "doors": {},
-  "filamentOnly": false
+  "filamentOnly": false,
+  "windows": {},
+  "plates": [],
+  "windowSeconds": 1.2
  },
  "lampNodes": {
   "position": [],
@@ -350,38 +353,6 @@
     ]
    },
    "roof": [
-    [
-     "WIN_FL",
-     "t",
-     "y",
-     -0.4,
-     0,
-     0.15
-    ],
-    [
-     "WIN_FR",
-     "t",
-     "y",
-     -0.4,
-     0,
-     0.15
-    ],
-    [
-     "WIN_RL",
-     "t",
-     "y",
-     -0.4,
-     0,
-     0.15
-    ],
-    [
-     "WIN_RR",
-     "t",
-     "y",
-     -0.4,
-     0,
-     0.15
-    ],
     [
      "TGR",
      "r",
@@ -661,9 +632,47 @@
      "fogRear",
      1.4,
      "r"
+    ],
+    [
+     "lamp_indF_L|chrome",
+     "left",
+     2.4,
+     "a"
+    ],
+    [
+     "lamp_indF_R|chrome",
+     "right",
+     2.4,
+     "a"
     ]
    ],
-   "filamentOnly": true
+   "filamentOnly": true,
+   "windows": {
+    "FL": [
+     "WIN_FL",
+     "y",
+     -0.4
+    ],
+    "FR": [
+     "WIN_FR",
+     "y",
+     -0.4
+    ],
+    "RL": [
+     "WIN_RL",
+     "y",
+     -0.4
+    ],
+    "RR": [
+     "WIN_RR",
+     "y",
+     -0.4
+    ]
+   },
+   "plates": [
+    "plate_F|plate",
+    "plate_R|plate"
+   ]
   }
  }
 }

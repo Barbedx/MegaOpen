@@ -4,11 +4,12 @@ import android.content.Context
 import android.graphics.Color
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
+import ua.megaopen.carview.Plate
 import ua.megaopen.carview.Quality
 import ua.megaopen.companion.R
 
 /** The car view's look and behaviour, kept on the head unit (not the board's settings). */
-class CarPrefs(ctx: Context) {
+class CarPrefs(private val ctx: Context) {
     private val p = ctx.getSharedPreferences("car_view", Context.MODE_PRIVATE)
 
     data class Look(
@@ -23,6 +24,8 @@ class CarPrefs(ctx: Context) {
         val doorWindow: Boolean,
         /** Picture in picture upright (9:16), for a narrow slot beside other apps. */
         val pipTall: Boolean,
+        /** The number plates (the CC); until set, the owner's own build's carview/owner.json, else none. */
+        val plate: Plate,
     )
 
     fun read() = Look(
@@ -39,12 +42,14 @@ class CarPrefs(ctx: Context) {
         body = p.getString("body", "estate") ?: "estate",
         doorWindow = p.getBoolean("doorWindow", true),
         pipTall = p.getBoolean("pipTall", false),
+        plate = if (p.contains("plate")) Plate(p.getString("plate", "") ?: "", p.getString("plateCountry", "") ?: "") else Plate.owner(ctx.assets),
     )
 
     fun write(l: Look) {
         p.edit().putInt("paint", l.paint).putString("finish", l.finish.name).putInt("rims", l.rims)
             .putString("head", l.head.name).putString("position", l.position.name)
             .putString("quality", l.quality.name).putBoolean("fps", l.showFps).putBoolean("autoPip", l.autoPip).putBoolean("demo", l.demo).putString("engine", l.engine).putString("body", l.body).putBoolean("doorWindow", l.doorWindow).putBoolean("pipTall", l.pipTall)
+            .putString("plate", l.plate.text).putString("plateCountry", l.plate.country)
             .apply()
     }
 

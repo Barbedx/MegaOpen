@@ -192,6 +192,11 @@
     <string name="car_t_rr">Задні праві</string>
     <string name="car_t_boot">Багажник</string>
     <string name="car_t_hood">Капот</string>
+    <string name="car_plate">Номер (текст, країна)</string>
+    <string name="car_t_win_fl">Вікно ПЛ</string>
+    <string name="car_t_win_fr">Вікно ПП</string>
+    <string name="car_t_win_rl">Вікно ЗЛ</string>
+    <string name="car_t_win_rr">Вікно ЗП</string>
     <string name="car_t_fog_f">Передні туманки</string>
     <string name="car_t_fog_r">Задня туманка</string>
     <string name="car_t_brake">Стоп</string>

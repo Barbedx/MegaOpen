@@ -12,6 +12,7 @@ import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -59,6 +60,11 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     private class Part(val entity: Int, val base: FloatArray)
     private val doorParts = HashMap<Door, List<Part>>()
     private val roofParts = HashMap<String, List<Part>>()
+    private val windowParts = HashMap<Window, List<Part>>()
+    private val windowPos = HashMap<Window, Float>()
+    /** The number plates' material instances and their texture (CarDisplay.plate). */
+    private val plateGlass = ArrayList<MaterialInstance>()
+    private var plateTexture: Texture? = null
     /** The model's own lamp glass: per node, its material instances (car and mirror). */
     private val glowGlass = HashMap<String, List<MaterialInstance>>()
     private val wheelParts = ArrayList<List<Part>>()
@@ -100,6 +106,8 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         for ((door, h) in model.doors) listOfNotNull(part(car, h.node), part(mirror, h.node)).takeIf { it.isNotEmpty() }?.let { doorParts[door] = it }
         for (w in model.wheels) listOfNotNull(part(car, w), part(mirror, w)).takeIf { it.isNotEmpty() }?.let { wheelParts += it }
         for (n in model.roof.map { it.node }.distinct()) listOfNotNull(part(car, n), part(mirror, n)).takeIf { it.isNotEmpty() }?.let { roofParts[n] = it }
+        for ((w, sl) in model.windows) listOfNotNull(part(car, sl.node), part(mirror, sl.node)).takeIf { it.isNotEmpty() }?.let { windowParts[w] = it }
+        for (a in listOf(car, mirror)) for (n in model.plates) byNode(a, n) { plateGlass += it }
         for (n in model.glow.map { it.node }.distinct()) {
             val mis = ArrayList<MaterialInstance>()
             for (a in listOf(car, mirror)) byNode(a, n) { mis += it }
@@ -312,6 +320,21 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             }
             if (next != target) moving = true
         }
+        // side glass: as told, else with the roof (down while it folds or is stowed)
+        val roofDown = s.roofUp == false || (roofPos ?: 0f) > 0f
+        for ((w, parts) in windowParts) {
+            val sl = model.windows.getValue(w)
+            val target = if (s.windows[w] ?: roofDown) 1f else 0f
+            val cur = windowPos[w]
+            val next = Motion.approach(cur ?: target, target, 1f / model.windowSeconds, dt)
+            if (cur == null || next != cur) {
+                windowPos[w] = next
+                val d = sl.amount * Motion.smooth(next)
+                val t = when (sl.axis) { 'x' -> Motion.translation(d, 0f, 0f); 'y' -> Motion.translation(0f, d, 0f); else -> Motion.translation(0f, 0f, d) }
+                for (q in parts) tm.setTransform(tm.getInstance(q.entity), Motion.mul(q.base, t))
+            }
+            if (next != target) moving = true
+        }
         // wheels and road
         val v = s.speedKmh.coerceAtLeast(0f) * Motion.KMH
         travel += v * dt
@@ -421,6 +444,20 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         }
     }
 
+    /** The number plates' picture ([Plate.render]); bodies without plates ignore it. */
+    fun plate(b: android.graphics.Bitmap) {
+        if (plateGlass.isEmpty()) return
+        val tex = Texture.Builder().width(b.width).height(b.height).levels(1)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.SRGB8_A8).build(engine)
+        val buf = java.nio.ByteBuffer.allocateDirect(b.byteCount)
+        b.copyPixelsToBuffer(buf); buf.flip()
+        tex.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
+        val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+        for (mi in plateGlass) mi.setParameter("baseColorMap", tex, sampler)
+        plateTexture?.let { engine.destroyTexture(it) }
+        plateTexture = tex
+    }
+
     /** Body colour, linear RGB 0..1. */
     fun paint(r: Float, g: Float, b: Float, finish: Finish) {
         for (a in listOf(car, mirror)) byKind(a, model.paint) { mi ->
@@ -459,6 +496,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         loader.destroy(); resources.destroy()
         engine.destroyIndirectLight(ibl)
         engine.destroyTexture(envTexture)
+        plateTexture?.let { engine.destroyTexture(it) }
         engine.destroyColorGrading(grading)
         for (e in listOf(key, fill) + lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
         engine.destroyRenderer(renderer)

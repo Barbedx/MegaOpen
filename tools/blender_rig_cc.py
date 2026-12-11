@@ -94,6 +94,8 @@ def where(name, c):
         return "w" + ("F" if c.y > 0 else "R") + side(c.x)
     if base in LAMPS:
         return f"{LAMPS[base]}_{side(c.x)}"
+    if base == "Headlight_chrome_interior" and abs(abs(c.x) - 28.9) < 2.6 and abs(c.y - 69.4) < 2.6 and abs(c.z) < 2.6:
+        return f"lamp_indF_{side(c.x)}"          # the indicator's reflector: its bulb alone is a speck
     if base in ON_LID:
         return "TG"
     if base in ON_DOOR:
@@ -105,7 +107,11 @@ def where(name, c):
     if base in ("Sunroof", "Rear_window"):
         return roof_half(c.y)
     if base == "Windows_black":
-        return roof_half(c.y) if (c.z > HEADLINER_Z and c.y < ROOF_FRONT) else "body"
+        if c.z > HEADLINER_Z and c.y < ROOF_FRONT:
+            return roof_half(c.y)
+        if c.y < DOOR_REAR and c.z > 12.0:     # the rear quarter glass's black edge: down with the glass
+            return ("WIN_R" + side(c.x)) if abs(c.x) > 14.0 else "RR"
+        return "body"
     if base == "Side_windows":
         return ("WIN_F" if c.y > DOOR_REAR else "WIN_R") + side(c.x)
     if base == "Side_window_frames":
@@ -115,8 +121,10 @@ def where(name, c):
     if base == "Interior_base":
         if c.z > HEADLINER_Z and c.y < ROOF_FRONT:
             return roof_half(c.y)
-        if abs(c.x) > 27.0 and DOOR_REAR < c.y < 35.0 and -17.0 < c.z < 10.5:
-            return "F" + side(c.x)          # the door card
+        if abs(c.x) > 24.0 and DOOR_REAR < c.y < 33.0 and -17.0 < c.z < 10.5:
+            return "F" + side(c.x)          # the door card (all of it: |x| 24..30)
+        if c.y < DOOR_REAR and c.z > 14.0 and abs(c.x) > 14.0:
+            return "WIN_R" + side(c.x)      # the rear quarter trim above the belt: down with the glass
         return "body"
     return "body"
 
@@ -243,22 +251,47 @@ for n in ("wFL", "wFR", "wRL", "wRR"):
     lo, hi = bbox(mesh_of(n))
     adopt(empty(n, (lo + hi) / 2), n, pieces[n])
 
+# number plates: a quad each (EU 520 x 112 mm) on the flat of the bumpers, UVs 0..1, a material of
+# their own ("plate"); the view draws the owner's text on it (models.json "plates")
+def plate(name, at, facing, parent):
+    w, h = 0.520, 0.112
+    me = bpy.data.meshes.new(name)
+    f = 1 if facing > 0 else -1
+    # Blender frame: X forward, Y left, Z up; the plate stands in the Y-Z plane facing +-X
+    vs = [(0, f * w / 2, -h / 2), (0, -f * w / 2, -h / 2), (0, -f * w / 2, h / 2), (0, f * w / 2, h / 2)]
+    me.from_pydata(vs, [], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new(name="UVMap")
+    for li, (u, v) in zip(range(4), [(1, 0), (0, 0), (0, 1), (1, 1)]):
+        uv.data[li].uv = (u, v)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = at
+    pieces.setdefault(name, []).append((o, "plate"))
+    return o
+
+
+bpy.context.view_layer.update()
+# measured on the source (tools/probe: the flats facing out): front y 85.8 in, z -10.5..-7.3; rear y -85.9 in, z -10..-3.5
+plate_F = plate("plate_F", B(0, 85.95, -8.9), 1, body)
+plate_R = plate("plate_R", B(0, -86.05, -6.6), -1, body)
+
 # what is left: the body and its lamps
 for n, lst in pieces.items():
-    if n in ("body",) or n.startswith("lamp_") and n not in lid_lamps:
+    if n in ("body",) or n.startswith(("lamp_", "plate_")) and n not in lid_lamps:
         adopt(body, n, lst)
 
 # --- thin: the source is 341k triangles, the view wants ~70k ---
-RATIO = {"tire": 0.05, "rim": 0.12, "dash": 0.3, "chrome": 0.35, "metal": 0.35, "black": 0.4, "red3": 0.4}
+# Only the heavy, dark or round parts are thinned: decimating the paint dented the panels (owner, 2026-12-11)
+RATIO = {"tire": 0.06, "rim": 0.15, "dash": 0.4, "metal": 0.5, "black": 0.5, "red3": 0.5}
 tris0 = tris1 = 0
 for o in bpy.context.scene.objects:
     if o.type != 'MESH':
         continue
     n0 = sum(len(p.vertices) - 2 for p in o.data.polygons); tris0 += n0
     kind = o.name.split("|")[1]
-    r = RATIO.get(kind, 0.5 if n0 > 3000 else 1.0)
-    if o.name.startswith("lamp_") or n0 < 400:
-        r = max(r, 0.6)
+    r = RATIO.get(kind, 1.0)
+    if o.name.startswith(("lamp_", "plate_")) or n0 < 800:
+        r = 1.0
     if r < 1.0:
         m = o.modifiers.new("dec", 'DECIMATE'); m.ratio = r
         with bpy.context.temp_override(object=o, active_object=o):
@@ -270,7 +303,7 @@ for o in bpy.context.scene.objects:
     if o.type == 'MESH':
         o.data.materials.clear()
         # lamps keep a material of their own: the view lights each one alone
-        mname = o.name if o.name.startswith("lamp_") else o.name.split("|")[1]
+        mname = o.name if o.name.startswith(("lamp_", "plate_")) else o.name.split("|")[1]
         mat = bpy.data.materials.get(mname) or bpy.data.materials.new(mname)
         o.data.materials.append(mat)
 

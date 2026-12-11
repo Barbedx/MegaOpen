@@ -3,6 +3,7 @@ package ua.megaopen.companion.car
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.Lamps
+import ua.megaopen.carview.Window
 import kotlin.math.sin
 
 /**
@@ -28,6 +29,9 @@ object CarDemo {
                 fogRear = "fogr" in lamps, brake = "brake" in lamps, reverse = "rev" in lamps),
             indicatorLeft = "left" in lamps, indicatorRight = "right" in lamps, hazard = "hazard" in lamps,
             roofUp = when (m["roof"]) { "up" -> true; "down" -> false; else -> null },
+            // win=FL+RR down, winup=FL up; the rest with the roof
+            windows = m["win"].orEmpty().split('+').mapNotNull { w -> Window.entries.firstOrNull { it.name == w } }.associateWith { true } +
+                m["winup"].orEmpty().split('+').mapNotNull { w -> Window.entries.firstOrNull { it.name == w } }.associateWith { false },
         )
     }
 

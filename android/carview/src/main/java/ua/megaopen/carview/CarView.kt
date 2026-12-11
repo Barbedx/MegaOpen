@@ -78,6 +78,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             override fun onPageFinished(view: WebView, url: String) {
                 ready = true
                 js("window.HU&&HU.setGraphics('${graphicsMode(quality)}')")
+                plate?.let { plate(it) }
                 push()
             }
 
@@ -104,6 +105,13 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             .put("rim", when { rim > 450 -> "silver"; rim > 150 -> "graphite"; else -> "black" })
         setLook("megane-look", look)
     }
+
+    override fun plate(p: Plate) {
+        val o = JSONObject().put("text", p.text).put("country", p.country)
+        js("window.HU&&HU.plate&&HU.plate($o)")
+        plate = p
+    }
+    private var plate: Plate? = null
 
     override fun lampTint(head: LampTint, position: LampTint) {
         val t = { l: LampTint -> if (l == LampTint.COLD) "cold" else "warm" }
@@ -183,6 +191,7 @@ class CarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                     .put("fogFront", l.fogFront).put("fogRear", l.fogRear).put("brake", l.brake).put("reverse", l.reverse)
                     .put("left", s.indicatorLeft).put("right", s.indicatorRight).put("hazard", s.hazard))
                 .apply { s.roofUp?.let { put("roofUp", it) } }
+                .put("windows", JSONObject().apply { for ((w, down) in s.windows) put(w.name, down) })
         }
     }
 }

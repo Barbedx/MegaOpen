@@ -18,6 +18,8 @@ interface CarDisplay {
     fun set(s: CarState)
     fun paint(color: Int, finish: Finish = Finish.METALLIC, rims: Int = android.graphics.Color.rgb(190, 192, 196))
     fun lampTint(head: LampTint, position: LampTint = head)
+    /** The number plates' text (the bodies with plates: the CC). */
+    fun plate(p: Plate)
     fun resetView()
     fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float)
 }

@@ -90,6 +90,7 @@ class DoorWindow(private val ctx: Context) {
             quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality
             paint(look.paint, look.finish, look.rims)
             lampTint(look.head, look.position)
+            plate(look.plate)
         }
         val f = FrameLayout(ctx).apply {
             clipToOutline = true

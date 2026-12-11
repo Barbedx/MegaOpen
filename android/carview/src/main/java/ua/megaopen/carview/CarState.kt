@@ -14,9 +14,14 @@ data class CarState(
     val hazard: Boolean = false,
     /** The CC's roof: true up (closed), false stowed, null not known. The host picks the model by it (the roof does not fold in the view yet). */
     val roofUp: Boolean? = null,
+    /** Side glass: true down, false up; a window not here goes with the roof (down while it folds or is stowed). */
+    val windows: Map<Window, Boolean> = emptyMap(),
 )
 
 enum class Door { FL, FR, RL, RR, BOOT, HOOD }
+
+/** Side glass that slides (the CC: all four). */
+enum class Window { FL, FR, RL, RR }
 
 data class Lamps(
     val position: Boolean = false,

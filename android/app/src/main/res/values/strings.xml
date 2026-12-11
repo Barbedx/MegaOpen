@@ -201,6 +201,11 @@
     <string name="car_t_rr">Rear right</string>
     <string name="car_t_boot">Boot</string>
     <string name="car_t_hood">Hood</string>
+    <string name="car_plate">Number plate (text, country)</string>
+    <string name="car_t_win_fl">Window FL</string>
+    <string name="car_t_win_fr">Window FR</string>
+    <string name="car_t_win_rl">Window RL</string>
+    <string name="car_t_win_rr">Window RR</string>
     <string name="car_t_fog_f">Front fogs</string>
     <string name="car_t_fog_r">Rear fog</string>
     <string name="car_t_brake">Brake</string>

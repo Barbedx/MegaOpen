@@ -45,6 +45,10 @@
   <div class="row" id="bodies"></div>
   <h3>Двері</h3>
   <div class="row" id="doors"></div>
+  <h3 id="winh">Вікна <span class="val">(авто = з дахом)</span></h3>
+  <div class="row" id="wins"></div>
+  <h3 id="plateh">Номер</h3>
+  <div class="row" id="plater"><input id="plate" placeholder="AA 1234 BB" style="width:120px;background:#1d2029;color:#fff;border:1px solid #343947;border-radius:6px;padding:4px"><input id="country" placeholder="UA" style="width:38px;background:#1d2029;color:#fff;border:1px solid #343947;border-radius:6px;padding:4px"></div>
   <h3 id="roofh">Дах <span class="val" id="roofv"></span></h3>
   <input type="range" id="roof" min="0" max="1" step="0.001" value="0">
   <div class="row" id="roofb"><button class="t" id="fold">Скласти</button><button class="t" id="raise">Підняти</button></div>
@@ -177,6 +181,8 @@ const matsOf = (root, n) => { const o = n && named(root, n), ms = []; if (o) o.t
 const byKind = kind => { const ms = []; car.traverse(o => { if (o.isMesh && o.name.split('|')[1] === kind) for (const m of [].concat(o.material)) if (!ms.includes(m)) ms.push(m); }); return ms; };
 const doorParts = {}; for (const [d, [node]] of Object.entries(M.doors)) { const p = part(node); if (p) doorParts[d] = p; }
 const roofParts = {}; for (const n of new Set(M.roof.map(r => r[0]))) { const p = part(n); if (p) roofParts[n] = p; }
+const windowParts = {}; for (const [w, [node]] of Object.entries(M.windows)) { const p = part(node); if (p) windowParts[w] = p; }
+const plateMats = M.plates.flatMap(n => matsOf(car, n));
 const wheelParts = M.wheels.map(part).filter(Boolean);
 const glowMats = {}; for (const n of new Set(M.glow.map(g => g[0]))) glowMats[n] = matsOf(car, n);
 const headGlass = matsOf(car, M.headGlass), tailGlass = M.tailGlass.flatMap(n => matsOf(car, n)), highBrake = matsOf(car, M.highBrakeGlass);
@@ -201,8 +207,8 @@ for (const at of M.headlamps) {
 }
 
 // ---- state ----
-const st = { doors: new Set(), roof: 0, roofTarget: null, lamps: new Set(), night: false, tint: 'WARM', spin: false, speed: 0, steer: 0 };
-const doorOpen = {};
+const st = { doors: new Set(), windows: {}, roof: 0, roofTarget: null, lamps: new Set(), night: false, tint: 'WARM', spin: false, speed: 0, steer: 0 };
+const doorOpen = {}, windowPos = {};
 let spin = 0, travel = 0, drive = 0, stoppedFor = 0;
 const parked = { eye: new THREE.Vector3(), target: new THREE.Vector3() };   // the orbit's view, back when the car stops
 
@@ -251,6 +257,26 @@ function setLamps(t) {                         // CarScene.setLamps
   for (const s of beams.main) { s.visible = on.main; s.color.setRGB(...tint); }
 }
 
+// Plate.render, the same layout: an EU plate (the blue band, the stars, the country), the number
+function drawPlate(text, country) {
+  const W = 1024, H = 220, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgb(245,245,240)'; g.fillRect(0, 0, W, H);
+  g.lineWidth = 8; g.strokeStyle = 'rgb(20,20,20)'; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 18); g.stroke();
+  g.fillStyle = 'rgb(0,51,153)'; g.beginPath(); g.roundRect(8, 8, 112, H - 16, 12); g.fill();
+  g.fillStyle = 'rgb(255,204,0)';
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.arc(64 + 32 * Math.cos(a), 70 + 32 * Math.sin(a), 5, 0, 2 * Math.PI); g.fill(); }
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 54px sans-serif'; g.fillText((country || '').slice(0, 3).toUpperCase(), 64, 182);
+  g.fillStyle = 'rgb(15,15,15)'; g.textBaseline = 'middle';
+  let size = 160; g.font = `bold ${size}px monospace`;
+  const t = (text || '').toUpperCase(), room = W - 160, w = g.measureText(t).width;
+  if (w > room) { size *= room / w; g.font = `bold ${size}px monospace`; }
+  g.fillText(t, 120 + (W - 120) / 2, H / 2 + size * 0.04);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8;
+  for (const m of plateMats) { m.map?.dispose(); m.map = tex; m.color.set(0xffffff); m.needsUpdate = true; }
+  st.plate = { text, country }; wake();
+}
+
 function setScene(night) {
   st.night = night;
   scene.background = new THREE.Color(night ? 0x07080b : 0x2a2d34);
@@ -258,7 +284,7 @@ function setScene(night) {
   scene.environmentIntensity = night ? 0.18 : 1.0;
   key.intensity = night ? 0.25 : 1.6; fill.intensity = night ? 0.08 : 0.5;
   renderer.toneMappingExposure = night ? 1.1 : 0.85;
-  bloom.strength = night ? 0.9 : 0.12; bloom.threshold = night ? 0.92 : 1.2;
+  bloom.strength = night ? 0.45 : 0.1; bloom.threshold = night ? 1.0 : 1.3;   // softer: the glare read as aggressive (owner)
   floor.material.color.set(night ? 0x0c0d10 : 0x3a3e46);
   refreshButtons();
 }
@@ -278,7 +304,7 @@ const DOORS = [['FL', 'Ліві'], ['FR', 'Праві'], ['RL', 'Задні лі
 const LAMPS = [['position', 'Габарити'], ['dipped', 'Ближнє'], ['main', 'Дальнє'], ['fogFront', 'Туманки'], ['fogRear', 'Задня туманка', 'red'],
   ['brake', 'Стоп', 'red'], ['reverse', 'Задній хід'], ['left', '← Поворот', 'amb'], ['right', 'Поворот →', 'amb'], ['hazard', 'Аварійка', 'amb']];
 const btn = (parent, label, cls, click) => { const b = document.createElement('button'); b.className = 't ' + (cls || ''); b.textContent = label; b.onclick = click; parent.appendChild(b); return b; };
-const ui = { doors: {}, lamps: {}, scene: {}, bodies: {} };
+const ui = { doors: {}, lamps: {}, scene: {}, bodies: {}, wins: {} };
 for (const id of Object.keys(catalogue.bodies)) ui.bodies[id] = btn($('bodies'), id, '', () => { const q = new URLSearchParams(location.search); q.set('body', id); location.search = q; });
 ui.bodies[M.id]?.classList.add('on');
 for (const [d, l] of DOORS) ui.doors[d] = btn($('doors'), l, '', () => { st.doors.has(d) ? st.doors.delete(d) : st.doors.add(d); refreshButtons(); });
@@ -290,10 +316,22 @@ ui.scene.night = btn($('scene'), 'Ніч', '', () => setScene(true));
 ui.scene.WARM = btn($('scene'), 'Тепле', '', () => { st.tint = 'WARM'; refreshButtons(); });
 ui.scene.COLD = btn($('scene'), 'Холодне', '', () => { st.tint = 'COLD'; refreshButtons(); });
 if (!M.roof.length) for (const id of ['roofh', 'roof', 'roofb']) $(id).style.display = 'none';
+if (!Object.keys(windowParts).length) for (const id of ['winh', 'wins']) $(id).style.display = 'none';
+if (!plateMats.length) for (const id of ['plateh', 'plater']) $(id).style.display = 'none';
+// each window: auto (with the roof) -> down -> up -> auto
+const WN = { FL: 'Пер. ліве', FR: 'Пер. праве', RL: 'Зад. ліве', RR: 'Зад. праве' };
+const winLabel = w => WN[w] + (st.windows[w] === true ? ' ↓' : st.windows[w] === false ? ' ↑' : ' авто');
+for (const w of Object.keys(windowParts)) ui.wins[w] = btn($('wins'), '', '', () => {
+  const v = st.windows[w]; if (v === undefined) st.windows[w] = true; else if (v === true) st.windows[w] = false; else delete st.windows[w];
+  refreshButtons();
+});
+const plateIn = () => drawPlate($('plate').value, $('country').value);
+$('plate').oninput = plateIn; $('country').oninput = plateIn;
 function refreshButtons() {
   wake();
   for (const [d, b] of Object.entries(ui.doors)) b.classList.toggle('on', st.doors.has(d));
   for (const [k, b] of Object.entries(ui.lamps)) b.classList.toggle('on', st.lamps.has(k));
+  for (const [w, b] of Object.entries(ui.wins || {})) { b.textContent = winLabel(w); b.classList.toggle('on', st.windows[w] !== undefined); }
   ui.scene.day?.classList.toggle('on', !st.night); ui.scene.night?.classList.toggle('on', st.night);
   ui.scene.WARM?.classList.toggle('on', st.tint === 'WARM'); ui.scene.COLD?.classList.toggle('on', st.tint === 'COLD');
 }
@@ -322,6 +360,7 @@ for (const b of document.querySelectorAll('[data-shot]')) b.onclick = () => shot
 
 function set(o) {                              // one state change (the panel, the address, the app)
   if (o.doors) st.doors = new Set(o.doors);
+  if (o.windows) st.windows = { ...o.windows };
   if (o.lamps) st.lamps = new Set(o.lamps);
   if (typeof o.roof === 'number') { st.roof = o.roof; st.roofTarget = null; }
   if (typeof o.roofUp === 'boolean') st.roofTarget = o.roofUp ? 0 : 1;
@@ -336,12 +375,21 @@ function fromQuery() {
   if (q.has('doors')) o.doors = q.get('doors').split(/[+ ]/).filter(Boolean);
   if (q.has('lamps')) o.lamps = q.get('lamps').split(/[+ ]/).filter(Boolean);
   if (q.has('roof')) o.roof = +q.get('roof');
+  if (q.has('win') || q.has('winup')) {
+    o.windows = {};
+    for (const w of (q.get('win') || '').split(/[+ ]/).filter(Boolean)) o.windows[w] = true;
+    for (const w of (q.get('winup') || '').split(/[+ ]/).filter(Boolean)) o.windows[w] = false;
+  }
+  if (q.has('plate')) drawPlate(q.get('plate'), q.get('country') || '');
   if (q.has('scene')) o.scene = q.get('scene');
   if (q.has('paint')) o.paint = '#' + q.get('paint');
   if (q.has('speed')) o.speed = +q.get('speed');
   if (q.has('steer')) o.steer = +q.get('steer');
   set(o);
   if (q.has('instant')) for (const d of Object.keys(doorParts)) doorOpen[d] = st.doors.has(d) ? 1 : 0;
+  if (q.has('open')) for (const kv of q.get('open').split(',')) {   // open=FL:0.4,HOOD:1 (a frame of a scripted clip)
+    const [d, v] = kv.split(':'); if (doorParts[d]) { doorOpen[d] = +v; if (+v > 0) st.doors.add(d); }
+  }
   if (q.has('view')) lookFrom(...q.get('view').split(',').map(Number));
 }
 addEventListener('hashchange', fromQuery);
@@ -350,11 +398,12 @@ addEventListener('hashchange', fromQuery);
 let frames = 0, active = true;
 window.HU = {
   update(o) {                                  // CarView.stateJson
-    set({ doors: Object.entries(o.doors || {}).filter(([, v]) => v).map(([k]) => k),
+    set({ windows: o.windows || {}, doors: Object.entries(o.doors || {}).filter(([, v]) => v).map(([k]) => k),
       lamps: Object.entries(o.lamps || {}).filter(([, v]) => v).map(([k]) => k),
       speed: o.speed, steer: o.steer, ...(typeof o.roofUp === 'boolean' ? { roofUp: o.roofUp } : {}) });
   },
   setGraphics(mode) { applyQuality(mode === 'eco'); },
+  plate(p) { if (plateMats.length) drawPlate(p.text, p.country); },
   setActive(on) { active = !!on; wake(); },
   resetView() { lookFrom(42, 14, 7.5); },
   lookFrom,
@@ -389,6 +438,12 @@ try {
 } catch (e) {}
 setPaint($('paint').value);
 applyQuality(LOW);
+if (plateMats.length) {
+  let p = { text: '', country: '' };
+  try { const r = await fetch('../owner.json', { cache: 'no-store' }); if (r.ok) { const o = await r.json(); p = { text: o.plate || '', country: o.country || '' }; } } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem('megane-plate') || 'null'); if (s && s.text) p = s; } catch (e) {}
+  $('plate').value = p.text; $('country').value = p.country; drawPlate(p.text, p.country);
+}
 HU.resetView();
 fromQuery();
 $('msg').textContent = M.id === asked ? '' : `${asked}: немає моделі в цій збірці, показано ${M.id}`;
@@ -397,6 +452,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   const moving = Object.keys(doorParts).some(d => doorOpen[d] !== (st.doors.has(d) ? 1 : 0))
+    || Object.keys(windowParts).some(w => windowPos[w] !== ((st.windows[w] ?? (st.roofTarget === 1 || st.roof > 0)) ? 1 : 0))
     || (st.roofTarget !== null && st.roof !== st.roofTarget) || st.spin || st.speed > 0.5 || drive > 0
     || ['left', 'right', 'hazard'].some(k => st.lamps.has(k));
   if (moving) quiet = 0;
@@ -422,11 +478,18 @@ renderer.setAnimationLoop(() => {
   if (city) city.visible = drive > 0.02;
   floor.visible = drive < 0.6;
   look();
-  if (DEBUG) $('msg').textContent = `frames=${frames} drive=${drive.toFixed(2)} travel=${travel.toFixed(1)}`;
+  if (DEBUG) $('msg').textContent = `frames=${frames} drive=${drive.toFixed(2)} roof=${st.roof} win=${JSON.stringify(st.windows)} pos=${JSON.stringify(windowPos)} parts=${Object.keys(windowParts)}`;
   wheelParts.forEach(({ o, base }, i) => { o.matrix.copy(base).multiply(i < 2 ? rot('y', steer) : new THREE.Matrix4()).multiply(rot('z', spin)); o.matrixWorldNeedsUpdate = true; });
   if (st.roofTarget !== null) st.roof = approach(st.roof, st.roofTarget, 1 / M.roofSeconds, dt);
   $('roof').value = st.roof; $('roofv').textContent = st.roof < 0.001 ? 'піднятий' : st.roof > 0.999 ? 'складений' : Math.round(st.roof * 100) + ' %';
   foldRoof(st.roof);
+  const roofDown = st.roofTarget === 1 || st.roof > 0;          // CarScene: glass as told, else with the roof
+  for (const [w, { o, base }] of Object.entries(windowParts)) {
+    const [, axis, amount] = M.windows[w];
+    const target = (st.windows[w] ?? roofDown) ? 1 : 0;
+    const v = windowPos[w] = approach(windowPos[w] ?? target, target, 1 / M.windowSeconds, dt);
+    o.matrix.copy(base).multiply(slide(axis, amount * smooth(v))); o.matrixWorldNeedsUpdate = true;
+  }
   setLamps(t);
   controls.autoRotate = st.spin; controls.autoRotateSpeed = 1.2;
   composer.render();

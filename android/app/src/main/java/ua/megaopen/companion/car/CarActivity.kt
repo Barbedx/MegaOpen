@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,6 +71,7 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.CarView
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.carview.Door
+import ua.megaopen.carview.Window
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
 import ua.megaopen.carview.Quality
@@ -109,6 +111,7 @@ class CarActivity : ComponentActivity() {
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
+            plate(l.plate)
             onFps = { fps = it }
             onError = { error = it }
         }
@@ -155,6 +158,7 @@ class CarActivity : ComponentActivity() {
         car.quality = l.quality
         car.paint(l.paint, l.finish, l.rims)
         car.lampTint(l.head, l.position)
+        car.plate(l.plate)
     }
 
     private fun enterPip() {
@@ -285,8 +289,8 @@ class CarActivity : ComponentActivity() {
             (application as App).graph.carOverride.value = s
         }
         @Composable
-        fun chip(on: Boolean, text: Int, click: () -> Unit) =
-            FilterChip(selected = on, onClick = click, label = { Text(stringResource(text), fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
+        fun chip(on: Boolean, text: Int, suffix: String = "", click: () -> Unit) =
+            FilterChip(selected = on, onClick = click, label = { Text(stringResource(text) + suffix, fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
         Surface(modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(16.dp), color = Color(0xD914161B)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -314,6 +318,13 @@ class CarActivity : ComponentActivity() {
                     chip(m.indicatorRight, R.string.car_t_right) { put(m.copy(indicatorRight = !m.indicatorRight)) }
                     chip(m.hazard, R.string.car_t_hazard) { put(m.copy(hazard = !m.hazard)) }
                     if (l.body == "cc") chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
+                    // each window: with the roof -> down -> up -> with the roof
+                    if (l.body == "cc") listOf(Window.FL to R.string.car_t_win_fl, Window.FR to R.string.car_t_win_fr, Window.RL to R.string.car_t_win_rl, Window.RR to R.string.car_t_win_rr).forEach { (w, name) ->
+                        val v = m.windows[w]
+                        chip(v != null, name, if (v == true) " ↓" else if (v == false) " ↑" else "") {
+                            put(m.copy(windows = when (v) { null -> m.windows + (w to true); true -> m.windows + (w to false); false -> m.windows - w }))
+                        }
+                    }
                 }
             }
         }
@@ -368,7 +379,16 @@ class CarActivity : ComponentActivity() {
                     Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
                     Toggle(R.string.car_pip_tall, l.pipTall) { set(l.copy(pipTall = it)) }
                     Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
-                    if (l.engine == "filament") Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
+                    Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }
+                    if (l.body == "cc") {
+                        Label(R.string.car_plate)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.OutlinedTextField(value = l.plate.text, singleLine = true, modifier = Modifier.weight(1f),
+                                onValueChange = { set(l.copy(plate = l.plate.copy(text = it.take(12)))) })
+                            androidx.compose.material3.OutlinedTextField(value = l.plate.country, singleLine = true, modifier = Modifier.width(72.dp),
+                                onValueChange = { set(l.copy(plate = l.plate.copy(country = it.take(3)))) })
+                        }
+                    }
                     Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
                 }
             }

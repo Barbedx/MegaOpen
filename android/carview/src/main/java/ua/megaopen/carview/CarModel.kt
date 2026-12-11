@@ -47,7 +47,14 @@ data class CarModel(
     val roofSeconds: Float = 6f,
     /** Never drawn by the WebView engine (its licence: the paid CC); [load] with webView = true falls back. */
     val filamentOnly: Boolean = false,
+    /** Side glass that slides: the node, the axis and how far (metres, negative = down). */
+    val windows: Map<Window, Slide> = emptyMap(),
+    /** Seconds for a window's full travel. */
+    val windowSeconds: Float = 1.2f,
+    /** Renderables the number plate's texture goes on (front, rear). */
+    val plates: List<String> = emptyList(),
 ) {
+    data class Slide(val node: String, val axis: Char, val amount: Float)
     /** A door's turn: the node, the axis (y = a side door, z = a tailgate), its sign and the full angle in radians. */
     data class Hinge(val node: String, val axis: Char, val sign: Float, val maxRad: Float)
 
@@ -174,6 +181,11 @@ data class CarModel(
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
                 roofSeconds = num("roofSeconds"),
                 filamentOnly = o.optBoolean("filamentOnly", false),
+                windows = o.getJSONObject("windows").let { w ->
+                    w.keys().asSequence().associate { k -> val r = w.getJSONArray(k); Window.valueOf(k) to Slide(r.getString(0), r.getString(1)[0], f(r, 2)) }
+                },
+                windowSeconds = num("windowSeconds"),
+                plates = strings("plates"),
             )
         }
     }
