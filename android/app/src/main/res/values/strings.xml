@@ -207,6 +207,7 @@
     <string name="car_t_left">← Indicator</string>
     <string name="car_t_right">Indicator →</string>
     <string name="car_t_hazard">Hazards</string>
+    <string name="car_t_roof">Roof up</string>
     <string name="car_t_speed">Speed %1$d</string>
     <string name="car_t_steer">Steering %1$d°</string>
     <string name="car_engine">Renderer</string>
@@ -217,7 +218,7 @@
     <string name="car_body">Body</string>
     <string name="car_body_estate">Estate</string>
     <string name="car_body_sedan">Sedan</string>
-    <string name="car_body_cc">CC, roof down</string>
+    <string name="car_body_cc">CC (roof from the car)</string>
     <string name="car_pip_tall">Picture in picture upright (9:16)</string>
     <string name="car_door_window">The car over every app when a door opens</string>
     <string name="tel_title">Telemetry</string>

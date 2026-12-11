@@ -46,6 +46,15 @@ class CarFrameTest {
         assertTrue(s.lamps.fogFront)
     }
 
+    @Test fun roofFollowsTheBoardOnlyWhenSettled() {
+        fun roof(p: Double?) = CarFrame.state(if (p == null) emptyMap() else mapOf("roof_pos" to p), false, false).roofUp
+        assertEquals(true, roof(0.0))
+        assertEquals(false, roof(1.0))
+        assertEquals(null, roof(2.0))      // closing
+        assertEquals(null, roof(3.0))      // opening
+        assertEquals(null, roof(null))     // no signal (the canbox has none)
+    }
+
     @Test fun latchHoldsThroughTheBlink() {
         val l = IndicatorLatch(800)
         assertTrue(l.update(true, 1000))

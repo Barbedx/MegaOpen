@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarDisplay
 import ua.megaopen.carview.CarModel
@@ -83,6 +87,8 @@ class CarActivity : ComponentActivity() {
     private lateinit var car: CarDisplay
     private lateinit var prefs: CarPrefs
     private var look by mutableStateOf<CarPrefs.Look?>(null)
+    /** The CC model on screen: roof up (the sedan) or stowed; the view starts stowed. */
+    private var roofUpShown = false
     private var pip by mutableStateOf(false)
     private var frame by mutableStateOf<CarFeed.Frame?>(null)
     private var fps by mutableIntStateOf(0)
@@ -184,8 +190,23 @@ class CarActivity : ComponentActivity() {
         val l = look ?: return
         // No background here: the SurfaceView draws under the window, an opaque
         // parent would hide it.
+        // The CC's roof does not fold yet: the model changes with the roof's state (the sedan with its
+        // roof up, the CC stowed), behind a dip to black: fade out, swap, fade in.
+        val veil = remember { Animatable(0f) }
+        val roof = shown?.roofUp
+        LaunchedEffect(roof) {
+            val fv = car as? FilamentCarView
+            if (fv == null || look?.body != "cc" || roof == null || roof == roofUpShown) return@LaunchedEffect
+            veil.animateTo(1f, tween(220))
+            roofUpShown = roof
+            fv.model = if (roof) CarModel.MEGANE_SEDAN else CarModel.MEGANE_CC_OPEN
+            fv.reload()
+            delay(250)
+            veil.animateTo(0f, tween(350))
+        }
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
+            if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
 
             // speed, top left
             Column(Modifier.align(Alignment.TopStart).padding(if (pip) 6.dp else 18.dp)) {
@@ -290,6 +311,7 @@ class CarActivity : ComponentActivity() {
                     chip(m.indicatorLeft, R.string.car_t_left) { put(m.copy(indicatorLeft = !m.indicatorLeft)) }
                     chip(m.indicatorRight, R.string.car_t_right) { put(m.copy(indicatorRight = !m.indicatorRight)) }
                     chip(m.hazard, R.string.car_t_hazard) { put(m.copy(hazard = !m.hazard)) }
+                    if (l.engine == "filament" && l.body == "cc") chip(m.roofUp == true, R.string.car_t_roof) { put(m.copy(roofUp = m.roofUp != true)) }
                 }
             }
         }
