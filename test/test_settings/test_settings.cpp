@@ -662,6 +662,48 @@ void test_a_settings_file_round_trips()
     TEST_ASSERT_EQUAL_STRING("file-test-1", t);
 }
 
+// A file exported before settings schema v8 (the file's own schema is still 1)
+// carries mediaScreen / carScreen: they become screenMode by v8's rule, as
+// NVS does (test_migrations), and are not counted as unknown keys.
+void test_an_old_settings_file_maps_the_screen_switches()
+{
+    struct Case { const char* json; ScreenMode want; };
+    const Case cases[] = {
+        {R"({"mediaScreen":true,"carScreen":false})", ScreenMode::Music},
+        {R"({"mediaScreen":true,"carScreen":true})",  ScreenMode::Car},
+        {R"({"mediaScreen":false,"carScreen":true})", ScreenMode::Car},     // the car screen won
+        {R"({"mediaScreen":false,"carScreen":false})", ScreenMode::Clock},
+        {R"({"mediaScreen":false})",                  ScreenMode::Clock},   // one key: the other's default
+        {R"({"carScreen":true})",                     ScreenMode::Car},
+        // A file that names screenMode is read as it says.
+        {R"({"mediaScreen":true,"carScreen":true,"screenMode":"clock"})", ScreenMode::Clock},
+    };
+    for (const Case& k : cases) {
+        Fixture f;
+        f.s.screenMode = (uint8_t)ScreenMode::CarIcon;   // neither case's answer
+        JsonDocument d;
+        TEST_ASSERT_FALSE(deserializeJson(d, k.json));
+        static SettingsJson::Read r;
+        r = SettingsJson::Read{};
+        SettingsJson::Errors err;
+        SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, true);
+        TEST_ASSERT_FALSE_MESSAGE(err.any(), k.json);
+        TEST_ASSERT_EQUAL_MESSAGE(0, r.unknown, k.json);
+        SettingsJson::apply(f.m, r, nullptr);
+        TEST_ASSERT_EQUAL_MESSAGE((uint8_t)k.want, f.s.screenMode, k.json);
+    }
+    // Not from a form (POST /api/settings): the old keys are just unknown there.
+    Fixture f;
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, R"({"carScreen":true})"));
+    static SettingsJson::Read r;
+    r = SettingsJson::Read{};
+    SettingsJson::Errors err;
+    SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, false);
+    TEST_ASSERT_EQUAL(1, r.unknown);
+    TEST_ASSERT_EQUAL(0, r.n);
+}
+
 // A file carries no read-only or RAM-only entries, and reading one skips the
 // RAM-only ones (a hand-edited file may still name logLevel).
 void test_a_settings_file_leaves_out_what_is_not_a_setting()
@@ -894,6 +936,7 @@ int main(int, char**)
     RUN_TEST(test_unknown_stored_id_reads_as_row_zero);
     RUN_TEST(test_uart_baud_is_one_of_the_canbox_rates);
     RUN_TEST(test_a_settings_file_round_trips);
+    RUN_TEST(test_an_old_settings_file_maps_the_screen_switches);
     RUN_TEST(test_a_settings_file_leaves_out_what_is_not_a_setting);
     RUN_TEST(test_every_refusal_is_listed);
     RUN_TEST(test_a_file_from_another_schema_is_refused);

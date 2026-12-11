@@ -1,4 +1,5 @@
 #include "SettingsJson.h"
+#include "Migrations.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -118,6 +119,24 @@ namespace Cfg
             }
         }
 
+        // A settings file written before settings schema v8 carries the two
+        // screen switches; they become the one screenMode by v8's rule. A
+        // file that has screenMode itself is read as it says. No screen on
+        // this build (no entry), or a file with neither key: nothing.
+        void oldScreen(Model& m, JsonObjectConst in, Read& r)
+        {
+            const JsonVariantConst media = in["mediaScreen"], car = in["carScreen"];
+            if (!media.is<bool>() && !car.is<bool>()) return;
+            if (!in["screenMode"].isNull()) return;
+            const SEntry* e = Registry::find("screenMode");
+            if (!e || !Registry::available(m, *e) || r.n >= Registry::MAX_CHANGES) return;
+            Change c;
+            c.e = e;
+            c.v = Migrations::screenModeOf(media.is<bool>() ? media.as<bool>() : true,
+                                           car.is<bool>() ? car.as<bool>() : false);
+            r.ch[r.n++] = c;
+        }
+
         void read(Model& m, JsonObjectConst in, Read& r, Errors& err, bool file)
         {
             for (JsonPairConst kv : in) {
@@ -127,6 +146,9 @@ namespace Cfg
                     for (const char* f : FILE_FORBIDDEN) if (!strcmp(key, f)) forbidden = true;
                     if (forbidden) { err.add("%s: file_forbidden", key); continue; }
                 }
+                // A file from before settings schema v8: its two screen
+                // switches are read as one (oldScreen), not as unknown keys.
+                if (file && (!strcmp(key, "mediaScreen") || !strcmp(key, "carScreen"))) continue;
                 const SEntry* e = Registry::find(key);
                 if (!e || e->type == SType::Group) { ++r.unknown; continue; }
                 if (file && (e->flags & F_VOLATILE)) continue;
@@ -172,6 +194,7 @@ namespace Cfg
                 }
                 r.ch[r.n++] = c;
             }
+            if (file) oldScreen(m, in, r);
         }
 
         void apply(Model& m, const Read& r, uint8_t* ap)

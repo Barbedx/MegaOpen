@@ -72,12 +72,8 @@ namespace Cfg
             // = Clock.
             void toV8(Store& s)
             {
-                if (!s.has("scrMode")) {
-                    const uint8_t m = s.getBool("carScr", false)  ? 1     // Car
-                                    : s.getBool("mediaScr", true) ? 0     // Music
-                                    :                               3;    // Clock
-                    s.putU8("scrMode", m);
-                }
+                if (!s.has("scrMode"))
+                    s.putU8("scrMode", screenModeOf(s.getBool("mediaScr", true), s.getBool("carScr", false)));
                 drop(s, {"mediaScr", "carScr"});
             }
         }

@@ -69,5 +69,14 @@ namespace Cfg
         // started from; `carry` what a step handed on.
         uint8_t run(Store& s, uint8_t& was, Carry& carry);
         inline uint8_t run(Store& s, uint8_t& was) { Carry c; return run(s, was, c); }
+
+        // v8's rule, also for a settings file written before it (SettingsJson
+        // reads its "mediaScreen" / "carScreen"): the two switches as one
+        // Cfg::ScreenMode. The car switch won on the glass whatever the other
+        // said, so car on = Car; else now-playing on = Music; both off = Clock.
+        inline uint8_t screenModeOf(bool mediaScreen, bool carScreen)
+        {
+            return carScreen ? 1 : mediaScreen ? 0 : 3;     // Car, Music, Clock
+        }
     }
 }
