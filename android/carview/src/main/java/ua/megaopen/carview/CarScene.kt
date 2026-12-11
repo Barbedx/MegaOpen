@@ -245,11 +245,27 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         }
     }
 
+    private var carOnlyOn = false
     private var slotBackdrop = false
+
+    /**
+     * Only the car (the popup of the open door): no road, no reflection, no fog, a transparent
+     * backdrop, so the window shows the car and whatever is behind it. The host's view must be
+     * non-opaque too (FilamentCarView.carOnly does that).
+     */
+    fun carOnly(on: Boolean) {
+        if (on == carOnlyOn) return
+        carOnlyOn = on
+        if (on) { scene.removeEntities(road.entities); scene.removeEntities(mirror.entities) }
+        else { scene.addEntities(road.entities); scene.addEntities(mirror.entities) }
+        view.blendMode = if (on) View.BlendMode.TRANSLUCENT else View.BlendMode.OPAQUE
+        view.fogOptions = view.fogOptions.apply { enabled = !on }
+        applyBackdrop()
+    }
 
     private fun applyBackdrop() {
         val c = if (slotBackdrop) SLOT_SKY else DEFAULT_SKY
-        renderer.clearOptions = Renderer.ClearOptions().apply { clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), 1.0); clear = true }
+        renderer.clearOptions = Renderer.ClearOptions().apply { clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), if (carOnlyOn) 0.0 else 1.0); clear = true }
         view.fogOptions = view.fogOptions.apply { color = c }
     }
 

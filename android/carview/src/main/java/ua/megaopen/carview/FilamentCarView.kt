@@ -38,6 +38,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     override val view: android.view.View get() = this
 
 
+    /** Only the car, on a transparent background (no road, sky or fog): set before the view is attached. */
+    var carOnly: Boolean = false
+
     /** The car shown; set before the view is attached, or call [reload]. */
     var model: CarModel = CarModel.MEGANE_ESTATE
 
@@ -148,7 +151,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (scene != null) return
         try {
             Gltfio.init()
-            scene = CarScene(context.assets, model).also { it.quality(quality) }
+            scene = CarScene(context.assets, model).also { it.quality(quality); it.carOnly(carOnly) }
+            ui.isOpaque = !carOnly
+            surface.isOpaque = !carOnly
             applyLook()
             ui.attachTo(surface)
             startLoop()

@@ -34,26 +34,59 @@ class ShutTimer {
  * turned to the open side (left, right, or from behind for the boot), gone
  * [CLOSE_MS] after the last one shuts. Takes no touches and no focus, like
  * [AlertWindow], and needs the same "display over other apps". Main thread only.
+ *
+ * The window is built ONCE and kept ([prewarm], a few seconds after the service
+ * starts, or on the first door if that came first): a Filament engine and the car's
+ * model take seconds on a slow head unit and, built while a door opened, froze the
+ * main thread long enough to ANR the foreground app (emulator, 2026-12-11). Between
+ * doors it is a 1 x 1 px window at alpha 0 (a still scene draws nothing); showing it
+ * is a resize and a fade, no building. [dismiss] puts it back, [remove] destroys it.
  */
 class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private var frame: FrameLayout? = null
     private var car: FilamentCarView? = null
+    private var builtFor = ""          // the look the car was built with (model and quality need a rebuild)
+    private var shown = false          // the popup is up (or fading out)
+    private var warming = false
     private var side = ""
     private var latest = CarState()
     private val hide = Runnable { fadeOut() }
+    private val warm = Runnable { warming = false; if (AlertWindow.allowed(ctx) && frame == null) make() }
     private val shutTimer = ShutTimer()
+
+    /** Builds the window ahead of the first door, [afterMs] from now, once. */
+    fun prewarm(afterMs: Long = WARM_DELAY_MS) {
+        if (frame != null || warming) return
+        warming = true
+        main.postDelayed(warm, afterMs)
+    }
 
     private fun fadeOut() {
         val f = frame ?: return
-        f.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(220).withEndAction { remove() }.start()
+        f.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(220).withEndAction { park() }.start()
+    }
+
+    /** Back to the parked state: 1 x 1 px, invisible, the scene kept. */
+    private fun park() {
+        shown = false; side = ""
+        val f = frame ?: return
+        f.animate().cancel()
+        f.alpha = 0f
+        resize(f, 1, 1)
+    }
+
+    private fun resize(f: FrameLayout, w: Int, h: Int) {
+        val lp = f.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.width = w; lp.height = h
+        try { wm.updateViewLayout(f, lp) } catch (_: Exception) {}
     }
 
     /** The car's state; opens, turns or closes the window as its doors say. */
     fun update(s: CarState) {
         if (s.doors.isEmpty()) {
-            if (frame != null && shutTimer.shut()) { main.removeCallbacks(hide); main.postDelayed(hide, CLOSE_MS) }
+            if (shown && shutTimer.shut()) { main.removeCallbacks(hide); main.postDelayed(hide, CLOSE_MS) }
             car?.set(s)
             latest = s
             return
@@ -61,14 +94,26 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         if (!AlertWindow.allowed(ctx)) return
         shutTimer.open()
         main.removeCallbacks(hide)
-        frame?.let { it.animate().cancel(); it.alpha = opacity(); it.scaleX = 1f; it.scaleY = 1f }   // reopened while fading
-        val fresh = car == null
+        if (frame != null && builtFor != buildKey(look())) remove()      // another model or quality: build again
         val c = car ?: make() ?: return
-        if (fresh) {
+        val f = frame ?: return
+        if (!shown) {
             // shut first, then the news: the door opens in front of the driver
+            shown = true
+            val lk = look()
+            applyLook(c, lk)
+            val dm = ctx.resources.displayMetrics
+            val w = widthPx(dm.widthPixels, dm.heightPixels, lk.doorSize)
+            resize(f, w, w * 10 / 16)
+            f.animate().cancel()
+            f.alpha = 0f; f.scaleX = 0.9f; f.scaleY = 0.9f
+            f.animate().alpha(lk.doorOpacity / 100f).scaleX(1f).scaleY(1f).setDuration(260).start()
             c.set(s.copy(doors = emptySet()))
             main.postDelayed({ car?.set(latest) }, OPEN_DELAY_MS)
-        } else c.set(s)
+        } else {
+            f.animate().cancel(); f.alpha = opacity(); f.scaleX = 1f; f.scaleY = 1f   // reopened while fading
+            c.set(s)
+        }
         latest = s
         val want = when {
             s.doors.any { it == Door.FL || it == Door.RL } && s.doors.none { it == Door.FR || it == Door.RR } -> "left"
@@ -88,36 +133,51 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         }
     }
 
+    /** The popup away at once (the car screen is in front, or the car is moving); the built window stays. */
+    fun dismiss() {
+        shutTimer.reset()
+        main.removeCallbacks(hide)
+        if (shown) park()
+    }
+
+    /** The window destroyed (the service ends, the setting is off, the permission is gone). */
     fun remove() {
         shutTimer.reset()
         main.removeCallbacks(hide)
+        main.removeCallbacks(warm)
+        warming = false
         frame?.animate()?.cancel()
         val f = frame ?: return
-        frame = null; car = null; side = ""
+        frame = null; car = null; side = ""; shown = false; builtFor = ""
         try { wm.removeView(f) } catch (_: Exception) {}
     }
 
     /** The setting's opacity as an alpha. */
     private fun opacity() = look().doorOpacity / 100f
 
+    private fun buildKey(l: CarLook) = "${l.body}/${l.quality}/${l.doorCarOnly}"
+
+    private fun applyLook(c: FilamentCarView, look: CarLook) {
+        c.paint(look.paint, look.finish, look.rims)
+        c.lampTint(look.head, look.position)
+    }
+
+    /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {
         val look = look()
         val c = FilamentCarView(ctx).apply {
             model = when (look.body) { "sedan" -> CarModel.MEGANE_SEDAN; "cc" -> CarModel.MEGANE_CC_OPEN; else -> CarModel.MEGANE_ESTATE }
             quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality
-            paint(look.paint, look.finish, look.rims)
-            lampTint(look.head, look.position)
+            carOnly = look.doorCarOnly
         }
+        applyLook(c, look)
         val f = FrameLayout(ctx).apply {
-            clipToOutline = true
-            background = GradientDrawable().apply { setColor(0xFF0B0C0F.toInt()); cornerRadius = dp(18f).toFloat() }
+            clipToOutline = !look.doorCarOnly
+            if (!look.doorCarOnly) background = GradientDrawable().apply { setColor(0xFF0B0C0F.toInt()); cornerRadius = dp(18f).toFloat() }
             addView(c, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
-        // in the middle, 16:10, sized by the setting (the first version was 0.55 of the base; 100 % is 0.95)
-        val dm = ctx.resources.displayMetrics
-        val w = widthPx(dm.widthPixels, dm.heightPixels, look.doorSize)
         val lp = WindowManager.LayoutParams(
-            w, w * 10 / 16,
+            1, 1,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -128,10 +188,9 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
             gravity = Gravity.CENTER
         }
         return try {
-            f.alpha = 0f; f.scaleX = 0.9f; f.scaleY = 0.9f
+            f.alpha = 0f
             wm.addView(f, lp)
-            f.animate().alpha(look.doorOpacity / 100f).scaleX(1f).scaleY(1f).setDuration(260).start()
-            frame = f; car = c
+            frame = f; car = c; builtFor = buildKey(look)
             c
         } catch (_: Exception) {
             null      // the permission was taken back between the check and here
@@ -142,13 +201,16 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, x, ctx.resources.displayMetrics).toInt()
 
     companion object {
-        /** Off by the setting; not while the car screen is itself shown (it has the doors); not while the car is moving. */
-        /** The window's width: [pct] % of 0.95 of the screen's base (the narrower of its width and 1.6 x its height), never past 0.98 of it, never under 320 dp-ish (240 px). */
+        /**
+         * The window's width: its height is [pct] % of the screen's (never past 96 %: inside the
+         * screen), 16:10, and never wider than 98 % of the screen; at least 240 px.
+         */
         fun widthPx(screenW: Int, screenH: Int, pct: Int): Int {
-            val base = minOf(screenW, screenH * 16 / 10)
-            return (base * (pct / 100f * 0.95f).coerceAtMost(0.98f)).toInt().coerceAtLeast(240)
+            val h = screenH * (pct / 100f).coerceAtMost(0.96f)
+            return minOf(h * 16 / 10, screenW * 0.98f).toInt().coerceAtLeast(240)
         }
 
+        /** Off by the setting; not while the car screen is itself shown (it has the doors); not while the car is moving. */
         fun wanted(enabled: Boolean, ownScreenShown: Boolean, speedKmh: Float) = enabled && !ownScreenShown && speedKmh < MOVING_KMH
 
         /** From this speed the car is "in motion": no window. */
@@ -157,5 +219,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         const val CLOSE_MS = 2_000L
         /** The car shows shut this long before the door opens on it. */
         const val OPEN_DELAY_MS = 600L
+        /** The window is built this long after the service starts: not while the owner is tapping. */
+        const val WARM_DELAY_MS = 4_000L
     }
 }

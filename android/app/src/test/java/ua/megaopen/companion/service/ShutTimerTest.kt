@@ -42,12 +42,21 @@ class DoorWindowWantedTest {
 }
 
 class DoorWindowSizeTest {
-    @Test fun sizeFollowsTheSettingAndStaysOnScreen() {
-        // 1920x1080: the base is 1728
-        assertEquals(1641, DoorWindow.widthPx(1920, 1080, 100))      // 0.95
-        assertEquals(1693, DoorWindow.widthPx(1920, 1080, 120))      // capped at 0.98
-        assertEquals(902, DoorWindow.widthPx(1920, 1080, 55))        // about the first version (0.55 of the base)
-        assertTrue(DoorWindow.widthPx(1920, 1080, 120) * 10 / 16 < 1080)   // 16:10 still fits the height
+    private fun near(a: Int, b: Int) = assertTrue("$a vs $b", Math.abs(a - b) <= 1)
+
+    @Test fun theHeightIsAShareOfTheScreensAndTheStepsAreVisible() {
+        // 1920x1080: 70 % of the height 756 px -> 1210 wide, 85 % -> 1469, 100 % (96 % of the height) -> 1659
+        near(1210, DoorWindow.widthPx(1920, 1080, 70))
+        near(1469, DoorWindow.widthPx(1920, 1080, 85))
+        near(1659, DoorWindow.widthPx(1920, 1080, 100))
+        // every step at least 15 % wider than the one before
+        assertTrue(DoorWindow.widthPx(1920, 1080, 85) > DoorWindow.widthPx(1920, 1080, 70) * 1.15)
+        assertTrue(DoorWindow.widthPx(1920, 1080, 100) > DoorWindow.widthPx(1920, 1080, 85) * 1.1)
+    }
+
+    @Test fun neverPastTheScreen() {
+        assertTrue(DoorWindow.widthPx(1920, 1080, 100) * 10 / 16 <= 1080 * 0.96f + 1)   // 16:10 inside the height
+        assertTrue(DoorWindow.widthPx(600, 1024, 100) <= 600 * 0.98f)                   // a tall screen: capped by the width
         assertEquals(240, DoorWindow.widthPx(300, 200, 40))
     }
 }

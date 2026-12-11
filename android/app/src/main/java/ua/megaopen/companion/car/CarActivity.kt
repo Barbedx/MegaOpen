@@ -100,6 +100,7 @@ class CarActivity : ComponentActivity() {
             intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
             // adb test hooks, like engine and body: the door window's size and opacity (%)
             intent?.getStringExtra("doorSize")?.toIntOrNull()?.let { l = l.copy(doorSize = it.coerceIn(40, 120)) }
+            intent?.getStringExtra("doorCarOnly")?.let { l = l.copy(doorCarOnly = it == "1") }
             intent?.getStringExtra("doorOpacity")?.toIntOrNull()?.let { l = l.copy(doorOpacity = it.coerceIn(30, 100)) }
             if (l != stored) graph.settings.setCar(l)
             start(l)

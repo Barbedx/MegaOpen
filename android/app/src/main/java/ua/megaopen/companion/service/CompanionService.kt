@@ -93,7 +93,12 @@ class CompanionService : LifecycleService() {
                     for (e in out.events) announce(TyreAlerts.alert(e))
                     last = now
                 }
-                if (DoorWindow.wanted(graph.settings.values.value.car.doorWindow, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.remove()
+                val dw = graph.settings.values.value.car.doorWindow
+                if (!dw) doors.remove()
+                else {
+                    doors.prewarm()
+                    if (DoorWindow.wanted(true, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                }
             }
         }
         lifecycleScope.launch {

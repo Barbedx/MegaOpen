@@ -329,4 +329,5 @@
     <string name="car_st_reverse">R (задній хід)</string>
     <string name="car_st_heater_name">ТЕН</string>
     <string name="car_page_opacity">Прозорість сторінок шин і графіків</string>
+    <string name="car_door_car_only">Попап дверей: лише машинка, без дороги й неба</string>
 </resources>

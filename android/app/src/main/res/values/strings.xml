@@ -338,4 +338,5 @@
     <string name="car_st_reverse">R</string>
     <string name="car_st_heater_name">PTC heater</string>
     <string name="car_page_opacity">Opacity of the tyres and graphs pages</string>
+    <string name="car_door_car_only">Door popup: the car only, no road or sky</string>
 </resources>
