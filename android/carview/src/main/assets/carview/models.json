@@ -325,7 +325,7 @@
      0.64
     ]
    ],
-   "roofSeconds": 6,
+   "roofSeconds": 20,
    "doors": {
     "FL": [
      "FL",
@@ -672,7 +672,8 @@
    "plates": [
     "plate_F|plate",
     "plate_R|plate"
-   ]
+   ],
+   "_roofSeconds": "about the car's own fold (~20-22 s, reviews); to set from the CAN log's start/stowed times"
   }
  }
 }

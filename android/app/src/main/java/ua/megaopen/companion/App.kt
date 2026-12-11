@@ -64,12 +64,16 @@ class AppGraph(app: Application) {
     val lastSaid: StateFlow<String> = _lastSaid
     fun said(text: String) { _lastSaid.value = text }
 
+    /** How the menu was last opened (MainActivity: slot or full screen, the window's figures), said to each board. */
+    @Volatile var slotLine: String = ""
+
     init {
         // Each new way in to the board: what this head unit is, and what changed
         // in its settings since the last time, into the board's log.
         scope.launch {
             connection.board.filterNotNull().collect {
                 DeviceInfo.lines(app).forEach(boardLog::say)
+                slotLine.takeIf { it.isNotEmpty() }?.let(boardLog::say)
                 withContext(Dispatchers.IO) { snapshot.onConnect() }
             }
         }

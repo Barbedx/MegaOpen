@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-11 — rc3 in the car: the roof fold started only at "stowed"; the DUDU slot showed the menu.**
+  Roof: `Sig.roofUp` dropped `roof_pos` 2/3 (closing/opening) as "unknown", so the view waited
+  for 1; now 3 folds and 2 raises at once (fix/roof-slot). `roof_pos` itself is still a
+  hypothesis: the car may only say 0/1 ("stowed" bit); the CAN viewer is looking for the
+  real start-of-fold bit (to add as its own step). Slot: MainActivity's redirect only knew
+  multi-window/PiP, and it opened the car in a NEW task (full screen, out of the slot). Now:
+  embedded = another display, multi-window, PiP or a window under 60 % of the screen; the
+  car in the same task; Settings toggle `car_slotCar` (default on); the figures go to the
+  board's log as `[app] slot: referrer=... display=... window=... screen=...` to confirm
+  on the DUDU (not seen there yet).
 - **2026-12-11 — The door window was built on the main thread (ANR): FIXED in pip-pages, see below; on Android 12+ it is capped at 80 % opacity.** (1) Fixed: the window is built once, kept parked (1 x 1 px, alpha 0) and only resized and faded when a door opens; a changed look is rebuilt while no popup is up; the first build is 4 s after the service starts (`DoorWindow.prewarm`). Before: `DoorWindow.make()` created a
   Android 12+ it is capped at 80 % opacity.** (1) `DoorWindow.make()` creates a
   Filament engine and loads a 3.8 MB model inside the frames' collector (main
