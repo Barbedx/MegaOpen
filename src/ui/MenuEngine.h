@@ -53,6 +53,9 @@ namespace MenuUi
         // Null: no «WiFi: connect» row. Set: the row below the address, and
         // Select asks the glue to scan and join the saved networks now.
         void  (*join)(void* ctx) = nullptr;
+        // Null: the row reads «WiFi: connect». Set: its text, so a join under
+        // way shows on the row the cursor is on ("WiFi: joining..").
+        void  (*joinRow)(void* ctx, char* out, size_t cap) = nullptr;
         void* ctx = nullptr;
     };
 

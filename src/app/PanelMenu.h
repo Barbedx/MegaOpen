@@ -48,6 +48,11 @@ namespace App
             void (*showAddress)() = nullptr;
             // «WiFi: connect» (WifiManager::joinNow), null: no row. Any task.
             void (*wifiJoin)() = nullptr;
+            // The «WiFi: connect» row's text ("WiFi: joining.." while a join
+            // is asked for or under way), null: always «WiFi: connect». Ui task.
+            const char* (*wifiJoinText)() = nullptr;
+            // Wakes the ui task for a key just posted (App::Ui::wake). Keys task.
+            void (*wakeUi)() = nullptr;
             // "Restart": reboots the board (it does not return). ui task.
             void (*restart)() = nullptr;
         };

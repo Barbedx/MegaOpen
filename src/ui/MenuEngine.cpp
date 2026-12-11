@@ -194,8 +194,17 @@ namespace MenuUi
         }
 
         if (!_n) return Out::None;
-        if (c == Cmd::Next) { _cursor = (uint8_t)((_cursor + 1) % _n); follow(); return Out::Redraw; }
-        if (c == Cmd::Prev) { _cursor = (uint8_t)(_cursor ? _cursor - 1 : _n - 1); follow(); return Out::Redraw; }
+        // The ends stop the cursor, as the Carminat's own menus do (MeganeCAN's
+        // MenuModel: "no wrap"). A wrap let a fast turn lap the list and land
+        // anywhere (#292: 35 steps in 1.7 s, three laps of nine rows).
+        if (c == Cmd::Next) {
+            if (_cursor + 1 >= _n) return Out::None;
+            ++_cursor; follow(); return Out::Redraw;
+        }
+        if (c == Cmd::Prev) {
+            if (!_cursor) return Out::None;
+            --_cursor; follow(); return Out::Redraw;
+        }
 
         const Item it = _items[_cursor];
         switch (it.kind) {
@@ -241,7 +250,12 @@ namespace MenuUi
             case Kind::CarGroup: lay(out, cap, _car->groupTag(_car->ctx, it.ref), ">"); break;
             case Kind::PowerOff: lay(out, cap, "Power off", nullptr); break;
             case Kind::Restart:  lay(out, cap, "Restart", nullptr); break;
-            case Kind::WifiJoin: lay(out, cap, "WiFi: connect", nullptr); break;
+            case Kind::WifiJoin: {
+                char row[COLS + 1] = "WiFi: connect";
+                if (_addr->joinRow) _addr->joinRow(_addr->ctx, row, sizeof(row));
+                lay(out, cap, row, nullptr);
+                break;
+            }
             case Kind::Address: {
                 char row[COLS + 1];
                 _addr->row(_addr->ctx, row, sizeof(row));

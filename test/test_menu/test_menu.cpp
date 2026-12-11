@@ -59,7 +59,7 @@ namespace
         {
             for (uint8_t i = 0; i < e.count(); ++i) {
                 if (item(i).rfind(text, 0) == 0) {
-                    while (e.cursor() != i) e.key(Cmd::Next);
+                    while (e.cursor() != i) e.key(e.cursor() < i ? Cmd::Next : Cmd::Prev);
                     return true;
                 }
             }
@@ -153,14 +153,19 @@ void test_submenu_and_back_keep_the_cursor()
     TEST_ASSERT_EQUAL(2, f.e.cursor());     // back on Lights
 }
 
-void test_cursor_wraps()
+// The ends stop the cursor (the Carminat's menus, MeganeCAN's "no wrap"): a
+// fast turn cannot lap the list (#292).
+void test_cursor_stops_at_the_ends()
 {
     Fixture f;
-    f.e.key(Cmd::Prev);                     // onto "< Exit"
-    f.e.key(Cmd::Prev);
-    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());
-    f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Prev));   // onto "< Exit"
     TEST_ASSERT_EQUAL(0, f.e.cursor());
+    TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Prev));     // stays
+    TEST_ASSERT_EQUAL(0, f.e.cursor());
+    for (uint8_t i = 0; i < 3 * f.e.count(); ++i) f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());     // the last, not round again
+    TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Next));
+    TEST_ASSERT_EQUAL(f.e.count() - 1, f.e.cursor());
 }
 
 // ---- editing ------------------------------------------------------------------------
@@ -350,6 +355,9 @@ void test_wifi_connect_row()
     TEST_ASSERT_EQUAL(Out::WifiJoin, f.e.key(Cmd::Select));
     TEST_ASSERT_TRUE(f.e.isOpen());
     TEST_ASSERT_EQUAL(6, f.e.cursor());
+    // The glue's text for the row: a join under way shows where the cursor is.
+    a.joinRow = [](void*, char* out, size_t cap) { snprintf(out, cap, "WiFi: joining.."); };
+    TEST_ASSERT_EQUAL_STRING("WiFi: joining..", f.item(6).c_str());
 }
 
 // ---- the car ------------------------------------------------------------------------
@@ -418,8 +426,8 @@ void test_screen_sliding_window()
     f.e.key(Cmd::Prev); at({2, 0, true, true});
     f.e.key(Cmd::Prev); at({1, 0, true, true});
     f.e.key(Cmd::Prev); at({0, 0, false, true});    // "< Exit": no up arrow
-    f.e.key(Cmd::Prev); at({5, 1, true, false});    // wraps to the last row
-    f.e.key(Cmd::Next); at({0, 0, false, true});    // and back to the first
+    f.e.key(Cmd::Prev); at({0, 0, false, true});    // the first: stays
+    f.e.key(Cmd::Next); at({0, 1, false, true});    // back down inside the window
     TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
 }
 
@@ -449,7 +457,7 @@ void test_every_row_fits()
     auto check = [&]() {
         Engine::Screen s;
         for (uint8_t i = 0; i < f.e.count(); ++i) {
-            while (f.e.cursor() != i) f.e.key(Cmd::Next);
+            while (f.e.cursor() != i) f.e.key(f.e.cursor() < i ? Cmd::Next : Cmd::Prev);
             f.e.screen(s);
             // The header on the small font, the item rows on the big one.
             TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
@@ -676,7 +684,7 @@ int main(int, char**)
     RUN_TEST(test_lights_hidden_without_knobs);
     RUN_TEST(test_web_only_settings_stay_out);
     RUN_TEST(test_submenu_and_back_keep_the_cursor);
-    RUN_TEST(test_cursor_wraps);
+    RUN_TEST(test_cursor_stops_at_the_ends);
     RUN_TEST(test_bool_toggles_at_once);
     RUN_TEST(test_bool_pressed_twice_toggles_twice);
     RUN_TEST(test_int_edit_in_brackets_then_commit);

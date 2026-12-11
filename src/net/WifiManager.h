@@ -35,6 +35,8 @@ public:
     // to get in while it is still on 2.4, or after it was switched back.
     // Ignored while STA is up, a join is running, or WiFi is off for USB.
     void joinNow() { _joinReq.store(true, std::memory_order_release); }
+    // joinNow() asked and not yet taken by loop().
+    bool joinPending() const { return _joinReq.load(std::memory_order_acquire); }
     // A boot join, scan or AP retry in progress; neither STA nor AP is settled.
     bool connecting() const { return _phase != Phase::Idle; }
     bool sleeping() const { return _sleepOn; }

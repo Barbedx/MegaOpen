@@ -136,6 +136,8 @@ namespace App
         // A ticket's verdict. Zero wait; a full UiQ drops and counts, and the
         // ui's 21 s timeout recovers whatever was waiting on it.
         void postCompletion(const UiWaits::Completion& c);
+        // A pass now rather than within 50 ms: the panel menu's key (any task).
+        void wake();
 
         // ---- any task: asks ------------------------------------------------------
         void armPopup(uint32_t ms);        // take the popup down this many ms from now

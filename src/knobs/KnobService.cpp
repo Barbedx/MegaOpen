@@ -293,6 +293,12 @@ namespace Knobs
         uint32_t frameAt = 0, shownAt = 0;
         bool     everShown = false, wasAsleep = false;
         uint8_t  sentMax = 0;
+        // The [knobs] line: every STAT_MS, only when a knob did something.
+        // Totals since boot, as /api/health `knobs` has them; "lost" = events
+        // the keys queue refused. Without it a "the knob does nothing" left no
+        // trace (#292: the menu's steps could not be told from the panel's).
+        constexpr uint32_t STAT_MS = 10000;
+        uint32_t statAt = 0, statSum = 0;
 
         TickType_t last = xTaskGetTickCount();
         for (;;) {
@@ -379,6 +385,22 @@ namespace Knobs
                     } else {
                         everShown = false;
                     }
+                }
+            }
+
+            if ((uint32_t)(now - statAt) >= STAT_MS) {
+                statAt = now;
+                const Live l = live();
+                const uint32_t sum = l.encDetents + l.encErrors + l.clicks + l.holds + l.enc2Detents +
+                                     l.enc2Errors + l.clicks2 + l.holds2 + l.dropped + l.expErrors;
+                if (sum != statSum) {
+                    statSum = sum;
+                    LOGI("knobs", "right %+ld (detents %lu, line errors %lu, clicks %lu, holds %lu) "
+                                  "left %+ld (detents %lu, line errors %lu, clicks %lu) lost %lu i2c errors %lu",
+                         (long)l.pos[ENC_RIGHT], (unsigned long)l.encDetents, (unsigned long)l.encErrors,
+                         (unsigned long)l.clicks, (unsigned long)l.holds, (long)l.pos[ENC_LEFT],
+                         (unsigned long)l.enc2Detents, (unsigned long)l.enc2Errors, (unsigned long)l.clicks2,
+                         (unsigned long)l.dropped, (unsigned long)l.expErrors);
                 }
             }
 
