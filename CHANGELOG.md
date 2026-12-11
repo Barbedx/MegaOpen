@@ -5,22 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-### Changed
-- The driving reminders (`drive_no_lights`, `drive_handbrake`, with the handbrake's intent of #317) are two factory formula rows on «Мапа › Формули» instead of C++ in `Derived`: the speed band is the new `latch(set, reset)` (on at 10 / 5 km/h, off below half), the intent `held(..., 0.4)`. The owner edits them like any row; the rules' popups are unchanged.
-
-### Removed
-- Settings › Reminders (`remindLightsKmh`, `remindBrakeKmh`): settings schema v7 carries the two speeds into the car file's reminder rows (0 = the row off) and drops `rmLights` / `rmBrake` from NVS. A saved `/cfg/car.json` goes to version 2 once at boot: its `formulas` gain the two rows (a row of that name already there is kept). A settings file exported before this and imported later does not get them added.
-
 ## [1.12.16] - 2026-12-11
+
+### Added (rc3)
+- The handbrake warning on the intent (#317): handbrake up, engine running and a gear going in (reverse, or out of neutral with the clutch down) for 0.4 s warns before the car moves, as well as the speed band.
+- The formula language's `latch(set, reset)`: on from when `set` holds until `reset` holds (a hysteresis).
+- Companion PiP and the launcher's slot (#315): always upright; swipe between the clean car, the tyres and the graphs (pages translucent over the car, own opacity); status chips as lamp symbols; an R chip in reverse; a tall slot frames the car closer. The door window is built once and kept parked (no ANR when a door opens), sizes 70/85/100 %, a «car only» switch.
 
 ### Removed
 - The board's own tyre check (`src/vehicle/Itpms.*`): its calibration, its warning, its pressures to the head unit's tyre panel (`0x25`), the `tyre_*` signals, Settings › Tyres (`tyreThr`, `tyreBarF`, `tyreBarR`, dropped from NVS by settings schema v6) and the calibration in NVS (`odo` tyK, ty0..ty3, dropped once at boot). The tyre check is the Companion app's (`ItpmsAuto`), from the raw wheel speeds the board passes on (`wheel_fl` .. `wheel_rr` in `/api/map?live=1`, over USB, Bluetooth or WiFi). The car page keeps a «Колеса» card: the four raw counts live and «Додати колеса в мапу» (`POST /api/tyres {"bind":true}`).
+- Settings › Reminders (`remindLightsKmh`, `remindBrakeKmh`): settings schema v7 carries the two speeds into the car file's reminder rows (0 = the row off) and drops `rmLights` / `rmBrake` from NVS. A saved `/cfg/car.json` goes to version 2 once at boot: its `formulas` gain the two rows (a row of that name already there is kept). A settings file exported before this and imported later does not get them added.
 
 ### Fixed
 - An rc put on by hand never saw the next rc (1.12.15-rc1 did not offer rc2): the image's version is the final's, and only a GitHub install wrote which rc it was. The release workflow now bakes the tag into the rc it builds (`RELEASE_TAG` -> `tools/version.py` -> `MegaOpen::releaseTag()`), and the update check uses it first (`GhRelease::runningTag`): 1.12.16-rc1 < rc2 < 1.12.16.
+- Companion: the dipped beam is the board's `light_dip` (was read as `light_dipped`): the board's value lights the model's dipped lamps and the CAN view's cell matches.
 
 ### Changed
 - The panel menu (#292): one op on the panel at a time (`src/ui/MenuSender.*`): nothing new goes out until the last screen or highlight is answered, then the cursor as it is now, so a screen never overtakes highlights still queued (the library coalesces a menu screen at the old one's place; broken since the panel's highlight, f079b6f). Every step reaches the glass at once (the keys wake the ui task), the cursor stops at the first and last rows instead of wrapping (the Carminat's own menus), «WiFi: connect» reads "WiFi: joining.." (or "WiFi off: app on USB") on its own row. Log: each `[menu]` step says `knob` or `panel/web`, the closing line counts steps and lost ones, and `[knobs]` gives the knobs' totals every 10 s when they changed.
+- The driving reminders (`drive_no_lights`, `drive_handbrake`, with the handbrake's intent of #317) are two factory formula rows on «Мапа › Формули» instead of C++ in `Derived`: the speed band is the new `latch(set, reset)` (on at 10 / 5 km/h, off below half), the intent `held(..., 0.4)`. The owner edits them like any row; the rules' popups are unchanged.
+- Companion asks the board for its values once: the CAN view and the reminders read the car feed's last `/api/map?live=1` while it is fresh instead of polling it again.
+- The T-2CAN envs share one flag list in `platformio.ini` (`[t2can_common]`).
 
 
 
