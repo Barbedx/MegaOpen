@@ -31,7 +31,7 @@ DISC = (0.585, 0.835, 0.047)                  # centre |z|, y, radius of the cle
 GASKET = 0.012                                # the black rim around the lens
 OFF_GASKET, OFF_LENS, OFF_DISC = 0.006, 0.013, 0.020   # how far each layer stands off the tail
 BRAKE_BAR = (-1.66, 0.19, 0.012)              # third lamp: x, half-width (z), half-length (x)
-DECK = dict(x0=-0.95, x1=-1.50, y0=0.95, y1=1.075, half=0.875, floor=0.78)   # the long deck over the stowed roof
+DECK = dict(x0=-1.00, x1=-1.50, y0=0.895, y1=1.075, half=0.875, floor=0.78)   # the long deck over the stowed roof
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -333,6 +333,7 @@ if STOWED:
 
     def ydeck(x, z):
         s = (D['x0'] - x) / (D['x0'] - D['x1'])
+        s = s * s * (3 - 2 * s)
         crown = 0.025 * (1 - (z / D['half']) ** 2)
         return D['y0'] + (D['y1'] - D['y0']) * s + crown
     nx_, nz_ = 14, 10
