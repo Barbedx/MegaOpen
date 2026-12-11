@@ -17,22 +17,6 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-11 — Companion: the door window never closes once the doors
-  shut.** `DoorWindow.update()` with no door open does
-  `removeCallbacks(hide); postDelayed(hide, CLOSE_MS)` on every frame; frames
-  come every 100–200 ms, so the 2 s `hide` is pushed back forever and the
-  window stays over the other apps until the service stops. Evidence:
-  BlueStacks, the car screen's bar: «Front left» on, then «Car data»: the
-  window still there after 6 s, on `pip-dashboard` 828674d and on
-  `car-cleanup` alike (not a regression of the tidy-up). Where:
-  `service/DoorWindow.kt` `update()` (post the hide only when it is not
-  already pending, or only on the open → shut change).
-- **2026-12-11 — Companion: no clear "the board is connected and talking"
-  anywhere (owner).** The car screen says only the data source («канбокс»,
-  «плата», «немає даних»); Home shows the link state in a list item, PiP and
-  the door window show nothing. Wanted: one always-visible link badge (USB /
-  BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
-  Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
 - **2026-12-11 — Companion's car code grew in one go and needs tidying
   (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
   controls bar, the settings sheet, PiP, the test intent and the override
@@ -1173,6 +1157,13 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **Companion: door window closes** (2026-12-11, `service/DoorWindow.kt`
+  `ShutTimer`): the 2 s close timer starts once, on open → shut, not on every
+  frame (`ShutTimerTest`); BlueStacks: gone within 4 s of «Car data».
+- **Companion: board link badge** (2026-12-11, `car/LinkBadge.kt`): way (USB /
+  BLE / WiFi / no board) + age of the last answer, green ≤ 3 s, yellow, red
+  at 60 s or no board; on the car screen, in PiP and on Home (`LinkBadgeTest`).
 
 - **Nothing older firmware stored is kept or read** (1.9.0): schema v4 turns
   `funcReg` into `panelRole` and removes it, the car screen's index keys,
