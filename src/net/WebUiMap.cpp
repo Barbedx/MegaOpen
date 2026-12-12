@@ -961,18 +961,36 @@ void WebUi::routesAlerts()
         return replyDoc(r, d);
     });
 
-    // GET ?name=drive_no_lights: one signal now, {"name","has","value"}, for
-    // an app that repeats a reminder while its condition lasts.
-    route("/api/signal", HTTP_GET, [this](PsychicRequest* r) {
-        if (!r->hasParam("name")) return r->reply(400, "text/plain", "param name");
-        const String name = r->getParam("name")->value();
-        const uint8_t sig = Vehicle::sigByName(name.c_str());
-        if (sig >= Vehicle::SIG_COUNT) return r->reply(404, "text/plain", "param name");
-        const bool has = _d.state && _d.state->has(sig);
-        char out[96];
-        snprintf(out, sizeof(out), "{\"name\":\"%s\",\"has\":%s,\"value\":%ld}", Vehicle::meta(sig).name,
-                 has ? "true" : "false", has ? (long)_d.state->get(sig) : 0L);
-        return replyJson(r, String(out));
+    // GET /api/live?names=speed,door_fl,...: the app's live feed (Companion's
+    // CarFeed, 1.12.18): only the signals asked for, by name, as
+    // {"t":ms,"v":{"speed":[value|null, ageMs|null], ...}} (value in the
+    // signal's own units; age null while pinned or never set). A name this
+    // firmware does not have is left out. Replaces /api/signal and the app's
+    // use of the 242-signal /api/map?live=1 (which stays for the page and the
+    // CAN screen).
+    route("/api/live", HTTP_GET, [this](PsychicRequest* r) {
+        if (!r->hasParam("names")) return r->reply(400, "text/plain", "param names");
+        char want[640];
+        snprintf(want, sizeof(want), "%s", r->getParam("names")->value().c_str());
+        static char out[4096];   // httpd is one task
+        const uint32_t now = millis();
+        size_t n = (size_t)snprintf(out, sizeof(out), "{\"t\":%lu,\"v\":{", (unsigned long)now);
+        bool first = true;
+        char* save = nullptr;
+        for (char* tok = strtok_r(want, ",", &save); tok; tok = strtok_r(nullptr, ",", &save)) {
+            const uint8_t sig = Vehicle::sigByName(tok);
+            if (sig >= Vehicle::SIG_COUNT) continue;
+            char v[16] = "null", a[12] = "null";
+            if (_d.state && _d.state->has(sig)) dec(v, sizeof(v), _d.state->get(sig), Vehicle::meta(sig).decimals);
+            const uint32_t age = _d.state ? _d.state->ageMs(sig, now) : Vehicle::State::NEVER;
+            if (_d.state && age != Vehicle::State::NEVER && !_d.state->pinned(sig)) snprintf(a, sizeof(a), "%lu", (unsigned long)age);
+            const int k = snprintf(out + n, sizeof(out) - n, "%s\"%s\":[%s,%s]", first ? "" : ",", Vehicle::meta(sig).name, v, a);
+            if (k < 0 || (size_t)k >= sizeof(out) - n - 4) return r->reply(413, "text/plain", "too_many");
+            n += (size_t)k;
+            first = false;
+        }
+        snprintf(out + n, sizeof(out) - n, "}}");
+        return r->reply(200, "application/json", out);
     });
 
     route("/api/alerts/test", HTTP_POST, [](PsychicRequest* r) {
