@@ -253,7 +253,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         shownDrive = -1
         showDriving()
         view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
-            enabled = q.scale < 1f; minScale = q.scale; maxScale = q.scale
+            enabled = q.scale != 1f; minScale = q.scale; maxScale = q.scale
         }
         view.setShadowingEnabled(q.shadows)
         view.bloomOptions = view.bloomOptions.apply { enabled = q.bloom; strength = 0.12f; threshold = true }

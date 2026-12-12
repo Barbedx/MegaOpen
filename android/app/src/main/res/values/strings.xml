@@ -310,6 +310,7 @@
     <string name="car_q_low">Low</string>
     <string name="car_q_mid">Medium</string>
     <string name="car_q_high">High</string>
+    <string name="car_q_max">Maximum (supersampling)</string>
     <string name="car_quality_note">Low for weak head units: smaller picture, no shadows, 30 fps.</string>
     <string name="car_show_fps">Show fps</string>
     <string name="car_auto_pip">Picture in picture when leaving</string>

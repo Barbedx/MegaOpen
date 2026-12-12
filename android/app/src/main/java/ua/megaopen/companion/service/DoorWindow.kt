@@ -177,7 +177,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         val look = look()
         val c = FilamentCarView(ctx).apply {
             model = CarModel.load(context.assets, look.body)
-            quality = if (look.quality == Quality.HIGH) Quality.MID else look.quality
+            quality = if (look.quality >= Quality.HIGH) Quality.MID else look.quality
             carOnly = look.doorCarOnly
         }
         applyLook(c, look)

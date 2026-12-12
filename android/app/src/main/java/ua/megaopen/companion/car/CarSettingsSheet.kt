@@ -77,7 +77,7 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Choice(R.string.car_head_tint, LampTint.entries, l.head, ::tintName) { set(l.copy(head = it)) }
                 Choice(R.string.car_pos_tint, LampTint.entries, l.position, ::tintName) { set(l.copy(position = it)) }
                 Choice(R.string.car_quality, Quality.entries, l.quality, {
-                    when (it) { Quality.LOW -> R.string.car_q_low; Quality.MID -> R.string.car_q_mid; Quality.HIGH -> R.string.car_q_high }
+                    when (it) { Quality.LOW -> R.string.car_q_low; Quality.MID -> R.string.car_q_mid; Quality.HIGH -> R.string.car_q_high; Quality.MAX -> R.string.car_q_max }
                 }) { set(l.copy(quality = it)) }
                 Text(stringResource(R.string.car_quality_note), color = Palette.Muted, fontSize = 12.sp)
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
