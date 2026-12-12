@@ -798,7 +798,7 @@ struct Glass {
         op = o;
         pending = want;
         tx.sent(o, want, inFlight, now);
-        log += o == Sender::Op::Screen ? "S" : "H";
+        log += o == Sender::Op::Screen ? "S" : o == Sender::Op::Row ? "R" : "H";
     }
     // The panel answers the op in flight.
     void answer(bool ok = true)
@@ -806,6 +806,11 @@ struct Glass {
         if (!inFlight) return;
         if (ok) {
             if (op == Sender::Op::Screen) { screen = pending; hl = -1; }
+            else if (op == Sender::Op::Row) {
+                const uint8_t c = pending.sel ? 1 : 0;
+                memcpy(screen.row[c], pending.row[c], sizeof(screen.row[c]));
+                hl = (int8_t)pending.sel;
+            }
             else hl = (int8_t)pending.sel;
         }
         TEST_ASSERT_TRUE(tx.done(inFlight, ok));
@@ -881,6 +886,51 @@ void test_sender_a_refused_op_or_a_lost_verdict_draws_again()
     TEST_ASSERT_EQUAL(Sender::Op::Screen, g.tx.next(s, 2 + Sender::TIMEOUT_MS));
     // Someone else's verdict is not ours.
     TEST_ASSERT_FALSE(g.tx.done(999, true));
+}
+
+// A toggle changes the cursor's row alone: one row rewrite (setMenuRow), not a
+// screen and its highlight; the glass ends the same. Off (menuRowEdit): the screen.
+void test_sender_a_toggle_rewrites_its_row()
+{
+    for (bool rowEdit : {true, false}) {
+        Fixture f;
+        Glass g;
+        g.tx.setRowEdit(rowEdit);
+        f.into({"Display", "Popups"});
+        f.go("Key popup");
+        Engine::Screen s;
+        f.e.screen(s);
+        uint32_t t = 0;
+        g.pass(s, t++);
+        while (g.inFlight) { g.answer(); g.pass(s, t++); }
+        g.log.clear();
+        TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
+        f.e.screen(s);
+        g.pass(s, t++);
+        while (g.inFlight) { g.answer(); g.pass(s, t++); }
+        TEST_ASSERT_EQUAL_STRING(rowEdit ? "R" : "SH", g.log.c_str());
+        TEST_ASSERT_TRUE(Sender::sameScreen(g.screen, s));
+        TEST_ASSERT_EQUAL_INT8((int8_t)s.sel, g.hl);
+    }
+}
+
+// The cursor's row changed and the window moved too: a screen, never a row.
+void test_sender_row_only_when_nothing_else_changed()
+{
+    Engine::Screen a{}, b{};
+    snprintf(a.header, sizeof(a.header), "MENU");
+    snprintf(a.row[0], sizeof(a.row[0]), "Key popup  On");
+    snprintf(a.row[1], sizeof(a.row[1]), "Popup time 2000");
+    b = a;
+    snprintf(b.row[0], sizeof(b.row[0]), "Key popup  Off");
+    TEST_ASSERT_TRUE(Sender::onlyCursorRow(b, a));
+    b.sel = 1;                                      // the other row is the cursor's
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    b.sel = 0; b.more_down = true;                  // the arrows changed
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    b.more_down = false; snprintf(b.header, sizeof(b.header), "POPUPS");
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(a, a));  // nothing changed
 }
 
 // ---- #330: the screens' rules -------------------------------------------------------
@@ -1016,6 +1066,8 @@ int main(int, char**)
     RUN_TEST(test_sender_folds_a_fast_turn_into_one_op_and_ends_on_the_cursor);
     RUN_TEST(test_sender_highlight_waits_for_its_screen);
     RUN_TEST(test_sender_a_refused_op_or_a_lost_verdict_draws_again);
+    RUN_TEST(test_sender_a_toggle_rewrites_its_row);
+    RUN_TEST(test_sender_row_only_when_nothing_else_changed);
     RUN_TEST(test_bool_toggles_at_once);
     RUN_TEST(test_bool_pressed_twice_toggles_twice);
     RUN_TEST(test_int_edit_in_brackets_then_commit);

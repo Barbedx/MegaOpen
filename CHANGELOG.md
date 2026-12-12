@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)
+- A line beside the picture (`B3 52`, 15 characters the panel wraps over two rows): Екран › Картинка › «Рядок біля картинки» (`paneLine`: off / track / car row 1; default track). Long text goes in 3 s pages. Wherever a picture is on the glass: a scene beside now-playing's narrow rows, and «Дані авто + картинка».
+- Text on the picture itself (its header, then `29 0B` alone, 2 frames instead of the picture's 44): «Текст на картинці» (`paneValue`: off / clock / track position; default clock, not while a clock is drawn already; the rows then drop their clock).
+- The panel menu rewrites a changed row in place (`29 01` with its text, `setMenuRow`) instead of the whole screen and its highlight; `menuRowEdit` (web, on by default) turns it off.
+
+### Changed
+- AffaDisplay 2.0.0 (breaking): the pane goes out as `showNavPicture` with a header from the OEM firmware (layout guidance 0x12 with the line, plain 0x10 without) instead of 1.x's boot header (`00 25 "ABCDEF" 01`). DEVELOPMENT PIN: platformio.ini points at the AffaDisplay-oem checkout until v2.0.0 is tagged.
+
+### Removed
+- Service › AFFA3 probes: group B (text inside the `B3 52` field: the reverse showed the text goes after the 15-byte field; S1-S5 send it that way).
+
 ### Changed (breaking: the app and the board of 1.12.18 go together)
 - Companion takes the car from the board alone: the head unit's canbox (com.syu.ms) is no longer a source (it only echoed what the board sends over the UART; the CAN screen still shows it beside the board's frames). The live feed asks only the signals it reads, by name (`GET /api/live?names=…`, `Sig.FEED`) instead of all 242 positionally every 400 ms; a request is given up after 2 s and a board answer older than 1.5 s is shown as no data, not as the last values. `/api/signal` is gone (the reminders read the feed).
 - Companion: every board signal name the app reads lives in `Sig.kt`; a test checks each against the board's table (`src/vehicle/Signals.cpp`).

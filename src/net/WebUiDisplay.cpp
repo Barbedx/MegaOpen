@@ -508,7 +508,7 @@ void WebUi::fillDisplay(JsonObject d)
             d["phase"]       = affa::phaseName((affa::Phase)ps.phase);
 
             // Last RenderSlot drawn, tracked by the library. The pane never shows
-            // (showNavBitmap() uses RenderSlot::None); `popup` means the popup was
+            // (showNavPicture() uses RenderSlot::None); `popup` means the popup was
             // drawn last, not that the screen under it is gone.
             static const char* const kSlot[] = {
                 "text", "clock", "menu", "highlight", "popup",

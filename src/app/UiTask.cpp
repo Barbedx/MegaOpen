@@ -101,6 +101,15 @@ namespace App
             Ticket   g_paneReq = NO_TICKET;
             uint32_t g_panesSent = 0, g_panesFailed = 0;
             uint8_t g_paneSpeed = 1;
+            uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
+            char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
+            bool     s_paneTextKnown = false;
+            uint32_t s_paneTextMs = 0;
+            char     s_streetSent[MegaOpen::PaneText::LINE + 1] = {0};
+            bool     s_streetKnown = false;
+            uint32_t s_streetMs = 0;
+            char     s_lineSrc[MegaOpen::MediaScreen::ROW_MAX * 3] = {0};
+            uint32_t s_lineSinceMs = 0;
             uint16_t g_paneCycleS   = 30;
             uint32_t g_paneCycleAtMs = 0;
             Ticket   s_splashReq     = NO_TICKET;
@@ -157,6 +166,14 @@ namespace App
                 g_paneAuto   = m.paneAuto;
                 g_paneCycleS = m.paneCycleS ? m.paneCycleS : 30;
                 g_paneSpeed  = m.paneSpeed ? m.paneSpeed : 1;
+                // Another choice of text: sent again (the picture's with the next check).
+                if (m.paneLine != g_paneLine) s_streetKnown = false;
+                // On or off changes the picture's layout byte: the picture again.
+                if ((m.paneLine != (uint8_t)Cfg::PaneLine::Off) != (g_paneLine != (uint8_t)Cfg::PaneLine::Off))
+                    g_paneResend = true;
+                if (m.paneValue != g_paneValue) s_paneTextKnown = false;
+                g_paneLine   = m.paneLine;
+                g_paneValue  = m.paneValue;
                 g_splashMs   = m.splashMs;
                 g_splashMode = m.splashMode;
                 g_autoTime   = m.autoTime;
@@ -424,14 +441,51 @@ namespace App
                     }
                 }
 
+                // ---- the picture's own text (Cfg::PaneValue) ------------------------
+                // Where a picture is on the glass: Car+icon's, or a scene in the
+                // pane beside now-playing's narrow rows. The 5-character field on
+                // it: the time, unless a clock is drawn already (a clock face, the
+                // panel's own beside the Text layout), or the track's position.
+                using MegaOpen::MediaPane;
+                const MediaPane::Scene paneScene = g_pane.scene();
+                const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
+                    g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
+                        ? Vehicle::meta(g_carSig[0]).unit : nullptr);
+                const bool paneShown =
+                    ps.carminat && (g_carShown ? g_carIcon
+                                               : g_mediaAuto && g_pane.on() &&
+                                                     MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()));
+                const bool faceClock = g_carShown ? carIcon == MegaOpen::CarIcon::Icon::Clock
+                                                  : (paneScene == MediaPane::Scene::Clock ||
+                                                     paneScene == MediaPane::Scene::TryzubClock);
+                // Shown again (a layout beside it, a car screen with it): the
+                // picture once more, which carries its text; the line follows it.
+                static bool s_paneShownWas = false;
+                if (paneShown && !s_paneShownWas) g_paneResend = true;
+                s_paneShownWas = paneShown;
+                // The header's layout byte: the OEM's guidance (0x12) when a line
+                // goes beside the picture, as on its route screen; plain (0x10, the
+                // OEM's picture beside a list) otherwise.
+                const uint8_t navLayout = g_paneLine != (uint8_t)Cfg::PaneLine::Off
+                                              ? affa::carminat::kNavLayoutGuidance
+                                              : affa::carminat::kNavLayoutPlain;
+                char paneValue[MegaOpen::PaneText::VALUE + 1] = {0};
+                if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
+                    !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
+                    snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
+                else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Position &&
+                         g_media3.hasTransport() && g_media3.title()[0])
+                    MegaOpen::PaneText::position(g_media3.elapsed(), paneValue);
+
                 // One clock per view (#330): while the pane beside now-playing's
-                // rows shows a clock face, the rows drop theirs.
+                // rows shows a clock face, or the time on the picture, the rows
+                // drop theirs.
                 {
-                    using MegaOpen::MediaPane;
-                    const MediaPane::Scene sc = g_pane.scene();
-                    const bool paneClock = !g_carShown && ps.carminat &&
-                                           MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) &&
-                                           (sc == MediaPane::Scene::Clock || sc == MediaPane::Scene::TryzubClock);
+                    const bool paneClock =
+                        !g_carShown && ps.carminat &&
+                        MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) &&
+                        (paneScene == MediaPane::Scene::Clock || paneScene == MediaPane::Scene::TryzubClock ||
+                         (g_paneValue == (uint8_t)Cfg::PaneValue::Clock && paneValue[0]));
                     if (paneClock != g_media3.clockHidden()) {
                         g_media3.setClockHidden(paneClock);
                         g_media3.invalidate();
@@ -694,8 +748,11 @@ namespace App
                     // (non-Ok verdict, lost session) forces a send.
                     if (g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0) {
                         PanelOps::Req r;
-                        r.op = PanelOps::Op::NavBitmap;
+                        r.op = PanelOps::Op::NavPicture;
                         r.img = s_paneNext;       // copied by the library at the call
+                        // The picture's own text rides in its header.
+                        snprintf(r.a, sizeof(r.a), "%s", paneValue);
+                        r.p[0] = navLayout;
                         r.deliberate = false;
                         r.yields = true;
                         r.epoch  = s_holdSeq;
@@ -704,7 +761,82 @@ namespace App
                         if (taken) {
                             g_paneResend = false;
                             memcpy(s_paneSent, s_paneNext, sizeof(s_paneSent));
+                            memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
+                            s_paneTextKnown = true;
+                            s_paneTextMs = now;
+                            s_streetKnown = false;
                         }
+                    }
+                }
+
+                // ---- the picture's text alone, and the line beside it ---------------
+                // AffaDisplay 2.0 (the OEM nav screen, not yet seen on glass):
+                // `29 0B` changes the field on the picture without its 44 frames,
+                // `B3 52` puts up to 15 characters beside it (Cfg::PaneLine). Same
+                // gates as the picture, after its verdict, never under a popup (what
+                // they do to one is not known). One a pass; each when it changed,
+                // at most every 500 ms, and every 10 s regardless (the panel's
+                // answer is not watched: a lost one is mended by then).
+                if (paneShown && ps.synced && !listenOnly && keyQuiet && failStreak < kFailStreakTrip &&
+                    !glassHeld(now) && !splashUp(now) && !MegaOpen::popupHolds(g_popupUntilMs, now) &&
+                    !g_paneResend && s_paneTextKnown && g_paneReq == NO_TICKET && !busy()) {
+                    static constexpr uint32_t TEXT_FLOOR_MS = 500, TEXT_REFRESH_MS = 10000;
+                    auto owed = [&](bool known, bool same, uint32_t lastMs) {
+                        const uint32_t since = now - lastMs;
+                        return since >= TEXT_FLOOR_MS && (!known || !same || since >= TEXT_REFRESH_MS);
+                    };
+                    PanelOps::Req r;
+                    r.deliberate = false;
+                    r.yields = true;
+                    r.epoch  = s_holdSeq;
+                    r.quiet  = true;
+
+                    // The line: the track in pages, or the car screen's first row.
+                    char src[sizeof(s_lineSrc)] = {0};
+                    if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
+                        MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));
+                    } else if (g_paneLine == (uint8_t)Cfg::PaneLine::Car && s_d.car) {
+                        constexpr uint8_t W = MegaOpen::PaneText::LINE;
+                        auto val = [&](uint8_t sg) {
+                            return MenuUi::TripVal{s_d.car->get(sg),
+                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
+                                                   true, s_d.car->has(sg)};
+                        };
+                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
+                            char t1[W + 1], t2[W + 1];
+                            char* rows[3] = {src, t1, t2};
+                            MenuUi::tripRows(rows, W + 1, W, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
+                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
+                        } else if (g_carSig[0] < Vehicle::SIG_COUNT) {
+                            const uint8_t sg = g_carSig[0];
+                            MenuUi::signalRow(src, W + 1, W, Vehicle::meta(sg), s_d.car->get(sg),
+                                              val(sg).fresh, true);
+                        }
+                    }
+                    if (strcmp(src, s_lineSrc) != 0) {
+                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
+                        s_lineSinceMs = now;
+                    }
+                    char line[MegaOpen::PaneText::LINE + 1];
+                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line);
+
+                    if (owed(s_paneTextKnown, !strcmp(paneValue, s_paneTextSent), s_paneTextMs)) {
+                        r.op = PanelOps::Op::NavText;
+                        snprintf(r.a, sizeof(r.a), "%s", paneValue);
+                        s_paneTextMs = now;
+                        if (s_d.ops->submit(r)) memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
+                        s_postedThisPass = true;
+                    } else if (owed(s_streetKnown, !strcmp(line, s_streetSent), s_streetMs)) {
+                        r.op = PanelOps::Op::NavStreet;
+                        r.p[0] = navLayout;
+                        snprintf(r.a, sizeof(r.a), "%s", line);
+                        s_streetMs = now;
+                        s_streetKnown = false;
+                        if (s_d.ops->submit(r)) {
+                            memcpy(s_streetSent, line, sizeof(s_streetSent));
+                            s_streetKnown = true;
+                        }
+                        s_postedThisPass = true;
                     }
                 }
 
@@ -878,6 +1010,8 @@ namespace App
             g_media3.setCols(MegaOpen::MediaScreen::colsFor(g_media3.layout()));
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
+            g_paneLine  = s.paneLine;
+            g_paneValue = s.paneValue;
             g_splashMs  = s.trackSplashMs;
             // The pane, seeded here rather than on the first render. "auto" is
             // the carousel, not a scene (sceneFromName would read it as Off); it
@@ -911,6 +1045,8 @@ namespace App
             m.paneScene      = g_pane.scene();
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
+            m.paneLine       = g_paneLine;
+            m.paneValue      = g_paneValue;
             m.splashMs       = g_splashMs;
             m.autoTime       = g_autoTime;
             m.carScreen      = g_carScreen;
@@ -1056,6 +1192,8 @@ namespace App
                 }
                 m.paneCycleS = s.paneCycleS;
                 m.paneSpeed  = s.paneSpeed;
+                m.paneLine   = s.paneLine;
+                m.paneValue  = s.paneValue;
                 m.splashMs   = s.trackSplashMs;
                 m.autoTime   = s.autoTime;
                 m.carScreen  = Cfg::showsCar(s.screenMode);

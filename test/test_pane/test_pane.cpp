@@ -1039,6 +1039,73 @@ void test_car_icons_are_distinct_still_pictures()
         }
 }
 
+// ---- the picture's text (PaneText, AffaDisplay 2.0's nav screen) ------------
+#include "display/PaneText.h"
+namespace PT = MegaOpen::PaneText;
+
+void test_pane_text_track_joins_what_is_set()
+{
+    char o[64];
+    PT::track("Queen", "Bohemian Rhapsody", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("Queen - Bohemian Rhapsody", o);
+    PT::track("", "Song", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("Song", o);
+    PT::track("Artist", "---", o, sizeof(o));       // the head unit's placeholder
+    TEST_ASSERT_EQUAL_STRING("Artist", o);
+    PT::track(nullptr, "---", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("", o);
+}
+
+// Pages of at most 15, cut at a space, a word longer than a page cut hard,
+// and they wrap around.
+void test_pane_text_pages_break_at_words()
+{
+    char o[PT::LINE + 1];
+    const char* s = "Queen - Bohemian Rhapsody";
+    TEST_ASSERT_EQUAL_UINT8(3, PT::pages(s));       // "Bohemian Rhapsody" is 17
+    PT::page(s, 0, o);
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::page(s, 1, o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian", o);
+    PT::page(s, 2, o);
+    TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
+    PT::page(s, 3, o);                              // wraps
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::page("short", 7, o);                        // one page, any k
+    TEST_ASSERT_EQUAL_STRING("short", o);
+    TEST_ASSERT_EQUAL_UINT8(0, PT::pages(""));
+    PT::page("", 0, o);
+    TEST_ASSERT_EQUAL_STRING("", o);
+    PT::page("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, o);   // no space: cut at 15
+    TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLMNO", o);
+    PT::page("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 1, o);
+    TEST_ASSERT_EQUAL_STRING("PQRSTUVWXYZ", o);
+    // Every page fits the field.
+    const char* longer = "The Rolling Stones - Paint It Black (Remastered 2009)";
+    for (uint8_t k = 0; k < PT::pages(longer); ++k) {
+        PT::page(longer, k, o);
+        TEST_ASSERT_TRUE(strlen(o) <= PT::LINE);
+        TEST_ASSERT_TRUE(strlen(o) > 0);
+    }
+    PT::pageAt(s, 0, o);
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::pageAt(s, PT::PAGE_MS, o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian", o);
+    PT::pageAt(s, 2 * PT::PAGE_MS + 1, o);
+    TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
+}
+
+void test_pane_text_position_fits_five()
+{
+    char o[PT::VALUE + 1];
+    PT::position(83, o);
+    TEST_ASSERT_EQUAL_STRING("1:23", o);
+    PT::position(754, o);
+    TEST_ASSERT_EQUAL_STRING("12:34", o);
+    PT::position(100000, o);
+    TEST_ASSERT_EQUAL_STRING("99:59", o);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1084,5 +1151,8 @@ int main(int, char**)
     RUN_TEST(test_an_unverified_gmeter_moves_with_a_dotted_ring);
     RUN_TEST(test_accel_long_converts_to_milli_g);
     RUN_TEST(test_the_cover_scene_shows_the_cover_or_media);
+    RUN_TEST(test_pane_text_track_joins_what_is_set);
+    RUN_TEST(test_pane_text_pages_break_at_words);
+    RUN_TEST(test_pane_text_position_fits_five);
     return UNITY_END();
 }

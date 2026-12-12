@@ -58,6 +58,19 @@ namespace Cfg
         return car ? mode == (uint8_t)SplashMode::Always : narrow;
     }
 
+    // Beside a picture on the glass (the pane under now-playing's narrow rows,
+    // or Car+icon's), the OEM navigation screen has two more places for text
+    // (AffaDisplay 2.0, from the Carminat 5000 firmware): a line beside the
+    // picture (`B3 52`, 15 characters the panel wraps over two rows) and a
+    // 5-character field on the picture itself (its header, updated alone by
+    // `29 0B`). Neither seen on glass yet. Stored as the number.
+    //   PaneLine:  Off; Track ("Artist - Title", in pages); Car (the car
+    //              screen's first row).
+    //   PaneValue: Off; Clock ("12:34", not while a clock is drawn already);
+    //              Position (the track's elapsed time).
+    enum class PaneLine : uint8_t { Off = 0, Track, Car, _Count };
+    enum class PaneValue : uint8_t { Off = 0, Clock, Position, _Count };
+
     struct Settings {
         // network
         Text<33> ssid = MO_WIFI_SSID;      // defaults: src/secrets.example.h
@@ -147,6 +160,15 @@ namespace Cfg
         // Animation steps per delivered image; the pane is bus-bound at ~2
         // images/s (measured 21-24 per 10 s).
         uint8_t  paneSpeed = 1;
+
+        // The picture's text (PaneLine, PaneValue above): on by default
+        // wherever a picture is shown.
+        uint8_t  paneLine  = (uint8_t)PaneLine::Track;
+        uint8_t  paneValue = (uint8_t)PaneValue::Clock;
+        // The panel menu rewrites a changed row in place (`29 01` with text,
+        // AffaDisplay setMenuRow) instead of sending the screen again. Off:
+        // the screen, as before (the rewrite is not yet seen on glass).
+        bool     menuRowEdit = true;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.

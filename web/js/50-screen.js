@@ -33,6 +33,8 @@ SCR.screen={title:'nav.screen',async render(m){
   `<div class="pad">${seg('/api/media|pane',[['auto',t('k.scene.auto')],...CAT.scenes.map(s=>[s.id,s.name])],pv,'wrap')}</div>`+
   row(t('sc.animSpeed'),num('/api/media|paneSpeed',(me.pane||{}).speed,'min="1" max="6"'))+
   row(t('sc.cycle'),num('/api/media|paneCycleS',(me.pane||{}).cycleS,'min="5" max="600"'))+
+  /* біля картинки (і в «Дані авто + картинка»): рядок B3 52 і текст на самій картинці, AffaDisplay 2.0 */
+  setById(se,'paneLine',t('sc.paneLineH'))+setById(se,'paneValue')+
   `<details class="sub" id="drawD"><summary>${t('sc.draw')}</summary><div class="drawbox">
    <canvas class="ed" id="ed" width="48" height="48" aria-label="${esc(t('sc.editor'))}"></canvas>
    <div class="seg" id="edTool" data-v="pen"><button type="button" data-val="pen" class="on">${t('sc.pen')}</button><button type="button" data-val="erase">${t('sc.erase')}</button></div>
@@ -47,6 +49,7 @@ SCR.screen={title:'nav.screen',async render(m){
   row(t('sc.type'),sel('rb:/api/settings|displayType',CAT.panels.map(p=>[p.id,p.name+panelHint(p.id)]),se.displayType,'data-str'+rbA('rb:',se.displayType,t('sc.typeLbl'))))+
   /* роль на шині (display/PanelRole.h); код магнітоли є лише в ролі «доповнення» — інакше його нема в se */
   row(t('sc.role'),sel('rb:/api/settings|panelRole',regOpts('panelRole'),se.panelRole,'data-str'+rbA('rb:',se.panelRole,t('sc.roleLbl'))),'',t('sc.roleH'))+
+  setById(se,'menuRowEdit')+
   setById(se,'radioCode'));
  $$('.card',m).forEach(c=>saver(c,genericSave));
  $('[data-k="/api/settings|carPreset"]').addEventListener('change',e=>$('#carHint').hidden=e.currentTarget.dataset.v!=='trip');

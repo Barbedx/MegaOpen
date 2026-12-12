@@ -5,7 +5,7 @@
 
 // The 48x48 graphic half of the now-playing screen, drawn on the device.
 //
-// AffaDisplay's showNavBitmap() sends it as the OEM 0x1F1 transfer: 288 bytes,
+// AffaDisplay's showNavPicture() sends it as the OEM 0x1F1 transfer: 288 bytes,
 // row-major, 6 bytes per row, MSB-first, bit 7 of byte 0 the top-left pixel.
 //
 // What shares the glass with it (measured on the panel):
@@ -18,7 +18,7 @@
 //
 // Pure (no Arduino include, no allocation, no clock) so it runs on the host tests.
 //
-// The library borrows the bytes, it does not copy them: showNavBitmap() hands
+// The library borrows the bytes, it does not copy them: showNavPicture() hands
 // the pointer to enqueueSplit(), so the buffer must stay valid and unchanged
 // until the ticket completes. See the double buffer in main.cpp.
 namespace MegaOpen

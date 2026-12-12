@@ -117,6 +117,13 @@ namespace Cfg
             _s.splashMode = v < (uint8_t)SplashMode::_Count ? v : 1;
         }
         _s.paneCycleS    = _p.isKey("paneCyc")  ? _p.getUShort("paneCyc", 30)    : 30;
+        {
+            const uint8_t l = _p.isKey("paneLine") ? _p.getUChar("paneLine", 1) : 1;
+            _s.paneLine = l < (uint8_t)PaneLine::_Count ? l : 1;
+            const uint8_t v = _p.isKey("paneVal") ? _p.getUChar("paneVal", 1) : 1;
+            _s.paneValue = v < (uint8_t)PaneValue::_Count ? v : 1;
+        }
+        _s.menuRowEdit   = _p.isKey("menuRow")  ? _p.getBool("menuRow", true)    : true;
         _s.mediaSource  = _p.getString("medSrc", "ams");
         _s.huTitleFirst = _p.getBool  ("huTtlFst", false);
 
@@ -210,6 +217,9 @@ namespace Cfg
         _p.putUShort("splashMs", _s.trackSplashMs);
         _p.putUChar ("splMode",  _s.splashMode);
         _p.putUShort("paneCyc",  _s.paneCycleS);
+        _p.putUChar ("paneLine", _s.paneLine);
+        _p.putUChar ("paneVal",  _s.paneValue);
+        _p.putBool  ("menuRow",  _s.menuRowEdit);
         _p.putString("medSrc",   _s.mediaSource.c_str());
         _p.putBool  ("huTtlFst", _s.huTitleFirst);
 

@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — `check_i18n --strict` fails on release/1.12.18 (752cbd4)
+  before any change:** `src/net/WebUiMap.cpp replies with code bad_request,
+  which uk.json has no e.bad_request for`. CI runs it strict (ci.yml:51).
+  Seen while integrating AffaDisplay 2.0 on feat/affadisplay-2; not touched.
+- **2026-12-12 — AffaDisplay 2.0: the check box glyphs cannot open a menu
+  screen.** `showMenu` passes every row through `toAscii`, which drops the
+  bytes 0xB8 0xB9 / 0xA7 0xA8 (`carminat::kGlyphBoxOn/Off`) as malformed UTF-8;
+  only `setMenuRow` sends them raw. So a Bool row drawn with a box would lose
+  it on every full redraw. The panel menu therefore rewrites rows in place
+  (menuRowEdit) with today's "On/Off" text and draws no boxes. Needs a raw-row
+  path in the library before the menu can use them.
+- **2026-12-12 — MediaPane.h says the library borrows the pane's bytes
+  ("does not copy them ... the double buffer in main.cpp")**, while PanelOps.h
+  and UiTask say the library copies them at the call, and main.cpp has no
+  double buffer. One of the two is stale (src/display/MediaPane.h:20-22).
 - **2026-12-12 — second architecture audit (three Fable 5.2 agents, read only,
   v1.12.17-rc3 b09e93f): the plan for 1.12.18.** Phase A (bugs) is on
   release/1.12.18: formula targets aged into "--" on the panel; the verified

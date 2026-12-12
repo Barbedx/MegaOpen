@@ -49,7 +49,10 @@ namespace MegaOpen
             case Op::Abort:          return "abort";
             case Op::Resync:         return "resync";
             case Op::Clear:          return "clear";
-            case Op::NavBitmap:      return "pane";
+            case Op::NavPicture:     return "pane";
+            case Op::NavText:        return "pane/text";
+            case Op::NavStreet:      return "pane/street";
+            case Op::MenuRow:        return "menu/row";
             case Op::Raw:            return "raw";
         }
         return "?";
@@ -62,6 +65,7 @@ namespace MegaOpen
             case Op::TextStyled:
             case Op::Menu:
             case Op::Highlight:
+            case Op::MenuRow:
             case Op::Fullscreen:
             case Op::ConfirmBox:
             case Op::MessageBox:
@@ -330,11 +334,32 @@ namespace MegaOpen
                 res = r.len <= AFFA_MAX_PAYLOAD ? d.enqueue(r.u16, r.img, (uint8_t)r.len)
                                                 : d.enqueueExternal(r.u16, r.img, r.len);
                 break;
-            // The pane: copied into the library's pool at the call.
-            case Op::NavBitmap:
-                res = (_carminat && r.img)
-                          ? _carminat->showNavBitmap(r.img)
-                          : affa::Submitted::refused(affa::Result::NotSupported);
+            // The pane: copied into the library's pool at the call. Picture
+            // only (mode 0) when r.a is empty and there is no number.
+            case Op::NavPicture:
+            case Op::NavText: {
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                affa::carminat::NavPicture pic;
+                pic.text   = r.a[0] ? r.a : nullptr;
+                pic.number = r.flag ? (int16_t)r.u16 : (int16_t)-1;
+                if (r.p[0]) pic.layout = r.p[0];
+                if (r.op == Op::NavText)  res = _carminat->updateNavPicture(pic);
+                else if (r.img)           res = _carminat->showNavPicture(pic, r.img);
+                else                      res = affa::Submitted::refused(affa::Result::BadArgument);
+                break;
+            }
+            case Op::NavStreet:
+                res = _carminat ? _carminat->showNavStreet(r.a, r.flag,
+                                                           r.p[0] ? r.p[0] : affa::carminat::kNavLayoutGuidance)
+                                : affa::Submitted::refused(affa::Result::NotSupported);
+                break;
+            // FIFO like Highlight (the library does not coalesce it), so a row
+            // posted after its screen lands after it. Tags as showMenu's rows.
+            case Op::MenuRow:
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                if (r.u16 > 1)  { res = affa::Submitted::refused(affa::Result::BadArgument); break; }
+                res = _carminat->setMenuRow(r.u16 ? affa::carminat::kRowTagBottom
+                                                  : affa::carminat::kRowTagTop, r.a);
                 break;
             case Op::Key:
                 // Local by default: in the radio role we receive key frames,
