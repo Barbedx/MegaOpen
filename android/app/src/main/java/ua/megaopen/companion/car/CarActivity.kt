@@ -158,15 +158,26 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
-    // On screen (full, PiP or the launcher's slot). The door window no longer stays away for it (2026-12-12).
-    override fun onStart() {
-        super.onStart()
-        graph.carScreen.value = true
+    // Really on screen, for the door window's «Auto» (CarLook.doorWhen): resumed (full screen,
+    // the launcher's slot while it is the page shown), or in PiP and not stashed at the edge.
+    // onStart/onStop alone said "shown" for a PiP tucked away or a slot on another launcher page
+    // (owner, 2026-12-12: the window never came while the car sat in PiP).
+    private var resumed = false
+    private var stashed = false
+    private fun visibility() {
+        val v = resumed || (pip && !stashed)
+        if (graph.carScreen.value != v) graph.carScreen.value = v
     }
 
-    override fun onStop() {
-        graph.carScreen.value = false
-        super.onStop()
+    override fun onResume() { super.onResume(); resumed = true; visibility() }
+    override fun onPause() { resumed = false; visibility(); super.onPause() }
+    override fun onStop() { resumed = false; pip = false; graph.carScreen.value = false; super.onStop() }
+
+    @androidx.annotation.RequiresApi(31)
+    override fun onPictureInPictureUiStateChanged(state: android.app.PictureInPictureUiState) {
+        super.onPictureInPictureUiStateChanged(state)
+        stashed = state.isStashed
+        visibility()
     }
 
     override fun onDestroy() {
@@ -214,6 +225,8 @@ class CarActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         pip = inPip
+        if (!inPip) stashed = false
+        visibility()
     }
 
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

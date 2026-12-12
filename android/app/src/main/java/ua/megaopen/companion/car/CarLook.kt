@@ -31,8 +31,12 @@ data class CarLook(
     val demo: Boolean = false,
     /** "estate", "sedan" or "cc" (the CC, roof down). */
     val body: String = "estate",
-    /** The car over every app while a door or the boot is open. */
-    val doorWindow: Boolean = true,
+    /**
+     * The car over every app while a door or the boot is open: "always" (the default, the
+     * owner 2026-12-12: first always, then we see), "auto" (only while the car screen is not
+     * really on screen: CarActivity's visibility) or "off".
+     */
+    val doorWhen: String = "always",
     /** The door window's height, % of the screen's: 70, 85 or 100 (about 1.3x, 1.6x, 1.8x the first version). */
     val doorSize: Int = 100,
     /** The door window's opacity, %. */
@@ -51,6 +55,8 @@ data class CarLook(
     val dev: Boolean = false,
 ) {
     companion object {
+        /** CarLook.doorWhen's values. */
+        val DOOR_WHENS = listOf("always", "auto", "off")
         /** Mégane II body colours, roughly (name → sRGB). */
         val PALETTE = listOf(
             R.string.car_col_white to Color.rgb(236, 237, 239),
@@ -79,7 +85,8 @@ data class CarLook(
         private val AUTO_PIP = booleanPreferencesKey(P + "autoPip")
         private val DEMO = booleanPreferencesKey(P + "demo")
         private val BODY = stringPreferencesKey(P + "body")
-        private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
+        private val DOOR_WHEN = stringPreferencesKey(P + "doorWhen")
+        private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")   // 1.20.2's switch: read once into doorWhen
         private val DOOR_SIZE = intPreferencesKey(P + "doorSize")
         private val DOOR_CAR_ONLY = booleanPreferencesKey(P + "doorCarOnly")
         private val DOOR_OPACITY = intPreferencesKey(P + "doorOpacity")
@@ -103,7 +110,7 @@ data class CarLook(
                 autoPip = p[AUTO_PIP] ?: d.autoPip,
                 demo = p[DEMO] ?: d.demo,
                 body = p[BODY] ?: d.body,
-                doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
+                doorWhen = p[DOOR_WHEN]?.takeIf { it in DOOR_WHENS } ?: if (p[DOOR_WINDOW] == false) "off" else d.doorWhen,
                 doorSize = (p[DOOR_SIZE] ?: d.doorSize).coerceIn(40, 100),
                 doorCarOnly = p[DOOR_CAR_ONLY] ?: d.doorCarOnly,
                 doorOpacity = (p[DOOR_OPACITY] ?: d.doorOpacity).coerceIn(30, 100),
@@ -119,7 +126,7 @@ data class CarLook(
             p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
             p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
-            p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
+            p[BODY] = l.body; p[DOOR_WHEN] = l.doorWhen; p.remove(DOOR_WINDOW); p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
             l.plate?.let { p[PLATE] = it.text; p[PLATE_COUNTRY] = it.country }
             p[ROAD] = l.road
             p[SLOT_CAR] = l.slotCar

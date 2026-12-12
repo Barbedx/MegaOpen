@@ -93,18 +93,19 @@ class CompanionService : LifecycleService() {
                     for (e in out.events) announce(TyreAlerts.alert(e))
                     last = now
                 }
-                val dw = graph.settings.values.value.car.doorWindow
-                if (!dw) doors.remove()
+                val mode = graph.settings.values.value.car.doorWhen
+                val shownCar = graph.carScreen.value
+                if (mode == "off") doors.remove()
                 else {
                     doors.prewarm()
                     // the demo's and the car screen's controls' doors are not the car's: no popup for them
                     val real = f.source != "demo" && !f.byHand
-                    if (real && DoorWindow.wanted(true, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                    if (real && DoorWindow.wanted(mode, shownCar, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
                 }
                 // Why it would not come up, said once per change into the board's log (the owner:
                 // "the overlay does not always start"): the record that leaves the car.
-                val why = DoorWindow.whyNot(dw, AlertWindow.allowed(this@CompanionService),
-                    f.source != "demo" && !f.byHand, f.state.speedKmh)
+                val why = DoorWindow.whyNot(mode, AlertWindow.allowed(this@CompanionService),
+                    f.source != "demo" && !f.byHand, shownCar, f.state.speedKmh)
                 if (why != doorWhy) {
                     doorWhy = why
                     val line = "door window: " + (why?.let { "not shown: $it" } ?: "ready")

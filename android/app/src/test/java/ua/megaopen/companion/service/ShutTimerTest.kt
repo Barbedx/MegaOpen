@@ -28,24 +28,28 @@ class ShutTimerTest {
 }
 
 class DoorWindowWantedTest {
-    @Test fun alsoWithTheCarScreenUpButNotWhenOff() {
-        // 2026-12-12: the car screen in PiP counted as "shown" and the window never came.
-        assertTrue(DoorWindow.wanted(enabled = true, speedKmh = 0f))
-        assertFalse(DoorWindow.wanted(enabled = false, speedKmh = 0f))
+    @Test fun theThreeModes() {
+        // always: also over the car screen (it never came while the car sat in PiP, 2026-12-12)
+        assertTrue(DoorWindow.wanted("always", carScreenShown = true, speedKmh = 0f))
+        // auto: only while the car screen is not really on screen
+        assertTrue(DoorWindow.wanted("auto", carScreenShown = false, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted("auto", carScreenShown = true, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted("off", carScreenShown = false, speedKmh = 0f))
     }
 
     @Test fun theLogSaysWhyItIsNotUp() {
-        assertEquals(null, DoorWindow.whyNot(enabled = true, allowed = true, real = true, speedKmh = 0f))
-        assertEquals("off in the settings", DoorWindow.whyNot(false, true, true, 0f))
-        assertEquals("no permission to draw over other apps", DoorWindow.whyNot(true, false, true, 0f))
-        assertEquals("demo or hand-set doors", DoorWindow.whyNot(true, true, false, 0f))
-        assertEquals("the car is moving", DoorWindow.whyNot(true, true, true, 30f))
+        assertEquals(null, DoorWindow.whyNot("always", allowed = true, real = true, carScreenShown = true, speedKmh = 0f))
+        assertEquals("off in the settings", DoorWindow.whyNot("off", true, true, false, 0f))
+        assertEquals("auto: the car screen is on screen", DoorWindow.whyNot("auto", true, true, true, 0f))
+        assertEquals("no permission to draw over other apps", DoorWindow.whyNot("always", false, true, false, 0f))
+        assertEquals("demo or hand-set doors", DoorWindow.whyNot("always", true, false, false, 0f))
+        assertEquals("the car is moving", DoorWindow.whyNot("always", true, true, false, 30f))
     }
 
     @Test fun notWhileMoving() {
-        assertTrue(DoorWindow.wanted(enabled = true, speedKmh = 4.9f))
-        assertFalse(DoorWindow.wanted(enabled = true, speedKmh = 5f))
-        assertFalse(DoorWindow.wanted(enabled = true, speedKmh = 60f))
+        assertTrue(DoorWindow.wanted("always", false, 4.9f))
+        assertFalse(DoorWindow.wanted("always", false, 5f))
+        assertFalse(DoorWindow.wanted("auto", false, 60f))
     }
 }
 

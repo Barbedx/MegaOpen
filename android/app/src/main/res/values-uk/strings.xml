@@ -371,4 +371,7 @@
     <string name="upd_rb_no_start">не стартувала за 15 с</string>
     <string name="upd_rb_reset">була скинута на старті</string>
     <string name="car_door_no_overlay">Немає дозволу «поверх інших застосунків»: вікно дверей не з’явиться. Дозвольте нижче</string>
+    <string name="car_door_always">Завжди</string>
+    <string name="car_door_auto">Авто: коли сторінку авто не видно</string>
+    <string name="car_door_off">Вимк</string>
 </resources>

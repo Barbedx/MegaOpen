@@ -83,8 +83,8 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                 Toggle(R.string.car_slot_car, l.slotCar) { set(l.copy(slotCar = it)) }
 
-                Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
-                if (l.doorWindow && !ua.megaopen.companion.service.AlertWindow.allowed(LocalContext.current)) {
+                Choice(R.string.car_door_window, CarLook.DOOR_WHENS, l.doorWhen, { when (it) { "auto" -> R.string.car_door_auto; "off" -> R.string.car_door_off; else -> R.string.car_door_always } }) { set(l.copy(doorWhen = it)) }
+                if (l.doorWhen != "off" && !ua.megaopen.companion.service.AlertWindow.allowed(LocalContext.current)) {
                     // Said plainly: without this Android permission the door window never comes up.
                     val ctx = LocalContext.current
                     Label(R.string.car_door_no_overlay)
@@ -93,9 +93,9 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                             android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }) { Text(stringResource(R.string.window_allow)) }
                 }
-                if (l.doorWindow) PctChoice(R.string.car_door_size, listOf(70, 85, 100), l.doorSize) { set(l.copy(doorSize = it)) }
-                if (l.doorWindow) Toggle(R.string.car_door_car_only, l.doorCarOnly) { set(l.copy(doorCarOnly = it)) }
-                if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
+                if (l.doorWhen != "off") PctChoice(R.string.car_door_size, listOf(70, 85, 100), l.doorSize) { set(l.copy(doorSize = it)) }
+                if (l.doorWhen != "off") Toggle(R.string.car_door_car_only, l.doorCarOnly) { set(l.copy(doorCarOnly = it)) }
+                if (l.doorWhen != "off") PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }
                 PctChoice(R.string.car_page_opacity, listOf(40, 55, 70, 85, 100), l.pageOpacity) { set(l.copy(pageOpacity = it)) }
                 Choice(R.string.car_road, listOf("C", "B", "A", "D"), l.road, { when (it) { "A" -> R.string.car_road_a; "B" -> R.string.car_road_b; "D" -> R.string.car_road_d; else -> R.string.car_road_c } }) { set(l.copy(road = it)) }
                 Choice(R.string.car_body, listOf("estate", "sedan", "cc"), l.body, { when (it) { "sedan" -> R.string.car_body_sedan; "cc" -> R.string.car_body_cc; else -> R.string.car_body_estate } }) { set(l.copy(body = it)) }

@@ -20,13 +20,13 @@ class CarLookTest {
         assertEquals(
             CarLook(paint = 123, finish = Finish.PEARL, rims = 456, head = LampTint.COLD, position = LampTint.WARM,
                 quality = Quality.HIGH, showFps = false, autoPip = false, demo = true,
-                body = "cc", doorWindow = false, doorSize = 70, doorOpacity = 60, doorCarOnly = true),
+                body = "cc", doorWhen = "off", doorSize = 70, doorOpacity = 60, doorCarOnly = true),
             CarLook.read(p),
         )
     }
 
     @Test fun writeReadRoundTrip() {
-        val l = CarLook(paint = 7, finish = Finish.MATTE, quality = Quality.LOW, body = "sedan", dev = true, doorSize = 85, doorCarOnly = true, pageOpacity = 55)
+        val l = CarLook(paint = 7, finish = Finish.MATTE, quality = Quality.LOW, body = "sedan", dev = true, doorWhen = "auto", doorSize = 85, doorCarOnly = true, pageOpacity = 55)
         val p = mutablePreferencesOf()
         CarLook.write(l, p)
         assertEquals(l, CarLook.read(p))
