@@ -17,6 +17,38 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — second architecture audit (three Fable 5.2 agents, read only,
+  v1.12.17-rc3 b09e93f): the plan for 1.12.18.** Phase A (bugs) is on
+  release/1.12.18: formula targets aged into "--" on the panel; the verified
+  bits flickered false for formula targets; the road style was not applied at
+  start; the parked door window's Filament loop ran all drive; the odometers
+  were dropped for good by a bus silence. The rest, open, by phase:
+  (B, data) `CarFeed` shows a hung or stale board map as live and lets the
+  canbox's whole-km/h echo override the board (`car/CarFeed.kt:60,187-204`,
+  `SyuCanbus.kt:69-73`); the live poll is all 242 signals at 2.5 Hz parsed on
+  main (`WebUiMap.cpp:100-109`); the HU emitter sends any value that `has()`,
+  however old (`proto/canbox/FieldView.h:22-29`); alerts arrive two ways and a
+  rise during a reconnect is never spoken (`link/LinkSession.cpp:389-466`,
+  `board/BoardConnection.kt:184-200`).
+  (C, cleanup) dead: `/api/tyres`, the app's `tyre_*` fallback, 9.3 MB of
+  unreferenced `carview/web/*.glb`, `[stk]`, `CompanionService.stop`; test hooks
+  in production (`CarActivity` intents, demo frames in the door window, the
+  page's PC panel); `Sig.kt` hand-kept (5 names) against `Signals.cpp`; five
+  fixed-point formatters, six State serializers; tyre levels lost on restart
+  (`itpms/ItpmsAuto.kt:52-62`).
+  (D, structure) two car-view engines copied "line for line" and already
+  diverged (low beam with main, home camera, tall-slot zoom, orbit); link has
+  no request id and no proto check (`android/.../link/LinkSession.kt:206-315`);
+  the car file has three apply paths and "factory" means two things
+  (`cfg/CarStore.cpp:173-233`); one setting lives in four places (`Settings.h`,
+  `Config.cpp` load/save, `SettingsRegistry.cpp`); update logic written three
+  times with two rc flags (`net/GhRelease.h`, `update/Releases.kt`).
+  Also: `heater-fw` (heater_w from 0x35D) never reached a release, so the app's
+  heater chip has no signal; `boost` is not a board signal either.
+  Owner decisions pending (orchestrator's form): engines, source priority,
+  live data shape, who flashes the board, minimum board, heater, hypothesis rows;
+  editors stay on the board's page (decided).
+
 - **2026-12-11 — the panel menu audit (owner): the menu's header comment did not say what the code did.**
   `src/ui/MenuEngine.h` said Next/Prev move the cursor "(wrapping)" while `Engine::key`
   stops at the ends since #292 (9d8f633, `test_cursor_stops_at_the_ends`), and its tree

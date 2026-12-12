@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- A formula's value (Trip › Range, own signals) read "--" on the panel while current: a formula runs only when an input's value changes, so with steady inputs its timestamp aged past 5 s. On each formula tick a target now takes the timestamp of its oldest input (`State::restamp`), without counting as a change.
+- The verified marks were rewritten false-then-true for every formula target on each map edit, pin or test; the head unit's task on the other core could read the false one (the 0x28 climate bytes). They are worked out first and each written once, only when it changes.
+- After the car bus went silent, the odometers stayed blank until the car sent them again (the next km): the last known ones (NVS) stand in again, as at start.
+- Companion: the road style chosen in the car view was applied only when changed, not when the screen opened.
+- Companion: the door window's car (Filament), parked at 1 x 1 px between doors, kept drawing on the main thread for the whole drive when the last state was moving; it stops while parked (`FilamentCarView.paused`), and a prewarmed one after its first frames.
+
 ## [1.12.17] - 2026-12-11
 
 ### Changed
