@@ -5,11 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- The car file's decode map keeps only the owner's differences from the factory, by signal (`rows`, `consts`, `off`); a signal it does not name takes the factory's binding, so a new factory row is live without «Заводські прив'язки». «Back to factory» for the rules drops the file's `rules`, as it does for the map and the formulas.
+
+## [1.12.18] - 2026-12-12
+
 ### Changed (breaking: the app and the board of 1.12.18 go together)
 - Companion takes the car from the board alone: the head unit's canbox (com.syu.ms) is no longer a source (it only echoed what the board sends over the UART; the CAN screen still shows it beside the board's frames). The live feed asks only the signals it reads, by name (`GET /api/live?names=…`, `Sig.FEED`) instead of all 242 positionally every 400 ms; a request is given up after 2 s and a board answer older than 1.5 s is shown as no data, not as the last values. `/api/signal` is gone (the reminders read the feed).
 - Companion: every board signal name the app reads lives in `Sig.kt`; a test checks each against the board's table (`src/vehicle/Signals.cpp`).
+- Companion: one Update button takes the app and the board from one release: the board first (over the link, or its own address on a shared WiFi), then the APK once the board answers with the release's tag. Without the app the board still updates itself from GitHub.
+- Companion: the car view is drawn with Filament only; the WebView engine and the «Renderer» setting are gone. The three.js page with its test panel is the PC viewer now (`tools/ccview`).
+- Companion: the car screen's test bar, demo drive and fps counter only in the new «Developer mode» switch (off).
+- The head unit stream: a value the car stopped sending is not sent on (10 s after its last frame; a climate read three intervals + 2 s; pinned values and the odometers never go stale).
+- Alerts: one shape over USB, Bluetooth and WiFi; after a reconnect the board sends the last 30 s again and the app says each once.
+- Companion: the car feed passes a frame only on a change; the link badge has its own clock.
+- Link protocol 2: HTTP frames carry the app's request number (a late answer to an abandoned request is dropped); the app refuses a board on another protocol and ends a session with no frame for 5 s.
+- Companion: no old-board paths (the 16383-byte net window, the page chosen by firmware version).
+- The code: one fixed-point formatter (`utils/Fixed.h`); one value/age writer in WebUiMap (a pinned value's age is null everywhere).
 
 ### Removed
+- The `[stk]` log line (`[task]` has the same; the low-stack warning stays).
 - Companion: the board tyre values (`tyre_*`, boards before 1.12.16) in the tyre panel; the app's own check is the only one.
 
 ### Fixed
