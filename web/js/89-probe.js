@@ -46,7 +46,8 @@ const pbRowC=s=>s?' '.repeat((17-s.length)>>1)+s:'';
 const pbBox17=rows=>{const b=[0x21,0x05,0xFF,0x50,0x90,0x49,...Array(26).fill(0)];
  for(let i=0;i<3;i++)b.push(...pbA(pbRowC(rows[i]||'')),0x0D);while(b.length<0x69)b.push(0);return {id:'151',b}};
 /* вулиця з префіксом FUN_090f72ae: B3 52, поле префікса 15 байтів (текст, решта 00), вулиця, 00.
-   «3» + «REPUBLIQUE PLACE DE LA» — фото OEM-магнітоли (власник); «>» — префікс Becker */
+   «3» + «REPUBLIQUE PLACE DE LA» — фото OEM-магнітоли (власник); «>» — префікс Becker.
+   Порядок як у FUN_090f76d8 і navi start: спершу 151 (вулиця), потім 1F1 (картинка) */
 const pbStreetP=(pre,name)=>{const f=pbA(pre);while(f.length<15)f.push(0);return {id:'151',b:[0xB3,0x52,...f,...pbA(name),0x00]}};
 /* власний текст з поля вводу картки (ASCII, до 14 після «>») */
 const pbCustom=()=>{const el=document.getElementById('pbText');return ((el&&el.value)||'LITOMSKA, ULIC').slice(0,14)};
@@ -57,8 +58,8 @@ const PB_STEPS=[
  pb('S3','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA')]),
  pb('S4','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA',false)]),
  pb('S5','S',[pbStreet('LITOMSKA, ULIC')]),
- pb('S6','S',[pbPicC(PB_HDR_NAV),pbStreetP('3','REPUBLIQUE PLACE DE LA')],false,true),
- pb('S7','S',[pbPicC(PB_HDR_NAV),pbStreetP('>','LITOMSKA, ULICA 12345')],false,true),
+ pb('S6','S',[pbStreetP('3','REPUBLIQUE PLACE DE LA'),pbPicC(PB_HDR_NAV)],false,true),
+ pb('S7','S',[pbStreetP('>','LITOMSKA, ULICA 12345'),pbPicC(PB_HDR_NAV)],false,true),
  pb('X1','X',[pbPicText(1,1,'250 M')]),
  pb('X2','X',[pbPicText(2,7,'')]),
  pb('X3','X',[pbPic(PB_HDR_NAVTXT)]),

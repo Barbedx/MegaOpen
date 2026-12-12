@@ -699,6 +699,62 @@ namespace App
                     }
                 }
 
+                // ---- the line beside the picture (Cfg::PaneLine) --------------------
+                // The track in pages, or the car screen's first row; long street:
+                // the whole line in one frame (the panel wraps it), else the Becker
+                // cut, 15 a page. Worked out here: a picture takes it ahead of itself.
+                const bool lineOn = paneShown && !picMode && g_paneLine != (uint8_t)Cfg::PaneLine::Off;
+                const uint8_t lineW = g_paneLongStreet ? MegaOpen::PaneText::LINE_LONG
+                                                       : MegaOpen::PaneText::LINE;
+                char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
+                if (lineOn) {
+                    char src[sizeof(s_lineSrc)] = {0};
+                    if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
+                        MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));
+                    } else if (g_paneLine == (uint8_t)Cfg::PaneLine::Car && s_d.car) {
+                        constexpr uint8_t W = MegaOpen::PaneText::LINE;
+                        auto val = [&](uint8_t sg) {
+                            return MenuUi::TripVal{s_d.car->get(sg),
+                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
+                                                   true, s_d.car->has(sg)};
+                        };
+                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
+                            char t1[W + 1], t2[W + 1];
+                            char* rows[3] = {src, t1, t2};
+                            MenuUi::tripRows(rows, W + 1, W, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
+                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
+                        } else if (g_carSig[0] < Vehicle::SIG_COUNT) {
+                            const uint8_t sg = g_carSig[0];
+                            MenuUi::signalRow(src, W + 1, W, Vehicle::meta(sg), s_d.car->get(sg),
+                                              val(sg).fresh, true);
+                        }
+                    }
+                    if (strcmp(src, s_lineSrc) != 0) {
+                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
+                        s_lineSinceMs = now;
+                    }
+                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line, lineW);
+                }
+                // `B3 52` with the line; the panel's answer is not watched.
+                auto sendStreet = [&]() {
+                    PanelOps::Req r;
+                    r.op = PanelOps::Op::NavStreet;
+                    r.p[0] = navLayout;
+                    // Longer than r.a: the text by pointer (copied at the call).
+                    r.img = reinterpret_cast<const uint8_t*>(line);
+                    r.u16 = lineW;
+                    r.deliberate = false;
+                    r.yields = true;
+                    r.epoch  = s_holdSeq;
+                    r.quiet  = true;
+                    s_streetMs = now;
+                    s_streetKnown = false;
+                    if (s_d.ops->submit(r)) {
+                        memcpy(s_streetSent, line, sizeof(s_streetSent));
+                        s_streetKnown = true;
+                    }
+                };
+
                 // ---- the graphic layer ----------------------------------------------
                 // After the text block, so text wins ties for the idle wire (a pane is 44
                 // frames). One image in flight at a time is the rate limit. The breaker
@@ -809,6 +865,10 @@ namespace App
                     // (non-Ok verdict, lost session) forces a send.
                     if (g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0 ||
                         (picMode && s_picDirty)) {
+                        // The OEM's order: the street, then the picture (PaneText::pictureOrder).
+                        MegaOpen::PaneText::Frame order[2];
+                        const uint8_t nOrder = MegaOpen::PaneText::pictureOrder(lineOn, order);
+                        if (nOrder == 2 && order[0] == MegaOpen::PaneText::Frame::Street) sendStreet();
                         PanelOps::Req r;
                         r.op = picMode ? PanelOps::Op::PictureText : PanelOps::Op::NavPicture;
                         r.img = s_paneNext;       // copied by the library at the call
@@ -817,9 +877,10 @@ namespace App
                             snprintf(r.a, sizeof(r.a), "%s", s_picRows[0]);
                             snprintf(r.b, sizeof(r.b), "%s", s_picRows[1]);
                             snprintf(r.c, sizeof(r.c), "%s", s_picRows[2]);
+                        } else {
+                            // The picture's own text rides in its header.
+                            snprintf(r.a, sizeof(r.a), "%s", paneValue);
                         }
-                        // The picture's own text rides in its header.
-                        snprintf(r.a, sizeof(r.a), "%s", paneValue);
                         r.p[0] = navLayout;
                         r.deliberate = false;
                         r.yields = true;
@@ -833,7 +894,7 @@ namespace App
                             memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
                             s_paneTextKnown = true;
                             s_paneTextMs = now;
-                            s_streetKnown = false;
+                            // The street went just ahead of it (or there is none).
                         }
                     }
                 }
@@ -860,39 +921,6 @@ namespace App
                     r.epoch  = s_holdSeq;
                     r.quiet  = true;
 
-                    // The line: the track in pages, or the car screen's first row.
-                    char src[sizeof(s_lineSrc)] = {0};
-                    if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
-                        MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));
-                    } else if (g_paneLine == (uint8_t)Cfg::PaneLine::Car && s_d.car) {
-                        constexpr uint8_t W = MegaOpen::PaneText::LINE;
-                        auto val = [&](uint8_t sg) {
-                            return MenuUi::TripVal{s_d.car->get(sg),
-                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
-                                                   true, s_d.car->has(sg)};
-                        };
-                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
-                            char t1[W + 1], t2[W + 1];
-                            char* rows[3] = {src, t1, t2};
-                            MenuUi::tripRows(rows, W + 1, W, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
-                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
-                        } else if (g_carSig[0] < Vehicle::SIG_COUNT) {
-                            const uint8_t sg = g_carSig[0];
-                            MenuUi::signalRow(src, W + 1, W, Vehicle::meta(sg), s_d.car->get(sg),
-                                              val(sg).fresh, true);
-                        }
-                    }
-                    if (strcmp(src, s_lineSrc) != 0) {
-                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
-                        s_lineSinceMs = now;
-                    }
-                    // Long street: the whole line in one frame, the panel wraps it;
-                    // else the Becker cut, 15 a page.
-                    const uint8_t lineW = g_paneLongStreet ? MegaOpen::PaneText::LINE_LONG
-                                                           : MegaOpen::PaneText::LINE;
-                    char line[MegaOpen::PaneText::LINE_LONG + 1];
-                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line, lineW);
-
                     if (owed(s_paneTextKnown, !strcmp(paneValue, s_paneTextSent), s_paneTextMs)) {
                         r.op = PanelOps::Op::NavText;
                         snprintf(r.a, sizeof(r.a), "%s", paneValue);
@@ -900,17 +928,7 @@ namespace App
                         if (s_d.ops->submit(r)) memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
                         s_postedThisPass = true;
                     } else if (owed(s_streetKnown, !strcmp(line, s_streetSent), s_streetMs)) {
-                        r.op = PanelOps::Op::NavStreet;
-                        r.p[0] = navLayout;
-                        // Longer than r.a: the text by pointer (copied at the call).
-                        r.img = reinterpret_cast<const uint8_t*>(line);
-                        r.u16 = lineW;
-                        s_streetMs = now;
-                        s_streetKnown = false;
-                        if (s_d.ops->submit(r)) {
-                            memcpy(s_streetSent, line, sizeof(s_streetSent));
-                            s_streetKnown = true;
-                        }
+                        sendStreet();
                         s_postedThisPass = true;
                     }
                 }

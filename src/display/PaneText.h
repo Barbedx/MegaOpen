@@ -36,6 +36,12 @@ namespace MegaOpen
         // The page shown `elapsedMs` after the text came, PAGE_MS each.
         void pageAt(const char* text, uint32_t elapsedMs, char* out, uint8_t width = LINE);
 
+        // The frames that go out when a picture is owed, in the OEM's order
+        // (FUN_090f76d8 and the navi start capture): the street (`B3 52`) first,
+        // then the picture (`21 0B`). Writes `out` (2), returns how many.
+        enum class Frame : uint8_t { Street, Picture };
+        uint8_t pictureOrder(bool withLine, Frame* out);
+
         // "M:SS" up to "99:59" (saturates), into VALUE + 1.
         void position(uint32_t secs, char* out);
     }

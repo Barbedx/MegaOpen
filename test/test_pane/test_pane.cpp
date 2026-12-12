@@ -1095,6 +1095,17 @@ void test_pane_text_pages_break_at_words()
     TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
 }
 
+// A picture with the line: the street first, then the picture, as the OEM.
+void test_pane_text_street_goes_before_the_picture()
+{
+    PT::Frame f[2];
+    TEST_ASSERT_EQUAL_UINT8(2, PT::pictureOrder(true, f));
+    TEST_ASSERT_EQUAL(PT::Frame::Street, f[0]);
+    TEST_ASSERT_EQUAL(PT::Frame::Picture, f[1]);
+    TEST_ASSERT_EQUAL_UINT8(1, PT::pictureOrder(false, f));
+    TEST_ASSERT_EQUAL(PT::Frame::Picture, f[0]);
+}
+
 // The long street: one page up to LINE_LONG, broken at a word past it.
 void test_pane_text_long_line_is_one_page()
 {
@@ -1170,5 +1181,6 @@ int main(int, char**)
     RUN_TEST(test_pane_text_pages_break_at_words);
     RUN_TEST(test_pane_text_position_fits_five);
     RUN_TEST(test_pane_text_long_line_is_one_page);
+    RUN_TEST(test_pane_text_street_goes_before_the_picture);
     return UNITY_END();
 }

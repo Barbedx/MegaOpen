@@ -70,6 +70,14 @@ namespace MegaOpen
             page(text, (uint8_t)((elapsedMs / PAGE_MS) % 255), out, width);
         }
 
+        uint8_t pictureOrder(bool withLine, Frame* out)
+        {
+            uint8_t n = 0;
+            if (withLine) out[n++] = Frame::Street;
+            out[n++] = Frame::Picture;
+            return n;
+        }
+
         void position(uint32_t secs, char* out)
         {
             if (secs > 99 * 60 + 59) secs = 99 * 60 + 59;

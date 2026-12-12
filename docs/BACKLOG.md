@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — the AFFA3 probes of 1.20-rc2: what is deliberately NOT from
+  the OEM firmware** (Opus check of the bytes, owner's ask). The frames' layout
+  is the firmware's (FUN_090f76d8, FUN_090f72ae, FUN_090f87a4); these contents
+  are ours: S6's prefix "3" (an OEM radio's photo, not the Becker SH1, which
+  only sends ">"); X4's "300m" (the firmware formats distances as KM/MI only);
+  the bitmap in P1/P2 (the OEM takes a built-in picture from its table at
+  0x090f71ec; we send the navi-start arrow, its "OFF ROAD" rows cleared); S7's
+  21-character street (the firmware cuts at 14 after ">"). A verdict on glass
+  for these says what the panel does with such bytes, not what the OEM sends.
+  web/js/89-probe.js (P1/P2, S6/S7, X4).
 - **2026-12-12 — the web glass preview draws the Info layout 8 wide while
   `pictureText` (on by default) puts 17 on the glass:** `/api/catalog`
   layouts[].cols comes from `MediaScreen::colsFor(layout, false)` (the catalog

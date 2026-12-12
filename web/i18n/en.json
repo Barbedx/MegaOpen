@@ -1771,7 +1771,7 @@
  "pb.s.P1": "box with 2 rows (third slot empty), then the picture, type 10",
  "pb.s.P2": "box with 3 rows, then the picture, type 10",
  "pb.s.X4": "the clean arrow with \"300m\" in its header: mode 1, type 12 (FUN_090f87a4)",
- "pb.s.S6": "the clean guidance picture, then B3 52 with prefix \"3\" and \"REPUBLIQUE PLACE DE LA\" (22, the OEM photo): does the panel wrap it to a second row?",
- "pb.s.S7": "the clean guidance picture, then B3 52 with \">\" and \"LITOMSKA, ULICA 12345\" (21, past the Becker 14)",
+ "pb.s.S6": "B3 52 with prefix \"3\" and \"REPUBLIQUE PLACE DE LA\" (22, the OEM photo), then the clean guidance picture: does the panel wrap it to a second row?",
+ "pb.s.S7": "B3 52 with \">\" and \"LITOMSKA, ULICA 12345\" (21, past the Becker 14), then the clean guidance picture",
  "k.set.paneLongStreet": "Long line beside the picture (up to 63, the panel wraps)"
 }
