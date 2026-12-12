@@ -306,11 +306,7 @@
    "credit": "azul88007, Sketchfab, CC BY 4.0; tools/blender_rig_sedan.py",
    "base": "estate",
    "car": "megane_sedan.glb",
-   "tailGlass": [
-    "body|red",
-    "TG|red"
-   ],
-   "highBrakeGlass": "",
+   "tailGlass": ["body|red"],
    "wheelbase": 2.625,
    "doors": {
     "FL": [

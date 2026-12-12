@@ -184,6 +184,9 @@
     <string name="media_title">Media</string>
     <string name="media_access_off">Give «Notification access» once: the app then sees what plays on this device (Spotify, YouTube Music, a radio app) and sends it to the board\'s panel, cover included.</string>
     <string name="media_access_open">Open notification access</string>
+    <string name="media_access_restricted">Greyed out or «restricted setting»? Open App info, ⋮ at the top right, «Allow restricted settings», then press the button above again.</string>
+    <string name="media_access_app_info">App info</string>
+    <string name="media_access_adb">No such screen on this head unit: over adb, adb shell cmd notification allow_listener %1$s. Or take the track from the head unit itself: the board\'s «Track source» = hu or auto.</string>
     <string name="media_access_on">Notification access given: what plays goes to the board.</string>
     <string name="media_no_settings">This device has no notification access screen</string>
     <string name="media_none">Nothing plays</string>

@@ -21,25 +21,28 @@ android {
     androidResources { noCompress += listOf("glb", "filamat", "ktx") }
 }
 
-// Paid car models (the Mégane CC, Swan3DStudios; its author allowed it in our APKs) live in a
-// private repo, megaopen-assets, laid out as assets/carview/<file>. Taken from -PmegaopenAssets,
-// $MEGAOPEN_ASSETS, or a checkout beside this repo (../megaopen-assets, or ../../megaopen-assets
-// from a worktree in MegaOpen-wt/<name>); without one the build has the free models only and
-// CarModel.load falls back to them (the CC becomes the roofless cut of the sedan).
-// A release build (RELEASE_TAG set) without the CC is refused: v1.20.0-rc2 went out that way
-// and showed the owner a cut-down sedan instead of his car.
-val paidAssets = ((findProperty("megaopenAssets") as String?) ?: System.getenv("MEGAOPEN_ASSETS")
+// The Mégane CC is in this repo (assets/carview/megane_cc.glb; its author allowed it). The private
+// repo megaopen-assets keeps the owner's own files, laid out as assets/carview/<file>: owner.json
+// (his number plate). Taken from -PmegaopenAssets, $MEGAOPEN_ASSETS, or a checkout beside this repo
+// (../megaopen-assets, or ../../megaopen-assets from a worktree in MegaOpen-wt/<name>); without
+// one the plates are blank, nothing else changes.
+val ownAssets = ((findProperty("megaopenAssets") as String?) ?: System.getenv("MEGAOPEN_ASSETS")
     ?: listOf("../../megaopen-assets", "../../../megaopen-assets").map { rootDir.resolve(it) }
-        .firstOrNull { it.resolve("assets/carview/megane_cc.glb").isFile }?.path
+        .firstOrNull { it.resolve("assets").isDirectory }?.path
     ?: rootDir.resolve("../../megaopen-assets").path).let { file(it).resolve("assets") }
-val releaseTag = System.getenv("RELEASE_TAG").orEmpty()
-if (releaseTag.isNotEmpty() && !paidAssets.resolve("carview/megane_cc.glb").isFile)
-    throw GradleException("carview: $releaseTag without the paid CC model ($paidAssets has no carview/megane_cc.glb): " +
-        "build with -PmegaopenAssets=<megaopen-assets checkout>")
-if (paidAssets.isDirectory) {
-    android.sourceSets.getByName("main").assets.srcDir(paidAssets)
-    logger.lifecycle("carview: paid models from $paidAssets")
-} else logger.lifecycle("carview: no paid models (${paidAssets.parentFile}): the free ones only")
+// The CC must be in every build: v1.20.0-rc2 went out without it and showed a cut-down sedan.
+if (!file("src/main/assets/carview/megane_cc.glb").isFile)
+    throw GradleException("carview: src/main/assets/carview/megane_cc.glb is missing (the CC, tracked in this repo)")
+// Only owner.json is taken (copied into build/), whatever else the checkout holds: a model left
+// there would be a duplicate asset of the repo's.
+val ownerJson = ownAssets.resolve("carview/owner.json")
+if (ownerJson.isFile) {
+    val dir = layout.buildDirectory.dir("ownerAssets").get().asFile
+    dir.resolve("carview").mkdirs()
+    ownerJson.copyTo(dir.resolve("carview/owner.json"), overwrite = true)
+    android.sourceSets.getByName("main").assets.srcDir(dir)
+    logger.lifecycle("carview: the number plate from $ownerJson")
+} else logger.lifecycle("carview: no $ownerJson: no number plate")
 
 val filament = "1.74.0"   // the last one without kotlin-stdlib 2.4 (the project is on Kotlin 1.9)
 dependencies {

@@ -161,6 +161,15 @@ private fun MediaSection(graph: AppGraph) {
         if (!access) {
             Note(stringResource(R.string.media_access_off))
             Button(onClick = { openListenerSettings(ctx) }) { Text(stringResource(R.string.media_access_open)) }
+            // Android 13+: an APK put on by hand may not get the listener ("restricted
+            // setting") until App info › ⋮ › «Allow restricted settings»; head units
+            // without that screen: adb, the exact line below. The board's other way:
+            // the head unit's own track text (the board's «Track source» = hu or auto).
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                Note(stringResource(R.string.media_access_restricted))
+                OutlinedButton(onClick = { openAppInfo(ctx) }) { Text(stringResource(R.string.media_access_app_info)) }
+            }
+            Note(stringResource(R.string.media_access_adb, listenerComponent(ctx).flattenToString()))
             return@Section
         }
         Note(stringResource(R.string.media_access_on))
@@ -214,9 +223,29 @@ private fun sentText(ctx: Context, st: MediaSender.Status?): String {
     return ctx.getString(R.string.media_reply, time, what, st.board, result)
 }
 
+private fun listenerComponent(ctx: Context) =
+    android.content.ComponentName(ctx, ua.megaopen.companion.media.MediaListener::class.java)
+
+// This app's own switch first (Android 11+: one tap), else the list of listeners.
 private fun openListenerSettings(ctx: Context) {
+    val own = if (android.os.Build.VERSION.SDK_INT >= 30)
+        Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(SystemSettings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(ctx).flattenToString())
+    else null
+    for (i in listOfNotNull(own, Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
+        try {
+            ctx.startActivity(i)
+            return
+        } catch (e: Exception) {
+            // the next one
+        }
+    }
+    toast(ctx, ctx.getString(R.string.media_no_settings))
+}
+
+private fun openAppInfo(ctx: Context) {
     try {
-        ctx.startActivity(Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        ctx.startActivity(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)))
     } catch (e: Exception) {
         toast(ctx, ctx.getString(R.string.media_no_settings))
     }

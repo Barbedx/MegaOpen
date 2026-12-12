@@ -24,7 +24,20 @@ changes were made to both, so the roof state can be switched without the car jum
 `megane.glb` here (authored materials: `tools/glb_author_materials.js`) is the
 estate for both engines (Filament, WebView).
 
-`models.json` lists every body both engines draw. `view/` is MegaOpen's own
-page for the WebView engine (three.js r170, MIT, in `view/vendor/three`).
-`megane_cc.glb` (Swan3DStudios, paid) is not in this repo: builds take it from
-the private repo megaopen-assets (android/carview/build.gradle.kts).
+`models.json` lists every body the app draws (Filament) and the PC viewer
+(`tools/ccview`) shows.
+
+`megane_cc.glb`: Swan3DStudios "Renault Megane CC (2003 - 2006)", bought by the
+owner 2026-12-11; its author allowed it to be published openly (2026-12-11).
+Built from its OBJ by `tools/blender_rig_cc.py` + `tools/glb_author_materials.js`;
+its sources stay in the private repo megaopen-assets, with `owner.json` (the
+owner's number plate, personal), which a build takes when it has the checkout.
+
+The sedan and CC models' rear is reworked towards the phase 1 CC (2003-06) by `tools/blender_ph1_rear.py`
+(MegaOpen's own work on the CC BY model above): new tail lamps (a wedge with the round clear disc), the Renault
+diamond and lettering in chrome, the third brake lamp on the lid, and, for the CC with its roof stowed, a long rear
+deck. Shapes were taken from photos of 2005-08 CCs on Wikimedia Commons (CC BY 2.0 / CC BY-SA 3.0 / CC0; not
+included here) and the-blueprints.com's 2004 drawing (reference only).
+The nose likewise (`tools/blender_ph1_front.py`): phase 1 headlamps (wedge, round projector and reflector) and
+long grille bars with slat lines instead of the facelift sedan's. The bumper's shape is still the sedan's.
+
