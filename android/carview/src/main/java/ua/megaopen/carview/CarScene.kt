@@ -257,7 +257,10 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         }
         view.setShadowingEnabled(q.shadows)
         view.bloomOptions = view.bloomOptions.apply { enabled = q.bloom; strength = 0.12f; threshold = true }
-        view.antiAliasing = if (q.msaa) View.AntiAliasing.NONE else View.AntiAliasing.FXAA
+        // FXAA always: MSAA smooths the geometry's edges, FXAA the thin highlights the studio
+        // draws inside the paint and chrome, which MSAA does not touch. No TAA: the view stops
+        // drawing a few frames after the car stands still, so its history would never settle.
+        view.antiAliasing = View.AntiAliasing.FXAA
         view.multiSampleAntiAliasingOptions = View.MultiSampleAntiAliasingOptions().apply { enabled = q.msaa; sampleCount = 4 }
         view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
             enabled = q.shadows; radius = 0.35f; intensity = 1.1f; power = 1.2f
