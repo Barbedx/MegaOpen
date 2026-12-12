@@ -692,7 +692,10 @@ namespace Capture
             r.t = s.t; r.w = s.w; r.len = s.len; r.kind = s.kind;
             memcpy(r.data, s.data, 8);
             if (r.kind == FRAME) {
-                if (g_mode == MODE_FULL) { append(r); return; }
+                // The panel bus is pushed only during a probe session
+                // (LoopTask probeTap): every frame counts there (a repeated
+                // `30 01 00` is the exchange), so it is never filtered.
+                if (g_mode == MODE_FULL || busOf(r.w) == PANEL) { append(r); return; }
                 const uint8_t k = g_filter.onFrame(r);
                 if (k != ChangeFilter::SKIP) { r.kind = k; append(r); }
                 return;

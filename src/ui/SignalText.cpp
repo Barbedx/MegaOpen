@@ -28,6 +28,36 @@ namespace MenuUi
 
     // name left, value flush right, on exactly `width` columns (cut to cap-1);
     // the value wins over the name.
+
+    // The words on the glass (#330): what the driver reads, at most LABEL_MAX
+    // ASCII characters, by the signal's name (its id stays the web's). A
+    // signal with none here (a user signal, a rare one) shows its name.
+    const char* label(const Vehicle::Meta& m)
+    {
+        struct Row { const char* name; const char* label; };
+        static const Row kRows[] = {
+            {"speed", "Speed"},        {"rpm", "RPM"},             {"steering", "Steer"},
+            {"odometer", "Odo"},       {"odo_cluster", "Odo"},     {"out_temp", "Outside"},
+            {"eng_temp", "Coolant"},   {"intake_temp", "Intake"},  {"cabin_temp", "Cabin"},
+            {"batt_v", "Battery"},     {"fuel_level", "Fuel"},     {"fuel_level_apv", "Fuel"},
+            {"fuel_pct", "Fuel"},      {"fuel_inst", "Cons now"},  {"fuel_avg", "Cons avg"},
+            {"cons_inst", "Cons now"}, {"cons_avg", "Cons avg"},   {"fuel_rate", "Fuel/h"},
+            {"range", "Range"},        {"range_calc", "Range"},    {"trip1", "Trip 1"},
+            {"trip2", "Trip 2"},       {"trip_km", "Trip"},        {"trip_min", "Trip t"},
+            {"trip_fuel", "Fuel use"}, {"avg_speed", "Avg km/h"},  {"oil_level", "Oil"},
+            {"service_km", "Service"}, {"service_calc", "Service"},{"throttle", "Throttle"},
+            {"gear", "Gear"},          {"prnd", "Selector"},       {"accel_long", "Accel"},
+            {"accel_lat", "Lateral"},  {"yaw_rate", "Yaw"},        {"clim_set", "Clim set"},
+            {"clim_air_set", "Air set"}, {"clim_evap", "Evap"},    {"clim_blower", "Blower"},
+            {"ac_temp_drv", "Set L"},  {"ac_temp_pass", "Set R"},  {"ac_fan", "Fan"},
+            {"sun_lux", "Sun"},        {"roof_pos", "Roof"},       {"wipers", "Wipers"},
+            {"handbrake", "Handbrk"},  {"reverse", "Reverse"},     {"mil", "Engine!"},
+            {"board_heap", "Heap"},    {"board_uptime", "Uptime"}, {"wifi_rssi", "WiFi"},
+        };
+        if (!m.name) return "";
+        for (const Row& r : kRows) if (!strcmp(r.name, m.name)) return r.label;
+        return m.name;
+    }
     static void lay(char* out, size_t cap, size_t width, const char* name, const char* val)
     {
         const size_t w = cap - 1 < width ? cap - 1 : width;
@@ -46,7 +76,7 @@ namespace MenuUi
         if (!cap) return;
         char val[24];
         signalValue(val, sizeof(val), m, v, fresh, verified);
-        lay(out, cap, width, m.name, val);
+        lay(out, cap, width, label(m), val);
     }
 
     void tripRows(char* const rows[3], size_t cap, size_t width, const TripVal& inst,

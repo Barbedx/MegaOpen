@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Every change of the settings' STORED FORMAT, in one place. Config knows only
 // today's NVS keys; what older firmware left behind is rewritten into them
@@ -39,7 +40,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 8;
+        inline constexpr uint8_t CURRENT = 9;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {
@@ -77,6 +78,17 @@ namespace Cfg
         inline uint8_t screenModeOf(bool mediaScreen, bool carScreen)
         {
             return carScreen ? 1 : mediaScreen ? 0 : 3;     // Car, Music, Clock
+        }
+
+        // v9's rule, also for a settings file written before it: the splash's
+        // length (0 was off) and now-playing's layout (a narrow one, "info" or
+        // "text", showed the splash over the car screen too) as one
+        // Cfg::SplashMode: Off, Always, else Music.
+        inline uint8_t splashModeOf(uint16_t splashMs, const char* layout)
+        {
+            if (!splashMs) return 0;                                         // Off
+            const bool narrow = layout && (!strcmp(layout, "info") || !strcmp(layout, "text"));
+            return narrow ? 2 : 1;                                           // Always, Music
         }
     }
 }

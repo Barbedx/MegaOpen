@@ -30,7 +30,26 @@ namespace MegaOpen
     // Accepts "1234" (firmware) and "12:34" (web console).
     void MediaScreen::setClock(const char* hhmm)
     {
-        _clock[0] = '\0';
+        parseClock(hhmm);
+        showClock();
+    }
+
+    void MediaScreen::setClockHidden(bool hidden)
+    {
+        _clockHidden = hidden;
+        showClock();
+    }
+
+    // What the styles draw (_clock): the kept time, or nothing while hidden.
+    void MediaScreen::showClock()
+    {
+        if (_clockHidden) _clock[0] = '\0';
+        else memcpy(_clock, _clockSet, sizeof(_clock));
+    }
+
+    void MediaScreen::parseClock(const char* hhmm)
+    {
+        _clockSet[0] = '\0';
         if (!hhmm) return;
 
         char d[5];
@@ -46,10 +65,10 @@ namespace MegaOpen
         const uint8_t m = (uint8_t)((d[2] - '0') * 10 + (d[3] - '0'));
         if (h > 23 || m > 59) return;
 
-        _clock[0] = d[0]; _clock[1] = d[1];
-        _clock[2] = ':';
-        _clock[3] = d[2]; _clock[4] = d[3];
-        _clock[5] = '\0';
+        _clockSet[0] = d[0]; _clockSet[1] = d[1];
+        _clockSet[2] = ':';
+        _clockSet[3] = d[2]; _clockSet[4] = d[3];
+        _clockSet[5] = '\0';
     }
 
     void MediaScreen::mmss(uint16_t sec, char* out)

@@ -382,7 +382,9 @@ static void test_the_carousel_visits_every_scene_but_off_and_custom_and_wraps()
 {
     // Each stop once, never Off, GMeter, the pictures or Custom, and back to
     // the start — the ui task trusts this for the ring and only supplies the clock.
-    constexpr uint8_t STOPS = (uint8_t)MediaPane::Scene::GMeter - 1;   // everything before GMeter but Off
+    // Everything before GMeter but Off and the clock face (#330: the rows
+    // beside the pane carry the time).
+    constexpr uint8_t STOPS = (uint8_t)MediaPane::Scene::GMeter - 2;
     bool seen[MediaPane::SCENE_COUNT] = {false};
     MediaPane::Scene s = MediaPane::Scene::Media;
     for (uint8_t i = 0; i < STOPS; ++i) {
@@ -398,7 +400,8 @@ static void test_the_carousel_visits_every_scene_but_off_and_custom_and_wraps()
     }
     TEST_ASSERT_EQUAL_UINT8((uint8_t)MediaPane::Scene::Media, (uint8_t)s);
     for (uint8_t i = 1; i < (uint8_t)MediaPane::Scene::GMeter; ++i)
-        TEST_ASSERT_TRUE_MESSAGE(seen[i], "a scene was never visited");
+        if (i != (uint8_t)MediaPane::Scene::Clock) TEST_ASSERT_TRUE_MESSAGE(seen[i], "a scene was never visited");
+    TEST_ASSERT_FALSE(seen[(uint8_t)MediaPane::Scene::Clock]);
     TEST_ASSERT_EQUAL_UINT8((uint8_t)MediaPane::Scene::Media,
                             (uint8_t)MediaPane::carouselNext(MediaPane::Scene::GMeter));
     TEST_ASSERT_FALSE(seen[(uint8_t)MediaPane::Scene::Off]);

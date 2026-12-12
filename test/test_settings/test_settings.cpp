@@ -231,14 +231,24 @@ void test_pane_auto_is_its_own_row()
     TEST_ASSERT_EQUAL_STRING("off", f.s.mediaPane.c_str());
 }
 
+// The splash's length is 1..20 s (off is splashMode since v9); where it
+// shows is splashMode: off, music, always.
 void test_splash_under_a_second_becomes_one()
 {
     Fixture f;
     const SEntry* e = Registry::find("trackSplashMs");
-    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 300));
-    TEST_ASSERT_EQUAL(1000, f.s.trackSplashMs);
-    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 0));
-    TEST_ASSERT_EQUAL(0, f.s.trackSplashMs);
+    TEST_ASSERT_FALSE(Registry::set(f.m, *e, 0));
+    TEST_ASSERT_FALSE(Registry::set(f.m, *e, 300));
+    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 5000));
+    TEST_ASSERT_EQUAL(5000, f.s.trackSplashMs);
+    const SEntry* m = Registry::find("splashMode");
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_EQUAL_STRING("display.popups", m->parent);
+    TEST_ASSERT_EQUAL_STRING("display.popups", e->parent);
+    TEST_ASSERT_EQUAL_STRING("music", Registry::enumId(*m, Registry::get(f.m, *m)));   // the default
+    TEST_ASSERT_TRUE(Registry::set(f.m, *m, Registry::enumIndex(*m, "always")));
+    TEST_ASSERT_EQUAL((uint8_t)SplashMode::Always, f.s.splashMode);
+    TEST_ASSERT_EQUAL(0, Registry::enumIndex(*m, "off"));
 }
 
 void test_color_preset_paints_the_zone_and_custom_keeps_it()
@@ -608,8 +618,8 @@ void test_settings_struct_unchanged()
         const SEntry& e = Registry::at(i);
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
     }
-    // 57 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(57, n);   // - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
+    // 58 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
+    TEST_ASSERT_EQUAL(58, n);   // + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
     (void)kNotInRegistry;
 }
 
@@ -702,6 +712,37 @@ void test_an_old_settings_file_maps_the_screen_switches()
     SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, false);
     TEST_ASSERT_EQUAL(1, r.unknown);
     TEST_ASSERT_EQUAL(0, r.n);
+}
+
+// A file from before settings schema v9 has the splash's length (0 = off) and
+// no splashMode: v9's rule from the length and the file's layout, as NVS does.
+void test_an_old_settings_file_maps_the_splash()
+{
+    struct Case { const char* json; SplashMode want; uint16_t ms; };
+    const Case cases[] = {
+        {R"({"trackSplashMs":0,"mediaLayout":"info"})",          SplashMode::Off,    7000},  // the 0 is not a length
+        {R"({"trackSplashMs":3000,"mediaLayout":"info"})",       SplashMode::Always, 3000},
+        {R"({"trackSplashMs":3000,"mediaLayout":"fullscreen"})", SplashMode::Music,  3000},
+        {R"({"trackSplashMs":3000,"splashMode":"off"})",         SplashMode::Off,    3000},  // today's file
+    };
+    for (const Case& k : cases) {
+        Fixture f;
+        f.s.splashMode = (uint8_t)SplashMode::Music;
+        f.s.trackSplashMs = 7000;
+        if (k.want == SplashMode::Music) f.s.splashMode = (uint8_t)SplashMode::Always;   // must move
+        JsonDocument d;
+        TEST_ASSERT_FALSE(deserializeJson(d, k.json));
+        static SettingsJson::Read r;
+        r = SettingsJson::Read{};
+        SettingsJson::Errors err;
+        SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, true);
+        char why[200];
+        err.join(why, sizeof(why));
+        TEST_ASSERT_FALSE_MESSAGE(err.any(), why);
+        SettingsJson::apply(f.m, r, nullptr);
+        TEST_ASSERT_EQUAL_MESSAGE((uint8_t)k.want, f.s.splashMode, k.json);
+        TEST_ASSERT_EQUAL_MESSAGE(k.ms, f.s.trackSplashMs, k.json);
+    }
 }
 
 // A file carries no read-only or RAM-only entries, and reading one skips the
@@ -937,6 +978,7 @@ int main(int, char**)
     RUN_TEST(test_uart_baud_is_one_of_the_canbox_rates);
     RUN_TEST(test_a_settings_file_round_trips);
     RUN_TEST(test_an_old_settings_file_maps_the_screen_switches);
+    RUN_TEST(test_an_old_settings_file_maps_the_splash);
     RUN_TEST(test_a_settings_file_leaves_out_what_is_not_a_setting);
     RUN_TEST(test_every_refusal_is_listed);
     RUN_TEST(test_a_file_from_another_schema_is_refused);

@@ -189,7 +189,7 @@ namespace MenuUi
         if (_editing) {
             const SEntry& e = Registry::at(_items[_cursor].ref);
             if (c == Cmd::Next || c == Cmd::Prev) {
-                const int32_t v = Registry::stepped(e, _editValue, c == Cmd::Next ? +1 : -1);
+                const int32_t v = Registry::menuStepped(e, _editValue, c == Cmd::Next ? +1 : -1);
                 if (v == _editValue) return Out::None;
                 _editValue = v;
                 // A live entry is stored at every step (the lights follow the
@@ -239,7 +239,8 @@ namespace MenuUi
             case Kind::Restart:  close(); return Out::Restart;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
-                if (e.flags & F_RO) return Out::None;
+                // Read-only, or about a pane the layout covers (shown "hidden").
+                if ((e.flags & F_RO) || Registry::inactive(*_m, e)) return Out::None;
                 const int32_t v = Registry::get(*_m, e);
                 if (e.type == SType::Bool) {
                     _commitEntry = &e;
@@ -295,6 +296,8 @@ namespace MenuUi
                     char raw[COLS - 1];
                     Registry::formatValue(e, _editValue, raw, sizeof(raw));
                     snprintf(v, sizeof(v), "[%s]", raw);
+                } else if (Registry::inactive(*_m, e)) {
+                    snprintf(v, sizeof(v), "hidden");      // the layout covers the pane
                 } else {
                     Registry::format(*_m, e, v, sizeof(v));
                 }

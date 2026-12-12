@@ -25,6 +25,8 @@
 #include "UiTask.h"
 #include "../display/AffaPort.h"
 #include "../display/PanelRole.h"
+#include "../display/ProbeTrace.h"
+#include "../capture/CanRecorder.h"
 #endif
 
 using App::Boot::memMark;
@@ -156,8 +158,36 @@ namespace App
             // (RX FIFO overrun, registration never latches).
 #define AFFA_TRACE_ON() Log::enabled(LogLevel::TRC)
 
+            // ---- the probe session (Сервіс › «Проби дисплея», docs/affa3-protocol.md §4)
+            // Only while the page has armed it (a deadline, so it lapses on its own):
+            // every panel frame both ways into a ring the page reads, and into the
+            // capture as bus 1 (Capture::PANEL), unfiltered. Off, it costs one branch.
+            // The ring is PSRAM, allocated by the first arm (httpd), never freed.
+            static MegaOpen::ProbeTrace g_probe;
+            static portMUX_TYPE g_probeMux = portMUX_INITIALIZER_UNLOCKED;
+            static constexpr uint16_t kProbeRecs = 512;
+
+            static void probeTap(const affa::Frame& f, bool tx)
+            {
+                const uint32_t now = millis();
+                portENTER_CRITICAL(&g_probeMux);
+                const bool kept = g_probe.onFrame((uint16_t)f.id, f.len, f.data, tx, now);
+                portEXIT_CRITICAL(&g_probeMux);
+#if FEATURE_CAPTURE
+                if (kept) {
+                    Frame c;
+                    c.id = f.id; c.len = f.len > 8 ? 8 : f.len; c.extended = f.ext;
+                    memcpy(c.data, f.data, c.len);
+                    Capture::push(c, Capture::PANEL, now);
+                }
+#else
+                (void)kept;
+#endif
+            }
+
             static void affaTap(const affa::Frame& f, affa::Direction d, void*)
             {
+                probeTap(f, d == affa::Direction::Tx);
                 // Received frames only: what the rest of the bus says, never our own.
                 if (d != affa::Direction::Tx) {
                     g_panelWatch.onRx(f.id, f.len, f.data, millis());
@@ -616,6 +646,39 @@ namespace App
 #endif
 #if FEATURE_DISPLAY_CAN
         const MegaOpen::PanelBusWatch& panelWatch() { return g_panelWatch; }
+
+        bool probeArm(uint32_t ms)
+        {
+            if (ms && !g_probe.attached()) {
+                void* m = heap_caps_calloc(kProbeRecs, sizeof(MegaOpen::ProbeTrace::Rec),
+                                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                if (!m) return false;
+                portENTER_CRITICAL(&g_probeMux);
+                g_probe.attach((MegaOpen::ProbeTrace::Rec*)m, kProbeRecs);
+                portEXIT_CRITICAL(&g_probeMux);
+            }
+            portENTER_CRITICAL(&g_probeMux);
+            g_probe.arm(millis(), ms);
+            portEXIT_CRITICAL(&g_probeMux);
+            return true;
+        }
+
+        uint32_t probeLeftMs()
+        {
+            portENTER_CRITICAL(&g_probeMux);
+            const uint32_t l = g_probe.leftMs(millis());
+            portEXIT_CRITICAL(&g_probeMux);
+            return l;
+        }
+
+        size_t probeRead(uint32_t since, MegaOpen::ProbeTrace::Rec* out, size_t max,
+                         uint32_t& next, uint32_t& lost)
+        {
+            portENTER_CRITICAL(&g_probeMux);
+            const size_t n = g_probe.read(since, out, max, next, lost);
+            portEXIT_CRITICAL(&g_probeMux);
+            return n;
+        }
 #endif
     }
 }

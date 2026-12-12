@@ -39,6 +39,13 @@ namespace Cfg
             [](uint8_t i) { return MediaScreen::styleName((MediaScreen::Style)i); },
             [](uint8_t i) { return MediaScreen::styleTitle((MediaScreen::Style)i); },
             "style",
+            // The panel menu: the few that read well on the glass (#330); the
+            // page offers all of them.
+            [](uint8_t i) {
+                using S = MediaScreen::Style;
+                const S s = (S)i;
+                return s == S::Classic || s == S::Minimal || s == S::BigTitle || s == S::Plain || s == S::Tape;
+            },
         };
 
         // mediaPane: the scenes, then "auto" (the carousel) as the last row,
@@ -113,12 +120,24 @@ namespace Cfg
         const SEnum kScreenModes = {
             [] { return (uint8_t)ScreenMode::_Count; },
             [](uint8_t i) -> const char* {
-                static const char* const kId[] = {"music", "car", "caricon", "clock"};
+                static const char* const kId[] = {"music", "car", "caricon", "clock", "auto"};
                 static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)ScreenMode::_Count, "one id a mode");
                 return i < (uint8_t)ScreenMode::_Count ? kId[i] : "music";
             },
             [](uint8_t) -> const char* { return nullptr; },
             "screenMode",
+        };
+
+        // Cfg::SplashMode, row = value.
+        const SEnum kSplashModes = {
+            [] { return (uint8_t)SplashMode::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "music", "always"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)SplashMode::_Count, "one id a mode");
+                return i < (uint8_t)SplashMode::_Count ? kId[i] : "music";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "splashMode",
         };
 #endif
 
@@ -350,19 +369,15 @@ namespace Cfg
             {"mediaStyle", "Text style", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kStyles, S_GET(rowOf(kStyles, s.mediaStyle)),
              S_PUT(s.mediaStyle = kStyles.id((uint8_t)v))},
-            {"mediaPane", "Scene", "display.music", SType::Enum, WM, AP_UI,
+            {"mediaPane", "Scene", "display.music", SType::Enum, WM | F_PANE, AP_UI,
              0, 0, 0, nullptr, &kPanes, S_GET(rowOf(kPanes, s.mediaPane)),
              S_PUT(s.mediaPane = kPanes.id((uint8_t)v))},
             // 5..600 s per stop (the /api/media rule).
-            {"paneCycleS", "Carousel", "display.music", SType::Int, WM, AP_UI,
+            {"paneCycleS", "Carousel", "display.music", SType::Int, WM | F_PANE, AP_UI,
              5, 600, 5, "s", nullptr, S_GET(s.paneCycleS), S_PUT(s.paneCycleS = (uint16_t)v)},
             // 1..6: past that it stops reading as motion at two images a second.
-            {"paneSpeed", "Scene speed", "display.music", SType::Int, WM, AP_UI,
+            {"paneSpeed", "Scene speed", "display.music", SType::Int, WM | F_PANE, AP_UI,
              1, 6, 1, nullptr, nullptr, S_GET(s.paneSpeed), S_PUT(s.paneSpeed = (uint8_t)v)},
-            // 0 = off, else 1..20 s; a value under a second becomes one.
-            {"trackSplashMs", "Track splash", "display.music", SType::Int, WM, AP_UI,
-             0, 20000, 1000, "ms", nullptr, S_GET(s.trackSplashMs),
-             S_PUT(s.trackSplashMs = (uint16_t)(v <= 0 ? 0 : (v < 1000 ? 1000 : v)))},
             // Display › Car: the car screen's rows, the preset or the own three.
             G("display.car", "Car", "display", WM),
             {"carPreset", "Preset", "display.car", SType::Enum, WM, AP_UI,
@@ -382,6 +397,11 @@ namespace Cfg
              300, 10000, 100, "ms", nullptr, S_GET(s.keyPopupMs), S_PUT(s.keyPopupMs = (uint16_t)v)},
             {"ancsPopup", "Notifications", "display.popups", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.ancsPopup), S_PUT(s.ancsPopup = v != 0)},
+            // The track splash: where (Cfg::SplashMode), and how long, 1..20 s.
+            {"splashMode", "Track splash", "display.popups", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSplashModes, S_GET(s.splashMode), S_PUT(s.splashMode = (uint8_t)v)},
+            {"trackSplashMs", "Splash time", "display.popups", SType::Int, WM, AP_UI,
+             1000, 20000, 1000, "ms", nullptr, S_GET(s.trackSplashMs), S_PUT(s.trackSplashMs = (uint16_t)v)},
             // ---- where the track and the time come from -------------------
             G("sources", "Sources", nullptr, WM),
             {"mediaSource", "Track source", "sources", SType::Enum, WM, AP_MEDIA,
@@ -690,6 +710,26 @@ namespace Cfg
             if (v > hi) v = lo;
             if (v < lo) v = hi;
             return v;
+        }
+
+        int32_t menuStepped(const SEntry& e, int32_t v, int8_t dir)
+        {
+            int32_t n = stepped(e, v, dir);
+            if (e.type != SType::Enum || !e.en || !e.en->inMenu) return n;
+            // At most one lap: a list with no menu row stays where it is.
+            for (int32_t k = 0; k <= maxOf(e) && !e.en->inMenu((uint8_t)n); ++k) n = stepped(e, n, dir);
+            return e.en->inMenu((uint8_t)n) ? n : v;
+        }
+
+        bool inactive(const Model& m, const SEntry& e)
+        {
+#if FEATURE_DISPLAY_CAN
+            if (!(e.flags & F_PANE) || !m.s) return false;
+            return !MediaScreen::sharesWithPane(MediaScreen::layoutFromName(m.s->mediaLayout.c_str()));
+#else
+            (void)m; (void)e;
+            return false;
+#endif
         }
 
         int enumIndex(const SEntry& e, const char* id)

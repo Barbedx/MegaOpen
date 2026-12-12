@@ -137,6 +137,27 @@ namespace Cfg
             r.ch[r.n++] = c;
         }
 
+        // A file written before settings schema v9 has the splash's length
+        // (0 = off) and no splashMode: the mode by v9's rule, from the length
+        // and the file's layout. Its 0 is not read as a length (oldSplashOff).
+        bool oldSplashOff(JsonObjectConst in)
+        {
+            return in["splashMode"].isNull() && in["trackSplashMs"].is<long>() &&
+                   in["trackSplashMs"].as<long>() == 0;
+        }
+        void oldSplash(Model& m, JsonObjectConst in, Read& r)
+        {
+            if (!in["splashMode"].isNull() || !in["trackSplashMs"].is<long>()) return;
+            const SEntry* e = Registry::find("splashMode");
+            if (!e || !Registry::available(m, *e) || r.n >= Registry::MAX_CHANGES) return;
+            const long ms = in["trackSplashMs"].as<long>();
+            Change c;
+            c.e = e;
+            c.v = Migrations::splashModeOf(ms <= 0 ? 0 : ms > 0xFFFF ? 0xFFFF : (uint16_t)ms,
+                                           in["mediaLayout"] | "");
+            r.ch[r.n++] = c;
+        }
+
         void read(Model& m, JsonObjectConst in, Read& r, Errors& err, bool file)
         {
             for (JsonPairConst kv : in) {
@@ -149,6 +170,8 @@ namespace Cfg
                 // A file from before settings schema v8: its two screen
                 // switches are read as one (oldScreen), not as unknown keys.
                 if (file && (!strcmp(key, "mediaScreen") || !strcmp(key, "carScreen"))) continue;
+                // Before v9: a length of 0 was "off" (oldSplash), not a length.
+                if (file && !strcmp(key, "trackSplashMs") && oldSplashOff(in)) continue;
                 const SEntry* e = Registry::find(key);
                 if (!e || e->type == SType::Group) { ++r.unknown; continue; }
                 if (file && (e->flags & F_VOLATILE)) continue;
@@ -194,7 +217,7 @@ namespace Cfg
                 }
                 r.ch[r.n++] = c;
             }
-            if (file) oldScreen(m, in, r);
+            if (file) { oldScreen(m, in, r); oldSplash(m, in, r); }
         }
 
         void apply(Model& m, const Read& r, uint8_t* ap)

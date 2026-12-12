@@ -5,6 +5,7 @@
 #include "../cfg/Config.h"
 #if FEATURE_DISPLAY_CAN
 #include "../display/PanelBusWatch.h"
+#include "../display/ProbeTrace.h"
 #endif
 
 // The loop task: the Arduino loop, which is the panel task and the TWAI
@@ -40,6 +41,14 @@ namespace App
 #if FEATURE_DISPLAY_CAN
         // Who else is on the panel bus; /api/health reads it.
         const MegaOpen::PanelBusWatch& panelWatch();
+        // The probe session (Сервіс › «Проби дисплея»): every panel frame both
+        // ways into a ring and the capture's bus 1, for ms from now (30 min at
+        // most; 0 = off). False: no memory for the ring. Any task.
+        bool probeArm(uint32_t ms);
+        uint32_t probeLeftMs();
+        // Frames after `since`, oldest first (ProbeTrace::read). Any task.
+        size_t probeRead(uint32_t since, MegaOpen::ProbeTrace::Rec* out, size_t max,
+                         uint32_t& next, uint32_t& lost);
 #endif
     }
 }

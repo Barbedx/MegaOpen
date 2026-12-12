@@ -53,6 +53,9 @@ namespace
             car.signals = FakeCar::signals;
             car.row = FakeCar::row;
             car.ctx = &fc;
+            // A layout beside the pane, so its rows (Scene, Carousel) edit;
+            // test_pane_rows_inactive_full_width covers the other case.
+            s.mediaLayout = "info";
             e.begin(&m, &car);
             e.open();
         }
@@ -151,8 +154,8 @@ void test_screen_modes()
     TEST_ASSERT_NOT_NULL(e);
     TEST_ASSERT_EQUAL_STRING("display", e->parent);
     TEST_ASSERT_EQUAL((int)ScreenMode::_Count - 1, Cfg::Registry::maxOf(*e));
-    const char* const ids[] = {"music", "car", "caricon", "clock"};
-    for (uint8_t i = 0; i < 4; ++i) TEST_ASSERT_EQUAL_STRING(ids[i], Cfg::Registry::enumId(*e, i));
+    const char* const ids[] = {"music", "car", "caricon", "clock", "auto"};
+    for (uint8_t i = 0; i < 5; ++i) TEST_ASSERT_EQUAL_STRING(ids[i], Cfg::Registry::enumId(*e, i));
     TEST_ASSERT_TRUE(Cfg::showsMedia((uint8_t)ScreenMode::Music));
     TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)ScreenMode::Music));
     TEST_ASSERT_TRUE(Cfg::showsCar((uint8_t)ScreenMode::Car));
@@ -322,7 +325,8 @@ void test_enum_wraps_while_editing()
     f.e.key(Cmd::Select);
     f.e.key(Cmd::Prev);
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
-    TEST_ASSERT_EQUAL_INT32(Cfg::Registry::maxOf(*find("mediaStyle")), f.e.commitValue());
+    // The last style the menu offers (the page has more after it).
+    TEST_ASSERT_EQUAL_INT32(Cfg::Registry::enumIndex(*find("mediaStyle"), "tape"), f.e.commitValue());
 }
 
 void test_int_stops_at_its_end()
@@ -669,7 +673,7 @@ void test_signal_row_is_exactly_the_width()
     const Vehicle::Meta t{"eng_temp", "C", -40, 215, 0, false, 0};
     MenuUi::signalRow(b, sizeof(b), 22, t, 92, true, true);
     TEST_ASSERT_EQUAL(22, strlen(b));
-    TEST_ASSERT_EQUAL(0, strncmp(b, "eng_temp", 8));
+    TEST_ASSERT_EQUAL(0, strncmp(b, "Coolant ", 8));     // the label, not the id (#330)
     TEST_ASSERT_EQUAL_STRING("92C", b + 19);
     // A name too long for the value gives way; the value is never cut.
     const Vehicle::Meta l{"a_very_long_signal_name_x", "km", 0, 999999, 0, false, 0};
@@ -879,6 +883,121 @@ void test_sender_a_refused_op_or_a_lost_verdict_draws_again()
     TEST_ASSERT_FALSE(g.tx.done(999, true));
 }
 
+// ---- #330: the screens' rules -------------------------------------------------------
+
+// Auto: the car screen once nothing has played for 3 s, never within 5 s of a
+// new track; not a car screen by itself (showsCar), our screens on (showsMedia).
+void test_auto_screen_rule()
+{
+    using Cfg::autoShowsCar;
+    TEST_ASSERT_FALSE(Cfg::showsCar((uint8_t)Cfg::ScreenMode::Auto));
+    TEST_ASSERT_TRUE(Cfg::showsMedia((uint8_t)Cfg::ScreenMode::Auto));
+    TEST_ASSERT_FALSE(autoShowsCar(0, 60000));          // playing
+    TEST_ASSERT_FALSE(autoShowsCar(2999, 60000));       // a skip, a short pause
+    TEST_ASSERT_TRUE(autoShowsCar(3000, 60000));        // stopped
+    TEST_ASSERT_FALSE(autoShowsCar(60000, 4999));       // a new track while stopped: shown first
+    TEST_ASSERT_TRUE(autoShowsCar(60000, 5000));
+}
+
+// The splash: off never; music over now-playing's narrow rows only; always
+// over the car screens as well; never with our screens off (Clock).
+void test_splash_rule()
+{
+    using Cfg::splashShows;
+    const uint8_t off = 0, music = 1, always = 2;
+    for (bool car : {false, true})
+        for (bool narrow : {false, true}) TEST_ASSERT_FALSE(splashShows(off, true, car, narrow));
+    TEST_ASSERT_TRUE(splashShows(music, true, false, true));
+    TEST_ASSERT_FALSE(splashShows(music, true, false, false));    // full width shows the title
+    TEST_ASSERT_FALSE(splashShows(music, true, true, true));      // not over the car screen
+    TEST_ASSERT_TRUE(splashShows(always, true, true, false));     // over the car, any layout
+    TEST_ASSERT_TRUE(splashShows(always, true, false, true));
+    TEST_ASSERT_FALSE(splashShows(always, true, false, false));
+    TEST_ASSERT_FALSE(splashShows(always, false, true, true));    // Clock: nothing of ours
+}
+
+// Display › Popups has the splash's two rows.
+void test_popups_level()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Display", "Popups"}));
+    TEST_ASSERT_TRUE(f.go("Track splash"));
+    TEST_ASSERT_EQUAL_STRING(pad("Track splash", "music").c_str(), f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_TRUE(f.go("Splash time"));
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Display", "Music"}));
+    TEST_ASSERT_FALSE(f.go("Track splash"));            // moved out of Music
+}
+
+// With a full-width layout the pane is covered: Scene, Carousel and Scene speed
+// read "hidden" and a press does nothing; beside the pane they edit.
+void test_pane_rows_inactive_full_width()
+{
+    Fixture f;
+    f.s.mediaLayout = "fullscreen";
+    TEST_ASSERT_TRUE(f.into({"Display", "Music"}));
+    for (const char* r : {"Scene", "Carousel", "Scene speed"}) {
+        TEST_ASSERT_TRUE_MESSAGE(f.go(r), r);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(pad(r, "hidden").c_str(), f.item(f.e.cursor()).c_str(), r);
+        TEST_ASSERT_EQUAL(Out::None, f.e.key(Cmd::Select));
+        TEST_ASSERT_FALSE(f.e.editing());
+    }
+    TEST_ASSERT_TRUE(f.go("Text style"));                // not about the pane
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
+    f.e.key(Cmd::Close);
+    f.s.mediaLayout = "text";
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Display", "Music"}));
+    TEST_ASSERT_TRUE(f.go("Carousel"));
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
+    TEST_ASSERT_TRUE(f.e.editing());
+}
+
+// The menu steps through five styles; the page offers all fifteen.
+void test_menu_steps_five_styles()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Display", "Music"}));
+    TEST_ASSERT_TRUE(f.go("Text style"));
+    f.e.key(Cmd::Select);
+    std::string seen;
+    for (int i = 0; i < 5; ++i) {
+        f.e.key(Cmd::Next);
+        const std::string row = f.item(f.e.cursor());
+        seen += row.substr(row.find('[') + 1, row.find(']') - row.find('[') - 1) + " ";
+    }
+    TEST_ASSERT_EQUAL_STRING("minimal bigtitle plain tape classic ", seen.c_str());
+    TEST_ASSERT_EQUAL(15, Cfg::Registry::maxOf(*find("mediaStyle")) + 1);
+    // A style the page chose shows; the next step leaves it for a menu one.
+    f.e.key(Cmd::Close);
+    f.s.mediaStyle = "winamp";
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Display", "Music"}));
+    TEST_ASSERT_TRUE(f.go("Text style"));
+    TEST_ASSERT_EQUAL_STRING(pad("Text style", "winamp").c_str(), f.item(f.e.cursor()).c_str());
+    f.e.key(Cmd::Select);
+    f.e.key(Cmd::Next);
+    TEST_ASSERT_EQUAL_STRING(pad("Text style", "[tape]").c_str(), f.item(f.e.cursor()).c_str());   // the next menu one after it
+}
+
+// Labels: the driver's words, at most LABEL_MAX ASCII; the name when none.
+void test_signal_labels()
+{
+    TEST_ASSERT_EQUAL_STRING("Coolant", MenuUi::label(Vehicle::meta(Vehicle::SIG_ENG_TEMP)));
+    TEST_ASSERT_EQUAL_STRING("Battery", MenuUi::label(Vehicle::meta(Vehicle::SIG_BATT_V)));
+    TEST_ASSERT_EQUAL_STRING("Fuel", MenuUi::label(Vehicle::meta(Vehicle::SIG_FUEL_LEVEL)));
+    const Vehicle::Meta own{"my_signal", "", 0, 1, 0, false, 0};
+    TEST_ASSERT_EQUAL_STRING("my_signal", MenuUi::label(own));
+    for (uint16_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
+        const Vehicle::Meta& m = Vehicle::meta((uint8_t)s);
+        if (!m.name) continue;
+        const char* l = MenuUi::label(m);
+        if (l == m.name) continue;
+        TEST_ASSERT_TRUE_MESSAGE(strlen(l) <= MenuUi::LABEL_MAX, m.name);
+        for (const char* p = l; *p; ++p) TEST_ASSERT_TRUE_MESSAGE(*p >= 0x20 && *p < 0x7F, m.name);
+    }
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -907,6 +1026,12 @@ int main(int, char**)
     RUN_TEST(test_close_from_inside_an_edit);
     RUN_TEST(test_display_level);
     RUN_TEST(test_screen_modes);
+    RUN_TEST(test_auto_screen_rule);
+    RUN_TEST(test_splash_rule);
+    RUN_TEST(test_popups_level);
+    RUN_TEST(test_pane_rows_inactive_full_width);
+    RUN_TEST(test_menu_steps_five_styles);
+    RUN_TEST(test_signal_labels);
     RUN_TEST(test_screen_off);
     RUN_TEST(test_reboot_board_asks_first);
     RUN_TEST(test_network_level);

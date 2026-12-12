@@ -181,6 +181,7 @@ namespace App
                     if (live && strcmp(s_lastTitle, g_media3.title()) != 0) {
                         snprintf(s_lastTitle, sizeof(s_lastTitle), "%s", g_media3.title());
                         g_media3.restartMarquee(now);
+                        g_trackMs = now;                // Auto shows a new track (AUTO_TRACK_MS)
                         if (g_splashMs && strcmp(s_lastTitle, "---") != 0)
                             g_splashDueMs = now + SPLASH_SETTLE_MS;
                     }

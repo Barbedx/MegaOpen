@@ -301,8 +301,12 @@ for(const k of ['text','clock','power','menu','highlight','popup','confirm','msg
  if(k==='clock'&&/^\d{4}$/.test(q.time)&&+q.time.slice(0,2)<24&&+q.time.slice(2)<60)clockFrom('manual',q.time.slice(0,2)+':'+q.time.slice(2));
  emit(2,'PNL',k+' '+JSON.stringify(q));return queued()});
 for(const k of ['release','notify','clear'])po('/api/display/'+k,()=>ok);
-/* вердикти пошуку екрана навігації (WebUi.cpp /api/display/sweep): рядок у лог */
-po('/api/display/sweep',q=>{if(!q.step)return fail(400,'param step');emit(2,'PNL','sweep '+q.step+' = '+q.verdict+(q.note?' '+q.note:''));return ok});
+/* сесія проб дисплея (WebUiDisplay.cpp /api/display/probe): arm, мітки в лог, кадри шини панелі після since */
+S.probe=S.probe||{until:0,seq:0};
+po('/api/display/probe',q=>{const P=S.probe,now=Date.now();if(q.arm!==undefined)P.until=now+Math.min(1800,+q.arm||0)*1000;
+ if(q.mark)emit(2,'PNL','probe '+String(q.mark).slice(0,60));const left=Math.max(0,P.until-now),f=[];
+ if(left&&q.mark&&/ send$/.test(q.mark)){P.seq++;f.push([P.seq,now%1e7,'R',0x551,'30 01 00 A3 A3 A3 A3 A3']);P.seq++;f.push([P.seq,now%1e7+2,'R',0x551,'74 A3 A3 A3 A3 A3 A3 A3'])}
+ return {on:left>0,left,seq:P.seq,lost:0,f}});
 /* НОВЕ: last у /api/affamap, як publishKeyLast у main.cpp: key — рядок таблиці (і порожній), action — id дії;
    рядок без дії (None) не відображено, свій код без дії теж; dests — маска і живий приймач, ГУ ще й має код */
 function pressKey(wire,hold){const r=S.affa.find(x=>x.wire===wire&&x.hold===!!hold),key=r?r.key:'';

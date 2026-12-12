@@ -65,6 +65,10 @@ namespace App
             // ---- the car screen: three signals, instead of now-playing --------
             extern bool g_carScreen;
             extern bool g_carIcon;        // the rows beside the pane, the pane a picture (CarIcon)
+            extern bool g_screenAuto;     // ScreenMode::Auto: the car screen while nothing plays
+            extern bool g_carShown;       // a car screen is on the glass now (Car, Car+icon, Auto stopped)
+            extern uint8_t g_splashMode;  // Cfg::SplashMode
+            extern uint32_t g_trackMs;    // when the last new title came (Auto shows it AUTO_TRACK_MS)
             extern uint8_t g_carSig[3];
             extern uint8_t g_carPreset;   // Cfg::CarPreset
             extern char s_carSent[3][MegaOpen::PanelOps::STR_MAX];

@@ -117,7 +117,11 @@ namespace MegaOpen
 
         // "1234" or "12:34"; null, empty or anything not four digits clears it.
         void setClock(const char* hhmm);
-        const char* clock() const { return _clock; }
+        const char* clock() const { return _clockSet; }     // the time known, drawn or not
+        // One clock per view (#330): hidden while the pane beside the rows
+        // shows a clock of its own; the time is kept and comes back with it.
+        void setClockHidden(bool hidden);
+        bool clockHidden() const { return _clockHidden; }
 
         void setState(State s) { _state = s; }
         void setProgress(uint16_t elapsedSec, uint16_t durationSec) {
@@ -192,6 +196,8 @@ namespace MegaOpen
         static bool wrapTwo(const char* s, uint8_t cols, char* a, char* b);
 
     private:
+        void parseClock(const char* hhmm);     // into _clockSet
+        void showClock();                      // _clockSet, or nothing, into _clock
         // 0 when the string fits or stepMs is 0. Derived from nowMs, never
         // accumulated, so skipped repaints build no backlog.
         uint8_t offsetFor(uint8_t len, uint32_t nowMs, uint16_t stepMs) const;
@@ -235,7 +241,9 @@ namespace MegaOpen
         char     _title[ROW_MAX * 2] = {0};
         char     _artist[ROW_MAX * 2] = {0};
         char     _album[ROW_MAX * 2] = {0};
-        char     _clock[6] = {0};       // "HH:MM", empty until a time is known
+        char     _clock[6] = {0};       // what the styles draw: _clockSet, or "" while hidden
+        char     _clockSet[6] = {0};    // "HH:MM", empty until a time is known
+        bool     _clockHidden = false;
         State    _state = State::Paused;
         bool     _hasTransport = true;
         Layout   _layout = Layout::Menu;
