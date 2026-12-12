@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.4] - 2026-12-12
+
+### Added
+- **The media screen** (`street`, «Медіа: 2 рядки + картинка в такт музиці; без музики — дані авто»): two rows (title, artist), the panel's own clock and outside temperature under them, the track's position in the right cell. **The picture moves in time with the music**: Companion hears the head unit's output (Android's Visualizer, RECORD_AUDIO) and sends the level and 8 bands ~15 a second over the link (new frame `BEAT` 0x20 on USB/BLE, `POST /api/app/beat` on WiFi); the board draws eight bars with falling peaks and the level strip, the picture alone as `21 0B`. No Visualizer, no permission or silence: the chosen scene or play/pause, a second after the last beat.
+- **No music, car data**: 3 s after the music stops (the Auto screen's rule), the media screen shows the car screen's first two rows (Display › Car), the first row's picture and the third row's value in the right cell; the music back, the media screen back. Log `[ui] street: car data / music`, `street: beat on/off`.
+- Companion: **HDR light on the car** (a photographed studio, Poly Haven Studio Small 08, CC0, cmgen-prefiltered KTX with its SH) instead of the ray-cast room; MSAA 4x + FXAA, MID at full size.
+
 ## [1.20.3] - 2026-12-12
 
 ### Changed

@@ -1243,6 +1243,61 @@ void test_box_pages_media_rows()
     TEST_ASSERT_EQUAL_STRING("", r[0]);
 }
 
+
+// ---- the street screen's beat (BeatPane, AppBeat) -----------------------
+#include "display/BeatPane.h"
+#include "media/AppBeat.h"
+
+static int litCount(const uint8_t* b)
+{
+    int n = 0;
+    for (int i = 0; i < MegaOpen::MediaPane::BYTES; ++i)
+        for (uint8_t m = b[i]; m; m &= (uint8_t)(m - 1)) ++n;
+    return n;
+}
+
+static void test_beat_pane_bars_follow_the_bands()
+{
+    using MegaOpen::BeatPane;
+    using MegaOpen::MediaPane;
+    BeatPane p;
+    uint8_t img[MediaPane::BYTES];
+    const uint8_t silent[8] = {0};
+    p.feed(silent, 0);
+    p.compose(img);
+    TEST_ASSERT_EQUAL(0, litCount(img));
+    const uint8_t loud[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+    p.feed(loud, 255);
+    p.compose(img);
+    // Full bars: 8 x 5 columns x 40 rows, the level strip 48 x 3.
+    TEST_ASSERT_EQUAL(8 * 5 * BeatPane::BAR_MAX + 48 * 3, litCount(img));
+    // Quiet again: the bars drop at once, the peaks fall PEAK_FALL a picture.
+    p.feed(silent, 0);
+    p.compose(img);
+    TEST_ASSERT_EQUAL(8 * 5, litCount(img));
+    const int row = MediaPane::H - 1 - (BeatPane::BAR_MAX - BeatPane::PEAK_FALL) - 1;
+    TEST_ASSERT_TRUE(img[row * MediaPane::STRIDE] & 0x80);
+}
+
+static void test_app_beat_keeps_the_loudest_and_goes_stale()
+{
+    uint8_t b[AppBeat::BANDS], lv = 0;
+    TEST_ASSERT_FALSE(AppBeat::take(b, lv, 100));               // none yet
+    const uint8_t a[AppBeat::PAYLOAD] = {10, 1, 200, 3, 4, 5, 6, 7, 8};
+    const uint8_t c[AppBeat::PAYLOAD] = {90, 9, 100, 3, 4, 5, 6, 7, 80};
+    TEST_ASSERT_FALSE(AppBeat::feed(a, AppBeat::PAYLOAD - 1, 1000));   // short
+    TEST_ASSERT_TRUE(AppBeat::feed(a, sizeof(a), 1000));
+    TEST_ASSERT_TRUE(AppBeat::feed(c, sizeof(c), 1050));
+    TEST_ASSERT_TRUE(AppBeat::take(b, lv, 1100));
+    TEST_ASSERT_EQUAL(90, lv);
+    TEST_ASSERT_EQUAL(9, b[0]);
+    TEST_ASSERT_EQUAL(200, b[1]);
+    TEST_ASSERT_EQUAL(80, b[7]);
+    // Nothing new since: the same again, not zeros.
+    TEST_ASSERT_TRUE(AppBeat::take(b, lv, 1150));
+    TEST_ASSERT_EQUAL(200, b[1]);
+    TEST_ASSERT_FALSE(AppBeat::take(b, lv, 1050 + AppBeat::FRESH_MS + 1));
+}
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1299,5 +1354,7 @@ int main(int, char**)
     RUN_TEST(test_box_pages_step_over_the_shown_ones);
     RUN_TEST(test_box_pages_car_rows_fit_the_box);
     RUN_TEST(test_box_pages_media_rows);
+    RUN_TEST(test_beat_pane_bars_follow_the_bands);
+    RUN_TEST(test_app_beat_keeps_the_loudest_and_goes_stale);
     return UNITY_END();
 }

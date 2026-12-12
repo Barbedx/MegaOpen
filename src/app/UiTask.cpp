@@ -8,6 +8,7 @@
 #include "Rt.h"
 #include "../cfg/Config.h"
 #include "../diag/CanBench.h"
+#include "../display/BeatPane.h"
 #include "../display/CarIcon.h"
 #include "../display/PanelOps.h"
 #include "../display/PopupGate.h"
@@ -16,6 +17,7 @@
 #include "../media/MediaRouter.h"
 #include "../media/HuMediaSource.h"
 #include "../media/AppMediaSource.h"
+#include "../media/AppBeat.h"
 #include "../utils/LogBus.h"
 #include "../ui/SignalText.h"
 #include "../vehicle/VehicleState.h"
@@ -115,6 +117,7 @@ namespace App
             uint32_t s_paneTextMs = 0;
             char     s_streetSent[MegaOpen::PaneText::LINE_LONG + 1] = {0};
             bool     s_streetKnown = false;
+            bool     s_streetIdle = false;     // the street screen shows car data: nothing plays (autoShowsCar)
             uint32_t s_streetMs = 0;
             char     s_lineSrc[MegaOpen::MediaScreen::ROW_MAX * 3] = {0};
             uint32_t s_lineSinceMs = 0;
@@ -559,6 +562,15 @@ namespace App
                                              ? g_media3.state() == MegaOpen::MediaScreen::State::Playing
                                              : (t[0] && strcmp(t, "---") != 0);
                     if (playing) s_playingMs = now;
+                    // The street screen's car data (rows and picture) by the same rule.
+                    const bool idle = Cfg::autoShowsCar(now - s_playingMs, now - g_trackMs);
+                    if (idle != s_streetIdle) {
+                        s_streetIdle = idle;
+                        if (g_screenMode == (uint8_t)Cfg::ScreenMode::Street) {
+                            g_paneResend = true;
+                            LOGI("ui", "street: %s", idle ? "car data" : "music");
+                        }
+                    }
                     const bool car = g_carScreen ||
                                      (g_screenAuto && Cfg::autoShowsCar(now - s_playingMs, now - g_trackMs));
                     if (car != g_carShown) {
@@ -627,6 +639,14 @@ namespace App
                 char paneValue[MegaOpen::PaneText::VALUE + 1] = {0};
                 if (picMode) {
                     // no text on the picture
+                } else if (streetMode && s_streetIdle) {
+                    // The street screen's car data: the third row's value (the
+                    // rows hold the first two).
+                    const uint8_t sg = g_carSig[2];
+                    if (s_d.car && g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT &&
+                        s_d.car->has(sg))
+                        MenuUi::signalValue(paneValue, sizeof(paneValue), Vehicle::meta(sg), s_d.car->get(sg),
+                                            s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS, true);
                 } else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
                     !streetMode && !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
                     snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
@@ -828,7 +848,33 @@ namespace App
                                                  (paneShown && g_paneLine != (uint8_t)Cfg::PaneLine::Off));
                 const uint8_t lineW = streetMode ? MegaOpen::PaneText::LINE_LONG : MegaOpen::PaneText::LINE;
                 char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
-                if (lineOn && streetMode) {
+                if (lineOn && streetMode && s_streetIdle) {
+                    // Nothing plays: the car screen's first two rows (Display › Car), 15 each.
+                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
+                    char r1[R + 1] = "", r2[R + 1] = "";
+                    if (s_d.car) {
+                        auto val = [&](uint8_t sg) {
+                            return MenuUi::TripVal{s_d.car->get(sg),
+                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
+                                                   true, s_d.car->has(sg)};
+                        };
+                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
+                            char r3[R + 1];
+                            char* rows[3] = {r1, r2, r3};
+                            MenuUi::tripRows(rows, R + 1, R, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
+                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
+                        } else {
+                            char* rows[2] = {r1, r2};
+                            for (uint8_t i = 0; i < 2; ++i) {
+                                const uint8_t sg = g_carSig[i];
+                                if (sg < Vehicle::SIG_COUNT)
+                                    MenuUi::signalRow(rows[i], R + 1, R, Vehicle::meta(sg), s_d.car->get(sg),
+                                                      val(sg).fresh, true);
+                            }
+                        }
+                    }
+                    MegaOpen::PaneText::twoRows(r1, r2, line);
+                } else if (lineOn && streetMode) {
                     const char* t = g_media3.title();
                     const char* a = g_media3.artist();
                     // Row 2 takes turns: the artist, then the album (when there is one).
@@ -986,11 +1032,35 @@ namespace App
                     // Several steps per image: the wire delivers ~2 images/s.
                     for (uint8_t i = 0; i < (g_paneSpeed ? g_paneSpeed : 1); ++i) g_pane.step();
                     g_pane.compose(s_paneNext);
-                    // The street screen with no scene chosen: what the player does.
-                    if (streetMode && !g_pane.on())
-                        MegaOpen::CarIcon::draw(g_media3.state() == MegaOpen::MediaScreen::State::Playing
-                                                    ? MegaOpen::CarIcon::Icon::Play : MegaOpen::CarIcon::Icon::Pause,
-                                                0, s_paneNext);
+                    // The street screen: nothing plays, the first car row's picture;
+                    // music Companion hears (AppBeat), the bars in time with it;
+                    // else the scene chosen, or what the player does.
+                    if (streetMode) {
+                        uint8_t bands[AppBeat::BANDS], level = 0;
+                        const bool beat = !s_streetIdle && AppBeat::take(bands, level, now);
+                        static bool s_beatWas = false;
+                        if (beat != s_beatWas) {
+                            s_beatWas = beat;
+                            LOGI("ui", "street: beat %s (%lu frames)", beat ? "on" : "off",
+                                 (unsigned long)AppBeat::count());
+                        }
+                        if (s_streetIdle) {
+                            const uint8_t sg = g_carSig[0];
+                            const bool one = g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT;
+                            static uint32_t s_idleSecs = 0;
+                            daySecs(s_idleSecs);
+                            MegaOpen::CarIcon::draw(MegaOpen::CarIcon::forUnit(one ? Vehicle::meta(sg).unit : nullptr),
+                                                    s_idleSecs, s_paneNext);
+                        } else if (beat) {
+                            static MegaOpen::BeatPane s_beat;
+                            s_beat.feed(bands, level);
+                            s_beat.compose(s_paneNext);
+                        } else if (!g_pane.on()) {
+                            MegaOpen::CarIcon::draw(g_media3.state() == MegaOpen::MediaScreen::State::Playing
+                                                        ? MegaOpen::CarIcon::Icon::Play : MegaOpen::CarIcon::Icon::Pause,
+                                                    0, s_paneNext);
+                        }
+                    }
 
                     // Car+icon: the first row's picture instead of the music's scene
                     // (which keeps running unseen, so it goes on where it was). The

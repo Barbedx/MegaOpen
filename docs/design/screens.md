@@ -20,7 +20,7 @@ number: a new screen is appended.
 | `caricon` | the car rows beside the first row's picture | info rows + `CarIcon` |
 | `clock` | nothing of ours: the panel's own clock | — |
 | `auto` | `music` while something plays, `car` once it stopped | — |
-| `street` | two rows of now-playing beside the picture; under them the panel's own cells: its clock, the outside temperature, and **our text in the right cell** (`paneValue`: clock, track position or a car value) | `B3 52` (the panel wraps it 15 a row) + `21 0B` with the 5-character field |
+| `street` | the media screen (1.20.4): two rows of now-playing (title, artist) beside the picture; under them the panel's own cells: its clock, the outside temperature, and **our text in the right cell** (`paneValue`: track position or a car value). The picture moves in time with the music when Companion hears it (`BeatPane` from the link's BEAT frame, `media/AppBeat.h`), else the chosen scene or play/pause. Nothing plays (`autoShowsCar`, 3 s): the car screen's first two rows, the first row's picture, the third row's value in the right cell | `B3 52` (the panel wraps it 15 a row) + `21 0B` with the 5-character field |
 | `box` | the OEM box: title with a line, two rows of 15 cells, the picture beside: now-playing | `21 05` picture variant + `21 0B` (`BoxPages`) |
 | `box_engine` … `box_drive` | the same box, a car page each (ENGINE, TRIP, FUEL, CLIMATE, DRIVE) | `BoxPages` |
 

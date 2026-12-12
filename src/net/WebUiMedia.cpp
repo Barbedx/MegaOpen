@@ -1,6 +1,7 @@
 #include "WebUi.h"
 #include "../utils/HeapSentinel.h"
 #include "../link/AppLink.h"
+#include "../media/AppBeat.h"
 #include "RescuePage.h"
 #include "lwip/sockets.h"
 #include "../cfg/SettingsJson.h"
@@ -297,6 +298,20 @@ void WebUi::routesMedia()
         uint8_t bits[AppMediaSource::ART_BYTES];
         if (!MegaOpen::MediaPane::fromHex(d["bits"] | "", bits)) return r->reply(400, "text/plain", "param bits");
         if (!_d.appMedia->putArt((uint32_t)hash, bits)) return r->reply(409, "text/plain", "art_stale");
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // The music's level and bands over WiFi (USB and BLE carry the link's
+    // BEAT frame instead): {"l":0..255,"b":[8 x 0..255]}, ~8 a second.
+    route("/api/app/beat", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        JsonArrayConst b = d["b"].as<JsonArrayConst>();
+        if (b.size() != AppBeat::BANDS) return r->reply(400, "text/plain", "param b");
+        uint8_t p[AppBeat::PAYLOAD];
+        p[0] = (uint8_t)constrain(d["l"] | 0, 0, 255);
+        for (uint8_t i = 0; i < AppBeat::BANDS; ++i) p[1 + i] = (uint8_t)constrain(b[i] | 0, 0, 255);
+        AppBeat::feed(p, sizeof(p), millis());
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 

@@ -22,6 +22,19 @@ last post (the app posts every 20 s). The pane's new scene «обкладинк�
 is the player's name. The «Екран» page (also inside the app) picks the source,
 the layout and the scene, and its glass preview shows the cover.
 
+**The beat (1.20.4).** The one stream that is not HTTP: the music's level and
+8 bands, ~15 a second, too often for a request each. Companion's `BeatSender`
+runs Android's Visualizer on the output mix (session 0, RECORD_AUDIO, the Home
+check asks it) while a board is reached and a session plays, and sends a link
+frame `BEAT` (0x20, app to board, no answer; payload: level, then 8 bands, a
+byte each 0..255) on USB and Bluetooth, or `POST /api/app/beat`
+(`{"l":…,"b":[8]}`, ~8 a second) on WiFi. Nothing in silence, without the
+permission, or while the Visualizer refuses (tried again a minute later; the
+refusal goes into the board's log as `beat: visualizer refused: …`). The board
+keeps the loudest since its last picture (`src/media/AppBeat.*`); the street
+screen draws it (`src/display/BeatPane.h`) and falls back to the chosen scene
+or play/pause one second after the last beat. Log: `[ui] street: beat on/off`.
+
 ## Today
 
 | what | how | limit |

@@ -72,6 +72,9 @@ abstract class Link {
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
                         body: ByteArray? = null, timeoutMs: Long = Frames.Times.REQUEST_MS): HttpWire.Response =
         (session?.takeIf { it.up } ?: throw IOException("no link")).request(method, path, headers, body, timeoutMs)
+
+    /** One BEAT frame (blocking write); false with no session. */
+    fun beat(p: ByteArray): Boolean = session?.takeIf { it.up }?.beat(p) ?: false
 }
 
 /**
@@ -148,6 +151,9 @@ class LinkSession(
         hello = j
         return j
     }
+
+    /** The music's level and bands (Frames.BEAT), no answer; false when not written. */
+    fun beat(p: ByteArray): Boolean = up && send(Frames.BEAT, Frames.FIN, 0, p)
 
     /** End the session: the pipe closes, everything waiting fails. Idempotent. */
     fun close(why: String) {

@@ -18,6 +18,7 @@ import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
 import ua.megaopen.companion.link.UsbSeen
+import ua.megaopen.companion.media.BeatSender
 import ua.megaopen.companion.media.MediaSender
 import ua.megaopen.companion.media.MediaWatch
 import ua.megaopen.companion.screen.MsBrightness
@@ -46,6 +47,8 @@ class AppGraph(app: Application) {
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
     val boardLog = BoardLog(scope, connection)
+    /** The music's beat to the board's street screen (Visualizer), run by the service. */
+    val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
     val snapshot = SettingsSnapshot(app, boardLog)
     val brightness = MsBrightness(app, boardLog)
     /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */

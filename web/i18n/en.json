@@ -1775,7 +1775,7 @@
  "pb.s.P3": "the box with 3 rows and the picture (type 10), then 8 pictures alone (21 0B, type 10, the arrow and its mirror, 400 ms apart): does the text stay while the picture moves?",
  "k.set.boxPicOnly": "Box screens: animate the picture alone (B); off = box and picture together, ≤ every 150 ms (A)",
  "sc.boxPicOnlyH": "B: the box is sent again only when its text changes, the moving picture alone (~8 a second). If the text disappears while the picture moves (probe P3), switch it off: A sends both, up to 6 a second.",
- "k.screenMode.street": "Music: 2 rows + picture + the panel's clock row",
+ "k.screenMode.street": "Media: 2 rows + picture in time with the music; car data when nothing plays",
  "k.screenMode.box": "Box: music",
  "k.screenMode.box_engine": "Box: engine",
  "k.screenMode.box_trip": "Box: trip",

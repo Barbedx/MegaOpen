@@ -19,6 +19,7 @@ namespace Link
         PING       = 0x02,
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
+        BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
         NET_HEAD   = 0x40,   // the app's internet: the answer's status, length, URL
         NET_DATA   = 0x41,   //   its body, FIN at the end
         NET_FAIL   = 0x42,   //   or why there is none

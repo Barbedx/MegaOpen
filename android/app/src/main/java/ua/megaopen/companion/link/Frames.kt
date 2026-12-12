@@ -15,6 +15,8 @@ object Frames {
     const val PING = 0x02
     const val HTTP_REQ = 0x10
     const val HTTP_CLOSE = 0x11
+    /** The music's level and 8 bands, a byte each (the board's media/AppBeat.h); no answer. */
+    const val BEAT = 0x20
     const val NET_HEAD = 0x40
     const val NET_DATA = 0x41
     const val NET_FAIL = 0x42

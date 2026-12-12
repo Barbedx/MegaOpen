@@ -8,6 +8,7 @@
 #include "../Version.h"
 #include "../app/CarTask.h"
 #include "../app/HuBright.h"
+#include "../media/AppBeat.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 #include "../utils/WallClock.h"
@@ -427,6 +428,7 @@ namespace Link
             case NET_HEAD:
             case NET_DATA:
             case NET_FAIL:   onNet(f); break;
+            case BEAT:       AppBeat::feed(f.payload, f.len, millis()); break;
             default: break;        // an app newer than us: ignored
         }
     }

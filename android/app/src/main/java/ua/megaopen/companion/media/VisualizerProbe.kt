@@ -13,8 +13,8 @@ import kotlin.math.max
  * [Visualizer] on session 0, the output mix: RECORD_AUDIO and
  * MODIFY_AUDIO_SETTINGS. Many builds refuse session 0 or give silence; music
  * that bypasses Android's mixer (the head unit's FM, often Bluetooth) is never
- * there. Nothing is sent to the board: this only shows on the screen whether
- * the bands move («Музика з планшета» › Visualizer).
+ * there. The check on Home («Музика з планшета» › Visualizer) shows whether the
+ * bands move; [BeatSender] runs one for the board's street screen.
  */
 class VisualizerProbe {
     data class State(
