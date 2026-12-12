@@ -1496,6 +1496,7 @@
  "k.sig.wheel_rl": "Wheel rear left, count",
  "k.sig.wheel_rr": "Wheel rear right, count",
  "k.sig.starter": "Starter cranking",
+ "k.sig.heater_w": "PTC heater: power commanded",
  "lv.cls.const": "Constants",
  "lv.cls.none": "No source",
  "lv.alerts": "Rules",

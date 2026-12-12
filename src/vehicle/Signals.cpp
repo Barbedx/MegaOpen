@@ -215,6 +215,7 @@ namespace Vehicle
         {"wheel_rl",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
         {"wheel_rr",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
         {"starter",         "",       0,       1, 0, true,  GRP_ENGINE},
+        {"heater_w",        "W",      0,    3100, 0, false, GRP_CLIMATE},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,

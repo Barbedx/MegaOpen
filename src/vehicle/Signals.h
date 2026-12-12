@@ -298,6 +298,10 @@ namespace Vehicle
         // 0x1F9 byte 0 bit 4, from Racelogic's Megane II file: in the car's
         // captures it rises only at 0 rpm (7 times in 5 sessions, 2026-11-30).
         SIG_STARTER,           // the starter is cranking
+        // 0x35D b4.3/5 x100 W, UCH_SystemControl.PTC: the power the UCH commands
+        // for the cabin's PTC heater (ТЕН); 31 (3100 W) is the matrix's invalid.
+        // Steps 300 / 600 / 1000 W on cold starts only (docs/BACKLOG.md, 2026-12-11).
+        SIG_HEATER_W,
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
