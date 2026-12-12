@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Сервіс (developer mode) › «Проби дисплея (AFFA3)»: the hunt for a longer or two-row radio text beside the picture as buttons (docs/affa3-protocol.md §3.5): the plain `77` text with other lengths, separators and `loc` bytes, its neighbouring commands, the OEM's `B3 52` field, the info rows without a highlight, the picture's two headers. A session holds the glass for the page and records the panel bus: every frame both ways into a ring the page shows and into the capture as bus 1 (`Capture::PANEL`, never change-filtered), for 20 minutes at most, renewed by each step; off, nothing is recorded. Each probe puts `Pnn RDY` and `Pnn END` on the glass around it, reads `registered` after it, and marks every step in the log (`[disp] probe …`) and the capture. One route, `POST /api/display/probe` (arm, mark, the frames after `since`).
+
+### Removed
+- The «Пошук екрана навігації» card and `POST /api/display/sweep`: replaced by the probe page (its picture rows never reached the glass: the 302 bytes went without the first frame's PCI).
+
 ## [1.12.17] - 2026-12-11
 
 ### Changed
