@@ -349,6 +349,7 @@ namespace App
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
                 s_on.store(on);
                 s_interval.store(iv);
+                Vehicle::setDiagPeriodMs(on ? iv * 1000u : 0u);
             }
         }
 
@@ -481,6 +482,7 @@ namespace App
             p.end();
             s_interval.store(intervalS);
             s_on.store(on);
+            Vehicle::setDiagPeriodMs(on ? intervalS * 1000u : 0u);
             s_gen.fetch_add(1, std::memory_order_release);
             LOGI("diag", "climate read %s, every %u s", on ? "ON" : "off", (unsigned)intervalS);
             return nullptr;

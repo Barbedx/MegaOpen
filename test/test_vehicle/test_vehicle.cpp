@@ -1141,12 +1141,15 @@ static void expCapture(const uint8_t* f, uint8_t n, void*)
 void test_field_rules_fill_their_frames()
 {
     State s;
-    s.set(SIG_ENG_TEMP, 90, 1);
-    s.set(SIG_FUEL_PCT, 516, 1);                    // 31 L of 60 (Derived)
-    s.set(SIG_ODO_CLUSTER, 123456, 1);
-    s.set(SIG_CONS_INST, 72, 1);
-    s.set(SIG_CONS_AVG, 65, 1);
-    s.set(SIG_RANGE_CALC, 477, 1);
+    auto car = [&](uint32_t now) {                  // the car keeps sending them (FieldView ages them)
+        s.set(SIG_ENG_TEMP, 90, now);
+        s.set(SIG_FUEL_PCT, 516, now);              // 31 L of 60 (Derived)
+        s.set(SIG_ODO_CLUSTER, 123456, now);
+        s.set(SIG_CONS_INST, 72, now);
+        s.set(SIG_CONS_AVG, 65, now);
+        s.set(SIG_RANGE_CALC, 477, now);
+    };
+    car(1);
     E e;
     e.begin(expCapture, nullptr);
     TEST_ASSERT_EQUAL_UINT8(0, e.fieldMap().count());
@@ -1156,7 +1159,7 @@ void test_field_rules_fill_their_frames()
         memset(g_odo, 0, sizeof(g_odo));
         e.setFieldMap(m);
         base += 100000;
-        for (uint32_t t = 0; t < 12000; t += 100) e.tick(s, base + t);
+        for (uint32_t t = 0; t < 12000; t += 100) { car(base + t); e.tick(s, base + t); }
     };
     const FieldMap none, coolant = fields({own(SIG_ENG_TEMP)}), tank = fields({own(SIG_FUEL_PCT)});
     const FieldMap board = fields({from(SIG_RANGE, SIG_RANGE_CALC), from(SIG_FUEL_INST, SIG_CONS_INST),

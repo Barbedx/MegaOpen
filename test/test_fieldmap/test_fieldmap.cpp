@@ -83,6 +83,37 @@ void test_the_map_is_bounded()
     TEST_ASSERT_TRUE(m.set(r));
 }
 
+void test_a_value_the_car_stopped_sending_is_not_sent()
+{
+    State s;
+    s.set(SIG_OUT_TEMP, 12, 1000);
+    s.set(SIG_ODOMETER, 123456, 1000);
+    s.set(SIG_CABIN_TEMP, 215, 1000);                 // a climate read
+    s.pin(SIG_FUEL_LEVEL, 30);
+    FieldMap m;
+    FieldRule r;
+    r.field = SIG_RANGE; r.kind = FK_SIGNAL; r.src = SIG_OUT_TEMP; r.mul = 1; r.div = 1; r.add = 0;
+    TEST_ASSERT_TRUE(m.set(r));
+
+    FieldView noClock(s, &m);                          // no clock: as before
+    TEST_ASSERT_TRUE(noClock.has(SIG_OUT_TEMP));
+    TEST_ASSERT_TRUE(FieldView(s, &m, 1000 + STALE_MS).has(SIG_OUT_TEMP));
+
+    setDiagPeriodMs(0);
+    FieldView late(s, &m, 1001 + STALE_MS);
+    TEST_ASSERT_FALSE(late.has(SIG_OUT_TEMP));
+    TEST_ASSERT_EQUAL_INT32(-99, late.get(SIG_OUT_TEMP, -99));
+    TEST_ASSERT_FALSE(late.has(SIG_RANGE));            // a field taken from it goes with it
+    TEST_ASSERT_TRUE(late.has(SIG_ODOMETER));          // kept: NVS stands in until the car says it
+    TEST_ASSERT_TRUE(late.has(SIG_FUEL_LEVEL));        // pinned
+    TEST_ASSERT_FALSE(late.has(SIG_CABIN_TEMP));       // the read is off
+
+    setDiagPeriodMs(20000);                            // a read every 20 s: three of them, and 2 s
+    TEST_ASSERT_TRUE(FieldView(s, &m, 1000 + 62000).has(SIG_CABIN_TEMP));
+    TEST_ASSERT_FALSE(FieldView(s, &m, 1001 + 62000).has(SIG_CABIN_TEMP));
+    setDiagPeriodMs(0);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -91,5 +122,6 @@ int main(int, char**)
     RUN_TEST(test_const_and_off);
     RUN_TEST(test_bad_rules_are_refused);
     RUN_TEST(test_the_map_is_bounded);
+    RUN_TEST(test_a_value_the_car_stopped_sending_is_not_sent);
     return UNITY_END();
 }

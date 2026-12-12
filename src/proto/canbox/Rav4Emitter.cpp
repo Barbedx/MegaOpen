@@ -609,7 +609,7 @@ namespace Canbox
     bool Rav4Emitter::preview(uint8_t msgIndex, const FieldView& in,
                               uint8_t* frame, uint8_t& frameLen) const
     {
-        const FieldView s(in.state(), &_map);   // the owner's field map on
+        const FieldView s(in.state(), &_map, _now);   // the owner's field map on, aged by the last tick
         uint8_t cmd = 0, len = 0, p[MAX_PAYLOAD];
         if (!build(msgIndex, s, cmd, p, len)) return false;
         frameLen = buildFrame(cmd, p, len, frame);
@@ -618,7 +618,7 @@ namespace Canbox
 
     bool Rav4Emitter::sendNow(uint8_t msgIndex, const FieldView& in)
     {
-        const FieldView s(in.state(), &_map);   // the owner's field map on
+        const FieldView s(in.state(), &_map, _now);   // the owner's field map on, aged by the last tick
         uint8_t cmd = 0, len = 0, p[MAX_PAYLOAD];
         if (!build(msgIndex, s, cmd, p, len)) return false;
         emit(cmd, p, len);
@@ -628,7 +628,7 @@ namespace Canbox
 
     bool Rav4Emitter::sendByCmd(uint8_t cmd, const FieldView& in)
     {
-        const FieldView s(in.state(), &_map);   // the owner's field map on
+        const FieldView s(in.state(), &_map, _now);   // the owner's field map on, aged by the last tick
         for (uint8_t i = 0; i < M_COUNT; ++i) {
             if (kCmd[i] != cmd) continue;
             if (sendNow(i, s)) return true;
@@ -665,7 +665,8 @@ namespace Canbox
 
     void Rav4Emitter::tick(const FieldView& in, uint32_t nowMs)
     {
-        const FieldView s(in.state(), &_map);   // the owner's field map on
+        _now = nowMs;                           // sendNow/sendByCmd age values by the last tick
+        const FieldView s(in.state(), &_map, nowMs);   // the owner's field map and the clock on
         if (!_enabled) return;
         // The outside temperature shown in 0x28, held against flicker.
         if (s.has(SIG_OUT_TEMP) && !s.pinned(SIG_OUT_TEMP)) _temp.step(s.get(SIG_OUT_TEMP), nowMs);

@@ -222,6 +222,7 @@ namespace Canbox
         uint32_t _climateChanges = 0;
         uint32_t _last28 = 0;           // FNV of the last 0x28 payload, 0 = none
         TempHold _temp;                  // the outside temperature shown (tick)
+        uint32_t _now = 0;               // the last tick's clock: values older than FieldView's limit are not sent
         bool     _msgOn[MAX_MESSAGES];
         Sched    _sched[MAX_MESSAGES];
     };

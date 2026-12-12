@@ -357,4 +357,9 @@ namespace Vehicle
     // (setVerified); anyone may read it, from any task. False until then.
     bool verified(uint8_t s);
     void setVerified(uint8_t s, bool v);
+
+    // The climate read's interval in ms (CarDiag; 0 while it is off), so a
+    // reader can tell a diag value gone stale (Canbox::FieldView). Any task.
+    void     setDiagPeriodMs(uint32_t ms);
+    uint32_t diagPeriodMs();
 }

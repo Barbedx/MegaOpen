@@ -323,6 +323,10 @@ namespace Vehicle
         s_verified[s >> 3] = v ? (uint8_t)(s_verified[s >> 3] | bit) : (uint8_t)(s_verified[s >> 3] & ~bit);
     }
 
+    static volatile uint32_t s_diagPeriodMs = 0;   // an aligned word: atomic on the S3
+    void     setDiagPeriodMs(uint32_t ms) { s_diagPeriodMs = ms; }
+    uint32_t diagPeriodMs() { return s_diagPeriodMs; }
+
     uint8_t sigByName(const char* name)
     {
         if (!name) return SIG_COUNT;
