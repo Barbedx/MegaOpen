@@ -56,6 +56,7 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.CarView
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.companion.App
+import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
 import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.CompanionTheme
@@ -96,12 +97,15 @@ class CarActivity : ComponentActivity() {
         lifecycleScope.launch {
             val stored = graph.settings.values.first { it.loaded }.car
             var l = stored
-            intent?.getStringExtra("engine")?.let { l = l.copy(engine = it) }
-            intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
-            // adb test hooks, like engine and body: the door window's size and opacity (%)
-            intent?.getStringExtra("doorSize")?.toIntOrNull()?.let { l = l.copy(doorSize = it.coerceIn(40, 120)) }
-            intent?.getStringExtra("doorCarOnly")?.let { l = l.copy(doorCarOnly = it == "1") }
-            intent?.getStringExtra("doorOpacity")?.toIntOrNull()?.let { l = l.copy(doorOpacity = it.coerceIn(30, 100)) }
+            // adb test hooks (debug builds only: the activity is exported, and a
+            // release build must not take its look from any app's intent)
+            if (BuildConfig.DEBUG) {
+                intent?.getStringExtra("engine")?.let { l = l.copy(engine = it) }
+                intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
+                intent?.getStringExtra("doorSize")?.toIntOrNull()?.let { l = l.copy(doorSize = it.coerceIn(40, 120)) }
+                intent?.getStringExtra("doorCarOnly")?.let { l = l.copy(doorCarOnly = it == "1") }
+                intent?.getStringExtra("doorOpacity")?.toIntOrNull()?.let { l = l.copy(doorOpacity = it.coerceIn(30, 100)) }
+            }
             if (l != stored) graph.settings.setCar(l)
             start(l)
         }
@@ -140,6 +144,7 @@ class CarActivity : ComponentActivity() {
     }
 
     private fun testIntent(i: Intent?) {
+        if (!BuildConfig.DEBUG) return   // adb test hooks: debug builds only
         i?.getStringExtra("test")?.let { hand(CarDemo.parse(it)) }
         i?.getStringExtra("view")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 3 }
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
