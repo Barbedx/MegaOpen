@@ -361,6 +361,40 @@ void test_handbrake_warns_when_a_gear_goes_in()
     TEST_ASSERT_EQUAL_INT32(-1, off.brake());
 }
 
+// Steady inputs keep coming (the same value each frame): the target is as fresh
+// as they are, so the panel does not show "--" on a current range (1.12.18).
+void test_a_target_is_as_fresh_as_its_inputs()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    State s;
+    s.set(SIG_FUEL_LEVEL, 40, 1000);
+    s.set(SIG_CONS_AVG, 144, 1000);
+    pass(f, s, 1000, true);
+    TEST_ASSERT_TRUE(s.has(SIG_RANGE_CALC));
+    TEST_ASSERT_EQUAL_UINT32(1000, s.stamp(SIG_RANGE_CALC));
+    Expr::SigSet first;
+    s.takeChanged(first);                                       // the targets' own first values
+    // 9 s on, the same values again: no change, yet the stamp follows.
+    s.set(SIG_FUEL_LEVEL, 40, 10000);
+    s.set(SIG_CONS_AVG, 144, 9500);
+    Expr::SigSet ch;
+    s.takeChanged(ch);
+    TEST_ASSERT_FALSE(ch.has(SIG_FUEL_LEVEL));
+    f.step(s, ch, 10000, true);
+    TEST_ASSERT_EQUAL_UINT32(9500, s.stamp(SIG_RANGE_CALC));   // the older of the two
+    TEST_ASSERT_FALSE(ch.has(SIG_RANGE_CALC));                  // not a change: no rule fires
+    TEST_ASSERT_TRUE(s.fresh(SIG_RANGE_CALC, 10000, 5000));
+    // Off the tick: nothing moves.
+    s.set(SIG_FUEL_LEVEL, 40, 12000);
+    s.set(SIG_CONS_AVG, 144, 12000);
+    pass(f, s, 12000, false);
+    TEST_ASSERT_EQUAL_UINT32(9500, s.stamp(SIG_RANGE_CALC));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -374,6 +408,7 @@ int main(int, char**)
     RUN_TEST(test_a_name_keeps_its_slot);
     RUN_TEST(test_a_bound_target_stands_down);
     RUN_TEST(test_a_timed_formula_runs_on_the_tick);
+    RUN_TEST(test_a_target_is_as_fresh_as_its_inputs);
     RUN_TEST(test_check_says_which_row);
     return UNITY_END();
 }

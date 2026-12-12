@@ -17,6 +17,14 @@ namespace Vehicle
         // No value any more (a formula that has none): has() is false again.
         void clear(uint8_t s);
 
+        // A computed value (a formula's target) is as fresh as its inputs:
+        // its timestamp moves up to `ts` without its value changing, so it
+        // is not marked changed. Nothing for a pinned or valueless signal.
+        void restamp(uint8_t s, uint32_t ts)
+        {
+            if (s < SIG_COUNT && !_pinned[s] && _ts[s] && ts && (int32_t)(ts - _ts[s]) > 0) _ts[s] = ts;
+        }
+
         // The bus went silent: speed and rpm read 0 (the head unit and the
         // rules must not keep the last ones), every other decoded value is
         // dropped. Pinned signals stay.

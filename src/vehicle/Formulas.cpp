@@ -259,6 +259,26 @@ namespace Vehicle
                 changed.set(l.target);
             }
         }
+        // A row runs only when an input's VALUE changes, so with steady inputs
+        // its target's timestamp would age and the panel would call a current
+        // value stale ("--" after 5 s, SignalText.h). On the tick, each target
+        // takes the stamp of its oldest input (as fresh as its weakest).
+        if (!tick) return;
+        for (uint16_t k = 0; k < _live.size(); ++k) {
+            const Live& l = *_row[_live[k]];
+            if (_bound.has(l.target) || !st.stamp(l.target)) continue;
+            const Expr::SigSet& in = l.prog.inputs();
+            uint32_t oldest = 0;
+            bool any = false;
+            for (uint16_t s = 0; s < SIG_COUNT; ++s) {
+                if (!in.has((uint8_t)s)) continue;
+                const uint32_t ts = st.pinned((uint8_t)s) ? now : st.stamp((uint8_t)s);
+                if (!ts) continue;                       // no value: it does not date the result
+                if (!any || (int32_t)(ts - oldest) < 0) oldest = ts;
+                any = true;
+            }
+            if (any) st.restamp(l.target, oldest);
+        }
     }
 
     bool Formulas::inputsOf(uint8_t sig, Expr::SigSet& out) const
