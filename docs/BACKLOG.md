@@ -208,6 +208,92 @@ where.
   door window's logic is unchanged from car-link-badge). Where:
   `service/CompanionService.kt` (the frames' collector calls `doors.update`
   without looking at `graph.carScreen`).
+- **2026-12-11 — #292's root cause is f079b6f (2026-11-24, the panel's
+  highlight): a menu screen coalesces in place, its highlights queue FIFO
+  behind it.** Since f079b6f a step inside the window sends only a Highlight,
+  enqueued plain FIFO (`PanelOps::render`, `d.enqueue`), while a scroll sends
+  `showMenu`, which the library puts in `RenderSlot::Menu` and coalesces at
+  the OLD job's place (`CarminatDisplay.cpp:242`). A fast turn queues
+  [screen1][hl][hl]; the next scroll's screen2 replaces screen1 in front, so
+  the glass shows screen2 and then the stale highlights of screen1's window
+  (the row jumps), and every highlight is an acknowledged frame, so the
+  queue drains late ("nothing, then suddenly again"). This is the mirror of
+  the reordering f079b6f fixed. fix/menu-292 (wake the ui task per key, stop
+  at the ends) treats the symptom; waking more often submits more
+  highlights and can lengthen that queue. The fix: one menu op in flight,
+  the next render only after its completion ticket, always the latest
+  cursor (the ui task already tracks tickets, UiWaits). Not done; not seen
+  on glass yet, read from the code. Where: `src/app/PanelMenu.cpp`
+  `render()`, `src/display/PanelOps.cpp` Highlight.
+- **2026-12-11 — boost over K-line? the friend's diesel sketch reads OBD
+  PID 0x0B the same way.** `OBD_DZIAŁA_PRAWIE_NEW.ino` (owner's Downloads):
+  ESP32, OBD2_KLine library, ISO 14230 fast init, header `C0 33 F1`, OBD
+  mode 01 PIDs 0D speed, 05 coolant, 0B MAP (kPa, shown /100 as bar), 0C rpm:
+  a diagnostic poll over K-line, no broadcast frame. On our car the engine's
+  Renault reads work on CAN (`ATSH 7E0`, `21A0`, the 2026-06-14 DDT4all log);
+  the standard OBD probe `7DF 02 01 00` seen on CAN in session 0607 got no
+  answer with the engine idling (788 rpm), so the legal OBD may be on K-line
+  (pin 7) here: not checked. K-line would give PID 0x0B, the MAP after the
+  throttle, not the boost sensor; the T-2CAN has no K-line transceiver.
+  What the captures cover: CAN A only (the car bus, 500k: ECM, ABS, UCH,
+  cluster, UPC, clim all on it); `can2` in the dumps is the head unit's UART.
+  Loaded driving is in them: full pedal (252/255) and torque up to 74 % in
+  sessions 1183 and 2335, 15 and 20 s at >= 50 % torque above 2500 rpm, so
+  boost was built while recording; every varying byte of every frame is a
+  field of the X84 matrix. What would make "not broadcast" proof: one
+  capture with a boost reading beside it (Car Scanner or the experiment
+  branch below) and `tools/can_corr.py corr`.
+- **2026-12-11 — boost IS there: the engine ECU's diagnostic read `21A0`
+  (7E0/7E8), as Car Scanner shows it; it is in no broadcast frame.** (Corrects
+  this session's first entry, "not on the car's bus", which the owner rightly
+  refused.) Car Scanner's own profile for the car
+  (`../MeganeCAN/notes/PR_7E0_7E8_10088_ru.csv`): «PR_ДАВЛЕНИЕ НАДДУВА» (PR041)
+  = request `21A0`, header `7E0`, `0.0578125*(N*256+O)+103` mbar, 120..2200;
+  «PR_ДАВЛЕНИЕ ВПУСКА» (PR032) `0.0578*(D*256+E)+103`; «PR_АТМОСФЕРНОЕ
+  ДАВЛЕНИЕ» `1047-3.7*F`; wastegate duty (PR846) `100*R/256` %. Car Scanner's
+  A is the byte after `61 A0`, so N,O = DDT `21A0` bytes 16-17 «Pression de
+  suralimentation», D,E = bytes 6-7 «Pression collecteur»: the same fields.
+  Decoded from `../MeganeCAN/notes/dt4all log` (2026-06-14, warm idle):
+  `61 A0 B3 BE 65 0D 7A 0D .. 3C 70 5F 00 03` = 13.75 V, 78.8 °C, MAP 302 mbar,
+  atmosphere 999 mbar, boost 998 mbar (atmospheric at idle: the sensor sits
+  before the throttle), wastegate 1.2 %. The old tool's sequence: `ATSH 7E0`,
+  `10 C0`, `3E` keep-alive, `21A0` (a 26-byte multi-frame reply). Not in
+  the broadcast: `0x061` «Pression collecteur» is the LPG frame, absent from
+  all 13 captures; a wider search (every id, every byte and 16-bit word
+  against torque gated by rpm, `tools/can_scan.py corr` and a word scan) finds
+  only the documented torque / pedal fields. The captures hold no 7E0/7E8
+  traffic (no Car Scanner session was recorded alongside). For the board to
+  show it: the owner's OK to add `0x7E0` to CarDiag's allowlist (`10 C0`,
+  `3E 01`, `21 A0`, `10 81`; reads only) and a boost poll beside the climate
+  one, flow control in answer to the reply; CLAUDE.md's CAN A rule and
+  `tools/check_rules.py` change with it. Until then the broadcast stand-ins:
+  `0x181` b3 effective torque, `0x161` b3 max torque.
+- **2026-12-11 — the PTC heater (ТЕН): warm-up fields that switch off with
+  the coolant, four sessions.** `tools/can_scan.py warmup`: while the coolant
+  is cold, `0x1F9` b2.3/5 «Puissance mécanique maximale autorisée» = 1300 W
+  and `0x35D` b1.2/1 «Demande de ralenti accéléré (UCH)» = 1; `0x35D` b4.3/5
+  «Puissance électrique commandée (UCH)» steps 300 / 600 / 1000 W for part of
+  that window; all three drop (1F9 b1.6/2 «coupure consommateurs» -> 2) at a
+  coolant of 64-66 °C (0607, 2079) or 55-57 °C (2527, flapping once). 0607:
+  8 °C -> 300 W at 51-63 °C; 1503: 7 °C -> 600 then 1000 W from 17 °C;
+  2079: 56 °C -> 300/600 W; 2527 (28 °C) none. The same field name is the
+  climate ECU's `21C2` byte 5 (x100 W), and 300/600/1000 look like the
+  stages of a «CTP 1000W» (`21C0` byte 6). Against it: the board's sweep
+  (boot 195, 2026-10-28) read `21C0 -> 61 C0 08 00 00 00 00`, Type CTP 0
+  «pas de CTP», but its next byte says «no evaporator probe» while `0x374`
+  broadcasts a moving evaporator temperature, so this ECU file's config bytes
+  are not trusted yet. The alternator's `0x215` DF 100 % / rotor 12.04 A is
+  its unregulated value (also with the engine stopped), not the heater.
+  Confidence: `0x35D` b4 as the heater's commanded power, medium. To
+  confirm: a cold morning, blower on, heat full; the opt-in diag session
+  reading `21C2` (byte 5) beside `0x35D` b4; blower off should take it to 0;
+  a clamp on the PTC feed. Where: `docs/megane-can-ids.md` has none of these.
+- **2026-12-11 — something on the car's bus sent OBD functional requests.**
+  Session 0607 (2026-11-29): `7DF 02 01 00` and `18DB33F1 02 01 00` (mode 01
+  PID 00, 11- then 29-bit), twice, a typical OBD app's probe; no `7E8` answer.
+  Not the board (CarDiag sends only to 0x744). An ELM327 or the head unit's
+  OBD app? Nothing to fix; worth knowing before trusting a capture as "the
+  car alone".
 - **2026-12-11 — the panel menu jumps under a fast turn (#292; owner: "скаче,
   потім не робить нічого, і раптом знову").** mo-4580 boot 338 (2026-12-09,
   `flash-00.log` 955-1009 s): 35 steps in 1.7 s (958.034-959.713), the 9-row
@@ -1629,3 +1715,6 @@ starts after them. Newest at the bottom.
   Not read: `mo-8428` (bench, last push 2026-11-07). Next review: `mo-4580`
   from `boot-00341` and captures after `r2576`. Findings: the 2026-12-11
   entries above (#292 menu, tyre check, crash, smaller things).
+- **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
+  .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
+  (2026-10-28). Nothing newer than `d0257f5` was in the repo.
