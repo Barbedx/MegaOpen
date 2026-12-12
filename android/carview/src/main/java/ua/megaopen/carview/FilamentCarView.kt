@@ -241,8 +241,19 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         }
     }
 
+    /**
+     * Out of sight on purpose (the door window parked at 1 x 1 px, alpha 0): no
+     * frames at all, though the window system still calls the view visible.
+     * The loop ran there for the whole drive otherwise (audit 2026-12-12).
+     */
+    var paused = false
+        set(v) {
+            field = v
+            if (v) stopLoop() else if (isAttachedToWindow && windowVisibility == VISIBLE) startLoop()
+        }
+
     private fun startLoop() {
-        if (running || scene == null) return
+        if (running || scene == null || paused) return
         running = true; lastFrameNs = 0L; wake()
         Choreographer.getInstance().postFrameCallback(frame)
     }

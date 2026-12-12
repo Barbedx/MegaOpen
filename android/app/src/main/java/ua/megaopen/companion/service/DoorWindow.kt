@@ -53,7 +53,12 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private var side = ""
     private var latest = CarState()
     private val hide = Runnable { fadeOut() }
-    private val warm = Runnable { warming = false; if (AlertWindow.allowed(ctx) && frame == null) make() }
+    private val warm = Runnable {
+        warming = false
+        if (AlertWindow.allowed(ctx) && frame == null) make()
+        // its first frames (the GPU's own warm-up) drawn, it stops until a door opens
+        main.postDelayed({ if (!shown) car?.paused = true }, PARK_AFTER_MS)
+    }
     private val shutTimer = ShutTimer()
 
     /** Builds the window ahead of the first door, [afterMs] from now, once. */
@@ -77,6 +82,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         f.animate().cancel()
         f.alpha = 0f
         resize(f, 1, 1)
+        car?.paused = true   // parked: no frames until it is shown again
     }
 
     private fun resize(f: FrameLayout, w: Int, h: Int) {
@@ -101,6 +107,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         if (!shown) {
             // shut first, then the news: the door opens in front of the driver
             shown = true
+            c.paused = false
             val lk = look()
             applyLook(c, lk)
             val dm = ctx.resources.displayMetrics
@@ -204,6 +211,8 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, x, ctx.resources.displayMetrics).toInt()
 
     companion object {
+        /** A prewarmed window draws its first frames, then stops (FilamentCarView.paused). */
+        private const val PARK_AFTER_MS = 1_500L
         /**
          * The window's width: its height is [pct] % of the screen's (never past 96 %: inside the
          * screen), 16:10, and never wider than 98 % of the screen; at least 240 px.
