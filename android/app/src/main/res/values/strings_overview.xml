@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The overview's words (ui/overview): package P06. -->
+<resources>
+    <!-- the header -->
+    <string name="ov_voice_on">Voice on: tap to mute</string>
+    <string name="ov_voice_off">Voice off: tap to speak</string>
+    <string name="ov_update_ready">An update is ready</string>
+    <string name="ov_update_running">Updating</string>
+    <string name="ov_page">Set %1$d of %2$d</string>
+
+    <!-- the action line -->
+    <string name="att_no_board">No board</string>
+    <string name="att_board_lost">The board stopped answering</string>
+    <string name="att_no_overlay">No «over other apps»</string>
+    <string name="att_no_media">No media access</string>
+    <string name="att_no_mic">No microphone for the beat</string>
+    <string name="att_update">An update is ready</string>
+
+    <!-- the blocks -->
+    <string name="ov_learning">Learning the tyres: %1$d %%</string>
+    <string name="ov_learning_short">learning %1$d %%</string>
+    <string name="ov_wheel_fl">FL</string>
+    <string name="ov_wheel_fr">FR</string>
+    <string name="ov_wheel_rl">RL</string>
+    <string name="ov_wheel_rr">RR</string>
+    <string name="ov_lamps">Lamps</string>
+    <string name="ov_lamp_doors">Doors</string>
+    <string name="ov_lamp_boot">Boot</string>
+    <string name="ov_lamp_lights">Lights</string>
+    <string name="ov_track">Track</string>
+</resources>

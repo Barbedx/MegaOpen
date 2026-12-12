@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The overview's words (ui/overview): package P06. -->
+<resources>
+    <!-- the header -->
+    <string name="ov_voice_on">Голос увімкнено: торкнись, щоб вимкнути</string>
+    <string name="ov_voice_off">Голос вимкнено: торкнись, щоб увімкнути</string>
+    <string name="ov_update_ready">Є оновлення</string>
+    <string name="ov_update_running">Оновлюю</string>
+    <string name="ov_page">Набір %1$d з %2$d</string>
+
+    <!-- the action line -->
+    <string name="att_no_board">Немає плати</string>
+    <string name="att_board_lost">Плата не відповідає</string>
+    <string name="att_no_overlay">Немає дозволу «поверх інших»</string>
+    <string name="att_no_media">Немає доступу до медіа</string>
+    <string name="att_no_mic">Немає мікрофона для ритму</string>
+    <string name="att_update">Є оновлення</string>
+
+    <!-- the blocks -->
+    <string name="ov_learning">Вчу шини: %1$d %%</string>
+    <string name="ov_learning_short">вчу %1$d %%</string>
+    <string name="ov_wheel_fl">ЛП</string>
+    <string name="ov_wheel_fr">ПП</string>
+    <string name="ov_wheel_rl">ЛЗ</string>
+    <string name="ov_wheel_rr">ПЗ</string>
+    <string name="ov_lamps">Лампи</string>
+    <string name="ov_lamp_doors">Двері</string>
+    <string name="ov_lamp_boot">Багажник</string>
+    <string name="ov_lamp_lights">Світло</string>
+    <string name="ov_track">Трек</string>
+</resources>
