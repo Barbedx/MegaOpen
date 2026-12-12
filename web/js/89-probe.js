@@ -22,8 +22,26 @@ const R1='ROW1ABCD',R2='ROW2EFGH',R3='ROW3IJKL',R16=R1+R2;
 const tx=(cells,o)=>({id:'151',b:pbT(cells,o)});
 const info=(loc,cells)=>({id:'151',b:[0x76,0x60,loc,...pbA(cells.padEnd(8,' '))]});
 const pb=(id,g,sends,tick)=>({id,g,sends,tick:!!tick});
-/* порядок — за власником (2026-12-12): спершу простий текст 77 при картинці */
+/* вулиця біля картинки (реверс прошивки Carminat, docs/affa3-reverse.md §6.5,
+   гілка research/affa3-reverse): B3 52 · 15-байтне поле (3E 00 = «>» поточна вулиця,
+   інакше нулі) · назва (15 символів, 14 після «>») · 00; шлеться ПІСЛЯ картинки
+   ведення ([11]=12), панель сама переносить на 2-й рядок */
+const pbStreet=(name,flag=true)=>({id:'151',b:[0xB3,0x52,...(flag?[0x3E,0x00]:[0,0]),...Array(13).fill(0),...pbA(name),0x00]});
+/* текст / число на картинці без бітмапа: 29 0B [2]режим (1 текст, 2 число) [3]число [4..8] 5 символів 00 00 */
+const pbPicText=(mode,num,txt)=>({id:'151',b:[0x29,0x0B,mode,num,...pbA(txt.padEnd(5,'\0').slice(0,5)),0x00,0x00]});
+const PB_HDR_NAVTXT=[0x21,0x0B,0x01,0x01,...pbA('250 M'),0,0,0x12,0x30,0x30];
+/* власний текст з поля вводу картки (ASCII, до 14 після «>») */
+const pbCustom=()=>{const el=document.getElementById('pbText');return ((el&&el.value)||'LITOMSKA, ULIC').slice(0,14)};
+/* порядок: точні проби з реверсу першими, далі за власником простий текст 77 при картинці */
 const PB_STEPS=[
+ pb('S1','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULIC')]),
+ pb('S2','S',()=>[pbPic(PB_HDR_NAV),pbStreet(pbCustom())]),
+ pb('S3','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA')]),
+ pb('S4','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA',false)]),
+ pb('S5','S',[pbStreet('LITOMSKA, ULIC')]),
+ pb('X1','X',[pbPicText(1,1,'250 M')]),
+ pb('X2','X',[pbPicText(2,7,'')]),
+ pb('X3','X',[pbPic(PB_HDR_NAVTXT)]),
  pb('T1','T',[tx(R1)]),
  pb('T2','T',[tx(R16)]),
  pb('T3','T',[tx([...pbA(R1),0x0D,...pbA(R2)])]),
@@ -48,21 +66,23 @@ const PB_STEPS=[
  pb('N1','N',[pbPic(PB_HDR_NAV)]),
  pb('N2','N',[pbPic(PB_HDR_BOOT)]),
 ];
-const PB_GROUPS=['T','C','B','I','N'];
+const PB_GROUPS=['S','X','T','C','B','I','N'];
+const pbSends=s=>typeof s.sends==='function'?s.sends():s.sends;
 const PB_V=['yes','other','no','lost'],PB_ICON={yes:'✓',other:'~',no:'✗',lost:'⚡'};
 const pbLoad=()=>{try{return JSON.parse(localStorage.getItem('mo-probe')||'{}')}catch(e){return {}}};
 const pbSave=st=>{try{localStorage.setItem('mo-probe',JSON.stringify(st))}catch(e){}};
 const pbHex=b=>b.map(h2).join(' ');
 const pbVText=r=>r?r.p+' '+PB_ICON[r.v]+' '+t('pb.v.'+r.v)+(r.note?' · '+r.note:''):'';
-const pbRow=(s,st)=>`<div class="row" data-pb="${s.id}"><div class="l"><b>${s.id}</b><small>${esc(t('pb.s.'+s.id))}</small><small class="mono muted">${esc(s.sends.map(x=>x.id+': '+(x.b.length>20?pbHex(pbMsg(x.b).slice(0,10))+' … ('+x.b.length+' B)':pbHex(pbMsg(x.b)))).join(' | '))}</small><small class="nsv" data-v>${esc(pbVText(st[s.id]))}</small></div><div class="c"><span class="fr"><button class="btn sm pri" type="button" data-send="${s.id}" aria-label="${esc(t('pb.send'))}">▶</button>${PB_V.map(v=>`<button class="btn sm" type="button" data-verdict="${v}" title="${esc(t('pb.v.'+v))}" aria-label="${esc(t('pb.v.'+v))}">${PB_ICON[v]}</button>`).join('')}</span></div></div>`;
+const pbRow=(s,st)=>`<div class="row" data-pb="${s.id}"><div class="l"><b>${s.id}</b><small>${esc(t('pb.s.'+s.id))}</small><small class="mono muted">${esc(pbSends(s).map(x=>x.id+': '+(x.b.length>20?pbHex(pbMsg(x.b).slice(0,10))+' … ('+x.b.length+' B)':pbHex(pbMsg(x.b)))).join(' | '))}</small><small class="nsv" data-v>${esc(pbVText(st[s.id]))}</small></div><div class="c"><span class="fr"><button class="btn sm pri" type="button" data-send="${s.id}" aria-label="${esc(t('pb.send'))}">▶</button>${PB_V.map(v=>`<button class="btn sm" type="button" data-verdict="${v}" title="${esc(t('pb.v.'+v))}" aria-label="${esc(t('pb.v.'+v))}">${PB_ICON[v]}</button>`).join('')}</span></div></div>`;
 function pbCard(){const st=pbLoad();
  return card(t('pb.card'),row('','',t('pb.h'))+
   row(t('pb.link'),`<span class="chip off" id="pbLink">…</span>`,t('pb.linkSub'))+
   row(t('pb.sess'),`<span class="chip off" id="pbSess">…</span>`,t('pb.sessSub'))+
   `<div class="fr"><button class="btn pri" type="button" id="pbOn">${t('pb.on')}</button><button class="btn" type="button" id="pbOff">${t('pb.off')}</button><button class="btn" type="button" id="pbResync">${t('pb.resync')}</button><button class="btn" type="button" id="pbTick">${t('pb.tick')}</button></div>`+
+  `<div class="fr"><input class="in grow" id="pbText" placeholder="${esc(t('pb.textPh'))}" maxlength="14" aria-label="${esc(t('pb.textPh'))}"></div>`+
   `<div class="fr"><input class="in grow" id="pbNote" placeholder="${esc(t('pb.notePh'))}" maxlength="60" aria-label="${esc(t('pb.notePh'))}"></div>`+
   `<div class="pad"><b class="mono" id="pbNow">—</b> <span class="muted" id="pbWhat"></span></div>`+
-  PB_GROUPS.map(g=>`<details class="sub"${g==='T'?' open':''}><summary>${esc(t('pb.g.'+g))}</summary>${row('','',t('pb.gh.'+g))}${PB_STEPS.filter(s=>s.g===g).map(s=>pbRow(s,st)).join('')}</details>`).join('')+
+  PB_GROUPS.map(g=>`<details class="sub"${g==='S'?' open':''}><summary>${esc(t('pb.g.'+g))}</summary>${row('','',t('pb.gh.'+g))}${PB_STEPS.filter(s=>s.g===g).map(s=>pbRow(s,st)).join('')}</details>`).join('')+
   `<details class="sub"><summary>${t('pb.frames')}</summary>${row('','',t('pb.framesH'))}<div class="fr"><label class="cbh"><input type="checkbox" class="cb" id="pbAll"> ${t('pb.all')}</label></div><div class="log" id="pbLog"></div></details>`,
   'pbCard','custom full')}
 function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,lines=[];
@@ -87,7 +107,7 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
  const send=async s=>{if(cur)throw new Error(t('pb.verdictFirst',cur.p));
   const p=nextP();cur={p,id:s.id};$('#pbNow').textContent=p+' · '+s.id;$('#pbWhat').textContent=t('pb.s.'+s.id);
   await mark(p+' '+s.id+' rdy');await text(p+' RDY');await sleep(1500);
-  await mark(p+' '+s.id+' send');for(const x of s.sends)await raw(x);if(s.tick)tickStart();
+  await mark(p+' '+s.id+' send');for(const x of pbSends(s))await raw(x);if(s.tick)tickStart();
   await sleep(1000);const ok=await link();return {note:ok?t('pb.sent',p):t('pb.lost')}};
  const verdict=async(id,v,btn)=>{if(!cur||cur.id!==id)throw new Error(t('pb.sendFirst'));
   const note=$('#pbNote').value.trim(),p=cur.p;tickStop();
