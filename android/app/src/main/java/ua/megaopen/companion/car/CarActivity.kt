@@ -18,6 +18,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -232,9 +232,9 @@ class CarActivity : ComponentActivity() {
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     @Composable
     private fun Screen() {
-        // PiP, or a narrow tall window (the launcher's vertical slot): the compact layout, no buttons or bars
-        val cfg = LocalConfiguration.current
-        val compact = pip || (cfg.screenWidthDp < 600 && cfg.screenHeightDp > cfg.screenWidthDp)
+        // A wide PiP: the compact layout, no buttons or bars. A tall window (PiP, the launcher's
+        // vertical slot, a split screen) shows the car alone: see below.
+        val compact = pip
         var settings by remember { mutableStateOf(false) }
         // the test-by-hand bar: developer mode only (CarLook.dev), hidden until its button is pressed
         var test by remember { mutableStateOf(false) }
@@ -261,9 +261,12 @@ class CarActivity : ComponentActivity() {
             delay(250)
             veil.animateTo(0f, tween(350))
         }
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             AndroidView(factory = { car }, modifier = Modifier.fillMaxSize())
             if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
+            // Taller than wide: the car alone, nothing over it (owner, 2026-12-12); measured live,
+            // so resizing the window switches at once. The car still moves (doors, roof, lamps).
+            if (maxHeight > maxWidth) return@BoxWithConstraints
 
             // The narrow window (PiP, the launcher's slot): swipe between the pages, the car last and first shown
             val pager = rememberPagerState(initialPage = PAGE_CAR) { 3 }
