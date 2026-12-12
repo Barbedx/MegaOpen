@@ -33,6 +33,13 @@ map; this file is the "where do I look" index for a session in the car.
   key is a step there (the recipe is in `Migrations.h`). A step removes the
   old key in the same step: nothing is kept "for later". `tools/check_rules.py`
   fails on a key Config reads but never writes.
+- **No compatibility shims (owner, 2026-12-12).** A breaking change is OK:
+  the app talks to boards of its own release line only (1.12.x now), the page
+  to its own firmware, a file format moves by one migration step and the old
+  reader goes. Do not add "if the board is older / the field is missing, do it
+  the old way" paths; a shim is a rare exception the owner asks for by name.
+  Stored settings still move only through `src/cfg/Migrations.*` (that is a
+  format step, not a shim).
 - **Never force-push** `master`. Commits use the repo-local identity
   (`www.andruxa@gmail.com`); check `git log -1 --format='%ae %ce'` before a push.
 - **Opening the USB serial port can reset the board.** Prefer the web log
