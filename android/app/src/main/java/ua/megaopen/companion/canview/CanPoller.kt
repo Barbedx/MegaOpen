@@ -10,13 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.board.Board
-import ua.megaopen.companion.car.CarFeed
 
 /**
  * The CAN view's data: the board's own routes polled while the screen is up
  * (GETs only; one POST, the sniffer switch, is the user's button). Nothing
- * here needs new firmware: /api/map (values, ages, bindings; the values from
- * the car feed's own poll when it is fresh, CarFeed.boardLive), /api/can/ids
+ * here needs new firmware: /api/map (values, ages, bindings), /api/can/ids
  * (the frames' last bytes), /api/messages and /api/canbox/last (what is sent
  * to the head unit). The app's side comes from AppGraph.car and .tyres.
  */
@@ -61,12 +59,8 @@ class CanPoller(private val graph: AppGraph) {
             while (true) {
                 if (!paused()) {
                     guard {
-                        // The car feed's answer when it is this board's and fresh: one GET less a second.
-                        val shared = CarFeed.fresh(graph.car.boardLive.value, board, System.currentTimeMillis())
-                        if (shared != null) {
-                            if (metas.isEmpty()) metas = CanData.metas(shared.meta)
-                            live = CanData.live(metas, shared.live)
-                        } else if (metas.isEmpty()) {
+                        // every signal with its source and age: the screen's own poll (the car feed asks only its names)
+                        if (metas.isEmpty()) {
                             val j = get(board, "/api/map?live=1&meta=1")
                             metas = CanData.metas(j); live = CanData.live(metas, j)
                         } else live = CanData.live(metas, get(board, "/api/map?live=1"))

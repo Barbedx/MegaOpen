@@ -12,7 +12,6 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -22,33 +21,30 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
 import ua.megaopen.companion.alerts.TyreAlerts
-import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.MainActivity
-import java.io.IOException
 
 /**
  * An alert while its condition lasts. The board raises a reminder once, on
  * its rising edge; here, for an alert with a repeat (Голос › each alert), the
- * signal is read every [CHECK_MS] (from the car feed's fresh answer, else
- * `/api/signal`) and the phrase is said again every N seconds until the
- * signal is 0 again. Each
+ * signal is read every [CHECK_MS] from the car feed (the board's values; the
+ * reminders are in Sig.FEED) and the phrase is said again every N seconds
+ * until the signal is 0 again. Each
  * alert also has a notification, there while it lasts.
  *
- * A board without `/api/signal` (before 1.6.0) or one gone for good: the
- * alert is said once, as before.
+ * No board frame for a while (the link gone): the repeat stops after a few
+ * checks that could not tell.
  */
 class Reminders(
     private val ctx: Context,
     private val scope: CoroutineScope,
     private val settings: Settings,
-    private val connection: BoardConnection,
     private val say: (String) -> Unit,
     /** The alert's condition on this device (the tyre check), or null: not one of those, ask the board. */
     private val local: (Alert) -> Boolean? = { null },
-    /** The car feed's last answer from the board (CarFeed.boardLive): read instead of a GET when fresh. */
-    private val boardLive: () -> CarFeed.BoardLive? = { null },
+    /** The car feed's latest frame (AppGraph.car): the board's values, when it is a fresh board frame. */
+    private val frame: () -> CarFeed.Frame? = { null },
 ) {
     private val jobs = HashMap<String, Job>()
 
@@ -100,26 +96,8 @@ class Reminders(
         jobs.clear()
     }
 
-    /** The signal still on: true; off: false; can't tell now: null; can't tell ever (no endpoint): false. */
-    private suspend fun still(sig: String): Boolean? {
-        val b = connection.board.value ?: return null
-        CarFeed.fresh(boardLive(), b, System.currentTimeMillis())?.let { return CarFeed.on(it, sig) }
-        return try {
-            val r = b.request("GET", "/api/signal?name=$sig", timeoutMs = 5_000)
-            when (r.code) {
-                200 -> {
-                    val j = org.json.JSONObject(r.text())
-                    j.optBoolean("has") && j.optLong("value") != 0L
-                }
-                404 -> false
-                else -> null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            null
-        }
-    }
+    /** The signal still on: true; off: false; can't tell now (no fresh board frame): null. */
+    private fun still(sig: String): Boolean? = CarFeed.boardOn(frame(), sig)
 
     private fun show(sig: String, a: Alert, label: Int?, text: String, lasting: Boolean) {
         if (!settings.values.value.notify) return

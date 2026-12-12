@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed (breaking: the app and the board of 1.12.18 go together)
+- Companion takes the car from the board alone: the head unit's canbox (com.syu.ms) is no longer a source (it only echoed what the board sends over the UART; the CAN screen still shows it beside the board's frames). The live feed asks only the signals it reads, by name (`GET /api/live?names=…`, `Sig.FEED`) instead of all 242 positionally every 400 ms; a request is given up after 2 s and a board answer older than 1.5 s is shown as no data, not as the last values. `/api/signal` is gone (the reminders read the feed).
+- Companion: every board signal name the app reads lives in `Sig.kt`; a test checks each against the board's table (`src/vehicle/Signals.cpp`).
+
+### Removed
+- Companion: the board tyre values (`tyre_*`, boards before 1.12.16) in the tyre panel; the app's own check is the only one.
+
 ### Fixed
 - A formula's value (Trip › Range, own signals) read "--" on the panel while current: a formula runs only when an input's value changes, so with steady inputs its timestamp aged past 5 s. On each formula tick a target now takes the timestamp of its oldest input (`State::restamp`), without counting as a change.
 - The verified marks were rewritten false-then-true for every formula target on each map edit, pin or test; the head unit's task on the other core could read the false one (the 0x28 climate bytes). They are worked out first and each written once, only when it changes.

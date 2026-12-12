@@ -2,9 +2,29 @@ package ua.megaopen.companion.car
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SigTest {
+    /** The board's signal names, from its table (src/vehicle/Signals.cpp, rows `{"name", ...}`). */
+    private val board: Set<String> by lazy {
+        val f = listOf("../../src/vehicle/Signals.cpp", "../src/vehicle/Signals.cpp", "src/vehicle/Signals.cpp")
+            .map { java.io.File(it) }.first { it.exists() }
+        Regex("""\{"([a-z][a-z0-9_]*)",""").findAll(f.readText()).map { it.groupValues[1] }.toSet()
+    }
+
+    @Test fun everyNameTheFeedAsksIsTheBoards() {
+        assertTrue(board.size > 100)                     // the table was read
+        val missing = Sig.FEED.filter { it !in board && it !in Sig.NOT_BOARD }
+        assertEquals("names the board does not have (light_dipped once)", emptyList<String>(), missing)
+        for (n in Sig.NOT_BOARD) assertTrue("$n is the board's now: take it out of NOT_BOARD", n !in board)
+    }
+
+    @Test fun everyGraphIsFed() {
+        for (m in Telemetry.MEASURES)
+            assertTrue("${m.sig}: a graph the feed never asks for", m.sig in Sig.FEED || m.sig == Sig.WHEEL_SPREAD)
+    }
+
     @Test fun steeringIsTurnedOverOnce() {
         assertEquals(10f, Sig.steeringDeg(-10.0), 0f)    // the board: 10 deg left = -10
         assertEquals(-10f, Sig.steeringDeg(10.0), 0f)

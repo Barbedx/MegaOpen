@@ -194,9 +194,7 @@
     <string name="car_home_note">Двері, світло, швидкість і дорога — з канбокса магнітоли; плата додає кермо, туманки, стоп та інше. Згортається в картинку в картинці.</string>
     <string name="car_open">Відкрити 3D-машинку</string>
     <string name="car_kmh">км/год</string>
-    <string name="car_src_canbox">канбокс</string>
     <string name="car_src_board">плата</string>
-    <string name="car_src_both">канбокс + плата</string>
     <string name="car_src_demo">демо</string>
     <string name="car_demo">Демо: вигадана поїздка</string>
     <string name="car_src_manual">вручну</string>

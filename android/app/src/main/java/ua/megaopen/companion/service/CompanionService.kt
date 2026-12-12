@@ -67,8 +67,8 @@ class CompanionService : LifecycleService() {
         graph.snapshot.start()
         // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
         lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
-        reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection, { text -> speak(text) },
-            local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, boardLive = { graph.car.boardLive.value })
+        reminders = Reminders(this, lifecycleScope, graph.settings, { text -> speak(text) },
+            local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, frame = { graph.car.frames.value })
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
@@ -81,7 +81,7 @@ class CompanionService : LifecycleService() {
             graph.car.frames.filterNotNull().collect { f ->
                 // the tyre check on the real data only (the board's wheels), never the demo;
                 // dt runs from the last board frame, so a long gap is the car having been off
-                if (f.source.contains("board")) {
+                if (f.source == "board") {
                     val now = System.nanoTime()
                     val st = graph.settings.values.value
                     if (itpms.config != st.itpms) itpms.config = st.itpms

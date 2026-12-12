@@ -176,6 +176,8 @@ private fun Sent(graph: AppGraph, s: CanPoller.Snapshot, q: String) {
 /** "What the head unit parsed" (com.syu.ms) beside what the board sent: the same fact twice, differences marked. */
 @Composable
 private fun HuParsed(graph: AppGraph, s: CanPoller.Snapshot, t: String) {
+    // bound while this section is on screen: nothing else reads the head unit's canbus service now
+    androidx.compose.runtime.DisposableEffect(Unit) { graph.syu.start(); onDispose { graph.syu.stop() } }
     val state by graph.syu.state.collectAsStateWithLifecycle()
     val values by graph.syu.values.collectAsStateWithLifecycle()
     val dash by graph.syu.dash.collectAsStateWithLifecycle()

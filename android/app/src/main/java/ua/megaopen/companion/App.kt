@@ -48,10 +48,10 @@ class AppGraph(app: Application) {
     val boardLog = BoardLog(scope, connection)
     val snapshot = SettingsSnapshot(app, boardLog)
     val brightness = MsBrightness(app, boardLog)
-    /** The head unit's own canbus service (com.syu.ms): the car feed reads it, the CAN view shows what it parsed. */
+    /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */
     val syu = SyuCanbus(app)
     /** The car, one stream for the app: run by the service, read by the car screen, PiP and the door window. */
-    val car = CarFeed(syu, connection.board) { settings.values.value.car.demo }
+    val car = CarFeed(connection.board) { settings.values.value.car.demo }
     /** The app's own tyre check (itpms/), run by the service, shown by the car screen. */
     val tyres = MutableStateFlow<ua.megaopen.companion.itpms.ItpmsAuto.View?>(null)
     /** The car screen is on screen (full or PiP): it shows the doors itself, so the door window stays away. */

@@ -75,15 +75,15 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
      */
     fun update(v: Map<String, Double>, dtS: Double): Boolean {
         if (dtS >= PARK_GAP_S) parked = true          // the car was off
-        val speed = v["speed"] ?: return false
+        val speed = v[Sig.SPEED] ?: return false
         if (dtS <= 0 || dtS > 1.0) return false
         if (speed < 1.0) { stoppedS += dtS; if (stoppedS >= STOP_S) parked = true } else stoppedS = 0.0
         saved = saved.copy(km = saved.km + speed / 3.6 * dtS / 1000)
         val w = Sig.WHEELS.map { v[it] ?: return false }
         val steady = speed in 40.0..130.0 &&
-            abs(v["steering"] ?: 0.0) < 15 &&
-            (v["brake"] ?: 0.0) == 0.0 &&
-            (v["throttle"] ?: 20.0) < 60
+            abs(v[Sig.STEERING] ?: 0.0) < 15 &&
+            (v[Sig.BRAKE] ?: 0.0) == 0.0 &&
+            (v[Sig.THROTTLE] ?: 20.0) < 60
         val mean = w.sum() / 4
         if (!steady || mean <= 0) return false
         for (i in 0 until 4) winSum[i] += w[i] / mean

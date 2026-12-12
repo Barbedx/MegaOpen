@@ -3,19 +3,62 @@ package ua.megaopen.companion.car
 import kotlin.math.roundToInt
 
 /**
- * The board's signal names (src/vehicle/Signals.cpp) the app reads in more
- * than one place, and what those values mean, written once: the car view,
- * the telemetry, the tyre check and the CAN view all read them through here.
+ * The board's signal names (src/vehicle/Signals.cpp) the app reads, and what
+ * those values mean, written once: the car view, the telemetry, the tyre check,
+ * the reminders and the CAN view read them through here. SigTest checks every
+ * name against the board's table.
  */
 object Sig {
+    const val SPEED = "speed"
+    const val RPM = "rpm"
     const val ROOF_POS = "roof_pos"
     const val STEERING = "steering"
+    const val DOOR_FL = "door_fl"
+    const val DOOR_FR = "door_fr"
+    const val DOOR_RL = "door_rl"
+    const val DOOR_RR = "door_rr"
+    const val BOOT = "boot"
+    const val BONNET = "bonnet"
+    const val LIGHT_POS = "light_pos"
     /** The dipped beam: "light_dip" on the board (not "light_dipped"). */
     const val LIGHT_DIP = "light_dip"
+    const val LIGHT_MAIN = "light_main"
+    const val FOG_FRONT = "fog_front"
+    const val FOG_REAR = "fog_rear"
+    const val BRAKE = "brake"
+    const val IND_LEFT = "ind_left"
+    const val IND_RIGHT = "ind_right"
+    const val REVERSE = "reverse"
+    const val REVERSE_UPC = "reverse_upc"
+    const val GEAR = "gear"
+    const val HANDBRAKE = "handbrake"
+    const val THROTTLE = "throttle"
+    const val ENG_TEMP = "eng_temp"
+    const val BATT_V = "batt_v"
+    const val ACCEL_LAT = "accel_lat"
+    const val YAW_RATE = "yaw_rate"
     const val HEATER_W = "heater_w"
+    /** The board's reminders (factory formula rows), read for the voice's repeat. */
+    const val DRIVE_NO_LIGHTS = "drive_no_lights"
+    const val DRIVE_HANDBRAKE = "drive_handbrake"
+    const val FUEL_LOW = "fuel_low"
+    /** Not a board signal: a user signal of that name in the car file, if the owner makes one (none by default). */
+    const val BOOST = "boost"
+    /** The app's own: the four wheels' spread (Telemetry.withDerived), never asked of the board. */
     const val WHEEL_SPREAD = "wheel_spread"
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */
     val WHEELS = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")
+
+    /** What the live feed asks the board for (`/api/live?names=`): every board signal the app reads. */
+    val FEED: List<String> = listOf(
+        SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
+        LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
+        REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V,
+        ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
+    ) + WHEELS + BOOST
+
+    /** Names in [FEED] that are not in the board's table by design ([BOOST]): SigTest lets them through. */
+    val NOT_BOARD = setOf(BOOST)
 
     /**
      * `roof_pos` as the car view takes it: where the roof is going. 0 up (closed) and 2 closing: up;

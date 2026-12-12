@@ -69,15 +69,15 @@ object Telemetry {
     data class Measure(val sig: String, val title: Int, val unit: String, val min: Float, val max: Float, val decimals: Int = 0, val scale: Float = 1f)
 
     val MEASURES = listOf(
-        Measure("speed", R.string.tel_speed, "km/h", 0f, 160f),
-        Measure("rpm", R.string.tel_rpm, "rpm", 0f, 7000f),
-        Measure("throttle", R.string.tel_throttle, "%", 0f, 100f),
-        Measure("boost", R.string.tel_boost, "bar", -0.8f, 1.6f, 2),
-        Measure("eng_temp", R.string.tel_eng_temp, "°C", 20f, 120f),
-        Measure("batt_v", R.string.tel_batt, "V", 11f, 15f, 1),
+        Measure(Sig.SPEED, R.string.tel_speed, "km/h", 0f, 160f),
+        Measure(Sig.RPM, R.string.tel_rpm, "rpm", 0f, 7000f),
+        Measure(Sig.THROTTLE, R.string.tel_throttle, "%", 0f, 100f),
+        Measure(Sig.BOOST, R.string.tel_boost, "bar", -0.8f, 1.6f, 2),
+        Measure(Sig.ENG_TEMP, R.string.tel_eng_temp, "°C", 20f, 120f),
+        Measure(Sig.BATT_V, R.string.tel_batt, "V", 11f, 15f, 1),
         Measure(Sig.HEATER_W, R.string.tel_heater, "W", 0f, 1000f),
-        Measure("accel_lat", R.string.tel_accel_lat, "g", -1f, 1f, 2),
-        Measure("yaw_rate", R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
+        Measure(Sig.ACCEL_LAT, R.string.tel_accel_lat, "g", -1f, 1f, 2),
+        Measure(Sig.YAW_RATE, R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
         Measure(Sig.WHEEL_SPREAD, R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest
     )
 
@@ -187,30 +187,28 @@ object Telemetry {
 
     @Composable
     private fun Wheels(v: Map<String, Double>, tyres: ItpmsAuto.View?) {
-        val names = listOf("fl", "fr", "rl", "rr")
         val slips = slips(v)
-        val lowIdx = (v["tyre_low"] ?: 0.0).toInt()   // 1…4: the wheel the iTPMS flags, 0 none
         Text(stringResource(R.string.tel_wheels), color = INK, fontSize = 12.sp)
         if (tyres != null && tyres.learned < 1.0)
             Text(stringResource(R.string.tel_learning, (tyres.learned * 100).toInt()), color = INK_DIM, fontSize = 10.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { Wheel(0, names, v, slips, lowIdx, tyres); Wheel(2, names, v, slips, lowIdx, tyres) }
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { Wheel(0, slips, tyres); Wheel(2, slips, tyres) }
             // the car from above, the front up
             Box(Modifier.size(width = 54.dp, height = 104.dp).border(1.5.dp, INK_DIM, RoundedCornerShape(18.dp, 18.dp, 10.dp, 10.dp)))
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.End) { Wheel(1, names, v, slips, lowIdx, tyres); Wheel(3, names, v, slips, lowIdx, tyres) }
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.End) { Wheel(1, slips, tyres); Wheel(3, slips, tyres) }
         }
     }
 
     @Composable
-    private fun Wheel(i: Int, names: List<String>, v: Map<String, Double>, slips: List<Double?>, lowIdx: Int, tyres: ItpmsAuto.View?) {
-        // the app's own check first (learns by itself), the board's iTPMS otherwise
+    private fun Wheel(i: Int, slips: List<Double?>, tyres: ItpmsAuto.View?) {
+        // the app's own check (the board has none since 1.12.16)
         val own = tyres?.takeIf { it.learned >= 1.0 }
-        val dev = own?.devPct?.get(i) ?: v["tyre_" + names[i]]
+        val dev = own?.devPct?.get(i)
         val st = when (own?.state?.get(i)) {
             ItpmsAuto.State.LOW -> WheelStatus(R.string.tel_low, SERIOUS)
             ItpmsAuto.State.WATCH -> WheelStatus(R.string.tel_check, WARNING)
             ItpmsAuto.State.OK -> if (slips[i]?.let { abs(it) > 6 } == true) WheelStatus(R.string.tel_slip, SERIOUS) else WheelStatus(R.string.tel_ok, GOOD)
-            else -> wheelStatus(dev, slips[i], lowIdx == i + 1)
+            else -> wheelStatus(dev, slips[i], false)
         }
         Column(horizontalAlignment = if (i % 2 == 0) Alignment.Start else Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

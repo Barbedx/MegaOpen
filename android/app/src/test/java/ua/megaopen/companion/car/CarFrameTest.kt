@@ -9,12 +9,9 @@ import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 
 class CarFrameTest {
-    private fun v(code: Int, x: Int) = code to SyuCanbus.Value(code, intArrayOf(x), null, null, 0, 1)
-
     @Test fun theBoardsDippedBeamIsLightDip() {
-        // The board's name (src/vehicle/Signals.cpp): its value lights the model, and the canbox's lands on the same key.
+        // The board's name (src/vehicle/Signals.cpp): its value lights the model.
         assertTrue(CarFrame.state(mapOf(Sig.LIGHT_DIP to 1.0), false, false).lamps.dipped)
-        assertEquals(1.0, CarFrame.fromSyu(mapOf(v(SyuCanbus.LAMP_DIPPED, 1)))[Sig.LIGHT_DIP])
         assertEquals("light_dip", Sig.LIGHT_DIP)
     }
 
@@ -25,33 +22,21 @@ class CarFrameTest {
         assertTrue(s.doors.isEmpty())
     }
 
-    @Test fun canboxCodesMapToTheView() {
-        val syu = mapOf(
-            v(SyuCanbus.SPEED_KMH, 57), v(SyuCanbus.DOOR_FL, 1), v(SyuCanbus.DOOR_BOOT, 1), v(SyuCanbus.DOOR_RR, 0),
-            v(SyuCanbus.LAMP_DIPPED, 1), v(SyuCanbus.LAMP_POS, 1), v(SyuCanbus.LAMP_MAIN, 0), v(SyuCanbus.IND_LEFT, 1),
-        )
-        val m = CarFrame.fromSyu(syu)
-        assertTrue(CarFrame.known(m))
-        val s = CarFrame.state(m, leftOn = true, rightOn = false)
-        assertEquals(57f, s.speedKmh, 0f)
-        assertEquals(setOf(Door.FL, Door.BOOT), s.doors)
-        assertTrue(s.lamps.dipped); assertTrue(s.lamps.position); assertFalse(s.lamps.main)
-        assertTrue(s.indicatorLeft); assertFalse(s.hazard)
-    }
-
     @Test fun bothIndicatorsAreHazards() {
         val s = CarFrame.state(emptyMap(), leftOn = true, rightOn = true)
         assertTrue(s.hazard); assertFalse(s.indicatorLeft); assertFalse(s.indicatorRight)
     }
 
-    @Test fun canboxWinsBoardFillsTheRest() {
-        val canbox = mapOf("speed" to 50.0, "door_fl" to 0.0)
-        val board = mapOf("speed" to 49.5, "door_fl" to 1.0, "steering" to -12.5, "fog_front" to 1.0)
-        val s = CarFrame.state(CarFrame.merge(canbox, board), false, false)
-        assertEquals(50f, s.speedKmh, 0f)
-        assertFalse(Door.FL in s.doors)
+    @Test fun theBoardsValuesMapToTheView() {
+        val board = mapOf("speed" to 49.5, "door_fl" to 1.0, "boot" to 1.0, "steering" to -12.5, "fog_front" to 1.0,
+            "light_dip" to 1.0, "light_pos" to 1.0, "light_main" to 0.0)
+        assertTrue(CarFrame.known(board))
+        val s = CarFrame.state(board, leftOn = true, rightOn = false)
+        assertEquals(49.5f, s.speedKmh, 0f)
+        assertEquals(setOf(Door.FL, Door.BOOT), s.doors)
         assertEquals(12.5f, s.steeringDeg, 0f)   // the board's -12.5 (left) is the view's +12.5 (left)
-        assertTrue(s.lamps.fogFront)
+        assertTrue(s.lamps.fogFront); assertTrue(s.lamps.dipped); assertTrue(s.lamps.position); assertFalse(s.lamps.main)
+        assertTrue(s.indicatorLeft); assertFalse(s.hazard)
     }
 
     @Test fun roofGoesWhereTheBoardSaysItIsGoing() {
@@ -60,7 +45,7 @@ class CarFrameTest {
         assertEquals(false, roof(1.0))
         assertEquals(true, roof(2.0))      // closing: raise now
         assertEquals(false, roof(3.0))     // opening: fold now, not at "stowed"
-        assertEquals(null, roof(null))     // no signal (the canbox has none)
+        assertEquals(null, roof(null))     // no signal
     }
 
     @Test fun latchHoldsThroughTheBlink() {
@@ -71,18 +56,20 @@ class CarFrameTest {
         assertFalse(l.update(false, 1801))
     }
 
-    @Test fun boardLiveRows() {
-        val meta = JSONObject("""{"meta":[["speed","km/h",2,0,0,"0","655.35",""],["door_fl","",0,1,0,"0","1",""]]}""")
-        val live = JSONObject("""{"sigs":[[12.34,10,"c",1,0,1],[null,null,"c",0,0,1]]}""")
-        assertEquals(mapOf("speed" to 12.34), CarFrame.values(CarFrame.names(meta), live))
+    @Test fun theLiveAnswerByName() {
+        val live = JSONObject("""{"t":1234,"v":{"speed":[12.34,10],"door_fl":[null,null],"heater_w":[600,40]}}""")
+        assertEquals(mapOf("speed" to 12.34, "heater_w" to 600.0), CarFrame.live(live))
+        assertEquals(emptyMap<String, Double>(), CarFrame.live(JSONObject("{}")))
+        assertTrue(CarFrame.query().startsWith("/api/live?names=speed,"))
     }
 
-    @Test fun sourceNamesWhoGaveData() {
-        val one = mapOf("speed" to 1.0)
-        assertEquals("none", CarFrame.source(emptyMap(), emptyMap()))
-        assertEquals("canbox", CarFrame.source(one, emptyMap()))
-        assertEquals("board", CarFrame.source(emptyMap(), one))
-        assertEquals("canbox+board", CarFrame.source(one, one))
+    @Test fun aReminderReadsOnlyAFreshBoardFrame() {
+        val f = CarFeed.Frame(CarState(), mapOf("drive_no_lights" to 1.0), "board")
+        assertEquals(true, CarFeed.boardOn(f, "drive_no_lights"))
+        assertEquals(false, CarFeed.boardOn(f, "drive_handbrake"))          // no value: off
+        assertEquals(null, CarFeed.boardOn(f.copy(source = "none"), "drive_no_lights"))   // stale: can't tell
+        assertEquals(null, CarFeed.boardOn(f.copy(source = "demo"), "drive_no_lights"))
+        assertEquals(null, CarFeed.boardOn(null, "drive_no_lights"))
     }
 
     @Test fun theHandOverridesTheStateNotTheValues() {

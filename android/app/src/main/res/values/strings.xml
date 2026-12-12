@@ -203,9 +203,7 @@
     <string name="car_home_note">Doors, lights, speed and the road from the head unit\'s canbox; the board adds steering, fogs, brake and the rest. Goes to picture-in-picture.</string>
     <string name="car_open">Open the 3D car</string>
     <string name="car_kmh">km/h</string>
-    <string name="car_src_canbox">canbox</string>
     <string name="car_src_board">board</string>
-    <string name="car_src_both">canbox + board</string>
     <string name="car_src_demo">demo</string>
     <string name="car_demo">Demo: made-up driving</string>
     <string name="car_src_manual">by hand</string>

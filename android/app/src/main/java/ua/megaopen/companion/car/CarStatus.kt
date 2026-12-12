@@ -45,9 +45,7 @@ internal fun CarSpeed(shown: CarState?, source: String?, byHand: Boolean, fps: I
         LinkBadgeView(link, nowMs, Modifier.padding(top = if (pip) 2.dp else 6.dp), small = pip)
         if (!pip) {
             val src = if (byHand) stringResource(R.string.car_src_manual) else when (source) {
-                "canbox" -> stringResource(R.string.car_src_canbox)
                 "board" -> stringResource(R.string.car_src_board)
-                "canbox+board" -> stringResource(R.string.car_src_both)
                 "demo" -> stringResource(R.string.car_src_demo)
                 else -> stringResource(R.string.car_src_none)
             }
@@ -69,7 +67,7 @@ internal fun CarChips(shown: CarState, values: Map<String, Double>, pip: Boolean
         else if (lamps.position) add(Triple(Lamps.position, R.string.car_st_position, Palette.Ok))
         if (lamps.fogFront) add(Triple(Lamps.fogFront, R.string.car_st_fog, Palette.Ok))
         if (lamps.fogRear) add(Triple(Lamps.fogRear, R.string.car_st_fog, Color(0xFFFFB74D)))
-        if ((values["handbrake"] ?: 0.0) != 0.0) add(Triple(Lamps.handbrake, R.string.car_st_handbrake, Palette.Bad))
+        if ((values[Sig.HANDBRAKE] ?: 0.0) != 0.0) add(Triple(Lamps.handbrake, R.string.car_st_handbrake, Palette.Bad))
         // Reverse (R): the source is unverified (CarFrame.reverse)
         if (lamps.reverse) add(Triple(Lamps.reverse, R.string.car_st_reverse, Color(0xFFF5F5F5)))
         if (shown.doors.isNotEmpty()) {
