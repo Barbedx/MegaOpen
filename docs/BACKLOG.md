@@ -17,6 +17,13 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — the pane's rate in the comments is stale: "~2 images/s
+  (measured 21-24 per 10 s)"** (src/cfg/Settings.h paneSpeed, UiTask "the wire
+  delivers ~2 images/s", MediaPane.h "3-5 fps at best"). The car's logs on the
+  T-2CAN say ~8 per second: mo-4580 boot 303 (1.12.9) `panes=494` at 72 s and
+  `1013` at 132 s, 0 failed (8.6/s); boots 294-327 all 7.9-8.6/s. The 2/s was the
+  DevKit bench. The box screens (rc3) cap at 1/s on that wrong figure
+  (UiTask BOX_MIN_MS) and resend the whole `21 05` box with each picture.
 - **2026-12-12 — rc2's "screen jumps from small text to big" (owner), read
   from mo-4580 boots 354/355:** settings `screenMode auto`, `mediaLayout text`,
   `mediaPane tryzubclock`, `splashMode music`, `mediaSource app`. The log has no
