@@ -84,6 +84,17 @@ namespace App
                 static char t[MegaOpen::MediaScreen::ROW_MAX * 2];
                 static char a[MegaOpen::MediaScreen::ROW_MAX * 2];
 
+                // Which source the router reads, said once per change (auto moves
+                // between the app, the head unit and the phone: a jump on the glass
+                // from one track to another is then in the log).
+                {
+                    static char s_src[12] = "";
+                    const char* src = s_d.router->sourceName();
+                    if (strncmp(src, s_src, sizeof(s_src) - 1) != 0) {
+                        LOGI("media", "source: %s -> %s", s_src[0] ? s_src : "-", src);
+                        snprintf(s_src, sizeof(s_src), "%s", src);
+                    }
+                }
                 // The head unit reports no play state or position (Raise protocol).
                 g_media3.setHasTransport(s_d.router->activeSource() != s_d.hu);
 

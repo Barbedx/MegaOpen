@@ -12,7 +12,9 @@ namespace MegaOpen
 {
     namespace CarIcon
     {
-        enum class Icon : uint8_t { Battery, Thermometer, Clock };
+        // Fuel and Gauge: the box screens' car pages; Play and Pause: their
+        // now-playing page with no scene in the pane (BoxPages).
+        enum class Icon : uint8_t { Battery, Thermometer, Clock, Fuel, Gauge, Play, Pause };
 
         // By the first row's unit: volts = the battery, degrees = the
         // thermometer, anything else (or no signal) = the clock, the time now.

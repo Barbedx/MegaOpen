@@ -166,13 +166,6 @@ namespace MegaOpen
 
         // Pure: same inputs and nowMs give the same bytes. Buffers >= ROW_MAX.
         void compose(uint32_t nowMs, char* row1, char* row2, char* row3) const;
-        // Two rows whatever the style: the title and the artist, each marqueed
-        // on cols() (the rows beside the picture, Cfg::Settings::pictureRow3 off).
-        void composeTwo(uint32_t nowMs, char* row1, char* row2) const
-        {
-            titleRow(nowMs, row1);
-            artistRow(nowMs, row2);
-        }
 
         // True when compose() now differs from the last markRendered(); an
         // unchanged repaint still costs 13 frames and an ACK each.
@@ -187,15 +180,11 @@ namespace MegaOpen
         // The menu layout's rows are showMenu's big font: 20 cells (glass sweep
         // 2026-10-25, digits and W alike; its header shows 26).
         static constexpr uint8_t COLS_MENU = 20;
-        // The OEM's rows beside the picture (Cfg::Settings::pictureText, the
-        // `21 05` box's picture variant): 17 cells, from its firmware; not yet
-        // measured on glass.
+        // A row of the box screens (the `21 05` box's picture variant): 17
+        // cells, centred by the panel's firmware rule (glass, rc2 P1/P2).
         static constexpr uint8_t COLS_PICTURE = 17;
-        // `pictureText`: the Info layout's rows go in that box (17), not as
-        // info rows (8).
-        static uint8_t colsFor(Layout l, bool pictureText)
+        static uint8_t colsFor(Layout l)
         {
-            if (l == Layout::Info && pictureText) return COLS_PICTURE;
             return sharesWithPane(l) ? COLS_INFO : l == Layout::Menu ? COLS_MENU : COLS_DEFAULT;
         }
 

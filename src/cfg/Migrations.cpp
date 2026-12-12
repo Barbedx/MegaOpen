@@ -97,6 +97,17 @@ namespace Cfg
                 s.putU8("splMode", splashModeOf(ms, lay));
                 if (!ms) s.remove("splashMs");          // Config's default length instead
             }
+
+            // v9 -> v10 (1.20.0-rc3): the box screens. rc2's two switches for the
+            // rows beside the picture go: "picText" (the `21 05` box, now the box
+            // screens under "boxScr", on by default) and "picRow3" (its third
+            // row), and "longSt" changed its meaning (one long street line ->
+            // the two-row street screen). No carry-over: all three were off by
+            // default and new in rc2.
+            void toV10(Store& s)
+            {
+                drop(s, {"picText", "picRow3", "longSt"});
+            }
         }
 
         uint8_t run(Store& s, uint8_t& was, Carry& carry)
@@ -117,6 +128,7 @@ namespace Cfg
             if (v < 7) toV7(s, carry);
             if (v < 8) toV8(s);
             if (v < 9) toV9(s);
+            if (v < 10) toV10(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

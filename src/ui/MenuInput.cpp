@@ -57,15 +57,18 @@ namespace MenuUi
         if (m != Mode::Open) return v;
 
         switch (a) {
+            // A turn with the knob held (the box screens' page keys) scrolls too.
             case Action::EncCw:
+            case Action::PageNext:
             case Action::SrcNext: v.cmd = Cmd::Next; break;
             case Action::EncCcw:
+            case Action::PagePrev:
             case Action::SrcPrev: v.cmd = Cmd::Prev; break;
             case Action::Ok:
             case Action::Load:    v.cmd = Cmd::Select; break;
             default:              return v;          // volume and the rest pass
         }
-        if (!Keys::isEncoder(a)) hold(a);
+        if (!Keys::isEncoder(a) && !Keys::isPage(a)) hold(a);
         v.what = Verdict::Do::Command;
         return v;
     }

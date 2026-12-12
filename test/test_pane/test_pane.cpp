@@ -161,11 +161,12 @@ static void test_only_media_tape_and_cover_claim_to_use_media()
 {
     // The page says "оздоблення" on the strength of this. A scene that wrongly
     // claimed real data would be inviting somebody to read a level off a random
-    // walk. Tape's packs are the real position; the Cover is the track's own.
+    // walk. Tape's packs are the real position; the Cover is the track's own;
+    // TryzubClock shows the track's position while there is one.
     for (uint8_t i = 0; i < MediaPane::SCENE_COUNT; ++i) {
         const auto s = (MediaPane::Scene)i;
         TEST_ASSERT_EQUAL_MESSAGE(s == MediaPane::Scene::Media || s == MediaPane::Scene::Tape ||
-                                      s == MediaPane::Scene::Cover,
+                                      s == MediaPane::Scene::Cover || s == MediaPane::Scene::TryzubClock,
                                   MediaPane::usesMedia(s),
                                   "usesMedia disagrees with the real scenes");
     }
@@ -1095,6 +1096,21 @@ void test_pane_text_pages_break_at_words()
     TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
 }
 
+// Two rows in one street: row 1 padded to 15 so the panel's wrap starts row 2.
+void test_pane_text_two_rows_wrap_at_fifteen()
+{
+    char o[2 * PT::ROW + 1];
+    PT::twoRows("Bohemian", "Queen", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian       Queen", o);
+    PT::twoRows("Bohemian Rhapsody Live", "Queen and friends forever", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian RhapsoQueen and frien", o);
+    PT::twoRows("Title", "", o);
+    TEST_ASSERT_EQUAL_STRING("Title", o);
+    PT::twoRows("", "Artist", o);
+    TEST_ASSERT_EQUAL_STRING("               Artist", o);
+    TEST_ASSERT_TRUE(strlen(o) <= 2 * PT::ROW);
+}
+
 // A picture with the line: the street first, then the picture, as the OEM.
 void test_pane_text_street_goes_before_the_picture()
 {
@@ -1130,6 +1146,101 @@ void test_pane_text_position_fits_five()
     TEST_ASSERT_EQUAL_STRING("12:34", o);
     PT::position(100000, o);
     TEST_ASSERT_EQUAL_STRING("99:59", o);
+}
+
+// TryzubClock: with a track position, the time under the tryzub moves with it;
+// with none, the clock (owner, 2026-12-12: "00:00" read as a stopped track).
+void test_tryzub_clock_shows_the_track_position()
+{
+    MediaPane p;
+    p.setScene(MediaPane::Scene::TryzubClock);
+    uint8_t a[MediaPane::BYTES], b[MediaPane::BYTES], c[MediaPane::BYTES];
+    p.setHasTransport(true); p.setPlaying(true);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(62, 200); p.compose(b);
+    TEST_ASSERT_TRUE(memcmp(a, b, sizeof(a)) != 0);           // a second on, a new picture
+    p.setPlaying(false); p.compose(c);
+    TEST_ASSERT_TRUE(memcmp(b, c, sizeof(b)) != 0);           // pause draws its bars
+    p.setHasTransport(false); p.setClockSecs(0);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(99, 200); p.compose(b);
+    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a));               // the clock: the position ignored
+}
+
+// ---- the box screens' pages (BoxPages) ----------------------------------------------
+#include "display/BoxPages.h"
+#include "vehicle/Signals.h"
+namespace BP = MegaOpen::BoxPages;
+struct FakeBoxCar {
+    bool    has[Vehicle::SIG_COUNT] = {};
+    int32_t v[Vehicle::SIG_COUNT] = {};
+    static bool    h(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->has[s]; }
+    static int32_t g(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->v[s]; }
+    static bool    f(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->has[s]; }
+    BP::Car view() { BP::Car c; c.has = h; c.get = g; c.fresh = f; c.ctx = this; return c; }
+};
+
+// No car data: only now-playing, and the knob stays on it.
+void test_box_pages_without_a_car_are_media_alone()
+{
+    FakeBoxCar fc;
+    const BP::Car car = fc.view();
+    TEST_ASSERT_TRUE(BP::shown(BP::Page::Media, &car));
+    for (uint8_t i = 1; i < BP::COUNT; ++i) TEST_ASSERT_FALSE(BP::shown((BP::Page)i, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::step(BP::Page::Media, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::step(BP::Page::Media, -1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::firstCar(&car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::firstCar(nullptr));
+}
+
+// A page is offered while one of its signals has a value; paging skips the rest and wraps.
+void test_box_pages_step_over_the_shown_ones()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_ENG_TEMP] = true;  fc.v[Vehicle::SIG_ENG_TEMP] = 92;
+    fc.has[Vehicle::SIG_OUT_TEMP] = true;  fc.v[Vehicle::SIG_OUT_TEMP] = 7;
+    const BP::Car car = fc.view();
+    TEST_ASSERT_EQUAL(BP::Page::Engine, BP::firstCar(&car));
+    TEST_ASSERT_EQUAL(BP::Page::Engine,  BP::step(BP::Page::Media, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Engine, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media,   BP::step(BP::Page::Climate, 1, &car));   // wraps
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Media, -1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Trip, 1, &car));   // from a page not shown
+}
+
+// A car page: its title, then "Label   value" on 17; a row with no value is empty.
+void test_box_pages_car_rows_fit_the_box()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_ENG_TEMP] = true;  fc.v[Vehicle::SIG_ENG_TEMP] = 92;
+    BP::Rows r;
+    BP::carRows(BP::Page::Engine, fc.view(), r);
+    TEST_ASSERT_EQUAL_STRING("ENGINE", r[0]);
+    TEST_ASSERT_TRUE(strlen(r[1]) <= BP::COLS);
+    TEST_ASSERT_NOT_NULL(strstr(r[1], "92"));
+    TEST_ASSERT_EQUAL_STRING("", r[2]);                      // no battery value
+    for (uint8_t p = 1; p < BP::COUNT; ++p) {
+        TEST_ASSERT_TRUE(strlen(BP::title((BP::Page)p)) > 0);
+        TEST_ASSERT_TRUE(strlen(BP::title((BP::Page)p)) <= BP::COLS);
+    }
+}
+
+// Now-playing: title, artist, album or else the position; long ones in pages of 17.
+void test_box_pages_media_rows()
+{
+    BP::Rows r;
+    BP::mediaRows("Bohemian Rhapsody", "Queen", "", "1:23 / 5:55", 0, r);
+    TEST_ASSERT_EQUAL_STRING("Bohemian Rhapsody", r[0]);       // 17: fits
+    TEST_ASSERT_EQUAL_STRING("Queen", r[1]);
+    TEST_ASSERT_EQUAL_STRING("1:23 / 5:55", r[2]);
+    BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", 0, r);
+    TEST_ASSERT_EQUAL_STRING("Paint It Black", r[0]);
+    TEST_ASSERT_EQUAL_STRING("Aftermath", r[2]);
+    BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", MegaOpen::PaneText::PAGE_MS, r);
+    TEST_ASSERT_EQUAL_STRING("(Remastered)", r[0]);
+    for (auto& row : r) TEST_ASSERT_TRUE(strlen(row) <= BP::COLS);
+    BP::mediaRows("---", "", nullptr, nullptr, 0, r);          // the head unit's placeholder
+    TEST_ASSERT_EQUAL_STRING("", r[0]);
 }
 
 int main(int, char**)
@@ -1182,5 +1293,11 @@ int main(int, char**)
     RUN_TEST(test_pane_text_position_fits_five);
     RUN_TEST(test_pane_text_long_line_is_one_page);
     RUN_TEST(test_pane_text_street_goes_before_the_picture);
+    RUN_TEST(test_pane_text_two_rows_wrap_at_fifteen);
+    RUN_TEST(test_tryzub_clock_shows_the_track_position);
+    RUN_TEST(test_box_pages_without_a_car_are_media_alone);
+    RUN_TEST(test_box_pages_step_over_the_shown_ones);
+    RUN_TEST(test_box_pages_car_rows_fit_the_box);
+    RUN_TEST(test_box_pages_media_rows);
     return UNITY_END();
 }

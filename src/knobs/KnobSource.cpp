@@ -38,15 +38,24 @@ namespace Knobs
         e.tMs      = nowMs;
         e.srcId    = SRC_ID;
         e.codeHint = b.code;
-        _emit(e, !Keys::isEncoder(b.action), _ctx);
+        _emit(e, !Keys::isEncoder(b.action) && !Keys::isPage(b.action), _ctx);
     }
 
     int8_t Source::sampleEncoder(uint8_t k, bool a, bool b, uint32_t nowMs)
     {
         if (k >= ENCODERS || !_c.enc[k].enabled) return 0;
         const int8_t d = _quad[k].update(a, b, nowMs);
-        if (d > 0)      fire(_c.enc[k].cw, nowMs);
-        else if (d < 0) fire(_c.enc[k].ccw, nowMs);
+        if (!d) return 0;
+        // Turned with its button held (a knob with a hold): the box screens'
+        // page keys, and the press is spent (no click, no hold on release).
+        Button& s = _btn[k];
+        if (s.seeded && s.stable && !s.holdFired && _c.enc[k].hold.action != Keys::Action::None) {
+            s.turned = true;
+            fire(Binding{d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev, 0}, nowMs);
+            return d;
+        }
+        if (d > 0) fire(_c.enc[k].cw, nowMs);
+        else       fire(_c.enc[k].ccw, nowMs);
         return d;
     }
 
@@ -74,22 +83,19 @@ namespace Knobs
                 pressed = true;
                 s.downMs = nowMs;
                 s.holdFired = false;
+                s.turned = false;
                 // No hold bound: click on the way down. Otherwise wait for release.
                 if (e.hold.action == Keys::Action::None) {
                     s.holdFired = true;
                     ++s.clicks;
                     fire(e.click, nowMs);
                 }
-            } else if (!s.holdFired) {
-                ++s.clicks;
-                fire(e.click, nowMs);
+            } else if (!s.holdFired && !s.turned) {
+                // On the release, so a turn while held can still make it a
+                // page key: held past holdMs = the hold (the menu), else a click.
+                if ((uint32_t)(nowMs - s.downMs) >= e.holdMs) { ++s.holds; fire(e.hold, nowMs); }
+                else                                          { ++s.clicks; fire(e.click, nowMs); }
             }
-        }
-
-        if (s.stable && !s.holdFired && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
-            s.holdFired = true;
-            ++s.holds;
-            fire(e.hold, nowMs);
         }
         return pressed;
     }

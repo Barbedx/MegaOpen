@@ -224,6 +224,18 @@ void test_v9_splash_mode_from_the_length_and_layout()
     TEST_ASSERT_EQUAL_STRING("2", g.kv["splMode"].c_str());
 }
 
+// v10: rc2's picture switches go; the owner's other keys stay.
+void test_v10_drops_the_rc2_picture_switches()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "9"}, {"picText", "1"}, {"picRow3", "1"}, {"longSt", "1"}, {"medLay", "info"}};
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+    TEST_ASSERT_FALSE(f.has("picText"));
+    TEST_ASSERT_FALSE(f.has("picRow3"));
+    TEST_ASSERT_FALSE(f.has("longSt"));
+    TEST_ASSERT_TRUE(f.has("medLay"));
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -261,6 +273,7 @@ int main(int, char**)
     RUN_TEST(test_v8_screen_switches_become_one_choice);
     RUN_TEST(test_v8_keeps_a_stored_choice);
     RUN_TEST(test_v9_splash_mode_from_the_length_and_layout);
+    RUN_TEST(test_v10_drops_the_rc2_picture_switches);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

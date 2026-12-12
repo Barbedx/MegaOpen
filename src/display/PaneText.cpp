@@ -78,6 +78,16 @@ namespace MegaOpen
             return n;
         }
 
+        void twoRows(const char* r1, const char* r2, char* out)
+        {
+            size_t n = 0;
+            for (size_t i = 0; i < ROW; ++i) out[n++] = (r1 && i < strlen(r1)) ? r1[i] : ' ';
+            const size_t l2 = r2 ? strlen(r2) : 0;
+            for (size_t i = 0; i < ROW && i < l2; ++i) out[n++] = r2[i];
+            while (n && out[n - 1] == ' ') --n;
+            out[n] = 0;
+        }
+
         void position(uint32_t secs, char* out)
         {
             if (secs > 99 * 60 + 59) secs = 99 * 60 + 59;

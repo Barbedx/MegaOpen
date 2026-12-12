@@ -383,22 +383,22 @@ namespace Cfg
             G("display", "Display", nullptr, WM),
             {"screenMode", "Screen", "display", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kScreenModes, S_GET(s.screenMode), S_PUT(s.screenMode = (uint8_t)v)},
-            // Beside a picture (Cfg::PaneLine, PaneValue): the line and the
-            // picture's own text. Not under a full-width screen. The web only:
-            // the panel menu's Display level is the owner's (audit 2026-12-11).
-            {"paneLine", "Picture line", "display", SType::Enum, W, AP_UI,
-             0, 0, 0, nullptr, &kPaneLines, S_GET(s.paneLine), S_PUT(s.paneLine = (uint8_t)v)},
-            {"paneValue", "Picture text", "display", SType::Enum, W, AP_UI,
-             0, 0, 0, nullptr, &kPaneValues, S_GET(s.paneValue), S_PUT(s.paneValue = (uint8_t)v)},
             // The panel menu reads it from its own copy; nothing to apply.
             {"menuRowEdit", "Row rewrite", "display", SType::Bool, W, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
-            {"pictureText", "3 rows by pic", "display", SType::Bool, W, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.pictureText), S_PUT(s.pictureText = v != 0)},
-            {"pictureRow3", "3rd row", "display", SType::Bool, W, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.pictureRow3), S_PUT(s.pictureRow3 = v != 0)},
-            {"paneLongStreet", "Long line", "display", SType::Bool, W, AP_UI,
+            // Display › Picture: the screens with the 48x48 picture (owner,
+            // 2026-12-12: every one of them on the glass too, not the web only).
+            // The box screens (BoxPages), the two-row street (B3 52), the line
+            // beside the picture and its own text (Cfg::PaneLine, PaneValue).
+            G("display.pic", "Picture", "display", WM),
+            {"boxScreens", "Box screens", "display.pic", SType::Bool, WM, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.boxScreens), S_PUT(s.boxScreens = v != 0)},
+            {"paneLongStreet", "2 rows+clock", "display.pic", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.paneLongStreet), S_PUT(s.paneLongStreet = v != 0)},
+            {"paneLine", "Picture line", "display.pic", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kPaneLines, S_GET(s.paneLine), S_PUT(s.paneLine = (uint8_t)v)},
+            {"paneValue", "Picture text", "display.pic", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kPaneValues, S_GET(s.paneValue), S_PUT(s.paneValue = (uint8_t)v)},
             // Display › Music: how now-playing looks.
             G("display.music", "Music", "display", WM),
             {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,

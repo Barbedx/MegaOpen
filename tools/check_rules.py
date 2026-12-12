@@ -26,7 +26,7 @@ Rules, by where they bite:
                  onSignalsRenamed) never take the settings lock: a copy or
                  tryLock (Cfg::Config). Functions that run on the keys or hu task must not write the
                  render state (App::Ui's since Step 3: they may only ask, through
-                 armPopup, requestScene, postHuClock and the key popup calls),
+                 armPopup, requestScene, stepPage, postHuClock and the key popup calls),
                  must not reach the panel (App::Panel::lib), must not touch the
                  emitter (the hu task's).
   WebUi*.cpp     httpd posts, stages and reads: it never writes the UART, never
@@ -242,7 +242,7 @@ HU_TASK_FUNCS = [
 # Render state: App::Ui's (src/app/UiPolicy.cpp) since Step 3, the ui task's
 # from Step 4. The state is file-static there, so the compiler keeps other
 # files out of it; what is left to check is which of its calls they make.
-UI_ASKS = ('armPopup', 'releaseGlass', 'requestScene', 'postHuClock', 'queueNotification',
+UI_ASKS = ('armPopup', 'releaseGlass', 'requestScene', 'stepPage', 'postHuClock', 'queueNotification',
            'mediaChanged', 'keyPopupWanted', 'keyPopupMs', 'keyPopupShown')
 RENDER_WRITES = [
     (r'\bApp::Ui::(?!(?:%s)\b)\w+' % '|'.join(UI_ASKS),

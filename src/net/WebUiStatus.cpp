@@ -250,13 +250,16 @@ void WebUi::healthJson(JsonObject d)
             const bool on    = haveMs && ms.mediaAuto;
             const bool reg   = ps.attached && ps.registered;
             const bool haveT = haveMedia && box->title()[0];
+            // The source the router picked (the app, the head unit or the phone)
+            // is heard from: not "no phone" while the app or the head unit talks.
+            const bool live  = _d.router ? _d.router->active() : phone;
             static constexpr const char* W[] = {
                 "media_off",
                 "media_no_panel",
-                "media_no_phone",
+                "media_no_source",
                 "media_no_track",
                 "media_ok"};
-            const uint8_t i = !on ? 0 : !reg ? 1 : !phone ? 2 : !haveT ? 3 : 4;
+            const uint8_t i = !on ? 0 : !reg ? 1 : !live ? 2 : !haveT ? 3 : 4;
             JsonObject o = chain("media", !on ? "off" : i < 4 ? "idle" : "ok", W[i]);
             if (haveMedia) {
                 o["title"]  = box->title();
