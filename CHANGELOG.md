@@ -5,15 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-### Added (AffaDisplay 2.1, #335; nothing of it seen on glass yet)
+## [1.20.0] - 2026-12-12
+
+### Added in rc2 (AffaDisplay 2.1, #335; nothing of it seen on glass yet)
 - «Картинка + текст» (now-playing's Info layout, and «Дані авто + картинка») can draw its rows as the OEM firmware sends them outside route guidance (FUN_090f76d8): rows of 17 in the picture variant of the `21 05` box, then the picture with type 10 (`showTextBesidePicture`). Two rows by default (title and artist; two car values), the third slot empty. Екран › Картинка: «Текст біля картинки (OEM-бокс)» (`pictureText`) and «3-й рядок» (`pictureRow3`), both OFF until the probes P1/P2 show it on glass.
 - The line beside the picture whole: up to 63 characters in one `B3 52`, which the panel wraps at a word (an OEM radio's photo), instead of 15-character pages: «Довгий рядок біля картинки» (`paneLongStreet`), OFF until the probes S6/S7 show the wrap.
 - Сервіс › «Проби дисплея (AFFA3)»: P1/P2 (the box with 2 and 3 rows, then the picture type 10), S6/S7 (a long street with prefix "3" and ">"), X4 (the picture with "300m" in its header, mode 1). Only bytes the OEM firmware builds; the arrow without the capture's "OFF ROAD" pixels; each writes its bytes to the log.
 
-### Fixed
+### Fixed in rc2
+- An update is confirmed as soon as the new image has started (setup done, every critical task running: seconds after boot); it is rolled back only when it did not start within 15 s or crashed before that. A later crash no longer throws the image away (on rc1 a reboot during the probes rolled the board back).
+- The guidance screen and the probes send the street before the picture, as the OEM firmware (FUN_090f76d8) and the navi start capture.
 - Every one-key setting held its own ~600-byte copy of the defaults in RAM (a `static const Settings` per field of Config's table, ~28 kB): one copy now. env:direct linked again (DRAM 37.9 % → 29.3 %).
-
-## [1.20.0] - 2026-12-12
 
 ### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)
 - A line beside the picture (`B3 52`, 15 characters the panel wraps over two rows): Екран › Картинка › «Рядок біля картинки» (`paneLine`: off / track / car row 1; default track). Long text goes in 3 s pages. Wherever a picture is on the glass: a scene beside now-playing's narrow rows, and «Дані авто + картинка».
