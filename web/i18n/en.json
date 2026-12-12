@@ -1739,5 +1739,18 @@
  "pb.s.C75": "command 75 instead of 77, 16 characters",
  "pb.s.C73": "command 73 instead of 77, 16 characters",
  "pb.s.C72": "command 72 instead of 77, 16 characters",
- "pb.s.C71": "command 71 instead of 77, 16 characters"
+ "pb.s.C71": "command 71 instead of 77, 16 characters",
+ "pb.textPh": "your street text for S2 (up to 14 characters, ASCII)",
+ "pb.g.S": "S. The street beside the picture (B3 52, from the firmware) — first",
+ "pb.gh.S": "How the Carminat navigation sends the street: the guidance picture ([11]=12) first, then B3 52 + a 15-byte field (3E 00 = \">\") + the name + 00. The panel should wrap it to a second row itself.",
+ "pb.s.S1": "the exact probe: guidance picture, \">LITOMSKA, ULIC\"",
+ "pb.s.S2": "the same with your text from the field above",
+ "pb.s.S3": "15 characters \"LITOMSKA, ULICA\" after \">\"",
+ "pb.s.S4": "no \">\" (the field zeroed), 15 characters",
+ "pb.s.S5": "B3 52 alone, no new picture",
+ "pb.g.X": "X. Text and number on the picture (29 0B)",
+ "pb.gh.X": "29 0B updates the picture's caption without the bitmap: [2] mode (1 text, 2 number), [3] number, [4..8] 5 characters. X3 is the same in the picture header.",
+ "pb.s.X1": "29 0B, text \"250 M\"",
+ "pb.s.X2": "29 0B, number 7",
+ "pb.s.X3": "the picture with \"250 M\" in its header ([2]=1)"
 }

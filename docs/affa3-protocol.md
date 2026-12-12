@@ -291,7 +291,7 @@ So the info list is "a 3-row text, row 0 selected" and the text screen is "a
 
 ### 3.5 Candidates not yet tried, in the order to run them
 
-The owner's correction (2026-12-12): the screen to find is **a plain text
+The firmware reverse (2026-12-12, S and X rows) came after; they run first. The owner's correction (2026-12-12): the screen to find is **a plain text
 mode like the radio's own `77`, only taking long text or two rows**, beside
 the picture. Not pixels in the bitmap, not a menu. So the `77` variants go
 first. Every row is a button on the probe page (`web/js/89-probe.js`, ids
@@ -300,6 +300,12 @@ below), sent with the arrow picture already on the glass. Text on glass:
 
 | id | probe (payload, PCI added by the page) | why |
 | --- | --- | --- |
+| **S1** | guidance picture (`[11] = 12`), then `B3 52 3E 00 00×13 "LITOMSKA, ULIC" 00` | **the exact frame from the Carminat firmware** (docs/affa3-reverse.md §6.5, branch research/affa3-reverse): a 15-byte field (`3E 00` = ">" for the current street), the name, NUL; the panel wraps it to row 2 |
+| S2 | S1 with the text typed on the page (≤ 14) | the owner's own text |
+| S3 / S4 | 15 characters after ">" / no ">" (field zeroed) | the name's width; the flag |
+| S5 | `B3 52` alone, no new picture | does it need the picture just before? |
+| X1 / X2 | `29 0B 01 01 "250 M" 00 00` / `29 0B 02 07 …` | the picture's caption/number without the bitmap (firmware) |
+| X3 | the picture with `[2] = 1`, `[3] = 1`, `[4..8] = "250 M"` | the same caption in the picture header |
 | T1 | `77 55 55 FF 60 01 "ROW1ABCD"` | control: today's one row |
 | T2 | same, 16 cells (len 22) | does a longer declared text show more? |
 | T3 | 8 + `0D` + 8 | the fullscreen's row separator |
