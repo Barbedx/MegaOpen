@@ -276,6 +276,7 @@
     <string name="link_age_m">%1$d хв</string>
     <string name="link_age_h">%1$d год</string>
     <string name="car_pip">Картинка в картинці</string>
+    <string name="car_menu">Меню</string>
     <string name="car_settings">Налаштування машинки</string>
     <string name="car_reset_view">Скинути ракурс</string>
     <string name="car_close">Закрити</string>

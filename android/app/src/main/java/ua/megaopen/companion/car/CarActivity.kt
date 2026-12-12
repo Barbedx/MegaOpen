@@ -1,5 +1,6 @@
 package ua.megaopen.companion.car
 
+import android.app.ActivityOptions
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
@@ -23,12 +24,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +59,8 @@ import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.companion.App
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
+import ua.megaopen.companion.ui.MainActivity
+import ua.megaopen.companion.ui.slot
 import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.CompanionTheme
 import ua.megaopen.companion.ui.rememberClock
@@ -208,6 +213,20 @@ class CarActivity : ComponentActivity() {
         car.road(l.road)
     }
 
+    /**
+     * The app's menu (MainActivity, never redirected back to the car). [fullScreen]: from the car in
+     * the launcher's slot, in a task of its own on the main display, so it does not open inside the
+     * slot again.
+     */
+    private fun openMenu(fullScreen: Boolean) {
+        val i = Intent(this, MainActivity::class.java).putExtra(MainActivity.MENU, true)
+        // the page's button: MainActivity is singleTask, so it opens in its own task either way
+        if (!fullScreen) { startActivity(i); return }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        val o = if (Build.VERSION.SDK_INT >= 26) ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle() else null
+        startActivity(i, o)
+    }
+
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26) return
         try {
@@ -232,8 +251,8 @@ class CarActivity : ComponentActivity() {
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     @Composable
     private fun Screen() {
-        // A wide PiP: the compact layout, no buttons or bars. A tall window (PiP, the launcher's
-        // vertical slot, a split screen) shows the car alone: see below.
+        // A wide PiP: the compact layout, no buttons or bars. A tall small window (PiP, the
+        // launcher's slot) shows the car alone: see below.
         val compact = pip
         var settings by remember { mutableStateOf(false) }
         // the test-by-hand bar: developer mode only (CarLook.dev), hidden until its button is pressed
@@ -264,9 +283,13 @@ class CarActivity : ComponentActivity() {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             AndroidView(factory = { car }, modifier = Modifier.fillMaxSize())
             if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
-            // Taller than wide: the car alone, nothing over it (owner, 2026-12-12); measured live,
-            // so resizing the window switches at once. The car still moves (doors, roof, lamps).
-            if (maxHeight > maxWidth) return@BoxWithConstraints
+            // A small tall window (PiP, the launcher's slot: ui/slot, as MainActivity tells it): the car
+            // alone, nothing over it (owner, 2026-12-12); a tap on it opens the menu full screen. Full
+            // screen in portrait keeps the buttons: 1.20.5 hid them there too and left no way to the
+            // menu (owner). Measured live: resizing the window switches at once.
+            val carOnly = maxHeight > maxWidth && slot(this@CarActivity).first
+            SideEffect { car.onTap = if (carOnly) ({ openMenu(fullScreen = true) }) else null }
+            if (carOnly) return@BoxWithConstraints
 
             // The narrow window (PiP, the launcher's slot): swipe between the pages, the car last and first shown
             val pager = rememberPagerState(initialPage = PAGE_CAR) { 3 }
@@ -288,6 +311,7 @@ class CarActivity : ComponentActivity() {
 
             // buttons, top right
             if (!compact) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RoundButton({ openMenu(fullScreen = false) }) { Icon(Icons.Filled.Menu, stringResource(R.string.car_menu)) }
                 if (Build.VERSION.SDK_INT >= 26) RoundButton({ enterPip() }) { Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) }
                 RoundButton({ tele = !tele }) { Icon(Icons.Filled.ShowChart, stringResource(R.string.tel_title)) }
                 if (l.dev) RoundButton({ test = !test; settings = false }) { Icon(Icons.Filled.Tune, stringResource(R.string.car_test)) }

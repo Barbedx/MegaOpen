@@ -285,6 +285,7 @@
     <string name="link_age_m">%1$d min</string>
     <string name="link_age_h">%1$d h</string>
     <string name="car_pip">Picture in picture</string>
+    <string name="car_menu">Menu</string>
     <string name="car_settings">Car settings</string>
     <string name="car_reset_view">Reset the view</string>
     <string name="car_close">Close</string>

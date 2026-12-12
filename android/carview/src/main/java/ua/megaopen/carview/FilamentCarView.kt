@@ -50,6 +50,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** Called with an error message when the scene cannot be built. */
     var onError: ((String) -> Unit)? = null
 
+    /** A single tap on the car (not a drag or the double tap that resets the view); null: ignored. */
+    var onTap: (() -> Unit)? = null
+
     // A TextureView, not a SurfaceView: it draws inside the window, so the host's
     // views on top (Compose included) and PiP need nothing special.
     private var surface = TextureView(context)
@@ -273,6 +276,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             orbit.drag(-dx, dy, width); wake(); return true
         }
         override fun onDoubleTap(e: MotionEvent): Boolean { resetView(); return true }
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean { onTap?.invoke(); return onTap != null }
     })
 
     @SuppressLint("ClickableViewAccessibility")
