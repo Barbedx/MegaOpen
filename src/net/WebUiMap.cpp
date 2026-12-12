@@ -53,6 +53,23 @@ namespace
     // snprintf's count, cut to what is in the buffer.
     size_t fit(int n, size_t cap) { return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1; }
 
+    // A signal as every reply writes it (the live page, the app's feed, the
+    // pushed snapshot, the formulas): its value in its own units, "null"
+    // without one; its age, ms since CAN last set it, "null" when never set
+    // or pinned (a pin is not a reading).
+    const char* valText(char* b, size_t cap, const Vehicle::State* st, uint8_t s)
+    {
+        if (!st || !st->has(s)) { snprintf(b, cap, "null"); return b; }
+        return Fixed::text(b, cap, st->get(s), Vehicle::meta(s).decimals);
+    }
+    const char* ageText(char* b, size_t cap, const Vehicle::State* st, uint8_t s, uint32_t now)
+    {
+        const uint32_t age = st ? st->ageMs(s, now) : Vehicle::State::NEVER;
+        if (!st || age == Vehicle::State::NEVER || st->pinned(s)) snprintf(b, cap, "null");
+        else snprintf(b, cap, "%lu", (unsigned long)age);
+        return b;
+    }
+
     int bad(PsychicRequest* r, int code, const char* id, const char* why)
     {
         char b[128];
@@ -62,7 +79,7 @@ namespace
 
     // ?live=1: every signal, in enum order (the meta's order), as
     // [value, ageMs, src, verified, confirm, car]: value null when there is none,
-    // age null when CAN never set it; src c=can k=const p=pinned d=derived
+    // age null when CAN never set it or pinned; src c=can k=const p=pinned d=derived
     // f=a formula o=off; confirm 1 = a CAN hypothesis the owner may ✓, 2 = ✓ by the owner
     // (the factory row is a hypothesis), may be taken back, 0 = neither; car 1 =
     // the car's side of «Сигнали» (Vehicle::fromCar of the binding, a pin aside),
@@ -90,12 +107,8 @@ namespace
         out.put(",\"sigs\":[");
         for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
             const char h = st.pinned(s) && how[s] != 'k' ? 'p' : (char)how[s];
-            const uint32_t age = st.ageMs(s, now);
-            if (age == Vehicle::State::NEVER) snprintf(a, sizeof(a), "null");
-            else snprintf(a, sizeof(a), "%lu", (unsigned long)age);
             out.put(b, fit(snprintf(b, sizeof(b), "%s[%s,%s,\"%c\",%d,%u,%d]", s ? "," : "",
-                                    st.has(s) ? Fixed::text(v, sizeof(v), st.get(s), Vehicle::meta(s).decimals) : "null",
-                                    a, h, Vehicle::verified(s) ? 1 : 0, (unsigned)conf[s],
+                                    valText(v, sizeof(v), &st, s), ageText(a, sizeof(a), &st, s, now), h, Vehicle::verified(s) ? 1 : 0, (unsigned)conf[s],
                                     Vehicle::fromCar((char)how[s]) ? 1 : 0), sizeof(b)));
         }
         const App::Car::RuleStats as = App::Car::ruleStats();
@@ -134,7 +147,7 @@ void WebUi::carJson(JsonObject d)
     for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
         if (!Vehicle::exists(s) || !_d.state->has(s)) continue;
         const Vehicle::Meta& m = Vehicle::meta(s);
-        sg[m.name] = serialized(String(Fixed::text(v, sizeof(v), _d.state->get(s), m.decimals)));
+        sg[m.name] = serialized(String(valText(v, sizeof(v), _d.state, s)));
     }
     Scratch<Canbox::HuConfig> cfg;
     Scratch<Canbox::FieldMap> eff;
@@ -475,10 +488,7 @@ void WebUi::routesMap()
             const bool live = sig < Vehicle::SIG_COUNT && fr.on;
             o["sig"] = live ? fr.name : "";
             char b[16];
-            if (live && _d.state && _d.state->has(sig))
-                o["v"] = serialized(String(Fixed::text(b, sizeof(b), _d.state->get(sig), Vehicle::meta(sig).decimals)));
-            else
-                o["v"] = nullptr;
+            o["v"] = serialized(String(live ? valText(b, sizeof(b), _d.state, sig) : "null"));
         }
         Vehicle::FormulaProblem pr;
         if (Vehicle::Formulas::check(*set, pr)) d["problem"] = nullptr;
@@ -958,11 +968,9 @@ void WebUi::routesAlerts()
         for (char* tok = strtok_r(want, ",", &save); tok; tok = strtok_r(nullptr, ",", &save)) {
             const uint8_t sig = Vehicle::sigByName(tok);
             if (sig >= Vehicle::SIG_COUNT) continue;
-            char v[16] = "null", a[12] = "null";
-            if (_d.state && _d.state->has(sig)) Fixed::text(v, sizeof(v), _d.state->get(sig), Vehicle::meta(sig).decimals);
-            const uint32_t age = _d.state ? _d.state->ageMs(sig, now) : Vehicle::State::NEVER;
-            if (_d.state && age != Vehicle::State::NEVER && !_d.state->pinned(sig)) snprintf(a, sizeof(a), "%lu", (unsigned long)age);
-            const int k = snprintf(out + n, sizeof(out) - n, "%s\"%s\":[%s,%s]", first ? "" : ",", Vehicle::meta(sig).name, v, a);
+            char v[16], a[12];
+            const int k = snprintf(out + n, sizeof(out) - n, "%s\"%s\":[%s,%s]", first ? "" : ",", Vehicle::meta(sig).name,
+                                   valText(v, sizeof(v), _d.state, sig), ageText(a, sizeof(a), _d.state, sig, now));
             if (k < 0 || (size_t)k >= sizeof(out) - n - 4) return r->reply(413, "text/plain", "too_many");
             n += (size_t)k;
             first = false;
