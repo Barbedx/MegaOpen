@@ -52,6 +52,7 @@ namespace Knobs
             bool     stable = false, cand = false, seeded = false;
             uint32_t sinceMs = 0, downMs = 0;
             bool     holdFired = false;
+            bool     turned = false;      // turned while held: a page key, no click or hold
             uint32_t clicks = 0, holds = 0;
         };
 

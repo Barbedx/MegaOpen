@@ -3,7 +3,7 @@
    й у запис (cap, шина 1) лише поки сесія увімкнена (POST /api/display/probe arm=,
    сама гасне через 20 хв), щоб скло не забирала медіа — утримання без строку
    (/api/display/release ms=0), на початку стрілка в 48×48, бо пробуємо «текст
-   при картинці». Проба: «Pnn RDY» на склі → кадр(и) проби → фото → вердикт →
+   при картинці». Проба: кадр(и) проби одразу (мітка Pnn у журналі) → фото → вердикт →
    «Pnn END» → перевірка registered. Кожен крок — мітка в лозі й у записі. */
 const PB_ARM=1200;
 /* стрілка 48×48 з OEM-логу навігатора (navi start.csv, другий кадр 1F1), 288 Б */
@@ -125,7 +125,8 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
 /* інша проба без вердикту попередньої: та закривається як пропущена (без вердикту), нова йде одразу */
  const send=async s=>{if(cur){tickStop();await mark(cur.p+' '+cur.id+' = skipped');cur=null}
   const p=nextP();cur={p,id:s.id};$('#pbNow').textContent=p+' · '+s.id;$('#pbWhat').textContent=t('pb.s.'+s.id);
-  await mark(p+' '+s.id+' rdy');await text(p+' RDY');await sleep(1500);
+  /* одразу, без «Pnn RDY» на склі: мітка в журналі каже, що далі */
+  await mark(p+' '+s.id+' rdy');
   await mark(p+' '+s.id+' send');
   /* байти в журнал: корисне навантаження кадру (без PCI), по 16 байтів на мітку */
   if(s.log)for(const x of pbSends(s))for(let o=0;o<x.b.length;o+=16)await mark(s.id+' '+x.id+'@'+h2(o)+' '+pbHex(x.b.slice(o,o+16)));

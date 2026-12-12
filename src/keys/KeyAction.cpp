@@ -24,6 +24,8 @@ namespace Keys
         {"EncPhaseB", ""},
         {"EncPhaseC", ""},
         {"Menu",      nullptr},
+        {"PageNext",  nullptr},
+        {"PagePrev",  nullptr},
     };
     static_assert(sizeof(kNames) / sizeof(kNames[0]) == (size_t)Action::_Count,
                   "an Action has no row in kNames");

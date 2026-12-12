@@ -343,6 +343,11 @@ namespace App
             {
 #if FEATURE_DISPLAY_CAN
                 if (App::PanelMenu::filter(e)) return true;
+                // The box screens' page keys (a knob turned held): the ui task's.
+                if (Keys::isPage(e.action)) {
+                    App::Ui::stepPage(e.action == Keys::Action::PageNext ? 1 : -1);
+                    return true;
+                }
 #endif
                 return g_gestures.observe(e);
             }

@@ -8,6 +8,7 @@
 #include "Rt.h"
 #include "../cfg/Config.h"
 #include "../diag/CanBench.h"
+#include "../display/BoxPages.h"
 #include "../display/PaneText.h"
 #include "../display/PanelOps.h"
 #include "../display/PopupGate.h"
@@ -112,11 +113,15 @@ namespace App
             // by the library; a picture makes the line unknown (it is sent
             // again after each one: whether a picture clears it is not known).
             extern uint8_t  g_paneLine, g_paneValue;
-            // Cfg::Settings::pictureText: the rows beside the picture go with it in
+            // Cfg::Settings::boxScreens: the box screens (BoxPages), paged by the knob; the rows go with the picture in
             // one showTextBesidePicture (the picture block sends them), not apart.
             // s_picRows are the rows owed to the next one; s_picDirty: they changed.
-            extern bool     g_pictureText;
-            extern bool     g_pictureRow3;   // the third row too (else two)
+            extern bool     g_boxScreens;
+            // The box screens: page knob steps from the keys task (stepPage), the
+            // page on the glass, when the last box went (the 1 s floor).
+            extern std::atomic<int8_t> s_pageSteps;
+            extern MegaOpen::BoxPages::Page s_boxPage;
+            extern uint32_t s_boxMs;
             extern bool     g_paneLongStreet; // «картинка + текст» as two rows in the street (B3 52)
             extern char     s_picRows[3][MegaOpen::PanelOps::STR_MAX];
             extern bool     s_picDirty;

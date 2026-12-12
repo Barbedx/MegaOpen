@@ -76,9 +76,8 @@ namespace App
             uint8_t  paneSpeed = 1;
             uint8_t  paneLine = 0;          // Cfg::PaneLine
             uint8_t  paneValue = 0;         // Cfg::PaneValue
-            bool     pictureText = false;   // Cfg::Settings::pictureText
-            bool     pictureRow3 = false;   // Cfg::Settings::pictureRow3
-            bool     paneLongStreet = true;  // Cfg::Settings::paneLongStreet
+            bool     boxScreens = true;     // Cfg::Settings::boxScreens
+            bool     paneLongStreet = false; // Cfg::Settings::paneLongStreet
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel
             // The car screen instead of now-playing: three Vehicle::Sig ids,
@@ -151,6 +150,7 @@ namespace App
         void armPopup(uint32_t ms);        // take the popup down this many ms from now
         void releaseGlass();               // hand the glass back to the repaints
         void requestScene(uint8_t scene);  // a macro's pane scene (MediaPane::Scene)
+        void stepPage(int8_t dir);         // the box screens: a page on (+1) or back (-1)
         void postHuClock(uint16_t hm);     // the head unit's 0x9D: hours << 8 | minutes
         // /api/display/clock already posted this time to the panel: record it
         // as the clock and its source, without drawing it again.

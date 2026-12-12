@@ -169,22 +169,18 @@ namespace Cfg
         // AffaDisplay setMenuRow) instead of sending the screen again. Off:
         // the screen, as before (the rewrite is not yet seen on glass).
         bool     menuRowEdit = true;
-        // The rows beside the picture (now-playing's Info layout, Car+icon) as the
-        // OEM firmware sends them (FUN_090f76d8): rows of 17 in the picture variant
-        // of the `21 05` box, then the picture (AffaDisplay 2.1
-        // showTextBesidePicture). Off (the default until the probes P1/P2 show
-        // it on glass): three info rows of 8 and the picture apart, as in 1.20.
-        bool     pictureText = false;
-        // Its third row (the OEM was seen with two): off = title and artist
-        // (two car values), the third slot empty; on = the style's three rows.
-        bool     pictureRow3 = false;
+        // The box screens (display/BoxPages.h): the OEM firmware's `21 05` box in
+        // its picture variant, three rows of 17 (the first a title with a line
+        // under it) and the 48x48 picture beside them (FUN_090f76d8, glass rc2
+        // P1/P2), for now-playing and the car pages, paged by turning the right
+        // knob while holding it. Off: the screens of 1.20 (layouts, Car, Car+icon).
+        bool     boxScreens = true;
         // «Картинка + текст» as two rows in the street beside the picture: one
         // `B3 52` (AffaDisplay 2.1 showNavStreet, up to 63), which the panel wraps
         // by characters, 15 a row, keeping its clock and temperature (glass, rc2
         // S6/S7). Row 1 the title (a car value), row 2 the artist (the next one).
-        // Off: the info rows of 8, as in 1.20. pictureText (the `21 05` box) wins
-        // when both are on.
-        bool     paneLongStreet = true;
+        // Off: the info rows of 8, as in 1.20. Not with the box screens on.
+        bool     paneLongStreet = false;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.

@@ -28,6 +28,11 @@ namespace Keys
         // Appended: values are stored. Opens and closes the panel menu; the
         // keys task acts on it and no sink does (CLASS_NONE).
         Menu,
+        // Appended: the box screens, a page on (Next) or back (Prev). Made by a
+        // knob turned while its button is held (Knobs::Source); the keys task
+        // hands them to the ui task, no sink acts on them (CLASS_NONE).
+        PageNext,
+        PagePrev,
         _Count
     };
 
@@ -75,6 +80,10 @@ namespace Keys
     }
     inline constexpr bool isEncoder(Action a) {
         return a == Action::EncCw || a == Action::EncCcw;
+    }
+    // The box screens' page keys: like a turn, a press with no release.
+    inline constexpr bool isPage(Action a) {
+        return a == Action::PageNext || a == Action::PagePrev;
     }
     inline constexpr bool isEncoderPhase(Action a) {
         return a == Action::EncPhaseA || a == Action::EncPhaseB || a == Action::EncPhaseC;

@@ -127,17 +127,27 @@ void test_root_rows()
     TEST_ASSERT_EQUAL(1, f.e.cursor());     // opens past "< Exit"
 }
 
-// Display: the one Screen choice, then its three groups.
+// Display: the one Screen choice, then its groups (Picture: the screens with
+// the picture, owner 2026-12-12).
 void test_display_level()
 {
     Fixture f;
     TEST_ASSERT_TRUE(f.into({"Display"}));
-    TEST_ASSERT_EQUAL(5, f.e.count());
+    TEST_ASSERT_EQUAL(6, f.e.count());
     TEST_ASSERT_EQUAL_STRING("< Back", f.item(0).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Screen", "music").c_str(), f.item(1).c_str());
-    TEST_ASSERT_EQUAL_STRING(pad("Music", ">").c_str(), f.item(2).c_str());
-    TEST_ASSERT_EQUAL_STRING(pad("Car", ">").c_str(), f.item(3).c_str());
-    TEST_ASSERT_EQUAL_STRING(pad("Popups", ">").c_str(), f.item(4).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Picture", ">").c_str(), f.item(2).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Music", ">").c_str(), f.item(3).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Car", ">").c_str(), f.item(4).c_str());
+    TEST_ASSERT_EQUAL_STRING(pad("Popups", ">").c_str(), f.item(5).c_str());
+    // Picture: the box screens and the two-row street are check boxes.
+    TEST_ASSERT_TRUE(f.into({"Picture"}));
+    TEST_ASSERT_EQUAL_STRING(box("Box screens", true).c_str(), f.item(1).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("2 rows+clock", false).c_str(), f.item(2).c_str());
+    TEST_ASSERT_TRUE(f.go("Picture line"));
+    TEST_ASSERT_TRUE(f.go("Picture text"));
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Display"}));
     // Screen is an Enum: Select, step, Select stores the next mode.
     f.go("Screen");
     TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
@@ -590,9 +600,9 @@ void test_every_row_fits()
         }
     };
     walk();
-    // Root, Display + Music/Car/Popups, Sources, Lights + 2 knobs, Live data +
+    // Root, Display + Picture/Music/Car/Popups, Sources, Lights + 2 knobs, Live data +
     // Engine, Network, Service + the question.
-    TEST_ASSERT_EQUAL(14, levels);
+    TEST_ASSERT_EQUAL(15, levels);
 }
 
 // ---- the keys ----------------------------------------------------------------------
