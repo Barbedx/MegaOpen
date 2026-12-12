@@ -301,6 +301,7 @@
     <string name="car_q_low">Низька</string>
     <string name="car_q_mid">Середня</string>
     <string name="car_q_high">Висока</string>
+    <string name="car_q_max">Максимальна (суперсемплінг)</string>
     <string name="car_quality_note">Низька — для слабких магнітол: менша роздільність, без тіней, 30 кадрів/с.</string>
     <string name="car_show_fps">Показувати fps</string>
     <string name="car_auto_pip">Картинка в картинці, коли виходиш</string>
