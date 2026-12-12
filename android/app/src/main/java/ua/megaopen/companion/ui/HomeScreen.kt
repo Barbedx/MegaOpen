@@ -48,6 +48,7 @@ import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.media.Cover
 import ua.megaopen.companion.media.MediaSender
 import ua.megaopen.companion.media.MediaDiag
+import ua.megaopen.companion.media.VisualizerProbe
 import ua.megaopen.companion.media.NowPlaying
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -212,6 +213,7 @@ private fun MediaDiagBlock(graph: AppGraph) {
             toast(ctx, ctx.getString(R.string.mdiag_copied))
         }) { Text(stringResource(R.string.mdiag_copy_adb)) }
     }
+    VisualizerTestBlock()
 }
 
 @Composable
@@ -295,4 +297,48 @@ private fun LinkRow(graph: AppGraph, state: BoardConnection.State) {
     }
     val link = feed.takeIf { it.via == via } ?: CarFeed.Link(via)
     LinkBadgeView(link, System.currentTimeMillis(), Modifier.padding(vertical = 4.dp))
+}
+
+// The Visualizer test (owner, 2026-12-12): does this head unit let the app hear
+// the music? Start asks RECORD_AUDIO, then the bars should move while music plays
+// through Android (Spotify, a player). Nothing goes to the board.
+@Composable
+private fun VisualizerTestBlock() {
+    val ctx = LocalContext.current
+    val probe = androidx.compose.runtime.remember { VisualizerProbe() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { probe.stop() } }
+    val s by probe.state.collectAsStateWithLifecycle()
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) probe.start() else toast(ctx, ctx.getString(R.string.vis_denied)) }
+    Text(stringResource(R.string.vis_title), style = MaterialTheme.typography.titleSmall)
+    Note(stringResource(R.string.vis_hint))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!s.running) Button(onClick = {
+            val ok = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (ok) probe.start() else ask.launch(android.Manifest.permission.RECORD_AUDIO)
+        }) { Text(stringResource(R.string.vis_start)) }
+        else OutlinedButton(onClick = { probe.stop() }) { Text(stringResource(R.string.vis_stop)) }
+    }
+    if (s.error.isNotEmpty()) Note(stringResource(R.string.vis_error, s.error))
+    if (s.running || s.frames > 0) {
+        Note(stringResource(R.string.vis_stats, s.frames, s.nonSilent, s.rateMhz / 1000, s.size,
+            s.rmsMb?.let { "%.1f dB".format(it / 100f) } ?: "—"))
+        Note(stringResource(when {
+            s.frames < 10 -> R.string.vis_wait
+            s.nonSilent == 0 -> R.string.vis_silent
+            else -> R.string.vis_moving
+        }))
+        val lit = MaterialTheme.colorScheme.primary
+        val dark = MaterialTheme.colorScheme.surfaceVariant
+        Canvas(Modifier.size(width = 240.dp, height = 80.dp)) {
+            drawRect(dark)
+            val w = size.width / VisualizerProbe.BANDS
+            s.bands.forEachIndexed { i, v ->
+                val h = size.height * v
+                drawRect(lit, Offset(i * w + 2f, size.height - h), Size(w - 4f, h))
+            }
+        }
+    }
 }

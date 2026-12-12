@@ -352,4 +352,14 @@
     <string name="car_st_heater_name">ТЕН</string>
     <string name="car_page_opacity">Прозорість сторінок шин і графіків</string>
     <string name="car_door_car_only">Попап дверей: лише машинка, без дороги й неба</string>
+    <string name="vis_title">Перевірка Visualizer (музика в такт)</string>
+    <string name="vis_hint">Перевіряє, чи дає магнітола застосунку чути те, що грає (Android Visualizer, загальний вихід). Натисніть «Почати», увімкніть музику через Android (Spotify, плеєр): смуги мають рухатися. На плату нічого не йде.</string>
+    <string name="vis_start">Почати перевірку</string>
+    <string name="vis_stop">Зупинити</string>
+    <string name="vis_denied">Немає дозволу на мікрофон: без нього перевірка не чує музики</string>
+    <string name="vis_error">Відмова: %1$s</string>
+    <string name="vis_stats">Знімків %1$d, зі звуком %2$d · до %3$d/с · %4$d відліків · рівень %5$s</string>
+    <string name="vis_wait">Чекаю на знімки…</string>
+    <string name="vis_silent">Лише тиша: або через Android нічого не грає, або магнітола не дає застосунку звуку.</string>
+    <string name="vis_moving">Смуги рухаються: застосунок чує музику.</string>
 </resources>

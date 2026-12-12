@@ -361,4 +361,14 @@
     <string name="car_st_heater_name">PTC heater</string>
     <string name="car_page_opacity">Opacity of the tyres and graphs pages</string>
     <string name="car_door_car_only">Door popup: the car only, no road or sky</string>
+    <string name="vis_title">Visualizer test (music in time)</string>
+    <string name="vis_hint">Checks whether this head unit lets the app hear what plays (Android Visualizer, the output mix). Start, play music through Android (Spotify, a player): the bars should move. Nothing goes to the board.</string>
+    <string name="vis_start">Start test</string>
+    <string name="vis_stop">Stop</string>
+    <string name="vis_denied">No microphone permission: the test needs it to hear the music</string>
+    <string name="vis_error">Refused: %1$s</string>
+    <string name="vis_stats">Captures %1$d, with sound %2$d · up to %3$d/s · %4$d samples · level %5$s</string>
+    <string name="vis_wait">Waiting for captures…</string>
+    <string name="vis_silent">Only silence: either nothing plays through Android, or this head unit gives the app no sound.</string>
+    <string name="vis_moving">The bars move: the app can hear the music.</string>
 </resources>
