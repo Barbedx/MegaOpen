@@ -155,5 +155,27 @@ namespace App
             portEXIT_CRITICAL(&s_logMux);
             return n;
         }
+
+        uint32_t alertsReplayFrom(uint32_t maxAgeMs)
+        {
+            const uint32_t now = millis();
+            portENTER_CRITICAL(&s_logMux);
+            uint32_t mark = s_logSeq;
+            const uint32_t oldest = s_logSeq > ALERT_LOG ? s_logSeq - ALERT_LOG + 1 : 1;
+            for (uint32_t q = oldest; q <= s_logSeq; ++q)
+                if (now - s_log[(q - 1) % ALERT_LOG].ms < maxAgeMs) { mark = q - 1; break; }
+            portEXIT_CRITICAL(&s_logMux);
+            return mark;
+        }
+
+        void alertJson(JsonObject o, const AlertEntry& e, uint32_t now)
+        {
+            o["seq"]   = e.seq;
+            o["agoMs"] = now - e.ms;
+            o["sig"]   = e.rule;                 // the rule's name: the app's phrase key
+            o["rule"]  = e.row == 0xFFFF ? -1 : (int)e.row;
+            o["value"] = e.value;
+            o["text"]  = e.text;
+        }
     }
 }

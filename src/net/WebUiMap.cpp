@@ -949,15 +949,7 @@ void WebUi::routesAlerts()
         d["last"] = last;
         d["upMs"] = now;
         JsonArray a = d["alerts"].to<JsonArray>();
-        for (uint8_t i = 0; i < n; ++i) {
-            JsonObject o = a.add<JsonObject>();
-            o["seq"]   = list[i].seq;
-            o["agoMs"] = now - list[i].ms;
-            o["sig"]   = list[i].rule;                 // the rule's name: the app's phrase key
-            o["rule"]  = list[i].row == 0xFFFF ? -1 : (int)list[i].row;
-            o["value"] = list[i].value;
-            o["text"]  = list[i].text;
-        }
+        for (uint8_t i = 0; i < n; ++i) App::Car::alertJson(a.add<JsonObject>(), list[i], now);
         return replyDoc(r, d);
     });
 

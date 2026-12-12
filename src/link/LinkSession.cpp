@@ -386,10 +386,10 @@ namespace Link
         d["via"] = tag();
         char out[256];
         const size_t n = serializeJson(d, out, sizeof(out));
-        // Alerts from now on; what came before the app was listening is not said.
-        static App::Car::AlertEntry none[1];
-        App::Car::alertsSince(0, none, 0, _evSeq);
-        _evMore = false;
+        // The alerts of the last half minute again (the app drops the ones it
+        // said, by number): one that rose while the link was down is heard.
+        _evSeq = App::Car::alertsReplayFrom(App::Car::ALERT_REPLAY_MS);
+        _evMore = true;
         _brSent = -1;     // a new app: the screen level again
         closeAll();     // a new HELLO is a new app: its old requests are gone
         // ... and the old app's data frame, unless half of it is out already.
@@ -456,12 +456,11 @@ namespace Link
         if (!n) return false;
         _evSeq = e.seq;
         JsonDocument d;
-        d["t"] = "alert";
-        d["seq"] = e.seq;
-        d["sig"] = e.rule;
-        d["value"] = e.value;
-        d["text"] = e.text;
-        char out[192];
+        JsonObject o = d.to<JsonObject>();
+        o["t"] = "alert";
+        o["upMs"] = now;                 // a reboot numbers the alerts from 1 again
+        App::Car::alertJson(o, e, now);
+        char out[320];
         const size_t len = serializeJson(d, out, sizeof(out));
         return fill(_data, EVENT, FIN, 0, (const uint8_t*)out, len);
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "../bus/IVehicleSource.h"
@@ -154,6 +155,16 @@ namespace App
         // Entries newer than `since` into out (oldest first, at most cap); how
         // many. `last` = the newest number (0 before any alert).
         uint8_t alertsSince(uint32_t since, AlertEntry* out, uint8_t cap, uint32_t& last);
+        // The mark to ask alertsSince from so the alerts shown in the last
+        // `maxAgeMs` come again: an app (re)connecting hears what rose while
+        // it was away; it drops the ones it has said by their number.
+        uint32_t alertsReplayFrom(uint32_t maxAgeMs);
+        // One alert as every way to the apps sends it (GET /api/alerts, the
+        // link's EVENT): seq, agoMs, sig (the rule's name), rule (-1 = a
+        // test), value, text.
+        void alertJson(JsonObject o, const AlertEntry& e, uint32_t now);
+        // How long an alert is worth saying late (the apps' window too).
+        static constexpr uint32_t ALERT_REPLAY_MS = 30000;
         // A test entry, as if a rule had fired (POST /api/alerts/test): the
         // apps' voice is checked at the bench. Not shown on the panel.
         void injectAlert(const char* rule, int32_t value, const char* text);
