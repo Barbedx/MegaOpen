@@ -396,7 +396,9 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
 cfg_rel = 'src/cfg/Config.cpp'
 cfg_src = strip_comments(read(cfg_rel))
 cfg_puts = set(re.findall(r'_p\.put\w+\s*\(\s*"([^"]+)"', cfg_src))
-for m in re.finditer(r'_p\.(?:get\w+|isKey|remove)\s*\(\s*"([^"]+)"', cfg_src):
+# The settings table (field<&Settings::x>("key")): load and save both walk it.
+cfg_puts |= set(re.findall(r'field<&Settings::\w+>\(\s*"([^"]+)"', cfg_src))
+for m in re.finditer(r'(?:_p\.(?:get\w+|isKey|remove)\s*\(|\bget\(\s*_p\s*,)\s*"([^"]+)"', cfg_src):
     if m.group(1) not in cfg_puts:
         problems.append('%s:%d: NVS key "%s" read or removed but never written  '
                         '(an old key: a step in src/cfg/Migrations.cpp, not Config)'

@@ -29,6 +29,89 @@ namespace Cfg
         };
     }
 
+    namespace
+    {
+        // The settings that are one NVS key each: the key, the field. Load and
+        // save both walk this table; the default is the field's own (Settings.h),
+        // so a setting is its field there, this line and its registry row.
+        // The ones with more to them (the WiFi seed, the gears, the timing,
+        // the clamped enums, the car rows by name) are written out below.
+        void get(Preferences& p, const char* k, bool& v, bool d)         { v = p.isKey(k) ? p.getBool(k, d) : d; }
+        void get(Preferences& p, const char* k, uint8_t& v, uint8_t d)   { v = p.isKey(k) ? p.getUChar(k, d) : d; }
+        void get(Preferences& p, const char* k, uint16_t& v, uint16_t d) { v = p.isKey(k) ? p.getUShort(k, d) : d; }
+        void get(Preferences& p, const char* k, uint32_t& v, uint32_t d) { v = p.isKey(k) ? p.getULong(k, d) : d; }
+        template <size_t N> void get(Preferences& p, const char* k, Text<N>& v, const Text<N>& d)
+        {
+            if (p.isKey(k)) v = p.getString(k, d.c_str()); else v = d;
+        }
+        void put(Preferences& p, const char* k, bool v)     { p.putBool(k, v); }
+        void put(Preferences& p, const char* k, uint8_t v)  { p.putUChar(k, v); }
+        void put(Preferences& p, const char* k, uint16_t v) { p.putUShort(k, v); }
+        void put(Preferences& p, const char* k, uint32_t v) { p.putULong(k, v); }
+        template <size_t N> void put(Preferences& p, const char* k, const Text<N>& v) { p.putString(k, v.c_str()); }
+
+        struct Field {
+            const char* key;
+            void (*load)(Preferences&, const char*, Settings&);
+            void (*save)(Preferences&, const char*, const Settings&);
+        };
+        template <auto M> Field field(const char* key)
+        {
+            return {key,
+                    [](Preferences& p, const char* k, Settings& s) { static const Settings d; get(p, k, s.*M, d.*M); },
+                    [](Preferences& p, const char* k, const Settings& s) { put(p, k, s.*M); }};
+        }
+
+        const Field FIELDS[] = {
+            field<&Settings::mdnsName>("mdns"),
+            field<&Settings::mdnsOn>("mdnsOn"),
+            field<&Settings::wifiAuto>("wifiAuto"),
+            field<&Settings::logLevel>("logLv"),
+            field<&Settings::logTags>("logTags"),
+            field<&Settings::logWeb>("logWeb"),
+            field<&Settings::logFlash>("logFlash"),
+            field<&Settings::logPush>("logPush"),
+            field<&Settings::logSerial>("logSer"),
+            field<&Settings::logStatus>("logStat"),
+            field<&Settings::apName>("apName"),
+            field<&Settings::apPass>("apPass"),
+            field<&Settings::encInverted>("encInv"),
+            field<&Settings::displayType>("dispType"),
+            field<&Settings::panelRole>("panelRole"),
+            field<&Settings::bleMode>("bleMode"),
+            field<&Settings::huProtocol>("huProto"),
+            field<&Settings::radioCode>("radioCode"),
+            field<&Settings::autoTime>("autoTime"),
+            field<&Settings::ancsPopup>("ancsPop"),
+            field<&Settings::mediaLayout>("medLay"),
+            field<&Settings::mediaStyle>("medSty"),
+            field<&Settings::mediaPane>("medPane"),
+            field<&Settings::paneSpeed>("paneSpd"),
+            field<&Settings::trackSplashMs>("splashMs"),
+            field<&Settings::paneCycleS>("paneCyc"),
+            field<&Settings::mediaSource>("medSrc"),
+            field<&Settings::huTitleFirst>("huTtlFst"),
+            field<&Settings::keyPopup>("keyPop"),
+            field<&Settings::keyPopupMs>("keyPopMs"),
+            field<&Settings::ledHuSleepS>("ledHuSleep"),
+            field<&Settings::huBright>("huBr"),
+            field<&Settings::huBrightGain>("huBrGain"),
+            field<&Settings::huBrightMin>("huBrMin"),
+            field<&Settings::huBrightMax>("huBrMax"),
+            field<&Settings::routeUart>("rtUart"),
+            field<&Settings::routeAms>("rtAms"),
+            field<&Settings::routeHid>("rtHid"),
+            field<&Settings::routeRes>("rtRes"),
+            field<&Settings::routeUsb>("rtUsb"),
+            field<&Settings::uartEnabled>("uartEn"),
+            field<&Settings::uartBaud>("baud"),
+            field<&Settings::pulseMs>("pulse"),
+            field<&Settings::resEnabled>("resEn"),
+            field<&Settings::can2Bitrate>("can2Bps"),
+            field<&Settings::can2Detected>("can2Det"),
+        };
+    }
+
     void Config::begin()
     {
         _p.begin(NS, false);
@@ -43,41 +126,23 @@ namespace Cfg
         // field; run before the reads it would blank values already in a
         // namespace without a `seeded` key (AffaDisplay's examples share the
         // `megaopen` namespace and the `ssid`/`pass` keys).
+        for (const Field& f : FIELDS) f.load(_p, f.key, _s);
         _s.ssid  = _p.getString("ssid", "");
         _s.pass   = _p.getString("pass", "");
         if (!_s.ssid.length()) { _s.ssid = MO_WIFI_SSID; _s.pass = MO_WIFI_PASS; }
-        _s.apName = _p.getString("apName", "MegaOpen");
 
-        _s.mdnsName = _p.getString("mdns", "megaopen");
-        _s.mdnsOn   = _p.isKey("mdnsOn") ? _p.getBool("mdnsOn", true) : true;
-        _s.wifiAuto = _p.getBool("wifiAuto", false);
-        _s.logLevel  = _p.getUChar("logLv", 2);
-        _s.logTags   = _p.getString("logTags", "");
-        _s.logWeb    = _p.getUChar("logWeb", 4);
-        _s.logFlash  = _p.getUChar("logFlash", 3);
-        _s.logPush   = _p.getUChar("logPush", 4);
-        _s.logSerial = _p.getUChar("logSer", 2);
-        _s.logStatus = _p.getUChar("logStat", 1);
         {
-            static const uint16_t def[6] = {91, 147, 207, 275, 359, 431};
+            // The defaults are the struct's own (Settings.h, KeyDebouncer::Params).
+            static const Settings d;
             static const char* const key[6] = {"g1", "g2", "g3", "g4", "g5", "g6"};
-            for (int i = 0; i < 6; ++i) _s.gearRatio[i] = _p.getUShort(key[i], def[i]);
+            for (int i = 0; i < 6; ++i) get(_p, key[i], _s.gearRatio[i], d.gearRatio[i]);
+            get(_p, "dbMs",  _s.timing.debounceMs,     d.timing.debounceMs);
+            get(_p, "fdbMs", _s.timing.fastDebounceMs, d.timing.fastDebounceMs);
+            get(_p, "lngMs", _s.timing.longMs,         d.timing.longMs);
+            get(_p, "repMs", _s.timing.repeatMs,       d.timing.repeatMs);
+            get(_p, "rep",   _s.timing.repeatEnabled,  d.timing.repeatEnabled);
         }
-        _s.apPass = _p.getString("apPass", MO_AP_PASS);
 
-        _s.timing.debounceMs     = _p.getUShort("dbMs",   20);
-        _s.timing.fastDebounceMs = _p.getUShort("fdbMs",  2);
-        _s.timing.longMs         = _p.getUShort("lngMs",  600);
-        _s.timing.repeatMs       = _p.getUShort("repMs",  150);
-        _s.timing.repeatEnabled  = _p.getBool  ("rep",    true);
-        _s.encInverted           = _p.getBool  ("encInv", false);
-
-        _s.displayType = _p.getString("dispType", "carminat");
-        _s.panelRole   = _p.getString("panelRole", "emulator");
-        _s.bleMode     = _p.getString("bleMode", "ams");
-        _s.huProtocol  = _p.getString("huProto", "raise112");
-        _s.radioCode   = _p.getString("radioCode", "");
-        _s.autoTime    = _p.getBool  ("autoTime", true);
         {
             // isKey first: an absent key costs an IDF error line per boot.
             // 1.12.16's two switches become this in Migrations::toV8.
@@ -104,43 +169,11 @@ namespace Cfg
             _s.carPreset = v < (uint8_t)CarPreset::_Count ? v : 0;
         }
 
-        _s.ancsPopup   = _p.getBool ("ancsPop", false);
-        _s.mediaLayout = _p.getString("medLay", "fullscreen");
-
-        _s.mediaStyle   = _p.getString("medSty", "classic");
-        _s.mediaPane    = _p.getString("medPane", "off");
         // isKey first: an absent key costs an IDF error line per boot.
-        _s.paneSpeed     = _p.isKey("paneSpd")  ? _p.getUChar ("paneSpd", 1)     : 1;
-        _s.trackSplashMs = _p.isKey("splashMs") ? _p.getUShort("splashMs", 4000) : 4000;
         {
             const uint8_t v = _p.isKey("splMode") ? _p.getUChar("splMode", 1) : 1;
             _s.splashMode = v < (uint8_t)SplashMode::_Count ? v : 1;
         }
-        _s.paneCycleS    = _p.isKey("paneCyc")  ? _p.getUShort("paneCyc", 30)    : 30;
-        _s.mediaSource  = _p.getString("medSrc", "ams");
-        _s.huTitleFirst = _p.getBool  ("huTtlFst", false);
-
-        _s.keyPopup    = _p.getBool  ("keyPop",   true);
-        _s.keyPopupMs  = _p.getUShort("keyPopMs", 2000);
-        _s.ledHuSleepS = _p.getUShort("ledHuSleep", 90);
-        _s.huBright     = _p.isKey("huBr")     ? _p.getBool  ("huBr", false)     : false;
-        _s.huBrightGain = _p.isKey("huBrGain") ? _p.getUShort("huBrGain", 100)   : 100;
-        _s.huBrightMin  = _p.isKey("huBrMin")  ? _p.getUChar ("huBrMin", 0)      : 0;
-        _s.huBrightMax  = _p.isKey("huBrMax")  ? _p.getUChar ("huBrMax", 100)    : 100;
-
-        _s.routeUart   = _p.getUChar("rtUart", Keys::CLASS_ALL);
-        _s.routeAms    = _p.getUChar("rtAms",  Keys::CLASS_TRANSPORT);
-        _s.routeHid    = _p.getUChar("rtHid",  Keys::CLASS_VOLUME);
-        _s.routeRes    = _p.getUChar("rtRes",  Keys::CLASS_NONE);
-        _s.routeUsb    = _p.getUChar("rtUsb",  Keys::CLASS_TRANSPORT | Keys::CLASS_VOLUME);
-
-        _s.uartEnabled = _p.getBool ("uartEn", true);
-        _s.uartBaud    = _p.getULong("baud",   38400);
-        _s.pulseMs     = _p.getUShort("pulse", 60);
-        _s.resEnabled  = _p.getBool ("resEn",  false);
-
-        _s.can2Bitrate  = _p.isKey("can2Bps") ? _p.getULong("can2Bps", 0) : 0;
-        _s.can2Detected = _p.isKey("can2Det") ? _p.getULong("can2Det", 0) : 0;
 
         // Seed: every absent key makes the IDF print an error line at boot.
         // Everything above is stored or default, so this contradicts nothing.
@@ -153,40 +186,21 @@ namespace Cfg
     void Config::save()
     {
         Guard g(*this);
+        for (const Field& f : FIELDS) f.save(_p, f.key, _s);
         _p.putString("ssid", _s.ssid.c_str());
         _p.putString("pass", _s.pass.c_str());
-        _p.putString("apName", _s.apName.c_str());
 
-        _p.putString("mdns", _s.mdnsName.c_str());
-        _p.putBool  ("mdnsOn", _s.mdnsOn);
-        _p.putBool  ("wifiAuto", _s.wifiAuto);
-        _p.putUChar ("logLv",    _s.logLevel);
-        _p.putString("logTags",  _s.logTags.c_str());
-        _p.putUChar ("logWeb",   _s.logWeb);
-        _p.putUChar ("logFlash", _s.logFlash);
-        _p.putUChar ("logPush",  _s.logPush);
-        _p.putUChar ("logSer",   _s.logSerial);
-        _p.putUChar ("logStat",  _s.logStatus);
         {
             static const char* const key[6] = {"g1", "g2", "g3", "g4", "g5", "g6"};
             for (int i = 0; i < 6; ++i) _p.putUShort(key[i], _s.gearRatio[i]);
         }
-        _p.putString("apPass", _s.apPass.c_str());
 
         _p.putUShort("dbMs",  _s.timing.debounceMs);
         _p.putUShort("fdbMs", _s.timing.fastDebounceMs);
         _p.putUShort("lngMs", _s.timing.longMs);
         _p.putUShort("repMs", _s.timing.repeatMs);
         _p.putBool  ("rep",   _s.timing.repeatEnabled);
-        _p.putBool  ("encInv", _s.encInverted);
 
-        _p.putString("dispType", _s.displayType.c_str());
-        _p.putString("panelRole", _s.panelRole.c_str());
-
-        _p.putString("bleMode",  _s.bleMode.c_str());
-        _p.putString("huProto",  _s.huProtocol.c_str());
-        _p.putString("radioCode", _s.radioCode.c_str());
-        _p.putBool  ("autoTime", _s.autoTime);
         _p.putUChar ("scrMode",  _s.screenMode);
         {
             static const char* const kName[3] = {"carSigN0", "carSigN1", "carSigN2"};
@@ -201,38 +215,8 @@ namespace Cfg
         }
         _p.putUChar ("carPre",   _s.carPreset);
 
-        _p.putBool  ("ancsPop", _s.ancsPopup);
-        _p.putString("medLay",  _s.mediaLayout.c_str());
-
-        _p.putString("medSty",   _s.mediaStyle.c_str());
-        _p.putString("medPane",  _s.mediaPane.c_str());
-        _p.putUChar ("paneSpd",  _s.paneSpeed);
-        _p.putUShort("splashMs", _s.trackSplashMs);
         _p.putUChar ("splMode",  _s.splashMode);
-        _p.putUShort("paneCyc",  _s.paneCycleS);
-        _p.putString("medSrc",   _s.mediaSource.c_str());
-        _p.putBool  ("huTtlFst", _s.huTitleFirst);
 
-        _p.putBool  ("keyPop",   _s.keyPopup);
-        _p.putUShort("keyPopMs", _s.keyPopupMs);
-        _p.putUShort("ledHuSleep", _s.ledHuSleepS);
-        _p.putBool  ("huBr",     _s.huBright);
-        _p.putUShort("huBrGain", _s.huBrightGain);
-        _p.putUChar ("huBrMin",  _s.huBrightMin);
-        _p.putUChar ("huBrMax",  _s.huBrightMax);
-
-        _p.putUChar ("rtUart", _s.routeUart);
-        _p.putUChar ("rtAms",  _s.routeAms);
-        _p.putUChar ("rtHid",  _s.routeHid);
-        _p.putUChar ("rtRes",  _s.routeRes);
-        _p.putUChar ("rtUsb",  _s.routeUsb);
-
-        _p.putBool  ("uartEn", _s.uartEnabled);
-        _p.putULong ("baud",   _s.uartBaud);
-        _p.putUShort("pulse",  _s.pulseMs);
-        _p.putBool  ("resEn",  _s.resEnabled);
-        _p.putULong ("can2Bps", _s.can2Bitrate);
-        _p.putULong ("can2Det", _s.can2Detected);
         _gen.fetch_add(1, std::memory_order_release);
     }
 
