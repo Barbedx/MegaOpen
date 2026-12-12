@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
+  clean build (release/1.20 b99059c too).** The Kotlin daemon throws
+  (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an
+  in-process compile, so the build passes, twice per build (app + test sources).
+  Seen in the P01 baseline log of the untouched branch, so not P01's. Where:
+  `D:/mo-build/companion/gr.sh` runs (`-I init-d.gradle`, build dir on D:),
+  maybe the daemon and the D: build dir / TMP. Costs time, hides real `e:` lines.
+- **2026-12-12 — `Sig.WHEEL_SPREAD`'s KDoc still says `Telemetry.withDerived`.**
+  P01 moved `withDerived` to `car/Measures.kt`; `Sig.kt` is not P01's file.
+  Where: `android/app/src/main/java/ua/megaopen/companion/car/Sig.kt:47`.
+
 - **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
   Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
   (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←
