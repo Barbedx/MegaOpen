@@ -189,6 +189,18 @@
     <string name="media_ok">прийнято</string>
     <string name="media_ok_art">прийнято, обкладинку надіслано</string>
     <string name="media_listener">MegaOpen: що грає — на панель</string>
+    <string name="mdiag_title">Музика з планшета</string>
+    <string name="mdiag_yes">так</string>
+    <string name="mdiag_no">ні</string>
+    <string name="mdiag_access">Доступ до сповіщень: %1$s</string>
+    <string name="mdiag_listener">Слухач підключений: %1$s</string>
+    <string name="mdiag_sessions">Медіа-сесій видно: %1$s</string>
+    <string name="mdiag_error">Сесії не віддано: %1$s</string>
+    <string name="mdiag_track_none">Треку ще не бачили</string>
+    <string name="mdiag_track">Останній трек: %1$s, %2$d с тому</string>
+    <string name="mdiag_time">Позиція: %1$s (іде на плату разом із треком)</string>
+    <string name="mdiag_copy_adb">Скопіювати adb</string>
+    <string name="mdiag_copied">adb-команди скопійовано</string>
     <!-- 3D-машинка (car/CarActivity.kt, модуль :carview) -->
     <string name="car_title">3D-машинка</string>
     <string name="car_label">MegaOpen 3D</string>

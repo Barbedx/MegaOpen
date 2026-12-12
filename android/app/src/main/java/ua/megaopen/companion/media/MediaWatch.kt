@@ -36,6 +36,15 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
     val access: StateFlow<Boolean> = _access
     private val _now = MutableStateFlow<NowPlaying?>(null)
     val now: StateFlow<NowPlaying?> = _now
+    private val _diag = MutableStateFlow(MediaDiag())
+    /** For the «Музика з планшета» block: access, listener, sessions, the last track. */
+    val diag: StateFlow<MediaDiag> = _diag
+
+    /** [MediaListener]'s binding: the system calls it once the access is on and it is bound. */
+    fun listenerConnected(on: Boolean) {
+        _diag.value = _diag.value.copy(connected = on)
+        refresh()
+    }
 
     private val msm = ctx.getSystemService(MediaSessionManager::class.java)
     private val component = ComponentName(ctx, MediaListener::class.java)
@@ -53,6 +62,7 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
     fun refresh() {
         val granted = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
         _access.value = granted
+        _diag.value = _diag.value.copy(access = granted, error = if (granted) _diag.value.error else "")
         if (granted && !listening) {
             try {
                 msm.addOnActiveSessionsChangedListener(sessions, component, main)
@@ -60,6 +70,7 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
                 onSessions(msm.getActiveSessions(component))
             } catch (e: SecurityException) {
                 Log.w(TAG, "no access to media sessions: ${e.message}")
+                _diag.value = _diag.value.copy(error = e.message ?: "SecurityException")
             }
         } else if (!granted && listening) {
             try { msm.removeOnActiveSessionsChangedListener(sessions) } catch (_: Exception) {}
@@ -72,6 +83,7 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
         for ((c, cb) in callbacks) c.unregisterCallback(cb)
         callbacks.clear()
         controllers = list
+        _diag.value = _diag.value.copy(sessions = list.map { it.packageName }, error = "")
         for (c in list) {
             val cb = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) = update()
@@ -114,6 +126,9 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0,
             cover = null,
         )
+        if (base.title.isNotEmpty() || base.artist.isNotEmpty())
+            _diag.value = _diag.value.copy(lastTrack = MediaDiag.trackText(base), lastAtMs = System.currentTimeMillis(),
+                positionMs = base.positionMs, durationMs = base.durationMs)
         val known = coverOf?.takeIf { art != null && it.first === art }?.second
         if (art == null || known != null) { _now.value = base.copy(cover = known); return }
         job = scope.launch {
@@ -156,6 +171,6 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
  * notification; it tells [MediaWatch] when the access comes and goes.
  */
 class MediaListener : NotificationListenerService() {
-    override fun onListenerConnected() { (application as App).graph.media.refresh() }
-    override fun onListenerDisconnected() { (application as App).graph.media.refresh() }
+    override fun onListenerConnected() { (application as App).graph.media.listenerConnected(true) }
+    override fun onListenerDisconnected() { (application as App).graph.media.listenerConnected(false) }
 }

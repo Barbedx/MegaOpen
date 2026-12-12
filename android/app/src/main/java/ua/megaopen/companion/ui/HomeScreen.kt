@@ -47,6 +47,7 @@ import ua.megaopen.companion.car.LinkBadgeView
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.media.Cover
 import ua.megaopen.companion.media.MediaSender
+import ua.megaopen.companion.media.MediaDiag
 import ua.megaopen.companion.media.NowPlaying
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -158,17 +159,14 @@ private fun MediaSection(graph: AppGraph) {
     val sent by graph.mediaSender.status.collectAsStateWithLifecycle()
 
     Section(stringResource(R.string.media_title)) {
+        MediaDiagBlock(graph)
         if (!access) {
             Note(stringResource(R.string.media_access_off))
-            Button(onClick = { openListenerSettings(ctx) }) { Text(stringResource(R.string.media_access_open)) }
             // Android 13+: an APK put on by hand may not get the listener ("restricted
             // setting") until App info › ⋮ › «Allow restricted settings»; head units
-            // without that screen: adb, the exact line below. The board's other way:
-            // the head unit's own track text (the board's «Track source» = hu or auto).
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                Note(stringResource(R.string.media_access_restricted))
-                OutlinedButton(onClick = { openAppInfo(ctx) }) { Text(stringResource(R.string.media_access_app_info)) }
-            }
+            // without that screen: adb (the button copies the lines). The board's other
+            // way: the head unit's own track text (the board's «Track source» = hu or auto).
+            if (android.os.Build.VERSION.SDK_INT >= 33) Note(stringResource(R.string.media_access_restricted))
             Note(stringResource(R.string.media_access_adb, listenerComponent(ctx).flattenToString()))
             return@Section
         }
@@ -180,6 +178,39 @@ private fun MediaSection(graph: AppGraph) {
             }
         }
         Note(sentText(ctx, sent))
+    }
+}
+
+// «Музика з планшета»: what the app can and does see, so a refused access is plain to see.
+@Composable
+private fun MediaDiagBlock(graph: AppGraph) {
+    val ctx = LocalContext.current
+    val d by graph.media.diag.collectAsStateWithLifecycle()
+    val sent by graph.mediaSender.status.collectAsStateWithLifecycle()
+    rememberClock()
+    val yes = stringResource(R.string.mdiag_yes)
+    val no = stringResource(R.string.mdiag_no)
+    Text(stringResource(R.string.mdiag_title), style = MaterialTheme.typography.titleSmall)
+    Note(stringResource(R.string.mdiag_access, if (d.access) yes else no))
+    Note(stringResource(R.string.mdiag_listener, if (d.connected) yes else no))
+    Note(stringResource(R.string.mdiag_sessions, if (d.access) MediaDiag.sessionsText(d.sessions) else "—"))
+    if (d.error.isNotEmpty()) Note(stringResource(R.string.mdiag_error, d.error))
+    if (d.lastAtMs == 0L) Note(stringResource(R.string.mdiag_track_none))
+    else {
+        val ago = ((System.currentTimeMillis() - d.lastAtMs) / 1000).coerceAtLeast(0)
+        Note(stringResource(R.string.mdiag_track, d.lastTrack, ago))
+        MediaDiag.timeText(d.positionMs, d.durationMs).takeIf { it.isNotEmpty() }?.let { Note(stringResource(R.string.mdiag_time, it)) }
+    }
+    Note(sentText(ctx, sent))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { openListenerSettings(ctx) }) { Text(stringResource(R.string.media_access_open)) }
+        OutlinedButton(onClick = { openAppInfo(ctx) }) { Text(stringResource(R.string.media_access_app_info)) }
+        OutlinedButton(onClick = {
+            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("adb",
+                MediaDiag.adbCommands(ctx.packageName, listenerComponent(ctx).flattenToString())))
+            toast(ctx, ctx.getString(R.string.mdiag_copied))
+        }) { Text(stringResource(R.string.mdiag_copy_adb)) }
     }
 }
 
