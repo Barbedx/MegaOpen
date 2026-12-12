@@ -33,6 +33,7 @@
 #include "app/Supervisor.h"
 #include "app/Rt.h"
 #include "app/BootLog.h"
+#include "app/WdtTrace.h"
 #include "app/LogSetup.h"
 #include "app/KeyBus.h"
 #include "app/KeysTask.h"
@@ -150,6 +151,7 @@ void setup()
     LogBus::onWake([](uint32_t busyUs) {
         App::Tasks::beat(g_logbusTaskId, busyUs);
         App::Supervisor::tick(millis());
+        App::WdtTrace::tick(millis());
     });
     App::Boot::logReason();
     App::LogSetup::report(ringGrown);

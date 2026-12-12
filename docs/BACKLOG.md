@@ -30,6 +30,7 @@ where.
   capture at ~807 fps (car 12 ms, capwr 33 ms, net_svc 55 ms busy a window, all on core 0),
   applink (prio 2, core 0) the task running at the ISR. The IDF names the starved task only
   on the console, so which one missed its feed is not known: the coredump shows IDLE0 had run.
+  1.20.6: `src/app/WdtTrace.*` logs `W [wdt]` on the boot after one (cores' idle ages, running tasks, every task's passes); moving the car task to core 1 waits for that evidence (orchestrator, 2026-12-12).
 - **2026-12-12 — The street screen's car data repeats the panel's own outside temperature.** FIXED for 1.20.6 (`MenuUi::withoutPanelCells`).
   Glass photo of 1.20.4 (street, no music): row 2 «Outside -3C» while the panel's own
   cell under it shows -3°C. The rows are the car screen's (Display › Car), chosen for the

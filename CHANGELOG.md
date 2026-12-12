@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The task watchdog's trace.** The IDF watches IDLE0 alone, so `reason=task_wdt` means core 0 ran tasks for 5 s without a break, and it names the starved task on the USB console only. The board now keeps its own: an idle hook on each core, and the watchdog's user hook (`esp_task_wdt_isr_user_handler`) writing into RTC memory the uptime, each core's idle age and running task, and every task's age, passes in the last second and longest pass. The next boot logs it as `W [wdt]` lines (flash log, log push). `src/app/WdtTrace.*`. For the car's boot 366 (BACKLOG «Findings»): the next one says which task held core 0.
+
 ### Fixed
 - Companion: the note under «Якість» no longer says Low draws a smaller picture (full size since 1.20.4); it names what Maximum does (ad15cd7).
 - The media screen's car data left out the outside temperature: the panel shows it in its own cell under the rows (the glass: «Outside -3C» above -3°C). The other rows move up (`MenuUi::withoutPanelCells`).

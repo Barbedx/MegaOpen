@@ -1,4 +1,5 @@
 #include "BootLog.h"
+#include "WdtTrace.h"
 #include "../Features.h"
 #include "../Version.h"
 #include "../board/BoardProfile.h"
@@ -124,6 +125,7 @@ namespace App
                  MegaOpen::buildId(), Board::NAME, why, (unsigned)boots, (unsigned)crashes,
                  (unsigned)ESP.getPsramSize());
             logCrash(boots - 1);
+            App::WdtTrace::begin(r == ESP_RST_TASK_WDT);
         }
     }
 }
