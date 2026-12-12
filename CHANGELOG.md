@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- Companion: the note under «Якість» no longer says Low draws a smaller picture (full size since 1.20.4); it names what Maximum does (ad15cd7).
+
+## [1.20.5] - 2026-12-12
+
 ### Added
 - Companion: a window taller than wide (PiP, the launcher's vertical slot, split screen) shows the 3D car alone: no pages, dots, speed, chips or buttons; a wide window keeps today's layout, a wide PiP the compact one.
 
