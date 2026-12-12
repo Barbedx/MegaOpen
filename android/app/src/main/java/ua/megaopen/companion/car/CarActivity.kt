@@ -115,6 +115,7 @@ class CarActivity : ComponentActivity() {
             paint(l.paint, l.finish, l.rims)
             lampTint(l.head, l.position)
             plate(CarLook.plateOr(l, assets))
+            road(l.road)   // at start too: the style was applied only when changed
             onFps = { fps = it }
             onError = { error = it }
         }
