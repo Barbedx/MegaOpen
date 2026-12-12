@@ -78,7 +78,7 @@ namespace App
             uint8_t  paneValue = 0;         // Cfg::PaneValue
             bool     pictureText = false;   // Cfg::Settings::pictureText
             bool     pictureRow3 = false;   // Cfg::Settings::pictureRow3
-            bool     paneLongStreet = false; // Cfg::Settings::paneLongStreet
+            bool     paneLongStreet = true;  // Cfg::Settings::paneLongStreet
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel
             // The car screen instead of now-playing: three Vehicle::Sig ids,

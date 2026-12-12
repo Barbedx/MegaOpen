@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- «Картинка + текст» (the Info layout and «Дані авто + картинка») is two rows beside the picture in the street line (`B3 52`): the title and the artist, or two car values, each in pages of 15 at words; row 1 is padded to 15 because the panel wraps the street by characters, 15 a row (seen on glass in rc2, probes S6/S7). The panel's clock and temperature stay. The info rows of 8 are not sent then. On by default («Картинка + текст: два рядки біля картинки», `paneLongStreet`); the `21 05` box (`pictureText`, it covers the whole glass) stays an option, off.
+- Сервіс › «Проби дисплея (AFFA3)»: another ▶ without a verdict is allowed: the last probe is logged as skipped, the new one goes at once.
+
 ## [1.20.0] - 2026-12-12
 
 ### Added in rc2 (AffaDisplay 2.1, #335; nothing of it seen on glass yet)

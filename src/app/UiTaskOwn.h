@@ -117,7 +117,7 @@ namespace App
             // s_picRows are the rows owed to the next one; s_picDirty: they changed.
             extern bool     g_pictureText;
             extern bool     g_pictureRow3;   // the third row too (else two)
-            extern bool     g_paneLongStreet; // the line whole (63), not in 15-character pages
+            extern bool     g_paneLongStreet; // «картинка + текст» as two rows in the street (B3 52)
             extern char     s_picRows[3][MegaOpen::PanelOps::STR_MAX];
             extern bool     s_picDirty;
             extern char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1];

@@ -1095,6 +1095,21 @@ void test_pane_text_pages_break_at_words()
     TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
 }
 
+// Two rows in one street: row 1 padded to 15 so the panel's wrap starts row 2.
+void test_pane_text_two_rows_wrap_at_fifteen()
+{
+    char o[2 * PT::ROW + 1];
+    PT::twoRows("Bohemian", "Queen", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian       Queen", o);
+    PT::twoRows("Bohemian Rhapsody Live", "Queen and friends forever", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian RhapsoQueen and frien", o);
+    PT::twoRows("Title", "", o);
+    TEST_ASSERT_EQUAL_STRING("Title", o);
+    PT::twoRows("", "Artist", o);
+    TEST_ASSERT_EQUAL_STRING("               Artist", o);
+    TEST_ASSERT_TRUE(strlen(o) <= 2 * PT::ROW);
+}
+
 // A picture with the line: the street first, then the picture, as the OEM.
 void test_pane_text_street_goes_before_the_picture()
 {
@@ -1182,5 +1197,6 @@ int main(int, char**)
     RUN_TEST(test_pane_text_position_fits_five);
     RUN_TEST(test_pane_text_long_line_is_one_page);
     RUN_TEST(test_pane_text_street_goes_before_the_picture);
+    RUN_TEST(test_pane_text_two_rows_wrap_at_fifteen);
     return UNITY_END();
 }

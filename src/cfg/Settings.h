@@ -178,11 +178,13 @@ namespace Cfg
         // Its third row (the OEM was seen with two): off = title and artist
         // (two car values), the third slot empty; on = the style's three rows.
         bool     pictureRow3 = false;
-        // The line beside the picture whole, up to 63 characters in one `B3 52`
-        // (the panel wraps it at a word, as on an OEM radio's photo; AffaDisplay
-        // 2.1 showNavStreet maxChars) instead of 15-character pages (the Becker
-        // firmware's cut). Off until the probes S6/S7 show the wrap on glass.
-        bool     paneLongStreet = false;
+        // «Картинка + текст» as two rows in the street beside the picture: one
+        // `B3 52` (AffaDisplay 2.1 showNavStreet, up to 63), which the panel wraps
+        // by characters, 15 a row, keeping its clock and temperature (glass, rc2
+        // S6/S7). Row 1 the title (a car value), row 2 the artist (the next one).
+        // Off: the info rows of 8, as in 1.20. pictureText (the `21 05` box) wins
+        // when both are on.
+        bool     paneLongStreet = true;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.

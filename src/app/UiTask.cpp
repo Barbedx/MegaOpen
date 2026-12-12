@@ -104,7 +104,7 @@ namespace App
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
             bool     g_pictureText = false;
             bool     g_pictureRow3 = false;
-            bool     g_paneLongStreet = false;
+            bool     g_paneLongStreet = true;
             char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
             bool     s_picDirty = false;
             char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
@@ -467,10 +467,28 @@ namespace App
                 const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
                     g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
                         ? Vehicle::meta(g_carSig[0]).unit : nullptr);
-                const bool paneShown =
+                // «Картинка + текст»: now-playing's Info layout, or Car+icon.
+                const bool picScreen =
                     ps.carminat && (g_carShown ? g_carIcon
-                                               : g_mediaAuto && g_pane.on() &&
-                                                     MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()));
+                                               : g_mediaAuto && g_media3.layout() == MegaOpen::MediaScreen::Layout::Info);
+                // The rows beside the picture as the OEM draws them (pictureText,
+                // off by default): the `21 05` box, which covers the whole glass
+                // (rc2 P1/P2). They go with the picture, from the picture block;
+                // the street line and the text on the picture stay off.
+                const bool picMode = g_pictureText && picScreen;
+                // Two rows in the street beside the picture (paneLongStreet, on by
+                // default): the OEM's guidance screen, which keeps the panel's
+                // clock and temperature (rc2 S6/S7). One `B3 52`, the panel wraps
+                // it 15 a row; the info rows are not sent.
+                const bool streetMode = g_paneLongStreet && !picMode && picScreen;
+                static bool s_streetModeWas = false;
+                if (streetMode != s_streetModeWas) { g_paneResend = true; s_streetKnown = false; }
+                s_streetModeWas = streetMode;
+                const bool paneShown =
+                    streetMode ||
+                    (ps.carminat && (g_carShown ? g_carIcon
+                                                : g_mediaAuto && g_pane.on() &&
+                                                      MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())));
                 const bool faceClock = g_carShown ? carIcon == MegaOpen::CarIcon::Icon::Clock
                                                   : (paneScene == MediaPane::Scene::Clock ||
                                                      paneScene == MediaPane::Scene::TryzubClock);
@@ -482,17 +500,9 @@ namespace App
                 // The header's layout byte: the OEM's guidance (0x12) when a line
                 // goes beside the picture, as on its route screen; plain (0x10, the
                 // OEM's picture beside a list) otherwise.
-                const uint8_t navLayout = g_paneLine != (uint8_t)Cfg::PaneLine::Off
+                const uint8_t navLayout = streetMode || g_paneLine != (uint8_t)Cfg::PaneLine::Off
                                               ? affa::carminat::kNavLayoutGuidance
                                               : affa::carminat::kNavLayoutPlain;
-                // The rows beside the picture as the OEM draws them (pictureText):
-                // now-playing's Info layout, or Car+icon. They go with the picture,
-                // from the picture block; the street line and the text on the
-                // picture are the OEM's guidance screen and stay off.
-                const bool picMode =
-                    g_pictureText && ps.carminat &&
-                    (g_carShown ? g_carIcon
-                                : g_mediaAuto && g_media3.layout() == MegaOpen::MediaScreen::Layout::Info);
                 static bool s_picModeWas = false;
                 if (picMode != s_picModeWas) { g_paneResend = true; s_picDirty = true; }
                 s_picModeWas = picMode;
@@ -596,6 +606,10 @@ namespace App
                             }
                             s_lastPaintMs = now;
                             g_media3.markRendered(now);
+                        } else if (streetMode) {
+                            // The title and the artist go in the street (below), not here.
+                            s_lastPaintMs = now;
+                            g_media3.markRendered(now);
                         } else {
                         switch (g_media3.layout()) {
                             case MegaOpen::MediaScreen::Layout::Fullscreen:
@@ -645,6 +659,7 @@ namespace App
                     // pictureText: 17 beside the picture, in the OEM's box (below).
                     const uint8_t cols = !g_carIcon ? MegaOpen::FS_COLS
                                          : picMode  ? MegaOpen::MediaScreen::COLS_PICTURE
+                                         : streetMode ? MegaOpen::PaneText::ROW
                                                     : MegaOpen::MediaScreen::COLS_INFO;
                     char* rows[3] = {r.a, r.b, r.c};
                     // No "?" for an unverified decode on this screen (#330: the driver
@@ -669,14 +684,14 @@ namespace App
                         // Car+icon: the row beside a battery or a thermometer is the value
                         // alone, the picture says what it is (not beside the clock). In 8
                         // columns only: 17 hold the name too.
-                        if (g_carIcon && !picMode && i == 0 &&
+                        if (g_carIcon && !picMode && !streetMode && i == 0 &&
                             MegaOpen::CarIcon::forUnit(mt.unit) != MegaOpen::CarIcon::Icon::Clock)
                             MenuUi::signalValue(rows[i], PanelOps::STR_MAX, mt, s_d.car->get(sg), fresh, true);
                         else
                             MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols, mt, s_d.car->get(sg), fresh, true);
                     }
                     // Beside the picture: two values unless the third row is asked for.
-                    if (picMode && !g_pictureRow3) r.c[0] = 0;
+                    if ((picMode && !g_pictureRow3) || streetMode) r.c[0] = 0;
                     const bool changed = strcmp(r.a, s_carSent[0]) || strcmp(r.b, s_carSent[1]) ||
                                          strcmp(r.c, s_carSent[2]);
                     if (changed || (uint32_t)(now - s_carFullMs) >= 10000) {
@@ -684,14 +699,15 @@ namespace App
                         r.yields = true;
                         r.epoch  = s_holdSeq;
                         r.quiet  = true;
-                        // pictureText: owed to the picture block, sent with the picture.
-                        if (picMode) {
+                        // pictureText: owed to the picture block, sent with the picture;
+                        // the street mode's two go in the street (below).
+                        if (picMode || streetMode) {
                             for (uint8_t i = 0; i < 3; ++i)
                                 snprintf(s_picRows[i], sizeof(s_picRows[i]), "%s", rows[i]);
-                            s_picDirty = true;
+                            if (picMode) s_picDirty = true;
                         }
                         // A refusal leaves s_carSent as it was: the next pass tries again.
-                        if (picMode || s_d.ops->submit(r)) {
+                        if (picMode || streetMode || s_d.ops->submit(r)) {
                             for (uint8_t i = 0; i < 3; ++i)
                                 snprintf(s_carSent[i], sizeof(s_carSent[i]), "%s", rows[i]);
                             s_carFullMs = now;
@@ -703,11 +719,29 @@ namespace App
                 // The track in pages, or the car screen's first row; long street:
                 // the whole line in one frame (the panel wraps it), else the Becker
                 // cut, 15 a page. Worked out here: a picture takes it ahead of itself.
-                const bool lineOn = paneShown && !picMode && g_paneLine != (uint8_t)Cfg::PaneLine::Off;
-                const uint8_t lineW = g_paneLongStreet ? MegaOpen::PaneText::LINE_LONG
-                                                       : MegaOpen::PaneText::LINE;
+                // The street mode: two rows (the title and the artist; two car values),
+                // each in pages of 15 at words, row 1 padded to 15 so the panel's own
+                // wrap (by characters, 15 a row: rc2 S6/S7) starts row 2.
+                const bool lineOn = !picMode && (streetMode ||
+                                                 (paneShown && g_paneLine != (uint8_t)Cfg::PaneLine::Off));
+                const uint8_t lineW = streetMode ? MegaOpen::PaneText::LINE_LONG : MegaOpen::PaneText::LINE;
                 char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
-                if (lineOn) {
+                if (lineOn && streetMode) {
+                    const char* t = g_carShown ? s_picRows[0] : g_media3.title();
+                    const char* a = g_carShown ? s_picRows[1] : g_media3.artist();
+                    if (!g_carShown && !strcmp(t, "---")) t = "";     // the head unit's placeholder
+                    char src[sizeof(s_lineSrc)];
+                    snprintf(src, sizeof(src), "%s\n%s", t, a);
+                    if (strcmp(src, s_lineSrc) != 0) {
+                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
+                        s_lineSinceMs = now;
+                    }
+                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
+                    char r1[R + 1], r2[R + 1];
+                    MegaOpen::PaneText::pageAt(t, now - s_lineSinceMs, r1, R);
+                    MegaOpen::PaneText::pageAt(a, now - s_lineSinceMs, r2, R);
+                    MegaOpen::PaneText::twoRows(r1, r2, line);
+                } else if (lineOn) {
                     char src[sizeof(s_lineSrc)] = {0};
                     if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
                         MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));

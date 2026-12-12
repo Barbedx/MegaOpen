@@ -17,6 +17,12 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — glass, v1.20.0-rc2 (owner): `B3 52` up to 63 characters is
+  wrapped by the panel BY CHARACTERS, 15 cells a row**, probes S6/S7:
+  "3REPUBLIQUE PLA" / "CE DE LA", ">LITOMSKA, ULIC" / "A 12345"; the prefix
+  takes its cells in row 1; the clock and temperature frames stay, the picture
+  on the right. This is the screen the owner wanted: «картинка + текст» is now
+  built on it (row 1 padded to 15, PaneText::twoRows; paneLongStreet on).
 - **2026-12-12 — glass, v1.20.0-rc2 (owner): the `21 05` box in its picture
   variant ([3]=50, [4]=90) WORKS**, probes P1 and P2: two or three rows centred
   on the left, the first drawn as a title with a line under it, a vertical
