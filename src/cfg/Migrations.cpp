@@ -1,5 +1,6 @@
 #include "Migrations.h"
 #include <initializer_list>
+#include <string.h>
 #include "../utils/Log.h"
 
 namespace Cfg
@@ -76,6 +77,26 @@ namespace Cfg
                     s.putU8("scrMode", screenModeOf(s.getBool("mediaScr", true), s.getBool("carScr", false)));
                 drop(s, {"mediaScr", "carScr"});
             }
+
+            // v8 -> v9 (#330): the track splash gets its own «where»
+            // ("splMode", Cfg::SplashMode). Before, "splashMs" 0 meant off and
+            // any other value showed it whenever now-playing's layout was a
+            // narrow one ("medLay" info or text: then also over the car
+            // screen), never with a full-width layout. Carried over so the
+            // glass does what it did: 0 = Off (and the 0 goes, Config's
+            // default length takes its place); a narrow layout = Always; else
+            // Music (which, with a full-width layout, shows no splash, as
+            // before).
+            void toV9(Store& s)
+            {
+                if (s.has("splMode")) return;
+                char lay[16];
+                s.getStr("medLay", lay, sizeof(lay));
+                const uint16_t ms = s.getU16("splashMs", 4000);
+                // The mode first: a run cut after it starts again at the has() above.
+                s.putU8("splMode", splashModeOf(ms, lay));
+                if (!ms) s.remove("splashMs");          // Config's default length instead
+            }
         }
 
         uint8_t run(Store& s, uint8_t& was, Carry& carry)
@@ -95,6 +116,7 @@ namespace Cfg
             if (v < 6) toV6(s);
             if (v < 7) toV7(s, carry);
             if (v < 8) toV8(s);
+            if (v < 9) toV9(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

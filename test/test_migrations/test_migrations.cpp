@@ -193,6 +193,37 @@ void test_v8_keeps_a_stored_choice()
     TEST_ASSERT_FALSE(f.has("carScr"));
 }
 
+// v9: the splash's «where» from its old length and the layout, the glass as
+// it was: 0 = Off (and the 0 goes); a narrow layout (info, text) showed it
+// over the car screen too = Always; else Music.
+void test_v9_splash_mode_from_the_length_and_layout()
+{
+    struct Case { const char* ms; const char* lay; const char* mode; bool msKept; };
+    const Case cases[] = {
+        {nullptr, nullptr, "1", false},          // never saved: Music
+        {"4000", "fullscreen", "1", true},
+        {"4000", "info", "2", true},
+        {"3000", "text", "2", true},
+        {"0", "info", "0", false},               // off, whatever the layout
+        {"0", nullptr, "0", false},
+    };
+    for (const Case& k : cases) {
+        Fake f;
+        f.kv = {{"cfgVer", "8"}};
+        if (k.ms) f.kv["splashMs"] = k.ms;
+        if (k.lay) f.kv["medLay"] = k.lay;
+        TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+        TEST_ASSERT_EQUAL_STRING(k.mode, f.kv["splMode"].c_str());
+        TEST_ASSERT_EQUAL(k.msKept, f.has("splashMs"));
+        if (k.lay) TEST_ASSERT_TRUE(f.has("medLay"));   // the layout stays the owner's
+    }
+    // A stored mode is the owner's.
+    Fake g;
+    g.kv = {{"cfgVer", "8"}, {"splMode", "2"}, {"splashMs", "0"}};
+    run(g);
+    TEST_ASSERT_EQUAL_STRING("2", g.kv["splMode"].c_str());
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -229,6 +260,7 @@ int main(int, char**)
     RUN_TEST(test_v7_carries_the_reminder_speeds);
     RUN_TEST(test_v8_screen_switches_become_one_choice);
     RUN_TEST(test_v8_keeps_a_stored_choice);
+    RUN_TEST(test_v9_splash_mode_from_the_length_and_layout);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

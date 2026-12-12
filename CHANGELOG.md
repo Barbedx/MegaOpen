@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Display › Screen › `auto` (#330): music while something plays, the car screen 3 s after it stops, 5 s of music on a new track (a head unit's title with no play state counts as playing).
+- Display › Popups › Track splash: `off`, `music` (over now-playing's narrow layouts only) or `always` (also over the car screens, any layout), and «Splash time» (1-20 s, moved from Music). Settings schema v9 keeps each board as it was: a 0 length = off, a narrow music layout (info, text, where the splash also covered the car screen) = always, else music. `/api/media` `splashMs` 0 still means off. A settings file from before is read the same way.
+
+### Changed
+- The car screens (#330): the driver's words instead of signal ids («Coolant», «Battery», «Fuel», ...; at most 8 characters, also in the panel menu's Live data; a signal with none keeps its name); no «?» after an unverified value on the car screen (Live data and the page keep it); Car+icon's first row beside a battery or a thermometer is the value alone.
+- One clock per view: the pane's carousel no longer stops on the clock face, and the rows drop their clock while the pane shows one (Clock or the tryzub clock, picked by hand).
+- The panel menu: Display › Music › Text style steps through five styles (classic, minimal, bigtitle, plain, tape; the page keeps all fifteen); Scene, Carousel and Scene speed read «hidden» and do not edit while the layout covers the pane (fullscreen, menu); the Екран page says so on the picture card.
+
+### Fixed
+- The car screen stayed under a track splash's fullscreen until its next change or its 10 s refresh; it now repaints when the splash ends.
+
 ## [1.12.17] - 2026-12-11
 
 ### Changed

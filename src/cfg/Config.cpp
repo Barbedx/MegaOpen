@@ -112,6 +112,10 @@ namespace Cfg
         // isKey first: an absent key costs an IDF error line per boot.
         _s.paneSpeed     = _p.isKey("paneSpd")  ? _p.getUChar ("paneSpd", 1)     : 1;
         _s.trackSplashMs = _p.isKey("splashMs") ? _p.getUShort("splashMs", 4000) : 4000;
+        {
+            const uint8_t v = _p.isKey("splMode") ? _p.getUChar("splMode", 1) : 1;
+            _s.splashMode = v < (uint8_t)SplashMode::_Count ? v : 1;
+        }
         _s.paneCycleS    = _p.isKey("paneCyc")  ? _p.getUShort("paneCyc", 30)    : 30;
         _s.mediaSource  = _p.getString("medSrc", "ams");
         _s.huTitleFirst = _p.getBool  ("huTtlFst", false);
@@ -204,6 +208,7 @@ namespace Cfg
         _p.putString("medPane",  _s.mediaPane.c_str());
         _p.putUChar ("paneSpd",  _s.paneSpeed);
         _p.putUShort("splashMs", _s.trackSplashMs);
+        _p.putUChar ("splMode",  _s.splashMode);
         _p.putUShort("paneCyc",  _s.paneCycleS);
         _p.putString("medSrc",   _s.mediaSource.c_str());
         _p.putBool  ("huTtlFst", _s.huTitleFirst);

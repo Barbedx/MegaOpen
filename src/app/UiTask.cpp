@@ -63,6 +63,10 @@ namespace App
             bool                  g_mediaAuto = false;
             bool     g_carScreen = false;
             bool     g_carIcon = false;
+            bool     g_screenAuto = false;
+            bool     g_carShown = false;
+            uint8_t  g_splashMode = (uint8_t)Cfg::SplashMode::Music;
+            uint32_t g_trackMs = 0;
             bool g_paneResend = false;
             bool     g_paneAuto     = false;
             bool     g_notifyDue = false;
@@ -154,12 +158,14 @@ namespace App
                 g_paneCycleS = m.paneCycleS ? m.paneCycleS : 30;
                 g_paneSpeed  = m.paneSpeed ? m.paneSpeed : 1;
                 g_splashMs   = m.splashMs;
+                g_splashMode = m.splashMode;
                 g_autoTime   = m.autoTime;
-                if (m.carScreen != g_carScreen) { s_carSent[0][0] = 0; g_media3.invalidate(); }
                 // Another primitive for the rows, another picture in the pane.
                 if (m.carIcon != g_carIcon) { s_carSent[0][0] = 0; g_paneResend = true; }
+                // Whether a car screen is shown follows in the pass («which screen»).
                 g_carScreen  = m.carScreen;
                 g_carIcon    = m.carIcon;
+                g_screenAuto = m.screenAuto;
                 memcpy(g_carSig, m.carSig, sizeof(g_carSig));
                 g_carPreset  = m.carPreset;
 
@@ -396,10 +402,48 @@ namespace App
                     }
                 }
 
+                // ---- which screen: the car's or now-playing -------------------------
+                // Car and Car+icon always; Auto (#330) while nothing plays (a title
+                // with no transport, the head unit's, counts as playing), never
+                // within AUTO_TRACK_MS of a new track. A change repaints both.
+                {
+                    static uint32_t s_playingMs = 0;
+                    const char* t = g_media3.title();
+                    const bool playing = g_media3.hasTransport()
+                                             ? g_media3.state() == MegaOpen::MediaScreen::State::Playing
+                                             : (t[0] && strcmp(t, "---") != 0);
+                    if (playing) s_playingMs = now;
+                    const bool car = g_carScreen ||
+                                     (g_screenAuto && Cfg::autoShowsCar(now - s_playingMs, now - g_trackMs));
+                    if (car != g_carShown) {
+                        g_carShown = car;
+                        s_carSent[0][0] = 0;
+                        g_media3.invalidate();
+                        g_paneResend = true;
+                        LOGI("ui", "screen: %s%s", car ? "car" : "music", g_screenAuto ? " (auto)" : "");
+                    }
+                }
+
+                // One clock per view (#330): while the pane beside now-playing's
+                // rows shows a clock face, the rows drop theirs.
+                {
+                    using MegaOpen::MediaPane;
+                    const MediaPane::Scene sc = g_pane.scene();
+                    const bool paneClock = !g_carShown && ps.carminat &&
+                                           MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) &&
+                                           (sc == MediaPane::Scene::Clock || sc == MediaPane::Scene::TryzubClock);
+                    if (paneClock != g_media3.clockHidden()) {
+                        g_media3.setClockHidden(paneClock);
+                        g_media3.invalidate();
+                    }
+                }
+
                 // ---- the track splash: same gates as the screen; owed until accepted --
+                // Where it shows is Display › Popups › Track splash (Cfg::splashShows).
                 if (g_splashDueMs && (int32_t)(now - g_splashDueMs) >= 0) {
-                    if (!g_splashMs || !g_mediaAuto ||
-                        !MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())) {
+                    if (!g_splashMs ||
+                        !Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown,
+                                          MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()))) {
                         g_splashDueMs = 0;                      // nothing to interrupt
                     } else if (!s_splashReq && ps.synced && !listenOnly && !busy() &&
                                !glassHeld(now) && !splashUp(now) &&   // not over a notification
@@ -426,6 +470,7 @@ namespace App
                     g_splashUntilMs = 0;
                     g_media3.invalidate();
                     g_paneResend = true;
+                    s_carSent[0][0] = 0;        // the car screen too: it repaints only on a change
                     // Media screen off: nothing repaints over the fullscreen, so hide it.
                     if (!g_mediaAuto) g_popupUntilMs = now ? now : 1;
                 }
@@ -440,7 +485,7 @@ namespace App
                 // registration is lazy and rides on a render, so gating on it deadlocks.
                 // The marquee position derives from the clock, so skipped ticks cost nothing.
                 // The car screen, when on, takes its place (below).
-                if (g_mediaAuto && !g_carScreen && ps.synced && !listenOnly && !busy() &&
+                if (g_mediaAuto && !g_carShown && ps.synced && !listenOnly && !busy() &&
                     !glassHeld(now) && !splashUp(now) && !MegaOpen::popupHolds(g_popupUntilMs, now)) {
                     static constexpr uint32_t MIN_PAINT_MS = 200;
                     static constexpr uint32_t TRIPPED_PAINT_MS = 4000;
@@ -487,7 +532,7 @@ namespace App
                 // on this glass), sent when a row changed, and every 10 s regardless,
                 // which also covers a session the panel lost. Not over a live popup
                 // (a volume key's): its fullscreen would cover it.
-                if (g_carScreen && s_d.car && ps.synced && !listenOnly && !busy() &&
+                if (g_carShown && s_d.car && ps.synced && !listenOnly && !busy() &&
                     !glassHeld(now) && !splashUp(now) && failStreak < kFailStreakTrip &&
                     !MegaOpen::popupHolds(g_popupUntilMs, now) &&
                     (uint32_t)(now - s_carPaintMs) >= 1000) {
@@ -498,10 +543,12 @@ namespace App
                     r.op = g_carIcon ? PanelOps::Op::InfoPopup : PanelOps::Op::Fullscreen;
                     const uint8_t cols = g_carIcon ? MegaOpen::MediaScreen::COLS_INFO : MegaOpen::FS_COLS;
                     char* rows[3] = {r.a, r.b, r.c};
+                    // No "?" for an unverified decode on this screen (#330: the driver
+                    // cannot act on it; Live data and the page keep it).
                     auto val = [&](uint8_t sg) {
                         return MenuUi::TripVal{s_d.car->get(sg),
                                                s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
-                                               Vehicle::verified(sg), s_d.car->has(sg)};
+                                               true, s_d.car->has(sg)};
                     };
                     if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip)
                         MenuUi::tripRows(rows, PanelOps::STR_MAX, cols,
@@ -514,8 +561,14 @@ namespace App
                         if (sg >= Vehicle::SIG_COUNT) { rows[i][0] = ' '; rows[i][1] = 0; continue; }
                         const bool fresh = s_d.car->has(sg) &&
                                            s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS;
-                        MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols,
-                                          Vehicle::meta(sg), s_d.car->get(sg), fresh, Vehicle::verified(sg));
+                        const Vehicle::Meta& mt = Vehicle::meta(sg);
+                        // Car+icon: the row beside a battery or a thermometer is the value
+                        // alone, the picture says what it is (not beside the clock).
+                        if (g_carIcon && i == 0 &&
+                            MegaOpen::CarIcon::forUnit(mt.unit) != MegaOpen::CarIcon::Icon::Clock)
+                            MenuUi::signalValue(rows[i], PanelOps::STR_MAX, mt, s_d.car->get(sg), fresh, true);
+                        else
+                            MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols, mt, s_d.car->get(sg), fresh, true);
                     }
                     const bool changed = strcmp(r.a, s_carSent[0]) || strcmp(r.b, s_carSent[1]) ||
                                          strcmp(r.c, s_carSent[2]);
@@ -553,7 +606,7 @@ namespace App
                 const bool keyQuiet = !s_lastKeyMs || (uint32_t)(now - s_lastKeyMs) >= KEY_QUIET_MS;
                 // Not under the car screen: its fullscreen covers the layer. Car+icon
                 // is the exception: its rows sit beside the pane, which shows CarIcon.
-                if (ps.carminat && ps.synced && !listenOnly && keyQuiet && (!g_carScreen || g_carIcon) &&
+                if (ps.carminat && ps.synced && !listenOnly && keyQuiet && (!g_carShown || g_carIcon) &&
                     failStreak < kFailStreakTrip && !glassHeld(now) && !splashUp(now) &&
                     g_paneReq == NO_TICKET && !busy()) {
 
@@ -816,6 +869,8 @@ namespace App
             g_mediaAuto = Cfg::showsMedia(s.screenMode);
             g_carScreen = Cfg::showsCar(s.screenMode);
             g_carIcon   = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
+            g_screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
+            g_splashMode = s.splashMode;
             memcpy(g_carSig, s.carSig, sizeof(g_carSig));
             g_carPreset = s.carPreset;
             g_media3.setLayout(MegaOpen::MediaScreen::layoutFromName(s.mediaLayout.c_str()));
@@ -860,6 +915,8 @@ namespace App
             m.autoTime       = g_autoTime;
             m.carScreen      = g_carScreen;
             m.carIcon        = g_carIcon;
+            m.screenAuto     = g_screenAuto;
+            m.splashMode     = g_splashMode;
             memcpy(m.carSig, g_carSig, sizeof(m.carSig));
             m.carPreset      = g_carPreset;
             s_settings.init(m);
@@ -945,7 +1002,10 @@ namespace App
         bool keyPopupWanted(bool trackKey)
         {
             if (!g_keyPopup) return false;
-            return !(trackKey && g_splashMs && g_mediaAuto);
+            // A track key's popup gives way to the splash the new track brings.
+            return !(trackKey && g_splashMs &&
+                     Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown,
+                                      MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())));
         }
 
         uint16_t keyPopupMs() { return g_keyPopupMs; }
@@ -1000,6 +1060,8 @@ namespace App
                 m.autoTime   = s.autoTime;
                 m.carScreen  = Cfg::showsCar(s.screenMode);
                 m.carIcon    = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
+                m.screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
+                m.splashMode = s.splashMode;
                 memcpy(m.carSig, s.carSig, sizeof(m.carSig));
                 m.carPreset  = s.carPreset;
             });

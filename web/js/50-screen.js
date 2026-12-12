@@ -3,6 +3,8 @@
 const panelHint=id=>tHas('sc.panelHint.'+id)?': '+t('sc.panelHint.'+id):'';
 const clkSrcT=s=>tHas('sc.clk.'+s)?t('sc.clk.'+s):s;
 const mk=f=>$(`[data-k="/api/media|${f}"]`);
+/* картинку видно лише біля вузьких рядків (info, text); інакше розкладка її накриває */
+const paneSeen=l=>l==='info'||l==='text';
 /* параметри розкладки — поля з каталогу (layouts[].params), той самий рендер, що й консоль */
 function lpHTML(me){return (layoutOf(me.layout).params||[]).map(f=>row(fieldLabel(f),fieldCtrl(f,'/api/media|'+f.n,me[f.n]),f.hint?esc(f.hint):'')).join('')}
 /* /api/media плоско, як ключі полів: pane — 'auto' або сцена */
@@ -19,6 +21,7 @@ SCR.screen={title:'nav.screen',async render(m){
   `<div class="glasswrap"><canvas id="glass" class="glassC" role="img" aria-label="${esc(t('sc.preview'))}"></canvas><small class="muted" id="glassW"></small></div>`+
   row(t('sc.layout'),sel('/api/media|layout',lays.map(l=>[l.id,l.name]),me.layout,'data-str'),lays.length<CAT.layouts.length?esc(t('sc.onlyLayouts',panel.name,lays.map(l=>l.name.split(' · ')[0].toLowerCase()).join(', '))):'')+
   '<div id="lp">'+lpHTML(me)+'</div>'+
+  row(t('k.set.splashMode'),seg('/api/settings|splashMode',regOpts('splashMode'),se.splashMode))+
   row(t('sc.textSrc'),seg('/api/settings|mediaSource',srcs,srcs.some(s=>s[0]===se.mediaSource)?se.mediaSource:srcs[0][0]),'<span id="srcNow"></span>',
    ams?t('sc.srcAuto'):t('sc.srcNoBle')),'cGlass','full')+
  card(t('sc.car'),
@@ -26,6 +29,7 @@ SCR.screen={title:'nav.screen',async render(m){
   `<div class="row muted" id="carHint"${se.carPreset==='trip'?'':' hidden'}>${esc(t('sc.carHint'))}</div>`+[1,2,3].map(i=>row(t('sc.row',i),sel('/api/settings|carSig'+i,regOpts('carSig'+i),se['carSig'+i],'data-str'))).join(''))+
  (hasPane?card(t('sc.pane'),
   row(t('sc.state'),'<span id="paneSt" class="chip off">…</span>')+
+  `<div class="row muted" id="paneHid"${paneSeen(me.layout)?' hidden':''}>${esc(t('sc.paneHidden'))}</div>`+
   `<div class="pad">${seg('/api/media|pane',[['auto',t('k.scene.auto')],...CAT.scenes.map(s=>[s.id,s.name])],pv,'wrap')}</div>`+
   row(t('sc.animSpeed'),num('/api/media|paneSpeed',(me.pane||{}).speed,'min="1" max="6"'))+
   row(t('sc.cycle'),num('/api/media|paneCycleS',(me.pane||{}).cycleS,'min="5" max="600"'))+
@@ -46,7 +50,7 @@ SCR.screen={title:'nav.screen',async render(m){
   setById(se,'radioCode'));
  $$('.card',m).forEach(c=>saver(c,genericSave));
  $('[data-k="/api/settings|carPreset"]').addEventListener('change',e=>$('#carHint').hidden=e.currentTarget.dataset.v!=='trip');
- mk('layout').addEventListener('change',e=>{const cur={...this.me,layout:e.target.value};$('#lp').innerHTML=lpHTML(cur);this.me=cur;this.fill(cur)});
+ mk('layout').addEventListener('change',e=>{const h=$('#paneHid');if(h)h.hidden=paneSeen(e.target.value);const cur={...this.me,layout:e.target.value};$('#lp').innerHTML=lpHTML(cur);this.me=cur;this.fill(cur)});
  $('#clkNow').onclick=e=>{const hm=clockStr().replace(':','');run(e.target,()=>API.post('/api/display/clock?time='+hm),t('sc.timeSet',clockStr()))};
  if(hasPane)this.editor(me);
  this.me=me;this.fill(me);if(ams&&has('ancs'))this.ntf();

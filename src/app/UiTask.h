@@ -80,6 +80,8 @@ namespace App
             // SIG_COUNT = an empty row (Cfg::Settings::carSig).
             bool     carScreen = false;
             bool     carIcon = false;        // ScreenMode::CarIcon: beside a picture
+            bool     screenAuto = false;     // ScreenMode::Auto
+            uint8_t  splashMode = 1;         // Cfg::SplashMode
             uint8_t  carSig[3] = {0, 0, 0};
             uint8_t  carPreset = 0;         // MenuUi::CarPreset
             MediaPoke poke;

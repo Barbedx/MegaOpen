@@ -48,6 +48,8 @@ namespace Cfg
         F_VOLATILE = 0x08, // RAM only: applied at once, never saved, gone at a reboot
         F_LIVE     = 0x10, // the panel menu applies every step while editing, not on the press
                            // that keeps it: a value you watch change (the knob lights)
+        F_PANE     = 0x20, // about the 48x48 pane: the panel menu shows it inactive while
+                           // now-playing's layout covers the pane (Registry::inactive)
     };
 
     // Who must hear about a change. The registry only edits the model; the
@@ -75,6 +77,9 @@ namespace Cfg
         // every setting that lists the same things (four lists of signals,
         // one word each). nullptr: "k.set.<setting id>.<id>".
         const char* dom = nullptr;
+        // The rows the panel menu steps through (the web offers all); nullptr:
+        // all. A stored row outside them still shows, the next step leaves it.
+        bool (*inMenu)(uint8_t i) = nullptr;
     };
 
     // A Table's column: Bool, Int or Enum. An Enum cell is its row index in
@@ -162,6 +167,12 @@ namespace Cfg
         // One step of the menu's edit: Int by step, Enum to the next row,
         // Bool flips; wraps for Enum/Bool, stops at the ends for Int.
         int32_t stepped(const SEntry& e, int32_t v, int8_t dir);
+        // stepped() for the panel menu: an Enum skips the rows outside
+        // SEnum::inMenu (the web steps through them all).
+        int32_t menuStepped(const SEntry& e, int32_t v, int8_t dir);
+        // An F_PANE entry while now-playing's layout covers the pane (a
+        // full-width layout): the menu shows it, inactive.
+        bool    inactive(const Model& m, const SEntry& e);
 
         // Enum: row index for an id, -1 if unknown. And back.
         int         enumIndex(const SEntry& e, const char* id);

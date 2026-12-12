@@ -43,7 +43,7 @@ The root rows:
 
 | row | what |
 | --- | --- |
-| **Display** | **Screen**: what the display shows, one choice: `music`, `car` (three rows of car data), `caricon` (the three rows, 8 characters wide, beside a picture of the first row: a battery for volts, a thermometer for degrees, else a clock), `clock` (nothing of ours). Then **Music** (layout, style, scene, carousel, track splash), **Car** (preset, rows 1-3), **Popups** (key popup, its time, notifications) |
+| **Display** | **Screen**: what the display shows, one choice: `music`, `car` (three rows of car data), `caricon` (the three rows, 8 characters wide, beside a picture of the first row: a battery for volts, a thermometer for degrees, else a clock; beside the battery or the thermometer the row is the value alone), `clock` (nothing of ours), `auto` (music while something plays, car data 3 s after it stops, 5 s of music on a new track). Then **Music** (layout, style: five here, all fifteen on the web; scene, carousel and scene speed read `hidden` while the layout covers the picture), **Car** (preset, rows 1-3), **Popups** (key popup, its time, notifications, **Track splash** `off` / `music` / `always` (also over car data) and its time) |
 | **Sources** | track source, clock by phone |
 | **Lights** | the knob rings |
 | **Live data** | the car's signals, read-only |

@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — the track splash covered the car screen, by the music's layout (#330).**
+  `UiTask.cpp` «the track splash» gated on `g_mediaAuto` and the music layout being a
+  narrow one: `g_mediaAuto` is on for Car too, so with an `info`/`text` music layout every
+  new track put the 4 s splash over the car rows, and with `fullscreen` never; after it the
+  car screen came back only on its next change or its 10 s refresh (`s_carSent` unchanged).
+  The owner: a feature, with a setting. Now Display › Popups › Track splash
+  (off / music / always, `Cfg::splashShows`), settings schema v9 keeps each board as it was,
+  and the car screen repaints when the splash ends (feat/screens-330).
+- **2026-12-12 — correction to the entry below.** It said «Layout» has 15 layouts: there
+  are 4 layouts (text, info, menu, fullscreen); the 15 are the text **styles**, and the
+  doubled names (`clock`, `vu`, `tape`) are between «Text style» and «Scene». #330 takes
+  the clock face out of the carousel and hides the rows' clock while the pane shows one;
+  the panel menu offers five styles. Left: under the `text` layout the panel draws its own
+  clock, so a Clock scene picked by hand still shows two.
+
 - **2026-12-11 — the panel menu audit (owner): the menu's header comment did not say what the code did.**
   `src/ui/MenuEngine.h` said Next/Prev move the cursor "(wrapping)" while `Engine::key`
   stops at the ends since #292 (9d8f633, `test_cursor_stops_at_the_ends`), and its tree

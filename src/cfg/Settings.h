@@ -22,13 +22,40 @@ namespace Cfg
     // (the owner, 2026-12-11: two switches left "which one wins" unclear).
     // Music: now-playing. Car: the car rows in its place. CarIcon: the car
     // rows beside the pane, the pane the first row's picture (CarIcon.h).
-    // Clock: nothing of ours, the panel's own clock.
+    // Clock: nothing of ours, the panel's own clock. Auto (#330): Music while
+    // something plays, Car once it has stopped (autoShowsCar).
     // Stored as the number, so new modes are appended.
-    enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, _Count };
+    enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, Auto, _Count };
     inline bool showsMedia(uint8_t m) { return m != (uint8_t)ScreenMode::Clock; }
+    // Car always; Auto's car screen is decided as it goes (autoShowsCar).
     inline bool showsCar(uint8_t m)
     {
         return m == (uint8_t)ScreenMode::Car || m == (uint8_t)ScreenMode::CarIcon;
+    }
+
+    // ScreenMode::Auto: the car screen once nothing has played for
+    // AUTO_STOPPED_MS (a skip or a short pause does not flip the glass), and
+    // never within AUTO_TRACK_MS of a new track (it is shown for that long).
+    inline constexpr uint32_t AUTO_STOPPED_MS = 3000;
+    inline constexpr uint32_t AUTO_TRACK_MS   = 5000;
+    inline bool autoShowsCar(uint32_t sincePlayingMs, uint32_t sinceTrackMs)
+    {
+        return sincePlayingMs >= AUTO_STOPPED_MS && sinceTrackMs >= AUTO_TRACK_MS;
+    }
+
+    // The track splash (a full-width title/artist/album after a new track),
+    // Display › Popups: never; over now-playing only (when its rows are the
+    // narrow ones beside the pane: a full-width layout shows the title
+    // already); or over the car screens too (always, whatever the layout).
+    // Stored as the number.
+    enum class SplashMode : uint8_t { Off = 0, Music, Always, _Count };
+    // Whether a splash is owed now. `media`: our screens are on (not Clock);
+    // `car`: a car screen is on the glass; `narrow`: now-playing's rows sit
+    // beside the pane (MediaScreen::sharesWithPane).
+    inline bool splashShows(uint8_t mode, bool media, bool car, bool narrow)
+    {
+        if (mode == (uint8_t)SplashMode::Off || !media) return false;
+        return car ? mode == (uint8_t)SplashMode::Always : narrow;
     }
 
     struct Settings {
@@ -121,8 +148,9 @@ namespace Cfg
         // images/s (measured 21-24 per 10 s).
         uint8_t  paneSpeed = 1;
 
-        // After a title change, a full-width title/artist/album fullscreen for
-        // this long (the screen beside the pane is only 8 columns). 0 = off.
+        // After a title change, a full-width title/artist/album fullscreen
+        // (SplashMode: where), for trackSplashMs, 1..20 s.
+        uint8_t  splashMode = (uint8_t)SplashMode::Music;
         uint16_t trackSplashMs = 4000;
 
         // Now-playing source: "ams" (iPhone), "hu" (the head unit's text) or "auto"

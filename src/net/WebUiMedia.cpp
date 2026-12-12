@@ -88,7 +88,7 @@ void WebUi::routesMedia()
         d["scrollMsTitle"]  = ms.scrollMsTitle;
         d["scrollMsArtist"] = ms.scrollMsArtist;
         d["layout"]   = MegaOpen::MediaScreen::layoutName(ms.layout);
-        d["splashMs"] = ms.splashMs;
+        d["splashMs"] = ms.splashMode == (uint8_t)Cfg::SplashMode::Off ? 0 : ms.splashMs;   // 0 = off, as the field was
 
         // The preview below is composed on the copy with the newest settings,
         // by the same code that drives the panel, so the page sees its own edit.
@@ -404,6 +404,7 @@ void WebUi::routesMedia()
                 m.mediaAuto = Cfg::showsMedia(mode);
                 m.carScreen = Cfg::showsCar(mode);
                 m.carIcon   = mode == (uint8_t)Cfg::ScreenMode::CarIcon;
+                m.screenAuto = mode == (uint8_t)Cfg::ScreenMode::Auto;
                 save = true;
             }
             // Pane scene or "off", persisted by name like the style. "auto"
@@ -433,11 +434,18 @@ void WebUi::routesMedia()
                 _cfg->s().paneSpeed = m.paneSpeed;
                 save = true;
             }
-            // Track splash: 0 = off, else 1..20 s.
+            // Track splash, kept for the API: 0 = off (splashMode), else its
+            // length, 1..20 s, and back on (music) if it was off.
             if (d["splashMs"].is<int>()) {
                 const int ms = d["splashMs"].as<int>();
-                m.splashMs = (uint16_t)(ms <= 0 ? 0 : constrain(ms, 1000, 20000));
-                _cfg->s().trackSplashMs = m.splashMs;
+                uint8_t& sm = _cfg->s().splashMode;
+                if (ms <= 0) sm = (uint8_t)Cfg::SplashMode::Off;
+                else {
+                    m.splashMs = (uint16_t)constrain(ms, 1000, 20000);
+                    _cfg->s().trackSplashMs = m.splashMs;
+                    if (sm == (uint8_t)Cfg::SplashMode::Off) sm = (uint8_t)Cfg::SplashMode::Music;
+                }
+                m.splashMode = sm;
                 save = true;
             }
             // Clock push, independent of now-playing.

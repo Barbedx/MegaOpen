@@ -82,6 +82,10 @@ namespace MegaOpen
     MediaPane::Scene MediaPane::carouselNext(Scene s)
     {
         uint8_t i = (uint8_t)((uint8_t)s + 1);
+        // The clock face is not a stop either (#330, one clock per view): the
+        // rows beside the pane carry the time already. Picked on its own, it
+        // shows, and the rows drop theirs (MediaScreen::setClockHidden).
+        if (i == (uint8_t)Scene::Clock) ++i;
         // Wrap past Off, never onto it; GMeter, the pictures and Custom are not stops.
         if (i >= (uint8_t)Scene::GMeter) i = 1;
         return (Scene)i;
