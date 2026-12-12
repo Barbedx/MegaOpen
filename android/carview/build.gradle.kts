@@ -21,13 +21,21 @@ android {
     androidResources { noCompress += listOf("glb", "filamat", "ktx") }
 }
 
-// Paid car models (the Mégane CC: Swan3DStudios, no redistribution) live in a private repo,
-// megaopen-assets, laid out as assets/carview/<file>. Taken from -PmegaopenAssets, $MEGAOPEN_ASSETS
-// or a checkout beside this repo (../megaopen-assets); without one the build has the free models
-// only and CarModel.load falls back to them. Never in CI or a release: the licence (TurboSquid
-// Standard) forbids an open format such as .glb in anything distributed; local builds only.
+// Paid car models (the Mégane CC, Swan3DStudios; its author allowed it in our APKs) live in a
+// private repo, megaopen-assets, laid out as assets/carview/<file>. Taken from -PmegaopenAssets,
+// $MEGAOPEN_ASSETS, or a checkout beside this repo (../megaopen-assets, or ../../megaopen-assets
+// from a worktree in MegaOpen-wt/<name>); without one the build has the free models only and
+// CarModel.load falls back to them (the CC becomes the roofless cut of the sedan).
+// A release build (RELEASE_TAG set) without the CC is refused: v1.20.0-rc2 went out that way
+// and showed the owner a cut-down sedan instead of his car.
 val paidAssets = ((findProperty("megaopenAssets") as String?) ?: System.getenv("MEGAOPEN_ASSETS")
+    ?: listOf("../../megaopen-assets", "../../../megaopen-assets").map { rootDir.resolve(it) }
+        .firstOrNull { it.resolve("assets/carview/megane_cc.glb").isFile }?.path
     ?: rootDir.resolve("../../megaopen-assets").path).let { file(it).resolve("assets") }
+val releaseTag = System.getenv("RELEASE_TAG").orEmpty()
+if (releaseTag.isNotEmpty() && !paidAssets.resolve("carview/megane_cc.glb").isFile)
+    throw GradleException("carview: $releaseTag without the paid CC model ($paidAssets has no carview/megane_cc.glb): " +
+        "build with -PmegaopenAssets=<megaopen-assets checkout>")
 if (paidAssets.isDirectory) {
     android.sourceSets.getByName("main").assets.srcDir(paidAssets)
     logger.lifecycle("carview: paid models from $paidAssets")
