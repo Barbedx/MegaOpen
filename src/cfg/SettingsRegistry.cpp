@@ -393,6 +393,8 @@ namespace Cfg
             G("display.pic", "Picture", "display", WM),
             {"boxScreens", "Box screens", "display.pic", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.boxScreens), S_PUT(s.boxScreens = v != 0)},
+            {"boxPicOnly", "Anim pic only", "display.pic", SType::Bool, WM, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.boxPicOnly), S_PUT(s.boxPicOnly = v != 0)},
             {"paneLongStreet", "2 rows+clock", "display.pic", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.paneLongStreet), S_PUT(s.paneLongStreet = v != 0)},
             {"paneLine", "Picture line", "display.pic", SType::Enum, WM, AP_UI,

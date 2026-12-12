@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed (after rc3)
+- The box screens move faster: B (default, «Анімувати лише картинку») sends the box again only when its text changes (a value at most every 500 ms) and the moving picture alone (`21 0B`, type 10), as fast as the wire takes it (~8 a second on the car: 1.12.9's logs; the 1-a-second cap rested on a stale bench figure and is gone); A (the switch off) sends both together, at most every 150 ms. Probe P3 shows whether the panel keeps the box under a picture alone.
+- Companion: «Перевірка Visualizer» on Огляд › «Музика з планшета»: does the head unit let the app hear the music (the bands move or only silence). Nothing goes to the board.
+
 ### Added
 - **Box screens** (Екран › Картинка › «Екрани-бокси», panel menu Display › Picture › Box screens; on by default): now-playing and the car pages as the OEM's `21 05` box with the picture (seen on glass in rc2, probes P1/P2): a title with a line under it, two rows of 17, the 48x48 picture beside. Pages: now-playing (title / artist / album or the position; the picture the chosen scene, else play or pause), ENGINE (coolant, battery), TRIP (average consumption, range), FUEL (fuel left, consumption now), CLIMATE (outside, cabin), DRIVE (speed, rpm); a car page is offered while the car has one of its values. A page changes at once, values and a moving scene at most once a second (`21 05` has no partial update). Car or now-playing chosen by the screen mode as before.
 - **The right knob turned while held pages the box screens** (`PageNext`/`PagePrev`); held and let go without a turn opens the menu, now on the release (a turn may follow the hold); a short press is still OK. A turn while the menu is open scrolls it either way.

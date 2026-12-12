@@ -36,6 +36,11 @@ const PB_HDR_NAVTXT=[0x21,0x0B,0x01,0x01,...pbA('250 M'),0,0,0x12,0x30,0x30];
    пише свої байти в журнал (мітки по 16 байтів). */
 const PB_ARROW_CLEAN=PB_ARROW.map((b,i)=>i<240?b:0);
 const pbPicC=h=>({id:'1F1',b:[...h,...PB_ARROW_CLEAN]});
+/* та сама стрілка, дзеркально (кожен рядок 6 байтів задом наперед, біти теж): друга фаза анімації */
+const pbRev8=b=>{let r=0;for(let i=0;i<8;i++)r=(r<<1)|((b>>i)&1);return r};
+const PB_ARROW_MIRROR=PB_ARROW_CLEAN.map((_,i)=>{const row=Math.floor(i/6),col=i%6;return pbRev8(PB_ARROW_CLEAN[row*6+5-col])});
+/* картинка без боксу (21 0B тип 10), wait — пауза перед кадром, мс */
+const pbPicOnly=(bits,wait)=>({id:'1F1',b:[...PB_HDR_PLAIN,...bits],wait});
 /* заголовок картинки FUN_090f87a4: [2] режим, [3] число, [4..8] текст, [11] тип, [12..13] 30 30 */
 const PB_HDR_PLAIN=[0x21,0x0B,0,0,0,0,0,0,0,0,0,0x10,0x30,0x30];               /* тип 10, поза веденням */
 const PB_HDR_300=[0x21,0x0B,0x01,0x00,...pbA('300m'),0x00,0x00,0x00,0x12,0x30,0x30]; /* режим 1, «300m», ведення */
@@ -83,6 +88,8 @@ const PB_STEPS=[
  pb('N2','N',[pbPic(PB_HDR_BOOT)]),
  pb('P1','P',[pbBox17(['MEGANE CC','12.6 V']),pbPicC(PB_HDR_PLAIN)],false,true),
  pb('P2','P',[pbBox17(['MEGANE CC','12.6 V','92 C']),pbPicC(PB_HDR_PLAIN)],false,true),
+ /* бокс один раз, далі лише картинки 21 0B (тип 10) без боксу: чи лишається текст? (варіант Б екранів-боксів) */
+ pb('P3','P',[pbBox17(['MEGANE CC','12.6 V','92 C']),pbPicC(PB_HDR_PLAIN),...[0,1,2,3,4,5,6,7].map(i=>pbPicOnly(i%2?PB_ARROW_CLEAN:PB_ARROW_MIRROR,400))],false,true),
 ];
 const PB_GROUPS=['P','S','X','T','C','I','N'];
 const pbSends=s=>typeof s.sends==='function'?s.sends():s.sends;
@@ -129,8 +136,11 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
   await mark(p+' '+s.id+' rdy');
   await mark(p+' '+s.id+' send');
   /* байти в журнал: корисне навантаження кадру (без PCI), по 16 байтів на мітку */
-  if(s.log)for(const x of pbSends(s))for(let o=0;o<x.b.length;o+=16)await mark(s.id+' '+x.id+'@'+h2(o)+' '+pbHex(x.b.slice(o,o+16)));
-  for(const x of pbSends(s))await raw(x);if(s.tick)tickStart();
+  if(s.log){const xs=pbSends(s),later=xs.filter(x=>x.wait);
+   for(const x of xs.filter(x=>!x.wait))for(let o=0;o<x.b.length;o+=16)await mark(s.id+' '+x.id+'@'+h2(o)+' '+pbHex(x.b.slice(o,o+16)));
+   /* кадри з паузою (анімація): один рядок замість сотні міток, щоб пауза між ними була справжня */
+   if(later.length)await mark(s.id+' then '+later.length+'x '+later[0].id+' hdr '+pbHex(later[0].b.slice(0,14))+' every '+later[0].wait+' ms')}
+  for(const x of pbSends(s)){if(x.wait)await sleep(x.wait);await raw(x)}if(s.tick)tickStart();
   await sleep(1000);const ok=await link();return {note:ok?t('pb.sent',p):t('pb.lost')}};
  const verdict=async(id,v,btn)=>{if(!cur||cur.id!==id)throw new Error(t('pb.sendFirst'));
   const note=$('#pbNote').value.trim(),p=cur.p;tickStop();

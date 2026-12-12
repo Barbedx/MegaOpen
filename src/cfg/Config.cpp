@@ -97,6 +97,7 @@ namespace Cfg
             field<&Settings::paneSpeed>("paneSpd"),
             field<&Settings::menuRowEdit>("menuRow"),
             field<&Settings::boxScreens>("boxScr"),
+            field<&Settings::boxPicOnly>("boxPic"),
             field<&Settings::paneLongStreet>("longSt"),
             field<&Settings::trackSplashMs>("splashMs"),
             field<&Settings::paneCycleS>("paneCyc"),

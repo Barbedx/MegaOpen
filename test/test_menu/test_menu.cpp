@@ -143,7 +143,8 @@ void test_display_level()
     // Picture: the box screens and the two-row street are check boxes.
     TEST_ASSERT_TRUE(f.into({"Picture"}));
     TEST_ASSERT_EQUAL_STRING(box("Box screens", true).c_str(), f.item(1).c_str());
-    TEST_ASSERT_EQUAL_STRING(box("2 rows+clock", false).c_str(), f.item(2).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("Anim pic only", true).c_str(), f.item(2).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("2 rows+clock", false).c_str(), f.item(3).c_str());
     TEST_ASSERT_TRUE(f.go("Picture line"));
     TEST_ASSERT_TRUE(f.go("Picture text"));
     f.e.open();

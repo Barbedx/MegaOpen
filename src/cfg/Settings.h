@@ -175,6 +175,11 @@ namespace Cfg
         // P1/P2), for now-playing and the car pages, paged by turning the right
         // knob while holding it. Off: the screens of 1.20 (layouts, Car, Car+icon).
         bool     boxScreens = true;
+        // How a box screen moves (UiTask): on = B, the box again only when its
+        // text changes and the moving picture alone (`21 0B`), ~8/s; off = A,
+        // box and picture together at most every 150 ms (if the panel drops the
+        // box under a picture alone: probe P3).
+        bool     boxPicOnly = true;
         // «Картинка + текст» as two rows in the street beside the picture: one
         // `B3 52` (AffaDisplay 2.1 showNavStreet, up to 63), which the panel wraps
         // by characters, 15 a row, keeping its clock and temperature (glass, rc2

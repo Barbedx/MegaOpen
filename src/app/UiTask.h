@@ -77,6 +77,7 @@ namespace App
             uint8_t  paneLine = 0;          // Cfg::PaneLine
             uint8_t  paneValue = 0;         // Cfg::PaneValue
             bool     boxScreens = true;     // Cfg::Settings::boxScreens
+            bool     boxPicOnly = true;     // Cfg::Settings::boxPicOnly
             bool     paneLongStreet = false; // Cfg::Settings::paneLongStreet
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel

@@ -117,6 +117,7 @@ namespace App
             // one showTextBesidePicture (the picture block sends them), not apart.
             // s_picRows are the rows owed to the next one; s_picDirty: they changed.
             extern bool     g_boxScreens;
+            extern bool     g_boxPicOnly;    // B: the moving picture alone under the box
             // The box screens: page knob steps from the keys task (stepPage), the
             // page on the glass, when the last box went (the 1 s floor).
             extern std::atomic<int8_t> s_pageSteps;

@@ -103,6 +103,7 @@ namespace App
             uint8_t g_paneSpeed = 1;
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
             bool     g_boxScreens = true;
+            bool     g_boxPicOnly = true;
             std::atomic<int8_t> s_pageSteps{0};
             MegaOpen::BoxPages::Page s_boxPage = MegaOpen::BoxPages::Page::Media;
             uint32_t s_boxMs = 0;
@@ -207,6 +208,8 @@ namespace App
                 if (m.paneLongStreet != g_paneLongStreet) s_streetKnown = false;
                 g_paneLongStreet = m.paneLongStreet;
                 g_boxScreens = m.boxScreens;
+                if (m.boxPicOnly != g_boxPicOnly) s_picDirty = true;   // the box at once, the new way
+                g_boxPicOnly = m.boxPicOnly;
                 g_paneLine   = m.paneLine;
                 g_paneValue  = m.paneValue;
                 g_splashMs   = m.splashMs;
@@ -931,12 +934,18 @@ namespace App
                     }
 
                     // The box screens: the page's picture and rows. A new page (or a
-                    // resend) at once; a changed value, a moving scene or a title's
-                    // next words no more than once a BOX_MIN_MS: the box is a whole
-                    // new screen (no partial update in `21 05`), and a picture with it.
-                    static constexpr uint32_t BOX_MIN_MS = 1000;
+                    // resend) at once. Then, by Cfg::Settings::boxPicOnly:
+                    //   B (on): the box again only when its text changed, a value at
+                    //     most every BOX_TEXT_MS (the box is a whole new screen, no
+                    //     partial update in `21 05`); the moving picture alone as
+                    //     `21 0B` (type 10), as fast as the wire takes it (~8/s on
+                    //     the car, 1.12.9's logs). Whether the panel keeps the box
+                    //     under a picture alone: probe P3.
+                    //   A (off): box and picture together on any change, at most
+                    //     every BOX_A_MS.
+                    static constexpr uint32_t BOX_TEXT_MS = 500, BOX_A_MS = 150;
                     char boxRows[3][MegaOpen::BoxPages::COLS + 1] = {};
-                    bool boxDue = false;
+                    bool boxDue = false, picDue = false;
                     if (picMode) {
                         using namespace MegaOpen::BoxPages;
                         using MegaOpen::CarIcon::Icon;
@@ -958,24 +967,33 @@ namespace App
                             MegaOpen::CarIcon::draw(icon(s_boxPage), 0, s_paneNext);
                             carRows(s_boxPage, boxCar(now), boxRows);
                         }
-                        bool changed = memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0;
-                        for (uint8_t i = 0; i < 3; ++i) changed = changed || strcmp(boxRows[i], s_picRows[i]) != 0;
-                        boxDue = g_paneResend || s_picDirty || (changed && (uint32_t)(now - s_boxMs) >= BOX_MIN_MS);
+                        const bool picChanged = memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0;
+                        bool textChanged = false;
+                        for (uint8_t i = 0; i < 3; ++i) textChanged = textChanged || strcmp(boxRows[i], s_picRows[i]) != 0;
+                        const uint32_t since = now - s_boxMs;
+                        if (g_boxPicOnly) {
+                            boxDue = g_paneResend || s_picDirty || (textChanged && since >= BOX_TEXT_MS);
+                            picDue = !boxDue && picChanged;
+                        } else {
+                            boxDue = g_paneResend || s_picDirty || ((textChanged || picChanged) && since >= BOX_A_MS);
+                        }
                     }
 
                     // The pane's dirty(): compare with the last image taken. The
                     // reference is last taken, not last delivered, so g_paneResend
                     // (non-Ok verdict, lost session) forces a send.
-                    if (picMode ? boxDue
+                    if (picMode ? boxDue || picDue
                                 : g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0) {
                         // The OEM's order: the street, then the picture (PaneText::pictureOrder).
                         MegaOpen::PaneText::Frame order[2];
                         const uint8_t nOrder = MegaOpen::PaneText::pictureOrder(lineOn, order);
                         if (nOrder == 2 && order[0] == MegaOpen::PaneText::Frame::Street) sendStreet();
                         PanelOps::Req r;
-                        r.op = picMode ? PanelOps::Op::PictureText : PanelOps::Op::NavPicture;
+                        r.op = boxDue ? PanelOps::Op::PictureText : PanelOps::Op::NavPicture;
                         r.img = s_paneNext;       // copied by the library at the call
-                        if (picMode) {
+                        if (picDue) {
+                            // B: the picture alone under the box, as the box sends it (type 10, no text).
+                        } else if (picMode) {
                             // Centred, as the OEM firmware centres them (FUN_090f764c).
                             snprintf(r.a, sizeof(r.a), "%s", boxRows[0]);
                             snprintf(r.b, sizeof(r.b), "%s", boxRows[1]);
@@ -985,7 +1003,7 @@ namespace App
                             // The picture's own text rides in its header.
                             snprintf(r.a, sizeof(r.a), "%s", paneValue);
                         }
-                        r.p[0] = navLayout;
+                        r.p[0] = picDue ? affa::carminat::kNavLayoutPlain : navLayout;
                         r.deliberate = false;
                         r.yields = true;
                         r.epoch  = s_holdSeq;
@@ -993,7 +1011,7 @@ namespace App
                         g_paneReq = submitTracked(r, T_PANE, now, &taken);
                         if (taken) {
                             g_paneResend = false;
-                            if (picMode) {
+                            if (boxDue) {
                                 s_picDirty = false;
                                 s_boxMs = now;
                                 for (uint8_t i = 0; i < 3; ++i) snprintf(s_picRows[i], sizeof(s_picRows[i]), "%s", boxRows[i]);
@@ -1212,6 +1230,7 @@ namespace App
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
             g_boxScreens = s.boxScreens;
+            g_boxPicOnly = s.boxPicOnly;
             g_paneLongStreet = s.paneLongStreet;
             g_paneLine  = s.paneLine;
             g_paneValue = s.paneValue;
@@ -1249,6 +1268,7 @@ namespace App
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
             m.boxScreens    = g_boxScreens;
+            m.boxPicOnly    = g_boxPicOnly;
             m.paneLongStreet = g_paneLongStreet;
             m.paneLine       = g_paneLine;
             m.paneValue      = g_paneValue;
@@ -1389,6 +1409,7 @@ namespace App
                 // Width follows the layout, as POST /api/media does.
                 if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
                 m.boxScreens = s.boxScreens;
+                m.boxPicOnly = s.boxPicOnly;
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());
                 // A pane choice is applied once (sceneSeq); restaging an
                 // unchanged one would restart the carousel.

@@ -34,7 +34,7 @@ SCR.screen={title:'nav.screen',async render(m){
   row(t('sc.animSpeed'),num('/api/media|paneSpeed',(me.pane||{}).speed,'min="1" max="6"'))+
   row(t('sc.cycle'),num('/api/media|paneCycleS',(me.pane||{}).cycleS,'min="5" max="600"'))+
   /* біля картинки (і в «Дані авто + картинка»): рядок B3 52 і текст на самій картинці, AffaDisplay 2.0 */
-  setById(se,'boxScreens',t('sc.boxScreensH'))+setById(se,'paneLine',t('sc.paneLineH'))+setById(se,'paneLongStreet',t('sc.paneLongStreetH'))+setById(se,'paneValue')+
+  setById(se,'boxScreens',t('sc.boxScreensH'))+setById(se,'boxPicOnly',t('sc.boxPicOnlyH'))+setById(se,'paneLine',t('sc.paneLineH'))+setById(se,'paneLongStreet',t('sc.paneLongStreetH'))+setById(se,'paneValue')+
   `<details class="sub" id="drawD"><summary>${t('sc.draw')}</summary><div class="drawbox">
    <canvas class="ed" id="ed" width="48" height="48" aria-label="${esc(t('sc.editor'))}"></canvas>
    <div class="seg" id="edTool" data-v="pen"><button type="button" data-val="pen" class="on">${t('sc.pen')}</button><button type="button" data-val="erase">${t('sc.erase')}</button></div>
