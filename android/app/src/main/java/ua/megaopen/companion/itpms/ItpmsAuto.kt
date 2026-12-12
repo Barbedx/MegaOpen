@@ -32,6 +32,8 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val lastDev: DoubleArray? = null,
         /** A wheel that jumped after a stop and is being watched for [CAND_WINDOWS] windows. */
         val cand: Candidate? = null,
+        /** Each wheel's level when saved: a LOW wheel stays LOW across a restart (it read OK for three windows and was announced again). */
+        val levels: List<State>? = null,
     )
 
     /** [wheel] jumped by [jump] % (its own share, negative = slower) after a stop; [ratios] the windows since (each the four wheels' ratio). */
@@ -59,9 +61,12 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
     private var stoppedS = 0.0
     private var changed: Int? = null
     private var asked: Int? = null
-    private val state = Array(4) { if (saved.normal == null) State.LEARNING else State.OK }
+    private val state = Array(4) { i ->
+        if (saved.normal == null) State.LEARNING
+        else saved.levels?.getOrNull(i)?.takeIf { it != State.LEARNING } ?: State.OK
+    }
 
-    val saveState: Saved get() = saved
+    val saveState: Saved get() = saved.copy(levels = state.toList())
 
     /**
      * One sample: [v] the car's signals by the board's names (wheel_fl … wheel_rr
@@ -270,6 +275,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
             s.learnRatios.joinToString("|") { it.joinToString(",") },
             s.lastDev?.joinToString(",") ?: "",
             s.cand?.let { c -> "${c.wheel}:${c.jump}:" + c.ratios.joinToString("|") { it.joinToString(",") } } ?: "",
+            s.levels?.joinToString(",") { it.name } ?: "",
         ).joinToString(";")
 
         fun decode(t: String?): Saved {
@@ -285,6 +291,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
                     val wheel = w.toIntOrNull()?.takeIf { it in 0..3 } ?: return@let null
                     Candidate(wheel, rs.split('|').mapNotNull { arr(it) }, j.toDoubleOrNull() ?: return@let null)
                 },
+                levels = p.getOrNull(5)?.split(',')?.mapNotNull { n -> State.values().firstOrNull { it.name == n } }?.takeIf { it.size == 4 },
             )
         }
     }

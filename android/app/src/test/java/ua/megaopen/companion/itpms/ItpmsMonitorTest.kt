@@ -26,6 +26,28 @@ class ItpmsMonitorTest {
         assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsMonitor.Kind.LOW)), drive(m, 20.0, bias(3, 0.012)).flatMap { it.events })
     }
 
+    @Test fun aLowWheelStaysLowAcrossARestartAndIsNotAnnouncedAgain() {
+        val m = ItpmsMonitor(learned)
+        drive(m, 20.0, bias(3, 0.012))
+        assertEquals(ItpmsAuto.State.LOW, m.view().state[3])
+        // the app restarts: what it saved, through the store's text format
+        val back = ItpmsAuto.decode(ItpmsAuto.encode(m.saved))
+        assertEquals(listOf(ItpmsAuto.State.OK, ItpmsAuto.State.OK, ItpmsAuto.State.OK, ItpmsAuto.State.LOW), back.levels)
+        val again = ItpmsMonitor(back)
+        assertEquals(ItpmsAuto.State.LOW, again.view().state[3])     // not OK for three windows
+        assertTrue(drive(again, 10.0, bias(3, 0.012)).flatMap { it.events }.isEmpty())
+        // pumped up: back to OK, and a later drop is news again
+        drive(again, 10.0, bias(3, 0.0))
+        assertEquals(ItpmsAuto.State.OK, again.view().state[3])
+        assertEquals(listOf(ItpmsMonitor.Event(3, ItpmsMonitor.Kind.LOW)), drive(again, 20.0, bias(3, 0.012)).flatMap { it.events })
+    }
+
+    @Test fun anOlderSaveWithoutLevelsStartsOk() {
+        val old = ItpmsAuto.decode(ItpmsAuto.encode(learned).substringBeforeLast(';'))   // the five fields of 1.12.17
+        assertEquals(null, old.levels)
+        assertTrue(ItpmsMonitor(old).view().state.all { it == ItpmsAuto.State.OK })
+    }
+
     @Test fun goingDownALevelIsNoEvent() {
         val m = ItpmsMonitor(learned)
         drive(m, 20.0, bias(1, 0.012))

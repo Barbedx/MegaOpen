@@ -27,7 +27,10 @@ class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConf
     )
 
     private val auto = ItpmsAuto(saved, config.sane())
-    private val last = Array(4) { ItpmsAuto.State.OK }
+    // What was last announced per wheel: from the saved levels, so a restart does not announce them again.
+    private val last = Array(4) { i ->
+        saved.levels?.getOrNull(i)?.takeIf { it == ItpmsAuto.State.WATCH || it == ItpmsAuto.State.LOW } ?: ItpmsAuto.State.OK
+    }
 
     var config: ItpmsConfig = config.sane()
         set(v) {
