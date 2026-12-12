@@ -145,7 +145,7 @@ namespace Cfg
 
         {
             // The defaults are the struct's own (Settings.h, KeyDebouncer::Params).
-            static const Settings d;
+            const Settings& d = defaults();
             static const char* const key[6] = {"g1", "g2", "g3", "g4", "g5", "g6"};
             for (int i = 0; i < 6; ++i) get(_p, key[i], _s.gearRatio[i], d.gearRatio[i]);
             get(_p, "dbMs",  _s.timing.debounceMs,     d.timing.debounceMs);
