@@ -29,7 +29,7 @@
     <string name="home_test_sent">Sent to %1$s, listen</string>
     <string name="error_board">The board did not take it: %1$s</string>
 
-    <!-- The factory alerts (src/vehicle/AlertRules.cpp) -->
+    <!-- The factory alerts (src/vehicle/Rules.cpp RuleSet::factory) -->
     <string name="alert_lights">Driving without headlights</string>
     <string name="alert_handbrake">Driving with the handbrake on</string>
     <string name="alert_fuel">Low fuel</string>

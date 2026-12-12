@@ -42,8 +42,6 @@ namespace App
             }
 
             // The peaks: bins (smoothed over 3) above their neighbours within
-            // ±8 %, each with at least 25 samples (5 s steady), up to 6.
-            // The peaks: bins (smoothed over 3) above their neighbours within
             // ±8 %, each with at least 25 samples (5 s steady), up to max. Any
             // task: the bins are read without a lock (a count off by one at worst).
             uint8_t peaks(uint16_t* ratio, uint32_t* secs, uint8_t max)

@@ -97,7 +97,9 @@ class CompanionService : LifecycleService() {
                 if (!dw) doors.remove()
                 else {
                     doors.prewarm()
-                    if (DoorWindow.wanted(true, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                    // the demo's and the car screen's controls' doors are not the car's: no popup for them
+                    val real = f.source != "demo" && !f.byHand
+                    if (real && DoorWindow.wanted(true, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
                 }
             }
         }
@@ -173,6 +175,5 @@ class CompanionService : LifecycleService() {
         private const val NOTE_ID = 1
 
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
-        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, CompanionService::class.java))
     }
 }

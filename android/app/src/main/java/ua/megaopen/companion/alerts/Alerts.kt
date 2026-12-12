@@ -9,7 +9,7 @@ import java.util.Locale
 data class Alert(val seq: Long, val sig: String, val value: Long, val text: String, val agoMs: Long = 0)
 
 /**
- * The alerts the board raises by itself (src/vehicle/AlertRules.cpp factory())
+ * The alerts the board raises by itself (src/vehicle/Rules.cpp RuleSet::factory())
  * and what to say for each. Pure but for the label resource: unit-tested.
  */
 object Phrases {
