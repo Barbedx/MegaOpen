@@ -175,6 +175,9 @@
     <string name="media_title">Медіа</string>
     <string name="media_access_off">Надайте «Доступ до сповіщень» один раз: тоді застосунок бачить, що грає на цьому пристрої (Spotify, YouTube Music, радіо), і передає це на панель плати разом з обкладинкою.</string>
     <string name="media_access_open">Відкрити доступ до сповіщень</string>
+    <string name="media_access_restricted">Перемикач сірий або «обмежене налаштування»? Відкрийте «Про застосунок», ⋮ угорі праворуч, «Дозволити обмежені налаштування», потім знову кнопку вище.</string>
+    <string name="media_access_app_info">Про застосунок</string>
+    <string name="media_access_adb">Такого екрана на магнітолі нема: через adb, adb shell cmd notification allow_listener %1$s. Або трек із самої магнітоли: на платі «Джерело треку» = hu або auto.</string>
     <string name="media_access_on">Доступ до сповіщень надано: що грає, іде на плату.</string>
     <string name="media_no_settings">На цьому пристрої немає екрана доступу до сповіщень</string>
     <string name="media_none">Нічого не грає</string>
