@@ -169,6 +169,12 @@ namespace Cfg
         // AffaDisplay setMenuRow) instead of sending the screen again. Off:
         // the screen, as before (the rewrite is not yet seen on glass).
         bool     menuRowEdit = true;
+        // The rows beside the picture (now-playing's Info layout, Car+icon) as the
+        // OEM draws them outside route guidance: three rows of 17 in the picture
+        // variant of the `21 05` box, sent with the picture (AffaDisplay 2.1
+        // showTextBesidePicture). Off: three info rows of 8 and the picture apart,
+        // as in 1.20. Not yet seen on glass, hence the switch.
+        bool     pictureText = true;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.

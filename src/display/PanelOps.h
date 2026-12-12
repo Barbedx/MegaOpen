@@ -56,6 +56,11 @@ namespace MegaOpen
             // OEM's ">" in front (then one fewer).
             // r.p[0] as NavPicture's (the second byte is 0x40 | layout).
             NavStreet,
+            // Three rows beside the 48x48 picture, the OEM way, with the picture
+            // (showTextBesidePicture: the `21 05` box's picture variant, then
+            // the picture, layout plain): r.a/r.b/r.c, cut to PICTURE_ROW; r.img
+            // the picture, copied at the call; r.flag centres the rows.
+            PictureText,
             // One menu row rewritten in place and highlighted (setMenuRow,
             // `29 01`): r.u16 the row (0 top, 1 bottom), r.a its text, panel
             // bytes as given (up to MENU_ROW chars).
@@ -72,6 +77,7 @@ namespace MegaOpen
         static constexpr uint8_t NAV_TEXT   = affa::carminat::kNavTextChars;     // 5
         static constexpr uint8_t NAV_STREET = affa::carminat::kNavStreetChars;   // 15
         static constexpr uint8_t MENU_ROW   = affa::carminat::kRowTextChars;     // 26
+        static constexpr uint8_t PICTURE_ROW = affa::carminat::kPictureTextCols; // 17
 
         struct Req {
             Op       op = Op::Text;

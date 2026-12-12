@@ -16,6 +16,8 @@ static_assert(MegaOpen::MediaScreen::COLS_DEFAULT == affa::carminat::kFullscreen
               "fullscreen width != the library's");
 static_assert(MegaOpen::MediaScreen::COLS_INFO == affa::carminat::kInfoCells,
               "info row width != the library's");
+static_assert(MegaOpen::MediaScreen::COLS_PICTURE == affa::carminat::kPictureTextCols,
+              "rows beside the picture != the library's");
 // The menu's check boxes are the library's panel glyphs, byte for byte.
 static constexpr bool sameText(const char* a, const char* b)
 {
@@ -61,6 +63,7 @@ namespace MegaOpen
             case Op::NavText:        return "pane/text";
             case Op::NavStreet:      return "pane/street";
             case Op::MenuRow:        return "menu/row";
+            case Op::PictureText:    return "pane/rows";
             case Op::Raw:            return "raw";
         }
         return "?";
@@ -79,6 +82,7 @@ namespace MegaOpen
             case Op::MessageBox:
             case Op::SelectButton:
             case Op::InfoPopup:
+            case Op::PictureText:
             case Op::Raw:
                 return true;
             default:
@@ -354,6 +358,16 @@ namespace MegaOpen
                 if (r.op == Op::NavText)  res = _carminat->updateNavPicture(pic);
                 else if (r.img)           res = _carminat->showNavPicture(pic, r.img);
                 else                      res = affa::Submitted::refused(affa::Result::BadArgument);
+                break;
+            }
+            // The rows cut to the box's width: a longer one is refused whole.
+            case Op::PictureText: {
+                if (!_carminat || !r.img) { res = affa::Submitted::refused(_carminat ? affa::Result::BadArgument
+                                                                                     : affa::Result::NotSupported); break; }
+                char l[3][PICTURE_ROW + 1];
+                const char* src[3] = {r.a, r.b, r.c};
+                for (uint8_t i = 0; i < 3; ++i) snprintf(l[i], sizeof(l[i]), "%s", src[i]);
+                res = _carminat->showTextBesidePicture(l[0], l[1], l[2], r.img, r.flag);
                 break;
             }
             case Op::NavStreet:

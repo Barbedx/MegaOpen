@@ -1019,10 +1019,14 @@ void test_the_info_layout_is_eight_columns_and_the_others_twenty_two()
 {
     // Measured on glass: `Potyag na Pivden` read `Potyag n` beside the pane,
     // and a full-width row shows 22 (AffaDisplay's fullRowChars).
-    TEST_ASSERT_EQUAL_UINT8(8,  MediaScreen::colsFor(MediaScreen::Layout::Info));
-    TEST_ASSERT_EQUAL_UINT8(8,  MediaScreen::colsFor(MediaScreen::Layout::Text));
-    TEST_ASSERT_EQUAL_UINT8(22, MediaScreen::colsFor(MediaScreen::Layout::Fullscreen));
-    TEST_ASSERT_EQUAL_UINT8(20, MediaScreen::colsFor(MediaScreen::Layout::Menu));
+    TEST_ASSERT_EQUAL_UINT8(8,  MediaScreen::colsFor(MediaScreen::Layout::Info, false));
+    TEST_ASSERT_EQUAL_UINT8(8,  MediaScreen::colsFor(MediaScreen::Layout::Text, false));
+    TEST_ASSERT_EQUAL_UINT8(22, MediaScreen::colsFor(MediaScreen::Layout::Fullscreen, false));
+    TEST_ASSERT_EQUAL_UINT8(20, MediaScreen::colsFor(MediaScreen::Layout::Menu, false));
+    // pictureText: the Info rows go in the OEM's box beside the picture, 17 wide.
+    TEST_ASSERT_EQUAL_UINT8(17, MediaScreen::colsFor(MediaScreen::Layout::Info, true));
+    TEST_ASSERT_EQUAL_UINT8(8,  MediaScreen::colsFor(MediaScreen::Layout::Text, true));
+    TEST_ASSERT_EQUAL_UINT8(22, MediaScreen::colsFor(MediaScreen::Layout::Fullscreen, true));
     // The two eight-column layouts are exactly the two that share the glass
     // with the pane, and the splash gate in main.cpp keys off this.
     TEST_ASSERT_TRUE(MediaScreen::sharesWithPane(MediaScreen::Layout::Info));
@@ -1040,7 +1044,7 @@ void test_a_new_track_starts_the_marquee_at_its_first_character()
 {
     MediaScreen s;
     s.setLayout(MediaScreen::Layout::Text);
-    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Text));
+    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Text, false));
     s.setTitle("Potyag na Pivden"); s.setArtist("Zwyntar");
 
     // Mid-scroll on the wall clock, a new track arrives.
@@ -1084,7 +1088,7 @@ void test_the_text_layout_is_one_scrolling_row_whatever_the_style_says()
     // rows 2 and 3 come back empty rather than as the style's leftovers.
     MediaScreen s;
     s.setLayout(MediaScreen::Layout::Text);
-    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Text));
+    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Text, false));
     s.setTitle("Potyag na Pivden"); s.setArtist("Zwyntar");
     s.setStyle(MediaScreen::Style::Vu);           // an animated three-row style
 
@@ -1114,7 +1118,7 @@ void test_the_splash_is_full_width_even_when_the_screen_is_eight_columns()
 {
     MediaScreen s = flowScreen();
     s.setLayout(MediaScreen::Layout::Info);
-    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Info));
+    s.setCols(MediaScreen::colsFor(MediaScreen::Layout::Info, false));
     s.setTitle("Potyag na Pivden"); s.setArtist("Zwyntar"); s.setAlbum("Dykyi Skhid");
 
     // The regular screen cannot show it...

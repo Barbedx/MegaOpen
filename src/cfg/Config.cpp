@@ -88,6 +88,7 @@ namespace Cfg
             field<&Settings::mediaPane>("medPane"),
             field<&Settings::paneSpeed>("paneSpd"),
             field<&Settings::menuRowEdit>("menuRow"),
+            field<&Settings::pictureText>("picText"),
             field<&Settings::trackSplashMs>("splashMs"),
             field<&Settings::paneCycleS>("paneCyc"),
             field<&Settings::mediaSource>("medSrc"),

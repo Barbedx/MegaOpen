@@ -17,6 +17,10 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — the web glass preview draws the Info layout 8 wide while
+  `pictureText` (on by default) puts 17 on the glass:** `/api/catalog`
+  layouts[].cols comes from `MediaScreen::colsFor(layout, false)` (the catalog
+  has no settings), src/net/Catalog.cpp:315. The panel itself is right.
 - **2026-12-12 — `check_i18n --strict` fails on release/1.12.18 (752cbd4)
   before any change:** `src/net/WebUiMap.cpp replies with code bad_request,
   which uk.json has no e.bad_request for`. CI runs it strict (ci.yml:51).

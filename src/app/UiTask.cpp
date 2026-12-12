@@ -102,6 +102,9 @@ namespace App
             uint32_t g_panesSent = 0, g_panesFailed = 0;
             uint8_t g_paneSpeed = 1;
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
+            bool     g_pictureText = true;
+            char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
+            bool     s_picDirty = false;
             char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
             bool     s_paneTextKnown = false;
             uint32_t s_paneTextMs = 0;
@@ -172,6 +175,13 @@ namespace App
                 if ((m.paneLine != (uint8_t)Cfg::PaneLine::Off) != (g_paneLine != (uint8_t)Cfg::PaneLine::Off))
                     g_paneResend = true;
                 if (m.paneValue != g_paneValue) s_paneTextKnown = false;
+                // The rows move between the box and the info rows: both repaint.
+                if (m.pictureText != g_pictureText) {
+                    g_paneResend = true;
+                    s_carSent[0][0] = 0;
+                    g_media3.invalidate();
+                }
+                g_pictureText = m.pictureText;
                 g_paneLine   = m.paneLine;
                 g_paneValue  = m.paneValue;
                 g_splashMs   = m.splashMs;
@@ -469,8 +479,21 @@ namespace App
                 const uint8_t navLayout = g_paneLine != (uint8_t)Cfg::PaneLine::Off
                                               ? affa::carminat::kNavLayoutGuidance
                                               : affa::carminat::kNavLayoutPlain;
+                // The rows beside the picture as the OEM draws them (pictureText):
+                // now-playing's Info layout, or Car+icon. They go with the picture,
+                // from the picture block; the street line and the text on the
+                // picture are the OEM's guidance screen and stay off.
+                const bool picMode =
+                    g_pictureText && ps.carminat &&
+                    (g_carShown ? g_carIcon
+                                : g_mediaAuto && g_media3.layout() == MegaOpen::MediaScreen::Layout::Info);
+                static bool s_picModeWas = false;
+                if (picMode != s_picModeWas) { g_paneResend = true; s_picDirty = true; }
+                s_picModeWas = picMode;
                 char paneValue[MegaOpen::PaneText::VALUE + 1] = {0};
-                if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
+                if (picMode) {
+                    // no text on the picture
+                } else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
                     !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
                     snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
                 else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Position &&
@@ -551,6 +574,16 @@ namespace App
                         // messages, one per row. Text is one 8-char row (compose() did that).
                         PanelOps::Req r;
                         g_media3.compose(now, r.a, r.b, r.c);
+                        if (picMode) {
+                            // Owed to the picture block, which sends them with the
+                            // picture; a failed delivery there sends both again.
+                            memcpy(s_picRows[0], r.a, sizeof(s_picRows[0]));
+                            memcpy(s_picRows[1], r.b, sizeof(s_picRows[1]));
+                            memcpy(s_picRows[2], r.c, sizeof(s_picRows[2]));
+                            s_picDirty = true;
+                            s_lastPaintMs = now;
+                            g_media3.markRendered(now);
+                        } else {
                         switch (g_media3.layout()) {
                             case MegaOpen::MediaScreen::Layout::Fullscreen:
                                 r.op = PanelOps::Op::Fullscreen; break;
@@ -576,6 +609,7 @@ namespace App
                         // Credited when taken; a refusal (answered at the call)
                         // left it dirty, a failed delivery makes it dirty again.
                         if (taken) g_media3.markRendered(now);
+                        }
                     }
                 }
 
@@ -595,7 +629,10 @@ namespace App
                     // Car+icon: the three rows beside the pane (the info screen,
                     // 8 columns), the pane a picture (below). Else a fullscreen.
                     r.op = g_carIcon ? PanelOps::Op::InfoPopup : PanelOps::Op::Fullscreen;
-                    const uint8_t cols = g_carIcon ? MegaOpen::MediaScreen::COLS_INFO : MegaOpen::FS_COLS;
+                    // pictureText: 17 beside the picture, in the OEM's box (below).
+                    const uint8_t cols = !g_carIcon ? MegaOpen::FS_COLS
+                                         : picMode  ? MegaOpen::MediaScreen::COLS_PICTURE
+                                                    : MegaOpen::MediaScreen::COLS_INFO;
                     char* rows[3] = {r.a, r.b, r.c};
                     // No "?" for an unverified decode on this screen (#330: the driver
                     // cannot act on it; Live data and the page keep it).
@@ -617,8 +654,9 @@ namespace App
                                            s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS;
                         const Vehicle::Meta& mt = Vehicle::meta(sg);
                         // Car+icon: the row beside a battery or a thermometer is the value
-                        // alone, the picture says what it is (not beside the clock).
-                        if (g_carIcon && i == 0 &&
+                        // alone, the picture says what it is (not beside the clock). In 8
+                        // columns only: 17 hold the name too.
+                        if (g_carIcon && !picMode && i == 0 &&
                             MegaOpen::CarIcon::forUnit(mt.unit) != MegaOpen::CarIcon::Icon::Clock)
                             MenuUi::signalValue(rows[i], PanelOps::STR_MAX, mt, s_d.car->get(sg), fresh, true);
                         else
@@ -631,8 +669,14 @@ namespace App
                         r.yields = true;
                         r.epoch  = s_holdSeq;
                         r.quiet  = true;
+                        // pictureText: owed to the picture block, sent with the picture.
+                        if (picMode) {
+                            for (uint8_t i = 0; i < 3; ++i)
+                                snprintf(s_picRows[i], sizeof(s_picRows[i]), "%s", rows[i]);
+                            s_picDirty = true;
+                        }
                         // A refusal leaves s_carSent as it was: the next pass tries again.
-                        if (s_d.ops->submit(r)) {
+                        if (picMode || s_d.ops->submit(r)) {
                             for (uint8_t i = 0; i < 3; ++i)
                                 snprintf(s_carSent[i], sizeof(s_carSent[i]), "%s", rows[i]);
                             s_carFullMs = now;
@@ -662,7 +706,9 @@ namespace App
                 // is the exception: its rows sit beside the pane, which shows CarIcon.
                 if (ps.carminat && ps.synced && !listenOnly && keyQuiet && (!g_carShown || g_carIcon) &&
                     failStreak < kFailStreakTrip && !glassHeld(now) && !splashUp(now) &&
-                    g_paneReq == NO_TICKET && !busy()) {
+                    g_paneReq == NO_TICKET && !busy() &&
+                    // The box with the rows would cover a live popup, as the rows do.
+                    !(picMode && MegaOpen::popupHolds(g_popupUntilMs, now))) {
 
                     // Fed from the text screen, not the router, so the layers agree.
                     g_pane.setHasTransport(g_media3.hasTransport());
@@ -746,10 +792,17 @@ namespace App
                     // The pane's dirty(): compare with the last image taken. The
                     // reference is last taken, not last delivered, so g_paneResend
                     // (non-Ok verdict, lost session) forces a send.
-                    if (g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0) {
+                    if (g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0 ||
+                        (picMode && s_picDirty)) {
                         PanelOps::Req r;
-                        r.op = PanelOps::Op::NavPicture;
+                        r.op = picMode ? PanelOps::Op::PictureText : PanelOps::Op::NavPicture;
                         r.img = s_paneNext;       // copied by the library at the call
+                        if (picMode) {
+                            // The rows as composed (the style lays them out): not centred.
+                            snprintf(r.a, sizeof(r.a), "%s", s_picRows[0]);
+                            snprintf(r.b, sizeof(r.b), "%s", s_picRows[1]);
+                            snprintf(r.c, sizeof(r.c), "%s", s_picRows[2]);
+                        }
                         // The picture's own text rides in its header.
                         snprintf(r.a, sizeof(r.a), "%s", paneValue);
                         r.p[0] = navLayout;
@@ -760,6 +813,7 @@ namespace App
                         g_paneReq = submitTracked(r, T_PANE, now, &taken);
                         if (taken) {
                             g_paneResend = false;
+                            if (picMode) s_picDirty = false;
                             memcpy(s_paneSent, s_paneNext, sizeof(s_paneSent));
                             memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
                             s_paneTextKnown = true;
@@ -777,7 +831,7 @@ namespace App
                 // they do to one is not known). One a pass; each when it changed,
                 // at most every 500 ms, and every 10 s regardless (the panel's
                 // answer is not watched: a lost one is mended by then).
-                if (paneShown && ps.synced && !listenOnly && keyQuiet && failStreak < kFailStreakTrip &&
+                if (paneShown && !picMode && ps.synced && !listenOnly && keyQuiet && failStreak < kFailStreakTrip &&
                     !glassHeld(now) && !splashUp(now) && !MegaOpen::popupHolds(g_popupUntilMs, now) &&
                     !g_paneResend && s_paneTextKnown && g_paneReq == NO_TICKET && !busy()) {
                     static constexpr uint32_t TEXT_FLOOR_MS = 500, TEXT_REFRESH_MS = 10000;
@@ -1007,9 +1061,10 @@ namespace App
             g_carPreset = s.carPreset;
             g_media3.setLayout(MegaOpen::MediaScreen::layoutFromName(s.mediaLayout.c_str()));
             // Width follows the layout (8 columns beside the pane).
-            g_media3.setCols(MegaOpen::MediaScreen::colsFor(g_media3.layout()));
+            g_media3.setCols(MegaOpen::MediaScreen::colsFor(g_media3.layout(), s.pictureText));
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
+            g_pictureText = s.pictureText;
             g_paneLine  = s.paneLine;
             g_paneValue = s.paneValue;
             g_splashMs  = s.trackSplashMs;
@@ -1045,6 +1100,7 @@ namespace App
             m.paneScene      = g_pane.scene();
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
+            m.pictureText    = g_pictureText;
             m.paneLine       = g_paneLine;
             m.paneValue      = g_paneValue;
             m.splashMs       = g_splashMs;
@@ -1181,7 +1237,11 @@ namespace App
             const bool ok = s_settings.edit([&](MediaSettings& m) {
                 m.mediaAuto = Cfg::showsMedia(s.screenMode);
                 // Width follows the layout, as POST /api/media does.
-                if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
+                if (m.layout != layout || m.pictureText != s.pictureText) {
+                    m.layout = layout;
+                    m.pictureText = s.pictureText;
+                    m.cols = MediaScreen::colsFor(layout, s.pictureText);
+                }
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());
                 // A pane choice is applied once (sceneSeq); restaging an
                 // unchanged one would restart the carousel.

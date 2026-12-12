@@ -1762,5 +1762,7 @@
  "pb.gh.X": "29 0B updates the picture's caption without the bitmap: [2] mode (1 text, 2 number), [3] number, [4..8] 5 characters. X3 is the same in the picture header.",
  "pb.s.X1": "29 0B, text \"250 M\"",
  "pb.s.X2": "29 0B, number 7",
- "pb.s.X3": "the picture with \"250 M\" in its header ([2]=1)"
+ "pb.s.X3": "the picture with \"250 M\" in its header ([2]=1)",
+ "k.set.pictureText": "Text beside the picture: 3 rows of 17 (OEM)",
+ "sc.pictureTextH": "The rows beside the picture (Info layout, «Car data + picture») go in the OEM's box with the picture: 3 rows of 17 instead of 3 of 8. Turn off if the glass shows it wrong."
 }

@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed (AffaDisplay 2.1, #335; not yet seen on glass)
+- «Картинка + текст» (now-playing's Info layout, and «Дані авто + картинка») draws its rows as the OEM does outside route guidance: three rows of 17 in the picture variant of the `21 05` box, sent with the picture (`showTextBesidePicture`, picture type 10), instead of three info rows of 8 sent apart. The street line and the text on the picture (the OEM's guidance screen) are not sent there. Екран › Картинка › «Текст біля картинки: 3 рядки по 17» (`pictureText`, on by default) goes back to 1.20's rows.
+
 ## [1.20.0] - 2026-12-12
 
 ### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)

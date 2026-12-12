@@ -619,8 +619,8 @@ void test_settings_struct_unchanged()
         const SEntry& e = Registry::at(i);
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
     }
-    // 61 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(61, n);   // + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
+    // 62 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
+    TEST_ASSERT_EQUAL(62, n);   // + pictureText (AffaDisplay 2.1), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
     (void)kNotInRegistry;
 }
 

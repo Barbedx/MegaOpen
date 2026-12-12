@@ -180,8 +180,15 @@ namespace MegaOpen
         // The menu layout's rows are showMenu's big font: 20 cells (glass sweep
         // 2026-10-25, digits and W alike; its header shows 26).
         static constexpr uint8_t COLS_MENU = 20;
-        static uint8_t colsFor(Layout l)
+        // The OEM's rows beside the picture (Cfg::Settings::pictureText, the
+        // `21 05` box's picture variant): 17 cells, from its firmware; not yet
+        // measured on glass.
+        static constexpr uint8_t COLS_PICTURE = 17;
+        // `pictureText`: the Info layout's rows go in that box (17), not as
+        // info rows (8).
+        static uint8_t colsFor(Layout l, bool pictureText)
         {
+            if (l == Layout::Info && pictureText) return COLS_PICTURE;
             return sharesWithPane(l) ? COLS_INFO : l == Layout::Menu ? COLS_MENU : COLS_DEFAULT;
         }
 

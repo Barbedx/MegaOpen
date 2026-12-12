@@ -112,6 +112,12 @@ namespace App
             // by the library; a picture makes the line unknown (it is sent
             // again after each one: whether a picture clears it is not known).
             extern uint8_t  g_paneLine, g_paneValue;
+            // Cfg::Settings::pictureText: the rows beside the picture go with it in
+            // one showTextBesidePicture (the picture block sends them), not apart.
+            // s_picRows are the rows owed to the next one; s_picDirty: they changed.
+            extern bool     g_pictureText;
+            extern char     s_picRows[3][MegaOpen::PanelOps::STR_MAX];
+            extern bool     s_picDirty;
             extern char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1];
             extern bool     s_paneTextKnown;
             extern uint32_t s_paneTextMs;

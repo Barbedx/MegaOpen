@@ -385,7 +385,7 @@ void WebUi::routesMedia()
                 m.layout = MegaOpen::MediaScreen::layoutFromName(d["layout"]);
                 // Width follows the layout (8 beside the pane, 20 for the menu, 22
                 // fullscreen) unless the same request carries `cols`.
-                if (!d["cols"].is<int>()) m.cols = MegaOpen::MediaScreen::colsFor(m.layout);
+                if (!d["cols"].is<int>()) m.cols = MegaOpen::MediaScreen::colsFor(m.layout, _cfg->s().pictureText);
                 _cfg->s().mediaLayout = MegaOpen::MediaScreen::layoutName(m.layout);
                 save = true;
             }

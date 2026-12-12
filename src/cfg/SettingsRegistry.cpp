@@ -393,6 +393,8 @@ namespace Cfg
             // The panel menu reads it from its own copy; nothing to apply.
             {"menuRowEdit", "Row rewrite", "display", SType::Bool, W, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
+            {"pictureText", "3 rows by pic", "display", SType::Bool, W, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.pictureText), S_PUT(s.pictureText = v != 0)},
             // Display › Music: how now-playing looks.
             G("display.music", "Music", "display", WM),
             {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,

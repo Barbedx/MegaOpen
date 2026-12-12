@@ -312,7 +312,7 @@ namespace Catalog
             for (uint8_t i = 0; i < MediaScreen::LAYOUT_COUNT; ++i) {
                 const auto& r = MediaScreen::layoutAt(i);
                 j.obj().ks("id", r.id).kso("name", r.name)
-                 .kn("cols", MediaScreen::colsFor(r.layout)).kn("rows", MediaScreen::rowsFor(r.layout))
+                 .kn("cols", MediaScreen::colsFor(r.layout, false)).kn("rows", MediaScreen::rowsFor(r.layout))
                  .kb("pane", MediaScreen::sharesWithPane(r.layout))
                  .kb("clock", MediaScreen::panelClock(r.layout));
                 fields(j, "params", r.params, r.nParams);
