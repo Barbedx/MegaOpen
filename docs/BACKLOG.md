@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — Filament 1.74's JNI refuses a cubemap mip past level 0.**
+  `Texture.setImage(engine, level, x, y, z, w, h, depth, pbd)` sizes the buffer in
+  `getTextureDataSize` with `height >> level`, though `h` is already the mip's height:
+  a whole 256 x 256 x 6 level 1 came out as 786432 bytes, "buffer overflow ... smaller
+  than specified region {{0,0,0},{256,256,6}}" (filament-android
+  `src/main/cpp/Texture.cpp`, v1.74.0). `carview/Env.kt` uploads one row of the six
+  faces per call around it (1 >> level stays 1). If Filament is bumped, check whether
+  the whole-level call works again and drop the row loop.
+
 - **2026-12-12 — 1.20.1 duplicated the screen choice (owner).** The box screens
   and the two-row street were switches on the side (`boxScreens`,
   `paneLongStreet`), and `boxScreens` overrode `screenMode` and every layout: the

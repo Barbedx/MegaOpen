@@ -17,8 +17,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // .glb and .filamat must stay as they are in the APK
-    androidResources { noCompress += listOf("glb", "filamat", "ktx") }
+    // .glb and .filamat must stay as they are in the APK; the studio .ktx (8 MB of half floats) is
+    // packed (~2.5 MB), read whole by Env
+    androidResources { noCompress += listOf("glb", "filamat") }
 }
 
 // The Mégane CC is in this repo (assets/carview/megane_cc.glb; its author allowed it). The private

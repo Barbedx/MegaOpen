@@ -61,6 +61,10 @@ units. Done, from car.js' own values:
   per kind, 11 instead of 24, double-sided);
 - the studio room of car.js Wb() (6 glowing panels, walls, floor) ray-cast
   into a cubemap on the device, prefiltered; diffuse = its 3-band SH (Env.kt);
+  since 2026-12-12 a photographed studio instead (Poly Haven "Studio Small 08",
+  CC0), prefiltered offline by cmgen into `carview/studio_ibl.ktx` (512 px, SH in
+  the file, intensity 0.25; recipe in Env.kt): the 64 px room gave soft, plastic
+  reflections and its panels clipped the paint's highlights;
 - lights: white 1.6 from (3, 7, -5) with shadows, #BFD5FF 0.6 from (-6, 3, 5);
   ACES (ACESLegacy = three.js ACESFilmic), exposure 1.25; camera 30° from
   (4.6, 1.5, -5.4) to (0.1, 0.58, 0);

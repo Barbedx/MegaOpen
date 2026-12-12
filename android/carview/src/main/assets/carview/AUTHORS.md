@@ -41,3 +41,8 @@ included here) and the-blueprints.com's 2004 drawing (reference only).
 The nose likewise (`tools/blender_ph1_front.py`): phase 1 headlamps (wedge, round projector and reflector) and
 long grille bars with slat lines instead of the facelift sedan's. The bumper's shape is still the sedan's.
 
+`studio_ibl.ktx`: the light and reflections of the car (`Env.kt`), from "Studio Small 08" by
+Sergej Majboroda, Poly Haven, https://polyhaven.com/a/studio_small_08, CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/: no attribution required, credited anyway).
+The 2k .hdr prefiltered by Filament 1.74's cmgen:
+`cmgen -q -x out --format=ktx --size=512 studio_small_08_2k.hdr` (out/out_ibl.ktx, renamed).
