@@ -28,8 +28,32 @@ object Frames {
     const val NET_ACK = 0xC2
     const val NET_CANCEL = 0xC3
 
+    /** The protocol this app speaks (src/link/LinkSession.h PROTO); a board saying another is closed. */
+    const val PROTO = 2
+
+    /** An HTTP frame's `chan`: the channel in the low 4 bits, the request's number above (the board echoes it). */
+    fun httpChan(n: Int, id: Int) = n or (id shl 4)
+
     /** Bytes the app may send ahead of the board's NET_ACK: the board's NET_WINDOW (src/link/LinkSession.h). */
     const val NET_WINDOW = 16384
+
+    /**
+     * The link's times, in one place (the board's are in src/link/LinkSession.h:
+     * its idle close 15 s, its "app alive" 3 s).
+     */
+    object Times {
+        /** The board's HELLO after ours: USB answers at once; BLE after its own setup. */
+        const val HELLO_USB_MS = 3_000L
+        const val HELLO_BLE_MS = 5_000L
+        /** A PING this often; the board's PONG (any frame) keeps the session. */
+        const val PING_MS = 1_000L
+        /** No frame from the board this long: the link is dead under a live pipe, the session ends. */
+        const val DEAD_MS = 5_000L
+        /** Our idle close of a channel, before the board's at 15 s (a request then never meets its timeout). */
+        const val IDLE_MS = 10_000L
+        /** A request's answer, by default (an OTA upload passes its own). */
+        const val REQUEST_MS = 20_000L
+    }
 
     /** CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), the board's crc16(). */
     fun crc16(d: ByteArray, from: Int, n: Int): Int {

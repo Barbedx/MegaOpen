@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -29,7 +30,8 @@ class LinkSessionTest {
 
     @After fun done() = scope.cancel()
 
-    private class FakeBoard(private val answerHello: Boolean = true) : Pipe {
+    private class FakeBoard(private val answerHello: Boolean = true, private val proto: Int = Frames.PROTO,
+                            private val pong: Boolean = true, private val staleFirst: Boolean = false) : Pipe {
         private val out = Executors.newSingleThreadExecutor()
         private val rnd = Random(7)
         private val parser = Frames.Parser()
@@ -58,12 +60,18 @@ class LinkSessionTest {
             synchronized(got) { got += f.type }
             when (f.type) {
                 Frames.HELLO -> if (answerHello) {
-                    reply(Frames.HELLO_ACK, 0, JSONObject().put("proto", 1).put("fw", "1.9.9").put("name", "MegaOpen-TEST")
+                    reply(Frames.HELLO_ACK, 0, JSONObject().put("proto", proto).put("fw", "1.9.9").put("name", "MegaOpen-TEST")
                         .put("chans", 2).put("via", "ble").toString().toByteArray())
                     reply(Frames.EVENT, 0, """{"t":"alert","seq":1,"sig":"fuel"}""".toByteArray())
                 }
+                Frames.PING -> if (pong) reply(Frames.PONG, f.chan, f.payload)
                 Frames.HTTP_REQ -> {
                     req.getOrPut(f.chan) { ByteArrayOutputStream() }.write(f.payload)
+                    if (f.fin && staleFirst) {
+                        // a whole answer of the request before, late: same channel, the number before
+                        val old = (f.chan and 0xF) or (((f.chan ushr 4) - 1).coerceAtLeast(0) shl 4)
+                        reply(Frames.HTTP_RESP, old, "HTTP/1.1 500 Old\r\nContent-Length: 0\r\n\r\n".toByteArray(), fin = false)
+                    }
                     if (f.fin) {
                         val text = req.remove(f.chan)!!.toString(Charsets.ISO_8859_1.name())
                         val path = text.substringAfter(' ').substringBefore(' ')
@@ -125,6 +133,30 @@ class LinkSessionTest {
         Thread.sleep(2_300)
         assertTrue(synchronized(board.got) { board.got.count { it == Frames.PING } } >= 2)
         s.close("test")
+    }
+
+    @Test fun aLateFrameOfAnEarlierRequestIsDropped() = runBlocking {
+        val s = session(FakeBoard(staleFirst = true))
+        assertNotNull(s.open(3_000))
+        repeat(3) { assertEquals(200, s.request("GET", "/api/status").code) }
+        s.close("test")
+    }
+
+    @Test fun aBoardOnAnotherProtocolIsRefused() = runBlocking {
+        var why = ""
+        val board = FakeBoard(proto = 1)
+        val s = session(board) { why = it }
+        assertNull(s.open(3_000))
+        assertTrue(why, why.contains("protocol 1"))
+        assertTrue(board.closed)
+    }
+
+    @Test fun aSilentBoardEndsTheSession() = runBlocking {
+        var why = ""
+        val s = session(FakeBoard(pong = false)) { why = it }
+        assertNotNull(s.open(3_000))
+        withTimeout(Frames.Times.DEAD_MS + 3_000) { while (!s.closed) delay(100) }
+        assertEquals("no answer from the board", why)
     }
 
     @Test fun noHelloEndsTheSession() = runBlocking {

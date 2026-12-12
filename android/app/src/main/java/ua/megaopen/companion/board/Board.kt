@@ -21,7 +21,7 @@ interface Board {
     val fw: String
 
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
-                        body: ByteArray? = null, timeoutMs: Long = 20_000): HttpWire.Response
+                        body: ByteArray? = null, timeoutMs: Long = ua.megaopen.companion.link.Frames.Times.REQUEST_MS): HttpWire.Response
 
     suspend fun json(path: String): JSONObject {
         val r = request("GET", path)

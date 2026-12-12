@@ -70,7 +70,7 @@ abstract class Link {
     val hello: JSONObject? get() = session?.takeIf { it.up }?.hello
 
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
-                        body: ByteArray? = null, timeoutMs: Long = 20_000): HttpWire.Response =
+                        body: ByteArray? = null, timeoutMs: Long = Frames.Times.REQUEST_MS): HttpWire.Response =
         (session?.takeIf { it.up } ?: throw IOException("no link")).request(method, path, headers, body, timeoutMs)
 }
 
@@ -96,6 +96,9 @@ class LinkSession(
     private val jobs = ArrayList<Job>()
     private val parser = Frames.Parser()
     @Volatile private var helloWait: CompletableDeferred<JSONObject>? = null
+    /** System.nanoTime of the board's last frame, in ms (the watchdog). */
+    @Volatile private var lastRx = 0L
+    private val nextId = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** The board's HELLO, once it answered. */
     @Volatile var hello: JSONObject? = null
@@ -104,6 +107,8 @@ class LinkSession(
     val up: Boolean get() = hello != null && !done.get()
 
     private class Chan(val n: Int) {
+        /** The request it serves (1..4095): a frame with another number is a late one of an earlier request. */
+        var id = 0
         val buf = ByteArrayOutputStream()
         var waiter: CompletableDeferred<HttpWire.Response>? = null
         /** The board holds a socket for this channel (a request since the last close). */
@@ -120,15 +125,18 @@ class LinkSession(
     suspend fun open(helloTimeoutMs: Long): JSONObject? {
         val h = CompletableDeferred<JSONObject>()
         helloWait = h
+        lastRx = System.nanoTime() / 1_000_000
         pipe.start(::feed, ::close)
         // "net": this app carries the board's own GitHub requests (updates, log push).
-        val me = JSONObject().put("app", "companion " + BuildConfig.VERSION_NAME).put("net", 1)
+        val me = JSONObject().put("app", "companion " + BuildConfig.VERSION_NAME).put("net", 1).put("proto", Frames.PROTO)
             .put("time", System.currentTimeMillis())
         if (!withContext(Dispatchers.IO) { send(Frames.HELLO, Frames.FIN, 0, me.toString().toByteArray()) }) {
             close("write")
             return null
         }
         val j = withTimeoutOrNull(helloTimeoutMs) { h.await() } ?: run { close("no HELLO from the board"); return null }
+        // One protocol, no other: the app and the board update together (Settings › Update).
+        if (j.optInt("proto") != Frames.PROTO) { close("the board speaks link protocol ${j.optInt("proto")}, this app ${Frames.PROTO}: update both"); return null }
         val n = j.optInt("chans", 1).coerceIn(1, 8)
         chans = Array(n) { Chan(it) }
         chans.forEach { free.trySend(it) }
@@ -170,7 +178,11 @@ class LinkSession(
 
     private suspend fun pingLoop() {
         while (scope.isActive) {
-            delay(1000)
+            delay(Frames.Times.PING_MS)
+            if (System.nanoTime() / 1_000_000 - lastRx > Frames.Times.DEAD_MS) {
+                close("no answer from the board")
+                return
+            }
             if (!withContext(Dispatchers.IO) { send(Frames.PING, Frames.FIN, 0) }) {
                 close("write")
                 return
@@ -186,14 +198,15 @@ class LinkSession(
             val now = SystemClock.elapsedRealtime()
             for (ch in chans) {
                 val close = synchronized(ch) {
-                    (ch.open && ch.waiter == null && now - ch.lastUse > IDLE_MS).also { if (it) ch.open = false }
+                    (ch.open && ch.waiter == null && now - ch.lastUse > Frames.Times.IDLE_MS).also { if (it) ch.open = false }
                 }
-                if (close) withContext(Dispatchers.IO) { send(Frames.HTTP_CLOSE, Frames.FIN, ch.n) }
+                if (close) withContext(Dispatchers.IO) { send(Frames.HTTP_CLOSE, Frames.FIN, Frames.httpChan(ch.n, ch.id)) }
             }
         }
     }
 
     private fun onFrame(f: Frames.Frame) {
+        lastRx = System.nanoTime() / 1_000_000
         stats.update { it.copy(rxFrames = it.rxFrames + 1) }
         when (f.type) {
             Frames.HELLO_ACK -> {
@@ -201,8 +214,9 @@ class LinkSession(
                 helloWait?.complete(j)
             }
             Frames.HTTP_RESP -> {
-                val ch = chans.getOrNull(f.chan) ?: return
+                val ch = chans.getOrNull(f.chan and 0xF) ?: return
                 synchronized(ch) {
+                    if (f.chan ushr 4 != ch.id) return   // a late frame of a request given up on
                     val w = ch.waiter ?: return       // a close of an idle socket
                     ch.buf.write(f.payload)
                     try {
@@ -215,8 +229,9 @@ class LinkSession(
                     }
                 }
             }
-            Frames.HTTP_FAIL -> chans.getOrNull(f.chan)?.let { ch ->
+            Frames.HTTP_FAIL -> chans.getOrNull(f.chan and 0xF)?.let { ch ->
                 synchronized(ch) {
+                    if (f.chan ushr 4 != ch.id) return
                     ch.open = false
                     ch.waiter?.completeExceptionally(IOException(String(f.payload)))
                     ch.waiter = null
@@ -263,7 +278,7 @@ class LinkSession(
      * sent once more; a change never is.
      */
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
-                        body: ByteArray? = null, timeoutMs: Long = 20_000): HttpWire.Response {
+                        body: ByteArray? = null, timeoutMs: Long = Frames.Times.REQUEST_MS): HttpWire.Response {
         try {
             return once(method, path, headers, body, timeoutMs)
         } catch (e: IOException) {
@@ -279,7 +294,9 @@ class LinkSession(
             ?: throw IOException("link busy")
         val d = CompletableDeferred<HttpWire.Response>()
         try {
+            val id = nextId.updateAndGet { it % 4095 + 1 }
             synchronized(ch) {
+                ch.id = id
                 ch.buf.reset()
                 ch.waiter = d
                 ch.open = true
@@ -292,7 +309,7 @@ class LinkSession(
                 var ok = true
                 while (ok && at < raw.size) {
                     val n = minOf(Frames.MAX_PAYLOAD, raw.size - at)
-                    ok = send(Frames.HTTP_REQ, if (at + n >= raw.size) Frames.FIN else 0, ch.n, raw, at, n)
+                    ok = send(Frames.HTTP_REQ, if (at + n >= raw.size) Frames.FIN else 0, Frames.httpChan(ch.n, id), raw, at, n)
                     at += n
                 }
                 ok
@@ -318,8 +335,8 @@ class LinkSession(
 
     // A channel that failed: the board drops its socket, the next request opens a new one.
     private suspend fun dropChan(ch: Chan) {
-        synchronized(ch) { ch.open = false }
-        withContext(Dispatchers.IO) { send(Frames.HTTP_CLOSE, Frames.FIN, ch.n) }
+        val id = synchronized(ch) { ch.open = false; ch.id }
+        withContext(Dispatchers.IO) { send(Frames.HTTP_CLOSE, Frames.FIN, Frames.httpChan(ch.n, id)) }
     }
 
     private fun countFail(why: String) = stats.update { it.copy(failures = it.failures + 1, lastError = why) }
@@ -415,7 +432,4 @@ class LinkSession(
         }
     }
 
-    private companion object {
-        const val IDLE_MS = 10_000L
-    }
 }

@@ -80,7 +80,7 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         if (i == null || o == null) { c.close(); return@withLock fail("endpoints") }
         val s = LinkSession(scope, UsbPipe(c, f, i, o), _stats, _events, ::ended)
         session = s
-        val hello = s.open(HELLO_MS) ?: return@withLock false
+        val hello = s.open(Frames.Times.HELLO_USB_MS) ?: return@withLock false
         _state.value = State.Up(hello)
         true
     }
@@ -163,6 +163,5 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         const val ACTION_PERMISSION = "ua.megaopen.companion.USB_PERMISSION"
         const val UNPLUGGED = "unplugged"
         const val OFF = "off"
-        private const val HELLO_MS = 3_000L
     }
 }

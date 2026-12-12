@@ -97,7 +97,9 @@ namespace Link
         if (at) ++_st.cut; else ++_st.dropped;
         switch (type) {
             // Cut or not sent: the app hears 91 (if the link is back), never silence.
-            case HTTP_RESP: if (!(flags & FIN)) fail(chan, "send"); break;
+            case HTTP_RESP:
+                if (!(flags & FIN) && chanOf(chan) < CHANS && _ch[chanOf(chan)].id == reqOf(chan)) fail(chanOf(chan), "send");
+                break;
             case NET_REQ:
             case NET_BODY:  if (chan == _netId && _netSt == NetSt::Send) netFail("send"); break;
             case NET_ACK:   _netAcked = 0; break;   // the credit said again next pass
@@ -168,7 +170,7 @@ namespace Link
     {
         closeChan(c);
         ++_st.fails;
-        controlText(HTTP_FAIL, c, why);
+        controlText(HTTP_FAIL, tagOf(c), why);
     }
 
     void Session::closeAll()
@@ -258,8 +260,9 @@ namespace Link
 
     void Session::onRequest(const Frame& f)
     {
-        const uint16_t c = f.chan;
-        if (c >= CHANS) { controlText(HTTP_FAIL, c, "busy"); ++_st.fails; return; }
+        const uint16_t c = chanOf(f.chan);
+        if (c >= CHANS) { controlText(HTTP_FAIL, f.chan, "busy"); ++_st.fails; return; }
+        _ch[c].id = reqOf(f.chan);
         if (_ch[c].fd < 0 && !openChan(c)) { fail(c, "connect"); return; }
         Chan& ch = _ch[c];
         if (ch.reqAt) {
@@ -288,7 +291,7 @@ namespace Link
             if (r >= 0) {
                 if (r) ch.lastMs = now;
                 else closeChan(c);
-                fill(_data, HTTP_RESP, r ? 0 : FIN, c, _body, (size_t)r);
+                fill(_data, HTTP_RESP, r ? 0 : FIN, tagOf(c), _body, (size_t)r);
                 _pumpC = (uint8_t)((c + 1) % CHANS);
                 return true;
             }
@@ -377,7 +380,7 @@ namespace Link
         }
         if (_netSt != NetSt::Idle) netFail("new_app");
         JsonDocument d;
-        d["proto"] = 1;
+        d["proto"] = PROTO;
         d["fw"] = MEGAOPEN_VERSION;
         d["build"] = MegaOpen::buildId();
         d["name"] = _name;
@@ -418,7 +421,9 @@ namespace Link
             case HELLO:      hello(f); break;
             case PING:       control(PONG, FIN, f.chan, f.payload, f.len); break;
             case HTTP_REQ:   onRequest(f); break;
-            case HTTP_CLOSE: closeChan(f.chan); break;
+            case HTTP_CLOSE:     // of the request it names: a stale one leaves the next alone
+                if (chanOf(f.chan) < CHANS && _ch[chanOf(f.chan)].id == reqOf(f.chan)) closeChan(chanOf(f.chan));
+                break;
             case NET_HEAD:
             case NET_DATA:
             case NET_FAIL:   onNet(f); break;

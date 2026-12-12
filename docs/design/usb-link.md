@@ -111,15 +111,15 @@ returns what came on a timeout and so never showed the bug: verify on Android.
 
 | type | way | payload |
 | --- | --- | --- |
-| `01` HELLO | app → board | JSON `{"app":"1.6.0"}` |
-| `81` HELLO | board → app | JSON `{"proto":1,"fw","build","name","chans"}` |
+| `01` HELLO | app → board | JSON `{"app","net","proto":2,"time"}` |
+| `81` HELLO | board → app | JSON `{"proto":2,"fw","build","name","chans","upMs","via"}` |
 | `02` PING | app → board | anything; echoed |
 | `82` PONG | board → app | the PING's payload |
 | `10` HTTP | app → board | raw HTTP/1.1 request bytes for `chan`; FIN on the last |
 | `11` CLOSE | app → board | give up `chan` |
 | `90` HTTP | board → app | raw response bytes; FIN when the server closed |
 | `91` FAIL | board → app | `chan` failed: `busy`, `connect`, `timeout`, `send` |
-| `A0` EVENT | board → app | JSON, `{"t":"alert",seq,sig,value,text}` or `{"t":"bright","v":0..100}` |
+| `A0` EVENT | board → app | JSON, `{"t":"alert","upMs",seq,agoMs,sig,rule,value,text}` (the shape of GET /api/alerts) or `{"t":"bright","v":0..100}` |
 | `C0` NET_REQ | board → app | JSON `{"m","url","h":{..},"len"}`; FIN when no body |
 | `C1` NET_BODY | board → app | the request body, FIN on the last |
 | `C2` NET_ACK | board → app | u32: body bytes the board has taken (the credit) |
@@ -130,6 +130,16 @@ returns what came on a timeout and so never showed the bug: verify on Android.
 
 The high bit of the type is the direction. NET frames carry the transfer's
 number in `chan`; a frame of an earlier transfer is dropped.
+
+**Protocol 2 (1.12.18).** HTTP frames' `chan` is the channel in the low 4
+bits and the app's request number (1..4095, 0 for tools) above them; the board
+echoes it on `90`/`91` and closes on `11` only the request it names, so a late
+frame of a request the app gave up on is dropped, never read as the next one's.
+The app closes a session whose HELLO says another `proto` (no protocol-1 path:
+app and board update together), and one with no frame from the board for 5 s
+(it answers every PING). After HELLO the board sends the alerts of the last
+30 s again; the app says each number once. The app's times are in one table,
+`Frames.Times`; the board's in `src/link/LinkSession.h`.
 
 ## HTTP over the link
 

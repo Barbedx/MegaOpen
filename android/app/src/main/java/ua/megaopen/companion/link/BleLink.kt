@@ -144,7 +144,7 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         val s = LinkSession(scope, pipe, _stats, _events) { end.complete(it) }
         session = s
         try {
-            val hello = s.open(HELLO_MS) ?: return end.await()
+            val hello = s.open(Frames.Times.HELLO_BLE_MS) ?: return end.await()
             upped()
             _state.value = State.Up(hello.optString("name").ifEmpty { label }, hello)
             return end.await()
@@ -183,8 +183,6 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
 
     companion object {
         const val STOPPED = "stopped"
-        /** The board's HELLO after ours (written once the link is encrypted). */
-        private const val HELLO_MS = 5_000L
     }
 }
 

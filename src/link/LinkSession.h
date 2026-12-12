@@ -11,8 +11,16 @@
 // from another task (NetJob).
 namespace Link
 {
+    // The link's protocol (docs/design/usb-link.md), said in HELLO; the app
+    // closes a session whose number is not its own.
+    constexpr uint8_t  PROTO = 2;
     // Two requests at a time: each holds two of the web server's four sockets.
     constexpr uint8_t  CHANS = 2;
+    // An HTTP frame's `chan`: the channel in the low 4 bits, the app's request
+    // number above them, echoed on every answer, so a late frame of a request
+    // the app gave up on is never taken for the next one's.
+    constexpr uint16_t chanOf(uint16_t x) { return x & 0x0F; }
+    constexpr uint16_t reqOf(uint16_t x) { return x >> 4; }
     constexpr uint32_t IDLE_MS = 15000;    // a channel this quiet is closed
     constexpr uint32_t ALIVE_MS = 3000;    // a frame this recent: the app is there
     // The app's internet: 16 kB of credit at a time.
@@ -132,8 +140,10 @@ namespace Link
             uint32_t lastMs = 0;
             uint32_t since = 0;           // connect() started / the last bytes the server took
             uint16_t reqN = 0, reqAt = 0;
+            uint16_t id = 0;              // the request it serves (reqOf), kept past a close for its FAIL
             uint8_t  req[MAX_PAYLOAD + RX_CHUNK];
         };
+        uint16_t tagOf(uint16_t c) const { return (uint16_t)(c | (_ch[c].id << 4)); }
         // One frame on its way out: the bytes (and the USB filler), how far.
         struct Out {
             uint16_t n = 0, at = 0;       // n 0: empty
