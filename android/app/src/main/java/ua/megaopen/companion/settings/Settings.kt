@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.itpms.ItpmsConfig
+import ua.megaopen.companion.ui.overview.BlockSets
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
@@ -61,6 +62,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val car: CarLook = CarLook(),
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
+        /** The overview's deck (ui/overview/BlockSets). */
+        val overview: OverviewPrefs = OverviewPrefs(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -103,6 +106,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
                 learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
             ).sane(),
+            overview = OverviewPrefs(BlockSets.parse(p[OVERVIEW_SETS])),
         )
     }
 
@@ -131,6 +135,12 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         it[ITPMS_LEARN_KM] = s.learnKm
     }
 
+    /**
+     * The overview's block sets that show, in this order (ids of BlockSets.ALL). Unknown ids
+     * and repeats are dropped; an empty list reads back as BlockSets.DEFAULT.
+     */
+    suspend fun setOverviewSets(ids: List<String>) = edit { it[OVERVIEW_SETS] = BlockSets.encode(ids) }
+
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {
         val t = it[PENDING] ?: ""
@@ -158,11 +168,19 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
+        val OVERVIEW_SETS = stringPreferencesKey("overview_sets")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
     }
 }
+
+/**
+ * The overview's settings. [sets]: the block sets shown, in order, never empty (BlockSets.parse
+ * gives BlockSets.DEFAULT for nothing stored or nothing known). Key `overview_sets`, a comma
+ * list ("trip,tyres,engine").
+ */
+data class OverviewPrefs(val sets: List<String> = BlockSets.DEFAULT)
 
 /** The ways to the board the app tries, in this order: USB, Bluetooth, WiFi. */
 enum class ConnMode(val key: String, val usb: Boolean, val ble: Boolean, val wifi: Boolean) {

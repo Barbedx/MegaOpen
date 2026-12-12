@@ -3,16 +3,25 @@ package ua.megaopen.companion
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.board.BoardLog
 import ua.megaopen.companion.board.DeviceInfo
 import ua.megaopen.companion.car.CarFeed
+import ua.megaopen.companion.car.CarHistory
+import ua.megaopen.companion.car.CarPresence
 import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
@@ -21,8 +30,13 @@ import ua.megaopen.companion.link.UsbSeen
 import ua.megaopen.companion.media.BeatSender
 import ua.megaopen.companion.media.MediaSender
 import ua.megaopen.companion.media.MediaWatch
+import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.screen.MsBrightness
 import ua.megaopen.companion.settings.Settings
+import ua.megaopen.companion.ui.overview.Attention
+import ua.megaopen.companion.ui.overview.BOARD_GRACE_MS
+import ua.megaopen.companion.ui.overview.attention
+import ua.megaopen.companion.update.UpdateRunner
 import ua.megaopen.companion.update.Updater
 import ua.megaopen.companion.voice.Speaker
 
@@ -36,7 +50,11 @@ class App : Application() {
     }
 }
 
-/** The app's singletons, built once (docs/design/companion-app.md); nothing else creates them. */
+/**
+ * The app's singletons, built once (docs/design/companion-app.md); nothing else creates them.
+ * Screens read the flows here and call `settings.set…`; they keep no copies
+ * (docs/design/companion-architecture.md §4.1).
+ */
 class AppGraph(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(app, scope)
@@ -53,14 +71,39 @@ class AppGraph(app: Application) {
     val brightness = MsBrightness(app, boardLog)
     /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */
     val syu = SyuCanbus(app)
-    /** The car, one stream for the app: run by the service, read by the car screen, PiP and the door window. */
-    val car = CarFeed(connection.board) { settings.values.value.car.demo }
-    /** The app's own tyre check (itpms/), run by the service, shown by the car screen. */
+
+    /**
+     * Made-up driving for this process only, whatever the setting says: MainActivity's debug
+     * extra `demo` (debug builds only), so the blocks and the car move without a board.
+     */
+    val demo = MutableStateFlow(false)
+    /** The car, one stream for the app: run by the service, read by the scenes, the blocks and the door window. */
+    val car = CarFeed(connection.board) { settings.values.value.car.demo || demo.value }
+    /** The last 15 s of every measure (car/Measures), for the graphs: the service adds a sample every 100 ms. */
+    val history = CarHistory()
+    /** The app's own tyre check (itpms/), run by the service, shown by the tyres block. */
     val tyres = MutableStateFlow<ua.megaopen.companion.itpms.ItpmsAuto.View?>(null)
-    /** The car screen is on screen (full or PiP): it shows the doors itself, so the door window stays away. */
-    val carScreen = MutableStateFlow(false)
+    /** Who shows the car now (MainActivity's scene, CarActivity): the door window's «Auto» stays away while any does. */
+    val presence = CarPresence()
+    /** Every permission's state and how to ask for it; MainActivity refreshes it in onResume. */
+    val permissions = Permissions(app)
     val updater = Updater(app)
+    /** The update off the screen: survives leaving the Updates page. */
+    val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
     val speaker by lazy { Speaker(app) }
+
+    /**
+     * The overview's action line: the most important problem, or null ([attention]). A board
+     * problem shows only once it has lasted [BOARD_GRACE_MS] (connecting is not a problem).
+     */
+    @OptIn(FlowPreview::class)
+    val attention: StateFlow<Attention?> =
+        combine(connection.state, permissions.status, settings.values, update.state, media.now.map { it?.playing == true }) { st, p, s, u, playing ->
+            attention(st, p, s, u, playing)
+        }
+            .distinctUntilChanged()
+            .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _lastSaid = MutableStateFlow("")
     /** What the voice said last, for the home screen. */
