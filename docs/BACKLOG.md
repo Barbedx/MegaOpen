@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — rc2's "screen jumps from small text to big" (owner), read
+  from mo-4580 boots 354/355:** settings `screenMode auto`, `mediaLayout text`,
+  `mediaPane tryzubclock`, `splashMode music`, `mediaSource app`. The log has no
+  line for a track splash nor for a source change, so the jump is not proven;
+  the likeliest: the track splash (a 4 s full-width title over the narrow Text
+  layout on each new track) and, in Auto, the car screen (full width) taking over
+  3 s after a pause. 1.20-rc3 logs both (`[ui] splash:`, `[media] source:`), no
+  splash over the box screens. The "00:00" under the tryzub was TryzubClock's
+  clock with no time source, not the track (fixed: it shows the position). Next
+  car log: check those two lines against the moment of a jump.
 - **2026-12-12 — glass, v1.20.0-rc2 (owner): `B3 52` up to 63 characters is
   wrapped by the panel BY CHARACTERS, 15 cells a row**, probes S6/S7:
   "3REPUBLIQUE PLA" / "CE DE LA", ">LITOMSKA, ULIC" / "A 12345"; the prefix

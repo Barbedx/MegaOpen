@@ -56,7 +56,7 @@ namespace MegaOpen
             // Pictures, picked on purpose like Custom, not carousel stops (a
             // stop must move): from AffaDisplay's bench console (PaneImages.h).
             Tryzub,    // the Ukrainian tryzub, still
-            TryzubClock, // a smaller tryzub with the time, HH:MM, under it
+            TryzubClock, // a smaller tryzub with the time, HH:MM, under it; with a track, its position, play/pause and progress — REAL DATA
             Renault,   // the Renault losange, still
             Cover,     // the track's cover from the head unit's app (AppMediaSource); Media until there is one — REAL DATA
             Custom,    // the owner's own 48x48 picture (POST /api/media bits=), still

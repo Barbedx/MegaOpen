@@ -317,7 +317,8 @@ words beside it are the page's (`w.<code>` in `web/i18n/uk.json`, English in
 | `panel_cluster_only` | на цій шині лише щиток приладів, панелі AFFA нема | only an instrument cluster answers on this bus, no AFFA display | CAN B is wired to the wrong bus |
 | `media_off` | екран музики вимкнено | now playing switched off | **Екран → Показувати** (меню щитка: Display › Screen) |
 | `media_no_panel` | панель не зареєстрована, нема де малювати | nothing can be drawn | see `panel_unregistered` |
-| `media_no_phone`, `ancs_no_phone` | телефон не підключено / телефон не підключено | no iPhone connected | pair from the iPhone's Bluetooth settings |
+| `media_no_source` | джерело треку мовчить | the chosen track source (app, head unit, iPhone) says nothing | check the source on Екран; the app: Companion running and linked; the iPhone: pair it |
+| `ancs_no_phone` | телефон не підключено | no iPhone connected | pair from the iPhone's Bluetooth settings |
 | `clock_no_source` | нема ні телефона, ні часу від магнітоли | no iPhone, and no clock from the head unit for 2.5 min | pair the iPhone, or check the head unit's UART (health `hu`) |
 | `media_no_track` | телефон підключено, трека ще нема | iPhone connected, nothing playing yet | start playback |
 | `clock_waiting`, `ancs_waiting` | телефон підключено, часу ще не надіслав / підключено, сповіщень ще не було | connected, nothing received yet | wait; notifications need permission on the iPhone |

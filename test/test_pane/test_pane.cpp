@@ -161,11 +161,12 @@ static void test_only_media_tape_and_cover_claim_to_use_media()
 {
     // The page says "оздоблення" on the strength of this. A scene that wrongly
     // claimed real data would be inviting somebody to read a level off a random
-    // walk. Tape's packs are the real position; the Cover is the track's own.
+    // walk. Tape's packs are the real position; the Cover is the track's own;
+    // TryzubClock shows the track's position while there is one.
     for (uint8_t i = 0; i < MediaPane::SCENE_COUNT; ++i) {
         const auto s = (MediaPane::Scene)i;
         TEST_ASSERT_EQUAL_MESSAGE(s == MediaPane::Scene::Media || s == MediaPane::Scene::Tape ||
-                                      s == MediaPane::Scene::Cover,
+                                      s == MediaPane::Scene::Cover || s == MediaPane::Scene::TryzubClock,
                                   MediaPane::usesMedia(s),
                                   "usesMedia disagrees with the real scenes");
     }
@@ -1147,6 +1148,25 @@ void test_pane_text_position_fits_five()
     TEST_ASSERT_EQUAL_STRING("99:59", o);
 }
 
+// TryzubClock: with a track position, the time under the tryzub moves with it;
+// with none, the clock (owner, 2026-12-12: "00:00" read as a stopped track).
+void test_tryzub_clock_shows_the_track_position()
+{
+    MediaPane p;
+    p.setScene(MediaPane::Scene::TryzubClock);
+    uint8_t a[MediaPane::BYTES], b[MediaPane::BYTES], c[MediaPane::BYTES];
+    p.setHasTransport(true); p.setPlaying(true);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(62, 200); p.compose(b);
+    TEST_ASSERT_TRUE(memcmp(a, b, sizeof(a)) != 0);           // a second on, a new picture
+    p.setPlaying(false); p.compose(c);
+    TEST_ASSERT_TRUE(memcmp(b, c, sizeof(b)) != 0);           // pause draws its bars
+    p.setHasTransport(false); p.setClockSecs(0);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(99, 200); p.compose(b);
+    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a));               // the clock: the position ignored
+}
+
 // ---- the box screens' pages (BoxPages) ----------------------------------------------
 #include "display/BoxPages.h"
 #include "vehicle/Signals.h"
@@ -1274,6 +1294,7 @@ int main(int, char**)
     RUN_TEST(test_pane_text_long_line_is_one_page);
     RUN_TEST(test_pane_text_street_goes_before_the_picture);
     RUN_TEST(test_pane_text_two_rows_wrap_at_fifteen);
+    RUN_TEST(test_tryzub_clock_shows_the_track_position);
     RUN_TEST(test_box_pages_without_a_car_are_media_alone);
     RUN_TEST(test_box_pages_step_over_the_shown_ones);
     RUN_TEST(test_box_pages_car_rows_fit_the_box);

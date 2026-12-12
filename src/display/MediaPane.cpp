@@ -77,7 +77,7 @@ namespace MegaOpen
         return s != Scene::Off && s != Scene::Custom && s != Scene::Tryzub && s != Scene::Renault;
     }
 
-    bool MediaPane::usesMedia(Scene s) { return s == Scene::Media || s == Scene::Tape || s == Scene::Cover; }
+    bool MediaPane::usesMedia(Scene s) { return s == Scene::Media || s == Scene::Tape || s == Scene::Cover || s == Scene::TryzubClock; }
 
     MediaPane::Scene MediaPane::carouselNext(Scene s)
     {
@@ -497,6 +497,25 @@ namespace MegaOpen
     void MediaPane::drawTryzubClock(uint8_t* b) const
     {
         memcpy(b, PaneImages::kTryzubSmall, sizeof(PaneImages::kTryzubSmall));
+        // A track with a position (the app, the phone): its time under the
+        // tryzub, moving, with play or pause beside it and the progress at the
+        // foot (the owner, 2026-12-12: the "00:00" there was a clock with no
+        // time source, read as a stopped track). No track: the clock.
+        if (_hasTransport && _duration) {
+            const uint32_t e = _elapsed < _duration ? _elapsed : _duration;
+            const int w = timeWidth(e);
+            const int x = 8 + (W - 8 - w) / 2;
+            timeAt(b, x, 37, e);
+            if (_playing) {                                  // a small play triangle
+                for (int c = 0; c < 4; ++c) vline(b, 2 + c, 38 + c, 42 - c);
+            } else {                                         // pause bars
+                vline(b, 2, 38, 42); vline(b, 3, 38, 42);
+                vline(b, 5, 38, 42); vline(b, 6, 38, 42);
+            }
+            const int len = (int)((W - 4) * e / _duration);
+            if (len > 0) hline(b, 2, 2 + len - 1, 46);
+            return;
+        }
         const uint32_t h = _clockSecs / 3600, m = (_clockSecs / 60) % 60;
         int at = (W - 27) / 2;
         const int y = 37;

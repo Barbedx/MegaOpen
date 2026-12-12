@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **Box screens** (Екран › Картинка › «Екрани-бокси», panel menu Display › Picture › Box screens; on by default): now-playing and the car pages as the OEM's `21 05` box with the picture (seen on glass in rc2, probes P1/P2): a title with a line under it, two rows of 17, the 48x48 picture beside. Pages: now-playing (title / artist / album or the position; the picture the chosen scene, else play or pause), ENGINE (coolant, battery), TRIP (average consumption, range), FUEL (fuel left, consumption now), CLIMATE (outside, cabin), DRIVE (speed, rpm); a car page is offered while the car has one of its values. A page changes at once, values and a moving scene at most once a second (`21 05` has no partial update). Car or now-playing chosen by the screen mode as before.
+- **The right knob turned while held pages the box screens** (`PageNext`/`PagePrev`); held and let go without a turn opens the menu, now on the release (a turn may follow the hold); a short press is still OK. A turn while the menu is open scrolls it either way.
+- Display › Picture in the panel menu: the box screens, the two-row street screen («2 rows+clock»), the line beside the picture and its text, the same settings as on the page.
+
+### Changed
+- The two-row street screen (`B3 52`, the panel wraps it 15 a row and keeps its clock and temperature; rc2 S6/S7) is a separate choice, off by default, now also for the Text layout; row 2 takes turns between the artist and the album.
+- TryzubClock shows the track's position (moving), play or pause and the progress while a track has one, the clock otherwise; the text on the picture shows the position where the panel draws its own clock.
+- No track splash over the box screens (their rows hold the whole title).
+- `/api/health` media: `media_no_source` when the chosen source (app, head unit, iPhone) is silent; it said `media_no_phone` with the app playing.
+- The log says each change of the track source (`[media] source: app -> hu`) and each track splash (`[ui] splash:`).
+- Probes: another ▶ without a verdict is allowed, and no «Pnn RDY» on the glass before a probe.
+
+### Removed
+- rc2's «Текст біля картинки (OEM-бокс)» and «3-й рядок» (replaced by the box screens); settings schema v10 drops their keys and "longSt" (its meaning changed).
+
 ### Changed
 - «Картинка + текст» (the Info layout and «Дані авто + картинка») is two rows beside the picture in the street line (`B3 52`): the title and the artist, or two car values, each in pages of 15 at words; row 1 is padded to 15 because the panel wraps the street by characters, 15 a row (seen on glass in rc2, probes S6/S7). The panel's clock and temperature stay. The info rows of 8 are not sent then. On by default («Картинка + текст: два рядки біля картинки», `paneLongStreet`); the `21 05` box (`pictureText`, it covers the whole glass) stays an option, off.
 - Сервіс › «Проби дисплея (AFFA3)»: another ▶ without a verdict is allowed: the last probe is logged as skipped, the new one goes at once.

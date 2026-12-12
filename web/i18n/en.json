@@ -63,7 +63,7 @@
  "w.panel_unregistered": "Registration lost: the display doesn't finish the handshake",
  "w.media_off": "Now-playing screen is off",
  "w.media_no_panel": "Display not registered, nothing to draw on",
- "w.media_no_phone": "No phone connected",
+ "w.media_no_source": "The track source says nothing (app, head unit or phone)",
  "w.media_no_track": "Phone connected, nothing playing yet",
  "w.clock_off": "Automatic time is off",
  "w.clock_hu": "Time from the head unit",

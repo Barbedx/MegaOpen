@@ -194,7 +194,7 @@ function destState(){const o={
 const strip=o=>{const x={...o};if(x.live)delete x.code;delete x.press;x.state=!o.live?'off':o.mask?'ok':'muted';return x};
 /* НОВЕ (зріз 4): кожен ланцюг має стабільний code; W — ті самі коди, що в WebUi.cpp (англійське why лише для читача; прошивка його не шле) */
 const W={panel:[['panel_unregistered','registration lost — panel is not completing the handshake'],['panel_ok','']],
- media:[['media_off','media screen is switched off (screenMode clock)'],['media_no_panel','panel is not registered — nothing can be drawn'],['media_no_phone','no phone connected'],['media_no_track','phone connected but has reported no track yet'],['media_ok','']],
+ media:[['media_off','media screen is switched off (screenMode clock)'],['media_no_panel','panel is not registered — nothing can be drawn'],['media_no_source','the track source says nothing (app, head unit or phone)'],['media_no_track','phone connected but has reported no track yet'],['media_ok','']],
  clock:[['clock_off','autoTime is off'],['clock_phone','from the phone (CTS)'],['clock_hu','from the head unit (0x9D)'],['clock_waiting','phone connected, no time received yet'],['clock_no_source','no phone, and no clock from the head unit']],
  keys:[['keys_ok',''],['keys_none','no key event since boot']],ancs:[['ancs_ok',''],['ancs_no_phone','no phone connected'],['ancs_waiting','connected, nothing pushed yet']],
  hu:[['hu_off','uartEnabled is off'],['hu_silent','no frame from the head unit since boot'],['hu_quiet','head unit has gone quiet (link timeout)'],['hu_ok',''],['hu_seen','frames since boot; this build cannot tell how recent']],

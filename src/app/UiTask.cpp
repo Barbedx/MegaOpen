@@ -486,10 +486,11 @@ namespace App
                 const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
                     g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
                         ? Vehicle::meta(g_carSig[0]).unit : nullptr);
-                // «Картинка + текст»: now-playing's Info layout, or Car+icon.
+                // «Картинка + текст»: now-playing's narrow layouts (Info, Text: the
+                // panel's clock and temperature stay with Text), or Car+icon.
                 const bool picScreen =
                     ps.carminat && (g_carShown ? g_carIcon
-                                               : g_mediaAuto && g_media3.layout() == MegaOpen::MediaScreen::Layout::Info);
+                                               : g_mediaAuto && MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()));
                 // The box screens (boxScreens, on by default; display/BoxPages.h):
                 // whenever our screens are on (not Clock), the page on the glass is
                 // the OEM's `21 05` box with the picture (rc2 P1/P2), now-playing
@@ -532,9 +533,11 @@ namespace App
                     (ps.carminat && (g_carShown ? g_carIcon
                                                 : g_mediaAuto && g_pane.on() &&
                                                       MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())));
+                // TryzubClock draws the track's position while there is one, the clock otherwise.
+                const bool trackTime = g_media3.hasTransport() && g_media3.duration();
                 const bool faceClock = g_carShown ? carIcon == MegaOpen::CarIcon::Icon::Clock
                                                   : (paneScene == MediaPane::Scene::Clock ||
-                                                     paneScene == MediaPane::Scene::TryzubClock);
+                                                     (paneScene == MediaPane::Scene::TryzubClock && !trackTime));
                 // Shown again (a layout beside it, a car screen with it): the
                 // picture once more, which carries its text; the line follows it.
                 static bool s_paneShownWas = false;
@@ -555,7 +558,9 @@ namespace App
                 } else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
                     !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
                     snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
-                else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Position &&
+                // The position: asked for, or the clock asked for where the panel
+                // draws its own (Text) or a face shows it: then the track's time.
+                else if (paneShown && g_paneValue != (uint8_t)Cfg::PaneValue::Off && !g_carShown &&
                          g_media3.hasTransport() && g_media3.title()[0])
                     MegaOpen::PaneText::position(g_media3.elapsed(), paneValue);
 
@@ -566,8 +571,9 @@ namespace App
                     const bool paneClock =
                         !g_carShown && ps.carminat &&
                         MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) &&
-                        (paneScene == MediaPane::Scene::Clock || paneScene == MediaPane::Scene::TryzubClock ||
-                         (g_paneValue == (uint8_t)Cfg::PaneValue::Clock && paneValue[0]));
+                        (paneScene == MediaPane::Scene::Clock ||
+                         (paneScene == MediaPane::Scene::TryzubClock && !trackTime) ||
+                         (paneValue[0] && !strcmp(paneValue, g_media3.clock())));
                     if (paneClock != g_media3.clockHidden()) {
                         g_media3.setClockHidden(paneClock);
                         g_media3.invalidate();
@@ -578,8 +584,9 @@ namespace App
                 // Where it shows is Display › Popups › Track splash (Cfg::splashShows).
                 if (g_splashDueMs && (int32_t)(now - g_splashDueMs) >= 0) {
                     if (!g_splashMs ||
-                        !Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown,
-                                          MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()))) {
+                        // Not over the box screens: their rows hold the whole title already.
+                        !Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown && !picMode,
+                                          MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) && !picMode)) {
                         g_splashDueMs = 0;                      // nothing to interrupt
                     } else if (!s_splashReq && ps.synced && !listenOnly && !busy() &&
                                !glassHeld(now) && !splashUp(now) &&   // not over a notification
@@ -595,6 +602,7 @@ namespace App
                         const Ticket id = submitTracked(r, T_SPLASH, now);
                         if (id) {
                             s_splashReq     = id;
+                            LOGI("ui", "splash: %s", g_media3.title());
                             g_splashDueMs   = 0;
                             g_splashUntilMs = now + g_splashMs;
                             if (!g_splashUntilMs) g_splashUntilMs = 1;      // 0 means "none"
@@ -753,6 +761,10 @@ namespace App
                 if (lineOn && streetMode) {
                     const char* t = g_carShown ? s_picRows[0] : g_media3.title();
                     const char* a = g_carShown ? s_picRows[1] : g_media3.artist();
+                    // Row 2 takes turns: the artist, then the album (when there is one).
+                    if (!g_carShown && g_media3.album()[0] &&
+                        ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2)
+                        a = g_media3.album();
                     if (!g_carShown && !strcmp(t, "---")) t = "";     // the head unit's placeholder
                     char src[sizeof(s_lineSrc)];
                     snprintf(src, sizeof(src), "%s\n%s", t, a);
