@@ -93,12 +93,10 @@
     <string name="upd_board_no_image">The releases have no firmware for this board</string>
     <string name="upd_board_found">The board has %1$s, GitHub has %2$s</string>
     <string name="upd_board_current">The board has %1$s: up to date (GitHub has %2$s)</string>
-    <string name="upd_board_install">Update the board to %1$s</string>
     <string name="upd_board_downloading">Downloading %1$s…</string>
     <string name="upd_board_sending">Sending to the board (%1$s), up to three minutes. Keep the ignition on</string>
-    <string name="upd_board_done">The board runs %1$s. It confirms the version after a minute of work</string>
-    <string name="upd_board_sent">Sent, but the board has not answered with the new version yet. Check in a minute</string>
-    <string name="upd_board_error">The board was not updated: %1$s</string>
+    <string name="upd_board_done">The board runs %1$s</string>
+    <string name="upd_board_late">The board has not come back on %1$s, so the app was not updated. Check the board and press Update again</string>
 
     <!-- Connection -->
     <string name="conn_title">Connection</string>
@@ -208,6 +206,7 @@
     <string name="car_demo">Demo: made-up driving</string>
     <string name="car_src_manual">by hand</string>
     <string name="car_test">Test by hand</string>
+    <string name="car_dev">Developer mode (test by hand, demo, fps)</string>
     <string name="car_t_fl">Front left</string>
     <string name="car_t_fr">Front right</string>
     <string name="car_t_rl">Rear left</string>

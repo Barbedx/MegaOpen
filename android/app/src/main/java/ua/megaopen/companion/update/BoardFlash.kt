@@ -52,18 +52,13 @@ object BoardFlash {
     }
 
     /**
-     * Send [data] and wait for the board to come back. Returns the version it
-     * then reports: [Releases.Firmware.version] when it took the image, ""
-     * when it took the upload and has not answered since.
+     * Send [data] through [send] and wait until the board answers with the
+     * release's tag ([Releases.Firmware.tag], /api/status `tag`): true then,
+     * false when it took the upload and has not come back on that tag in
+     * about two minutes. [now] is the board to ask after the reboot (the link
+     * comes back as a new connection); [send] itself when it is a direct one.
      */
-    suspend fun flash(board: Board, f: Releases.Firmware, data: ByteArray): String {
-        val before = try {
-            board.json("/api/status").optString("fw")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ""
-        }
+    suspend fun flash(send: Board, now: () -> Board?, f: Releases.Firmware, data: ByteArray): Boolean {
         // Three tries: on the bench one /ota/start in a quiet hour got no answer
         // at all (docs/BACKLOG.md, 2026-11-26) and the next one did. Asking
         // twice is harmless: it only begins the update again.
@@ -71,7 +66,7 @@ object BoardFlash {
         var why: Exception? = null
         for (i in 1..3) {
             try {
-                start = board.request("GET", "/ota/start?mode=fr&hash=${md5(data)}", GATE)
+                start = send.request("GET", "/ota/start?mode=fr&hash=${md5(data)}", GATE)
                 break
             } catch (e: CancellationException) {
                 throw e
@@ -83,24 +78,22 @@ object BoardFlash {
         if (start == null) throw why ?: IOException("no answer to /ota/start")
         if (start.code != 200) throw IOException("HTTP ${start.code} ${start.text().take(80)}")
         val boundary = "----MegaOpen" + java.lang.Long.toHexString(System.nanoTime())
-        // The board reboots right after its answer; on a link the answer may not make it.
-        var lost: Exception? = null
+        // The board reboots right after its answer; on a link the answer may not make it,
+        // so a lost answer is not a failure: the tag it comes back with tells.
         val r = try {
-            board.request("POST", "/ota/upload", GATE + ("Content-Type" to "multipart/form-data; boundary=$boundary"),
+            send.request("POST", "/ota/upload", GATE + ("Content-Type" to "multipart/form-data; boundary=$boundary"),
                 multipart(boundary, f.name, data), 180_000)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            lost = e
             null
         }
         if (r != null && r.code !in 200..299) throw IOException("HTTP ${r.code} ${r.text().take(80)}")
-        // Without the answer only a version that changed proves the upload.
-        val proves = lost == null || before != f.version
         delay(8_000)
-        repeat(30) {
+        repeat(40) {
             try {
-                if (proves && board.json("/api/status").optString("fw") == f.version) return f.version
+                val b = if (send.via == Board.Via.Wifi) send else now()
+                if (b != null && b.json("/api/status").optString("tag") == f.tag) return true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -108,7 +101,6 @@ object BoardFlash {
             }
             delay(3_000)
         }
-        lost?.let { throw it }
-        return ""
+        return false
     }
 }

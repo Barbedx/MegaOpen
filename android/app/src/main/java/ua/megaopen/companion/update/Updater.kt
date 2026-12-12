@@ -24,9 +24,23 @@ import java.security.MessageDigest
 class Updater(private val ctx: Context) {
     private val api = "https://api.github.com/repos/${BuildConfig.RELEASES_REPO}"
 
-    /** The newest release with our APK; with [pre], an rc counts. */
-    suspend fun newest(pre: Boolean): Releases.Release? = withContext(Dispatchers.IO) {
-        Releases.newest(JSONArray(text("$api/releases?per_page=10")), pre)
+    /** What the board runs, as /api/status and /api/fw say it. */
+    class BoardIs(val tag: String, val env: String)
+
+    suspend fun boardIs(board: Board): BoardIs = withContext(Dispatchers.IO) {
+        val env = board.json("/api/fw").optString("env")
+        if (env.isEmpty()) throw IOException("the board did not name its build")
+        BoardIs(board.json("/api/status").optString("tag"), env)
+    }
+
+    /**
+     * One look at GitHub for both: the newest release (an rc with [pre]) and
+     * what of it is newer than this app ([appMine]) and the board ([board],
+     * null when none is connected). The board's image is the one for the
+     * build it names itself (/api/fw `env`), as its own GitHub update does.
+     */
+    suspend fun plan(pre: Boolean, appMine: List<Int>?, board: BoardIs?): Releases.Plan? = withContext(Dispatchers.IO) {
+        Releases.plan(JSONArray(text("$api/releases?per_page=10")), pre, appMine, board?.env ?: "", board?.tag)
     }
 
     /**
@@ -55,18 +69,11 @@ class Updater(private val ctx: Context) {
     }
 
     /**
-     * The newest image for the board's build, which the board names itself
-     * (/api/fw `env`, as its own GitHub update does). The board in a car has
-     * too little memory left for the TLS download (docs/BACKLOG.md,
-     * 2026-11-25); this device has plenty, and hands the file over plain HTTP.
+     * The board's image, downloaded and checked against SHA256SUMS. The board
+     * in a car has too little memory left for the TLS download (docs/BACKLOG.md,
+     * 2026-11-25); this device has plenty, and hands the file over the link.
+     * [progress] gets 0..100.
      */
-    suspend fun boardFirmware(board: Board, pre: Boolean): Releases.Firmware? = withContext(Dispatchers.IO) {
-        val env = board.json("/api/fw").optString("env")
-        if (env.isEmpty()) throw IOException("the board did not name its build")
-        Releases.newestFirmware(JSONArray(text("$api/releases?per_page=10")), env, pre)
-    }
-
-    /** The image, downloaded and checked against SHA256SUMS. [progress] gets 0..100. */
     suspend fun firmwareBytes(f: Releases.Firmware, progress: (Int) -> Unit): ByteArray = withContext(Dispatchers.IO) {
         val file = fetch(f.url, f.name, f.sumsUrl, progress)
         try { file.readBytes() } finally { file.delete() }

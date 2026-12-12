@@ -215,8 +215,8 @@ class CarActivity : ComponentActivity() {
         val cfg = LocalConfiguration.current
         val compact = pip || (cfg.screenWidthDp < 600 && cfg.screenHeightDp > cfg.screenWidthDp)
         var settings by remember { mutableStateOf(false) }
-        // the controls bar: on screen from the start (the owner tests with it); the tune button hides it
-        var test by remember { mutableStateOf(true) }
+        // the test-by-hand bar: developer mode only (CarLook.dev), hidden until its button is pressed
+        var test by remember { mutableStateOf(false) }
         var tele by remember { mutableStateOf(false) }
         val tyres by graph.tyres.collectAsStateWithLifecycle()
         val f = frame
@@ -259,23 +259,23 @@ class CarActivity : ComponentActivity() {
             }
             val carPage = !compact || pager.currentPage == PAGE_CAR
 
-            if (carPage) CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
+            if (carPage) CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.dev && l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
             // buttons, top right
             if (!compact) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (Build.VERSION.SDK_INT >= 26) RoundButton({ enterPip() }) { Icon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) }
                 RoundButton({ tele = !tele }) { Icon(Icons.Filled.ShowChart, stringResource(R.string.tel_title)) }
-                RoundButton({ test = !test; settings = false }) { Icon(Icons.Filled.Tune, stringResource(R.string.car_test)) }
+                if (l.dev) RoundButton({ test = !test; settings = false }) { Icon(Icons.Filled.Tune, stringResource(R.string.car_test)) }
                 RoundButton({ settings = !settings; test = false }) { Icon(Icons.Filled.Settings, stringResource(R.string.car_settings)) }
                 RoundButton({ car.resetView() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.car_reset_view)) }
             }
 
             // status, bottom; in PiP the controls are gone: the status chips (the handbrake …) show there
-            if (carPage && f != null && shown != null && (compact || !test)) CarChips(shown, f.values, compact, Modifier.align(Alignment.BottomStart))
+            if (carPage && f != null && shown != null && (compact || !(l.dev && test))) CarChips(shown, f.values, compact, Modifier.align(Alignment.BottomStart))
 
             if (tele && !compact && f != null) Telemetry.Panel(f.values, history, tyres, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 72.dp, bottom = 140.dp))
             if (settings && !compact) CarSettingsSheet(l, { applyLook(it) }) { settings = false }
-            if (test && !compact) CarControls(
+            if (l.dev && test && !compact) CarControls(
                 demo = l.demo, shown = shown ?: CarState(), byHand = manual != null, roofChip = l.body == "cc",
                 put = { s -> if (l.demo) applyLook(l.copy(demo = false)); hand(s) },
                 live = { hand(null); if (l.demo) applyLook(l.copy(demo = false)) },

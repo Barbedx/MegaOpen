@@ -41,11 +41,28 @@ object Releases {
 
     fun isNewer(r: Release, mine: List<Int>?): Boolean = mine == null || compare(order(r.tag)!!, mine) > 0
 
-    /** The board's image [f] against what the board runs ([mine] from its `fw` and `tag`): by the full tag, rc1 < rc2 < final. */
-    fun isNewerFirmware(f: Firmware, mine: List<Int>?): Boolean = mine == null || compare(order(f.tag)!!, mine) > 0
+    /** The board's image [f] against what the board runs (its /api/status `tag`): by the full tag, rc1 < rc2 < final. */
+    fun isNewerFirmware(f: Firmware, boardTag: String): Boolean {
+        val mine = order(boardTag) ?: return true
+        return compare(order(f.tag)!!, mine) > 0
+    }
 
-    /** What the board runs, for the screen: its full tag (`v1.12.16-rc2`, /api/status `tag`) when it gives one, else `fw`. */
-    fun boardTag(fw: String, tag: String): String = tag.ifEmpty { fw }
+    /**
+     * What one press of «Update» does: the newest release with our APK (an rc
+     * only when [pre]), its board image for [env] when the board runs an older
+     * tag, its APK when this app is older. Both from one release, so the app
+     * and the board end on the same tag. Null: no release with our APK.
+     */
+    class Plan(val tag: String, val app: Release?, val board: Firmware?) {
+        val nothing get() = app == null && board == null
+    }
+
+    fun plan(list: JSONArray, pre: Boolean, appMine: List<Int>?, env: String, boardTag: String?): Plan? {
+        val o = newestJson(list, pre) ?: return null
+        val r = parse(o)!!
+        val fw = if (boardTag == null) null else firmware(o, env)?.takeIf { isNewerFirmware(it, boardTag) }
+        return Plan(r.tag, r.takeIf { isNewer(it, appMine) }, fw)
+    }
 
     /** One release from GitHub's JSON, if it is a published release with our APK. */
     fun parse(o: JSONObject): Release? {
@@ -66,13 +83,17 @@ object Releases {
     }
 
     /** The newest release with our APK in GitHub's list; an rc only when [pre]. */
-    fun newest(list: JSONArray, pre: Boolean): Release? {
-        var best: Release? = null
+    fun newest(list: JSONArray, pre: Boolean): Release? = newestJson(list, pre)?.let(::parse)
+
+    private fun newestJson(list: JSONArray, pre: Boolean): JSONObject? {
+        var best: JSONObject? = null
+        var bestTag: List<Int>? = null
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
             if (!pre && o.optBoolean("prerelease")) continue
             val r = parse(o) ?: continue
-            if (best == null || compare(order(r.tag)!!, order(best.tag)!!) > 0) best = r
+            val t = order(r.tag)!!
+            if (bestTag == null || compare(t, bestTag) > 0) { best = o; bestTag = t }
         }
         return best
     }
@@ -96,18 +117,6 @@ object Releases {
         }
         val b = bin ?: return null
         return Firmware(tag, ver, b.optString("browser_download_url"), b.optString("name"), sums)
-    }
-
-    /** The newest release with the board's image; an rc only when [pre]. */
-    fun newestFirmware(list: JSONArray, env: String, pre: Boolean): Firmware? {
-        var best: Firmware? = null
-        for (i in 0 until list.length()) {
-            val o = list.getJSONObject(i)
-            if (!pre && o.optBoolean("prerelease")) continue
-            val f = firmware(o, env) ?: continue
-            if (best == null || compare(order(f.tag)!!, order(best.tag)!!) > 0) best = f
-        }
-        return best
     }
 
     /** The SHA-256 SHA256SUMS gives for [name], lower-case hex, or null. */

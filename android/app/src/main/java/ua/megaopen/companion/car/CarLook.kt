@@ -49,6 +49,8 @@ data class CarLook(
     val slotCar: Boolean = true,
     /** The road while driving: a style of carview's models.json scene.roadStyles: "A" as before, "B" calm, "C" two still lines (default), "D" none. */
     val road: String = "C",
+    /** Developer mode: the test-by-hand bar, the demo drive and the fps counter. Off by default. */
+    val dev: Boolean = false,
 ) {
     companion object {
         /** Mégane II body colours, roughly (name → sRGB). */
@@ -89,6 +91,7 @@ data class CarLook(
         private val ROAD = stringPreferencesKey(P + "road")
         private val SLOT_CAR = booleanPreferencesKey(P + "slotCar")
         private val PLATE_COUNTRY = stringPreferencesKey(P + "plateCountry")
+        private val DEV = booleanPreferencesKey(P + "dev")
 
         fun read(p: Preferences): CarLook {
             val d = CarLook()
@@ -112,6 +115,7 @@ data class CarLook(
                 plate = p[PLATE]?.let { Plate(it, p[PLATE_COUNTRY] ?: "") },
                 road = p[ROAD] ?: d.road,
                 slotCar = p[SLOT_CAR] ?: d.slotCar,
+                dev = p[DEV] ?: d.dev,
             )
         }
 
@@ -123,6 +127,7 @@ data class CarLook(
             l.plate?.let { p[PLATE] = it.text; p[PLATE_COUNTRY] = it.country }
             p[ROAD] = l.road
             p[SLOT_CAR] = l.slotCar
+            p[DEV] = l.dev
         }
 
         /** The plate to show: the owner's choice, else the build's carview/owner.json, else none. */

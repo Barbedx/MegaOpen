@@ -87,12 +87,10 @@
     <string name="upd_board_no_image">Для цієї плати в релізах прошивки нема</string>
     <string name="upd_board_found">На платі %1$s, на GitHub %2$s</string>
     <string name="upd_board_current">На платі %1$s: найновіша (на GitHub %2$s)</string>
-    <string name="upd_board_install">Оновити плату до %1$s</string>
     <string name="upd_board_downloading">Завантажую %1$s…</string>
     <string name="upd_board_sending">Передаю на плату (%1$s), до трьох хвилин. Не вимикайте запалювання</string>
-    <string name="upd_board_done">Плата на %1$s. За хвилину роботи вона підтвердить версію</string>
-    <string name="upd_board_sent">Передано, але плата ще не відповіла новою версією. Перевірте за хвилину</string>
-    <string name="upd_board_error">Плату не оновлено: %1$s</string>
+    <string name="upd_board_done">Плата на %1$s</string>
+    <string name="upd_board_late">Плата не повернулася з %1$s, тому застосунок не оновлено. Перевірте плату й натисніть «Оновити» ще раз</string>
 
     <string name="conn_title">Підключення</string>
     <string name="conn_note">По USB тут нічого не треба. По WiFi застосунок сам знайде плату (mDNS, потім адреси точки доступу); адресу вписуйте, лише якщо не знаходить.</string>
@@ -199,6 +197,7 @@
     <string name="car_demo">Демо: вигадана поїздка</string>
     <string name="car_src_manual">вручну</string>
     <string name="car_test">Перевірка вручну</string>
+    <string name="car_dev">Режим розробника (перевірка вручну, демо, fps)</string>
     <string name="car_t_fl">Передні ліві</string>
     <string name="car_t_fr">Передні праві</string>
     <string name="car_t_rl">Задні ліві</string>

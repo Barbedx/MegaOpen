@@ -57,6 +57,7 @@ import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
 import ua.megaopen.companion.board.Discovery
+import java.io.IOException
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.BlePermissions
 import ua.megaopen.companion.link.LinkStats
@@ -79,62 +80,58 @@ private fun UpdatesSection(graph: AppGraph) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by graph.settings.values.collectAsStateWithLifecycle()
+    // One press updates both from one release: the board first (over the link, or
+    // its own address when this device reaches it), then, once the board answers
+    // with the release's tag, this app. Without the app the board updates itself
+    // from GitHub over WiFi (src/net/GhOta.*).
+    var plan by remember { mutableStateOf<Releases.Plan?>(null) }
     var status by remember { mutableStateOf("") }
-    var found by remember { mutableStateOf<Releases.Release?>(null) }
+    var bStatus by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pct by remember { mutableStateOf(-1) }
     val board by graph.connection.board.collectAsStateWithLifecycle()
-    var fw by remember { mutableStateOf<Releases.Firmware?>(null) }
-    var bStatus by remember { mutableStateOf("") }
+    val err = { e: Exception -> e.message ?: e.javaClass.simpleName }
 
     Section(stringResource(R.string.upd_title)) {
         Text(stringResource(R.string.upd_version, BuildConfig.VERSION_NAME, s.installedTag.ifEmpty { BuildConfig.RELEASE_TAG }.ifEmpty { "—" }))
-        SwitchRow(stringResource(R.string.upd_pre), s.pre, { v -> found = null; scope.launch { graph.settings.setPre(v) } },
+        SwitchRow(stringResource(R.string.upd_pre), s.pre, { v -> plan = null; scope.launch { graph.settings.setPre(v) } },
             note = stringResource(R.string.upd_pre_note))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true
+                plan = null
                 status = ctx.getString(R.string.upd_checking)
+                bStatus = ""
                 scope.launch {
                     try {
-                        val r = graph.updater.newest(s.pre)
-                        val newer = r != null && Releases.isNewer(r, Releases.mine(BuildConfig.VERSION_NAME, s.installedTag, BuildConfig.RELEASE_TAG))
-                        found = if (newer) r else null
-                        status = if (newer) ctx.getString(R.string.upd_available, r!!.tag) else ctx.getString(R.string.upd_none)
-                    } catch (e: Exception) {
-                        status = ctx.getString(R.string.upd_error, e.message ?: e.javaClass.simpleName)
-                    }
-                    // The board's image, from the same releases: offered whenever there is one,
-                    // the two versions side by side (an rc and its final carry one version).
-                    val b = board
-                    fw = null
-                    try {
-                        if (b == null) bStatus = ctx.getString(R.string.upd_board_none)
-                        else {
-                            val f = graph.updater.boardFirmware(b, s.pre)
-                            // The board's full tag (1.12.17+ says it: rc2 vs rc3), else its bare version.
-                            val st = b.json("/api/status")
-                            val has = Releases.boardTag(st.optString("fw"), st.optString("tag"))
-                            // No tag (a board before 1.12.17): its rc is unknown, so the image is offered as before.
-                            val tag = st.optString("tag")
-                            val newer = f != null && Releases.isNewerFirmware(f, if (tag.isEmpty()) null else Releases.mine(st.optString("fw"), "", tag))
-                            fw = if (newer) f else null
-                            bStatus = when {
-                                f == null -> ctx.getString(R.string.upd_board_no_image)
-                                newer -> ctx.getString(R.string.upd_board_found, has, f.tag)
-                                else -> ctx.getString(R.string.upd_board_current, has, f.tag)
-                            }
+                        val b = board
+                        val bi = b?.let { graph.updater.boardIs(it) }
+                        val p = graph.updater.plan(s.pre, Releases.mine(BuildConfig.VERSION_NAME, s.installedTag, BuildConfig.RELEASE_TAG), bi)
+                        plan = p?.takeUnless { it.nothing }
+                        status = when {
+                            p == null -> ctx.getString(R.string.upd_none)
+                            p.app != null -> ctx.getString(R.string.upd_available, p.tag)
+                            else -> ctx.getString(R.string.upd_none)
+                        }
+                        bStatus = when {
+                            bi == null -> ctx.getString(R.string.upd_board_none)
+                            p == null -> ""
+                            p.board != null -> ctx.getString(R.string.upd_board_found, bi.tag.ifEmpty { "—" }, p.tag)
+                            Releases.order(bi.tag)?.let { Releases.compare(it, Releases.order(p.tag)!!) >= 0 } == true ->
+                                ctx.getString(R.string.upd_board_current, bi.tag, p.tag)
+                            else -> ctx.getString(R.string.upd_board_no_image)
                         }
                     } catch (e: Exception) {
-                        bStatus = ctx.getString(R.string.upd_board_error, e.message ?: e.javaClass.simpleName)
+                        status = ctx.getString(R.string.upd_error, err(e))
                     } finally {
                         busy = false
                     }
                 }
             }) { Text(stringResource(R.string.upd_check)) }
-            val r = found
-            if (r != null) Button(enabled = !busy, onClick = {
-                if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
+            val p = plan
+            if (p != null) Button(enabled = !busy, onClick = {
+                // Asked before anything starts: a board updated and the app left behind is what this avoids.
+                if (p.app != null && Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
                     toast(ctx, ctx.getString(R.string.upd_allow))
                     ctx.startActivity(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
                     return@Button
@@ -142,41 +139,37 @@ private fun UpdatesSection(graph: AppGraph) {
                 busy = true
                 scope.launch {
                     try {
-                        graph.settings.setPendingTag(r.tag)
-                        graph.updater.install(r) { p -> pct = p }
-                        status = ctx.getString(R.string.upd_confirm)
+                        val f = p.board
+                        if (f != null) {
+                            val b = board ?: throw IOException(ctx.getString(R.string.upd_board_none))
+                            bStatus = ctx.getString(R.string.upd_board_downloading, f.name)
+                            val data = graph.updater.firmwareBytes(f) { v -> pct = v }
+                            pct = -1
+                            val to = BoardFlash.direct(b)
+                            bStatus = ctx.getString(R.string.upd_board_sending, to.via.name)
+                            if (!BoardFlash.flash(to, { graph.connection.board.value }, f, data)) {
+                                bStatus = ctx.getString(R.string.upd_board_late, f.tag)
+                                return@launch
+                            }
+                            bStatus = ctx.getString(R.string.upd_board_done, f.tag)
+                        }
+                        val r = p.app
+                        if (r != null) {
+                            graph.settings.setPendingTag(r.tag)
+                            graph.updater.install(r) { v -> pct = v }
+                            status = ctx.getString(R.string.upd_confirm)
+                        }
+                        plan = null
                     } catch (e: Exception) {
-                        status = ctx.getString(R.string.upd_error, e.message ?: e.javaClass.simpleName)
+                        status = ctx.getString(R.string.upd_error, err(e))
                     } finally {
                         busy = false
                         pct = -1
                     }
                 }
-            }) { Text(stringResource(R.string.upd_install, r.tag)) }
+            }) { Text(stringResource(R.string.upd_install, p.tag)) }
         }
         if (status.isNotEmpty()) Note(status)
-        val f = fw
-        val b = board
-        if (f != null && b != null) Button(enabled = !busy, onClick = {
-            busy = true
-            scope.launch {
-                try {
-                    bStatus = ctx.getString(R.string.upd_board_downloading, f.name)
-                    val data = graph.updater.firmwareBytes(f) { p -> pct = p }
-                    pct = -1
-                    val to = BoardFlash.direct(b)
-                    bStatus = ctx.getString(R.string.upd_board_sending, to.via.name)
-                    val now = BoardFlash.flash(to, f, data)
-                    bStatus = if (now == f.version) ctx.getString(R.string.upd_board_done, now) else ctx.getString(R.string.upd_board_sent)
-                    fw = null
-                } catch (e: Exception) {
-                    bStatus = ctx.getString(R.string.upd_board_error, e.message ?: e.javaClass.simpleName)
-                } finally {
-                    busy = false
-                    pct = -1
-                }
-            }
-        }) { Text(stringResource(R.string.upd_board_install, f.tag)) }
         if (pct >= 0) LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
         if (bStatus.isNotEmpty()) Note(bStatus)
     }

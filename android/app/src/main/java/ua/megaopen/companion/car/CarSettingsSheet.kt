@@ -80,10 +80,8 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                     when (it) { Quality.LOW -> R.string.car_q_low; Quality.MID -> R.string.car_q_mid; Quality.HIGH -> R.string.car_q_high }
                 }) { set(l.copy(quality = it)) }
                 Text(stringResource(R.string.car_quality_note), color = Palette.Muted, fontSize = 12.sp)
-                Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                 Toggle(R.string.car_auto_pip, l.autoPip) { set(l.copy(autoPip = it)) }
                 Toggle(R.string.car_slot_car, l.slotCar) { set(l.copy(slotCar = it)) }
-                Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
 
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_size, listOf(70, 85, 100), l.doorSize) { set(l.copy(doorSize = it)) }
@@ -102,6 +100,9 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                             onValueChange = { set(l.copy(plate = p.copy(country = it.take(3)))) })
                     }
                 }
+                Toggle(R.string.car_dev, l.dev) { set(l.copy(dev = it, demo = it && l.demo)) }
+                if (l.dev) Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
+                if (l.dev) Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
                 Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }
         }
