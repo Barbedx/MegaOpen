@@ -25,6 +25,8 @@
 #include "../app/KeyBus.h"
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
+#include "../app/LoopTask.h"
+#include "../capture/CanRecorder.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
@@ -211,8 +213,10 @@ void WebUi::routesDisplay()
     });
 
     // Any message on a registered function id (151 = the text, 1F1 = the nav
-    // pane), the bytes as typed ("21 0B 00 ..."): the sweep tool for a screen
-    // the library does not build yet (docs/nav-text.md). The library segments
+    // pane), the bytes as they go on the wire WITH the first frame's PCI
+    // ("04 25 00 03 00", "10 0E 77 ...", "11 2E 21 0B ..."; the library adds
+    // only the consecutive frames' 2n): the probe page's and the console's
+    // tool for a screen the library does not build (docs/affa3-protocol.md). The library segments
     // it and copies the bytes at the call; past 119 bytes it goes through the
     // long-payload pool (320 at most).
     route("/api/display/raw", HTTP_POST, [this, posted](PsychicRequest* r) {
@@ -227,17 +231,49 @@ void WebUi::routesDisplay()
         return posted(r, _d.ops->postRaw((uint16_t)id, box->b, (uint16_t)n));
     });
 
-    // The nav-text sweep's verdicts («Пошук екрана навігації» on Сервіс,
-    // docs/nav-text.md): one log line each, so a result reaches the pushed log
-    // with the frame that made it. step: the card's id; verdict: yes / other /
-    // no / lost; note: the owner's words, 60 bytes at most.
-    route("/api/display/sweep", HTTP_POST, [](PsychicRequest* r) {
-        const String step = paramStr(r, "step", ""), verdict = paramStr(r, "verdict", ""), note = paramStr(r, "note", "");
-        if (!step.length() || step.length() > 16) return r->reply(400, "text/plain", "param step");
-        if (verdict != "yes" && verdict != "other" && verdict != "no" && verdict != "lost")
-            return r->reply(400, "text/plain", "param verdict");
-        LOGI("disp", "sweep %s = %s%s%.60s", step.c_str(), verdict.c_str(), note.length() ? " " : "", note.c_str());
-        return r->reply(200, "application/json", "{\"ok\":true}");
+    // The probe session (Сервіс › «Проби дисплея», docs/affa3-protocol.md §4).
+    // One route (the route table is nearly full): arm=<s> turns the panel-bus
+    // ring and the capture's bus 1 on for that many seconds (1800 at most; 0 =
+    // off now); mark=<text> is one log line `[disp] probe <text>` and a
+    // capture marker, so a step, its frames and its verdict line up in the log
+    // and in the CAN viewer; every call answers with the frames after since=<seq>,
+    // 64 at most: {on, left, seq, lost, f:[[seq, ms, "T"|"R", id, "hex"], ...]}.
+    // Nothing here draws: the page sends its frames through /api/display/raw
+    // and /text, like the console.
+    route("/api/display/probe", HTTP_POST, [this](PsychicRequest* r) {
+        if (r->hasParam("arm")) {
+            uint32_t s = paramU32(r, "arm", "0", 10);
+            if (s > 1800) s = 1800;
+            if (!App::Loop::probeArm(s * 1000u)) return r->reply(503, "text/plain", "no_memory");
+        }
+        const String m = paramStr(r, "mark", "");
+        if (m.length()) {
+            LOGI("disp", "probe %.60s", m.c_str());
+#if FEATURE_CAPTURE
+            Capture::mark(m.c_str());
+#endif
+        }
+        struct Box { MegaOpen::ProbeTrace::Rec f[64]; };
+        Scratch<Box> box;   // 1.3 kB: not on httpd's stack
+        if (!box) return r->reply(503, "text/plain", "no_memory");
+        uint32_t next = 0, lost = 0;
+        const size_t n = App::Loop::probeRead(paramU32(r, "since", "0", 10), box->f, 64, next, lost);
+        JsonDocument d(&PsramJson::instance());
+        const uint32_t left = App::Loop::probeLeftMs();
+        d["on"] = left > 0;
+        d["left"] = left;
+        d["seq"] = next;
+        d["lost"] = lost;
+        JsonArray a = d["f"].to<JsonArray>();
+        for (size_t i = 0; i < n; ++i) {
+            const MegaOpen::ProbeTrace::Rec& f = box->f[i];
+            char hex[3 * 8 + 1]; size_t k = 0;
+            for (uint8_t j = 0; j < f.len; ++j) k += snprintf(hex + k, sizeof(hex) - k, j ? " %02X" : "%02X", f.data[j]);
+            hex[k] = 0;
+            JsonArray e = a.add<JsonArray>();
+            e.add(f.seq); e.add(f.ms); e.add(f.tx ? "T" : "R"); e.add(f.id); e.add(hex);
+        }
+        return replyDoc(r, d);
     });
 
     // The three-row info list: three messages on the wire, one per row, not

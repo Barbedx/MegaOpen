@@ -32,6 +32,16 @@ where.
   the panel menu offers five styles. Left: under the `text` layout the panel draws its own
   clock, so a Clock scene picked by hand still shows two.
 
+- **2026-12-12 — `tools/check_i18n.py` fails on release/1.12.17 as it is.**
+  `ERROR: src/net/WebUiMap.cpp: replies with code bad_request, which uk.json
+  has no e.bad_request for` (seen on `b09e93f`, before any change of
+  feat/affa3-probe). Where: `src/net/WebUiMap.cpp`, `web/i18n/*.json`.
+- **2026-12-12 — the OEM panel reports its clock on `0x1C1` and nothing reads
+  it.** After the two boot closes the panel sends `1C1 05 63 "HHMM"` (values
+  match the capture times) and `02 64 0F` after power-on; AffaDisplay only
+  ACKs them. Could seed the clock when no other source has one. Hypothesis
+  from captures, not tested. Where: AffaDisplay `CarminatDisplay` RX path;
+  `docs/affa3-protocol.md` §1.3.
 - **2026-12-11 — the panel menu audit (owner): the menu's header comment did not say what the code did.**
   `src/ui/MenuEngine.h` said Next/Prev move the cursor "(wrapping)" while `Engine::key`
   stops at the ends since #292 (9d8f633, `test_cursor_stops_at_the_ends`), and its tree

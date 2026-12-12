@@ -5,21 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-### Added
-- Display › Screen › `auto` (#330): music while something plays, the car screen 3 s after it stops, 5 s of music on a new track (a head unit's title with no play state counts as playing).
-- Display › Popups › Track splash: `off`, `music` (over now-playing's narrow layouts only) or `always` (also over the car screens, any layout), and «Splash time» (1-20 s, moved from Music). Settings schema v9 keeps each board as it was: a 0 length = off, a narrow music layout (info, text, where the splash also covered the car screen) = always, else music. `/api/media` `splashMs` 0 still means off. A settings file from before is read the same way.
+## [1.12.17] - 2026-12-11
 
 ### Changed
 - The car screens (#330): the driver's words instead of signal ids («Coolant», «Battery», «Fuel», ...; at most 8 characters, also in the panel menu's Live data; a signal with none keeps its name); no «?» after an unverified value on the car screen (Live data and the page keep it); Car+icon's first row beside a battery or a thermometer is the value alone.
 - One clock per view: the pane's carousel no longer stops on the clock face, and the rows drop their clock while the pane shows one (Clock or the tryzub clock, picked by hand).
 - The panel menu: Display › Music › Text style steps through five styles (classic, minimal, bigtitle, plain, tape; the page keeps all fifteen); Scene, Carousel and Scene speed read «hidden» and do not edit while the layout covers the pane (fullscreen, menu); the Екран page says so on the picture card.
-
-### Fixed
-- The car screen stayed under a track splash's fullscreen until its next change or its 10 s refresh; it now repaints when the splash ends.
-
-## [1.12.17] - 2026-12-11
-
-### Changed
 - The panel menu (hold the right knob), after the owner's audit: `< Exit`, Display (Screen; Music: layout, style, scene, carousel, splash; Car: preset and rows; Popups: key popup, its time, notifications), Sources (track source, clock by phone), Lights, Live data (was «Car data»), Network (its header is the address; «Show address», «Join WiFi»), «Screen off (knob on)» (the glass only, was «Power off»), Service (log level, «Reboot board», which asks «< No» / «Yes, reboot»; was «Restart» at the root).
 - What the display shows is one choice, Display › Screen: music, car, car+icon, clock (nothing of ours). Car+icon sends the car rows as the info screen (three rows, 8 characters, beside the pane) and puts a picture of the first row in the pane: a battery for volts, a thermometer for degrees, else a clock face with the time (the trip preset too); the shapes are AffaDisplay's bench icons, drawn larger (`src/display/CarIcon.*`). It replaces the two switches «Audio screen» and «Car screen › Show», where the car screen won whatever the other said. Settings schema v8 carries them over (car on = car, else music on = music, both off = clock) and drops `mediaScr` / `carScr` from NVS; `/api/settings` has `screenMode` instead of `mediaScreen` / `carScreen`; a settings file exported before is read the same way (its two switches become `screenMode` by the same rule). `/api/media` `auto` still works: off = clock, on = music unless a car screen is chosen. The Екран page has one «Показувати» choice instead of two switches.
 - Companion's car view: the road while driving is a style, by default two faint still lines on our lane's side (the owner's pick, «C»); the others in the car view's settings.
@@ -27,10 +18,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - The code, no behaviour change (architecture audit steps 8-10): the web takes its pointers and hooks as one `WebUi::Deps` (`g_web.attach`) instead of 21 `attach*` calls; the car task is split into `CarRules.cpp` (rules, popups, the alert ring), `CarKeep.cpp` (odometer and service edge) and `CarLearn.cpp` (the gear learner); the ui task into `UiMedia.cpp` (the now-playing rows) and `UiPanelWatch.cpp` (the panel's counts).
 
 ### Fixed
+- The car screen stayed under a track splash's fullscreen until its next change or its 10 s refresh; it now repaints when the splash ends.
 - The low-fuel warning came often in a low tank: the cluster's lamp flickers as the fuel sloshes in turns, and the rule fired on each rise (`rises(fuel_low)`, at most every 5 min). It now waits for a steady lamp: the lamp averaged over a minute, on once it has stayed at 0.8 or more for two minutes, off again only below 0.2 (a refill), said at most once per 30 min (`RuleSet::FUEL_LOW_WHEN`, `latch()`/`held()`/`avg()`). A saved car file goes to version 3 once at boot: the factory's `fuel_low` row takes the new formula (and 1800 s for the factory's 300 s); a rule the owner changed is kept.
 - Companion: reversing looked like driving forwards in the car view; the road and the wheels now run backwards in reverse.
 - Companion: the car view's steering turned the wrong way (the board's angle is negative to the left, the view's positive).
 - The board said only its version (`1.12.16`), never which rc it runs, though the image knows its tag (since 1.12.16): `/api/status`, `/api/health` and `/api/fw` give `tag` (`v1.12.16-rc2`; the image's own, else the last GitHub install's of this version; "" when unknown), the Плата page and the footer show it, and Companion shows it and offers the board's image only when it is newer by the full tag (rc1 < rc2 < final). A board without `tag` (1.12.16 and older) is offered the image as before.
+
+### Added
+- Сервіс (developer mode) › «Проби дисплея (AFFA3)»: the hunt for a longer or two-row radio text beside the picture as buttons (docs/affa3-protocol.md §3.5): the plain `77` text with other lengths, separators and `loc` bytes, its neighbouring commands, the OEM's `B3 52` field, the info rows without a highlight, the picture's two headers. A session holds the glass for the page and records the panel bus: every frame both ways into a ring the page shows and into the capture as bus 1 (`Capture::PANEL`, never change-filtered), for 20 minutes at most, renewed by each step; off, nothing is recorded. Each probe puts `Pnn RDY` and `Pnn END` on the glass around it, reads `registered` after it, and marks every step in the log (`[disp] probe …`) and the capture. One route, `POST /api/display/probe` (arm, mark, the frames after `since`).
+- Display › Screen › `auto` (#330): music while something plays, the car screen 3 s after it stops, 5 s of music on a new track (a head unit's title with no play state counts as playing).
+- Display › Popups › Track splash: `off`, `music` (over now-playing's narrow layouts only) or `always` (also over the car screens, any layout), and «Splash time» (1-20 s, moved from Music). Settings schema v9 keeps each board as it was: a 0 length = off, a narrow music layout (info, text, where the splash also covered the car screen) = always, else music. `/api/media` `splashMs` 0 still means off. A settings file from before is read the same way.
+
+### Removed
+- The «Пошук екрана навігації» card and `POST /api/display/sweep`: replaced by the probe page (its picture rows never reached the glass: the 302 bytes went without the first frame's PCI).
 
 ## [1.12.16] - 2026-12-11
 
