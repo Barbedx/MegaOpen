@@ -311,7 +311,7 @@
     <string name="car_q_mid">Medium</string>
     <string name="car_q_high">High</string>
     <string name="car_q_max">Maximum (supersampling)</string>
-    <string name="car_quality_note">Low for weak head units: smaller picture, no shadows, 30 fps.</string>
+    <string name="car_quality_note">Low for weak head units: no shadows or MSAA, 30 fps. Maximum draws the picture twice as large and scales it down: the smoothest edges, the heaviest.</string>
     <string name="car_show_fps">Show fps</string>
     <string name="car_auto_pip">Picture in picture when leaving</string>
     <string name="car_slot_car">The launcher slot opens the car (not the menu)</string>
