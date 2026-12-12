@@ -1,4 +1,5 @@
 #include "Catalog.h"
+#include "../utils/Fixed.h"
 #include <stdio.h>
 #include <string.h>
 #include "../Features.h"
@@ -551,8 +552,8 @@ namespace Catalog
             char lo[16], hi[16];
             j.obj().ks("id", t.id).ks("group", t.group).kso("name", t.name).ks("unit", t.unit)
                 .ks("cmd", t.cmd).ks("kind", t.boolean ? "b" : "n")
-                .k("min").lit(Canbox::fmtFixed(lo, sizeof(lo), t.min, t.dec))
-                .k("max").lit(Canbox::fmtFixed(hi, sizeof(hi), t.max, t.dec))
+                .k("min").lit(Fixed::text(lo, sizeof(lo), t.min, t.dec))
+                .k("max").lit(Fixed::text(hi, sizeof(hi), t.max, t.dec))
                 .kn("dec", t.dec);
             j.endObj();
         }

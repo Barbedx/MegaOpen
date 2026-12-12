@@ -284,9 +284,8 @@ namespace Canbox
         void            select(uint8_t i);
     }
 
-    // A field's integer with its decimal point placed: 4700, 2 -> "47.00".
-    const char* fmtFixed(char* b, unsigned cap, int32_t v, uint8_t dec);
-    // The other way, rounded: 47.004, 2 -> 4700. False when it does not fit.
+    // A field's number to its integer, rounded: 47.004, 2 -> 4700 (the other
+    // way is Fixed::text). False when it does not fit.
     bool        toFixed(double v, uint8_t dec, int32_t& out);
 
     // The protocol this board speaks to the head unit.

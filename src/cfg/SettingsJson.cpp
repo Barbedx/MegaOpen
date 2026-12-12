@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include "../utils/Fixed.h"
 
 namespace Cfg
 {
@@ -49,7 +50,7 @@ namespace Cfg
                             const uint8_t dp = Registry::cellDecimals(m, e, ri, c);
                             if (col.type == SType::Bool)      row.add(v != 0);
                             else if (col.type == SType::Enum) row.add(col.en->id((uint8_t)v));
-                            else if (dp) row.add(serialized(std::string(Registry::decText(b, sizeof(b), v, dp))));
+                            else if (dp) row.add(serialized(std::string(Fixed::text(b, sizeof(b), v, dp))));
                             else         row.add(v);
                         }
                     }

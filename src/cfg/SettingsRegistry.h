@@ -205,9 +205,8 @@ namespace Cfg
         bool    validText(const SEntry& e, const char* v);
         bool    setText(Model& m, const SEntry& e, const char* v, uint8_t* apply = nullptr);
 
-        // A scaled integer with its decimal point placed (1368, 2 -> "13.68"),
-        // and a page's number back to one (false: not finite, or too big).
-        const char* decText(char* out, size_t cap, int32_t v, uint8_t decimals);
+        // A page's number to a scaled integer (false: not finite, or too big);
+        // the other way is Fixed::text.
         bool        decParse(double x, uint8_t decimals, int32_t& out);
     }
 }

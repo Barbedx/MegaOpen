@@ -1,6 +1,7 @@
 #include "SignalText.h"
 #include <stdio.h>
 #include <string.h>
+#include "../utils/Fixed.h"
 
 namespace MenuUi
 {
@@ -11,14 +12,9 @@ namespace MenuUi
             snprintf(out, cap, "--");
         } else if (m.boolean) {
             snprintf(out, cap, "%s", v ? "on" : "off");
-        } else if (m.decimals) {
-            int32_t div = 1;
-            for (uint8_t i = 0; i < m.decimals; ++i) div *= 10;
-            const int32_t a = v < 0 ? -v : v;
-            snprintf(out, cap, "%s%ld.%0*ld%s", v < 0 ? "-" : "", (long)(a / div),
-                     (int)m.decimals, (long)(a % div), m.unit);
         } else {
-            snprintf(out, cap, "%ld%s", (long)v, m.unit);
+            char num[24];
+            snprintf(out, cap, "%s%s", Fixed::text(num, sizeof(num), v, m.decimals), m.unit);
         }
         if (!verified) {
             const size_t n = strlen(out);

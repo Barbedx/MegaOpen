@@ -1,4 +1,5 @@
 #include "Rules.h"
+#include "../utils/Fixed.h"
 #include "../utils/PsHeap.h"
 #include <new>
 #include <stdio.h>
@@ -25,18 +26,6 @@ namespace Vehicle
 
         // A signal's own integer with its decimal point placed: 1180, 2 -> "11.8"
         // (trailing zeros dropped), as a formula reads it.
-        int numText(char* b, size_t cap, int32_t v, uint8_t dec)
-        {
-            if (!dec) return snprintf(b, cap, "%ld", (long)v);
-            int32_t p = 1;
-            for (uint8_t i = 0; i < dec; ++i) p *= 10;
-            const uint32_t a = v < 0 ? (uint32_t)-(int64_t)v : (uint32_t)v;
-            int n = snprintf(b, cap, "%s%lu.%0*lu", v < 0 ? "-" : "", (unsigned long)(a / p), (int)dec, (unsigned long)(a % p));
-            while (n > 0 && b[n - 1] == '0') b[--n] = 0;
-            if (n > 0 && b[n - 1] == '.') b[--n] = 0;
-            return n;
-        }
-
         // What 1.6's alerts said on the glass for the two reminders; the rest
         // have the default text (the signal, its value and unit).
         const char* reminderText(uint8_t sig)
@@ -312,7 +301,7 @@ namespace Vehicle
                 name[nl] = 0;
                 const uint8_t s = sigByName(name);
                 const char* v = "--";
-                if (s < SIG_COUNT && st.has(s)) { numText(num, sizeof(num), st.get(s), meta(s).decimals); v = num; }
+                if (s < SIG_COUNT && st.has(s)) v = Fixed::text(num, sizeof(num), st.get(s), meta(s).decimals, true);
                 for (const char* q = v; *q && n + 1 < cap; ++q) b[n++] = *q;
                 p = e + 1;
             }
@@ -333,7 +322,7 @@ namespace Vehicle
         if (s >= SIG_COUNT) return snprintf(b, cap, "%s", r.name);
         const Meta& m = meta(s);
         if (!st.has(s)) return snprintf(b, cap, "%s: --", m.name);
-        numText(num, sizeof(num), st.get(s), m.decimals);
+        Fixed::text(num, sizeof(num), st.get(s), m.decimals, true);
         const bool unit = m.unit[0] && strcmp(m.unit, "raw") && !(m.unit[0] >= '0' && m.unit[0] <= '9') && m.unit[0] != '-';
         return snprintf(b, cap, "%s: %s%s%s%s", m.name, num, unit ? " " : "", unit ? m.unit : "", verified(s) ? "" : " ?");
     }

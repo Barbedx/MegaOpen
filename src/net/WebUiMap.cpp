@@ -19,6 +19,7 @@
 #include "../vehicle/Derived.h"
 #include "../utils/LogBus.h"
 #include "../utils/WallClock.h"
+#include "../utils/Fixed.h"
 
 // ---------------------------------------------------------------------------
 // /api/map — the RAV4 map (docs/design/web-ui.md, slice 7)
@@ -59,17 +60,6 @@ namespace
         return r->reply(code, "text/plain", b);
     }
 
-    // A scaled integer with its decimal point placed: 1368, 2 -> "13.68".
-    const char* dec(char* b, size_t cap, int32_t v, uint8_t d)
-    {
-        if (!d) { snprintf(b, cap, "%ld", (long)v); return b; }
-        int32_t p = 1;
-        for (uint8_t i = 0; i < d; ++i) p *= 10;
-        const uint32_t a = v < 0 ? (uint32_t)-(int64_t)v : (uint32_t)v;
-        snprintf(b, cap, "%s%lu.%0*lu", v < 0 ? "-" : "", (unsigned long)(a / p), (int)d, (unsigned long)(a % p));
-        return b;
-    }
-
     // ?live=1: every signal, in enum order (the meta's order), as
     // [value, ageMs, src, verified, confirm, car]: value null when there is none,
     // age null when CAN never set it; src c=can k=const p=pinned d=derived
@@ -104,7 +94,7 @@ namespace
             if (age == Vehicle::State::NEVER) snprintf(a, sizeof(a), "null");
             else snprintf(a, sizeof(a), "%lu", (unsigned long)age);
             out.put(b, fit(snprintf(b, sizeof(b), "%s[%s,%s,\"%c\",%d,%u,%d]", s ? "," : "",
-                                    st.has(s) ? dec(v, sizeof(v), st.get(s), Vehicle::meta(s).decimals) : "null",
+                                    st.has(s) ? Fixed::text(v, sizeof(v), st.get(s), Vehicle::meta(s).decimals) : "null",
                                     a, h, Vehicle::verified(s) ? 1 : 0, (unsigned)conf[s],
                                     Vehicle::fromCar((char)how[s]) ? 1 : 0), sizeof(b)));
         }
@@ -125,7 +115,7 @@ namespace
             const Vehicle::Meta& m = Vehicle::meta(s);
             out.put(b, fit(snprintf(b, sizeof(b), "%s[\"%s\",\"%s\",%u,%d,%u,%s,%s,\"%s\"]", s ? "," : "", m.name, m.unit,
                                     (unsigned)m.decimals, m.boolean ? 1 : 0, (unsigned)m.group,
-                                    dec(lo, sizeof(lo), m.min, m.decimals), dec(hi, sizeof(hi), m.max, m.decimals),
+                                    Fixed::text(lo, sizeof(lo), m.min, m.decimals), Fixed::text(hi, sizeof(hi), m.max, m.decimals),
                                     ""),   // the name: the page's (k.sig / k.raise in web/i18n)
                            sizeof(b)));
         }
@@ -144,7 +134,7 @@ void WebUi::carJson(JsonObject d)
     for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
         if (!Vehicle::exists(s) || !_d.state->has(s)) continue;
         const Vehicle::Meta& m = Vehicle::meta(s);
-        sg[m.name] = serialized(String(dec(v, sizeof(v), _d.state->get(s), m.decimals)));
+        sg[m.name] = serialized(String(Fixed::text(v, sizeof(v), _d.state->get(s), m.decimals)));
     }
     Scratch<Canbox::HuConfig> cfg;
     Scratch<Canbox::FieldMap> eff;
@@ -158,7 +148,7 @@ void WebUi::carJson(JsonObject d)
     for (uint8_t i = 0; i < P.fieldCount(); ++i) {
         const TargetView t = P.field(i);
         if (t.sig >= Vehicle::SIG_COUNT) continue;
-        if (fv.has(t.sig)) hu[t.id] = serialized(String(Canbox::fmtFixed(v, sizeof(v), fv.get(t.sig), t.dec)));
+        if (fv.has(t.sig)) hu[t.id] = serialized(String(Fixed::text(v, sizeof(v), fv.get(t.sig), t.dec)));
         const Canbox::FieldRule* ru = eff->find(t.sig);
         if (ru && !(ru->kind == Canbox::FK_SIGNAL && ru->src == ru->field)) {
             CarFile::ruleJson(b, sizeof(b), *ru);
@@ -225,8 +215,8 @@ void WebUi::routesMap()
 
             out.put(b, fit(snprintf(b, sizeof(b), "%s{\"id\":\"%s\",\"src\":\"%s\",\"k\":%s,\"v\":%s,\"how\":\"%s\"",
                                 i ? "," : "", t.id, uiId(Vehicle::MAP_SRC, src),
-                                Canbox::fmtFixed(k, sizeof(k), kv, t.dec),
-                                has ? Canbox::fmtFixed(v, sizeof(v), _d.state->get(t.sig), t.dec) : "null", how), sizeof(b)));
+                                Fixed::text(k, sizeof(k), kv, t.dec),
+                                has ? Fixed::text(v, sizeof(v), _d.state->get(t.sig), t.dec) : "null", how), sizeof(b)));
             if (left) out.put(b, fit(snprintf(b, sizeof(b), ",\"left\":%lu", (unsigned long)((left + 999) / 1000)), sizeof(b)));
             // Computed by the board (avg speed, trip time, gear...): unbound, the
             // page says "board -> HU"; bound, its editor offers that to go back.
@@ -302,7 +292,7 @@ void WebUi::routesMap()
             const bool has = fv.has(t.sig);
             out.put(b, fit(snprintf(b, sizeof(b), "%s{\"id\":\"%s\",\"sig\":\"%s\",\"v\":%s,\"rule\":",
                                 first ? "" : ",", t.id, Vehicle::meta(t.sig).name,
-                                has ? Canbox::fmtFixed(v, sizeof(v), fv.get(t.sig), t.dec) : "null"), sizeof(b)));
+                                has ? Fixed::text(v, sizeof(v), fv.get(t.sig), t.dec) : "null"), sizeof(b)));
             first = false;
             rule(cfg.fields.find(t.sig), t.sig);
             out.put(",\"def\":");
@@ -406,8 +396,8 @@ void WebUi::routesMap()
                 if (!o["k"].is<double>() || !Canbox::toFixed(o["k"].as<double>(), t.dec, e.k) ||
                     e.k < t.min || e.k > t.max) {
                     char lo[16], hi[16], w[48];
-                    snprintf(w, sizeof(w), "k: between %s %s", Canbox::fmtFixed(lo, sizeof(lo), t.min, t.dec),
-                             Canbox::fmtFixed(hi, sizeof(hi), t.max, t.dec));
+                    snprintf(w, sizeof(w), "k: between %s %s", Fixed::text(lo, sizeof(lo), t.min, t.dec),
+                             Fixed::text(hi, sizeof(hi), t.max, t.dec));
                     return bad(r, 400, id, w);
                 }
             }
@@ -486,7 +476,7 @@ void WebUi::routesMap()
             o["sig"] = live ? fr.name : "";
             char b[16];
             if (live && _d.state && _d.state->has(sig))
-                o["v"] = serialized(String(dec(b, sizeof(b), _d.state->get(sig), Vehicle::meta(sig).decimals)));
+                o["v"] = serialized(String(Fixed::text(b, sizeof(b), _d.state->get(sig), Vehicle::meta(sig).decimals)));
             else
                 o["v"] = nullptr;
         }
@@ -559,11 +549,7 @@ void WebUi::routesMap()
             else {
                 // x SCALE, three decimals, trailing zeros cut: 52.5, not 52.500.
                 char b[32];
-                const unsigned long long m = v < 0 ? (unsigned long long)(-(v + 1)) + 1 : (unsigned long long)v;
-                int n = snprintf(b, sizeof(b), "%s%llu.%03llu", v < 0 ? "-" : "", m / 1000, m % 1000);
-                while (n > 0 && b[n - 1] == '0') b[--n] = 0;
-                if (n > 0 && b[n - 1] == '.') b[--n] = 0;
-                o["v"] = serialized(String(b));
+                o["v"] = serialized(String(Fixed::text(b, sizeof(b), v, 3, true)));
             }
             JsonArray in = o["inputs"].to<JsonArray>();
             for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) if (p->inputs().has(s)) in.add(Vehicle::meta(s).name);
@@ -600,8 +586,8 @@ void WebUi::routesMap()
         if (!d["value"].is<double>() || !Canbox::toFixed(d["value"].as<double>(), t.dec, v) ||
             v < t.min || v > t.max || (t.boolean && v != 0 && v != 1)) {
             char lo[16], hi[16], w[48];
-            snprintf(w, sizeof(w), "value: between %s %s", Canbox::fmtFixed(lo, sizeof(lo), t.min, t.dec),
-                     Canbox::fmtFixed(hi, sizeof(hi), t.max, t.dec));
+            snprintf(w, sizeof(w), "value: between %s %s", Fixed::text(lo, sizeof(lo), t.min, t.dec),
+                     Fixed::text(hi, sizeof(hi), t.max, t.dec));
             return bad(r, 400, id, w);
         }
 
@@ -630,7 +616,7 @@ void WebUi::routesMap()
         if (App::Hu::preview(t.msg, frame, len))
             for (unsigned i = 0, o = 0; i < len; ++i) o += (unsigned)snprintf(hex + o, sizeof(hex) - o, i ? " %02X" : "%02X", frame[i]);
         char vs[16];
-        LOGI("map", "test %s = %s -> %s", id, Canbox::fmtFixed(vs, sizeof(vs), v, t.dec), hex);
+        LOGI("map", "test %s = %s -> %s", id, Fixed::text(vs, sizeof(vs), v, t.dec), hex);
         char b[sizeof(hex) + 24];
         snprintf(b, sizeof(b), "{\"ok\":true,\"bytes\":\"%s\"}", hex);
         return r->reply(200, "application/json", b);
@@ -973,7 +959,7 @@ void WebUi::routesAlerts()
             const uint8_t sig = Vehicle::sigByName(tok);
             if (sig >= Vehicle::SIG_COUNT) continue;
             char v[16] = "null", a[12] = "null";
-            if (_d.state && _d.state->has(sig)) dec(v, sizeof(v), _d.state->get(sig), Vehicle::meta(sig).decimals);
+            if (_d.state && _d.state->has(sig)) Fixed::text(v, sizeof(v), _d.state->get(sig), Vehicle::meta(sig).decimals);
             const uint32_t age = _d.state ? _d.state->ageMs(sig, now) : Vehicle::State::NEVER;
             if (_d.state && age != Vehicle::State::NEVER && !_d.state->pinned(sig)) snprintf(a, sizeof(a), "%lu", (unsigned long)age);
             const int k = snprintf(out + n, sizeof(out) - n, "%s\"%s\":[%s,%s]", first ? "" : ",", Vehicle::meta(sig).name, v, a);

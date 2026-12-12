@@ -849,17 +849,6 @@ namespace Cfg
             return true;
         }
 
-        const char* decText(char* out, size_t cap, int32_t v, uint8_t d)
-        {
-            if (!d) { snprintf(out, cap, "%ld", (long)v); return out; }
-            int32_t p = 1;
-            for (uint8_t i = 0; i < d; ++i) p *= 10;
-            const uint32_t a = v < 0 ? (uint32_t)-(int64_t)v : (uint32_t)v;
-            snprintf(out, cap, "%s%lu.%0*lu", v < 0 ? "-" : "", (unsigned long)(a / p), (int)d,
-                     (unsigned long)(a % p));
-            return out;
-        }
-
         bool decParse(double x, uint8_t d, int32_t& out)
         {
             for (uint8_t i = 0; i < d; ++i) x *= 10;

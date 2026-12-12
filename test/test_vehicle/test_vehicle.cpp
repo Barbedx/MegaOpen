@@ -7,6 +7,7 @@
 #include "proto/canbox/Raise112.h"
 #include "proto/canbox/Protocol.h"
 #include <initializer_list>
+#include "utils/Fixed.h"
 
 using namespace Vehicle;
 using E = Canbox::Rav4Emitter;
@@ -1110,10 +1111,13 @@ void test_raise_values_place_the_decimal_point()
 {
     namespace RT = Canbox::RaiseTargets;
     char b[16];
-    TEST_ASSERT_EQUAL_STRING("47.00", Canbox::fmtFixed(b, sizeof(b), 4700, 2));
-    TEST_ASSERT_EQUAL_STRING("-0.5", Canbox::fmtFixed(b, sizeof(b), -5, 1));
-    TEST_ASSERT_EQUAL_STRING("-40", Canbox::fmtFixed(b, sizeof(b), -40, 0));
-    TEST_ASSERT_EQUAL_STRING("655.35", Canbox::fmtFixed(b, sizeof(b), 65535, 2));
+    TEST_ASSERT_EQUAL_STRING("47.00", Fixed::text(b, sizeof(b), 4700, 2));
+    TEST_ASSERT_EQUAL_STRING("-0.5", Fixed::text(b, sizeof(b), -5, 1));
+    TEST_ASSERT_EQUAL_STRING("-40", Fixed::text(b, sizeof(b), -40, 0));
+    TEST_ASSERT_EQUAL_STRING("655.35", Fixed::text(b, sizeof(b), 65535, 2));
+    TEST_ASSERT_EQUAL_STRING("52.5", Fixed::text(b, sizeof(b), 52500, 3, true));
+    TEST_ASSERT_EQUAL_STRING("47", Fixed::text(b, sizeof(b), 4700, 2, true));
+    TEST_ASSERT_EQUAL_STRING("-2147483.648", Fixed::text(b, sizeof(b), INT32_MIN, 3));
     int32_t v = 0;
     TEST_ASSERT_TRUE(Canbox::toFixed(47.004, 2, v));
     TEST_ASSERT_EQUAL_INT32(4700, v);

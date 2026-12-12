@@ -8,6 +8,7 @@
 #include "proto/canbox/Protocol.h"
 #include "proto/canbox/Rav4Emitter.h"
 #include "utils/Log.h"
+#include "utils/Fixed.h"
 
 // The registry is what the settings form and the panel menu both draw, so a
 // wrong row here is a wrong value in two places. These tests hold the table to
@@ -455,9 +456,9 @@ void test_tables_refuse_the_scalar_calls()
 void test_decimal_text_both_ways()
 {
     char b[16];
-    TEST_ASSERT_EQUAL_STRING("13.68", Registry::decText(b, sizeof(b), 1368, 2));
-    TEST_ASSERT_EQUAL_STRING("-0.05", Registry::decText(b, sizeof(b), -5, 2));
-    TEST_ASSERT_EQUAL_STRING("42", Registry::decText(b, sizeof(b), 42, 0));
+    TEST_ASSERT_EQUAL_STRING("13.68", Fixed::text(b, sizeof(b), 1368, 2));
+    TEST_ASSERT_EQUAL_STRING("-0.05", Fixed::text(b, sizeof(b), -5, 2));
+    TEST_ASSERT_EQUAL_STRING("42", Fixed::text(b, sizeof(b), 42, 0));
     int32_t v = 0;
     TEST_ASSERT_TRUE(Registry::decParse(13.68, 2, v));
     TEST_ASSERT_EQUAL_INT32(1368, v);
