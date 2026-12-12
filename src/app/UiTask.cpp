@@ -3,6 +3,7 @@
 #if FEATURE_DISPLAY_CAN
 #include "PanelOwner.h"
 #include "PanelMenu.h"
+#include "OtaMode.h"
 #include "OneShot.h"
 #include "Rt.h"
 #include "../cfg/Config.h"
@@ -407,6 +408,59 @@ namespace App
                 auto busy = [&]() {
                     return ps.busy || s_postedThisPass;
                 };
+
+                // ---- an image coming in (App::OtaMode) ------------------------------
+                // Nothing else on the glass: no screens, no pane, no media, no
+                // popups. One full-width box with the progress, at most every
+                // 700 ms (a state change at once): "Updating 37%", then "Update
+                // OK / Rebooting" or "Update FAILED / <why>". The panel's own
+                // `21 05` box (known bytes, showFullscreenText).
+                App::OtaMode::tick(now);
+                static bool s_otaWas = false;
+                if (App::OtaMode::active()) {
+                    s_otaWas = true;
+                    static uint32_t s_otaSeq = 0, s_otaMs = 0;
+                    static App::OtaMode::State s_otaState = App::OtaMode::State::Idle;
+                    const App::OtaMode::State st = App::OtaMode::state();
+                    const uint32_t seq = App::OtaMode::seq();
+                    if (ps.synced && !listenOnly && !busy() && seq != s_otaSeq &&
+                        (st != s_otaState || (uint32_t)(now - s_otaMs) >= 700)) {
+                        char l2[MegaOpen::MediaScreen::ROW_MAX], l3[MegaOpen::MediaScreen::ROW_MAX];
+                        switch (st) {
+                            case App::OtaMode::State::Ok:
+                                snprintf(l2, sizeof(l2), "Update OK");
+                                snprintf(l3, sizeof(l3), "Rebooting...");
+                                break;
+                            case App::OtaMode::State::Failed:
+                                snprintf(l2, sizeof(l2), "Update FAILED");
+                                snprintf(l3, sizeof(l3), "%s", App::OtaMode::why());
+                                break;
+                            default:
+                                snprintf(l2, sizeof(l2), "Updating %u%%", (unsigned)App::OtaMode::percent());
+                                snprintf(l3, sizeof(l3), "do not switch off");
+                                break;
+                        }
+                        PanelOps::Req r;
+                        fullscreenReq(r, "MegaOpen", l2, l3);
+                        r.deliberate = false;
+                        r.quiet = true;
+                        if (s_d.ops->submit(r)) {
+                            s_otaSeq = seq;
+                            s_otaMs = now;
+                            s_otaState = st;
+                            s_postedThisPass = true;
+                        }
+                    }
+                    return;
+                }
+                // Back from a failed update: everything draws again.
+                if (s_otaWas) {
+                    s_otaWas = false;
+                    g_media3.invalidate();
+                    g_paneResend = true;
+                    s_carSent[0][0] = 0;
+                    s_picDirty = true;
+                }
 
                 // ---- the clock ------------------------------------------------------
                 // As the first render after a resync it carries the lazy 0x70 probes,

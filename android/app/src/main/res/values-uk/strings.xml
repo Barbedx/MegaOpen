@@ -88,7 +88,7 @@
     <string name="upd_board_found">На платі %1$s, на GitHub %2$s</string>
     <string name="upd_board_current">На платі %1$s: найновіша (на GitHub %2$s)</string>
     <string name="upd_board_downloading">Завантажую %1$s…</string>
-    <string name="upd_board_sending">Передаю на плату (%1$s), до трьох хвилин. Не вимикайте запалювання</string>
+    <string name="upd_board_sending">Передаю на плату (%1$s), до трьох хвилин. Не вимикайте запалювання; на склі щитка видно відсотки</string>
     <string name="upd_board_done">Плата на %1$s</string>
     <string name="upd_board_late">Плата не повернулася з %1$s, тому застосунок не оновлено. Перевірте плату й натисніть «Оновити» ще раз</string>
 
@@ -362,4 +362,12 @@
     <string name="vis_wait">Чекаю на знімки…</string>
     <string name="vis_silent">Лише тиша: або через Android нічого не грає, або магнітола не дає застосунку звуку.</string>
     <string name="vis_moving">Смуги рухаються: застосунок чує музику.</string>
+    <string name="upd_board_writing">Плата записала %1$d%%</string>
+    <string name="upd_board_rolled_back">Плата відкотилась на %1$s: %2$s не прижилась, вона %3$s. Натисніть «Оновити» ще раз з увімкненим запалюванням</string>
+    <string name="upd_rb_hung">зависла на старті (watchdog)</string>
+    <string name="upd_rb_crashed">впала на старті</string>
+    <string name="upd_rb_power_cut">втратила живлення в перші секунди (вимкнули запалювання?)</string>
+    <string name="upd_rb_low_voltage">побачила просідання напруги</string>
+    <string name="upd_rb_no_start">не стартувала за 15 с</string>
+    <string name="upd_rb_reset">була скинута на старті</string>
 </resources>

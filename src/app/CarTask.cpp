@@ -1,6 +1,8 @@
 #include "../Features.h"
 #include "CarTask.h"
 #include "CarTaskOwn.h"
+#include "OtaMode.h"
+#include "OtaTrial.h"
 #include "../utils/PsHeap.h"
 #include <Preferences.h>
 #include "Rt.h"
@@ -479,6 +481,17 @@ namespace App
                     if (!more) { busyRun = 0; ulTaskNotifyTake(pdTRUE, idle); }
                     else if (++busyRun >= BUSY_PASSES) { busyRun = 0; ++s_paced; vTaskDelay(1); }
                     else taskYIELD();
+
+                    // An image coming in (App::OtaMode): the car bus and the climate
+                    // read wait (owner: "a couple of minutes without CAN is fine"),
+                    // the wire and the CPU are the update's. Still beating: alive.
+                    if (App::OtaMode::active()) {
+                        App::OtaMode::tick(millis());
+                        more = false;
+                        vTaskDelay(pdMS_TO_TICKS(100));
+                        Tasks::beat(s_id, 0);
+                        continue;
+                    }
 
                     const uint32_t t0 = micros();
                     const uint32_t now = millis();

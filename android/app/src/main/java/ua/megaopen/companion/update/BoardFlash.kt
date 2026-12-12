@@ -1,7 +1,10 @@
 package ua.megaopen.companion.update
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.board.WifiBoard
 import java.io.ByteArrayOutputStream
@@ -15,6 +18,26 @@ import java.security.MessageDigest
  * (src/app/OtaTrial.*).
  */
 object BoardFlash {
+    /** How a flash ended: the board on the new tag; back on the old one with why; or not heard. */
+    sealed class Result {
+        object Ok : Result()
+        /** The image did not stay (src/app/OtaTrial: hung, crashed, power_cut, low_voltage, no_start, reset). */
+        data class RolledBack(val runningTag: String, val why: String) : Result()
+        object Late : Result()
+    }
+
+    /** /api/status `ota.rolledBack.why`, or null. Pure (BoardFlashTest). */
+    fun rolledBackWhy(status: JSONObject): String? =
+        status.optJSONObject("ota")?.optJSONObject("rolledBack")?.optString("why")?.takeIf { it.isNotEmpty() }
+
+    /** The board has booted since [bootsBefore] (unknown before: assume it has). */
+    fun rebooted(status: JSONObject, bootsBefore: Long): Boolean =
+        bootsBefore < 0 || status.optLong("boots", -1) > bootsBefore
+
+    /** /api/status `ota`: the board's own progress while it writes the image, 0..100, or null. */
+    fun boardPercent(status: JSONObject): Int? =
+        status.optJSONObject("ota")?.takeIf { it.optString("state") == "running" }?.optInt("pct")
+
     private val GATE = mapOf("X-MegaOpen" to "1")   // src/net/RequestGate.h: every change needs it
 
     fun md5(data: ByteArray): String = MessageDigest.getInstance("MD5").digest(data).joinToString("") { "%02x".format(it) }
@@ -58,7 +81,10 @@ object BoardFlash {
      * about two minutes. [now] is the board to ask after the reboot (the link
      * comes back as a new connection); [send] itself when it is a direct one.
      */
-    suspend fun flash(send: Board, now: () -> Board?, f: Releases.Firmware, data: ByteArray): Boolean {
+    suspend fun flash(send: Board, now: () -> Board?, f: Releases.Firmware, data: ByteArray,
+                      onBoardPct: (Int) -> Unit = {}): Result {
+        // The boot count before: a "did not stay" counts only from a boot after this upload.
+        val bootsBefore = try { send.json("/api/status").optLong("boots", -1) } catch (e: CancellationException) { throw e } catch (e: Exception) { -1L }
         // Three tries: on the bench one /ota/start in a quiet hour got no answer
         // at all (docs/BACKLOG.md, 2026-11-26) and the next one did. Asking
         // twice is harmless: it only begins the update again.
@@ -80,20 +106,45 @@ object BoardFlash {
         val boundary = "----MegaOpen" + java.lang.Long.toHexString(System.nanoTime())
         // The board reboots right after its answer; on a link the answer may not make it,
         // so a lost answer is not a failure: the tag it comes back with tells.
-        val r = try {
-            send.request("POST", "/ota/upload", GATE + ("Content-Type" to "multipart/form-data; boundary=$boundary"),
-                multipart(boundary, f.name, data), 180_000)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+        // While the upload goes, the board's own count of what it wrote (/api/status ota.pct),
+        // over a direct WiFi connection a second request can ask; on a link it may not.
+        val r = coroutineScope {
+            val poll = launch {
+                while (true) {
+                    delay(1_500)
+                    try {
+                        val b = if (send.via == Board.Via.Wifi) send else now()
+                        b?.let { boardPercent(it.json("/api/status")) }?.let(onBoardPct)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // busy with the upload
+                    }
+                }
+            }
+            try {
+                send.request("POST", "/ota/upload", GATE + ("Content-Type" to "multipart/form-data; boundary=$boundary"),
+                    multipart(boundary, f.name, data), 180_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } finally {
+                poll.cancel()
+            }
         }
         if (r != null && r.code !in 200..299) throw IOException("HTTP ${r.code} ${r.text().take(80)}")
         delay(8_000)
+        var last: JSONObject? = null
         repeat(40) {
             try {
                 val b = if (send.via == Board.Via.Wifi) send else now()
-                if (b != null && b.json("/api/status").optString("tag") == f.tag) return true
+                val st = b?.json("/api/status")
+                if (st != null) last = st
+                if (st != null && st.optString("tag") == f.tag) return Result.Ok
+                // Back, on another tag, and it says the new one did not stay: no need to wait on.
+                if (st != null && rebooted(st, bootsBefore) && st.optLong("uptimeMs") > 20_000)
+                    rolledBackWhy(st)?.let { return Result.RolledBack(st.optString("tag"), it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -101,6 +152,8 @@ object BoardFlash {
             }
             delay(3_000)
         }
-        return false
+        val st = last
+        val why = st?.takeIf { rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
+        return if (st != null && why != null) Result.RolledBack(st.optString("tag"), why) else Result.Late
     }
 }

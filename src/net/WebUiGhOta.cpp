@@ -1,5 +1,6 @@
 #include "WebUi.h"
 #include "GhOta.h"
+#include "../app/OtaMode.h"
 #if FEATURE_GH_OTA
 #include <WiFi.h>
 #include <ElegantOTA.h>
@@ -107,7 +108,18 @@ void WebUi::gateLocalOta()
     // upload as fast as it arrives, and each 64 kB erase stops the cache, so a
     // fast link kept IDLE0 out for 5 s and the task watchdog rebooted the board
     // mid-upload (coredump, boot 76 on the bench; the car's task_wdt on 1.6.0-rc1).
-    ElegantOTA.onProgress([](size_t, size_t) { GhOta::localChunk(); vTaskDelay(1); });
-    ElegantOTA.onEnd([](bool) { GhOta::localEnd(); });
+    // From the first chunk the board is in its update mode (App::OtaMode):
+    // the car task and the screens stand aside, the glass shows the progress.
+    ElegantOTA.onProgress([](size_t cur, size_t total) {
+        App::OtaMode::progress((uint32_t)cur, (uint32_t)total, millis());
+        GhOta::localChunk();
+        vTaskDelay(1);
+    });
+    ElegantOTA.onEnd([](bool ok) {
+        GhOta::localEnd();
+        // Only an upload that began (a chunk came) ends one; ElegantOTA's md5 or
+        // write failure is the "upload" error.
+        if (App::OtaMode::state() == App::OtaMode::State::Running) App::OtaMode::end(ok, "upload", millis());
+    });
 }
 #endif

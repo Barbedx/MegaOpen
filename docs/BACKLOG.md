@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — the car task stuck on SPI, found from the coredump of boot 356
+  (rc2 1d6321c, decoded with a rebuilt ELF, app SHA re-stamped):** the task
+  watchdog fired with `car` in `Mcp2518Source::service` (src/bus/Mcp2518Source.cpp:173)
+  → `ACAN2517FD::errorCounters` → `SPIClass::beginTransaction`, waiting for the
+  SPI lock; the library's ACAN2517Handler idle on its semaphore; another task was
+  logging `page upload over: core 0 idle watchdog back on` — an OTA upload had
+  just ended (boot 357 shows a second upload 287 s → 375 s, then nothing). Who held
+  the SPI lock is not in the dump (statics are not dumped). 1.20.1 stops the car
+  task for the whole update (App::OtaMode) and keeps the climate read off until a
+  new image is confirmed; the hold of the SPI lock itself is still unexplained:
+  if `[car]`/task_wdt shows up outside an update, look here first.
 - **2026-12-12 — the pane's rate in the comments is stale: "~2 images/s
   (measured 21-24 per 10 s)"** (src/cfg/Settings.h paneSpeed, UiTask "the wire
   delivers ~2 images/s", MediaPane.h "3-5 fps at best"). The car's logs on the

@@ -5,6 +5,7 @@
 #include "../utils/LogBus.h"
 #include <Arduino.h>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
 
 // Stops the core marking every image valid at boot (esp32-hal-misc.c); the
 // verdict is tick()'s.
@@ -17,6 +18,23 @@ namespace App
         namespace
         {
             OtaVerdict s_v;
+            // The last rollback (NVS "ota" rbBuilt/rbWhy), read once at begin().
+            char s_rbBuilt[32] = "", s_rbWhy[16] = "";
+        }
+
+        // The reset that ended a trial image, as a short code for the app and the page.
+        static const char* rollbackWhy(esp_reset_reason_t r)
+        {
+            switch (r) {
+                case ESP_RST_TASK_WDT:
+                case ESP_RST_INT_WDT:
+                case ESP_RST_WDT:      return "hung";        // a watchdog
+                case ESP_RST_PANIC:    return "crashed";
+                case ESP_RST_POWERON:  return "power_cut";   // the key off in its first seconds
+                case ESP_RST_BROWNOUT: return "low_voltage";
+                case ESP_RST_SW:       return "no_start";    // our own revert: not started in time
+                default:               return "reset";
+            }
         }
 
         // An update that did not stay: the bootloader went back to this image
@@ -30,15 +48,23 @@ namespace App
             if (!bad || esp_ota_get_partition_description(bad, &d) != ESP_OK) return;
             uint32_t id;
             memcpy(&id, d.app_elf_sha256, sizeof(id));
+            // Why it did not stay: the reset that ended its trial is this boot's reason.
+            const char* why = rollbackWhy(esp_reset_reason());
             Preferences p;
             p.begin("ota", false);
             const bool known = p.getUInt("rbSeen", 0) == id;
             if (!known) p.putUInt("rbSeen", id);
+            if (!known) {
+                char built[32];
+                snprintf(built, sizeof(built), "%s %s", d.date, d.time);
+                p.putString("rbBuilt", built);
+                p.putString("rbWhy", why);
+            }
             p.end();
             if (known) return;
             LOGW("ota", "the last update did not stay: the image in %s (built %s %s) did not start "
-                        "(a crash or a hang in its first %us). Running the previous one",
-                 bad->label, d.date, d.time, (unsigned)(OtaVerdict::START_MS / 1000));
+                        "(%s, in its first %us). Running the previous one",
+                 bad->label, d.date, d.time, why, (unsigned)(OtaVerdict::START_MS / 1000));
         }
 
         void begin()
@@ -52,15 +78,40 @@ namespace App
                 LOGI("ota", "on trial: confirmed once every task runs, rolled back if not within %us",
                                (unsigned)(OtaVerdict::START_MS / 1000));
             saidRollback();
+            Preferences p;
+            if (p.begin("ota", true)) {
+                if (p.isKey("rbWhy")) {
+                    snprintf(s_rbBuilt, sizeof(s_rbBuilt), "%s", p.getString("rbBuilt", "").c_str());
+                    snprintf(s_rbWhy, sizeof(s_rbWhy), "%s", p.getString("rbWhy", "").c_str());
+                }
+                p.end();
+            }
         }
 
         bool onTrial() { return s_v.onTrial(); }
+
+        bool lastRollback(char* built, size_t bcap, char* why, size_t wcap)
+        {
+            if (!s_rbWhy[0]) return false;
+            snprintf(built, bcap, "%s", s_rbBuilt);
+            snprintf(why, wcap, "%s", s_rbWhy);
+            return true;
+        }
 
         void tick(uint32_t nowMs, bool started)
         {
             switch (s_v.tick(nowMs, started)) {
                 case OtaVerdict::Act::Confirm:
                     esp_ota_mark_app_valid_cancel_rollback();
+                    {
+                        // A new image stayed: an older rollback is no longer the news.
+                        Preferences p;
+                        p.begin("ota", false);
+                        if (p.isKey("rbWhy")) { p.remove("rbWhy"); p.remove("rbBuilt"); }
+                        p.end();
+                        s_rbWhy[0] = 0;
+                        s_rbBuilt[0] = 0;
+                    }
                     LOGI("ota", "CONFIRMED (started in %lu ms)", (unsigned long)nowMs);
                     break;
                 case OtaVerdict::Act::Revert:

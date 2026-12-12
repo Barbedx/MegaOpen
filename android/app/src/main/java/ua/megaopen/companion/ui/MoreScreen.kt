@@ -147,9 +147,20 @@ private fun UpdatesSection(graph: AppGraph) {
                             pct = -1
                             val to = BoardFlash.direct(b)
                             bStatus = ctx.getString(R.string.upd_board_sending, to.via.name)
-                            if (!BoardFlash.flash(to, { graph.connection.board.value }, f, data)) {
-                                bStatus = ctx.getString(R.string.upd_board_late, f.tag)
-                                return@launch
+                            val sending = ctx.getString(R.string.upd_board_sending, to.via.name)
+                            when (val res = BoardFlash.flash(to, { graph.connection.board.value }, f, data) { p ->
+                                bStatus = sending + "\n" + ctx.getString(R.string.upd_board_writing, p)
+                            }) {
+                                is BoardFlash.Result.Ok -> {}
+                                is BoardFlash.Result.RolledBack -> {
+                                    bStatus = ctx.getString(R.string.upd_board_rolled_back,
+                                        res.runningTag.ifEmpty { "—" }, f.tag, rollbackWhyText(ctx, res.why))
+                                    return@launch
+                                }
+                                is BoardFlash.Result.Late -> {
+                                    bStatus = ctx.getString(R.string.upd_board_late, f.tag)
+                                    return@launch
+                                }
                             }
                             bStatus = ctx.getString(R.string.upd_board_done, f.tag)
                         }
@@ -387,3 +398,13 @@ private fun UsbDevices(graph: AppGraph) {
         Note(stringResource(if (e.came) R.string.diag_usb_came else R.string.diag_usb_went, clock.format(Date(e.atMs)), label(e.dev), e.dev.id))
     }
 }
+
+/** The board's word for why an image did not stay (src/app/OtaTrial.cpp rollbackWhy), in words. */
+private fun rollbackWhyText(ctx: android.content.Context, why: String): String = ctx.getString(when (why) {
+    "hung" -> R.string.upd_rb_hung
+    "crashed" -> R.string.upd_rb_crashed
+    "power_cut" -> R.string.upd_rb_power_cut
+    "low_voltage" -> R.string.upd_rb_low_voltage
+    "no_start" -> R.string.upd_rb_no_start
+    else -> R.string.upd_rb_reset
+})

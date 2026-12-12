@@ -17,6 +17,7 @@
 #include "../utils/HeapSentinel.h"
 #include "NetBudget.h"
 #include "../Version.h"
+#include "../app/OtaMode.h"
 #include "../app/TaskPlan.h"
 #include "../utils/LogBus.h"
 
@@ -402,6 +403,7 @@ namespace GhOta
             s_v.got   = 0;
             portEXIT_CRITICAL(&s_mux);
             LOGI("ota", "github: downloading %s (%u bytes)", s_rel.asset, (unsigned)len);
+            App::OtaMode::progress(0, (uint32_t)len, millis());   // the glass and the car task stand aside
 
             mbedtls_md_context_t md;
             mbedtls_md_init(&md);
@@ -433,6 +435,7 @@ namespace GhOta
                 portENTER_CRITICAL(&s_mux);
                 s_v.got = got;
                 portEXIT_CRITICAL(&s_mux);
+                App::OtaMode::progress(got, (uint32_t)len, millis());
                 const uint8_t tenth = (uint8_t)((uint64_t)got * 10 / (uint64_t)len);   // 0..10
                 while (step < tenth && step < 10) {
                     // A low-water mark that moved during this tenth was a dip
@@ -466,19 +469,21 @@ namespace GhOta
                 esp_ota_abort(ota);
                 char code[40];
                 snprintf(code, sizeof(code), "gh_broke %u %u", (unsigned)got, (unsigned)len);
+                App::OtaMode::end(false, "gh_broke", millis());
                 fail(code, "%s", broke);
                 return;
             }
             if (memcmp(have, want, 32) != 0) {
+                App::OtaMode::end(false, "gh_sha", millis());
                 esp_ota_abort(ota);
                 fail("gh_sha", "SHA-256 does not match SHA256SUMS: nothing was changed");
                 return;
             }
             // end() checks the image itself (header, chip, its own hash).
             const esp_err_t ee = esp_ota_end(ota);
-            if (ee != ESP_OK) { fail("gh_verify", "%s", esp_err_to_name(ee)); return; }
+            if (ee != ESP_OK) { App::OtaMode::end(false, "gh_verify", millis()); fail("gh_verify", "%s", esp_err_to_name(ee)); return; }
             const esp_err_t se = esp_ota_set_boot_partition(part);
-            if (se != ESP_OK) { fail("gh_boot", "cannot set the boot partition (%s)", esp_err_to_name(se)); return; }
+            if (se != ESP_OK) { App::OtaMode::end(false, "gh_boot", millis()); fail("gh_boot", "cannot set the boot partition (%s)", esp_err_to_name(se)); return; }
             {
                 Preferences p;
                 p.begin("fw", false);
@@ -493,6 +498,7 @@ namespace GhOta
             s_v.phase     = Phase::Written;
             s_v.stackFree = stackFree;
             portEXIT_CRITICAL(&s_mux);
+            App::OtaMode::end(true, nullptr, millis());
             LOGI("ota", "github: %s written, SHA-256 matches; internal heap min %u of %u; "
                            "stack %u of %u unused; rebooting into the trial",
                            s_rel.tag, (unsigned)s_v.heapMin, (unsigned)s_v.heapStart,

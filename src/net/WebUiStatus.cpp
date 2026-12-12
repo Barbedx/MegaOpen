@@ -25,6 +25,8 @@
 #include "../app/KeyBus.h"
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
+#include "../app/OtaMode.h"
+#include "../app/OtaTrial.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
@@ -72,6 +74,22 @@ void WebUi::statusJson(JsonObject d)
         putTag(d);
         d["build"]     = MegaOpen::buildId();
         d["boots"]     = MegaOpen::bootNo();
+        // The update as it goes (App::OtaMode), whether this image is on its
+        // trial, and the last update that did not stay and why (OtaTrial):
+        // the app says "went back to ..., because ..." instead of "not back".
+        {
+            JsonObject o = d["ota"].to<JsonObject>();
+            o["state"] = App::OtaMode::stateName(App::OtaMode::state());
+            o["pct"]   = App::OtaMode::percent();
+            if (App::OtaMode::why()[0]) o["why"] = App::OtaMode::why();
+            o["trial"] = App::OtaTrial::onTrial();
+            char built[32], why[16];
+            if (App::OtaTrial::lastRollback(built, sizeof(built), why, sizeof(why))) {
+                JsonObject rb = o["rolledBack"].to<JsonObject>();
+                rb["built"] = built;
+                rb["why"]   = why;
+            }
+        }
         d["apName"]    = _d.wifi ? _d.wifi->apSsid() : String();
         d["framesSent"]= _uart->framesSent();
         d["events"]    = _engine->events();

@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.1] - 2026-12-12
+
+### Fixed
+- **An update could die at its end and leave the board on the old firmware** (the car, rc2 → rc3, boots 356/357): the car task kept reading the car bus over SPI while the image was written, and as the upload ended (`page upload over: core 0 idle watchdog back on`) the task watchdog rebooted the board with the car task stuck in `SPIClass::beginTransaction` (coredump: `Mcp2518Source::service` → `errorCounters`). The app then said "the board has not come back".
+
+### Added
+- **The update mode**: from the first byte of an update (the page, the app over USB/BLE/WiFi, or the board's own GitHub download) the car task stops reading the car bus and the climate read, and the screens, the pane, the animations and the media stop; the glass shows only "Updating 37%", then "Update OK / Rebooting..." or "Update FAILED / <why>" (shown 10 s, then everything resumes). An upload that breaks off without an end counts as failed after 30 s.
+- On the first boot of a new image nothing goes on the car bus (the climate read) until the image is confirmed.
+- `/api/status` `ota`: the update's state and percent, whether the image is on trial, and the last update that did not stay with why (`hung`, `crashed`, `power_cut`, `low_voltage`, `no_start`, `reset`).
+- Companion: while the image goes to the board, the percent the board has written; when it went back, "The board went back to v…: v… did not stay, it hung at start / lost power in its first seconds …" instead of "has not come back".
+
 ### Changed (after rc3)
 - The box screens move faster: B (default, «Анімувати лише картинку») sends the box again only when its text changes (a value at most every 500 ms) and the moving picture alone (`21 0B`, type 10), as fast as the wire takes it (~8 a second on the car: 1.12.9's logs; the 1-a-second cap rested on a stale bench figure and is gone); A (the switch off) sends both together, at most every 150 ms. Probe P3 shows whether the panel keeps the box under a picture alone.
 - Companion: «Перевірка Visualizer» on Огляд › «Музика з планшета»: does the head unit let the app hear the music (the bands move or only silence). Nothing goes to the board.

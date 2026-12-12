@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <atomic>
+#include "OtaTrial.h"
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ClimDiag.h"
 #include "../utils/LogBus.h"
@@ -383,6 +384,10 @@ namespace App
                 s_winStart = now;
                 if (s_sweep >= 0 && ids < s_sweepIdsMin) s_sweepIdsMin = ids;
             }
+            // A new image on its OTA trial: nothing on the car bus until it is
+            // confirmed (owner, 2026-12-12: the climate read's switch of the
+            // controller is the riskiest thing at boot; the image first).
+            if (App::OtaTrial::onTrial()) return publish(now, "off");
             s_ex.tick(now);
             using S = Diag::Exchange::Status;
             if (sweepLoop(now, bus)) return;
