@@ -24,7 +24,11 @@ changes were made to both, so the roof state can be switched without the car jum
 `megane.glb` here (authored materials: `tools/glb_author_materials.js`) is the
 estate for both engines (Filament, WebView).
 
-`models.json` lists every body both engines draw. `view/` is MegaOpen's own
-page for the WebView engine (three.js r170, MIT, in `view/vendor/three`).
-`megane_cc.glb` (Swan3DStudios, paid) is not in this repo: builds take it from
-the private repo megaopen-assets (android/carview/build.gradle.kts).
+`models.json` lists every body the app draws (Filament) and the PC viewer
+(`tools/ccview`) shows.
+
+`megane_cc.glb`: Swan3DStudios "Renault Megane CC (2003 - 2006)", bought by the
+owner 2026-12-11; its author allowed it to be published openly (2026-12-11).
+Built from its OBJ by `tools/blender_rig_cc.py` + `tools/glb_author_materials.js`;
+its sources stay in the private repo megaopen-assets, with `owner.json` (the
+owner's number plate, personal), which a build takes when it has the checkout.

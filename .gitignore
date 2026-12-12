@@ -19,5 +19,5 @@ art/pip/*.glb
 art/pip/merged/
 art/pip/src/
 
-# the bought CC (Swan3DStudios, paid, no redistribution): built locally by tools/blender_rig_cc.py, never committed
-android/carview/src/main/assets/carview/megane_cc.glb
+# the owner's number plate (personal): from the private megaopen-assets, never committed
+android/carview/src/main/assets/carview/owner.json

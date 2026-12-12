@@ -8,15 +8,17 @@ import java.io.File
 /** carview/models.json: every body loads, bases and fallbacks resolve (the page reads the same file). */
 class CarModelTest {
     private val assets = File("src/main/assets")
-    private fun load(id: String, paid: Boolean) = CarModel.load(
-        exists = { p -> File(assets, p).exists() || (paid && p == "carview/megane_cc.glb") },
+    private fun load(id: String, paid: Boolean = true) = CarModel.load(
+        exists = { p -> File(assets, p).exists() && (paid || p != "carview/megane_cc.glb") },
         text = { p -> File(assets, p).readText() },
         id = id,
     )
 
-    @Test fun thePaidCcIsShownWhenTheBuildHasIt() {
-        assertEquals("cc", load("cc", paid = true).id)
-        assertEquals("cc_open", load("cc", paid = false).id)
+    @Test fun theCcIsInTheRepoAndIsTheCcsBody() {
+        // v1.20.0-rc2's APK had no megane_cc.glb: the CC fell back to the cut sedan.
+        assertTrue(File(assets, "carview/megane_cc.glb").length() > 1_000_000)
+        assertEquals("cc", load("cc").id)
+        assertEquals("cc_open", load("cc", paid = false).id)   // the fallback still works
     }
 
     @Test fun everyBodyLoadsAndItsFilesAreThere() {
