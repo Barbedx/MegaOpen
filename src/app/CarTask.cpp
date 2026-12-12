@@ -138,16 +138,21 @@ namespace App
 
             void refreshVerified()
             {
+                // Worked out here, then written once per signal: the hu task
+                // reads these bits from the other core, and a formula target
+                // briefly false (set by the first pass, fixed by the second)
+                // flipped the 0x28 climate bytes (audit 2026-12-12).
+                static bool ok[Vehicle::SIG_COUNT];   // the car task's alone
                 const Vehicle::DecodeTable& t = s_table.live();
                 auto pinned = [](uint8_t s) { return s_s.state && s_s.state->pinned(s); };
                 for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
                     const uint8_t* in = nullptr;
                     const uint8_t n = Vehicle::Derived::inputs(s, in);
-                    bool ok = !pinned(s);
-                    if (n) for (uint8_t i = 0; i < n; ++i) ok = ok && t.measured(in[i]) && !pinned(in[i]);
-                    else   ok = ok && (t.measured(s) || Vehicle::fromDiag(s) ||   // read from the ECU: as good as measured
-                                       Vehicle::fromBoard(s));                    // the board's own numbers
-                    Vehicle::setVerified(s, ok);
+                    bool v = !pinned(s);
+                    if (n) for (uint8_t i = 0; i < n; ++i) v = v && t.measured(in[i]) && !pinned(in[i]);
+                    else   v = v && (t.measured(s) || Vehicle::fromDiag(s) ||   // read from the ECU: as good as measured
+                                     Vehicle::fromBoard(s));                    // the board's own numbers
+                    ok[s] = v;
                 }
                 // A formula's target, not fed by a row: as good as its inputs
                 // (twice, so a formula over a formula settles).
@@ -155,11 +160,13 @@ namespace App
                     for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
                         Expr::SigSet in;
                         if (t.rowOf(s) >= 0 || t.constOf(s) >= 0 || !s_formulas.inputsOf(s, in)) continue;
-                        bool ok = !pinned(s);
-                        for (uint8_t i = 0; ok && i < Vehicle::SIG_COUNT; ++i)
-                            if (in.has(i)) ok = Vehicle::verified(i);
-                        Vehicle::setVerified(s, ok);
+                        bool v = !pinned(s);
+                        for (uint8_t i = 0; v && i < Vehicle::SIG_COUNT; ++i)
+                            if (in.has(i)) v = ok[i];
+                        ok[s] = v;
                     }
+                for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s)
+                    if (Vehicle::verified(s) != ok[s]) Vehicle::setVerified(s, ok[s]);
             }
 
             // Who feeds what: a CAN row or a constant first, then a formula,
@@ -505,7 +512,8 @@ namespace App
                     if (heard && (uint32_t)(now - heardAt) >= BUS_SILENT_MS && s_s.state) {
                         heard = false;
                         s_s.state->busSilent(now);
-                        LOGI("car", "bus silent for %u s: speed and rpm 0, the other car values dropped",
+                        odoReseed(now);
+                        LOGI("car", "bus silent for %u s: speed and rpm 0, the other car values dropped, the odometers from NVS",
                              (unsigned)(BUS_SILENT_MS / 1000));
                     }
                     runFormulas(now);            // after the frames: their values are in

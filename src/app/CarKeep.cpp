@@ -37,6 +37,19 @@ namespace App
             void svcRestore();
             extern Vehicle::Derived::Service s_svcSaved;
 
+            // After the bus went silent (State::busSilent dropped every
+            // decoded value): the last known odometers stand in again, as at
+            // start, until the car sends its own. The head unit's odometer
+            // was blank until the next km otherwise (audit 2026-12-12).
+            void odoReseed(uint32_t now)
+            {
+                if (!s_s.state) return;
+                if (s_odoSaved > 0 && !s_s.state->has(Vehicle::SIG_ODOMETER))
+                    s_s.state->set(Vehicle::SIG_ODOMETER, s_odoSaved, now);
+                if (s_odoCSaved > 0 && !s_s.state->has(Vehicle::SIG_ODO_CLUSTER))
+                    s_s.state->set(Vehicle::SIG_ODO_CLUSTER, s_odoCSaved, now);
+            }
+
             void odoRestore(uint32_t now)
             {
                 if (!s_s.state) return;

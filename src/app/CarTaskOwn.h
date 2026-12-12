@@ -31,6 +31,7 @@ namespace App
 
             // CarKeep.cpp
             void odoRestore(uint32_t now);
+            void odoReseed(uint32_t now);   // after State::busSilent
             void odoKeep(uint32_t now);
             void svcKeep();
 
