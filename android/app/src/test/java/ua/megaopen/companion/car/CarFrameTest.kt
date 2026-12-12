@@ -72,6 +72,18 @@ class CarFrameTest {
         assertEquals(null, CarFeed.boardOn(null, "drive_no_lights"))
     }
 
+    @Test fun theSameAnswerTwiceIsOneFrame() {
+        // StateFlow passes a value only when it is not equal to the last: a parked car, no new frames.
+        val a = JSONObject("""{"t":1,"v":{"speed":[0,10],"door_fl":[1,20]}}""")
+        val b = JSONObject("""{"t":2,"v":{"speed":[0,410],"door_fl":[1,420]}}""")
+        fun frame(j: JSONObject) = CarFrame.live(j).let { CarFeed.Frame(CarFrame.state(it, false, false), it, "board") }
+        assertEquals(frame(a), frame(b))
+        val flow = kotlinx.coroutines.flow.MutableStateFlow(frame(a))
+        val first = flow.value
+        flow.value = frame(b)
+        assertTrue(first === flow.value)
+    }
+
     @Test fun theHandOverridesTheStateNotTheValues() {
         val f = CarFeed.Frame(CarState(speedKmh = 50f), mapOf("speed" to 50.0), "board")
         assertEquals(f, CarFeed.byHand(f, null))

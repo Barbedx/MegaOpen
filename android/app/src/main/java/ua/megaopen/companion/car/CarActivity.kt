@@ -60,6 +60,7 @@ import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
 import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.CompanionTheme
+import ua.megaopen.companion.ui.rememberClock
 
 /**
  * The 3D car (module :carview) on the app's car stream (AppGraph.car, run by
@@ -73,6 +74,8 @@ class CarActivity : ComponentActivity() {
         const val PAGE_TYRES = 0
         const val PAGE_GRAPHS = 1
         const val PAGE_CAR = 2
+        /** The graphs' sample period (Telemetry.History: 150 of them, 15 s). */
+        const val HISTORY_MS = 100L
     }
 
     private val graph get() = (application as App).graph
@@ -126,9 +129,17 @@ class CarActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 graph.car.frames.filterNotNull().collect { f ->
-                    history.add(f.values)
                     frame = f
                     car.set(f.state)
+                }
+            }
+        }
+        // The graphs' samples on their own clock: a frame comes only on a change.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    graph.car.frames.value?.let { history.add(it.values) }
+                    delay(HISTORY_MS)
                 }
             }
         }
@@ -219,6 +230,8 @@ class CarActivity : ComponentActivity() {
         var test by remember { mutableStateOf(false) }
         var tele by remember { mutableStateOf(false) }
         val tyres by graph.tyres.collectAsStateWithLifecycle()
+        val link by graph.car.links.collectAsStateWithLifecycle()
+        rememberClock()   // the badge's age and the graphs move once a second even on a parked car
         val f = frame
         val shown = manual ?: f?.state
         val l = look ?: return
@@ -259,7 +272,7 @@ class CarActivity : ComponentActivity() {
             }
             val carPage = !compact || pager.currentPage == PAGE_CAR
 
-            if (carPage) CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.dev && l.showFps }, error, compact, f?.link ?: CarFeed.Link(), f?.atMs ?: System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
+            if (carPage) CarSpeed(shown, f?.source, manual != null, fps.takeIf { l.dev && l.showFps }, error, compact, link, System.currentTimeMillis(), Modifier.align(Alignment.TopStart))
 
             // buttons, top right
             if (!compact) Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

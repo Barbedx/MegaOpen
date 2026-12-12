@@ -225,14 +225,14 @@ private fun openListenerSettings(ctx: Context) {
 // The badge: the way in and how long ago the board last answered the car feed (the same badge as on the car screen).
 @Composable
 private fun LinkRow(graph: AppGraph, state: BoardConnection.State) {
-    val frame by graph.car.frames.collectAsStateWithLifecycle()
-    rememberClock()   // the age moves once a second even when no frame comes
+    val feed by graph.car.links.collectAsStateWithLifecycle()
+    rememberClock()   // the age moves once a second
     val via = when (state) {
         is BoardConnection.State.Usb -> Board.Via.Usb
         is BoardConnection.State.Ble -> Board.Via.Ble
         is BoardConnection.State.Wifi -> Board.Via.Wifi
         else -> null
     }
-    val link = frame?.link?.takeIf { it.via == via } ?: CarFeed.Link(via)
+    val link = feed.takeIf { it.via == via } ?: CarFeed.Link(via)
     LinkBadgeView(link, System.currentTimeMillis(), Modifier.padding(vertical = 4.dp))
 }

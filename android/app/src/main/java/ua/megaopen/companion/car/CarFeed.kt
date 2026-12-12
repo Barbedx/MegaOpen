@@ -115,21 +115,25 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
     /**
      * [state]: what the car view shows; [values]: the signals as they came
      * (never the hand's); [source]: "board", "demo" or "none" (no answer for
-     * [FRESH_MS]); [byHand]: [state] is the car screen's controls ([manual]);
-     * [atMs]: when it was made (each frame differs, so a StateFlow passes them all).
+     * [FRESH_MS]); [byHand]: [state] is the car screen's controls ([manual]).
+     * Compared by content: [frames] passes a frame only when something in it
+     * changed, so a parked car costs the screens nothing.
      */
     data class Frame(val state: CarState, val values: Map<String, Double>, val source: String,
-                     val byHand: Boolean = false, val link: Link = Link(), val atMs: Long = 0)
+                     val byHand: Boolean = false)
 
     private val _frames = MutableStateFlow<Frame?>(null)
-    /** The latest frame; null while the feed is not running. */
+    /** The latest frame, a new one only on a change; null while the feed is not running. */
     val frames: StateFlow<Frame?> = _frames
+
+    private val _links = MutableStateFlow(Link())
+    /** The way to the board and when it last answered the feed (the link badge). */
+    val links: StateFlow<Link> = _links
 
     /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
     val manual = MutableStateFlow<CarState?>(null)
 
     @Volatile private var fromBoard: Map<String, Double> = emptyMap()
-    @Volatile private var link = Link()
 
     suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400) {
         val left = IndicatorLatch()
@@ -141,7 +145,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                     val path = CarFrame.query()
                     while (true) {
                         val b = board.value
-                        if (b?.via != link.via) link = Link(b?.via)
+                        if (b?.via != _links.value.via) _links.value = Link(b?.via)
                         val got = if (b == null) null else try {
                             val r = b.request("GET", path, timeoutMs = LIVE_TIMEOUT_MS)
                             if (r.code != 200) throw IOException("HTTP ${r.code}")
@@ -151,7 +155,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                         } catch (e: Exception) {
                             null
                         }
-                        if (got != null) { fromBoard = got; link = Link(b?.via, System.currentTimeMillis()) }
+                        if (got != null) { fromBoard = got; _links.value = Link(b?.via, System.currentTimeMillis()) }
                         delay(if (got == null) 1_000 else boardEveryMs)
                     }
                 }
@@ -163,18 +167,20 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                         Frame(CarDemo.state(t), CarDemo.values(t), "demo")
                     } else {
                         // the board's last answer, while it is fresh; older is no data, not the last values
-                        val fresh = link.lastMs != 0L && now - link.lastMs <= FRESH_MS
+                        val last = _links.value.lastMs
+                        val fresh = last != 0L && now - last <= FRESH_MS
                         val v = if (fresh) fromBoard else emptyMap()
                         val l = left.update((v[Sig.IND_LEFT] ?: 0.0) != 0.0, now)
                         val r = right.update((v[Sig.IND_RIGHT] ?: 0.0) != 0.0, now)
                         Frame(CarFrame.state(v, l, r), v, if (fresh) "board" else "none")
                     }
-                    _frames.value = byHand(base, manual.value).copy(link = link, atMs = now)
+                    _frames.value = byHand(base, manual.value)
                     delay(periodMs)
                 }
             }
         } finally {
             _frames.value = null
+            _links.value = Link()
         }
     }
 
