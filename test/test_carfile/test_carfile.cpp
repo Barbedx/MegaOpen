@@ -28,26 +28,34 @@ namespace
     }
 }
 
-// The factory table, a constant and the owner's ✓ go out and come back the
-// same, through JSON text.
+// The factory table with the owner's changes (a constant, a row of their own,
+// a signal off) goes out as those changes only and comes back the same.
 void test_the_decode_table_round_trips_by_name()
 {
     DecodeTable t;
     t.factory();
     TEST_ASSERT_TRUE(t.bindConst(SIG_BATT_V, 1250));
     TEST_ASSERT_TRUE(t.row.size() > 20);
+    t.row[t.rowOf(SIG_SPEED)].add += 1;
+    const uint8_t gone = t.row[0].sig != SIG_SPEED ? t.row[0].sig : t.row[1].sig;
+    t.unbind(gone);
     JsonDocument d;
     CarFile::putDecode(d.to<JsonObject>(), t);
     std::string text;
     serializeJson(d, text);
-    // By name: the file says "speed", not 0.
+    // By name: the file says "speed", not 0; and only the changes.
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\"sig\":\"speed\""));
+    TEST_ASSERT_EQUAL(1, (int)d["decode"]["rows"].size());
+    TEST_ASSERT_EQUAL(1, (int)d["decode"]["consts"].size());
+    TEST_ASSERT_EQUAL_STRING(meta(gone).name, d["decode"]["off"][0] | "");
     JsonDocument back;
     TEST_ASSERT_FALSE(deserializeJson(back, text));
     DecodeTable u;
     uint16_t skipped = 9;
     TEST_ASSERT_NULL(CarFile::getDecode(back.as<JsonObjectConst>(), u, skipped));
     TEST_ASSERT_EQUAL_UINT16(0, skipped);
+    TEST_ASSERT_EQUAL_INT(-1, u.rowOf(gone));
+    t.sortRows();
     TEST_ASSERT_EQUAL_UINT8(t.row.size(), u.row.size());
     TEST_ASSERT_EQUAL_UINT8(t.k.size(), u.k.size());
     for (uint8_t i = 0; i < t.row.size(); ++i) TEST_ASSERT_TRUE_MESSAGE(sameRow(t.row[i], u.row[i]), meta(t.row[i].sig).name);
@@ -68,8 +76,10 @@ void test_an_unknown_name_is_skipped_not_guessed()
     uint16_t skipped = 0;
     TEST_ASSERT_NULL(CarFile::getDecode(d.as<JsonObjectConst>(), t, skipped));
     TEST_ASSERT_EQUAL_UINT16(2, skipped);
-    TEST_ASSERT_EQUAL_UINT8(1, t.row.size());
-    TEST_ASSERT_EQUAL_UINT8(SIG_SPEED, t.row[0].sig);
+    DecodeTable fac;
+    fac.factory();
+    TEST_ASSERT_EQUAL_UINT16(fac.row.size(), t.row.size());          // speed's row replaced, the rest the factory's
+    TEST_ASSERT_EQUAL_HEX32(0x354, t.row[t.rowOf(SIG_SPEED)].canId);
     TEST_ASSERT_EQUAL_UINT8(0, t.k.size());
 }
 
@@ -101,8 +111,26 @@ void test_rows_come_back_sorted_by_id()
     DecodeTable t;
     uint16_t skipped = 0;
     TEST_ASSERT_NULL(CarFile::getDecode(d.as<JsonObjectConst>(), t, skipped));
-    TEST_ASSERT_EQUAL_HEX32(0x354, t.row[0].canId);
-    TEST_ASSERT_EQUAL_HEX32(0x500, t.row[1].canId);
+    for (uint16_t i = 1; i < t.row.size(); ++i) TEST_ASSERT_TRUE(t.row[i - 1].canId <= t.row[i].canId);
+    TEST_ASSERT_EQUAL_HEX32(0x500, t.row[t.rowOf(SIG_RPM)].canId);
+}
+
+// A file that does not name a signal takes the factory's binding: a row a
+// newer firmware adds is live without "back to factory"; an empty section is
+// the factory table.
+void test_a_signal_the_file_does_not_name_is_the_factorys()
+{
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, R"({"decode":{"rows":[],"consts":[],"off":[]}})"));
+    DecodeTable t, f;
+    f.factory();
+    uint16_t skipped = 0;
+    TEST_ASSERT_NULL(CarFile::getDecode(d.as<JsonObjectConst>(), t, skipped));
+    TEST_ASSERT_EQUAL_UINT16(f.row.size(), t.row.size());
+    JsonDocument out;
+    CarFile::putDecode(out.to<JsonObject>(), t);
+    TEST_ASSERT_EQUAL(0, (int)out["decode"]["rows"].size());
+    TEST_ASSERT_EQUAL(0, (int)out["decode"]["off"].size());
 }
 
 // The field map: per protocol, by field and source name; another protocol's
@@ -325,6 +353,7 @@ int main(int, char**)
     RUN_TEST(test_an_unknown_name_is_skipped_not_guessed);
     RUN_TEST(test_a_bad_row_refuses_the_table);
     RUN_TEST(test_rows_come_back_sorted_by_id);
+    RUN_TEST(test_a_signal_the_file_does_not_name_is_the_factorys);
     RUN_TEST(test_the_field_map_round_trips_per_protocol);
     RUN_TEST(test_a_rule_reads_like_the_api_sends_it);
     RUN_TEST(test_an_older_file_gains_the_reminder_rows);

@@ -22,13 +22,36 @@ namespace CarFile
         const char* copied(const char* s) { return s; }
     }
 
-    void putDecode(JsonObject car, const Vehicle::DecodeTable& t)
+    namespace
     {
-        JsonObject d = car["decode"].to<JsonObject>();
-        JsonArray rows = d["rows"].to<JsonArray>();
-        char b[256];
-        for (uint16_t i = 0; i < t.row.size(); ++i) {
-            const Vehicle::DecodeRow& r = t.row[i];
+        bool sameRow(const Vehicle::DecodeRow& a, const Vehicle::DecodeRow& b)
+        {
+            return a.canId == b.canId && a.startByte == b.startByte && a.numBytes == b.numBytes &&
+                   a.shift == b.shift && a.mask == b.mask && a.mul == b.mul && a.div == b.div &&
+                   a.add == b.add && a.sig == b.sig && a.flags == b.flags && a.holdMs == b.holdMs;
+        }
+
+        // Does `t` bind `sig` exactly as `f` does: the same rows (any order) and the same constant.
+        bool sameBinding(const Vehicle::DecodeTable& t, const Vehicle::DecodeTable& f, uint8_t sig)
+        {
+            uint16_t nt = 0, nf = 0;
+            for (uint16_t i = 0; i < t.row.size(); ++i) if (t.row[i].sig == sig) ++nt;
+            for (uint16_t i = 0; i < f.row.size(); ++i) if (f.row[i].sig == sig) ++nf;
+            if (nt != nf) return false;
+            for (uint16_t i = 0; i < t.row.size(); ++i) {
+                if (t.row[i].sig != sig) continue;
+                bool found = false;
+                for (uint16_t j = 0; j < f.row.size() && !found; ++j) found = sameRow(t.row[i], f.row[j]);
+                if (!found) return false;
+            }
+            const int kt = t.constOf(sig), kf = f.constOf(sig);
+            if ((kt < 0) != (kf < 0)) return false;
+            return kt < 0 || t.k[kt].value == f.k[kf].value;
+        }
+
+        void putRow(JsonArray rows, const Vehicle::DecodeRow& r)
+        {
+            char b[256];
             JsonObject o = rows.add<JsonObject>();
             o["sig"] = nameOf(r.sig);
             Vehicle::DecodeJson::canJson(b, sizeof(b), r);
@@ -43,20 +66,50 @@ namespace CarFile
             if ((c["len"] | 1) == 1) c.remove("len");
             o["can"] = c;
         }
+    }
+
+    void putDecode(JsonObject car, const Vehicle::DecodeTable& t)
+    {
+        // Only what differs from the factory, signal by signal: its rows, its
+        // constant, or "off" (the factory binds it, the owner does not). A
+        // signal the file does not name takes the factory's binding, so a row
+        // a newer firmware adds is live without a "back to factory".
+        Vehicle::DecodeTable f;
+        f.factory();
+        JsonObject d = car["decode"].to<JsonObject>();
+        JsonArray rows = d["rows"].to<JsonArray>();
         JsonArray ks = d["consts"].to<JsonArray>();
-        for (uint16_t i = 0; i < t.k.size(); ++i) {
-            JsonObject o = ks.add<JsonObject>();
-            o["sig"]   = nameOf(t.k[i].sig);
-            o["value"] = t.k[i].value;
+        JsonArray off = d["off"].to<JsonArray>();
+        for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
+            if (sameBinding(t, f, s)) continue;
+            bool any = false;
+            for (uint16_t i = 0; i < t.row.size(); ++i) if (t.row[i].sig == s) { putRow(rows, t.row[i]); any = true; }
+            const int k = t.constOf(s);
+            if (k >= 0) {
+                JsonObject o = ks.add<JsonObject>();
+                o["sig"]   = nameOf(s);
+                o["value"] = t.k[k].value;
+                any = true;
+            }
+            if (!any) off.add(nameOf(s));
         }
     }
 
     const char* getDecode(JsonObjectConst car, Vehicle::DecodeTable& t, uint16_t& skipped)
     {
-        t = Vehicle::DecodeTable{};
+        t.factory();
         skipped = 0;
         JsonObjectConst d = car["decode"].as<JsonObjectConst>();
         if (d.isNull()) return "decode: missing";
+        // The owner's signals: each loses the factory's binding once, then
+        // takes the file's rows (several rows of one signal add up).
+        bool cleared[Vehicle::SIG_COUNT] = {};
+        auto clear = [&](uint8_t sig) { if (!cleared[sig]) { t.unbind(sig); cleared[sig] = true; } };
+        for (JsonVariantConst v : d["off"].as<JsonArrayConst>()) {
+            const uint8_t sig = sigOf(v);
+            if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
+            clear(sig);
+        }
         for (JsonObjectConst o : d["rows"].as<JsonArrayConst>()) {
             const uint8_t sig = sigOf(o["sig"]);
             if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
@@ -66,6 +119,7 @@ namespace CarFile
                 return why;
             }
             r.sig = sig;
+            clear(sig);
             // Appended unsorted, sorted once at the end.
             if (t.row.size() >= Vehicle::DecodeTable::MAX_ROWS || !t.row.push(r)) {
                 t = Vehicle::DecodeTable{};
@@ -76,6 +130,7 @@ namespace CarFile
             const uint8_t sig = sigOf(o["sig"]);
             if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
             if (!o["value"].is<int32_t>()) { t = Vehicle::DecodeTable{}; return "decode.consts.value: param"; }
+            clear(sig);
             if (!t.addConst(sig, o["value"].as<int32_t>())) { t = Vehicle::DecodeTable{}; return Vehicle::DecodeTable::WHY_CONSTS; }
         }
         t.sortRows();

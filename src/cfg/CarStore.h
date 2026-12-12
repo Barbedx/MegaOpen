@@ -31,7 +31,7 @@ namespace CarStore
     // Into the document and the file. False: not written (no file system,
     // flash full, no memory); the running board has the change all the same.
     bool saveDecode(const Vehicle::DecodeTable& t);
-    // Back to the factory table: the file's `decode` is dropped.
+    // Back to the factory table: the file's `decode` (the owner's differences) is dropped.
     bool factoryDecode();
     bool saveFields(const Canbox::Protocol& p, const Canbox::FieldMap& m);
 
@@ -55,6 +55,6 @@ namespace CarStore
     // The rules; none in the file = the factory set (RuleSet::factory).
     void loadRules(Vehicle::RuleSet& set);
     bool saveRules(const Vehicle::RuleSet& set);
-    // The factory set, written as rows.
+    // Back to the factory set: the file's `rules` is dropped.
     bool factoryRules();
 }

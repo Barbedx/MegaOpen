@@ -232,9 +232,11 @@ namespace CarStore
 
     bool factoryRules()
     {
-        Vehicle::RuleSet set;
-        set.factory();
-        return saveRules(set);
+        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
+        g_doc->remove("rules");
+        const bool ok = write();
+        g_lock.give();
+        return ok;
     }
 
     bool saveFields(const Canbox::Protocol& p, const Canbox::FieldMap& m)

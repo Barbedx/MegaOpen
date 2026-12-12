@@ -49,9 +49,13 @@ namespace CarFile
     bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
 
     // ---- the decode table ---------------------------------------------------
+    // The file keeps the owner's differences from the factory, by signal:
+    // `rows` and `consts` replace the factory's binding of their signals,
+    // `off` drops it; a signal not named takes the factory's.
     void putDecode(JsonObject car, const Vehicle::DecodeTable& t);
-    // `car["decode"]` into `t` (emptied first). nullptr = read, with `skipped`
-    // rows or constants whose signal is unknown; else why, `t` empty.
+    // `car["decode"]` over the factory table into `t`. nullptr = read, with
+    // `skipped` names this firmware does not know; "decode: missing" = no
+    // section (`t` the factory's); else why, `t` empty.
     const char* getDecode(JsonObjectConst car, Vehicle::DecodeTable& t, uint16_t& skipped);
 
     // ---- a protocol's field map -------------------------------------------------
