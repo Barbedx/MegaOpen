@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-12
+
 ### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)
 - A line beside the picture (`B3 52`, 15 characters the panel wraps over two rows): Екран › Картинка › «Рядок біля картинки» (`paneLine`: off / track / car row 1; default track). Long text goes in 3 s pages. Wherever a picture is on the glass: a scene beside now-playing's narrow rows, and «Дані авто + картинка».
 - Text on the picture itself (its header, then `29 0B` alone, 2 frames instead of the picture's 44): «Текст на картинці» (`paneValue`: off / clock / track position; default clock, not while a clock is drawn already; the rows then drop their clock).
