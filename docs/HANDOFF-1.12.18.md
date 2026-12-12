@@ -46,6 +46,37 @@ cover), app 145/0, carview 15/0, t2can builds, check_rules ok.
 7. Hypothesis rows stay with "?"; confirm in one drive (docs/car-test-can-signals.md).
 8. Rule/formula editors stay on the board's page.
 
+## Session 2 (2026-12-12, after rc5 merge) — done, not pushed
+
+Tests after the rc5 merge: native 948/948, t2can builds; nothing to fix.
+Owner's form #269: (1) one Update button — the app checks one release, flashes
+the board (link or its own address), waits for the board's new `tag`, then
+installs its APK; GhOta stays for setups without the app (41e6997). (2) the car
+screen's test bar, demo and fps only in developer mode `car_dev` (41e6997);
+`[stk]` removed, the stack guard stays (52987f9); `/api/tyres` kept.
+B: f10cad1 HU emitter drops values the car stopped sending (FieldView clock,
+10 s; diag 3 intervals + 2 s; pinned/board/odometers never); 36a0d9e alerts one
+shape + 30 s replay after HELLO + the app's AlertMark; 7cf977d the feed emits on
+change (CarFeed.links for the badge).
+C: c7ccc90 one fixed-point formatter `utils/Fixed.h`; 12c2dc7 one value/age
+writer in WebUiMap (pinned age null everywhere). /api/gears and /api/tyres keep
+raw integers (their documented units).
+D: 0bfa626 Filament only, the three.js page is the PC viewer `tools/ccview/view`
+(PC panel = developer tool, not in the APK); 752cbd4 no old-board paths (net
+window 16384, page always the app's copy, page.json gone); 996e133 link
+protocol 2 (request number in `chan`, proto check, 5 s watchdog, Frames.Times).
+04ca048 `e.bad_request` (check_i18n --strict ok).
+Last run: native 949/949, app 152/0, carview 15/0, t2can builds, check_rules ok.
+
+Car checks for the rc: HU fields that blink (a frame slower than 10 s would now
+drop out of the HU stream); alerts said once after a USB replug; the Update
+button end to end (board on USB, then the APK); the car view on Filament for
+everyone (the default was the WebView).
+
+Left in D: one apply path for the car file ("factory" = base + overrides,
+`cfg/CarStore.cpp:173-233`); one place per setting (registry row carries NVS key
+and default: `Settings.h`, `Config.cpp`, `SettingsRegistry.cpp`).
+
 ## Next (in this order)
 
 B (data): per-row staleness on the board so the HU emitter stops sending old values (`proto/canbox/FieldView.h`); alerts one shape over USB/BLE and WiFi with a replay of fresh ones after a reconnect (`link/LinkSession.cpp`, `board/BoardConnection.kt`); the app's 10 Hz frame churn (emit on change; parse already off main).
