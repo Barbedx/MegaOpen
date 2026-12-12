@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- The value in the picture's right cell kept its unit only when it fitted: the battery read a bare «13.62» (the V cut off by the five cells). A value too long with its unit now loses decimals, rounded: «13.6V» (`MenuUi::signalValue`, everywhere it is short on room).
+- The media screen with no beat drew the chosen scene even when it was still or wrote times (the car: a still tryzub; TryzubClock's "0:59" beside the right cell's "0:59"): a scene that does not move, or draws a time or a clock, gives way to the VU while playing (the pause sign when paused).
+- Companion: the beat never reached the board from the service while the Home check heard the music: Android gives a background app's Visualizer only silence unless its foreground service is of the microphone type. The service now takes `connectedDevice|microphone` when RECORD_AUDIO is granted (and right after the Home check grants it); Android 14 refusing it from the background falls back to the old type and says so in the board's log.
+- Companion: the beat says why there is none into the board's log, on each change: `beat: sending via Usb`, `no RECORD_AUDIO`, `visualizer refused: …`, `only silence from the Visualizer`, `the board did not take it`.
+
 ## [1.20.4] - 2026-12-12
 
 ### Added

@@ -76,6 +76,9 @@ namespace MegaOpen
         static bool animates(Scene s);
         // Shows real phone/head-unit data? Media, Tape's position, the Cover.
         static bool usesMedia(Scene s);
+        // Moves on its own and draws no times or clock: what the street screen
+        // keeps when there is no beat (the rest gives way to the VU there).
+        static bool movesWithoutText(Scene s);
 
         // Stored by name, never by index.
         static const char* sceneName(Scene s);

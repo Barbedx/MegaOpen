@@ -317,7 +317,13 @@ private fun VisualizerTestBlock(graph: AppGraph) {
     }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) probe.start() else toast(ctx, ctx.getString(R.string.vis_denied)) }
+    ) { granted ->
+        if (granted) {
+            probe.start()
+            // The service takes the microphone type now, so its beat hears the music too.
+            ua.megaopen.companion.service.CompanionService.mic(ctx)
+        } else toast(ctx, ctx.getString(R.string.vis_denied))
+    }
     Text(stringResource(R.string.vis_title), style = MaterialTheme.typography.titleSmall)
     Note(stringResource(R.string.vis_hint))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

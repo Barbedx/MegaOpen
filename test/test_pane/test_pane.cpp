@@ -1298,6 +1298,16 @@ static void test_app_beat_keeps_the_loudest_and_goes_stale()
     TEST_ASSERT_EQUAL(200, b[1]);
     TEST_ASSERT_FALSE(AppBeat::take(b, lv, 1050 + AppBeat::FRESH_MS + 1));
 }
+
+static void test_street_keeps_only_moving_textless_scenes()
+{
+    using S = MegaOpen::MediaPane::Scene;
+    for (S s : {S::Vu, S::Wave, S::Stars, S::Rings, S::Tunnel})
+        TEST_ASSERT_TRUE(MegaOpen::MediaPane::movesWithoutText(s));
+    // Still, or writing times / a clock: the VU instead (1.20.4's still tryzub, "0:59" twice).
+    for (S s : {S::Off, S::Tryzub, S::TryzubClock, S::Renault, S::Custom, S::Clock, S::Media, S::Cover, S::GMeter})
+        TEST_ASSERT_FALSE(MegaOpen::MediaPane::movesWithoutText(s));
+}
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1356,5 +1366,6 @@ int main(int, char**)
     RUN_TEST(test_box_pages_media_rows);
     RUN_TEST(test_beat_pane_bars_follow_the_bands);
     RUN_TEST(test_app_beat_keeps_the_loudest_and_goes_stale);
+    RUN_TEST(test_street_keeps_only_moving_textless_scenes);
     return UNITY_END();
 }

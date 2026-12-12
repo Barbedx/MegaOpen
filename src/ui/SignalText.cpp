@@ -13,8 +13,19 @@ namespace MenuUi
         } else if (m.boolean) {
             snprintf(out, cap, "%s", v ? "on" : "off");
         } else {
+            // Too long for `out` (the picture's five cells: "13.62V"): fewer
+            // decimals, rounded, so the unit stays ("13.6V"; the glass, 1.20.4:
+            // a bare "13.62" said nothing).
             char num[24];
-            snprintf(out, cap, "%s%s", Fixed::text(num, sizeof(num), v, m.decimals), m.unit);
+            int64_t x = v;
+            uint8_t dec = m.decimals;
+            Fixed::text(num, sizeof(num), x, dec);
+            while (dec && strlen(num) + strlen(m.unit) + 1 > cap) {
+                x = (x + (x < 0 ? -5 : 5)) / 10;
+                --dec;
+                Fixed::text(num, sizeof(num), x, dec);
+            }
+            snprintf(out, cap, "%s%s", num, m.unit);
         }
         if (!verified) {
             const size_t n = strlen(out);

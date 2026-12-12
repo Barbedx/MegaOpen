@@ -78,6 +78,10 @@ namespace MegaOpen
     }
 
     bool MediaPane::usesMedia(Scene s) { return s == Scene::Media || s == Scene::Tape || s == Scene::Cover || s == Scene::TryzubClock; }
+    bool MediaPane::movesWithoutText(Scene s)
+    {
+        return animates(s) && !usesMedia(s) && s != Scene::Clock && s != Scene::GMeter;
+    }
 
     MediaPane::Scene MediaPane::carouselNext(Scene s)
     {

@@ -1034,7 +1034,7 @@ namespace App
                     g_pane.compose(s_paneNext);
                     // The street screen: nothing plays, the first car row's picture;
                     // music Companion hears (AppBeat), the bars in time with it;
-                    // else the scene chosen, or what the player does.
+                    // else the scene chosen when it moves and writes no text, or the VU.
                     if (streetMode) {
                         uint8_t bands[AppBeat::BANDS], level = 0;
                         const bool beat = !s_streetIdle && AppBeat::take(bands, level, now);
@@ -1055,10 +1055,19 @@ namespace App
                             static MegaOpen::BeatPane s_beat;
                             s_beat.feed(bands, level);
                             s_beat.compose(s_paneNext);
-                        } else if (!g_pane.on()) {
-                            MegaOpen::CarIcon::draw(g_media3.state() == MegaOpen::MediaScreen::State::Playing
-                                                        ? MegaOpen::CarIcon::Icon::Play : MegaOpen::CarIcon::Icon::Pause,
-                                                    0, s_paneNext);
+                        } else if (!MediaPane::movesWithoutText(g_pane.scene())) {
+                            // No beat, and the scene chosen is still or writes times
+                            // (the car, 1.20.4: a still tryzub, "0:59" twice with
+                            // TryzubClock): the VU while playing, so the screen
+                            // still looks like music; the pause sign when paused.
+                            if (g_media3.state() == MegaOpen::MediaScreen::State::Playing) {
+                                static MediaPane s_vu;
+                                s_vu.setScene(MediaPane::Scene::Vu);
+                                for (uint8_t i = 0; i < (g_paneSpeed ? g_paneSpeed : 1); ++i) s_vu.step();
+                                s_vu.compose(s_paneNext);
+                            } else {
+                                MegaOpen::CarIcon::draw(MegaOpen::CarIcon::Icon::Pause, 0, s_paneNext);
+                            }
                         }
                     }
 

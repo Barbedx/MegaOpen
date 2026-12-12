@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
+  Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
+  (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←
+  `nextData` ← `txService` ← `AppLink::run`. The app was Companion 1.20.1
+  (no BEAT frames), so not the beat. `crashes=77` on that board: look whether
+  this frame recurs in older coredumps. Where: `src/link/LinkSession.cpp`, `src/link/AppLink.cpp`.
+- **2026-12-12 — The street screen's car data repeats the panel's own outside temperature.**
+  Glass photo of 1.20.4 (street, no music): row 2 «Outside -3C» while the panel's own
+  cell under it shows -3°C. The rows are the car screen's (Display › Car), chosen for the
+  full-width car screen where the panel's cell is not shown. Maybe skip `out_temp` on the
+  street screen and take the next row. Where: `src/app/UiTask.cpp` (street idle rows).
 - **2026-12-12 — Filament 1.74's JNI refuses a cubemap mip past level 0.**
   `Texture.setImage(engine, level, x, y, z, w, h, depth, pbd)` sizes the buffer in
   `getTextureDataSize` with `height >> level`, though `h` is already the mip's height:

@@ -686,6 +686,15 @@ void test_signal_value_forms()
     TEST_ASSERT_EQUAL_STRING("14.12V", b);
     MenuUi::signalValue(b, sizeof(b), v, -5, true, true);
     TEST_ASSERT_EQUAL_STRING("-0.05V", b);
+    // The picture's five cells: fewer decimals, the unit kept (1.20.4's bare "13.62").
+    char c[6];
+    MenuUi::signalValue(c, sizeof(c), v, 1362, true, true);
+    TEST_ASSERT_EQUAL_STRING("13.6V", c);
+    MenuUi::signalValue(c, sizeof(c), v, 1396, true, true);
+    TEST_ASSERT_EQUAL_STRING("14.0V", c);
+    const Vehicle::Meta km{"range", "km", 0, 2000, 0, false, 0};
+    MenuUi::signalValue(c, sizeof(c), km, 412, true, true);
+    TEST_ASSERT_EQUAL_STRING("412km", c);
 
     const Vehicle::Meta d{"door_fl", "", 0, 1, 0, true, 0};
     MenuUi::signalValue(b, sizeof(b), d, 1, true, true);

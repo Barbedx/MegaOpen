@@ -36,7 +36,7 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
             var loudAt = 0L
             var sent = 0L
             var sentAt = 0L
-            var on = false
+            var state = "idle"
             try {
                 while (isActive) {
                     val b = connection.board.value
@@ -45,14 +45,12 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
                     if (want && !probe.state.value.running) {
                         probe.start()
                         val err = probe.state.value.error
-                        if (err.isNotEmpty()) {
-                            say("beat: visualizer refused: $err")
-                            retryAt = now + RETRY_MS
-                        }
+                        if (err.isNotEmpty()) retryAt = now + RETRY_MS
                     } else if (!want && probe.state.value.running) {
                         probe.stop()
                     }
                     val s = probe.state.value
+                    var failed = false
                     if (b != null && s.running && s.frames != lastFrames) {
                         lastFrames = s.frames
                         val p = payload(s)
@@ -60,13 +58,25 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
                         // Silence (a pause the session has not said, a muted stream): nothing, the board falls back.
                         if (now - loudAt < SILENCE_MS) {
                             val ok = runCatching { b.beat(p) }.getOrElse { if (it is CancellationException) throw it; false }
-                            if (ok) { sent++; sentAt = now }
+                            if (ok) { sent++; sentAt = now } else failed = true
                         }
                     }
-                    val live = sentAt != 0L && now - sentAt < SILENCE_MS
-                    if (live != on) {
-                        on = live
-                        say(if (on) "beat: sending via ${b?.via}" else "beat: stopped ($sent sent)")
+                    // Why there is a beat or not, into the board's log on each change
+                    // (the car, 1.20.4: the Home check heard the music, the board saw no beat, nothing said why).
+                    val playing = watch.now.value?.playing == true
+                    val why = when {
+                        sentAt != 0L && now - sentAt < SILENCE_MS -> "sending via ${b?.via}"
+                        b == null || !playing -> "idle"
+                        !allowed() -> "no RECORD_AUDIO (the Home check asks it)"
+                        now < retryAt -> "visualizer refused: ${s.error} (again in a minute)"
+                        failed -> "the board did not take it (${b.via})"
+                        s.running && s.frames >= 40 && now - loudAt >= SILENCE_MS ->
+                            "only silence from the Visualizer (the music muted, or no background microphone access)"
+                        else -> state
+                    }
+                    if (why != state) {
+                        state = why
+                        if (why != "idle" || sent > 0) say("beat: $why" + if (why == "idle") " ($sent sent)" else "")
                     }
                     delay(if (b?.via == Board.Via.Wifi) WIFI_MS else LINK_MS)
                 }

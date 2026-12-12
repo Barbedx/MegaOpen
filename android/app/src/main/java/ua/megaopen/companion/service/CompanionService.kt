@@ -55,8 +55,7 @@ class CompanionService : LifecycleService() {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
         }
-        ServiceCompat.startForeground(this, NOTE_ID, note(getString(R.string.state_starting)),
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
+        foreground(getString(R.string.state_starting))
         ContextCompat.registerReceiver(this, detach, IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
             ContextCompat.RECEIVER_EXPORTED)
 
@@ -153,6 +152,7 @@ class CompanionService : LifecycleService() {
             // «Changed the tyre» on a tyre alert: the new normal is learned now
             itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
         }
+        if (intent?.action == ACTION_MIC) foreground(stateText(this, graph.connection.state.value))
         graph.connection.poke()
         super.onStartCommand(intent, flags, startId)
         // Brought back after the process dies: the door window and the alerts run with it.
@@ -190,6 +190,34 @@ class CompanionService : LifecycleService() {
         private const val CHANNEL = "board"
         private const val NOTE_ID = 1
 
+        /** RECORD_AUDIO was just granted: the service takes the microphone type too (the beat). */
+        const val ACTION_MIC = "ua.megaopen.companion.MIC"
+
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
+        fun mic(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java).setAction(ACTION_MIC))
+    }
+
+    /**
+     * Foreground as a connected device, and as the microphone when RECORD_AUDIO is
+     * granted: Android 11+ gives a background app's Visualizer only silence
+     * otherwise (1.20.4 on the car: the Home check heard the music, the
+     * service sent no beat). Android 14 refuses the microphone type from the
+     * background (a boot start): then the connected device alone, until [mic].
+     */
+    private fun foreground(text: String) {
+        val dev = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        val micOk = Build.VERSION.SDK_INT >= 30 &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val note = note(text)
+        if (micOk) {
+            try {
+                ServiceCompat.startForeground(this, NOTE_ID, note, dev or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                return
+            } catch (e: Exception) {
+                graph.boardLog.say("beat: no microphone service type: ${e.javaClass.simpleName}")
+            }
+        }
+        ServiceCompat.startForeground(this, NOTE_ID, note, dev)
     }
 }

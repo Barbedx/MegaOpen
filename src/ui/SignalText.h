@@ -21,7 +21,8 @@ namespace MenuUi
     const char* label(const Vehicle::Meta& m);
 
     // The value alone: "92C", "14.12V", "on", "--" when !fresh, then "?" when
-    // !verified. `out` gets at most cap-1 characters.
+    // !verified. `out` gets at most cap-1 characters; a number too long for it
+    // with its unit loses decimals (rounded), the unit stays: "13.6V" in five.
     void signalValue(char* out, size_t cap, const Vehicle::Meta& m, int32_t v, bool fresh, bool verified);
 
     // "name ... value" laid out on exactly `width` columns (cut to cap-1).
