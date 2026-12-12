@@ -21,7 +21,9 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
 import ua.megaopen.companion.alerts.Alert
@@ -72,6 +74,13 @@ class CompanionService : LifecycleService() {
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
+        // The graphs' samples on their own clock (a frame comes only on a change), one history for the app.
+        lifecycleScope.launch {
+            while (true) {
+                graph.car.frames.value?.let { graph.history.add(it.values) }
+                delay(CarHistory.PERIOD_MS)
+            }
+        }
         // The door window and the tyre check, on each of its frames.
         lifecycleScope.launch {
             val itpms = ItpmsMonitor(itpmsStore.load(), graph.settings.values.value.itpms)
@@ -94,7 +103,7 @@ class CompanionService : LifecycleService() {
                     last = now
                 }
                 val mode = graph.settings.values.value.car.doorWhen
-                val shownCar = graph.carScreen.value
+                val shownCar = graph.presence.any
                 if (mode == "off") doors.remove()
                 else {
                     doors.prewarm()

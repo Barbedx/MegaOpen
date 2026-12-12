@@ -77,8 +77,6 @@ class CarActivity : ComponentActivity() {
         const val PAGE_TYRES = 0
         const val PAGE_GRAPHS = 1
         const val PAGE_CAR = 2
-        /** The graphs' sample period (Telemetry.History: 150 of them, 15 s). */
-        const val HISTORY_MS = 100L
     }
 
     private val graph get() = (application as App).graph
@@ -92,7 +90,8 @@ class CarActivity : ComponentActivity() {
     private var error by mutableStateOf("")
     /** The controls bar (and the adb test intent): while set, the car shows this, not the sources ([CarFeed.manual]). */
     private var manual by mutableStateOf<CarState?>(null)
-    private val history = Telemetry.History()
+    /** The graphs' samples: the app's one history (AppGraph.history), written by the service. */
+    private val history get() = graph.history
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,15 +135,6 @@ class CarActivity : ComponentActivity() {
                 }
             }
         }
-        // The graphs' samples on their own clock: a frame comes only on a change.
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    graph.car.frames.value?.let { history.add(it.values) }
-                    delay(HISTORY_MS)
-                }
-            }
-        }
         testIntent(intent)
         setContent { CompanionTheme { Screen() } }
     }
@@ -171,12 +161,12 @@ class CarActivity : ComponentActivity() {
     private var stashed = false
     private fun visibility() {
         val v = resumed || (pip && !stashed)
-        if (graph.carScreen.value != v) graph.carScreen.value = v
+        graph.presence.set(CarPresence.Host.CarScreen, v)
     }
 
     override fun onResume() { super.onResume(); resumed = true; visibility() }
     override fun onPause() { resumed = false; visibility(); super.onPause() }
-    override fun onStop() { resumed = false; pip = false; graph.carScreen.value = false; super.onStop() }
+    override fun onStop() { resumed = false; pip = false; graph.presence.set(CarPresence.Host.CarScreen, false); super.onStop() }
 
     @androidx.annotation.RequiresApi(31)
     override fun onPictureInPictureUiStateChanged(state: android.app.PictureInPictureUiState) {
