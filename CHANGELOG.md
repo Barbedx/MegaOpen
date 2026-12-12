@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.3] - 2026-12-12
+
 ### Changed
 - Box screens: rows are 15 cells (were 16): the preview agent saw the 16th touch the picture's frame line on the owner's photo.
 - Companion: the door window has three modes in the car settings: «Завжди» (default), «Авто: коли сторінку авто не видно», «Вимк». For «Авто» the car screen counts as on screen only while it is resumed, or in PiP and not stashed at the edge (`onPictureInPictureUiStateChanged`); onStart/onStop alone said "on screen" for a tucked-away PiP or a launcher slot on another page. 1.20.2's on/off switch is read once (off stays off).
