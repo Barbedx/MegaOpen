@@ -353,7 +353,6 @@ void setup()
 #endif
 #if FEATURE_KNOBS
     web.knobs = &g_knobs;
-    App::NetHooks::attachKnobs(&g_knobs);
 #endif
 #if FEATURE_CAN2
     // CAN A: the car's bus on the board itself. Listen-only in the controller, its rate found by listening; started

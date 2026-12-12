@@ -40,9 +40,6 @@
 #if FEATURE_BLE
 #include "../ble/BleService.h"
 #endif
-#if FEATURE_KNOBS
-#include "../knobs/KnobService.h"
-#endif
 #if FEATURE_CAN2
 #include "../bus/Mcp2518Source.h"
 #endif
@@ -56,20 +53,6 @@ namespace App
             Cfg::Config* s_cfg  = nullptr;
             WebUi*       s_web  = nullptr;
             WifiManager* s_wifi = nullptr;
-#if FEATURE_KNOBS
-            const Knobs::Service* s_knobs = nullptr;
-#endif
-
-            // Task handles for the [stk] stack high-water line, which runs on net_svc
-            // and so must name the loop's own handle rather than ask for "this task".
-            TaskHandle_t bleTask()
-            {
-#if FEATURE_BLE
-                return BleService::task();
-#else
-                return nullptr;
-#endif
-            }
 
             // ---------------------------------------------------------------------------
             // Web servicing (ElegantOTA), on net_svc (src/app/Housekeeping.h)
@@ -266,26 +249,11 @@ namespace App
                 const uint32_t s = now / 1000;
                 App::Car::setGears(s_cfg->s().gearRatio);
                 App::Car::store();   // the odometer, the service edge: NVS from this task
-                // [stk] is a subset of [task] now. Kept until Step 6 retires it, so old
-                // logs and new ones still compare line for line.
-                const TaskHandle_t net = App::Housekeeping::task();
+                // Our tasks' stacks are in [task]; the guard here covers the ones we do
+                // not register: httpd and the core's own (S6). It logs only when low.
                 if (!s_httpdTask) s_httpdTask = xTaskGetHandle("httpd");
-                const TaskHandle_t httpd = s_httpdTask;
-                const unsigned httpdFree = httpd ? (unsigned)uxTaskGetStackHighWaterMark(httpd) : 0u;
-                if (httpd) App::Housekeeping::stackGuard("httpd", httpdFree);
-                // Then the core's own tasks, whose stacks we do not size (S6).
-                char core[160];
-                App::Housekeeping::coreStacks(core, sizeof(core));
-                LOGS("stk", "loop=%u net=%u ble=%u knobs=%u httpd=%u%s",
-                     App::Loop::task() ? (unsigned)uxTaskGetStackHighWaterMark(App::Loop::task()) : 0u,
-                     net ? (unsigned)uxTaskGetStackHighWaterMark(net) : 0u,
-                     bleTask() ? (unsigned)uxTaskGetStackHighWaterMark(bleTask()) : 0u,
-#if FEATURE_KNOBS
-                     (unsigned)(s_knobs ? s_knobs->stackFree() : 0u),
-#else
-                     0u,
-#endif
-                     httpdFree, core);
+                if (s_httpdTask) App::Housekeeping::stackGuard("httpd", (uint32_t)uxTaskGetStackHighWaterMark(s_httpdTask));
+                App::Housekeeping::guardCoreStacks();
                 // [hu] and [key] are logged by the hu and keys tasks themselves, [car]
                 // by the car task, and [can], [panel], [stall] and [loop] by the loop,
                 // each from its own window.
@@ -382,10 +350,6 @@ namespace App
             s_web  = &web;
             s_wifi = &wifi;
         }
-
-#if FEATURE_KNOBS
-        void attachKnobs(const Knobs::Service* knobs) { s_knobs = knobs; }
-#endif
 
         void start()
         {

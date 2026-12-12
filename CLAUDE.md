@@ -87,7 +87,7 @@ map; this file is the "where do I look" index for a session in the car.
 | `[push]` | log push to GitHub: file sent, bytes queued, GitHub's refusal |
 | `[sync]` | the car file's copy on GitHub: uploaded, taken, which side is newer, a conflict, GitHub's refusal |
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
-| `[mem]`, `[win]`, `[stk]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps |
+| `[mem]`, `[win]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps (`W [stk] low` when a stack runs short) |
 
 Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 (volatile; reboot returns to INF). `TRC` shows panel frames and slows the loop.

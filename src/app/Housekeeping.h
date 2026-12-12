@@ -59,17 +59,15 @@ namespace App
 
         TaskHandle_t task();
 
-        // The [stk] guard, any task's number: `W [stk] low task=<n> free=<b>
+        // The stack guard, any task's number: `W [stk] low task=<n> free=<b>
         // limit=<b>` once per episode (free under Plan::STACK_LOW), quiet
         // again once it is back above. [task] runs it for every registered
-        // task; main.cpp's [stk] for the rest.
+        // task; guardCoreStacks and NetHooks' httpd check for the rest.
         void stackGuard(const char* task, uint32_t freeBytes);
 
-        // The [stk] line's tail for the tasks that are the core's, not ours
-        // (nimble_host, arduino_usb_eve, arduino_events, usbd, wifi, tiT):
-        // " <name>=<bytes never touched>", or "=-" when the task does not
-        // exist in this build. Looks each up by name (the stack guard runs on
-        // each too). The length written.
-        int coreStacks(char* out, size_t n);
+        // The stack guard on the core's tasks, not ours (nimble_host,
+        // arduino_usb_eve, arduino_events, usbd, wifi, tiT), each looked up by
+        // name; one missing from this build is skipped.
+        void guardCoreStacks();
     }
 }

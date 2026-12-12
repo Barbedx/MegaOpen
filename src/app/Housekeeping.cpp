@@ -240,8 +240,8 @@ namespace App
 
         void stackGuard(const char* task, uint32_t freeBytes)
         {
-            // One episode flag per name; net_svc only (the [task] and [stk]
-            // lines both run on it).
+            // One episode flag per name; net_svc only ([task] and the
+            // other guards all run on it).
             struct Seen { const char* name; bool low; };
             static Seen s_seen[Tasks::MAX + 8] = {};
             if (!task) return;
@@ -257,28 +257,18 @@ namespace App
             slot->low = low;
         }
 
-        int coreStacks(char* out, size_t n)
+        void guardCoreStacks()
         {
             // configMAX_TASK_NAME_LEN is 16: "arduino_usb_events" is
             // registered as its first 15 characters.
             static const char* const NAMES[] = {"nimble_host", "arduino_usb_eve", "arduino_events",
                                                 "usbd", "wifi", "tiT"};
-            int k = 0;
-            if (n) out[0] = 0;
             for (const char* name : NAMES) {
-                if (k >= (int)n) break;
                 // By name every time, never a kept handle: a task the core
                 // deletes (BLE or WiFi deinit) must not be read through one.
                 const TaskHandle_t h = xTaskGetHandle(name);
-                if (h) {
-                    const uint32_t f = (uint32_t)uxTaskGetStackHighWaterMark(h);
-                    stackGuard(name, f);
-                    k += snprintf(out + k, n - k, " %s=%u", name, (unsigned)f);
-                } else {
-                    k += snprintf(out + k, n - k, " %s=-", name);
-                }
+                if (h) stackGuard(name, (uint32_t)uxTaskGetStackHighWaterMark(h));
             }
-            return k < (int)n ? k : (int)n - 1;
         }
     }
 }

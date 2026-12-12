@@ -19,10 +19,6 @@ namespace App
     {
         // setup(), first: the shared objects the hooks read.
         void bind(Cfg::Config& cfg, WebUi& web, WifiManager& wifi);
-#if FEATURE_KNOBS
-        // The knob task, for its stack in [stk].
-        void attachKnobs(const Knobs::Service* knobs);
-#endif
         // setup(), after every attach: net_svc with these hooks.
         void start();
 
