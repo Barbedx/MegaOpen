@@ -395,6 +395,10 @@ namespace Cfg
              0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
             {"pictureText", "3 rows by pic", "display", SType::Bool, W, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.pictureText), S_PUT(s.pictureText = v != 0)},
+            {"pictureRow3", "3rd row", "display", SType::Bool, W, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.pictureRow3), S_PUT(s.pictureRow3 = v != 0)},
+            {"paneLongStreet", "Long line", "display", SType::Bool, W, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.paneLongStreet), S_PUT(s.paneLongStreet = v != 0)},
             // Display › Music: how now-playing looks.
             G("display.music", "Music", "display", WM),
             {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,

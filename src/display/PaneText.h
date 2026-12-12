@@ -14,7 +14,10 @@ namespace MegaOpen
 {
     namespace PaneText
     {
-        static constexpr uint8_t  LINE    = 15;     // carminat::kNavStreetChars
+        static constexpr uint8_t  LINE    = 15;     // carminat::kNavStreetChars (the Becker cut)
+        // The long street (Cfg::Settings::paneLongStreet): what the panel takes
+        // in one `B3 52`, which wraps it at a word (carminat::kNavStreetMax).
+        static constexpr uint8_t  LINE_LONG = 63;
         static constexpr uint8_t  VALUE   = 5;      // carminat::kNavTextChars
         // One page of a long line this long: the panel re-wraps each new
         // text, so a marquee would move the wrap; pages read better.
@@ -24,14 +27,14 @@ namespace MegaOpen
         // head unit's "---" placeholder title).
         void track(const char* artist, const char* title, char* out, size_t cap);
 
-        // How many pages `text` takes, at most LINE characters each, broken
+        // How many pages `text` takes, at most `width` (LINE) characters each, broken
         // at a space where a word would be cut (a word longer than LINE is
         // cut). 0 for an empty text.
-        uint8_t pages(const char* text);
-        // Page `k` (modulo pages()) into `out` (LINE + 1), its spaces trimmed.
-        void page(const char* text, uint8_t k, char* out);
+        uint8_t pages(const char* text, uint8_t width = LINE);
+        // Page `k` (modulo pages()) into `out` (width + 1), its spaces trimmed.
+        void page(const char* text, uint8_t k, char* out, uint8_t width = LINE);
         // The page shown `elapsedMs` after the text came, PAGE_MS each.
-        void pageAt(const char* text, uint32_t elapsedMs, char* out);
+        void pageAt(const char* text, uint32_t elapsedMs, char* out, uint8_t width = LINE);
 
         // "M:SS" up to "99:59" (saturates), into VALUE + 1.
         void position(uint32_t secs, char* out);

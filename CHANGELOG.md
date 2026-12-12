@@ -5,8 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-### Changed (AffaDisplay 2.1, #335; not yet seen on glass)
-- «Картинка + текст» (now-playing's Info layout, and «Дані авто + картинка») draws its rows as the OEM does outside route guidance: three rows of 17 in the picture variant of the `21 05` box, sent with the picture (`showTextBesidePicture`, picture type 10), instead of three info rows of 8 sent apart. The street line and the text on the picture (the OEM's guidance screen) are not sent there. Екран › Картинка › «Текст біля картинки: 3 рядки по 17» (`pictureText`, on by default) goes back to 1.20's rows.
+### Added (AffaDisplay 2.1, #335; nothing of it seen on glass yet)
+- «Картинка + текст» (now-playing's Info layout, and «Дані авто + картинка») can draw its rows as the OEM firmware sends them outside route guidance (FUN_090f76d8): rows of 17 in the picture variant of the `21 05` box, then the picture with type 10 (`showTextBesidePicture`). Two rows by default (title and artist; two car values), the third slot empty. Екран › Картинка: «Текст біля картинки (OEM-бокс)» (`pictureText`) and «3-й рядок» (`pictureRow3`), both OFF until the probes P1/P2 show it on glass.
+- The line beside the picture whole: up to 63 characters in one `B3 52`, which the panel wraps at a word (an OEM radio's photo), instead of 15-character pages: «Довгий рядок біля картинки» (`paneLongStreet`), OFF until the probes S6/S7 show the wrap.
+- Сервіс › «Проби дисплея (AFFA3)»: P1/P2 (the box with 2 and 3 rows, then the picture type 10), S6/S7 (a long street with prefix "3" and ">"), X4 (the picture with "300m" in its header, mode 1). Only bytes the OEM firmware builds; the arrow without the capture's "OFF ROAD" pixels; each writes its bytes to the log.
+
+### Fixed
+- Every one-key setting held its own ~600-byte copy of the defaults in RAM (a `static const Settings` per field of Config's table, ~28 kB): one copy now. env:direct linked again (DRAM 37.9 % → 29.3 %).
 
 ## [1.20.0] - 2026-12-12
 

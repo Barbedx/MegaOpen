@@ -1095,6 +1095,21 @@ void test_pane_text_pages_break_at_words()
     TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
 }
 
+// The long street: one page up to LINE_LONG, broken at a word past it.
+void test_pane_text_long_line_is_one_page()
+{
+    char o[PT::LINE_LONG + 1];
+    const char* s = "Queen - Bohemian Rhapsody";
+    TEST_ASSERT_EQUAL_UINT8(1, PT::pages(s, PT::LINE_LONG));
+    PT::pageAt(s, 5 * PT::PAGE_MS, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_STRING(s, o);
+    char big[100];
+    memset(big, 'A', 70); big[70] = 0; big[30] = ' ';
+    TEST_ASSERT_EQUAL_UINT8(2, PT::pages(big, PT::LINE_LONG));
+    PT::page(big, 0, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_UINT32(30, strlen(o));
+}
+
 void test_pane_text_position_fits_five()
 {
     char o[PT::VALUE + 1];
@@ -1154,5 +1169,6 @@ int main(int, char**)
     RUN_TEST(test_pane_text_track_joins_what_is_set);
     RUN_TEST(test_pane_text_pages_break_at_words);
     RUN_TEST(test_pane_text_position_fits_five);
+    RUN_TEST(test_pane_text_long_line_is_one_page);
     return UNITY_END();
 }

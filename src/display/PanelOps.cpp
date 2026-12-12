@@ -1,6 +1,7 @@
 #include "PanelOps.h"
 #include <string.h>
 #include "MediaScreen.h"
+#include "PaneText.h"
 #include "../ui/MenuEngine.h"
 #include "../utils/LogBus.h"
 
@@ -18,6 +19,9 @@ static_assert(MegaOpen::MediaScreen::COLS_INFO == affa::carminat::kInfoCells,
               "info row width != the library's");
 static_assert(MegaOpen::MediaScreen::COLS_PICTURE == affa::carminat::kPictureTextCols,
               "rows beside the picture != the library's");
+static_assert(MegaOpen::PaneText::LINE_LONG == affa::carminat::kNavStreetMax &&
+              MegaOpen::PaneText::LINE == affa::carminat::kNavStreetChars,
+              "the line beside the picture != the library's street");
 // The menu's check boxes are the library's panel glyphs, byte for byte.
 static constexpr bool sameText(const char* a, const char* b)
 {
@@ -370,11 +374,17 @@ namespace MegaOpen
                 res = _carminat->showTextBesidePicture(l[0], l[1], l[2], r.img, r.flag);
                 break;
             }
-            case Op::NavStreet:
-                res = _carminat ? _carminat->showNavStreet(r.a, r.flag,
-                                                           r.p[0] ? r.p[0] : affa::carminat::kNavLayoutGuidance)
-                                : affa::Submitted::refused(affa::Result::NotSupported);
+            // The text in r.img when longer than r.a; r.u16 its limit (0: the
+            // Becker cut, 15, or 14 after the ">" of r.flag).
+            case Op::NavStreet: {
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                namespace C = affa::carminat;
+                const char* street = r.img ? reinterpret_cast<const char*>(r.img) : r.a;
+                const uint8_t maxChars = r.u16 ? (uint8_t)r.u16 : r.flag ? C::kNavStreetMarked : C::kNavStreetChars;
+                res = _carminat->showNavStreet(street, r.flag ? C::kNavStreetCurrent : nullptr,
+                                               r.p[0] ? r.p[0] : C::kNavLayoutGuidance, maxChars);
                 break;
+            }
             // FIFO like Highlight (the library does not coalesce it), so a row
             // posted after its screen lands after it. Tags as showMenu's rows.
             case Op::MenuRow:

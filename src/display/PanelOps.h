@@ -53,7 +53,9 @@ namespace MegaOpen
             NavText,
             // The text beside the picture (showNavStreet, `B3 52`): r.a, up to
             // NAV_STREET panel characters, "" the empty field. r.flag: the
-            // OEM's ">" in front (then one fewer).
+            // OEM's ">" in front (then one fewer). A longer text by r.img (a
+            // NUL-ended string, copied at the call), its limit r.u16 (up to
+            // carminat::kNavStreetMax, 63; 0 = the Becker cut).
             // r.p[0] as NavPicture's (the second byte is 0x40 | layout).
             NavStreet,
             // Three rows beside the 48x48 picture, the OEM way, with the picture

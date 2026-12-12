@@ -20,7 +20,8 @@ const pbPic=h=>({id:'1F1',b:[...h,...PB_ARROW]});
 const R1='ROW1ABCD',R2='ROW2EFGH',R3='ROW3IJKL',R16=R1+R2;
 const tx=(cells,o)=>({id:'151',b:pbT(cells,o)});
 const info=(loc,cells)=>({id:'151',b:[0x76,0x60,loc,...pbA(cells.padEnd(8,' '))]});
-const pb=(id,g,sends,tick)=>({id,g,sends,tick:!!tick});
+/* log: проба пише свої байти в журнал (нові проби з прошивки) */
+const pb=(id,g,sends,tick,log)=>({id,g,sends,tick:!!tick,log:!!log});
 /* вулиця біля картинки (реверс прошивки Carminat, docs/affa3-reverse.md §6.5,
    гілка research/affa3-reverse): B3 52 · 15-байтне поле (3E 00 = «>» поточна вулиця,
    інакше нулі) · назва (15 символів, 14 після «>») · 00; шлеться ПІСЛЯ картинки
@@ -29,6 +30,24 @@ const pbStreet=(name,flag=true)=>({id:'151',b:[0xB3,0x52,...(flag?[0x3E,0x00]:[0
 /* текст / число на картинці без бітмапа: 29 0B [2]режим (1 текст, 2 число) [3]число [4..8] 5 символів 00 00 */
 const pbPicText=(mode,num,txt)=>({id:'151',b:[0x29,0x0B,mode,num,...pbA(txt.padEnd(5,'\0').slice(0,5)),0x00,0x00]});
 const PB_HDR_NAVTXT=[0x21,0x0B,0x01,0x01,...pbA('250 M'),0,0,0x12,0x30,0x30];
+/* ---- проби з байтів прошивки OEM (RENAULT_SH1 6.0.4; docs/OEM-FIRMWARE.md в AffaDisplay).
+   Нічого вигаданого: кожен кадр — те, що будує названа функція. Картинка — чиста стрілка:
+   та сама з navi start, але рядки 40..47 (пікселі напису «OFF ROAD») нулі. Кожна проба
+   пише свої байти в журнал (мітки по 16 байтів). */
+const PB_ARROW_CLEAN=PB_ARROW.map((b,i)=>i<240?b:0);
+const pbPicC=h=>({id:'1F1',b:[...h,...PB_ARROW_CLEAN]});
+/* заголовок картинки FUN_090f87a4: [2] режим, [3] число, [4..8] текст, [11] тип, [12..13] 30 30 */
+const PB_HDR_PLAIN=[0x21,0x0B,0,0,0,0,0,0,0,0,0,0x10,0x30,0x30];               /* тип 10, поза веденням */
+const PB_HDR_300=[0x21,0x0B,0x01,0x00,...pbA('300m'),0x00,0x00,0x00,0x12,0x30,0x30]; /* режим 1, «300m», ведення */
+/* вікно з рядками біля картинки FUN_090f76d8: 21 05 FF 50 90 49, нулі до байта 32, три слоти
+   рядків (завжди три), кожен по центру в 17 (FUN_090f764c: (17-n)/2 пробілів) і 0D; порожній
+   слот — лише 0D; решта 00 до 0x69 байтів. Далі картинка з типом 10. */
+const pbRowC=s=>s?' '.repeat((17-s.length)>>1)+s:'';
+const pbBox17=rows=>{const b=[0x21,0x05,0xFF,0x50,0x90,0x49,...Array(26).fill(0)];
+ for(let i=0;i<3;i++)b.push(...pbA(pbRowC(rows[i]||'')),0x0D);while(b.length<0x69)b.push(0);return {id:'151',b}};
+/* вулиця з префіксом FUN_090f72ae: B3 52, поле префікса 15 байтів (текст, решта 00), вулиця, 00.
+   «3» + «REPUBLIQUE PLACE DE LA» — фото OEM-магнітоли (власник); «>» — префікс Becker */
+const pbStreetP=(pre,name)=>{const f=pbA(pre);while(f.length<15)f.push(0);return {id:'151',b:[0xB3,0x52,...f,...pbA(name),0x00]}};
 /* власний текст з поля вводу картки (ASCII, до 14 після «>») */
 const pbCustom=()=>{const el=document.getElementById('pbText');return ((el&&el.value)||'LITOMSKA, ULIC').slice(0,14)};
 /* порядок: точні проби з реверсу першими, далі за власником простий текст 77 при картинці */
@@ -38,9 +57,12 @@ const PB_STEPS=[
  pb('S3','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA')]),
  pb('S4','S',[pbPic(PB_HDR_NAV),pbStreet('LITOMSKA, ULICA',false)]),
  pb('S5','S',[pbStreet('LITOMSKA, ULIC')]),
+ pb('S6','S',[pbPicC(PB_HDR_NAV),pbStreetP('3','REPUBLIQUE PLACE DE LA')],false,true),
+ pb('S7','S',[pbPicC(PB_HDR_NAV),pbStreetP('>','LITOMSKA, ULICA 12345')],false,true),
  pb('X1','X',[pbPicText(1,1,'250 M')]),
  pb('X2','X',[pbPicText(2,7,'')]),
  pb('X3','X',[pbPic(PB_HDR_NAVTXT)]),
+ pb('X4','X',[pbPicC(PB_HDR_300)],false,true),
  pb('T1','T',[tx(R1)]),
  pb('T2','T',[tx(R16)]),
  pb('T3','T',[tx([...pbA(R1),0x0D,...pbA(R2)])]),
@@ -58,8 +80,10 @@ const PB_STEPS=[
  pb('I3','I',[info(0x21,R1),info(0x24,R2)]),
  pb('N1','N',[pbPic(PB_HDR_NAV)]),
  pb('N2','N',[pbPic(PB_HDR_BOOT)]),
+ pb('P1','P',[pbBox17(['MEGANE CC','12.6 V']),pbPicC(PB_HDR_PLAIN)],false,true),
+ pb('P2','P',[pbBox17(['MEGANE CC','12.6 V','92 C']),pbPicC(PB_HDR_PLAIN)],false,true),
 ];
-const PB_GROUPS=['S','X','T','C','I','N'];
+const PB_GROUPS=['P','S','X','T','C','I','N'];
 const pbSends=s=>typeof s.sends==='function'?s.sends():s.sends;
 const PB_V=['yes','other','no','lost'],PB_ICON={yes:'✓',other:'~',no:'✗',lost:'⚡'};
 const pbLoad=()=>{try{return JSON.parse(localStorage.getItem('mo-probe')||'{}')}catch(e){return {}}};
@@ -100,7 +124,10 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
  const send=async s=>{if(cur)throw new Error(t('pb.verdictFirst',cur.p));
   const p=nextP();cur={p,id:s.id};$('#pbNow').textContent=p+' · '+s.id;$('#pbWhat').textContent=t('pb.s.'+s.id);
   await mark(p+' '+s.id+' rdy');await text(p+' RDY');await sleep(1500);
-  await mark(p+' '+s.id+' send');for(const x of pbSends(s))await raw(x);if(s.tick)tickStart();
+  await mark(p+' '+s.id+' send');
+  /* байти в журнал: корисне навантаження кадру (без PCI), по 16 байтів на мітку */
+  if(s.log)for(const x of pbSends(s))for(let o=0;o<x.b.length;o+=16)await mark(s.id+' '+x.id+'@'+h2(o)+' '+pbHex(x.b.slice(o,o+16)));
+  for(const x of pbSends(s))await raw(x);if(s.tick)tickStart();
   await sleep(1000);const ok=await link();return {note:ok?t('pb.sent',p):t('pb.lost')}};
  const verdict=async(id,v,btn)=>{if(!cur||cur.id!==id)throw new Error(t('pb.sendFirst'));
   const note=$('#pbNote').value.trim(),p=cur.p;tickStop();

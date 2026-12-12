@@ -1763,6 +1763,15 @@
  "pb.s.X1": "29 0B, text \"250 M\"",
  "pb.s.X2": "29 0B, number 7",
  "pb.s.X3": "the picture with \"250 M\" in its header ([2]=1)",
- "k.set.pictureText": "Text beside the picture: 3 rows of 17 (OEM)",
- "sc.pictureTextH": "The rows beside the picture (Info layout, «Car data + picture») go in the OEM's box with the picture: 3 rows of 17 instead of 3 of 8. Turn off if the glass shows it wrong."
+ "k.set.pictureText": "Text beside the picture (OEM box)",
+ "sc.pictureTextH": "The rows beside the picture (Info layout, «Car data + picture») go in the OEM's box with the picture: title and artist (two car values) up to 17 characters, instead of 3 rows of 8. Off (default until the probes P1/P2 are seen on glass): the 1.20 screen.",
+ "k.set.pictureRow3": "3rd row beside the picture",
+ "pb.g.P": "P. Text with the picture (OEM firmware)",
+ "pb.gh.P": "Exactly what FUN_090f76d8 sends: the 21 05 box in its picture variant (FF 50 90 49), three row slots centred in 17 and ended by 0D (an empty slot is only 0D), then the picture with type 10. The clean arrow (no OFF ROAD pixels). Each probe logs its bytes. Look: are the rows drawn, how many, beside the picture or over it?",
+ "pb.s.P1": "box with 2 rows (third slot empty), then the picture, type 10",
+ "pb.s.P2": "box with 3 rows, then the picture, type 10",
+ "pb.s.X4": "the clean arrow with \"300m\" in its header: mode 1, type 12 (FUN_090f87a4)",
+ "pb.s.S6": "the clean guidance picture, then B3 52 with prefix \"3\" and \"REPUBLIQUE PLACE DE LA\" (22, the OEM photo): does the panel wrap it to a second row?",
+ "pb.s.S7": "the clean guidance picture, then B3 52 with \">\" and \"LITOMSKA, ULICA 12345\" (21, past the Becker 14)",
+ "k.set.paneLongStreet": "Long line beside the picture (up to 63, the panel wraps)"
 }

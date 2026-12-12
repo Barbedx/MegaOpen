@@ -55,10 +55,18 @@ namespace Cfg
             void (*load)(Preferences&, const char*, Settings&);
             void (*save)(Preferences&, const char*, const Settings&);
         };
+        // One copy of the defaults for every field: a `static const Settings`
+        // inside each field's lambda was one more ~600-byte Settings in DRAM
+        // per field (~30 kB; env:direct stopped linking at one more field).
+        const Settings& defaults()
+        {
+            static const Settings d;
+            return d;
+        }
         template <auto M> Field field(const char* key)
         {
             return {key,
-                    [](Preferences& p, const char* k, Settings& s) { static const Settings d; get(p, k, s.*M, d.*M); },
+                    [](Preferences& p, const char* k, Settings& s) { get(p, k, s.*M, defaults().*M); },
                     [](Preferences& p, const char* k, const Settings& s) { put(p, k, s.*M); }};
         }
 
@@ -89,6 +97,8 @@ namespace Cfg
             field<&Settings::paneSpeed>("paneSpd"),
             field<&Settings::menuRowEdit>("menuRow"),
             field<&Settings::pictureText>("picText"),
+            field<&Settings::pictureRow3>("picRow3"),
+            field<&Settings::paneLongStreet>("longSt"),
             field<&Settings::trackSplashMs>("splashMs"),
             field<&Settings::paneCycleS>("paneCyc"),
             field<&Settings::mediaSource>("medSrc"),

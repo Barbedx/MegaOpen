@@ -166,6 +166,13 @@ namespace MegaOpen
 
         // Pure: same inputs and nowMs give the same bytes. Buffers >= ROW_MAX.
         void compose(uint32_t nowMs, char* row1, char* row2, char* row3) const;
+        // Two rows whatever the style: the title and the artist, each marqueed
+        // on cols() (the rows beside the picture, Cfg::Settings::pictureRow3 off).
+        void composeTwo(uint32_t nowMs, char* row1, char* row2) const
+        {
+            titleRow(nowMs, row1);
+            artistRow(nowMs, row2);
+        }
 
         // True when compose() now differs from the last markRendered(); an
         // unchanged repaint still costs 13 frames and an ACK each.

@@ -102,13 +102,15 @@ namespace App
             uint32_t g_panesSent = 0, g_panesFailed = 0;
             uint8_t g_paneSpeed = 1;
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
-            bool     g_pictureText = true;
+            bool     g_pictureText = false;
+            bool     g_pictureRow3 = false;
+            bool     g_paneLongStreet = false;
             char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
             bool     s_picDirty = false;
             char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
             bool     s_paneTextKnown = false;
             uint32_t s_paneTextMs = 0;
-            char     s_streetSent[MegaOpen::PaneText::LINE + 1] = {0};
+            char     s_streetSent[MegaOpen::PaneText::LINE_LONG + 1] = {0};
             bool     s_streetKnown = false;
             uint32_t s_streetMs = 0;
             char     s_lineSrc[MegaOpen::MediaScreen::ROW_MAX * 3] = {0};
@@ -181,6 +183,10 @@ namespace App
                     s_carSent[0][0] = 0;
                     g_media3.invalidate();
                 }
+                if (m.pictureRow3 != g_pictureRow3) { s_carSent[0][0] = 0; g_media3.invalidate(); }
+                g_pictureRow3 = m.pictureRow3;
+                if (m.paneLongStreet != g_paneLongStreet) s_streetKnown = false;
+                g_paneLongStreet = m.paneLongStreet;
                 g_pictureText = m.pictureText;
                 g_paneLine   = m.paneLine;
                 g_paneValue  = m.paneValue;
@@ -577,10 +583,17 @@ namespace App
                         if (picMode) {
                             // Owed to the picture block, which sends them with the
                             // picture; a failed delivery there sends both again.
-                            memcpy(s_picRows[0], r.a, sizeof(s_picRows[0]));
-                            memcpy(s_picRows[1], r.b, sizeof(s_picRows[1]));
-                            memcpy(s_picRows[2], r.c, sizeof(s_picRows[2]));
-                            s_picDirty = true;
+                            // Two rows (title, artist) unless the third is asked for.
+                            if (!g_pictureRow3) { g_media3.composeTwo(now, r.a, r.b); r.c[0] = 0; }
+                            // Only a change is owed (row 1's position moves every
+                            // second, and two rows may not show it).
+                            if (strcmp(r.a, s_picRows[0]) || strcmp(r.b, s_picRows[1]) ||
+                                strcmp(r.c, s_picRows[2])) {
+                                memcpy(s_picRows[0], r.a, sizeof(s_picRows[0]));
+                                memcpy(s_picRows[1], r.b, sizeof(s_picRows[1]));
+                                memcpy(s_picRows[2], r.c, sizeof(s_picRows[2]));
+                                s_picDirty = true;
+                            }
                             s_lastPaintMs = now;
                             g_media3.markRendered(now);
                         } else {
@@ -662,6 +675,8 @@ namespace App
                         else
                             MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols, mt, s_d.car->get(sg), fresh, true);
                     }
+                    // Beside the picture: two values unless the third row is asked for.
+                    if (picMode && !g_pictureRow3) r.c[0] = 0;
                     const bool changed = strcmp(r.a, s_carSent[0]) || strcmp(r.b, s_carSent[1]) ||
                                          strcmp(r.c, s_carSent[2]);
                     if (changed || (uint32_t)(now - s_carFullMs) >= 10000) {
@@ -871,8 +886,12 @@ namespace App
                         memcpy(s_lineSrc, src, sizeof(s_lineSrc));
                         s_lineSinceMs = now;
                     }
-                    char line[MegaOpen::PaneText::LINE + 1];
-                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line);
+                    // Long street: the whole line in one frame, the panel wraps it;
+                    // else the Becker cut, 15 a page.
+                    const uint8_t lineW = g_paneLongStreet ? MegaOpen::PaneText::LINE_LONG
+                                                           : MegaOpen::PaneText::LINE;
+                    char line[MegaOpen::PaneText::LINE_LONG + 1];
+                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line, lineW);
 
                     if (owed(s_paneTextKnown, !strcmp(paneValue, s_paneTextSent), s_paneTextMs)) {
                         r.op = PanelOps::Op::NavText;
@@ -883,7 +902,9 @@ namespace App
                     } else if (owed(s_streetKnown, !strcmp(line, s_streetSent), s_streetMs)) {
                         r.op = PanelOps::Op::NavStreet;
                         r.p[0] = navLayout;
-                        snprintf(r.a, sizeof(r.a), "%s", line);
+                        // Longer than r.a: the text by pointer (copied at the call).
+                        r.img = reinterpret_cast<const uint8_t*>(line);
+                        r.u16 = lineW;
                         s_streetMs = now;
                         s_streetKnown = false;
                         if (s_d.ops->submit(r)) {
@@ -1065,6 +1086,8 @@ namespace App
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
             g_pictureText = s.pictureText;
+            g_pictureRow3 = s.pictureRow3;
+            g_paneLongStreet = s.paneLongStreet;
             g_paneLine  = s.paneLine;
             g_paneValue = s.paneValue;
             g_splashMs  = s.trackSplashMs;
@@ -1101,6 +1124,8 @@ namespace App
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
             m.pictureText    = g_pictureText;
+            m.pictureRow3    = g_pictureRow3;
+            m.paneLongStreet = g_paneLongStreet;
             m.paneLine       = g_paneLine;
             m.paneValue      = g_paneValue;
             m.splashMs       = g_splashMs;
@@ -1252,6 +1277,8 @@ namespace App
                 }
                 m.paneCycleS = s.paneCycleS;
                 m.paneSpeed  = s.paneSpeed;
+                m.pictureRow3 = s.pictureRow3;
+                m.paneLongStreet = s.paneLongStreet;
                 m.paneLine   = s.paneLine;
                 m.paneValue  = s.paneValue;
                 m.splashMs   = s.trackSplashMs;

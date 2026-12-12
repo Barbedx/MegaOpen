@@ -170,11 +170,19 @@ namespace Cfg
         // the screen, as before (the rewrite is not yet seen on glass).
         bool     menuRowEdit = true;
         // The rows beside the picture (now-playing's Info layout, Car+icon) as the
-        // OEM draws them outside route guidance: three rows of 17 in the picture
-        // variant of the `21 05` box, sent with the picture (AffaDisplay 2.1
-        // showTextBesidePicture). Off: three info rows of 8 and the picture apart,
-        // as in 1.20. Not yet seen on glass, hence the switch.
-        bool     pictureText = true;
+        // OEM firmware sends them (FUN_090f76d8): rows of 17 in the picture variant
+        // of the `21 05` box, then the picture (AffaDisplay 2.1
+        // showTextBesidePicture). Off (the default until the probes P1/P2 show
+        // it on glass): three info rows of 8 and the picture apart, as in 1.20.
+        bool     pictureText = false;
+        // Its third row (the OEM was seen with two): off = title and artist
+        // (two car values), the third slot empty; on = the style's three rows.
+        bool     pictureRow3 = false;
+        // The line beside the picture whole, up to 63 characters in one `B3 52`
+        // (the panel wraps it at a word, as on an OEM radio's photo; AffaDisplay
+        // 2.1 showNavStreet maxChars) instead of 15-character pages (the Becker
+        // firmware's cut). Off until the probes S6/S7 show the wrap on glass.
+        bool     paneLongStreet = false;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.
