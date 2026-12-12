@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Companion: a window taller than wide (PiP, the launcher's vertical slot, split screen) shows the 3D car alone: no pages, dots, speed, chips or buttons; a wide window keeps today's layout, a wide PiP the compact one.
+
 ### Fixed
 - The value in the picture's right cell kept its unit only when it fitted: the battery read a bare «13.62» (the V cut off by the five cells). A value too long with its unit now loses decimals, rounded: «13.6V» (`MenuUi::signalValue`, everywhere it is short on room).
 - The media screen with no beat drew the chosen scene even when it was still or wrote times (the car: a still tryzub; TryzubClock's "0:59" beside the right cell's "0:59"): a scene that does not move, or draws a time or a clock, gives way to the VU while playing (the pause sign when paused).
