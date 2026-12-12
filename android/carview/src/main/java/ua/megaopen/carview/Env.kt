@@ -46,6 +46,17 @@ internal object Env {
         Panel(2, -14.8f, -3f, 5f, 2f, 0.25f, 0, 1, floatArrayOf(1.2f, 1.2f, 1.2f)),
     )
 
+    /** The panels' brightness: the raw car.js numbers clip the paint's highlights to white. */
+    private const val DIM = 0.6f
+    /** Each panel fades out over this much (metres) past its edge, so the highlights have soft rims. */
+    private const val EDGE = 0.35f
+
+    /** 1 inside half-size [h], 0 past h + EDGE, smooth between. */
+    private fun soft(dist: Float, h: Float): Float {
+        val x = ((h + EDGE - dist) / EDGE).coerceIn(0f, 1f)
+        return x * x * (3 - 2 * x)
+    }
+
     /** The radiance seen from the room's centre along (x, y, z), normalised. */
     fun radiance(d: FloatArray): FloatArray {
         var best = Float.MAX_VALUE
@@ -55,7 +66,8 @@ internal object Env {
             if (abs(dn) < 1e-6f) continue
             val t = p.at / dn
             if (t <= 0f || t >= best) continue
-            if (abs(d[p.u] * t - p.c0) <= p.h0 && abs(d[p.v] * t - p.c1) <= p.h1) { best = t; colour = p.rgb }
+            val w = soft(abs(d[p.u] * t - p.c0), p.h0) * soft(abs(d[p.v] * t - p.c1), p.h1)
+            if (w > 0f) { best = t; colour = FloatArray(3) { WALL[it] + (p.rgb[it] * DIM - WALL[it]) * w } }
         }
         // the floor (y -0.4, 30 x 30) before the walls
         if (d[1] < 0f) {
@@ -101,7 +113,7 @@ internal object Env {
         return out
     }
 
-    fun build(engine: Engine, size: Int = 64): Pair<IndirectLight, Texture> {
+    fun build(engine: Engine, size: Int = 256): Pair<IndirectLight, Texture> {
         var levels = 1
         while ((size shr levels) > 0) levels++
         val tex = Texture.Builder().width(size).height(size).levels(levels)

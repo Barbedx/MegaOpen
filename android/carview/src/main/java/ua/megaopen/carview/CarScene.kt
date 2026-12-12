@@ -166,7 +166,9 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             if (i > 1) break
         }
 
+        val t0 = android.os.SystemClock.elapsedRealtime()
         val (light, tex) = Env.build(engine)
+        android.util.Log.i("carview", "env: ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         ibl = light; envTexture = tex
         scene.indirectLight = ibl
 
