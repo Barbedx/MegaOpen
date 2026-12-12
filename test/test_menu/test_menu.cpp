@@ -132,6 +132,7 @@ void test_root_rows()
 void test_display_level()
 {
     Fixture f;
+    f.s.screenMode = (uint8_t)Cfg::ScreenMode::Music;   // the default is the box screen
     TEST_ASSERT_TRUE(f.into({"Display"}));
     TEST_ASSERT_EQUAL(6, f.e.count());
     TEST_ASSERT_EQUAL_STRING("< Back", f.item(0).c_str());
@@ -140,11 +141,10 @@ void test_display_level()
     TEST_ASSERT_EQUAL_STRING(pad("Music", ">").c_str(), f.item(3).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Car", ">").c_str(), f.item(4).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Popups", ">").c_str(), f.item(5).c_str());
-    // Picture: the box screens and the two-row street are check boxes.
+    // Picture: how the picture screens behave (which screen is Screen's alone:
+    // no switch here duplicates it, docs/design/screens.md).
     TEST_ASSERT_TRUE(f.into({"Picture"}));
-    TEST_ASSERT_EQUAL_STRING(box("Box screens", true).c_str(), f.item(1).c_str());
-    TEST_ASSERT_EQUAL_STRING(box("Anim pic only", true).c_str(), f.item(2).c_str());
-    TEST_ASSERT_EQUAL_STRING(box("2 rows+clock", false).c_str(), f.item(3).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("Anim pic only", true).c_str(), f.item(1).c_str());
     TEST_ASSERT_TRUE(f.go("Picture line"));
     TEST_ASSERT_TRUE(f.go("Picture text"));
     f.e.open();
@@ -1078,6 +1078,28 @@ void test_signal_labels()
     }
 }
 
+// The knob's screen list is the setting's list (Cfg::nextScreen): its order,
+// Clock and Auto skipped, a screen not offered skipped, wrapping.
+void test_next_screen_walks_the_one_list()
+{
+    using Cfg::ScreenMode;
+    auto u = [](ScreenMode m) { return (uint8_t)m; };
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Car), Cfg::nextScreen(u(ScreenMode::Music), 1, nullptr, nullptr));
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Street), Cfg::nextScreen(u(ScreenMode::CarIcon), 1, nullptr, nullptr));
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Music), Cfg::nextScreen(u(ScreenMode::BoxDrive), 1, nullptr, nullptr));
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::BoxDrive), Cfg::nextScreen(u(ScreenMode::Music), -1, nullptr, nullptr));
+    // Only the media screens offered (no car data): car pages skipped.
+    auto media = [](uint8_t s, void*) { return !Cfg::isBox(s) || Cfg::boxPage(s) == 0; };
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Music), Cfg::nextScreen(u(ScreenMode::BoxMedia), 1, media, nullptr));
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::BoxMedia), Cfg::nextScreen(u(ScreenMode::Street), 1, media, nullptr));
+    // From Clock (not a stop) the knob still moves on.
+    TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Street), Cfg::nextScreen(u(ScreenMode::Clock), 1, nullptr, nullptr));
+    // Every id is the page's and the menu's (one list).
+    for (uint8_t m = 0; m < u(ScreenMode::_Count); ++m) TEST_ASSERT_TRUE(strlen(Cfg::screenModeId(m)) > 0);
+    TEST_ASSERT_EQUAL_STRING("street", Cfg::screenModeId(u(ScreenMode::Street)));
+    TEST_ASSERT_EQUAL_STRING("box_engine", Cfg::screenModeId(u(ScreenMode::BoxEngine)));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1109,6 +1131,7 @@ int main(int, char**)
     RUN_TEST(test_display_level);
     RUN_TEST(test_screen_modes);
     RUN_TEST(test_auto_screen_rule);
+    RUN_TEST(test_next_screen_walks_the_one_list);
     RUN_TEST(test_splash_rule);
     RUN_TEST(test_popups_level);
     RUN_TEST(test_pane_rows_inactive_full_width);

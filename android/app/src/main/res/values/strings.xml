@@ -379,4 +379,5 @@
     <string name="upd_rb_low_voltage">saw the voltage drop</string>
     <string name="upd_rb_no_start">did not start in 15 s</string>
     <string name="upd_rb_reset">was reset at start</string>
+    <string name="car_door_no_overlay">No permission to draw over other apps: the door window cannot come up. Allow it below</string>
 </resources>

@@ -236,6 +236,29 @@ void test_v10_drops_the_rc2_picture_switches()
     TEST_ASSERT_TRUE(f.has("medLay"));
 }
 
+// v11: 1.20.1's screen switches become the one screen choice.
+void test_v11_switches_become_screens()
+{
+    struct Case { const char* mode; const char* box; const char* street; const char* want; };
+    const Case cases[] = {
+        {"0", "1", "0", "6"},            // boxes on: the box screen
+        {"2", nullptr, nullptr, "6"},    // never stored: its default was on
+        {"1", "0", nullptr, "1"},        // boxes off: the screen stays
+        {"3", "1", nullptr, "3"},        // Clock stays Clock
+        {"0", "1", "1", "5"},            // the street screen chosen
+    };
+    for (const Case& k : cases) {
+        Fake f;
+        f.kv = {{"cfgVer", "10"}, {"scrMode", k.mode}};
+        if (k.box) f.kv["boxScr"] = k.box;
+        if (k.street) f.kv["longSt"] = k.street;
+        TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+        TEST_ASSERT_EQUAL_STRING(k.want, f.kv["scrMode"].c_str());
+        TEST_ASSERT_FALSE(f.has("boxScr"));
+        TEST_ASSERT_FALSE(f.has("longSt"));
+    }
+}
+
 // A board at CURRENT runs nothing, even with an old key present.
 void test_a_current_board_runs_nothing()
 {
@@ -274,6 +297,7 @@ int main(int, char**)
     RUN_TEST(test_v8_keeps_a_stored_choice);
     RUN_TEST(test_v9_splash_mode_from_the_length_and_layout);
     RUN_TEST(test_v10_drops_the_rc2_picture_switches);
+    RUN_TEST(test_v11_switches_become_screens);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

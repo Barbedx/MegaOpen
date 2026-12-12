@@ -66,6 +66,7 @@ namespace App
 
             // ---- the car screen: three signals, instead of now-playing --------
             extern bool g_carScreen;
+            extern uint8_t g_screenMode;  // Cfg::ScreenMode: the screen chosen (the flags below follow it)
             extern bool g_carIcon;        // the rows beside the pane, the pane a picture (CarIcon)
             extern bool g_screenAuto;     // ScreenMode::Auto: the car screen while nothing plays
             extern bool g_carShown;       // a car screen is on the glass now (Car, Car+icon, Auto stopped)
@@ -113,17 +114,15 @@ namespace App
             // by the library; a picture makes the line unknown (it is sent
             // again after each one: whether a picture clears it is not known).
             extern uint8_t  g_paneLine, g_paneValue;
-            // Cfg::Settings::boxScreens: the box screens (BoxPages), paged by the knob; the rows go with the picture in
+            // The box screens (Cfg::ScreenMode Box*, BoxPages): the rows go with the picture in
             // one showTextBesidePicture (the picture block sends them), not apart.
             // s_picRows are the rows owed to the next one; s_picDirty: they changed.
-            extern bool     g_boxScreens;
             extern bool     g_boxPicOnly;    // B: the moving picture alone under the box
             // The box screens: page knob steps from the keys task (stepPage), the
             // page on the glass, when the last box went (the 1 s floor).
             extern std::atomic<int8_t> s_pageSteps;
             extern MegaOpen::BoxPages::Page s_boxPage;
             extern uint32_t s_boxMs;
-            extern bool     g_paneLongStreet; // «картинка + текст» as two rows in the street (B3 52)
             extern char     s_picRows[3][MegaOpen::PanelOps::STR_MAX];
             extern bool     s_picDirty;
             extern char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1];

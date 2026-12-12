@@ -18,14 +18,56 @@ namespace Cfg
     // Stored as the number, so new presets are appended.
     enum class CarPreset : uint8_t { Custom = 0, Trip, _Count };
 
-    // What the panel shows when nothing else holds the glass: one choice
-    // (the owner, 2026-12-11: two switches left "which one wins" unclear).
-    // Music: now-playing. Car: the car rows in its place. CarIcon: the car
-    // rows beside the pane, the pane the first row's picture (CarIcon.h).
-    // Clock: nothing of ours, the panel's own clock. Auto (#330): Music while
-    // something plays, Car once it has stopped (autoShowsCar).
-    // Stored as the number, so new modes are appended.
-    enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, Auto, _Count };
+    // THE SCREENS (docs/design/screens.md): what the panel shows when nothing
+    // else holds the glass, ONE choice (the owner, 2026-12-11 and 2026-12-12:
+    // "one model: the page, the panel menu and the knob read the same list; a
+    // new screen is added in one place"). This enum IS the list: the setting
+    // `screenMode` (page and panel menu, SettingsRegistry kScreenModes), the
+    // knob (turned while held: nextScreen() below) and the ui task's drawing
+    // (UiTask) all read it. Stored as the number: new screens are appended.
+    //   Music     now-playing in the chosen layout (Display › Music)
+    //   Car       the three car rows, full width
+    //   CarIcon   the car rows beside the first row's picture (CarIcon.h)
+    //   Clock     nothing of ours: the panel's own clock
+    //   Auto      Music while something plays, Car once it stopped (#330)
+    //   Street    two rows of now-playing beside the picture, the panel's clock
+    //             and temperature cells under them and our text in the right
+    //             cell (Cfg::PaneValue): the OEM guidance screen (`B3 52`, glass rc2)
+    //   Box*      the OEM box with the picture (`21 05` + `21 0B`, glass rc2):
+    //             now-playing, then the car pages (display/BoxPages.h)
+    enum class ScreenMode : uint8_t { Music = 0, Car, CarIcon, Clock, Auto, Street,
+                                      BoxMedia, BoxEngine, BoxTrip, BoxFuel, BoxClimate, BoxDrive,
+                                      _Count };
+    // The id the page, the panel menu and the settings file use (row = value).
+    inline const char* screenModeId(uint8_t m)
+    {
+        static const char* const kId[] = {"music", "car", "caricon", "clock", "auto", "street",
+                                          "box", "box_engine", "box_trip", "box_fuel", "box_climate", "box_drive"};
+        static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)ScreenMode::_Count, "one id a screen");
+        return m < (uint8_t)ScreenMode::_Count ? kId[m] : "music";
+    }
+    inline bool isBox(uint8_t m)
+    {
+        return m >= (uint8_t)ScreenMode::BoxMedia && m <= (uint8_t)ScreenMode::BoxDrive;
+    }
+    // A box screen's page, 0 = now-playing (BoxPages::Page has the same order).
+    inline uint8_t boxPage(uint8_t m) { return isBox(m) ? (uint8_t)(m - (uint8_t)ScreenMode::BoxMedia) : 0; }
+    // The screens the knob steps through (held and turned), in the list's own
+    // order; Clock and Auto are left to the menu and the page (not a look:
+    // "none" and "pick for me"). `offered` says whether a screen can show now
+    // (a car page with no value is skipped). The next one in `dir`, wrapping;
+    // `m` itself when no other is offered.
+    inline uint8_t nextScreen(uint8_t m, int8_t dir, bool (*offered)(uint8_t s, void* ctx), void* ctx)
+    {
+        const uint8_t n = (uint8_t)ScreenMode::_Count;
+        uint8_t s = m < n ? m : 0;
+        for (uint8_t k = 0; k < n; ++k) {
+            s = (uint8_t)((s + n + (dir < 0 ? -1 : 1)) % n);
+            if (s == (uint8_t)ScreenMode::Clock || s == (uint8_t)ScreenMode::Auto) continue;
+            if (!offered || offered(s, ctx)) return s;
+        }
+        return m;
+    }
     inline bool showsMedia(uint8_t m) { return m != (uint8_t)ScreenMode::Clock; }
     // Car always; Auto's car screen is decided as it goes (autoShowsCar).
     inline bool showsCar(uint8_t m)
@@ -67,9 +109,10 @@ namespace Cfg
     //   PaneLine:  Off; Track ("Artist - Title", in pages); Car (the car
     //              screen's first row).
     //   PaneValue: Off; Clock ("12:34", not while a clock is drawn already);
+    //              Car (the car screen's first value, 5 cells);
     //              Position (the track's elapsed time).
     enum class PaneLine : uint8_t { Off = 0, Track, Car, _Count };
-    enum class PaneValue : uint8_t { Off = 0, Clock, Position, _Count };
+    enum class PaneValue : uint8_t { Off = 0, Clock, Position, Car, _Count };
 
     struct Settings {
         // network
@@ -130,7 +173,7 @@ namespace Cfg
         bool     autoTime = true;
 
         // What the panel shows (ScreenMode). Persisted.
-        uint8_t  screenMode = (uint8_t)ScreenMode::Music;
+        uint8_t  screenMode = (uint8_t)ScreenMode::BoxMedia;
 
         // The car screen's rows (ScreenMode::Car): one signal per row of a
         // fullscreen. carSig holds Vehicle::Sig ids, SIG_COUNT = an empty
@@ -169,23 +212,11 @@ namespace Cfg
         // AffaDisplay setMenuRow) instead of sending the screen again. Off:
         // the screen, as before (the rewrite is not yet seen on glass).
         bool     menuRowEdit = true;
-        // The box screens (display/BoxPages.h): the OEM firmware's `21 05` box in
-        // its picture variant, three rows of 17 (the first a title with a line
-        // under it) and the 48x48 picture beside them (FUN_090f76d8, glass rc2
-        // P1/P2), for now-playing and the car pages, paged by turning the right
-        // knob while holding it. Off: the screens of 1.20 (layouts, Car, Car+icon).
-        bool     boxScreens = true;
         // How a box screen moves (UiTask): on = B, the box again only when its
         // text changes and the moving picture alone (`21 0B`), ~8/s; off = A,
         // box and picture together at most every 150 ms (if the panel drops the
         // box under a picture alone: probe P3).
         bool     boxPicOnly = true;
-        // «Картинка + текст» as two rows in the street beside the picture: one
-        // `B3 52` (AffaDisplay 2.1 showNavStreet, up to 63), which the panel wraps
-        // by characters, 15 a row, keeping its clock and temperature (glass, rc2
-        // S6/S7). Row 1 the title (a car value), row 2 the artist (the next one).
-        // Off: the info rows of 8, as in 1.20. Not with the box screens on.
-        bool     paneLongStreet = false;
 
         // After a title change, a full-width title/artist/album fullscreen
         // (SplashMode: where), for trackSplashMs, 1..20 s.

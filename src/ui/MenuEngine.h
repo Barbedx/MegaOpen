@@ -11,7 +11,8 @@
 //   ├─ < Exit        closes the menu (the cursor opens on the row below it)
 //   ├─ the registry's top-level F_MENU groups but Service (Display, Sources,
 //   │  Lights), each a list of its available children; a child group opens
-//   │  another level (Display › Music, Car, Popups)
+//   │  another level (Display › Picture, Music, Car, Popups); Display ›
+//   │  Screen is the one screen list (docs/design/screens.md)
 //   ├─ Live data     one row per signal group the car has data for, then the
 //   │                signals of that group, read-only
 //   ├─ Network       header: the address; Show address (the full-size

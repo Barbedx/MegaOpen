@@ -28,16 +28,24 @@ class ShutTimerTest {
 }
 
 class DoorWindowWantedTest {
-    @Test fun notOverOurOwnScreens() {
-        assertTrue(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 0f))
-        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = true, speedKmh = 0f))
-        assertFalse(DoorWindow.wanted(enabled = false, ownScreenShown = false, speedKmh = 0f))
+    @Test fun alsoWithTheCarScreenUpButNotWhenOff() {
+        // 2026-12-12: the car screen in PiP counted as "shown" and the window never came.
+        assertTrue(DoorWindow.wanted(enabled = true, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted(enabled = false, speedKmh = 0f))
+    }
+
+    @Test fun theLogSaysWhyItIsNotUp() {
+        assertEquals(null, DoorWindow.whyNot(enabled = true, allowed = true, real = true, speedKmh = 0f))
+        assertEquals("off in the settings", DoorWindow.whyNot(false, true, true, 0f))
+        assertEquals("no permission to draw over other apps", DoorWindow.whyNot(true, false, true, 0f))
+        assertEquals("demo or hand-set doors", DoorWindow.whyNot(true, true, false, 0f))
+        assertEquals("the car is moving", DoorWindow.whyNot(true, true, true, 30f))
     }
 
     @Test fun notWhileMoving() {
-        assertTrue(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 4.9f))
-        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 5f))
-        assertFalse(DoorWindow.wanted(enabled = true, ownScreenShown = false, speedKmh = 60f))
+        assertTrue(DoorWindow.wanted(enabled = true, speedKmh = 4.9f))
+        assertFalse(DoorWindow.wanted(enabled = true, speedKmh = 5f))
+        assertFalse(DoorWindow.wanted(enabled = true, speedKmh = 60f))
     }
 }
 

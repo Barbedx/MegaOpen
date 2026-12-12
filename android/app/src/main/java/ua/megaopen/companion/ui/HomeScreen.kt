@@ -213,7 +213,7 @@ private fun MediaDiagBlock(graph: AppGraph) {
             toast(ctx, ctx.getString(R.string.mdiag_copied))
         }) { Text(stringResource(R.string.mdiag_copy_adb)) }
     }
-    VisualizerTestBlock()
+    VisualizerTestBlock(graph)
 }
 
 @Composable
@@ -303,11 +303,18 @@ private fun LinkRow(graph: AppGraph, state: BoardConnection.State) {
 // the music? Start asks RECORD_AUDIO, then the bars should move while music plays
 // through Android (Spotify, a player). Nothing goes to the board.
 @Composable
-private fun VisualizerTestBlock() {
+private fun VisualizerTestBlock(graph: AppGraph) {
     val ctx = LocalContext.current
     val probe = androidx.compose.runtime.remember { VisualizerProbe() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { probe.stop() } }
     val s by probe.state.collectAsStateWithLifecycle()
+    // A refusal goes into the board's log too: the record that leaves the car.
+    androidx.compose.runtime.LaunchedEffect(s.error) {
+        if (s.error.isNotEmpty()) graph.boardLog.say("visualizer: refused: ${s.error}")
+    }
+    androidx.compose.runtime.LaunchedEffect(s.nonSilent > 0, s.frames >= 50) {
+        if (s.frames >= 50) graph.boardLog.say("visualizer: ${s.frames} captures, ${s.nonSilent} with sound")
+    }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) probe.start() else toast(ctx, ctx.getString(R.string.vis_denied)) }

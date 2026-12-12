@@ -17,7 +17,7 @@ SCR.screen={title:'nav.screen',async render(m){
  const srcs=enumList('mediaSrc').filter(e=>e.pick&&(ams||!e.ams)).map(e=>[e.v,e.name]),pv=mediaFlat(me).pane;
  m.innerHTML=
  card(t('sc.panel'),
-  row(t('sc.show'),seg('/api/settings|screenMode',regOpts('screenMode'),se.screenMode),'',t('sc.showH'))+
+  row(t('sc.show'),sel('/api/settings|screenMode',regOpts('screenMode'),se.screenMode,'data-str'),'',t('sc.showH'))+
   `<div class="glasswrap"><canvas id="glass" class="glassC" role="img" aria-label="${esc(t('sc.preview'))}"></canvas><small class="muted" id="glassW"></small></div>`+
   row(t('sc.layout'),sel('/api/media|layout',lays.map(l=>[l.id,l.name]),me.layout,'data-str'),lays.length<CAT.layouts.length?esc(t('sc.onlyLayouts',panel.name,lays.map(l=>l.name.split(' · ')[0].toLowerCase()).join(', '))):'')+
   '<div id="lp">'+lpHTML(me)+'</div>'+
@@ -34,7 +34,7 @@ SCR.screen={title:'nav.screen',async render(m){
   row(t('sc.animSpeed'),num('/api/media|paneSpeed',(me.pane||{}).speed,'min="1" max="6"'))+
   row(t('sc.cycle'),num('/api/media|paneCycleS',(me.pane||{}).cycleS,'min="5" max="600"'))+
   /* біля картинки (і в «Дані авто + картинка»): рядок B3 52 і текст на самій картинці, AffaDisplay 2.0 */
-  setById(se,'boxScreens',t('sc.boxScreensH'))+setById(se,'boxPicOnly',t('sc.boxPicOnlyH'))+setById(se,'paneLine',t('sc.paneLineH'))+setById(se,'paneLongStreet',t('sc.paneLongStreetH'))+setById(se,'paneValue')+
+  setById(se,'boxPicOnly',t('sc.boxPicOnlyH'))+setById(se,'paneLine',t('sc.paneLineH'))+setById(se,'paneValue')+
   `<details class="sub" id="drawD"><summary>${t('sc.draw')}</summary><div class="drawbox">
    <canvas class="ed" id="ed" width="48" height="48" aria-label="${esc(t('sc.editor'))}"></canvas>
    <div class="seg" id="edTool" data-v="pen"><button type="button" data-val="pen" class="on">${t('sc.pen')}</button><button type="button" data-val="erase">${t('sc.erase')}</button></div>

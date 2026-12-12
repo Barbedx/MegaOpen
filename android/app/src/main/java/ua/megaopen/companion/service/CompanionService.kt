@@ -99,7 +99,17 @@ class CompanionService : LifecycleService() {
                     doors.prewarm()
                     // the demo's and the car screen's controls' doors are not the car's: no popup for them
                     val real = f.source != "demo" && !f.byHand
-                    if (real && DoorWindow.wanted(true, graph.carScreen.value, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                    if (real && DoorWindow.wanted(true, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                }
+                // Why it would not come up, said once per change into the board's log (the owner:
+                // "the overlay does not always start"): the record that leaves the car.
+                val why = DoorWindow.whyNot(dw, AlertWindow.allowed(this@CompanionService),
+                    f.source != "demo" && !f.byHand, f.state.speedKmh)
+                if (why != doorWhy) {
+                    doorWhy = why
+                    val line = "door window: " + (why?.let { "not shown: $it" } ?: "ready")
+                    android.util.Log.i("MegaOpen", line)
+                    graph.boardLog.say(line)
                 }
             }
         }
@@ -123,6 +133,7 @@ class CompanionService : LifecycleService() {
         speak(text)
         reminders?.onAlert(a, text)
     }
+    private var doorWhy: String? = "start"
     private val window by lazy { AlertWindow(this) }
     private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
 
@@ -141,7 +152,9 @@ class CompanionService : LifecycleService() {
             itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
         }
         graph.connection.poke()
-        return super.onStartCommand(intent, flags, startId)
+        super.onStartCommand(intent, flags, startId)
+        // Brought back after the process dies: the door window and the alerts run with it.
+        return START_STICKY
     }
 
     override fun onDestroy() {

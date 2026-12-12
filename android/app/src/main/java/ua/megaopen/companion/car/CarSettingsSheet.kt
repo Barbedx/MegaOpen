@@ -84,6 +84,15 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_slot_car, l.slotCar) { set(l.copy(slotCar = it)) }
 
                 Toggle(R.string.car_door_window, l.doorWindow) { set(l.copy(doorWindow = it)) }
+                if (l.doorWindow && !ua.megaopen.companion.service.AlertWindow.allowed(LocalContext.current)) {
+                    // Said plainly: without this Android permission the door window never comes up.
+                    val ctx = LocalContext.current
+                    Label(R.string.car_door_no_overlay)
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text(stringResource(R.string.window_allow)) }
+                }
                 if (l.doorWindow) PctChoice(R.string.car_door_size, listOf(70, 85, 100), l.doorSize) { set(l.copy(doorSize = it)) }
                 if (l.doorWindow) Toggle(R.string.car_door_car_only, l.doorCarOnly) { set(l.copy(doorCarOnly = it)) }
                 if (l.doorWindow) PctChoice(R.string.car_door_opacity, listOf(40, 60, 80, 100), l.doorOpacity) { set(l.copy(doorOpacity = it)) }

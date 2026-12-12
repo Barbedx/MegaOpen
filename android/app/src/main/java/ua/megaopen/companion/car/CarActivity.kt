@@ -158,7 +158,7 @@ class CarActivity : ComponentActivity() {
             ?.let { car.lookFrom(it[0], it[1], it[2]) }
     }
 
-    // On screen (full, PiP or the launcher's slot): the door window stays away, the car shows the doors itself.
+    // On screen (full, PiP or the launcher's slot). The door window no longer stays away for it (2026-12-12).
     override fun onStart() {
         super.onStart()
         graph.carScreen.value = true

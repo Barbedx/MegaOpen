@@ -76,14 +76,13 @@ namespace App
             uint8_t  paneSpeed = 1;
             uint8_t  paneLine = 0;          // Cfg::PaneLine
             uint8_t  paneValue = 0;         // Cfg::PaneValue
-            bool     boxScreens = true;     // Cfg::Settings::boxScreens
             bool     boxPicOnly = true;     // Cfg::Settings::boxPicOnly
-            bool     paneLongStreet = false; // Cfg::Settings::paneLongStreet
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel
             // The car screen instead of now-playing: three Vehicle::Sig ids,
             // SIG_COUNT = an empty row (Cfg::Settings::carSig).
             bool     carScreen = false;
+            uint8_t  screenMode = 0;         // Cfg::ScreenMode, the one list (docs/design/screens.md)
             bool     carIcon = false;        // ScreenMode::CarIcon: beside a picture
             bool     screenAuto = false;     // ScreenMode::Auto
             uint8_t  splashMode = 1;         // Cfg::SplashMode

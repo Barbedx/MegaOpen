@@ -119,11 +119,7 @@ namespace Cfg
         // Cfg::ScreenMode, row = value; the ids are what the panel menu shows.
         const SEnum kScreenModes = {
             [] { return (uint8_t)ScreenMode::_Count; },
-            [](uint8_t i) -> const char* {
-                static const char* const kId[] = {"music", "car", "caricon", "clock", "auto"};
-                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)ScreenMode::_Count, "one id a mode");
-                return i < (uint8_t)ScreenMode::_Count ? kId[i] : "music";
-            },
+            [](uint8_t i) { return screenModeId(i); },      // Settings.h: the one list
             [](uint8_t) -> const char* { return nullptr; },
             "screenMode",
         };
@@ -154,7 +150,7 @@ namespace Cfg
         const SEnum kPaneValues = {
             [] { return (uint8_t)PaneValue::_Count; },
             [](uint8_t i) -> const char* {
-                static const char* const kId[] = {"off", "clock", "position"};
+                static const char* const kId[] = {"off", "clock", "position", "car"};
                 static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)PaneValue::_Count, "one id a value");
                 return i < (uint8_t)PaneValue::_Count ? kId[i] : "off";
             },
@@ -391,12 +387,8 @@ namespace Cfg
             // The box screens (BoxPages), the two-row street (B3 52), the line
             // beside the picture and its own text (Cfg::PaneLine, PaneValue).
             G("display.pic", "Picture", "display", WM),
-            {"boxScreens", "Box screens", "display.pic", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.boxScreens), S_PUT(s.boxScreens = v != 0)},
             {"boxPicOnly", "Anim pic only", "display.pic", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.boxPicOnly), S_PUT(s.boxPicOnly = v != 0)},
-            {"paneLongStreet", "2 rows+clock", "display.pic", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.paneLongStreet), S_PUT(s.paneLongStreet = v != 0)},
             {"paneLine", "Picture line", "display.pic", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kPaneLines, S_GET(s.paneLine), S_PUT(s.paneLine = (uint8_t)v)},
             {"paneValue", "Picture text", "display.pic", SType::Enum, WM, AP_UI,

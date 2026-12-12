@@ -5,6 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.2] - 2026-12-12
+
+### Changed
+- **The screens are one list** (docs/design/screens.md, the owner's screens audit): what the panel shows is the one setting «Що показує щиток» (`screenMode`), the same on the page, in the panel menu (Display › Screen) and on the right knob. The box screens are screens of that list (`box`, `box_engine`, `box_trip`, `box_fuel`, `box_climate`, `box_drive`) and so is the new `street`; 1.20.1's side switches «Екрани-бокси» and «2 rows+clock», which overrode it, are gone (settings schema v11 carries a board's choice over: boxes on = the `box` screen, the street on = `street`).
+- **The right knob turned while held steps that list** (in its order, Clock and Auto left to the menu, a car page with no value skipped) and stores the choice, so the page and the menu show it. Auto no longer throws the knob's page back.
+
+### Added
+- **The `street` screen**: two rows of now-playing (title / artist, then the album) beside the picture, the panel's own clock and outside temperature cells under them, and our text in the right cell: the clock, the track's position or, new, a car value («Текст на картинці» = «Авто: значення рядка 1»). The picture is the chosen scene, or play/pause.
+
+### Fixed
+- Box screens: the values ran under the picture's frame line ("80C" read "80(", the V of "12.43V" hidden): rows are 16 cells now.
+- Switching screens: the old screen's full-width box is taken down first, so it no longer swallows or garbles the next screen.
+- Companion: the door window shows also while the car screen is up (it never came while the car sat in PiP); the board's log says why it is not up (off, no overlay permission, demo doors, moving), the car settings say plainly when the overlay permission is missing; the service is restarted when its process dies.
+- Companion: a Visualizer refusal is written into the board's log.
+
 ## [1.20.1] - 2026-12-12
 
 ### Fixed

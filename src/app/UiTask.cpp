@@ -63,6 +63,7 @@ namespace App
             uint32_t g_resyncs = 0;         // times registration was lost since boot
             bool                  g_mediaAuto = false;
             bool     g_carScreen = false;
+            uint8_t  g_screenMode = (uint8_t)Cfg::ScreenMode::BoxMedia;
             bool     g_carIcon = false;
             bool     g_screenAuto = false;
             bool     g_carShown = false;
@@ -103,12 +104,10 @@ namespace App
             uint32_t g_panesSent = 0, g_panesFailed = 0;
             uint8_t g_paneSpeed = 1;
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
-            bool     g_boxScreens = true;
             bool     g_boxPicOnly = true;
             std::atomic<int8_t> s_pageSteps{0};
             MegaOpen::BoxPages::Page s_boxPage = MegaOpen::BoxPages::Page::Media;
             uint32_t s_boxMs = 0;
-            bool     g_paneLongStreet = false;
             char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
             bool     s_picDirty = false;
             char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
@@ -173,6 +172,43 @@ namespace App
                 return c;
             }
 
+            // ---- the screen (Cfg::ScreenMode, the one list) ----------------------------
+            // A new screen on the glass: every layer draws again.
+            bool s_hideOnChange = false;   // the old screen's full-width box still to take down
+            void screenChanged()
+            {
+                s_hideOnChange = true;
+                g_paneResend = true;
+                s_picDirty = true;
+                s_carSent[0][0] = 0;
+                s_streetKnown = false;
+                g_media3.invalidate();
+            }
+
+            // The knob's step (held and turned): the next screen of the same list
+            // the page and the panel menu choose from (Cfg::nextScreen), at once on
+            // the glass, and stored as the setting itself (PanelMenu::requestSet),
+            // so the page and the menu show it too.
+            void stepScreen(int8_t dir, uint32_t now)
+            {
+                struct Ctx { MegaOpen::BoxPages::Car car; } ctx{boxCar(now)};
+                auto offered = [](uint8_t s, void* p) {
+                    if (!Cfg::isBox(s)) return true;
+                    const auto& car = static_cast<Ctx*>(p)->car;
+                    return MegaOpen::BoxPages::shown((MegaOpen::BoxPages::Page)Cfg::boxPage(s), &car);
+                };
+                const uint8_t m = Cfg::nextScreen(g_screenMode, dir, offered, &ctx);
+                if (m == g_screenMode) return;
+                g_screenMode = m;
+                g_mediaAuto  = Cfg::showsMedia(m);
+                g_carScreen  = Cfg::showsCar(m);
+                g_carIcon    = m == (uint8_t)Cfg::ScreenMode::CarIcon;
+                g_screenAuto = m == (uint8_t)Cfg::ScreenMode::Auto;
+                screenChanged();
+                PanelMenu::requestSet("screenMode", m);
+                LOGI("ui", "screen: %s (knob)", Cfg::screenModeId(m));
+            }
+
             // ---- the web's settings and pokes, applied here --------------------------
             void applySettings()
             {
@@ -200,15 +236,9 @@ namespace App
                 if ((m.paneLine != (uint8_t)Cfg::PaneLine::Off) != (g_paneLine != (uint8_t)Cfg::PaneLine::Off))
                     g_paneResend = true;
                 if (m.paneValue != g_paneValue) s_paneTextKnown = false;
-                // The rows move between the box and the info rows: both repaint.
-                if (m.boxScreens != g_boxScreens) {
-                    g_paneResend = true;
-                    s_carSent[0][0] = 0;
-                    g_media3.invalidate();
-                }
-                if (m.paneLongStreet != g_paneLongStreet) s_streetKnown = false;
-                g_paneLongStreet = m.paneLongStreet;
-                g_boxScreens = m.boxScreens;
+                // Another screen (Cfg::ScreenMode): everything draws again.
+                if (m.screenMode != g_screenMode) screenChanged();
+                g_screenMode = m.screenMode;
                 if (m.boxPicOnly != g_boxPicOnly) s_picDirty = true;   // the box at once, the new way
                 g_boxPicOnly = m.boxPicOnly;
                 g_paneLine   = m.paneLine;
@@ -453,6 +483,13 @@ namespace App
                     }
                     return;
                 }
+                // Another screen: the old one's full-width box (the `21 05` box of a
+                // box screen, a fullscreen) comes down first, or it swallows the new
+                // screen's text (WIRE-SPEC 8.6): hidePopup() is the same three bytes
+                // as hideFullscreenText(). Then the new screen draws (screenChanged).
+                if (s_hideOnChange && ps.registered && !listenOnly) {
+                    if (s_d.ops->postHidePopup()) s_hideOnChange = false;
+                }
                 // Back from a failed update: everything draws again.
                 if (s_otaWas) {
                     s_otaWas = false;
@@ -543,45 +580,23 @@ namespace App
                 const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
                     g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
                         ? Vehicle::meta(g_carSig[0]).unit : nullptr);
-                // «Картинка + текст»: now-playing's narrow layouts (Info, Text: the
-                // panel's clock and temperature stay with Text), or Car+icon.
-                const bool picScreen =
-                    ps.carminat && (g_carShown ? g_carIcon
-                                               : g_mediaAuto && MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()));
-                // The box screens (boxScreens, on by default; display/BoxPages.h):
-                // whenever our screens are on (not Clock), the page on the glass is
-                // the OEM's `21 05` box with the picture (rc2 P1/P2), now-playing
-                // or a car page; the right knob turned held pages (stepPage). The
-                // picture block sends them; the rows, the car screen, the street
-                // line and the text on the picture stay off.
-                const bool picMode = g_boxScreens && ps.carminat && g_mediaAuto;
+                // The screen chosen (Cfg::ScreenMode, the one list): the knob turned
+                // held steps it (stepScreen), as the page and the panel menu set it.
                 {
-                    using namespace MegaOpen::BoxPages;
-                    static bool s_boxCarWas = false, s_boxWas = false;
                     const int8_t steps = s_pageSteps.exchange(0, std::memory_order_relaxed);
-                    if (picMode) {
-                        const Car car = boxCar(now);
-                        // Car or now-playing chosen (the screen mode, Auto's turn): its first page.
-                        if (!s_boxWas || g_carShown != s_boxCarWas) {
-                            s_boxPage = g_carShown ? firstCar(&car) : Page::Media;
-                            s_picDirty = true;
-                        }
-                        for (int8_t i = 0; i != steps; i += steps > 0 ? 1 : -1) {
-                            s_boxPage = step(s_boxPage, steps > 0 ? 1 : -1, &car);
-                            s_picDirty = true;
-                        }
-                        // A car page whose signals went: the next one shown.
-                        if (!shown(s_boxPage, &car)) { s_boxPage = step(s_boxPage, 1, &car); s_picDirty = true; }
-                        if (steps) LOGI("ui", "box: page %s", s_boxPage == Page::Media ? "media" : title(s_boxPage));
-                    }
-                    s_boxWas = picMode;
-                    s_boxCarWas = g_carShown;
+                    for (int8_t i = 0; i != steps; i += steps > 0 ? 1 : -1) stepScreen(steps > 0 ? 1 : -1, now);
                 }
-                // Two rows in the street beside the picture (paneLongStreet, off by
-                // default): the OEM's guidance screen, which keeps the panel's
-                // clock and temperature (rc2 S6/S7). One `B3 52`, the panel wraps
-                // it 15 a row; the info rows are not sent.
-                const bool streetMode = g_paneLongStreet && !picMode && picScreen;
+                // A box screen (Box*): the OEM's `21 05` box with the picture (rc2
+                // P1/P2), now-playing or a car page (display/BoxPages.h). The picture
+                // block sends it; the rows, the car screen, the street line and the
+                // text on the picture stay off.
+                const bool picMode = Cfg::isBox(g_screenMode) && ps.carminat && g_mediaAuto;
+                s_boxPage = (MegaOpen::BoxPages::Page)Cfg::boxPage(g_screenMode);
+                // The street screen (Street): two rows of now-playing beside the
+                // picture in the OEM's guidance street line, which the panel wraps 15
+                // a row, its clock and temperature cells under them (rc2 S6/S7); our
+                // text in the right cell (Cfg::PaneValue). The info rows are not sent.
+                const bool streetMode = g_screenMode == (uint8_t)Cfg::ScreenMode::Street && ps.carminat;
                 static bool s_streetModeWas = false;
                 if (streetMode != s_streetModeWas) { g_paneResend = true; s_streetKnown = false; }
                 s_streetModeWas = streetMode;
@@ -613,8 +628,15 @@ namespace App
                 if (picMode) {
                     // no text on the picture
                 } else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
-                    !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
+                    !streetMode && !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
                     snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
+                // A car value (the car screen's first row), five cells: "92C", "12.43".
+                else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Car && s_d.car &&
+                         g_carSig[0] < Vehicle::SIG_COUNT && s_d.car->has(g_carSig[0])) {
+                    const uint8_t sg = g_carSig[0];
+                    MenuUi::signalValue(paneValue, sizeof(paneValue), Vehicle::meta(sg), s_d.car->get(sg),
+                                        s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS, true);
+                }
                 // The position: asked for, or the clock asked for where the panel
                 // draws its own (Text) or a face shows it: then the track's time.
                 else if (paneShown && g_paneValue != (uint8_t)Cfg::PaneValue::Off && !g_carShown &&
@@ -749,10 +771,7 @@ namespace App
                     // Car+icon: the three rows beside the pane (the info screen,
                     // 8 columns), the pane a picture (below). Else a fullscreen.
                     r.op = g_carIcon ? PanelOps::Op::InfoPopup : PanelOps::Op::Fullscreen;
-                    // The street mode: 15, a row of the panel's wrap (below).
-                    const uint8_t cols = !g_carIcon ? MegaOpen::FS_COLS
-                                         : streetMode ? MegaOpen::PaneText::ROW
-                                                    : MegaOpen::MediaScreen::COLS_INFO;
+                    const uint8_t cols = g_carIcon ? MegaOpen::MediaScreen::COLS_INFO : MegaOpen::FS_COLS;
                     char* rows[3] = {r.a, r.b, r.c};
                     // No "?" for an unverified decode on this screen (#330: the driver
                     // cannot act on it; Live data and the page keep it).
@@ -776,14 +795,12 @@ namespace App
                         // Car+icon: the row beside a battery or a thermometer is the value
                         // alone, the picture says what it is (not beside the clock). In 8
                         // columns only: 17 hold the name too.
-                        if (g_carIcon && !streetMode && i == 0 &&
+                        if (g_carIcon && i == 0 &&
                             MegaOpen::CarIcon::forUnit(mt.unit) != MegaOpen::CarIcon::Icon::Clock)
                             MenuUi::signalValue(rows[i], PanelOps::STR_MAX, mt, s_d.car->get(sg), fresh, true);
                         else
                             MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols, mt, s_d.car->get(sg), fresh, true);
                     }
-                    // The street mode: two values.
-                    if (streetMode) r.c[0] = 0;
                     const bool changed = strcmp(r.a, s_carSent[0]) || strcmp(r.b, s_carSent[1]) ||
                                          strcmp(r.c, s_carSent[2]);
                     if (changed || (uint32_t)(now - s_carFullMs) >= 10000) {
@@ -791,12 +808,8 @@ namespace App
                         r.yields = true;
                         r.epoch  = s_holdSeq;
                         r.quiet  = true;
-                        // The street mode's two go in the street (below).
-                        if (streetMode)
-                            for (uint8_t i = 0; i < 3; ++i)
-                                snprintf(s_picRows[i], sizeof(s_picRows[i]), "%s", rows[i]);
                         // A refusal leaves s_carSent as it was: the next pass tries again.
-                        if (streetMode || s_d.ops->submit(r)) {
+                        if (s_d.ops->submit(r)) {
                             for (uint8_t i = 0; i < 3; ++i)
                                 snprintf(s_carSent[i], sizeof(s_carSent[i]), "%s", rows[i]);
                             s_carFullMs = now;
@@ -816,13 +829,13 @@ namespace App
                 const uint8_t lineW = streetMode ? MegaOpen::PaneText::LINE_LONG : MegaOpen::PaneText::LINE;
                 char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
                 if (lineOn && streetMode) {
-                    const char* t = g_carShown ? s_picRows[0] : g_media3.title();
-                    const char* a = g_carShown ? s_picRows[1] : g_media3.artist();
+                    const char* t = g_media3.title();
+                    const char* a = g_media3.artist();
                     // Row 2 takes turns: the artist, then the album (when there is one).
-                    if (!g_carShown && g_media3.album()[0] &&
+                    if (g_media3.album()[0] &&
                         ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2)
                         a = g_media3.album();
-                    if (!g_carShown && !strcmp(t, "---")) t = "";     // the head unit's placeholder
+                    if (!strcmp(t, "---")) t = "";     // the head unit's placeholder
                     char src[sizeof(s_lineSrc)];
                     snprintf(src, sizeof(src), "%s\n%s", t, a);
                     if (strcmp(src, s_lineSrc) != 0) {
@@ -973,6 +986,11 @@ namespace App
                     // Several steps per image: the wire delivers ~2 images/s.
                     for (uint8_t i = 0; i < (g_paneSpeed ? g_paneSpeed : 1); ++i) g_pane.step();
                     g_pane.compose(s_paneNext);
+                    // The street screen with no scene chosen: what the player does.
+                    if (streetMode && !g_pane.on())
+                        MegaOpen::CarIcon::draw(g_media3.state() == MegaOpen::MediaScreen::State::Playing
+                                                    ? MegaOpen::CarIcon::Icon::Play : MegaOpen::CarIcon::Icon::Pause,
+                                                0, s_paneNext);
 
                     // Car+icon: the first row's picture instead of the music's scene
                     // (which keeps running unseen, so it goes on where it was). The
@@ -1273,6 +1291,7 @@ namespace App
             g_autoTime  = s.autoTime;
             g_mediaAuto = Cfg::showsMedia(s.screenMode);
             g_carScreen = Cfg::showsCar(s.screenMode);
+            g_screenMode = s.screenMode;
             g_carIcon   = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
             g_screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
             g_splashMode = s.splashMode;
@@ -1283,9 +1302,7 @@ namespace App
             g_media3.setCols(MegaOpen::MediaScreen::colsFor(g_media3.layout()));
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
-            g_boxScreens = s.boxScreens;
             g_boxPicOnly = s.boxPicOnly;
-            g_paneLongStreet = s.paneLongStreet;
             g_paneLine  = s.paneLine;
             g_paneValue = s.paneValue;
             g_splashMs  = s.trackSplashMs;
@@ -1321,14 +1338,13 @@ namespace App
             m.paneScene      = g_pane.scene();
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
-            m.boxScreens    = g_boxScreens;
             m.boxPicOnly    = g_boxPicOnly;
-            m.paneLongStreet = g_paneLongStreet;
             m.paneLine       = g_paneLine;
             m.paneValue      = g_paneValue;
             m.splashMs       = g_splashMs;
             m.autoTime       = g_autoTime;
             m.carScreen      = g_carScreen;
+            m.screenMode     = g_screenMode;
             m.carIcon        = g_carIcon;
             m.screenAuto     = g_screenAuto;
             m.splashMode     = g_splashMode;
@@ -1462,7 +1478,6 @@ namespace App
                 m.mediaAuto = Cfg::showsMedia(s.screenMode);
                 // Width follows the layout, as POST /api/media does.
                 if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
-                m.boxScreens = s.boxScreens;
                 m.boxPicOnly = s.boxPicOnly;
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());
                 // A pane choice is applied once (sceneSeq); restaging an
@@ -1474,12 +1489,12 @@ namespace App
                 }
                 m.paneCycleS = s.paneCycleS;
                 m.paneSpeed  = s.paneSpeed;
-                m.paneLongStreet = s.paneLongStreet;
                 m.paneLine   = s.paneLine;
                 m.paneValue  = s.paneValue;
                 m.splashMs   = s.trackSplashMs;
                 m.autoTime   = s.autoTime;
                 m.carScreen  = Cfg::showsCar(s.screenMode);
+                m.screenMode = s.screenMode;
                 m.carIcon    = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
                 m.screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
                 m.splashMode = s.splashMode;

@@ -403,6 +403,7 @@ void WebUi::routesMedia()
                 else if (mode == (uint8_t)Cfg::ScreenMode::Clock) mode = (uint8_t)Cfg::ScreenMode::Music;
                 m.mediaAuto = Cfg::showsMedia(mode);
                 m.carScreen = Cfg::showsCar(mode);
+                m.screenMode = mode;
                 m.carIcon   = mode == (uint8_t)Cfg::ScreenMode::CarIcon;
                 m.screenAuto = mode == (uint8_t)Cfg::ScreenMode::Auto;
                 save = true;

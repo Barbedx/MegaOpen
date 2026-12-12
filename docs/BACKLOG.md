@@ -17,6 +17,12 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — 1.20.1 duplicated the screen choice (owner).** The box screens
+  and the two-row street were switches on the side (`boxScreens`,
+  `paneLongStreet`), and `boxScreens` overrode `screenMode` and every layout: the
+  page offered «2 rows+clock», the glass showed boxes. 1.20.2 makes them values of
+  `Cfg::ScreenMode` (docs/design/screens.md), the knob steps that list, schema v11
+  carries boards over. Done on fix/screens-one-choice.
 - **2026-12-12 — the car task stuck on SPI, found from the coredump of boot 356
   (rc2 1d6321c, decoded with a rebuilt ELF, app SHA re-stamped):** the task
   watchdog fired with `car` in `Mcp2518Source::service` (src/bus/Mcp2518Source.cpp:173)

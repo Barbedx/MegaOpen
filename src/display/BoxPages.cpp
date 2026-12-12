@@ -63,7 +63,7 @@ namespace MegaOpen
                 const uint8_t sg = def(p).sig[r];
                 out[r + 1][0] = 0;
                 if (sg >= Vehicle::SIG_COUNT || !car.has || !car.has(car.ctx, sg)) continue;
-                MenuUi::signalRow(out[r + 1], sizeof(out[r + 1]), COLS, Vehicle::meta(sg),
+                MenuUi::signalRow(out[r + 1], sizeof(out[r + 1]), TEXT, Vehicle::meta(sg),
                                   car.get(car.ctx, sg), car.fresh && car.fresh(car.ctx, sg), true);
             }
         }
@@ -72,9 +72,9 @@ namespace MegaOpen
                        uint32_t elapsedMs, Rows out)
         {
             if (t && !strcmp(t, "---")) t = "";        // the head unit's placeholder
-            PaneText::pageAt(t ? t : "", elapsedMs, out[0], COLS);
-            PaneText::pageAt(a ? a : "", elapsedMs, out[1], COLS);
-            if (al && al[0]) PaneText::pageAt(al, elapsedMs, out[2], COLS);
+            PaneText::pageAt(t ? t : "", elapsedMs, out[0], TEXT);
+            PaneText::pageAt(a ? a : "", elapsedMs, out[1], TEXT);
+            if (al && al[0]) PaneText::pageAt(al, elapsedMs, out[2], TEXT);
             else             snprintf(out[2], sizeof(out[2]), "%s", pos ? pos : "");
         }
     }

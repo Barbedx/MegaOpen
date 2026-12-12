@@ -15,7 +15,7 @@ namespace MegaOpen
     namespace PaneText
     {
         static constexpr uint8_t  LINE    = 15;     // carminat::kNavStreetChars (the Becker cut)
-        // The long street (Cfg::Settings::paneLongStreet): what the panel takes
+        // The street screen (Cfg::ScreenMode::Street): what the panel takes
         // in one `B3 52`, which wraps it at a word (carminat::kNavStreetMax).
         static constexpr uint8_t  LINE_LONG = 63;
         static constexpr uint8_t  VALUE   = 5;      // carminat::kNavTextChars

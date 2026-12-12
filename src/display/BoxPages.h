@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "CarIcon.h"
 
-// The box screens (Cfg::Settings::boxScreens): what each page says. A page is
+// The box screens (Cfg::ScreenMode Box*): what each page says. A page is
 // the OEM firmware's `21 05` box in its picture variant (FUN_090f76d8, seen on
 // glass in v1.20.0-rc2, probes P1/P2): three rows of COLS, the first drawn as a
 // title with a line under it, and the 48x48 picture beside them. The ui task
@@ -25,7 +25,10 @@ namespace MegaOpen
 {
     namespace BoxPages
     {
-        static constexpr uint8_t COLS = 17;   // MediaScreen::COLS_PICTURE
+        static constexpr uint8_t COLS = 17;   // MediaScreen::COLS_PICTURE: the slot
+        // What a row may fill: the 17th cell sits under the picture's frame line
+        // (glass, 1.20.1: "80C" read "80(", the V of "12.43V" under the line).
+        static constexpr uint8_t TEXT = 16;
 
         enum class Page : uint8_t { Media = 0, Engine, Trip, Fuel, Climate, Drive, _Count };
         static constexpr uint8_t COUNT = (uint8_t)Page::_Count;

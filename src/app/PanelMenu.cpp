@@ -485,8 +485,35 @@ namespace App
             if ((s_dirty || s_tx.busy(now)) && ready && !popupUp && (int32_t)(now - s_retryAtMs) >= 0) render(now);
         }
 
+        // Another task's setting (the knob's screen step, from the ui task): the
+        // latest wins, applied on net_svc like a menu commit, so the page and the
+        // menu read the same stored value.
+        static std::atomic<const Cfg::SEntry*> s_reqEntry{nullptr};
+        static std::atomic<int32_t> s_reqValue{0};
+
+        void requestSet(const char* id, int32_t value)
+        {
+            const Cfg::SEntry* e = Cfg::Registry::find(id);
+            if (!e) return;
+            s_reqValue.store(value, std::memory_order_relaxed);
+            s_reqEntry.store(e, std::memory_order_release);
+        }
+
         void applyPending()
         {
+            if (s_reqEntry.load(std::memory_order_acquire) && s_d.cfg->tryLock()) {
+                struct Held { Cfg::Config* c; ~Held() { c->unlock(); } } held{s_d.cfg};
+                const Cfg::SEntry* e = s_reqEntry.exchange(nullptr, std::memory_order_acq_rel);
+                const int32_t v = s_reqValue.load(std::memory_order_relaxed);
+                Cfg::Model m{&s_d.cfg->s(), nullptr};
+                uint8_t ap = 0;
+                if (e && Cfg::Registry::set(m, *e, v, &ap)) {
+                    if ((ap & Cfg::AP_UI) && s_d.stageUi) s_d.stageUi(s_d.cfg->s());
+                    if ((ap & Cfg::AP_MEDIA) && s_d.stageMedia) s_d.stageMedia(s_d.cfg->s());
+                    s_d.cfg->save();
+                    s_applied.store(true, std::memory_order_release);
+                }
+            }
             for (;;) {
                 const uint8_t t = s_cTail.load(std::memory_order_relaxed);
                 if (t == s_cHead.load(std::memory_order_acquire)) return;

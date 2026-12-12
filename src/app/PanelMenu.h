@@ -79,6 +79,10 @@ namespace App
         // menu's op in flight, nobody else's (MenuSender.h, #292).
         bool onCompletion(uint16_t ticket, bool ok);
 
+        // Any task: store a setting by registry id as a menu commit would (the
+        // knob's screen step, Cfg::nextScreen). The latest wins.
+        void requestSet(const char* id, int32_t value);
+
         // ---- net_svc -----------------------------------------------------------
         void applyPending();
     }

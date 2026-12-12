@@ -1216,7 +1216,7 @@ void test_box_pages_car_rows_fit_the_box()
     BP::Rows r;
     BP::carRows(BP::Page::Engine, fc.view(), r);
     TEST_ASSERT_EQUAL_STRING("ENGINE", r[0]);
-    TEST_ASSERT_TRUE(strlen(r[1]) <= BP::COLS);
+    TEST_ASSERT_TRUE(strlen(r[1]) <= BP::TEXT);   // clear of the picture's frame line
     TEST_ASSERT_NOT_NULL(strstr(r[1], "92"));
     TEST_ASSERT_EQUAL_STRING("", r[2]);                      // no battery value
     for (uint8_t p = 1; p < BP::COUNT; ++p) {
@@ -1230,7 +1230,7 @@ void test_box_pages_media_rows()
 {
     BP::Rows r;
     BP::mediaRows("Bohemian Rhapsody", "Queen", "", "1:23 / 5:55", 0, r);
-    TEST_ASSERT_EQUAL_STRING("Bohemian Rhapsody", r[0]);       // 17: fits
+    TEST_ASSERT_EQUAL_STRING("Bohemian", r[0]);       // 17 is past the 16 cells left of the frame line
     TEST_ASSERT_EQUAL_STRING("Queen", r[1]);
     TEST_ASSERT_EQUAL_STRING("1:23 / 5:55", r[2]);
     BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", 0, r);
@@ -1238,7 +1238,7 @@ void test_box_pages_media_rows()
     TEST_ASSERT_EQUAL_STRING("Aftermath", r[2]);
     BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", MegaOpen::PaneText::PAGE_MS, r);
     TEST_ASSERT_EQUAL_STRING("(Remastered)", r[0]);
-    for (auto& row : r) TEST_ASSERT_TRUE(strlen(row) <= BP::COLS);
+    for (auto& row : r) TEST_ASSERT_TRUE(strlen(row) <= BP::TEXT);
     BP::mediaRows("---", "", nullptr, nullptr, 0, r);          // the head unit's placeholder
     TEST_ASSERT_EQUAL_STRING("", r[0]);
 }

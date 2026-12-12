@@ -108,6 +108,20 @@ namespace Cfg
             {
                 drop(s, {"picText", "picRow3", "longSt"});
             }
+
+            // v10 -> v11 (1.20.2): the screens are one list (Cfg::ScreenMode, the
+            // owner: "one model, no feature on the side"). 1.20.1's switches become
+            // screens: "boxScr" on (or never stored on a board that ran 1.20.x: its
+            // default was on) = the box screen, unless the panel was on Clock; "longSt" on = the street
+            // screen. Both keys go.
+            void toV11(Store& s, bool ranBoxes)
+            {
+                const uint8_t clock = 3, street = 5, box = 6;   // Cfg::ScreenMode
+                const uint8_t mode = s.getU8("scrMode", 0);
+                if (s.has("longSt") && s.getBool("longSt", false)) s.putU8("scrMode", street);
+                else if (ranBoxes && mode != clock && (!s.has("boxScr") || s.getBool("boxScr", true))) s.putU8("scrMode", box);
+                drop(s, {"boxScr", "longSt"});
+            }
         }
 
         uint8_t run(Store& s, uint8_t& was, Carry& carry)
@@ -129,6 +143,7 @@ namespace Cfg
             if (v < 8) toV8(s);
             if (v < 9) toV9(s);
             if (v < 10) toV10(s);
+            if (v < 11) toV11(s, v >= 10);   // a board that never ran 1.20.x keeps its screen
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;
