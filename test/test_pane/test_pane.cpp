@@ -1230,7 +1230,7 @@ void test_box_pages_media_rows()
 {
     BP::Rows r;
     BP::mediaRows("Bohemian Rhapsody", "Queen", "", "1:23 / 5:55", 0, r);
-    TEST_ASSERT_EQUAL_STRING("Bohemian", r[0]);       // 17 is past the 16 cells left of the frame line
+    TEST_ASSERT_EQUAL_STRING("Bohemian", r[0]);       // 17 is past the 15 cells left of the frame line
     TEST_ASSERT_EQUAL_STRING("Queen", r[1]);
     TEST_ASSERT_EQUAL_STRING("1:23 / 5:55", r[2]);
     BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", 0, r);

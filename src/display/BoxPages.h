@@ -26,9 +26,10 @@ namespace MegaOpen
     namespace BoxPages
     {
         static constexpr uint8_t COLS = 17;   // MediaScreen::COLS_PICTURE: the slot
-        // What a row may fill: the 17th cell sits under the picture's frame line
-        // (glass, 1.20.1: "80C" read "80(", the V of "12.43V" under the line).
-        static constexpr uint8_t TEXT = 16;
+        // What a row may fill: the cells at the right reach the picture's frame line
+        // (glass, 1.20.1: at 17 "80C" read "80(", the V of "12.43V" under the line;
+        // the preview agent (task 338), from the photo: the 16th touches it too).
+        static constexpr uint8_t TEXT = 15;
 
         enum class Page : uint8_t { Media = 0, Engine, Trip, Fuel, Climate, Drive, _Count };
         static constexpr uint8_t COUNT = (uint8_t)Page::_Count;

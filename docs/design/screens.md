@@ -21,7 +21,7 @@ number: a new screen is appended.
 | `clock` | nothing of ours: the panel's own clock | — |
 | `auto` | `music` while something plays, `car` once it stopped | — |
 | `street` | two rows of now-playing beside the picture; under them the panel's own cells: its clock, the outside temperature, and **our text in the right cell** (`paneValue`: clock, track position or a car value) | `B3 52` (the panel wraps it 15 a row) + `21 0B` with the 5-character field |
-| `box` | the OEM box: title with a line, two rows of 16 cells, the picture beside: now-playing | `21 05` picture variant + `21 0B` (`BoxPages`) |
+| `box` | the OEM box: title with a line, two rows of 15 cells, the picture beside: now-playing | `21 05` picture variant + `21 0B` (`BoxPages`) |
 | `box_engine` … `box_drive` | the same box, a car page each (ENGINE, TRIP, FUEL, CLIMATE, DRIVE) | `BoxPages` |
 
 ## The knob
@@ -53,7 +53,7 @@ The page, the menu and the knob have it then; nothing else is wired.
 The owner wants a preview of the screens on the page, to try them at home. So a
 screen should become a description, not scattered send calls: its zones (box
 rows, street line, the cells under it, the picture), each zone's width in cells
-(16 in the box, 15 a street row, 5 in the right cell), its text and its picture.
+(15 in the box, 15 a street row, 5 in the right cell), its text and its picture.
 `UiTask` sends what the description says, the page draws the same description.
 `BoxPages::carRows`/`mediaRows` and `PaneText` are already such pure pieces; the
 step left is one `Screen` struct that all of them fill. Not in 1.20.2.
