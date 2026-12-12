@@ -122,7 +122,8 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
  const tickStop=()=>{if(tickT){clearInterval(tickT);tickT=null}const b=$('#pbTick');if(b)b.classList.remove('pri')};
  const tickStart=()=>{tickStop();phase=false;tickT=setInterval(()=>{phase=!phase;raw({id:'151',b:[0x25,0x00,phase?0x03:0x00,0x00]}).catch(()=>{})},820);$('#pbTick').classList.add('pri')};
  const nextP=()=>{st._n=(st._n||0)+1;pbSave(st);return 'P'+String(st._n).padStart(2,'0')};
- const send=async s=>{if(cur)throw new Error(t('pb.verdictFirst',cur.p));
+/* інша проба без вердикту попередньої: та закривається як пропущена (без вердикту), нова йде одразу */
+ const send=async s=>{if(cur){tickStop();await mark(cur.p+' '+cur.id+' = skipped');cur=null}
   const p=nextP();cur={p,id:s.id};$('#pbNow').textContent=p+' · '+s.id;$('#pbWhat').textContent=t('pb.s.'+s.id);
   await mark(p+' '+s.id+' rdy');await text(p+' RDY');await sleep(1500);
   await mark(p+' '+s.id+' send');

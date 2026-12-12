@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-12 — glass, v1.20.0-rc2 (owner): the `21 05` box in its picture
+  variant ([3]=50, [4]=90) WORKS**, probes P1 and P2: two or three rows centred
+  on the left, the first drawn as a title with a line under it, a vertical
+  line, the picture (type 10) on the right. But the box takes the whole glass:
+  the panel's own clock and temperature frames are not shown in it, which is
+  not what the owner wanted (his OEM photo has two rows beside the arrow AND
+  the clock/temperature, likely the `B3 52` street screen; S6/S7 pending).
+  So `pictureText` stays off by default. web/js/89-probe.js P1/P2;
+  src/app/UiTask.cpp picMode.
 - **2026-12-12 — the AFFA3 probes of 1.20-rc2: what is deliberately NOT from
   the OEM firmware** (Opus check of the bytes, owner's ask). The frames' layout
   is the firmware's (FUN_090f76d8, FUN_090f72ae, FUN_090f87a4); these contents
