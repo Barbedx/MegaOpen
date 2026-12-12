@@ -198,6 +198,18 @@
     <string name="media_ok">taken</string>
     <string name="media_ok_art">taken, cover sent</string>
     <string name="media_listener">MegaOpen: now playing to the panel</string>
+    <string name="mdiag_title">Music from the tablet</string>
+    <string name="mdiag_yes">yes</string>
+    <string name="mdiag_no">no</string>
+    <string name="mdiag_access">Notification access: %1$s</string>
+    <string name="mdiag_listener">Listener connected: %1$s</string>
+    <string name="mdiag_sessions">Media sessions seen: %1$s</string>
+    <string name="mdiag_error">Sessions refused: %1$s</string>
+    <string name="mdiag_track_none">No track seen yet</string>
+    <string name="mdiag_track">Last track: %1$s, %2$d s ago</string>
+    <string name="mdiag_time">Position: %1$s (sent to the board with the track)</string>
+    <string name="mdiag_copy_adb">Copy adb</string>
+    <string name="mdiag_copied">adb lines copied</string>
     <!-- The 3D car (car/CarActivity.kt, module :carview) -->
     <string name="car_title">3D car</string>
     <string name="car_label">MegaOpen 3D</string>
