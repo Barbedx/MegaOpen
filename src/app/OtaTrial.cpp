@@ -20,9 +20,9 @@ namespace App
         }
 
         // An update that did not stay: the bootloader went back to this image
-        // because the new one was never confirmed (it was unhealthy for 180 s,
-        // or it was reset in its first 60 s: key off counts). Said once per
-        // such image, as a warning, so it reaches the flash log and the push.
+        // because the new one never started (a crash or a hang in its first
+        // seconds). Said once per such image, as a warning, so it reaches the
+        // flash log and the push.
         static void saidRollback()
         {
             const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
@@ -36,9 +36,9 @@ namespace App
             if (!known) p.putUInt("rbSeen", id);
             p.end();
             if (known) return;
-            LOGW("ota", "the last update did not stay: the image in %s (built %s %s) was not confirmed in its "
-                        "trial (unhealthy, or reset in its first %us: key off counts). Running the previous one",
-                 bad->label, d.date, d.time, (unsigned)(OtaVerdict::CONFIRM_MS / 1000));
+            LOGW("ota", "the last update did not stay: the image in %s (built %s %s) did not start "
+                        "(a crash or a hang in its first %us). Running the previous one",
+                 bad->label, d.date, d.time, (unsigned)(OtaVerdict::START_MS / 1000));
         }
 
         void begin()
@@ -49,24 +49,23 @@ namespace App
                                  st == ESP_OTA_IMG_PENDING_VERIFY;
             s_v.begin(pending);
             if (pending)
-                LOGI("ota", "on trial: confirmed after %us healthy, rolled back after %us",
-                               (unsigned)(OtaVerdict::CONFIRM_MS / 1000),
-                               (unsigned)(OtaVerdict::TRIAL_MS / 1000));
+                LOGI("ota", "on trial: confirmed once every task runs, rolled back if not within %us",
+                               (unsigned)(OtaVerdict::START_MS / 1000));
             saidRollback();
         }
 
         bool onTrial() { return s_v.onTrial(); }
 
-        void tick(uint32_t nowMs, bool healthy)
+        void tick(uint32_t nowMs, bool started)
         {
-            switch (s_v.tick(nowMs, healthy)) {
+            switch (s_v.tick(nowMs, started)) {
                 case OtaVerdict::Act::Confirm:
                     esp_ota_mark_app_valid_cancel_rollback();
-                    LOGI("ota", "CONFIRMED (healthy %us)",
-                                   (unsigned)(OtaVerdict::CONFIRM_MS / 1000));
+                    LOGI("ota", "CONFIRMED (started in %lu ms)", (unsigned long)nowMs);
                     break;
                 case OtaVerdict::Act::Revert:
-                    LOGI("ota", "never became healthy - rolling back");
+                    LOGW("ota", "never started (a critical task did not run in %us) - rolling back",
+                         (unsigned)(OtaVerdict::START_MS / 1000));
                     // The line has to reach the flash log before the reboot.
                     LogBus::flushAndWait(300);
                     esp_ota_mark_app_invalid_rollback_and_reboot();

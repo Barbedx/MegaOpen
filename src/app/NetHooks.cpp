@@ -71,47 +71,6 @@ namespace App
             }
 
             // ---- net_svc's hooks (src/app/Housekeeping.h) ---------------------------------
-            // WiFi usable at least once since boot: the next OTA needs it. Our own AP
-            // counts: the next OTA arrives through it just as well. Counting STA only
-            // meant an image flashed in the car (AP, no known network) was rolled back
-            // and rebooted 180 s after every OTA.
-            // The OTA trial wants a way in for the next update: WiFi up once, or the app
-            // on the link (USB or BLE) (it carries the page and the upload too).
-            // The web server's port takes a TCP connection from the board itself
-            // (the loopback the app link uses). Sticky; tried once a second until
-            // it does. It says "the server listens", not "every route works".
-            static bool hkWebUp()
-            {
-                static bool s_ok = false;
-                static uint32_t s_at = 0;
-                if (s_ok) return true;
-                const uint32_t now = millis();
-                if (s_at && (uint32_t)(now - s_at) < 1000) return false;
-                s_at = now ? now : 1;
-                if (!xTaskGetHandle("httpd")) return false;
-                const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-                if (fd < 0) return false;
-                struct timeval tv = {0, 300000};
-                ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-                struct sockaddr_in a;
-                memset(&a, 0, sizeof(a));
-                a.sin_family = AF_INET;
-                a.sin_port = htons(80);
-                a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-                s_ok = ::connect(fd, (struct sockaddr*)&a, sizeof(a)) == 0;
-                ::close(fd);
-                return s_ok;
-            }
-
-            static bool hkWifiSeen()
-            {
-                static bool s_seen = false;
-                s_seen = s_seen || WiFi.status() == WL_CONNECTED ||
-                         (!s_wifi->connecting() && !s_wifi->isSta() && (WiFi.getMode() & WIFI_AP)) ||
-                         AppLink::alive();
-                return s_seen;
-            }
-
             // WiFi, then the board's address on the panel once per connection
             // (src/net/IpNotice.h): "IP 192.168.1.15 / megaopen.local boot 204" on the
             // home network, "AP MegaOpen-XXXX / 192.168.4.1 boot 204" on our own. Polite:
@@ -171,10 +130,8 @@ namespace App
 #endif
 #if FEATURE_LOG_PUSH
                 // Online: on WiFi with internet, or an app on the USB link that offers its own.
-                // Not on an OTA trial: a push takes internal heap down to a few kB, under
-                // the trial's healthy line (OtaTrial::HEALTH_HEAP_MIN), and each dip starts
-                // its 60 s again, so a good image rolled back. The lines wait in the spool
-                // and the flash, and go once the trial has confirmed.
+                // Not on an OTA trial (its first seconds): the lines wait in the spool
+                // and the flash, and go once the image has confirmed.
                 const bool trial = App::OtaTrial::onTrial();
                 static bool s_trialSaid = false;
                 if (trial && !s_trialSaid) { s_trialSaid = true; LOGI("push", "held until the OTA trial confirms"); }
@@ -360,8 +317,6 @@ namespace App
                 App::Housekeeping::Hooks h;
                 h.web      = hkWeb;
                 h.wifi     = hkWifi;
-                h.wifiSeen = hkWifiSeen;
-                h.webUp    = hkWebUp;
                 h.beat     = hkBeat;
                 h.beatSlow = hkBeatSlow;
                 h.ctx      = hkCtx;
