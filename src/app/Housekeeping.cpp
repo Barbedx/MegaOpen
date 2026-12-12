@@ -128,14 +128,13 @@ namespace App
                 Tasks::newWindow();
             }
 
-            // OTA trial health: WiFi usable at least once since boot (the next
-            // OTA needs it), heap above the floor, and every critical task in
-            // the registry (the loop that owns the panel, keys, hu, knobs, scan
-            // and this task) came round within the last 2 s: an image whose
-            // keys or panel hang is not healthy however good its WiFi is.
+            // The OTA trial's "started": every critical task in the registry
+            // (the loop that owns the panel, keys, hu, knobs, scan and this
+            // task) came round within the last 2 s. This task runs only after
+            // setup(), so its first such pass is a finished start.
             // Peripherals never gate it — no panel, no car, no head unit is a
             // parked car, not a bad build.
-            bool healthy(uint32_t now)
+            bool started(uint32_t now)
             {
                 const char* late = nullptr;
                 const bool alive = Tasks::criticalAlive(now, 2000, &late);
@@ -146,14 +145,7 @@ namespace App
                     if (!alive) LOGI("task", "%s has not run for over 2 s", late ? late : "?");
                     else        LOGI("task", "every critical task is running again");
                 }
-                const bool wifi = s_h.wifiSeen ? s_h.wifiSeen() : true;
-                const bool web = s_h.webUp ? s_h.webUp() : true;
-                static bool s_webSaid = false;
-                if (!web && !s_webSaid && now > 30000) {
-                    s_webSaid = true;
-                    LOGW("ota", "the web server does not take a connection: the trial will not confirm");
-                }
-                return wifi && web && alive && ESP.getFreeHeap() > OtaTrial::HEALTH_HEAP_MIN;
+                return alive;
             }
 
             void run(void*)
@@ -165,7 +157,7 @@ namespace App
                     const uint32_t now = millis();
                     if (s_h.web)  s_h.web(now);
                     if (s_h.wifi) s_h.wifi(now);
-                    OtaTrial::tick(now, healthy(now));
+                    OtaTrial::tick(now, started(now));
                     if (!s_sampler) sampleHeap(nullptr);   // no timer: at this pass's rate
 #if HEAP_SENTINEL
                     static uint32_t s_walkAt = 0;

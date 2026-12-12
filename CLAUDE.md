@@ -115,7 +115,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | car CAN silent | `[can2]` autobaud, `ab=searching` | `src/bus/Mcp2518Source.*`, `Autobaud.*`, `src/app/CarTask.*` |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
 | web page broken | browser console | `web/js/*.js` (built into the image by `tools/gen_pages.py`), `src/net/WebUi*.cpp` |
-| OTA rolls back | `[ota]` | `src/app/OtaTrial.*`, `OtaVerdict.*` (confirm after 60 s healthy, revert at 180 s) |
+| OTA rolls back | `[ota]`, flash log `the last update did not stay` | `src/app/OtaTrial.*`, `OtaVerdict.*` (confirmed once every critical task runs, seconds after boot; reverted only if not started within 15 s or a crash before that) |
 | reboots / heap low | `[hb]`, `[mem]`, flash log | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
