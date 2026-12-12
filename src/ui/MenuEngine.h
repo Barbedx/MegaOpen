@@ -40,6 +40,15 @@ namespace MenuUi
     // AffaDisplay 1.4.0+ says the same (kMenuRowCols, menuRowChars).
     inline constexpr uint8_t ROW_COLS = 20;
 
+    // The OEM toggle list's check boxes, two cells at the start of a Bool row:
+    // panel glyphs (U+F7B8 U+F7B9 on, U+F7A7 U+F7A8 off) that the library's
+    // transliteration turns into the raw bytes B8 B9 / A7 A8 in any row.
+    // AffaDisplay 2.0's carminat::kGlyphBoxOn/Off (PanelOps.cpp checks they
+    // agree); never seen on glass yet.
+    inline constexpr char BOX_ON[]  = "\xEF\x9E\xB8\xEF\x9E\xB9";
+    inline constexpr char BOX_OFF[] = "\xEF\x9E\xA7\xEF\x9E\xA8";
+    inline constexpr uint8_t BOX_CELLS = 2;
+
     // What the menu knows of the car, from the glue. Signals are ids the
     // glue understands; the menu only lists and prints them.
     struct CarView {

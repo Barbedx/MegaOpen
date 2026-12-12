@@ -74,6 +74,8 @@ namespace App
             uint16_t sceneSeq = 0;
             uint16_t paneCycleS = 30;
             uint8_t  paneSpeed = 1;
+            uint8_t  paneLine = 0;          // Cfg::PaneLine
+            uint8_t  paneValue = 0;         // Cfg::PaneValue
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel
             // The car screen instead of now-playing: three Vehicle::Sig ids,

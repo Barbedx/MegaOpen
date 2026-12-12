@@ -139,6 +139,28 @@ namespace Cfg
             [](uint8_t) -> const char* { return nullptr; },
             "splashMode",
         };
+
+        // Cfg::PaneLine / Cfg::PaneValue, row = value.
+        const SEnum kPaneLines = {
+            [] { return (uint8_t)PaneLine::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "track", "car"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)PaneLine::_Count, "one id a line");
+                return i < (uint8_t)PaneLine::_Count ? kId[i] : "off";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "paneLine",
+        };
+        const SEnum kPaneValues = {
+            [] { return (uint8_t)PaneValue::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "clock", "position"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)PaneValue::_Count, "one id a value");
+                return i < (uint8_t)PaneValue::_Count ? kId[i] : "off";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "paneValue",
+        };
 #endif
 
         const SEnum kBleModes = { Catalog::bleModeCount, Catalog::bleModeId, Catalog::bleModeName, "ble" };
@@ -361,6 +383,16 @@ namespace Cfg
             G("display", "Display", nullptr, WM),
             {"screenMode", "Screen", "display", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kScreenModes, S_GET(s.screenMode), S_PUT(s.screenMode = (uint8_t)v)},
+            // Beside a picture (Cfg::PaneLine, PaneValue): the line and the
+            // picture's own text. Not under a full-width screen. The web only:
+            // the panel menu's Display level is the owner's (audit 2026-12-11).
+            {"paneLine", "Picture line", "display", SType::Enum, W, AP_UI,
+             0, 0, 0, nullptr, &kPaneLines, S_GET(s.paneLine), S_PUT(s.paneLine = (uint8_t)v)},
+            {"paneValue", "Picture text", "display", SType::Enum, W, AP_UI,
+             0, 0, 0, nullptr, &kPaneValues, S_GET(s.paneValue), S_PUT(s.paneValue = (uint8_t)v)},
+            // The panel menu reads it from its own copy; nothing to apply.
+            {"menuRowEdit", "Row rewrite", "display", SType::Bool, W, AP_NONE,
+             0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
             // Display › Music: how now-playing looks.
             G("display.music", "Music", "display", WM),
             {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,

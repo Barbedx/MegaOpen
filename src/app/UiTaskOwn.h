@@ -8,6 +8,7 @@
 #include "Rt.h"
 #include "../cfg/Config.h"
 #include "../diag/CanBench.h"
+#include "../display/PaneText.h"
 #include "../display/PanelOps.h"
 #include "../display/PopupGate.h"
 #include "../display/TextFold.h"
@@ -105,6 +106,21 @@ namespace App
             extern bool g_paneResend;
             // Animation steps per delivered image — see Cfg::Settings::paneSpeed.
             extern uint8_t g_paneSpeed;
+            // The picture's text (Cfg::PaneLine / PaneValue) and what the panel
+            // was last given: the field on the picture (in each picture's header,
+            // or `29 0B` alone) and the line beside it (`B3 52`). Known = taken
+            // by the library; a picture makes the line unknown (it is sent
+            // again after each one: whether a picture clears it is not known).
+            extern uint8_t  g_paneLine, g_paneValue;
+            extern char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1];
+            extern bool     s_paneTextKnown;
+            extern uint32_t s_paneTextMs;
+            extern char     s_streetSent[MegaOpen::PaneText::LINE + 1];
+            extern bool     s_streetKnown;
+            extern uint32_t s_streetMs;
+            // The line's whole text and when it came: its pages count from then.
+            extern char     s_lineSrc[MegaOpen::MediaScreen::ROW_MAX * 3];
+            extern uint32_t s_lineSinceMs;
             // Carousel. g_paneAuto comes from the settings; the deadline is this
             // task's alone. 0 = not armed.
             extern bool g_paneAuto;

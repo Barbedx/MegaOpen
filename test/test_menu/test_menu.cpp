@@ -60,11 +60,13 @@ namespace
             e.open();
         }
         std::string item(uint8_t i) { char b[COLS + 1]; e.item(i, b, sizeof(b)); return b; }
-        // Move the cursor onto the row starting with `text`.
+        // Move the cursor onto the row starting with `text` (after a Bool's check box).
         bool go(const char* text)
         {
             for (uint8_t i = 0; i < e.count(); ++i) {
-                if (item(i).rfind(text, 0) == 0) {
+                std::string r = item(i);
+                if (r.rfind(BOX_ON, 0) == 0 || r.rfind(BOX_OFF, 0) == 0) r.erase(0, sizeof(BOX_ON));
+                if (r.rfind(text, 0) == 0) {
                     while (e.cursor() != i) e.key(e.cursor() < i ? Cmd::Next : Cmd::Prev);
                     return true;
                 }
@@ -88,6 +90,11 @@ namespace
         std::string s(l);
         s.append(w - strlen(l) - strlen(r), ' ');
         return s + r;
+    }
+    // A Bool row: its check box, a space, the name (MenuUi::BOX_ON/OFF).
+    std::string box(const char* name, bool on)
+    {
+        return std::string(on ? BOX_ON : BOX_OFF) + " " + name;
     }
 
     Keys::Event ev(Keys::Action a, Keys::State st = Keys::State::Press, uint8_t src = 0)
@@ -239,7 +246,7 @@ void test_bool_toggles_at_once()
     Fixture f;
     f.into({"Display", "Popups"});
     f.go("Key popup");
-    TEST_ASSERT_EQUAL_STRING(pad("Key popup", "On").c_str(), f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("Key popup", true).c_str(), f.item(f.e.cursor()).c_str());
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
     TEST_ASSERT_EQUAL_PTR(find("keyPopup"), f.e.commitEntry());
     TEST_ASSERT_EQUAL_INT32(0, f.e.commitValue());
@@ -255,10 +262,10 @@ void test_bool_pressed_twice_toggles_twice()
     f.go("Key popup");
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
     TEST_ASSERT_EQUAL_INT32(0, f.e.commitValue());
-    TEST_ASSERT_EQUAL_STRING(pad("Key popup", "Off").c_str(), f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("Key popup", false).c_str(), f.item(f.e.cursor()).c_str());
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
     TEST_ASSERT_EQUAL_INT32(1, f.e.commitValue());
-    TEST_ASSERT_EQUAL_STRING(pad("Key popup", "On").c_str(), f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_EQUAL_STRING(box("Key popup", true).c_str(), f.item(f.e.cursor()).c_str());
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
     TEST_ASSERT_EQUAL_INT32(0, f.e.commitValue());
 }
@@ -534,7 +541,7 @@ void test_window_kept_across_a_submenu()
     TEST_ASSERT_EQUAL(sel, s.sel);
 }
 
-// Every row the menu can show fits the panel and is ASCII.
+// Every row the menu can show fits the panel and is ASCII (or a check box).
 void test_every_row_fits()
 {
     Fixture f;
@@ -546,8 +553,15 @@ void test_every_row_fits()
             // The header on the small font, the item rows on the big one.
             TEST_ASSERT_TRUE(strlen(s.header) <= COLS);
             for (const char* r : {s.header, s.row[0], s.row[1]}) {
-                if (r != s.header) TEST_ASSERT_TRUE(strlen(r) <= ROW_COLS);
-                for (const char* p = r; *p; ++p) TEST_ASSERT_TRUE(*p >= 0x20 && *p < 0x7F);
+                // A check box is BOX_CELLS on the glass, more bytes on the way.
+                size_t cells = 0;
+                for (const char* p = r; *p; ++p, ++cells) {
+                    if (!strncmp(p, BOX_ON, sizeof(BOX_ON) - 1) || !strncmp(p, BOX_OFF, sizeof(BOX_OFF) - 1)) {
+                        p += sizeof(BOX_ON) - 2; ++cells; continue;
+                    }
+                    TEST_ASSERT_TRUE(*p >= 0x20 && *p < 0x7F);
+                }
+                if (r != s.header) TEST_ASSERT_TRUE(cells <= ROW_COLS);
             }
         }
     };
@@ -748,13 +762,18 @@ void test_car_preset_in_the_registry()
 // The panel shows ASCII only: every row of every settings menu is a tag, a
 // value id or a number, never the web's words (the registry has no labels;
 // the page's are in web/i18n).
-void test_every_menu_row_is_ascii()
+void test_every_menu_row_is_ascii_or_a_glyph()
 {
     Fixture f;
     auto rows = [&](const char* where) {
         for (uint8_t i = 0; i < f.e.count(); ++i) {
             const std::string r = f.item(i);
-            for (unsigned char c : r) TEST_ASSERT_TRUE_MESSAGE(c >= 0x20 && c < 0x7F, (std::string(where) + ": " + r).c_str());
+            // ASCII, or a check box: a panel glyph (U+F780..U+F7FF, EF 9E/9F xx).
+            for (size_t k = 0; k < r.size(); ++k) {
+                const unsigned char c = (unsigned char)r[k];
+                if (c == 0xEF && k + 2 < r.size() && ((unsigned char)r[k + 1] & 0xFE) == 0x9E) { k += 2; continue; }
+                TEST_ASSERT_TRUE_MESSAGE(c >= 0x20 && c < 0x7F, (std::string(where) + ": " + r).c_str());
+            }
         }
     };
     rows("root");
@@ -798,7 +817,7 @@ struct Glass {
         op = o;
         pending = want;
         tx.sent(o, want, inFlight, now);
-        log += o == Sender::Op::Screen ? "S" : "H";
+        log += o == Sender::Op::Screen ? "S" : o == Sender::Op::Row ? "R" : "H";
     }
     // The panel answers the op in flight.
     void answer(bool ok = true)
@@ -806,6 +825,11 @@ struct Glass {
         if (!inFlight) return;
         if (ok) {
             if (op == Sender::Op::Screen) { screen = pending; hl = -1; }
+            else if (op == Sender::Op::Row) {
+                const uint8_t c = pending.sel ? 1 : 0;
+                memcpy(screen.row[c], pending.row[c], sizeof(screen.row[c]));
+                hl = (int8_t)pending.sel;
+            }
             else hl = (int8_t)pending.sel;
         }
         TEST_ASSERT_TRUE(tx.done(inFlight, ok));
@@ -881,6 +905,51 @@ void test_sender_a_refused_op_or_a_lost_verdict_draws_again()
     TEST_ASSERT_EQUAL(Sender::Op::Screen, g.tx.next(s, 2 + Sender::TIMEOUT_MS));
     // Someone else's verdict is not ours.
     TEST_ASSERT_FALSE(g.tx.done(999, true));
+}
+
+// A toggle changes the cursor's row alone: one row rewrite (setMenuRow), not a
+// screen and its highlight; the glass ends the same. Off (menuRowEdit): the screen.
+void test_sender_a_toggle_rewrites_its_row()
+{
+    for (bool rowEdit : {true, false}) {
+        Fixture f;
+        Glass g;
+        g.tx.setRowEdit(rowEdit);
+        f.into({"Display", "Popups"});
+        f.go("Key popup");
+        Engine::Screen s;
+        f.e.screen(s);
+        uint32_t t = 0;
+        g.pass(s, t++);
+        while (g.inFlight) { g.answer(); g.pass(s, t++); }
+        g.log.clear();
+        TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
+        f.e.screen(s);
+        g.pass(s, t++);
+        while (g.inFlight) { g.answer(); g.pass(s, t++); }
+        TEST_ASSERT_EQUAL_STRING(rowEdit ? "R" : "SH", g.log.c_str());
+        TEST_ASSERT_TRUE(Sender::sameScreen(g.screen, s));
+        TEST_ASSERT_EQUAL_INT8((int8_t)s.sel, g.hl);
+    }
+}
+
+// The cursor's row changed and the window moved too: a screen, never a row.
+void test_sender_row_only_when_nothing_else_changed()
+{
+    Engine::Screen a{}, b{};
+    snprintf(a.header, sizeof(a.header), "MENU");
+    snprintf(a.row[0], sizeof(a.row[0]), "Key popup  On");
+    snprintf(a.row[1], sizeof(a.row[1]), "Popup time 2000");
+    b = a;
+    snprintf(b.row[0], sizeof(b.row[0]), "Key popup  Off");
+    TEST_ASSERT_TRUE(Sender::onlyCursorRow(b, a));
+    b.sel = 1;                                      // the other row is the cursor's
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    b.sel = 0; b.more_down = true;                  // the arrows changed
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    b.more_down = false; snprintf(b.header, sizeof(b.header), "POPUPS");
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(b, a));
+    TEST_ASSERT_FALSE(Sender::onlyCursorRow(a, a));  // nothing changed
 }
 
 // ---- #330: the screens' rules -------------------------------------------------------
@@ -1007,7 +1076,7 @@ int main(int, char**)
     RUN_TEST(test_signal_row_is_exactly_the_width);
     RUN_TEST(test_car_rows_in_the_registry);
     RUN_TEST(test_root_rows);
-    RUN_TEST(test_every_menu_row_is_ascii);
+    RUN_TEST(test_every_menu_row_is_ascii_or_a_glyph);
     RUN_TEST(test_exit_row_closes);
     RUN_TEST(test_lights_hidden_without_knobs);
     RUN_TEST(test_web_only_settings_stay_out);
@@ -1016,6 +1085,8 @@ int main(int, char**)
     RUN_TEST(test_sender_folds_a_fast_turn_into_one_op_and_ends_on_the_cursor);
     RUN_TEST(test_sender_highlight_waits_for_its_screen);
     RUN_TEST(test_sender_a_refused_op_or_a_lost_verdict_draws_again);
+    RUN_TEST(test_sender_a_toggle_rewrites_its_row);
+    RUN_TEST(test_sender_row_only_when_nothing_else_changed);
     RUN_TEST(test_bool_toggles_at_once);
     RUN_TEST(test_bool_pressed_twice_toggles_twice);
     RUN_TEST(test_int_edit_in_brackets_then_commit);

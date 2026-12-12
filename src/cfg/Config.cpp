@@ -87,6 +87,7 @@ namespace Cfg
             field<&Settings::mediaStyle>("medSty"),
             field<&Settings::mediaPane>("medPane"),
             field<&Settings::paneSpeed>("paneSpd"),
+            field<&Settings::menuRowEdit>("menuRow"),
             field<&Settings::trackSplashMs>("splashMs"),
             field<&Settings::paneCycleS>("paneCyc"),
             field<&Settings::mediaSource>("medSrc"),
@@ -174,6 +175,12 @@ namespace Cfg
             const uint8_t v = _p.isKey("splMode") ? _p.getUChar("splMode", 1) : 1;
             _s.splashMode = v < (uint8_t)SplashMode::_Count ? v : 1;
         }
+        {
+            const uint8_t l = _p.isKey("paneLine") ? _p.getUChar("paneLine", 1) : 1;
+            _s.paneLine = l < (uint8_t)PaneLine::_Count ? l : 1;
+            const uint8_t v = _p.isKey("paneVal") ? _p.getUChar("paneVal", 1) : 1;
+            _s.paneValue = v < (uint8_t)PaneValue::_Count ? v : 1;
+        }
 
         // Seed: every absent key makes the IDF print an error line at boot.
         // Everything above is stored or default, so this contradicts nothing.
@@ -216,6 +223,8 @@ namespace Cfg
         _p.putUChar ("carPre",   _s.carPreset);
 
         _p.putUChar ("splMode",  _s.splashMode);
+        _p.putUChar ("paneLine", _s.paneLine);
+        _p.putUChar ("paneVal",  _s.paneValue);
 
         _gen.fetch_add(1, std::memory_order_release);
     }

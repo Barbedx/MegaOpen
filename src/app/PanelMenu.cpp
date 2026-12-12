@@ -1,6 +1,7 @@
 #include "PanelMenu.h"
 #if FEATURE_DISPLAY_CAN
 #include <atomic>
+#include <initializer_list>
 #include <stdio.h>
 #include <string.h>
 #include "../cfg/Config.h"
@@ -204,6 +205,7 @@ namespace App
             // screen at the old one's place, #292).
             void render(uint32_t now)
             {
+                s_tx.setRowEdit(s_snap.menuRowEdit);
                 MenuUi::Engine::Screen s;
                 s_menu.screen(s);
                 const MenuUi::Sender::Op op = s_tx.next(s, now);
@@ -223,6 +225,10 @@ namespace App
                     snprintf(r.b, sizeof(r.b), "%s", s.row[0]);
                     snprintf(r.c, sizeof(r.c), "%s", s.row[1]);
                     r.u16 = scrollByte(s.more_up, s.more_down);
+                } else if (op == MenuUi::Sender::Op::Row) {
+                    r.op = MegaOpen::PanelOps::Op::MenuRow;
+                    snprintf(r.a, sizeof(r.a), "%s", s.row[s.sel ? 1 : 0]);
+                    r.u16 = s.sel;
                 } else {
                     r.op = MegaOpen::PanelOps::Op::Highlight;
                     r.a[0] = r.b[0] = r.c[0] = 0;
@@ -299,6 +305,13 @@ namespace App
                 {
                     char row[MenuUi::COLS + 1] = "";
                     if (s_menu.isOpen()) s_menu.item(s_menu.cursor(), row, sizeof(row));
+                    // A check box reads as [x] / [ ] in the log, not as its glyph bytes.
+                    for (const char* box : {MenuUi::BOX_ON, MenuUi::BOX_OFF})
+                        if (!strncmp(row, box, sizeof(MenuUi::BOX_ON) - 1)) {
+                            const size_t n = sizeof(MenuUi::BOX_ON) - 1;
+                            memmove(row + 3, row + n, strlen(row + n) + 1);
+                            memcpy(row, box == MenuUi::BOX_ON ? "[x]" : "[ ]", 3);
+                        }
                     LOGI("menu", "%s %s -> %u/%u top %u depth %u%s%s \"%s\"",
                          k == K_NEXT ? "next" : k == K_PREV ? "prev" : k == K_SELECT ? "select" : "close",
                          knob ? "knob" : "panel/web",
