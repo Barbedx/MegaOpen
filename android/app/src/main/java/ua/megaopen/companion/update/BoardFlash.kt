@@ -153,7 +153,7 @@ object BoardFlash {
             delay(3_000)
         }
         val st = last
-        val why = st?.takeIf { rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
-        return if (st != null && why != null) Result.RolledBack(st.optString("tag"), why) else Result.Late
+        val rbWhy = st?.takeIf { rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
+        return if (st != null && rbWhy != null) Result.RolledBack(st.optString("tag"), rbWhy) else Result.Late
     }
 }
