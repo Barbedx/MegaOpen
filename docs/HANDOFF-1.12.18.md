@@ -8,8 +8,8 @@ shims** rule). Findings and the plan in full: `docs/BACKLOG.md`, entry
 
 | branch | state |
 | --- | --- |
-| `release/1.12.17` (worktree `MegaOpen-wt/rel17`) | v1.12.17-rc4 = rc3 + `feat/screens-330` (screen auto, track splash off/music/always, settings migration **v9**, labels, five menu styles) + `feat/affa3-probe` (Сервіс › panel probes, the panel bus recorded only while probing). Pre-release, not Latest. The car runs whatever rc the owner flashed last. |
-| `release/1.12.18` (worktree `MegaOpen-wt/rel18`) | from rc3 b09e93f + the commits below; **not pushed**; Version.h still says 1.12.17 (bump when an rc is cut). `release/1.12.17` (rc4) is to be merged in after rc4 (expect conflicts only in CHANGELOG/BACKLOG: keep both sides). |
+| `release/1.12.17` (worktree `MegaOpen-wt/rel17`) | **v1.12.17-rc5** (7dfb3a0, pre-release, not Latest; pushed) = rc3 + `feat/screens-330` (screen auto, track splash off/music/always, settings migration **v9**, labels, five menu styles) + `feat/affa3-probe` up to 219e76c (Сервіс › panel probes incl. the reverse-engineered B3 52 ones; the panel bus recorded only while probing). rc4 = da69c42 (without 219e76c). |
+| `release/1.12.18` (worktree `MegaOpen-wt/rel18`) | from rc3 b09e93f + the commits below, **with release/1.12.17 (rc5) merged in** (bf8ed6a); **not pushed**; Version.h still says 1.12.17 (bump when an rc is cut). **Run the native tests and a t2can build first**: nothing was run after the rc5 merge. |
 
 Releases are built locally (the same names as release.yml; RELEASE_TAG set;
 the APK signed with `~/.megaopen/voice-release.p12` + `.pass`, built with
