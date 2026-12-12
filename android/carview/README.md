@@ -1,11 +1,10 @@
 # carview — the 3D car
 
 An Android library: the car, the road with moving lane marks, the lights,
-the doors, the windows, the roof and the wheels, in two engines behind one
-Kotlin API (`CarDisplay`): `FilamentCarView` (native) and `CarView` (a
-WebView with MegaOpen's three.js page `assets/carview/view`). Both draw the
-bodies of `assets/carview/models.json` from the same .glb files; only the
-drawing differs. It has **no data source**:
+the doors, the windows, the roof and the wheels, drawn by Filament
+(`FilamentCarView`) from the bodies of `assets/carview/models.json` and their
+.glb files. (The three.js page that once was a second engine is now only the
+PC viewer, `tools/ccview`.) It has **no data source**:
 the host app tells it what the car does, from whatever it reads (a canbox, a
 board, a serial line). Icons and figures on top are the host's own views.
 
@@ -15,8 +14,8 @@ dropped into BoardLauncher in place of its WebView page.
 ## Use
 
 ```kotlin
-val car = CarView(context)                 // or <ua.megaopen.carview.CarView> in XML
-car.quality = Quality.LOW                   // weak head units: the page's eco model, 20 fps
+val car = FilamentCarView(context)
+car.quality = Quality.LOW                   // weak head units
 car.paint(Color.rgb(28, 56, 112), Finish.METALLIC, rims = Color.rgb(70, 72, 76))
 car.lampTint(LampTint.COLD, position = LampTint.WARM)
 car.onFps = { fps -> /* frames drawn in the last second */ }
@@ -33,9 +32,8 @@ car.set(CarState(
 car.resetView()                             // the camera home (a double tap does it too)
 ```
 
-Quality maps to the page's graphics modes: LOW eco, MID standard, HIGH high.
-The page keeps the look (colour, finish, rims, lamp tints) in its localStorage;
-`paint` and `lampTint` write it and reload the page.
+Quality (`CarState.kt`): LOW 0.6 scale, no shadows, bloom or MSAA, 30 fps; MID 0.8 with them, 30 fps; HIGH full, 60 fps.
+`paint` and `lampTint` apply at once; the host keeps the look (Companion: `CarLook`).
 
 | `CarState` field | what it does |
 | --- | --- |

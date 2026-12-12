@@ -103,7 +103,6 @@ internal fun CarSettingsSheet(l: CarLook, set: (CarLook) -> Unit, close: () -> U
                 Toggle(R.string.car_dev, l.dev) { set(l.copy(dev = it, demo = it && l.demo)) }
                 if (l.dev) Toggle(R.string.car_show_fps, l.showFps) { set(l.copy(showFps = it)) }
                 if (l.dev) Toggle(R.string.car_demo, l.demo) { set(l.copy(demo = it)) }
-                Choice(R.string.car_engine, listOf("web", "filament"), l.engine, { if (it == "filament") R.string.car_engine_filament else R.string.car_engine_web }) { set(l.copy(engine = it)) }
             }
         }
     }

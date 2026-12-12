@@ -228,9 +228,6 @@
     <string name="car_t_roof">Roof up</string>
     <string name="car_t_speed">Speed %1$d</string>
     <string name="car_t_steer">Steering %1$d°</string>
-    <string name="car_engine">Renderer</string>
-    <string name="car_engine_web">Page (three.js)</string>
-    <string name="car_engine_filament">Filament (native)</string>
     <string name="car_t_auto">Auto drive</string>
     <string name="car_t_live">Car data</string>
     <string name="car_road">Road while driving</string>

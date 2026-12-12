@@ -29,9 +29,7 @@ data class CarLook(
     val showFps: Boolean = true,
     val autoPip: Boolean = true,
     val demo: Boolean = false,
-    /** "web": the author's three.js page; "filament": native. */
-    val engine: String = "web",
-    /** "estate", "sedan" or "cc" (the CC, roof down): Filament only. */
+    /** "estate", "sedan" or "cc" (the CC, roof down). */
     val body: String = "estate",
     /** The car over every app while a door or the boot is open. */
     val doorWindow: Boolean = true,
@@ -80,7 +78,6 @@ data class CarLook(
         private val FPS = booleanPreferencesKey(P + "fps")
         private val AUTO_PIP = booleanPreferencesKey(P + "autoPip")
         private val DEMO = booleanPreferencesKey(P + "demo")
-        private val ENGINE = stringPreferencesKey(P + "engine")
         private val BODY = stringPreferencesKey(P + "body")
         private val DOOR_WINDOW = booleanPreferencesKey(P + "doorWindow")
         private val DOOR_SIZE = intPreferencesKey(P + "doorSize")
@@ -105,7 +102,6 @@ data class CarLook(
                 showFps = p[FPS] ?: d.showFps,
                 autoPip = p[AUTO_PIP] ?: d.autoPip,
                 demo = p[DEMO] ?: d.demo,
-                engine = p[ENGINE] ?: d.engine,
                 body = p[BODY] ?: d.body,
                 doorWindow = p[DOOR_WINDOW] ?: d.doorWindow,
                 doorSize = (p[DOOR_SIZE] ?: d.doorSize).coerceIn(40, 100),
@@ -123,7 +119,7 @@ data class CarLook(
             p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
             p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
             p[FPS] = l.showFps; p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
-            p[ENGINE] = l.engine; p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
+            p[BODY] = l.body; p[DOOR_WINDOW] = l.doorWindow; p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
             l.plate?.let { p[PLATE] = it.text; p[PLATE_COUNTRY] = it.country }
             p[ROAD] = l.road
             p[SLOT_CAR] = l.slotCar

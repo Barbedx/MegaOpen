@@ -11,7 +11,7 @@ import org.json.JSONObject
  * forward, y up, z right; the ground at y = 0.
  *
  * Every body is a row of carview/models.json ([load]); both engines read that
- * file (FilamentCarView through this class, CarView's page carview/view itself),
+ * file (FilamentCarView through this class; the PC viewer tools/ccview/view itself),
  * so a body, a hinge or a lamp is changed in one place.
  */
 data class CarModel(
@@ -46,8 +46,6 @@ data class CarModel(
     /** How long the roof takes to fold (up -> stowed) and to rise (stowed -> up), seconds: the car's own times. */
     val roofFoldSeconds: Float = 6f,
     val roofRaiseSeconds: Float = 6f,
-    /** Never drawn by the WebView engine (its licence: the paid CC); [load] with webView = true falls back. */
-    val filamentOnly: Boolean = false,
     /** Side glass that slides: the node, the axis and how far (metres, negative = down). */
     val windows: Map<Window, Slide> = emptyMap(),
     /** Seconds for a window's full travel. */
@@ -141,30 +139,21 @@ data class CarModel(
          * The body [id] ("estate", "sedan", "cc_open", "cc"; anything else: the estate). A body whose
          * .glb is not in the build gives its "fallback" (the bought CC -> the one cut from the sedan).
          */
-        fun load(assets: AssetManager, id: String, webView: Boolean = false): CarModel = load(
+        fun load(assets: AssetManager, id: String): CarModel = load(
             // the paid models are only in builds with megaopen-assets
             exists = { p -> runCatching { assets.open(p).close() }.isSuccess },
             text = { p -> assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } },
             id = id,
-            webView = webView,
         )
 
-        /** File names of the bodies the WebView engine must not show (CarView refuses to serve them). */
-        fun filamentOnlyFiles(assets: AssetManager): Set<String> {
-            val bodies = catalogue { p -> assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getJSONObject("bodies")
-            return bodies.keys().asSequence().map { bodies.getJSONObject(it) }
-                .filter { it.optBoolean("filamentOnly", false) }.map { it.getString("car") }.toSet()
-        }
-
         /** [load] over any file source (tests read the module's assets folder). */
-        internal fun load(exists: (String) -> Boolean, text: (String) -> String, id: String, webView: Boolean = false): CarModel {
+        internal fun load(exists: (String) -> Boolean, text: (String) -> String, id: String): CarModel {
             val c = catalogue(text)
             val bodies = c.getJSONObject("bodies")
             var name = if (bodies.has(id)) id else "estate"
             while (true) {
                 val b = bodies.getJSONObject(name)
-                val allowed = !(webView && b.optBoolean("filamentOnly", false))
-                if ((allowed && exists("carview/" + b.getString("car"))) || !b.has("fallback")) break
+                if (exists("carview/" + b.getString("car")) || !b.has("fallback")) break
                 name = b.getString("fallback")
             }
             return parse(merged(c, name), name)
@@ -208,7 +197,6 @@ data class CarModel(
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
                 roofFoldSeconds = num("roofFoldSeconds"),
                 roofRaiseSeconds = num("roofRaiseSeconds"),
-                filamentOnly = o.optBoolean("filamentOnly", false),
                 windows = o.getJSONObject("windows").let { w ->
                     w.keys().asSequence().associate { k -> val r = w.getJSONArray(k); Window.valueOf(k) to Slide(r.getString(0), r.getString(1)[0], f(r, 2)) }
                 },

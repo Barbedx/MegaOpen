@@ -41,6 +41,8 @@ first try, Filament only if the WebView is too slow.
   FPS on the DUDU7.
 
 ## Renderer, again (owner, 2026-12-10 evening)
+**2026-12-12 (1.12.18): the app draws with Filament only (owner, form #265); `CarView`, the engine setting and the page in the APK are gone. The three.js page is the PC viewer now (`tools/ccview`). What follows is the history.**
+
 
 Filament as built looked poor next to the author's page ("GTA 3"): the owner
 asked for the author's look. `CarView` is now BoardLauncher 1.27's three.js

@@ -18,7 +18,7 @@ import com.google.android.filament.gltfio.Gltfio
 import kotlin.math.pow
 
 /**
- * The 3D car on Filament (experimental; [CarView] is the default). No data source of its own: the host calls [set] with a
+ * The 3D car, on Filament. No data source of its own: the host calls [set] with a
  * [CarState] whenever it has news, from any source. Overlays (icons, figures)
  * are the host's views on top of this one.
  *
@@ -33,25 +33,22 @@ import kotlin.math.pow
 /** Frames drawn after a new surface or size: the first few can land before the TextureView shows them. */
 private const val SETTLE_FRAMES = 30
 
-class FilamentCarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs), CarDisplay {
-
-    override val view: android.view.View get() = this
-
+class FilamentCarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
     /** Only the car, on a transparent background (no road, sky or fog): set before the view is attached. */
     var carOnly: Boolean = false
 
-    /** The car shown; set before the view is attached, or call [reload]. */
-    override var model: CarModel = CarModel.load(context.assets, "estate")
+    /** The car shown ([CarModel.load]); set before the view is attached, or call [reload]. */
+    var model: CarModel = CarModel.load(context.assets, "estate")
 
-    override var quality: Quality = Quality.MID
+    var quality: Quality = Quality.MID
         set(v) { field = v; scene?.quality(v); wake() }
 
     /** Frames drawn in the last second, each second while drawing. */
-    override var onFps: ((Int) -> Unit)? = null
+    var onFps: ((Int) -> Unit)? = null
 
     /** Called with an error message when the scene cannot be built. */
-    override var onError: ((String) -> Unit)? = null
+    var onError: ((String) -> Unit)? = null
 
     // A TextureView, not a SurfaceView: it draws inside the window, so the host's
     // views on top (Compose included) and PiP need nothing special.
@@ -100,18 +97,18 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     /** The car's news. Cheap: call it as often as the source gives data. */
-    override fun set(s: CarState) {
+    fun set(s: CarState) {
         if (s == state) return
         state = s
         wake()
     }
 
-    override fun paint(color: Int, finish: Finish, rims: Int) {
+    fun paint(color: Int, finish: Finish = Finish.METALLIC, rims: Int = android.graphics.Color.rgb(190, 192, 196)) {
         paint = Triple(color, finish, rims)
         applyLook()
     }
 
-    override fun lampTint(head: LampTint, position: LampTint) {
+    fun lampTint(head: LampTint, position: LampTint = head) {
         tints = head to position
         applyLook()
     }
@@ -119,21 +116,23 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var plate: Plate? = null
     private var roadId: String? = null
 
-    override fun road(style: String?) {
+    /** The road's look while driving: a style id of models.json "scene.roadStyles" ("A".."D"; null: the default). */
+    fun road(style: String?) {
         roadId = style
         applyLook()
     }
 
-    override fun plate(p: Plate) {
+    /** The number plates' text (the bodies with plates: the CC). */
+    fun plate(p: Plate) {
         if (p == plate) return
         plate = p
         applyLook()
     }
 
-    override fun resetView() { orbit.reset(); wake() }
+    fun resetView() { orbit.reset(); wake() }
 
     /** The camera around the car: [yawDeg] 0 = from the front, 180 = from behind, 270 = from the left. */
-    override fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) { orbit.set(yawDeg, pitchDeg, distance); wake() }
+    fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) { orbit.set(yawDeg, pitchDeg, distance); wake() }
 
     /** Builds the scene again (after [model] changed). */
     fun reload() {

@@ -50,10 +50,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import ua.megaopen.carview.CarDisplay
 import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
-import ua.megaopen.carview.CarView
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.companion.App
 import ua.megaopen.companion.BuildConfig
@@ -79,7 +77,7 @@ class CarActivity : ComponentActivity() {
     }
 
     private val graph get() = (application as App).graph
-    private lateinit var car: CarDisplay
+    private lateinit var car: FilamentCarView
     private var look by mutableStateOf<CarLook?>(null)
     /** The CC model on screen: roof up (the sedan) or stowed; the view starts stowed. */
     private var roofUpShown = false
@@ -103,7 +101,6 @@ class CarActivity : ComponentActivity() {
             // adb test hooks (debug builds only: the activity is exported, and a
             // release build must not take its look from any app's intent)
             if (BuildConfig.DEBUG) {
-                intent?.getStringExtra("engine")?.let { l = l.copy(engine = it) }
                 intent?.getStringExtra("body")?.let { l = l.copy(body = it) }
                 intent?.getStringExtra("doorSize")?.toIntOrNull()?.let { l = l.copy(doorSize = it.coerceIn(40, 120)) }
                 intent?.getStringExtra("doorCarOnly")?.let { l = l.copy(doorCarOnly = it == "1") }
@@ -116,7 +113,7 @@ class CarActivity : ComponentActivity() {
 
     private fun start(l: CarLook) {
         look = l
-        car = (if (l.engine == "filament") FilamentCarView(this) else CarView(this)).apply {
+        car = FilamentCarView(this).apply {
             model = CarModel.load(assets, l.body)
             quality = l.quality
             paint(l.paint, l.finish, l.rims)
@@ -185,14 +182,14 @@ class CarActivity : ComponentActivity() {
     }
 
     private fun applyLook(l: CarLook) {
-        val engineChanged = l.engine != look?.engine || l.body != look?.body
+        val bodyChanged = l.body != look?.body
         look = l
         lifecycleScope.launch {
             graph.settings.setCar(l)
             // the new view is built from the stored look: rebuild once it is there
-            if (engineChanged) recreate()
+            if (bodyChanged) recreate()
         }
-        if (engineChanged) return
+        if (bodyChanged) return
         car.quality = l.quality
         car.paint(l.paint, l.finish, l.rims)
         car.lampTint(l.head, l.position)
@@ -242,18 +239,17 @@ class CarActivity : ComponentActivity() {
         val veil = remember { Animatable(0f) }
         val roof = shown?.roofUp
         LaunchedEffect(roof) {
-            val fv = car as? FilamentCarView
             // the bought CC folds its roof itself (CarScene): no swap
-            if (fv == null || look?.body != "cc" || fv.model.roof.isNotEmpty() || roof == null || roof == roofUpShown) return@LaunchedEffect
+            if (look?.body != "cc" || car.model.roof.isNotEmpty() || roof == null || roof == roofUpShown) return@LaunchedEffect
             veil.animateTo(1f, tween(220))
             roofUpShown = roof
-            fv.model = CarModel.load(assets, if (roof) "sedan" else "cc_open")
-            fv.reload()
+            car.model = CarModel.load(assets, if (roof) "sedan" else "cc_open")
+            car.reload()
             delay(250)
             veil.animateTo(0f, tween(350))
         }
         Box(Modifier.fillMaxSize()) {
-            AndroidView(factory = { car.view }, modifier = Modifier.fillMaxSize())
+            AndroidView(factory = { car }, modifier = Modifier.fillMaxSize())
             if (veil.value > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil.value)))
 
             // The narrow window (PiP, the launcher's slot): swipe between the pages, the car last and first shown

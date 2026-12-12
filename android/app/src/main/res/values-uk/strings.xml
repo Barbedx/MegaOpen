@@ -219,9 +219,6 @@
     <string name="car_t_roof">Дах піднято</string>
     <string name="car_t_speed">Швидкість %1$d</string>
     <string name="car_t_steer">Кермо %1$d°</string>
-    <string name="car_engine">Рушій</string>
-    <string name="car_engine_web">Сторінка (three.js)</string>
-    <string name="car_engine_filament">Filament (нативний)</string>
     <string name="car_t_auto">Авто їзда</string>
     <string name="car_t_live">Дані авто</string>
     <string name="car_road">Дорога під час руху</string>

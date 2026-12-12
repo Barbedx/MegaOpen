@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>MegaOpen — машина</title>
-<!-- The WebView engine of the car view (CarView) and the same page in a PC browser (tools/ccview/serve.py).
-     It draws what FilamentCarView draws: the body ?body=<id> of ../models.json (the rows CarModel.load
+<!-- The car viewer in a PC browser (tools/ccview/serve.py), a developer's tool with its test panel; not in
+     the app, which draws the car with Filament (FilamentCarView). It draws what FilamentCarView draws: the body ?body=<id> of ../models.json (the rows CarModel.load
      reads: hinges, wheels, roof fold, lamps, light), the same .glb files (the paid ones from the private
      repo megaopen-assets; a body without its .glb falls back as in CarModel.load), the same state.
      three.js r170 (MIT) in vendor/. Query: ?ui=0 no panel, ?q=low no shadows/bloom, pixel ratio 1,
      ?scene=night; for scripted checks the state too: doors=FL+HOOD, roof=0.5, lamps=dipped+left, view=yaw,pitch,dist.
-     The app calls window.HU: update(state JSON: CarView.stateJson), setGraphics, setActive, stats, resetView, lookFrom;
-     paint and lamp colour from localStorage megane-look / megane-lamp-colors (CarView.paint, lampTint). -->
+     Scripted checks call window.HU: update(state JSON), setGraphics, setActive, stats, resetView, lookFrom;
+     paint and lamp colour from localStorage megane-look / megane-lamp-colors. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; height: 100%; background: #0b0c0f; color: #d8dbe2; font: 13px/1.35 system-ui, sans-serif; overflow: hidden; }
@@ -98,13 +98,9 @@ function merged(name) {                        // CarModel.merged: the body over
   const b = catalogue.bodies[name];
   return Object.assign(b.base ? merged(b.base) : structuredClone(catalogue.defaults), structuredClone(b));
 }
-// A filamentOnly body (the paid CC: its licence forbids WebGL in anything distributed) is shown only by the
-// owner's own PC viewer (tools/ccview/serve.py on 127.0.0.1); in the app the page takes its fallback (CarView refuses the file too).
-const PC = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-async function resolve(id) {                   // CarModel.load(webView = true): unknown -> estate; no .glb or Filament-only -> its fallback
+async function resolve(id) {                   // CarModel.load: unknown -> estate; no .glb -> its fallback
   let name = catalogue.bodies[id] ? id : 'estate';
-  const allowed = b => PC || !b.filamentOnly;
-  while (!(allowed(catalogue.bodies[name]) && await exists(catalogue.bodies[name].car)) && catalogue.bodies[name].fallback) name = catalogue.bodies[name].fallback;
+  while (!(await exists(catalogue.bodies[name].car)) && catalogue.bodies[name].fallback) name = catalogue.bodies[name].fallback;
   return { id: name, ...merged(name) };
 }
 const asked = Q.get('body') || 'cc';
@@ -298,7 +294,7 @@ function setScene(night) {
   refreshButtons();
 }
 
-function applyQuality(low) {                   // CarView.quality LOW: no shadows, no bloom, pixel ratio 1
+function applyQuality(low) {                   // Quality LOW: no shadows, no bloom, pixel ratio 1
   LOW = low;
   renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = !low; key.castShadow = !low;
@@ -403,10 +399,10 @@ function fromQuery() {
 }
 addEventListener('hashchange', fromQuery);
 
-// the app's bridge: CarView calls these
+// the scripted checks' handle
 let frames = 0, active = true;
 window.HU = {
-  update(o) {                                  // CarView.stateJson
+  update(o) {                                  // the state as JSON
     set({ windows: o.windows || {}, doors: Object.entries(o.doors || {}).filter(([, v]) => v).map(([k]) => k),
       lamps: Object.entries(o.lamps || {}).filter(([, v]) => v).map(([k]) => k),
       speed: o.speed, steer: o.steer, ...(typeof o.roofUp === 'boolean' ? { roofUp: o.roofUp } : {}) });

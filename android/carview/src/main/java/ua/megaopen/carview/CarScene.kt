@@ -25,7 +25,7 @@ import java.nio.ByteOrder
 
 /**
  * The Filament side: the engine, the three assets (car, its lamp halos, the
- * road), the lights, and what changes each frame. Owned by [CarView], on its thread.
+ * road), the lights, and what changes each frame. Owned by [FilamentCarView], on its thread.
  *
  * A night scene with the camera's exposure at 1: every light and emissive value
  * below is in display units (1 = full white before tone mapping).
@@ -62,7 +62,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     private val roofParts = HashMap<String, List<Part>>()
     private val windowParts = HashMap<Window, List<Part>>()
     private val windowPos = HashMap<Window, Float>()
-    /** The number plates' material instances and their texture (CarDisplay.plate). */
+    /** The number plates' material instances and their texture (FilamentCarView.plate). */
     private val plateGlass = ArrayList<MaterialInstance>()
     private var plateTexture: Texture? = null
     /** The model's own lamp glass: per node, its material instances (car and mirror). */
