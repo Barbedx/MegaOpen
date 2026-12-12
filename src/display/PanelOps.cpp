@@ -16,6 +16,14 @@ static_assert(MegaOpen::MediaScreen::COLS_DEFAULT == affa::carminat::kFullscreen
               "fullscreen width != the library's");
 static_assert(MegaOpen::MediaScreen::COLS_INFO == affa::carminat::kInfoCells,
               "info row width != the library's");
+// The menu's check boxes are the library's panel glyphs, byte for byte.
+static constexpr bool sameText(const char* a, const char* b)
+{
+    return *a == *b && (!*a || sameText(a + 1, b + 1));
+}
+static_assert(sameText(MenuUi::BOX_ON, affa::carminat::kGlyphBoxOn) &&
+              sameText(MenuUi::BOX_OFF, affa::carminat::kGlyphBoxOff),
+              "menu check boxes != the library's glyphs");
 
 namespace MegaOpen
 {

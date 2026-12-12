@@ -1,6 +1,7 @@
 #include "PanelMenu.h"
 #if FEATURE_DISPLAY_CAN
 #include <atomic>
+#include <initializer_list>
 #include <stdio.h>
 #include <string.h>
 #include "../cfg/Config.h"
@@ -304,6 +305,13 @@ namespace App
                 {
                     char row[MenuUi::COLS + 1] = "";
                     if (s_menu.isOpen()) s_menu.item(s_menu.cursor(), row, sizeof(row));
+                    // A check box reads as [x] / [ ] in the log, not as its glyph bytes.
+                    for (const char* box : {MenuUi::BOX_ON, MenuUi::BOX_OFF})
+                        if (!strncmp(row, box, sizeof(MenuUi::BOX_ON) - 1)) {
+                            const size_t n = sizeof(MenuUi::BOX_ON) - 1;
+                            memmove(row + 3, row + n, strlen(row + n) + 1);
+                            memcpy(row, box == MenuUi::BOX_ON ? "[x]" : "[ ]", 3);
+                        }
                     LOGI("menu", "%s %s -> %u/%u top %u depth %u%s%s \"%s\"",
                          k == K_NEXT ? "next" : k == K_PREV ? "prev" : k == K_SELECT ? "select" : "close",
                          knob ? "knob" : "panel/web",

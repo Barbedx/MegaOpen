@@ -8,10 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)
 - A line beside the picture (`B3 52`, 15 characters the panel wraps over two rows): Екран › Картинка › «Рядок біля картинки» (`paneLine`: off / track / car row 1; default track). Long text goes in 3 s pages. Wherever a picture is on the glass: a scene beside now-playing's narrow rows, and «Дані авто + картинка».
 - Text on the picture itself (its header, then `29 0B` alone, 2 frames instead of the picture's 44): «Текст на картинці» (`paneValue`: off / clock / track position; default clock, not while a clock is drawn already; the rows then drop their clock).
+- The panel menu draws a Bool as the OEM toggle list does: its check box (`kGlyphBoxOn/Off`), then the name, instead of "On/Off" at the end; the log writes [x] / [ ].
 - The panel menu rewrites a changed row in place (`29 01` with its text, `setMenuRow`) instead of the whole screen and its highlight; `menuRowEdit` (web, on by default) turns it off.
 
 ### Changed
-- AffaDisplay 2.0.0 (breaking): the pane goes out as `showNavPicture` with a header from the OEM firmware (layout guidance 0x12 with the line, plain 0x10 without) instead of 1.x's boot header (`00 25 "ABCDEF" 01`). DEVELOPMENT PIN: platformio.ini points at the AffaDisplay-oem checkout until v2.0.0 is tagged.
+- AffaDisplay v1.4.1 → v2.0.0 (breaking): the pane goes out as `showNavPicture` with a header from the OEM firmware (layout guidance 0x12 with the line, plain 0x10 without) instead of 1.x's boot header (`00 25 "ABCDEF" 01`).
 
 ### Removed
 - Service › AFFA3 probes: group B (text inside the `B3 52` field: the reverse showed the text goes after the 15-byte field; S1-S5 send it that way).

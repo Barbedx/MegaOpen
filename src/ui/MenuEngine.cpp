@@ -291,6 +291,14 @@ namespace MenuUi
             }
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
+                // A Bool as the OEM toggle list draws one: its check box, then
+                // the name (BOX_CELLS on the glass, more bytes on the way).
+                if (e.type == SType::Bool && Registry::available(*_m, e) && !Registry::inactive(*_m, e)) {
+                    char name[TEXT + 1];
+                    lay(name, sizeof(name), e.tag, nullptr, TEXT - BOX_CELLS - 1);
+                    snprintf(out, cap, "%s %s", Registry::get(*_m, e) ? BOX_ON : BOX_OFF, name);
+                    break;
+                }
                 char v[COLS + 1];
                 if (_editing && i == _cursor) {
                     char raw[COLS - 1];
