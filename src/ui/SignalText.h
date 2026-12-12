@@ -40,4 +40,10 @@ namespace MenuUi
     struct TripVal { int32_t v; bool fresh, verified, seen = false; };
     void tripRows(char* const rows[3], size_t cap, size_t width, const TripVal& inst,
                   const TripVal& avg, const TripVal& range, const TripVal& km);
+
+    // The car rows for a screen that also shows the panel's own cells (the
+    // street screen: its clock and the outside temperature under our rows):
+    // `in` without the outside temperature, the rest moved up, SIG_COUNT
+    // after. The glass, 1.20.4: «Outside -3C» above the panel's own -3°C.
+    void withoutPanelCells(const uint8_t* in, uint8_t n, uint8_t* out);
 }

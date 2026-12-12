@@ -111,4 +111,12 @@ namespace MenuUi
                     !kmShown || (km.fresh && km.verified));
         lay(rows[2], cap, width, "Trip", val);
     }
+
+    void withoutPanelCells(const uint8_t* in, uint8_t n, uint8_t* out)
+    {
+        uint8_t k = 0;
+        for (uint8_t i = 0; i < n; ++i)
+            if (in[i] != Vehicle::SIG_OUT_TEMP) out[k++] = in[i];
+        while (k < n) out[k++] = Vehicle::SIG_COUNT;
+    }
 }

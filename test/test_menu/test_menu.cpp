@@ -670,6 +670,16 @@ void test_panel_off_knob_press_only_powers_on()
 
 // ---- one signal as text (the Live data rows and the car screen) ----------------------
 
+
+void test_street_rows_leave_out_the_panels_own_temperature()
+{
+    const uint8_t in[3] = {Vehicle::SIG_ENG_TEMP, Vehicle::SIG_OUT_TEMP, Vehicle::SIG_BATT_V};
+    uint8_t out[3];
+    MenuUi::withoutPanelCells(in, 3, out);
+    TEST_ASSERT_EQUAL(Vehicle::SIG_ENG_TEMP, out[0]);
+    TEST_ASSERT_EQUAL(Vehicle::SIG_BATT_V, out[1]);
+    TEST_ASSERT_EQUAL(Vehicle::SIG_COUNT, out[2]);
+}
 void test_signal_value_forms()
 {
     char b[24];
@@ -1115,6 +1125,7 @@ int main(int, char**)
     RUN_TEST(test_trip_rows);
     RUN_TEST(test_car_preset_in_the_registry);
     RUN_TEST(test_signal_value_forms);
+    RUN_TEST(test_street_rows_leave_out_the_panels_own_temperature);
     RUN_TEST(test_signal_row_is_exactly_the_width);
     RUN_TEST(test_car_rows_in_the_registry);
     RUN_TEST(test_root_rows);

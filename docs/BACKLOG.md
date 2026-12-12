@@ -23,7 +23,14 @@ where.
   `nextData` ← `txService` ← `AppLink::run`. The app was Companion 1.20.1
   (no BEAT frames), so not the beat. `crashes=77` on that board: look whether
   this frame recurs in older coredumps. Where: `src/link/LinkSession.cpp`, `src/link/AppLink.cpp`.
-- **2026-12-12 — The street screen's car data repeats the panel's own outside temperature.**
+  2026-12-12 later: `crashes=77` is the board's lifetime counter (it read 40 at boot 136, 1.5.2).
+  The car's logs (megaopen-logs, mo-4580): 12 task_wdt + 11 panic boots since boot 136; the
+  recent ones 357/359/360 (1.20.0, the SPI lock, mitigated in 1.20.1) and 366 (this one).
+  Boot 365's last 10 s: WiFi `STA disconnected reason=201` 5 s before the reset, CAN A
+  capture at ~807 fps (car 12 ms, capwr 33 ms, net_svc 55 ms busy a window, all on core 0),
+  applink (prio 2, core 0) the task running at the ISR. The IDF names the starved task only
+  on the console, so which one missed its feed is not known: the coredump shows IDLE0 had run.
+- **2026-12-12 — The street screen's car data repeats the panel's own outside temperature.** FIXED for 1.20.6 (`MenuUi::withoutPanelCells`).
   Glass photo of 1.20.4 (street, no music): row 2 «Outside -3C» while the panel's own
   cell under it shows -3°C. The rows are the car screen's (Display › Car), chosen for the
   full-width car screen where the panel's cell is not shown. Maybe skip `out_temp` on the

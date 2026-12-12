@@ -636,13 +636,17 @@ namespace App
                 static bool s_picModeWas = false;
                 if (picMode != s_picModeWas) { g_paneResend = true; s_picDirty = true; }
                 s_picModeWas = picMode;
+                // The street screen's car rows: the outside temperature left out, the
+                // panel shows it in its own cell under them (MenuUi::withoutPanelCells).
+                uint8_t streetSig[3];
+                MenuUi::withoutPanelCells(g_carSig, 3, streetSig);
                 char paneValue[MegaOpen::PaneText::VALUE + 1] = {0};
                 if (picMode) {
                     // no text on the picture
                 } else if (streetMode && s_streetIdle) {
                     // The street screen's car data: the third row's value (the
                     // rows hold the first two).
-                    const uint8_t sg = g_carSig[2];
+                    const uint8_t sg = streetSig[2];
                     if (s_d.car && g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT &&
                         s_d.car->has(sg))
                         MenuUi::signalValue(paneValue, sizeof(paneValue), Vehicle::meta(sg), s_d.car->get(sg),
@@ -866,7 +870,7 @@ namespace App
                         } else {
                             char* rows[2] = {r1, r2};
                             for (uint8_t i = 0; i < 2; ++i) {
-                                const uint8_t sg = g_carSig[i];
+                                const uint8_t sg = streetSig[i];
                                 if (sg < Vehicle::SIG_COUNT)
                                     MenuUi::signalRow(rows[i], R + 1, R, Vehicle::meta(sg), s_d.car->get(sg),
                                                       val(sg).fresh, true);
@@ -1045,7 +1049,7 @@ namespace App
                                  (unsigned long)AppBeat::count());
                         }
                         if (s_streetIdle) {
-                            const uint8_t sg = g_carSig[0];
+                            const uint8_t sg = streetSig[0];
                             const bool one = g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT;
                             static uint32_t s_idleSecs = 0;
                             daySecs(s_idleSecs);

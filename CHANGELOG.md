@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - Companion: the note under «Якість» no longer says Low draws a smaller picture (full size since 1.20.4); it names what Maximum does (ad15cd7).
+- The media screen's car data left out the outside temperature: the panel shows it in its own cell under the rows (the glass: «Outside -3C» above -3°C). The other rows move up (`MenuUi::withoutPanelCells`).
 
 ## [1.20.5] - 2026-12-12
 
