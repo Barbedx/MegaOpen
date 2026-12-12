@@ -1263,6 +1263,25 @@ where.
   schema step for it was dropped with the old migrate(): a board that still
   stores it reads as Carminat (the registry's first row). Both known boards
   store `carminat`.
+- **2026-12-12 — P03: the app's «підтвердження» step is not the board's
+  confirm.** `BoardFlash.flash` returns Ok as soon as `/api/status` `tag`
+  equals the release's tag, i.e. right after the reboot; the board's own
+  OTA confirm (`src/app/OtaTrial.*`, 60 s healthy, else revert at 180 s)
+  comes later, so the app installs itself while the board may still roll
+  back. The new UpdateRunner keeps that (BoardFlash is not to change in P03).
+  `android/.../update/BoardFlash.kt` (`flash`, the repeat(40) loop),
+  `update/UpdateRunner.kt` (Step.BoardConfirm).
+- **2026-12-12 — P03: BoardFlash tells no phase.** `flash` is one call
+  (start, upload, wait); UpdateRunner learns the send / write / reboot /
+  confirm steps by wrapping the Board and watching its requests
+  (`UpdateRunner.Watched`). An `onPhase` callback in BoardFlash would be the
+  plain way. `update/BoardFlash.kt`, `update/UpdateRunner.kt`.
+- **2026-12-12 — P03: MoreScreen.UpdatesSection is a second copy of the
+  update**, still in composable scope (leaving the screen cancels it).
+  Settings › Updates no longer shows it, but the Connection page stub
+  (P04's `ConnectionPage.kt:10` → `MoreScreen`) still does until P04 lands.
+  Goes with MoreScreen in P07 (`ui/MoreScreen.kt:79`), with its `upd_*`
+  strings in strings.xml.
 
 ## Open
 
