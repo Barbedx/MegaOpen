@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Слова розділу «Сервіс» (ui/service/pages): пакет P05. -->
+<resources>
+    <string name="svc_perm_missing">Не надано: ця сторінка без нього не працює</string>
+    <string name="svc_perm_open">Дозволи</string>
+    <string name="svc_no_board">Плати нема: кнопки чекають на неї.</string>
+
+    <string name="svc_link_now">Зараз</string>
+    <string name="svc_fw_none">Прошивка: невідома (плати нема)</string>
+    <string name="svc_link_usb">USB</string>
+    <string name="svc_link_ble">Bluetooth</string>
+    <string name="svc_link_wifi">WiFi</string>
+    <string name="svc_way_off">Не вживається (Налаштування › Підключення)</string>
+    <string name="svc_wifi_idle">Зараз не пробує</string>
+    <string name="svc_link_app">Цей застосунок</string>
+    <string name="svc_slot_none">Меню ще не повідомило свого вікна</string>
+
+    <string name="svc_media_board">Відповідь плати</string>
+    <string name="svc_media_cover">Обкладинка так, як її бачить плата (48×48)</string>
+    <string name="svc_media_adb">adb</string>
+    <string name="svc_media_adb_note">Рядки, що дають доступ через adb</string>
+
+    <string name="svc_beat_result">Результат</string>
+
+    <string name="svc_snapshot_send">Надіслати</string>
+
+    <string name="svc_manual_note">Торкніться будь-якого керування, щоб узяти машинку вручну. Вихід зі сторінки повертає її платі.</string>
+    <string name="svc_manual_source">Кадр: %1$s</string>
+    <string name="svc_manual_forced_demo">Демо ввімкнене на цей запуск (налагоджувальна екстра demo): «Дані авто» показують демо.</string>
+    <string name="svc_manual_drive">Рух</string>
+    <string name="svc_manual_doors">Двері</string>
+    <string name="svc_manual_lights">Світло</string>
+</resources>
