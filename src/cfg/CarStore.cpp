@@ -161,90 +161,60 @@ namespace CarStore
         else if (skipped) LOGW("car", "%s field map: %u rule(s) this firmware does not know: skipped", p.id(), (unsigned)skipped);
     }
 
+    namespace
+    {
+        // Every part of the file is saved, dropped (= the factory's) and read
+        // the same way, under the one lock.
+        template <class Put> bool savePart(Put put)
+        {
+            if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
+            put(g_doc->as<JsonObject>());
+            const bool ok = write();
+            g_lock.give();
+            return ok;
+        }
+
+        bool dropPart(const char* key)
+        {
+            return savePart([key](JsonObject car) { car.remove(key); });
+        }
+
+        // A part absent from the file, or refused: the factory's (`T::factory`).
+        template <class T> void loadPart(const char* key, T& set, const char* (*get)(JsonObjectConst, T&))
+        {
+            const char* why = "missing";
+            if (g_ready && g_lock.take(LOCK_WAIT_MS)) {
+                why = (*g_doc)[key].isNull() ? "missing" : get(g_doc->as<JsonObjectConst>(), set);
+                g_lock.give();
+            }
+            if (!why) return;
+            if (strcmp(why, "missing")) LOGW("car", "%s in %s refused (%s): factory", key, PATH, why);
+            set.factory();
+        }
+    }
+
     bool saveDecode(const Vehicle::DecodeTable& t)
     {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        CarFile::putDecode(g_doc->as<JsonObject>(), t);
-        const bool ok = write();
-        g_lock.give();
-        return ok;
+        return savePart([&](JsonObject car) { CarFile::putDecode(car, t); });
     }
+    bool factoryDecode() { return dropPart("decode"); }
 
-    bool factoryDecode()
-    {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        g_doc->remove("decode");
-        const bool ok = write();
-        g_lock.give();
-        return ok;
-    }
-
-    void loadFormulas(Vehicle::FormulaSet& set)
-    {
-        const char* why = "formulas: missing";
-        if (g_ready && g_lock.take(LOCK_WAIT_MS)) {
-            why = CarFile::getFormulas(g_doc->as<JsonObjectConst>(), set);
-            g_lock.give();
-        }
-        if (!why) return;
-        if (strcmp(why, "formulas: missing")) LOGW("car", "formulas in %s refused (%s): factory", PATH, why);
-        set.factory();
-    }
-
+    void loadFormulas(Vehicle::FormulaSet& set) { loadPart("formulas", set, CarFile::getFormulas); }
     bool saveFormulas(const Vehicle::FormulaSet& set)
     {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        CarFile::putFormulas(g_doc->as<JsonObject>(), set);
-        const bool ok = write();
-        g_lock.give();
-        return ok;
+        return savePart([&](JsonObject car) { CarFile::putFormulas(car, set); });
     }
+    bool factoryFormulas() { return dropPart("formulas"); }
 
-    bool factoryFormulas()
-    {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        g_doc->remove("formulas");
-        const bool ok = write();
-        g_lock.give();
-        return ok;
-    }
-
-    void loadRules(Vehicle::RuleSet& set)
-    {
-        const char* why = "rules: missing";
-        if (g_ready && g_lock.take(LOCK_WAIT_MS)) {
-            why = CarFile::getRules(g_doc->as<JsonObjectConst>(), set);
-            g_lock.give();
-        }
-        if (!why) return;
-        if (strcmp(why, "rules: missing")) LOGW("car", "rules in %s refused (%s): factory", PATH, why);
-        set.factory();
-    }
-
+    void loadRules(Vehicle::RuleSet& set) { loadPart("rules", set, CarFile::getRules); }
     bool saveRules(const Vehicle::RuleSet& set)
     {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        CarFile::putRules(g_doc->as<JsonObject>(), set);
-        const bool ok = write();
-        g_lock.give();
-        return ok;
+        return savePart([&](JsonObject car) { CarFile::putRules(car, set); });
     }
-
-    bool factoryRules()
-    {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        g_doc->remove("rules");
-        const bool ok = write();
-        g_lock.give();
-        return ok;
-    }
+    bool factoryRules() { return dropPart("rules"); }
 
     bool saveFields(const Canbox::Protocol& p, const Canbox::FieldMap& m)
     {
-        if (!g_ready || !g_lock.take(LOCK_WAIT_MS)) return false;
-        CarFile::putFields(g_doc->as<JsonObject>(), p, m);
-        const bool ok = write();
-        g_lock.give();
-        return ok;
+        return savePart([&](JsonObject car) { CarFile::putFields(car, p, m); });
     }
 }
