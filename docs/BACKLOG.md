@@ -1292,6 +1292,19 @@ where.
   Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
   Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
   links / `MainActivity` `--es dest`.
+- **G1: 2026-12-13 — the car stays blank on a cold start of CarActivity on
+  the emulator, on G0's APK as well.** `am force-stop` + `am start -n
+  …car.CarActivity` on emulator-5574: the engine, env and shadow lines are
+  logged, but no frame reaches the screen (no backdrop, only the overlays);
+  a recreation of the activity (a config change) draws it. G0's APK
+  (`out/gfx-g0`) cold-started 3 times: blank 3 times. Not seen on a device
+  yet; the skip/`SETTLE_FRAMES` comments in `carview/FilamentCarView.kt` are
+  about the same family. Worth a look on the DUDU before G7.
+- **G1: 2026-12-13 — an APK went onto the shared emulator while another
+  package held `emulator.lock`.** G1's shot loop photographed another
+  package's app (`dumpsys package ua.megaopen.companion.dev`:
+  `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
+  `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
 
 ## Open
 
