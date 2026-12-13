@@ -65,8 +65,14 @@
     { "name": "the backend is the config's own",
       "config": { "preset": "mid", "backend": "vulkan" },
       "expect": { "scale": 1.0, "fps": 30, "backend": "vulkan", "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low", "bloom": 0.12, "tone": "aces", "ev": 0, "reflect": "floor", "ibl": "high", "scene": "studio" } },
-    { "name": "a scene not in scenes.json falls back to the first (until G2 adds it)",
+    { "name": "Як надворі at night: the night scene, its bloomBias on the preset's bloom",
       "config": { "preset": "mid", "scene": "auto" }, "night": true,
+      "expect": { "scale": 1.0, "fps": 30, "backend": "gles", "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low", "bloom": 0.2, "tone": "aces", "ev": 0, "reflect": "floor", "ibl": "high", "scene": "night" } },
+    { "name": "Як надворі by day: the day scene (bloomBias -0.04)",
+      "config": { "preset": "mid", "scene": "auto" },
+      "expect": { "scale": 1.0, "fps": 30, "backend": "gles", "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low", "bloom": 0.08, "tone": "aces", "ev": 0, "reflect": "floor", "ibl": "high", "scene": "day" } },
+    { "name": "a scene not in scenes.json falls back to the first",
+      "config": { "preset": "mid", "scene": "beach" },
       "expect": { "scale": 1.0, "fps": 30, "backend": "gles", "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low", "bloom": 0.12, "tone": "aces", "ev": 0, "reflect": "floor", "ibl": "high", "scene": "studio" } }
   ]
 }
