@@ -52,6 +52,14 @@ where.
   names them with (2). (7) `scene:scope` in a profile is #369's oscilloscope
   (MusicViz); MediaPane's Lissajous scene is `scene:lissajous` in a profile only,
   its stored name (the pane setting) stays `scope`: two names for one scene.
+  (8) «0:00/3:45»: the position in the caption, "/3:45" drawn into the picture
+  (`scene:pos_tail`, CaptionTail::tail) on cells read off the owner's photo
+  (2026-12-13: a big cell 9 columns, ':' a whole cell, digits from the
+  picture's row 34, the fifth cell at its column 1), not swept on glass: a
+  column or two either way. A five-character position (10:00 and up) puts its
+  fifth character where the photo shows none: not seen. The previewer does not
+  know `scene:pos_tail` (draws it empty). The calibration screens calib_caption*
+  are out of the built-in file (CaptionTail::calib stays, unused).
 - **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
   clean build (release/1.20 b99059c too).** The Kotlin daemon throws
   (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an

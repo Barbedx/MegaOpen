@@ -32,6 +32,22 @@ namespace MegaOpen
         // ":/-. "; anything else is a blank cell.
         void draw(uint8_t* b, const char* text, int x, int y);
 
+        // The caption's cells on glass, from the owner's photo (2026-12-13,
+        // TryzubClock under the old firmware: the caption "1:26" left of the
+        // picture, "> 1:26" and the progress in the bitmap): a big cell is
+        // GLASS_PITCH columns, ':' a whole cell; the caption's digits start on
+        // the picture's row GLASS_TOP; cell 0 starts at the picture's column
+        // GLASS_CELL0 (left of it), so the cell after four characters starts
+        // at column 1. Read off the photo, not swept: one or two columns either way.
+        inline constexpr uint8_t GLASS_PITCH = 9;
+        inline constexpr int     GLASS_TOP   = 34;
+        inline constexpr int     GLASS_CELL0 = -35;
+
+        // `text` drawn as the caption's continuation (not cleared): from the
+        // cell after `cells` caption characters, GLASS_PITCH a cell, the
+        // caption's rows. "1:26" + "/3:45" reads as one row.
+        void tail(uint8_t* b, uint8_t cells, const char* text);
+
         // The calibration picture: clears `out`, "678" at (x, NOMINAL_Y + dy),
         // "x<x>y<dy>" in the top right corner.
         void calib(uint8_t x, int8_t dy, uint8_t* out);

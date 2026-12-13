@@ -73,6 +73,33 @@ void test_other_names_are_not_ours_and_nothing_is_written_outside(void)
     }
 }
 
+// The caption's continuation, on the photo's geometry: "/3:45" after four
+// characters starts at the picture's column 1, the caption's rows (34..),
+// a cell every GLASS_PITCH columns, ':' a whole cell.
+static bool on(const uint8_t* b, int x, int y) { return b[y * 6 + x / 8] & (0x80 >> (x % 8)); }
+void test_the_tail_continues_the_caption_on_its_cells()
+{
+    using namespace MegaOpen::CaptionTail;
+    uint8_t b[BYTES] = {0};
+    tail(b, 4, "/3:45");
+    TEST_ASSERT_EQUAL_INT(1, GLASS_CELL0 + 4 * GLASS_PITCH);
+    // '/' (rows 1-9 of its glyph): its foot at the cell's left, its head at the right
+    TEST_ASSERT_TRUE(on(b, 1 + 0, GLASS_TOP + 8));
+    TEST_ASSERT_TRUE(on(b, 1 + 7, GLASS_TOP + 1));
+    int lit = 0, above = 0, left = 0;
+    for (int y = 0; y < 48; ++y)
+        for (int x = 0; x < 48; ++x)
+            if (on(b, x, y)) { ++lit; if (y < GLASS_TOP) ++above; if (x < 1) ++left; }
+    TEST_ASSERT_TRUE(lit > 40);
+    TEST_ASSERT_EQUAL_INT(0, above);
+    TEST_ASSERT_EQUAL_INT(0, left);
+    // five characters: the tail moves a cell right; nothing is drawn past the picture
+    uint8_t c[BYTES] = {0};
+    tail(c, 5, "/3:45");
+    TEST_ASSERT_TRUE(on(c, 10, GLASS_TOP + 8));
+    TEST_ASSERT_FALSE(on(c, 1, GLASS_TOP + 8));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -80,5 +107,6 @@ int main(int, char**)
     RUN_TEST(test_a_tail_goes_over_a_picture_and_is_the_previewers);
     RUN_TEST(test_every_variant_is_a_different_picture);
     RUN_TEST(test_other_names_are_not_ours_and_nothing_is_written_outside);
+    RUN_TEST(test_the_tail_continues_the_caption_on_its_cells);
     return UNITY_END();
 }

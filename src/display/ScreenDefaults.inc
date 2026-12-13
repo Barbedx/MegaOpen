@@ -25,6 +25,10 @@ R"json({
     "layers": [
      {
       "src": "scene:beat"
+     },
+     {
+      "src": "scene:pos_tail",
+      "blend": "or"
      }
     ],
     "caption": "{media.pos}",
@@ -68,6 +72,10 @@ R"json({
      "layers": [
       {
        "src": "scene:beat"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -78,6 +86,10 @@ R"json({
      "layers": [
       {
        "src": "scene:tape"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -88,6 +100,10 @@ R"json({
      "layers": [
       {
        "src": "scene:waterfall"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -98,6 +114,10 @@ R"json({
      "layers": [
       {
        "src": "scene:pulse"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -108,6 +128,10 @@ R"json({
      "layers": [
       {
        "src": "scene:fireworks"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -118,6 +142,10 @@ R"json({
      "layers": [
       {
        "src": "scene:abduction"
+      },
+      {
+       "src": "scene:pos_tail",
+       "blend": "or"
       }
      ],
      "caption": "{media.pos}",
@@ -464,300 +492,6 @@ R"json({
        "src": "bmp:tryzub_heart"
       }
      ]
-    }
-   ]
-  },
-  {
-   "id": "calib_caption",
-   "name": "калібрування підпису, y0",
-   "mode": "street",
-   "lines": [
-    {
-     "text": "CAPTION y0"
-    },
-    {
-     "text": "read 12345678"
-    }
-   ],
-   "options": {
-    "prefix": ""
-   },
-   "pictures": [
-    {
-     "name": "x0",
-     "layers": [
-      {
-       "src": "scene:captail_x0_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x1",
-     "layers": [
-      {
-       "src": "scene:captail_x1_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x2",
-     "layers": [
-      {
-       "src": "scene:captail_x2_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x3",
-     "layers": [
-      {
-       "src": "scene:captail_x3_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x4",
-     "layers": [
-      {
-       "src": "scene:captail_x4_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x5",
-     "layers": [
-      {
-       "src": "scene:captail_x5_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x6",
-     "layers": [
-      {
-       "src": "scene:captail_x6_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x7",
-     "layers": [
-      {
-       "src": "scene:captail_x7_z"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    }
-   ]
-  },
-  {
-   "id": "calib_caption_up",
-   "name": "калібрування підпису, y-1",
-   "mode": "street",
-   "lines": [
-    {
-     "text": "CAPTION y-1"
-    },
-    {
-     "text": "read 12345678"
-    }
-   ],
-   "options": {
-    "prefix": ""
-   },
-   "pictures": [
-    {
-     "name": "x0",
-     "layers": [
-      {
-       "src": "scene:captail_x0_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x1",
-     "layers": [
-      {
-       "src": "scene:captail_x1_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x2",
-     "layers": [
-      {
-       "src": "scene:captail_x2_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x3",
-     "layers": [
-      {
-       "src": "scene:captail_x3_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x4",
-     "layers": [
-      {
-       "src": "scene:captail_x4_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x5",
-     "layers": [
-      {
-       "src": "scene:captail_x5_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x6",
-     "layers": [
-      {
-       "src": "scene:captail_x6_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x7",
-     "layers": [
-      {
-       "src": "scene:captail_x7_m"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    }
-   ]
-  },
-  {
-   "id": "calib_caption_dn",
-   "name": "калібрування підпису, y+1",
-   "mode": "street",
-   "lines": [
-    {
-     "text": "CAPTION y+1"
-    },
-    {
-     "text": "read 12345678"
-    }
-   ],
-   "options": {
-    "prefix": ""
-   },
-   "pictures": [
-    {
-     "name": "x0",
-     "layers": [
-      {
-       "src": "scene:captail_x0_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x1",
-     "layers": [
-      {
-       "src": "scene:captail_x1_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x2",
-     "layers": [
-      {
-       "src": "scene:captail_x2_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x3",
-     "layers": [
-      {
-       "src": "scene:captail_x3_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x4",
-     "layers": [
-      {
-       "src": "scene:captail_x4_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x5",
-     "layers": [
-      {
-       "src": "scene:captail_x5_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x6",
-     "layers": [
-      {
-       "src": "scene:captail_x6_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
-    },
-    {
-     "name": "x7",
-     "layers": [
-      {
-       "src": "scene:captail_x7_p"
-      }
-     ],
-     "caption": "12345",
-     "layout": "guidance"
     }
    ]
   },
