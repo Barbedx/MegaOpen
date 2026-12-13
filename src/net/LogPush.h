@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "../Features.h"
+#include "Cloud.h"
 
 // The log, pushed to a private GitHub repository whenever the board has
 // internet (docs/BACKLOG.md "remote logs"): the owner reads a drive from home
@@ -18,6 +19,11 @@
 //
 // The token (fine-grained, Contents read/write on that one repository) and
 // the switch live in NVS namespace "logpush"; the token is never sent back.
+//
+// The board's card, <repo>/<device>/device.json ({name, env, fw, boots,
+// seen}, docs/design/cloud-sync.md §2.6), goes up once a boot after the
+// first file of the boot, and again after a rename. The name is the owner's
+// (NVS "logpush"/"name", Cloud::nameCheck); none = the folder's id.
 //
 // The job runs on the network worker (NetJob.h), one job at a time with the
 // GitHub update, mbedTLS in PSRAM for it. It starts only when NetBudget
@@ -79,6 +85,10 @@ namespace LogPush
         bool     on = false, hasToken = false;
         char     repo[REPO_MAX + 1] = "";
         char     device[16] = "";
+        // The owner's name for the board, "" when none (the folder's id stands
+        // for it). UTF-8: up to Cloud::NAME_CHARS characters, which take up
+        // to Cloud::NAME_BYTES bytes.
+        char     name[Cloud::NAME_BYTES + 1] = "";
         char     err[48] = "";          // a code for the page (e.<code>), "" none
         int      lastStatus = 0;        // HTTP status of the last try, 0 none
         uint32_t files = 0;             // pushed this boot
@@ -107,6 +117,13 @@ namespace LogPush
     const char* setCan(const bool* on, const uint32_t* mb);
     // The page's "push now": the next tick starts a push when online.
     void pushSoon();
+    // The board's name (docs/design/cloud-sync.md §2.6): the stored one, ""
+    // when none. Any task.
+    const char* name();
+    // httpd. nullptr: saved (and device.json goes up again at the next push);
+    // else an error code (Cloud::nameCheck: "cl_name", or "nvs"). "" drops
+    // the name: the folder's id stands for it again.
+    const char* setName(const char* n);
     // The token, the repository and the board's folder, for CfgSync (the same
     // repository holds the car file's copy). True: a token is stored. The
     // caller wipes `tok` when done. Any task.

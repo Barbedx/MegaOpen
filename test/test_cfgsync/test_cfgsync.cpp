@@ -1,5 +1,7 @@
 #include <unity.h>
+#include <ArduinoJson.h>
 #include <string.h>
+#include <string>
 #include "net/CfgSyncLogic.h"
 
 using namespace CfgSync;
@@ -61,6 +63,42 @@ void test_verdict_ids()
     TEST_ASSERT_EQUAL_STRING("unknown", verdictId(Verdict::Unknown));
 }
 
+// The app's file: one JSON object, at most the limit; anything else refused
+// with the code the page and the app show.
+void test_app_file_check()
+{
+    JsonDocument d;
+    const char* ok = "{\"v\":1,\"voice\":{\"on\":true},\"phrases\":[\"a\",\"b\"]}";
+    TEST_ASSERT_NULL(appCheck(ok, strlen(ok), 16384, d));
+    TEST_ASSERT_TRUE(d.isNull());                                        // the scratch is left empty
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck("{\"v\":", 5, 16384, d));      // cut short
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck("hello", 5, 16384, d));
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck("[1,2]", 5, 16384, d));        // not an object
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck("42", 2, 16384, d));
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck("", 0, 16384, d));
+    TEST_ASSERT_EQUAL_STRING("cl_app_json", appCheck(nullptr, 0, 16384, d));
+    // The limit counts bytes: exactly at it is fine, one over is refused before any parse.
+    std::string big = "{\"x\":\"";
+    big.append(16384 - big.size() - 2, 'a');
+    big += "\"}";
+    TEST_ASSERT_EQUAL(16384, (int)big.size());
+    TEST_ASSERT_NULL(appCheck(big.c_str(), big.size(), 16384, d));
+    big.insert(6, "a");
+    TEST_ASSERT_EQUAL_STRING("cl_app_big", appCheck(big.c_str(), big.size(), 16384, d));
+}
+
+// One switch per file, with the defaults a board that never stored one gets.
+void test_switch_keys()
+{
+    TEST_ASSERT_EQUAL_STRING("onCar", ON_KEYS[0]);       // File::Car
+    TEST_ASSERT_EQUAL_STRING("onSet", ON_KEYS[1]);       // File::Settings
+    TEST_ASSERT_EQUAL_STRING("onApp", ON_KEYS[2]);       // File::App
+    TEST_ASSERT_TRUE(ON_DEFAULT[0]);
+    TEST_ASSERT_TRUE(ON_DEFAULT[1]);
+    TEST_ASSERT_FALSE(ON_DEFAULT[2]);
+    for (const char* k : ON_KEYS) TEST_ASSERT_TRUE(strlen(k) <= 15);   // NVS key length
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -68,5 +106,7 @@ int main(int, char**)
     RUN_TEST(test_sha_shape);
     RUN_TEST(test_decide);
     RUN_TEST(test_verdict_ids);
+    RUN_TEST(test_app_file_check);
+    RUN_TEST(test_switch_keys);
     return UNITY_END();
 }

@@ -1305,6 +1305,11 @@ where.
   package's app (`dumpsys package ua.megaopen.companion.dev`:
   `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
   `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
+- **S2: 2026-12-13 — S-NAME's `View::name[25]` (Cloud::NAME_CHARS + 1) cannot
+  hold the names `Cloud::nameCheck` accepts.** 24 characters of UTF-8 are up
+  to 96 bytes (`Cloud::NAME_BYTES`; "Clio друга" is 15 bytes for 10
+  characters). `LogPush::View::name` is `NAME_BYTES + 1` instead
+  (`src/net/LogPush.h`).
 
 ## Open
 

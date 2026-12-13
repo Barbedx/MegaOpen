@@ -29,8 +29,8 @@
 namespace Cloud
 {
     // ---- sizes ----------------------------------------------------------
-    constexpr size_t  NAME_MAX     = 24;            // the board's name, in characters (UTF-8 code points)
-    constexpr size_t  NAME_BYTES   = NAME_MAX * 4;  // its storage, NUL not counted
+    constexpr size_t  NAME_CHARS   = 24;            // the board's name, in characters (UTF-8 code points)
+    constexpr size_t  NAME_BYTES   = NAME_CHARS * 4;  // its storage, NUL not counted
     constexpr size_t  DEVICE_MAX   = 15;            // "mo-XXXX" and room
     constexpr uint8_t DEVICES_MAX  = 8;             // boards listed from the repository's root
     constexpr size_t  APP_FILE_MAX = 16 * 1024;     // the app's file: JSON, at most this
@@ -202,7 +202,7 @@ namespace Cloud
     inline const char* nameCheck(const char* s)
     {
         if (!s) return "cl_name";
-        if (strlen(s) > NAME_BYTES || utf8Len(s) > NAME_MAX) return "cl_name";
+        if (strlen(s) > NAME_BYTES || utf8Len(s) > NAME_CHARS) return "cl_name";
         for (const char* p = s; *p; ++p)
             if ((uint8_t)*p < 0x20 || *p == 0x7F) return "cl_name";
         return nullptr;

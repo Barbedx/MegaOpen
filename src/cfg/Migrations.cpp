@@ -122,9 +122,25 @@ namespace Cfg
                 else if (ranBoxes && mode != clock && (!s.has("boxScr") || s.getBool("boxScr", true))) s.putU8("scrMode", box);
                 drop(s, {"boxScr", "longSt"});
             }
+
+            // v11 -> v12 (cloud S2, docs/design/cloud-sync.md §2.3): a switch
+            // per synced file. NVS "cfgsync"'s shared Bool "on" (both config
+            // files) becomes "onCar", "onSet" and "onApp" (net/CfgSyncLogic.h
+            // ON_KEYS), each taking the old value, so what was synced still
+            // is; "on" goes. A board that never stored "on" gets the new
+            // defaults (CfgSync::ON_DEFAULT).
+            void toV12(Store& sync)
+            {
+                if (sync.has("on")) {
+                    const bool on = sync.getBool("on", true);
+                    for (const char* k : {"onCar", "onSet", "onApp"})
+                        if (!sync.has(k)) sync.putBool(k, on);
+                }
+                drop(sync, {"on"});
+            }
         }
 
-        uint8_t run(Store& s, uint8_t& was, Carry& carry)
+        uint8_t run(Store& s, Store& sync, uint8_t& was, Carry& carry)
         {
             const uint8_t v = s.getU8("cfgVer", 0);
             was = v;
@@ -144,6 +160,7 @@ namespace Cfg
             if (v < 9) toV9(s);
             if (v < 10) toV10(s);
             if (v < 11) toV11(s, v >= 10);   // a board that never ran 1.20.x keeps its screen
+            if (v < 12) toV12(sync);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

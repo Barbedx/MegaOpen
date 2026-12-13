@@ -8,11 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "cfg/Migrations.h"
+#include "net/CfgSyncLogic.h"
 
 using namespace Cfg;
-
-void setUp() {}
-void tearDown() {}
 
 namespace
 {
@@ -34,23 +32,32 @@ namespace
             kv[k] = std::to_string(v);
             return true;
         }
+        bool putBool(const char* k, bool v) override { kv[k] = v ? "1" : "0"; return true; }
         bool putStr(const char* k, const char* v) override { kv[k] = v; return true; }
         void remove(const char* k) override { kv.erase(k); }
     };
 
-    uint8_t run(Fake& f)
+    // The config sync's namespace ("cfgsync"), empty unless a test fills it.
+    Fake g_sync;
+
+    uint8_t run(Fake& f, Fake& sync = g_sync)
     {
         uint8_t was = 0xEE;
-        return Migrations::run(f, was);
+        Migrations::Carry c;
+        return Migrations::run(f, sync, was, c);
     }
 }
+
+void setUp() { g_sync.kv.clear(); }
+void tearDown() {}
 
 // A fresh board: nothing to carry, the version is written.
 void test_a_fresh_board_gets_the_current_version()
 {
     Fake f;
     uint8_t was = 0xEE;
-    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, was));
+    Migrations::Carry c;
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_sync, was, c));
     TEST_ASSERT_EQUAL_UINT8(0, was);
     TEST_ASSERT_EQUAL_STRING(std::to_string(Migrations::CURRENT).c_str(), f.kv["cfgVer"].c_str());
     TEST_ASSERT_FALSE(f.has("panelRole"));
@@ -138,7 +145,7 @@ void test_v7_carries_the_reminder_speeds()
     f.kv = {{"cfgVer", "6"}, {"rmLights", "20"}, {"rmBrake", "0"}, {"g2", "147"}};
     uint8_t was = 0;
     Migrations::Carry c;
-    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, was, c));
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_sync, was, c));
     TEST_ASSERT_EQUAL_INT16(20, c.lightsKmh);
     TEST_ASSERT_EQUAL_INT16(0, c.brakeKmh);
     TEST_ASSERT_FALSE(f.has("rmLights"));
@@ -148,12 +155,12 @@ void test_v7_carries_the_reminder_speeds()
     Fake none;
     none.kv = {{"cfgVer", "6"}};
     Migrations::Carry n;
-    Migrations::run(none, was, n);
+    Migrations::run(none, g_sync, was, n);
     TEST_ASSERT_EQUAL_INT16(-1, n.lightsKmh);
     TEST_ASSERT_EQUAL_INT16(-1, n.brakeKmh);
     f.kv["cfgVer"] = "6";
     Migrations::Carry again;
-    Migrations::run(f, was, again);
+    Migrations::run(f, g_sync, was, again);
     TEST_ASSERT_EQUAL_INT16(-1, again.lightsKmh);
 }
 
@@ -268,6 +275,40 @@ void test_a_current_board_runs_nothing()
     TEST_ASSERT_FALSE(f.has("panelRole"));
 }
 
+// v12: the config sync's shared switch becomes one per file, each with the
+// old value; "on" goes. The keys are the ones CfgSync reads.
+void test_v12_sync_switch_becomes_one_per_file()
+{
+    for (const char* on : {"0", "1"}) {
+        Fake f, sync;
+        f.kv = {{"cfgVer", "11"}};
+        sync.kv = {{"on", on}, {"auto", "1"}, {"base", "x"}};
+        TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f, sync));
+        for (const char* k : CfgSync::ON_KEYS) TEST_ASSERT_EQUAL_STRING(on, sync.kv[k].c_str());
+        TEST_ASSERT_FALSE(sync.has("on"));
+        TEST_ASSERT_EQUAL_STRING("1", sync.kv["auto"].c_str());     // the car file's own, untouched
+        TEST_ASSERT_EQUAL_STRING("x", sync.kv["base"].c_str());
+        TEST_ASSERT_FALSE(f.has("onCar"));                          // nothing in Config's namespace
+    }
+    // Never stored: nothing written, CfgSync's defaults apply.
+    Fake f, sync;
+    f.kv = {{"cfgVer", "11"}};
+    run(f, sync);
+    TEST_ASSERT_TRUE(sync.kv.empty());
+    // Run twice (a failed version write): a switch set since is kept.
+    Fake g, again;
+    g.kv = {{"cfgVer", "11"}};
+    again.kv = {{"on", "1"}, {"onApp", "0"}};
+    run(g, again);
+    TEST_ASSERT_EQUAL_STRING("0", again.kv["onApp"].c_str());
+    TEST_ASSERT_EQUAL_STRING("1", again.kv["onCar"].c_str());
+    g.kv["cfgVer"] = "11";
+    again.kv["onCar"] = "0";
+    run(g, again);
+    TEST_ASSERT_EQUAL_STRING("0", again.kv["onCar"].c_str());
+    TEST_ASSERT_FALSE(again.has("on"));
+}
+
 // The version write fails: the old version is reported, the steps run again
 // next boot and give the same result.
 void test_a_failed_version_write_repeats_safely()
@@ -298,6 +339,7 @@ int main(int, char**)
     RUN_TEST(test_v9_splash_mode_from_the_length_and_layout);
     RUN_TEST(test_v10_drops_the_rc2_picture_switches);
     RUN_TEST(test_v11_switches_become_screens);
+    RUN_TEST(test_v12_sync_switch_becomes_one_per_file);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

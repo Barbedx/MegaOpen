@@ -15,8 +15,13 @@
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
+#include "../utils/Locks.h"
 #include "../utils/PsramJson.h"
 #include "../Version.h"
+#if FEATURE_LOGFS
+#include <LittleFS.h>
+#include "../utils/LogFile.h"
+#endif
 
 // A bench build may point the sync at a stand-in for GitHub's contents API
 // over plain HTTP (-D CFGSYNC_BASE="\"http://192.168.1.2:8099\""): the same
@@ -47,8 +52,10 @@ namespace CfgSync
             const char* nvsBase;              // NVS "cfgsync": the agreed sha
             bool        autoTake;             // takes a newer GitHub copy by itself, at every check
             uint32_t    periodMs;             // 0: only after a change and at start
+            bool        absentOk = false;     // no file on the board is a state (the app's), not an error
             TextFn      text = nullptr;
             ApplyFn     apply = nullptr;
+            bool        on = false;           // its switch (NVS ON_KEYS)
             char     base[SHA_LEN + 1] = "", local[SHA_LEN + 1] = "", remote[SHA_LEN + 1] = "";
             Verdict  verdict = Verdict::Unknown;
             char     err[40] = "";
@@ -64,11 +71,15 @@ namespace CfgSync
         Chan s_ch[FILES] = {
             {"car file", "config/car.json", "base", false, 0},
             {"settings", "config/settings.json", "sbase", true, PERIOD_MS},
-            // No text until cloud S2 gives it one: tick() passes it by.
-            {"app file", "config/app.json", "abase", false, 0},
+            // The app's file: the board does not read it, so a newer copy on
+            // GitHub (the owner at home, or another of the owner's tablets)
+            // is taken by itself like the settings, and asked as often. The
+            // app fetches it from the board (docs/design/cloud-sync.md §2.4).
+            {"app file", "config/app.json", "abase", true, PERIOD_MS, true},
         };
-        bool     s_on = true, s_auto = false;
+        bool     s_auto = false;
         bool     s_busy = false;
+        const Chan* s_running = nullptr;      // the channel s_busy is for
         bool     s_wasOnline = false;
         bool     s_rebootDue = false;
         uint32_t s_rebootAt = 0;
@@ -90,6 +101,70 @@ namespace CfgSync
         {
             const char* s = strrchr(c.path, '/');
             return s ? s + 1 : c.path;
+        }
+
+        // ---- the app's file on flash (APP_PATH) ---------------------------
+        // Written beside it and renamed over it (littlefs renames atomically),
+        // under a lock: httpd (the app's PUT) and the worker (a pulled copy).
+        constexpr const char* APP_TMP = "/cfg/app.tmp";
+        Locks::Mutex s_appLock;
+        constexpr uint32_t APP_LOCK_MS = 2000;
+
+        bool fsReady()
+        {
+#if FEATURE_LOGFS
+            return LogFile::fsMounted();
+#else
+            return false;
+#endif
+        }
+
+        // Checked whole first (CfgSyncLogic.h appCheck). nullptr: written.
+        const char* appWrite(const char* json, size_t n)
+        {
+            JsonDocument scratch(&PsramJson::instance());
+            if (const char* why = appCheck(json, n, APP_MAX, scratch)) return why;
+#if FEATURE_LOGFS
+            if (!fsReady()) return "sync_file";
+            if (!s_appLock.take(APP_LOCK_MS)) return "sync_file";
+            if (!LittleFS.exists("/cfg")) LittleFS.mkdir("/cfg");
+            bool ok = false;
+            fs::File f = LittleFS.open(APP_TMP, "w");
+            if (f) {
+                ok = f.write((const uint8_t*)json, n) == n && !f.getWriteError();
+                f.close();
+                ok = ok && LittleFS.rename(APP_TMP, APP_PATH);
+                if (!ok) LittleFS.remove(APP_TMP);
+            }
+            s_appLock.give();
+            return ok ? nullptr : "sync_file";
+#else
+            return "sync_file";
+#endif
+        }
+
+        // APP_PATH's text in a PsHeap block; nullptr: none (or not readable).
+        char* appRead(size_t& n)
+        {
+            n = 0;
+#if FEATURE_LOGFS
+            if (!fsReady() || !s_appLock.take(APP_LOCK_MS)) return nullptr;
+            char* t = nullptr;
+            fs::File f = LittleFS.open(APP_PATH, "r");
+            if (f) {
+                const size_t sz = f.size();
+                if (sz <= APP_MAX && (t = (char*)PsHeap::malloc(sz + 1)) != nullptr) {
+                    n = f.read((uint8_t*)t, sz);
+                    if (n != sz) { heap_caps_free(t); t = nullptr; n = 0; }
+                    else t[n] = '\0';
+                }
+                f.close();
+            }
+            s_appLock.give();
+            return t;
+#else
+            return nullptr;
+#endif
         }
 
         void setErr(Chan& c, const char* code, int status)
@@ -252,12 +327,20 @@ namespace CfgSync
             return t;
         }
 
+        // No file on the board (the app's, before the app first hands it
+        // over): GitHub's copy, when there is one, is newer; else nothing to say.
+        Verdict verdictOf(const char* base, const char* local, const char* remote)
+        {
+            if (!local[0]) return remote[0] ? Verdict::Pull : Verdict::Unknown;
+            return decide(base, local, remote);
+        }
+
         void publish(Chan& c, const char* local, const char* remote, bool checked)
         {
             portENTER_CRITICAL(&s_mux);
             snprintf(c.local, sizeof(c.local), "%s", local);
             snprintf(c.remote, sizeof(c.remote), "%s", remote);
-            c.verdict = decide(c.base, c.local, c.remote);
+            c.verdict = verdictOf(c.base, c.local, c.remote);
             if (checked) { c.checked = true; c.checkedAt = millis(); }
             portEXIT_CRITICAL(&s_mux);
         }
@@ -282,7 +365,7 @@ namespace CfgSync
             size_t n = 0;
             char local[SHA_LEN + 1] = "";
             char* text = localText(c, n, local);
-            if (!text) { setErr(c, "sync_file", 0); return; }
+            if (!text && !c.absentOk) { setErr(c, "sync_file", 0); return; }
             struct Free { char*& p; ~Free() { if (p) heap_caps_free(p); } } freeText{text};
 
             // GitHub's copy: its sha and its text.
@@ -317,7 +400,7 @@ namespace CfgSync
             memcpy(base, c.base, sizeof(base));
             const bool autoPull = s_auto;
             portEXIT_CRITICAL(&s_mux);
-            const Verdict v = decide(base, local, remote);
+            const Verdict v = verdictOf(base, local, remote);
             publish(c, local, remote, true);
 
             const bool pull = mode == Want::Pull ||
@@ -366,6 +449,7 @@ namespace CfgSync
 
             if (push) {
                 if (v == Verdict::Same) return;
+                if (!text) { setErr(c, "sync_file", 0); return; }    // nothing on the board to send
                 char msg[96];
                 snprintf(msg, sizeof(msg), "%s config %s (" MEGAOPEN_VERSION ")", dev, fileName(c));
                 size_t len = 0;
@@ -398,6 +482,13 @@ namespace CfgSync
             if (v != Verdict::Same) setErr(c, "", get.status);
         }
 
+        // The app's file coming down: checked whole, written; no reboot.
+        const char* appApply(const char* json, size_t n, bool& reboot)
+        {
+            reboot = false;
+            return appWrite(json, n);
+        }
+
         struct JobArg { Chan* c; Want mode; bool first; };
         JobArg s_arg;
 
@@ -406,6 +497,7 @@ namespace CfgSync
             run(*s_arg.c, s_arg.mode, s_arg.first);
             portENTER_CRITICAL(&s_mux);
             s_busy = false;
+            s_running = nullptr;
             portEXIT_CRITICAL(&s_mux);
         }
 
@@ -456,9 +548,12 @@ namespace CfgSync
     void begin()
     {
         s_ch[(uint8_t)File::Car].text = [](size_t& n) { return CarStore::text(n); };
+        ch(File::App).text = appRead;
+        ch(File::App).apply = appApply;
         Preferences p;
         p.begin("cfgsync", true);
-        const bool on = p.getBool("on", true);
+        bool on[FILES];
+        for (uint8_t i = 0; i < FILES; ++i) on[i] = p.getBool(ON_KEYS[i], ON_DEFAULT[i]);
         const bool au = p.getBool("auto", false);
         String bases[FILES];
         for (uint8_t i = 0; i < FILES; ++i) bases[i] = p.getString(s_ch[i].nvsBase, "");
@@ -466,7 +561,7 @@ namespace CfgSync
         const uint8_t tbus = p.getUChar("tbus", 0), tboots = p.getUChar("tboots", 0);
         p.end();
         portENTER_CRITICAL(&s_mux);
-        s_on = on;
+        for (uint8_t i = 0; i < FILES; ++i) s_ch[i].on = on[i];
         s_auto = au;
         for (uint8_t i = 0; i < FILES; ++i)
             snprintf(s_ch[i].base, sizeof(s_ch[i].base), "%s", shaOk(bases[i].c_str()) ? bases[i].c_str() : "");
@@ -552,11 +647,12 @@ namespace CfgSync
             if (online && !s_wasOnline && c.first && !c.dueSet) { c.dueAt = now + FIRST_MS; c.dueSet = true; }
         }
         s_wasOnline = online;
-        if (s_on && creds && online && !s_busy && !s_rebootDue) {
+        if (creds && online && !s_busy && !s_rebootDue) {
             for (uint8_t i = 0; i < FILES && !pick; ++i) {
                 Chan& c = s_ch[i];
+                if (!c.on) continue;
                 if (i == (uint8_t)File::Car && !carReady) continue;
-                if (!c.text) continue;      // the app file, until cloud S2
+                if (!c.text) continue;      // the settings file, until NetHooks gives it its text
                 if (c.want != Want::None) { pick = &c; w = c.want; }
                 else if (c.dueSet && (int32_t)(now - c.dueAt) >= 0) { pick = &c; w = Want::Auto; }
             }
@@ -567,12 +663,14 @@ namespace CfgSync
 
         portENTER_CRITICAL(&s_mux);
         s_busy = true;
+        s_running = pick;
         s_arg = JobArg{pick, w, pick->first};
         if (w == Want::Auto) pick->dueSet = false; else pick->want = Want::None;
         portEXIT_CRITICAL(&s_mux);
         if (!NetJob::post("cfgsync", job, nullptr)) {
             portENTER_CRITICAL(&s_mux);
             s_busy = false;
+            s_running = nullptr;
             pick->dueAt = now + RETRY_MS;
             pick->dueSet = true;
             portEXIT_CRITICAL(&s_mux);
@@ -595,9 +693,9 @@ namespace CfgSync
         memset(tok, 0, sizeof(tok));
         snprintf(v.path, sizeof(v.path), "%s/%s/%s", repo, dev, c.path);
         portENTER_CRITICAL(&s_mux);
-        v.on = s_on;
-        v.autoPull = s_auto;
-        v.busy = s_busy || c.want != Want::None;
+        v.on = c.on;
+        v.autoPull = f == File::Car && s_auto;
+        v.busy = (s_busy && s_running == &c) || c.want != Want::None;
         v.verdict = c.verdict;
         memcpy(v.base, c.base, sizeof(v.base));
         memcpy(v.local, c.local, sizeof(v.local));
@@ -611,34 +709,72 @@ namespace CfgSync
         portEXIT_CRITICAL(&s_mux);
     }
 
-    const char* set(const bool* on, const bool* autoPull)
+    const char* set(File f, const bool* on, const bool* autoPull)
     {
+        if ((uint8_t)f >= FILES) return "cl_cat";
+        if (autoPull && f != File::Car) return "cl_cat";
+        if (!on && !autoPull) return nullptr;
         Preferences p;
         if (!p.begin("cfgsync", false)) return "nvs";
-        if (on) p.putBool("on", *on);
+        if (on) p.putBool(ON_KEYS[(uint8_t)f], *on);
         if (autoPull) p.putBool("auto", *autoPull);
         p.end();
+        Chan& c = ch(f);
         portENTER_CRITICAL(&s_mux);
-        if (on) s_on = *on;
+        if (on) {
+            const bool was = c.on;
+            c.on = *on;
+            if (!*on) c.want = Want::None;
+            // Switched on: checked soon, as after a change.
+            else if (!was) { c.dueAt = millis() + CHANGED_MS; c.dueSet = true; }
+        }
         if (autoPull) s_auto = *autoPull;
+        const bool nowOn = c.on, au = s_auto;
         portEXIT_CRITICAL(&s_mux);
-        LOGI("sync", "config files to GitHub %s, taking GitHub's car file at start %s", s_on ? "on" : "off", s_auto ? "on" : "off");
+        if (f == File::Car)
+            LOGI("sync", "the %s to GitHub %s, taking GitHub's at start %s", c.name, nowOn ? "on" : "off", au ? "on" : "off");
+        else
+            LOGI("sync", "the %s to GitHub %s", c.name, nowOn ? "on" : "off");
+        return nullptr;
+    }
+
+    // Only /api/cfgsync (WebUiLogPush.cpp) calls this: it goes with that
+    // route (cloud S1 removes it). The old shared switch was both config files'.
+    const char* set(const bool* on, const bool* autoPull)
+    {
+        if (const char* why = set(File::Car, on, autoPull)) return why;
+        return set(File::Settings, on, nullptr);
+    }
+
+    char* appText(size_t& n) { return appRead(n); }
+
+    const char* appPut(const char* json, size_t n)
+    {
+        const char* why = appWrite(json, n);
+        if (why) {
+            LOGI("sync", "the app's file refused (%u bytes): %s", (unsigned)n, why);
+            return why;
+        }
+        LOGI("sync", "the app's file saved: %u bytes", (unsigned)n);
+        changed(File::App);
         return nullptr;
     }
 
     const char* act(File f, const char* what)
     {
+        if ((uint8_t)f >= FILES) return "cl_cat";
+        if (!what) return "cl_what";
         Want w = Want::None;
         if (!strcmp(what, "check")) w = Want::Check;
         else if (!strcmp(what, "pull")) w = Want::Pull;
         else if (!strcmp(what, "push")) w = Want::Push;
-        else return "do: param";
+        else return "cl_what";
         char tok[LogPush::TOKEN_MAX + 1], repo[LogPush::REPO_MAX + 1], dev[16];
         const bool creds = LogPush::creds(tok, repo, dev);
         memset(tok, 0, sizeof(tok));
         if (!creds) return "sync_no_token";
         portENTER_CRITICAL(&s_mux);
-        const bool on = s_on;
+        const bool on = ch(f).on;
         if (on) ch(f).want = w;
         portEXIT_CRITICAL(&s_mux);
         if (!on) return "sync_off";
