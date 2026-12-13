@@ -1276,6 +1276,7 @@ where.
   `done` first (`LinkSession.kt:160`) and calls `ended(why)` last (:167); the
   test waits on `s.closed` and then reads `why`, which can still be empty. Fix
   in the test: wait until `why` is set (or `closed` and `why` both).
+  FIXED 2026-12-13 (owner's OK): the test waits for the why, then checks closed.
 
 ## Open
 
