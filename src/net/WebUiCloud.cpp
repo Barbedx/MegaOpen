@@ -1,6 +1,7 @@
 #include "Cloud.h"
 #include "WebUi.h"
 #include "CfgSync.h"
+#include "LogPush.h"
 #if FEATURE_LOG_PUSH
 #include <esp_heap_caps.h>
 
@@ -67,6 +68,28 @@ void WebUi::routesCloud()
         if (b.length() > Cloud::APP_FILE_MAX) return r->reply(400, "text/plain", Cloud::E_APP_BIG);
         if (const char* why = CfgSync::appPut(b.c_str(), b.length())) return r->reply(400, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // A file the app hands over for the board's folder (Cloud::UP_*, the
+    // «Тест графіки» report and pictures): ?path=gfx/<stamp>/<name>.json|jpg,
+    // the body the file in base64. 202 {"ok":true,"queued":N}: LogPush sends
+    // it as <repo>/<device>/<path> with the next jobs. Else a code: 400
+    // cl_up_path / cl_up_body, 413 cl_up_big, 409 cl_up_off («logs» off) /
+    // cl_up_token (no token), 503 cl_up_full / no_memory (try later).
+    route("/api/cloud/upload", HTTP_PUT, [](PsychicRequest* r) {
+        const String path = r->hasParam("path") ? r->getParam("path")->value() : String();
+        const String& b = r->body();
+        size_t raw = 0;
+        if (const char* why = Cloud::upCheck(path.c_str(), b.c_str(), b.length(), raw))
+            return r->reply(why == Cloud::E_UP_BIG ? 413 : 400, "text/plain", why);
+        if (const char* why = LogPush::upload(path.c_str(), b.c_str(), b.length())) {
+            const int st = why == Cloud::E_UP_OFF || why == Cloud::E_UP_TOKEN ? 409
+                         : why == Cloud::E_UP_BODY || why == Cloud::E_UP_PATH ? 400 : 503;
+            return r->reply(st, "text/plain", why);
+        }
+        char ok[40];
+        snprintf(ok, sizeof(ok), "{\"ok\":true,\"queued\":%u}", (unsigned)LogPush::uploadsQueued());
+        return r->reply(202, "application/json", ok);
     });
 }
 #endif

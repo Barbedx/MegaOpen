@@ -124,6 +124,15 @@ namespace LogPush
     // else an error code (Cloud::nameCheck: "cl_name", or "nvs"). "" drops
     // the name: the folder's id stands for it again.
     const char* setName(const char* n);
+    // PUT /api/cloud/upload (Cloud::UP_*): a file the app hands over, queued
+    // for <repo>/<device>/<path> and sent one a job between the other files.
+    // `b64` (n bytes) passed Cloud::upCheck already; it is decoded into PSRAM
+    // here. The same path queued again is taken as done (a retried request).
+    // nullptr: queued; else Cloud::E_UP_OFF / E_UP_TOKEN / E_UP_FULL / E_UP_BODY,
+    // or "no_memory". httpd.
+    const char* upload(const char* path, const char* b64, size_t n);
+    // Files queued and not sent yet. Any task.
+    uint8_t uploadsQueued();
     // The token, the repository and the board's folder, for CfgSync (the same
     // repository holds the car file's copy). True: a token is stored. The
     // caller wipes `tok` when done. Any task.

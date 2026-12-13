@@ -1823,5 +1823,11 @@
  "e.cl_what": "No such action",
  "e.cl_name": "The name: at most 24 characters, no control characters",
  "e.cl_app_json": "The app's file is not JSON",
- "e.cl_app_big": "The app's file is over 16 kB"
+ "e.cl_app_big": "The app's file is over 16 kB",
+ "e.cl_up_path": "Upload: the path must be gfx/<folder>/<name>.json or .jpg",
+ "e.cl_up_body": "Upload: the body is not the file in base64",
+ "e.cl_up_big": "Upload: the file is over 48 kB",
+ "e.cl_up_off": "Upload: «Board logs» is off in «Cloud»",
+ "e.cl_up_token": "Upload: no GitHub token on the board",
+ "e.cl_up_full": "Upload: the board's queue is full, try again later"
 }

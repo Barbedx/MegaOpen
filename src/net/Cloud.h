@@ -16,6 +16,7 @@
 //   POST /api/cloud/act          act(): {what: "sync"} or {cat, what: "check|pull|push"}
 //   GET  /api/cloud/devices      devices(): the boards in the repository (§2.6)
 //   GET|PUT /api/cloud/file/app  CfgSync::appText / CfgSync::appPut (the app's file)
+//   PUT  /api/cloud/upload?path= LogPush::upload: a file for <device>/gfx/ (UP_* below)
 // An error reply is text/plain with a code (e.<code> in web/i18n, the same in
 // the app's strings_cloud.xml). The token never goes back, in no answer.
 //
@@ -214,6 +215,88 @@ namespace Cloud
         for (uint8_t i = 3; i < 7; ++i)
             if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'A' && s[i] <= 'F'))) return false;
         return true;
+    }
+
+    // ---- uploads: a file the app hands over for the board's folder ---------
+    // PUT /api/cloud/upload?path=gfx/<stamp>/<name> (the «Тест графіки»
+    // report and a few of its pictures): queued in PSRAM and sent by LogPush
+    // as <repo>/<device>/<path>, one file a job, like a log part. The body is
+    // the file in base64: httpd hands a body over as a C string, so a JPEG's
+    // first NUL would cut it. Only while the «logs» switch is on and a token
+    // is stored; the queue lives in RAM (a reboot drops what is in it).
+    constexpr size_t  UP_BODY_MAX = 64 * 1024;           // the server's body cap (WebUi::begin)
+    constexpr size_t  UP_FILE_MAX = UP_BODY_MAX / 4 * 3; // 48 kB decoded: its base64 is the cap
+    constexpr size_t  UP_PATH_MAX = 63;
+    constexpr uint8_t UP_FILES    = 8;                   // queued at once (8 x 48 kB PSRAM at most)
+    constexpr const char* UP_ROOT = "gfx";               // the one folder the app may write
+
+    constexpr const char* E_UP_PATH  = "cl_up_path";     // not gfx/<stamp>/<name>.json|jpg
+    constexpr const char* E_UP_BODY  = "cl_up_body";     // the body is not base64, or empty
+    constexpr const char* E_UP_BIG   = "cl_up_big";      // over UP_FILE_MAX
+    constexpr const char* E_UP_OFF   = "cl_up_off";      // the «logs» switch is off
+    constexpr const char* E_UP_TOKEN = "cl_up_token";    // no token stored
+    constexpr const char* E_UP_FULL  = "cl_up_full";     // UP_FILES waiting already: try later
+
+    inline bool upNameChar(char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+               c == '_' || c == '.' || c == '-';
+    }
+    // gfx/<stamp>/<name>: two segments under gfx/ of [A-Za-z0-9_.-], none
+    // empty or starting with '.' (so no "." or ".."), the last ending .json
+    // or .jpg. nullptr: fine; else E_UP_PATH.
+    inline const char* upPathCheck(const char* p)
+    {
+        if (!p) return E_UP_PATH;
+        const size_t n = strlen(p), root = strlen(UP_ROOT);
+        if (n > UP_PATH_MAX || strncmp(p, UP_ROOT, root) || p[root] != '/') return E_UP_PATH;
+        uint8_t segs = 0;
+        for (const char* s = p + root + 1;;) {
+            const char* e = s;
+            while (*e && *e != '/') {
+                if (!upNameChar(*e)) return E_UP_PATH;
+                ++e;
+            }
+            if (e == s || *s == '.') return E_UP_PATH;
+            ++segs;
+            if (!*e) break;
+            s = e + 1;
+        }
+        if (segs != 2) return E_UP_PATH;
+        const auto ends = [&](const char* x) { const size_t k = strlen(x); return n > k && !strcmp(p + n - k, x); };
+        return ends(".json") || ends(".jpg") ? nullptr : E_UP_PATH;
+    }
+    // The decoded size of standard base64 (A-Z a-z 0-9 + /, '=' padding at
+    // the end only, a multiple of 4), or -1 when it is not that.
+    inline long b64Size(const char* s, size_t n)
+    {
+        if (!s || !n || n % 4) return -1;
+        size_t pad = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const char c = s[i];
+            if (c == '=') {
+                if (i < n - 2) return -1;
+                ++pad;
+                continue;
+            }
+            if (pad) return -1;   // a character after '='
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/'))
+                return -1;
+        }
+        return (long)(n / 4 * 3 - pad);
+    }
+    // The route's checks before anything is queued: the path, then the body
+    // (b64, n bytes). nullptr: fine, `raw` = the file's size; else a code.
+    inline const char* upCheck(const char* path, const char* b64, size_t n, size_t& raw)
+    {
+        raw = 0;
+        if (const char* why = upPathCheck(path)) return why;
+        if (n > UP_BODY_MAX) return E_UP_BIG;
+        const long k = b64Size(b64, n);
+        if (k <= 0) return E_UP_BODY;
+        if ((size_t)k > UP_FILE_MAX) return E_UP_BIG;
+        raw = (size_t)k;
+        return nullptr;
     }
 
     // Error codes this facade adds (words: e.<code>); the rest are LogPush's

@@ -28,6 +28,7 @@ import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.gfx.FrameFeed
 import ua.megaopen.companion.car.gfx.GfxTest
+import ua.megaopen.companion.car.gfx.GfxUpload
 import ua.megaopen.companion.car.stage.LookApplier
 import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.gfx.presetName
@@ -62,6 +63,7 @@ fun GfxTestPage(graph: AppGraph) {
     val names = ua.megaopen.carview.gfx.Preset.entries.associateWith { stringResource(presetName(it)) }
     val progressFmt = stringResource(R.string.gfxtest_progress)
     val lineFmt = stringResource(R.string.gfxtest_line)
+    val up by graph.gfxUpload.state.collectAsStateWithLifecycle()
 
     ServicePageColumn {
         Group(stringResource(R.string.gfxtest_page), first = true) {
@@ -75,7 +77,7 @@ fun GfxTestPage(graph: AppGraph) {
                 lines = emptyList(); result = null; error = ""
                 job = scope.launch {
                     try {
-                        val r = GfxTest(ctx.applicationContext, ctl).run(view, handle, ctx.activity()?.window) { done, total, p, sc ->
+                        val r = GfxTest(ctx.applicationContext, ctl, graph.gfxUpload).run(view, handle, ctx.activity()?.window) { done, total, p, sc ->
                             progress = String.format(java.util.Locale.getDefault(), progressFmt, (done + 1).coerceAtMost(total), total, names[p], sc)
                         }
                         val runs = r.report.getJSONArray("runs")
@@ -102,12 +104,29 @@ fun GfxTestPage(graph: AppGraph) {
                 Line(stringResource(R.string.gfxtest_done, it.reportAt), main = true)
                 Line(stringResource(R.string.gfxtest_pictures, it.pictures))
             }
+            cloudLine(up)?.let { Line(it, main = up.pending > 0 && up.why != null) }
             for (l in lines) Line(l)
         }
     }
 }
 
 private const val PREVIEW_H = 280
+
+/** Where the last run's report and pictures are on their way to the cloud; null before any run. */
+@Composable
+private fun cloudLine(s: GfxUpload.State): String? {
+    if (s.stamp.isEmpty() && s.pending == 0) return null
+    if (s.pending == 0) return stringResource(R.string.gfxtest_cloud_sent, s.sent, s.stamp)
+    return when (s.why) {
+        null -> stringResource(R.string.gfxtest_cloud_sending, s.pending)
+        GfxUpload.Why.NoBoard -> stringResource(R.string.gfxtest_cloud_no_board, s.pending)
+        GfxUpload.Why.LogsOff -> stringResource(R.string.gfxtest_cloud_logs_off, s.pending)
+        GfxUpload.Why.NoToken -> stringResource(R.string.gfxtest_cloud_no_token, s.pending)
+        GfxUpload.Why.BoardBusy -> stringResource(R.string.gfxtest_cloud_busy, s.pending)
+        GfxUpload.Why.OldBoard -> stringResource(R.string.gfxtest_cloud_old, s.pending)
+        GfxUpload.Why.Error -> stringResource(R.string.gfxtest_cloud_error, s.pending, s.code)
+    }
+}
 
 private tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this
