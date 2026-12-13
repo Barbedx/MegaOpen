@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D stage's words (car/stage, ui/carpane, car/CarActivity): package P02. -->
+<resources>
+    <!-- the ⚙ over the car: Settings › car look -->
+    <string name="stage_look">Car look</string>
+</resources>

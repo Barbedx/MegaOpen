@@ -15,6 +15,7 @@ import ua.megaopen.carview.Door
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.carview.Quality
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.car.stage.LookApplier
 
 /**
  * "All doors shut" starts the close timer once, not on every frame: [shut]
@@ -165,19 +166,15 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     private fun buildKey(l: CarLook) = "${l.body}/${l.quality}/${l.doorCarOnly}"
 
-    private fun applyLook(c: FilamentCarView, look: CarLook) {
-        c.paint(look.paint, look.finish, look.rims)
-        c.lampTint(look.head, look.position)
-        c.plate(CarLook.plateOr(look, ctx.assets))
-        c.road(look.road)
-    }
+    /** The look through the shared applier, its quality at most MID (a popup over another app); a new body rebuilds the window. */
+    private fun applyLook(c: FilamentCarView, look: CarLook) =
+        LookApplier.apply(c, look, ctx.assets, maxQuality = Quality.MID)
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {
         val look = look()
         val c = FilamentCarView(ctx).apply {
             model = CarModel.load(context.assets, look.body)
-            quality = if (look.quality >= Quality.HIGH) Quality.MID else look.quality
             carOnly = look.doorCarOnly
         }
         applyLook(c, look)
