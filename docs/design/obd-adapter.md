@@ -1,8 +1,9 @@
 # The board as an OBD adapter (pyren, RenScan, Car Scanner)
 
-Status: **research and design only** (2026-12-13), nothing built. Branch
-`docs/obd-adapter` from `release/1.22` (34fbd41). The owner decides the open
-points at the end before any code.
+Status: **design accepted** (owner, 2026-12-13, form #325: every point of §7
+as recommended); packages 1–2 first, then 3–4. Branch `docs/obd-adapter`
+from `release/1.22` after 1.22.1 (ef21857, the engine stop-frame and watch:
+the gate shares one queue with them).
 
 The idea (owner, 2026-12-13): the T-2CAN already sits on CAN A at 500 kbit/s
 and already talks KWP2000 over ISO-TP to three ECUs (`src/diag/ClimDiag.*`:
@@ -263,16 +264,15 @@ TCP on the board's WiFi (3) and by Companion's bridge (4), because that is
 what makes pyren and Car Scanner work unchanged. Keep BLE and USB-serial
 out. Writes stay off until package 6 and the owner's explicit switch.
 
-## 7. Decisions for the owner
+## 7. The owner's decisions (2026-12-13, form #325)
 
-1. **Widen CAN A's transmit rule.** CLAUDE.md allows only listed reads to
-   three ECUs; an adapter means any ECU in the pair table, reads by default.
-   OK to rewrite the rule as "one gate, tiered policy, read tier on with the
-   adapter switch"?
-2. **Writes and clears at all?** (a) never — read-only adapter; (b) clear
-   only; (c) clear + write behind an armed, time-limited switch at speed 0.
-3. **Functional 0x7DF for generic OBD-II** (Car Scanner's default
-   dashboards): allow modes 01/03/07/09, or physical ids only?
-4. **WiFi when Companion is on USB**: keep the board's WiFi on while the
-   adapter switch is on (phone apps on the AP work, ~20–40 kB heap), or rely
-   on the Companion bridge in the car and WiFi only when Companion is away?
+1. **CAN A's transmit rule is widened**: one gate, any ECU in the pair table
+   (3.3), the read tier on whenever the adapter is switched on. CLAUDE.md's
+   rule is rewritten in package 1; `check_rules.py` still allows one
+   transmit path.
+2. **Clear and write behind their own switch**, armed for 10 minutes and only
+   standing (speed 0). Never: ECU flashing (34–37), programming sessions,
+   28 / 85, `11 40`.
+3. **Functional 0x7DF is allowed** for OBD-II modes 01 / 03 / 07 / 09 only.
+4. **The board's WiFi stays on while the adapter is on**, even with
+   Companion on USB (the WiFi-off policy skips while the adapter switch is on).
