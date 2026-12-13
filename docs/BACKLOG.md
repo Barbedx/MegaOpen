@@ -1296,6 +1296,19 @@ where.
 - **P04: 2026-12-12 — `ChoiceRow` in `ui/Rows.kt` cannot go without a
   label.** A row of chips with no title (the repeat chips under each phrase)
   draws an empty Text line, so AlertsVoicePage has its own FlowRow of chips.
+- **P02: 2026-12-12 — the shell's stage contract and FilamentCarView disagree
+  on "stop drawing".** `AppShell` composes `stage` only while the slot is not
+  None, but `FilamentCarView` destroys its engine on every detach
+  (`carview/FilamentCarView.kt` `onDetachedFromWindow` → `stopScene`), so a car
+  drawn inside `stage` would rebuild on every pass through a None page
+  (Settings list → car look). MainActivity works around it: the view lives
+  under the shell (`StageLayer`), follows the stage box, and is moved off
+  screen and paused on None. A `paused`-only contract (stage always composed,
+  told its slot) would let the view live inside the shell.
+- **P02: 2026-12-12 — `LinkSessionTest.aSilentBoardEndsTheSession` failed once
+  under load** (several Gradle builds at once): `expected:<[no answer from the
+  board]> but was:<[]>` at `LinkSessionTest.kt:159`; it is timing-bound
+  (`Frames.Times`). `android/app/src/test/.../link/LinkSessionTest.kt`.
 
 ## Open
 

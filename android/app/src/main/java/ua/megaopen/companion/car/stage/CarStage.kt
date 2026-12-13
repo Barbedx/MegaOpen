@@ -1,0 +1,179 @@
+package ua.megaopen.companion.car.stage
+
+import android.util.Log
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import ua.megaopen.carview.CarModel
+import ua.megaopen.carview.CarState
+import ua.megaopen.carview.FilamentCarView
+import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.car.CarLook
+
+/**
+ * One activity's 3D car (architecture §3.3, §5.1): the [FilamentCarView] and everything that
+ * drives it: the model, the look (the settings' `car`, applied part by part through
+ * [LookApplier]: colour and quality live, a new body rebuilds the model), the frames
+ * (`graph.car.frames`, while the activity is started) and the CC's roof swap behind a veil.
+ * MainActivity has one (its shell moves it between the pages, [CarStageView]), CarActivity
+ * another (its own task, for PiP).
+ *
+ * The view is built once the stored look is read ([view] null until then). Each start of its
+ * scene (the engine and the model built: on attach, or a rebuild) is logged
+ * `stage <name>: startScene #n (…)`, so the log shows that moving between the pages does not
+ * rebuild it. [paused] stops its drawing loop while it has no place on the page; off screen
+ * (the activity stopped) the view stops by itself.
+ */
+class CarStage(private val activity: ComponentActivity, private val graph: AppGraph, private val name: String) {
+    private val assets = activity.assets
+    private val scope = activity.lifecycleScope
+
+    private val _view = MutableStateFlow<FilamentCarView?>(null)
+    /** The car view; null until the stored look is read. */
+    val view: StateFlow<FilamentCarView?> = _view
+
+    private val _look = MutableStateFlow<CarLook?>(null)
+    /** The look on the view now. */
+    val look: StateFlow<CarLook?> = _look
+
+    private val _error = MutableStateFlow("")
+    /** The scene's error (it could not be built), or "". */
+    val error: StateFlow<String> = _error
+
+    private val _fps = MutableStateFlow(0)
+    /** Frames drawn in the last second. */
+    val fps: StateFlow<Int> = _fps
+
+    private val _veil = MutableStateFlow(0f)
+    /** The dip to black over the car while its model is swapped (0 none … 1 black). */
+    val veil: StateFlow<Float> = _veil
+
+    private var tap: (() -> Unit)? = null
+    private var starts = 0
+    private var paused = false
+    /** The CC model on screen: roof up (the sedan) or stowed; a CC view starts stowed. */
+    private var roofUpShown = false
+    private var roofJob: Job? = null
+
+    init {
+        scope.launch {
+            graph.settings.values.filter { it.loaded }.map { it.car }.distinctUntilChanged().collect { take(it) }
+        }
+        scope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                graph.car.frames.filterNotNull().collect { f ->
+                    _view.value?.set(f.state)
+                    roof(f.state.roofUp)
+                }
+            }
+        }
+    }
+
+    /** Back to the default view of the car. */
+    fun resetView() { _view.value?.resetView() }
+
+    /** A single tap on the car calls [f]; null: taps ignored. */
+    fun onTap(f: (() -> Unit)?) {
+        tap = f
+        _view.value?.onTap = f
+    }
+
+    /** No place on the page: no frames ([FilamentCarView.paused]); the scene is kept. */
+    fun pause(p: Boolean) {
+        paused = p
+        _view.value?.paused = p
+    }
+
+    /** Shows [s] at once (the car by hand; the frames carry it too, via CarFeed.manual). */
+    fun show(s: CarState) { _view.value?.set(s) }
+
+    /** The camera ([FilamentCarView.lookFrom]): the debug extra `view`. */
+    fun lookFrom(yaw: Float, pitch: Float, distance: Float) { _view.value?.lookFrom(yaw, pitch, distance) }
+
+    private fun take(l: CarLook) {
+        val parts = LookApplier.diff(_look.value, l)
+        _look.value = l
+        val v = _view.value ?: return build(l)
+        if (LookApplier.Part.Model in parts) {
+            roofJob?.cancel()
+            _veil.value = 0f
+            roofUpShown = false
+            v.model = CarModel.load(assets, l.body)
+            rebuild(v, "body ${l.body}")
+        }
+        LookApplier.apply(v, l, assets, parts)
+    }
+
+    private fun build(l: CarLook) {
+        val v = FilamentCarView(activity).apply {
+            model = CarModel.load(assets, l.body)
+            onFps = { _fps.value = it }
+            onError = { _error.value = it; Log.w(TAG, "stage $name: 3D error: $it") }
+            onTap = tap
+            paused = this@CarStage.paused
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { Log.i(TAG, "stage $name: startScene #${++starts} (attached)") }
+                override fun onViewDetachedFromWindow(v: View) { Log.i(TAG, "stage $name: scene stopped (detached)") }
+            })
+        }
+        LookApplier.apply(v, l, assets)
+        graph.car.frames.value?.let { v.set(it.state) }
+        _view.value = v
+    }
+
+    /** The scene built again with the view's model (only a scene that is up: else the next attach builds it). */
+    private fun rebuild(v: FilamentCarView, why: String) {
+        if (!v.isAttachedToWindow) return
+        Log.i(TAG, "stage $name: startScene #${++starts} (rebuild: $why)")
+        v.reload()
+    }
+
+    /**
+     * The CC whose roof does not fold in the view: the model follows the roof (the sedan with its
+     * roof up, the CC stowed), behind a dip to black. The bought CC folds its roof itself (its
+     * model has roof steps): no swap.
+     */
+    private fun roof(up: Boolean?) {
+        val v = _view.value ?: return
+        if (_look.value?.body != "cc" || v.model.roof.isNotEmpty() || up == null || up == roofUpShown) return
+        if (roofJob?.isActive == true) return
+        roofJob = scope.launch {
+            fade(0f, 1f, 220)
+            roofUpShown = up
+            v.model = CarModel.load(assets, if (up) "sedan" else "cc_open")
+            rebuild(v, if (up) "roof up" else "roof down")
+            delay(250)
+            fade(1f, 0f, 350)
+            // the roof moved again meanwhile
+            graph.car.frames.value?.state?.roofUp?.let { if (it != roofUpShown) roof(it) }
+        }
+    }
+
+    private suspend fun fade(from: Float, to: Float, ms: Int) {
+        val steps = (ms / FRAME_MS).coerceAtLeast(1)
+        for (i in 1..steps) {
+            _veil.value = from + (to - from) * i / steps
+            delay(FRAME_MS.toLong())
+        }
+    }
+
+    private companion object {
+        const val TAG = "MegaOpen"
+        const val FRAME_MS = 16
+    }
+}
+
+/** MainActivity's stage, for the screens that drive it (the «Машинка» section's reset button). */
+val LocalCarStage = staticCompositionLocalOf<CarStage?> { null }
