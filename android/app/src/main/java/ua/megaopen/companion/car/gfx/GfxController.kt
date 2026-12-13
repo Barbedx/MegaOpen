@@ -113,9 +113,13 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         /** The config drawn: [forced], else the stored one. */
         val config: GfxConfig get() = forced ?: this@GfxController.config
 
+        /** The last measured frame's time, ms (the status line while the window has too few for a p90). */
+        internal var lastMs: Float? = null
+
         fun frame(ms: Float) {
             val t = ms + loadMs
             onFrame?.invoke(t)
+            lastMs = t
             val wasLive = tuner.live(now())
             val before = tuner.level
             if (tuner.frame(now(), t)) {
@@ -239,6 +243,8 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         val thermal: Thermal,
         /** ms; null with too few frames drawn lately. */
         val p90Ms: Float?,
+        /** The last measured frame, ms; null before any. */
+        val lastMs: Float?,
         /** The view's name (`main`, `car`, `door`, `test`). */
         val view: String,
         /** The backend the view runs on (Vulkan may have fallen back to GLES); null without a scene. */
@@ -258,7 +264,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         // another live view already speaks for this surface
         if (v !in live && live.any { it.surface == v.surface }) return
         f.value = Now(v.tuner.params, Resolve.preset(presets, v.config, cls, _thermal.value), cls, v.tuner.level,
-            v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.name, v.backend)
+            v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.lastMs, v.name, v.backend)
     }
 
     private fun log() {

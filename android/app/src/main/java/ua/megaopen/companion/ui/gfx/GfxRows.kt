@@ -75,7 +75,7 @@ fun <E> GfxChoiceRow(label: String, all: List<E>, cur: E, name: @Composable (E) 
 /**
  * The status line under the preview (§5): `58 fps · 14 мс · 100 % · Висока · рівень 1/4 ·
  * гріється · 34 °C`. Only on the graphics pages. The fps is the stage's (frames drawn in the
- * last second); the frame time (p90), the scale, the preset and the governor's level are the
+ * last second); the frame time (p90, else the last measured frame), the scale, the preset and the governor's level are the
  * live view's (GfxController.now, [GfxNow.live]), the resolved ones while no view draws.
  */
 @Composable
@@ -86,7 +86,8 @@ fun GfxStatusLine(now: GfxNow) {
     val live = now.live
     val parts = buildList {
         if (fps != null) add(stringResource(R.string.gfx_st_fps, fps.toString()))
-        live?.p90Ms?.let { add(stringResource(R.string.gfx_st_ms, String.format(java.util.Locale.US, "%.1f", it))) }
+        // the p90; the last frame while the 2 s window holds too few (a few fps)
+        (live?.p90Ms ?: live?.lastMs)?.let { add(stringResource(R.string.gfx_st_ms, String.format(java.util.Locale.US, "%.1f", it))) }
         add(pctName((live?.params ?: now.params).scale))
         add(stringResource(presetName(live?.preset ?: now.drawn)))
         if (live != null && live.maxLevel > 0) add(stringResource(R.string.gfx_st_level, live.level.toString(), live.maxLevel.toString()))

@@ -1371,6 +1371,14 @@ where.
   `car/gfx/GfxController` (G3) loads the same two files (`presets`, `scenes`);
   carview has a third copy of scenes.json in `SceneRig.scenes`. The pages could
   take `graph.gfx.presets`/`.scenes` and drop `GfxTables`. Not changed at the join.
+- **JOIN: 2026-12-13 — at a few fps the governor never gets a p90.**
+  The GPU times come one fence at a time (`FilamentCarView`: a new fence only
+  once the last one is read, so at most every other frame), and `FrameWindow`
+  wants `MIN_FRAMES` 8 in `windowS` 2 s. Emulator, car page and graphics page:
+  1-5 fps, `gfx level=0/8 … p90=-` in every line, so no step down ever (the
+  status line shows the last frame's ms instead). A unit that slow is the one
+  that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
+  `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
 
 ## Open
 
