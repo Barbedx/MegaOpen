@@ -91,6 +91,24 @@ const PB_STEPS=[
  /* бокс один раз, далі лише картинки 21 0B (тип 10) без боксу: чи лишається текст? (варіант Б екранів-боксів) */
  pb('P3','P',[pbBox17(['MEGANE CC','12.6 V','92 C']),pbPicC(PB_HDR_PLAIN),...[0,1,2,3,4,5,6,7].map(i=>pbPicOnly(i%2?PB_ARROW_CLEAN:PB_ARROW_MIRROR,400))],false,true),
 ];
+/* Лише байти OEM (власник, форма #304, 2026-12-13): крок, що шле кадр, якого OEM не слав,
+   вимкнено, не видалено. Доказ — 24 записи re/captures (151 шле лише 77 55 55 FF 60 01 + 8
+   комірок, 76 60 41/44/48 + 8, B3 52) або образ RENAULT_SH1_6.0.4 (B3 52: FUN_090f72ae,
+   3E 00 + ≤14 або 00 + ≤15; 29 0B / 21 0B: FUN_090f878e, режим 1 лише з [3]=00; бокс 21 05
+   FF 50 90 49 + картинка тип 10: FUN_090f76d8). Повернути крок — прибрати його рядок тут. */
+const PB_OFF={
+ S3:'3E 00 + 15 chars; OEM cuts at 14 (FUN_090f72ae)',
+ S6:"field '3' + 22 chars; OEM field 3E 00 or 00, name <=14/15",
+ S7:'3E 00 + 21 chars; OEM name <=14',
+ X1:'29 0B 01 01: OEM mode 1 has [3]=00 (FUN_090f878e)',
+ X3:'21 0B 01 01: OEM mode 1 has [3]=00 (FUN_090f878e)',
+ T2:'77 with 16 cells; OEM 8',T8:'77 with 16 cells, loc 21; OEM 8, loc 01',
+ T9:'77 with 16 cells, loc 03; OEM 8, loc 01',T10:'77 with 16 cells, loc 02; OEM 8, loc 01',
+ T3:'77 with 17 cells + 0D; OEM 8',T4:'77 with 17 cells + 10; OEM 8',
+ T5:'77 loc 21/24; OEM loc 01',T6:'77 loc 20/24; OEM loc 01',T7:'77 loc 20/25; OEM loc 01',T11:'77 loc 23/26; OEM loc 01',
+ I1:'76 60 40; OEM loc 41/44/48',I2:'76 60 20/24; OEM loc 41/44/48',I3:'76 60 21/24; OEM loc 41/44/48',
+};
+for(const s of PB_STEPS){if(s.g==='C')PB_OFF[s.id]='first byte '+s.id.slice(1)+' on 151 never sent by OEM (77, 76 only)';if(PB_OFF[s.id])s.off=PB_OFF[s.id]}
 const PB_GROUPS=['P','S','X','T','C','I','N'];
 const pbSends=s=>typeof s.sends==='function'?s.sends():s.sends;
 const PB_V=['yes','other','no','lost'],PB_ICON={yes:'✓',other:'~',no:'✗',lost:'⚡'};
@@ -98,7 +116,7 @@ const pbLoad=()=>{try{return JSON.parse(localStorage.getItem('mo-probe')||'{}')}
 const pbSave=st=>{try{localStorage.setItem('mo-probe',JSON.stringify(st))}catch(e){}};
 const pbHex=b=>b.map(h2).join(' ');
 const pbVText=r=>r?r.p+' '+PB_ICON[r.v]+' '+t('pb.v.'+r.v)+(r.note?' · '+r.note:''):'';
-const pbRow=(s,st)=>`<div class="row" data-pb="${s.id}"><div class="l"><b>${s.id}</b><small>${esc(t('pb.s.'+s.id))}</small><small class="mono muted">${esc(pbSends(s).map(x=>x.id+': '+(x.b.length>20?pbHex(pbMsg(x.b).slice(0,10))+' … ('+x.b.length+' B)':pbHex(pbMsg(x.b)))).join(' | '))}</small><small class="nsv" data-v>${esc(pbVText(st[s.id]))}</small></div><div class="c"><span class="fr"><button class="btn sm pri" type="button" data-send="${s.id}" aria-label="${esc(t('pb.send'))}">▶</button>${PB_V.map(v=>`<button class="btn sm" type="button" data-verdict="${v}" title="${esc(t('pb.v.'+v))}" aria-label="${esc(t('pb.v.'+v))}">${PB_ICON[v]}</button>`).join('')}</span></div></div>`;
+const pbRow=(s,st)=>`<div class="row" data-pb="${s.id}"><div class="l"><b>${s.id}</b><small>${esc(t('pb.s.'+s.id))}</small><small class="mono muted">${esc(pbSends(s).map(x=>x.id+': '+(x.b.length>20?pbHex(pbMsg(x.b).slice(0,10))+' … ('+x.b.length+' B)':pbHex(pbMsg(x.b)))).join(' | '))}</small>${s.off?`<small class="mono muted">${esc(t('pb.offStep')+': '+s.off)}</small>`:''}<small class="nsv" data-v>${esc(pbVText(st[s.id]))}</small></div><div class="c"><span class="fr"><button class="btn sm pri" type="button" data-send="${s.id}" aria-label="${esc(t('pb.send'))}"${s.off?' disabled':''}>▶</button>${PB_V.map(v=>`<button class="btn sm" type="button" data-verdict="${v}" title="${esc(t('pb.v.'+v))}" aria-label="${esc(t('pb.v.'+v))}">${PB_ICON[v]}</button>`).join('')}</span></div></div>`;
 function pbCard(){const st=pbLoad();
  return card(t('pb.card'),row('','',t('pb.h'))+
   row(t('pb.link'),`<span class="chip off" id="pbLink">…</span>`,t('pb.linkSub'))+
@@ -130,7 +148,7 @@ function pbBind(m){const st=pbLoad();let seq=0,cur=null,tickT=null,phase=false,l
  const tickStart=()=>{tickStop();phase=false;tickT=setInterval(()=>{phase=!phase;raw({id:'151',b:[0x25,0x00,phase?0x03:0x00,0x00]}).catch(()=>{})},820);$('#pbTick').classList.add('pri')};
  const nextP=()=>{st._n=(st._n||0)+1;pbSave(st);return 'P'+String(st._n).padStart(2,'0')};
 /* інша проба без вердикту попередньої: та закривається як пропущена (без вердикту), нова йде одразу */
- const send=async s=>{if(cur){tickStop();await mark(cur.p+' '+cur.id+' = skipped');cur=null}
+ const send=async s=>{if(s.off)throw new Error(t('pb.offStep')+': '+s.off);if(cur){tickStop();await mark(cur.p+' '+cur.id+' = skipped');cur=null}
   const p=nextP();cur={p,id:s.id};$('#pbNow').textContent=p+' · '+s.id;$('#pbWhat').textContent=t('pb.s.'+s.id);
   /* одразу, без «Pnn RDY» на склі: мітка в журналі каже, що далі */
   await mark(p+' '+s.id+' rdy');

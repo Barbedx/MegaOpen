@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- Сервіс › «Проби дисплея (AFFA3)»: only probes whose frames the OEM sent stay on (owner,
+  form #304). 30 of 42 are off, not deleted (`PB_OFF` in `web/js/89-probe.js`, the
+  reason on each row): 77 text longer than 8 cells, with 0D/10 or another loc (T2-T11),
+  other first bytes on 0x151 (C), 76 info rows with loc 40/20/21/24 (I), the street
+  past 14 characters or with a '3' prefix (S3, S6, S7), 29 0B / 21 0B mode 1 with a
+  number (X1, X3). Evidence: the 24 OEM captures and RENAULT_SH1_6.0.4.img
+  (FUN_090f72ae, FUN_090f878e, FUN_090f76d8).
+
 ## [1.20.6] - 2026-12-12
 
 ### Added

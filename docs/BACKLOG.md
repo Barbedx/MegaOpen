@@ -17,6 +17,13 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — The probe page still writes its own marks through the library's `setText`.**
+  «PROBE ON» and «Pnn END» go out via `/api/display/text` (`web/js/89-probe.js`), i.e.
+  the library's 77 text, which the audit (docs/oem-audit.md §2 #10, master 99a4bfe) says
+  NUL-pads to 14 cells; every OEM 77 carries 8 space-padded cells. Not a probe step, so
+  left on by fix/probe-oem-only. Also: the WIP extras on `wip/probe-extra` (L, wide
+  pictures, 21 03) were not audited there, since they are not on release/1.20.
+
 - **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
   Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
   (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←
