@@ -786,7 +786,7 @@ namespace LogPush
         }
 
         // The oldest queued file: true when a PUT was tried (one file a job).
-        bool upStep(const char* repo, const char* tok)
+        STEP bool upStep(const char* repo, const char* tok)
         {
             Up u = {};
             portENTER_CRITICAL(&s_mux);
