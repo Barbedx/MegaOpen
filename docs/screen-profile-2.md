@@ -77,13 +77,13 @@ The track's length, `m:ss`, beside `{media.pos}`: `"{media.pos} / {media.dur}"`.
 | id | mode | what | schema |
 | --- | --- | --- | --- |
 | `street` | street | «artist - album» / «track», the position as the picture's caption, `scene:beat` | 1 |
-| `street_progress` | street | the same rows; pictures: `media` (both times and the bar), `beat`, `tape` | 2 |
-| `box` | box | track / artist / album, each row moving its own way; pictures: `tape`, `vu`, `spectrum`, `wave`, `beat`, `media` | 2 |
+| `street_progress` | street | the same rows; pictures: `media` (both times and the bar), `beat`, `tape`, and #369's `waterfall`, `pulse`, `fireworks`, `abduction` | 2 |
+| `box` | box | track / artist / album, each row moving its own way; pictures: `tape`, `vu`, `media`, `beat`, and #369's `scope`, `ring`, `fire`, `warp` | 2 |
 | `box_media_time` | box | track / artist / «1:23 / 3:45», `scene:tape` | 2 |
 | `box_climate` | box | «CLIMATE -1C» (outside, in the title) · «Cabin now 21.5C» (the cabin sensor) · «Set 21.5C Fan 4» (the setpoint), the big thermometer (`icon:thermometer`) | 1 |
 | `box_fuel` | box | FUEL · «Left 31L 420km» · «L/100 7.2/6.8», `icon:fuel` | 1 |
 | `box_engine` | box | ENGINE · «Eng 88C In 24C» · «Battery 13.62V», `icon:battery` | 1 |
-| `general` | box | MEGANE + clock · range · average; pictures: `gen:tiles` with 4 pairs, 6 pairs, 3 large, and the thermometer | 2 |
+| `general` | box | MEGANE + clock · range · average; pictures: `gen:tiles` with 4 pairs, 6 pairs, 3 large, the thermometer, and #369's stills `bmp:cow_ufo`, `bmp:sunflower`, `bmp:night_road`, `bmp:tryzub_heart` (PaneArt's `kCowUfo`, `kSunflower`, `kNightRoad`, `kTryzubHeart`) | 2 |
 
 `box_climate` reads three different signals: `out_temp` (outside, the car's
 CAN broadcast), `cabin_temp` (the cabin SENSOR: the climate ECU's `21 C1`,
