@@ -27,7 +27,7 @@ import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.abs
 
-/** The tyre states' colours: the telemetry's severity scale (copied from Telemetry.GOOD … CRITICAL). */
+/** The tyre states' colours: the telemetry's severity scale (copied from the old car/Telemetry.kt, GOOD … CRITICAL). */
 private val GOOD = Color(0xFF0AAC23)
 private val WARNING = Color(0xFFFBB315)
 private val SERIOUS = Color(0xFFF18A59)
@@ -39,7 +39,7 @@ internal class WheelView(@StringRes val word: Int, val color: Color, val dev: Do
 /**
  * Wheel [i] (FL, FR, RL, RR): the app's own tyre check once it has learned (the board has none
  * since 1.12.16), the ABS slip on top of it; before that, the slip alone. Copied from
- * Telemetry.Wheel / wheelStatus.
+ * the old car/Telemetry.kt's Wheel / wheelStatus.
  */
 internal fun wheel(i: Int, live: Live): WheelView {
     val slip = live.values?.let { slips(it)[i] }
@@ -67,7 +67,7 @@ internal fun learning(tyres: ItpmsAuto.View?): Int? = tyres?.takeIf { it.learned
 
 /**
  * The landscape tyres block (two places): the four tyres from above round the car's outline,
- * each its colour, its word and its deviation (copied from Telemetry.Wheels), and the
+ * each its colour, its word and its deviation (copied from the old car/Telemetry.kt's Wheels), and the
  * learning's progress while it learns.
  */
 @Composable

@@ -32,7 +32,7 @@ private val MAIN_BEAM = Color(0xFF64B5F6)
 /**
  * The four lamps, always in this order and always there (off is grey, not gone): the handbrake,
  * the doors (the boot alone: the boot), the lights (main, dipped, position or off), the PTC heater
- * (its watts, «—» when the board does not send it). Colours as CarStatus.CarChips. Null: no frame.
+ * (its watts, «—» when the board does not send it). Colours as the car's chips (CarHud). Null: no frame.
  */
 internal fun lamps(live: Live): List<Lamp>? {
     val v = live.values ?: return null

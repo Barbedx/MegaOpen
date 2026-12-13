@@ -24,9 +24,6 @@ where.
   Seen in the P01 baseline log of the untouched branch, so not P01's. Where:
   `D:/mo-build/companion/gr.sh` runs (`-I init-d.gradle`, build dir on D:),
   maybe the daemon and the D: build dir / TMP. Costs time, hides real `e:` lines.
-- **2026-12-12 — `Sig.WHEEL_SPREAD`'s KDoc still says `Telemetry.withDerived`.**
-  P01 moved `withDerived` to `car/Measures.kt`; `Sig.kt` is not P01's file.
-  Where: `android/app/src/main/java/ua/megaopen/companion/car/Sig.kt:47`.
 
 - **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
   Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
@@ -487,16 +484,6 @@ where.
   the door window show nothing. Wanted: one always-visible link badge (USB /
   BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
   Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
-- **2026-12-11 — Companion's car code grew in one go and needs tidying
-  (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
-  controls bar, the settings sheet, PiP, the test intent and the override
-  plumbing; settings are SharedPreferences (`CarPrefs`) beside the app's
-  DataStore `Settings`; two `CarFeed`s run at once (the service's for the door
-  window and iTPMS, the screen's own) and both poll the board; `graph.carOverride`
-  is a test hook living in AppGraph; strings `car_test_on`/`car_test_note`
-  are unused since the live controls. Plan: one feed in the service shared by
-  a StateFlow, the screen split into files (controls, settings, status), the
-  look into DataStore `Settings`. Where: `android/app/.../car/`, `service/`.
 - **2026-12-10 — handbrake and lights-off warnings wait for speed (owner:
   wrong).** `Derived::safety()` raises `SIG_DRIVE_HANDBRAKE` and
   `SIG_DRIVE_NO_LIGHTS` only above a speed band; a car with the handbrake up
@@ -1263,36 +1250,11 @@ where.
   schema step for it was dropped with the old migrate(): a board that still
   stores it reads as Carminat (the registry's first row). Both known boards
   store `carminat`.
-- **2026-12-12 — P03: the app's «підтвердження» step was not the board's
-  confirm. FIXED in the P03 follow-up commit (owner's ask).** `BoardFlash.flash`
-  returned Ok as soon as `/api/status` `tag` equalled the release's tag,
-  right after the reboot, while the image was still on trial
-  (`src/app/OtaVerdict.h`: confirmed once started, revert at START_MS 15 s),
-  so the app could install itself before the board confirmed. Now Ok needs
-  `BoardFlash.confirmed` (the tag and `ota.trial` false); the rollback check
-  only counts on another tag. `android/.../update/BoardFlash.kt`,
-  `update/UpdateRunner.kt` (Step.BoardConfirm lasts until then);
-  BoardFlashOtaTest, UpdateRunnerTest `theAppWaitsUntilTheBoardConfirms…`.
 - **2026-12-12 — P03: BoardFlash tells no phase.** `flash` is one call
   (start, upload, wait); UpdateRunner learns the send / write / reboot /
   confirm steps by wrapping the Board and watching its requests
   (`UpdateRunner.Watched`). An `onPhase` callback in BoardFlash would be the
   plain way. `update/BoardFlash.kt`, `update/UpdateRunner.kt`.
-- **2026-12-12 — P03: MoreScreen.UpdatesSection is a second copy of the
-  update**, still in composable scope (leaving the screen cancels it).
-  Settings › Updates no longer shows it, but the Connection page stub
-  (P04's `ConnectionPage.kt:10` → `MoreScreen`) still does until P04 lands.
-  Goes with MoreScreen in P07 (`ui/MoreScreen.kt:79`), with its `upd_*`
-  strings in strings.xml.
-- **P04: 2026-12-12 — CarLook's door-window KDoc is on the wrong field.**
-  `/** The door window's opacity, %. */` sits right before the `doorCarOnly`
-  KDoc, so `doorCarOnly` has two comments and `doorOpacity` has none.
-  `android/.../car/CarLook.kt` (frozen contract, so not fixed here).
-- **P04: 2026-12-12 — `CarLook.pageOpacity` KDoc still says "narrow window's
-  tyres and graphs pages".** Since 88a1e01 it sets the opacity of the overview's
-  cards in portrait. The string `car_page_opacity` says the old meaning too
-  (Settings › Overview uses its own `set_card_opacity`). `car/CarLook.kt`,
-  `res/values*/strings.xml`.
 - **P04: 2026-12-12 — `ChoiceRow` in `ui/Rows.kt` cannot go without a
   label.** A row of chips with no title (the repeat chips under each phrase)
   draws an empty Text line, so AlertsVoicePage has its own FlowRow of chips.
@@ -1703,6 +1665,33 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **Companion: the old screens are gone** (2026-12-13, P07 on
+  `feat/companion-v2`): HomeScreen, MoreScreen (with its second copy of the
+  update, `UpdatesSection`, and the `upd_*` strings), VoiceScreen,
+  ItpmsSettings, CarSettingsSheet, Telemetry, CarControls deleted; `showFps`
+  and the `car_doorWindow` read dropped; 67 unused strings removed (lint
+  `UnusedResources` 0). Closes the P03 finding «MoreScreen.UpdatesSection is a
+  second copy of the update».
+- **Companion: CarLook's KDocs** (2026-12-13, P07): `doorOpacity` has its own
+  comment again (it sat on `doorCarOnly`), `pageOpacity` says the overview's
+  cards over the car in portrait («Прозорість карток»); the old
+  `car_page_opacity` string is gone. Closes the two P04 findings.
+- **Companion: comments pointing at deleted files** (2026-12-13, P07):
+  `Sig.WHEEL_SPREAD` names `withDerived` in `Measures.kt`; the "copied from"
+  notes say "the old …" for the screens that are gone.
+- **Companion: the app waits for the board's confirm** (2026-12-12, P03 on
+  `feat/companion-v2`): `BoardFlash.flash` is Ok only once `/api/status` has
+  the release's tag and `ota.trial` false (`BoardFlash.confirmed`), so the app
+  never installs itself while the board's image can still roll back
+  (`UpdateRunner` Step.BoardConfirm; BoardFlashOtaTest, UpdateRunnerTest).
+- **Companion: the car code tidied** (owner's «бардак», 2026-12-11; done on
+  `feat/companion-v2`, P01–P07): one `CarFeed` in `AppGraph` (the service and
+  every screen share it), the look in DataStore `Settings` (`CarLook`, no
+  `CarPrefs`), the scene in `car/stage` (`CarStage`, `CarHud`,
+  `LookApplier`), `CarActivity` down to PiP and the launcher's slot (211
+  lines), the settings in Settings › Машинка: вигляд / поведінка, the hand in
+  Service › Машинка вручну; no `carOverride` hook, no `car_test_*` strings.
 
 - **Companion: door window closes** (2026-12-11, `service/DoorWindow.kt`
   `ShutTimer`): the 2 s close timer starts once, on open → shut, not on every

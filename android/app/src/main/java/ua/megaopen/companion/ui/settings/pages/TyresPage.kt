@@ -38,7 +38,7 @@ import ua.megaopen.companion.ui.StatusRow
 /**
  * Settings › Tyres (architecture §3.8): the two thresholds, the learning km, the learning's
  * progress and «remember the normal» (a button that asks once, architecture §2.6). Copied
- * from ItpmsSettings and Telemetry.TyresResettable (its long press on the car's tyres page
+ * from the old ItpmsSettings.kt and car/Telemetry.kt's TyresResettable (its long press on the car's tyres page
  * is gone with that page); the check itself is the service's (itpms/, AppGraph.tyres).
  */
 @Composable

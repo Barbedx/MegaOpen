@@ -51,7 +51,7 @@ internal fun Number(text: String, unit: String?, size: TextUnit, modifier: Modif
 
 /**
  * The landscape block of one measure: its label, the number (Dimens.Value) and, in a column
- * ([graph]), the last 15 s as a line (copied from Telemetry.Spark; each measure its own fixed range).
+ * ([graph]), the last 15 s as a line (copied from the old car/Telemetry.kt's Spark; each measure its own fixed range).
  */
 @Composable
 fun ValueBlock(m: Measure, live: Live, graph: Boolean, modifier: Modifier = Modifier) {
@@ -77,7 +77,7 @@ fun ValueCard(m: Measure, live: Live, modifier: Modifier = Modifier) {
 private val SERIES = Color(0xFF338CED)
 private val GRID = Color(0x22FFFFFF)
 
-/** [m]'s series from [history], redrawn on each sample (copied from Telemetry.Spark). */
+/** [m]'s series from [history], redrawn on each sample (copied from the old car/Telemetry.kt's Spark). */
 @Composable
 private fun Spark(m: Measure, history: CarHistory, modifier: Modifier) {
     val version by history.version.collectAsStateWithLifecycle()

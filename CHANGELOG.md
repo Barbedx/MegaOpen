@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Companion: a new structure** (`docs/design/companion-architecture.md`). Four sections on a rail (landscape) or a bar (portrait): «Огляд» (the 3D car with block sets beside it, or the cards over it in portrait with their own opacity «Прозорість карток»; an attention line naming the most urgent thing and where to fix it; the track), «Машинка» (the car full size), «Налаштування» (every app setting, one page per topic: connection, alerts and voice, tyres, the car's look and behaviour, the overview's sets, updates, permissions, the board's page) and «Сервіс» (link, media, beat, CAN, alert test, the car by hand with the scene's fps in developer mode, the settings snapshot). One 3D scene moves between the pages without being rebuilt. Home, More, Voice, the car settings sheet and the car screen's pages are gone; any page opens from an address (`--es dest settings/updates`).
+- Companion: **the update survives navigation**: it runs in the app's scope, so leaving Settings › Оновлення or the app stops nothing, and coming back shows the step it is at.
+- Companion: the setting «Показувати fps» is gone (developer mode shows the fps); 1.20.2's door-window on/off switch is no longer read (1.20.3–1.20.6 turned it into the door window's mode on the next save of the car settings; an app that had it off and saved nothing since gets the default «Завжди»).
+
+### Fixed
+- Companion: **the app updates itself only after the board has confirmed its OTA**: it used to install as soon as the board reported the new tag, while the image was still on trial and could still roll back. Now it waits for the tag and no trial left; a rollback stops the update with the board's reason.
+
 ## [1.20.6] - 2026-12-12
 
 ### Added

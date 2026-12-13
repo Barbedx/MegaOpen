@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
  * NaN where a sample had none. One for the app, in AppGraph.history: the service adds a
  * sample every [PERIOD_MS] (a frame comes only on a change, so the graphs keep their own
  * clock); screens read [series] and redraw on [version]. Main thread for [add].
- * Moved here from Telemetry.History.
+ * Moved here from the old car/Telemetry.kt (its History).
  */
 class CarHistory(private val n: Int = SAMPLES) {
     private val data = HashMap<String, FloatArray>()
