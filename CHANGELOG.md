@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.9] - 2026-12-13
+
+### Changed
+- **The panel gets the OEM's bytes, and nothing else** (docs/oem-audit.md, section 2; AffaDisplay 2.2.0). The `74` popup and the street screen's two rows stay as they were: not in the captures is not a reason to switch them off. Two-row menu `[35]` 00 → 01, `[62]` 01 → 00, 13 frames (was 14); "no arrows" `00` → `0F`; boxes (notifications, rules, confirm) always three rows centred in 22, each ended by `0D` (were left-aligned, empty rows skipped, body space-filled); `setText` 8 space-padded cells, nothing past the declared length (were 14 NUL-padded); `selectMenuItem` `05 29 01 idx glyph thumb`. Each pinned against the OEM captures in the library's `test_oem_bytes`.
+
 ## [1.20.8] - 2026-12-13
 
 ### Added

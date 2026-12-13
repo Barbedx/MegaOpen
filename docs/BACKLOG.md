@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — Left over from the OEM-bytes pass (branch `fix/affa3-oem-bytes`).**
+  (1) The `74` popup (key popup, `/api/display/popup`) has no OEM frame to
+  check against: the nav image builds no radio frame, the 24 captures hold no
+  volume change; its bytes come from a MeganeCAN log of our own transmitter.
+  A capture of the OEM radio's volume popup over the nav menu would settle them.
+  (2) The two-row panel menu always sends the screen with `[2] = 7E` and moves the
+  bar with `07 29 01 7F`; the OEM resends the whole screen with `[2] = 7F`, `[8] = 07`,
+  `[35] = 00` when the selection reaches the bottom row (`MENU SAVED DEST
+  MEMORIES … .csv` L30), then the highlight. Bytes are OEM, the sequence is ours
+  (`src/app/PanelMenu.cpp`, `src/ui/MenuEngine.*`). (3) Not in the pass, still off
+  the OEM: `KeySource::Wire` transmits `1C1 03 89 ..` (audit section 2 row 11, no
+  OEM capture or image), the selectable `kLegacyHello` (row 4), and the probe /
+  nav-sweep cards (audit section 4).
+
 - **2026-12-13 — DDT's UCH `21 14` byte 22 names the indicator sides the other way from byte 6.**
   `megane2-kb/diag/ddt/md/UCH_84P2_85_V9_3.md:497-500` (byte 6, LE bits:
   6.3 left CO/CC, 6.4 left lamp, 6.6 right CO/CC, 6.7 right lamp) agrees with
