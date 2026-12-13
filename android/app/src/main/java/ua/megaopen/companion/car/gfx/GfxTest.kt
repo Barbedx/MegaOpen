@@ -42,9 +42,11 @@ import kotlin.coroutines.resume
  * - pictures: `Pictures/MegaOpen/gfx/<stamp>/<preset>_<scene>.png` (API 29+; older: the app's
  *   own Pictures folder, `Android/data/<app>/files/Pictures/MegaOpen/gfx/<stamp>/`);
  * - the report: `Download/MegaOpen/gfx/gfx-report-<stamp>.json` (API 29+; older: beside the
- *   pictures) and the latest in the app's files, [latest] (for the settings snapshot).
+ *   pictures) and the latest in the app's files, [latest] (for the settings snapshot);
+ * - to the cloud, by itself ([upload], [GfxUpload]): the report and one picture per preset (its
+ *   first scene, as JPEG), through the board to `<repo>/mo-XXXX/gfx/<stamp>/`.
  */
-class GfxTest(private val ctx: Context, private val ctl: GfxController) {
+class GfxTest(private val ctx: Context, private val ctl: GfxController, private val upload: GfxUpload? = null) {
     /** One run's numbers. */
     data class Run(
         val preset: Preset,
@@ -87,6 +89,8 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController) {
         val scenes = ctl.scenes.ids
         val total = presets.size * scenes.size
         val runs = ArrayList<Run>()
+        // one picture per preset (its first scene) for the cloud
+        val picks = ArrayList<Pair<String, Bitmap>>()
         val t0 = System.nanoTime()
         // the demo drive on the test view only (not the app's car stream)
         val drive = launch {
@@ -109,15 +113,19 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController) {
                 delay(RUN_MS)
                 handle.onFrame = null; handle.onSecond = null
                 val name = "${p.id}_$sc.png"
-                val pic = window?.let { w -> picture(view, w)?.let { bmp -> if (savePicture(bmp, stamp, name)) name else null } }
+                val bmp = window?.let { w -> picture(view, w) }
+                val pic = bmp?.let { if (savePicture(it, stamp, name)) name else null }
+                if (bmp != null && sc == scenes.first()) picks += "${p.id}_$sc.jpg" to bmp
                 val r = Run(p, sc, seconds.toList(), frames.toList(), ctl.thermal.value, maxOf(tMax, ctl.thermal.value), pic)
                 runs += r
                 Log.i(TAG, "gfx test: ${p.id}/$sc fps p50=${r.toJson().opt("fpsP50")} p90=${r.toJson().opt("fpsP90")} thermal=${r.thermalMax.id}")
             }
             progress(runs.size, total, presets.last(), scenes.last())
             val report = report(ctl, stamp, runs)
-            val at = withContext(Dispatchers.IO) { saveReport(report, stamp) }
+            val text = report.toString(2)
+            val at = withContext(Dispatchers.IO) { saveReport(text, stamp) }
             Log.i(TAG, "gfx test: done, report $at")
+            upload?.add(stamp, text, picks)
             Result(report, picturesDir(stamp), at)
         } finally {
             drive.cancel()
@@ -181,8 +189,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController) {
     }
 
     /** Writes the report; returns where the owner finds it. */
-    private fun saveReport(report: JSONObject, stamp: String): String {
-        val text = report.toString(2)
+    private fun saveReport(text: String, stamp: String): String {
         latest(ctx).apply { parentFile?.mkdirs() }.writeText(text)
         val name = "gfx-report-$stamp.json"
         return try {

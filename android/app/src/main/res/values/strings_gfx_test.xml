@@ -2,7 +2,7 @@
 <!-- Service › Graphics test (car/gfx/GfxTest.kt): package G3. -->
 <resources>
     <string name="gfxtest_page">Graphics test</string>
-    <string name="gfxtest_note">The demo drive through every preset and scene, 10 s each. Writes gfx-report.json and a picture of each run. Keep the screen on.</string>
+    <string name="gfxtest_note">The demo drive through every preset and scene, 10 s each. Writes gfx-report.json and a picture of each run; the report and one picture per preset go to the Cloud through the board by themselves. Keep the screen on.</string>
     <string name="gfxtest_device">Class %1$s · %2$s</string>
     <string name="gfxtest_device_unknown">Class not measured yet</string>
     <string name="gfxtest_run">Run the test</string>
@@ -13,4 +13,12 @@
     <string name="gfxtest_pictures">Pictures: %1$s</string>
     <string name="gfxtest_line">%1$s · %2$s: %3$s fps (p90 %4$s), %5$s</string>
     <string name="gfxtest_failed">The test stopped: %1$s</string>
+    <string name="gfxtest_cloud_sent">Sent to the Cloud, files: %1$d (gfx/%2$s)</string>
+    <string name="gfxtest_cloud_sending">Cloud: sending, files waiting: %1$d</string>
+    <string name="gfxtest_cloud_no_board">Cloud: waiting for the board (files: %1$d)</string>
+    <string name="gfxtest_cloud_logs_off">Cloud: waiting, «Board logs» is off in Settings › Cloud (files: %1$d)</string>
+    <string name="gfxtest_cloud_no_token">Cloud: waiting, the board has no GitHub token (Settings › Cloud; files: %1$d)</string>
+    <string name="gfxtest_cloud_busy">Cloud: the board\'s queue is full, again in a minute (files: %1$d)</string>
+    <string name="gfxtest_cloud_old">Cloud: the board\'s firmware does not take files yet, update it (files: %1$d)</string>
+    <string name="gfxtest_cloud_error">Cloud: the board answered %2$d, again in a minute (files: %1$d)</string>
 </resources>
