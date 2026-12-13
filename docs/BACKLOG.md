@@ -1292,6 +1292,28 @@ where.
   Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
   Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
   links / `MainActivity` `--es dest`.
+- **S1: 2026-12-13 — `Cloud::NAME_MAX` collides with `<limits.h>`'s `NAME_MAX`
+  macro.** Any file that includes `limits.h` (Arduino, WebUi.h) before
+  `src/net/Cloud.h` fails at `Cloud.h:32` ("expected unqualified-id before
+  numeric constant"); seen building `WebUiCloud.cpp` for t2can. Worked around
+  by including `Cloud.h` first in `WebUiCloud.cpp`; `Cloud.cpp` does the same.
+  S-NAME has S2 size `LogPush::View::name` by `Cloud::NAME_MAX + 1` in
+  `LogPush.h`, which will meet the same macro. A rename in the contract
+  (e.g. `NAME_CHARS`) ends it. `src/net/Cloud.h`.
+- **S1: 2026-12-13 — every file of CfgSync says busy while any one runs.**
+  `CfgSync::view` sets `busy = s_busy || c.want != None` (`CfgSync.cpp:600`),
+  and `s_busy` is the module's, not the file's: while the car file's job runs,
+  `/api/cloud` shows the settings and the app file «sending» too (the contract
+  example `conflict.json` has one file sending). `src/net/CfgSync.cpp`.
+- **S1: 2026-12-13 — three copies of "one GitHub request, over WiFi or the
+  app".** `LogPush.cpp` (`putLink`/`putWifi`), `CfgSync.cpp`
+  (`requestLink`/`requestWifi`) and now `Cloud.cpp` (`getLink`/`getWifi`, the
+  devices' list) each carry the esp_http_client and `AppLink::netOpen` pair
+  with the same headers, roots and buffer sizes. One helper in `src/net/`
+  would hold them.
+- **S1: 2026-12-13 — `e.sync_no_token` points at a card that goes.** en/uk
+  say "enter it in the card «Logs to GitHub»"; after S3 the token lives in
+  «Хмара». `web/i18n/*.json`.
 
 ## Open
 
