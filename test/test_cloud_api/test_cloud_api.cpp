@@ -431,6 +431,60 @@ void test_devices_self_kept()
     TEST_ASSERT_EQUAL_STRING("mo-FFFF", ids[DEVICES_MAX - 1]);
 }
 
+// The answer outlives the values it is built from (Cloud::json builds from a
+// Snapshot on its stack; the route serialises after it returns), so every
+// string must be copied into the document. ArduinoJson 7.4 keeps a
+// `const char[N]` by pointer, as if a literal: the bench (1.21.0, 3ea5fd7)
+// answered "sha" with stack garbage. A sha is "" or 40 lowercase hex.
+static void scribble(void* p, size_t n) { memset(p, 0xA5, n); }
+
+void test_build_copies_every_string()
+{
+    JsonDocument d;
+    {
+        Snapshot* s = new Snapshot();
+        connIn(*s, Via::Wifi, "owner/megaopen-logs", "", true);
+        snprintf(s->err, sizeof(s->err), "push_net");
+        fileIn(*s, SET, true, CfgSync::Verdict::Same, 120, SHA_SET, "sync_net");
+        fileIn(*s, APP, false, CfgSync::Verdict::Unknown, 0, SHA_APP);
+        build(*s, d.to<JsonObject>());
+        scribble(s, sizeof(*s));
+        delete s;
+    }
+    std::string out;
+    serializeJson(d, out);
+    TEST_ASSERT_TRUE_MESSAGE(out.find('\xA5') == std::string::npos, out.c_str());
+    TEST_ASSERT_EQUAL_STRING("owner/megaopen-logs", d["conn"]["repo"]);
+    TEST_ASSERT_EQUAL_STRING("mo-4580", d["conn"]["device"]);
+    for (JsonObjectConst c : d["cats"].as<JsonArrayConst>()) {
+        if (!c["sha"].is<const char*>()) continue;
+        const char* sha = c["sha"];
+        TEST_ASSERT_TRUE_MESSAGE(!sha[0] || CfgSync::shaOk(sha), c["id"].as<const char*>());
+    }
+    TEST_ASSERT_EQUAL_STRING(SHA_SET, d["cats"][(uint8_t)Cat::Settings]["sha"]);
+    TEST_ASSERT_EQUAL_STRING(SHA_APP, d["cats"][(uint8_t)Cat::App]["sha"]);
+    TEST_ASSERT_EQUAL_STRING("", d["cats"][(uint8_t)Cat::Car]["sha"]);
+    TEST_ASSERT_EQUAL_STRING("sync_net", d["cats"][(uint8_t)Cat::Settings]["err"]);
+
+    // The devices' rows the same way.
+    JsonDocument v;
+    {
+        DeviceRow* rows = new DeviceRow[1];
+        rows[0] = row("mo-4580", "{\"name\":\"Mégane CC\",\"env\":\"t2can\",\"fw\":\"1.21.0\",\"boots\":412,\"seen\":\"2026-12-13T09:41:00Z\"}");
+        buildDevices(DevState::Ok, "", 5000, rows, 1, "mo-4580", v.to<JsonObject>());
+        scribble(rows, sizeof(DeviceRow));
+        delete[] rows;
+    }
+    out.clear();
+    serializeJson(v, out);
+    TEST_ASSERT_TRUE_MESSAGE(out.find('\xA5') == std::string::npos, out.c_str());
+    TEST_ASSERT_EQUAL_STRING("mo-4580", v["list"][0]["id"]);
+    TEST_ASSERT_EQUAL_STRING("Mégane CC", v["list"][0]["name"]);
+    TEST_ASSERT_EQUAL_STRING("t2can", v["list"][0]["env"]);
+    TEST_ASSERT_EQUAL_STRING("1.21.0", v["list"][0]["fw"]);
+    TEST_ASSERT_EQUAL_STRING("2026-12-13T09:41:00Z", v["list"][0]["seen"]);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -446,5 +500,6 @@ int main(int, char**)
     RUN_TEST(test_devices_two_folders);
     RUN_TEST(test_devices_fixture);
     RUN_TEST(test_devices_self_kept);
+    RUN_TEST(test_build_copies_every_string);
     return UNITY_END();
 }

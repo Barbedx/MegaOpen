@@ -50,6 +50,13 @@ namespace Cloud
         uint32_t canMB = 200, canTodayB = 0;
     };
 
+    // A field of a const struct into the answer. ArduinoJson 7.4 takes a
+    // `const char (&)[N]` for a string literal and keeps only the pointer, so
+    // `o["sha"] = f.sha` pointed into a Snapshot that was gone before the
+    // answer was written (stack garbage on the bench, 1.21.0). As a plain
+    // `const char*` the text is copied into the document.
+    inline const char* str(const char* s) { return s; }
+
     inline bool refusedCode(const char* e)
     {
         return e && (!strcmp(e, "push_token") || !strcmp(e, "push_denied") || !strcmp(e, "push_repo"));
@@ -86,8 +93,8 @@ namespace Cloud
         JsonObject c = out["conn"].to<JsonObject>();
         c["state"]      = connId(conn);
         c["via"]        = viaId(s.via);
-        c["repo"]       = s.repo;
-        c["device"]     = s.device;
+        c["repo"]       = str(s.repo);
+        c["device"]     = str(s.device);
         c["name"]       = s.name[0] ? s.name : s.device;
         c["hasToken"]   = s.hasToken;
         c["err"]        = s.err[0] ? s.err : fileErr;
@@ -107,12 +114,12 @@ namespace Cloud
                 o["on"]    = f.on;
                 o["state"] = fileStateId(fs);
                 agoOut(o, f.okAgoMs);
-                o["err"]   = f.err;
+                o["err"]   = str(f.err);
                 actsOut(o, fileActs(fs, s.hasToken));
                 char path[DEVICE_MAX + 32];
                 snprintf(path, sizeof(path), "%s/config/%s", s.device, fileName(cat));
                 o["path"]  = path;
-                o["sha"]   = f.sha;
+                o["sha"]   = str(f.sha);
                 o["trial"] = cat == Cat::Settings && f.trial;
                 if (cat == Cat::Car) o["autoPull"] = f.autoPull;
                 continue;
@@ -346,12 +353,12 @@ namespace Cloud
         for (uint8_t i = 0; i < n; ++i) {
             const DeviceRow& r = rows[order[i]];
             JsonObject o = list.add<JsonObject>();
-            o["id"]    = r.id;
+            o["id"]    = str(r.id);
             o["name"]  = r.name[0] ? r.name : r.id;
-            o["env"]   = r.env;
-            o["fw"]    = r.fw;
+            o["env"]   = str(r.env);
+            o["fw"]    = str(r.fw);
             o["boots"] = r.boots;
-            o["seen"]  = r.seen;
+            o["seen"]  = str(r.seen);
             o["self"]  = self && !strcmp(r.id, self);
         }
     }
