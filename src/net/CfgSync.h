@@ -5,13 +5,20 @@
 #include "../cfg/SettingsSync.h"
 #include "CfgSyncLogic.h"
 
-// Two files of the board kept in step with a copy on GitHub, in the log
+// Three files of the board kept in step with a copy on GitHub, in the log
 // push's repository and with its token:
 //   <repo>/<device>/config/car.json        the car file (/cfg/car.json: the
 //                                          bindings, the head unit's fields,
 //                                          the formulas, the rules)
 //   <repo>/<device>/config/settings.json   the board's settings (the registry,
 //                                          cfg/SettingsSync.h)
+//   <repo>/<device>/config/app.json        the Companion app's settings
+//                                          (APP_PATH): the app hands the board
+//                                          its file; the board does not read
+//                                          it, only checks it is JSON of at
+//                                          most APP_MAX bytes
+//                                          (docs/design/cloud-sync.md §2.3;
+//                                          the engine runs it from cloud S2)
 // so the owner sees at home what is set, edits it there, and the board takes
 // it back.
 //
@@ -42,8 +49,11 @@
 #if FEATURE_LOG_PUSH
 namespace CfgSync
 {
-    enum class File : uint8_t { Car = 0, Settings = 1 };
-    constexpr uint8_t FILES = 2;
+    enum class File : uint8_t { Car = 0, Settings = 1, App = 2 };
+    constexpr uint8_t FILES = 3;
+    // The app's file on the board's flash, and its size limit (= Cloud::APP_FILE_MAX).
+    constexpr const char* APP_PATH = "/cfg/app.json";
+    constexpr size_t      APP_MAX  = 16 * 1024;
 
     // setup(), after LogPush::begin() and CarStore::begin().
     void begin();
@@ -76,6 +86,7 @@ namespace CfgSync
     void disarmTrial();
 
     struct View {
+        // on: this file's switch (shared by all until S2); autoPull: the car file's only.
         bool     on = false, autoPull = false, ready = false, busy = false;
         Verdict  verdict = Verdict::Unknown;
         char     base[SHA_LEN + 1] = "", local[SHA_LEN + 1] = "", remote[SHA_LEN + 1] = "";
@@ -89,7 +100,24 @@ namespace CfgSync
     void view(File f, View& out);
 
     // httpd. nullptr: saved; else an error code. The switches are shared.
+    // Goes in cloud S2, for the per-file set() below.
     const char* set(const bool* on, const bool* autoPull);
+
+    // CONTRACT, implemented in cloud S2 (nothing calls these before).
+    // A switch per file (NVS "cfgsync": onCar, onSet, onApp; the old shared
+    // "on" moves into the three by a step in cfg/Migrations and is dropped).
+    // autoPull is the car file's only: for another file it is "cl_cat". Each
+    // argument may be null (unchanged). nullptr: saved; else an error code.
+    const char* set(File f, const bool* on, const bool* autoPull);
+
+    // The app's file (GET|PUT /api/cloud/file/app). appText: its text,
+    // NUL-terminated, in a PsHeap block the caller frees, `n` its length;
+    // nullptr: none yet (the route answers 404). appPut: checked whole (JSON,
+    // at most APP_MAX: else "cl_app_json" / "cl_app_big"), written to
+    // APP_PATH and marked changed (it goes up a minute later when its switch
+    // is on). nullptr: saved; else an error code. Any task.
+    char*       appText(size_t& n);
+    const char* appPut(const char* json, size_t n);
     // "check", "pull" (GitHub's copy wins) or "push" (the board's wins): at
     // the next pass when online. nullptr: queued.
     const char* act(File f, const char* what);

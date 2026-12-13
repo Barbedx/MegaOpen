@@ -1,0 +1,17 @@
+{
+  "set": [
+    { "repo": "owner/megaopen-logs", "token": "github_pat_EXAMPLE" },
+    { "token": "" },
+    { "name": "Mégane CC" },
+    { "cats": { "car": { "on": true, "autoPull": true } } },
+    { "cats": { "app": { "on": true }, "logs": { "on": false } } },
+    { "cats": { "can": { "on": true, "limitMB": 300 } } }
+  ],
+  "act": [
+    { "what": "sync" },
+    { "cat": "settings", "what": "check" },
+    { "cat": "car", "what": "pull" },
+    { "cat": "app", "what": "push" },
+    { "cat": "logs", "what": "push" }
+  ]
+}

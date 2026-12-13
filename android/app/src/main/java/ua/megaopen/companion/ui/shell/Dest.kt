@@ -114,6 +114,8 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     /** «Огляд»: which block sets and in which order. */
     OverviewSets("overview"),
     Updates("updates"),
+    /** «Хмара» (docs/design/cloud-sync.md): what the board keeps on GitHub, the app's file too. */
+    Cloud("cloud"),
     Permissions("permissions"),
     /** The board's own web page. */
     Board("board"),

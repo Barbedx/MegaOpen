@@ -64,6 +64,8 @@ namespace CfgSync
         Chan s_ch[FILES] = {
             {"car file", "config/car.json", "base", false, 0},
             {"settings", "config/settings.json", "sbase", true, PERIOD_MS},
+            // No text until cloud S2 gives it one: tick() passes it by.
+            {"app file", "config/app.json", "abase", false, 0},
         };
         bool     s_on = true, s_auto = false;
         bool     s_busy = false;
@@ -554,6 +556,7 @@ namespace CfgSync
             for (uint8_t i = 0; i < FILES && !pick; ++i) {
                 Chan& c = s_ch[i];
                 if (i == (uint8_t)File::Car && !carReady) continue;
+                if (!c.text) continue;      // the app file, until cloud S2
                 if (c.want != Want::None) { pick = &c; w = c.want; }
                 else if (c.dueSet && (int32_t)(now - c.dueAt) >= 0) { pick = &c; w = Want::Auto; }
             }
