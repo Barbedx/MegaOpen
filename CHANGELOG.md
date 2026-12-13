@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-13
+
+Companion v2 (four sections, one shared car stage), «Хмара» (one place for everything on GitHub, the app's settings through the board), graphics settings (presets, Auto, lighting scenes, compare), «Маршрут з телефону» (a route shared on the iPhone opens on the head unit).
+
 ### Added
 - **«Хмара»: one section for everything the board keeps on GitHub** (`docs/design/cloud-sync.md`). `GET /api/cloud` is one answer for the web page and the app: the connection (state, the way out: WiFi, the app or none, the repository, whether a token is stored, never the token itself, the board's folder and name) and five categories, each with its own switch and state: the board's settings, the car config, the app's settings, the logs, the CAN recording. `POST /api/cloud` sets the repository, token, name and any category's switch (`autoPull` for the car config, `limitMB` for CAN); `POST /api/cloud/act` runs a check, pull or push for one file, or `sync` for everything switched on. The examples in `test/fixtures/cloud/*.json` are the contract, read by the board's tests and the app's. `src/net/Cloud.*`, `CloudModel.h`, `WebUiCloud.cpp`.
 - **A switch per synced file**: the board's settings, the car config and the new app file each go on or off alone (they shared one switch). The app's file: `GET|PUT /api/cloud/file/app` keeps Companion's settings as `<device>/config/app.json` beside the board's; the board checks only that it is one JSON object of at most 16 kB and does not read it.
@@ -12,6 +16,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - The web page: one card «Хмара» on «Плата» (`cCloud`) with the connection, this device, the devices in the repository and the five categories; «Авто» keeps the CAN recording's chip, which leads there.
 - The home settings editor (`installer/settings.html`) lists the devices in the repository by name (their `device.json`), instead of a field for the folder's id.
 - `tools/car_report.sh` saves `/api/cloud` as `cloud.json` and puts the connection's state, way, folder and name in `summary.txt`.
+- Companion: **«Хмара» page** (Налаштування › Хмара), the same contents as the board page's card; and **the app's settings as `config/app.json` through the board** (`cloud/AppSync`): a change reaches the board in about a minute, a newer GitHub copy is taken; device keys (board address, Bluetooth board, update tags, graphics class, the route topic) stay on the device. The app never writes to GitHub itself.
+- Companion: **graphics settings** (Налаштування › Графіка, `docs/design/companion-graphics.md`): engine GLES or Vulkan, presets Низька / Середня / Висока / Ультра and **Авто** (a governor on the GPU frame time and the heat, one level at a time), «Ручні параметри» (scale with FSR, anti-aliasing incl. TAA and adaptive, shadows, AO, reflections, bloom, tone, exposure), **lighting scenes** Студія, День, Сутінки, Ніч, Гараж and «Як надворі» (Poly Haven CC0 panoramas filtered on the device), a scene chip and **«Порівняти»** (A/B with one model in memory, a grid of pictures) in «Машинка»; Сервіс › «Тест графіки» runs every preset × scene and writes a report. Picking a preset drops the manual values. The old quality setting is not carried over: graphics start on Авто.
+- Companion: **«Маршрут з телефону»** (Налаштування, `docs/design/share-route.md`): a link shared on the iPhone (Google Maps incl. `maps.app.goo.gl`, Waze, Apple Maps, `geo:`, coordinates) goes through an ntfy topic and opens by itself in the chosen navigation app; the page shows the iPhone Shortcut with the topic filled in.
 
 ### Changed
 - **Settings schema v12** (NVS `cfgsync`): the shared switch `on` (both config files) becomes `onCar`, `onSet` and `onApp`, each taking the old value, so what was synced still is; `on` is removed. A board that never stored it gets the new defaults (settings and car on, the app file off).
@@ -24,6 +31,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - Companion: **the app updates itself only after the board has confirmed its OTA**: it used to install as soon as the board reported the new tag, while the image was still on trial and could still roll back. Now it waits for the tag and no trial left; a rollback stops the update with the board's reason.
+- `/api/cloud` carried garbage in `sha`, `err`, `repo`, `device` and the device list's fields: the JSON kept pointers into a snapshot gone before the reply was sent (ArduinoJson takes a `const char[N]` as a literal). Every string is copied now.
 ## [1.20.9] - 2026-12-13
 
 ### Changed
