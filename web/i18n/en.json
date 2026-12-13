@@ -1719,6 +1719,7 @@
  "pb.alive": "{0}: END sent, the panel is registered — next one",
  "pb.lost": "the panel is not registered: «Restore the link», verdict ⚡",
  "pb.sendFirst": "first ▶ on this row",
+ "pb.offStep": "off, not an OEM frame",
  "pb.lostN": "… {0} frames overwritten",
  "pb.frames": "Panel traffic",
  "pb.framesH": "Panel bus frames this session: TX> ours, <RX the panel's (551/5F1 acks, 1C1 the panel). The picture and the sync are hidden.",

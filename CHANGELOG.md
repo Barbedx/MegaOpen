@@ -5,6 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- Авто › «Діагностика клімату»: «Читати поворотники (UCH)», off by default (owner,
+  2026-12-13). Every 30 s `10 C0`, `21 14`, `21 15`, `10 81` to the UCH (0x745): the
+  indicator faults DF012 / DF013 (byte 6: right 0x40 open/short, 0x80 bulb; left 0x08,
+  0x10; byte 22 stored: right 0x40, left 0x08), the raw currents and the battery;
+  reads only, the UCH's allowlist in `src/diag/ClimDiag.*`. The raw replies in
+  `[diag] uch` lines. The belts' raw 2-bit fields from 0x651 byte 2 in the same card
+  and in `[diag] belts` (passive).
+
+### Changed
+
+- Сервіс › «Проби дисплея (AFFA3)»: only probes whose frames the OEM sent stay on (owner,
+  form #304). 30 of 42 are off, not deleted (`PB_OFF` in `web/js/89-probe.js`, the
+  reason on each row): 77 text longer than 8 cells, with 0D/10 or another loc (T2-T11),
+  other first bytes on 0x151 (C), 76 info rows with loc 40/20/21/24 (I), the street
+  past 14 characters or with a '3' prefix (S3, S6, S7), 29 0B / 21 0B mode 1 with a
+  number (X1, X3). Evidence: the 24 OEM captures and RENAULT_SH1_6.0.4.img
+  (FUN_090f72ae, FUN_090f878e, FUN_090f76d8).
+
 ## [1.20.6] - 2026-12-12
 
 ### Added
