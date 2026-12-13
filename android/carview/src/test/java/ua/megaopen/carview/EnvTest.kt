@@ -26,6 +26,15 @@ class EnvTest {
         assertEquals(Math.pow(128 / 255.0, 2.2).toFloat() * 64f, Panorama.LUT[255 shl 8 or 128], 1e-4f)
     }
 
+    @Test fun fastAtan() {
+        for (i in 0 until 2000) {
+            val a = i * 0.0031416f
+            val y = kotlin.math.sin(a) * 3f; val x = kotlin.math.cos(a) * 3f
+            assertEquals(kotlin.math.atan2(y, x), Panorama.atan(y, x), 3e-4f)
+        }
+        assertEquals(0f, Panorama.atan(0f, 0f), 0f)
+    }
+
     @Test fun aConstantWorld() {
         val p = pano { _, _ -> argb(160, 200) }
         val l = Panorama.LUT[160 shl 8 or 200]

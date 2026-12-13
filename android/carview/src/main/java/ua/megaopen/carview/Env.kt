@@ -10,8 +10,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.asin
-import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -171,9 +169,9 @@ internal class Panorama(val w: Int, val h: Int, private val px: IntArray, rotati
 
     /** Bilinear radiance towards the unit direction (x, y, z), into [out] at [o]. */
     fun sample(x: Float, y: Float, z: Float, out: FloatArray, o: Int) {
-        var u = (atan2(x, z) / Math.PI.toFloat() + 1f) * 0.5f - uShift
+        var u = (atan(x, z) / PI + 1f) * 0.5f - uShift
         u -= kotlin.math.floor(u)
-        val v = (1f - asin(y.coerceIn(-1f, 1f)) * (2f / Math.PI.toFloat())) * 0.5f
+        val v = (1f - atan(y, sqrt(x * x + z * z)) * (2f / PI)) * 0.5f
         val fx = u * w - 0.5f
         val fy = v * h - 0.5f
         val x0 = kotlin.math.floor(fx).toInt()
@@ -251,6 +249,25 @@ internal class Panorama(val w: Int, val h: Int, private val px: IntArray, rotati
     companion object {
         const val RANGE = 64.0
         const val GAMMA = 2.2
+
+        private const val PI = Math.PI.toFloat()
+
+        /**
+         * atan2 to 2e-4 rad (a 2k panorama's pixel is 3e-3): the library's atan2 and asin were
+         * the most of a 512 cube's 250-350 ms on the emulator (two per texel).
+         */
+        fun atan(y: Float, x: Float): Float {
+            val ax = kotlin.math.abs(x)
+            val ay = kotlin.math.abs(y)
+            val hi = maxOf(ax, ay)
+            if (hi == 0f) return 0f
+            val a = minOf(ax, ay) / hi
+            val s = a * a
+            var r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a
+            if (ay > ax) r = PI / 2 - r
+            if (x < 0) r = PI - r
+            return if (y < 0) -r else r
+        }
 
         /** (alpha << 8 | channel) → linear: one lookup per channel. */
         val LUT = FloatArray(65536) { i ->

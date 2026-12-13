@@ -17,8 +17,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // .glb and .filamat must stay as they are in the APK; the studio .ktx (8 MB of half floats) is
-    // packed (~2.5 MB), read whole by Env
+    // .glb and .filamat must stay as they are in the APK; the scenes' ibl/*.webp are stored as they
+    // are too (aapt never packs .webp), ~2.8 MB for the five (Env decodes them on the device)
     androidResources { noCompress += listOf("glb", "filamat") }
 }
 
