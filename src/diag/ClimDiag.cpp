@@ -1,4 +1,5 @@
 #include "ClimDiag.h"
+#include "S3000.h"
 #include <string.h>
 
 namespace Diag
@@ -22,7 +23,7 @@ namespace Diag
         if (reqId == ENG_REQ) {
             if (!req) return false;
             if (n == 3) return req[0] == 0x17 && req[1] == 0xFF && req[2] == 0x00;
-            return n == 2 && req[0] == 0x21 && (req[1] == 0xA0 || req[1] == 0xA2 || req[1] == 0xA6);
+            return n == 2 && req[0] == 0x21 && S3k::find(req[1]) != nullptr;   // every read DDT lists
         }
         if (reqId != UCH_REQ || !req || n != 2) return false;
         const uint16_t r = (uint16_t)(req[0] << 8 | req[1]);
@@ -207,45 +208,5 @@ namespace Diag
         };
         for (const N& e : T) if (e.c == code) return e.s;
         return "";
-    }
-
-    bool decode21A0(const uint8_t* r, uint8_t n, Eng21A0& v)
-    {
-        if (!r || n < 14 || r[0] != 0x61 || r[1] != 0xA0) return false;
-        v.battMv     = (uint16_t)((r[2] * 3215u + 50) / 100 + 8000);
-        v.coolantX10 = (int16_t)(r[3] * 25 / 4 - 400);
-        v.airX10     = (int16_t)(r[4] * 25 / 4 - 400);
-        v.mapMbar    = (uint16_t)(((uint32_t)(r[5] << 8 | r[6]) * 578 + 5000) / 10000 + 103);
-        v.rpm        = (uint16_t)(r[8] << 8 | r[9]);
-        v.idleTarget = (uint16_t)(r[10] << 8 | r[11]);
-        v.kmh        = r[13];
-        return true;
-    }
-
-    bool decode21A2(const uint8_t* r, uint8_t n, Eng21A2& v)
-    {
-        if (!r || n < 14 || r[0] != 0x61 || r[1] != 0xA2) return false;
-        auto p256 = [](uint8_t x) { return (uint16_t)((x * 1000u + 128) / 256); };
-        v.thr1   = (uint16_t)((r[3] * 1000u + 256) / 512);
-        v.thr2   = (uint16_t)((r[4] * 1000u + 256) / 512);
-        v.pedal  = p256(r[11]);
-        v.pedal1 = p256(r[12]);
-        v.pedal2 = p256(r[13]);
-        if (n >= 38) {
-            v.thr    = (uint16_t)(((uint32_t)(r[32] << 8 | r[33]) * 1000u + 512) / 1024);
-            v.thrSet = (uint16_t)(((uint32_t)(r[34] << 8 | r[35]) * 1000u + 512) / 1024);
-            v.limp1  = p256(r[36]);
-            v.limp2  = p256(r[37]);
-        }
-        return true;
-    }
-
-    bool decode21A6(const uint8_t* r, uint8_t n, Eng21A6& v)
-    {
-        if (!r || n < 8 || r[0] != 0x61 || r[1] != 0xA6) return false;
-        v.misfire  = (uint8_t)(r[3] >> 4);
-        v.degraded = r[7] & 0x10;
-        v.milKm    = n >= 18 ? (uint16_t)(r[16] << 8 | r[17]) : 0;
-        return true;
     }
 }

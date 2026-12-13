@@ -6,6 +6,8 @@
 #include "OtaTrial.h"
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ClimDiag.h"
+#include "../diag/S3000.h"
+#include <stdlib.h>
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
 
@@ -121,27 +123,36 @@ namespace App
             uint32_t s_beltAt = 0;
 
             // ---- the engine ECU: S3000 0x7E0 (the car task's) ----
-            struct EStep { uint8_t req[3]; uint8_t n; };
-            const EStep ENG_PASS[] = {
-                {{0x17, 0xFF, 0x00}, 3},
-                {{0x21, 0xA0, 0}, 2},
-                {{0x21, 0xA2, 0}, 2},
-                {{0x21, 0xA6, 0}, 2},
-            };
-            constexpr int8_t ENG_N = sizeof(ENG_PASS) / sizeof(ENG_PASS[0]);
+            // The stop-frame: 17 FF 00, then every read DDT lists (S3k, in
+            // table order). The watch: 21 A0, 21 A2, then one of the rest in
+            // turn (identification aside), one request every WATCH_SLOT_MS.
+            constexpr uint8_t PID_DTC = 0x17;        // stands for 17 FF 00 in the lists
+            constexpr uint32_t PASS_GAP_MS = 200;    // between the stop-frame's requests (its log lines too)
             Diag::Exchange s_eex(sendFrame, nullptr, Diag::ENG_REQ, Diag::ENG_RESP);
             std::atomic<bool>     s_engOn{true};
             std::atomic<bool>     s_engProbe{false};
             std::atomic<uint32_t> s_eGen{0};
             uint32_t s_eSeenGen = 0;
-            int8_t   s_eStep = -1;                   // the step waiting or next; -1 no pass
-            bool     s_eSent = false;                // that step's request is out
-            uint32_t s_eAt = 0;                      // the next step not before
+            enum class EOwn : uint8_t { None, Pass, Watch };
+            EOwn     s_eOwn = EOwn::None;            // whose request is out
+            uint8_t  s_ePid = 0;                     // its pid (PID_DTC for 17 FF 00)
+            int16_t  s_eStep = -1;                   // the pass: the step next or out; -1 no pass
+            uint32_t s_eAt = 0;                      // the pass's next step not before
+            uint8_t  s_eTimeoutsInPass = 0;
             const char* s_eWhy = "";                 // the pass running
             const char* s_ePend = nullptr;           // a flag asked for a pass
             bool     s_eBootDone = false, s_eStopped = false;
             uint8_t  s_eNoAnswerRow = 0, s_eFlagPasses = 0;
             uint32_t s_eFlagAt = 0, s_eDoneAt = 0, s_eRetryAt = 0;
+            // The watch.
+            std::atomic<bool> s_watchOn{false};
+            bool     s_wStopped = false;
+            uint8_t  s_wSilentRow = 0, s_wSlot = 0, s_wTurn = 0;
+            uint32_t s_wNextAt = 0, s_wSumAt = 0, s_wOk = 0, s_wTimeouts = 0;
+            uint32_t s_wRefused = 0;                 // bit per S3k request index: 7F, left out this run
+            // The last reply of each read, for /api/diag?live=1 (under s_mux).
+            struct Live { uint8_t len; uint32_t at; uint8_t b[Diag::REPLY_MAX]; };
+            Live     s_live[24] = {};
             // The passive watch: 0x181 rpm and byte 5 bit 7; 0x551 byte 3 and
             // byte 5 (& 3: 0 off, 1 stopping/stalled, 2 running, 3 cranking, as
             // seen in the captures, not from a matrix).
@@ -318,7 +329,7 @@ namespace App
                     if (!s_sweepReq.load()) return false;
                     if (s_ex.status() == S::Waiting) return false;      // a poll first
                     if (s_uStep >= 0) return false;                     // the indicators' pass first
-                    if (s_eStep >= 0) return false;                     // the engine's pass first
+                    if (s_eStep >= 0 || s_eOwn != EOwn::None) return false;   // the engine first
                     s_sweepReq.store(false);
                     if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
                         LOGW("diag", "sweep: the car bus is quiet (ignition off?), nothing sent");
@@ -581,112 +592,245 @@ namespace App
                 s_v.engFlag181 = s_f181;
                 s_v.engFlag551 = s_f551;
                 s_v.engRun = s_run;
+                s_v.watchOn = s_watchOn.load(std::memory_order_relaxed);
+                s_v.watchState = !s_v.watchOn ? "off" : s_wStopped ? "stopped" : s_eOwn == EOwn::Watch ? "waiting" : "idle";
+                s_v.watchOk = s_wOk;
+                s_v.watchTimeouts = s_wTimeouts;
                 portEXIT_CRITICAL(&s_mux);
             }
 
-            // One reply of the pass, to the log: raw always, decoded when it is.
-            void engResult(uint32_t now)
+            int reqIndex(uint8_t pid)
+            {
+                for (size_t i = 0; i < S3k::reqCount(); ++i) if (S3k::req(i).pid == pid) return (int)i;
+                return -1;
+            }
+
+            void startEng(EOwn who, uint8_t pid, uint32_t now)
+            {
+                s_eex.clear();
+                s_eOwn = who;
+                s_ePid = pid;
+                if (pid == PID_DTC) { static const uint8_t R[] = {0x17, 0xFF, 0x00}; s_eex.start(R, 3, now); }
+                else { const uint8_t R[] = {0x21, pid}; s_eex.start(R, 2, now); }
+            }
+
+            void keepLive(int idx, const uint8_t* r, uint8_t n, uint32_t now)
+            {
+                if (idx < 0 || idx >= (int)(sizeof(s_live) / sizeof(s_live[0]))) return;
+                portENTER_CRITICAL(&s_mux);
+                s_live[idx].len = n;
+                s_live[idx].at = now;
+                memcpy(s_live[idx].b, r, n);
+                portEXIT_CRITICAL(&s_mux);
+            }
+
+            // A field of a reply by DDT's name, as a number (battery for the view).
+            bool fieldNumber(const S3k::Req& q, const uint8_t* r, uint8_t n, const char* name, float& out)
+            {
+                for (uint16_t i = 0; i < q.count; ++i) {
+                    const S3k::Field& f = S3k::field(q.first + i);
+                    if (strcmp(S3k::str(f.name), name)) continue;
+                    char v[24];
+                    if (!S3k::value(r, n, f, v, sizeof(v))) return false;
+                    out = strtof(v, nullptr);
+                    return true;
+                }
+                return false;
+            }
+
+            void logLine(const char* text, void* ctx)
+            {
+                LOGI("diag", "engine %02X: %s", (unsigned)(uintptr_t)ctx, text);
+            }
+
+            // A reply of 21 pid, written out: the raw bytes, then DDT's names.
+            void describeReply(uint8_t pid, const uint8_t* r, uint8_t n, const char* why)
+            {
+                const int idx = reqIndex(pid);
+                if (idx < 0) return;
+                const S3k::Req& q = S3k::req(idx);
+                static char b[3 * Diag::REPLY_MAX + 1];
+                hex(b, sizeof(b), r, n);
+                LOGI("diag", "engine 21 %02X %s (%s): %u bytes %s", pid, S3k::str(q.name), why, (unsigned)n, b);
+                S3k::describe(q, r, n, 280, logLine, (void*)(uintptr_t)pid);
+            }
+
+            void dtcResult(const uint8_t* r, uint8_t n, const char* why)
+            {
+                Diag::EngDtc d[Diag::ENG_DTC_MAX];
+                uint8_t k = 0;
+                const bool whole = Diag::decodeEngDtc(r, n, d, Diag::ENG_DTC_MAX, k);
+                static char b[3 * Diag::REPLY_MAX + 1];
+                hex(b, sizeof(b), r, n);
+                static char list[400];
+                size_t m = 0;
+                list[0] = 0;
+                for (uint8_t i = 0; i < k && m + 64 < sizeof(list); ++i) {
+                    const char* nm = Diag::engDtcName(d[i].code);
+                    m += snprintf(list + m, sizeof(list) - m, "%sP%04X%s%s (%sstatus %02X)", i ? ", " : "", d[i].code,
+                                  nm[0] ? " " : "", nm,
+                                  (d[i].status & 0x20) ? "present, " : (d[i].status & 0x40) ? "stored, " : "", d[i].status);
+                }
+                if (k) LOGW("diag", "engine DTC (%s): %u code(s)%s: %s; reply %s", why, (unsigned)(whole ? r[1] : k),
+                            whole ? "" : " (reply cut)", list, b);
+                else   LOGI("diag", "engine DTC (%s): none; reply %s", why, b);
+                portENTER_CRITICAL(&s_mux);
+                s_v.engDtcN = (int8_t)k;
+                for (uint8_t i = 0; i < ENG_DTC_VIEW; ++i) {
+                    s_v.engDtc[i] = i < k ? d[i].code : 0;
+                    s_v.engDtcSt[i] = i < k ? d[i].status : 0;
+                }
+                portEXIT_CRITICAL(&s_mux);
+            }
+
+            // A positive reply, whoever asked: the view and the live copy.
+            void engGood(uint8_t pid, const uint8_t* r, uint8_t n, uint32_t now)
+            {
+                if (pid == PID_DTC) return;
+                const int idx = reqIndex(pid);
+                keepLive(idx, r, n, now);
+                float vb;
+                if (pid == 0xA0 && idx >= 0 && fieldNumber(S3k::req(idx), r, n, "Tension batterie mesuree", vb)) {
+                    portENTER_CRITICAL(&s_mux);
+                    s_v.engBattMv = (uint16_t)(vb * 1000 + 0.5f);
+                    portEXIT_CRITICAL(&s_mux);
+                }
+            }
+
+            // One reply of the stop-frame, to the log: raw always, decoded with DDT's names.
+            void passResult(uint32_t now)
             {
                 using S = Diag::Exchange::Status;
                 const S st = s_eex.status();
                 const uint8_t n = s_eex.replyLen();
                 const uint8_t* r = s_eex.reply();
-                static char b[3 * Diag::REPLY_MAX + 1];
-                hex(b, sizeof(b), r, n);
-                const EStep& q = ENG_PASS[s_eStep];
-                char what[12];
-                snprintf(what, sizeof(what), q.n == 3 ? "%02X %02X %02X" : "%02X %02X", q.req[0], q.req[1], q.req[2]);
+                const uint8_t pid = s_ePid;
                 bool abort = false;
-                if (st != S::Ok) {
+                if (st == S::Ok && pid == PID_DTC) {
+                    s_eNoAnswerRow = 0;
+                    s_eTimeoutsInPass = 0;
+                    dtcResult(r, n, s_eWhy);
+                } else if (st == S::Ok && n >= 2 && r[1] == pid) {
+                    s_eTimeoutsInPass = 0;
+                    engGood(pid, r, n, now);
+                    describeReply(pid, r, n, s_eWhy);
+                } else {
+                    static char b[3 * Diag::REPLY_MAX + 1];
+                    hex(b, sizeof(b), r, n);
                     if (st == S::Negative)
-                        LOGW("diag", "engine %s (%s): refused 7F %02X %02X", what, s_eWhy, q.req[0], s_eex.nrc());
+                        LOGW("diag", "engine %s %02X (%s): refused 7F %02X %02X", pid == PID_DTC ? "17 FF 00" : "21", pid == PID_DTC ? 0 : pid,
+                             s_eWhy, pid == PID_DTC ? 0x17 : 0x21, s_eex.nrc());
                     else
-                        LOGW("diag", "engine %s (%s): %s%s%s", what, s_eWhy, Diag::Exchange::statusId(st),
-                                       n ? "; reply " : "", n ? b : "");
-                    // No answer to the first request: the ECU is not there or
-                    // asleep; the rest would time out too.
-                    if (s_eStep == 0 && st == S::Timeout) {
-                        abort = true;
-                        portENTER_CRITICAL(&s_mux);
-                        ++s_v.engNoAnswer;
-                        portEXIT_CRITICAL(&s_mux);
-                        if (++s_eNoAnswerRow >= 3) {
-                            s_eStopped = true;
-                            LOGW("diag", "engine: no answer on 0x7E0 three passes in a row, the stop-frame read stopped");
+                        LOGW("diag", "engine %s %02X (%s): %s%s%s", pid == PID_DTC ? "17 FF 00" : "21", pid == PID_DTC ? 0 : pid, s_eWhy,
+                             Diag::Exchange::statusId(st), n ? "; reply " : "", n ? b : "");
+                    if (st == S::Timeout) {
+                        // No answer to the first request: the ECU is not there or asleep.
+                        if (s_eStep == 0) {
+                            abort = true;
+                            portENTER_CRITICAL(&s_mux);
+                            ++s_v.engNoAnswer;
+                            portEXIT_CRITICAL(&s_mux);
+                            if (++s_eNoAnswerRow >= 3) {
+                                s_eStopped = true;
+                                LOGW("diag", "engine: no answer on 0x7E0 three passes in a row, the stop-frame read stopped");
+                            }
+                        } else if (++s_eTimeoutsInPass >= 3) {
+                            abort = true;
+                            LOGW("diag", "engine: three reads in a row unanswered, the pass (%s) stopped", s_eWhy);
                         }
                     }
-                } else if (s_eStep == 0) {
-                    s_eNoAnswerRow = 0;
-                    Diag::EngDtc d[Diag::ENG_DTC_MAX];
-                    uint8_t k = 0;
-                    const bool whole = Diag::decodeEngDtc(r, n, d, Diag::ENG_DTC_MAX, k);
-                    static char list[400];
-                    size_t m = 0;
-                    list[0] = 0;
-                    for (uint8_t i = 0; i < k && m + 64 < sizeof(list); ++i) {
-                        const char* nm = Diag::engDtcName(d[i].code);
-                        m += snprintf(list + m, sizeof(list) - m, "%sP%04X%s%s (%sstatus %02X)", i ? ", " : "", d[i].code,
-                                      nm[0] ? " " : "", nm,
-                                      (d[i].status & 0x20) ? "present, " : (d[i].status & 0x40) ? "stored, " : "",
-                                      d[i].status);
-                    }
-                    if (k) LOGW("diag", "engine DTC (%s): %u code(s)%s: %s; reply %s", s_eWhy, (unsigned)(whole ? r[1] : k),
-                                whole ? "" : " (reply cut)", list, b);
-                    else   LOGI("diag", "engine DTC (%s): none; reply %s", s_eWhy, b);
-                    portENTER_CRITICAL(&s_mux);
-                    s_v.engDtcN = (int8_t)k;
-                    for (uint8_t i = 0; i < ENG_DTC_VIEW; ++i) {
-                        s_v.engDtc[i] = i < k ? d[i].code : 0;
-                        s_v.engDtcSt[i] = i < k ? d[i].status : 0;
-                    }
-                    portEXIT_CRITICAL(&s_mux);
-                } else if (s_eStep == 1) {
-                    Diag::Eng21A0 a;
-                    if (Diag::decode21A0(r, n, a)) {
-                        LOGI("diag", "engine 21A0 (%s): battery %u.%02u V, coolant %d.%d C, air %d.%d C, manifold %u mbar, "
-                                       "rpm %u, idle target %u, %u km/h; reply %s", s_eWhy, (unsigned)(a.battMv / 1000),
-                                       (unsigned)(a.battMv % 1000 / 10), a.coolantX10 / 10, abs(a.coolantX10 % 10),
-                                       a.airX10 / 10, abs(a.airX10 % 10), (unsigned)a.mapMbar, (unsigned)a.rpm,
-                                       (unsigned)a.idleTarget, (unsigned)a.kmh, b);
-                        portENTER_CRITICAL(&s_mux);
-                        s_v.engBattMv = a.battMv;
-                        portEXIT_CRITICAL(&s_mux);
-                    } else {
-                        LOGW("diag", "engine 21A0 (%s): short reply %s", s_eWhy, b);
-                    }
-                } else if (s_eStep == 2) {
-                    Diag::Eng21A2 a;
-                    if (Diag::decode21A2(r, n, a))
-                        LOGI("diag", "engine 21A2 (%s): throttle tracks %u.%u / %u.%u %%, corrected %u.%u %% (set %u.%u %%), "
-                                       "pedal %u.%u %% (tracks %u.%u / %u.%u), limp-home learnt %u.%u / %u.%u %%; reply %s",
-                                       s_eWhy, a.thr1 / 10, a.thr1 % 10, a.thr2 / 10, a.thr2 % 10, a.thr / 10, a.thr % 10,
-                                       a.thrSet / 10, a.thrSet % 10, a.pedal / 10, a.pedal % 10, a.pedal1 / 10, a.pedal1 % 10,
-                                       a.pedal2 / 10, a.pedal2 % 10, a.limp1 / 10, a.limp1 % 10, a.limp2 / 10, a.limp2 % 10, b);
-                    else
-                        LOGW("diag", "engine 21A2 (%s): short reply %s", s_eWhy, b);
-                } else {
-                    Diag::Eng21A6 a;
-                    if (Diag::decode21A6(r, n, a))
-                        LOGI("diag", "engine 21A6 (%s): misfire seen cyl 1-4 %u%u%u%u, degraded mode %s, km with MIL %u; reply %s",
-                                       s_eWhy, (a.misfire >> 3) & 1, (a.misfire >> 2) & 1, (a.misfire >> 1) & 1, a.misfire & 1,
-                                       a.degraded ? "ON" : "off", (unsigned)a.milKm, b);
-                    else
-                        LOGW("diag", "engine 21A6 (%s): short reply %s", s_eWhy, b);
                 }
                 s_eex.clear();
-                s_eSent = false;
-                if (abort || ++s_eStep >= ENG_N) {
+                s_eOwn = EOwn::None;
+                if (abort || ++s_eStep > (int16_t)S3k::reqCount()) {
                     s_eStep = -1;
                     s_eDoneAt = now;
                     portENTER_CRITICAL(&s_mux);
                     ++s_v.engPasses;
                     portEXIT_CRITICAL(&s_mux);
                 } else {
-                    s_eAt = now + ENG_GAP_MS;
+                    s_eAt = now + PASS_GAP_MS;
                 }
             }
 
-            // The engine's pass: true while it owns the bus this loop.
+            // One reply of the watch: the live copy, the raw bytes in the log,
+            // A0 and A2 by name every WATCH_LOG_MS.
+            void watchResult(uint32_t now)
+            {
+                using S = Diag::Exchange::Status;
+                const S st = s_eex.status();
+                const uint8_t n = s_eex.replyLen();
+                const uint8_t* r = s_eex.reply();
+                const uint8_t pid = s_ePid;
+                static char b[3 * Diag::REPLY_MAX + 1];
+                hex(b, sizeof(b), r, n);
+                if (st == S::Ok && (pid == PID_DTC || (n >= 2 && r[1] == pid))) {
+                    s_wSilentRow = 0;
+                    ++s_wOk;
+                    if (pid == PID_DTC) {
+                        // Written out (and the view's list) only when the codes change.
+                        static uint8_t last[Diag::REPLY_MAX];
+                        static uint8_t lastN = 0xFF;
+                        if (n != lastN || memcmp(last, r, n)) { dtcResult(r, n, "watch"); memcpy(last, r, n); lastN = n; }
+                    } else {
+                        engGood(pid, r, n, now);
+                        LOGI("diag", "engw %02X: %s", pid, b);
+                    }
+                } else if (st == S::Negative) {
+                    const int idx = reqIndex(pid);
+                    if (idx >= 0 && idx < 32) s_wRefused |= 1u << idx;
+                    LOGW("diag", "engw %02X: refused 7F %02X %02X, left out of the watch", pid, pid == PID_DTC ? 0x17 : 0x21, s_eex.nrc());
+                } else {
+                    ++s_wTimeouts;
+                    LOGW("diag", "engw %02X: %s%s%s", pid, Diag::Exchange::statusId(st), n ? "; reply " : "", n ? b : "");
+                    if (st == S::Timeout && ++s_wSilentRow >= 3) {
+                        s_wStopped = true;
+                        LOGW("diag", "engine watch: no answer three times in a row, stopped (switch it on again to retry)");
+                    }
+                }
+                s_eex.clear();
+                s_eOwn = EOwn::None;
+                if (s_wSumAt == 0 || (uint32_t)(now - s_wSumAt) >= WATCH_LOG_MS) {
+                    s_wSumAt = now;
+                    for (uint8_t p : {(uint8_t)0xA0, (uint8_t)0xA2}) {
+                        const int idx = reqIndex(p);
+                        if (idx < 0) continue;
+                        Live l;
+                        portENTER_CRITICAL(&s_mux);
+                        l = s_live[idx];
+                        portEXIT_CRITICAL(&s_mux);
+                        if (l.len && (uint32_t)(now - l.at) < WATCH_LOG_MS) S3k::describe(S3k::req(idx), l.b, l.len, 280, logLine, (void*)(uintptr_t)p);
+                    }
+                }
+            }
+
+            // The watch's next read: A0, A2, then the next of the rest in turn.
+            uint8_t watchNextPid()
+            {
+                for (uint8_t tries = 0; tries < 40; ++tries) {
+                    const uint8_t slot = s_wSlot;
+                    s_wSlot = (uint8_t)((s_wSlot + 1) % 3);
+                    if (slot < 2) {
+                        const uint8_t p = slot == 0 ? 0xA0 : 0xA2;
+                        const int idx = reqIndex(p);
+                        if (idx >= 0 && !(s_wRefused & (1u << idx))) return p;
+                        continue;
+                    }
+                    const uint8_t total = (uint8_t)(S3k::reqCount() + 1);   // + 17 FF 00
+                    for (uint8_t k = 0; k < total; ++k) {
+                        const uint8_t t = s_wTurn;
+                        s_wTurn = (uint8_t)((s_wTurn + 1) % total);
+                        if (t == S3k::reqCount()) return PID_DTC;
+                        const uint8_t p = S3k::req(t).pid;
+                        if (p == 0xA0 || p == 0xA2 || p == 0x80 || p == 0x81 || p == 0x82) continue;   // fast, or static identification
+                        if (s_wRefused & (1u << t)) continue;
+                        return p;
+                    }
+                }
+                return 0;
+            }
+
+            // The engine's reads: true while one owns the bus this loop.
             bool engLoop(uint32_t now, ::Mcp2518Source& bus)
             {
                 using S = Diag::Exchange::Status;
@@ -696,15 +840,18 @@ namespace App
                     s_eStopped = false;
                     s_eNoAnswerRow = 0;
                     s_eRetryAt = now;
+                    s_wStopped = false;
+                    s_wSilentRow = 0;
+                    s_wRefused = 0;
                     bus.clearTxFault();
                 }
                 s_eex.tick(now);
-                if (s_eStep >= 0) {
-                    if (s_eSent) {
-                        if (s_eex.status() == S::Waiting) { engPublish("pass"); return true; }
-                        engResult(now);
-                        if (s_eStep < 0) { engPublish("idle"); return false; }
-                    }
+                if (s_eOwn != EOwn::None) {
+                    if (s_eex.status() == S::Waiting) { engPublish(s_eStep >= 0 ? "pass" : "idle"); return true; }
+                    if (s_eOwn == EOwn::Pass) passResult(now);
+                    else watchResult(now);
+                }
+                if (s_eStep >= 0) {                                      // the stop-frame holds the bus between its steps
                     if ((int32_t)(now - s_eAt) < 0) { engPublish("pass"); return true; }
                     if (bus.txFault()) {
                         LOGW("diag", "engine: bus fault, the pass (%s) stopped at step %d", s_eWhy, s_eStep + 1);
@@ -712,50 +859,64 @@ namespace App
                         engPublish("fault");
                         return false;
                     }
-                    const EStep& q = ENG_PASS[s_eStep];
-                    s_eex.clear();
-                    s_eex.start(q.req, q.n, now);
-                    s_eSent = true;
+                    startEng(EOwn::Pass, s_eStep == 0 ? PID_DTC : S3k::req(s_eStep - 1).pid, now);
                     engPublish("pass");
                     return true;
                 }
                 const bool on = s_engOn.load(std::memory_order_relaxed);
                 const bool probe = s_engProbe.load(std::memory_order_relaxed);
-                if (!on && !probe) { s_ePend = nullptr; engPublish("off"); return false; }
+                const bool watch = s_watchOn.load(std::memory_order_relaxed) && !s_wStopped;
+                if (!on && !probe) s_ePend = nullptr;
+                if (!on && !probe && !watch) { engPublish("off"); return false; }
                 if (bus.txFault()) { s_engProbe.store(false); engPublish("fault"); return false; }
                 if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
                     s_engProbe.store(false);
                     engPublish("quiet");
                     return false;
                 }
-                // What asks: a probe, a flag (rate-limited), the boot's one pass.
-                const char* why = nullptr;
-                if (probe) why = "probe";
-                else if (s_eStopped) { s_ePend = nullptr; engPublish("stopped"); return false; }
-                else if (s_ePend && s_eFlagPasses < ENG_FLAG_MAX &&
-                         (s_eFlagAt == 0 || (uint32_t)(now - s_eFlagAt) >= ENG_FLAG_GAP_MS)) why = s_ePend;
-                else if (!s_eBootDone && s_seen551 && (uint32_t)(now - s_first551At) >= ENG_BOOT_DELAY_MS) why = "boot";
-                if (!why || (int32_t)(now - s_eRetryAt) < 0) { engPublish("idle"); return false; }
                 // Another read first: the climate's request or its 21 90, the
                 // indicators' pass, the sweep.
                 if (s_ex.status() == S::Waiting || s_chain90 || s_uStep >= 0 || s_sweep >= 0) return false;
+                if ((int32_t)(now - s_eRetryAt) < 0) { engPublish("refused"); return false; }
+
+                // The stop-frame: a probe, a flag (rate-limited), the boot's one pass.
+                const char* why = nullptr;
+                if (probe) why = "probe";
+                else if (on && !s_eStopped) {
+                    if (s_ePend && s_eFlagPasses < ENG_FLAG_MAX &&
+                        (s_eFlagAt == 0 || (uint32_t)(now - s_eFlagAt) >= ENG_FLAG_GAP_MS)) why = s_ePend;
+                    else if (!s_eBootDone && s_seen551 && (uint32_t)(now - s_first551At) >= ENG_BOOT_DELAY_MS) why = "boot";
+                }
+                const bool watchDue = watch && (int32_t)(now - s_wNextAt) >= 0;
+                if (!why && !watchDue) { engPublish(on && s_eStopped ? "stopped" : "idle"); return false; }
                 if (!bus.transmitting() && !bus.setTransmit(true, now)) {
                     s_eRetryAt = now + 5000;
                     engPublish("refused");
                     return false;
                 }
-                if (probe) s_engProbe.store(false);
-                else if (why == s_ePend) { s_ePend = nullptr; s_eFlagAt = now; ++s_eFlagPasses; }
-                else s_eBootDone = true;
-                s_eWhy = why;
-                s_eStep = 0;
-                s_eSent = false;
-                s_eAt = now;
-                LOGI("diag", "engine stop-frame (%s): 17 FF 00, 21 A0, 21 A2, 21 A6 to 0x7E0; engine %s, coolant %d C, "
-                               "0x551 b3=%02X, 0x181 flag %u", why, runName(s_run), (int)s_coolRaw - 40, s_b3, s_f181 ? 1 : 0);
-                engPublish("pass");
+                if (why) {
+                    if (probe) s_engProbe.store(false);
+                    else if (why == s_ePend) { s_ePend = nullptr; s_eFlagAt = now; ++s_eFlagPasses; }
+                    else s_eBootDone = true;
+                    s_eWhy = why;
+                    s_eStep = 0;
+                    s_eTimeoutsInPass = 0;
+                    LOGI("diag", "engine stop-frame (%s): 17 FF 00 and %u reads (21 xx, every one DDT lists) to 0x7E0; "
+                                   "engine %s, coolant %d C, 0x551 b3=%02X, 0x181 flag %u", why, (unsigned)S3k::reqCount(),
+                                   runName(s_run), (int)s_coolRaw - 40, s_b3, s_f181 ? 1 : 0);
+                    startEng(EOwn::Pass, PID_DTC, now);
+                    engPublish("pass");
+                    return true;
+                }
+                const uint8_t pid = watchNextPid();
+                s_wNextAt = now + WATCH_SLOT_MS;
+                if (!pid) { engPublish("idle"); return false; }
+                startEng(EOwn::Watch, pid, now);
+                engPublish("idle");
                 return true;
             }
+
+            bool engHoldsTx() { return s_watchOn.load(std::memory_order_relaxed) && !s_wStopped; }
 
             // The passive watch of the engine's frames (no request): start,
             // stop, stall, and the two fault flags, each on its change.
@@ -842,6 +1003,7 @@ namespace App
                 s_session.store(p.getBool("ses", false));
                 s_uchOn.store(p.getBool("uch", false));
                 s_engOn.store(p.getBool("eng", true));
+                s_watchOn.store(p.getBool("engw", false));
                 p.end();
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
                 s_on.store(on);
@@ -857,7 +1019,8 @@ namespace App
             LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
                            (unsigned)s_interval.load(), s_session.load() ? ", in a 10 C0 session" : "");
             LOGI("diag", "indicators read (UCH 0x745) %s", s_uchOn.load() ? "ON" : "off");
-            LOGI("diag", "engine stop-frame (0x7E0: 17 FF 00, 21 A0/A2/A6, no session) %s", s_engOn.load() ? "ON" : "off");
+            LOGI("diag", "engine stop-frame (0x7E0: 17 FF 00 + %u reads, no session) %s; engine watch %s",
+                           (unsigned)S3k::reqCount(), s_engOn.load() ? "ON" : "off", s_watchOn.load() ? "ON" : "off");
         }
 
         void frame(const Frame& f, uint32_t nowMs)
@@ -936,7 +1099,7 @@ namespace App
                     return publish(now, "off");
                 }
                 s_inSes = false;
-                if (bus.transmitting()) bus.setTransmit(false, now);
+                if (bus.transmitting() && !engHoldsTx()) bus.setTransmit(false, now);   // the engine watch keeps it
                 return publish(now, "off");
             }
             if (bus.txFault()) {
@@ -969,7 +1132,7 @@ namespace App
             const bool due = probe || s_chain90 || (on && !s_stopped && (int32_t)(now - s_nextAt) >= 0);
             if (!due) {
                 // A probe done with polling off: back to listen-only.
-                if (!on && bus.transmitting()) bus.setTransmit(false, now);
+                if (!on && bus.transmitting() && !engHoldsTx()) bus.setTransmit(false, now);
                 return publish(now, s_stopped ? "stopped" : s_backoff ? "backoff" : "idle");
             }
             if (!bus.transmitting() && !bus.setTransmit(true, now)) {
@@ -1042,6 +1205,31 @@ namespace App
             s_eGen.fetch_add(1, std::memory_order_release);
             LOGI("diag", "engine stop-frame (0x7E0): %s", on ? "ON" : "off");
             return nullptr;
+        }
+
+        const char* setWatch(bool on)
+        {
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putBool("engw", on);
+            p.end();
+            s_watchOn.store(on);
+            s_eGen.fetch_add(1, std::memory_order_release);
+            LOGI("diag", "engine watch (0x7E0, A0/A2 ~1 s, the rest in turn): %s", on ? "ON" : "off");
+            return nullptr;
+        }
+
+        bool live(uint8_t idx, uint8_t* out, uint8_t& len, uint32_t& agoMs)
+        {
+            if (idx >= sizeof(s_live) / sizeof(s_live[0])) return false;
+            uint32_t at;
+            portENTER_CRITICAL(&s_mux);
+            len = s_live[idx].len;
+            at = s_live[idx].at;
+            memcpy(out, s_live[idx].b, len);
+            portEXIT_CRITICAL(&s_mux);
+            agoMs = millis() - at;
+            return len > 0;
         }
 
         void engProbe()

@@ -8,6 +8,7 @@
 #include "../app/HuTask.h"
 #include "../app/CarDiag.h"
 #include "../diag/ClimDiag.h"
+#include "../diag/S3000.h"
 #include "../proto/canbox/Protocol.h"
 #include "../cfg/CarFile.h"
 #include "../cfg/CarStore.h"
@@ -770,7 +771,7 @@ const char* WebUi::carFromText(const char* json, size_t n)
 // /api/diag — the climate ECU's 21 C1 and 21 90 on CAN A (src/app/CarDiag.h)
 // ---------------------------------------------------------------------------
 // GET: the switches, what it is doing, the last reply. POST {on?, interval?,
-// probe?, uch?, uchProbe?, eng?, engProbe?}: on/interval/uch/eng are saved (switching on clears a latched bus fault);
+// probe?, uch?, uchProbe?, eng?, engProbe?, engWatch?}: on/interval/uch/eng/engWatch are saved (switching on clears a latched bus fault);
 // probe = one request now, its reply in the log.
 void WebUi::routesDiag()
 {
@@ -842,6 +843,39 @@ void WebUi::routesDiag()
             e["flag181"] = v.engFlag181;
             e["flag551"] = v.engFlag551;
             if (v.engRun != 0xFF) e["run"] = v.engRun;
+            JsonObject w = e["watch"].to<JsonObject>();
+            w["on"] = v.watchOn;
+            w["state"] = v.watchState;
+            w["ok"] = v.watchOk;
+            w["timeouts"] = v.watchTimeouts;
+            // ?live=1: the last reply of every engine read (the watch's, the
+            // stop-frame's), field by field with DDT's names: {pid: {name, agoMs,
+            // fields: [[name, value, unit], ...]}}.
+            if (r->hasParam("live")) {
+                JsonObject lv = e["live"].to<JsonObject>();
+                uint8_t buf[Diag::REPLY_MAX];
+                for (size_t i = 0; i < S3k::reqCount(); ++i) {
+                    uint8_t n = 0;
+                    uint32_t ago = 0;
+                    if (!App::CarDiag::live((uint8_t)i, buf, n, ago)) continue;
+                    const S3k::Req& q = S3k::req(i);
+                    char key[4];
+                    snprintf(key, sizeof(key), "%02X", q.pid);
+                    JsonObject o = lv[key].to<JsonObject>();
+                    o["name"] = S3k::str(q.name);
+                    o["agoMs"] = ago;
+                    JsonArray fs = o["fields"].to<JsonArray>();
+                    for (uint16_t k = 0; k < q.count; ++k) {
+                        const S3k::Field& f = S3k::field(q.first + k);
+                        char val[48];
+                        if (!S3k::value(buf, n, f, val, sizeof(val))) continue;
+                        JsonArray x = fs.add<JsonArray>();
+                        x.add(S3k::str(f.name));
+                        x.add(val);
+                        x.add(S3k::str(f.unit));
+                    }
+                }
+            }
             if (v.engBattMv) e["vbat"] = v.engBattMv / 1000.0;
             if (v.engDtcN >= 0) {
                 JsonArray a = e["dtc"].to<JsonArray>();
@@ -898,6 +932,9 @@ void WebUi::routesDiag()
             if (const char* why = App::CarDiag::setEng(d["eng"].as<bool>()))
                 return r->reply(400, "text/plain", why);
         if (d["engProbe"] | false) App::CarDiag::engProbe();
+        if (d["engWatch"].is<bool>())
+            if (const char* why = App::CarDiag::setWatch(d["engWatch"].as<bool>()))
+                return r->reply(400, "text/plain", why);
         if (d["probe"] | false) App::CarDiag::probe();
         if (d["sweep"] | false) App::CarDiag::sweep();
         return r->reply(200, "application/json", "{\"ok\":true}");

@@ -36,10 +36,10 @@ namespace Vehicle { class State; }
 //
 // The engine ECU's stop-frame (owner's decision 2026-12-13, after a Check
 // Injection with limp mode; NVS "diag/eng", ON by default): the S3000 on
-// 0x7E0 -> 0x7E8, reads only, no session: `17 FF 00` (the fault codes), `21 A0`
-// (battery, coolant, air, rpm, idle target), `21 A2` (throttle and pedal
-// tracks, limp-home position), `21 A6` (misfire), one request at a time,
-// ENG_GAP_MS apart. A pass runs
+// 0x7E0 -> 0x7E8, reads only, no session: `17 FF 00` (the fault codes), then
+// every read DDT lists for it (src/diag/S3000.h: identification 21 80/81/82
+// and the trames 21 A0..D1, 18 in all), one request at a time, each reply
+// written to the log raw and field by field with DDT's names. A pass runs
 //   * once per boot, ENG_BOOT_DELAY_MS after the engine ECU's first frame;
 //   * at once when the ECU raises its fault flags: 0x181 byte 5 bit 7 or
 //     0x551 byte 3 bit 2 with the engine running (both seen only in the
@@ -47,7 +47,17 @@ namespace Vehicle { class State; }
 //     ENG_FLAG_GAP_MS and ENG_FLAG_MAX a boot;
 //   * on engProbe().
 // Never while another read owns the bus. No answer to 17 FF 00 three passes in
-// a row stops it until switched on again. The replies, raw and decoded, go
+// a row stops it until switched on again.
+//
+// The watch (owner, 2026-12-13; NVS "diag/engw", OFF by default): the same
+// reads in a loop, one every WATCH_SLOT_MS: 21 A0, 21 A2, then the next of
+// the rest in turn (17 FF 00 among them, the identification left out), so A0
+// and A2 come about once a second and each of the rest every ~15 s. No
+// session, no tester present. Every reply raw in the log ([diag] engw), A0
+// and A2 by name every WATCH_LOG_MS, the codes when they change; the last
+// reply of each read for /api/diag?live=1. While it runs the controller stays
+// in normal mode (no switch to listen-only between reads). Three unanswered
+// reads in a row stop it until switched on again; a refused read is left out. The replies, raw and decoded, go
 // to the log ([diag] engine). The engine's start, stop and stall
 // (0x551 byte 5) and the two flags are logged passively, with no request.
 //
@@ -92,13 +102,17 @@ namespace App
 
         // The engine's stop-frame (NVS "diag/eng", on by default); on also
         // clears a latched bus fault and a stop. engProbe(): one pass now.
-        constexpr uint32_t ENG_GAP_MS = 150;            // between the pass's requests
         constexpr uint32_t ENG_BOOT_DELAY_MS = 5000;    // after the ECU's first frame
         constexpr uint32_t ENG_FLAG_GAP_MS = 60000;     // between two flag passes
         constexpr uint8_t  ENG_FLAG_MAX = 8;            // flag passes a boot
         constexpr uint8_t  ENG_DTC_VIEW = 8;
         const char* setEng(bool on);
         void engProbe();
+        constexpr uint32_t WATCH_SLOT_MS = 333;         // one read of the watch
+        constexpr uint32_t WATCH_LOG_MS = 10000;        // A0 / A2 by name in the log
+        const char* setWatch(bool on);
+        // The last reply of S3k request `idx` (any task): false when none.
+        bool live(uint8_t idx, uint8_t* out, uint8_t& len, uint32_t& agoMs);
 
         struct View {
             bool     on = false;
@@ -144,6 +158,9 @@ namespace App
             uint16_t engBattMv = 0;       // 21 A0; 0: none
             bool     engFlag181 = false, engFlag551 = false;   // the flags now (passive)
             uint8_t  engRun = 0xFF;       // 0x551 byte 5 & 3; 0xFF: not seen
+            bool     watchOn = false;
+            const char* watchState = "off"; // off | idle | waiting | stopped
+            uint32_t watchOk = 0, watchTimeouts = 0;
             // The belts as the bus carries them (0x651 byte 2, passive).
             bool     haveBelt = false;
             uint8_t  belt = 0;

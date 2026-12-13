@@ -2,6 +2,9 @@
 #include <string.h>
 #include <vector>
 #include "diag/ClimDiag.h"
+#include "diag/S3000.h"
+#include <stdlib.h>
+#include <string>
 
 // The one transmit on the car bus (src/diag/ClimDiag.h): what goes out, what
 // a reply must look like, and that nothing else ever leaves.
@@ -247,16 +250,24 @@ void test_decode_2114_masks_and_2115_currents()
     TEST_ASSERT_FALSE(decode2115(c, 5, l, rr));
 }
 
-void test_engine_allowlist_four_reads_no_session_no_clear()
+void test_engine_allowlist_every_ddt_read_no_session_no_clear()
 {
     const uint8_t dtc[] = {0x17, 0xFF, 0x00};
     TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, dtc, 3));
+    // every read DDT lists for the S3000, and only those
+    const uint8_t want[] = {0x80, 0x81, 0x82, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9,
+                            0xAA, 0xAF, 0xC1, 0xC7, 0xD1};
+    TEST_ASSERT_EQUAL(sizeof(want), (int)S3k::reqCount());
+    for (uint8_t p : want) { const uint8_t r[] = {0x21, p}; TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, r, 2)); }
+    for (int p = 0; p < 256; ++p) {
+        const uint8_t r[] = {0x21, (uint8_t)p};
+        TEST_ASSERT_EQUAL(S3k::find((uint8_t)p) != nullptr, Diag::allowed(ENG_REQ, r, 2));
+    }
     const uint8_t ok[][2] = {{0x21, 0xA0}, {0x21, 0xA2}, {0x21, 0xA6}};
-    for (const auto& r : ok) TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, r, 2));
     // no session, no tester present, no other read, no clear / write / routine / reset / IO
-    const uint8_t no[][2] = {{0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01}, {0x21, 0xA1}, {0x21, 0xA7},
-                             {0x21, 0x80}, {0x21, 0xC1}, {0x14, 0xFF}, {0x3B, 0x01}, {0x31, 0x01},
-                             {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}};
+    const uint8_t no[][2] = {{0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01}, {0x21, 0xAB}, {0x21, 0x90},
+                             {0x21, 0xC0}, {0x22, 0xA0}, {0x14, 0xFF}, {0x3B, 0x01}, {0x31, 0x01},
+                             {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}, {0x1A, 0x80}};
     for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2));
     const uint8_t clear[] = {0x14, 0xFF, 0x00}, dtcOther[] = {0x17, 0xFF, 0x01}, dtc4[] = {0x17, 0xFF, 0x00, 0x00};
     TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, clear, 3));
@@ -311,67 +322,79 @@ void test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode()
     TEST_ASSERT_FALSE(decodeEngDtc(neg, sizeof(neg), d, ENG_DTC_MAX, k));
 }
 
-void test_engine_21a0_21a2_21a6_scales()
+namespace
 {
-    uint8_t a0[21] = {0x61, 0xA0};
-    a0[2] = 140;                 // 140 x 0.03215 + 8 = 12.501 V
-    a0[3] = 128;                 // 128 x 0.625 - 40 = 40.0 C
-    a0[4] = 72;                  // 5.0 C
-    a0[5] = 0x10; a0[6] = 0x00;  // 4096 x 0.0578 + 103 = 339.7 -> 340 mbar
-    a0[8] = 0x03; a0[9] = 0x7A;  // 890 rpm
-    a0[10] = 0x03; a0[11] = 0x84;// 900
-    a0[13] = 31;
-    Eng21A0 v;
-    TEST_ASSERT_TRUE(decode21A0(a0, sizeof(a0), v));
-    TEST_ASSERT_EQUAL_UINT16(12501, v.battMv);
-    TEST_ASSERT_EQUAL_INT16(400, v.coolantX10);
-    TEST_ASSERT_EQUAL_INT16(50, v.airX10);
-    TEST_ASSERT_EQUAL_UINT16(340, v.mapMbar);
-    TEST_ASSERT_EQUAL_UINT16(890, v.rpm);
-    TEST_ASSERT_EQUAL_UINT16(900, v.idleTarget);
-    TEST_ASSERT_EQUAL_UINT8(31, v.kmh);
-    TEST_ASSERT_FALSE(decode21A0(a0, 13, v));
-    a0[1] = 0xA2;
-    TEST_ASSERT_FALSE(decode21A0(a0, sizeof(a0), v));
-
-    uint8_t a2[40] = {0x61, 0xA2};
-    a2[3] = 64; a2[4] = 128;     // tracks 12.5 %, 25.0 %
-    a2[11] = 64;                 // pedal 25.0 %
-    a2[12] = 32; a2[13] = 16;    // 12.5 %, 6.3 %
-    a2[32] = 0x10; a2[33] = 0x00;// 4096 / 1024 x 100 = 400.0 (raw scale as DDT gives it)
-    a2[34] = 0x01; a2[35] = 0x00;// 25.0 %
-    a2[36] = 26; a2[37] = 27;    // limp-home 10.2 %, 10.5 %
-    Eng21A2 t;
-    TEST_ASSERT_TRUE(decode21A2(a2, sizeof(a2), t));
-    TEST_ASSERT_EQUAL_UINT16(125, t.thr1);
-    TEST_ASSERT_EQUAL_UINT16(250, t.thr2);
-    TEST_ASSERT_EQUAL_UINT16(250, t.pedal);
-    TEST_ASSERT_EQUAL_UINT16(125, t.pedal1);
-    TEST_ASSERT_EQUAL_UINT16(63, t.pedal2);
-    TEST_ASSERT_EQUAL_UINT16(4000, t.thr);
-    TEST_ASSERT_EQUAL_UINT16(250, t.thrSet);
-    TEST_ASSERT_EQUAL_UINT16(102, t.limp1);
-    TEST_ASSERT_EQUAL_UINT16(105, t.limp2);
-    Eng21A2 s;
-    TEST_ASSERT_TRUE(decode21A2(a2, 20, s));                   // short: the late fields stay 0
-    TEST_ASSERT_EQUAL_UINT16(0, s.limp1);
-    TEST_ASSERT_FALSE(decode21A2(a2, 13, s));
-
-    uint8_t a6[39] = {0x61, 0xA6};
-    a6[3] = 0x50;                // cylinders 2 and 4 (MSB first: 0x80 cyl 1)
-    a6[7] = 0x10;                // degraded mode
-    a6[16] = 0x01; a6[17] = 0x2C;// 300 km with the MIL
-    Eng21A6 m;
-    TEST_ASSERT_TRUE(decode21A6(a6, sizeof(a6), m));
-    TEST_ASSERT_EQUAL_HEX8(0x5, m.misfire);
-    TEST_ASSERT_TRUE(m.degraded);
-    TEST_ASSERT_EQUAL_UINT16(300, m.milKm);
-    a6[7] = 0xEF;
-    TEST_ASSERT_TRUE(decode21A6(a6, sizeof(a6), m));
-    TEST_ASSERT_FALSE(m.degraded);
-    TEST_ASSERT_FALSE(decode21A6(a6, 7, m));
+    std::string g_lines;
+    void collect(const char* t, void*) { g_lines += t; g_lines += "\n"; }
+    const S3k::Field* byName(const S3k::Req& q, const char* name)
+    {
+        for (uint16_t i = 0; i < q.count; ++i)
+            if (!strcmp(S3k::str(S3k::field(q.first + i).name), name)) return &S3k::field(q.first + i);
+        return nullptr;
+    }
 }
 
+void test_s3000_table_scales_and_names_as_ddt()
+{
+    const S3k::Req* a0 = S3k::find(0xA0);
+    TEST_ASSERT_NOT_NULL(a0);
+    TEST_ASSERT_EQUAL_STRING("Trame 01 : Parametres generaux", S3k::str(a0->name));
+    TEST_ASSERT_EQUAL(14, a0->count);
+    uint8_t r[21] = {0x61, 0xA0};
+    r[2] = 140;                  // battery: 140 x 0.03215 + 8 = 12.50 V
+    r[3] = 128;                  // coolant: 128 x 0.625 - 40 = 40.0 C
+    r[8] = 0x03; r[9] = 0x7A;    // rpm 890
+    char v[48];
+    const S3k::Field* f = byName(*a0, "Tension batterie mesuree");
+    TEST_ASSERT_NOT_NULL(f);
+    TEST_ASSERT_TRUE(S3k::value(r, sizeof(r), *f, v, sizeof(v)));
+    TEST_ASSERT_EQUAL_FLOAT(12.50f, strtof(v, nullptr));
+    TEST_ASSERT_EQUAL_STRING("V", S3k::str(f->unit));
+    f = byName(*a0, "Temperature eau mesuree");
+    TEST_ASSERT_TRUE(S3k::value(r, sizeof(r), *f, v, sizeof(v)));
+    TEST_ASSERT_EQUAL_FLOAT(40.0f, strtof(v, nullptr));
+    TEST_ASSERT_EQUAL_STRING("C", S3k::str(f->unit));
+    f = byName(*a0, "Regime moteur");
+    TEST_ASSERT_TRUE(S3k::value(r, sizeof(r), *f, v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("890", v);
+    TEST_ASSERT_FALSE(S3k::value(r, 9, *f, v, sizeof(v)));     // the reply stops before it
+    TEST_ASSERT_EQUAL_STRING("-", v);
+
+    // single bits, counted from the MSB: 21 A6 byte 4, misfire cylinder 2 = 0x40
+    const S3k::Req* a6 = S3k::find(0xA6);
+    uint8_t m[39] = {0x61, 0xA6};
+    m[3] = 0x40;
+    TEST_ASSERT_TRUE(S3k::value(m, sizeof(m), *byName(*a6, "Detection Misfire cylindre 2"), v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("1", v);
+    TEST_ASSERT_TRUE(S3k::value(m, sizeof(m), *byName(*a6, "Detection Misfire cylindre 1"), v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("0", v);
+
+    // the VIN as text
+    const S3k::Req* vin = S3k::find(0x81);
+    uint8_t w[21] = {0x61, 0x81, 0x01};
+    memcpy(w + 2, "VF1BM0B0H12345678", 17);
+    TEST_ASSERT_TRUE(S3k::value(w, sizeof(w), *byName(*vin, "VINr"), v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("VF1BM0B0H12345678", v);
+
+    // every field of every request decodes from a zero reply of DDT's length, and
+    // describe() writes them all in lines no longer than asked
+    size_t total = 0;
+    for (size_t i = 0; i < S3k::reqCount(); ++i) {
+        const S3k::Req& q = S3k::req(i);
+        uint8_t z[64] = {0x61, q.pid};
+        g_lines.clear();
+        const uint16_t k = S3k::describe(q, z, 64, 280, collect, nullptr);
+        TEST_ASSERT_EQUAL(q.count, k);
+        size_t at = 0;
+        while (at < g_lines.size()) {
+            const size_t e = g_lines.find('\n', at);
+            TEST_ASSERT_TRUE(e - at <= 280);
+            at = e + 1;
+        }
+        total += k;
+    }
+    TEST_ASSERT_EQUAL(442, (int)total);
+}
 
 int main(int, char**)
 {
@@ -388,8 +411,8 @@ int main(int, char**)
     RUN_TEST(test_uch_allowlist_reads_only_and_nothing_crosses_ecus);
     RUN_TEST(test_uch_21_14_goes_to_0x745_reads_0x765_and_decodes_the_indicators);
     RUN_TEST(test_decode_2114_masks_and_2115_currents);
-    RUN_TEST(test_engine_allowlist_four_reads_no_session_no_clear);
+    RUN_TEST(test_engine_allowlist_every_ddt_read_no_session_no_clear);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
-    RUN_TEST(test_engine_21a0_21a2_21a6_scales);
+    RUN_TEST(test_s3000_table_scales_and_names_as_ddt);
     return UNITY_END();
 }
