@@ -93,6 +93,13 @@ caller that a start was blocked: `startActivity` returns, and logcat shows
 stricter rule (the overlay must be visible) applies only to apps targeting 35.
 Below Android 10 there is no limit.
 
+Seen on the emulator (Android 14, 2026-12-13): with the app behind Google Maps or
+the launcher, ActivityTaskManager let the start through as
+`BAL_ALLOW_VISIBLE_WINDOW`, because the door window's prewarmed 1×1
+APPLICATION_OVERLAY counts as a visible window of the app. With the door
+window set to «Вимк» that window is gone, and the SAW permission exemption is
+all that is left.
+
 ## 4. Settings
 
 | key (DataStore `settings`) | type | default |

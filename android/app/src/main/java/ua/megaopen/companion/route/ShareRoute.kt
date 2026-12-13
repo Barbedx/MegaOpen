@@ -12,6 +12,8 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -104,6 +106,8 @@ class ShareRoute(private val ctx: Context, private val settings: Settings, priva
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // switched off: the cancel closes the socket and the read fails first; not a loss
+                currentCoroutineContext().ensureActive()
                 e.javaClass.simpleName + (e.message?.let { ": " + it.take(60) } ?: "")
             }
             fails++
