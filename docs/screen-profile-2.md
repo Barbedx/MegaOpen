@@ -80,13 +80,31 @@ The track's length, `m:ss`, beside `{media.pos}`: `"{media.pos} / {media.dur}"`.
 | `street_progress` | street | the same rows; pictures: `media` (both times and the bar), `beat`, `tape` | 2 |
 | `box` | box | track / artist / album, each row moving its own way; pictures: `tape`, `vu`, `spectrum`, `wave`, `beat`, `media` | 2 |
 | `box_media_time` | box | track / artist / «1:23 / 3:45», `scene:tape` | 2 |
-| `box_climate` | box | CLIMATE · «Out -1C In 22C» · «Set 22C Fan 4», the big thermometer (`icon:thermometer`) | 1 |
+| `box_climate` | box | «CLIMATE -1C» (outside, in the title) · «Cabin now 21.5C» (the cabin sensor) · «Set 21.5C Fan 4» (the setpoint), the big thermometer (`icon:thermometer`) | 1 |
 | `box_fuel` | box | FUEL · «Left 31L 420km» · «L/100 7.2/6.8», `icon:fuel` | 1 |
 | `box_engine` | box | ENGINE · «Eng 88C In 24C» · «Battery 13.62V», `icon:battery` | 1 |
 | `general` | box | MEGANE + clock · range · average; pictures: `gen:tiles` with 4 pairs, 6 pairs, 3 large, and the thermometer | 2 |
 
-`box_climate`'s cabin temperature, setpoint and fan come from the climate
-diagnostic read (off by default): without it they print `--`.
+`box_climate` reads three different signals: `out_temp` (outside, the car's
+CAN broadcast), `cabin_temp` (the cabin SENSOR: the climate ECU's `21 C1`,
+byte 9; `ClimDiag.h`: no broadcast frame carries it) and `clim_set` (the
+SETPOINT the driver chose: `21 90`, 15.0–30.5). The last two and the fan come
+only from the climate diagnostic read (off by default): without it they print
+`--`. `clim_air_set` (0x374, broadcast) is the blown-air target, not either.
+
+### Calibration: the caption's tail (`calib_caption`, `_up`, `_dn`)
+
+For "0:00/3:45" as a caption: the panel draws five cells, the rest is to be
+drawn as pixels at the picture's left edge (`src/display/CaptionTail.h`,
+`CaptionTail::draw`). Where the caption ends against the picture is measured
+on glass with these three screens (street mode, caption `12345`, rows of 8
+pictures): picture `xN` draws "678" from column N (0..7) at row 32 + dy
+(dy 0, -1, +1 a screen), the variant written in the corner. The scenes are
+`scene:captail_x<0-7>_<m|z|p>`; the board draws them with
+`CaptionTail::fromScene(name, out)` (true when the name is one of them) —
+try it for a scene name `MediaPane::sceneFromName` does not know. Photos put
+the sixth cell about 3 columns left of the bitmap, so a seamless tail may
+not exist; the screen shows the nearest.
 
 ## For the firmware (#367)
 
