@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
+  several docs call our own transmit "capture".** Read-only re-check of the
+  AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat
+  8000 / cluster research. Wire differences: two-row list `[35]`/`[62]`,
+  `[35]` read as "first visible", popup `74`, `selectMenuItem`, arrow byte
+  `00` (`src/app/PanelMenu.cpp:172`), box and `setText` bodies, the general
+  `showNavStreet`. Stale: `docs/DISPLAY-INIT-SPEC.md` (hello, 1 Hz, §10).
+  Cluster: one typed forum log is the only source. Evidence, the full list and
+  the 8000 verification plan: `docs/oem-audit.md`. Nothing fixed.
+
 - **2026-12-02 — one unexplained crash on the first boot after an OTA of the
   settings-sync build (bench mo-8428, not reproduced).** The first OTA of the
   test build (c6c89de + CFGSYNC_BASE stand-in, 1.12.14 stamp) panicked inside
