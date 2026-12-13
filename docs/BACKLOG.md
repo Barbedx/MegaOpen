@@ -1400,6 +1400,14 @@ where.
   (14:17:39, pid 3307). `CompanionService.start/mic` (`startForegroundService`,
   :205-206) → `startForeground` (:224, :230). A slow head unit at boot could hit the
   same thing. Not traced: it is not known what runs before :224 in `onStartCommand`.
+- **S2b: 2026-12-13 — ArduinoJson 7.4 keeps a `const char[N]` by pointer
+  (as a literal), so `doc["k"] = constStruct.charArray` dangles once the struct
+  dies before serialisation.** Bench 1.21.0 (3ea5fd7): GET /api/cloud answered
+  `cats[].sha` with stack garbage; fixed in `src/net/CloudModel.h` (`str()`),
+  test `test_build_copies_every_string`. Not swept: other JSON writers in `src/`
+  that assign a char-array member through a const struct/reference
+  (`ArduinoJson/Strings/Adapters/RamString.hpp`: `StringAdapter<const char (&)[N]>`
+  sets `isStatic`). A `(const char*)` makes it copy.
 
 ## Open
 
