@@ -3,8 +3,6 @@ package ua.megaopen.companion.car.stage
 import android.content.res.AssetManager
 import ua.megaopen.carview.FilamentCarView
 import ua.megaopen.carview.gfx.GfxParams
-import ua.megaopen.carview.gfx.Presets
-import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.car.CarLook
 
 /**
@@ -12,7 +10,7 @@ import ua.megaopen.companion.car.CarLook
  * twice, in CarActivity and in the door window). [diff] says which parts of the look changed
  * (pure: LookApplierTest), [apply] puts those parts on a view. The model ([Part.Model], the body)
  * is the caller's: it rebuilds the scene ([CarStage]) or the whole window (DoorWindow), so
- * [apply] never touches it.
+ * [apply] never touches it. Also the one place graphics params reach a view ([gfx]).
  */
 object LookApplier {
     enum class Part {
@@ -46,19 +44,18 @@ object LookApplier {
     }
 
     /**
-     * The params a view on [surface] gets until G3's GfxController resolves the stored config
-     * (Settings.gfx, the class, the governor): Auto on an unknown device, i.e. «Середня» in the
-     * studio, under the eco caps on [Surface.SMALL] (gfx.json "eco"). The stored setting does not
-     * reach the scene yet (G0).
+     * Puts [p] on [v]: the params GfxController resolved for that view (the stored config, the
+     * device class, the view's surface, the governor, the thermal status). The only place a
+     * view's graphics are set.
      */
-    fun gfx(surface: Surface): GfxParams = if (surface == Surface.SMALL) Presets.Eco().on(GfxParams()) else GfxParams()
+    fun gfx(v: FilamentCarView, p: GfxParams) { v.gfx = p }
 
     /**
-     * Puts [parts] of [l] on [v] ([Part.Model] ignored). The only place a view's graphics are set
-     * ([Part.Gfx]: [gfx] for its [surface]).
+     * Puts [parts] of [l] on [v] ([Part.Model] ignored); [Part.Gfx] puts [gfx] (the view's
+     * GfxController.View.params).
      */
-    fun apply(v: FilamentCarView, l: CarLook, assets: AssetManager, parts: Set<Part> = LIVE, surface: Surface = Surface.FULL) {
-        if (Part.Gfx in parts) v.gfx = gfx(surface)
+    fun apply(v: FilamentCarView, l: CarLook, assets: AssetManager, gfx: GfxParams, parts: Set<Part> = LIVE) {
+        if (Part.Gfx in parts) gfx(v, gfx)
         if (Part.Paint in parts) v.paint(l.paint, l.finish, l.rims)
         if (Part.Lamps in parts) v.lampTint(l.head, l.position)
         if (Part.Plate in parts) v.plate(CarLook.plateOr(l, assets))

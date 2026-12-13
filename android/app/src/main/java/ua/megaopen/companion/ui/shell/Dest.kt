@@ -135,4 +135,6 @@ enum class ServicePage(val id: String) {
      */
     Manual("manual"),
     Snapshot("snapshot"),
+    /** «Тест графіки»: the demo drive through presets × scenes, gfx-report.json and pictures (G3). */
+    GfxTest("gfx-test"),
 }

@@ -1357,6 +1357,15 @@ where.
   `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
   `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
   explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
+  (Fixed by G3, 4fab0ec.)
+- **G3: 2026-12-13 — the parked door window's Filament engine keeps a core busy.**
+  Emulator, the car page in demo: `top -H` showed two `FEngine::loop` threads at
+  ~105 % each (the main stage and the door window, which is parked: 1 x 1 px,
+  `paused`, no frames posted), and the car drew 1-2 fps
+  (`gfx level=0/8 fps=1/30`). Not judged on a real unit; it may be the
+  emulator's GL translator draining queued work. If the DUDU shows it too, the
+  parked window should destroy its swap chain or its engine. `service/DoorWindow.kt`
+  (`park`, `PARK_AFTER_MS`), `carview/FilamentCarView.kt` (`paused`).
 
 ## Open
 
