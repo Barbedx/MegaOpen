@@ -151,6 +151,27 @@ class Settings(ctx: Context, scope: CoroutineScope) {
      */
     suspend fun setOverviewSets(ids: List<String>) = edit { it[OVERVIEW_SETS] = BlockSets.encode(ids) }
 
+    /**
+     * Every setting the app file carries (settings/SettingsFile.kt) from [v], in one edit: the
+     * alerts' off/phrase/repeat keys and the car look's are cleared and written again, so what
+     * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class) and
+     * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
+     */
+    suspend fun replace(v: Values) = edit { p ->
+        p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
+        p[VOICE_ON] = v.voiceOn; p[CONN_MODE] = v.connMode.key; p[AUTOSTART] = v.autostart
+        p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
+        p[NOTIFY] = v.notify; p[WINDOW] = v.window
+        for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
+        for ((sig, s) in v.phrases) if (s.isNotBlank()) p[stringPreferencesKey(SAY + sig)] = s.trim()
+        for ((sig, s) in v.repeat) p[intPreferencesKey(REP + sig)] = s.coerceIn(0, 600)
+        CarLook.write(v.car, p)
+        p[GFX] = v.gfx.encode()
+        val t = v.itpms.sane()
+        p[ITPMS_WATCH] = t.watchPct; p[ITPMS_LOW] = t.lowPct; p[ITPMS_LEARN_KM] = t.learnKm
+        p[OVERVIEW_SETS] = BlockSets.encode(v.overview.sets)
+    }
+
     /** The install went through: the pending tag is this install's now. */
     suspend fun settleTag() = edit {
         val t = it[PENDING] ?: ""

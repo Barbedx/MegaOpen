@@ -90,6 +90,8 @@ class AppGraph(app: Application) {
     val updater = Updater(app)
     /** The update off the screen: survives leaving the Updates page. */
     val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
+    /** The app file to the board and back (cloud/AppSync, docs/design/cloud-sync.md §2.4). */
+    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
     val speaker by lazy { Speaker(app) }
 
     /**
