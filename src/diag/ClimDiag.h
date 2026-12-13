@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "IsoTp.h"
 
 // One diagnostic read on CAN A: the climate ECU's `21 C1` (DDT2000
 // Climatisation_regulee_Redesign_P0_X84_SERIE, "Informations Systeme n°1"),
@@ -49,7 +50,7 @@ namespace Diag
     constexpr uint32_t ENG_REQ   = 0x7E0;
     constexpr uint32_t ENG_RESP  = 0x7E8;
     constexpr uint32_t REPLY_TIMEOUT_MS = 1000;   // the first frame, and between frames
-    constexpr uint32_t PENDING_TIMEOUT_MS = 5000; // after `7F 21 78`, response pending
+    constexpr uint32_t PENDING_TIMEOUT_MS = IsoTp::PENDING_MS; // after `7F 21 78`, response pending
     constexpr uint8_t  REPLY_MAX = 64;
 
     // The allowlist, the one choke point: the request bytes (no ISO-TP PCI)
@@ -61,53 +62,35 @@ namespace Diag
     // `10 81`; ENG_REQ `17 FF 00` and the 21 xx reads of S3k; any other id nothing.
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
-    // false: not sent (the controller refused or is listen-only).
-    using SendFn = bool (*)(uint32_t id, const uint8_t* data, uint8_t len, void* ctx);
-
+    // CarDiag's own read of one ECU: allowed() first, then Diag::IsoTp
+    // (src/diag/IsoTp.h, the one ISO-TP) with a single-frame request, the
+    // reply in a REPLY_MAX room, REPLY_TIMEOUT_MS for each frame.
     class Exchange {
     public:
-        enum class Status : uint8_t {
-            Idle,        // nothing asked
-            Waiting,     // the request is out, the reply not complete
-            Ok,          // a positive reply (SID + 0x40) is in reply()
-            Negative,    // `7F SID NRC`: nrc()
-            Timeout,     // no frame for REPLY_TIMEOUT_MS
-            Refused,     // not on the allowlist: nothing was sent
-            SendFailed,  // the controller did not take the frame
-            Bad,         // a reply that is not ISO-TP sense (sequence, length)
-        };
+        using Status = IsoTp::Status;
 
-        // reqId: CLIM_REQ (its reply on CLIM_RESP) or UCH_REQ (UCH_RESP).
+        // reqId: CLIM_REQ (its reply on CLIM_RESP), UCH_REQ, ENG_REQ.
         Exchange(SendFn send, void* ctx, uint32_t reqId = CLIM_REQ, uint32_t respId = CLIM_RESP)
-            : _send(send), _ctx(ctx), _reqId(reqId), _respId(respId) {}
+            : _reqId(reqId), _respId(respId), _tp(send, ctx, _buf, REPLY_MAX) {}
 
         // One request at a time; false (and nothing sent) while one waits.
         bool start(const uint8_t* req, uint8_t n, uint32_t nowMs);
         // Every frame of the car bus may come here; only respId is read.
-        void onFrame(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs);
-        void tick(uint32_t nowMs);
+        void onFrame(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs) { _tp.onFrame(id, data, len, nowMs); }
+        void tick(uint32_t nowMs) { _tp.tick(nowMs); }
         // Back to Idle after a result was read.
-        void clear() { _st = Status::Idle; }
+        void clear() { _tp.clear(); }
 
-        Status         status() const { return _st; }
-        uint8_t        nrc() const { return _nrc; }
-        const uint8_t* reply() const { return _buf; }
-        uint8_t        replyLen() const { return _have; }
-        static const char* statusId(Status s);
+        Status         status() const { return _tp.status(); }
+        uint8_t        nrc() const { return _tp.nrc(); }
+        const uint8_t* reply() const { return _tp.reply(); }
+        uint8_t        replyLen() const { return (uint8_t)_tp.replyLen(); }
+        static const char* statusId(Status s) { return IsoTp::statusId(s); }
 
     private:
-        void done(Status s) { _st = s; }
-
-        SendFn   _send;
-        void*    _ctx;
         uint32_t _reqId, _respId;
-        Status   _st = Status::Idle;
-        uint8_t  _sid = 0;
-        uint8_t  _nrc = 0;
         uint8_t  _buf[REPLY_MAX] = {};
-        uint8_t  _want = 0, _have = 0, _seq = 0;
-        uint32_t _lastMs = 0;
-        uint32_t _limitMs = REPLY_TIMEOUT_MS;
+        IsoTp    _tp;
     };
 
     // `61 C1 ...` as DDT numbers it (byte 1 = 0x61): 4 outside -40 °C,

@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "IsoTp.h"
 
 // The board as an OBD adapter (docs/design/obd-adapter.md, the owner's
 // decisions of 2026-12-13): any request a diagnostic app asks for, to any ECU
@@ -36,7 +37,7 @@ namespace Diag
         constexpr uint32_t FUNCTIONAL = 0x7DF;
         constexpr uint16_t MSG_MAX = 4095;
         constexpr uint32_t TIMEOUT_MIN_MS = 100, TIMEOUT_MAX_MS = 5000, TIMEOUT_DEFAULT_MS = 1000;
-        constexpr uint32_t PENDING_MS = 5000;   // after `7F xx 78`
+        constexpr uint32_t PENDING_MS = IsoTp::PENDING_MS;   // after `7F xx 78`
 
         // The reply id of a request id; 0: not in the table. 0x7DF -> 0x7E8
         // (the first of 0x7E8..0x7EF that answers is taken).
@@ -89,65 +90,41 @@ namespace Diag
         // Frames a request of n bytes takes on the bus (FF + CFs, or one SF).
         uint16_t framesFor(uint16_t n);
 
-        using SendFn = bool (*)(uint32_t id, const uint8_t* data, uint8_t len, void* ctx);
+        using SendFn = Diag::SendFn;
 
+        // The adapter's request: check() first, then Diag::IsoTp (src/diag/
+        // IsoTp.h, the one ISO-TP): any pair of the table, up to 4095 bytes
+        // each way, the caller's timeout (clamped), 0x7DF to the first ECU
+        // that answers.
         class Transfer {
         public:
-            enum class Status : uint8_t {
-                Idle, Waiting, Ok, Negative, Timeout, Refused, SendFailed, Bad,
-            };
+            using Status = IsoTp::Status;
 
             // buf: the reply's room (cap bytes, MSG_MAX for any reply).
-            Transfer(SendFn send, void* ctx, uint8_t* buf, uint16_t cap)
-                : _send(send), _ctx(ctx), _buf(buf), _cap(cap) {}
+            Transfer(SendFn send, void* ctx, uint8_t* buf, uint16_t cap) : _tp(send, ctx, buf, cap) {}
 
             // The one way out: check() first; anything but Ok sends nothing
             // (status Refused). One request at a time: Param while one waits.
+            // `req` must stay valid while Waiting.
             Verdict start(uint32_t tx, const uint8_t* req, uint16_t n, uint32_t nowMs,
                           uint32_t timeoutMs, bool armed, bool standing);
-            void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs);
+            void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) { _tp.onFrame(id, d, len, nowMs); }
             // Timeouts, and the consecutive frames of a long request.
-            void tick(uint32_t nowMs);
-            void clear() { _st = Status::Idle; }
+            void tick(uint32_t nowMs) { _tp.tick(nowMs); }
+            void clear() { _tp.clear(); }
 
-            Status         status() const { return _st; }
-            uint8_t        nrc() const { return _nrc; }
-            const uint8_t* reply() const { return _buf; }
-            uint16_t       replyLen() const { return _have; }
-            uint32_t       tx() const { return _tx; }
-            uint32_t       respId() const { return _rx; }
-            // Our frames since start (for the bucket's bookkeeping).
-            uint16_t       framesSent() const { return _sentFrames; }
-            // The reply's own id is the one to watch now (0x7E8..0x7EF under 0x7DF).
-            bool           wants(uint32_t id) const;
-            static const char* statusId(Status s);
+            Status         status() const { return _tp.status(); }
+            uint8_t        nrc() const { return _tp.nrc(); }
+            const uint8_t* reply() const { return _tp.reply(); }
+            uint16_t       replyLen() const { return _tp.replyLen(); }
+            uint32_t       tx() const { return _tp.tx(); }
+            uint32_t       respId() const { return _tp.respId(); }
+            uint16_t       framesSent() const { return _tp.framesSent(); }
+            bool           wants(uint32_t id) const { return _tp.wants(id); }
+            static const char* statusId(Status s) { return IsoTp::statusId(s); }
 
         private:
-            enum class Out : uint8_t { Done, WaitFc, Sending };
-            bool sendRaw(uint32_t id, const uint8_t* f, uint8_t n);
-            void sendCfs(uint32_t nowMs);
-            void finish(uint32_t nowMs);
-
-            SendFn   _send;
-            void*    _ctx;
-            uint8_t* _buf;
-            uint16_t _cap;
-            Status   _st = Status::Idle;
-            uint32_t _tx = 0, _rx = 0;
-            bool     _functional = false;
-            uint8_t  _sid = 0, _nrc = 0;
-            // The request going out.
-            const uint8_t* _req = nullptr;    // the caller's bytes, held until Out::Done
-            uint16_t _reqN = 0, _reqOff = 0;
-            uint8_t  _reqSeq = 0;
-            Out      _out = Out::Done;
-            uint8_t  _bs = 0, _bsLeft = 0;
-            uint32_t _stminMs = 0, _nextCfAt = 0;
-            uint16_t _sentFrames = 0;
-            // The reply coming in.
-            uint16_t _want = 0, _have = 0;
-            uint8_t  _seq = 0;
-            uint32_t _lastMs = 0, _limitMs = TIMEOUT_DEFAULT_MS, _timeoutMs = TIMEOUT_DEFAULT_MS;
+            IsoTp _tp;
         };
     }
 }
