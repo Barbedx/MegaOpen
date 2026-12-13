@@ -25,6 +25,15 @@ namespace Vehicle { class State; }
 // negative reply stops the polling: the ECU says no, and asking again changes
 // nothing. Three timeouts in a row back off for BACKOFF_MS.
 //
+// The indicators (owner's opt-in 2026-12-13, NVS "diag/uch", off by default):
+// the UCH's indicator faults DF012 (right) / DF013 (left), read from 0x745 once
+// every UCH_INTERVAL_MS while the bus is alive: `10 C0`, `21 14` (the faults),
+// `21 15` (the indicator currents), `10 81`, one request at a time, never while
+// a climate request waits. Reads only: no clear, no write. A refused 21 14
+// stops it until switched on again. [diag] uch lines carry the raw replies.
+// The belts (0x651 byte 2) are only watched here, passively: the raw byte for
+// the view and a [diag] belts line on each change.
+//
 // Everything that touches the bus runs on the car task (frame(), loop()); the
 // switches are atomics any task may set.
 namespace App
@@ -58,6 +67,11 @@ namespace App
         // 10 C0 session kept with 3E 01 every 2 s, closed with 10 81 when the
         // read is switched off. A refused session: polling goes on without.
         const char* setSession(bool on);
+        // The indicators' read (NVS "diag/uch"); on also clears a latched bus
+        // fault and a stop. uchProbe(): one pass now, its replies in the log.
+        constexpr uint32_t UCH_INTERVAL_MS = 30000;
+        const char* setUch(bool on);
+        void uchProbe();
 
         struct View {
             bool     on = false;
@@ -77,6 +91,24 @@ namespace App
             bool     have90 = false;      // 21 90 answered this run
             uint16_t setX10 = 0;          // the panel's setpoint, °C x10
             uint8_t  blower = 0, dist = 0, recirc = 0, ac = 0, clear = 0;   // its codes (Diag::Clim2190)
+            // The indicators (UCH 0x745).
+            bool     uchOn = false;
+            const char* uchState = "off"; // off | idle | pass | quiet | fault | refused | stopped
+            const char* uchLast = "";     // Exchange::statusId of the last 21 14
+            uint8_t  uchNrc = 0;
+            uint32_t uchAgoMs = 0;        // since the last 21 14 answer; 0: none
+            uint32_t uchOk = 0, uchFail = 0;
+            bool     have14 = false, have15 = false;
+            uint8_t  r14[40] = {}, r14Len = 0;   // the last 61 14 as it came
+            uint8_t  r15[16] = {}, r15Len = 0;   // the last 61 15
+            bool     rOpen = false, rLamp = false, lOpen = false, lLamp = false;   // now
+            bool     rOpenMem = false, lOpenMem = false;                            // stored
+            uint16_t curL = 0, curR = 0;  // 21 15 raw
+            uint16_t vbatX100 = 0;        // 21 15 bytes 11-12 x 0.01955 V
+            // The belts as the bus carries them (0x651 byte 2, passive).
+            bool     haveBelt = false;
+            uint8_t  belt = 0;
+            uint32_t beltAgoMs = 0;
         };
         void view(View& out);
     }

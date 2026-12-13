@@ -387,7 +387,7 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                   'CAN A is listen-only: normal mode and sending live in Mcp2518Source only')
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
-                  'only CarDiag transmits on CAN A (the climate read, src/diag/ClimDiag.h)')
+                  'only CarDiag transmits on CAN A (the climate and UCH reads, src/diag/ClimDiag.h)')
 
 # ---- settings: one format, migrations in one place (src/cfg/Migrations.h) --------
 # Config.cpp reads only the NVS keys it writes. An old key is rewritten into the

@@ -655,15 +655,19 @@ const tyView=()=>{const y=S.ty||(S.ty={bound:false});const v=S.car&&S.car.speed!
  return {wheels:y.bound?[1.0005,1.0018,0.9995,0.9982].map(x=>Math.round(k*x)):[null,null,null,null],steer:28,speed:v,bound:y.bound}};
 g('/api/tyres',tyView);
 po('/api/tyres',b=>{const y=(tyView(),S.ty);if(b.bind)y.bound=true;return {ok:true}});
-/* CarDiag (src/app/CarDiag.cpp): 21 C1 клімату; проба — одна відповідь, опитування — салон повільно гріється */
+/* CarDiag (src/app/CarDiag.cpp): 21 C1 клімату, поворотники UCH, ремені 0x651; проба — одна відповідь, опитування — салон повільно гріється */
 const dgView=()=>{const v=S.dg||(S.dg={on:false,session:false,interval:5,ok:0,sent:0,last:'',at:0,cabin:9.5,set:20,blower:0,dist:0,recirc:0,ac:0,clear:0});
  if(v.on&&now()-v.at>v.interval*1000){v.at=now();v.sent++;v.ok++;v.last='ok';v.cabin=Math.min(24,v.cabin+0.5)}
  const b=Math.round((v.cabin+40)*2);return {on:v.on,session:v.session,inSession:v.on&&v.session,interval:v.interval,state:v.on?'idle':'off',last:v.last,nrc:0,
   reply:v.last?'61 C1 01 31 02 82 03 64 '+b.toString(16).toUpperCase().padStart(2,'0')+' 14 00 B0':'',lastAgoMs:v.at?now()-v.at:0,ok:v.ok,timeouts:0,negatives:0,bad:0,sent:v.sent,tx:v.on,
-  ...(v.last?{cabin:v.cabin,sun:60}:{})}};
+  ...(v.last?{cabin:v.cabin,sun:60}:{}),
+  uch:{on:!!v.uch,state:v.uch?'idle':'off',last:v.uAt?'ok':'',nrc:0,agoMs:v.uAt?now()-v.uAt:0,ok:v.uAt?1:0,fail:0,
+   ...(v.uAt?{r14:'61 14 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00',right:{open:false,lamp:false,openMem:false},left:{open:false,lamp:true,openMem:true},
+    r15:'61 15 00 2E 01 9A 02 10 00 1C 02 9F 00 00 00 00',curL:46,curR:410,vbat:13.12}:{})},
+  belt:{raw:0x54,drv:0,seat:1,pass:1,agoMs:80}}};
 g('/api/diag',dgView);
 po('/api/diag',q=>{dgView();const v=S.dg;if(q.interval!==undefined&&!(q.interval>=2&&q.interval<=60))return fail(400,'param interval');
- if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
+ if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(typeof q.uch==='boolean')v.uch=q.uch;if(q.uchProbe){v.uAt=now();emit(2,'CAN','[diag] uch 21 14: b6=10 b22=08; right(DF012) ok, left(DF013) LAMP OUT')}if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
  if(q.sweep){v.at=now();v.sent+=6;v.last='ok';emit(2,'CAN','[diag] sweep done; bus now 808 fps, 61 ids (before 61, lowest during 61)')}return ok});
 po('/ota/upload',q=>{if(!q.size)return fail(400,'param file');S.build='ota '+new Date().toISOString().slice(0,16);setTimeout(doBoot,200);return 'OK'});
 function uart(dir,b){const p=b.split(' ');S.hu.count++;S.uartRing.push({dir,cmd:p[1]||'00',len:Math.max(0,p.length-4),total:p.length,at:now(),data:p.slice(3,-1).join(''),ascii:'',u16:false});if(S.uartRing.length>40)S.uartRing.shift()}

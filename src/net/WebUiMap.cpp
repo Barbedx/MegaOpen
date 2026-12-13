@@ -769,7 +769,7 @@ const char* WebUi::carFromText(const char* json, size_t n)
 // /api/diag — the climate ECU's 21 C1 and 21 90 on CAN A (src/app/CarDiag.h)
 // ---------------------------------------------------------------------------
 // GET: the switches, what it is doing, the last reply. POST {on?, interval?,
-// probe?}: on/interval are saved (switching on clears a latched bus fault);
+// probe?, uch?, uchProbe?}: on/interval/uch are saved (switching on clears a latched bus fault);
 // probe = one request now, its reply in the log.
 void WebUi::routesDiag()
 {
@@ -800,6 +800,44 @@ void WebUi::routesDiag()
             d["cabin"] = v.cabinX10 / 10.0;
             d["sun"]   = v.sunWm2;
         }
+        {                             // the indicators, UCH 0x745 (CarDiag::setUch)
+            auto hx = [](const uint8_t* b, uint8_t n, char* out, size_t cap) {
+                size_t k = 0; out[0] = 0;
+                for (uint8_t i = 0; i < n && k + 4 < cap; ++i) k += snprintf(out + k, cap - k, "%s%02X", i ? " " : "", b[i]);
+            };
+            JsonObject u = d["uch"].to<JsonObject>();
+            u["on"] = v.uchOn;
+            u["state"] = v.uchState;
+            u["last"] = v.uchLast;
+            u["nrc"] = v.uchNrc;
+            u["agoMs"] = v.uchAgoMs;
+            u["ok"] = v.uchOk;
+            u["fail"] = v.uchFail;
+            char h[3 * sizeof(v.r14) + 1];
+            if (v.have14) {
+                hx(v.r14, v.r14Len, h, sizeof(h));
+                u["r14"] = h;
+                JsonObject rt = u["right"].to<JsonObject>();
+                rt["open"] = v.rOpen; rt["lamp"] = v.rLamp; rt["openMem"] = v.rOpenMem;
+                JsonObject lt = u["left"].to<JsonObject>();
+                lt["open"] = v.lOpen; lt["lamp"] = v.lLamp; lt["openMem"] = v.lOpenMem;
+            }
+            if (v.have15) {
+                hx(v.r15, v.r15Len, h, sizeof(h));
+                u["r15"] = h;
+                u["curL"] = v.curL;
+                u["curR"] = v.curR;
+                u["vbat"] = v.vbatX100 / 100.0;
+            }
+        }
+        if (v.haveBelt) {             // 0x651 byte 2 as it came: 2-bit fields, 0 yes, 1 no, 2/3 invalid
+            JsonObject b = d["belt"].to<JsonObject>();
+            b["raw"] = v.belt;
+            b["drv"] = v.belt & 3;
+            b["seat"] = (v.belt >> 4) & 3;
+            b["pass"] = (v.belt >> 6) & 3;
+            b["agoMs"] = v.beltAgoMs;
+        }
         if (v.have90) {               // the panel's state, DDT codes (Diag::Clim2190)
             d["set"]    = v.setX10 / 10.0;
             d["blower"] = v.blower;
@@ -827,6 +865,10 @@ void WebUi::routesDiag()
         if (d["session"].is<bool>())
             if (const char* why = App::CarDiag::setSession(d["session"].as<bool>()))
                 return r->reply(400, "text/plain", why);
+        if (d["uch"].is<bool>())
+            if (const char* why = App::CarDiag::setUch(d["uch"].as<bool>()))
+                return r->reply(400, "text/plain", why);
+        if (d["uchProbe"] | false) App::CarDiag::uchProbe();
         if (d["probe"] | false) App::CarDiag::probe();
         if (d["sweep"] | false) App::CarDiag::sweep();
         return r->reply(200, "application/json", "{\"ok\":true}");

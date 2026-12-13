@@ -93,6 +93,36 @@ namespace App
             portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
             View s_v;                                // under s_mux
 
+            // ---- the indicators: UCH 0x745 (the car task's) ----
+            constexpr uint32_t UCH_LOG_MS = 300000;  // an unchanged reply: one line in 5 min
+            const Step UCH_PASS[] = {
+                {{0x10, 0xC0}, "10 C0"},
+                {{0x21, 0x14}, "21 14"},
+                {{0x21, 0x15}, "21 15"},
+                {{0x10, 0x81}, "10 81"},
+            };
+            enum : int8_t { U_OPEN = 0, U_14 = 1, U_15 = 2, U_CLOSE = 3 };
+            Diag::Exchange s_uex(sendFrame, nullptr, Diag::UCH_REQ, Diag::UCH_RESP);
+            std::atomic<bool>     s_uchOn{false};
+            std::atomic<bool>     s_uchProbe{false};
+            std::atomic<uint32_t> s_uGen{0};
+            uint32_t s_uSeenGen = 0;
+            int8_t   s_uStep = -1;                   // the step waiting; -1 no pass
+            bool     s_uSes = false, s_uStopped = false, s_uProbing = false;
+            uint32_t s_uNextAt = 0, s_uLogAt = 0, s_uAt = 0;
+            uint8_t  s_uLast6 = 0, s_uLast22 = 0;
+            uint16_t s_uLastL = 0xFFFF, s_uLastR = 0xFFFF;
+
+            // The belts, passively: 0x651 byte 2 (d[1]), three 2-bit fields,
+            // 00 yes / 01 no / 1x invalid (decode_defaults.inc rows SIG_BELT_*).
+            constexpr uint32_t BELT_ID = 0x651;
+            uint8_t  s_belt = 0;
+            bool     s_haveBelt = false;
+            uint32_t s_beltAt = 0;
+
+            const char* field2(uint8_t v) { return v == 0 ? "yes" : v == 1 ? "no" : "invalid"; }
+            bool     s_uLogged = false;
+
             void hex(char* out, size_t cap, const uint8_t* b, uint8_t n)
             {
                 size_t k = 0;
@@ -247,6 +277,7 @@ namespace App
                 if (s_sweep < 0) {
                     if (!s_sweepReq.load()) return false;
                     if (s_ex.status() == S::Waiting) return false;      // a poll first
+                    if (s_uStep >= 0) return false;                     // the indicators' pass first
                     s_sweepReq.store(false);
                     if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
                         LOGW("diag", "sweep: the car bus is quiet (ignition off?), nothing sent");
@@ -339,6 +370,168 @@ namespace App
                 return true;
             }
 
+            void uchPublish(const char* state)
+            {
+                portENTER_CRITICAL(&s_mux);
+                s_v.uchOn = s_uchOn.load(std::memory_order_relaxed);
+                s_v.uchState = state;
+                portEXIT_CRITICAL(&s_mux);
+            }
+
+            void uchStart(int8_t step, uint32_t now)
+            {
+                s_uStep = step;
+                s_uex.clear();
+                s_uex.start(UCH_PASS[step].req, 2, now);
+            }
+
+            // One reply of the pass: log it, keep it, pick the next step.
+            void uchResult(uint32_t now)
+            {
+                using S = Diag::Exchange::Status;
+                const S st = s_uex.status();
+                const uint8_t n = s_uex.replyLen();
+                const uint8_t* r = s_uex.reply();
+                char b[3 * 40 + 1];
+                hex(b, sizeof(b), r, n < 40 ? n : 40);
+                char why[24];
+                if (st == S::Negative) snprintf(why, sizeof(why), "7F %02X %02X", r[1], s_uex.nrc());
+                else snprintf(why, sizeof(why), "%s", Diag::Exchange::statusId(st));
+                int8_t next = -1;
+                const bool timeout = st == S::Timeout;
+                switch (s_uStep) {
+                    case U_OPEN:
+                        s_uSes = st == S::Ok;
+                        if (!s_uSes) LOGW("diag", "uch 10 C0: %s%s", why, timeout ? "; the UCH does not answer, "
+                                                                     "pass dropped" : "; 21 14 without the session");
+                        next = timeout ? -1 : U_14;
+                        break;
+                    case U_14: {
+                        Diag::Indicators ind;
+                        const bool good = st == S::Ok && Diag::decode2114(r, n, ind);
+                        portENTER_CRITICAL(&s_mux);
+                        s_v.uchLast = Diag::Exchange::statusId(st);
+                        s_v.uchNrc = s_uex.nrc();
+                        if (good) {
+                            ++s_v.uchOk;
+                            s_v.have14 = true;
+                            s_v.r14Len = n < sizeof(s_v.r14) ? n : sizeof(s_v.r14);
+                            memcpy(s_v.r14, r, s_v.r14Len);
+                            s_v.rOpen = ind.rightOpen; s_v.rLamp = ind.rightLamp;
+                            s_v.lOpen = ind.leftOpen;  s_v.lLamp = ind.leftLamp;
+                            s_v.rOpenMem = ind.rightOpenStored; s_v.lOpenMem = ind.leftOpenStored;
+                        } else {
+                            ++s_v.uchFail;
+                        }
+                        portEXIT_CRITICAL(&s_mux);
+                        if (good) {
+                            s_uAt = now;
+                            const bool changed = !s_uLogged || ind.b6 != s_uLast6 || ind.b22 != s_uLast22;
+                            if (changed || s_uProbing || (uint32_t)(now - s_uLogAt) >= UCH_LOG_MS) {
+                                LOGI("diag", "uch 21 14: b6=%02X b22=%02X; right(DF012) %s%s, left(DF013) %s%s; "
+                                     "stored: right %s, left %s; reply %s",
+                                     ind.b6, ind.b22,
+                                     ind.rightOpen ? "OPEN/SHORT " : "", ind.rightLamp ? "LAMP OUT" : ind.rightOpen ? "" : "ok",
+                                     ind.leftOpen ? "OPEN/SHORT " : "", ind.leftLamp ? "LAMP OUT" : ind.leftOpen ? "" : "ok",
+                                     ind.rightOpenStored ? "open" : "-", ind.leftOpenStored ? "open" : "-", b);
+                                s_uLogAt = now;
+                            }
+                            s_uLogged = true;
+                            s_uLast6 = ind.b6;
+                            s_uLast22 = ind.b22;
+                            next = U_15;
+                        } else {
+                            LOGW("diag", "uch 21 14: %s%s%s", why, n ? "; reply " : "", n ? b : "");
+                            if (st == S::Negative) {
+                                s_uStopped = true;
+                                LOGW("diag", "uch: the UCH refused 21 14, the indicators' read stopped");
+                            }
+                            next = s_uSes ? U_CLOSE : -1;
+                        }
+                        break;
+                    }
+                    case U_15: {
+                        uint16_t l = 0, rr = 0, vb = 0;
+                        const bool good = st == S::Ok && Diag::decode2115(r, n, l, rr);
+                        if (good && n >= 12) vb = (uint16_t)(((uint32_t)(r[10] << 8 | r[11]) * 1955 + 5000) / 10000);
+                        if (good) {
+                            portENTER_CRITICAL(&s_mux);
+                            s_v.have15 = true;
+                            s_v.curL = l; s_v.curR = rr; s_v.vbatX100 = vb;
+                            s_v.r15Len = n < sizeof(s_v.r15) ? n : sizeof(s_v.r15);
+                            memcpy(s_v.r15, r, s_v.r15Len);
+                            portEXIT_CRITICAL(&s_mux);
+                        }
+                        // Every change of the raw currents, to fit the scale on the car.
+                        if (s_uProbing || !good || s_uLogAt == now || l != s_uLastL || rr != s_uLastR)
+                            LOGI("diag", "uch 21 15: %s; current left %u, right %u (raw, b3-4 / b5-6), "
+                                           "Vbat %u.%02u V; reply %s", why, (unsigned)l, (unsigned)rr,
+                                           (unsigned)(vb / 100), (unsigned)(vb % 100), n ? b : "-");
+                        s_uLastL = l;
+                        s_uLastR = rr;
+                        next = s_uSes ? U_CLOSE : -1;
+                        break;
+                    }
+                    default:
+                        if (st != S::Ok) LOGW("diag", "uch 10 81: %s", why);
+                        s_uSes = false;
+                        break;
+                }
+                s_uex.clear();
+                if (next >= 0) uchStart(next, now);
+                else {
+                    s_uStep = -1;
+                    s_uProbing = false;
+                    s_uNextAt = now + UCH_INTERVAL_MS;
+                }
+            }
+
+            // The indicators' pass: true while it owns the bus this loop.
+            bool uchLoop(uint32_t now, ::Mcp2518Source& bus)
+            {
+                using S = Diag::Exchange::Status;
+                const uint32_t gen = s_uGen.load(std::memory_order_acquire);
+                if (gen != s_uSeenGen) {
+                    s_uSeenGen = gen;
+                    s_uStopped = false;
+                    s_uNextAt = now;
+                    s_uLogged = false;
+                    bus.clearTxFault();
+                }
+                s_uex.tick(now);
+                if (s_uStep >= 0) {
+                    if (s_uex.status() != S::Waiting) uchResult(now);
+                    if (s_uStep >= 0) { uchPublish("pass"); return true; }
+                }
+                const bool on = s_uchOn.load(std::memory_order_relaxed);
+                const bool probe = s_uchProbe.load(std::memory_order_relaxed);
+                if (!on && !probe) { uchPublish("off"); return false; }
+                if (bus.txFault()) { s_uchProbe.store(false); uchPublish("fault"); return false; }
+                if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
+                    s_uchProbe.store(false);
+                    uchPublish("quiet");
+                    return false;
+                }
+                if (!probe && (s_uStopped || (int32_t)(now - s_uNextAt) < 0)) {
+                    uchPublish(s_uStopped ? "stopped" : "idle");
+                    return false;
+                }
+                // The climate first: its request out, or its 21 90 about to follow.
+                if (s_ex.status() == S::Waiting || s_chain90) return false;
+                if (!bus.transmitting() && !bus.setTransmit(true, now)) {
+                    s_uchProbe.store(false);
+                    s_uNextAt = now + 5000;
+                    uchPublish("refused");
+                    return false;
+                }
+                s_uchProbe.store(false);
+                s_uProbing = probe;
+                s_uSes = false;
+                uchStart(U_OPEN, now);
+                uchPublish("pass");
+                return true;
+            }
+
             void load()
             {
                 Preferences p;
@@ -346,6 +539,7 @@ namespace App
                 const bool on = p.getBool("on", false);
                 uint8_t iv = p.getUChar("iv", INTERVAL_DEFAULT_S);
                 s_session.store(p.getBool("ses", false));
+                s_uchOn.store(p.getBool("uch", false));
                 p.end();
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
                 s_on.store(on);
@@ -360,6 +554,7 @@ namespace App
             load();
             LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
                            (unsigned)s_interval.load(), s_session.load() ? ", in a 10 C0 session" : "");
+            LOGI("diag", "indicators read (UCH 0x745) %s", s_uchOn.load() ? "ON" : "off");
         }
 
         void frame(const Frame& f, uint32_t nowMs)
@@ -369,6 +564,19 @@ namespace App
             ++s_winFrames;
             if (!f.extended && f.id < 2048) s_idBits[f.id >> 3] |= (uint8_t)(1u << (f.id & 7));
             if (!f.extended && f.id == Diag::CLIM_RESP) s_ex.onFrame(f.id, f.data, f.len, nowMs);
+            if (!f.extended && f.id == Diag::UCH_RESP) s_uex.onFrame(f.id, f.data, f.len, nowMs);
+            if (!f.extended && f.id == BELT_ID && f.len >= 2) {
+                const uint8_t b = f.data[1];
+                if (!s_haveBelt || b != s_belt) {
+                    LOGI("diag", "belts 0x651 b2=%02X: driver belt %u%u (%s), passenger seated %u%u (%s), "
+                                   "passenger belt %u%u (%s)", b, (b >> 1) & 1, b & 1, field2(b & 3),
+                                   (b >> 5) & 1, (b >> 4) & 1, field2((b >> 4) & 3),
+                                   (b >> 7) & 1, (b >> 6) & 1, field2((b >> 6) & 3));
+                    s_belt = b;
+                    s_haveBelt = true;
+                }
+                s_beltAt = nowMs;
+            }
         }
 
         void loop(uint32_t now)
@@ -408,6 +616,7 @@ namespace App
                 s_nextAt = now;
                 bus.clearTxFault();
             }
+            if (uchLoop(now, bus)) return;
             const bool on = s_on.load(std::memory_order_relaxed);
             const bool probe = s_probe.load(std::memory_order_relaxed);
             const bool waiting = s_ex.status() == S::Waiting;
@@ -505,6 +714,24 @@ namespace App
             return nullptr;
         }
 
+        const char* setUch(bool on)
+        {
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putBool("uch", on);
+            p.end();
+            s_uchOn.store(on);
+            s_uGen.fetch_add(1, std::memory_order_release);
+            LOGI("diag", "indicators read (UCH 0x745): %s", on ? "ON" : "off");
+            return nullptr;
+        }
+
+        void uchProbe()
+        {
+            s_uGen.fetch_add(1, std::memory_order_release);
+            s_uchProbe.store(true);
+        }
+
         void sweep()
         {
             s_gen.fetch_add(1, std::memory_order_release);
@@ -522,6 +749,11 @@ namespace App
             portENTER_CRITICAL(&s_mux);
             out = s_v;
             portEXIT_CRITICAL(&s_mux);
+            out.uchAgoMs = s_uAt ? millis() - s_uAt : 0;
+            // The car task writes these two bytes alone; a torn read shows one frame late.
+            out.haveBelt = s_haveBelt;
+            out.belt = s_belt;
+            out.beltAgoMs = s_haveBelt ? millis() - s_beltAt : 0;
         }
     }
 }

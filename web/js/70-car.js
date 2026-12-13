@@ -60,7 +60,9 @@ SCR.car={title:'nav.car',async render(m){
   row(t('ca.speed'),sel('/api/can2|bitrate',enumOpts('canRates'),c2.setting||0),'',t('ca.speedH'))):notBuilt('CAN A','CAN A'))+
  /* діагностика клімату (CarDiag): 21 C1 і 21 90 на CAN A, лише за вмикачем; проба — один прохід */
  (dg?card(t('ca.diag'),row(t('ca.diagOn'),sw('/api/diag|on',dg.on),t('ca.diagOnSub'),t('ca.diagH'))+row(t('ca.diagIv'),num('/api/diag|interval',dg.interval,'min="2" max="60"'))+(dg.session!==undefined?row(t('ca.diagSes'),sw('/api/diag|session',dg.session),'',t('ca.diagSesH')):'')+
-  row(t('ca.diagSt'),'<span id="dSt" class="chip off">…</span>','<span id="dW"></span>')+`<div class="fr"><button class="btn" type="button" id="dProbe">${t('ca.diagProbe')}</button><button class="btn" type="button" id="dSweep">${t('ca.diagSweep')}</button></div>`+row('','',t('ca.diagSweepH')),'cDiag'):'')+
+  row(t('ca.diagSt'),'<span id="dSt" class="chip off">…</span>','<span id="dW"></span>')+`<div class="fr"><button class="btn" type="button" id="dProbe">${t('ca.diagProbe')}</button><button class="btn" type="button" id="dSweep">${t('ca.diagSweep')}</button></div>`+row('','',t('ca.diagSweepH'))+
+  (dg.uch?row(t('ca.uchOn'),sw('/api/diag|uch',dg.uch.on),t('ca.diagOnSub'),t('ca.uchH'))+row(t('ca.uchSt'),'<span id="uSt" class="chip off">…</span>','<span id="uW"></span>')+`<div class="fr"><button class="btn" type="button" id="uProbe">${t('ca.uchProbe')}</button></div>`+row('','<span id="uR" class="muted"></span>'):'')+
+  row(t('ca.belt'),'<span id="bW"></span>','',t('ca.beltH')),'cDiag'):'')+
  (CP?card(t('ca.rec'),`<div class="fr"><button class="btn rec big" id="cRec" type="button" style="flex:1">…</button></div>`+
   `<div class="fr"><input class="in" id="mkT" placeholder="${esc(t('ca.markPh'))}" maxlength="40" data-nosave><button class="btn pri" type="button" id="mkGo">${t('ca.mark')}</button></div>`+
   `<div class="pad"><div class="seg wrap" id="quick">${quickMarks().map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`+
@@ -82,6 +84,7 @@ SCR.car={title:'nav.car',async render(m){
   run(b,()=>API.post('/api/settings',{['gear'+i]:this.gK}),t('ca.gSaved',i,this.gK)).then(()=>this.gears())};
  if($('#tyBind'))$('#tyBind').onclick=e=>run(e.target,()=>API.post('/api/tyres',{bind:true}),t('ca.tyBound')).then(()=>this.tyres());
  if(dg)$('#dSweep').onclick=e=>ask(e.target,t('ca.diagSweepAsk'),()=>run(e.target,async()=>{await API.post('/api/diag',{sweep:true});setTimeout(()=>this.diag(),2000)},t('ca.diagSent')));
+ if(dg&&dg.uch)$('#uProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{uchProbe:true});setTimeout(()=>this.diag(),2500)},t('ca.diagSent'));
  if(dg)$('#dProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{probe:true});setTimeout(()=>this.diag(),1500)},t('ca.diagSent'));
  if(CP){$('#cRec').onclick=e=>run(e.target,()=>API.post(e.target.classList.contains('on')?'/api/cap/stop':'/api/cap/start')).then(()=>this.tick(true));
  const mk=(tx,b)=>run(b,()=>API.post('/api/cap/mark?t='+encodeURIComponent(tx)),t('ca.marked',tx));
@@ -104,7 +107,15 @@ async files(force){const l=(await API.get('/api/cap/list')).files||[];const sig=
 async diag(){if(!has('diag')||!$('#dSt'))return;const v=await API.get('/api/diag');if(!$('#dSt'))return;
  const ok=v.last==='ok',bad=v.state==='fault'||v.state==='stopped'||v.last==='negative';
  setChip('#dSt',bad?'bad':ok?'ok':v.state==='off'?'off':'warn',t('ca.diag.'+v.state));
- $('#dW').textContent=(v.cabin!==undefined?t('ca.diagCabin',v.cabin.toFixed(1),v.sun):'')+(v.set!==undefined?' · '+t('ca.diagSet',v.set.toFixed(1)):'')+(v.last?' · '+v.last+(v.nrc?' 7F 21 '+v.nrc.toString(16).toUpperCase().padStart(2,'0'):''):'')+(v.reply?' · '+v.reply:'')},
+ $('#dW').textContent=(v.cabin!==undefined?t('ca.diagCabin',v.cabin.toFixed(1),v.sun):'')+(v.set!==undefined?' · '+t('ca.diagSet',v.set.toFixed(1)):'')+(v.last?' · '+v.last+(v.nrc?' 7F 21 '+v.nrc.toString(16).toUpperCase().padStart(2,'0'):''):'')+(v.reply?' · '+v.reply:'');
+ /* поворотники (UCH 21 14 / 21 15) і ремені (0x651 байт 2): розібране і сирі байти */
+ const u=v.uch;if(u&&$('#uSt')){const any=u.right&&(u.right.open||u.right.lamp||u.left.open||u.left.lamp);
+  setChip('#uSt',u.state==='fault'||u.state==='stopped'||any?'bad':u.right?'ok':u.state==='off'?'off':'warn',t('ca.diag.'+(u.state==='pass'?'waiting':u.state)));
+  const side=(x,mem)=>x.open?t('ca.uchOpen'):x.lamp?t('ca.uchLamp'):t('ca.uchOk');
+  $('#uW').textContent=u.right?t('ca.uchSides',side(u.left),side(u.right))+(u.left.openMem||u.right.openMem?' · '+t('ca.uchMem',u.left.openMem?t('ca.uchOpen'):'—',u.right.openMem?t('ca.uchOpen'):'—'):'')+(u.curL!==undefined?' · '+t('ca.uchCur',u.curL,u.curR,u.vbat.toFixed(2)):''):(u.last?u.last+(u.nrc?' 7F 21 '+u.nrc.toString(16).toUpperCase().padStart(2,'0'):''):'');
+  $('#uR').textContent=(u.r14?'21 14 → '+u.r14:'')+(u.r15?' · 21 15 → '+u.r15:'')}
+ const b=v.belt,f2=x=>x.toString(2).padStart(2,'0')+' '+t(x===0?'ca.yes':x===1?'ca.no':'ca.beltBad');
+ if($('#bW'))$('#bW').textContent=b?`0x651 b2=${b.raw.toString(16).toUpperCase().padStart(2,'0')} · `+t('ca.beltF',f2(b.drv),f2(b.seat),f2(b.pass)):DASH},
 /* картка передач: значення наживо, таблиця з налаштувань, піки навчання */
 async gears(){if(!$('#gT'))return;const g=await API.get('/api/gears');if(!$('#gT'))return;const nv=v=>v===null||v===undefined?DASH:v;
  $('#gV').textContent=g.speed===null?DASH:(g.speed/100).toFixed(1);$('#gR').textContent=nv(g.rpm);$('#gK').textContent=nv(g.ratio);

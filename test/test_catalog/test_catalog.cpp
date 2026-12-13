@@ -223,12 +223,13 @@ static void test_wire_hold_only_on_the_detents()
     }
 }
 
-// CarminatConstants.h ScrollIndicator; 0x0C (MeganeCAN's) is never on the wire.
+// CarminatConstants.h ScrollIndicator; 0x0C (MeganeCAN's) is never on the wire, nor
+// 0x00: "no arrows" is the firmware's 0x0F (FUN_090fb424, docs/oem-audit.md row 8).
 static void test_arrows_are_the_wire_values()
 {
     std::set<int> v;
     for (const auto& a : cat().get("enums")->get("arrows")->a) v.insert((int)a->get("v")->n);
-    TEST_ASSERT_TRUE((v == std::set<int>{0x00, 0x07, 0x0B, 0x03}));
+    TEST_ASSERT_TRUE((v == std::set<int>{0x0F, 0x07, 0x0B, 0x03}));
 }
 
 // The RAV4 card renders these fields of every row (web/js/70-car.js).

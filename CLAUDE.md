@@ -16,8 +16,11 @@ map; this file is the "where do I look" index for a session in the car.
   sends `21 C1` to the climate ECU (0x744) through `src/diag/ClimDiag.*`. Its
   allowlist (owner, 2026-10-26) also takes the reads `21 80/C0/C2/90/A0` and
   `10 C0` / `3E 01` / `10 81`, for the one-shot sweep and the opt-in session
-  (`diag.session`, off by default). Flow control only in answer to a reply. No
-  other ECU, no functional 0x7DF, no write (3B), clear, routine, reset or IO
+  (`diag.session`, off by default). The one other ECU (owner, 2026-12-13,
+  Авто › «Читати поворотники (UCH)», `diag/uch`, off by default): the UCH
+  0x745 -> 0x765, only `10 C0`, `21 14`, `21 15`, `10 81`, once every 30 s,
+  for the indicator faults DF012/DF013. Flow control only in answer to a
+  reply. No other ECU, no functional 0x7DF, no write (3B), clear, routine, reset or IO
   control. Never add another transmit path; `tools/check_rules.py` fails on one.
 - **Every finding goes into `docs/BACKLOG.md` → «Findings».** An
   inconsistency, a bug, a suspicion, dead code, a doubt about a doc: one entry
@@ -121,6 +124,9 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
 | remote log not arriving | `/api/cloud` (`conn.state`, `conn.err`, `cats` `logs`/`can`), `[push]` | `src/net/Cloud.*` (the facade), `WebUiCloud.cpp` (routes), `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
 | settings / car config / app file not on GitHub / not taken from it | `/api/cloud` (`cats` `settings`/`car`/`app`: `on`, `state`, `err`, `sha`), `/api/cloud/devices`, `[sync]` | `src/net/Cloud.*`, `WebUiCloud.cpp`, `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText`; design `docs/design/cloud-sync.md` |
+| remote log not arriving | `/api/logpush` (`state`, `err`), `[push]` | `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
+| car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
+| indicators (UCH DF012/DF013), belts raw (0x651 b2) | `/api/diag` `uch` (`state`, `r14`, `r15`, sides), `belt` (`raw`, fields); `[diag] uch`, `[diag] belts` | `src/app/CarDiag.*` (`uchLoop`), `src/diag/ClimDiag.*` (`decode2114`, `decode2115`) |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`

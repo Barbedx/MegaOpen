@@ -16,17 +16,25 @@ namespace Diag
         }
     }
 
+    bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n)
+    {
+        if (reqId == CLIM_REQ) return allowed(req, n);
+        if (reqId != UCH_REQ || !req || n != 2) return false;
+        const uint16_t r = (uint16_t)(req[0] << 8 | req[1]);
+        return r == 0x10C0 || r == 0x2114 || r == 0x2115 || r == 0x1081;
+    }
+
     bool Exchange::start(const uint8_t* req, uint8_t n, uint32_t nowMs)
     {
         if (_st == Status::Waiting) return false;
         _nrc = 0;
         _have = _want = _seq = 0;
-        if (!allowed(req, n)) { done(Status::Refused); return false; }
+        if (!allowed(_reqId, req, n)) { done(Status::Refused); return false; }
         uint8_t f[8];
         f[0] = n;                       // single frame: PCI 0x0N
         memcpy(f + 1, req, n);
         _sid = req[0];
-        if (!_send || !_send(CLIM_REQ, f, (uint8_t)(n + 1), _ctx)) { done(Status::SendFailed); return false; }
+        if (!_send || !_send(_reqId, f, (uint8_t)(n + 1), _ctx)) { done(Status::SendFailed); return false; }
         _lastMs = nowMs;
         _limitMs = REPLY_TIMEOUT_MS;
         _st = Status::Waiting;
@@ -35,7 +43,7 @@ namespace Diag
 
     void Exchange::onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs)
     {
-        if (_st != Status::Waiting || id != CLIM_RESP || !d || len < 1) return;
+        if (_st != Status::Waiting || id != _respId || !d || len < 1) return;
         const uint8_t pci = d[0] >> 4;
         if (pci == 0x0) {                                    // single frame
             const uint8_t n = d[0] & 0x0F;
@@ -52,7 +60,7 @@ namespace Diag
             _seq = 1;
             // Flow control, the only other frame out: send everything, no gap.
             static const uint8_t fc[3] = {0x30, 0x00, 0x00};
-            if (!_send || !_send(CLIM_REQ, fc, sizeof(fc), _ctx)) { done(Status::SendFailed); return; }
+            if (!_send || !_send(_reqId, fc, sizeof(fc), _ctx)) { done(Status::SendFailed); return; }
         } else if (pci == 0x2) {                             // consecutive frame
             if (!_want || _have >= _want || (d[0] & 0x0F) != (_seq & 0x0F)) { done(Status::Bad); return; }
             ++_seq;
@@ -124,6 +132,28 @@ namespace Diag
         v.blower = (uint8_t)(r[3] & 0x0F);
         v.ac     = (uint8_t)(r[4] & 0x0F);
         v.clear  = (uint8_t)((r[4] >> 4) & 1);
+        return true;
+    }
+
+    bool decode2114(const uint8_t* r, uint8_t n, Indicators& v)
+    {
+        if (!r || n < 22 || r[0] != 0x61 || r[1] != 0x14) return false;
+        v.b6 = r[5];
+        v.b22 = r[21];
+        v.rightOpen = v.b6 & 0x40;
+        v.rightLamp = v.b6 & 0x80;
+        v.leftOpen  = v.b6 & 0x08;
+        v.leftLamp  = v.b6 & 0x10;
+        v.rightOpenStored = v.b22 & 0x40;
+        v.leftOpenStored  = v.b22 & 0x08;
+        return true;
+    }
+
+    bool decode2115(const uint8_t* r, uint8_t n, uint16_t& left, uint16_t& right)
+    {
+        if (!r || n < 6 || r[0] != 0x61 || r[1] != 0x15) return false;
+        left  = (uint16_t)(r[2] << 8 | r[3]);
+        right = (uint16_t)(r[4] << 8 | r[5]);
         return true;
     }
 }
