@@ -24,6 +24,7 @@ namespace Cfg
                 if (p.isKey(k)) p.getString(k, out, cap);
             }
             bool    putU8(const char* k, uint8_t v) override        { return p.putUChar(k, v) != 0; }
+            bool    putBool(const char* k, bool v) override         { return p.putBool(k, v) != 0; }
             bool    putStr(const char* k, const char* v) override   { return p.putString(k, v) != 0; }
             void    remove(const char* k) override                  { p.remove(k); }
         };
@@ -129,7 +130,12 @@ namespace Cfg
         // everything below reads only those (cfg/Migrations.h).
         {
             NvsStore st(_p);
-            _ver = Migrations::run(st, _verWas, _carry);
+            // The config sync's namespace (net/CfgSync.h): a step may move its keys.
+            Preferences sp;
+            const bool spOk = sp.begin("cfgsync", false);
+            NvsStore sync(sp);
+            _ver = Migrations::run(st, sync, _verWas, _carry);
+            if (spOk) sp.end();
         }
 
         // Read first, seed afterwards. The seed calls save(), which writes every

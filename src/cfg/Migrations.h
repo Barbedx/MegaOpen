@@ -40,7 +40,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 11;
+        inline constexpr uint8_t CURRENT = 12;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {
@@ -51,6 +51,7 @@ namespace Cfg
             // The stored text into out (cap incl. the NUL); "" when absent.
             virtual void    getStr(const char* key, char* out, size_t cap) = 0;
             virtual bool    putU8(const char* key, uint8_t v) = 0;
+            virtual bool    putBool(const char* key, bool v) = 0;
             virtual bool    putStr(const char* key, const char* v) = 0;
             virtual void    remove(const char* key) = 0;
             virtual ~Store() = default;
@@ -66,10 +67,12 @@ namespace Cfg
 
         // From the stored "cfgVer" to CURRENT. Returns the version stored
         // after: CURRENT, or the old one when the version write failed (the
-        // steps then run again next boot). `was` gets the version this boot
-        // started from; `carry` what a step handed on.
-        uint8_t run(Store& s, uint8_t& was, Carry& carry);
-        inline uint8_t run(Store& s, uint8_t& was) { Carry c; return run(s, was, c); }
+        // steps then run again next boot). `s` is Config's namespace
+        // ("megaopen", where "cfgVer" lives); `sync` the config sync's
+        // ("cfgsync", net/CfgSync.h), which a step may rewrite too. `was`
+        // gets the version this boot started from; `carry` what a step
+        // handed on.
+        uint8_t run(Store& s, Store& sync, uint8_t& was, Carry& carry);
 
         // v8's rule, also for a settings file written before it (SettingsJson
         // reads its "mediaScreen" / "carScreen"): the two switches as one

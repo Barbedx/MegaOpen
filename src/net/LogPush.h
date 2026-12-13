@@ -19,6 +19,11 @@
 // The token (fine-grained, Contents read/write on that one repository) and
 // the switch live in NVS namespace "logpush"; the token is never sent back.
 //
+// The board's card, <repo>/<device>/device.json ({name, env, fw, boots,
+// seen}, docs/design/cloud-sync.md §2.6), goes up once a boot after the
+// first file of the boot, and again after a rename. The name is the owner's
+// (NVS "logpush"/"name", Cloud::nameCheck); none = the folder's id.
+//
 // The job runs on the network worker (NetJob.h), one job at a time with the
 // GitHub update, mbedTLS in PSRAM for it. It starts only when NetBudget
 // (NetBudget.h) admits it; held, it goes on the next pass.
@@ -33,6 +38,11 @@ namespace LogPush
     constexpr size_t   TOKEN_MAX   = 255;
     constexpr size_t   REPO_MAX    = 100;          // "owner/name"
     constexpr const char* REPO_DEFAULT = "Barbedx/megaopen-logs";
+    // The board's name, in bytes (= Cloud::NAME_BYTES: 24 characters of
+    // UTF-8). Not taken from Cloud.h here: its NAME_MAX is also a macro of
+    // the toolchain's <limits.h> (LogPush.cpp includes it around that and
+    // checks the two agree).
+    constexpr size_t   NAME_BYTES  = 24 * 4;
     // The CAN recording (src/capture/CanRecorder.h): first the v2 segments
     // still in the recorder's RAM ring, one a job, straight from RAM, as
     //   <repo>/<device>/cap/<session>/r<seq>.bin
@@ -79,6 +89,9 @@ namespace LogPush
         bool     on = false, hasToken = false;
         char     repo[REPO_MAX + 1] = "";
         char     device[16] = "";
+        // The owner's name for the board, "" when none (the folder's id stands
+        // for it). UTF-8: up to 24 characters (Cloud.h), NAME_BYTES bytes.
+        char     name[NAME_BYTES + 1] = "";
         char     err[48] = "";          // a code for the page (e.<code>), "" none
         int      lastStatus = 0;        // HTTP status of the last try, 0 none
         uint32_t files = 0;             // pushed this boot
@@ -107,6 +120,13 @@ namespace LogPush
     const char* setCan(const bool* on, const uint32_t* mb);
     // The page's "push now": the next tick starts a push when online.
     void pushSoon();
+    // The board's name (docs/design/cloud-sync.md §2.6): the stored one, ""
+    // when none. Any task.
+    const char* name();
+    // httpd. nullptr: saved (and device.json goes up again at the next push);
+    // else an error code (Cloud::nameCheck: "cl_name", or "nvs"). "" drops
+    // the name: the folder's id stands for it again.
+    const char* setName(const char* n);
     // The token, the repository and the board's folder, for CfgSync (the same
     // repository holds the car file's copy). True: a token is stored. The
     // caller wipes `tok` when done. Any task.

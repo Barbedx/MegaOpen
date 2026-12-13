@@ -1292,6 +1292,20 @@ where.
   Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
   Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
   links / `MainActivity` `--es dest`.
+- **S2: 2026-12-13 — `Cloud::NAME_MAX` (`src/net/Cloud.h:32`) is also a macro
+  of the ESP32 toolchain's `<limits.h>`.** Any file that includes `Cloud.h`
+  after `Arduino.h` (or anything pulling in `<limits.h>`) fails with
+  "expected unqualified-id before numeric constant" (seen in `pio run -e
+  t2can` from `LogSetup.cpp` and `NetHooks.cpp` through `LogPush.h`). The
+  host build never sees it. S2 works around it in `LogPush.cpp`
+  (`#pragma push_macro("NAME_MAX")` / `#undef` around the include) and keeps
+  `Cloud.h` out of `LogPush.h`; a rename (e.g. `NAME_CHARS`) in `Cloud.h`
+  and its test would end it.
+- **S2: 2026-12-13 — S-NAME's `View::name[25]` (Cloud::NAME_MAX + 1) cannot
+  hold the names `Cloud::nameCheck` accepts.** 24 characters of UTF-8 are up
+  to 96 bytes (`Cloud::NAME_BYTES`; "Clio друга" is 15 bytes for 10
+  characters). `LogPush::View::name` is `NAME_BYTES + 1` instead
+  (`src/net/LogPush.h`).
 
 ## Open
 

@@ -1,5 +1,12 @@
 #include "LogPush.h"
+// Cloud.h's NAME_MAX is also a macro of the toolchain's <limits.h>: kept out
+// of its way while Cloud.h is read.
+#pragma push_macro("NAME_MAX")
+#undef NAME_MAX
+#include "Cloud.h"
+#pragma pop_macro("NAME_MAX")
 #if FEATURE_LOG_PUSH
+static_assert(LogPush::NAME_BYTES == Cloud::NAME_BYTES, "the name's size is Cloud.h's");
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_heap_caps.h>
@@ -18,6 +25,9 @@
 #include "../Version.h"
 #include "../app/TaskPlan.h"
 #include "../utils/LogBus.h"
+#include "../utils/WallClock.h"
+#include <ArduinoJson.h>
+#include <time.h>
 #if FEATURE_LOGFS
 #include <LittleFS.h>
 #include "../utils/LogFile.h"
@@ -27,6 +37,12 @@
 #include "../capture/CanRecorder.h"
 #include "../capture/CapFormat.h"
 #include "../utils/WallClock.h"
+#endif
+
+// A bench build may point every request at a stand-in for GitHub's contents
+// API over plain HTTP, as CfgSync does (-D CFGSYNC_BASE="\"http://192.168.1.2:8099\"").
+#ifndef CFGSYNC_BASE
+#define CFGSYNC_BASE "https://api.github.com"
 #endif
 
 namespace LogPush
@@ -71,6 +87,10 @@ namespace LogPush
         char     s_tok[TOKEN_MAX + 1] = "";
         char     s_repo[REPO_MAX + 1] = "";
         char     s_dev[16] = "";
+        char     s_name[NAME_BYTES + 1] = "";   // NVS "name"; "" none
+        // device.json: due while the name's generation is ahead of the one
+        // written (1 against 0 at boot: once a boot).
+        uint32_t s_devGen = 1, s_devDone = 0;
         State    s_state = State::Off;
         char     s_err[48] = "";
         int      s_status = 0;
@@ -167,7 +187,9 @@ namespace LogPush
 
         // The file's text: a lost-bytes note first when there is one, then the
         // chunk, base64 inside the contents API's JSON. nullptr: no memory.
-        char* buildBody(const char* text, size_t n, uint32_t lost, const char* msg, size_t& len)
+        // `sha`: the copy it replaces (an update), nullptr or "" for a new file.
+        char* buildBody(const char* text, size_t n, uint32_t lost, const char* msg, size_t& len,
+                        const char* sha = nullptr)
         {
             char note[96] = "";
             int nn = 0;
@@ -179,7 +201,7 @@ namespace LogPush
             memcpy(src, note, nn);
             memcpy(src + nn, text, n);
             const size_t b64 = 4 * ((raw + 2) / 3) + 1;
-            const size_t cap = b64 + strlen(msg) + 64;
+            const size_t cap = b64 + strlen(msg) + 64 + 56;
             char* body = (char*)PsHeap::malloc(cap);
             if (!body) { heap_caps_free(src); return nullptr; }
             int at = snprintf(body, cap, "{\"message\":\"%s\",\"content\":\"", msg);
@@ -189,7 +211,8 @@ namespace LogPush
             heap_caps_free(src);
             if (e) { heap_caps_free(body); return nullptr; }
             at += (int)olen;
-            at += snprintf(body + at, cap - at, "\"}");
+            if (sha && sha[0]) at += snprintf(body + at, cap - at, "\",\"sha\":\"%s\"}", sha);
+            else               at += snprintf(body + at, cap - at, "\"}");
             len = (size_t)at;
             return body;
         }
@@ -226,7 +249,7 @@ namespace LogPush
             if (AppLink::netFirst()) return putLink(url, tok, body, len, err);
             esp_http_client_config_t cfg = {};
             cfg.url            = url;
-            cfg.cert_pem       = GH_ROOTS_PEM;
+            if (!strncmp(url, "https://", 8)) cfg.cert_pem = GH_ROOTS_PEM;
             cfg.timeout_ms     = TIMEOUT_MS;
             cfg.method         = HTTP_METHOD_PUT;
             // Above CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: both buffers in PSRAM (GhOta.cpp).
@@ -289,12 +312,13 @@ namespace LogPush
 
         // One file to <repo>/<dev>/<rel>; the HTTP status (-1: none).
         int putFile(const char* repo, const char* tok, const char* rel, const char* msg,
-                    const char* data, size_t n, uint32_t lost, esp_err_t& err, uint32_t& ms)
+                    const char* data, size_t n, uint32_t lost, esp_err_t& err, uint32_t& ms,
+                    const char* sha = nullptr)
         {
             char url[220];
-            snprintf(url, sizeof(url), "https://api.github.com/repos/%s/contents/%s/%s", repo, s_dev, rel);
+            snprintf(url, sizeof(url), CFGSYNC_BASE "/repos/%s/contents/%s/%s", repo, s_dev, rel);
             size_t len = 0;
-            char* body = buildBody(data, n, lost, msg, len);
+            char* body = buildBody(data, n, lost, msg, len, sha);
             if (!body) { err = ESP_ERR_NO_MEM; ms = 0; return -1; }
             HEAP_CHECK("push body");
             const uint32_t t0 = millis();
@@ -769,6 +793,145 @@ namespace LogPush
             return true;
         }
 
+        // GitHub's sha of <repo>/<dev>/<rel>, to replace the file: the HTTP
+        // status (200: `sha` set; 404: no file; -1: no answer or not read).
+        int getSha(const char* repo, const char* tok, const char* rel, char sha[41])
+        {
+            sha[0] = 0;
+            char url[220];
+            snprintf(url, sizeof(url), CFGSYNC_BASE "/repos/%s/contents/%s/%s", repo, s_dev, rel);
+            constexpr size_t CAP = 8192;           // a small file's answer: its JSON and the base64
+            char* buf = (char*)PsHeap::malloc(CAP);
+            if (!buf) return -1;
+            size_t n = 0;
+            int st = -1;
+            char auth[TOKEN_MAX + 16];
+            snprintf(auth, sizeof(auth), "Bearer %s", tok);
+            if (AppLink::netFirst()) {
+                const char* hdr[] = {"Authorization", auth, "Accept", "application/vnd.github+json",
+                                     "X-GitHub-Api-Version", "2022-11-28",
+                                     "User-Agent", "MegaOpen/" MEGAOPEN_VERSION, nullptr};
+                Link::NetHead head;
+                const char* why = "";
+                if (AppLink::netOpen("GET", url, hdr, nullptr, 0, TIMEOUT_MS, head, why)) {
+                    uint8_t chunk[256];
+                    int r;
+                    while ((r = AppLink::netRead(chunk, sizeof(chunk), TIMEOUT_MS)) > 0) {
+                        const size_t k = n + (size_t)r < CAP - 1 ? (size_t)r : CAP - 1 - n;
+                        memcpy(buf + n, chunk, k);
+                        n += k;
+                    }
+                    AppLink::netClose();
+                    if (r == 0) st = head.status;
+                } else {
+                    LOGI("push", "through the app (%s): %s", AppLink::viaName(AppLink::via()), why);
+                }
+            } else {
+                esp_http_client_config_t cfg = {};
+                cfg.url            = url;
+                if (!strncmp(url, "https://", 8)) cfg.cert_pem = GH_ROOTS_PEM;
+                cfg.timeout_ms     = TIMEOUT_MS;
+                cfg.method         = HTTP_METHOD_GET;
+                cfg.buffer_size    = 4608;
+                cfg.buffer_size_tx = 4608;
+                cfg.user_agent     = "MegaOpen/" MEGAOPEN_VERSION;
+                esp_http_client_handle_t c = esp_http_client_init(&cfg);
+                if (c) {
+                    esp_http_client_set_header(c, "Authorization", auth);
+                    esp_http_client_set_header(c, "Accept", "application/vnd.github+json");
+                    esp_http_client_set_header(c, "X-GitHub-Api-Version", "2022-11-28");
+                    bool ok = esp_http_client_open(c, 0) == ESP_OK && esp_http_client_fetch_headers(c) >= 0;
+                    const int code = ok ? esp_http_client_get_status_code(c) : -1;
+                    while (ok) {
+                        char chunk[256];
+                        const int r = esp_http_client_read(c, chunk, sizeof(chunk));
+                        if (r < 0) { ok = false; break; }
+                        if (r == 0) break;
+                        const size_t k = n + (size_t)r < CAP - 1 ? (size_t)r : CAP - 1 - n;
+                        memcpy(buf + n, chunk, k);
+                        n += k;
+                    }
+                    esp_http_client_close(c);
+                    esp_http_client_cleanup(c);
+                    if (ok) st = code;
+                }
+            }
+            memset(auth, 0, sizeof(auth));
+            buf[n] = 0;
+            if (st == 200) {
+                JsonDocument filter;
+                filter["sha"] = true;
+                JsonDocument doc;
+                const char* got = nullptr;
+                if (!deserializeJson(doc, buf, n, DeserializationOption::Filter(filter)))
+                    got = doc["sha"] | (const char*)nullptr;
+                if (got && strlen(got) == 40) snprintf(sha, 41, "%s", got);
+                else st = -1;                           // an answer that does not read
+            }
+            heap_caps_free(buf);
+            return st;
+        }
+
+        // The board's card, <dev>/device.json, when due (once a boot, after
+        // the boot's first file; again after a rename): true when it was
+        // tried (one file a job). docs/design/cloud-sync.md §2.6.
+        bool devStep(const char* repo, const char* tok)
+        {
+            char name[sizeof(s_name)];
+            portENTER_CRITICAL(&s_mux);
+            const uint32_t gen = s_devGen;
+            const bool due = gen != s_devDone && s_okAt;
+            memcpy(name, s_name, sizeof(name));
+            portEXIT_CRITICAL(&s_mux);
+            if (!due) return false;
+
+            char seen[24] = "";
+            if (WallClock::known()) {
+                const time_t t = time(nullptr);
+                struct tm u;
+                gmtime_r(&t, &u);
+                strftime(seen, sizeof(seen), "%Y-%m-%dT%H:%M:%SZ", &u);
+            }
+            JsonDocument d;
+            d["name"]  = name[0] ? name : s_dev;
+            d["env"]   = MegaOpen::envName();
+            d["fw"]    = MEGAOPEN_VERSION;
+            d["boots"] = s_boot;
+            d["seen"]  = seen;
+            char text[256];
+            const size_t n = serializeJson(d, text, sizeof(text));
+            if (!n || n >= sizeof(text) - 1) {           // cannot happen with NAME_BYTES; never stand in the way
+                portENTER_CRITICAL(&s_mux);
+                s_devDone = gen;
+                portEXIT_CRITICAL(&s_mux);
+                return false;
+            }
+
+            char sha[41];
+            esp_err_t err = ESP_OK;
+            uint32_t ms = 0, dummy = 0;
+            const uint32_t t0 = millis();
+            const int gs = getSha(repo, tok, Cloud::DEVICE_FILE, sha);
+            if (gs != 200 && gs != 404) {
+                failed(gs, err, millis() - t0, &dummy);
+                return true;
+            }
+            char msg[64];
+            snprintf(msg, sizeof(msg), "%s device (" MEGAOPEN_VERSION ")", s_dev);
+            const int st = putFile(repo, tok, Cloud::DEVICE_FILE, msg, text, n, 0, err, ms, sha);
+            if (st == 201 || st == 200) {
+                sentPast(st, n);
+                portENTER_CRITICAL(&s_mux);
+                s_devDone = gen;
+                portEXIT_CRITICAL(&s_mux);
+                LOGI("push", "%s/%s: \"%s\", boot %u, %s", s_dev, Cloud::DEVICE_FILE, name[0] ? name : s_dev,
+                     (unsigned)s_boot, seen[0] ? seen : "no date");
+            } else {
+                failed(st, err, ms, &dummy);
+            }
+            return true;
+        }
+
         void runPush()
         {
             char tok[TOKEN_MAX + 1], repo[REPO_MAX + 1], dev[16];
@@ -792,7 +955,7 @@ namespace LogPush
                 return;
             }
 #endif
-            if (snapStep(repo, tok)) { memset(tok, 0, sizeof(tok)); return; }
+            if (devStep(repo, tok) || snapStep(repo, tok)) { memset(tok, 0, sizeof(tok)); return; }
 #if FEATURE_CAPTURE
             // The log every PERIOD_MS; the CAN recording in between.
             saveCanProgress(false);
@@ -899,6 +1062,7 @@ namespace LogPush
             const String tok = p.getString("tok", "");
             String repo = p.getString("repo", "");
             const bool can = p.getBool("can", false);
+            const String name = p.getString("name", "");
             const uint32_t canMB = p.getUInt("canMB", CAN_MB_DEFAULT);
             const uint32_t cnum = p.getUInt("cnum", 0), coff = p.getUInt("coff", 0);
             const uint32_t cday = p.getUInt("cday", 0), cused = p.getUInt("cused", 0);
@@ -911,6 +1075,7 @@ namespace LogPush
             s_on = on;
             snprintf(s_tok, sizeof(s_tok), "%s", tok.c_str());
             snprintf(s_repo, sizeof(s_repo), "%s", repo.c_str());
+            snprintf(s_name, sizeof(s_name), "%s", name.c_str());
             s_state = ready() ? State::Waiting : State::Off;
             portEXIT_CRITICAL(&s_mux);
         }
@@ -1044,6 +1209,7 @@ namespace LogPush
         v.hasToken = s_tok[0] != 0;
         memcpy(v.repo, s_repo, sizeof(v.repo));
         memcpy(v.device, s_dev, sizeof(v.device));
+        memcpy(v.name, s_name, sizeof(v.name));
         memcpy(v.err, s_err, sizeof(v.err));
         v.lastStatus = s_status;
         v.files = s_files;
@@ -1121,6 +1287,29 @@ namespace LogPush
         memcpy(dev, s_dev, 16);
         portEXIT_CRITICAL(&s_mux);
         return tok[0] && repo[0];
+    }
+
+    const char* name() { return s_name; }
+
+    const char* setName(const char* n)
+    {
+        if (const char* why = Cloud::nameCheck(n)) return why;
+        Preferences p;
+        if (!p.begin("logpush", false)) return "nvs";
+        if (n[0]) p.putString("name", n);
+        else if (p.isKey("name")) p.remove("name");
+        p.end();
+        portENTER_CRITICAL(&s_mux);
+        const bool same = !strcmp(s_name, n);
+        snprintf(s_name, sizeof(s_name), "%s", n);
+        if (!same) {
+            ++s_devGen;
+            // The card goes up at the next push, soon.
+            if (s_nextSet && (int32_t)(s_nextAt - millis()) > (int32_t)DRAIN_MS) s_nextAt = millis() + DRAIN_MS;
+        }
+        portEXIT_CRITICAL(&s_mux);
+        if (!same) LOGI("push", "the board's name: \"%s\"", n[0] ? n : s_dev);
+        return nullptr;
     }
 
     void pushSoon()
