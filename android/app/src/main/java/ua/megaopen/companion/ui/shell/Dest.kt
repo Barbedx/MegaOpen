@@ -7,8 +7,9 @@ package ua.megaopen.companion.ui.shell
  * the car's ⚙ (MainActivity with the extra [EXTRA]), the service's notification, adb
  * (`am start … --es dest settings/updates`).
  *
- * Addresses: `overview`, `car`, `settings`, `settings/<page>`, `service`, `service/<page>`;
- * the page ids are [SettingsPage.id] and [ServicePage.id]. [path] writes one, [parse] reads it.
+ * Addresses: `overview`, `car`, `car/compare`, `settings`, `settings/<page>`, `service`,
+ * `service/<page>`; the page ids are [SettingsPage.id] and [ServicePage.id], a sub-page's id has its
+ * parent's in front (`settings/graphics/manual`). [path] writes one, [parse] reads it.
  * Pure: DestTest.
  */
 sealed interface Dest {
@@ -24,6 +25,12 @@ sealed interface Dest {
     data object Car : Dest {
         override val section get() = Section.Car
         override val path get() = Section.Car.id
+    }
+
+    /** «Порівняти» from «Машинка»: A | B and the grid of scenes × presets (graphics G5). Back: the car. */
+    data object CarCompare : Dest {
+        override val section get() = Section.Car
+        override val path get() = Section.Car.id + "/" + COMPARE
     }
 
     /** Settings; [page] null: the list alone (portrait) or the list with no page open (landscape). */
@@ -45,19 +52,24 @@ sealed interface Dest {
         /** Where the app opens when nothing else is asked. */
         val START: Dest = Overview
 
+        /** [CarCompare]'s page under `car`. */
+        const val COMPARE = "compare"
+
         /**
          * An address to a [Dest]: case and surrounding blanks and slashes do not matter.
          * Null: blank or an unknown section. A known section with an unknown page is the
-         * section itself (`settings/nope` → `Settings(null)`): the link still lands near.
+         * section itself (`settings/nope` → `Settings(null)`): the link still lands near; an unknown
+         * sub-page is its parent (`settings/graphics/nope` → Graphics).
          */
         fun parse(s: String?): Dest? {
             val parts = s?.trim()?.trim('/')?.lowercase()?.split('/')?.filter { it.isNotBlank() } ?: return null
             if (parts.isEmpty()) return null
+            val sub = parts.drop(1).take(2).joinToString("/")
             val page = parts.getOrNull(1)
             return when (parts[0]) {
                 Section.Overview.id -> Overview
-                Section.Car.id -> Car
-                Section.Settings.id -> Settings(SettingsPage.entries.firstOrNull { it.id == page })
+                Section.Car.id -> if (page == COMPARE) CarCompare else Car
+                Section.Settings.id -> Settings(SettingsPage.entries.firstOrNull { it.id == sub } ?: SettingsPage.entries.firstOrNull { it.id == page })
                 Section.Service.id -> Service(ServicePage.entries.firstOrNull { it.id == page })
                 else -> null
             }
@@ -81,8 +93,12 @@ enum class Section(val id: String) {
     Service("service"),
 }
 
-/** Settings' pages, in the list's order (architecture §3.8). The ids are part of the address and never change. */
-enum class SettingsPage(val id: String) {
+/**
+ * Settings' pages, in the list's order (architecture §3.8). The ids are part of the address and
+ * never change. A page with a [parent] is a sub-page: not in the list, opened from its parent's
+ * page, back leads to the parent; its id is the parent's id, "/" and its own.
+ */
+enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     Connection("connection"),
     /** «Попередження й голос». */
     AlertsVoice("alerts"),
@@ -91,6 +107,10 @@ enum class SettingsPage(val id: String) {
     CarLook("car-look"),
     /** «Машинка: поведінка»: PiP, the launcher's slot, the door window. */
     CarBehaviour("car-behaviour"),
+    /** «Графіка» (docs/design/companion-graphics.md §5): presets, Auto, scene, small windows; the scene beside it ([StageSlot]). */
+    Graphics("graphics"),
+    /** «Графіка › Ручні параметри»: every GfxParams key, «Скинути до пресета»; the scene beside it too. */
+    GraphicsManual("graphics/manual", Graphics),
     /** «Огляд»: which block sets and in which order. */
     OverviewSets("overview"),
     Updates("updates"),

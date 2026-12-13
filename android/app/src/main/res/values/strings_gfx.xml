@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D graphics settings' words (docs/design/companion-graphics.md): packages G0-G5. -->
+<resources>
+    <!-- pages: Settings › Graphics, its manual page, the car's compare -->
+    <string name="gfx_page">Graphics</string>
+    <string name="gfx_manual_page">Manual settings</string>
+    <string name="gfx_compare_page">Compare</string>
+    <string name="gfx_open">Open</string>
+
+    <!-- presets -->
+    <string name="gfx_preset_auto">Auto</string>
+    <string name="gfx_preset_low">Low</string>
+    <string name="gfx_preset_mid">Medium</string>
+    <string name="gfx_preset_high">High</string>
+    <string name="gfx_preset_ultra">Ultra</string>
+
+    <!-- the stub pages (G0), until G4 and G5 build them -->
+    <string name="gfx_now">Now: %1$s</string>
+    <string name="gfx_stub">This page is being built.</string>
+</resources>

@@ -47,6 +47,7 @@ import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.carpane.CarPaneScreen
+import ua.megaopen.companion.ui.gfx.CompareScreen
 import ua.megaopen.companion.ui.overview.OverviewScreen
 import ua.megaopen.companion.ui.service.ServiceScreen
 import ua.megaopen.companion.ui.settings.SettingsScreen
@@ -82,7 +83,7 @@ fun AppShell(
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val here = entry?.let { destOf(it.destination.route, it.arguments?.getString(ARG)) } ?: Dest.START
+    val here = entry?.let { destOf(it.destination.route, it.arguments?.getString(ARG), it.arguments?.getString(SUB)) } ?: Dest.START
     val navigator = remember(nav) { ShellNav(nav) }
     navigator.here = here
     LaunchedEffect(links) { links.collect { navigator.go(it) } }
@@ -156,9 +157,11 @@ private fun rects(slot: StageSlot, w: Int, h: Int): Rects = when (slot) {
 }
 
 private const val ARG = "page"
+private const val SUB = "sub"
 
-/** The NavHost's routes: a section's id, or `<section>/{page}`. */
-private fun destOf(route: String?, page: String?): Dest? = route?.let { Dest.parse(it.replace("{$ARG}", page.orEmpty())) }
+/** The NavHost's routes: a section's id, `<section>/{page}`, `settings/{page}/{sub}` (a sub-page), `car/compare`. */
+private fun destOf(route: String?, page: String?, sub: String? = null): Dest? =
+    route?.let { Dest.parse(it.replace("{$ARG}", page.orEmpty()).replace("{$SUB}", sub.orEmpty())) }
 
 @Composable
 private fun Sections(nav: NavHostController, graph: AppGraph) {
@@ -168,9 +171,14 @@ private fun Sections(nav: NavHostController, graph: AppGraph) {
         popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
         composable(Section.Overview.id) { OverviewScreen(graph) }
         composable(Section.Car.id) { CarPaneScreen(graph) }
+        composable(Dest.CarCompare.path) { CompareScreen(graph) }
         composable(Section.Settings.id) { SettingsScreen(graph, null) }
         composable("${Section.Settings.id}/{$ARG}", listOf(navArgument(ARG) { type = NavType.StringType })) { e ->
             SettingsScreen(graph, (destOf(e.destination.route, e.arguments?.getString(ARG)) as? Dest.Settings)?.page)
+        }
+        composable("${Section.Settings.id}/{$ARG}/{$SUB}",
+            listOf(navArgument(ARG) { type = NavType.StringType }, navArgument(SUB) { type = NavType.StringType })) { e ->
+            SettingsScreen(graph, (destOf(e.destination.route, e.arguments?.getString(ARG), e.arguments?.getString(SUB)) as? Dest.Settings)?.page)
         }
         composable(Section.Service.id) { ServiceScreen(graph, null) }
         composable("${Section.Service.id}/{$ARG}", listOf(navArgument(ARG) { type = NavType.StringType })) { e ->
@@ -189,13 +197,21 @@ private class ShellNav(private val nav: NavHostController) : Nav {
             popUpTo(Dest.START.path)
             launchSingleTop = true
         }
-        val page = when (dest) {
-            is Dest.Settings -> dest.page
-            is Dest.Service -> dest.page
-            else -> null
-        }
-        if (page != null) nav.navigate(dest.path) {
+        // a sub-page over its parent page (back: sub-page → page → list → overview)
+        val parent = (dest as? Dest.Settings)?.page?.parent?.let { Dest.Settings(it).path }
+        if (parent != null) nav.navigate(parent) {
             popUpTo(root)
+            launchSingleTop = true
+        }
+        val deeper = when (dest) {
+            is Dest.Settings -> dest.page != null
+            is Dest.Service -> dest.page != null
+            Dest.CarCompare -> true
+            else -> false
+        }
+        if (deeper) nav.navigate(dest.path) {
+            // a sub-page goes on its parent, which was just put right above the root
+            if (parent == null) popUpTo(root)
             launchSingleTop = true
         }
     }

@@ -15,6 +15,8 @@ import com.google.android.filament.SwapChain
 import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.gltfio.Gltfio
+import ua.megaopen.carview.gfx.GfxParams
+import ua.megaopen.carview.gfx.Scenes
 import kotlin.math.pow
 
 /**
@@ -25,10 +27,10 @@ import kotlin.math.pow
  *     val car = FilamentCarView(context)
  *     car.set(CarState(speedKmh = 50f, doors = setOf(Door.FL)))
  *     car.paint(Color.rgb(32, 64, 122), Finish.METALLIC)
- *     car.quality = Quality.LOW             // weak head units
+ *     car.gfx = Resolve.resolve(presets, scenes, config, cls, Surface.FULL)   // graphics (carview/gfx)
  *
  * Renders only while something moves (speed, a door, a blink, a finger), at
- * most [Quality.fps] frames a second; still frames cost nothing.
+ * most [GfxParams.fps] frames a second; still frames cost nothing.
  */
 /** Frames drawn after a new surface or size: the first few can land before the TextureView shows them. */
 private const val SETTLE_FRAMES = 30
@@ -41,8 +43,12 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** The car shown ([CarModel.load]); set before the view is attached, or call [reload]. */
     var model: CarModel = CarModel.load(context.assets, "estate")
 
-    var quality: Quality = Quality.MID
-        set(v) { field = v; scene?.quality(v); wake() }
+    /**
+     * The graphics of this view ([ua.megaopen.carview.gfx.Resolve]); the default is «Середня» in
+     * the studio. Live, no rebuild (G1 keeps every key so but the backend).
+     */
+    var gfx: GfxParams = GfxParams()
+        set(v) { if (v == field) return; field = v; scene?.apply(v); wake() }
 
     /** Frames drawn in the last second, each second while drawing. */
     var onFps: ((Int) -> Unit)? = null
@@ -167,7 +173,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (scene != null) return
         try {
             Gltfio.init()
-            scene = CarScene(context.assets, model).also { it.quality(quality); it.carOnly(carOnly) }
+            scene = CarScene(context.assets, model, scenes(context.assets)[gfx.scene]).also { it.apply(gfx); it.carOnly(carOnly) }
             ui.isOpaque = !carOnly
             surface.isOpaque = !carOnly
             applyLook()
@@ -209,7 +215,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             if (!running) return
             Choreographer.getInstance().postFrameCallback(this)
             val sc = scene ?: return
-            val minNs = 1_000_000_000L / quality.fps - 2_000_000L
+            val minNs = 1_000_000_000L / gfx.fps - 2_000_000L
             if (lastFrameNs != 0L && now - lastFrameNs < minNs) return
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
@@ -287,4 +293,10 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = true
+
+    private companion object {
+        /** scenes.json, read once a process. */
+        @Volatile var sceneTable: Scenes? = null
+        fun scenes(a: android.content.res.AssetManager): Scenes = sceneTable ?: Scenes.load(a).also { sceneTable = it }
+    }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Слова налаштувань 3D-графіки (docs/design/companion-graphics.md): пакети G0-G5. -->
+<resources>
+    <string name="gfx_page">Графіка</string>
+    <string name="gfx_manual_page">Ручні параметри</string>
+    <string name="gfx_compare_page">Порівняння</string>
+    <string name="gfx_open">Відкрити</string>
+
+    <string name="gfx_preset_auto">Авто</string>
+    <string name="gfx_preset_low">Низька</string>
+    <string name="gfx_preset_mid">Середня</string>
+    <string name="gfx_preset_high">Висока</string>
+    <string name="gfx_preset_ultra">Ультра</string>
+
+    <string name="gfx_now">Зараз: %1$s</string>
+    <string name="gfx_stub">Ця сторінка ще будується.</string>
+</resources>

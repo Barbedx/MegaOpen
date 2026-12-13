@@ -13,7 +13,7 @@ import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.FilamentCarView
-import ua.megaopen.carview.Quality
+import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.car.stage.LookApplier
 
@@ -48,7 +48,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private val main = Handler(Looper.getMainLooper())
     private var frame: FrameLayout? = null
     private var car: FilamentCarView? = null
-    private var builtFor = ""          // the look the car was built with (model and quality need a rebuild)
+    private var builtFor = ""          // the look the car was built with (model and car-only need a rebuild)
     private var shown = false          // the popup is up (or fading out)
     private var warming = false
     private var side = ""
@@ -64,7 +64,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     /** Builds the window ahead of the first door, [afterMs] from now, once. */
     fun prewarm(afterMs: Long = WARM_DELAY_MS) {
-        // another model, quality or look of the window: build again, now, while no popup is up and a few seconds on
+        // another model or look of the window: build again, now, while no popup is up and a few seconds on
         if (frame != null && !shown && builtFor != buildKey(look())) remove()
         if (frame != null || warming) return
         warming = true
@@ -164,11 +164,11 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     /** The setting's opacity as an alpha. */
     private fun opacity() = look().doorOpacity / 100f
 
-    private fun buildKey(l: CarLook) = "${l.body}/${l.quality}/${l.doorCarOnly}"
+    private fun buildKey(l: CarLook) = "${l.body}/${l.doorCarOnly}"
 
-    /** The look through the shared applier, its quality at most MID (a popup over another app); a new body rebuilds the window. */
+    /** The look through the shared applier, the graphics of a small window (a popup over another app); a new body rebuilds the window. */
     private fun applyLook(c: FilamentCarView, look: CarLook) =
-        LookApplier.apply(c, look, ctx.assets, maxQuality = Quality.MID)
+        LookApplier.apply(c, look, ctx.assets, surface = Surface.SMALL)
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {

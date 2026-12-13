@@ -165,11 +165,17 @@ Filament (апка)                      Filament WASM (ПК, §1.2)
 | **Гараж** | Autoshop 01 | лампи згори, теплі | бетонні стіни, розмито | бетон, напівматова |
 | **Як надворі** (`auto`) | — | ближнє або габарити ввімкнені → Ніч, інакше Вулиця вдень | | |
 
-Поля сцени: `ibl{ktx, hdr, intensity, rotation}`, `sun{dir, color, lux,
-shadow}`, `fill`, `background{mode: color|gradient|sky, blur}`,
-`floor{kind, roughness, mirror}`, `fog`, `tone`, `evBase`, `bloomBias`.
-Тонмапінг і базова експозиція належать сцені; користувач зсуває `ev` і може
-закріпити свій `tone` в `over`.
+Поля сцени (схема G0, `carview/gfx/Scenes.kt`): `ibl{ktx, hdr, intensity,
+rotation}`, `sun{dir, color, intensity, shadow}`, `fill{dir, color,
+intensity}`, `background{mode: color|gradient|sky, color, tall, blur}`
+(`tall` — колір за високим слотом), `floor{kind, roughness, mirror}`,
+`fog{on, distance, density, heightFalloff, maxOpacity}`, `tone`, `exposure`,
+`bloomBias`. Сила світла — в одиницях дисплея (сцена освітлена при
+експозиції камери 1), не люкси; `exposure` — лінійна базова експозиція
+камери (Студія: 1.25), кадр бере `exposure · 2^ev`. Тонмапінг і базова
+експозиція належать сцені; користувач зсуває `ev` і може закріпити свій
+`tone` в `over`. У G0 Студія — це рівно сьогоднішній вигляд (темний фон,
+туман); G2 перебудовує її й додає решту сцен.
 
 **Оточення: 512 px, а для Низької й малих вікон 256 px** (рішення власника
 2026-12-13). Готові куби важать 8.4 МБ (512) і 2.1 МБ (256) кожен, float у

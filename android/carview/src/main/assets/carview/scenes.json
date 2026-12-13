@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "_doc": "Lighting scenes (docs/design/companion-graphics.md §2.3), read by carview/gfx/Scenes.kt and the PC viewer. Light intensities are display units (the car is lit at camera exposure 1, 1 = full white before tone mapping), not lux. Directions are where the light travels (Filament's), in the car's space. Colours linear RGB. \"studio\" is today's look exactly (the old CarScene: the same IBL, key, fill, near-black backdrop and fog); G2 retunes it and adds day, dusk, night, garage.",
+  "scenes": [
+    {
+      "id": "studio",
+      "ibl": { "ktx": "carview/studio_ibl.ktx", "hdr": null, "intensity": 0.25, "rotation": 0 },
+      "sun": { "dir": [-3, -7, 5], "color": [1, 1, 1], "intensity": 1.6, "shadow": true },
+      "fill": { "dir": [6, -3, -5], "color": [0.52, 0.67, 1], "intensity": 0.6 },
+      "background": { "mode": "color", "color": [0.007, 0.0075, 0.009], "tall": [0.035, 0.05, 0.08], "blur": 0 },
+      "floor": { "kind": "road", "roughness": null, "mirror": true },
+      "fog": { "on": true, "distance": 12, "density": 0.08, "heightFalloff": 0.5, "maxOpacity": 1 },
+      "tone": "aces",
+      "exposure": 1.25,
+      "bloomBias": 0
+    }
+  ]
+}

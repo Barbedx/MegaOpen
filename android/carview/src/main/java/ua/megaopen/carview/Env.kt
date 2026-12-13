@@ -25,7 +25,7 @@ internal object Env {
      */
     const val INTENSITY = 0.25f
 
-    fun build(engine: Engine, assets: AssetManager, path: String = FILE): Pair<IndirectLight, Texture> {
+    fun build(engine: Engine, assets: AssetManager, path: String = FILE, intensity: Float = INTENSITY): Pair<IndirectLight, Texture> {
         val b = ByteBuffer.wrap(assets.open(path).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
         // KTX1 header: 12 bytes of id, then 13 uint32 (endianness, glType .. bytesOfKeyValueData)
         val size = b.getInt(36)
@@ -58,7 +58,7 @@ internal object Env {
             }
             at += face * 6
         }
-        val ibl = IndirectLight.Builder().reflections(tex).irradiance(3, sh).intensity(INTENSITY).build(engine)
+        val ibl = IndirectLight.Builder().reflections(tex).irradiance(3, sh).intensity(intensity).build(engine)
         return ibl to tex
     }
 

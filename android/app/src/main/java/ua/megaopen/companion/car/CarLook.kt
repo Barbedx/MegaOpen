@@ -12,7 +12,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
 import ua.megaopen.carview.Plate
-import ua.megaopen.carview.Quality
 import ua.megaopen.companion.R
 
 /**
@@ -25,7 +24,6 @@ data class CarLook(
     val rims: Int = RIMS[0].second,
     val head: LampTint = LampTint.WARM,
     val position: LampTint = LampTint.WARM,
-    val quality: Quality = Quality.MID,
     val autoPip: Boolean = true,
     val demo: Boolean = false,
     /** "estate", "sedan" or "cc" (the CC, roof down). */
@@ -79,7 +77,6 @@ data class CarLook(
         private val RIMS_KEY = intPreferencesKey(P + "rims")
         private val HEAD = stringPreferencesKey(P + "head")
         private val POSITION = stringPreferencesKey(P + "position")
-        private val QUALITY = stringPreferencesKey(P + "quality")
         private val AUTO_PIP = booleanPreferencesKey(P + "autoPip")
         private val DEMO = booleanPreferencesKey(P + "demo")
         private val BODY = stringPreferencesKey(P + "body")
@@ -102,7 +99,6 @@ data class CarLook(
                 rims = p[RIMS_KEY] ?: d.rims,
                 head = enumOr(p[HEAD], d.head),
                 position = enumOr(p[POSITION], d.position),
-                quality = enumOr(p[QUALITY], d.quality),
                 autoPip = p[AUTO_PIP] ?: d.autoPip,
                 demo = p[DEMO] ?: d.demo,
                 body = p[BODY] ?: d.body,
@@ -120,7 +116,7 @@ data class CarLook(
 
         fun write(l: CarLook, p: MutablePreferences) {
             p[PAINT] = l.paint; p[FINISH] = l.finish.name; p[RIMS_KEY] = l.rims
-            p[HEAD] = l.head.name; p[POSITION] = l.position.name; p[QUALITY] = l.quality.name
+            p[HEAD] = l.head.name; p[POSITION] = l.position.name
             p[AUTO_PIP] = l.autoPip; p[DEMO] = l.demo
             p[BODY] = l.body; p[DOOR_WHEN] = l.doorWhen; p[DOOR_SIZE] = l.doorSize; p[DOOR_CAR_ONLY] = l.doorCarOnly; p[DOOR_OPACITY] = l.doorOpacity; p[PAGE_OPACITY] = l.pageOpacity
             l.plate?.let { p[PLATE] = it.text; p[PLATE_COUNTRY] = it.country }

@@ -1,0 +1,101 @@
+package ua.megaopen.carview.gfx
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * assets/carview/scenes.json as data (§2.3): the light, backdrop and floor of each scene. Pure;
+ * SceneRig puts a [SceneDef] into Filament. The road (CarLook.road) is not a scene's: it shows
+ * over any scene while driving.
+ */
+class Scenes(val list: List<SceneDef>) {
+    val ids: List<String> get() = list.map { it.id }
+
+    /** The scene [id]; unknown: the first (the studio). */
+    operator fun get(id: String): SceneDef = list.firstOrNull { it.id == id } ?: list.first()
+
+    fun has(id: String) = list.any { it.id == id }
+
+    companion object {
+        const val FILE = "carview/scenes.json"
+
+        fun parse(text: String): Scenes {
+            val a = JSONObject(text).getJSONArray("scenes")
+            val list = (0 until a.length()).map { SceneDef.fromJson(a.getJSONObject(it)) }
+            require(list.isNotEmpty()) { "scenes.json: no scene" }
+            return Scenes(list)
+        }
+
+        fun load(assets: android.content.res.AssetManager): Scenes =
+            parse(assets.open(FILE).use { it.readBytes().toString(Charsets.UTF_8) })
+    }
+}
+
+/** One scene. Colours linear RGB; light intensities in display units at exposure 1. */
+data class SceneDef(
+    val id: String,
+    val ibl: IblDef,
+    /** The key light (casts the shadows). */
+    val sun: LightDef,
+    /** The fill light, no shadows; null: none. */
+    val fill: LightDef?,
+    val background: Background,
+    val floor: Floor,
+    val fog: Fog,
+    val tone: Tone,
+    /** The camera's base exposure (linear); the user's ev shifts it: exposure · 2^ev. */
+    val exposure: Float,
+    /** Added to the preset's bloom (clamped 0…1); a bloom of 0 stays off. */
+    val bloomBias: Float,
+) {
+    /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama (G2) or null. Rotation in degrees about Y. */
+    data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
+
+    data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
+        override fun equals(other: Any?) = other is LightDef && dir.contentEquals(other.dir) && color.contentEquals(other.color) &&
+            intensity == other.intensity && shadow == other.shadow
+        override fun hashCode() = (dir.contentHashCode() * 31 + color.contentHashCode()) * 31 + intensity.hashCode()
+    }
+
+    /** [mode]: "color" (a clear colour), "gradient", "sky" (the IBL blurred by [blur]); [tall]: the colour behind a tall slot. */
+    data class Background(val mode: String, val color: FloatArray, val tall: FloatArray, val blur: Float) {
+        override fun equals(other: Any?) = other is Background && mode == other.mode && color.contentEquals(other.color) &&
+            tall.contentEquals(other.tall) && blur == other.blur
+        override fun hashCode() = (mode.hashCode() * 31 + color.contentHashCode()) * 31 + tall.contentHashCode()
+    }
+
+    /** [kind]: "road" (road.glb, today's); [roughness] null: the model's own; [mirror]: the floor may reflect the car. */
+    data class Floor(val kind: String, val roughness: Float?, val mirror: Boolean)
+
+    /** Filament's height fog; its colour is the background's. */
+    data class Fog(val on: Boolean, val distance: Float, val density: Float, val heightFalloff: Float, val maxOpacity: Float)
+
+    companion object {
+        fun fromJson(o: JSONObject): SceneDef {
+            val ibl = o.getJSONObject("ibl")
+            val bg = o.getJSONObject("background")
+            val fl = o.getJSONObject("floor")
+            val fog = o.optJSONObject("fog")
+            return SceneDef(
+                id = o.getString("id"),
+                ibl = IblDef(ibl.str("ktx"), ibl.str("hdr"), ibl.getDouble("intensity").toFloat(), ibl.optDouble("rotation", 0.0).toFloat()),
+                sun = light(o.getJSONObject("sun")),
+                fill = o.optJSONObject("fill")?.let { light(it) },
+                background = Background(bg.optString("mode", "color"), vec(bg.getJSONArray("color")),
+                    bg.optJSONArray("tall")?.let { vec(it) } ?: vec(bg.getJSONArray("color")), bg.optDouble("blur", 0.0).toFloat()),
+                floor = Floor(fl.optString("kind", "road"), (fl.opt("roughness") as? Number)?.toFloat(), fl.optBoolean("mirror", false)),
+                fog = if (fog == null) Fog(false, 0f, 0f, 0f, 0f) else Fog(fog.optBoolean("on", true), fog.optDouble("distance", 0.0).toFloat(),
+                    fog.optDouble("density", 0.0).toFloat(), fog.optDouble("heightFalloff", 1.0).toFloat(), fog.optDouble("maxOpacity", 1.0).toFloat()),
+                tone = idOf<Tone>(o.optString("tone")) ?: Tone.ACES,
+                exposure = o.optDouble("exposure", 1.0).toFloat(),
+                bloomBias = o.optDouble("bloomBias", 0.0).toFloat(),
+            )
+        }
+
+        private fun light(o: JSONObject) = LightDef(vec(o.getJSONArray("dir")), vec(o.getJSONArray("color")),
+            o.getDouble("intensity").toFloat(), o.optBoolean("shadow", false))
+
+        private fun vec(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
+        private fun JSONObject.str(k: String): String? = opt(k) as? String
+    }
+}

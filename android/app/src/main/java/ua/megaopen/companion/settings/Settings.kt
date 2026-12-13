@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import ua.megaopen.carview.gfx.DeviceClass
+import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.itpms.ItpmsConfig
 import ua.megaopen.companion.ui.overview.BlockSets
@@ -60,6 +62,10 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val window: Boolean = true,
         /** The car view (car/CarLook.kt). */
         val car: CarLook = CarLook(),
+        /** The 3D graphics the user chose (key `gfx`, one JSON line; docs/design/companion-graphics.md §2). Nothing stored: Auto. */
+        val gfx: GfxConfig = GfxConfig(),
+        /** The device's graphics class as measured (key `gfx_class`); null: not yet, measure it (G3). */
+        val gfxClass: DeviceClass.Stored? = null,
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
         /** The overview's deck (ui/overview/BlockSets). */
@@ -101,6 +107,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
             car = CarLook.read(p),
+            gfx = GfxConfig.decode(p[GFX]),
+            gfxClass = DeviceClass.Stored.decode(p[GFX_CLASS]),
             itpms = ItpmsConfig(
                 watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
@@ -128,6 +136,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
+    suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
+    suspend fun setGfxClass(v: DeviceClass.Stored) = edit { it[GFX_CLASS] = v.encode() }
     /** The whole tyre config at once (sane values only reach the store). */
     suspend fun setItpms(c: ItpmsConfig) = edit {
         val s = c.sane()
@@ -169,6 +179,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
         val OVERVIEW_SETS = stringPreferencesKey("overview_sets")
+        val GFX = stringPreferencesKey("gfx")
+        val GFX_CLASS = stringPreferencesKey("gfx_class")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
