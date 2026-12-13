@@ -1310,6 +1310,31 @@ where.
   to 96 bytes (`Cloud::NAME_BYTES`; "Clio друга" is 15 bytes for 10
   characters). `LogPush::View::name` is `NAME_BYTES + 1` instead
   (`src/net/LogPush.h`).
+- **S1: 2026-12-13 — `Cloud::NAME_MAX` collides with `<limits.h>`'s `NAME_MAX`
+  macro.** Any file that includes `limits.h` (Arduino, WebUi.h) before
+  `src/net/Cloud.h` fails at `Cloud.h:32` ("expected unqualified-id before
+  numeric constant"); seen building `WebUiCloud.cpp` for t2can. Worked around
+  by including `Cloud.h` first in `WebUiCloud.cpp`; `Cloud.cpp` does the same.
+  S-NAME has S2 size `LogPush::View::name` by `Cloud::NAME_MAX + 1` in
+  `LogPush.h`, which will meet the same macro. A rename in the contract
+  (e.g. `NAME_CHARS`) ends it. `src/net/Cloud.h`.
+  FIXED 2026-12-13: S2 renamed it `Cloud::NAME_CHARS` (c096101); the include-order
+  comment went at the S1 merge.
+- **S1: 2026-12-13 — every file of CfgSync says busy while any one runs.**
+  `CfgSync::view` sets `busy = s_busy || c.want != None` (`CfgSync.cpp:600`),
+  and `s_busy` is the module's, not the file's: while the car file's job runs,
+  `/api/cloud` shows the settings and the app file «sending» too (the contract
+  example `conflict.json` has one file sending). `src/net/CfgSync.cpp`.
+  FIXED 2026-12-13 by S2 (9bb44a4): `view.busy` is true only for the file being sent.
+- **S1: 2026-12-13 — three copies of "one GitHub request, over WiFi or the
+  app".** `LogPush.cpp` (`putLink`/`putWifi`), `CfgSync.cpp`
+  (`requestLink`/`requestWifi`) and now `Cloud.cpp` (`getLink`/`getWifi`, the
+  devices' list) each carry the esp_http_client and `AppLink::netOpen` pair
+  with the same headers, roots and buffer sizes. One helper in `src/net/`
+  would hold them.
+- **S1: 2026-12-13 — `e.sync_no_token` points at a card that goes.** en/uk
+  say "enter it in the card «Logs to GitHub»"; after S3 the token lives in
+  «Хмара». `web/i18n/*.json`.
 
 ## Open
 

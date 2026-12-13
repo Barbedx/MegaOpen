@@ -738,14 +738,6 @@ namespace CfgSync
         return nullptr;
     }
 
-    // Only /api/cfgsync (WebUiLogPush.cpp) calls this: it goes with that
-    // route (cloud S1 removes it). The old shared switch was both config files'.
-    const char* set(const bool* on, const bool* autoPull)
-    {
-        if (const char* why = set(File::Car, on, autoPull)) return why;
-        return set(File::Settings, on, nullptr);
-    }
-
     char* appText(size_t& n) { return appRead(n); }
 
     const char* appPut(const char* json, size_t n)

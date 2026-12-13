@@ -103,11 +103,6 @@ namespace CfgSync
     };
     void view(File f, View& out);
 
-    // ONLY for /api/cfgsync (WebUiLogPush.cpp), and goes with it when cloud
-    // S1 removes that route: `on` to both config files, as the old shared
-    // switch was. Everything else uses the per-file set() below.
-    const char* set(const bool* on, const bool* autoPull);
-
     // A switch per file (NVS "cfgsync": onCar, onSet, onApp; the old shared
     // "on" moved into the three by cfg/Migrations' v12 and was dropped).
     // autoPull is the car file's only: for another file it is "cl_cat". Each
