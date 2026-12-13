@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Сервіс › Тест графіки (car/gfx/GfxTest.kt): пакет G3. -->
+<resources>
+    <string name="gfxtest_page">Тест графіки</string>
+    <string name="gfxtest_note">Демо-їзда по всіх пресетах і сценах, по 10 с. Пише gfx-report.json і знімок кожного прогону. Не вимикайте екран.</string>
+    <string name="gfxtest_device">Клас %1$s · %2$s</string>
+    <string name="gfxtest_device_unknown">Клас ще не визначено</string>
+    <string name="gfxtest_run">Запустити тест</string>
+    <string name="gfxtest_start">Почати</string>
+    <string name="gfxtest_stop">Зупинити</string>
+    <string name="gfxtest_progress">Прогін %1$d з %2$d: %3$s · %4$s</string>
+    <string name="gfxtest_done">Звіт: %1$s</string>
+    <string name="gfxtest_pictures">Знімки: %1$s</string>
+    <string name="gfxtest_line">%1$s · %2$s: %3$s fps (p90 %4$s), %5$s</string>
+    <string name="gfxtest_failed">Тест зупинився: %1$s</string>
+</resources>
