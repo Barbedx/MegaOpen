@@ -396,10 +396,119 @@ void test_s3000_table_scales_and_names_as_ddt()
     TEST_ASSERT_EQUAL(442, (int)total);
 }
 
+
+// ---- Exchange as CarDiag's own reads use it: pinned before the OBD adapter
+// moved onto it (2026-12-14). Each case is what the climate / UCH / engine
+// reads rely on; none may change.
+
+void test_pin_a_reply_over_64_bytes_is_bad_and_gets_no_flow_control()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 2, 0);
+    rx(e, {0x10, 65, 0x61, 0xC1, 0, 0, 0, 0}, 1);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+    e.clear();
+    e.start(REQ, 2, 2);
+    rx(e, {0x10, 64, 0x61, 0xC1, 0, 0, 0, 0}, 3);            // 64 exactly: taken
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    TEST_ASSERT_EQUAL(3, (int)g_sent.size());
+}
+
+void test_pin_wrong_sid_and_foreign_negative_are_bad()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 2, 0);
+    rx(e, {0x03, 0x62, 0xC1, 0x00}, 1);                      // not 61
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 2, 2);
+    rx(e, {0x03, 0x7F, 0x10, 0x12}, 3);                      // a 7F to another service
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 2, 4);
+    rx(e, {0x02, 0x7F, 0x21}, 5);                            // a 7F too short for an NRC
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+}
+
+void test_pin_single_frame_lengths_and_an_ecu_flow_control()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 2, 0);
+    rx(e, {0x30, 0x00, 0x00}, 1);                            // an FC from the ECU: not ours to read
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    rx(e, {0x00, 0x61}, 2);                                  // SF of length 0
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 2, 3);
+    rx(e, {0x05, 0x61, 0xC1}, 4);                            // says 5, carries 2
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 2, 5);
+    rx(e, {0x02, 0x61, 0xC1, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA}, 6);   // padded: the length rules
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
+    TEST_ASSERT_EQUAL(2, e.replyLen());
+}
+
+void test_pin_pending_waits_5_s_from_its_frame_then_times_out()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 2, 0);
+    rx(e, {0x03, 0x7F, 0x21, 0x78}, 100);
+    e.tick(100 + PENDING_TIMEOUT_MS - 1);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    e.tick(100 + PENDING_TIMEOUT_MS);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Timeout);
+    // After the timeout the next request has the 1 s limit again.
+    e.clear();
+    e.start(REQ, 2, 10000);
+    e.tick(10000 + REPLY_TIMEOUT_MS);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Timeout);
+}
+
+void test_pin_refused_sends_nothing_and_a_result_needs_no_clear()
+{
+    Exchange e(fakeSend, nullptr);
+    const uint8_t w[] = {0x3B, 0x01};
+    TEST_ASSERT_FALSE(e.start(w, 2, 0));
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Refused);
+    TEST_ASSERT_EQUAL(0, (int)g_sent.size());
+    TEST_ASSERT_TRUE(e.start(REQ, 2, 1));                    // a result is not Waiting: start again
+    rx(e, {0x02, 0x61, 0xC1}, 2);
+    TEST_ASSERT_TRUE(e.start(REQ, 2, 3));
+    TEST_ASSERT_EQUAL(0, e.replyLen());                      // the old reply is gone
+    e.tick(3);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+}
+
+void test_pin_each_ecu_reads_only_its_reply_id_and_flows_to_its_own()
+{
+    Exchange u(fakeSend, nullptr, UCH_REQ, UCH_RESP);
+    const uint8_t r[] = {0x21, 0x14};
+    TEST_ASSERT_TRUE(u.start(r, 2, 0));
+    rx(u, {0x10, 0x20, 0x61, 0x14, 0, 0, 0, 0}, 1, CLIM_RESP);   // the climate's id
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+    rx(u, {0x10, 0x20, 0x61, 0x14, 0, 0, 0, 0}, 2, UCH_RESP);
+    TEST_ASSERT_EQUAL(2, (int)g_sent.size());
+    TEST_ASSERT_EQUAL_HEX32(UCH_REQ, g_sent[1].id);
+    Exchange g(fakeSend, nullptr, ENG_REQ, ENG_RESP);
+    const uint8_t d[] = {0x17, 0xFF, 0x00};
+    TEST_ASSERT_TRUE(g.start(d, 3, 0));
+    rx(g, {0x10, 0x0B, 0x57, 0x03, 0, 0, 0, 0}, 1, ENG_RESP);
+    TEST_ASSERT_EQUAL_HEX32(ENG_REQ, g_sent.back().id);
+    TEST_ASSERT_EQUAL(3, (int)g_sent.back().d.size());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_only_the_sweeps_four_requests_are_allowed_and_nothing_else_leaves);
+    RUN_TEST(test_pin_a_reply_over_64_bytes_is_bad_and_gets_no_flow_control);
+    RUN_TEST(test_pin_wrong_sid_and_foreign_negative_are_bad);
+    RUN_TEST(test_pin_single_frame_lengths_and_an_ecu_flow_control);
+    RUN_TEST(test_pin_pending_waits_5_s_from_its_frame_then_times_out);
+    RUN_TEST(test_pin_refused_sends_nothing_and_a_result_needs_no_clear);
+    RUN_TEST(test_pin_each_ecu_reads_only_its_reply_id_and_flows_to_its_own);
     RUN_TEST(test_a_session_reply_50_c0_is_ok);
     RUN_TEST(test_decode_2190_setpoint_blower_distribution);
     RUN_TEST(test_the_request_is_02_21_c1_to_0x744_unpadded);
