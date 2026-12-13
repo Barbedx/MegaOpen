@@ -36,7 +36,7 @@ Companion v2 (four sections, one shared car stage), «Хмара» (one place fo
 
 ### Fixed
 - Companion: **the app updates itself only after the board has confirmed its OTA**: it used to install as soon as the board reported the new tag, while the image was still on trial and could still roll back. Now it waits for the tag and no trial left; a rollback stops the update with the board's reason.
-- The board rebooted in a loop as soon as it pushed to GitHub over HTTPS: the `netjob` task's stack ran out in the TLS handshake (verifying GitHub's ECDSA certificate), because the log push's step functions were inlined into one 2.6 kB frame. They run in their own frames again (`src/net/LogPush.cpp`).
+- The board rebooted in a loop as soon as it pushed to GitHub over HTTPS: the `netjob` task's stack ran out in the TLS handshake (verifying GitHub's ECDSA certificate), because the log push's step functions were inlined into one 2.6 kB frame. They run in their own frames again (`src/net/LogPush.cpp`). That was not enough for the push over the board's own WiFi: one PUT used 7.1 kB of the 8 kB stack, and a later one ran past its end into the heap (a heap assert under `esp_http_client_cleanup`). The `netjob` stack is 12 kB now (`src/app/TaskPlan.h`). Through Companion the push uses ~4.3 kB.
 - `/api/cloud` carried garbage in `sha`, `err`, `repo`, `device` and the device list's fields: the JSON kept pointers into a snapshot gone before the reply was sent (ArduinoJson takes a `const char[N]` as a literal). Every string is copied now.
 
 ## [1.20.9] - 2026-12-13

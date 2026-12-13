@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — a boot number reused on the same device name lands in an
+  old folder, and the push takes GitHub's 422 as "sent".** The bench
+  mo-8428's `sys/boots` started again (now 99..102) while megaopen-logs still
+  holds `mo-8428/boot-00071..00208` from October. On 1.22.0 (2d12647):
+  `flash-00..07.log` of boots 93..99 got 422 and were counted as sent
+  (`src/net/LogPush.cpp:561,698,752,802` "422: sent before, the reply was
+  lost"), so those flash logs never went up; the live parts walked
+  `boot-00099/0000..0073.log` one 422 at a time, ~7 s each (`failed()`,
+  `++*part` at `:299`), so this boot's log would have waited ~35 min behind
+  283 old parts, and each 422 doubles `s_backoff` (`:300`). Happens only
+  after a lost NVS (factory reset, a new board under an old name); the car's
+  mo-4580 is unaffected. Evidence: `dist/reports/logs-path/gateway.txt`.
+- **2026-12-13 — `tools/usb_link.py gateway` exits when the board
+  re-enumerates** (a reboot or OTA: `USBError [Errno 5]` in `_read`, then the
+  main loop's PING fails). The bench stand-in for Companion has to be
+  restarted by hand after every reboot; Companion reconnects.
 - **2026-12-13 — PsychicHttp cuts every request body at its first NUL.**
   `PsychicRequest::loadBody` (`.pio/libdeps/*/PsychicHttp/src/PsychicRequest.cpp:157`)
   reads `content_len` bytes and then does `_body = String(buf)`, so a binary
