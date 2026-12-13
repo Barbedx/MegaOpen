@@ -12,6 +12,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The OBD adapter as an ELM327** (step 2): pyren, RenScan and Car Scanner connect to the board as to a WiFi ELM327, TCP 35000 on the board's AP (192.168.4.1) or its station IP, while the adapter is on; Companion's bridge reaches the same ELM through `POST /api/obd/elm {sid, cmd}`. The ELM (`src/diag/ElmEngine.*`) speaks both framings: CAF1 (the ELM does ISO-TP, `0:`/`1:` lines) and CAF0 (raw frames, pyren's way); a multi-frame request from the app is collected and goes to the gate whole, so the tiers check the full request. A refused request reads as the ECU's `7F <sid> 22`, an id outside the table as `NO DATA`, a silent bus as `CAN ERROR`; K-line and 29-bit answer `?`. One session at a time (TCP or one bridge client): the other way in gets `BUS BUSY` / 409 until the first is idle 30 s; a second TCP client waits until the first disconnects. The reply ends as soon as the ISO-TP message is complete, no ELM timeout wait.
 - Companion: **OBD bridge**, an ELM327 on 127.0.0.1:35000 for the head unit's own apps; each command line goes to the board's `POST /api/obd/elm`, one client and one command at a time. Settings › Connection, off by default.
 
+### Changed
+- **One ISO-TP core** (`src/diag/IsoTp.*`): the climate, indicator and engine reads (`Diag::Exchange`) and the OBD adapter (`Obd::Transfer`) are thin wrappers over it, each with its own allowlist; nothing changes on the bus (`docs/design/can-architecture.md`, step 1).
+
 ## [1.22.1] - 2026-12-13
 
 ### Added

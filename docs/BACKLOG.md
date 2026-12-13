@@ -17,13 +17,6 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-13: the OBD adapter has its own ISO-TP beside `Diag::Exchange`.**
-  `Diag::Obd::Transfer` (`src/diag/ObdGate.cpp`) reassembles SF/FF/CF, sends the
-  flow control, waits out `7F xx 78` and reads the NRC, as `Exchange::onFrame`
-  (`src/diag/ClimDiag.cpp`) does. `docs/design/obd-adapter.md` said `Exchange`
-  "grows into the one gate". One receiver for both (each keeps its own
-  allowlist) touches the climate, UCH and engine reads, which the bench cannot
-  test (no ECU): for the owner to schedule.
 - **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
   atomics and two semaphores in `src/app/CarDiag.cpp` do what
   `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:
@@ -1973,6 +1966,10 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **The OBD adapter's own ISO-TP beside `Diag::Exchange`** (2026-12-13): both
+  are wrappers over `Diag::IsoTp` now (`cb0e9e1`, before 1.22.2). Not yet seen
+  against a real ECU since.
 
 - **Cloud: `LogPush::View::name` holds a whole name** (2026-12-13, S2
   c096101): `NAME_BYTES + 1` (24 UTF-8 characters, up to 96 bytes), not
