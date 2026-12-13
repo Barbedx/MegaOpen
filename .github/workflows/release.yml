@@ -27,7 +27,9 @@ permissions:
 
 env:
   PLATFORMIO_VERSION: "6.1.19"
-  ENVS: "t2can t2can_usbhid direct"
+  # Only the image the car runs (owner, 2026-12-13); t2can_usbhid and direct stay
+  # in the repo and in CI's compile checks, but are not released.
+  ENVS: "t2can"
   GH_TOKEN: ${{ github.token }}
 
 jobs:
