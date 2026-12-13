@@ -70,6 +70,18 @@
     <string name="conn_not_found">У цій мережі плати нема</string>
     <string name="conn_autostart">Запускати разом з магнітолою</string>
     <string name="conn_autostart_note">Якщо магнітола закриває фонові застосунки, вимкніть для цього оптимізацію батареї або додайте його в автозапуск.</string>
+    <string name="obd_title">OBD-міст</string>
+    <string name="obd_on">OBD-міст для застосунків (ELM327, 127.0.0.1:35000)</string>
+    <string name="obd_on_note">Car Scanner, pyren, RenScan: оберіть WiFi-адаптер ELM327 на 127.0.0.1, порт 35000. Адаптером відповідає плата.</string>
+    <string name="obd_any">Доступ з мережі</string>
+    <string name="obd_any_note">Усі адреси, не лише ця магнітола: телефон на її точці доступу дістає міст за адресою магнітоли. Тоді з машиною може говорити будь-хто в цій мережі.</string>
+    <string name="obd_state">Міст</string>
+    <string name="obd_state_off">вимкнено</string>
+    <string name="obd_state_listening">чекає на застосунок</string>
+    <string name="obd_state_client">застосунок підключено</string>
+    <string name="obd_state_failed">порт 35000 зайнятий</string>
+    <string name="obd_counts">команд: %1$d</string>
+    <string name="obd_error">остання помилка: %1$s</string>
 
     <string name="diag_usb_unplugged">USB: плату не підключено</string>
     <string name="diag_usb_permission">USB: плата підключена, доступ не дозволено</string>

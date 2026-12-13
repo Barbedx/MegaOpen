@@ -77,6 +77,18 @@
     <string name="conn_not_found">No board on this network</string>
     <string name="conn_autostart">Start with the head unit</string>
     <string name="conn_autostart_note">If the head unit closes background apps, exempt this one from battery optimisation or put it on its auto-start list.</string>
+    <string name="obd_title">OBD bridge</string>
+    <string name="obd_on">OBD bridge for apps (ELM327, 127.0.0.1:35000)</string>
+    <string name="obd_on_note">Car Scanner, pyren, RenScan: choose a WiFi ELM327 adapter at 127.0.0.1, port 35000. The board answers as the adapter.</string>
+    <string name="obd_any">Access from the network</string>
+    <string name="obd_any_note">Every address, not only this head unit: a phone on its hotspot reaches the bridge at the head unit\'s address. Anyone on that network can then talk to the car.</string>
+    <string name="obd_state">Bridge</string>
+    <string name="obd_state_off">off</string>
+    <string name="obd_state_listening">waiting for an app</string>
+    <string name="obd_state_client">app connected</string>
+    <string name="obd_state_failed">port 35000 taken</string>
+    <string name="obd_counts">commands: %1$d</string>
+    <string name="obd_error">last error: %1$s</string>
 
     <!-- Diagnostics -->
     <string name="diag_usb_unplugged">USB: no board plugged in</string>

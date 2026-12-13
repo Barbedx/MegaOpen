@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.car.CarHistory
@@ -76,6 +77,10 @@ class CompanionService : LifecycleService() {
         lifecycleScope.launch { graph.car.run() }
         // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.
         lifecycleScope.launch { graph.route.run() }
+        // «OBD-міст»: the ELM server on 127.0.0.1:35000 while the setting is on; closed with the service.
+        lifecycleScope.launch {
+            graph.obd.run(graph.settings.values.map { s -> if (s.loaded && s.obdOn) s.obdAny else null })
+        }
         // The graphs' samples on their own clock (a frame comes only on a change), one history for the app.
         lifecycleScope.launch {
             while (true) {
