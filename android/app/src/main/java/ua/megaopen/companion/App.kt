@@ -100,6 +100,8 @@ class AppGraph(app: Application) {
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
     /** The «Хмара» page's client (cloud/CloudClient): one per graph. */
     val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
+    /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
+    val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
     val speaker by lazy { Speaker(app) }
 
     /**

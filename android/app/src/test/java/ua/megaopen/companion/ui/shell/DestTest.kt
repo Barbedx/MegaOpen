@@ -16,6 +16,8 @@ class DestTest {
         assertEquals(Dest.Settings(SettingsPage.Updates), Dest.parse("settings/updates"))
         assertEquals(Dest.Settings(SettingsPage.CarLook), Dest.parse("settings/car-look"))
         assertEquals(Dest.Settings(SettingsPage.Permissions), Dest.parse("settings/permissions"))
+        assertEquals(Dest.Settings(SettingsPage.ShareRoute), Dest.parse("settings/share-route"))
+        assertEquals("settings/share-route", Dest.Settings(SettingsPage.ShareRoute).path)
         assertEquals(Dest.Service(ServicePage.Manual), Dest.parse("service/manual"))
         assertEquals(Dest.Service(ServicePage.TestAlerts), Dest.parse("service/test-alerts"))
     }

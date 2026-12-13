@@ -106,6 +106,21 @@ class SettingsFileTest {
         assertEquals(dev.copy(volume = 10), SettingsFile.decode(SettingsFile.encode(other), dev))
     }
 
+    /** «Маршрут з телефону»: the topic is a pairing secret; it and its switch and app stay on this device. */
+    @Test fun theSharedRouteStaysOnTheDevice() {
+        val topic = "mo-Zm9vYmFyZm9vYmFyZm9vYg"
+        val dev = base.copy(routeOn = true, routeTopic = topic, routeApp = "waze")
+        for (k in listOf("routeOn", "routeTopic", "routeApp")) assertTrue(k, k in SettingsFile.DEVICE_KEYS)
+        val text = SettingsFile.encode(dev)
+        assertFalse(text.contains(topic))
+        assertFalse(text.contains("route"))
+        assertEquals(text, SettingsFile.encode(base))
+        // a file from elsewhere, even one that names them, never changes them here
+        val other = JSONObject(SettingsFile.encode(base.copy(volume = 10)))
+            .put("routeOn", false).put("routeTopic", "mo-someone-elses").put("routeApp", "geo").toString()
+        assertEquals(dev.copy(volume = 10), SettingsFile.decode(other, dev))
+    }
+
     @Test fun aBrokenFileChangesNothing() {
         val cur = base.copy(volume = 33, phrases = mapOf("door" to "x"))
         val good = JSONObject(SettingsFile.encode(base.copy(volume = 90)))

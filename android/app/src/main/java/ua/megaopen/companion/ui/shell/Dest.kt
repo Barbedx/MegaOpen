@@ -116,6 +116,8 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     Updates("updates"),
     /** «Хмара» (docs/design/cloud-sync.md): what the board keeps on GitHub, the app's file too. */
     Cloud("cloud"),
+    /** «Маршрут з телефону» (docs/design/share-route.md): a route shared on the phone opens in the navigation app. */
+    ShareRoute("share-route"),
     Permissions("permissions"),
     /** The board's own web page. */
     Board("board"),
