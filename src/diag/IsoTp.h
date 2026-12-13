@@ -46,6 +46,9 @@ namespace Diag
         // consecutive frames go out later). false also when the first frame
         // was not taken (SendFailed).
         bool start(uint32_t tx, uint32_t rx, const uint8_t* req, uint16_t n, uint32_t nowMs, uint32_t timeoutMs);
+        // The reply's room for the next request (the scheduler gives each
+        // client's own); ignored while one waits.
+        void setRoom(uint8_t* buf, uint16_t cap) { if (_st != Status::Waiting) { _buf = buf; _cap = cap; } }
         // The caller's policy refused: Refused, no reply.
         void refuse();
         // Every frame of the bus may come here; only the reply's id is read.

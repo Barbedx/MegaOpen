@@ -334,3 +334,32 @@ Open:
    separate range?
 3. The DDT watch needs the adapter switch (`diag/obd`) on. Or its own switch,
    read tier only, so monitoring does not open TCP 35000?
+
+## 6. Progress (for whoever continues)
+
+Branch `refactor/can-steps` (worktree `MegaOpen-wt/can-steps`), from local
+`release/1.22` 4addbd3 (1.22.2, not pushed when started; rebase on the pushed
+one). Owner 2026-12-14: steps 2-10 in a row, no car drives between; 2-7 must,
+8-10 as time allows, 11 not now; decisions: DDT watch its own slot range
+(not the formulas' 64), its own read-only switch (does not open TCP 35000),
+built-in diag signals named like the others and not sent to the HU by
+default. Each step: one commit, `pio test -e native` + `check_rules` green.
+
+How the clients plug in (steps 2-4): a client holds a `Diag::Port`
+(`src/diag/Scheduler.h`), which has Exchange's API (start / status / reply /
+clear); start() checks the client's policy and queues; `Diag::Scheduler`
+sends one request at a time by the order of `add()`, owns the IsoTp, the
+bucket (all frames), the gates (trial, fault, quiet, tx refused: the port's
+`gate()`), normal mode as leases, and the app's ECU holds. CarDiag's own
+logic keeps its code with `s_ex/s_uex/s_eex` as ports.
+
+- [x] 1. `Diag::IsoTp` (cb0e9e1, in 1.22.2)
+- [x] 2. `Diag::Scheduler` + `Diag::Port`, no clients yet (test_scheduler)
+- [ ] 3. the app as the first client; RR tickets with a counted payload
+- [ ] 4. climate, UCH, engine, sweep on ports; Exchange deleted; leases replace the setTransmit calls
+- [ ] 5. non-blocking `/api/obd/req` and `/api/obd/elm`; Companion bridge and RenScan poll
+- [ ] 6. origin per signal
+- [ ] 7. UCH / engine values as signals; ui notify; cabin vs setpoint test
+- [ ] 8. sources table, `/api/sources`
+- [ ] 9. DdtWatch + car file `watch` section
+- [ ] 10. Companion «Моніторинг» / «Діагностика»
