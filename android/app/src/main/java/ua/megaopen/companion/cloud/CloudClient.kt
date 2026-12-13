@@ -14,7 +14,6 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.board.Board
-import java.util.WeakHashMap
 
 /**
  * Settings › Cloud's talk with the board (docs/design/cloud-sync.md §2.2, §2.4): `/api/cloud`
@@ -182,14 +181,7 @@ class CloudClient(
         /** The list is read afresh when the page opens and it is older than this (Cloud.h devices()). */
         const val DEVICES_STALE_S = 60L
 
-        private val clients = WeakHashMap<AppGraph, CloudClient>()
-
-        /**
-         * The one client of [graph]. CONTRACT REQUEST: an `AppGraph.cloud` (App.kt is frozen for
-         * this package); until then it lives beside the graph here.
-         */
-        fun of(graph: AppGraph): CloudClient = synchronized(clients) {
-            clients.getOrPut(graph) { CloudClient(graph.scope, graph.connection.board) }
-        }
+        /** The one client of [graph]: [AppGraph.cloud]. */
+        fun of(graph: AppGraph): CloudClient = graph.cloud
     }
 }

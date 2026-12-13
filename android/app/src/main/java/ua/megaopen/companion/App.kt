@@ -98,6 +98,8 @@ class AppGraph(app: Application) {
     val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
     /** The app file to the board and back (cloud/AppSync, docs/design/cloud-sync.md §2.4). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
+    /** The «Хмара» page's client (cloud/CloudClient): one per graph. */
+    val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
     val speaker by lazy { Speaker(app) }
 
     /**
