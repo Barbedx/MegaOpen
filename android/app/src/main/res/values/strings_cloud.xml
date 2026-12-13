@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings › Cloud (docs/design/cloud-sync.md §2.4, §2.5): packages S0, S4, S5. The same words as
      the board's page (web/i18n cl.*, e.cl_*); the error words are cl_e_<code> for the board's e.<code>. -->
-<!-- tools:ignore UnusedResources: S0 lays the words down, S4/S5 use them; S4 drops the ignore. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+<resources>
     <string name="cl_page">Cloud</string>
     <string name="cl_sync_now">Sync now</string>
     <string name="cl_board_offline">The board is not reachable: the cloud is the board\'s</string>
@@ -86,4 +85,25 @@
     <string name="cl_e_cl_name">The name: at most 24 characters, no control characters</string>
     <string name="cl_e_cl_app_json">The app\'s file is not JSON</string>
     <string name="cl_e_cl_app_big">The app\'s file is over 16 kB</string>
+    <string name="cl_e_push_can_mb">Daily limit: from 1 to 5000 MB</string>
+    <string name="cl_e_push_token_bad">A token is Latin letters, digits and _, 20–255 characters</string>
+    <string name="cl_e_push_repo_bad">The repository as owner/name</string>
+    <string name="cl_e_link">The board did not answer: try again</string>
+    <string name="cl_e_other">The board refused: %1$s</string>
+
+    <!-- S4: the page's own words -->
+    <string name="cl_loading">Asking the board</string>
+    <string name="cl_board_old">This board has no Cloud: update its firmware</string>
+    <string name="cl_board_failed">The board did not answer (%1$s)</string>
+    <string name="cl_save">Save</string>
+    <string name="cl_cancel">Cancel</string>
+    <string name="cl_repo_hint">owner/name</string>
+    <string name="cl_token_new">New token</string>
+    <string name="cl_u_s">%1$d s</string>
+    <string name="cl_u_min">%1$d min</string>
+    <string name="cl_u_h">%1$d h</string>
+    <string name="cl_u_d">%1$d d</string>
+    <string name="cl_u_b">%1$d B</string>
+    <string name="cl_u_kb">%1$d kB</string>
+    <string name="cl_u_mb">%1$s MB</string>
 </resources>
