@@ -126,11 +126,17 @@ namespace App
         // board, and the next boot's backlog did it again (the car, 12 boots,
         // 1.6.0-rc5). The stack holds the TLS handshake and the OTA download,
         // and must be internal: the flash writes run with the cache off.
-        // 8192 was GhOta's, proven by every install; the push used 3.5 kB
-        // (boot 190's coredump).
+        // 8192 was GhOta's; the push through the app peaks at ~4.3 kB. The
+        // push over the board's own TLS does not fit even with the STEPs
+        // (check_rules): 7.1 kB used on one PUT (`stack 1100 of 8192
+        // unused`), and the next one ran past the end into the heap block
+        // below the stack (bench boot 100, 1.22.0: assert in multi_heap_free
+        // under esp_http_client_cleanup; the freed block, 0x3fcd0b80, sits
+        // right below the stack's 0x3fcd0e34). 12288: 4 kB more internal
+        // RAM, taken once.
         constexpr UBaseType_t NETJOB_PRIO  = 0;
         constexpr int         NETJOB_CORE  = 0;
-        constexpr uint32_t    NETJOB_STACK = 8192;
+        constexpr uint32_t    NETJOB_STACK = 12288;
 
         // LogBus (src/utils/LogBus.h): below everything, on the WiFi core.
         // 4096: the sinks format a timestamp and may call into LittleFS.
