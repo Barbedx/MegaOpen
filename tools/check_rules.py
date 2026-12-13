@@ -389,6 +389,18 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
                   'only CarDiag transmits on CAN A (the climate and UCH reads, src/diag/ClimDiag.h)')
 
+# ---- the netjob stack: LogPush's steps stay out of runPush's frame ---------------
+# Inlined, every step's buffers sat in runPush's frame under each PUT and the TLS
+# handshake overflowed the 8 kB netjob stack (1.22.0 boot loop). A step, and
+# getSha that a step calls, is defined STEP (noinline).
+lp_rel = 'src/net/LogPush.cpp'
+lp_src = strip_comments(read(lp_rel))
+for m in re.finditer(r'^[ \t]*(?:(STEP)[ \t]+)?(?:bool|int)[ \t]+(\w+Step|getSha)\s*\([^;{]*\)\s*\{', lp_src, re.M):
+    if not m.group(1):
+        problems.append('%s:%d: %s() without STEP  (inlined into runPush, its buffers sit under '
+                        'every PUT and the TLS handshake overflows the netjob stack)'
+                        % (lp_rel, line_of(lp_src, m.start()), m.group(2)))
+
 # ---- settings: one format, migrations in one place (src/cfg/Migrations.h) --------
 # Config.cpp reads only the NVS keys it writes. An old key is rewritten into the
 # new one by a step in Migrations.cpp before Config reads anything, never read

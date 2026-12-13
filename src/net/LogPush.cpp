@@ -38,6 +38,13 @@
 #define CFGSYNC_BASE "https://api.github.com"
 #endif
 
+// runPush's steps (one file each) are never inlined. Inlined, every step's
+// buffers sat in runPush's frame at once (2608 B, 736 B in 1.20.6), live under
+// each PUT; with putFile's 1.5 kB and the TLS handshake's ECDSA check of
+// GitHub's chain the 8 kB netjob stack ran out (stack watchpoint, boot loop
+// on 1.22.0 against api.github.com). Separate, only the running step's are.
+#define STEP __attribute__((noinline))
+
 namespace LogPush
 {
     namespace
@@ -520,7 +527,7 @@ namespace LogPush
         }
 
         // A coredump copied by app/BootLog, if one is there: true when it was tried.
-        bool crashStep(const char* repo, const char* tok)
+        STEP bool crashStep(const char* repo, const char* tok)
         {
             if (s_crashDone) return false;
             if (!LittleFS.exists("/crash")) { s_crashDone = true; return false; }
@@ -562,7 +569,7 @@ namespace LogPush
         }
 
         // The next chunk of an earlier boot's flash log: true when a PUT was tried.
-        bool pastStep(const char* repo, const char* tok)
+        STEP bool pastStep(const char* repo, const char* tok)
         {
             if (s_pastN < 0) { scanPast(); HEAP_CHECK("push scan"); }
             char* text = nullptr;
@@ -674,7 +681,7 @@ namespace LogPush
         // The oldest sealed segment in the recorder's RAM ring (S4), straight
         // from RAM: <dev>/cap/<session>/r<seq>.bin. True when a PUT was tried.
         // These go before the flash files: RAM is what a power cut loses.
-        bool segStep(const char* repo, const char* tok)
+        STEP bool segStep(const char* repo, const char* tok)
         {
             if (!s_can || !canBudgetLeft() || !Capture::unsentSegments()) return false;
             uint8_t* data = (uint8_t*)PsHeap::malloc(CapFormat::SEG_MAX);
@@ -705,7 +712,7 @@ namespace LogPush
 
         // The next part of the oldest closed recording file not sent yet: true
         // when a PUT was tried.
-        bool canStep(const char* repo, const char* tok)
+        STEP bool canStep(const char* repo, const char* tok)
         {
             if (!s_can || !canBudgetLeft()) return false;
             const size_t n = capFiles();
@@ -758,7 +765,7 @@ namespace LogPush
 
         // The status snapshot, when one is due: true when it was tried (one
         // file a job, like the other steps).
-        bool snapStep(const char* repo, const char* tok)
+        STEP bool snapStep(const char* repo, const char* tok)
         {
             if (!s_snapFn || !s_okAt) return false;   // after this boot's first log part
             if (s_snapAt && millis() - s_snapAt < SNAP_MS) return false;
@@ -788,7 +795,7 @@ namespace LogPush
 
         // GitHub's sha of <repo>/<dev>/<rel>, to replace the file: the HTTP
         // status (200: `sha` set; 404: no file; -1: no answer or not read).
-        int getSha(const char* repo, const char* tok, const char* rel, char sha[41])
+        STEP int getSha(const char* repo, const char* tok, const char* rel, char sha[41])
         {
             sha[0] = 0;
             char url[220];
@@ -868,7 +875,7 @@ namespace LogPush
         // The board's card, <dev>/device.json, when due (once a boot, after
         // the boot's first file; again after a rename): true when it was
         // tried (one file a job). docs/design/cloud-sync.md §2.6.
-        bool devStep(const char* repo, const char* tok)
+        STEP bool devStep(const char* repo, const char* tok)
         {
             char name[sizeof(s_name)];
             portENTER_CRITICAL(&s_mux);
