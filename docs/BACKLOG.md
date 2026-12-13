@@ -1263,14 +1263,16 @@ where.
   schema step for it was dropped with the old migrate(): a board that still
   stores it reads as Carminat (the registry's first row). Both known boards
   store `carminat`.
-- **2026-12-12 — P03: the app's «підтвердження» step is not the board's
-  confirm.** `BoardFlash.flash` returns Ok as soon as `/api/status` `tag`
-  equals the release's tag, i.e. right after the reboot; the board's own
-  OTA confirm (`src/app/OtaTrial.*`, 60 s healthy, else revert at 180 s)
-  comes later, so the app installs itself while the board may still roll
-  back. The new UpdateRunner keeps that (BoardFlash is not to change in P03).
-  `android/.../update/BoardFlash.kt` (`flash`, the repeat(40) loop),
-  `update/UpdateRunner.kt` (Step.BoardConfirm).
+- **2026-12-12 — P03: the app's «підтвердження» step was not the board's
+  confirm. FIXED in the P03 follow-up commit (owner's ask).** `BoardFlash.flash`
+  returned Ok as soon as `/api/status` `tag` equalled the release's tag,
+  right after the reboot, while the image was still on trial
+  (`src/app/OtaVerdict.h`: confirmed once started, revert at START_MS 15 s),
+  so the app could install itself before the board confirmed. Now Ok needs
+  `BoardFlash.confirmed` (the tag and `ota.trial` false); the rollback check
+  only counts on another tag. `android/.../update/BoardFlash.kt`,
+  `update/UpdateRunner.kt` (Step.BoardConfirm lasts until then);
+  BoardFlashOtaTest, UpdateRunnerTest `theAppWaitsUntilTheBoardConfirms…`.
 - **2026-12-12 — P03: BoardFlash tells no phase.** `flash` is one call
   (start, upload, wait); UpdateRunner learns the send / write / reboot /
   confirm steps by wrapping the Board and watching its requests

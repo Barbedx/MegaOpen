@@ -132,7 +132,9 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
                     val data = ops.firmwareBytes(f) { v -> if (step == Step.BoardDownload) at(Step.BoardDownload, v.coerceIn(0, 100)) }
                     go(Step.BoardSend)
                     // The board's requests tell the steps: its percent while it writes, the end
-                    // of the upload (it reboots then), its first answer after (waiting for the tag).
+                    // of the upload (it reboots then), its first answer after: from there «confirm» lasts
+                    // until flash returns Ok, i.e. the board runs the new tag and has confirmed it
+                    // (BoardFlash.confirmed, `ota.trial` false); the app installs only after that.
                     var uploaded = false
                     val watch = { r: Board ->
                         Watched(r) { path, answered ->
