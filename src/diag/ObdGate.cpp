@@ -37,7 +37,7 @@ namespace Diag
             switch (req[0]) {
                 // OBD-II modes (physical), KWP / UDS reads, tester present.
                 case 0x01: case 0x02: case 0x03: case 0x05: case 0x06: case 0x07: case 0x09: case 0x0A:
-                case 0x12: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x21: case 0x22: case 0x23:
+                case 0x12: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x21: case 0x22:
                 case 0x3E:
                     return Tier::Read;
                 case 0x10:   // sessions: the default and the extended ones only
@@ -46,9 +46,10 @@ namespace Diag
                         case 0xC0: case 0x81: case 0x01: case 0x03: return Tier::Read;
                         default: return Tier::Never;
                     }
-                // Clear, write, actuators, routines, security access.
+                // Clear, write, actuators, routines, security access; and 23,
+                // a read of any memory address (RAM, calibration).
                 case 0x04: case 0x08: case 0x14: case 0x2E: case 0x3B: case 0x30: case 0x2F:
-                case 0x31: case 0x32: case 0x33: case 0x27:
+                case 0x31: case 0x32: case 0x33: case 0x27: case 0x23:
                     return Tier::Modify;
                 case 0x11:   // ECU reset; 11 40 never (RenScan blocks it too)
                     return n >= 2 && req[1] == 0x40 ? Tier::Never : Tier::Modify;
@@ -94,13 +95,23 @@ namespace Diag
             return (uint16_t)(1 + (n - 6 + 6) / 7);
         }
 
+        bool standing(bool pinned, uint32_t stampMs, int32_t speedX100, uint32_t lastFrameMs, uint32_t now)
+        {
+            if (pinned || !stampMs || !lastFrameMs) return false;
+            if ((uint32_t)(now - stampMs) > SPEED_MAX_AGE_MS) return false;
+            if ((uint32_t)(now - lastFrameMs) > SPEED_MAX_AGE_MS) return false;
+            return speedX100 >= 0 && speedX100 < STANDING_BELOW_X100;
+        }
+
         void Bucket::refill(uint32_t now)
         {
             if (!_started) { _started = true; _at = now; return; }
-            const uint32_t add = (uint32_t)(now - _at) * _rate / 1000u;
+            // 64 bits: (now - _at) * rate passes 2^32 after ~12 h at 100/s.
+            const uint64_t add = (uint64_t)(uint32_t)(now - _at) * _rate / 1000u;
             if (!add) return;
-            _tokens = _tokens + add > _burst ? _burst : _tokens + add;
-            _at += add * 1000u / _rate;
+            if (_tokens + add >= _burst) { _tokens = _burst; _at = now; return; }
+            _tokens += (uint32_t)add;
+            _at += (uint32_t)(add * 1000u / _rate);
         }
 
         uint16_t Bucket::tokens(uint32_t now)

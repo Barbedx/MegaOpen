@@ -181,7 +181,6 @@ namespace App
             struct Job {
                 uint32_t tx = 0, timeoutMs = 0;
                 uint16_t n = 0;
-                bool     armed = false, standing = false;
                 CarDiag::ObdRes res;
             };
             Job      s_jobData;                      // the holder of s_job's state writes it
@@ -205,9 +204,12 @@ namespace App
                 return obdBusy() || (s_obdOn.load(std::memory_order_relaxed) && s_obdAt &&
                                      (uint32_t)(now - s_obdAt) < OBD_TX_HOLD_MS);
             }
+            // Diag::Obd::standing: a fresh decoded speed under 1 km/h, the bus alive.
             bool standing()
             {
-                return s_state && s_state->has(Vehicle::SIG_SPEED) && s_state->get(Vehicle::SIG_SPEED) < 100;
+                if (!s_state || !s_anyFrame) return false;
+                return Diag::Obd::standing(s_state->pinned(Vehicle::SIG_SPEED), s_state->stamp(Vehicle::SIG_SPEED),
+                                           s_state->decoded(Vehicle::SIG_SPEED), s_lastFrameMs, millis());
             }
             bool armedNow()
             {
@@ -1117,8 +1119,11 @@ namespace App
                 s_obdTxId = s_jobData.tx;
                 s_obdLastMs.store(s_obdAt);
                 s_obdLastTx.store(s_obdTxId);
+                // The arm and the standing read again now, at the send: the
+                // queue may have held the job while the car started moving or
+                // the arm ran out.
                 const Diag::Obd::Verdict v = s_otx->start(s_jobData.tx, s_reqBuf, s_jobData.n, now, s_jobData.timeoutMs,
-                                                          s_jobData.armed, s_jobData.standing);
+                                                          armedNow(), standing());
                 if (v != Diag::Obd::Verdict::Ok) { s_otx->clear(); obdDone(Diag::Obd::code(v)); return false; }
                 if (Diag::Obd::tierOf(s_reqBuf, s_jobData.n) == Diag::Obd::Tier::Modify) {
                     static char b[3 * 24 + 1];
@@ -1460,8 +1465,6 @@ namespace App
             s_jobData.tx = in.tx;
             s_jobData.n = in.n;
             s_jobData.timeoutMs = in.timeoutMs;
-            s_jobData.armed = armed;
-            s_jobData.standing = stand;
             s_jobData.res = ObdRes();
             xSemaphoreTake(s_obdDone, 0);                 // a give nobody took
             s_job.store(J_PENDING);

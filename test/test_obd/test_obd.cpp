@@ -49,6 +49,36 @@ void test_reads_pass_on_any_pair()
     TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x752, {0x3E, 0x01}));
     TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x7E0, {0x01, 0x0C}));
     TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x7E0, {0x1A, 0x80}));
+    TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x7E0, {0x12, 0x00}));
+}
+
+// 23 reads any address (RAM, calibration): under the arm (review 2026-12-13).
+void test_read_memory_by_address_needs_the_arm()
+{
+    TEST_ASSERT_EQUAL(Verdict::Arm, chk(0x7E0, {0x23, 0x00, 0x10, 0x00, 0x04}));
+    TEST_ASSERT_EQUAL(Verdict::Moving, chk(0x7E0, {0x23, 0x00, 0x10, 0x00, 0x04}, true, false));
+    TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x7E0, {0x23, 0x00, 0x10, 0x00, 0x04}, true, true));
+}
+
+// ---- standing ---------------------------------------------------------------------
+
+void test_standing_needs_a_fresh_decoded_speed()
+{
+    const uint32_t now = 100000;
+    TEST_ASSERT_TRUE(standing(false, now - 50, 0, now - 5, now));
+    TEST_ASSERT_TRUE(standing(false, now - 50, 99, now - 5, now));            // 0.99 km/h
+    TEST_ASSERT_FALSE(standing(false, now - 50, 100, now - 5, now));          // 1 km/h: moving
+    TEST_ASSERT_FALSE(standing(false, now - 50, 5000, now - 5, now));
+    TEST_ASSERT_FALSE(standing(false, 0, 0, now - 5, now));                   // never decoded
+    TEST_ASSERT_FALSE(standing(true, now - 50, 0, now - 5, now));             // pinned in the web UI
+    TEST_ASSERT_TRUE(standing(false, now - SPEED_MAX_AGE_MS, 0, now - 5, now));
+    TEST_ASSERT_FALSE(standing(false, now - SPEED_MAX_AGE_MS - 1, 0, now - 5, now));   // the speed frame stopped
+    // State::busSilent wrote a fresh 0, but the bus itself has been quiet.
+    TEST_ASSERT_FALSE(standing(false, now - 10, 0, now - 2000, now));
+    TEST_ASSERT_FALSE(standing(false, now - 10, 0, 0, now));
+    TEST_ASSERT_FALSE(standing(false, now - 10, -1, now - 5, now));
+    // Across millis()' wrap.
+    TEST_ASSERT_TRUE(standing(false, 0xFFFFFF00u, 0, 0xFFFFFFF0u, 0x00000100u));
 }
 
 void test_unknown_ids_are_refused()
@@ -127,6 +157,22 @@ void test_bucket_burst_then_rate()
     TEST_ASSERT_EQUAL_UINT16(0, b.tokens(4010));
 }
 
+// ~11.9 h idle: (now - at) * rate = 2^32 + 4, which a 32-bit product wraps to 4 (no refill).
+void test_bucket_after_a_long_idle()
+{
+    Bucket b(100, 200);
+    TEST_ASSERT_TRUE(b.take(200, 1000));
+    const uint32_t later = 1000u + 42949673u;
+    TEST_ASSERT_EQUAL_UINT16(200, b.tokens(later));
+    TEST_ASSERT_TRUE(b.take(200, later));
+    TEST_ASSERT_FALSE(b.take(1, later));
+    TEST_ASSERT_TRUE(b.take(1, later + 10));
+    // And across millis()' wrap (49.7 days).
+    Bucket w(100, 200);
+    TEST_ASSERT_TRUE(w.take(200, 0xFFFFFF00u));
+    TEST_ASSERT_TRUE(w.take(50, 0xFFFFFF00u + 600u));
+}
+
 void test_frames_for()
 {
     TEST_ASSERT_EQUAL_UINT16(1, framesFor(2));
@@ -148,6 +194,19 @@ void test_refused_sends_nothing()
     TEST_ASSERT_EQUAL(0, g_sent.size());
     const uint8_t w[] = {0x34, 0x00};
     TEST_ASSERT_EQUAL(Verdict::Never, t.start(0x7E0, w, 2, 0, 1000, true, true));
+    TEST_ASSERT_EQUAL(0, g_sent.size());
+}
+
+// CarDiag reads the arm and the standing again at the send: what the job
+// had when queued does not count. Here: queued armed, sent after the arm ran
+// out / the car moved -> nothing on the bus.
+void test_modify_checked_again_at_the_send()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    const uint8_t r[] = {0x14, 0xFF, 0x00};
+    TEST_ASSERT_EQUAL(Verdict::Ok, check(0x7E0, r, 3, true, true));           // when queued
+    TEST_ASSERT_EQUAL(Verdict::Arm, t.start(0x7E0, r, 3, 0, 1000, false, true));
+    TEST_ASSERT_EQUAL(Verdict::Moving, t.start(0x7E0, r, 3, 0, 1000, true, false));
     TEST_ASSERT_EQUAL(0, g_sent.size());
 }
 
@@ -303,6 +362,10 @@ int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_reads_pass_on_any_pair);
+    RUN_TEST(test_read_memory_by_address_needs_the_arm);
+    RUN_TEST(test_standing_needs_a_fresh_decoded_speed);
+    RUN_TEST(test_bucket_after_a_long_idle);
+    RUN_TEST(test_modify_checked_again_at_the_send);
     RUN_TEST(test_unknown_ids_are_refused);
     RUN_TEST(test_modify_needs_the_arm_and_standing);
     RUN_TEST(test_never_even_armed);
