@@ -33,6 +33,7 @@ import ua.megaopen.carview.Window
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.Measure
+import ua.megaopen.companion.car.stage.LocalCarStage
 import ua.megaopen.companion.car.valueOf
 import ua.megaopen.companion.car.withDerived
 import ua.megaopen.companion.ui.Dimens
@@ -49,7 +50,8 @@ import kotlin.math.roundToInt
  * from what it shows now; «Car data» gives it back; «Auto drive» is the demo (CarLook.demo,
  * the one demo switch, audit §3). Leaving the page gives the car back to the board (here and
  * in ServiceScreen). Under the controls: where the frame comes from and the «Dynamics» set's
- * graphs (AppGraph.history). Copied from car/CarControls and CarActivity.hand.
+ * graphs (AppGraph.history); the scene's fps when there is a stage (LocalCarStage). Copied from the
+ * old car controls and CarActivity.hand.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +76,10 @@ fun ManualPage(graph: AppGraph) {
             else -> stringResource(R.string.car_src_none)
         }), main = true)
         if (forcedDemo) Line(stringResource(R.string.svc_manual_forced_demo))
+        LocalCarStage.current?.let { stage ->
+            val fps by stage.fps.collectAsStateWithLifecycle()
+            Line(stringResource(R.string.svc_manual_fps, fps))
+        }
 
         Group(stringResource(R.string.svc_manual_drive)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.Gap), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
@@ -144,7 +150,7 @@ private fun Chip(on: Boolean, text: Int, suffix: String = "", click: () -> Unit)
     FilterChip(selected = on, onClick = click, label = { Text(stringResource(text) + suffix, fontSize = Dimens.Label) },
         modifier = Modifier.heightIn(min = 48.dp))
 
-/** One measure: its name and value now, and its last 15 s on a fixed range (Telemetry.Spark, larger). */
+/** One measure: its name and value now, and its last 15 s on a fixed range (as ValueBlock's spark, larger). */
 @Composable
 private fun Graph(m: Measure, s: FloatArray, now: Float?) {
     Column(Modifier.fillMaxWidth()) {

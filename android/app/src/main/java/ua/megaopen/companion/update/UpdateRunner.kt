@@ -17,7 +17,7 @@ import ua.megaopen.companion.settings.Settings
 /**
  * The update off the screen (architecture §4.4): runs in AppGraph.scope, so leaving the
  * Updates page stops nothing, and coming back shows the step it is at. The logic of the
- * old MoreScreen.UpdatesSection: one press updates both from one release, the board first
+ * old More screen's updates section: one press updates both from one release, the board first
  * (over the link, or its own address when this device reaches it), then, once the board
  * answers with the release's tag, this app. Without the app the board updates itself from
  * GitHub over WiFi (src/net/GhOta.*).

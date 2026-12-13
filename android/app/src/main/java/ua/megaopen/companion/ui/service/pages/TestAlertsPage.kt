@@ -25,7 +25,7 @@ import ua.megaopen.companion.ui.toast
  * Service › Test alerts: the seven buttons. The board raises the alert as if the car had
  * (`POST /api/alerts/test`); this app says it. The request runs on the app's scope
  * (AppGraph.scope, architecture §4.1: no network in a screen's scope), the answer is a toast.
- * Copied from HomeScreen «Перевірка».
+ * Copied from the old home screen's «Перевірка».
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -15,7 +15,7 @@ import ua.megaopen.companion.ui.ToggleRow
 /**
  * Settings › Car: behaviour (`car-behaviour`, architecture §3.6, §3.7, §3.8): picture in
  * picture on leaving, the launcher's slot, the door window (Always / Auto / Off, its size,
- * opacity, the car only). Copied from CarSettingsSheet; the overlay permission is a link to
+ * opacity, the car only). Copied from the old car settings sheet; the overlay permission is a link to
  * Settings › Permissions.
  */
 @Composable

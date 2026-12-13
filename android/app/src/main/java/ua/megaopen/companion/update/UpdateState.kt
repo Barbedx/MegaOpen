@@ -8,7 +8,7 @@ package ua.megaopen.companion.update
  * The runner writes no words: [Failed.message] is the exception's own text, and the page
  * puts it in a sentence; [RolledBack.why] is the board's code word (src/app/OtaTrial.cpp
  * rollbackWhy: hung, crashed, power_cut, low_voltage, no_start, else a reset), the page
- * says it in words (MoreScreen.rollbackWhyText today).
+ * says it in words (the old More screen did it as rollbackWhyText).
  */
 sealed interface UpdateState {
     /** Nothing checked yet in this process (or dismissed). */

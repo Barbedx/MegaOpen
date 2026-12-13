@@ -10,19 +10,9 @@
     <string name="state_wifi">По WiFi: %1$s</string>
     <string name="state_lost">%1$s не відповідає</string>
 
-    <string name="tab_home">Головна</string>
-    <string name="tab_voice">Голос</string>
     <string name="tab_board">Плата</string>
-    <string name="tab_more">Ще</string>
 
-    <string name="home_board">Плата</string>
     <string name="home_fw">Прошивка %1$s</string>
-    <string name="home_how">Підключіть плату до USB цього пристрою, оберіть її по Bluetooth або дайте застосунку знайти її по WiFi (Ще › Підключення).</string>
-    <string name="home_open_page">Відкрити налаштування плати</string>
-    <string name="home_voice">Голос</string>
-    <string name="home_said_none">Ще нічого не казав</string>
-    <string name="home_said">Останнє: %1$s</string>
-    <string name="home_test">Перевірка</string>
     <string name="home_test_note">Плата піднімає попередження, ніби це зробила машина (панель його не показує), а застосунок його каже.</string>
     <string name="home_test_sent">Надіслано на %1$s, слухайте</string>
     <string name="error_board">Плата не прийняла: %1$s</string>
@@ -57,8 +47,6 @@
     <string name="voice_tts_settings">Налаштування синтезу мовлення</string>
     <string name="voice_no_tts_settings">На цьому пристрої немає екрана синтезу мовлення</string>
     <string name="voice_engine_note">Голос — це синтез мовлення цього пристрою. Немає українського голосу: поставте його в налаштуваннях рушія (у Google він є) або оберіть English.</string>
-    <string name="voice_no_engine">На пристрої немає синтезу мовлення: поставте його (Google Speech Services).</string>
-    <string name="voice_no_lang">У рушія немає голосу цією мовою: поставте його або оберіть іншу.</string>
     <string name="voice_what">Що казати</string>
     <string name="voice_play">Сказати</string>
     <string name="voice_others">Озвучувати власні правила</string>
@@ -70,27 +58,7 @@
     <string name="board_saved">Збережено: %1$s</string>
     <string name="board_not_saved">Не збережено: %1$s</string>
 
-    <string name="upd_title">Оновлення</string>
-    <string name="upd_version">Версія %1$s, встановлено з %2$s</string>
-    <string name="upd_pre">Тестові версії (rc)</string>
-    <string name="upd_pre_note">Ще й кандидати в реліз, до фінальної версії</string>
-    <string name="upd_check">Перевірити</string>
-    <string name="upd_checking">Перевіряю GitHub…</string>
-    <string name="upd_available">Нова: %1$s</string>
-    <string name="upd_none">Це найновіша</string>
-    <string name="upd_install">Оновити до %1$s</string>
-    <string name="upd_confirm">Підтвердіть встановлення в системному вікні</string>
-    <string name="upd_allow">Дозвольте цьому застосунку встановлювати застосунки й натисніть «Оновити» ще раз</string>
-    <string name="upd_error">Не оновлено: %1$s</string>
     <string name="upd_not_installed">Не встановлено: %1$s</string>
-    <string name="upd_board_none">Плата не підключена: її прошивку не перевірено</string>
-    <string name="upd_board_no_image">Для цієї плати в релізах прошивки нема</string>
-    <string name="upd_board_found">На платі %1$s, на GitHub %2$s</string>
-    <string name="upd_board_current">На платі %1$s: найновіша (на GitHub %2$s)</string>
-    <string name="upd_board_downloading">Завантажую %1$s…</string>
-    <string name="upd_board_sending">Передаю на плату (%1$s), до трьох хвилин. Не вимикайте запалювання; на склі щитка видно відсотки</string>
-    <string name="upd_board_done">Плата на %1$s</string>
-    <string name="upd_board_late">Плата не повернулася з %1$s, тому застосунок не оновлено. Перевірте плату й натисніть «Оновити» ще раз</string>
 
     <string name="conn_title">Підключення</string>
     <string name="conn_note">По USB тут нічого не треба. По WiFi застосунок сам знайде плату (mDNS, потім адреси точки доступу); адресу вписуйте, лише якщо не знаходить.</string>
@@ -103,7 +71,6 @@
     <string name="conn_autostart">Запускати разом з магнітолою</string>
     <string name="conn_autostart_note">Якщо магнітола закриває фонові застосунки, вимкніть для цього оптимізацію батареї або додайте його в автозапуск.</string>
 
-    <string name="diag_title">Діагностика</string>
     <string name="diag_usb_unplugged">USB: плату не підключено</string>
     <string name="diag_usb_permission">USB: плата підключена, доступ не дозволено</string>
     <string name="diag_usb_connecting">USB: з\'єднуюсь…</string>
@@ -133,7 +100,6 @@
     <string name="notify_on">Показувати попередження сповіщеннями</string>
     <string name="window_on">Вікно поверх інших програм</string>
     <string name="window_note">Кожне попередження і кожен попап ваших правил (передача) на пару секунд поверх карти чи плеєра. Потрібен дозвіл «Поверх інших програм».</string>
-    <string name="window_allow">Дати дозвіл</string>
     <string name="notify_note">На екрані, поки попередження триває (фари досі вимкнені), і зникає, коли виправлено.</string>
     <string name="state_ble">По Bluetooth: %1$s</string>
     <string name="state_waiting_usb">Чекаю плату на USB</string>
@@ -161,8 +127,6 @@
     <string name="conn_ble_chosen">%1$s (%2$s)</string>
     <string name="conn_ble_pick">Обрати</string>
     <string name="conn_ble_forget">Забути</string>
-    <string name="conn_ble_permission">Дозволити Bluetooth</string>
-    <string name="conn_ble_denied">Без дозволу застосунок не може користуватися Bluetooth</string>
     <string name="conn_ble_off">Спершу увімкніть Bluetooth</string>
     <string name="pick_title">Оберіть плату</string>
     <string name="pick_scanning">Шукаю плати поруч…</string>
@@ -172,14 +136,8 @@
     <string name="pick_cancel">Скасувати</string>
     <string name="pick_location_note">Android до 12-го для пошуку ще потребує увімкненої геолокації.</string>
     <string name="diag_link_stats">Кадрів прийнято %1$d, надіслано %2$d, битих байтів %3$d; запитів %4$d, невдалих %5$d; інтернет плати %6$d</string>
-    <string name="media_title">Медіа</string>
-    <string name="media_access_off">Надайте «Доступ до сповіщень» один раз: тоді застосунок бачить, що грає на цьому пристрої (Spotify, YouTube Music, радіо), і передає це на панель плати разом з обкладинкою.</string>
-    <string name="media_access_open">Відкрити доступ до сповіщень</string>
     <string name="media_access_restricted">Перемикач сірий або «обмежене налаштування»? Відкрийте «Про застосунок», ⋮ угорі праворуч, «Дозволити обмежені налаштування», потім знову кнопку вище.</string>
-    <string name="media_access_app_info">Про застосунок</string>
     <string name="media_access_adb">Такого екрана на магнітолі нема: через adb, adb shell cmd notification allow_listener %1$s. Або трек із самої магнітоли: на платі «Джерело треку» = hu або auto.</string>
-    <string name="media_access_on">Доступ до сповіщень надано: що грає, іде на плату.</string>
-    <string name="media_no_settings">На цьому пристрої немає екрана доступу до сповіщень</string>
     <string name="media_none">Нічого не грає</string>
     <string name="media_playing">%1$s · грає</string>
     <string name="media_paused">%1$s · пауза</string>
@@ -202,17 +160,11 @@
     <string name="mdiag_copy_adb">Скопіювати adb</string>
     <string name="mdiag_copied">adb-команди скопійовано</string>
     <!-- 3D-машинка (car/CarActivity.kt, модуль :carview) -->
-    <string name="car_title">3D-машинка</string>
     <string name="car_label">MegaOpen 3D</string>
-    <string name="car_home_note">Двері, світло, швидкість і дорога — з канбокса магнітоли; плата додає кермо, туманки, стоп та інше. Згортається в картинку в картинці.</string>
-    <string name="car_open">Відкрити 3D-машинку</string>
     <string name="car_kmh">км/год</string>
     <string name="car_src_board">плата</string>
     <string name="car_src_demo">демо</string>
-    <string name="car_demo">Демо: вигадана поїздка</string>
     <string name="car_src_manual">вручну</string>
-    <string name="car_test">Перевірка вручну</string>
-    <string name="car_dev">Режим розробника (перевірка вручну, демо, fps)</string>
     <string name="car_t_fl">Передні ліві</string>
     <string name="car_t_fr">Передні праві</string>
     <string name="car_t_rl">Задні ліві</string>
@@ -246,9 +198,6 @@
     <string name="car_body_sedan">Седан</string>
     <string name="car_body_cc">CC (дах за сигналом)</string>
     <string name="car_door_window">Машинка поверх усіх програм, коли відчинені двері</string>
-    <string name="tel_title">Телеметрія</string>
-    <string name="tel_wheels">Шини (iTPMS) і колеса (ABS)</string>
-    <string name="tel_wheel_line">шина %1$s%% · буксує %2$s%%</string>
     <string name="tel_ok">Норма</string>
     <string name="tel_check">Перевір</string>
     <string name="tel_low">Спускає</string>
@@ -265,7 +214,6 @@
     <string name="tel_accel_lat">Бокове прискорення</string>
     <string name="tel_yaw">Рискання (ESP)</string>
     <string name="tel_spread">Розбіг коліс (ABS)</string>
-    <string name="tel_learning">вчу шини: %1$d%% (рівна їзда прямо)</string>
     <string name="car_src_none">немає даних машини</string>
     <string name="car_error">Помилка 3D: %1$s</string>
     <string name="link_usb">USB</string>
@@ -277,9 +225,7 @@
     <string name="link_age_h">%1$d год</string>
     <string name="car_pip">Картинка в картинці</string>
     <string name="car_menu">Меню</string>
-    <string name="car_settings">Налаштування машинки</string>
     <string name="car_reset_view">Скинути ракурс</string>
-    <string name="car_close">Закрити</string>
     <string name="car_st_dipped">Ближнє</string>
     <string name="car_st_main">Дальнє</string>
     <string name="car_st_position">Габарити</string>
@@ -304,7 +250,6 @@
     <string name="car_q_high">Висока</string>
     <string name="car_q_max">Максимальна (суперсемплінг)</string>
     <string name="car_quality_note">Низька — для слабких магнітол: без тіней і MSAA, 30 кадрів/с. Максимальна малює вдвічі більшу картинку і зменшує її: найгладші краї, найважча.</string>
-    <string name="car_show_fps">Показувати fps</string>
     <string name="car_auto_pip">Картинка в картинці, коли виходиш</string>
     <string name="car_slot_car">Слот лаунчера відкриває машину (не меню)</string>
     <string name="car_col_white">Білий</string>
@@ -318,7 +263,6 @@
     <string name="car_rim_silver">Срібло</string>
     <string name="car_rim_graphite">Графіт</string>
     <string name="car_rim_black">Чорні</string>
-    <string name="tab_can">CAN</string>
     <string name="can_tab_signals">Сигнали</string>
     <string name="can_tab_sent">Що ми шлемо</string>
     <string name="can_filter">Фільтр: назва або ID кадру (354)</string>
@@ -352,27 +296,16 @@
     <string name="car_door_opacity">Прозорість вікна дверей</string>
     <string name="car_st_reverse">R (задній хід)</string>
     <string name="car_st_heater_name">ТЕН</string>
-    <string name="car_page_opacity">Прозорість сторінок шин і графіків</string>
     <string name="car_door_car_only">Попап дверей: лише машинка, без дороги й неба</string>
     <string name="vis_title">Перевірка Visualizer (музика в такт)</string>
     <string name="vis_hint">Перевіряє, чи дає магнітола застосунку чути те, що грає (Android Visualizer, загальний вихід). Натисніть «Почати», увімкніть музику через Android (Spotify, плеєр): смуги мають рухатися. На плату нічого не йде.</string>
     <string name="vis_start">Почати перевірку</string>
     <string name="vis_stop">Зупинити</string>
-    <string name="vis_denied">Немає дозволу на мікрофон: без нього перевірка не чує музики</string>
     <string name="vis_error">Відмова: %1$s</string>
     <string name="vis_stats">Знімків %1$d, зі звуком %2$d · до %3$d/с · %4$d відліків · рівень %5$s</string>
     <string name="vis_wait">Чекаю на знімки…</string>
     <string name="vis_silent">Лише тиша: або через Android нічого не грає, або магнітола не дає застосунку звуку.</string>
     <string name="vis_moving">Смуги рухаються: застосунок чує музику.</string>
-    <string name="upd_board_writing">Плата записала %1$d%%</string>
-    <string name="upd_board_rolled_back">Плата відкотилась на %1$s: %2$s не прижилась, вона %3$s. Натисніть «Оновити» ще раз з увімкненим запалюванням</string>
-    <string name="upd_rb_hung">зависла на старті (watchdog)</string>
-    <string name="upd_rb_crashed">впала на старті</string>
-    <string name="upd_rb_power_cut">втратила живлення в перші секунди (вимкнули запалювання?)</string>
-    <string name="upd_rb_low_voltage">побачила просідання напруги</string>
-    <string name="upd_rb_no_start">не стартувала за 15 с</string>
-    <string name="upd_rb_reset">була скинута на старті</string>
-    <string name="car_door_no_overlay">Немає дозволу «поверх інших застосунків»: вікно дверей не з’явиться. Дозвольте нижче</string>
     <string name="car_door_always">Завжди</string>
     <string name="car_door_auto">Авто: коли сторінку авто не видно</string>
     <string name="car_door_off">Вимк</string>

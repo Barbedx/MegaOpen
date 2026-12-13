@@ -26,6 +26,7 @@
 
     <string name="svc_manual_note">Торкніться будь-якого керування, щоб узяти машинку вручну. Вихід зі сторінки повертає її платі.</string>
     <string name="svc_manual_source">Кадр: %1$s</string>
+    <string name="svc_manual_fps">3D: %1$d кадрів/с</string>
     <string name="svc_manual_forced_demo">Демо ввімкнене на цей запуск (налагоджувальна екстра demo): «Дані авто» показують демо.</string>
     <string name="svc_manual_drive">Рух</string>
     <string name="svc_manual_doors">Двері</string>

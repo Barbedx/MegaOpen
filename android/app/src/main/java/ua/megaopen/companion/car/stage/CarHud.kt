@@ -57,8 +57,8 @@ fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier
 }
 
 /**
- * [CarHud]'s note for [stage]: the 3D error if any; in developer mode with the fps on
- * (CarLook.dev, showFps) where the data comes from and the fps. Null: no note.
+ * [CarHud]'s note for [stage]: the 3D error if any; in developer mode
+ * (CarLook.dev) where the data comes from and the fps. Null: no note.
  */
 @Composable
 fun stageNote(stage: CarStage, frame: CarFeed.Frame?): String? {
@@ -67,7 +67,7 @@ fun stageNote(stage: CarStage, frame: CarFeed.Frame?): String? {
     val error by stage.error.collectAsStateWithLifecycle()
     if (error.isNotEmpty()) return stringResource(R.string.car_error, error)
     val l = look ?: return null
-    if (!(l.dev && l.showFps)) return null
+    if (!l.dev) return null
     val src = when {
         frame?.byHand == true -> stringResource(R.string.car_src_manual)
         frame?.source == "board" -> stringResource(R.string.car_src_board)

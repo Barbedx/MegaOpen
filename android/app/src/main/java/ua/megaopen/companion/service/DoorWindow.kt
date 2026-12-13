@@ -224,13 +224,13 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
          * 2026-12-12), "auto" only while that screen is not really on screen (CarActivity), "off";
          * never while the car is moving.
          */
-        fun wanted(mode: String, carScreenShown: Boolean, speedKmh: Float) =
-            mode != "off" && !(mode == "auto" && carScreenShown) && speedKmh < MOVING_KMH
+        fun wanted(mode: String, carShown: Boolean, speedKmh: Float) =
+            mode != "off" && !(mode == "auto" && carShown) && speedKmh < MOVING_KMH
 
         /** Why the window is not up now (for the log), or null when it may be. Pure. */
-        fun whyNot(mode: String, allowed: Boolean, real: Boolean, carScreenShown: Boolean, speedKmh: Float): String? = when {
+        fun whyNot(mode: String, allowed: Boolean, real: Boolean, carShown: Boolean, speedKmh: Float): String? = when {
             mode == "off" -> "off in the settings"
-            mode == "auto" && carScreenShown -> "auto: the car screen is on screen"
+            mode == "auto" && carShown -> "auto: the car screen is on screen"
             !allowed -> "no permission to draw over other apps"
             !real -> "demo or hand-set doors"
             speedKmh >= MOVING_KMH -> "the car is moving"

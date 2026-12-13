@@ -22,7 +22,7 @@ import ua.megaopen.companion.media.NowPlaying
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 
-/** The cover exactly as the board gets it: 48×48 bits, each a square (copied from HomeScreen.CoverView). */
+/** The cover exactly as the board gets it: 48×48 bits, each a square (copied from the old home screen's cover view). */
 @Composable
 internal fun CoverImage(cover: Cover?, size: Dp) {
     Canvas(Modifier.size(size)) {

@@ -12,15 +12,15 @@ class CarLookTest {
     @Test fun theOldFileMigrates() {
         val old = mapOf<String, Any?>(
             "paint" to 123, "finish" to "PEARL", "rims" to 456, "head" to "COLD", "position" to "WARM",
-            "quality" to "HIGH", "fps" to false, "autoPip" to false, "demo" to true, "engine" to "filament",
-            "body" to "cc", "doorWindow" to false, "doorSize" to 70, "doorOpacity" to 60, "doorCarOnly" to true,
+            "quality" to "HIGH", "autoPip" to false, "demo" to true, "engine" to "filament",
+            "body" to "cc", "doorSize" to 70, "doorOpacity" to 60, "doorCarOnly" to true,
         )
         val p = mutablePreferencesOf()
         CarLook.fromOld(old, p)
         assertEquals(
             CarLook(paint = 123, finish = Finish.PEARL, rims = 456, head = LampTint.COLD, position = LampTint.WARM,
-                quality = Quality.HIGH, showFps = false, autoPip = false, demo = true,
-                body = "cc", doorWhen = "off", doorSize = 70, doorOpacity = 60, doorCarOnly = true),
+                quality = Quality.HIGH, autoPip = false, demo = true,
+                body = "cc", doorSize = 70, doorOpacity = 60, doorCarOnly = true),
             CarLook.read(p),
         )
     }

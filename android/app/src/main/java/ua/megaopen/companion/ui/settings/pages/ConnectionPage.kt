@@ -56,7 +56,7 @@ import ua.megaopen.companion.ui.toast
 
 /**
  * Settings › Connection (architecture §3.8): the way to the board, the board on Bluetooth
- * (chosen once in a picker), the WiFi address, autostart. Copied from MoreScreen's
+ * (chosen once in a picker), the WiFi address, autostart. Copied from the old More screen's
  * ConnectionSection, BleBoardRow and BlePicker; the permission buttons are the Permissions
  * page's now (a link here when Bluetooth is not allowed).
  */

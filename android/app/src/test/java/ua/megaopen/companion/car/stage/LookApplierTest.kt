@@ -31,7 +31,7 @@ class LookApplierTest {
     /** The behaviour settings (door window, PiP, slot, opacity, developer mode) never touch the scene. */
     @Test fun behaviourIsNotLook() {
         val b = base.copy(doorWhen = "auto", doorSize = 70, doorCarOnly = true, doorOpacity = 50, pageOpacity = 40,
-            autoPip = false, slotCar = false, dev = true, showFps = false, demo = true)
+            autoPip = false, slotCar = false, dev = true, demo = true)
         assertEquals(emptySet<Part>(), LookApplier.diff(base, b))
     }
 

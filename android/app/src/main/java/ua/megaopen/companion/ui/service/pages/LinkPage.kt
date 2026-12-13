@@ -34,7 +34,7 @@ import ua.megaopen.companion.ui.wifiText
  * everywhere, the details only here). The connection and its badge, the firmware, each way
  * (USB, Bluetooth, WiFi) with its frame counters, every USB device the head unit sees, how
  * the menu was last opened (AppGraph.slotLine) and this app's version. Copied from
- * HomeScreen.Ways / LinkRow and MoreScreen.DiagnosticsSection / LinkStatsNote / UsbDevices.
+ * the old home screen's ways and the old More screen's diagnostics (link stats, USB devices).
  */
 @Composable
 fun LinkPage(graph: AppGraph) {

@@ -11,20 +11,10 @@
     <string name="state_wifi">On WiFi: %1$s</string>
     <string name="state_lost">No answer from %1$s</string>
 
-    <string name="tab_home">Home</string>
-    <string name="tab_voice">Voice</string>
     <string name="tab_board">Board</string>
-    <string name="tab_more">More</string>
 
     <!-- Home -->
-    <string name="home_board">Board</string>
     <string name="home_fw">Firmware %1$s</string>
-    <string name="home_how">Plug the board into this device\'s USB, choose it on Bluetooth, or let the app find it on WiFi (More › Connection).</string>
-    <string name="home_open_page">Open the board\'s settings</string>
-    <string name="home_voice">Voice</string>
-    <string name="home_said_none">Nothing said yet</string>
-    <string name="home_said">Last said: %1$s</string>
-    <string name="home_test">Test</string>
     <string name="home_test_note">The board raises the alert as if the car had (the panel does not show it); this app says it.</string>
     <string name="home_test_sent">Sent to %1$s, listen</string>
     <string name="error_board">The board did not take it: %1$s</string>
@@ -61,8 +51,6 @@
     <string name="voice_tts_settings">Text-to-speech settings</string>
     <string name="voice_no_tts_settings">This device has no text-to-speech settings screen</string>
     <string name="voice_engine_note">The voice is this device\'s text-to-speech engine. No Ukrainian voice: install it in the engine\'s settings (the Google engine has one), or pick English.</string>
-    <string name="voice_no_engine">This device has no text-to-speech engine: install one (Google Speech Services).</string>
-    <string name="voice_no_lang">The engine has no voice for this language: install it, or pick another.</string>
     <string name="voice_what">What to say</string>
     <string name="voice_play">Say it</string>
     <string name="voice_others">Say my own rules</string>
@@ -76,27 +64,7 @@
     <string name="board_not_saved">Not saved: %1$s</string>
 
     <!-- Updates -->
-    <string name="upd_title">Updates</string>
-    <string name="upd_version">Version %1$s, installed from %2$s</string>
-    <string name="upd_pre">Test versions (rc)</string>
-    <string name="upd_pre_note">Release candidates too, before they are final</string>
-    <string name="upd_check">Check</string>
-    <string name="upd_checking">Checking GitHub…</string>
-    <string name="upd_available">New: %1$s</string>
-    <string name="upd_none">This is the newest</string>
-    <string name="upd_install">Update to %1$s</string>
-    <string name="upd_confirm">Confirm the install in the system window</string>
-    <string name="upd_allow">Allow this app to install apps, then press Update again</string>
-    <string name="upd_error">Not updated: %1$s</string>
     <string name="upd_not_installed">Not installed: %1$s</string>
-    <string name="upd_board_none">No board connected: its firmware was not checked</string>
-    <string name="upd_board_no_image">The releases have no firmware for this board</string>
-    <string name="upd_board_found">The board has %1$s, GitHub has %2$s</string>
-    <string name="upd_board_current">The board has %1$s: up to date (GitHub has %2$s)</string>
-    <string name="upd_board_downloading">Downloading %1$s…</string>
-    <string name="upd_board_sending">Sending to the board (%1$s), up to three minutes. Keep the ignition on; the panel shows the percent</string>
-    <string name="upd_board_done">The board runs %1$s</string>
-    <string name="upd_board_late">The board has not come back on %1$s, so the app was not updated. Check the board and press Update again</string>
 
     <!-- Connection -->
     <string name="conn_title">Connection</string>
@@ -111,7 +79,6 @@
     <string name="conn_autostart_note">If the head unit closes background apps, exempt this one from battery optimisation or put it on its auto-start list.</string>
 
     <!-- Diagnostics -->
-    <string name="diag_title">Diagnostics</string>
     <string name="diag_usb_unplugged">USB: no board plugged in</string>
     <string name="diag_usb_permission">USB: the board is plugged in, access not allowed</string>
     <string name="diag_usb_connecting">USB: connecting…</string>
@@ -141,7 +108,6 @@
     <string name="notify_on">Show the alerts as notifications</string>
     <string name="window_on">A window over other apps</string>
     <string name="window_note">Every alert and every popup of your own rules (a gear) for a moment over the map or the player. Needs the "Display over other apps" permission.</string>
-    <string name="window_allow">Allow</string>
     <string name="notify_note">On the screen while the alert lasts (lights still off), gone when it is fixed.</string>
     <!-- Bluetooth, now playing -->
     <string name="state_ble">On Bluetooth: %1$s</string>
@@ -170,8 +136,6 @@
     <string name="conn_ble_chosen">%1$s (%2$s)</string>
     <string name="conn_ble_pick">Choose</string>
     <string name="conn_ble_forget">Forget</string>
-    <string name="conn_ble_permission">Allow Bluetooth</string>
-    <string name="conn_ble_denied">Without the permission the app cannot use Bluetooth</string>
     <string name="conn_ble_off">Turn Bluetooth on first</string>
     <string name="pick_title">Choose the board</string>
     <string name="pick_scanning">Looking for boards near by…</string>
@@ -181,14 +145,8 @@
     <string name="pick_cancel">Cancel</string>
     <string name="pick_location_note">Android before 12 also needs Location turned on to scan.</string>
     <string name="diag_link_stats">Frames in %1$d, out %2$d, bad bytes %3$d; requests %4$d, failed %5$d; the board\'s internet %6$d</string>
-    <string name="media_title">Media</string>
-    <string name="media_access_off">Give «Notification access» once: the app then sees what plays on this device (Spotify, YouTube Music, a radio app) and sends it to the board\'s panel, cover included.</string>
-    <string name="media_access_open">Open notification access</string>
     <string name="media_access_restricted">Greyed out or «restricted setting»? Open App info, ⋮ at the top right, «Allow restricted settings», then press the button above again.</string>
-    <string name="media_access_app_info">App info</string>
     <string name="media_access_adb">No such screen on this head unit: over adb, adb shell cmd notification allow_listener %1$s. Or take the track from the head unit itself: the board\'s «Track source» = hu or auto.</string>
-    <string name="media_access_on">Notification access given: what plays goes to the board.</string>
-    <string name="media_no_settings">This device has no notification access screen</string>
     <string name="media_none">Nothing plays</string>
     <string name="media_playing">%1$s · playing</string>
     <string name="media_paused">%1$s · paused</string>
@@ -211,17 +169,11 @@
     <string name="mdiag_copy_adb">Copy adb</string>
     <string name="mdiag_copied">adb lines copied</string>
     <!-- The 3D car (car/CarActivity.kt, module :carview) -->
-    <string name="car_title">3D car</string>
     <string name="car_label">MegaOpen 3D</string>
-    <string name="car_home_note">Doors, lights, speed and the road from the head unit\'s canbox; the board adds steering, fogs, brake and the rest. Goes to picture-in-picture.</string>
-    <string name="car_open">Open the 3D car</string>
     <string name="car_kmh">km/h</string>
     <string name="car_src_board">board</string>
     <string name="car_src_demo">demo</string>
-    <string name="car_demo">Demo: made-up driving</string>
     <string name="car_src_manual">by hand</string>
-    <string name="car_test">Test by hand</string>
-    <string name="car_dev">Developer mode (test by hand, demo, fps)</string>
     <string name="car_t_fl">Front left</string>
     <string name="car_t_fr">Front right</string>
     <string name="car_t_rl">Rear left</string>
@@ -255,9 +207,6 @@
     <string name="car_body_sedan">Sedan</string>
     <string name="car_body_cc">CC (roof from the car)</string>
     <string name="car_door_window">The car over every app when a door opens</string>
-    <string name="tel_title">Telemetry</string>
-    <string name="tel_wheels">Tyres (iTPMS) and wheels (ABS)</string>
-    <string name="tel_wheel_line">tyre %1$s%% · slip %2$s%%</string>
     <string name="tel_ok">OK</string>
     <string name="tel_check">Check</string>
     <string name="tel_low">Low</string>
@@ -274,7 +223,6 @@
     <string name="tel_accel_lat">Lateral g</string>
     <string name="tel_yaw">Yaw rate (ESP)</string>
     <string name="tel_spread">Wheel spread (ABS)</string>
-    <string name="tel_learning">learning the tyres: %1$d%% (steady straight driving)</string>
     <string name="car_src_none">no car data</string>
     <string name="car_error">3D error: %1$s</string>
     <string name="link_usb">USB</string>
@@ -286,9 +234,7 @@
     <string name="link_age_h">%1$d h</string>
     <string name="car_pip">Picture in picture</string>
     <string name="car_menu">Menu</string>
-    <string name="car_settings">Car settings</string>
     <string name="car_reset_view">Reset the view</string>
-    <string name="car_close">Close</string>
     <string name="car_st_dipped">Dipped</string>
     <string name="car_st_main">Main beam</string>
     <string name="car_st_position">Side lights</string>
@@ -313,7 +259,6 @@
     <string name="car_q_high">High</string>
     <string name="car_q_max">Maximum (supersampling)</string>
     <string name="car_quality_note">Low for weak head units: no shadows or MSAA, 30 fps. Maximum draws the picture twice as large and scales it down: the smoothest edges, the heaviest.</string>
-    <string name="car_show_fps">Show fps</string>
     <string name="car_auto_pip">Picture in picture when leaving</string>
     <string name="car_slot_car">The launcher slot opens the car (not the menu)</string>
     <string name="car_col_white">White</string>
@@ -327,7 +272,6 @@
     <string name="car_rim_silver">Silver</string>
     <string name="car_rim_graphite">Graphite</string>
     <string name="car_rim_black">Black</string>
-    <string name="tab_can">CAN</string>
     <string name="can_tab_signals">Signals</string>
     <string name="can_tab_sent">What we send</string>
     <string name="can_filter">Filter: name or frame id (354)</string>
@@ -361,27 +305,16 @@
     <string name="car_door_opacity">Door window opacity</string>
     <string name="car_st_reverse">R</string>
     <string name="car_st_heater_name">PTC heater</string>
-    <string name="car_page_opacity">Opacity of the tyres and graphs pages</string>
     <string name="car_door_car_only">Door popup: the car only, no road or sky</string>
     <string name="vis_title">Visualizer test (music in time)</string>
     <string name="vis_hint">Checks whether this head unit lets the app hear what plays (Android Visualizer, the output mix). Start, play music through Android (Spotify, a player): the bars should move. Nothing goes to the board.</string>
     <string name="vis_start">Start test</string>
     <string name="vis_stop">Stop</string>
-    <string name="vis_denied">No microphone permission: the test needs it to hear the music</string>
     <string name="vis_error">Refused: %1$s</string>
     <string name="vis_stats">Captures %1$d, with sound %2$d · up to %3$d/s · %4$d samples · level %5$s</string>
     <string name="vis_wait">Waiting for captures…</string>
     <string name="vis_silent">Only silence: either nothing plays through Android, or this head unit gives the app no sound.</string>
     <string name="vis_moving">The bars move: the app can hear the music.</string>
-    <string name="upd_board_writing">The board wrote %1$d%%</string>
-    <string name="upd_board_rolled_back">The board went back to %1$s: %2$s did not stay, it %3$s. Press Update again with the ignition on</string>
-    <string name="upd_rb_hung">hung at start (watchdog)</string>
-    <string name="upd_rb_crashed">crashed at start</string>
-    <string name="upd_rb_power_cut">lost power in its first seconds (ignition off?)</string>
-    <string name="upd_rb_low_voltage">saw the voltage drop</string>
-    <string name="upd_rb_no_start">did not start in 15 s</string>
-    <string name="upd_rb_reset">was reset at start</string>
-    <string name="car_door_no_overlay">No permission to draw over other apps: the door window cannot come up. Allow it below</string>
     <string name="car_door_always">Always</string>
     <string name="car_door_auto">Auto: when the car screen is not on screen</string>
     <string name="car_door_off">Off</string>

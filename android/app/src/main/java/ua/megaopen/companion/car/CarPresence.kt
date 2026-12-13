@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.update
  *  - [Host.Main]: MainActivity, while resumed and its scene has a place on the page
  *    (StageSlot is not None);
  *  - [Host.CarScreen]: CarActivity, while resumed, or in PiP and not stashed at the edge.
- * Replaces AppGraph.carScreen. Pure: CarPresenceTest.
+ * Replaces the old AppGraph flag of the car screen being shown. Pure: CarPresenceTest.
  */
 class CarPresence {
     enum class Host { Main, CarScreen }

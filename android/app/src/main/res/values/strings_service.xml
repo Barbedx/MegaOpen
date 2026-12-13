@@ -31,6 +31,7 @@
     <!-- Car by hand -->
     <string name="svc_manual_note">Touch a control to take the car over by hand. Leaving this page gives it back to the board.</string>
     <string name="svc_manual_source">Frame: %1$s</string>
+    <string name="svc_manual_fps">3D: %1$d fps</string>
     <string name="svc_manual_forced_demo">The demo is on for this run (the debug extra demo): «Car data» shows the demo.</string>
     <string name="svc_manual_drive">Driving</string>
     <string name="svc_manual_doors">Doors</string>

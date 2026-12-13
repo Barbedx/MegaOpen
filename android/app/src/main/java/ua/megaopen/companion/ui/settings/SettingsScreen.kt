@@ -54,7 +54,7 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
         onSelect = { nav.go(Dest.Settings(it)) },
         footer = {
             ToggleRow(stringResource(R.string.set_dev), s.car.dev, stringResource(R.string.set_dev_note)) { on ->
-                // off takes the demo drive with it (CarSettingsSheet's rule)
+                // off takes the demo drive with it (the old car settings sheet's rule)
                 graph.saveCar(s.car.copy(dev = on, demo = on && s.car.demo))
             }
         },
