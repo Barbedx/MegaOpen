@@ -1382,6 +1382,18 @@ where.
   status line shows the last frame's ms instead). A unit that slow is the one
   that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
   `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
+- **S4: 2026-12-13 — the same `dest` miss also at 720×1280 and 800×1280.**
+  `am start -S … --es dest settings/cloud` logged `dest: settings/cloud ->
+  settings/cloud` and showed the Overview; one later start (not `-S`) at 800×1280
+  went straight to the page. The emulator was starved (host CPU 100 %), so it may
+  be about timing. Same place as G4's entry.
+- **S4: 2026-12-13 — CompanionService can miss Android's 10 s `startForeground`
+  deadline and the app crashes.** logcat on emulator-5574, starved (graphics HALs
+  and systemui at 392 % sys): `FATAL EXCEPTION: main … ForegroundServiceDidNotStartInTimeException:
+  Context.startForegroundService() did not then call Service.startForeground()`
+  (14:17:39, pid 3307). `CompanionService.start/mic` (`startForegroundService`,
+  :205-206) → `startForeground` (:224, :230). A slow head unit at boot could hit the
+  same thing. Not traced: it is not known what runs before :224 in `onStartCommand`.
 
 ## Open
 
