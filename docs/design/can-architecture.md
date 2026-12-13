@@ -1,7 +1,10 @@
 # CAN architecture: one scheduler per bus, one ISO-TP, one value registry
 
 Status: design, 2026-12-13, on e3f1e87 (release/1.22: 1.22.1 + the OBD
-adapter). No code changed. Findings it answers: `docs/BACKLOG.md` «Findings»
+adapter). No code changed. Owner's decisions 2026-12-14: the plan is
+agreed; step 1 ships in 1.22.2; one request in flight; step 5 ships with
+the APK; §2.5 (the monitoring and diagnostics menu) and §2.6 (cabin vs
+setpoint) added. Findings it answers: `docs/BACKLOG.md` «Findings»
 2026-12-13 (a second ISO-TP in `Diag::Obd::Transfer`, a hand-made job
 handoff beside `RR::Channel`, `/api/obd` holding httpd up to ~10 s).
 
@@ -81,7 +84,7 @@ Blocking:
    |    Diag::Scheduler (pure) ---> Vehicle::State (registry, 1 writer: car task)
    |      clients in priority:           |  value + stamp + origin {bus, kind, id}
    |      sweep(excl) > app > engine     |  changed set, seq
-   |      > UCH > climate                |
+   |      > UCH > climate > DDT watch    |
    |      per-ECU: 1 in flight, session  +--> ui task  -> PanelOps -> panel bus
    |      owner, hold; bus: tx lease,    +--> hu task  -> UART (Rav4)
    |      token bucket, quiet/fault/OTA  +--> httpd    -> /api/map, /api/diag
@@ -120,14 +123,14 @@ with a fake send and clock). It runs on the car task from `CarDiag::frame()`
   sweep, app. Each keeps its own timing (interval, gaps, back-off, the
   "three timeouts stop it" rules) and its log lines, word for word.
 - **Priority**: sweep (exclusive: no other client while it runs, as today),
-  app, engine, UCH, climate. Same order as `loop()` today.
+  app, engine, UCH, climate (same order as `loop()` today), then the DDT
+  watch (§2.5).
 - **Per ECU** (a table of the pairs we touch: 0x744, 0x745, 0x7E0, plus the
   app's): one request in flight; who holds a session (ours / the app's /
   none) and until when; the app's hold (`OBD_HOLD_MS`) replaces `obdOwns()`.
   A client whose ECU is held by the app is skipped, not blocked.
-- **Bus-wide**: `MAX_IN_FLIGHT = 1` at first (today's behaviour; the tests
-  pin it). Two in flight on different ECUs is a later, car-tested change of
-  one constant. The token bucket (`Obd::Bucket`, 100/s, burst 200) counts
+- **Bus-wide**: one request in flight (owner, 2026-12-14; today's
+  behaviour, the tests pin it). The token bucket (`Obd::Bucket`, 100/s, burst 200) counts
   *all* our frames, not only the app's. Gates in one place, checked before
   every request: OTA trial, rate not locked, `txFault`, quiet bus
   (`BUS_QUIET_MS`).
@@ -196,6 +199,75 @@ Companion -> link (USB / BLE / WiFi).
 - Companion's bridge polls the id (`50 ms`, then `200 ms`). Same release line
   for both sides (no shim).
 
+### 2.5 The monitoring and diagnostics menu (Companion)
+
+Owner, 2026-12-14: a menu in Companion to choose what is monitored
+(the bus, climate, engine, ...), and a "diagnostics" mode that reads any
+parameter by the DDT database. RenScan on the iPhone over TCP 35000 stays
+an add-on, low priority (it already works through the ELM, §2.4).
+
+**Sources.** The scheduler's clients are the list; each registers a row:
+`{id, name, ecu, switch, intervalS, state, lastAgoMs, signals[]}`.
+
+| source | ecu | switch (NVS, unchanged) | feeds |
+| --- | --- | --- | --- |
+| broadcast | — (listen-only) | none: passive, always on; shows rate, fps | the decode map's signals |
+| climate | 0x744 | `diag` on + interval, `diag/ses` | `cabin_temp`, `clim_sun`, `clim_*` |
+| indicators | 0x745 | `diag/uch` | the UCH signals (step 7) |
+| engine stop-frame | 0x7E0 | `diag/eng` | DTC count, battery (step 7); the log |
+| engine watch | 0x7E0 | `diag/engw` | the same, live |
+| DDT watch | any pair in the table | the adapter (`diag/obd`) + the list | user signals (below) |
+
+`GET /api/sources` lists them; `POST /api/sources {id, on, intervalS}` sets one
+and goes to the same setters as today (`CarDiag::set`, `setUch`, ...), so the
+NVS keys and their meaning do not change and no migration step is needed. The
+web page gets the same list (one view, two clients).
+
+**Diagnostics by the database.** The database lives in Companion only; the
+board never parses DDT.
+
+- Companion carries the X84 subset of `../ddt-db/x84` (74 files, 12 MB of
+  JSON), cut to what it needs (request bytes, data items, positions,
+  scaling, enums, DTC names) and gzipped: ~1.5-2 MB in the APK, opened one ECU
+  at a time.
+- **Which ECUs are there**: Companion asks each pair of the table for its
+  identification (`21 80`, read tier) through the ticket API (§2.4), one at a
+  time, and picks the DDT file by the reply as DDT4all does. Nothing
+  board-side but the queue.
+- **Read once / codes**: Companion sends the DDT request (`21 xx`, `22 xxxx`,
+  `17 FF 00`, `18 ...`) as a ticket, gets the raw reply, decodes it with the
+  database, shows values and the DTCs with their DDT names. A session (`10 C0`)
+  when the DDT file asks for one, held by the ECU table as the app's.
+- **Take a parameter** (monitor it, use it on the glass, in a rule, on the
+  HU): Companion sends the board a *watch row* `{tx, req (<= 8 B), intervalMs,
+  extract: byte, bit, len, signed, mul, div, add, signal}`, the signal being a
+  user slot (`SIG_USER_*`) with the DDT name. A `DdtWatch` client polls the
+  rows at its priority (lowest, after climate), cuts the value out of the raw
+  reply and writes it into `Vehicle::State` with origin `A diag <tx>`. The car
+  screen, rules, formulas, HU and Companion then see it like any signal. The
+  rows belong to the car, so they go in the car file (`CarStore`, a new
+  `watch` section beside decode/formulas/rules, synced by `CfgSync`), not NVS.
+- **Safety**: the watch rides the app's path, so no new transmit path: every
+  row is checked by `Diag::Obd::check` with the read tier only (never armed),
+  on a pair of the table, needs the adapter switched on, and counts in the
+  bucket. A refused or 3x unanswered row is parked (state shown in the menu).
+  Limits: 16 rows, interval >= 500 ms.
+
+### 2.6 Cabin temperature vs the climate's setpoint
+
+Two signals, two requests, never one for the other:
+`cabin_temp` = the cabin as measured (`21 C1` byte 9, x0.5 - 40 °C, no
+session); `clim_set` = the setpoint on the panel (`21 90` byte 3, read only in
+a `10 C0` session). They are separate today (`Signals.h`), and stay so:
+
+- the source row lists both, each with its own age, so a missing setpoint
+  (session off) does not look like a missing cabin;
+- origin (§2.3) shows `A diag 0x744 21 C1` vs `... 21 90`;
+- the HU's climate panel takes the setpoint for `ac_temp_drv/pass`
+  (`Formulas.cpp:140`), the car screen's CLIMATE box the cabin
+  (`BoxPages.cpp:25`). A test pins that neither formula reads the other
+  signal.
+
 ## 3. Migration
 
 Each step: host tests green (`pio test -e native`, including the behaviour
@@ -211,9 +283,15 @@ it applies. "Car" = only the car can tell (no ECU on the bench).
 | 4 | climate, UCH, engine, sweep as clients, one per commit; `Exchange` deleted; `loop()` = scheduler tick | test_diag moved to the clients (same assertions: bytes, order, stop rules, chain 21 90, session/tester timing) | each client: a drive with it on; the sweep by hand, bus watched (as now) | 2 d |
 | 5 | non-blocking `/api/obd/req` and `/api/obd/elm` (ticket + poll); ELM task runs the HTTP sessions; Companion bridge polls | test_elm (HTTP session through the queue), RR post/poll expiry; web smoke | Companion bridge + RenScan on the tablet | 1 d |
 | 6 | origin per signal in State; `/api/map` reports it; `fromDiag()` and the derived letters go; Companion `CanData` reads the new field | test_vehicle (origin written by set/pin/formula), test_fieldmap | — | 0.5 d |
-| 7 | UCH and engine values as signals; ui task notify on watched changes | test_vehicle, test_formulas (new names), test_screens; check that saved car files reference signals by name before appending ids ahead of `SIG_USER_0` | car screen shows a diag value; indicator fault on the glass | 1 d |
+| 7 | UCH and engine values as signals; ui task notify on watched changes; the cabin/setpoint test (§2.6) | test_vehicle, test_formulas (new names, `ac_temp_*` read `clim_set` only), test_screens; check that saved car files reference signals by name before appending ids ahead of `SIG_USER_0` | car screen shows a diag value; indicator fault on the glass | 1 d |
+| 8 | the source table (§2.5): each client's row; `GET/POST /api/sources` over today's setters; the web page's list | test_scheduler (rows, switch -> client on/off, state words); test_settings (same NVS keys) | — | 0.5 d |
+| 9 | `DdtWatch` client + the car file's `watch` section: rows checked by `Obd::check` (read tier), extract into user signals with origin | test_ddtwatch: extract (bits, sign, scale), refusal parks a row, interval floor, priority below climate; test_carfile (section round trip, CfgSync) | a DDT parameter (e.g. engine 21 A0 field) on the car screen | 1.5 d |
+| 10 | Companion: «Моніторинг» (the sources, switches) and «Діагностика» (ECU scan, DDT browse, read once, DTCs with names, "take" -> watch row); the X84 DDT subset as an asset | Kotlin unit tests: DDT subset decode against recorded replies (climate 21 C1/21 90, S3000 21 A0, UCH 21 14), file pick by identification | the scan finds 0x744/0x745/0x7E0; a read matches the board's own decode | 3 d |
+| 11 | RenScan on the iPhone over TCP 35000 (low priority): nothing new on the board, a check and a note in the adapter doc | — | RenScan session from the iPhone | 0.2 d |
 
-About 7 working days, plus the car drives after steps 1, 3, 4, 5, 7.
+Step 1 is agent 989678d9's and ships in 1.22.2. Step 5 ships with its APK;
+step 10 needs step 5 (tickets) and step 9. About 13 working days in all,
+plus the car drives after steps 1, 3, 4, 5, 7, 9, 10.
 Steps 1-2 change nothing on the wire and can land alone. Step 5 changes an
 HTTP contract: Companion and firmware ship together.
 
@@ -233,14 +311,26 @@ traffic (frames lost per switch, `[can2]`), TEC under our load.
 | PSRAM | 2 x 4095 (req + reply) | 1 x 4095 transport + 4 ticket replies x 4095 | +12 kB |
 | flash | — | IsoTp shared (-1 kB), job machine gone (-1 kB), scheduler + clients (+3 kB) | +1 kB |
 | tasks / stacks | car 6 kB, elm 4 kB | same; no new task | 0 |
+| DRAM, sources + DDT watch | — | 6 source rows x 24 B; 16 watch rows x 32 B (request, extract, timing) | +0.7 kB |
+| PSRAM, DDT watch | — | last raw reply per row, 16 x 128 B (for the menu) | +2 kB |
+| flash, menu + watch | — | `/api/sources`, DdtWatch, car file section | +5 kB |
+| car file / NVS | — | `watch` section, 16 rows ~1 kB text; NVS keys unchanged | +1 kB |
+| Companion APK | — | X84 DDT subset gzipped + screens | +1.5-2 MB |
+
+The DDT database costs the board nothing: it stays in Companion, the board
+gets request bytes and an extract rule per watched parameter.
 
 Car task stack: the clients run in the same call depth as `loop()` today;
 `[stk]` checked after step 4.
 
 ## 5. For the owner
 
-1. Two requests in flight on different ECUs (`MAX_IN_FLIGHT = 2`): faster
-   app sessions beside the polls, more bus load. Proposed: stay at 1 until a
-   car test says otherwise.
-2. Step 5 breaks `/api/obd/req` and `/api/obd/elm` for older Companion builds.
-3. Step 7 adds built-in signals; their names and whether they go to the HU.
+Decided 2026-12-14: one request in flight; step 5 ships with the APK
+(older Companion builds lose `/api/obd/*`).
+
+Open:
+1. Step 7 adds built-in signals; their names and whether they go to the HU.
+2. DDT watch rows in user slots (64 shared with the formulas): enough, or a
+   separate range?
+3. The DDT watch needs the adapter switch (`diag/obd`) on. Or its own switch,
+   read tier only, so monitoring does not open TCP 35000?
