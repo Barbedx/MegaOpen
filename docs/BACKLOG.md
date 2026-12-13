@@ -1337,6 +1337,14 @@ where.
   `device.json` yet (they write it after the update). The README is
   harmless (`Cloud` lists `mo-*` folders only); `mo-8428` will show in the
   devices' list as its id.
+- **S5: 2026-12-13 — `cats.app.sha` does not follow a `PUT` of the app file.**
+  `Cloud.cpp` reports `CfgSync::View.local`, which `CfgSync.cpp` sets only in
+  `publish()` during a sync check; `appPut()` → `changed(File::App)` only
+  marks a check due, and `tick()` runs it only with a token, online and
+  `onApp` on (off by default). So with the switch off (or offline) the sha
+  stays at the last check (or "") after the app sends a new file. The app's
+  AppSync takes it as a hint only (a mismatch means "GET the file"), so
+  nothing breaks, but `/api/cloud` shows a stale sha.
 
 ## Open
 
