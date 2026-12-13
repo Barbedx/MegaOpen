@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The car's compare (docs/design/companion-graphics.md §4): package G5. -->
+<resources>
+    <string name="gfx_cmp_a">A</string>
+    <string name="gfx_cmp_b">B</string>
+    <!-- tile, scene, preset -->
+    <string name="gfx_cmp_caption">%1$s: %2$s · %3$s</string>
+    <string name="gfx_cmp_apply">Apply %1$s</string>
+    <string name="gfx_cmp_stored">In use</string>
+    <string name="gfx_cmp_grid">Scenes × presets</string>
+    <string name="gfx_cmp_grid_hint">Tap: apply. Long tap: into tile A or B.</string>
+    <string name="gfx_cmp_into">Into tile %1$s</string>
+</resources>

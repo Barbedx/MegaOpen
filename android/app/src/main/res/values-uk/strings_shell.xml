@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Слова каркаса (ui/shell, ui/overview/BlockSets, perm/Permissions): пакет P01. -->
+<resources>
+    <string name="sec_overview">Огляд</string>
+    <string name="sec_car">Машинка</string>
+    <string name="sec_settings">Налаштування</string>
+    <string name="sec_service">Сервіс</string>
+
+    <string name="page_connection">Підключення</string>
+    <string name="page_alerts">Попередження й голос</string>
+    <string name="page_tyres">Шини</string>
+    <string name="page_car_look">Машинка: вигляд</string>
+    <string name="page_car_behaviour">Машинка: поведінка</string>
+    <string name="page_overview_sets">Огляд</string>
+    <string name="page_updates">Оновлення</string>
+    <string name="page_permissions">Дозволи</string>
+    <string name="page_board">Плата</string>
+
+    <string name="page_link">Зв\'язок</string>
+    <string name="page_media">Медіа</string>
+    <string name="page_beat">Ритм</string>
+    <string name="page_can">CAN</string>
+    <string name="page_test_alerts">Тест попереджень</string>
+    <string name="page_manual">Машинка вручну</string>
+    <string name="page_snapshot">Знімок налаштувань</string>
+
+    <string name="shell_not_moved">Ще не перенесено</string>
+    <string name="shell_back">Назад</string>
+
+    <string name="set_trip">Поїздка</string>
+    <string name="set_tyres">Шини</string>
+    <string name="set_engine">Двигун</string>
+    <string name="set_dynamics">Динаміка</string>
+
+    <string name="perm_notifications">Сповіщення</string>
+    <string name="perm_notifications_why">Сповіщення про зв\'язок і попередження</string>
+    <string name="perm_media">Доступ до медіа</string>
+    <string name="perm_media_why">Що грає — на панель плати</string>
+    <string name="perm_overlay">Поверх інших апок</string>
+    <string name="perm_overlay_why">Вікно дверей і вікно попереджень</string>
+    <string name="perm_mic">Мікрофон</string>
+    <string name="perm_mic_why">Ритм музики на платі</string>
+    <string name="perm_install">Встановлення оновлень</string>
+    <string name="perm_install_why">Апка оновлюється з GitHub</string>
+    <string name="perm_bluetooth">Bluetooth</string>
+    <string name="perm_bluetooth_why">Пошук плати по Bluetooth</string>
+</resources>

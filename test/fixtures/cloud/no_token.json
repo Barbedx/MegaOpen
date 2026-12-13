@@ -1,0 +1,16 @@
+{
+  "conn": { "state": "no_token", "via": "wifi", "repo": "Barbedx/megaopen-logs", "device": "mo-4580", "name": "mo-4580",
+            "hasToken": false, "err": "", "lastStatus": 0, "busy": false },
+  "cats": [
+    { "id": "settings", "on": true, "dir": "both", "state": "unknown", "okAgoS": null, "err": "",
+      "acts": [], "path": "mo-4580/config/settings.json", "sha": "", "trial": false },
+    { "id": "car", "on": true, "dir": "both", "state": "unknown", "okAgoS": null, "err": "",
+      "acts": [], "path": "mo-4580/config/car.json", "sha": "", "trial": false, "autoPull": false },
+    { "id": "app", "on": false, "dir": "both", "state": "off", "okAgoS": null, "err": "",
+      "acts": [], "path": "mo-4580/config/app.json", "sha": "", "trial": false },
+    { "id": "logs", "on": false, "dir": "up", "state": "off", "okAgoS": null, "err": "",
+      "acts": [], "queuedB": 2048, "lostB": 0, "files": 0 },
+    { "id": "can", "on": false, "dir": "up", "state": "off", "okAgoS": null, "err": "",
+      "acts": [], "limitMB": 200, "todayB": 0, "budget": false }
+  ]
+}

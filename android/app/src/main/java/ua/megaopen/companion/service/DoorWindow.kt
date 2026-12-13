@@ -13,8 +13,12 @@ import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.FilamentCarView
-import ua.megaopen.carview.Quality
+import ua.megaopen.carview.gfx.GfxParams
+import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.car.gfx.FrameFeed
+import ua.megaopen.companion.car.gfx.GfxController
+import ua.megaopen.companion.car.stage.LookApplier
 
 /**
  * "All doors shut" starts the close timer once, not on every frame: [shut]
@@ -47,7 +51,9 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private val main = Handler(Looper.getMainLooper())
     private var frame: FrameLayout? = null
     private var car: FilamentCarView? = null
-    private var builtFor = ""          // the look the car was built with (model and quality need a rebuild)
+    /** The car view's graphics (a small window: [Surface.SMALL]); made with the view, closed with it. */
+    private var graphics: GfxController.View? = null
+    private var builtFor = ""          // the look the car was built with (model and car-only need a rebuild)
     private var shown = false          // the popup is up (or fading out)
     private var warming = false
     private var side = ""
@@ -63,7 +69,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     /** Builds the window ahead of the first door, [afterMs] from now, once. */
     fun prewarm(afterMs: Long = WARM_DELAY_MS) {
-        // another model, quality or look of the window: build again, now, while no popup is up and a few seconds on
+        // another model or look of the window: build again, now, while no popup is up and a few seconds on
         if (frame != null && !shown && builtFor != buildKey(look())) remove()
         if (frame != null || warming) return
         warming = true
@@ -156,6 +162,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         warming = false
         frame?.animate()?.cancel()
         val f = frame ?: return
+        graphics?.close(); graphics = null
         frame = null; car = null; side = ""; shown = false; builtFor = ""
         try { wm.removeView(f) } catch (_: Exception) {}
     }
@@ -163,22 +170,23 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     /** The setting's opacity as an alpha. */
     private fun opacity() = look().doorOpacity / 100f
 
-    private fun buildKey(l: CarLook) = "${l.body}/${l.quality}/${l.doorCarOnly}"
+    private fun buildKey(l: CarLook) = "${l.body}/${l.doorCarOnly}"
 
-    private fun applyLook(c: FilamentCarView, look: CarLook) {
-        c.paint(look.paint, look.finish, look.rims)
-        c.lampTint(look.head, look.position)
-        c.plate(CarLook.plateOr(look, ctx.assets))
-        c.road(look.road)
-    }
+    /** The look through the shared applier, the graphics of a small window (a popup over another app); a new body rebuilds the window. */
+    private fun applyLook(c: FilamentCarView, look: CarLook) =
+        LookApplier.apply(c, look, ctx.assets, graphics?.params ?: GfxParams())
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {
         val look = look()
         val c = FilamentCarView(ctx).apply {
             model = CarModel.load(context.assets, look.body)
-            quality = if (look.quality >= Quality.HIGH) Quality.MID else look.quality
             carOnly = look.doorCarOnly
+            graphics?.close()
+            graphics = GfxController.of(ctx).view("door", Surface.SMALL).also { h ->
+                FrameFeed.attach(this, h)
+                h.onParams = { p -> LookApplier.gfx(this, p) }
+            }
         }
         applyLook(c, look)
         val f = FrameLayout(ctx).apply {
@@ -203,6 +211,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
             frame = f; car = c; builtFor = buildKey(look)
             c
         } catch (_: Exception) {
+            graphics?.close(); graphics = null
             null      // the permission was taken back between the check and here
         }
     }
@@ -227,13 +236,13 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
          * 2026-12-12), "auto" only while that screen is not really on screen (CarActivity), "off";
          * never while the car is moving.
          */
-        fun wanted(mode: String, carScreenShown: Boolean, speedKmh: Float) =
-            mode != "off" && !(mode == "auto" && carScreenShown) && speedKmh < MOVING_KMH
+        fun wanted(mode: String, carShown: Boolean, speedKmh: Float) =
+            mode != "off" && !(mode == "auto" && carShown) && speedKmh < MOVING_KMH
 
         /** Why the window is not up now (for the log), or null when it may be. Pure. */
-        fun whyNot(mode: String, allowed: Boolean, real: Boolean, carScreenShown: Boolean, speedKmh: Float): String? = when {
+        fun whyNot(mode: String, allowed: Boolean, real: Boolean, carShown: Boolean, speedKmh: Float): String? = when {
             mode == "off" -> "off in the settings"
-            mode == "auto" && carScreenShown -> "auto: the car screen is on screen"
+            mode == "auto" && carShown -> "auto: the car screen is on screen"
             !allowed -> "no permission to draw over other apps"
             !real -> "demo or hand-set doors"
             speedKmh >= MOVING_KMH -> "the car is moving"

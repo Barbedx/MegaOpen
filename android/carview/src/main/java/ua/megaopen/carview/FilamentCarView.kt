@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.util.AttributeSet
+import android.util.Log
 import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -11,10 +12,15 @@ import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.TextureView
 import android.widget.FrameLayout
+import com.google.android.filament.Engine
+import com.google.android.filament.Fence
 import com.google.android.filament.SwapChain
 import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.gltfio.Gltfio
+import ua.megaopen.carview.gfx.Aa
+import ua.megaopen.carview.gfx.Backend
+import ua.megaopen.carview.gfx.GfxParams
 import kotlin.math.pow
 
 /**
@@ -25,13 +31,16 @@ import kotlin.math.pow
  *     val car = FilamentCarView(context)
  *     car.set(CarState(speedKmh = 50f, doors = setOf(Door.FL)))
  *     car.paint(Color.rgb(32, 64, 122), Finish.METALLIC)
- *     car.quality = Quality.LOW             // weak head units
+ *     car.gfx = Resolve.resolve(presets, scenes, config, cls, Surface.FULL)   // graphics (carview/gfx)
  *
  * Renders only while something moves (speed, a door, a blink, a finger), at
- * most [Quality.fps] frames a second; still frames cost nothing.
+ * most [GfxParams.fps] frames a second; still frames cost nothing.
  */
 /** Frames drawn after a new surface or size: the first few can land before the TextureView shows them. */
 private const val SETTLE_FRAMES = 30
+
+/** Frames drawn after the last motion with TAA, so its history settles (§2.2); 2 otherwise. */
+private const val TAA_SETTLE_FRAMES = 8
 
 class FilamentCarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
@@ -41,17 +50,71 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** The car shown ([CarModel.load]); set before the view is attached, or call [reload]. */
     var model: CarModel = CarModel.load(context.assets, "estate")
 
-    var quality: Quality = Quality.MID
-        set(v) { field = v; scene?.quality(v); wake() }
+    /**
+     * The graphics of this view ([ua.megaopen.carview.gfx.Resolve]); the default is «Середня» in
+     * the studio. Live, no rebuild, except a new [GfxParams.backend]: that builds the scene again.
+     */
+    var gfx: GfxParams = GfxParams()
+        set(value) {
+            val v = debugGfx(value)
+            if (v == field) return
+            val rebuild = v.backend != field.backend && scene != null
+            field = v
+            still = Still.NONE
+            if (rebuild) reload() else scene?.apply(v)
+            wake()
+        }
+
+    /**
+     * The backend the scene runs on, null without a scene: [GfxParams.backend], or GLES when
+     * Vulkan could not be had (no driver, the engine or the scene failed on it).
+     */
+    var backend: Backend? = null
+        private set
 
     /** Frames drawn in the last second, each second while drawing. */
     var onFps: ((Int) -> Unit)? = null
+
+    /**
+     * The cost of each drawn frame, ms (the governor's input, gfx/Governor.FrameWindow): from
+     * beginFrame until the GPU has finished it, seen through a fence polled on each display
+     * frame, so the value is rounded up to the display's frame (16.7 ms at 60 Hz). Only some
+     * frames are measured (one fence in flight at a time); a still scene reports nothing.
+     */
+    var onFrameMs: ((Float) -> Unit)? = null
 
     /** Called with an error message when the scene cannot be built. */
     var onError: ((String) -> Unit)? = null
 
     /** A single tap on the car (not a drag or the double tap that resets the view); null: ignored. */
     var onTap: (() -> Unit)? = null
+
+    /**
+     * More views of this car drawn into the same swap chain, by the same engine and model
+     * (CompareView's tiles); null: this view alone. Set before the view is attached.
+     */
+    internal var extra: Extra? = null
+
+    /** What [extra] does at each step of the scene's life and of the loop (all on the main thread). */
+    internal interface Extra {
+        /** The scene is built (attach, a rebuild). */
+        fun attach(sc: CarScene)
+        /** Before the scene is destroyed. */
+        fun detach(sc: CarScene)
+        /** The surface is [w] x [h]: lays out the car's own view and the extra ones (instead of [CarScene.resize]). */
+        fun resize(sc: CarScene, w: Int, h: Int)
+        /** Each loop step: true while the extra views need frames (a scene swapped in, an off-screen picture pending). */
+        fun step(sc: CarScene): Boolean
+        /** Draws the car's own view and the extra ones (instead of rendering [CarScene.view] alone). */
+        fun render(sc: CarScene)
+        /** [CarScene.still] for the extra views; true when one of them now draws its still frame. */
+        fun still(on: Boolean): Boolean
+        /** The extra views' params: the frame cap and TAA's settle frames take the most demanding of all. */
+        val params: List<GfxParams>
+    }
+
+    /** A frame is needed (the extra views changed). */
+    internal fun redraw() = wake()
 
     // A TextureView, not a SurfaceView: it draws inside the window, so the host's
     // views on top (Compose included) and PiP need nothing special.
@@ -73,6 +136,13 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var fpsCount = 0
     private var fpsSince = 0L
     private var skipped = 0
+    /** [Aa.ADAPTIVE]'s still frame: none, to draw (the SSAA frame is set), drawn (asleep in it). */
+    private enum class Still { NONE, PENDING, SHOWN }
+    private var still = Still.NONE
+    /** Frames drawn since the last motion (the settle log). */
+    private var settled = 0
+    private var fence: Fence? = null
+    private var fenceFromNs = 0L
 
     init {
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -93,7 +163,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             }
 
             override fun onResized(w: Int, h: Int) {
-                scene?.resize(w, h)
+                scene?.let { sc -> extra?.resize(sc, w, h) ?: sc.resize(w, h) }
                 wakeFrames = SETTLE_FRAMES
             }
         }
@@ -167,7 +237,9 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (scene != null) return
         try {
             Gltfio.init()
-            scene = CarScene(context.assets, model).also { it.quality(quality); it.carOnly(carOnly) }
+            debugOver = readDebugGfx()
+            gfx = debugGfx(gfx)
+            scene = build().also { sc -> extra?.attach(sc) }
             ui.isOpaque = !carOnly
             surface.isOpaque = !carOnly
             applyLook()
@@ -179,12 +251,54 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         }
     }
 
+    /**
+     * The scene on [GfxParams.backend]; Vulkan falls back to GLES when its engine cannot be made
+     * or the scene fails on it (remembered for the process: no second try per view). A native
+     * abort inside the Vulkan driver cannot be caught here.
+     */
+    private fun build(): CarScene {
+        val def = SceneRig.scenes(context.assets)[gfx.scene]
+        if (gfx.backend == Backend.VULKAN && !vulkanFailed) {
+            val engine = try { engine(Backend.VULKAN) } catch (e: Throwable) { Log.w(TAG, "vulkan: no engine (${e.message}), gles"); null }
+            if (engine != null && engine.backend != Engine.Backend.VULKAN) {
+                Log.w(TAG, "vulkan: engine came up on ${engine.backend}, gles"); engine.destroy()
+            } else if (engine != null) {
+                try {
+                    return CarScene(context.assets, model, def, engine).also { setUp(it, Backend.VULKAN) }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "vulkan: scene failed (${e.message}), gles")
+                    runCatching { engine.destroy() }
+                }
+            }
+            vulkanFailed = true
+        }
+        return CarScene(context.assets, model, def, engine(Backend.GLES)).also { setUp(it, Backend.GLES) }
+    }
+
+    private fun engine(b: Backend): Engine {
+        val e = Engine.Builder().backend(if (b == Backend.VULKAN) Engine.Backend.VULKAN else Engine.Backend.OPENGL).build()
+        // FEATURE_LEVEL_0 (GLES 2) is "reserved, don't use" in Filament 1.74, and gltfio's
+        // ubershaders need level 1: logged so a weak unit's level shows, never asked for.
+        Log.i(TAG, "engine ${e.backend}: feature level ${e.supportedFeatureLevel} (active ${e.activeFeatureLevel})")
+        return e
+    }
+
+    private fun setUp(sc: CarScene, b: Backend) {
+        backend = b
+        still = Still.NONE
+        sc.apply(gfx); sc.carOnly(carOnly)
+    }
+
     private fun stopScene() {
         stopLoop()
         ui.detach()
+        scene?.let { sc -> fence?.let { sc.engine.destroyFence(it) } }
+        fence = null
+        scene?.let { sc -> extra?.detach(sc) }
         scene?.destroy()
         scene = null
         swap = null
+        backend = null
     }
 
     private fun applyLook() {
@@ -201,7 +315,13 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private fun lin(c: Int): Float = (c / 255f).pow(2.2f)
 
-    private fun wake() { wakeFrames = 3 }
+    private fun wake() { wakeFrames = maxOf(wakeFrames, tail(3)); settled = 0 }
+
+    /** Frames to draw after the last motion: [TAA_SETTLE_FRAMES] with TAA, else [n]. */
+    private fun tail(n: Int) = if (gfx.aa == Aa.TAA || extra?.params?.any { it.aa == Aa.TAA } == true) TAA_SETTLE_FRAMES else n
+
+    /** The frame cap: [GfxParams.fps], the highest of the extra views' too. */
+    private fun fpsCap() = maxOf(gfx.fps, extra?.params?.maxOfOrNull { it.fps } ?: 0)
 
     // --- the loop ---
     private val frame = object : Choreographer.FrameCallback {
@@ -209,27 +329,44 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             if (!running) return
             Choreographer.getInstance().postFrameCallback(this)
             val sc = scene ?: return
-            val minNs = 1_000_000_000L / quality.fps - 2_000_000L
+            pollFence(sc)
+            val minNs = 1_000_000_000L / fpsCap() - 2_000_000L
             if (lastFrameNs != 0L && now - lastFrameNs < minNs) return
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
             t += dt
-            val moving = sc.step(state, dt, t)
-            if (moving) wakeFrames = 2
-            if (wakeFrames <= 0) return
+            val moving = sc.step(state, dt, t) or (extra?.step(sc) == true)
+            if (moving) { wakeFrames = maxOf(wakeFrames, tail(2)); settled = 0 }
+            if (wakeFrames > 0 && still != Still.NONE) { sc.still(false); extra?.still(false); still = Still.NONE }
+            if (wakeFrames <= 0) {
+                // asleep, but adaptive AA first draws one SSAA frame of the standing car
+                if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
+                if (still != Still.PENDING) return
+            }
             sc.look(orbit.eye(model.center), orbit.offset())
             val s = swap ?: return
             // A frame Filament skips (beginFrame false: the GPU is behind, the
             // surface is new) does not count: the view stays awake until drawn.
                         // 0: no vsync time, so Filament's pacing never skips the frame (it did
             // skip every one on the emulator with the Choreographer's time).
+            val beganNs = System.nanoTime()
             val began = ui.isReadyToRender && sc.renderer.beginFrame(s, 0L)
             if (began) {
-                sc.renderer.render(sc.view)
+                val x = extra
+                if (x != null) x.render(sc) else sc.renderer.render(sc.view)
                 sc.renderer.endFrame()
+                if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 fpsCount++
-                wakeFrames--
                 skipped = 0
+                if (!moving) settled++
+                if (still == Still.PENDING) {
+                    still = Still.SHOWN
+                    Log.i(TAG, "adaptive: SSAA still frame drawn, asleep")
+                } else if (moving && gfx.aa == Aa.TAA) {
+                    // TAA counts its settle frames from the first one after the motion
+                } else if (--wakeFrames == 0 && gfx.aa == Aa.TAA) {
+                    Log.i(TAG, "taa: $settled frames after the last motion, asleep")
+                }
             } else {
                 // Skipped (the GPU is behind): push the queued work, else a still
                 // scene never gets the fence it waits for and stays unpainted. Seen
@@ -253,6 +390,16 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             field = v
             if (v) stopLoop() else if (isAttachedToWindow && windowVisibility == VISIBLE) startLoop()
         }
+
+    /** The fence of the measured frame: once the GPU is through it, [onFrameMs] gets the time. */
+    private fun pollFence(sc: CarScene) {
+        val f = fence ?: return
+        val status = try { f.wait(Fence.Mode.DONT_FLUSH, 0L) } catch (e: Throwable) { Fence.FenceStatus.ERROR }
+        if (status == Fence.FenceStatus.TIMEOUT_EXPIRED) return
+        if (status == Fence.FenceStatus.CONDITION_SATISFIED) onFrameMs?.invoke((System.nanoTime() - fenceFromNs) / 1e6f)
+        sc.engine.destroyFence(f)
+        fence = null
+    }
 
     private fun startLoop() {
         if (running || scene == null || paused) return
@@ -287,4 +434,40 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = true
+
+    /** Debug builds only: `debug.carview.gfx` read at each scene start ([readDebugGfx]). */
+    private var debugOver: ((GfxParams) -> GfxParams)? = null
+
+    private fun debugGfx(p: GfxParams): GfxParams = debugOver?.invoke(p) ?: p
+
+    /**
+     * Graphics forced by hand for smoke tests on a debuggable app, read when the scene starts:
+     * `adb shell setprop debug.carview.gfx "preset=low,aa=taa,scale=0.75"` (keys of §2.1, plus
+     * `preset` = low|mid|high|ultra taken from gfx.json first); empty: the host's params.
+     */
+    private fun readDebugGfx(): ((GfxParams) -> GfxParams)? {
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        val raw = runCatching {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.carview.gfx") as String
+        }.getOrNull()?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val o = org.json.JSONObject()
+        var preset: GfxParams? = null
+        for (kv in raw.split(',')) {
+            val (k, v) = kv.split('=', limit = 2).takeIf { it.size == 2 }?.map { it.trim() } ?: continue
+            if (k == "preset") {
+                val id = ua.megaopen.carview.gfx.Preset.entries.firstOrNull { it.id == v } ?: continue
+                preset = ua.megaopen.carview.gfx.Presets.load(context.assets)[id]
+            } else o.put(k, v.toDoubleOrNull() ?: v)
+        }
+        Log.i(TAG, "debug.carview.gfx: $raw")
+        return { p -> GfxParams.fromJson(o, (preset ?: p).copy(scene = p.scene)) }
+    }
+
+    private companion object {
+        const val TAG = "carview"
+
+        /** Vulkan failed once in this process: every view goes straight to GLES. */
+        @Volatile var vulkanFailed = false
+    }
 }

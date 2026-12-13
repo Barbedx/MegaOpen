@@ -495,7 +495,7 @@ void WebUi::routes()
     routesGhOta();
 #endif
 #if FEATURE_LOG_PUSH
-    routesLogPush();
+    routesCloud();
 #endif
 #if FEATURE_DIAG
     routesDiag();

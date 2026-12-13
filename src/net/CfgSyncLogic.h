@@ -116,4 +116,30 @@ namespace CfgSync
             if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return false;
         return true;
     }
+
+    // The app's file (CfgSync::APP_PATH, docs/design/cloud-sync.md §2.3): the
+    // board does not read it, it only checks it is one JSON object of at most
+    // `max` bytes. nullptr: fine; else "cl_app_big" or "cl_app_json".
+    // `scratch` is an ArduinoJson JsonDocument that holds the parse (the
+    // board's is in PSRAM), cleared after; a template so this header (and
+    // Cloud.h, which includes it) needs no ArduinoJson.
+    template <class Doc>
+    inline const char* appCheck(const char* json, size_t n, size_t max, Doc& scratch)
+    {
+        if (n > max) return "cl_app_big";
+        if (!json || !n) return "cl_app_json";
+        size_t i = 0;
+        while (i < n && (json[i] == ' ' || json[i] == '\t' || json[i] == '\r' || json[i] == '\n')) ++i;
+        if (i == n || json[i] != '{') return "cl_app_json";           // one object, nothing else
+        const bool ok = !deserializeJson(scratch, json, n);
+        scratch.clear();
+        return ok ? nullptr : "cl_app_json";
+    }
+
+    // The three files' switches in NVS "cfgsync" (one each since cloud S2;
+    // the old shared "on" moved into them by cfg/Migrations' v12) and what
+    // they are on a board that never stored one: the two config files on, as
+    // the shared switch was; the app's file off until the owner turns it on.
+    constexpr const char* ON_KEYS[3]    = {"onCar", "onSet", "onApp"};   // File::Car, Settings, App
+    constexpr bool        ON_DEFAULT[3] = {true, true, false};
 }

@@ -27,12 +27,19 @@ where.
   (`editorDrawsOtherwise`) and fails the day they agree. (3) A moving layer
   (`scene:*`, `icon:clock`) is the editor's own animation in the preview and
   MediaPane/BeatPane on the board: the frames match only for still pictures,
-  by design. (4) `ROUTE_MAX` went 112 -> 114 for `/api/screens` (GET, POST);
-  119 `route("` calls exist in src/net, some behind feature flags. Whether the
+  by design. (4) `ROUTE_MAX` went 112 -> 128: `/api/screens` (GET, POST) and the merge of feat/companion-v2;
+  123 `route("` calls exist in src/net, some behind feature flags. Whether the
   t2can image already lost a route (`_routesLost`, logged by WebUi::begin) is not
   checked on a board. (5) The left knob's click (Mute) is now on the release,
   not the press (#371: a press may still become a held turn): a few hundred ms
   later than before.
+- **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
+  clean build (release/1.20 b99059c too).** The Kotlin daemon throws
+  (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an
+  in-process compile, so the build passes, twice per build (app + test sources).
+  Seen in the P01 baseline log of the untouched branch, so not P01's. Where:
+  `D:/mo-build/companion/gr.sh` runs (`-I init-d.gradle`, build dir on D:),
+  maybe the daemon and the D: build dir / TMP. Costs time, hides real `e:` lines.
 - **2026-12-13 — Left over from the OEM-bytes pass (branch `fix/affa3-oem-bytes`).**
   (1) The `74` popup (key popup, `/api/display/popup`) has no OEM frame to
   check against: the nav image builds no radio frame, the 24 captures hold no
@@ -525,16 +532,6 @@ where.
   the door window show nothing. Wanted: one always-visible link badge (USB /
   BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
   Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
-- **2026-12-11 — Companion's car code grew in one go and needs tidying
-  (owner: "бардак").** `car/CarActivity.kt` ~600 lines holds the screen, the
-  controls bar, the settings sheet, PiP, the test intent and the override
-  plumbing; settings are SharedPreferences (`CarPrefs`) beside the app's
-  DataStore `Settings`; two `CarFeed`s run at once (the service's for the door
-  window and iTPMS, the screen's own) and both poll the board; `graph.carOverride`
-  is a test hook living in AppGraph; strings `car_test_on`/`car_test_note`
-  are unused since the live controls. Plan: one feed in the service shared by
-  a StateFlow, the screen split into files (controls, settings, status), the
-  look into DataStore `Settings`. Where: `android/app/.../car/`, `service/`.
 - **2026-12-10 — handbrake and lights-off warnings wait for speed (owner:
   wrong).** `Derived::safety()` raises `SIG_DRIVE_HANDBRAKE` and
   `SIG_DRIVE_NO_LIGHTS` only above a speed band; a car with the handbrake up
@@ -581,7 +578,7 @@ where.
   7135 B`, `decode map: file, 63 rows`; `mo-4580/config/car.json` on
   `megaopen-logs` is 16338 B. Either the file was shrunk by a later save and
   the push never followed (the car had no internet), or the two differ in
-  wording. Not checked: `/api/cfgsync` on the board. Where: `src/net/CfgSync.cpp`,
+  wording. Not checked: the sync's state on the board (`/api/cloud` now). Where: `src/net/CfgSync.cpp`,
   `src/cfg/CarStore.cpp`.
 - **2026-12-02 — settings.json sync: a hand-made file before the board's first
   push is a conflict, not a pull.** No `base` sha is stored, so `decide()`
@@ -942,7 +939,7 @@ where.
   owner's photos.** (1) No log has reached megaopen-logs since 19:47 (the
   last 1.11.0 boot); the owner updated at about 19:58, the page works, he
   was on WiFi and on USB since. Not known why: nothing to read. First look:
-  `GET /api/logpush` (`state`, `err`) on the car. (2) DUDU's status bar
+  the log push's state and error on the car (`GET /api/cloud` now, `conn`). (2) DUDU's status bar
   shows «67%» beside the range where `fuel_pct` is 51.7 % (31 L, the
   cluster's needle at a half), and it grows while driving: 67, 70, 75, 76;
   on 2026-11-22 it stood at 95 after a drive. So it is not the tank. The
@@ -1155,7 +1152,7 @@ where.
   - *Saving any rule re-fires every level rule that holds*, pause ignored
     (`apply()` resets `seen`/`fires` for all rows), key and frame actions
     included. `src/vehicle/Rules.cpp`.
-  - *`POST /api/logpush` rewinds the CAN push* to what NVS holds (`load()` on
+  - *The log push's settings POST rewinds the CAN push* to what NVS holds (`load()` on
     httpd over the job's RAM progress). `src/net/LogPush.cpp`.
   - *Whole replies as `String` on httpd*, worst `mapToFile` for `/api/config`
     (four parts, tens of kB each, beside a streaming `Writer`).
@@ -1301,6 +1298,182 @@ where.
   schema step for it was dropped with the old migrate(): a board that still
   stores it reads as Carminat (the registry's first row). Both known boards
   store `carminat`.
+- **2026-12-12 — P03: BoardFlash tells no phase.** `flash` is one call
+  (start, upload, wait); UpdateRunner learns the send / write / reboot /
+  confirm steps by wrapping the Board and watching its requests
+  (`UpdateRunner.Watched`). An `onPhase` callback in BoardFlash would be the
+  plain way. `update/BoardFlash.kt`, `update/UpdateRunner.kt`.
+- **P04: 2026-12-12 — `ChoiceRow` in `ui/Rows.kt` cannot go without a
+  label.** A row of chips with no title (the repeat chips under each phrase)
+  draws an empty Text line, so AlertsVoicePage has its own FlowRow of chips.
+- **P02: 2026-12-12 — the shell's stage contract and FilamentCarView disagree
+  on "stop drawing".** `AppShell` composes `stage` only while the slot is not
+  None, but `FilamentCarView` destroys its engine on every detach
+  (`carview/FilamentCarView.kt` `onDetachedFromWindow` → `stopScene`), so a car
+  drawn inside `stage` would rebuild on every pass through a None page
+  (Settings list → car look). MainActivity works around it: the view lives
+  under the shell (`StageLayer`), follows the stage box, and is moved off
+  screen and paused on None. A `paused`-only contract (stage always composed,
+  told its slot) would let the view live inside the shell.
+- **P02: 2026-12-12 — `LinkSessionTest.aSilentBoardEndsTheSession` failed once
+  under load** (several Gradle builds at once): `expected:<[no answer from the
+  board]> but was:<[]>` at `LinkSessionTest.kt:159`; it is timing-bound
+  (`Frames.Times`). `android/app/src/test/.../link/LinkSessionTest.kt`.
+  2026-12-13 (orchestrator): failed again on an idle machine (feat/companion-v2
+  ca37634). Cause: a race in the test, not load. `LinkSession.close` sets
+  `done` first (`LinkSession.kt:160`) and calls `ended(why)` last (:167); the
+  test waits on `s.closed` and then reads `why`, which can still be empty. Fix
+  in the test: wait until `why` is set (or `closed` and `why` both).
+  FIXED 2026-12-13 (owner's OK): the test waits for the why, then checks closed.
+- **G0: 2026-12-13 — the app has no way to drop a DataStore key.** The only
+  migration is `CarLook.migration` (SharedPreferences "car_view" → DataStore,
+  2026-12-11; `settings/Settings.kt` `produceMigrations`). Graphics G0 removed
+  `car_quality` unmigrated (owner: no compatibility layers), so the old value
+  stays on every head unit's disk, read by nothing; so will every key dropped
+  later. Harmless today; a `DataMigration` that removes a list of dead keys
+  would be the app's counterpart of the firmware's `src/cfg/Migrations.*`.
+- **G0: 2026-12-13 — `CarStage.kt:28` still says "colour and quality live".**
+  The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
+  per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
+  conflict. `android/app/.../car/stage/CarStage.kt`.
+  (Fixed by G3, 4fab0ec.)
+- **G4: 2026-12-13 — the `dest` deep link to a settings page opened the
+  Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
+  Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
+  links / `MainActivity` `--es dest`.
+- **G1: 2026-12-13 — the car stays blank on a cold start of CarActivity on
+  the emulator, on G0's APK as well.** `am force-stop` + `am start -n
+  …car.CarActivity` on emulator-5574: the engine, env and shadow lines are
+  logged, but no frame reaches the screen (no backdrop, only the overlays);
+  a recreation of the activity (a config change) draws it. G0's APK
+  (`out/gfx-g0`) cold-started 3 times: blank 3 times. Not seen on a device
+  yet; the skip/`SETTLE_FRAMES` comments in `carview/FilamentCarView.kt` are
+  about the same family. Worth a look on the DUDU before G7.
+- **G1: 2026-12-13 — an APK went onto the shared emulator while another
+  package held `emulator.lock`.** G1's shot loop photographed another
+  package's app (`dumpsys package ua.megaopen.companion.dev`:
+  `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
+  `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
+- **S1: 2026-12-13 — three copies of "one GitHub request, over WiFi or the
+  app".** `LogPush.cpp` (`putLink`/`putWifi`), `CfgSync.cpp`
+  (`requestLink`/`requestWifi`) and now `Cloud.cpp` (`getLink`/`getWifi`, the
+  devices' list) each carry the esp_http_client and `AppLink::netOpen` pair
+  with the same headers, roots and buffer sizes. One helper in `src/net/`
+  would hold them.
+- **S3: 2026-12-13 — the simulator's five cloud states are a copy of
+  `test/fixtures/cloud/*.json`, not the files.** `web/sim/mock.js`
+  (`CLOUD_FX`, `CL_DEV`) rebuilds them by hand, because the simulator is one
+  HTML file and `tools/build_sim.py` embeds only the catalog and the decode
+  map. A fixture change does not reach the simulator. Fix: build_sim.py
+  embeds the directory as `window.SIM_CLOUD` (as `SIM_CATALOG`), mock.js
+  reads that; not done here (build_sim.py is outside S3's files).
+- **S6: 2026-12-13 — `tools/car_report.sh` leaves out the health chain
+  `app`.** Its summary loops `panel media clock keys ancs hu knobs lights
+  phone`; CLAUDE.md's `/api/health` list has `app` (Companion: USB, BLE or
+  none) too, so a car report says nothing of the Companion link unless
+  health.json is read by hand. `tools/car_report.sh` (`for c in …`).
+- **S6: 2026-12-13 — the old route names stay in two files outside S6's.**
+  `src/net/WebUiCloud.cpp:10` (a comment: "It replaced" the two routes) and
+  `docs/design/cloud-sync.md` (§1, §2.2, the S1/S6 rows) name the log push's
+  and the config sync's old routes, so S6's done-when grep outside
+  CHANGELOG.md is not empty. Both say what was replaced; reword or accept as
+  history.
+- **S6: 2026-12-13 — `megaopen-logs` root: one file that is not a board
+  folder, and a second board.** `gh api repos/Barbedx/megaopen-logs/contents`:
+  `README.md` (59 B, "MegaOpen board logs (pushed by the device)"), `mo-4580`
+  (the car: 170 boot folders, `cap`, `config`), `mo-8428` (129 boot folders,
+  no `config`, last commit 2026-11-06: the bench board, likely). Neither has
+  `device.json` yet (they write it after the update). The README is
+  harmless (`Cloud` lists `mo-*` folders only); `mo-8428` will show in the
+  devices' list as its id.
+- **S5: 2026-12-13 — `cats.app.sha` does not follow a `PUT` of the app file.**
+  `Cloud.cpp` reports `CfgSync::View.local`, which `CfgSync.cpp` sets only in
+  `publish()` during a sync check; `appPut()` → `changed(File::App)` only
+  marks a check due, and `tick()` runs it only with a token, online and
+  `onApp` on (off by default). So with the switch off (or offline) the sha
+  stays at the last check (or "") after the app sends a new file. The app's
+  AppSync takes it as a hint only (a mismatch means "GET the file"), so
+  nothing breaks, but `/api/cloud` shows a stale sha.
+- **G2: 2026-12-13 — the design names filament-utils' GPU filter, which cannot make 512.**
+  `companion-graphics.md` §2.3/§7 G2 say `IBLPrefilterContext` (filament-utils);
+  its Java API (1.74) has only `run(Texture)`, and the native default output is
+  256 px (`libs/iblprefilter/src/IBLPrefilterContext.cpp`: `width(256)`,
+  `max(256, 1 << (levels-1))`). G2 uses core Filament's
+  `Texture.generatePrefilterMipmap` (CPU, Filament's job threads) instead; no
+  filament-utils dependency. The doc's §2.3/§6/§7 wording is left as is.
+- **G2: 2026-12-13 — scenes.json is read by two caches.** `FilamentCarView`
+  (G1's) keeps `sceneTable` for the first scene, `SceneRig.scenes` the same
+  file for scene changes (`CarScene.apply`). One should go when G1 and G2 are
+  merged (FilamentCarView could call `SceneRig.scenes`).
+- **G2: 2026-12-13 — a gradient backdrop has no second colour in the schema.**
+  `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
+  `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
+  explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
+- **G3: 2026-12-13 — the parked door window's Filament engine keeps a core busy.**
+  Emulator, the car page in demo: `top -H` showed two `FEngine::loop` threads at
+  ~105 % each (the main stage and the door window, which is parked: 1 x 1 px,
+  `paused`, no frames posted), and the car drew 1-2 fps
+  (`gfx level=0/8 fps=1/30`). Not judged on a real unit; it may be the
+  emulator's GL translator draining queued work. If the DUDU shows it too, the
+  parked window should destroy its swap chain or its engine. `service/DoorWindow.kt`
+  (`park`, `PARK_AFTER_MS`), `carview/FilamentCarView.kt` (`paused`).
+- **JOIN: 2026-12-13 — the app reads gfx.json and scenes.json twice.**
+  `ui/gfx/GfxState.kt` `GfxTables` (G4) keeps its own `Presets`/`Scenes`, and
+  `car/gfx/GfxController` (G3) loads the same two files (`presets`, `scenes`);
+  carview has a third copy of scenes.json in `SceneRig.scenes`. The pages could
+  take `graph.gfx.presets`/`.scenes` and drop `GfxTables`. Not changed at the join.
+- **JOIN: 2026-12-13 — at a few fps the governor never gets a p90.**
+  The GPU times come one fence at a time (`FilamentCarView`: a new fence only
+  once the last one is read, so at most every other frame), and `FrameWindow`
+  wants `MIN_FRAMES` 8 in `windowS` 2 s. Emulator, car page and graphics page:
+  1-5 fps, `gfx level=0/8 … p90=-` in every line, so no step down ever (the
+  status line shows the last frame's ms instead). A unit that slow is the one
+  that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
+  `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
+  FIXED 2026-12-13 (fd3e1cc): with 2-7 measured frames in the window
+  the governor goes by the fastest of them (`FrameWindow.judged`, used by
+  `GfxTuner.frame`): over only when every frame was slow, so a spike and a
+  scene asleep between quick frames stay forgiven; hold, 20 s up, the pin and
+  heat unchanged. Tests: `GovernorTest.twoFpsStepsDownAndKeepsStepping`,
+  `GfxTunerTest.twoFpsStepsDownAndComesBack`.
+- **S4: 2026-12-13 — the same `dest` miss also at 720×1280 and 800×1280.**
+  `am start -S … --es dest settings/cloud` logged `dest: settings/cloud ->
+  settings/cloud` and showed the Overview; one later start (not `-S`) at 800×1280
+  went straight to the page. The emulator was starved (host CPU 100 %), so it may
+  be about timing. Same place as G4's entry.
+- **S4: 2026-12-13 — CompanionService can miss Android's 10 s `startForeground`
+  deadline and the app crashes.** logcat on emulator-5574, starved (graphics HALs
+  and systemui at 392 % sys): `FATAL EXCEPTION: main … ForegroundServiceDidNotStartInTimeException:
+  Context.startForegroundService() did not then call Service.startForeground()`
+  (14:17:39, pid 3307). `CompanionService.start/mic` (`startForegroundService`,
+  :205-206) → `startForeground` (:224, :230). A slow head unit at boot could hit the
+  same thing. Not traced: it is not known what runs before :224 in `onStartCommand`.
+- **G5: 2026-12-13 — the car view's loop blocks the main thread while the GPU
+  compiles.** After 10 frames Filament skips (`beginFrame` false),
+  `FilamentCarView`'s loop calls `engine.flushAndWait()` on the main thread. On
+  the emulator, opening «Порівняння» (three views, new material variants) the
+  backend thread sat in `glLinkProgram` for minutes and the main thread waited in
+  `Engine.nFlushAndWait` from `FilamentCarView$frame$1.doFrame` the whole time
+  (`debuggerd -j`, 14:51 → 15:03: no app log line, then the pictures came). On a
+  weak unit a first visit with new variants could freeze the UI the same way.
+  `carview/FilamentCarView.kt` (the `skipped >= 10` branch).
+- **S2b: 2026-12-13 — ArduinoJson 7.4 keeps a `const char[N]` by pointer
+  (as a literal), so `doc["k"] = constStruct.charArray` dangles once the struct
+  dies before serialisation.** Bench 1.21.0 (3ea5fd7): GET /api/cloud answered
+  `cats[].sha` with stack garbage; fixed in `src/net/CloudModel.h` (`str()`),
+  test `test_build_copies_every_string`. Not swept: other JSON writers in `src/`
+  that assign a char-array member through a const struct/reference
+  (`ArduinoJson/Strings/Adapters/RamString.hpp`: `StringAdapter<const char (&)[N]>`
+  sets `isStatic`). A `(const char*)` makes it copy.
+  Swept 2026-12-13 (orchestrator, read-only audit): no other dangerous site in
+  `src/`. Only a CONST `char[N]` is kept by pointer (a non-const array and a
+  mixed-size ternary are copied). Left: `src/app/CarRules.cpp:175,178`
+  (`o["sig"] = e.rule; o["text"] = e.text;` through `const AlertEntry&`) is safe
+  today because both callers (`LinkSession.cpp:458`, `WebUiMap.cpp:940`)
+  serialise in the same scope, and becomes the same bug for a caller that does
+  not. `WebUiMedia.cpp:226-228`'s comment says `pn["bits"]` is kept by pointer;
+  the cast makes it copy. `CarFile.cpp:22 copied()` and `CloudModel.h:58 str()`
+  are the same helper twice.
 
 ## Open
 
@@ -1530,7 +1703,7 @@ after another, each researched, planned, then implemented.
   (fine-grained, Contents read/write on that one repo) is in NVS `logpush`,
   never sent back. One job at a time with GhOta, on the network worker
   (`src/net/NetJob.*`: both move mbedTLS to PSRAM, a global). Плата → «Логи в GitHub»;
-  `src/net/LogPush.*`, routes `/api/logpush` (`WebUiLogPush.cpp`), `[push]`
+  `src/net/LogPush.*`, its route (`WebUiLogPush.cpp`; `/api/cloud` since 1.21), `[push]`
   lines. `FEATURE_LOG_PUSH` on the T-2CAN envs. Open: a token per board does
   not scale to other people's boards (owner's plan); that needs an ingest
   service that issues per-board keys. The previous boot's flash log is not
@@ -1695,6 +1868,47 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **Cloud: `LogPush::View::name` holds a whole name** (2026-12-13, S2
+  c096101): `NAME_BYTES + 1` (24 UTF-8 characters, up to 96 bytes), not
+  `NAME_CHARS + 1`. Closes the S2 finding «S-NAME's `View::name[25]`».
+- **Cloud: `Cloud::NAME_MAX` renamed `NAME_CHARS`** (2026-12-13, S2 c096101):
+  it met `<limits.h>`'s `NAME_MAX` macro after `Arduino.h`; the include-order
+  workaround in `WebUiCloud.cpp`/`Cloud.cpp` went at the S1 merge. Closes the
+  S1 finding.
+- **Cloud: only the file being sent says busy** (2026-12-13, S2 9bb44a4):
+  `CfgSync::view` compares `s_running` with the file
+  (`src/net/CfgSync.cpp`), so `/api/cloud` no longer shows all three
+  «sending» while one runs. Closes the S1 finding.
+- **Cloud: `e.sync_no_token` points at «Хмара»** (2026-12-13, S3 1f7ce8a):
+  en/uk name the card «Хмара» on «Плата», not «Логи в GitHub». Closes the S1
+  finding.
+- **Companion: the old screens are gone** (2026-12-13, P07 on
+  `feat/companion-v2`): HomeScreen, MoreScreen (with its second copy of the
+  update, `UpdatesSection`, and the `upd_*` strings), VoiceScreen,
+  ItpmsSettings, CarSettingsSheet, Telemetry, CarControls deleted; `showFps`
+  and the `car_doorWindow` read dropped; 67 unused strings removed (lint
+  `UnusedResources` 0). Closes the P03 finding «MoreScreen.UpdatesSection is a
+  second copy of the update».
+- **Companion: CarLook's KDocs** (2026-12-13, P07): `doorOpacity` has its own
+  comment again (it sat on `doorCarOnly`), `pageOpacity` says the overview's
+  cards over the car in portrait («Прозорість карток»); the old
+  `car_page_opacity` string is gone. Closes the two P04 findings.
+- **Companion: comments pointing at deleted files** (2026-12-13, P07):
+  `Sig.WHEEL_SPREAD` names `withDerived` in `Measures.kt`; the "copied from"
+  notes say "the old …" for the screens that are gone.
+- **Companion: the app waits for the board's confirm** (2026-12-12, P03 on
+  `feat/companion-v2`): `BoardFlash.flash` is Ok only once `/api/status` has
+  the release's tag and `ota.trial` false (`BoardFlash.confirmed`), so the app
+  never installs itself while the board's image can still roll back
+  (`UpdateRunner` Step.BoardConfirm; BoardFlashOtaTest, UpdateRunnerTest).
+- **Companion: the car code tidied** (owner's «бардак», 2026-12-11; done on
+  `feat/companion-v2`, P01–P07): one `CarFeed` in `AppGraph` (the service and
+  every screen share it), the look in DataStore `Settings` (`CarLook`, no
+  `CarPrefs`), the scene in `car/stage` (`CarStage`, `CarHud`,
+  `LookApplier`), `CarActivity` down to PiP and the launcher's slot (211
+  lines), the settings in Settings › Машинка: вигляд / поведінка, the hand in
+  Service › Машинка вручну; no `carOverride` hook, no `car_test_*` strings.
 
 - **Companion: door window closes** (2026-12-11, `service/DoorWindow.kt`
   `ShutTimer`): the 2 s close timer starts once, on open → shut, not on every

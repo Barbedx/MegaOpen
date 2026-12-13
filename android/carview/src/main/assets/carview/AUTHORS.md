@@ -41,8 +41,18 @@ included here) and the-blueprints.com's 2004 drawing (reference only).
 The nose likewise (`tools/blender_ph1_front.py`): phase 1 headlamps (wedge, round projector and reflector) and
 long grille bars with slat lines instead of the facelift sedan's. The bumper's shape is still the sedan's.
 
-`studio_ibl.ktx`: the light and reflections of the car (`Env.kt`), from "Studio Small 08" by
-Sergej Majboroda, Poly Haven, https://polyhaven.com/a/studio_small_08, CC0 1.0
-(https://creativecommons.org/publicdomain/zero/1.0/: no attribution required, credited anyway).
-The 2k .hdr prefiltered by Filament 1.74's cmgen:
-`cmgen -q -x out --format=ktx --size=512 studio_small_08_2k.hdr` (out/out_ibl.ktx, renamed).
+`ibl/*.webp`: the light, reflections and skies of the lighting scenes (`scenes.json`, `Env.kt`),
+2k HDR panoramas from Poly Haven, all CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/:
+no attribution required, credited anyway), downloaded 2026-12-13 (the 2k `.hdr`, md5 checked
+against api.polyhaven.com) and turned into RGBM WebP by `tools/ccview/make_env.py <hdr> <webp>`:
+
+| file | panorama | author | source |
+| --- | --- | --- | --- |
+| `ibl/studio.webp` | Studio Small 08 | Sergej Majboroda | https://polyhaven.com/a/studio_small_08 |
+| `ibl/day.webp` | Kloofendal 48d Partly Cloudy | Greg Zaal | https://polyhaven.com/a/kloofendal_48d_partly_cloudy |
+| `ibl/dusk.webp` | Venice Sunset | Greg Zaal | https://polyhaven.com/a/venice_sunset |
+| `ibl/night.webp` | Moonless Golf | Greg Zaal | https://polyhaven.com/a/moonless_golf |
+| `ibl/garage.webp` | Autoshop 01 | Oliksiy Yakovlyev | https://polyhaven.com/a/autoshop_01 |
+
+The app filters each on the device into a 512 or 256 px reflection cube. Until 2026-12-13 the
+studio was `studio_ibl.ktx`, the same panorama prefiltered offline by cmgen (8.4 MB).

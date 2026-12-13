@@ -40,16 +40,3 @@ enum class Finish(val metallic: Float, val roughness: Float) {
 
 /** The headlamps' colour; its RGB is models.json "light.tints" (CarModel.light). */
 enum class LampTint { WARM, COLD }
-
-/**
- * Render cost: LOW for weak head units (no shadows, bloom, MSAA). Nothing draws below the
- * screen's size: an upscaled picture undid the MSAA and every edge of the car was a staircase
- * (owner, on the HDR studio, 2026-12-12). MAX supersamples: drawn at 2x each way (Filament's
- * cap) with MSAA 4x, then filtered down, for the model's many small triangles and the chrome.
- */
-enum class Quality(val scale: Float, val fps: Int, val shadows: Boolean, val bloom: Boolean, val msaa: Boolean) {
-    LOW(1.0f, 30, false, false, false),
-    MID(1.0f, 30, true, true, true),
-    HIGH(1.0f, 60, true, true, true),
-    MAX(2.0f, 30, true, true, true),
-}

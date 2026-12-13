@@ -355,7 +355,7 @@ private:
         http_method                 method;
         PsychicHttpRequestCallback  fn;
     };
-    static constexpr uint8_t ROUTE_MAX = 114;
+    static constexpr uint8_t ROUTE_MAX = 128;
     Route   _routes[ROUTE_MAX];
     uint8_t _nRoutes = 0;
     uint8_t _routesLost = 0;      // registrations past ROUTE_MAX, logged by begin()
@@ -430,7 +430,7 @@ private:
     void gateLocalOta();         // after ElegantOTA.begin(): one OTA owner
 #endif
 #if FEATURE_LOG_PUSH
-    void routesLogPush();        // WebUiLogPush.cpp
+    void routesCloud();          // WebUiCloud.cpp: /api/cloud* («Хмара», Cloud.h)
 #endif
     // Host and X-MegaOpen (RequestGate.h), for dispatch() and the OTA filter.
     RequestGate::Why gateWhy(PsychicRequest* r);

@@ -2,50 +2,56 @@ package ua.megaopen.carview
 
 import android.content.res.AssetManager
 import com.google.android.filament.Camera
-import com.google.android.filament.ColorGrading
 import com.google.android.filament.Colors
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
+import ua.megaopen.carview.gfx.GfxParams
+import ua.megaopen.carview.gfx.Reflect
+import ua.megaopen.carview.gfx.SceneDef
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
  * The Filament side: the engine, the three assets (car, its lamp halos, the
- * road), the lights, and what changes each frame. Owned by [FilamentCarView], on its thread.
+ * road), the car's own lights, and what changes each frame. Owned by [FilamentCarView], on its thread.
+ * The lighting scene is [SceneRig]'s ([sceneDef], scenes.json), the graphics params [Post]'s.
  *
- * A night scene with the camera's exposure at 1: every light and emissive value
- * below is in display units (1 = full white before tone mapping).
+ * Every light and emissive value below is in display units (1 = full white before tone
+ * mapping, the camera's exposure at 1).
  */
-internal class CarScene(private val assets: AssetManager, private val model: CarModel) {
-    val engine: Engine = Engine.create()
+internal class CarScene(
+    private val assets: AssetManager,
+    /** The model shown (a compare tile's thumbnail camera aims at its centre). */
+    internal val model: CarModel,
+    sceneDef: SceneDef,
+    /** Made by FilamentCarView (the backend, the Vulkan -> GLES fallback); destroyed here. */
+    val engine: Engine,
+) {
     val renderer: Renderer = engine.createRenderer()
     val scene: Scene = engine.createScene()
     val view: View = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
-    private val key = EntityManager.get().create()
-    private val fill = EntityManager.get().create()
-    private val ibl: IndirectLight
-    private val envTexture: Texture
-    private val grading: ColorGrading
+    /** The lighting scene of [view] (a compare tile sets its clear colour again before this view draws). */
+    internal val rig: SceneRig
+    private val post: Post
 
     private val materials = UbershaderProvider(engine)
-    private val loader = AssetLoader(engine, materials, EntityManager.get())
-    private val resources = ResourceLoader(engine)
+    /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
+    internal val loader = AssetLoader(engine, materials, EntityManager.get())
+    internal val resources = ResourceLoader(engine)
     private val car: FilamentAsset
     /** The car upside down under the see-through road: the floor's reflection (car.js: a Reflector). */
     private val mirror: FilamentAsset
@@ -78,7 +84,8 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
     /** 0 parked … 1 driving (car.js modeT). */
     private var drive = 0f
     private var stoppedFor = 0f
-    private var quality = Quality.MID
+    /** The params on the view ([apply]); the floor's reflection follows [GfxParams.reflect]. */
+    private var params = GfxParams()
     private val lampGroups = HashMap<String, List<Int>>()
     /** Headlamp spot lights: dipped (2), main (2). */
     private val lowBeams = ArrayList<Int>()
@@ -148,16 +155,6 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * c[3], c[1] * c[3], c[2] * c[3], 1f)
         }
 
-        // car.js: a white key light 1.6 from (3, 7, -5) with the shadows, a cool
-        // fill #BFD5FF 0.6 from (-6, 3, 5); both aimed at the origin.
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1f, 1f, 1f).intensity(1.6f).direction(-3f, -7f, 5f)
-            .castShadows(true).build(engine, key)
-        scene.addEntity(key)
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(0.52f, 0.67f, 1f).intensity(0.6f).direction(6f, -3f, -5f)
-            .castShadows(false).build(engine, fill)
-        scene.addEntity(fill)
         // Headlamps: spot lights on the road, in the car's space (the car does not move).
         for ((i, at) in model.headlamps.withIndex()) {
             val side = if (at[2] < 0) -0.06f else 0.06f
@@ -166,25 +163,11 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             if (i > 1) break
         }
 
-        val t0 = android.os.SystemClock.elapsedRealtime()
-        val (light, tex) = Env.build(engine, assets)
-        android.util.Log.i("carview", "env: ${android.os.SystemClock.elapsedRealtime() - t0} ms")
-        ibl = light; envTexture = tex
-        scene.indirectLight = ibl
-
         view.scene = scene
         view.camera = camera
-        // car.js: ACES filmic, exposure 1.25
-        camera.setExposure(1.25f)
-        grading = ColorGrading.Builder().toneMapper(ToneMapper.ACESLegacy()).build(engine)
-        view.colorGrading = grading
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(0.007, 0.0075, 0.009, 1.0); clear = true
-        }
-        view.fogOptions = View.FogOptions().apply {
-            enabled = true; distance = 12f; density = FOG_DENSITY; heightFalloff = 0.5f; maximumOpacity = 1f
-            color = floatArrayOf(0.007f, 0.0075f, 0.009f)
-        }
+        rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
+        post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
+        rig.floor(ArrayList<MaterialInstance>().also { l -> road.getFirstEntityByName("ground").takeIf { it != 0 }?.let { e -> eachMaterial(e) { l += it } } })
         setLamps(0)
     }
 
@@ -238,33 +221,55 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
 
     private var shownDrive = -1
 
-    /** The city while driving; the floor's reflection while parked (car.js hides its Reflector past 0.6), never on LOW. */
+    /** The city while driving; the floor's reflection while parked (car.js hides its Reflector past 0.6), when the params and the scene allow it. */
     private fun showDriving() {
         val d = if (drive > 0.6f) 2 else if (drive > 0.02f) 1 else 0
         if (d == shownDrive) return
         shownDrive = d
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0) 1 else 0)
-        val mirrorOn = d < 2 && quality != Quality.LOW
-        for (e in mirror.renderableEntities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, if (mirrorOn) 1 else 0)
+        val mirrorOn = d < 2 && params.reflect != Reflect.OFF && rig.def.floor.mirror
+        // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
+        val others = mirrorOthers
+        val mask = if (others == null) (if (mirrorOn) 1 else 0) else (if (mirrorOn) MIRROR_BIT else 0) or (if (d < 2) others else 0)
+        for (e in mirror.renderableEntities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, mask)
+        view.setVisibleLayers(0xff, if (others == null) 1 else 1 or MIRROR_BIT)
     }
 
-    fun quality(q: Quality) {
-        quality = q
+    /**
+     * CompareView: the mirrored car is shown per view, each view seeing layer 0 (everything else)
+     * and its own bit: [MIRROR_BIT] for this view, the bits the other tiles set here for theirs
+     * (the tiles whose scene and params have the floor's reflection). Null: alone, layer 0.
+     */
+    internal var mirrorOthers: Int? = null
+        set(v) {
+            if (v == field) return
+            field = v
+            shownDrive = -1
+            showDriving()
+        }
+
+    /** Every entity of the model's assets (car, its mirror, halos, road): a compare tile's scene holds them too. */
+    internal fun shared(): IntArray = listOfNotNull(car, mirror, lamps, road).flatMap { it.entities.asList() }.toIntArray()
+
+    /** The road's ground (0: none): a compare tile draws it with its own floor material. */
+    internal val ground: Int get() = road.getFirstEntityByName("ground")
+
+    /** The car's bounds: a compare tile's [Post] places its blob by them. */
+    internal val carBox: com.google.android.filament.Box get() = car.boundingBox
+
+    /** The road style's share of the fog ([CarModel.RoadStyle.fog]): a compare tile's rig takes it too. */
+    internal val fogScale: Float get() = roadStyle.fog
+
+    /**
+     * The graphics params ([Post]) and the floor's reflection. A new [GfxParams.scene] or
+     * [GfxParams.ibl] is decoded off the thread and swapped in by [step] (the model stays).
+     */
+    fun apply(p: GfxParams) {
+        params = p
+        rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
         shownDrive = -1
         showDriving()
-        view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
-            enabled = q.scale != 1f; minScale = q.scale; maxScale = q.scale
-        }
-        view.setShadowingEnabled(q.shadows)
-        view.bloomOptions = view.bloomOptions.apply { enabled = q.bloom; strength = 0.12f; threshold = true }
-        // FXAA always: MSAA smooths the geometry's edges, FXAA the thin highlights the studio
-        // draws inside the paint and chrome, which MSAA does not touch. No TAA: the view stops
-        // drawing a few frames after the car stands still, so its history would never settle.
-        view.antiAliasing = View.AntiAliasing.FXAA
-        view.multiSampleAntiAliasingOptions = View.MultiSampleAntiAliasingOptions().apply { enabled = q.msaa; sampleCount = 4 }
-        view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
-            enabled = q.shadows; radius = 0.35f; intensity = 1.1f; power = 1.2f
-        }
+        post.apply(p, rig.def)
     }
 
     private var carOnlyOn = false
@@ -281,26 +286,15 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         if (on) { scene.removeEntities(road.entities); scene.removeEntities(mirror.entities) }
         else { scene.addEntities(road.entities); scene.addEntities(mirror.entities) }
         view.blendMode = if (on) View.BlendMode.TRANSLUCENT else View.BlendMode.OPAQUE
-        view.fogOptions = view.fogOptions.apply { enabled = !on }
-        applyBackdrop()
-    }
-
-    private fun applyBackdrop() {
-        val c = if (slotBackdrop) SLOT_SKY else DEFAULT_SKY
-        renderer.clearOptions = Renderer.ClearOptions().apply { clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), if (carOnlyOn) 0.0 else 1.0); clear = true }
-        view.fogOptions = view.fogOptions.apply { color = c }
+        rig.carOnly(on)
     }
 
     fun resize(w: Int, h: Int) {
         view.viewport = Viewport(0, 0, w, h)
-        val aspect = w.toDouble() / h.coerceAtLeast(1)
-        // Wide windows keep the height; narrow ones (a third of the screen, a
-        // phone-like PiP) keep the car's length in: the field of view widens.
-        if (aspect >= Motion.WIDE_ASPECT) camera.setProjection(30.0, aspect, 0.1, 200.0, Camera.Fov.VERTICAL)
-        else camera.setProjection(Motion.narrowFovH(aspect), aspect, 0.1, 200.0, Camera.Fov.HORIZONTAL)
+        val aspect = project(camera, w, h)
         // a tall slot gets a lighter dusk behind the car: a red car does not melt into a black backdrop
         val tall = aspect < Motion.TALL_ASPECT
-        if (tall != slotBackdrop) { slotBackdrop = tall; applyBackdrop() }
+        if (tall != slotBackdrop) { slotBackdrop = tall; rig.tall(tall) }
     }
 
     /** The camera: the orbit's [eye] parked, behind the car driving (car.js: from (-8.3, 3.1, 0) to (4.5, 0.6, 0)). */
@@ -321,13 +315,24 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), 0.0, 1.0, 0.0)
     }
 
-    private companion object {
-        const val FOG_DENSITY = 0.08f
-        /** Backdrop and fog colour (linear): the near-black of the full screen, a blue-grey dusk for a tall slot. */
+    internal companion object {
+        /** The mirrored car's layer bit for [view] while compared ([mirrorOthers]); a tile's bits are higher. */
+        const val MIRROR_BIT = 2
+
+        /**
+         * [camera]'s projection for a [w] x [h] viewport; returns the aspect. Wide windows keep the
+         * height; narrow ones (a third of the screen, a phone-like PiP) keep the car's length in:
+         * the field of view widens.
+         */
+        fun project(camera: Camera, w: Int, h: Int): Double {
+            val aspect = w.toDouble() / h.coerceAtLeast(1)
+            if (aspect >= Motion.WIDE_ASPECT) camera.setProjection(30.0, aspect, 0.1, 200.0, Camera.Fov.VERTICAL)
+            else camera.setProjection(Motion.narrowFovH(aspect), aspect, 0.1, 200.0, Camera.Fov.HORIZONTAL)
+            return aspect
+        }
+
         /** The chase camera's distance in a tall slot (share of the full-screen one). */
         const val SLOT_CHASE_PULL = 0.78f
-        val DEFAULT_SKY = floatArrayOf(0.007f, 0.0075f, 0.009f)
-        val SLOT_SKY = floatArrayOf(0.035f, 0.05f, 0.08f)
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)
         val CHASE_TARGET = floatArrayOf(4.5f, 0.6f, 0f)
     }
@@ -338,6 +343,8 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
      */
     fun step(s: CarState, dt: Float, tSeconds: Double): Boolean {
         var moving = false
+        // a scene asked for in apply, once decoded: swapped in, and the params again on its exposure and tone
+        if (rig.poll()) { relight(); apply(params); moving = true }
         // doors
         for ((door, p) in doorParts) {
             val h = model.doors.getValue(door)
@@ -502,7 +509,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
             rm.setLayerMask(rm.getInstance(mk.entity), 0xff, if (if (mk.edge) style.edges else style.dashes) 1 else 0)
         val c = CarModel.lineColor
         for (mk in marks) eachMaterial(mk.entity) { it.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * style.brightness, c[1] * style.brightness, c[2] * style.brightness, 1f) }
-        view.fogOptions = view.fogOptions.apply { density = FOG_DENSITY * style.fog }
+        rig.fogScale(style.fog)
     }
 
     /** The number plates' picture ([Plate.render]); bodies without plates ignore it. */
@@ -551,15 +558,20 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         setLamps(mask)
     }
 
+    /** The rig built its lights again (G2's scene change calls this): [Post] sets their shadow maps again. */
+    fun relight() = post.relight()
+
+    /** [Post.still]: the adaptive AA's SSAA frame before the view sleeps. */
+    fun still(on: Boolean): Boolean = post.still(on)
+
     fun destroy() {
+        post.destroy()   // first: the blob is the loader's asset
         for (a in listOfNotNull(car, mirror, lamps, road)) { scene.removeEntities(a.entities); loader.destroyAsset(a) }
         materials.destroyMaterials(); materials.destroy()
         loader.destroy(); resources.destroy()
-        engine.destroyIndirectLight(ibl)
-        engine.destroyTexture(envTexture)
+        rig.destroy()
         plateTexture?.let { engine.destroyTexture(it) }
-        engine.destroyColorGrading(grading)
-        for (e in listOf(key, fill) + lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        for (e in lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
         engine.destroyScene(scene)

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Слова Налаштувань (ui/settings, ui/settings/pages крім UpdatesPage): пакет P04. -->
+<resources>
+    <string name="set_dev">Режим розробника</string>
+    <string name="set_dev_note">Машинка вручну й лічильник fps, у Сервісі</string>
+    <string name="set_badge_update">Є оновлення</string>
+    <string name="set_badge_perm">Бракує дозволу</string>
+
+    <string name="set_to_permissions">Дозволи</string>
+    <string name="set_ble_not_allowed">Bluetooth не дозволено: плату не вибрати</string>
+    <string name="set_overlay_missing">Немає дозволу «поверх інших апок»: вікно не з\'явиться</string>
+
+    <string name="set_ble_state">Зараз</string>
+
+    <string name="set_tyre_progress">Навчання норми</string>
+    <string name="set_tyre_no_data">Даних ще нема: почнеться з першою поїздкою</string>
+    <string name="set_tyre_learning">Навчено %1$d %% (рівна пряма їзда)</string>
+    <string name="set_tyre_learned">Навчено, перевірка діє</string>
+    <string name="set_tyre_remember">Запам\'ятати норму</string>
+    <string name="set_tyre_remember_note">Шини як є зараз стають нормою, усі чотири. Після підкачки, заміни чи перестановки</string>
+    <string name="set_tyre_remember_action">Запам\'ятати…</string>
+    <string name="set_minus">Менше</string>
+    <string name="set_plus">Більше</string>
+
+    <string name="set_sets_title">Набори блоків</string>
+    <string name="set_sets_note">Увімкнені набори показуються в цьому порядку; один лишається завжди</string>
+    <string name="set_up">Вище</string>
+    <string name="set_down">Нижче</string>
+    <string name="set_blk_tyres">4 колеса</string>
+    <string name="set_blk_media">трек</string>
+    <string name="set_blk_lamps">лампи</string>
+    <string name="set_card_opacity">Прозорість карток</string>
+    <string name="set_card_opacity_note">Картки Огляду поверх машинки, у портреті</string>
+
+    <string name="set_perm_ok">Дозволено</string>
+    <string name="set_perm_missing">Не дозволено</string>
+    <string name="set_perm_unavailable">Нема на цьому Android</string>
+    <string name="set_perm_allow">Дозволити</string>
+    <string name="set_perm_note">Кожна кнопка відкриває системне вікно чи питання; після повернення стан читається знову.</string>
+</resources>

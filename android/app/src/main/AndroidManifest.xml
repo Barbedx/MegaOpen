@@ -138,4 +138,14 @@
         <package android:name="com.syu.canbus" />
         <package android:name="com.syu.fourcamera2" />
     </queries>
+
+    <!-- «Маршрут з телефону» (route/ShareRoute.kt): which navigation apps are there, and who takes a geo: link. -->
+    <queries>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.waze" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
 </manifest>

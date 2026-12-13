@@ -5,13 +5,19 @@
 #include "../cfg/SettingsSync.h"
 #include "CfgSyncLogic.h"
 
-// Two files of the board kept in step with a copy on GitHub, in the log
+// Three files of the board kept in step with a copy on GitHub, in the log
 // push's repository and with its token:
 //   <repo>/<device>/config/car.json        the car file (/cfg/car.json: the
 //                                          bindings, the head unit's fields,
 //                                          the formulas, the rules)
 //   <repo>/<device>/config/settings.json   the board's settings (the registry,
 //                                          cfg/SettingsSync.h)
+//   <repo>/<device>/config/app.json        the Companion app's settings
+//                                          (APP_PATH): the app hands the board
+//                                          its file; the board does not read
+//                                          it, only checks it is one JSON
+//                                          object of at most APP_MAX bytes
+//                                          (docs/design/cloud-sync.md §2.3)
 // so the owner sees at home what is set, edits it there, and the board takes
 // it back.
 //
@@ -23,7 +29,12 @@
 // then every 10 minutes): the owner edits it at home and the board takes it
 // when only GitHub's side changed. Changed on both sides is a conflict:
 // shown, nothing is overwritten until one of the two buttons says which side
-// wins.
+// wins. The APP file goes like the settings file (up after the app's PUT,
+// down by itself at every check: the board does not read it, so taking it
+// costs nothing); while the board has none, GitHub's copy is newer.
+//
+// Each file has its own switch (NVS "cfgsync" ON_KEYS, CfgSyncLogic.h): off,
+// it is neither checked nor sent, and its buttons answer "sync_off".
 //
 // A copy coming down is checked whole before any of it is applied, and the
 // car file it replaces is kept as /cfg/car.prev. What the board then writes
@@ -42,8 +53,11 @@
 #if FEATURE_LOG_PUSH
 namespace CfgSync
 {
-    enum class File : uint8_t { Car = 0, Settings = 1 };
-    constexpr uint8_t FILES = 2;
+    enum class File : uint8_t { Car = 0, Settings = 1, App = 2 };
+    constexpr uint8_t FILES = 3;
+    // The app's file on the board's flash, and its size limit (= Cloud::APP_FILE_MAX).
+    constexpr const char* APP_PATH = "/cfg/app.json";
+    constexpr size_t      APP_MAX  = 16 * 1024;
 
     // setup(), after LogPush::begin() and CarStore::begin().
     void begin();
@@ -76,6 +90,7 @@ namespace CfgSync
     void disarmTrial();
 
     struct View {
+        // on: this file's switch; autoPull: the car file's only (false for the others).
         bool     on = false, autoPull = false, ready = false, busy = false;
         Verdict  verdict = Verdict::Unknown;
         char     base[SHA_LEN + 1] = "", local[SHA_LEN + 1] = "", remote[SHA_LEN + 1] = "";
@@ -88,10 +103,23 @@ namespace CfgSync
     };
     void view(File f, View& out);
 
-    // httpd. nullptr: saved; else an error code. The switches are shared.
-    const char* set(const bool* on, const bool* autoPull);
+    // A switch per file (NVS "cfgsync": onCar, onSet, onApp; the old shared
+    // "on" moved into the three by cfg/Migrations' v12 and was dropped).
+    // autoPull is the car file's only: for another file it is "cl_cat". Each
+    // argument may be null (unchanged). nullptr: saved; else an error code.
+    const char* set(File f, const bool* on, const bool* autoPull);
+
+    // The app's file (GET|PUT /api/cloud/file/app). appText: its text,
+    // NUL-terminated, in a PsHeap block the caller frees, `n` its length;
+    // nullptr: none yet (the route answers 404). appPut: checked whole (JSON,
+    // at most APP_MAX: else "cl_app_json" / "cl_app_big"), written to
+    // APP_PATH and marked changed (it goes up a minute later when its switch
+    // is on). nullptr: saved; else an error code. Any task.
+    char*       appText(size_t& n);
+    const char* appPut(const char* json, size_t n);
     // "check", "pull" (GitHub's copy wins) or "push" (the board's wins): at
-    // the next pass when online. nullptr: queued.
+    // the next pass when online. nullptr: queued; else "cl_what" (no such
+    // act), "sync_no_token" or "sync_off" (the file's switch is off).
     const char* act(File f, const char* what);
 }
 #endif

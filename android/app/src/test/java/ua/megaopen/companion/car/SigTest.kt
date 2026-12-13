@@ -21,7 +21,7 @@ class SigTest {
     }
 
     @Test fun everyGraphIsFed() {
-        for (m in Telemetry.MEASURES)
+        for (m in MEASURES)
             assertTrue("${m.sig}: a graph the feed never asks for", m.sig in Sig.FEED || m.sig == Sig.WHEEL_SPREAD)
     }
 

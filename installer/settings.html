@@ -44,6 +44,8 @@ button.x{padding:4px 8px;font-size:12px;color:var(--mut)}
 #msg.ok{color:var(--ok)}#msg.bad{color:var(--bad)}#msg.warn{color:var(--warn)}
 .hint{padding:6px 0;color:var(--mut);font-size:13px}
 details>summary{cursor:pointer;padding:10px 0;color:var(--mut)}
+.devs{display:flex;gap:8px;align-items:center}
+.devs select{flex:1;max-width:none}
 </style>
 </head>
 <body>
@@ -57,16 +59,20 @@ details>summary{cursor:pointer;padding:10px 0;color:var(--mut)}
       <summary>Підключення до GitHub</summary>
       <label for="repo">Репозиторій (owner/name)</label>
       <input id="repo" type="text" value="Barbedx/megaopen-logs" autocomplete="off" spellcheck="false">
-      <label for="dev">Плата (папка)</label>
-      <input id="dev" type="text" value="mo-4580" autocomplete="off" spellcheck="false">
       <label for="tok">Токен (fine-grained, лише цей репозиторій, Contents: Read and write)</label>
       <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
       <div class="hint">Токен зберігається лише в цьому браузері (localStorage) і йде тільки на api.github.com. У репозиторій він не потрапляє.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="pri" id="load">Завантажити</button>
+        <button class="pri" id="load">Підключитися</button>
         <button id="forget">Забути токен</button>
       </div>
     </details>
+    <label for="dev">Пристрій</label>
+    <div class="devs">
+      <select id="dev" disabled><option value="">— підключись, щоб побачити пристрої —</option></select>
+      <button id="devRefresh" title="Перечитати список пристроїв у репозиторії">оновити</button>
+    </div>
+    <div class="hint" id="devHint">Кожна плата пише у свою папку <code>mo-XXXX</code> (ті самі цифри, що в назві точки доступу MegaOpen-XXXX). Назву задають у «Хмарі» на сторінці плати.</div>
   </div>
   <div id="msg"></div>
   <div id="form"></div>
@@ -83,29 +89,86 @@ const LS = {repo: 'mo.set.repo', dev: 'mo.set.dev', tok: 'mo.set.tok'};
 const WORDS_URL = 'https://raw.githubusercontent.com/Barbedx/MegaOpen/master/web/i18n/uk.json';
 const GROUPS = {display: 'Екран і панель', 'display.car': 'Екран авто', lights: 'Підсвітка ручок', keys: 'Клавіші',
   link: 'Магнітола', system: 'Система', remind: 'Нагадування', gears: 'Передачі', tyres: 'Шини', service: 'Журнал'};
-let words = {}, doc = null, sha = '', orig = {}, cur = {};
+const DEV_RE = /^mo-[0-9A-F]{4}$/, DEVICES_MAX = 8;   // як Cloud::isDeviceDir і DEVICES_MAX на платі
+let words = {}, doc = null, sha = '', orig = {}, cur = {}, devs = [], shown = '';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const W = (k, fb) => words[k] || fb;
 function msg(t, cls) { const m = $('#msg'); m.textContent = t || ''; m.className = cls || ''; }
 const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 const b64enc = s => { const b = new TextEncoder().encode(s); let r = ''; for (const x of b) r += String.fromCharCode(x); return btoa(r); };
-const api = () => 'https://api.github.com/repos/' + $('#repo').value.trim() + '/contents/' + $('#dev').value.trim() + '/config/settings.json';
+const repoApi = () => 'https://api.github.com/repos/' + $('#repo').value.trim() + '/contents/';
+const api = () => repoApi() + $('#dev').value + '/config/settings.json';
 const hdr = () => ({Authorization: 'Bearer ' + $('#tok').value.trim(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'});
 
 function restore() {
-  for (const k of ['repo', 'dev', 'tok']) { const v = localStorage.getItem(LS[k]); if (v) $('#' + k).value = v; }
-  $('#pth').textContent = $('#dev').value + '/config/settings.json';
+  for (const k of ['repo', 'tok']) { const v = localStorage.getItem(LS[k]); if (v) $('#' + k).value = v; }
 }
-function remember() { for (const k of ['repo', 'dev', 'tok']) localStorage.setItem(LS[k], $('#' + k).value.trim()); $('#pth').textContent = $('#dev').value.trim() + '/config/settings.json'; }
+function remember() {
+  for (const k of ['repo', 'tok']) localStorage.setItem(LS[k], $('#' + k).value.trim());
+  if ($('#dev').value) localStorage.setItem(LS.dev, $('#dev').value);
+  $('#pth').textContent = $('#dev').value ? $('#dev').value + '/config/settings.json' : '';
+}
+
+// Пристрої: папки mo-XXXX у корені репозиторію і device.json кожної
+// ({name, env, fw, boots, seen}, плата пише його раз за запуск). Без
+// device.json назва = ідентифікатор. Лише читання.
+async function ghJson(url) {
+  const r = await fetch(url, {headers: hdr(), cache: 'no-store'});
+  return {status: r.status, j: r.ok ? await r.json() : null};
+}
+const ago = iso => {
+  const t = Date.parse(iso); if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 60 ? m + ' хв тому' : m < 2880 ? Math.round(m / 60) + ' год тому' : Math.round(m / 1440) + ' дн тому';
+};
+async function loadDevices() {
+  const sel = $('#dev');
+  sel.disabled = true;
+  msg('Читаю список пристроїв…');
+  let root;
+  try { root = await ghJson(repoApi()); } catch (e) { msg('Немає звʼязку з GitHub.', 'bad'); return false; }
+  if (root.status === 401) { msg('Токен не прийнято (401).', 'bad'); return false; }
+  if (root.status === 403 || root.status === 404) { msg('Токен без доступу до цього репозиторію (' + root.status + ').', 'bad'); return false; }
+  if (!root.j) { msg('GitHub відповів ' + root.status + '.', 'bad'); return false; }
+  const ids = (Array.isArray(root.j) ? root.j : []).filter(e => e.type === 'dir' && DEV_RE.test(e.name)).map(e => e.name).sort();
+  const more = ids.length > DEVICES_MAX;
+  devs = await Promise.all(ids.slice(0, DEVICES_MAX).map(async id => {
+    const d = {id, name: id, fw: '', seen: ''};
+    try {
+      const r = await ghJson(repoApi() + id + '/device.json');
+      if (r.j) { const x = JSON.parse(b64dec(r.j.content)); if (x.name) d.name = String(x.name); d.fw = x.fw || ''; d.seen = x.seen || ''; }
+    } catch (e) { /* без device.json: лише ідентифікатор */ }
+    return d;
+  }));
+  if (!devs.length) {
+    sel.innerHTML = '<option value="">— у репозиторії ще немає плат —</option>';
+    msg('У репозиторії немає папок mo-XXXX: плата створює свою після першого запуску з інтернетом і токеном.', 'warn');
+    return false;
+  }
+  const want = localStorage.getItem(LS.dev);
+  sel.innerHTML = devs.map(d => `<option value="${esc(d.id)}">${esc(d.name === d.id ? d.id : d.name + ' · ' + d.id)}${d.fw ? ' · ' + esc(d.fw) : ''}${d.seen ? ' · ' + esc(ago(d.seen)) : ''}</option>`).join('');
+  sel.value = devs.some(d => d.id === want) ? want : devs[0].id;
+  sel.disabled = devs.length < 2;
+  $('#devHint').textContent = devs.length + ' ' + (devs.length === 1 ? 'пристрій' : 'пристрої') + ' в репозиторії' + (more ? ' (показано перші ' + DEVICES_MAX + ')' : '') + '. Назву задають у «Хмарі» на сторінці плати.';
+  return true;
+}
 
 async function loadWords() {
   try { const r = await fetch(WORDS_URL); if (r.ok) words = await r.json(); } catch (e) { /* без слів: id */ }
 }
 
-async function load() {
+async function connect() {
   remember();
   if (!$('#tok').value.trim()) { msg('Встав токен.', 'warn'); $('#connBox').open = true; return; }
+  if (await loadDevices()) await load();
+}
+
+async function load() {
+  if (!$('#dev').value) return;
+  if (mark() && !confirm('Незбережені зміни пропадуть. Читати файл ще раз?')) { if (shown) $('#dev').value = shown; return; }
+  remember();
+  doc = null; shown = ''; $('#form').innerHTML = ''; mark();
   msg('Читаю з GitHub…');
   let r;
   try { r = await fetch(api(), {headers: hdr(), cache: 'no-store'}); } catch (e) { msg('Немає звʼязку з GitHub.', 'bad'); return; }
@@ -115,6 +178,7 @@ async function load() {
   if (!r.ok) { msg('GitHub відповів ' + r.status + '.', 'bad'); return; }
   const j = await r.json();
   sha = j.sha;
+  shown = $('#dev').value;
   try { doc = JSON.parse(b64dec(j.content)); } catch (e) { msg('Файл не читається як JSON.', 'bad'); return; }
   if (doc.v !== 1 || !doc.settings || !doc.meta) { msg('Файл іншого формату (v=' + doc.v + ').', 'bad'); return; }
   orig = JSON.parse(JSON.stringify(doc.settings));
@@ -210,7 +274,7 @@ async function save() {
   let r;
   try {
     r = await fetch(api(), {method: 'PUT', headers: Object.assign({'Content-Type': 'application/json'}, hdr()),
-      body: JSON.stringify({message: $('#dev').value.trim() + ' config settings.json: ' + changed.join(', ').slice(0, 120) + ' (settings page)', content: b64enc(text), sha})});
+      body: JSON.stringify({message: $('#dev').value + ' config settings.json: ' + changed.join(', ').slice(0, 120) + ' (settings page)', content: b64enc(text), sha})});
   } catch (e) { msg('Немає звʼязку з GitHub.', 'bad'); return; }
   if (r.status === 409 || r.status === 422) { msg('Файл на GitHub змінився (плата записала новіший). Завантаж ще раз і повтори.', 'bad'); return; }
   if (r.status === 401 || r.status === 403 || r.status === 404) { msg('Токен не дозволяє писати в цей файл (' + r.status + '): Contents → Read and write.', 'bad'); return; }
@@ -221,11 +285,13 @@ async function save() {
   msg('Збережено. Плата забере зміну при наступному запуску з інтернетом або за ≤10 хв (коли вона увімкнена і в мережі).', 'ok');
 }
 $('#save').onclick = save;
-$('#load').onclick = load;
+$('#load').onclick = connect;
+$('#devRefresh').onclick = connect;
+$('#dev').onchange = load;
 $('#forget').onclick = () => { localStorage.removeItem(LS.tok); $('#tok').value = ''; msg('Токен забуто.', 'ok'); };
 
 restore();
-loadWords().then(() => { if ($('#tok').value) load(); else $('#connBox').open = true; });
+loadWords().then(() => { if ($('#tok').value) connect(); else $('#connBox').open = true; });
 </script>
 </body>
 </html>

@@ -28,4 +28,12 @@ class BoardFlashOtaTest {
         assertFalse(BoardFlash.rebooted(st, 358))   // the same boot: an old rollback, not this one
         assertTrue(BoardFlash.rebooted(st, -1))     // not known before
     }
+
+    @Test fun confirmedIsTheNewTagOffTrial() {
+        val tag = "v1.20.6"
+        assertFalse(BoardFlash.confirmed(JSONObject("""{"tag":"v1.20.6","ota":{"state":"idle","trial":true}}"""), tag))   // on trial
+        assertTrue(BoardFlash.confirmed(JSONObject("""{"tag":"v1.20.6","ota":{"state":"idle","trial":false}}"""), tag))
+        assertFalse(BoardFlash.confirmed(JSONObject("""{"tag":"v1.20.5","ota":{"state":"idle","trial":false}}"""), tag))  // another tag
+        assertTrue(BoardFlash.confirmed(JSONObject("""{"tag":"v1.20.6"}"""), tag))     // no ota object: not on trial
+    }
 }

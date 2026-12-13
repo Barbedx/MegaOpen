@@ -1,7 +1,7 @@
 package ua.megaopen.companion.media
 
 /**
- * What the «Музика з планшета» block shows (HomeScreen): whether the app may
+ * What the «Музика з планшета» block shows (Service › Media): whether the app may
  * read the media sessions, whether its listener is bound, which sessions it
  * sees, and the last track. Kept by [MediaWatch]; the text helpers are pure
  * (MediaDiagTest).

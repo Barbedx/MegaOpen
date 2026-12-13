@@ -12,9 +12,61 @@ const allSettings=(se,have)=>{let h='';for(const f of CAT.settings||[]){
  if(!(f.id in se)||have.includes(`|${f.id}"`))continue;
  h+=setField(se,f)}
  return h};
+/* ---------- Хмара (docs/design/cloud-sync.md §2.5, §2.6) ----------
+   Одна картка cCloud: усе, що плата кладе в GitHub (налаштування, конфіг авто, файл апки, логи, CAN-запис).
+   GET /api/cloud: conn (підключення) і cats (категорії; форма — test/fixtures/cloud/*.json).
+   Кнопки дій — рівно acts[] категорії: сторінка своїх не додає. Токен назад не приходить, лише hasToken.
+   Невідомий стан чи дія — як є. 70-car.js бере звідси чип CAN-запису */
+const CL_ARROW={both:'↕',up:'↑'};
+/* слова — функціями: англійська приходить після завантаження скрипта (i18nLoad) */
+const CL_ST=()=>({same:['ok',t('cl.st.same')],waiting:['ok',t('cl.st.waiting')],ahead:['warn',t('cl.st.ahead')],behind:['warn',t('cl.st.behind')],sending:['warn',t('cl.st.sending')],
+ conflict:['bad',t('cl.st.conflict')],stopped:['bad',t('cl.st.stopped')],unknown:['off',t('cl.st.unknown')],off:['off',t('cl.st.off')]});
+const CL_CONN=()=>({ok:['ok',t('cl.conn.ok')],off:['off',t('cl.conn.off')],no_token:['warn',t('cl.conn.no_token')],offline:['warn',t('cl.conn.offline')],refused:['bad',t('cl.conn.refused')]});
+const CL_VIA=()=>({wifi:t('cl.via.wifi'),app:t('cl.via.app'),none:t('cl.via.none')});
+const CL_CAT=()=>({settings:t('cl.cat.settings'),car:t('cl.cat.car'),app:t('cl.cat.app'),logs:t('cl.cat.logs'),can:t('cl.cat.can')});
+const CL_ACT=()=>({check:t('cl.act.check'),pull:t('cl.act.pull'),push:t('cl.act.push')});
+const CL_ASK=()=>({pull:t('cl.act.pullQ'),push:t('cl.act.pushQ')});
+const CL_FIX=()=>({no_token:t('cl.fix.no_token'),refused:t('cl.fix.refused'),offline:t('cl.fix.offline')});
+const clW=(m,k)=>{const w=m()[k];return w==null?String(k==null?'':k):w};
+const clSt=(m,k)=>m()[k]||['off',String(k)];
+/* скільки тому: с, хв, год, дні; null — ще ні */
+const clDur=s=>s<60?t('cl.dS',s):s<3600?t('cl.dM',Math.floor(s/60)):s<86400?t('cl.dH',Math.floor(s/3600)):t('cl.dD',Math.floor(s/86400));
+const clAgo=s=>s==null?t('cl.never'):t('cl.ago',clDur(Math.max(0,Math.round(s))));
+const clSeen=iso=>{const ms=Date.parse(iso||'');return isNaN(ms)?DASH:clAgo((Date.now()-ms)/1000)};
+const clMB=b=>{const m=(b||0)/1048576;return m&&m<10?m.toFixed(1):String(Math.round(m))};
+/* чип категорії: стан; помилка при «доброму» стані робить його жовтим */
+const clChip=x=>{const[c,w]=clSt(CL_ST,x.state);return [x.err&&c!=='bad'?'warn':c,w]};
+/* рядок під категорією: що є в цій категорії (файли, черга, CAN за день), випробування, коли востаннє, помилка */
+const clDetail=x=>{const p=[];
+ if('files' in x){p.push(t('cl.files',x.files));if(x.queuedB)p.push(t('cl.queued',fmtB(x.queuedB)));if(x.lostB)p.push(t('cl.lost',fmtB(x.lostB)))}
+ if('todayB' in x){p.push(t('cl.canToday',clMB(x.todayB),x.limitMB));if(x.budget)p.push(t('cl.canBudget'))}
+ if(x.trial)p.push(t('cl.trial'));
+ if(x.state!=='off'&&x.okAgoS!=null)p.push(clAgo(x.okAgoS));
+ if(x.err)p.push(errLine(x.err));
+ return p.join(' · ')};
+const clK=(id,f)=>'/api/cloud|cats.'+id+'.'+f;
+function clCatRows(x){const id=esc(x.id);
+ return row(esc(clW(CL_CAT,x.id))+` <span class="muted" aria-hidden="true">${CL_ARROW[x.dir]||''}</span>`,sw(clK(x.id,'on'),x.on),`<span class="chip off" id="clS-${id}">…</span> <span id="clW-${id}"></span>`)+
+  `<div class="fr" id="clA-${id}" hidden></div>`+
+  ('autoPull' in x?row(t('cl.autoPull'),sw(clK(x.id,'autoPull'),x.autoPull)):'')+
+  (x.id==='app'?row('','',esc(t('cl.appNote'))):'')+
+  ('limitMB' in x?row(t('cl.canLimit'),num(clK(x.id,'limitMB'),x.limitMB,'min="1" max="5000" style="max-width:8em"')):'');
+}
+/* текстові поля (репо, токен, назва) ідуть на change (Enter або вихід з поля), не на кожну літеру:
+   назва переписує device.json у GitHub, а пів токена плата відкидає */
+function cloudCard(v){const c=v.conn;
+ return card(t('cl.title'),
+  row(t('cl.conn'),'<span id="clConn" class="chip off">…</span>','<span id="clConnW"></span>')+
+  `<div class="fr"><button class="btn pri" type="button" id="clSync">${t('cl.syncNow')}</button></div>`+
+  row(t('cl.repo'),`<input class="in" type="text" id="clRepo" data-nosave value="${esc(c.repo)}" placeholder="owner/name" autocomplete="off">`)+
+  row(t('cl.token'),`<span id="clTokSt"></span> <button class="btn sm" type="button" id="clTokB">${t('cl.tokenChange')}</button><input class="in" type="password" id="clTok" data-nosave placeholder="github_pat_…" autocomplete="off" hidden>`,'',t('cl.tokenH'))+
+  row(t('cl.self'),`<b id="clName"></b> <button class="btn sm" type="button" id="clRen">${t('cl.rename')}</button><input class="in" type="text" id="clNameIn" data-nosave maxlength="24" value="${esc(c.name)}" placeholder="${esc(c.device)}" autocomplete="off" hidden>`,'<span id="clFolder"></span>',t('cl.nameH'))+
+  row(t('cl.devices'),`<button class="btn sm" type="button" id="clDevB">${t('cl.devRefresh')}</button>`,'',t('cl.devShare'))+'<div id="clDev"></div>'+
+  `<div class="row muted"><b>${t('cl.what')}</b></div>`+(v.cats||[]).map(clCatRows).join('')+
+  '<div class="row" id="clErr" hidden><div class="l"><b id="clErrT"></b><small id="clErrW"></small></div></div>','cCloud','custom')}
 SCR.board={title:'nav.board',async render(m){
  const B=has('ble');
- const[st,se,lg,lp,fw,sy]=await Promise.all([API.get('/api/status'),API.get('/api/settings'),getIf(has('logfs'),'/api/logs'),getIf(has('logpush'),'/api/logpush'),getIf(has('ghota'),'/api/fw'),getIf(has('logpush'),'/api/cfgsync')]);
+ const[st,se,lg,cl,fw]=await Promise.all([API.get('/api/status'),API.get('/api/settings'),getIf(has('logfs'),'/api/logs'),getIf(has('logpush'),'/api/cloud'),getIf(has('ghota'),'/api/fw')]);
  const ssid2=se.ssid2||'',un=t('bd.unchanged');
  m.innerHTML=
  card(t('bd.wifi'),row(t('bd.now'),'<span id="wNow" class="chip off">…</span>','<span id="wNowW"></span>')+
@@ -33,20 +85,8 @@ SCR.board={title:'nav.board',async render(m){
    row(t('bd.gh.link'),`<a class="btn pri" id="ghA" href="#" target="_blank" rel="noopener" download>${t('bd.gh.linkBin')}</a> <a class="btn" id="ghR" href="#" target="_blank" rel="noopener">${t('bd.gh.linkPage')}</a>`,t('bd.gh.linkW'),'','ghL')+
    row('','',t('bd.orFile')):'')+
   `<div class="fr"><input type="file" id="otaF" accept=".bin" class="in" style="flex:1"><button class="btn pri" type="button" id="otaGo">${t('bd.updateBtn')}</button></div><div class="pad" id="otaP" hidden><div class="bar big"><i id="otaBar"></i></div></div>`,'cOta','custom')+
- /* логи в GitHub (LogPush): токен ніколи не повертається, лише hasToken */
- (lp?card(t('bd.push'),row(t('bd.pushSt'),'<span id="pSt" class="chip off">…</span>','<span id="pW"></span>',t('bd.pushH'))+
-  row(t('bd.pushOn'),sw('/api/logpush|on',lp.on))+row(t('bd.pushTok'),txt('/api/logpush|token','',lp.hasToken?t('bd.pushTokSet'):'github_pat_…','in','password'),'',t('bd.pushTokH'))+
-  row(t('bd.pushRepo'),txt('/api/logpush|repo',lp.repo,'owner/name'),t('bd.pushDev',lp.device))+
-  (lp.canMB!==undefined?row(t('bd.pushCan'),sw('/api/logpush|can',lp.can),'',t('bd.pushCanH'))+
-   row(t('bd.pushCanMB'),txt('/api/logpush|canMB',lp.canMB,'200','in','number','min="1" max="5000" style="max-width:8em"'),'<span id="pCan"></span>'):'')+
-  `<div class="fr"><button class="btn" type="button" id="pNow">${t('bd.pushNow')}</button></div>`,'cPush'):'')+
- /* конфіг авто (/cfg/car.json) і його копія в тому ж репозиторії (CfgSync) */
- (sy?card(t('bd.sync'),row(t('bd.syncSt'),'<span id="sySt" class="chip off">…</span>','<span id="syW"></span>',t('bd.syncH',sy.path))+
-  row(t('bd.syncOn'),sw('/api/cfgsync|on',sy.on))+row(t('bd.syncAuto'),sw('/api/cfgsync|auto',sy.auto),'',t('bd.syncAutoH'))+
-  `<div class="fr"><button class="btn" type="button" id="syChk">${t('bd.check')}</button><button class="btn" type="button" id="syPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="syPush">${t('bd.syncPush')}</button></div>`+
-  /* налаштування плати (settings.json): беруться з GitHub самі; тут стан і кнопки на випадок конфлікту */
-  (sy.settings?row(t('bd.syncSet'),'<span id="ssSt" class="chip off">…</span>','<span id="ssW"></span>',t('bd.syncSetH',sy.settings.path))+
-   `<div class="fr"><button class="btn" type="button" id="ssChk">${t('bd.check')}</button><button class="btn" type="button" id="ssPull">${t('bd.syncPull')}</button><button class="btn" type="button" id="ssPush">${t('bd.syncPush')}</button></div>`:''),'cSync'):'')+
+ /* хмара (docs/design/cloud-sync.md §2.5): підключення, цей пристрій, інші в репо, що синхронізувати */
+ (cl?cloudCard(cl):'')+
  /* «Журнал» (docs/design/logging.md): рівень, рядки стану, приймачі; рівні окремих тегів рядками */
  card(t('bd.journal'),setById(se,'logLevel',t('bd.logLevelH'))+setById(se,'logStatus')+
   setById(se,'logWeb')+setById(se,'logFlash',t('bd.logFlashH'))+setById(se,'logPush')+setById(se,'logSerial')+
@@ -62,12 +102,7 @@ SCR.board={title:'nav.board',async render(m){
  saver($('#cWifi'),genericSave,'[data-k]');
  saver($('#cAll'),genericSave,'[data-k]');
  this.logTags(se.logTags||'');
- this.sy=!!sy;if(sy){saver($('#cSync'),genericSave,'[data-k]');
-  const act=(id,what,ask)=>$(id).onclick=e=>{if(ask&&!confirm(t(ask)))return;run(e.target,async()=>{await API.post('/api/cfgsync',{do:what});await this.sync()})};
-  act('#syChk','check');act('#syPull','pull','bd.syncPullQ');act('#syPush','push','bd.syncPushQ');
-  if(sy.settings){const sact=(id,what,ask)=>$(id).onclick=e=>{if(ask&&!confirm(t(ask)))return;run(e.target,async()=>{await API.post('/api/cfgsync',{do:what,file:'settings'});await this.sync()})};
-   sact('#ssChk','check');sact('#ssPull','pull','bd.syncSetPullQ');sact('#ssPush','push','bd.syncSetPushQ')}}
- this.lp=!!lp;if(lp){saver($('#cPush'),genericSave,'[data-k]');$('#pNow').onclick=e=>run(e.target,async()=>{await API.post('/api/logpush',{now:true});await this.push()})}
+ this.cl=!!cl;if(cl)this.cloudBind(cl);
  if(B){saver($('[data-k="rb:/api/settings|bleMode"]').closest('.card'),genericSave,'[data-k]');
  $('[data-k="rb:/api/settings|bleMode"]').addEventListener('change',e=>{$('#bHint').textContent=bleHint(e.target.value)});
  $('#bForget').onclick=e=>ask(e.target,t('bd.forgetAsk'),()=>run(e.target,()=>API.post('/api/ble/unbond')).then(()=>this.tick()))}
@@ -138,27 +173,56 @@ async logTags(spec){const box=$('#ltRows');if(!box)return;
  box.onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;rows.splice(+b.dataset.rm,1);save(b)};
  $('#ltAdd').onclick=e=>{const tg=$('#ltTag').value,lv=$('#ltLvl').value;if(!tg)return;
   rows=rows.filter(p=>p[0]!==tg);rows.push([tg,lv]);save(e.target)}},
-/* LogPush: стан з /api/logpush -> чип і рядок (файли, надіслано, у черзі, помилка) */
-async push(){const v=await API.get('/api/logpush');if(!$('#pSt'))return;
- const[st,tx]={off:['off',t('bd.push.off')],waiting:['ok',t('bd.push.waiting')],pushing:['warn',t('bd.push.pushing')],stopped:['bad',t('bd.push.stopped')]}[v.state]||['off',v.state];
- setChip('#pSt',v.err&&v.state!=='stopped'?'warn':st,tx);
- $('#pW').textContent=t('bd.push.stats',v.files,fmtB(v.sent),fmtB(v.queued))+(v.okAgoMs?' · '+t('bd.push.ago',Math.round(v.okAgoMs/1000)):'')+(v.lost?' · '+t('bd.push.lost',fmtB(v.lost)):'')+(v.err?' · '+errLine(v.err):'')
- if($('#pCan'))$('#pCan').textContent=v.can?t('bd.push.can',fmtB(v.canToday),v.canMB)+(v.canBudget?' · '+t('bd.push.canFull'):''):''},
-/* CfgSync: хто новіший (плата чи GitHub), відбитки обох копій, помилка */
-async sync(){const v=await API.get('/api/cfgsync');if(!$('#sySt'))return;
- const m={same:['ok','bd.sync.same'],push:['warn','bd.sync.push'],pull:['warn','bd.sync.pull'],conflict:['bad','bd.sync.conflict'],unknown:['off','bd.sync.unknown']}[v.verdict]||['off','bd.sync.unknown'];
- const off=!v.on?'bd.sync.off':!v.ready?'bd.sync.noToken':'';
- setChip('#sySt',off?'off':v.busy?'warn':m[0],t(off||(v.busy?'bd.sync.busy':m[1])));
- const s7=x=>x?x.slice(0,7):'—';
- $('#syW').textContent=(v.checkedAgoMs?t('bd.sync.shas',s7(v.local),s7(v.remote))+' · '+t('bd.push.ago',Math.round(v.checkedAgoMs/1000)):'')+(v.err?' · '+errLine(v.err):'');
- if(v.settings&&$('#ssSt')){const x=v.settings,mm={same:['ok','bd.sync.same'],push:['warn','bd.sync.push'],pull:['warn','bd.sync.pull'],conflict:['bad','bd.sync.conflict'],unknown:['off','bd.sync.unknown']}[x.verdict]||['off','bd.sync.unknown'];
-  const o=!v.on?'bd.sync.off':!x.ready?'bd.sync.noToken':'';
-  setChip('#ssSt',o?'off':x.trial?'warn':x.busy?'warn':mm[0],t(o||(x.trial?'bd.sync.trial':x.busy?'bd.sync.busy':mm[1])));
-  $('#ssW').textContent=(x.checkedAgoMs?t('bd.sync.shas',(x.local||'').slice(0,7)||'—',(x.remote||'').slice(0,7)||'—')+' · '+t('bd.push.ago',Math.round(x.checkedAgoMs/1000)):'')+(x.err?' · '+errLine(x.err):'')}},
+/* Хмара: кнопки, поля, вимикачі. Вимикачі й ліміт CAN — автозбереженням, одним POST {cats:{id:{…}}} */
+cloudBind(v){const box=$('#cCloud');
+ saver(box,async(ks,scope)=>{const body={};for(const k of ks){const el=scope.querySelector(`[data-k="${k}"]`);const x=val(el);if(x!==undefined)setPath(body,k.split('|')[1],x)}
+  if(Object.keys(body).length){await API.post('/api/cloud',body);await this.cloud()}},'[data-k]');
+ const field=(id,key,done)=>$(id).addEventListener('change',e=>{const el=e.target,x=el.value.trim();if(key==='token'&&!x)return;
+  run(el,async()=>{await API.post('/api/cloud',{[key]:x});if(done)done(el);await this.cloud()})});
+ field('#clRepo','repo');
+ field('#clTok','token',el=>{el.value='';el.hidden=true});
+ field('#clNameIn','name',el=>{el.hidden=true;$('#clName').hidden=$('#clRen').hidden=false});
+ $('#clTokB').onclick=e=>{e.target.hidden=true;const i=$('#clTok');i.hidden=false;i.focus()};
+ $('#clRen').onclick=e=>{e.target.hidden=$('#clName').hidden=true;const i=$('#clNameIn');i.hidden=false;i.focus()};
+ $('#clSync').onclick=e=>run(e.target,async()=>{await API.post('/api/cloud/act',{what:'sync'});await this.cloud()});
+ $('#clDevB').onclick=e=>run(e.target,async()=>{const d=await this.devices(true);if(d&&d.state==='err')throw new Error(d.err)});
+ /* дії категорії: взяти й надіслати файла конфігу питають спершу (заміна з одного боку) */
+ box.addEventListener('click',e=>{const b=e.target.closest('[data-what]');if(!b)return;const body={cat:b.dataset.cat,what:b.dataset.what};
+  const go=()=>run(b,async()=>{await API.post('/api/cloud/act',body);await this.cloud()});
+  const x=byId((this.clV||{}).cats,body.cat),q=CL_ASK()[body.what];
+  if(q&&x&&x.dir==='both')ask(b,q,go);else go()});
+ this.clDraw(v);
+ this.devices(false).catch(e=>{const d=$('#clDev');if(d)d.innerHTML=`<div class="row muted">${esc(errT(e))}</div>`})},
+async cloud(){const v=await API.get('/api/cloud');if($('#clConn'))this.clDraw(v)},
+clDraw(v){this.clV=v;const c=v.conn,cats=v.cats||[],ago=cats.map(x=>x.okAgoS).filter(s=>s!=null);
+ const[cc,cw]=clSt(CL_CONN,c.state);setChip('#clConn',cc,cw);
+ $('#clConnW').textContent=[clW(CL_VIA,c.via),ago.length?clAgo(Math.min(...ago)):'',c.busy?'…':''].filter(Boolean).join(' · ');
+ $('#clTokSt').textContent=c.hasToken?t('cl.tokenSet'):t('cl.tokenNone');
+ const ti=$('#clTok');if(!c.hasToken)ti.hidden=false;$('#clTokB').hidden=!ti.hidden;
+ $('#clName').textContent=c.name||c.device;$('#clFolder').textContent=t('cl.folder',c.device);
+ put($('#clRepo'),c.repo);put($('#clNameIn'),c.name);
+ for(const x of cats){const el=$('#clS-'+x.id);if(!el)continue;
+  for(const f of['on','autoPull','limitMB'])if(f in x)put($(`[data-k="${clK(x.id,f)}"]`),x[f]);
+  const[st,w]=clChip(x);setChip(el,st,w);$('#clW-'+x.id).textContent=clDetail(x);
+  const a=$('#clA-'+x.id),acts=x.acts||[],sig=acts.join();
+  if(a.dataset.sig!==sig){a.dataset.sig=sig;a.hidden=!acts.length;
+   a.innerHTML=acts.map(w=>`<button class="btn sm" type="button" data-cat="${esc(x.id)}" data-what="${esc(w)}">${esc(clW(CL_ACT,w))}</button>`).join('')}}
+ /* помилка підключення: що сталося (код плати словами або стан) і що зробити */
+ const e=$('#clErr');e.hidden=c.state==='ok'||c.state==='off';
+ if(!e.hidden){$('#clErrT').textContent=t('cl.err')+': '+(c.err?errLine(c.err):clSt(CL_CONN,c.state)[1]);$('#clErrW').textContent=CL_FIX()[c.state]||''}},
+/* пристрої в репо (§2.6): плата читає корінь лише на вимогу. refresh=1 одразу каже loading — опитуємо до ok/err.
+   Перший показ без списку теж просить прочитати */
+async devices(refresh){let d=await API.get('/api/cloud/devices'+(refresh?'?refresh=1':''));
+ if(!refresh&&d.state!=='loading'&&!(d.list||[]).length)d=await API.get('/api/cloud/devices?refresh=1');
+ for(let i=0;d.state==='loading'&&i<30;i++){this.devDraw(d);await sleep(1000);if(!$('#clDev'))return;d=await API.get('/api/cloud/devices')}
+ this.devDraw(d);return d},
+devDraw(d){const box=$('#clDev');if(!box)return;const list=d.list||[];
+ const line=w=>`<div class="row muted"><small>${esc(w)}</small></div>`;
+ box.innerHTML=list.map(x=>row(`${x.self?'●':'○'} ${esc(x.name||x.id)}`,'',[`<span class="mono">${esc(x.id)}</span>`,esc(x.fw||DASH),esc(x.self?t('cl.devThis'):clSeen(x.seen))].join(' · '))).join('')+
+  (d.state==='loading'?line(t('cl.devLoading')):d.state==='err'?line(errLine(d.err)):!list.some(x=>!x.self)?line(t('cl.devNone')):'')},
 async tick(){const[st,ble]=await Promise.all([API.get('/api/status'),getIf(has('display')&&has('ble')&&!this.bleOff,'/api/ble')]);if(!$('#wNow'))return;
  if(has('ghota'))await this.gh();
- if(this.lp)await this.push();
- if(this.sy)await this.sync();
+ if(this.cl)await this.cloud();
  wifiChip($('#wNow'),$('#wNowW'),st,t('bd.noNets'));
  if(this.bleOff||!ble)return;
  setChip('#bSt',ble.connected?'ok':ble.bonded?'warn':'off',ble.connected?t('bd.bt.connected'):ble.bonded?t('bd.bt.bonded'):t('bd.bt.none'));

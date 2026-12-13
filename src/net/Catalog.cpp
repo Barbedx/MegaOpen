@@ -147,7 +147,9 @@ namespace Catalog
     // affamap; ble (with display) = /api/ble; ancs = /api/notifications;
     // vehicle = /api/can*; can2 = /api/can2; capture = /api/cap*;
     // knobs = /api/knobs*; matrix = /api/keymap*; res = /api/res*; logfs =
-    // /api/logs/file; ghota = /api/fw*; logpush = /api/logpush; usb and uart = routing destinations.
+    // /api/logs/file; ghota = /api/fw*; logpush = /api/cloud* («Хмара»: the
+    // log, the CAN recording and the config files on GitHub; the id is kept so
+    // the page's has('logpush') holds); usb and uart = routing destinations.
     // Macros, routing, the map and the Raise console are in every image.
     #define FEATURE_ROW(id, m) {id, #m, (m) != 0}
     const Feature FEATURES[] = {

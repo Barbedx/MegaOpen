@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings' words (ui/settings, ui/settings/pages except UpdatesPage): package P04. -->
+<resources>
+    <!-- the list's footer -->
+    <string name="set_dev">Developer mode</string>
+    <string name="set_dev_note">Car by hand and the fps counter, in Service</string>
+    <string name="set_badge_update">Update ready</string>
+    <string name="set_badge_perm">A permission is missing</string>
+
+    <!-- links to the Permissions page -->
+    <string name="set_to_permissions">Permissions</string>
+    <string name="set_ble_not_allowed">Bluetooth is not allowed: the board cannot be chosen</string>
+    <string name="set_overlay_missing">No permission to draw over other apps: the window cannot come up</string>
+
+    <!-- Connection -->
+    <string name="set_ble_state">Now</string>
+
+    <!-- Tyres -->
+    <string name="set_tyre_progress">Learning the normal</string>
+    <string name="set_tyre_no_data">No data yet: it starts with the first drive</string>
+    <string name="set_tyre_learning">%1$d %% learned (steady straight driving)</string>
+    <string name="set_tyre_learned">Learned, the check is on</string>
+    <string name="set_tyre_remember">Remember the normal</string>
+    <string name="set_tyre_remember_note">The tyres as they are now become the normal, all four. After inflating, changing or rotating</string>
+    <string name="set_tyre_remember_action">Remember…</string>
+    <string name="set_minus">Less</string>
+    <string name="set_plus">More</string>
+
+    <!-- Overview -->
+    <string name="set_sets_title">Block sets</string>
+    <string name="set_sets_note">The sets switched on show in this order; at least one stays on</string>
+    <string name="set_up">Move up</string>
+    <string name="set_down">Move down</string>
+    <string name="set_blk_tyres">4 wheels</string>
+    <string name="set_blk_media">track</string>
+    <string name="set_blk_lamps">lamps</string>
+    <string name="set_card_opacity">Card opacity</string>
+    <string name="set_card_opacity_note">The overview\'s cards over the car, in portrait</string>
+
+    <!-- Permissions -->
+    <string name="set_perm_ok">Allowed</string>
+    <string name="set_perm_missing">Not allowed</string>
+    <string name="set_perm_unavailable">Not on this Android</string>
+    <string name="set_perm_allow">Allow</string>
+    <string name="set_perm_note">Each button opens the system\'s own screen or question; back here the state is read again.</string>
+</resources>

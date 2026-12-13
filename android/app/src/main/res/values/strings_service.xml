@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Service section's words (ui/service/pages): package P05. -->
+<resources>
+    <string name="svc_perm_missing">Not granted: this page needs it</string>
+    <string name="svc_perm_open">Permissions</string>
+    <string name="svc_no_board">No board: the buttons wait for one.</string>
+
+    <!-- Link -->
+    <string name="svc_link_now">Now</string>
+    <string name="svc_fw_none">Firmware: not known (no board)</string>
+    <string name="svc_link_usb">USB</string>
+    <string name="svc_link_ble">Bluetooth</string>
+    <string name="svc_link_wifi">WiFi</string>
+    <string name="svc_way_off">Not used (Settings › Connection)</string>
+    <string name="svc_wifi_idle">Not tried now</string>
+    <string name="svc_link_app">This app</string>
+    <string name="svc_slot_none">The menu has not said its window yet</string>
+
+    <!-- Media -->
+    <string name="svc_media_board">The board\'s answer</string>
+    <string name="svc_media_cover">The cover as the board gets it (48×48)</string>
+    <string name="svc_media_adb">adb</string>
+    <string name="svc_media_adb_note">The lines that give the access over adb</string>
+
+    <!-- Beat -->
+    <string name="svc_beat_result">Result</string>
+
+    <!-- Snapshot -->
+    <string name="svc_snapshot_send">Send</string>
+
+    <!-- Car by hand -->
+    <string name="svc_manual_note">Touch a control to take the car over by hand. Leaving this page gives it back to the board.</string>
+    <string name="svc_manual_source">Frame: %1$s</string>
+    <string name="svc_manual_fps">3D: %1$d fps</string>
+    <string name="svc_manual_forced_demo">The demo is on for this run (the debug extra demo): «Car data» shows the demo.</string>
+    <string name="svc_manual_drive">Driving</string>
+    <string name="svc_manual_doors">Doors</string>
+    <string name="svc_manual_lights">Lights</string>
+</resources>

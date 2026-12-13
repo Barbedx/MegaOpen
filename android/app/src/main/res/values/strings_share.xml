@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › «Маршрут з телефону» (route/ShareRoute, docs/design/share-route.md). -->
+<resources>
+    <string name="sr_page">Route from the phone</string>
+    <string name="sr_on">Open routes shared from the phone</string>
+    <string name="sr_on_note">A link shared on the iPhone (Google Maps, Waze, Apple Maps, coordinates) comes through ntfy.sh and opens in the navigation app here, no tap</string>
+    <string name="sr_overlay_missing">Without «over other apps» Android may not let the map come up by itself</string>
+    <string name="sr_link">ntfy.sh</string>
+    <string name="sr_link_off">Not listening</string>
+    <string name="sr_link_connecting">Connecting…</string>
+    <string name="sr_link_listening">Listening</string>
+    <string name="sr_link_waiting">Lost, again in %1$d s (%2$s)</string>
+    <string name="sr_topic">Topic</string>
+    <string name="sr_topic_note">The address the phone sends to. Anyone who knows it can send this head unit a route: share it with nobody. A new one needs the Shortcut changed too.</string>
+    <string name="sr_copy_url">Copy the address</string>
+    <string name="sr_new_topic">Generate a new one</string>
+    <string name="sr_app">Navigation</string>
+    <string name="sr_app_label">Open routes in</string>
+    <string name="sr_app_auto">Auto: Google Maps, else Waze, else any map</string>
+    <string name="sr_app_google">Google Maps</string>
+    <string name="sr_app_waze">Waze</string>
+    <string name="sr_app_geo">Any map app (geo: link)</string>
+    <string name="sr_installed">installed</string>
+    <string name="sr_not_installed">not installed</string>
+    <string name="sr_last">Last route</string>
+    <string name="sr_last_none">Nothing received yet</string>
+    <string name="sr_out_opened">Opened: %1$s</string>
+    <string name="sr_out_no_app">No navigation app took it</string>
+    <string name="sr_out_unknown">Not understood: %1$s</string>
+    <string name="sr_shortcut">iPhone Shortcut</string>
+    <string name="sr_step1">On the iPhone open Shortcuts, tap «+» and name the shortcut «To the car».</string>
+    <string name="sr_step2">Tap ⓘ (Details) and turn on «Show in Share Sheet». In the «Receive … from Share Sheet» line keep only URLs and Text.</string>
+    <string name="sr_step3">Add the action «Get Contents of URL». URL: %1$s</string>
+    <string name="sr_step4">Tap «Show More»: Method POST; Request Body «File», and pick «Shortcut Input» as the file.</string>
+    <string name="sr_step5">Optional, under Headers: Title = MegaOpen, Tags = round_pushpin. The body stays the link alone.</string>
+    <string name="sr_step6">Done. In Google Maps, Waze or Apple Maps: Share › «To the car». The head unit opens the route by itself.</string>
+    <string name="sr_copy_steps">Copy the steps</string>
+    <string name="sr_shortcut_note">The head unit listens while the app\'s service runs. A route older than 5 minutes is not opened.</string>
+</resources>

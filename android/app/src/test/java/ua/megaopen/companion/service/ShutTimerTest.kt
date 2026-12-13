@@ -30,15 +30,15 @@ class ShutTimerTest {
 class DoorWindowWantedTest {
     @Test fun theThreeModes() {
         // always: also over the car screen (it never came while the car sat in PiP, 2026-12-12)
-        assertTrue(DoorWindow.wanted("always", carScreenShown = true, speedKmh = 0f))
+        assertTrue(DoorWindow.wanted("always", carShown = true, speedKmh = 0f))
         // auto: only while the car screen is not really on screen
-        assertTrue(DoorWindow.wanted("auto", carScreenShown = false, speedKmh = 0f))
-        assertFalse(DoorWindow.wanted("auto", carScreenShown = true, speedKmh = 0f))
-        assertFalse(DoorWindow.wanted("off", carScreenShown = false, speedKmh = 0f))
+        assertTrue(DoorWindow.wanted("auto", carShown = false, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted("auto", carShown = true, speedKmh = 0f))
+        assertFalse(DoorWindow.wanted("off", carShown = false, speedKmh = 0f))
     }
 
     @Test fun theLogSaysWhyItIsNotUp() {
-        assertEquals(null, DoorWindow.whyNot("always", allowed = true, real = true, carScreenShown = true, speedKmh = 0f))
+        assertEquals(null, DoorWindow.whyNot("always", allowed = true, real = true, carShown = true, speedKmh = 0f))
         assertEquals("off in the settings", DoorWindow.whyNot("off", true, true, false, 0f))
         assertEquals("auto: the car screen is on screen", DoorWindow.whyNot("auto", true, true, true, 0f))
         assertEquals("no permission to draw over other apps", DoorWindow.whyNot("always", false, true, false, 0f))

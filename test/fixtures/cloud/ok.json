@@ -1,0 +1,19 @@
+{
+  "conn": { "state": "ok", "via": "app", "repo": "owner/megaopen-logs", "device": "mo-4580", "name": "Mégane CC",
+            "hasToken": true, "err": "", "lastStatus": 200, "busy": false },
+  "cats": [
+    { "id": "settings", "on": true, "dir": "both", "state": "same", "okAgoS": 120, "err": "",
+      "acts": ["check"], "path": "mo-4580/config/settings.json",
+      "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad", "trial": false },
+    { "id": "car", "on": true, "dir": "both", "state": "ahead", "okAgoS": 60, "err": "",
+      "acts": ["check", "pull", "push"], "path": "mo-4580/config/car.json",
+      "sha": "e9a2c5a1f3b04d7e8c6b2a1f0e9d8c7b6a5f4e3d", "trial": false, "autoPull": false },
+    { "id": "app", "on": true, "dir": "both", "state": "same", "okAgoS": 300, "err": "",
+      "acts": ["check"], "path": "mo-4580/config/app.json",
+      "sha": "0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5", "trial": false },
+    { "id": "logs", "on": true, "dir": "up", "state": "waiting", "okAgoS": 40, "err": "",
+      "acts": ["push"], "queuedB": 5120, "lostB": 0, "files": 12 },
+    { "id": "can", "on": false, "dir": "up", "state": "off", "okAgoS": null, "err": "",
+      "acts": [], "limitMB": 200, "todayB": 0, "budget": false }
+  ]
+}

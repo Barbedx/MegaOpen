@@ -44,7 +44,7 @@ object Sig {
     const val FUEL_LOW = "fuel_low"
     /** Not a board signal: a user signal of that name in the car file, if the owner makes one (none by default). */
     const val BOOST = "boost"
-    /** The app's own: the four wheels' spread (Telemetry.withDerived), never asked of the board. */
+    /** The app's own: the four wheels' spread ([withDerived] in Measures.kt), never asked of the board. */
     const val WHEEL_SPREAD = "wheel_spread"
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */
     val WHEELS = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")

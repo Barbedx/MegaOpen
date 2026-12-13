@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Service › Graphics test (car/gfx/GfxTest.kt): package G3. -->
+<resources>
+    <string name="gfxtest_page">Graphics test</string>
+    <string name="gfxtest_note">The demo drive through every preset and scene, 10 s each. Writes gfx-report.json and a picture of each run. Keep the screen on.</string>
+    <string name="gfxtest_device">Class %1$s · %2$s</string>
+    <string name="gfxtest_device_unknown">Class not measured yet</string>
+    <string name="gfxtest_run">Run the test</string>
+    <string name="gfxtest_start">Start</string>
+    <string name="gfxtest_stop">Stop</string>
+    <string name="gfxtest_progress">Run %1$d of %2$d: %3$s · %4$s</string>
+    <string name="gfxtest_done">Report: %1$s</string>
+    <string name="gfxtest_pictures">Pictures: %1$s</string>
+    <string name="gfxtest_line">%1$s · %2$s: %3$s fps (p90 %4$s), %5$s</string>
+    <string name="gfxtest_failed">The test stopped: %1$s</string>
+</resources>

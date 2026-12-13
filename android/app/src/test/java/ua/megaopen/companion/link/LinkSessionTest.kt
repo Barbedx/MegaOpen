@@ -152,11 +152,13 @@ class LinkSessionTest {
     }
 
     @Test fun aSilentBoardEndsTheSession() = runBlocking {
-        var why = ""
-        val s = session(FakeBoard(pong = false)) { why = it }
+        // close() marks the session closed before it reports why: wait for the why.
+        val why = java.util.concurrent.atomic.AtomicReference("")
+        val s = session(FakeBoard(pong = false)) { why.set(it) }
         assertNotNull(s.open(3_000))
-        withTimeout(Frames.Times.DEAD_MS + 3_000) { while (!s.closed) delay(100) }
-        assertEquals("no answer from the board", why)
+        withTimeout(Frames.Times.DEAD_MS + 3_000) { while (why.get().isEmpty()) delay(100) }
+        assertTrue(s.closed)
+        assertEquals("no answer from the board", why.get())
     }
 
     @Test fun noHelloEndsTheSession() = runBlocking {

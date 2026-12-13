@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * The colours the car screens draw with outside the Material theme (Theme.kt),
  * by meaning, written once. The status trio is shared by the car's chips, the
- * link badge and the CAN view; the telemetry's severity scale (Telemetry.GOOD …
+ * link badge and the CAN view; the telemetry's severity scale (TyresBlock's GOOD …
  * CRITICAL) is its own on purpose.
  */
 object Palette {

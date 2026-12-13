@@ -15,8 +15,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import ua.megaopen.carview.gfx.DeviceClass
+import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.itpms.ItpmsConfig
+import ua.megaopen.companion.route.NavApp
+import ua.megaopen.companion.route.Ntfy
+import ua.megaopen.companion.ui.overview.BlockSets
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
@@ -59,8 +64,23 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val window: Boolean = true,
         /** The car view (car/CarLook.kt). */
         val car: CarLook = CarLook(),
+        /** The 3D graphics the user chose (key `gfx`, one JSON line; docs/design/companion-graphics.md §2). Nothing stored: Auto. */
+        val gfx: GfxConfig = GfxConfig(),
+        /** The device's graphics class as measured (key `gfx_class`); null: not yet, measure it (G3). */
+        val gfxClass: DeviceClass.Stored? = null,
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
+        /**
+         * «Маршрут з телефону» (route/ShareRoute, docs/design/share-route.md): listen to the ntfy
+         * topic [routeTopic] and open each shared route in [routeApp] (route/NavApp key). The
+         * three are this device's own (SettingsFile.DEVICE_KEYS): the topic pairs the phone with
+         * this head unit and never leaves it.
+         */
+        val routeOn: Boolean = false,
+        val routeTopic: String = "",
+        val routeApp: String = "auto",
+        /** The overview's deck (ui/overview/BlockSets). */
+        val overview: OverviewPrefs = OverviewPrefs(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -98,11 +118,17 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
             car = CarLook.read(p),
+            gfx = GfxConfig.decode(p[GFX]),
+            gfxClass = DeviceClass.Stored.decode(p[GFX_CLASS]),
             itpms = ItpmsConfig(
                 watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
                 learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
             ).sane(),
+            routeOn = p[ROUTE_ON] ?: false,
+            routeTopic = p[ROUTE_TOPIC] ?: "",
+            routeApp = p[ROUTE_APP] ?: "auto",
+            overview = OverviewPrefs(BlockSets.parse(p[OVERVIEW_SETS])),
         )
     }
 
@@ -124,11 +150,49 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
+    suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
+    suspend fun setGfxClass(v: DeviceClass.Stored) = edit { it[GFX_CLASS] = v.encode() }
     /** The whole tyre config at once (sane values only reach the store). */
     suspend fun setItpms(c: ItpmsConfig) = edit {
         val s = c.sane()
         it[ITPMS_WATCH] = s.watchPct; it[ITPMS_LOW] = s.lowPct
         it[ITPMS_LEARN_KM] = s.learnKm
+    }
+
+    /** «Маршрут з телефону» on or off; on for the first time also makes the topic ([newRouteTopic]). */
+    suspend fun setRouteOn(v: Boolean) = edit {
+        it[ROUTE_ON] = v
+        if (v && !Ntfy.valid(it[ROUTE_TOPIC] ?: "")) it[ROUTE_TOPIC] = Ntfy.newTopic()
+    }
+    /** A new random topic (128 bits): the phone's Shortcut must take the new one. */
+    suspend fun newRouteTopic() = edit { it[ROUTE_TOPIC] = Ntfy.newTopic() }
+    suspend fun setRouteApp(v: NavApp) = edit { it[ROUTE_APP] = v.key }
+
+    /**
+     * The overview's block sets that show, in this order (ids of BlockSets.ALL). Unknown ids
+     * and repeats are dropped; an empty list reads back as BlockSets.DEFAULT.
+     */
+    suspend fun setOverviewSets(ids: List<String>) = edit { it[OVERVIEW_SETS] = BlockSets.encode(ids) }
+
+    /**
+     * Every setting the app file carries (settings/SettingsFile.kt) from [v], in one edit: the
+     * alerts' off/phrase/repeat keys and the car look's are cleared and written again, so what
+     * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class, the shared route's) and
+     * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
+     */
+    suspend fun replace(v: Values) = edit { p ->
+        p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
+        p[VOICE_ON] = v.voiceOn; p[CONN_MODE] = v.connMode.key; p[AUTOSTART] = v.autostart
+        p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
+        p[NOTIFY] = v.notify; p[WINDOW] = v.window
+        for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
+        for ((sig, s) in v.phrases) if (s.isNotBlank()) p[stringPreferencesKey(SAY + sig)] = s.trim()
+        for ((sig, s) in v.repeat) p[intPreferencesKey(REP + sig)] = s.coerceIn(0, 600)
+        CarLook.write(v.car, p)
+        p[GFX] = v.gfx.encode()
+        val t = v.itpms.sane()
+        p[ITPMS_WATCH] = t.watchPct; p[ITPMS_LOW] = t.lowPct; p[ITPMS_LEARN_KM] = t.learnKm
+        p[OVERVIEW_SETS] = BlockSets.encode(v.overview.sets)
     }
 
     /** The install went through: the pending tag is this install's now. */
@@ -158,11 +222,24 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")
+        val OVERVIEW_SETS = stringPreferencesKey("overview_sets")
+        val GFX = stringPreferencesKey("gfx")
+        val GFX_CLASS = stringPreferencesKey("gfx_class")
+        val ROUTE_ON = booleanPreferencesKey("routeOn")
+        val ROUTE_TOPIC = stringPreferencesKey("routeTopic")
+        val ROUTE_APP = stringPreferencesKey("routeApp")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
     }
 }
+
+/**
+ * The overview's settings. [sets]: the block sets shown, in order, never empty (BlockSets.parse
+ * gives BlockSets.DEFAULT for nothing stored or nothing known). Key `overview_sets`, a comma
+ * list ("trip,tyres,engine").
+ */
+data class OverviewPrefs(val sets: List<String> = BlockSets.DEFAULT)
 
 /** The ways to the board the app tries, in this order: USB, Bluetooth, WiFi. */
 enum class ConnMode(val key: String, val usb: Boolean, val ble: Boolean, val wifi: Boolean) {
