@@ -9,7 +9,7 @@ namespace MegaOpen
 {
     namespace CaptionTail
     {
-        void draw(uint8_t* b, const char* text, int x, int y)
+        static void drawPitch(uint8_t* b, const char* text, int x, int y, uint8_t pitch, uint8_t colon)
         {
             if (!b || !text) return;
             for (; *text; ++text) {
@@ -20,8 +20,15 @@ namespace MegaOpen
                         for (uint8_t rx = 0; rx < 8; ++rx)
                             if (g[ry] & (0x80 >> rx)) MediaPane::px(b, x + rx, y + ry);
                 }
-                x += *text == ':' ? COLON : PITCH;
+                x += *text == ':' ? colon : pitch;
             }
+        }
+
+        void draw(uint8_t* b, const char* text, int x, int y) { drawPitch(b, text, x, y, PITCH, COLON); }
+
+        void tail(uint8_t* b, uint8_t cells, const char* text)
+        {
+            drawPitch(b, text, GLASS_CELL0 + (int)cells * GLASS_PITCH, GLASS_TOP, GLASS_PITCH, GLASS_PITCH);
         }
 
         void calib(uint8_t x, int8_t dy, uint8_t* out)

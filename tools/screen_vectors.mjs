@@ -32,7 +32,8 @@ const AffaBytes = await require(path.join(WEB, 'affa-bytes.js')).init(require(pa
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profile.schema.json'), 'utf8'));
 const SCHEMA2 = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profile.schema-2.json'), 'utf8'));
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profiles.example.json'), 'utf8'));
-const DEFAULT = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profiles.default.json'), 'utf8'));
+// The board's own built-in file (it may be ahead of the editor's: scene:pos_tail).
+const DEFAULT = JSON.parse(fs.readFileSync(path.join(OWN, 'docs', 'screen-profiles.default.json'), 'utf8'));
 const GenPics = require(path.join(WEB, 'genpics.js'));
 const BITMAPS = bitmaps(AFFA3);
 GenPics.install(AFFA3, require(path.join(WEB, 'extra-pictures.js')), BITMAPS);
