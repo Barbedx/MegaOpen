@@ -21,3 +21,6 @@ art/pip/src/
 
 # the owner's number plate (personal): from the private megaopen-assets, never committed
 android/carview/src/main/assets/carview/owner.json
+
+# release files, screenshots and reports kept beside the project (owner, 2026-12-13)
+/dist/
