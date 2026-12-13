@@ -756,6 +756,56 @@ namespace LogPush
         }
 #endif
 
+        // ---- the app's files (upload(), Cloud::UP_*) ------------------------
+        // A FIFO ring under s_mux: httpd appends at the tail, only the job
+        // drops the head, so the head's bytes stay put while it is sent.
+        struct Up {
+            char     path[Cloud::UP_PATH_MAX + 1];
+            uint8_t* data;
+            size_t   n;
+        };
+        Up      s_up[Cloud::UP_FILES] = {};
+        uint8_t s_upHead = 0, s_upN = 0;
+
+        void upPop()
+        {
+            portENTER_CRITICAL(&s_mux);
+            uint8_t* d = s_up[s_upHead].data;
+            s_up[s_upHead].data = nullptr;
+            s_upHead = (uint8_t)((s_upHead + 1) % Cloud::UP_FILES);
+            --s_upN;
+            portEXIT_CRITICAL(&s_mux);
+            heap_caps_free(d);
+        }
+
+        // The oldest queued file: true when a PUT was tried (one file a job).
+        bool upStep(const char* repo, const char* tok)
+        {
+            Up u = {};
+            portENTER_CRITICAL(&s_mux);
+            const bool any = s_upN > 0;
+            if (any) u = s_up[s_upHead];
+            portEXIT_CRITICAL(&s_mux);
+            if (!any) return false;
+            char msg[96];
+            snprintf(msg, sizeof(msg), "%s %s (" MEGAOPEN_VERSION ")", s_dev, u.path);
+            esp_err_t err = ESP_OK;
+            uint32_t ms = 0, dummy = 0;
+            const int st = putFile(repo, tok, u.path, msg, (const char*)u.data, u.n, 0, err, ms);
+            if (st == 201 || st == 200 || st == 422) {   // 422: sent before, the reply was lost
+                upPop();
+                sentPast(st, u.n);
+                LOGI("push", "%s/%s: %u bytes in %u ms (from the app; %u more queued)", s_dev, u.path,
+                     (unsigned)u.n, (unsigned)ms, (unsigned)uploadsQueued());
+            } else if (st == 400 || st == 413) {          // GitHub will not take it, ever: dropped
+                upPop();
+                LOGW("push", "%s/%s: GitHub said %d, dropped (from the app)", s_dev, u.path, st);
+            } else {
+                failed(st, err, ms, &dummy);
+            }
+            return true;
+        }
+
         // The status snapshot, when one is due: true when it was tried (one
         // file a job, like the other steps).
         bool snapStep(const char* repo, const char* tok)
@@ -948,7 +998,12 @@ namespace LogPush
                 return;
             }
 #endif
-            if (devStep(repo, tok) || snapStep(repo, tok)) { memset(tok, 0, sizeof(tok)); return; }
+            // The board's card, the status, then the app's files (the report of a
+            // graphics test): each small and rare, before the log's next part.
+            if (devStep(repo, tok) || snapStep(repo, tok) || upStep(repo, tok)) {
+                memset(tok, 0, sizeof(tok));
+                return;
+            }
 #if FEATURE_CAPTURE
             // The log every PERIOD_MS; the CAN recording in between.
             saveCanProgress(false);
@@ -1133,6 +1188,7 @@ namespace LogPush
 #if FEATURE_CAPTURE
         if (!any && s_can) any = Capture::unsentSegments() > 0;
 #endif
+        if (!any) any = uploadsQueued() > 0;
         if (!any) { portENTER_CRITICAL(&s_mux); s_nextAt = now + PERIOD_MS; portEXIT_CRITICAL(&s_mux); return; }
 
         // The heap budget (NetBudget.h): held, not failed. Every kind goes
@@ -1302,6 +1358,56 @@ namespace LogPush
         }
         portEXIT_CRITICAL(&s_mux);
         if (!same) LOGI("push", "the board's name: \"%s\"", n[0] ? n : s_dev);
+        return nullptr;
+    }
+
+    uint8_t uploadsQueued()
+    {
+        portENTER_CRITICAL(&s_mux);
+        const uint8_t n = s_upN;
+        portEXIT_CRITICAL(&s_mux);
+        return n;
+    }
+
+    const char* upload(const char* path, const char* b64, size_t n)
+    {
+        portENTER_CRITICAL(&s_mux);
+        const bool on = s_on, tok = s_tok[0] != 0;
+        bool dup = false;
+        for (uint8_t i = 0; i < s_upN && !dup; ++i)
+            dup = !strcmp(s_up[(s_upHead + i) % Cloud::UP_FILES].path, path);
+        const bool full = s_upN >= Cloud::UP_FILES;
+        portEXIT_CRITICAL(&s_mux);
+        if (!on) return Cloud::E_UP_OFF;
+        if (!tok) return Cloud::E_UP_TOKEN;
+        if (!s_buf) return "no_memory";            // begin() failed: nothing is ever pushed
+        if (dup) return nullptr;                   // the same request again: already waiting
+        if (full) return Cloud::E_UP_FULL;
+        if (strlen(path) > Cloud::UP_PATH_MAX) return Cloud::E_UP_PATH;
+        const size_t cap = n / 4 * 3;
+        uint8_t* d = (uint8_t*)PsHeap::malloc(cap ? cap : 1);
+        if (!d) return "no_memory";
+        size_t got = 0;
+        if (mbedtls_base64_decode(d, cap, &got, (const unsigned char*)b64, n) || !got) {
+            heap_caps_free(d);
+            return Cloud::E_UP_BODY;
+        }
+        portENTER_CRITICAL(&s_mux);
+        const bool room = s_upN < Cloud::UP_FILES;
+        if (room) {
+            Up& u = s_up[(s_upHead + s_upN) % Cloud::UP_FILES];
+            snprintf(u.path, sizeof(u.path), "%s", path);
+            u.data = d;
+            u.n = got;
+            ++s_upN;
+            // Soon, unless a failure is being waited out.
+            if (!s_backoff && s_nextSet && (int32_t)(s_nextAt - millis()) > (int32_t)DRAIN_MS)
+                s_nextAt = millis() + DRAIN_MS;
+        }
+        const uint8_t queued = s_upN;
+        portEXIT_CRITICAL(&s_mux);
+        if (!room) { heap_caps_free(d); return Cloud::E_UP_FULL; }
+        LOGI("push", "upload %s: %u bytes queued (%u waiting)", path, (unsigned)got, (unsigned)queued);
         return nullptr;
     }
 

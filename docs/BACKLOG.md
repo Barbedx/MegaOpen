@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — PsychicHttp cuts every request body at its first NUL.**
+  `PsychicRequest::loadBody` (`.pio/libdeps/*/PsychicHttp/src/PsychicRequest.cpp:157`)
+  reads `content_len` bytes and then does `_body = String(buf)`, so a binary
+  body ends at its first zero byte and `body().length()` lies. No route can
+  take a binary file; `PUT /api/cloud/upload` takes base64 for that reason
+  (`src/net/Cloud.h` `UP_*`). Fix in the library (keep the length:
+  `concat(buf, n)`) or keep base64 for every binary body.
+- **2026-12-13 — the «Тест графіки» upload queue on the board is RAM only.**
+  `PUT /api/cloud/upload` answers 202 once the file is in `LogPush`'s queue
+  (`s_up`, PSRAM, `src/net/LogPush.cpp`); the app drops its copy then. A
+  reboot or OTA before the push loses it. Accepted for 1.21.0 (a graphics
+  report can be run again); a flash spool, or an answer only once the file is
+  on GitHub, would close it.
+
 - **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
   clean build (release/1.20 b99059c too).** The Kotlin daemon throws
   (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an

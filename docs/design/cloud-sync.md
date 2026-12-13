@@ -74,6 +74,11 @@
   `{cat, what: "check|pull|push"}`.
 - `GET|PUT /api/cloud/file/app` — текст файла апки (лише для апки).
 - `GET /api/cloud/devices` — список плат у репо (§2.6), на вимогу.
+- `PUT /api/cloud/upload?path=gfx/<stamp>/<name>.json|jpg` — файл від апки
+  («Тест графіки»: звіт і по знімку на пресет), тіло — файл у base64, до 48 кБ.
+  Плата ставить його в чергу (до 8 файлів, PSRAM) і `LogPush` кладе в
+  `<repo>/<device>/<path>`, як частину логу. Лише коли «Логи плати» ввімкнено
+  і токен є (`409 cl_up_off` / `cl_up_token`); `202` — у черзі. Апка: `car/gfx/GfxUpload.kt`.
 
 Коди помилок ті самі (`push_token`, `push_repo`, `sync_no_token`…), слова в
 `web/i18n` і `strings_cloud.xml`. Схема і приклади відповідей лежать у

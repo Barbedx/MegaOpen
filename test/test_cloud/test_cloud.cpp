@@ -326,6 +326,68 @@ void test_rules()
     TEST_ASSERT_FALSE(isDeviceDir("config"));
 }
 
+// PUT /api/cloud/upload: the path the app may write, nothing else.
+static void test_upload_path()
+{
+    TEST_ASSERT_NULL(upPathCheck("gfx/2026-12-13_101500/gfx-report.json"));
+    TEST_ASSERT_NULL(upPathCheck("gfx/2026-12-13_101500/low_city.jpg"));
+    TEST_ASSERT_NULL(upPathCheck("gfx/a/b.jpg"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck(nullptr));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck(""));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/report.json"));              // no stamp folder
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b/c.json"));               // too deep
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/../config/settings.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/../b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/./b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/.json"));                  // hidden name
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx//b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("/gfx/a/b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfxx/a/b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("config/a/settings.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b.png"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b.jpeg"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b.json/"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a b/c.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b%2F.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx\\a\\b.json"));
+    // UP_PATH_MAX characters fit, one more does not
+    std::string p = "gfx/a/" + std::string(UP_PATH_MAX - 6 - 4, 'x') + ".jpg";
+    TEST_ASSERT_EQUAL(UP_PATH_MAX, p.size());
+    TEST_ASSERT_NULL(upPathCheck(p.c_str()));
+    p.insert(6, "x");
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck(p.c_str()));
+}
+
+// The body: base64 of at most UP_FILE_MAX bytes, which is the server's 64 kB body cap.
+static void test_upload_body()
+{
+    TEST_ASSERT_EQUAL(65536, UP_BODY_MAX);
+    TEST_ASSERT_EQUAL(49152, UP_FILE_MAX);
+    TEST_ASSERT_EQUAL(1, b64Size("QQ==", 4));
+    TEST_ASSERT_EQUAL(2, b64Size("QUI=", 4));
+    TEST_ASSERT_EQUAL(3, b64Size("QUJD", 4));
+    TEST_ASSERT_EQUAL(6, b64Size("/9j/+QAA", 8));
+    TEST_ASSERT_EQUAL(-1, b64Size("", 0));
+    TEST_ASSERT_EQUAL(-1, b64Size("QUJ", 3));            // not a multiple of 4
+    TEST_ASSERT_EQUAL(-1, b64Size("Q===", 4));           // three pads
+    TEST_ASSERT_EQUAL(-1, b64Size("Q=Q=", 4));           // a character after the pad
+    TEST_ASSERT_EQUAL(-1, b64Size("QU\nJ", 4));          // no line breaks
+    TEST_ASSERT_EQUAL(-1, b64Size("QU-_", 4));           // not the URL alphabet
+
+    size_t raw = 99;
+    const std::string jpg(UP_BODY_MAX, 'A');             // 48 kB exactly
+    TEST_ASSERT_NULL(upCheck("gfx/s/a.jpg", jpg.c_str(), jpg.size(), raw));
+    TEST_ASSERT_EQUAL(UP_FILE_MAX, raw);
+    const std::string big(UP_BODY_MAX + 4, 'A');
+    TEST_ASSERT_EQUAL_STRING(E_UP_BIG, upCheck("gfx/s/a.jpg", big.c_str(), big.size(), raw));
+    TEST_ASSERT_EQUAL(0, raw);
+    TEST_ASSERT_EQUAL_STRING(E_UP_BODY, upCheck("gfx/s/a.json", "", 0, raw));
+    TEST_ASSERT_EQUAL_STRING(E_UP_BODY, upCheck("gfx/s/a.json", "{\"v\":1}", 7, raw));   // raw JSON, not base64
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upCheck("gfx/s/a.png", "QUJD", 4, raw));     // the path first
+    TEST_ASSERT_NULL(upCheck("gfx/s/a.json", "eyJ2IjoxfQ==", 12, raw));
+    TEST_ASSERT_EQUAL(7, raw);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -339,5 +401,7 @@ int main(int, char**)
     RUN_TEST(test_device_card);
     RUN_TEST(test_requests);
     RUN_TEST(test_rules);
+    RUN_TEST(test_upload_path);
+    RUN_TEST(test_upload_body);
     return UNITY_END();
 }
