@@ -1,5 +1,6 @@
 package ua.megaopen.companion.car.gfx
 
+import ua.megaopen.carview.gfx.Backend
 import ua.megaopen.carview.gfx.FrameWindow
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxParams
@@ -99,12 +100,13 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
             if (othersLive && !focused && own != Surface.TILE) Surface.SMALL else own
 
         /** The log line every 5 s: `gfx level= fps= p90= scale= thermal=` and then who it is. */
-        fun logLine(name: String, tuner: GfxTuner, fps: Int, surface: Surface, thermal: Thermal, preset: Preset, loadMs: Int): String {
+        fun logLine(name: String, tuner: GfxTuner, fps: Int, surface: Surface, thermal: Thermal, preset: Preset, loadMs: Int, backend: Backend?): String {
             val p = tuner.params
             val p90 = tuner.p90()?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
             return "gfx level=${tuner.level}/${tuner.maxLevel}${if (tuner.pinned) "(pinned)" else ""} fps=$fps/${p.fps} p90=$p90 " +
                 "scale=${String.format(Locale.US, "%.2f", p.scale)} thermal=${thermal.id} view=$name surface=${surface.id} " +
-                "preset=${preset.id} scene=${p.scene}${if (loadMs > 0) " load=$loadMs" else ""}"
+                "preset=${preset.id} scene=${p.scene} backend=${backend?.id ?: "-"} frameSource=${FrameFeed.SOURCE}" +
+                if (loadMs > 0) " load=$loadMs" else ""
         }
     }
 }

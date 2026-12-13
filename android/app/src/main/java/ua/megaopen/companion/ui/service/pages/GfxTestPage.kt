@@ -27,7 +27,6 @@ import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.gfx.FrameFeed
-import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.car.gfx.GfxTest
 import ua.megaopen.companion.car.stage.LookApplier
 import ua.megaopen.companion.ui.ActionRow
@@ -41,7 +40,7 @@ import ua.megaopen.companion.ui.gfx.presetName
 @Composable
 fun GfxTestPage(graph: AppGraph) {
     val ctx = LocalContext.current
-    val ctl = remember { GfxController.of(ctx) }
+    val ctl = graph.gfx
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val cls by ctl.deviceClass.collectAsStateWithLifecycle()
     val handle = remember { ctl.view("test", Surface.FULL) }

@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import ua.megaopen.carview.gfx.Surface as GfxSurface
 import ua.megaopen.companion.App
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.car.CarPresence
@@ -122,6 +123,8 @@ class MainActivity : ComponentActivity() {
         stageSlot = s
         placed = s != StageSlot.None
         stage.pause(!placed)
+        // beside a page (overview, car look, the graphics preview): the side budget
+        stage.surface(if (s is StageSlot.Side || s is StageSlot.Top) GfxSurface.SIDE else GfxSurface.FULL)
         presence()
     }
 

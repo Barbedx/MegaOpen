@@ -51,7 +51,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController) {
         val scene: String,
         /** Frames drawn in each second of the run. */
         val fpsSeconds: List<Int>,
-        /** Each drawn frame's time, ms (estimated until G1's frame callback: [FrameFeed.SOURCE]). */
+        /** Each drawn frame's time, ms (the GPU's: [FrameFeed.SOURCE]). */
         val frameMs: List<Float>,
         val thermal: Thermal,
         val thermalMax: Thermal,

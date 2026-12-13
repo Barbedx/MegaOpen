@@ -30,6 +30,7 @@ import ua.megaopen.carview.gfx.Scenes
 import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.carview.gfx.Thermal
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.ui.settings.pages.save
 
 /** gfx.json and scenes.json, read once a process (both small). */
@@ -43,9 +44,10 @@ class GfxTables(val presets: Presets, val scenes: Scenes) {
 
 /**
  * What the graphics pages show, from the stored config (Settings.gfx), the measured class
- * (Settings.gfxClass), the heat and the lamps («Як надворі»), resolved for the full screen the
- * way the renderer does ([Resolve]). The governor's level is G3's (GfxController): until it
- * gives one, level 0, i.e. the preset Auto starts from.
+ * (Settings.gfxClass), the heat and the lamps («Як надворі»). What a live view draws comes from
+ * GfxController.now ([live]: the governor's level, the frame time, the backend); with no live
+ * full-screen view, [params] and [drawn] are resolved here for the full screen at level 0 (the
+ * preset Auto starts from), the way the renderer does ([Resolve]).
  */
 data class GfxNow(
     val config: GfxConfig,
@@ -59,6 +61,11 @@ data class GfxNow(
     val params: GfxParams,
     /** The same without the pinned keys: the manual page's «Пресет: …». */
     val bare: GfxParams,
+    /**
+     * The view the status line speaks for: the preview beside the page (surface `side`), else the
+     * full-screen one; null while neither draws (the line then shows the resolved preset only).
+     */
+    val live: GfxController.Now? = null,
 )
 
 @Composable
@@ -77,12 +84,16 @@ fun rememberGfxNow(graph: AppGraph): GfxNow? {
     val night = frame?.state?.lamps?.let { it.dipped || it.position } ?: false
     val cls = s.gfxClass?.cls ?: GpuClass.UNKNOWN
     val c = s.gfx
-    return remember(c, cls, thermal, night, t) {
+    val full by graph.gfx.now(Surface.FULL).collectAsStateWithLifecycle()
+    val side by graph.gfx.now(Surface.SIDE).collectAsStateWithLifecycle()
+    return remember(c, cls, thermal, night, t, full, side) {
+        val th = full?.thermal ?: thermal
         GfxNow(
-            config = c, cls = cls, measured = s.gfxClass != null, thermal = thermal,
-            drawn = Resolve.preset(t.presets, c, cls, thermal),
-            params = Resolve.resolve(t.presets, t.scenes, c, cls, Surface.FULL, 0, night, thermal),
-            bare = Resolve.resolve(t.presets, t.scenes, c.copy(over = GfxOver()), cls, Surface.FULL, 0, night, thermal),
+            config = c, cls = full?.cls ?: cls, measured = s.gfxClass != null, thermal = th,
+            drawn = full?.preset ?: Resolve.preset(t.presets, c, cls, th),
+            params = full?.params ?: Resolve.resolve(t.presets, t.scenes, c, cls, Surface.FULL, 0, night, th),
+            bare = Resolve.resolve(t.presets, t.scenes, c.copy(over = GfxOver()), cls, Surface.FULL, 0, night, th),
+            live = side ?: full,
         )
     }
 }

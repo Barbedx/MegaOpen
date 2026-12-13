@@ -38,7 +38,6 @@ import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.App
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
-import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.car.stage.CarHud
 import ua.megaopen.companion.car.stage.CarStage
 import ua.megaopen.companion.car.stage.CarStageView
@@ -120,7 +119,7 @@ class CarActivity : ComponentActivity() {
     private fun testIntent(i: Intent?) {
         if (!BuildConfig.DEBUG) return   // adb test hooks: debug builds only
         // --ei gfxLoad N: N ms added to every frame's time of every car view (the governor's check); 0: off
-        if (i?.hasExtra("gfxLoad") == true) GfxController.of(this).loadMs = i.getIntExtra("gfxLoad", 0)
+        if (i?.hasExtra("gfxLoad") == true) graph.gfx.loadMs = i.getIntExtra("gfxLoad", 0)
         i?.getStringExtra("test")?.let { hand(CarDemo.parse(it)) }
         i?.getStringExtra("view")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 3 }
             ?.let { stage.lookFrom(it[0], it[1], it[2]) }

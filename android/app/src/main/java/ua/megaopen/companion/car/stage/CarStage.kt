@@ -77,7 +77,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
     private var roofJob: Job? = null
 
     /** This view's graphics: the params from GfxController, its frames back to the governor. */
-    private val graphics = GfxController.of(activity).view(name, Surface.FULL).apply {
+    private val graphics = graph.gfx.view(name, Surface.FULL).apply {
         onParams = { p -> _view.value?.let { LookApplier.gfx(it, p) } }
     }
 

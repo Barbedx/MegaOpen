@@ -1288,6 +1288,7 @@ where.
   The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
   per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
   conflict. `android/app/.../car/stage/CarStage.kt`.
+  (Fixed by G3, 4fab0ec.)
 - **G4: 2026-12-13 — the `dest` deep link to a settings page opened the
   Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
   Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
@@ -1357,7 +1358,6 @@ where.
   `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
   `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
   explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
-  (Fixed by G3, 4fab0ec.)
 - **G3: 2026-12-13 — the parked door window's Filament engine keeps a core busy.**
   Emulator, the car page in demo: `top -H` showed two `FEngine::loop` threads at
   ~105 % each (the main stage and the door window, which is parked: 1 x 1 px,
@@ -1366,6 +1366,11 @@ where.
   emulator's GL translator draining queued work. If the DUDU shows it too, the
   parked window should destroy its swap chain or its engine. `service/DoorWindow.kt`
   (`park`, `PARK_AFTER_MS`), `carview/FilamentCarView.kt` (`paused`).
+- **JOIN: 2026-12-13 — the app reads gfx.json and scenes.json twice.**
+  `ui/gfx/GfxState.kt` `GfxTables` (G4) keeps its own `Presets`/`Scenes`, and
+  `car/gfx/GfxController` (G3) loads the same two files (`presets`, `scenes`);
+  carview has a third copy of scenes.json in `SceneRig.scenes`. The pages could
+  take `graph.gfx.presets`/`.scenes` and drop `GfxTables`. Not changed at the join.
 
 ## Open
 

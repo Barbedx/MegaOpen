@@ -81,13 +81,9 @@ class GfxTunerTest {
 
     @Test fun theLogLineStartsAsAgreed() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
-        val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0)
+        val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0, ua.megaopen.carview.gfx.Backend.GLES)
         assertTrue(l, Regex("^gfx level=0/\\d+ fps=29/30 p90=- scale=1\\.00 thermal=none ").containsMatchIn(l))
-    }
-
-    @Test fun theEstimateUntilG1() {
-        assertEquals(20f, FrameFeed.estimate(30, 30), 0.01f)
-        assertEquals(50f, FrameFeed.estimate(20, 30), 0.01f)
+        assertTrue(l, l.contains(" backend=gles frameSource=gpu"))
     }
 
     @Test fun quantiles() {

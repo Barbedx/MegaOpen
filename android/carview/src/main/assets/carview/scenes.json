@@ -1,13 +1,13 @@
 {
   "v": 1,
-  "_doc": "Lighting scenes (docs/design/companion-graphics.md §2.3), read by carview/gfx/Scenes.kt (SceneRig.kt puts one into Filament) and the PC viewer. Light intensities are display units (the car is lit at camera exposure 1, 1 = full white before tone mapping), not lux. Directions are where the light travels (Filament's), in the car's space (+x forward). Colours linear RGB. ibl.hdr: a 2k panorama as RGBM WebP (tools/ccview/make_env.py), filtered on the device into a 512 or 256 px cube; ibl.ktx: a cmgen cube (the old format), used when hdr is null. background.mode: color (the clear colour; tall = the colour in a tall slot), gradient (color straight up -> tall at the horizon; a tall slot lifts the top halfway), sky (the panorama, blurred by blur 0..1, lit by ibl.intensity). floor.kind: road (road.glb's asphalt), gloss, asphalt, wet, concrete (SceneRig.FLOORS); roughness null = the kind's; mirror: the car's reflection shows through. The fog's colour is the horizon's (sky: from the IBL). 'auto' (Як надворі) is not a scene: Resolve picks night or day.",
+  "_doc": "Lighting scenes (docs/design/companion-graphics.md §2.3), read by carview/gfx/Scenes.kt (SceneRig.kt puts one into Filament) and the PC viewer. Light intensities are display units (the car is lit at camera exposure 1, 1 = full white before tone mapping), not lux. Directions are where the light travels (Filament's), in the car's space (+x forward). Colours linear RGB. ibl.hdr: a 2k panorama as RGBM WebP (tools/ccview/make_env.py), filtered on the device into a 512 or 256 px cube; ibl.ktx: a cmgen cube (the old format), used when hdr is null. background.mode: color (the clear colour; tall = the colour in a tall slot), gradient (color at the top straight down to horizon at the horizon, horizon optional = tall; a tall slot lifts the top halfway to tall), sky (the panorama, blurred by blur 0..1, lit by ibl.intensity). floor.kind: road (road.glb's asphalt), gloss, asphalt, wet, concrete (SceneRig.FLOORS); roughness null = the kind's; mirror: the car's reflection shows through. The fog's colour is the horizon's (sky: from the IBL). 'auto' (Як надворі) is not a scene: Resolve picks night or day.",
   "scenes": [
     {
       "id": "studio",
       "ibl": { "ktx": null, "hdr": "carview/ibl/studio.webp", "intensity": 0.25, "rotation": 0 },
       "sun": { "dir": [-3, -7, 5], "color": [1, 1, 1], "intensity": 1.6, "shadow": true },
       "fill": { "dir": [6, -3, -5], "color": [0.52, 0.67, 1], "intensity": 0.6 },
-      "background": { "mode": "gradient", "color": [0.006, 0.0062, 0.0068], "tall": [0.05, 0.052, 0.056], "blur": 0 },
+      "background": { "mode": "gradient", "color": [0.006, 0.0062, 0.0068], "horizon": [0.05, 0.052, 0.056], "tall": [0.05, 0.052, 0.056], "blur": 0 },
       "floor": { "kind": "gloss", "roughness": null, "mirror": true },
       "fog": { "on": true, "distance": 12, "density": 0.06, "heightFalloff": 0.5, "maxOpacity": 1 },
       "tone": "aces",

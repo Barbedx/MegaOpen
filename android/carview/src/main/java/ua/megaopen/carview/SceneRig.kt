@@ -185,7 +185,7 @@ internal class SceneRig(
     /** The colour at the horizon: the fog's (and the clear colour's, behind the sky). */
     private fun horizon(): FloatArray {
         val b = def.background
-        return if (b.mode == "gradient") b.tall else if (tall) b.tall else b.color
+        return if (b.mode == "gradient") b.horizon else if (tall) b.tall else b.color
     }
 
     private fun applyFog() {
@@ -200,7 +200,7 @@ internal class SceneRig(
 
     /**
      * "color": the clear colour (`tall` in a tall slot). "gradient": [SceneDef.Background.color]
-     * straight up to `tall` at the horizon; a tall slot lifts the top halfway to `tall`. "sky": the
+     * straight up to `horizon` (`tall` when the scene names none); a tall slot lifts the top halfway to `tall`. "sky": the
      * panorama's sky cube, blurred by `blur`. Skies are lit by the IBL's intensity (Filament), so
      * the gradient's colours are divided by it to land as written.
      */
@@ -218,7 +218,7 @@ internal class SceneRig(
             val top = if (tall) FloatArray(3) { (b.color[it] + b.tall[it]) / 2 } else b.color
             val k = 1f / def.ibl.intensity.coerceAtLeast(1e-4f)
             skyTexture = Env.cube(engine, Env.buffer(Panorama.gradientFaces(GRADIENT_PX,
-                FloatArray(3) { top[it] * k }, FloatArray(3) { b.tall[it] * k })), GRADIENT_PX)
+                FloatArray(3) { top[it] * k }, FloatArray(3) { b.horizon[it] * k })), GRADIENT_PX)
         }
         val t = skyTexture
         if (!carOnly && t != null && (b.mode == "sky" || b.mode == "gradient")) {

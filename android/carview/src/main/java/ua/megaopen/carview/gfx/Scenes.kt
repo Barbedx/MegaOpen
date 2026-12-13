@@ -57,11 +57,15 @@ data class SceneDef(
         override fun hashCode() = (dir.contentHashCode() * 31 + color.contentHashCode()) * 31 + intensity.hashCode()
     }
 
-    /** [mode]: "color" (a clear colour), "gradient", "sky" (the IBL blurred by [blur]); [tall]: the colour behind a tall slot. */
-    data class Background(val mode: String, val color: FloatArray, val tall: FloatArray, val blur: Float) {
+    /**
+     * [mode]: "color" (a clear colour), "gradient" ([color] at the top, [horizon] at the horizon),
+     * "sky" (the IBL blurred by [blur]); [tall]: the colour behind a tall slot. [horizon] is
+     * optional in the JSON (`tall` when missing).
+     */
+    data class Background(val mode: String, val color: FloatArray, val tall: FloatArray, val blur: Float, val horizon: FloatArray = tall) {
         override fun equals(other: Any?) = other is Background && mode == other.mode && color.contentEquals(other.color) &&
-            tall.contentEquals(other.tall) && blur == other.blur
-        override fun hashCode() = (mode.hashCode() * 31 + color.contentHashCode()) * 31 + tall.contentHashCode()
+            tall.contentEquals(other.tall) && blur == other.blur && horizon.contentEquals(other.horizon)
+        override fun hashCode() = ((mode.hashCode() * 31 + color.contentHashCode()) * 31 + tall.contentHashCode()) * 31 + horizon.contentHashCode()
     }
 
     /** [kind]: "road" (road.glb, today's); [roughness] null: the model's own; [mirror]: the floor may reflect the car. */
@@ -81,8 +85,7 @@ data class SceneDef(
                 ibl = IblDef(ibl.str("ktx"), ibl.str("hdr"), ibl.getDouble("intensity").toFloat(), ibl.optDouble("rotation", 0.0).toFloat()),
                 sun = light(o.getJSONObject("sun")),
                 fill = o.optJSONObject("fill")?.let { light(it) },
-                background = Background(bg.optString("mode", "color"), vec(bg.getJSONArray("color")),
-                    bg.optJSONArray("tall")?.let { vec(it) } ?: vec(bg.getJSONArray("color")), bg.optDouble("blur", 0.0).toFloat()),
+                background = background(bg),
                 floor = Floor(fl.optString("kind", "road"), (fl.opt("roughness") as? Number)?.toFloat(), fl.optBoolean("mirror", false)),
                 fog = if (fog == null) Fog(false, 0f, 0f, 0f, 0f) else Fog(fog.optBoolean("on", true), fog.optDouble("distance", 0.0).toFloat(),
                     fog.optDouble("density", 0.0).toFloat(), fog.optDouble("heightFalloff", 1.0).toFloat(), fog.optDouble("maxOpacity", 1.0).toFloat()),
@@ -90,6 +93,13 @@ data class SceneDef(
                 exposure = o.optDouble("exposure", 1.0).toFloat(),
                 bloomBias = o.optDouble("bloomBias", 0.0).toFloat(),
             )
+        }
+
+        private fun background(bg: JSONObject): Background {
+            val color = vec(bg.getJSONArray("color"))
+            val tall = bg.optJSONArray("tall")?.let { vec(it) } ?: color
+            return Background(bg.optString("mode", "color"), color, tall, bg.optDouble("blur", 0.0).toFloat(),
+                bg.optJSONArray("horizon")?.let { vec(it) } ?: tall)
         }
 
         private fun light(o: JSONObject) = LightDef(vec(o.getJSONArray("dir")), vec(o.getJSONArray("color")),

@@ -21,7 +21,6 @@ import com.google.android.filament.gltfio.Gltfio
 import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Backend
 import ua.megaopen.carview.gfx.GfxParams
-import ua.megaopen.carview.gfx.Scenes
 import kotlin.math.pow
 
 /**
@@ -231,7 +230,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
      * abort inside the Vulkan driver cannot be caught here.
      */
     private fun build(): CarScene {
-        val def = scenes(context.assets)[gfx.scene]
+        val def = SceneRig.scenes(context.assets)[gfx.scene]
         if (gfx.backend == Backend.VULKAN && !vulkanFailed) {
             val engine = try { engine(Backend.VULKAN) } catch (e: Throwable) { Log.w(TAG, "vulkan: no engine (${e.message}), gles"); null }
             if (engine != null && engine.backend != Engine.Backend.VULKAN) {
@@ -438,9 +437,5 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
         /** Vulkan failed once in this process: every view goes straight to GLES. */
         @Volatile var vulkanFailed = false
-
-        /** scenes.json, read once a process. */
-        @Volatile var sceneTable: Scenes? = null
-        fun scenes(a: android.content.res.AssetManager): Scenes = sceneTable ?: Scenes.load(a).also { sceneTable = it }
     }
 }

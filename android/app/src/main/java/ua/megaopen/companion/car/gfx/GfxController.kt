@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ua.megaopen.carview.gfx.Backend
 import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxParams
@@ -37,11 +38,11 @@ import ua.megaopen.companion.AppGraph
  * the params of each view. A view takes them through [View.onParams]; LookApplier puts them on
  * its FilamentCarView (the only place that does).
  *
- * One per process ([of]); everything runs on the main thread (the app's scope, the frame
- * callbacks, the thermal listener). Logs `gfx level= fps= p90= scale= thermal=` for each live
+ * One per process (AppGraph.gfx; [of] for code that has only a Context); everything runs on the main thread (the app's scope, the frame
+ * callbacks, the thermal listener). Logs `gfx level= fps= p90= scale= thermal= … backend=` for each live
  * view every [LOG_MS].
  */
-class GfxController private constructor(private val app: Application, private val graph: AppGraph) {
+class GfxController(private val app: Application, private val graph: AppGraph) {
     val presets: Presets = Presets.load(app.assets)
     val scenes: Scenes = Scenes.load(app.assets)
 
@@ -87,7 +88,14 @@ class GfxController private constructor(private val app: Application, private va
 
         /** Where the view is: full screen, beside a settings page, a small window (PiP, slot, door window). */
         var surface: Surface = surface
-            set(v) { if (v != field) { field = v; refresh(this) } }
+            set(v) {
+                if (v == field) return
+                val was = field
+                field = v
+                // the old surface's status no longer speaks for this view (MainActivity's stage moves between full and side)
+                if (views.none { it !== this && it.surface == was }) nowBy.getValue(was).value = null
+                refresh(this)
+            }
 
         /** Called with the params on every change; set it and it is called at once. */
         var onParams: ((GfxParams) -> Unit)? = null
@@ -97,6 +105,10 @@ class GfxController private constructor(private val app: Application, private va
         internal var onFrame: ((Float) -> Unit)? = null
 
         val params: GfxParams get() = tuner.params
+
+        /** The view's backend (FrameFeed sets it: FilamentCarView.backend); null without a scene. */
+        internal var backendOf: (() -> Backend?)? = null
+        val backend: Backend? get() = backendOf?.invoke()
 
         /** The config drawn: [forced], else the stored one. */
         val config: GfxConfig get() = forced ?: this@GfxController.config
@@ -229,6 +241,8 @@ class GfxController private constructor(private val app: Application, private va
         val p90Ms: Float?,
         /** The view's name (`main`, `car`, `door`, `test`). */
         val view: String,
+        /** The backend the view runs on (Vulkan may have fallen back to GLES); null without a scene. */
+        val backend: Backend?,
     )
 
     private val nowBy = Surface.entries.associateWith { MutableStateFlow<Now?>(null) }
@@ -244,14 +258,14 @@ class GfxController private constructor(private val app: Application, private va
         // another live view already speaks for this surface
         if (v !in live && live.any { it.surface == v.surface }) return
         f.value = Now(v.tuner.params, Resolve.preset(presets, v.config, cls, _thermal.value), cls, v.tuner.level,
-            v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.name)
+            v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.name, v.backend)
     }
 
     private fun log() {
         val now = now()
         for (v in views) if (now - v.tuner.lastFrameAt < LOG_MS) {
             val preset = Resolve.preset(presets, v.config, cls, _thermal.value)
-            Log.i(TAG, GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, preset, loadMs))
+            Log.i(TAG, GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, preset, loadMs, v.backend))
         }
     }
 
@@ -264,11 +278,7 @@ class GfxController private constructor(private val app: Application, private va
         private const val TICK_MS = 1_000L
         const val LOG_MS = 5_000L
 
-        @Volatile private var one: GfxController? = null
-
-        /** The process's controller (built on first use, on the main thread). */
-        fun of(ctx: Context): GfxController = one ?: synchronized(this) {
-            one ?: (ctx.applicationContext as App).let { a -> GfxController(a, a.graph) }.also { one = it }
-        }
+        /** The process's controller, AppGraph.gfx, for code that has a Context and not the graph. */
+        fun of(ctx: Context): GfxController = (ctx.applicationContext as App).graph.gfx
     }
 }

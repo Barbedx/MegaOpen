@@ -20,6 +20,23 @@ class ScenesTest {
         assertEquals("day", Resolve.scene(scenes, cfg, night = false))
     }
 
+    @Test fun theGradientsSecondColour() {
+        // studio keeps G2's look: dark at the top, the horizon as light as its tall backdrop
+        val studio = scenes["studio"].background
+        assertEquals("gradient", studio.mode)
+        assertTrue(studio.horizon.contentEquals(floatArrayOf(0.05f, 0.052f, 0.056f)))
+        assertTrue(studio.color.contentEquals(floatArrayOf(0.006f, 0.0062f, 0.0068f)))
+        // optional: without it the horizon is `tall`; given, it stands apart from `tall`
+        val doc = JSONObject(assets.resolve(Scenes.FILE).readText())
+        val bg = doc.getJSONArray("scenes").getJSONObject(0).getJSONObject("background")
+        bg.remove("horizon")
+        assertTrue(Scenes.parse(doc.toString()).list[0].background.horizon.contentEquals(floatArrayOf(0.05f, 0.052f, 0.056f)))
+        bg.put("horizon", org.json.JSONArray(listOf(0.2, 0.1, 0.0)))
+        val b = Scenes.parse(doc.toString()).list[0].background
+        assertTrue(b.horizon.contentEquals(floatArrayOf(0.2f, 0.1f, 0f)))
+        assertTrue(b.tall.contentEquals(floatArrayOf(0.05f, 0.052f, 0.056f)))
+    }
+
     @Test fun everyEnvironmentIsThereAsA2kPanorama() {
         for (s in scenes.list) {
             val path = s.ibl.hdr ?: s.ibl.ktx
@@ -58,7 +75,7 @@ class ScenesTest {
             }
             assertTrue("$id: the fill casts no shadow", s.fill?.shadow != true)
             assertTrue("$id: background mode ${s.background.mode}", s.background.mode in SceneRig.BACKDROPS)
-            for (c in listOf(s.background.color, s.background.tall)) {
+            for (c in listOf(s.background.color, s.background.tall, s.background.horizon)) {
                 assertEquals("$id: background colour", 3, c.size)
                 assertTrue("$id: background colour", c.all { it in 0f..1f })
             }
