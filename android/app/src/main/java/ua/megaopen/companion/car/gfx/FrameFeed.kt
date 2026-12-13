@@ -6,12 +6,12 @@ import ua.megaopen.carview.FilamentCarView
  * Joins a [FilamentCarView]'s drawn frames to its [GfxController.View]: the one place that
  * knows where frame times come from.
  *
- * Until G1's per-frame callback is joined (FilamentCarView.onFrameMs: the CPU time of each
- * drawn frame, main thread), the times are an ESTIMATE from the per-second count
- * ([FilamentCarView.onFps], [estimate]): a view that keeps its cap is taken at
- * [AT_CAP] of the budget, one that falls short at 1000 / fps. At the merge this body becomes
- * `v.onFrameMs = { h.frame(it) }` plus the count (`v.onFps = { fps(it); h.fps(it) }`), and
- * [estimate] goes.
+ * Until G1's per-frame callback is joined (FilamentCarView.onFrameMs, fdaece0: the GPU frame
+ * time rounded up to the display frame, one frame measured at a time), the times are an
+ * ESTIMATE from the per-second count ([FilamentCarView.onFps], [estimate]): a view that keeps
+ * its cap is taken at [AT_CAP] of the budget, one that falls short at 1000 / fps. At the merge
+ * this body becomes `v.onFrameMs = { h.frame(it) }` plus the count
+ * (`v.onFps = { fps?.invoke(it); h.fps(it) }`), [SOURCE] becomes "gpu" and [estimate] goes.
  */
 object FrameFeed {
     /** Frame times are [estimate]d (no per-frame callback yet); written into the test report. */

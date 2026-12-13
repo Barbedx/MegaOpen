@@ -87,7 +87,8 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
 
     companion object {
         const val SAMPLE_MS = 250L
-        const val LIVE_MS = 1_500L
+        /** Drew within this: live. 3 s, not less: at a few fps (emulator) a shorter one flips the others' surface. */
+        const val LIVE_MS = 3_000L
 
         /**
          * The surface a view draws on (§3 «Бюджет малих вікон»): with more than one live view,
