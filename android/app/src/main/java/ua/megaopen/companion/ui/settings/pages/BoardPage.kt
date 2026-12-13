@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.ui.BoardScreen
 
-/** Settings › Board: the board's web page. Stub of package P01; filled by P04. Signature fixed: `@Composable fun BoardPage(graph: AppGraph)`. */
+/** Settings › Board (architecture §3.8): the board's own web page, whole (BoardScreen's WebView). */
 @Composable
 fun BoardPage(graph: AppGraph) {
     BoardScreen(graph)
