@@ -63,8 +63,9 @@ sealed interface Card {
 /**
  * The deck's layout, pure (DeckLayoutTest). A set has at most [BlockSets.SLOTS] places and never
  * scrolls:
- *  - landscape, tall enough ([arrange]): one column, each block a row as tall as its places,
- *    the unused places left empty at the bottom (a block never stretches past its share);
+ *  - landscape, tall enough for every block of the set to show whole ([arrange], [needDp]): one
+ *    column, each block a row as tall as its places, the unused places left empty at the bottom
+ *    (a block never stretches past its share);
  *  - landscape, low: two columns, two rows; [Block.Tyres] takes a whole row; the graphs only
  *    while each row is still [ROW_MIN_DP] tall ([graphs]);
  *  - portrait ([compact]): up to four small cards 2×2; the tyres are four wheel cards, so the
@@ -73,14 +74,33 @@ sealed interface Card {
 object DeckLayout {
     /** A place with its graph: the label and the number (32 sp) in a line, the graph under them. */
     const val ROW_MIN_DP = 80
+    /** The lamps: the label, the symbols and their words under them. */
+    const val LAMPS_DP = 96
+    /** The tyres: the label and two wheels each side (word over a 28 sp number). */
+    const val TYRES_DP = 168
+    /** Between two rows of the deck (Dimens.Gap). */
+    const val GAP_DP = 8
 
-    /** Column when the deck is at least [BlockSets.SLOTS] × [ROW_MIN_DP] tall, else the grid. */
-    fun arrange(deckHeightDp: Int): Arrange =
-        if (deckHeightDp >= BlockSets.SLOTS * ROW_MIN_DP) Arrange.Column else Arrange.Grid
+    /** The height [b] needs to show whole, its padding included. */
+    fun needDp(b: Block): Int = when (b) {
+        is Block.Value, Block.Media -> ROW_MIN_DP
+        Block.Lamps -> LAMPS_DP
+        Block.Tyres -> TYRES_DP
+    }
+
+    /** Column when every block of [set] gets the height it needs there ([needDp]), else the grid. */
+    fun arrange(set: BlockSet, deckHeightDp: Int): Arrange {
+        val rows = rows(set, Arrange.Column)
+        val free = deckHeightDp - GAP_DP * (rows.size - 1)
+        return if (set.blocks.all { free * it.slots / BlockSets.SLOTS >= needDp(it) }) Arrange.Column else Arrange.Grid
+    }
 
     /** A block shows its graph: always in a column; in the grid while each of its two rows is [ROW_MIN_DP] tall. */
     fun graphs(arrange: Arrange, deckHeightDp: Int): Boolean =
-        arrange == Arrange.Column || deckHeightDp / (BlockSets.SLOTS / 2) >= ROW_MIN_DP
+        arrange == Arrange.Column || (deckHeightDp - GAP_DP) / (BlockSets.SLOTS / 2) >= ROW_MIN_DP
+
+    /** The track row (landscape) or chip (portrait) shows only on a set without its own [Block.Media]. */
+    fun trackRow(set: BlockSet): Boolean = set.blocks.none { it is Block.Media }
 
     fun rows(set: BlockSet, arrange: Arrange): List<DeckRow> = when (arrange) {
         Arrange.Column -> {
@@ -140,7 +160,7 @@ fun Deck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier
     HorizontalPager(pager, modifier, pageSpacing = Dimens.Pad, key = { sets[it].id }) { page ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight.value.toInt()
-            val arrange = DeckLayout.arrange(h)
+            val arrange = DeckLayout.arrange(sets[page], h)
             val graph = DeckLayout.graphs(arrange, h)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 for (row in DeckLayout.rows(sets[page], arrange)) {

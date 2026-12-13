@@ -47,6 +47,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
  *   track chip. Its opacity is `car.pageOpacity`. Every touch on the block stays on it (the cards
  *   swipe sets, the car does not turn); below it, touches reach the scene.
  *
+ * The track row and chip show only on a set without its own Media block (DeckLayout.trackRow).
  * Nothing scrolls. The sets and their order are `settings.overview.sets` (never empty).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -88,7 +89,7 @@ fun OverviewScreen(graph: AppGraph) {
                 CompactDeck(sets, pager, live, Modifier.fillMaxWidth().weight(1f, fill = false))
                 Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
                 if (attention != null) AttentionLine(attention, nav::go, height = 48.dp)
-                else TrackChip(np, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+                else if (DeckLayout.trackRow(set)) TrackChip(np, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
             }
         } else {
             Wide(sets, pager, live, s.voiceOn, setVoice, mark, openUpdates, attention, nav::go)
@@ -109,6 +110,6 @@ private fun Wide(
         AttentionLine(attention, go)
         Deck(sets, pager, live, Modifier.fillMaxWidth().weight(1f))
         Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally))
-        TrackRow(live.playing, Modifier.fillMaxWidth())
+        if (DeckLayout.trackRow(set)) TrackRow(live.playing, Modifier.fillMaxWidth())
     }
 }
