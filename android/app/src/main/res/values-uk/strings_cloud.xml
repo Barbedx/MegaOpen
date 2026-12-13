@@ -13,6 +13,7 @@
     <string name="cl_conn_no_token">Немає токена</string>
     <string name="cl_conn_refused">GitHub відхилив</string>
     <string name="cl_conn_offline">Немає зв\'язку</string>
+    <string name="cl_conn_paused">Пауза: ця прошивка не ходить на GitHub</string>
     <string name="cl_via_wifi">через WiFi</string>
     <string name="cl_via_app">через апку</string>
     <string name="cl_via_none">немає виходу</string>

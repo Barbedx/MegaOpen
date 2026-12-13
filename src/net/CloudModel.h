@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <ArduinoJson.h>
+#ifndef CLOUD_PAUSED            // set by platformio.ini (src/Features.h says what it does)
+#define CLOUD_PAUSED 0
+#endif
 #include "Cloud.h"
 
 // «Хмара»'s pure half (Cloud.h, docs/design/cloud-sync.md §2.2): what the
@@ -70,6 +73,7 @@ namespace Cloud
 
     inline void actsOut(JsonObject o, uint8_t mask)
     {
+        if (CLOUD_PAUSED) mask = 0;
         JsonArray a = o["acts"].to<JsonArray>();
         for (uint8_t b = ACT_CHECK; b <= ACT_PUSH; b <<= 1)
             if (mask & b) a.add(actId(b));
@@ -88,7 +92,7 @@ namespace Cloud
             if (f.on && f.status > 0 && !fileStatus) fileStatus = f.status;
         }
         const bool refused = s.stopped || fileRefused;
-        const Conn conn = connState(anyOn, s.hasToken, refused, s.via != Via::None);
+        const Conn conn = CLOUD_PAUSED ? Conn::Paused : connState(anyOn, s.hasToken, refused, s.via != Via::None);
 
         JsonObject c = out["conn"].to<JsonObject>();
         c["state"]      = connId(conn);

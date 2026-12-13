@@ -13,6 +13,7 @@
     <string name="cl_conn_no_token">No token</string>
     <string name="cl_conn_refused">GitHub refused</string>
     <string name="cl_conn_offline">No connection</string>
+    <string name="cl_conn_paused">Paused: this firmware does not talk to GitHub</string>
     <string name="cl_via_wifi">over WiFi</string>
     <string name="cl_via_app">through the app</string>
     <string name="cl_via_none">no way out</string>

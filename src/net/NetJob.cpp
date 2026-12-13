@@ -1,4 +1,6 @@
 #include "NetJob.h"
+#include "../Features.h"
+#include "../utils/Log.h"
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -112,6 +114,14 @@ namespace NetJob
 
     bool post(const char* name, Fn fn, void* arg, Fn after)
     {
+#if CLOUD_PAUSED
+        // Every NetJob is a GitHub request (the log push, the config files, the
+        // devices' list, the GitHub OTA): this build makes none (src/Features.h).
+        static bool told = false;
+        if (!told) { told = true; LOGI("push", "GitHub paused in this build (CLOUD_PAUSED): no '%s'", name ? name : "?"); }
+        (void)fn; (void)arg; (void)after;
+        return false;
+#endif
         if (!s_q || !fn || !ensureTask()) return false;
         const Job j{name, fn, arg, after};
         return xQueueSend(s_q, &j, 0) == pdTRUE;

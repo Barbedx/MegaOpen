@@ -49,8 +49,9 @@ namespace Cloud
         NoToken,    // no token stored
         Refused,    // GitHub refused the token or the repository (conn.err says which)
         Offline,    // a token and something on, but no way out or no answer
+        Paused,     // this build talks to GitHub not at all (CLOUD_PAUSED)
     };
-    constexpr uint8_t CONN_COUNT = 5;
+    constexpr uint8_t CONN_COUNT = 6;
     inline const char* connId(Conn c)
     {
         switch (c) {
@@ -58,6 +59,7 @@ namespace Cloud
             case Conn::NoToken: return "no_token";
             case Conn::Refused: return "refused";
             case Conn::Offline: return "offline";
+            case Conn::Paused:  return "paused";
             default:            return "off";
         }
     }
@@ -301,6 +303,7 @@ namespace Cloud
 
     // Error codes this facade adds (words: e.<code>); the rest are LogPush's
     // (push_*) and CfgSync's (sync_*).
+    constexpr const char* E_PAUSED = "cl_paused";   // this build does not talk to GitHub
     constexpr const char* E_BODY    = "cl_body";      // the body is not the JSON the route takes
     constexpr const char* E_CAT     = "cl_cat";       // no such category, or it has no such switch
     constexpr const char* E_WHAT    = "cl_what";      // no such act, or not for this category

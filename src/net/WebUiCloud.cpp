@@ -33,6 +33,7 @@ void WebUi::routesCloud()
 
     // {what: "sync"} or {cat, what: "check|pull|push"}: at the next pass online.
     route("/api/cloud/act", HTTP_POST, [](PsychicRequest* r) {
+        if (CLOUD_PAUSED) return r->reply(409, "text/plain", Cloud::E_PAUSED);
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body()) || !d.is<JsonObjectConst>())
             return r->reply(400, "text/plain", Cloud::E_BODY);
@@ -77,6 +78,7 @@ void WebUi::routesCloud()
     // cl_up_path / cl_up_body, 413 cl_up_big, 409 cl_up_off («logs» off) /
     // cl_up_token (no token), 503 cl_up_full / no_memory (try later).
     route("/api/cloud/upload", HTTP_PUT, [](PsychicRequest* r) {
+        if (CLOUD_PAUSED) return r->reply(409, "text/plain", Cloud::E_PAUSED);
         const String path = r->hasParam("path") ? r->getParam("path")->value() : String();
         const String& b = r->body();
         size_t raw = 0;

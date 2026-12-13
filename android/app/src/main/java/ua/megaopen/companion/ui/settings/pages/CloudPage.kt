@@ -228,6 +228,7 @@ private fun connLine(conn: CloudConn, cats: List<CloudCat>): String {
         "no_token" -> R.string.cl_conn_no_token
         "refused" -> R.string.cl_conn_refused
         "offline" -> R.string.cl_conn_offline
+        "paused" -> R.string.cl_conn_paused
         else -> R.string.cl_conn_off
     }))
     if (conn.state != "off") parts += stringResource(when (conn.via) {

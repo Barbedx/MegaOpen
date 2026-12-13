@@ -79,6 +79,14 @@
 
 // The log pushed to a private GitHub repository over STA (src/net/LogPush.*):
 // a 1 MB spool in PSRAM, one file a minute. PSRAM boards only.
+// CLOUD_PAUSED (owner, 2026-12-13, for 1.22.0): the board opens no connection to
+// GitHub at all: no log, coredump, device card, config file, upload, device list or
+// GitHub OTA check. NetJob refuses every job; /api/cloud says "paused". The stored
+// switches and token stay, so a build without it resumes by itself.
+#ifndef CLOUD_PAUSED
+#define CLOUD_PAUSED 0
+#endif
+
 #ifndef FEATURE_LOG_PUSH
 #define FEATURE_LOG_PUSH 0
 #endif

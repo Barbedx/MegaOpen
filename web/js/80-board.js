@@ -21,7 +21,7 @@ const CL_ARROW={both:'↕',up:'↑'};
 /* слова — функціями: англійська приходить після завантаження скрипта (i18nLoad) */
 const CL_ST=()=>({same:['ok',t('cl.st.same')],waiting:['ok',t('cl.st.waiting')],ahead:['warn',t('cl.st.ahead')],behind:['warn',t('cl.st.behind')],sending:['warn',t('cl.st.sending')],
  conflict:['bad',t('cl.st.conflict')],stopped:['bad',t('cl.st.stopped')],unknown:['off',t('cl.st.unknown')],off:['off',t('cl.st.off')]});
-const CL_CONN=()=>({ok:['ok',t('cl.conn.ok')],off:['off',t('cl.conn.off')],no_token:['warn',t('cl.conn.no_token')],offline:['warn',t('cl.conn.offline')],refused:['bad',t('cl.conn.refused')]});
+const CL_CONN=()=>({ok:['ok',t('cl.conn.ok')],off:['off',t('cl.conn.off')],no_token:['warn',t('cl.conn.no_token')],offline:['warn',t('cl.conn.offline')],refused:['bad',t('cl.conn.refused')],paused:['off',t('cl.conn.paused')]});
 const CL_VIA=()=>({wifi:t('cl.via.wifi'),app:t('cl.via.app'),none:t('cl.via.none')});
 const CL_CAT=()=>({settings:t('cl.cat.settings'),car:t('cl.cat.car'),app:t('cl.cat.app'),logs:t('cl.cat.logs'),can:t('cl.cat.can')});
 const CL_ACT=()=>({check:t('cl.act.check'),pull:t('cl.act.pull'),push:t('cl.act.push')});
