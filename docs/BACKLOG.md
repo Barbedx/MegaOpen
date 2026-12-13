@@ -1342,6 +1342,21 @@ where.
   map. A fixture change does not reach the simulator. Fix: build_sim.py
   embeds the directory as `window.SIM_CLOUD` (as `SIM_CATALOG`), mock.js
   reads that; not done here (build_sim.py is outside S3's files).
+- **G2: 2026-12-13 — the design names filament-utils' GPU filter, which cannot make 512.**
+  `companion-graphics.md` §2.3/§7 G2 say `IBLPrefilterContext` (filament-utils);
+  its Java API (1.74) has only `run(Texture)`, and the native default output is
+  256 px (`libs/iblprefilter/src/IBLPrefilterContext.cpp`: `width(256)`,
+  `max(256, 1 << (levels-1))`). G2 uses core Filament's
+  `Texture.generatePrefilterMipmap` (CPU, Filament's job threads) instead; no
+  filament-utils dependency. The doc's §2.3/§6/§7 wording is left as is.
+- **G2: 2026-12-13 — scenes.json is read by two caches.** `FilamentCarView`
+  (G1's) keeps `sceneTable` for the first scene, `SceneRig.scenes` the same
+  file for scene changes (`CarScene.apply`). One should go when G1 and G2 are
+  merged (FilamentCarView could call `SceneRig.scenes`).
+- **G2: 2026-12-13 — a gradient backdrop has no second colour in the schema.**
+  `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
+  `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
+  explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
 
 ## Open
 

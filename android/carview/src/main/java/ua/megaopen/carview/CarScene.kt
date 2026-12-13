@@ -164,6 +164,7 @@ internal class CarScene(
         view.camera = camera
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
         post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
+        rig.floor(ArrayList<MaterialInstance>().also { l -> road.getFirstEntityByName("ground").takeIf { it != 0 }?.let { e -> eachMaterial(e) { l += it } } })
         setLamps(0)
     }
 
@@ -228,11 +229,12 @@ internal class CarScene(
     }
 
     /**
-     * The graphics params ([Post]) and the floor's reflection. [GfxParams.scene] other than the
-     * rig's is not switched here yet (G2: a scene change without rebuilding the model).
+     * The graphics params ([Post]) and the floor's reflection. A new [GfxParams.scene] or
+     * [GfxParams.ibl] is decoded off the thread and swapped in by [step] (the model stays).
      */
     fun apply(p: GfxParams) {
         params = p
+        rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
         shownDrive = -1
         showDriving()
         post.apply(p, rig.def)
@@ -298,6 +300,8 @@ internal class CarScene(
      */
     fun step(s: CarState, dt: Float, tSeconds: Double): Boolean {
         var moving = false
+        // a scene asked for in apply, once decoded: swapped in, and the params again on its exposure and tone
+        if (rig.poll()) { relight(); apply(params); moving = true }
         // doors
         for ((door, p) in doorParts) {
             val h = model.doors.getValue(door)
