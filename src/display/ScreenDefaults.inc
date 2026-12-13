@@ -82,6 +82,46 @@ R"json({
      ],
      "caption": "{media.pos}",
      "layout": "guidance"
+    },
+    {
+     "name": "waterfall",
+     "layers": [
+      {
+       "src": "scene:waterfall"
+      }
+     ],
+     "caption": "{media.pos}",
+     "layout": "guidance"
+    },
+    {
+     "name": "pulse",
+     "layers": [
+      {
+       "src": "scene:pulse"
+      }
+     ],
+     "caption": "{media.pos}",
+     "layout": "guidance"
+    },
+    {
+     "name": "fireworks",
+     "layers": [
+      {
+       "src": "scene:fireworks"
+      }
+     ],
+     "caption": "{media.pos}",
+     "layout": "guidance"
+    },
+    {
+     "name": "abduction",
+     "layers": [
+      {
+       "src": "scene:abduction"
+      }
+     ],
+     "caption": "{media.pos}",
+     "layout": "guidance"
     }
    ]
   },
@@ -127,18 +167,10 @@ R"json({
      ]
     },
     {
-     "name": "spectrum",
+     "name": "media",
      "layers": [
       {
-       "src": "scene:spectrum"
-      }
-     ]
-    },
-    {
-     "name": "wave",
-     "layers": [
-      {
-       "src": "scene:wave"
+       "src": "scene:media"
       }
      ]
     },
@@ -151,10 +183,34 @@ R"json({
      ]
     },
     {
-     "name": "media",
+     "name": "scope",
      "layers": [
       {
-       "src": "scene:media"
+       "src": "scene:scope"
+      }
+     ]
+    },
+    {
+     "name": "ring",
+     "layers": [
+      {
+       "src": "scene:ring"
+      }
+     ]
+    },
+    {
+     "name": "fire",
+     "layers": [
+      {
+       "src": "scene:fire"
+      }
+     ]
+    },
+    {
+     "name": "warp",
+     "layers": [
+      {
+       "src": "scene:warp"
       }
      ]
     }
@@ -374,6 +430,38 @@ R"json({
      "layers": [
       {
        "src": "icon:thermometer"
+      }
+     ]
+    },
+    {
+     "name": "cow_ufo",
+     "layers": [
+      {
+       "src": "bmp:cow_ufo"
+      }
+     ]
+    },
+    {
+     "name": "sunflower",
+     "layers": [
+      {
+       "src": "bmp:sunflower"
+      }
+     ]
+    },
+    {
+     "name": "night_road",
+     "layers": [
+      {
+       "src": "bmp:night_road"
+      }
+     ]
+    },
+    {
+     "name": "tryzub_heart",
+     "layers": [
+      {
+       "src": "bmp:tryzub_heart"
       }
      ]
     }

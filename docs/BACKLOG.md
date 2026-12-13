@@ -46,7 +46,12 @@ where.
   t2can image already lost a route (`_routesLost`, logged by WebUi::begin) is not
   checked on a board. (5) The left knob's click (Mute) is now on the release,
   not the press (#371: a press may still become a held turn): a few hundred ms
-  later than before.
+  later than before. (6) The previewer draws #369's stills (`bmp:cow_ufo`,
+  `sunflower`, `night_road`, `tryzub_heart`, src/display/PaneArt.h) as empty
+  pictures (feat/screen-editor d509964): the board draws them; test_screens
+  names them with (2). (7) `scene:scope` in a profile is #369's oscilloscope
+  (MusicViz); MediaPane's Lissajous scene is `scene:lissajous` in a profile only,
+  its stored name (the pane setting) stays `scope`: two names for one scene.
 - **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
   clean build (release/1.20 b99059c too).** The Kotlin daemon throws
   (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an

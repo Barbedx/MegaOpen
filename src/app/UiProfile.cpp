@@ -117,24 +117,35 @@ namespace App
                 }
 
                 // ---- the layers the firmware draws -----------------------------------
-                // The scenes a profile names (schema 2: any MediaPane scene by
-                // its name, schema 1's spectrum = media; beat = BeatPane), one
-                // pane each, the first SLOTS named.
+                // The scenes a profile names (schema 2), one engine each, the
+                // last SLOTS named (a set of pictures shows one at a time; the
+                // oldest engine is reused):
+                //   #369's MusicViz by its names (scope = its oscilloscope),
+                //   beat = BeatPane, lissajous = MediaPane's Scope (its stored
+                //   name stays "scope", the settings keep it), spectrum = media,
+                //   any other MediaPane scene by its name.
+                // MusicViz and BeatPane move with the music: fed once a picture
+                // the bus took (feedSent), composed once a feed (MusicViz.h).
                 struct Scenes {
                     static constexpr uint8_t SLOTS = 4;
                     MegaOpen::MediaPane pane[SLOTS];
                     MegaOpen::MediaPane::Scene of[SLOTS];
-                    uint8_t n = 0;
-                    MegaOpen::BeatPane beat;
-                    // #369's pictures in time with the music, by name (scene:scope ...).
+                    uint8_t nextPane = 0;
                     MegaOpen::MusicViz viz[SLOTS];
-                    uint8_t nViz = 0;
+                    bool vizOn[SLOTS] = {};
+                    uint8_t nextViz = 0;
+                    MegaOpen::BeatPane beat;
+                    // The engines the bitmap on hand was composed from.
+                    MegaOpen::MusicViz* used[SLOTS] = {};
+                    uint8_t nUsed = 0;
+                    bool beatUsed = false;
                 };
                 Scenes* s_scenes = nullptr;   // PSRAM, at the first moving profile
 
                 bool bits(void*, const char* src, uint32_t, uint8_t* out)
                 {
                     using MegaOpen::MediaPane;
+                    using MegaOpen::MusicViz;
                     const uint32_t now = millis();
                     if (MegaOpen::ScreenPictures::still(src, daySecs(now), out)) return true;
                     if (strncmp(src, "scene:", 6)) return false;
@@ -143,38 +154,43 @@ namespace App
                         if (!m) return false;
                         s_scenes = new (m) Scenes();
                     }
+                    Scenes& S = *s_scenes;
                     const char* s = src + 6;
                     if (!strcmp(s, "beat")) {
-                        uint8_t bands[AppBeat::BANDS] = {0}, level = 0;
-                        (void)AppBeat::take(bands, level, now);   // none: the bars fall
-                        s_scenes->beat.feed(bands, level);
-                        s_scenes->beat.compose(out);
+                        S.beat.compose(out);
+                        S.beatUsed = true;
                         return true;
                     }
-                    const MediaPane::Scene sc = MediaPane::sceneFromName(!strcmp(s, "spectrum") ? "media" : s);
-                    if (sc == MediaPane::Scene::Off) {
-                        const MegaOpen::MusicViz::Kind k = MegaOpen::MusicViz::fromName(s);
-                        if (strcmp(MegaOpen::MusicViz::name(k), s)) return false;   // a name the board does not know: nothing
-                        MegaOpen::MusicViz* v = nullptr;
-                        for (uint8_t i = 0; i < s_scenes->nViz && !v; ++i) if (s_scenes->viz[i].kind() == k) v = &s_scenes->viz[i];
+                    const MusicViz::Kind k = MusicViz::fromName(s);
+                    if (!strcmp(MusicViz::name(k), s)) {
+                        MusicViz* v = nullptr;
+                        for (uint8_t i = 0; i < Scenes::SLOTS && !v; ++i) if (S.vizOn[i] && S.viz[i].kind() == k) v = &S.viz[i];
                         if (!v) {
-                            if (s_scenes->nViz >= Scenes::SLOTS) return false;
-                            v = &s_scenes->viz[s_scenes->nViz++];
+                            const uint8_t i = S.nextViz;
+                            S.nextViz = (uint8_t)((i + 1) % Scenes::SLOTS);
+                            S.vizOn[i] = true;
+                            v = &S.viz[i];
                             v->setKind(k);
                         }
-                        // One feed a picture (MusicViz.h): pictures are made every pictureMs.
-                        uint8_t bands[AppBeat::BANDS] = {0}, level = 0;
-                        (void)AppBeat::take(bands, level, now);
-                        v->feed(bands, level);
                         v->compose(out);
+                        if (S.nUsed < Scenes::SLOTS) S.used[S.nUsed++] = v;
                         return true;
                     }
+                    const char* name = !strcmp(s, "spectrum") ? "media" : !strcmp(s, "lissajous") ? "scope"
+                                     : !strcmp(s, "scope") ? "" : s;
+                    const MediaPane::Scene sc = MediaPane::sceneFromName(name);
+                    if (sc == MediaPane::Scene::Off) {
+                        // #368's calibration pictures and any name the board does not know.
+                        return MegaOpen::ScreenPictures::still(src, 0, out);
+                    }
                     MediaPane* p = nullptr;
-                    for (uint8_t i = 0; i < s_scenes->n && !p; ++i) if (s_scenes->of[i] == sc) p = &s_scenes->pane[i];
+                    for (uint8_t i = 0; i < Scenes::SLOTS && !p; ++i)
+                        if (S.of[i] == sc && S.pane[i].scene() == sc) p = &S.pane[i];
                     if (!p) {
-                        if (s_scenes->n >= Scenes::SLOTS) return false;
-                        s_scenes->of[s_scenes->n] = sc;
-                        p = &s_scenes->pane[s_scenes->n++];
+                        const uint8_t i = S.nextPane;
+                        S.nextPane = (uint8_t)((i + 1) % Scenes::SLOTS);
+                        S.of[i] = sc;
+                        p = &S.pane[i];
                         p->setScene(sc);
                         p->ensureSeeded();
                     }
@@ -186,6 +202,27 @@ namespace App
                     p->compose(out);
                     return true;
                 }
+
+                // A picture the bus took: the music engines it showed get the
+                // beat since the last one (AppBeat), once. True: they moved, so
+                // the bitmap is composed again.
+                bool feedSent()
+                {
+                    if (!s_scenes || (!s_scenes->nUsed && !s_scenes->beatUsed)) return false;
+                    uint8_t bands[AppBeat::BANDS] = {0}, level = 0;
+                    (void)AppBeat::take(bands, level, millis());   // none: they settle
+                    for (uint8_t i = 0; i < s_scenes->nUsed; ++i) s_scenes->used[i]->feed(bands, level);
+                    if (s_scenes->beatUsed) s_scenes->beat.feed(bands, level);
+                    return true;
+                }
+                // Before a compose: no engine used yet.
+                void composing()
+                {
+                    if (!s_scenes) return;
+                    s_scenes->nUsed = 0;
+                    s_scenes->beatUsed = false;
+                }
+                bool musicInPicture() { return s_scenes && (s_scenes->nUsed || s_scenes->beatUsed); }
 
                 bool submit(const Call& c)
                 {
@@ -206,6 +243,8 @@ namespace App
                     r.quiet = true;
                     const bool ok = s_d.ops->submit(r).result == affa::Result::Ok;
                     s_postedThisPass = true;
+                    // The picture went: the music engines take their next step.
+                    if (ok && c.bitmap && feedSent()) s_bmpKnown = false;
                     return ok;
                 }
 
@@ -276,7 +315,10 @@ namespace App
                 if (s_popupArmed && p.popupMs && (int32_t)(now - s_popupEndMs) >= 0) s_played.popup = false;
                 const Screen::Picture& pic0 = Screen::pictureOf(p, s_picIdx);
                 const bool moving = Screen::moving(pic0);
-                if (!s_bmpKnown || (moving && (uint32_t)(now - s_bmpMs) >= p.pictureMs)) {
+                // A picture of music engines is composed once a feed (after each
+                // picture sent); the other moving ones every pictureMs.
+                if (!s_bmpKnown || (moving && !musicInPicture() && (uint32_t)(now - s_bmpMs) >= p.pictureMs)) {
+                    composing();
                     Screen::picture(pic0, t, ctx, bits, nullptr, s_bmp);
                     s_bmpMs = now;
                     s_bmpKnown = true;

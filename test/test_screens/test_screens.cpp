@@ -155,7 +155,15 @@ namespace
     // preview of them is a few pixels off the board's (docs/BACKLOG.md
     // Findings 2026-12-13). Kept here so the day the editor is fixed this
     // test says so.
-    bool editorDrawsOtherwise(const char* src) { return !strcmp(src, "icon:fuel") || !strcmp(src, "icon:gauge"); }
+    // #369's four stills (PaneArt.h, checked by test_musicviz) the previewer
+    // does not know yet: it draws them empty (d509964).
+    bool editorDrawsOtherwise(const char* src)
+    {
+        static const char* const kOther[] = {"icon:fuel", "icon:gauge", "bmp:cow_ufo", "bmp:sunflower", "bmp:night_road",
+                                             "bmp:tryzub_heart"};
+        for (const char* o : kOther) if (!strcmp(src, o)) return true;
+        return false;
+    }
     bool moves(const char* src) { return !strncmp(src, "scene:", 6) || !strcmp(src, "icon:clock"); }
 
     // A layer as the board draws it: our still pictures (ScreenPictures, at
