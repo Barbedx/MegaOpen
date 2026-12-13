@@ -1271,6 +1271,11 @@ where.
   under load** (several Gradle builds at once): `expected:<[no answer from the
   board]> but was:<[]>` at `LinkSessionTest.kt:159`; it is timing-bound
   (`Frames.Times`). `android/app/src/test/.../link/LinkSessionTest.kt`.
+  2026-12-13 (orchestrator): failed again on an idle machine (feat/companion-v2
+  ca37634). Cause: a race in the test, not load. `LinkSession.close` sets
+  `done` first (`LinkSession.kt:160`) and calls `ended(why)` last (:167); the
+  test waits on `s.closed` and then reads `why`, which can still be empty. Fix
+  in the test: wait until `why` is set (or `closed` and `why` both).
 
 ## Open
 
