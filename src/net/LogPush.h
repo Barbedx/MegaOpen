@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "../Features.h"
+#include "Cloud.h"
 
 // The log, pushed to a private GitHub repository whenever the board has
 // internet (docs/BACKLOG.md "remote logs"): the owner reads a drive from home
@@ -38,11 +39,6 @@ namespace LogPush
     constexpr size_t   TOKEN_MAX   = 255;
     constexpr size_t   REPO_MAX    = 100;          // "owner/name"
     constexpr const char* REPO_DEFAULT = "Barbedx/megaopen-logs";
-    // The board's name, in bytes (= Cloud::NAME_BYTES: 24 characters of
-    // UTF-8). Not taken from Cloud.h here: its NAME_MAX is also a macro of
-    // the toolchain's <limits.h> (LogPush.cpp includes it around that and
-    // checks the two agree).
-    constexpr size_t   NAME_BYTES  = 24 * 4;
     // The CAN recording (src/capture/CanRecorder.h): first the v2 segments
     // still in the recorder's RAM ring, one a job, straight from RAM, as
     //   <repo>/<device>/cap/<session>/r<seq>.bin
@@ -90,8 +86,9 @@ namespace LogPush
         char     repo[REPO_MAX + 1] = "";
         char     device[16] = "";
         // The owner's name for the board, "" when none (the folder's id stands
-        // for it). UTF-8: up to 24 characters (Cloud.h), NAME_BYTES bytes.
-        char     name[NAME_BYTES + 1] = "";
+        // for it). UTF-8: up to Cloud::NAME_CHARS characters, which take up
+        // to Cloud::NAME_BYTES bytes.
+        char     name[Cloud::NAME_BYTES + 1] = "";
         char     err[48] = "";          // a code for the page (e.<code>), "" none
         int      lastStatus = 0;        // HTTP status of the last try, 0 none
         uint32_t files = 0;             // pushed this boot

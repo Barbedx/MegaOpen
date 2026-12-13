@@ -121,9 +121,8 @@ namespace CfgSync
     // board does not read it, it only checks it is one JSON object of at most
     // `max` bytes. nullptr: fine; else "cl_app_big" or "cl_app_json".
     // `scratch` is an ArduinoJson JsonDocument that holds the parse (the
-    // board's is in PSRAM), cleared after; a template so this header needs
-    // no ArduinoJson (Cloud.h includes it, and its NAME_MAX must come before
-    // <limits.h>'s).
+    // board's is in PSRAM), cleared after; a template so this header (and
+    // Cloud.h, which includes it) needs no ArduinoJson.
     template <class Doc>
     inline const char* appCheck(const char* json, size_t n, size_t max, Doc& scratch)
     {

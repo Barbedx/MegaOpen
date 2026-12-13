@@ -1,12 +1,5 @@
 #include "LogPush.h"
-// Cloud.h's NAME_MAX is also a macro of the toolchain's <limits.h>: kept out
-// of its way while Cloud.h is read.
-#pragma push_macro("NAME_MAX")
-#undef NAME_MAX
-#include "Cloud.h"
-#pragma pop_macro("NAME_MAX")
 #if FEATURE_LOG_PUSH
-static_assert(LogPush::NAME_BYTES == Cloud::NAME_BYTES, "the name's size is Cloud.h's");
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_heap_caps.h>
@@ -87,7 +80,7 @@ namespace LogPush
         char     s_tok[TOKEN_MAX + 1] = "";
         char     s_repo[REPO_MAX + 1] = "";
         char     s_dev[16] = "";
-        char     s_name[NAME_BYTES + 1] = "";   // NVS "name"; "" none
+        char     s_name[Cloud::NAME_BYTES + 1] = "";   // NVS "name"; "" none
         // device.json: due while the name's generation is ahead of the one
         // written (1 against 0 at boot: once a boot).
         uint32_t s_devGen = 1, s_devDone = 0;
