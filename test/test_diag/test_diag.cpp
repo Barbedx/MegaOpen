@@ -181,6 +181,73 @@ void test_decode_wants_61_c1()
     TEST_ASSERT_FALSE(decode21C1(shortr, sizeof(shortr), v));
 }
 
+void test_uch_allowlist_reads_only_and_nothing_crosses_ecus()
+{
+    const uint8_t ok[][2] = {{0x10, 0xC0}, {0x21, 0x14}, {0x21, 0x15}, {0x10, 0x81}};
+    for (const auto& r : ok) TEST_ASSERT_TRUE(Diag::allowed(UCH_REQ, r, 2));
+    // no clear (14 FF 00), no write, no IO control, no other read, no climate read on the UCH
+    const uint8_t no[][2] = {{0x14, 0xFF}, {0x3B, 0x14}, {0x30, 0x01}, {0x21, 0x10}, {0x21, 0xC1}, {0x3E, 0x01}};
+    for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(UCH_REQ, r, 2));
+    TEST_ASSERT_FALSE(Diag::allowed(0x7DF, ok[1], 2));
+    TEST_ASSERT_FALSE(Diag::allowed(CLIM_REQ, ok[1], 2));   // 21 14 is not the climate's
+    const uint8_t clear[] = {0x14, 0xFF, 0x00};
+    TEST_ASSERT_FALSE(Diag::allowed(UCH_REQ, clear, 3));
+}
+
+void test_uch_21_14_goes_to_0x745_reads_0x765_and_decodes_the_indicators()
+{
+    Exchange e(fakeSend, nullptr, UCH_REQ, UCH_RESP);
+    const uint8_t req[] = {0x21, 0x14};
+    TEST_ASSERT_TRUE(e.start(req, 2, 0));
+    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[0].id);
+    const uint8_t sf[] = {0x02, 0x21, 0x14};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, g_sent[0].d.data(), 3);
+    // 24 bytes: byte 6 (r[5]) = 0x50 (right open 0x40 + left lamp 0x10), byte 22 (r[21]) = 0x08 (left stored)
+    rx(e, {0x10, 24, 0x61, 0x14, 0, 0, 0, 0x50}, 10, CLIM_RESP);   // the climate's id: not ours
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    rx(e, {0x10, 24, 0x61, 0x14, 0, 0, 0, 0x50}, 10, UCH_RESP);
+    TEST_ASSERT_EQUAL(2, (int)g_sent.size());
+    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[1].id);              // flow control to the UCH
+    rx(e, {0x21, 0, 0, 0, 0, 0, 0, 0}, 20, UCH_RESP);          // bytes 7..13
+    rx(e, {0x22, 0, 0, 0, 0, 0, 0, 0}, 30, UCH_RESP);          // 14..20
+    rx(e, {0x23, 0, 0x08, 0, 0, 0, 0, 0}, 40, UCH_RESP);       // 21..24
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
+    TEST_ASSERT_EQUAL(24, e.replyLen());
+    Indicators v;
+    TEST_ASSERT_TRUE(decode2114(e.reply(), e.replyLen(), v));
+    TEST_ASSERT_TRUE(v.rightOpen);
+    TEST_ASSERT_FALSE(v.rightLamp);
+    TEST_ASSERT_FALSE(v.leftOpen);
+    TEST_ASSERT_TRUE(v.leftLamp);
+    TEST_ASSERT_TRUE(v.leftOpenStored);
+    TEST_ASSERT_FALSE(v.rightOpenStored);
+    TEST_ASSERT_EQUAL_HEX8(0x50, v.b6);
+    TEST_ASSERT_EQUAL_HEX8(0x08, v.b22);
+}
+
+void test_decode_2114_masks_and_2115_currents()
+{
+    uint8_t r[34] = {0x61, 0x14};
+    Indicators v;
+    r[5] = 0x80 | 0x08; r[21] = 0x40;                          // right lamp, left open; right stored
+    TEST_ASSERT_TRUE(decode2114(r, sizeof(r), v));
+    TEST_ASSERT_TRUE(v.rightLamp && v.leftOpen && v.rightOpenStored);
+    TEST_ASSERT_FALSE(v.rightOpen || v.leftLamp || v.leftOpenStored);
+    r[5] = 0x27; r[21] = 0xB7;                                 // every other bit: nothing of ours
+    TEST_ASSERT_TRUE(decode2114(r, sizeof(r), v));
+    TEST_ASSERT_FALSE(v.rightOpen || v.rightLamp || v.leftOpen || v.leftLamp || v.rightOpenStored || v.leftOpenStored);
+    TEST_ASSERT_FALSE(decode2114(r, 21, v));                   // stops before byte 22
+    r[1] = 0x15;
+    TEST_ASSERT_FALSE(decode2114(r, sizeof(r), v));
+    const uint8_t c[] = {0x61, 0x15, 0x01, 0x2C, 0x00, 0x0A};
+    uint16_t l = 0, rr = 0;
+    TEST_ASSERT_TRUE(decode2115(c, sizeof(c), l, rr));
+    TEST_ASSERT_EQUAL_UINT16(300, l);
+    TEST_ASSERT_EQUAL_UINT16(10, rr);
+    TEST_ASSERT_FALSE(decode2115(c, 5, l, rr));
+}
+
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -193,5 +260,8 @@ int main(int, char**)
     RUN_TEST(test_a_negative_reply_and_response_pending);
     RUN_TEST(test_timeout_bad_sequence_and_a_refusing_controller);
     RUN_TEST(test_decode_wants_61_c1);
+    RUN_TEST(test_uch_allowlist_reads_only_and_nothing_crosses_ecus);
+    RUN_TEST(test_uch_21_14_goes_to_0x745_reads_0x765_and_decodes_the_indicators);
+    RUN_TEST(test_decode_2114_masks_and_2115_currents);
     return UNITY_END();
 }

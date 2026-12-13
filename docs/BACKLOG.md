@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — DDT's UCH `21 14` byte 22 names the indicator sides the other way from byte 6.**
+  `megane2-kb/diag/ddt/md/UCH_84P2_85_V9_3.md:497-500` (byte 6, LE bits:
+  6.3 left CO/CC, 6.4 left lamp, 6.6 right CO/CC, 6.7 right lamp) agrees with
+  pyren (`megane2-faults.md` UCH 10019: `_PPRIGHTOPENLOAD=2114:b6.1` = 0x40,
+  `_PPLEFTOPENLOAD=b6.4` = 0x08). Byte 22 (`:559-562`) says 22.3 (0x08) right
+  and 22.6 (0x40) left, while pyren says `_MPRIGHTOPENLOAD=2114:b22.1` (0x40)
+  and `_MPLEFTOPENLOAD=b22.4` (0x08), the same layout as byte 6. The firmware
+  follows pyren (`Diag::decode2114`); a pulled bulb on one side settles it
+  (`[diag] uch 21 14: ... b22=`). Also unknown: whether 0x651 b2's passenger
+  fields read 10/11 (invalid) on this car, which would leave `pass_present` /
+  `belt_pass` empty on «Сигнали» (DF_STATE2 skips them): `[diag] belts`.
+
 - **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
   Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
   (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←
