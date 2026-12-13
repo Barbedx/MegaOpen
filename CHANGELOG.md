@@ -5,10 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **«Хмара»: one section for everything the board keeps on GitHub** (`docs/design/cloud-sync.md`). `GET /api/cloud` is one answer for the web page and the app: the connection (state, the way out: WiFi, the app or none, the repository, whether a token is stored, never the token itself, the board's folder and name) and five categories, each with its own switch and state: the board's settings, the car config, the app's settings, the logs, the CAN recording. `POST /api/cloud` sets the repository, token, name and any category's switch (`autoPull` for the car config, `limitMB` for CAN); `POST /api/cloud/act` runs a check, pull or push for one file, or `sync` for everything switched on. The examples in `test/fixtures/cloud/*.json` are the contract, read by the board's tests and the app's. `src/net/Cloud.*`, `CloudModel.h`, `WebUiCloud.cpp`.
+- **A switch per synced file**: the board's settings, the car config and the new app file each go on or off alone (they shared one switch). The app's file: `GET|PUT /api/cloud/file/app` keeps Companion's settings as `<device>/config/app.json` beside the board's; the board checks only that it is one JSON object of at most 16 kB and does not read it.
+- **The board has a name** (up to 24 characters, set in «Хмара»; none = its folder `mo-XXXX`) and writes `<device>/device.json` (`{name, env, fw, boots, seen}`) once a boot and after a rename. `GET /api/cloud/devices[?refresh=1]` lists the boards in the repository (its `mo-*` folders and their `device.json`, 8 at most), for show only: a board writes into its own folder alone.
+- The web page: one card «Хмара» on «Плата» (`cCloud`) with the connection, this device, the devices in the repository and the five categories; «Авто» keeps the CAN recording's chip, which leads there.
+- The home settings editor (`installer/settings.html`) lists the devices in the repository by name (their `device.json`), instead of a field for the folder's id.
+- `tools/car_report.sh` saves `/api/cloud` as `cloud.json` and puts the connection's state, way, folder and name in `summary.txt`.
+
 ### Changed
+- **Settings schema v12** (NVS `cfgsync`): the shared switch `on` (both config files) becomes `onCar`, `onSet` and `onApp`, each taking the old value, so what was synced still is; `on` is removed. A board that never stored it gets the new defaults (settings and car on, the app file off).
 - **Companion: a new structure** (`docs/design/companion-architecture.md`). Four sections on a rail (landscape) or a bar (portrait): «Огляд» (the 3D car with block sets beside it, or the cards over it in portrait with their own opacity «Прозорість карток»; an attention line naming the most urgent thing and where to fix it; the track), «Машинка» (the car full size), «Налаштування» (every app setting, one page per topic: connection, alerts and voice, tyres, the car's look and behaviour, the overview's sets, updates, permissions, the board's page) and «Сервіс» (link, media, beat, CAN, alert test, the car by hand with the scene's fps in developer mode, the settings snapshot). One 3D scene moves between the pages without being rebuilt. Home, More, Voice, the car settings sheet and the car screen's pages are gone; any page opens from an address (`--es dest settings/updates`).
 - Companion: **the update survives navigation**: it runs in the app's scope, so leaving Settings › Оновлення or the app stops nothing, and coming back shows the step it is at.
 - Companion: the setting «Показувати fps» is gone (developer mode shows the fps); 1.20.2's door-window on/off switch is no longer read (1.20.3–1.20.6 turned it into the door window's mode on the next save of the car settings; an app that had it off and saved nothing since gets the default «Завжди»).
+
+### Removed
+- `/api/logpush` and `/api/cfgsync` (404 now; `/api/cloud` replaces both, no shims), and the board page's cards «Логи в GitHub» (`cPush`) and «Синхронізація» (`cSync`).
 
 ### Fixed
 - Companion: **the app updates itself only after the board has confirmed its OTA**: it used to install as soon as the board reported the new tag, while the image was still on trial and could still roll back. Now it waits for the tag and no trial left; a rollback stops the update with the board's reason.
