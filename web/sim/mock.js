@@ -36,7 +36,7 @@ function envCatalog(c0,F){const c=JSON.parse(JSON.stringify(c0));c.features=F?{.
  const built={uart:F.uart,ams:F.ble,hid:F.ble,res:F.res,usb:F.usb};c.dests=c.dests.filter(d=>d.id!=='usb').map(d=>({...d,built:!!built[d.id]}));
  if(F.usb)c.dests.push({id:'usb',name:'USB',built:true});return c}
 /* маршрути, що є лише з функцією (як #if у WebUi*.cpp); решта — в кожній збірці */
-const GATES=[[/^\/api\/(display|affamap|media)(\/|$)/,F=>F.display],[/^\/api\/ble(\/|$)/,F=>F.display&&F.ble],[/^\/api\/notifications$/,F=>F.ancs],
+const GATES=[[/^\/api\/(display|affamap|media|screens)(\/|$)/,F=>F.display],[/^\/api\/ble(\/|$)/,F=>F.display&&F.ble],[/^\/api\/notifications$/,F=>F.ancs],
  [/^\/api\/can2$/,F=>F.can2],[/^\/api\/can(\/|$)/,F=>F.vehicle],[/^\/api\/cap(\/|$)/,F=>F.capture],[/^\/api\/knobs(\/|$)/,F=>F.knobs],
  [/^\/api\/keymap(\/|$)/,F=>F.matrix],[/^\/api\/res(\/|$)/,F=>F.res],[/^\/api\/logs\/(file|format)$/,F=>F.logfs],[/^\/api\/fw(\/|$)/,F=>F.ghota],[/^\/api\/cloud(\/|$)/,F=>F.logpush],[/^\/api\/diag$/,F=>F.diag]];
 const routeBuilt=p=>{const g=GATES.find(([re])=>re.test(p));return !g||!!g[1](CATALOG.features)};
@@ -89,6 +89,8 @@ const S={
  ble:{bonded:true,connected:true,address:'00:11:22:33:44:55'},
  disp:{type:'carminat',registered:true,phase:'Ready',sessionsLost:1,lastLoss:'AckTimeout',resyncAt:0},
  clk:{src:'',at:''},
+ /* App::Screens: файл редактора (як прийшов) і вибраний профіль */
+ scr:{active:'',text:'',profiles:[]},
  med:{auto:true,style:'classic',scroll:0,scrollMsTitle:700,scrollMsArtist:1400,splashMs:4000,pane:'media',paneAuto:true,paneSpeed:2,paneCycleS:8,ti:0,elapsed:63,playing:true,inj:null,custom:null},
  tracks:[['Нічний Київ','Океан Ельзи',241],['Плине кача','ДахаБраха',214],['Обійми','Океан Ельзи',258]],
  huTrack:['Радіо Рокс','Kozak System — Горить'],
@@ -322,6 +324,21 @@ po('/api/display/key',q=>{if(q.code===undefined)return fail(400,'param code');co
  if(B(q.wire)&&B(q.hold)&&(WHEEL.find(k=>parseInt(k.wire,16)===code)||{}).wireHold===false)return fail(400,'held_no_wire');
  if(B(q.wire)){if(!S.disp.registered)return fail(409,'panel_down');emit(2,'PNL','TX key frame 0x'+code.toString(16)+(B(q.hold)?' hold':'')+' (KeySource::Wire)');return queued()}
  pressKey(code,B(q.hold));return queued()});
+/* WebUiScreens.cpp: екрани з редактора (docs/screen-profile.md, схема 1). Перевірка — лише
+   основа (id, mode); слова помилок — у формі Screen::check ("profiles/0/mode: unknown"), до 16 */
+const SCR_MODES=['text','street','info','box','full','msgbox','menu','list','speller','code','clock'];
+g('/api/screens',q=>{const x=S.scr;if(q.file==='1'||q.file==='true')return x.text?{bytes:x.text.length}:fail(404,'no_file');
+ return {active:x.active,ready:true,...(x.text?{bytes:x.text.length}:{}),profiles:x.profiles}});
+po('/api/screens',q=>{const x=S.scr;
+ if(q.active!==undefined){if(q.active==='')x.active='';else if(!x.text)return fail(404,'no_file');else if(!x.profiles.some(o=>o.id===q.active))return fail(404,'no_profile');else x.active=q.active;
+  emit(2,'PNL','[ui] screen profile '+(x.active||'off'));return {ok:true}}
+ const b=q.body||'';if(!b)return fail(400,'param body');if(b.length>96*1024)return fail(400,'too_big');
+ let d;try{d=JSON.parse(b)}catch(e){return fail(400,'bad_json')}
+ const er=[];if(d.schema!==1)er.push('schema: not 1');const ps=Array.isArray(d.profiles)?d.profiles:(er.push('profiles: missing'),[]);
+ ps.forEach((o,i)=>{if(!o||typeof o.id!=='string'||!o.id)er.push('profiles/'+i+'/id: missing');if(!o||!SCR_MODES.includes(o.mode))er.push('profiles/'+i+'/mode: unknown')});
+ if(er.length)return {__status:400,body:{error:'schema',count:er.length,errors:er.slice(0,16)}};
+ x.text=b;x.profiles=ps.map(o=>({id:o.id,name:o.name||'',mode:o.mode}));if(!x.profiles.some(o=>o.id===x.active))x.active='';
+ return {ok:true,count:ps.length}});
 po('/api/display/resync',()=>{S.disp.registered=false;S.disp.resyncAt=now()+3000;S.disp.phase='Handshake';emit(2,'PNL','resync requested');return {ok:true,note:'handshake restarting; watch registered'}});
 g('/api/ble',()=>({mode:S.set.bleMode==='off'?'ams':S.set.bleMode,connected:S.ble.connected,status:S.ble.connected?'connected':'advertising',bonded:S.ble.bonded,address:S.ble.connected?S.ble.address:'',
  ams:{active:amsOn(),connected:S.ble.connected,secured:S.ble.connected,address:S.ble.connected?S.ble.address:'',svc:{ams:true,ancs:true,cts:true}},hid:{active:hidOn(),connected:false,address:''}}));
@@ -696,7 +713,7 @@ for(let i=0;i<20;i++)emit(i%5?2:1,['KEY','BLE','PNL','CAN','CAP','HU','SYS'][i%7
 /* ---- виклик: затримка як у мережі, помилки на замовлення, журнал API ---- */
 const JR=[];
 SIM._call=async function(m,path,params,hdr){
- const [p,qs]=path.split('?');const q=Object.assign(Object.fromEntries(new URLSearchParams(qs||'')),params||{});
+ const [p,qs]=path.split('?');const q=Object.assign(Object.fromEntries(new URLSearchParams(qs||'')),typeof params==='string'?{body:params}:params||{});
  const t0=now();await sleep(p==='/api/wifi/scan'?1800:p==='/ota/upload'?400:60+Math.random()*160);
  if(SIM.offline){JR.unshift({m,p:path,st:0,ms:now()-t0});jrDraw();throw new Error('немає зв’язку з платою')}
  let st=200,body;const fn=R[m+' '+p];
