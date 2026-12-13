@@ -11,9 +11,9 @@
 //     pyren, RenScan, Car Scanner as to any WiFi ELM327; one client at a time;
 //   * POST /api/obd/elm {sid, cmd}: Companion's bridge on the head unit
 //     (127.0.0.1:35000 there), one command a request.
-// One session at a time, the bus having one diagnostic owner: a second
-// client gets `BUS BUSY` (TCP) or 409 obd_busy (HTTP) while the first one
-// spoke within SESSION_IDLE_MS; a new session starts from ATZ's defaults.
+// One session at a time, the bus having one diagnostic owner: the other way
+// in gets `BUS BUSY` (TCP) or 409 obd_busy (HTTP) while the first one spoke
+// within SESSION_IDLE_MS (a second TCP client waits in the backlog); a new session starts from ATZ's defaults.
 // Nothing listens while the adapter is off.
 namespace App
 {
