@@ -57,7 +57,7 @@ void WebUi::routesCloud()
     route("/api/cloud/file/app", HTTP_GET, [](PsychicRequest* r) {
         size_t n = 0;
         char* t = CfgSync::appText(n);
-        if (!t) return r->reply(404, "text/plain", "none");
+        if (!t) return r->reply(404, "text/plain", "not_found");
         const esp_err_t e = r->reply(200, "application/json", t);
         heap_caps_free(t);
         return e;
