@@ -1382,7 +1382,7 @@ where.
   status line shows the last frame's ms instead). A unit that slow is the one
   that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
   `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
-  FIXED 2026-12-13 (gfx/g3b-lowfps): with 2-7 measured frames in the window
+  FIXED 2026-12-13 (fd3e1cc): with 2-7 measured frames in the window
   the governor goes by the fastest of them (`FrameWindow.judged`, used by
   `GfxTuner.frame`): over only when every frame was slow, so a spike and a
   scene asleep between quick frames stay forgiven; hold, 20 s up, the pin and
