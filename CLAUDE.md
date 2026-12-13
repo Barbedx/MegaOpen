@@ -119,8 +119,8 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | reboots / heap low | `[hb]`, `[mem]`, flash log | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
-| remote log not arriving | `/api/logpush` (`state`, `err`), `[push]` | `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
-| car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
+| remote log not arriving | `/api/cloud` (`conn.state`, `conn.err`, `cats` `logs`/`can`), `[push]` | `src/net/Cloud.*` (the facade), `WebUiCloud.cpp` (routes), `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
+| settings / car config / app file not on GitHub / not taken from it | `/api/cloud` (`cats` `settings`/`car`/`app`: `on`, `state`, `err`, `sha`), `/api/cloud/devices`, `[sync]` | `src/net/Cloud.*`, `WebUiCloud.cpp`, `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText`; design `docs/design/cloud-sync.md` |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`

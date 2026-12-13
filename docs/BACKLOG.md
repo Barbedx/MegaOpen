@@ -530,7 +530,7 @@ where.
   7135 B`, `decode map: file, 63 rows`; `mo-4580/config/car.json` on
   `megaopen-logs` is 16338 B. Either the file was shrunk by a later save and
   the push never followed (the car had no internet), or the two differ in
-  wording. Not checked: `/api/cfgsync` on the board. Where: `src/net/CfgSync.cpp`,
+  wording. Not checked: the sync's state on the board (`/api/cloud` now). Where: `src/net/CfgSync.cpp`,
   `src/cfg/CarStore.cpp`.
 - **2026-12-02 — settings.json sync: a hand-made file before the board's first
   push is a conflict, not a pull.** No `base` sha is stored, so `decide()`
@@ -891,7 +891,7 @@ where.
   owner's photos.** (1) No log has reached megaopen-logs since 19:47 (the
   last 1.11.0 boot); the owner updated at about 19:58, the page works, he
   was on WiFi and on USB since. Not known why: nothing to read. First look:
-  `GET /api/logpush` (`state`, `err`) on the car. (2) DUDU's status bar
+  the log push's state and error on the car (`GET /api/cloud` now, `conn`). (2) DUDU's status bar
   shows «67%» beside the range where `fuel_pct` is 51.7 % (31 L, the
   cluster's needle at a half), and it grows while driving: 67, 70, 75, 76;
   on 2026-11-22 it stood at 95 after a drive. So it is not the tank. The
@@ -1104,7 +1104,7 @@ where.
   - *Saving any rule re-fires every level rule that holds*, pause ignored
     (`apply()` resets `seen`/`fires` for all rows), key and frame actions
     included. `src/vehicle/Rules.cpp`.
-  - *`POST /api/logpush` rewinds the CAN push* to what NVS holds (`load()` on
+  - *The log push's settings POST rewinds the CAN push* to what NVS holds (`load()` on
     httpd over the job's RAM progress). `src/net/LogPush.cpp`.
   - *Whole replies as `String` on httpd*, worst `mapToFile` for `/api/config`
     (four parts, tens of kB each, beside a streaming `Writer`).
@@ -1305,36 +1305,12 @@ where.
   package's app (`dumpsys package ua.megaopen.companion.dev`:
   `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
   `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
-- **S2: 2026-12-13 — S-NAME's `View::name[25]` (Cloud::NAME_CHARS + 1) cannot
-  hold the names `Cloud::nameCheck` accepts.** 24 characters of UTF-8 are up
-  to 96 bytes (`Cloud::NAME_BYTES`; "Clio друга" is 15 bytes for 10
-  characters). `LogPush::View::name` is `NAME_BYTES + 1` instead
-  (`src/net/LogPush.h`).
-- **S1: 2026-12-13 — `Cloud::NAME_MAX` collides with `<limits.h>`'s `NAME_MAX`
-  macro.** Any file that includes `limits.h` (Arduino, WebUi.h) before
-  `src/net/Cloud.h` fails at `Cloud.h:32` ("expected unqualified-id before
-  numeric constant"); seen building `WebUiCloud.cpp` for t2can. Worked around
-  by including `Cloud.h` first in `WebUiCloud.cpp`; `Cloud.cpp` does the same.
-  S-NAME has S2 size `LogPush::View::name` by `Cloud::NAME_MAX + 1` in
-  `LogPush.h`, which will meet the same macro. A rename in the contract
-  (e.g. `NAME_CHARS`) ends it. `src/net/Cloud.h`.
-  FIXED 2026-12-13: S2 renamed it `Cloud::NAME_CHARS` (c096101); the include-order
-  comment went at the S1 merge.
-- **S1: 2026-12-13 — every file of CfgSync says busy while any one runs.**
-  `CfgSync::view` sets `busy = s_busy || c.want != None` (`CfgSync.cpp:600`),
-  and `s_busy` is the module's, not the file's: while the car file's job runs,
-  `/api/cloud` shows the settings and the app file «sending» too (the contract
-  example `conflict.json` has one file sending). `src/net/CfgSync.cpp`.
-  FIXED 2026-12-13 by S2 (9bb44a4): `view.busy` is true only for the file being sent.
 - **S1: 2026-12-13 — three copies of "one GitHub request, over WiFi or the
   app".** `LogPush.cpp` (`putLink`/`putWifi`), `CfgSync.cpp`
   (`requestLink`/`requestWifi`) and now `Cloud.cpp` (`getLink`/`getWifi`, the
   devices' list) each carry the esp_http_client and `AppLink::netOpen` pair
   with the same headers, roots and buffer sizes. One helper in `src/net/`
   would hold them.
-- **S1: 2026-12-13 — `e.sync_no_token` points at a card that goes.** en/uk
-  say "enter it in the card «Logs to GitHub»"; after S3 the token lives in
-  «Хмара». `web/i18n/*.json`.
 - **S3: 2026-12-13 — the simulator's five cloud states are a copy of
   `test/fixtures/cloud/*.json`, not the files.** `web/sim/mock.js`
   (`CLOUD_FX`, `CL_DEV`) rebuilds them by hand, because the simulator is one
@@ -1342,6 +1318,25 @@ where.
   map. A fixture change does not reach the simulator. Fix: build_sim.py
   embeds the directory as `window.SIM_CLOUD` (as `SIM_CATALOG`), mock.js
   reads that; not done here (build_sim.py is outside S3's files).
+- **S6: 2026-12-13 — `tools/car_report.sh` leaves out the health chain
+  `app`.** Its summary loops `panel media clock keys ancs hu knobs lights
+  phone`; CLAUDE.md's `/api/health` list has `app` (Companion: USB, BLE or
+  none) too, so a car report says nothing of the Companion link unless
+  health.json is read by hand. `tools/car_report.sh` (`for c in …`).
+- **S6: 2026-12-13 — the old route names stay in two files outside S6's.**
+  `src/net/WebUiCloud.cpp:10` (a comment: "It replaced" the two routes) and
+  `docs/design/cloud-sync.md` (§1, §2.2, the S1/S6 rows) name the log push's
+  and the config sync's old routes, so S6's done-when grep outside
+  CHANGELOG.md is not empty. Both say what was replaced; reword or accept as
+  history.
+- **S6: 2026-12-13 — `megaopen-logs` root: one file that is not a board
+  folder, and a second board.** `gh api repos/Barbedx/megaopen-logs/contents`:
+  `README.md` (59 B, "MegaOpen board logs (pushed by the device)"), `mo-4580`
+  (the car: 170 boot folders, `cap`, `config`), `mo-8428` (129 boot folders,
+  no `config`, last commit 2026-11-06: the bench board, likely). Neither has
+  `device.json` yet (they write it after the update). The README is
+  harmless (`Cloud` lists `mo-*` folders only); `mo-8428` will show in the
+  devices' list as its id.
 
 ## Open
 
@@ -1571,7 +1566,7 @@ after another, each researched, planned, then implemented.
   (fine-grained, Contents read/write on that one repo) is in NVS `logpush`,
   never sent back. One job at a time with GhOta, on the network worker
   (`src/net/NetJob.*`: both move mbedTLS to PSRAM, a global). Плата → «Логи в GitHub»;
-  `src/net/LogPush.*`, routes `/api/logpush` (`WebUiLogPush.cpp`), `[push]`
+  `src/net/LogPush.*`, its route (`WebUiLogPush.cpp`; `/api/cloud` since 1.21), `[push]`
   lines. `FEATURE_LOG_PUSH` on the T-2CAN envs. Open: a token per board does
   not scale to other people's boards (owner's plan); that needs an ingest
   service that issues per-board keys. The previous boot's flash log is not
@@ -1737,6 +1732,20 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 
 ## Done
 
+- **Cloud: `LogPush::View::name` holds a whole name** (2026-12-13, S2
+  c096101): `NAME_BYTES + 1` (24 UTF-8 characters, up to 96 bytes), not
+  `NAME_CHARS + 1`. Closes the S2 finding «S-NAME's `View::name[25]`».
+- **Cloud: `Cloud::NAME_MAX` renamed `NAME_CHARS`** (2026-12-13, S2 c096101):
+  it met `<limits.h>`'s `NAME_MAX` macro after `Arduino.h`; the include-order
+  workaround in `WebUiCloud.cpp`/`Cloud.cpp` went at the S1 merge. Closes the
+  S1 finding.
+- **Cloud: only the file being sent says busy** (2026-12-13, S2 9bb44a4):
+  `CfgSync::view` compares `s_running` with the file
+  (`src/net/CfgSync.cpp`), so `/api/cloud` no longer shows all three
+  «sending» while one runs. Closes the S1 finding.
+- **Cloud: `e.sync_no_token` points at «Хмара»** (2026-12-13, S3 1f7ce8a):
+  en/uk name the card «Хмара» on «Плата», not «Логи в GitHub». Closes the S1
+  finding.
 - **Companion: the old screens are gone** (2026-12-13, P07 on
   `feat/companion-v2`): HomeScreen, MoreScreen (with its second copy of the
   update, `UpdatesSection`, and the `upd_*` strings), VoiceScreen,
