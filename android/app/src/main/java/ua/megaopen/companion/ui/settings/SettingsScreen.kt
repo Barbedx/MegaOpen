@@ -16,6 +16,7 @@ import ua.megaopen.companion.ui.settings.pages.AlertsVoicePage
 import ua.megaopen.companion.ui.settings.pages.BoardPage
 import ua.megaopen.companion.ui.settings.pages.CarBehaviourPage
 import ua.megaopen.companion.ui.settings.pages.CarLookPage
+import ua.megaopen.companion.ui.settings.pages.CloudPage
 import ua.megaopen.companion.ui.settings.pages.ConnectionPage
 import ua.megaopen.companion.ui.settings.pages.GraphicsManualPage
 import ua.megaopen.companion.ui.settings.pages.GraphicsPage
@@ -72,6 +73,7 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
             SettingsPage.GraphicsManual -> GraphicsManualPage(graph)
             SettingsPage.OverviewSets -> OverviewSetsPage(graph)
             SettingsPage.Updates -> UpdatesPage(graph)
+            SettingsPage.Cloud -> CloudPage(graph)
             SettingsPage.Permissions -> PermissionsPage(graph)
             SettingsPage.Board -> BoardPage(graph)
         }
@@ -97,6 +99,7 @@ fun title(p: SettingsPage): Int = when (p) {
     SettingsPage.GraphicsManual -> R.string.gfx_manual_page
     SettingsPage.OverviewSets -> R.string.page_overview_sets
     SettingsPage.Updates -> R.string.page_updates
+    SettingsPage.Cloud -> R.string.cl_page
     SettingsPage.Permissions -> R.string.page_permissions
     SettingsPage.Board -> R.string.page_board
 }

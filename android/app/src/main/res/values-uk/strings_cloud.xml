@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Налаштування › Хмара (docs/design/cloud-sync.md §2.4, §2.5): пакети S0, S4, S5. Ті самі слова, що на
+     сторінці плати (web/i18n cl.*, e.cl_*); слова помилок — cl_e_<code> для e.<code> плати. -->
+<!-- tools:ignore UnusedResources: S0 lays the words down, S4/S5 use them; S4 drops the ignore. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+    <string name="cl_page">Хмара</string>
+    <string name="cl_sync_now">Синхронізувати зараз</string>
+    <string name="cl_board_offline">Плата не на зв\'язку: хмару веде плата</string>
+
+    <!-- підключення -->
+    <string name="cl_conn">Підключення</string>
+    <string name="cl_conn_ok">Працює</string>
+    <string name="cl_conn_off">Вимкнено</string>
+    <string name="cl_conn_no_token">Немає токена</string>
+    <string name="cl_conn_refused">GitHub відхилив</string>
+    <string name="cl_conn_offline">Немає зв\'язку</string>
+    <string name="cl_via_wifi">через WiFi</string>
+    <string name="cl_via_app">через апку</string>
+    <string name="cl_via_none">немає виходу</string>
+    <string name="cl_ago">%1$s тому</string>
+    <string name="cl_never">ще ні</string>
+    <string name="cl_repo">Репозиторій</string>
+    <string name="cl_token">Токен</string>
+    <string name="cl_token_set">збережено</string>
+    <string name="cl_token_none">не задано</string>
+    <string name="cl_token_change">змінити</string>
+    <string name="cl_token_hint">Звичайний шлях — вебсторінка плати або інсталятор</string>
+
+    <!-- цей пристрій та інші -->
+    <string name="cl_self">Цей пристрій</string>
+    <string name="cl_rename">перейменувати</string>
+    <string name="cl_name_hint">До 24 знаків; порожньо: назва папки</string>
+    <string name="cl_folder">папка %1$s</string>
+    <string name="cl_devices">Пристрої в репо</string>
+    <string name="cl_dev_refresh">оновити</string>
+    <string name="cl_dev_this">цей</string>
+    <string name="cl_dev_none">Інших плат немає</string>
+    <string name="cl_dev_loading">читаю репозиторій</string>
+    <string name="cl_dev_share">Хто має цей токен, читає всі папки репо</string>
+
+    <!-- що синхронізувати -->
+    <string name="cl_what">Що синхронізувати</string>
+    <string name="cl_cat_settings">Налаштування плати</string>
+    <string name="cl_cat_car">Конфіг авто</string>
+    <string name="cl_cat_app">Налаштування апки</string>
+    <string name="cl_cat_logs">Логи плати</string>
+    <string name="cl_cat_can">CAN-запис</string>
+    <string name="cl_st_same">однаково</string>
+    <string name="cl_st_ahead">плата новіша</string>
+    <string name="cl_st_behind">GitHub новіший</string>
+    <string name="cl_st_conflict">змінено з обох боків</string>
+    <string name="cl_st_unknown">не перевірено</string>
+    <string name="cl_st_sending">надсилаю</string>
+    <string name="cl_st_waiting">чекає</string>
+    <string name="cl_st_stopped">зупинено</string>
+    <string name="cl_st_off">вимкнено</string>
+    <string name="cl_act_check">перевірити</string>
+    <string name="cl_act_pull">взяти</string>
+    <string name="cl_act_push">надіслати</string>
+    <string name="cl_act_pull_q">Взяти копію з GitHub? Копію плати буде замінено.</string>
+    <string name="cl_act_push_q">Надіслати копію плати? Копію в GitHub буде замінено.</string>
+    <string name="cl_auto_pull">брати сам при старті</string>
+    <string name="cl_app_note">Апка сама в GitHub не пише: віддає файл платі, плата кладе його у свою папку (app.json).</string>
+    <string name="cl_files">файлів: %1$d</string>
+    <string name="cl_queued">у черзі %1$s</string>
+    <string name="cl_lost">втрачено %1$s</string>
+    <string name="cl_can_today">%1$s з %2$d МБ сьогодні</string>
+    <string name="cl_can_limit">ліміт, МБ</string>
+    <string name="cl_can_budget">ліміт на сьогодні вичерпано</string>
+    <string name="cl_trial">на випробуванні</string>
+
+    <!-- помилки: що сталося і що зробити -->
+    <string name="cl_err">Помилка</string>
+    <string name="cl_fix_no_token">Вставте сюди токен fine-grained: Contents на читання й запис, лише цей репозиторій.</string>
+    <string name="cl_fix_refused">Перевірте токен і назву репозиторію; токен має строк дії.</string>
+    <string name="cl_fix_offline">У плати немає інтернету: WiFi або зв\'язок через апку.</string>
+    <string name="cl_e_push_token">GitHub не прийняв токен (401): неправильний або прострочений</string>
+    <string name="cl_e_push_repo">Репозиторій не знайдено (404), або токен не має до нього доступу</string>
+    <string name="cl_e_push_denied">GitHub відмовив (403): у токена нема права Contents: write, або ліміт запитів</string>
+    <string name="cl_e_push_net">Нема зв\'язку з GitHub: нема інтернету або TLS</string>
+    <string name="cl_e_sync_http">GitHub відповів помилкою</string>
+    <string name="cl_e_sync_off">Синхронізацію вимкнено</string>
+    <string name="cl_e_cl_body">Запит не такий, як чекає плата</string>
+    <string name="cl_e_cl_cat">Немає такої категорії чи перемикача</string>
+    <string name="cl_e_cl_what">Немає такої дії</string>
+    <string name="cl_e_cl_name">Назва: до 24 знаків, без службових символів</string>
+    <string name="cl_e_cl_app_json">Файл апки — не JSON</string>
+    <string name="cl_e_cl_app_big">Файл апки більший за 16 кБ</string>
+</resources>
