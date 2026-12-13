@@ -138,6 +138,14 @@ namespace App
         constexpr int         NETJOB_CORE  = 0;
         constexpr uint32_t    NETJOB_STACK = 12288;
 
+        // The OBD adapter's ELM327 on TCP 35000 (src/app/ObdElm.h): created
+        // the first time the adapter is switched on, kept after. One client,
+        // blocking sockets; each command waits on CarDiag's gate (up to ~10 s
+        // with a pending ECU). 4096: the engine's lines and lwIP send.
+        constexpr UBaseType_t ELM_PRIO  = 1;
+        constexpr int         ELM_CORE  = 0;
+        constexpr uint32_t    ELM_STACK = 4096;
+
         // LogBus (src/utils/LogBus.h): below everything, on the WiFi core.
         // 4096: the sinks format a timestamp and may call into LittleFS.
         constexpr UBaseType_t LOGBUS_PRIO  = 1;

@@ -45,6 +45,7 @@
 #include "app/RuleActions.h"
 #include "app/CarTask.h"
 #include "app/CarDiag.h"
+#include "app/ObdElm.h"
 #include "app/NetHooks.h"
 #include "app/OtaTrial.h"
 #include "app/HuBright.h"
@@ -417,6 +418,7 @@ void setup()
 #endif
 #if FEATURE_DIAG
         App::CarDiag::begin(&g_state);   // the switches, before the car task runs
+        App::ObdElm::begin();            // the ELM327 on TCP 35000, when the adapter is on
 #endif
         App::Car::begin(cs);
         App::Car::setGears(g_cfg.s().gearRatio);

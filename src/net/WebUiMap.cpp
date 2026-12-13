@@ -7,6 +7,7 @@
 #include "../app/CarTask.h"
 #include "../app/HuTask.h"
 #include "../app/CarDiag.h"
+#include "../app/ObdElm.h"
 #include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
 #include "../diag/S3000.h"
@@ -965,6 +966,18 @@ void WebUi::routesDiag()
             d["lastTx"] = t;
             d["lastAgoMs"] = v.lastAgoMs;
         }
+        {                             // the ELM327 (TCP 35000, Companion's bridge)
+            App::ObdElm::Stats s;
+            App::ObdElm::stats(s);
+            JsonObject e = d["elm"].to<JsonObject>();
+            e["listening"] = s.listening;
+            e["port"] = App::ObdElm::PORT;
+            e["client"] = s.tcpClient;
+            e["owner"] = s.owner;
+            e["commands"] = s.commands;
+            e["sessions"] = s.sessions;
+            e["busy"] = s.busy;
+        }
         JsonArray ids = d["ids"].to<JsonArray>();
         for (size_t i = 0; i < Diag::Obd::pairCount(); ++i) {
             char t[16];
@@ -978,11 +991,42 @@ void WebUi::routesDiag()
     route("/api/obd", HTTP_POST, [](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        if (d["on"].is<bool>())
+        if (d["on"].is<bool>()) {
             if (const char* why = App::CarDiag::setObd(d["on"].as<bool>())) return r->reply(400, "text/plain", why);
+            if (d["on"].as<bool>()) App::ObdElm::start();
+        }
         if (d["arm"].is<bool>())
             if (const char* why = App::CarDiag::obdArm(d["arm"].as<bool>())) return r->reply(403, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // POST {sid, cmd} | {sid, close:true}: one ELM327 command of Companion's
+    // bridge (App::ObdElm), the ELM's text back as it would print it.
+    route("/api/obd/elm", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        const char* sid = d["sid"] | "";
+        if (d["close"] | false) {
+            App::ObdElm::httpClose(sid);
+            return r->reply(200, "application/json", "{\"ok\":true}");
+        }
+        const char* cmd = d["cmd"] | "";
+        if (strlen(cmd) > 120) return r->reply(400, "text/plain", "obd_param");
+        // The text of a 4095-byte reply in the ELM's frames: ~13 kB.
+        constexpr size_t CAP = 16384;
+        char* out = (char*)heap_caps_malloc(CAP + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!out) return r->reply(503, "text/plain", "obd_mem");
+        size_t len = 0;
+        if (const char* why = App::ObdElm::httpCommand(sid, cmd, out, CAP, len)) {
+            heap_caps_free(out);
+            const int st = !strcmp(why, "obd_busy") ? 409 : !strcmp(why, "obd_param") ? 400 :
+                           !strcmp(why, "obd_off") ? 403 : 503;
+            return r->reply(st, "text/plain", why);
+        }
+        out[len] = 0;
+        const esp_err_t e = r->reply(200, "text/plain", out);
+        heap_caps_free(out);
+        return e;
     });
 
     // POST {tx:"7E0", req:"2180", rx?:"7E8", timeoutMs?}: one request, the
