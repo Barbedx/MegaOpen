@@ -9,6 +9,7 @@
 #include "../board/BoardProfile.h"
 #include "../cfg/CarStore.h"
 #include "../input/MatrixScanner.h"
+#include "../knobs/KnobConfig.h"
 #include "../sinks/UartTx.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
@@ -343,9 +344,12 @@ namespace App
             {
 #if FEATURE_DISPLAY_CAN
                 if (App::PanelMenu::filter(e)) return true;
-                // The box screens' page keys (a knob turned held): the ui task's.
+                // A knob turned held (#371), never the head unit's: the left one
+                // steps the display, the right one its picture (the knob in codeHint).
                 if (Keys::isPage(e.action)) {
-                    App::Ui::stepPage(e.action == Keys::Action::PageNext ? 1 : -1);
+                    const int8_t dir = e.action == Keys::Action::PageNext ? 1 : -1;
+                    if (e.codeHint == Knobs::ENC_LEFT) App::Ui::stepDisplay(dir);
+                    else                              App::Ui::stepPicture(dir);
                     return true;
                 }
 #endif

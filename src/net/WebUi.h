@@ -355,7 +355,7 @@ private:
         http_method                 method;
         PsychicHttpRequestCallback  fn;
     };
-    static constexpr uint8_t ROUTE_MAX = 112;
+    static constexpr uint8_t ROUTE_MAX = 128;
     Route   _routes[ROUTE_MAX];
     uint8_t _nRoutes = 0;
     uint8_t _routesLost = 0;      // registrations past ROUTE_MAX, logged by begin()
@@ -414,6 +414,7 @@ private:
     void routesDisplay();
     void routesAffaMap();
     void routesMedia();
+    void routesScreens();        // WebUiScreens.cpp: the screen editor's profiles
 #endif
 #if FEATURE_VEHICLE_CAN
     void routesCan();

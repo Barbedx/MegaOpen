@@ -25,11 +25,12 @@ function linkFetch(m,path,headers,body){
   LINK.request(id,m,path,JSON.stringify(headers||{}),body==null?'':b64enc(typeof body==='string'?new TextEncoder().encode(body):body))});
 }
 async function call(m,path,params){
- const [p]=path.split('?'),json=JSON_PATHS.has(p);
+ /* params-рядок — тіло як є (файл JSON, напр. /api/screens): сторінка його не розбирає */
+ const [p]=path.split('?'),json=JSON_PATHS.has(p),raw=typeof params==='string';
  /* симулятор отримує параметри такими, якими їх побачить прошивка */
- if(window.SIM)return SIM.call(m,path,m==='POST'&&params?(json?JSON.parse(JSON.stringify(params)):Object.fromEntries(formBody(params))):params,GATE);
+ if(window.SIM)return SIM.call(m,path,m==='POST'&&params&&!raw?(json?JSON.parse(JSON.stringify(params)):Object.fromEntries(formBody(params))):params,GATE);
  const o={method:m,headers:{...GATE}};
- if(m==='POST'&&params){if(json){o.headers['Content-Type']='application/json';o.body=JSON.stringify(params)}else o.body=formBody(params)}
+ if(m==='POST'&&params){if(raw){o.headers['Content-Type']='application/json';o.body=params}else if(json){o.headers['Content-Type']='application/json';o.body=JSON.stringify(params)}else o.body=formBody(params)}
  if(LINK){
   if(o.body instanceof URLSearchParams){o.headers['Content-Type']='application/x-www-form-urlencoded';o.body=o.body.toString()}
   const r=await linkFetch(m,path,o.headers,o.body);

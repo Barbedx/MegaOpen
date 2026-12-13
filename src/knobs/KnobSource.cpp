@@ -46,12 +46,14 @@ namespace Knobs
         if (k >= ENCODERS || !_c.enc[k].enabled) return 0;
         const int8_t d = _quad[k].update(a, b, nowMs);
         if (!d) return 0;
-        // Turned with its button held (a knob with a hold): the box screens'
-        // page keys, and the press is spent (no click, no hold on release).
+        // Turned with its button held: a page key, and the press is spent (no
+        // click, no hold on release); the turn is not the knob's binding, so
+        // it never reaches the head unit. The knob rides in codeHint (#371:
+        // the left one steps the display, the right one its picture).
         Button& s = _btn[k];
-        if (s.seeded && s.stable && !s.holdFired && _c.enc[k].hold.action != Keys::Action::None) {
+        if (s.seeded && s.stable && !s.holdFired) {
             s.turned = true;
-            fire(Binding{d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev, 0}, nowMs);
+            fire(Binding{d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev, k}, nowMs);
             return d;
         }
         if (d > 0) fire(_c.enc[k].cw, nowMs);
@@ -84,17 +86,19 @@ namespace Knobs
                 s.downMs = nowMs;
                 s.holdFired = false;
                 s.turned = false;
-                // No hold bound: click on the way down. Otherwise wait for release.
-                if (e.hold.action == Keys::Action::None) {
-                    s.holdFired = true;
+                // Decided on the release: a turn while held makes it a page key.
+            } else if (!s.holdFired && !s.turned) {
+                // Held past holdMs with a hold bound = the hold (the right
+                // knob's menu), else a click. With no hold the click is still
+                // on the release (#371, 2026-12-13: it was on the way down,
+                // which left nothing for a held turn of the left knob).
+                if (e.hold.action != Keys::Action::None && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
+                    ++s.holds;
+                    fire(e.hold, nowMs);
+                } else {
                     ++s.clicks;
                     fire(e.click, nowMs);
                 }
-            } else if (!s.holdFired && !s.turned) {
-                // On the release, so a turn while held can still make it a
-                // page key: held past holdMs = the hold (the menu), else a click.
-                if ((uint32_t)(nowMs - s.downMs) >= e.holdMs) { ++s.holds; fire(e.hold, nowMs); }
-                else                                          { ++s.clicks; fire(e.click, nowMs); }
             }
         }
         return pressed;

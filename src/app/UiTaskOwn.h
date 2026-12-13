@@ -120,7 +120,7 @@ namespace App
             extern bool     g_boxPicOnly;    // B: the moving picture alone under the box
             // The box screens: page knob steps from the keys task (stepPage), the
             // page on the glass, when the last box went (the 1 s floor).
-            extern std::atomic<int8_t> s_pageSteps;
+            extern std::atomic<int8_t> s_pageSteps, s_picSteps;
             extern MegaOpen::BoxPages::Page s_boxPage;
             extern uint32_t s_boxMs;
             extern char     s_picRows[3][MegaOpen::PanelOps::STR_MAX];
@@ -292,6 +292,15 @@ namespace App
             void   serviceMediaScreen(uint32_t now);
             // UiPanelWatch.cpp
             void   watchPanel(const MegaOpen::PanelStatus& ps, uint32_t now);
+            // UiTask.cpp: a new screen (every layer draws again); the popup's take-down.
+            void   screenChanged();
+            void   takeDownPopup(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly);
+            // UiProfile.cpp: a screen profile on the glass this pass (true: it
+            // owns the glass, the firmware's screens below it stay off).
+            bool   profileScreen(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly, bool busy);
+            bool   profileOn();   // a profile is on the glass
+            // The right knob on a profile: its next (+1) or previous picture. False: no profile.
+            bool   profilePicture(int8_t dir);
         }
     }
 }

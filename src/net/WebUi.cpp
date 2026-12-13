@@ -480,6 +480,7 @@ void WebUi::routes()
     routesDisplay();
     routesAffaMap();
     routesMedia();
+    routesScreens();
 #endif
 #if FEATURE_VEHICLE_CAN
     routesCan();

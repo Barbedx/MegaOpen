@@ -31,6 +31,41 @@ where.
   report can be run again); a flash spool, or an answer only once the file is
   on GitHub, would close it.
 
+- **2026-12-13 — Seen while writing the «Екрани з редактора» card (branch `feat/screens-web`).**
+  (1) `tools/check_rules.py` fails on the base (708b2dd, #371): 2 problems,
+  `src/app/KeyPath.cpp:351` `App::Ui::stepDisplay` and `:352`
+  `App::Ui::stepPicture` ("gestureFilter: the render state is App::Ui's: only
+  its asking calls"). (2) `tools/check_i18n.py` with `build/catalog.json`
+  present fails: "catalog: no words for k.arrows.15 (uk.json)". (3) The error
+  code `file_failed` is shared: `e.file_failed` says "not saved to the car
+  file", but `/api/screens` (ScreenStore save/select) answers it for the screens
+  file; the card shows its own words (`sc.scrFileFailed`), other routes reusing
+  the code would show the car-file text. Same for `bad_json` ("запит не
+  прочитано") on an uploaded file: the card says `bd.notJson`. (4) `call()` in
+  web/js/10-api.js had no way to send a raw body; it now takes a string as the
+  body as is (`application/json`), used only by `/api/screens`.
+
+- **2026-12-13 — Screen profiles on the board (branch `feat/screen-profiles-fw`).**
+  (1) The box row is 15 cells in schema 1 (docs/screen-profile.md), the OEM
+  box shows 16 (the 16th touches the vertical line, 2026-12-12). Kept at 15 as
+  the contract says; a wider row is a schema change. (2) The editor's preview of
+  `icon:fuel` and `icon:gauge` is a few pixels off the board's: web/preview/affa3.js
+  ports MediaPane's line (Bresenham, not MediaPane::line's DDA) and circle
+  (floating sine, not the integer isin) by itself. test_screens names the two
+  (`editorDrawsOtherwise`) and fails the day they agree. (3) A moving layer
+  (`scene:*`, `icon:clock`) is the editor's own animation in the preview and
+  MediaPane/BeatPane on the board: the frames match only for still pictures,
+  by design. (4) `ROUTE_MAX` went 112 -> 128: `/api/screens` (GET, POST) and the merge of feat/companion-v2;
+  123 `route("` calls exist in src/net, some behind feature flags. Whether the
+  t2can image already lost a route (`_routesLost`, logged by WebUi::begin) is not
+  checked on a board. (5) The left knob's click (Mute) is now on the release,
+  not the press (#371: a press may still become a held turn): a few hundred ms
+  later than before. (6) The previewer draws #369's stills (`bmp:cow_ufo`,
+  `sunflower`, `night_road`, `tryzub_heart`, src/display/PaneArt.h) as empty
+  pictures (feat/screen-editor d509964): the board draws them; test_screens
+  names them with (2). (7) `scene:scope` in a profile is #369's oscilloscope
+  (MusicViz); MediaPane's Lissajous scene is `scene:lissajous` in a profile only,
+  its stored name (the pane setting) stays `scope`: two names for one scene.
 - **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
   clean build (release/1.20 b99059c too).** The Kotlin daemon throws
   (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an

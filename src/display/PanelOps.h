@@ -71,6 +71,10 @@ namespace MegaOpen
             // 0x1F1 the nav pane), r.len bytes from r.img, as given: the service
             // console's sweep tool (docs/nav-text.md). Copied at the call.
             Raw,
+            // One call of a screen profile (display/ScreenProfile.h): r.img is
+            // the Screen::Call, its texts and bitmap; the library copies them
+            // at the call. The ui task's (UiProfile.cpp).
+            Screen,
         };
 
         static constexpr uint8_t STR_MAX = 33;   // 32 chars + NUL

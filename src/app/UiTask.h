@@ -150,7 +150,11 @@ namespace App
         void armPopup(uint32_t ms);        // take the popup down this many ms from now
         void releaseGlass();               // hand the glass back to the repaints
         void requestScene(uint8_t scene);  // a macro's pane scene (MediaPane::Scene)
-        void stepPage(int8_t dir);         // the box screens: a page on (+1) or back (-1)
+        // The knobs held and turned (#371): the left one the display (the
+        // firmware's screens, then the editor's profiles), the right one the
+        // display's picture. +1 on, -1 back.
+        void stepDisplay(int8_t dir);
+        void stepPicture(int8_t dir);
         void postHuClock(uint16_t hm);     // the head unit's 0x9D: hours << 8 | minutes
         // /api/display/clock already posted this time to the panel: record it
         // as the clock and its source, without drawing it again.

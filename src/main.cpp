@@ -48,6 +48,7 @@
 #include "app/NetHooks.h"
 #include "app/OtaTrial.h"
 #include "app/HuBright.h"
+#include "app/ScreenStore.h"
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
 #include "net/NetJob.h"
 #endif
@@ -175,6 +176,10 @@ void setup()
     // After the protocol (its field map is the protocol's) and the flash
     // log (which mounts LittleFS).
     CarStore::begin(g_cfg.carried().lightsKmh, g_cfg.carried().brakeKmh);
+#if FEATURE_DISPLAY_CAN
+    // The screen editor's profiles (/cfg/screens.json) and the one chosen.
+    App::Screens::begin();
+#endif
 #if FEATURE_LOG_PUSH
     CfgSync::begin();
 #endif
