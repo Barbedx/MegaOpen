@@ -21,6 +21,7 @@ import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.GpuClass
+import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Presets
 import ua.megaopen.carview.gfx.Resolve
 import ua.megaopen.carview.gfx.Scenes
@@ -130,6 +131,7 @@ class GfxController private constructor(private val app: Application, private va
             views.remove(this)
             if (touched === this) touched = null
             onParams = null
+            if (views.none { it.surface == surface }) nowBy.getValue(surface).value = null
             refreshAll()
         }
     }
@@ -208,6 +210,41 @@ class GfxController private constructor(private val app: Application, private va
         if (on != v.drawnOn) Log.i(TAG, "gfx ${v.name}: surface ${v.drawnOn.id} → ${on.id}")
         v.drawnOn = on
         if (v.tuner.update(GfxTuner.Inputs(v.config, cls, on, night, _thermal.value))) v.onParams?.invoke(v.tuner.params)
+        publish(v, live)
+    }
+
+    /**
+     * What a view on one surface draws now, for the graphics pages' status line and «зараз:
+     * Висока, клас B» (G4's rememberGfxNow): the params, the preset drawn, the class, the
+     * governor's level and top, the thermal status, the frame-time p90.
+     */
+    data class Now(
+        val params: GfxParams,
+        val preset: Preset,
+        val cls: GpuClass,
+        val level: Int,
+        val maxLevel: Int,
+        val thermal: Thermal,
+        /** ms; null with too few frames drawn lately. */
+        val p90Ms: Float?,
+        /** The view's name (`main`, `car`, `door`, `test`). */
+        val view: String,
+    )
+
+    private val nowBy = Surface.entries.associateWith { MutableStateFlow<Now?>(null) }
+
+    /**
+     * The view on [surface] (its own surface, before the small-window demotion): the live one, else
+     * the last updated; null while no view has that surface. Updated on every change and each second.
+     */
+    fun now(surface: Surface): StateFlow<Now?> = nowBy.getValue(surface)
+
+    private fun publish(v: View, live: List<View>) {
+        val f = nowBy.getValue(v.surface)
+        // another live view already speaks for this surface
+        if (v !in live && live.any { it.surface == v.surface }) return
+        f.value = Now(v.tuner.params, Resolve.preset(presets, v.config, cls, _thermal.value), cls, v.tuner.level,
+            v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.name)
     }
 
     private fun log() {
