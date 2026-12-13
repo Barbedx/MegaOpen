@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.20.8] - 2026-12-13
+
 ### Added
 
 - Авто › «Діагностика клімату»: «Читати поворотники (UCH)», off by default (owner,
