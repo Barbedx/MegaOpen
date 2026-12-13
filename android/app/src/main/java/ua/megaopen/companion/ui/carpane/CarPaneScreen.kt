@@ -22,6 +22,7 @@ import ua.megaopen.companion.car.CarActivity
 import ua.megaopen.companion.car.stage.LocalCarStage
 import ua.megaopen.companion.car.stage.StageButton
 import ua.megaopen.companion.ui.Dimens
+import ua.megaopen.companion.ui.gfx.SceneAndCompare
 import ua.megaopen.companion.ui.shell.Dest
 import ua.megaopen.companion.ui.shell.LocalNav
 import ua.megaopen.companion.ui.shell.SettingsPage
@@ -30,10 +31,10 @@ import ua.megaopen.companion.ui.shell.SettingsPage
  * The «Машинка» section (architecture §3.5, mockup 3): the shell gives the scene the whole
  * area (StageSlot.Full) and draws this screen over it: three round buttons at the right, PiP
  * (CarActivity in picture-in-picture, [CarActivity.EXTRA_PIP]), reset the view, ⚙
- * (Settings › car look). The speed and the lamps are the scene's own (CarHud). No background
+ * (Settings › car look); at the bottom right the scene chip and «Порівняти» (SceneAndCompare,
+ * docs/design/companion-graphics.md §5). The speed and the lamps are the scene's own (CarHud). No background
  * and nothing else that takes touches: the car under it turns.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun CarPaneScreen(graph: AppGraph) {
     val ctx = LocalContext.current
@@ -47,5 +48,7 @@ fun CarPaneScreen(graph: AppGraph) {
             StageButton(Icons.Filled.Refresh, stringResource(R.string.car_reset_view)) { stage?.resetView() }
             StageButton(Icons.Filled.Settings, stringResource(R.string.stage_look)) { nav.go(Dest.Settings(SettingsPage.CarLook)) }
         }
+        // the scene chip «Сцена: Студія ▾» and «Порівняти» (car/compare), bottom right: the lamp chips are bottom left
+        SceneAndCompare(graph, Modifier.align(Alignment.BottomEnd).padding(Dimens.Pad))
     }
 }
