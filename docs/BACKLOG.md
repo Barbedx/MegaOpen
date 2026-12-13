@@ -1305,6 +1305,13 @@ where.
   package's app (`dumpsys package ua.megaopen.companion.dev`:
   `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
   `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
+- **S3: 2026-12-13 — the simulator's five cloud states are a copy of
+  `test/fixtures/cloud/*.json`, not the files.** `web/sim/mock.js`
+  (`CLOUD_FX`, `CL_DEV`) rebuilds them by hand, because the simulator is one
+  HTML file and `tools/build_sim.py` embeds only the catalog and the decode
+  map. A fixture change does not reach the simulator. Fix: build_sim.py
+  embeds the directory as `window.SIM_CLOUD` (as `SIM_CATALOG`), mock.js
+  reads that; not done here (build_sim.py is outside S3's files).
 
 ## Open
 

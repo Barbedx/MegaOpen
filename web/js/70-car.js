@@ -40,7 +40,9 @@ const BIND={learn:{},
 SCR.car={title:'nav.car',async render(m){
  const C2=has('can2'),CP=has('capture'),V=has('vehicle');
  const DG=has('diag');
- const[c2,cp,cb,dg,lp]=await Promise.all([getIf(C2,'/api/can2'),getIf(CP,'/api/cap'),getIf(V,'/api/can'),getIf(DG,'/api/diag'),getIf(has('logpush'),'/api/logpush')]);
+ const[c2,cp,cb,dg,cl]=await Promise.all([getIf(C2,'/api/can2'),getIf(CP,'/api/cap'),getIf(V,'/api/can'),getIf(DG,'/api/diag'),getIf(has('logpush'),'/api/cloud')]);
+ /* CAN-запис у GitHub: лише чип, що веде в «Хмару» на «Платі» (вимикач і ліміт — там; clChip, clDetail — 80-board.js) */
+ const clCan=cl&&byId(cl.cats,'can'),clCanC=clCan&&clChip(clCan);
  this.n=0;this.filesSig='';
  m.innerHTML=
  /* мапа: сигнали, поля ГУ, сповіщення — окрема сторінка (72-map.js) */
@@ -65,7 +67,7 @@ SCR.car={title:'nav.car',async render(m){
   `<div class="kv"><div><small>${t('ca.recorded')}</small><b id="pFr"></b></div><div><small>${t('ca.lost')}</small><b id="pDr"></b></div><div><small>${t('ca.marks')}</small><b id="pMk"></b></div><div><small>ID</small><b id="pId"></b></div><div><small>${t('ca.file')}</small><b id="pFile"></b></div><div><small>${t('ca.storage')}</small><b id="pSt"></b></div><div><small>${t('ca.unsent')}</small><b id="pUn"></b></div></div>`+
   '<div class="pad"><div class="bar big"><i id="pBar"></i></div></div>'+
   row(t('k.set.cap.autostart'),sw('/api/settings|cap.autostart',cp.settings.autostart),'',t('ca.autostartH'))+
-  (lp?row(t('bd.push'),`<a class="btn" href="#board">${t('ca.pushWhere')}</a>`,'',t('ca.pushMoved')):'')+
+  (clCan?row(t('cl.cat.can'),`<a class="chip ${clCanC[0]}" href="#board">${esc(clCanC[1])}</a>`,esc([clDetail(clCan),t('ca.pushWhere')].filter(Boolean).join(' · ')),t('ca.pushMoved')):'')+
   row(t('k.set.cap.mode'),seg('/api/settings|cap.mode',enumOpts('capModes'),cp.settings.mode))+
   /* S4: сегменти в RAM; на флеш — «Зберегти» (у русі ні: e.moving) і політика cap.spill */
   row(t('ca.capSave'),`<button class="btn" type="button" id="cSave">${t('ca.capSaveB')}</button>`,'',t('ca.capSaveH'))+

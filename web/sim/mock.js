@@ -38,7 +38,7 @@ function envCatalog(c0,F){const c=JSON.parse(JSON.stringify(c0));c.features=F?{.
 /* маршрути, що є лише з функцією (як #if у WebUi*.cpp); решта — в кожній збірці */
 const GATES=[[/^\/api\/(display|affamap|media)(\/|$)/,F=>F.display],[/^\/api\/ble(\/|$)/,F=>F.display&&F.ble],[/^\/api\/notifications$/,F=>F.ancs],
  [/^\/api\/can2$/,F=>F.can2],[/^\/api\/can(\/|$)/,F=>F.vehicle],[/^\/api\/cap(\/|$)/,F=>F.capture],[/^\/api\/knobs(\/|$)/,F=>F.knobs],
- [/^\/api\/keymap(\/|$)/,F=>F.matrix],[/^\/api\/res(\/|$)/,F=>F.res],[/^\/api\/logs\/(file|format)$/,F=>F.logfs],[/^\/api\/fw(\/|$)/,F=>F.ghota],[/^\/api\/logpush$/,F=>F.logpush],[/^\/api\/diag$/,F=>F.diag]];
+ [/^\/api\/keymap(\/|$)/,F=>F.matrix],[/^\/api\/res(\/|$)/,F=>F.res],[/^\/api\/logs\/(file|format)$/,F=>F.logfs],[/^\/api\/fw(\/|$)/,F=>F.ghota],[/^\/api\/cloud(\/|$)/,F=>F.logpush],[/^\/api\/diag$/,F=>F.diag]];
 const routeBuilt=p=>{const g=GATES.find(([re])=>re.test(p));return !g||!!g[1](CATALOG.features)};
 const C=CATALOG,LVL=C.enums.logLevels.map(e=>e.name),DESTS=C.dests.map(d=>d.id),DNAME=Object.fromEntries(C.dests.map(d=>[d.id,d.name]));
 const lay=id=>C.layouts.find(l=>l.id===id)||C.layouts.find(l=>l.id==='fullscreen');
@@ -560,24 +560,76 @@ po('/api/fw/channel',q=>{if(typeof q.pre!=='boolean')return fail(400,'param pre'
 po('/api/fw/check',()=>{const v=ghView();if(S.wifi.mode!=='sta')return fail(409,'fw_ap');
  if(v.phase==='written')return fail(409,'fw_written');if(v.phase==='checking'||v.phase==='downloading')return fail(409,'fw_running');Object.assign(S.gh,{phase:'checking',at:now(),err:undefined,heapStart:S.heap,heapMin:S.heap});return ok});
 po('/api/fw/install',()=>{const v=ghView();if(v.phase!=='available')return fail(409,'fw_no_newer');Object.assign(S.gh,{phase:'downloading',at:now()+3000,got:0});return ok});
-/* LogPush (src/net/LogPush.cpp): на STA з токеном — файл на хвилину; токен назад не віддається */
-const lpView=()=>{const v=S.lp||(S.lp={on:true,tok:false,repo:'Barbedx/megaopen-logs',files:0,sent:0,at:now(),can:false,canMB:200,canToday:0});
- const live=v.on&&v.tok&&S.wifi.mode==='sta';if(live&&now()-v.at>60000){v.files++;v.sent+=Math.round(rnd(6000,14000));v.at=now()}
- return {state:!v.on||!v.tok?'off':'waiting',on:v.on,hasToken:v.tok,repo:v.repo,device:'mo-4580',status:v.files?201:0,files:v.files,sent:v.sent,lost:0,
-  queued:Math.round(Math.min(now()-v.at,600000)/60000*9000),spool:1048576,okAgoMs:v.files?now()-v.at:0,nextInMs:live?Math.max(0,60000-(now()-v.at)):0,heapMin:S.heap,
-  can:v.can,canMB:v.canMB,canToday:v.canToday,canFile:0,canBudget:v.canToday>=v.canMB*1048576}};
-g('/api/logpush',lpView);
-/* CfgSync (src/net/CfgSync.cpp): копія конфігу авто в тому ж репозиторії */
-const syView=()=>{const v=S.sy||(S.sy={on:true,auto:false,verdict:'unknown',local:'',remote:'',at:0,pushes:0,pulls:0});lpView();
- return {on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:v.verdict,base:v.remote,local:v.local,remote:v.remote,status:v.at?200:0,
-  checkedAgoMs:v.at?now()-v.at+1:0,pushes:v.pushes,pulls:v.pulls,path:S.lp.repo+'/mo-4580/config/car.json',
-  settings:{on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:'same',base:'',local:'',remote:'',status:0,checkedAgoMs:0,pushes:0,pulls:0,path:S.lp.repo+'/mo-4580/config/settings.json'}}};
-g('/api/cfgsync',syView);
-po('/api/cfgsync',q=>{syView();const v=S.sy;if(typeof q.on==='boolean')v.on=q.on;if(typeof q.auto==='boolean')v.auto=q.auto;
- if(q.do){if(!S.lp.tok)return fail(400,'sync_no_token');if(!v.on)return fail(400,'sync_off');if(!/^(check|pull|push)$/.test(q.do))return fail(400,'do: param');
-  v.at=now();v.local=v.local||'3b18e512dba79e4c8300dd08aeb37f8e728b8dad';
-  if(q.do==='check'&&!v.remote)v.verdict='push';else{v.remote=v.local;v.verdict='same';if(q.do==='pull')v.pulls++;else v.pushes++}}
+/* ---- Хмара (src/net/Cloud.*, WebUiCloud.cpp; docs/design/cloud-sync.md §2.2, §2.6) ----
+   П'ять станів — КОПІЇ test/fixtures/cloud/{ok,no_token,refused,conflict,offline}.json і devices.json
+   (симулятор — один HTML без файлів поруч; спільні приклади для плати й апки лежать там, правити їх — там і тут).
+   Вибір стану: ?cloud=<стан> в адресі або «Хмара» в панелі СИМ. Далі живе: вимикачі, назва, дії, ліміт */
+const CL_REPO='owner/megaopen-logs',SHA_S='3b18e512dba79e4c8300dd08aeb37f8e728b8dad',SHA_C='e9a2c5a1f3b04d7e8c6b2a1f0e9d8c7b6a5f4e3d',SHA_A='0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5';
+const clConn=(state,via,o)=>({state,via,repo:CL_REPO,device:'mo-4580',name:'Mégane CC',hasToken:true,err:'',lastStatus:200,busy:false,...o});
+const clCfg=(id,on,state,okAgoS,acts,sha,o)=>({id,on,dir:'both',state,okAgoS,err:'',acts,path:'mo-4580/config/'+id+'.json',sha,trial:false,...o});
+const clLogs=(on,state,okAgoS,acts,queuedB,lostB,files,err='')=>({id:'logs',on,dir:'up',state,okAgoS,err,acts,queuedB,lostB,files});
+const clCan=(on,state,okAgoS,todayB,budget,err='')=>({id:'can',on,dir:'up',state,okAgoS,err,acts:[],limitMB:200,todayB,budget});
+const CLOUD_FX={
+ ok:{conn:clConn('ok','app'),cats:[clCfg('settings',true,'same',120,['check'],SHA_S),clCfg('car',true,'ahead',60,['check','pull','push'],SHA_C,{autoPull:false}),
+  clCfg('app',true,'same',300,['check'],SHA_A),clLogs(true,'waiting',40,['push'],5120,0,12),clCan(false,'off',null,0,false)]},
+ no_token:{conn:clConn('no_token','wifi',{repo:'Barbedx/megaopen-logs',name:'mo-4580',hasToken:false,lastStatus:0}),cats:[clCfg('settings',true,'unknown',null,[],''),
+  clCfg('car',true,'unknown',null,[],'',{autoPull:false}),clCfg('app',false,'off',null,[],''),clLogs(false,'off',null,[],2048,0,0),clCan(false,'off',null,0,false)]},
+ refused:{conn:clConn('refused','wifi',{err:'push_token',lastStatus:401}),cats:[clCfg('settings',true,'unknown',null,['check'],SHA_S,{err:'sync_http'}),
+  clCfg('car',true,'unknown',null,['check'],SHA_C,{err:'sync_http',autoPull:false}),clCfg('app',false,'off',null,[],''),
+  clLogs(true,'stopped',null,['push'],81920,0,0,'push_token'),clCan(true,'stopped',null,0,false,'push_token')]},
+ conflict:{conn:clConn('ok','wifi',{busy:true}),cats:[clCfg('settings',true,'behind',15,['check','pull','push'],SHA_S,{trial:true}),
+  clCfg('car',true,'conflict',15,['check','pull','push'],SHA_C,{autoPull:true}),clCfg('app',true,'sending',900,[],SHA_A),
+  clLogs(true,'sending',70,['push'],40960,0,31),clCan(true,'waiting',70,209715200,true)]},
+ offline:{conn:clConn('offline','none',{err:'push_net',lastStatus:0}),cats:[clCfg('settings',true,'same',5400,['check'],SHA_S),
+  clCfg('car',true,'same',5400,['check'],SHA_C,{autoPull:false}),clCfg('app',true,'unknown',null,['check'],SHA_A),
+  clLogs(true,'waiting',5400,['push'],1048576,65536,3,'push_net'),clCan(false,'off',null,0,false)]}};
+const CL_DEV=[{id:'mo-4580',name:'Mégane CC',env:'t2can',fw:'1.21.0',boots:412,seen:'2026-12-13T09:41:00Z',self:true},
+ {id:'mo-9A21',name:'Clio друга',env:'t2can',fw:'1.21.0',boots:37,seen:'2026-12-10T18:02:00Z',self:false},
+ {id:'mo-1B2C',name:'mo-1B2C',env:'',fw:'',boots:0,seen:'',self:false}];
+const clStart=()=>{let s=null;try{s=new URLSearchParams(location.search).get('cloud')}catch(x){}return CLOUD_FX[s]?s:'ok'};
+/* стан: копія приклада і мить, від якої ростуть okAgoS */
+const clSet=n=>{S.cl={fx:n,v:JSON.parse(JSON.stringify(CLOUD_FX[n])),at:now()};S.clDev=null};
+const clCur=()=>{if(!S.cl)clSet(clStart());return S.cl};
+const clView=()=>{const c=clCur(),dt=Math.floor((now()-c.at)/1000),v=JSON.parse(JSON.stringify(c.v));
+ for(const x of v.cats)if(x.okAgoS!=null)x.okAgoS+=dt;return v};
+const clCat=id=>clCur().v.cats.find(x=>x.id===id);
+/* дія відбулась: усі okAgoS від цієї миті */
+const clTouch=()=>{const c=clCur(),dt=Math.floor((now()-c.at)/1000);for(const x of c.v.cats)if(x.okAgoS!=null)x.okAgoS+=dt;c.at=now()};
+g('/api/cloud',clView);
+/* POST /api/cloud: {repo?, token?, name?, cats?:{id:{on?, autoPull? (car), limitMB? (can)}}}; помилка — 400 і код */
+po('/api/cloud',q=>{if(!q||typeof q!=='object'||Array.isArray(q))return fail(400,'cl_body');const c=clCur(),n=c.v.conn;
+ if(q.token&&!/^[A-Za-z0-9_]{20,255}$/.test(q.token))return fail(400,'push_token_bad');
+ if(q.repo!==undefined&&!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(q.repo))return fail(400,'push_repo_bad');
+ if(q.name!==undefined&&(typeof q.name!=='string'||[...q.name].length>24||/[\x00-\x1f\x7f]/.test(q.name)))return fail(400,'cl_name');
+ const cats=q.cats||{},F={on:'boolean',autoPull:'boolean',limitMB:'number'};
+ for(const[id,o]of Object.entries(cats)){const x=clCat(id);if(!x||!o||typeof o!=='object')return fail(400,'cl_cat');
+  for(const[f,val]of Object.entries(o)){if(!(f in F)||!(f in x)&&f!=='on'||typeof val!==F[f])return fail(400,'cl_cat');if(f==='limitMB'&&!(val>=1&&val<=5000))return fail(400,'push_can_mb')}}
+ clTouch();
+ if(q.repo!==undefined)n.repo=q.repo;if(q.name!==undefined)n.name=q.name.trim()||n.device;
+ if(q.token){n.hasToken=true;if(n.state==='no_token'||n.state==='refused'){n.state='ok';n.err='';n.lastStatus=200}}
+ for(const[id,o]of Object.entries(cats)){const x=clCat(id);Object.assign(x,o);
+  if(o.on===false){x.state='off';x.acts=[];x.okAgoS=null}
+  else if(o.on===true&&x.state==='off'){x.state=x.dir==='up'?'waiting':'unknown';x.acts=x.id==='logs'?['push']:x.dir==='both'?['check']:[]}
+  if('todayB' in x)x.budget=x.todayB>=x.limitMB*1048576}
  return ok});
+/* POST /api/cloud/act: {what:"sync"} або {cat, what}; кнопки — лише з acts[], інше — cl_what */
+po('/api/cloud/act',q=>{const c=clCur(),n=c.v.conn;
+ if(q.what==='sync'&&q.cat===undefined){if(!n.hasToken)return fail(400,'sync_no_token');clTouch();
+  for(const x of c.v.cats)if(x.on&&x.dir==='both'&&n.state==='ok'){x.state='same';x.acts=['check'];x.okAgoS=0;x.err=''}return ok}
+ const x=clCat(q.cat);if(!x)return fail(400,'cl_cat');if(!(x.acts||[]).includes(q.what))return fail(400,'cl_what');
+ if(!n.hasToken)return fail(400,'sync_no_token');clTouch();
+ if(n.state!=='ok'){x.err=n.err||'sync_net';return ok}
+ if(x.id==='logs'){x.queuedB=0;x.files++;x.okAgoS=0;x.err='';return ok}
+ if(q.what==='check'){if(x.state==='unknown'||x.state==='same'){x.state='same';x.acts=['check']}x.okAgoS=0;return ok}
+ x.state='same';x.acts=['check'];x.trial=false;x.okAgoS=0;x.err='';emit(2,'NET','[sync] '+x.id+' '+(q.what==='pull'?'taken from GitHub':'uploaded'));return ok});
+/* GET /api/cloud/devices[?refresh=1]: refresh одразу відповідає loading, за ~1.5 с — ok. Без токена чи мережі — err */
+g('/api/cloud/devices',q=>{const c=clCur(),n=c.v.conn;let d=S.clDev;
+ if(q.refresh==='1'){d=S.clDev={state:'loading',err:'',at:now()};return {state:'loading',err:'',agoS:null,list:[]}}
+ if(!d)return {state:'idle',err:'',agoS:null,list:[]};
+ if(d.state==='loading'&&now()-d.at>1500){d.state=n.state==='ok'?'ok':'err';d.err=n.state==='ok'?'':n.err||'sync_no_token';d.at=now()}
+ if(d.state==='loading')return {state:'loading',err:'',agoS:null,list:[]};
+ const list=d.state==='ok'?CL_DEV.map(x=>x.self?{...x,name:n.name}:{...x}):[];
+ return {state:d.state,err:d.err,agoS:Math.floor((now()-d.at)/1000),list}});
 /* /api/hu/fields (src/net/WebUiMap.cpp): поля ГУ, їхні правила (S.fm) і значення, що йде */
 /* поля, що спершу вимкнені (Rav4Emitter::defaults) */
 const FM_DEF={eng_temp:1,prnd:1,fuel_pct:1},fmDef=id=>FM_DEF[id]?{from:'off',src:'',mul:1,div:1,add:0}:null;
@@ -613,12 +665,6 @@ g('/api/diag',dgView);
 po('/api/diag',q=>{dgView();const v=S.dg;if(q.interval!==undefined&&!(q.interval>=2&&q.interval<=60))return fail(400,'param interval');
  if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
  if(q.sweep){v.at=now();v.sent+=6;v.last='ok';emit(2,'CAN','[diag] sweep done; bus now 808 fps, 61 ids (before 61, lowest during 61)')}return ok});
-po('/api/logpush',q=>{lpView();const v=S.lp;
- if(q.token&&!/^[A-Za-z0-9_]{20,255}$/.test(q.token))return fail(400,'push_token_bad');
- if(q.repo!==undefined&&!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(q.repo))return fail(400,'push_repo_bad');
- const mb=q.canMB!==undefined?+q.canMB:undefined;if(mb!==undefined&&!(mb>=1&&mb<=5000))return fail(400,'push_can_mb');
- if(typeof q.can==='boolean')v.can=q.can;if(mb!==undefined)v.canMB=mb;
- if(typeof q.on==='boolean')v.on=q.on;if(q.token)v.tok=true;if(q.repo!==undefined)v.repo=q.repo;if(q.now)v.at=now()-60001;return ok});
 po('/ota/upload',q=>{if(!q.size)return fail(400,'param file');S.build='ota '+new Date().toISOString().slice(0,16);setTimeout(doBoot,200);return 'OK'});
 function uart(dir,b){const p=b.split(' ');S.hu.count++;S.uartRing.push({dir,cmd:p[1]||'00',len:Math.max(0,p.length-4),total:p.length,at:now(),data:p.slice(3,-1).join(''),ascii:'',u16:false});if(S.uartRing.length>40)S.uartRing.shift()}
 
@@ -683,6 +729,7 @@ $('#app').insertAdjacentHTML('afterend',`<aside id="side">
   <div class="row"><div class="l"><b>CAN A</b></div><div class="c"><button class="btn sm" id="simCan" type="button">Мовчить / живе</button></div></div>
   <div class="row"><div class="l"><b>WiFi</b></div><div class="c"><button class="btn sm" id="simAp" type="button">Мережу втрачено → AP</button></div></div>
   <div class="row"><div class="l"><b>Наступний POST</b></div><div class="c"><div class="seg" id="simErr"><button type="button" data-e="0" class="on">200</button><button type="button" data-e="409">409</button><button type="button" data-e="503">503</button></div></div></div>
+  <div class="row"><div class="l"><b>Хмара</b><small>стан з test/fixtures/cloud (?cloud=…)</small></div><div class="c"><select class="in" id="simCl"></select></div></div>
   <div class="row"><div class="l"><b>Плата недоступна</b></div><div class="c"><input type="checkbox" class="sw" id="simOff"></div></div>
  </section>
  <section class="card"><h2><span>Журнал API</span><label class="ck" style="min-height:0;font-size:12px"><input type="checkbox" id="jrPost" checked> лише POST</label></h2><div id="jr"></div></section>
@@ -701,6 +748,8 @@ $('#simLose').onclick=()=>{S.disp.registered=false;S.disp.resyncAt=0;S.disp.sess
 $('#simCan').onclick=()=>{S.can2.quiet=!S.can2.quiet};
 $('#simAp').onclick=()=>{const w=S.wifi;if(w.mode==='sta'){w.mode='ap';w.ip='192.168.4.1'}else{w.mode='sta';w.ssid='HomeWiFi';w.ip='192.168.1.50';w.rssi=-58}};
 $('#simOff').onchange=e=>{SIM.offline=e.target.checked};
+$('#simCl').innerHTML=Object.keys(CLOUD_FX).map(n=>`<option${n===clCur().fx?' selected':''}>${n}</option>`).join('');
+$('#simCl').onchange=e=>{clSet(e.target.value);route()};
 $('#simBtn').onclick=()=>$('#side').classList.toggle('open');$('#simClose').onclick=()=>$('#side').classList.remove('open');
 jrDraw();
 }
