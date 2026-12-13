@@ -21,14 +21,22 @@
 // A session is opened only when the owner asks (the sweep's button, or the
 // diag.session switch): opening one is what the owner saw reboot the cluster
 // once, and the sweep checks that by hand, the bus watched around each step. No functional (0x7DF)
-// address, no other ECU, no write, no clear. Frames are sent as PyRen's ELM
-// sends them with CAF0: the bytes given, no padding.
+// address, no write, no clear. Frames are sent as PyRen's ELM sends them with
+// CAF0: the bytes given, no padding.
+//
+// The one other ECU (owner's opt-in 2026-12-13, Авто › «Поворотники (UCH)»,
+// off by default): the UCH, 0x745 -> 0x765, for the indicator faults DF012 /
+// DF013. Its allowlist: `10 C0`, `21 14` (Trame 14, the faults), `21 15`
+// (Trame 15, the analog readings: the indicator currents), `10 81`; flow
+// control as above, only to a first frame from 0x765.
 //
 // Pure (no Arduino): the host tests drive it with a fake send and a fake clock.
 namespace Diag
 {
     constexpr uint32_t CLIM_REQ  = 0x744;
     constexpr uint32_t CLIM_RESP = 0x764;
+    constexpr uint32_t UCH_REQ   = 0x745;
+    constexpr uint32_t UCH_RESP  = 0x765;
     constexpr uint32_t REPLY_TIMEOUT_MS = 1000;   // the first frame, and between frames
     constexpr uint32_t PENDING_TIMEOUT_MS = 5000; // after `7F 21 78`, response pending
     constexpr uint8_t  REPLY_MAX = 64;
@@ -38,6 +46,9 @@ namespace Diag
     // `10 C0`, `3E 01`, `10 81`. Nothing else: no write (3B), no clear (14),
     // no routine (31), no reset (11), no IO control (30).
     bool allowed(const uint8_t* req, uint8_t n);
+    // Per ECU: CLIM_REQ the list above, UCH_REQ `10 C0`, `21 14`, `21 15`,
+    // `10 81`; any other id nothing.
+    bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
     // false: not sent (the controller refused or is listen-only).
     using SendFn = bool (*)(uint32_t id, const uint8_t* data, uint8_t len, void* ctx);
@@ -55,11 +66,13 @@ namespace Diag
             Bad,         // a reply that is not ISO-TP sense (sequence, length)
         };
 
-        Exchange(SendFn send, void* ctx) : _send(send), _ctx(ctx) {}
+        // reqId: CLIM_REQ (its reply on CLIM_RESP) or UCH_REQ (UCH_RESP).
+        Exchange(SendFn send, void* ctx, uint32_t reqId = CLIM_REQ, uint32_t respId = CLIM_RESP)
+            : _send(send), _ctx(ctx), _reqId(reqId), _respId(respId) {}
 
         // One request at a time; false (and nothing sent) while one waits.
         bool start(const uint8_t* req, uint8_t n, uint32_t nowMs);
-        // Every frame of the car bus may come here; only CLIM_RESP is read.
+        // Every frame of the car bus may come here; only respId is read.
         void onFrame(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs);
         void tick(uint32_t nowMs);
         // Back to Idle after a result was read.
@@ -76,6 +89,7 @@ namespace Diag
 
         SendFn   _send;
         void*    _ctx;
+        uint32_t _reqId, _respId;
         Status   _st = Status::Idle;
         uint8_t  _sid = 0;
         uint8_t  _nrc = 0;
@@ -113,4 +127,24 @@ namespace Diag
         uint16_t setX10 = 0;        // °C x10
     };
     bool decode2190(const uint8_t* r, uint8_t n, Clim2190& out);
+
+    // `61 14 ...` from the UCH (Trame 14, the generic faults). Bytes as pyren
+    // and DDT count them: byte 1 = 0x61, so byte k is r[k - 1]. pyren's bits
+    // are MSB-first (b6.1 = 0x40); DDT's table gives the same masks counted
+    // from the LSB (6.6 = 0x40).
+    //   byte 6, present: 0x40 right open/short to earth (DF012 CO.0),
+    //   0x80 right lamp out (DF012 1.DEF), 0x08 left open/short (DF013 CO.0),
+    //   0x10 left lamp out (DF013 1.DEF);
+    //   byte 22, stored: 0x40 right open/short, 0x08 left open/short.
+    // false: too short or not 61 14.
+    struct Indicators {
+        bool rightOpen = false, rightLamp = false, leftOpen = false, leftLamp = false;   // now
+        bool rightOpenStored = false, leftOpenStored = false;                          // memorised
+        uint8_t b6 = 0, b22 = 0;   // the two bytes as they came
+    };
+    bool decode2114(const uint8_t* r, uint8_t n, Indicators& out);
+
+    // `61 15 ...` (Trame 15): bytes 3-4 the left indicator current, 5-6 the
+    // right, big-endian raw counts (DDT gives no unit). false: too short.
+    bool decode2115(const uint8_t* r, uint8_t n, uint16_t& left, uint16_t& right);
 }
