@@ -1,0 +1,55 @@
+#include "ScreenPictures.h"
+#include <string.h>
+#include <new>
+#include <carminat/OemPictures.h>
+#include "CarIcon.h"
+#include "MediaPane.h"
+#include "PaneImages.h"
+#include "../utils/PsHeap.h"
+
+namespace MegaOpen
+{
+    namespace ScreenPictures
+    {
+        bool still(const char* src, uint32_t daySecs, uint8_t* out)
+        {
+            using CarIcon::Icon;
+            struct I { const char* src; Icon icon; };
+            static const I kIcons[] = {{"icon:thermometer", Icon::Thermometer}, {"icon:battery", Icon::Battery},
+                                       {"icon:fuel", Icon::Fuel},               {"icon:gauge", Icon::Gauge},
+                                       {"icon:play", Icon::Play},               {"icon:pause", Icon::Pause},
+                                       {"icon:clock", Icon::Clock}};
+            for (const I& i : kIcons)
+                if (!strcmp(src, i.src)) { CarIcon::draw(i.icon, daySecs, out); return true; }
+            if (!strcmp(src, "bmp:arrow") || !strcmp(src, "bmp:arrow_offroad")) {
+                // The OEM's navi-start arrow (web/js/89-probe.js PB_ARROW): the
+                // image's own Block 96 under Block 100, which writes OFF ROAD in
+                // rows 40..; bmp:arrow is the arrow alone (PB_ARROW_CLEAN).
+                memset(out, 0, MediaPane::BYTES);
+                affa::carminat::oemPicture(affa::carminat::PictureSet::Block, 96, out, affa::carminat::Blend::Copy);
+                affa::carminat::oemPicture(affa::carminat::PictureSet::Block, 100, out, affa::carminat::Blend::Or);
+                if (!strcmp(src, "bmp:arrow")) memset(out + 240, 0, MediaPane::BYTES - 240);
+                return true;
+            }
+            if (!strcmp(src, "bmp:tryzub")) { memcpy(out, PaneImages::kTryzub, MediaPane::BYTES); return true; }
+            if (!strcmp(src, "bmp:renault")) { memcpy(out, PaneImages::kRenault, MediaPane::BYTES); return true; }
+            if (!strcmp(src, "bmp:tryzub_clock")) {
+                // MediaPane's TryzubClock with no track: the small tryzub, HH:MM under it.
+                // 1.2 kB of pane: PSRAM, at the first use.
+                static MediaPane* s_pane = nullptr;
+                if (!s_pane) {
+                    void* m = PsHeap::malloc(sizeof(MediaPane));
+                    if (!m) return false;
+                    s_pane = new (m) MediaPane();
+                }
+                MediaPane& pane = *s_pane;
+                pane.setScene(MediaPane::Scene::TryzubClock);
+                pane.setHasTransport(false);
+                pane.setClockSecs(daySecs);
+                pane.compose(out);
+                return true;
+            }
+            return false;
+        }
+    }
+}

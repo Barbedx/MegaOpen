@@ -1,0 +1,335 @@
+// Screen profiles (docs/screen-profile.md, schema 1): the board draws a
+// profile with the same bytes as the screen editor.
+//
+//   pio test -e native -f test_screens
+//
+// vectors.h is the editor's own output (tools/screen_vectors.mjs: web/preview
+// played each profile and sent its calls through AffaDisplay as WebAssembly).
+// Here the same profile goes through src/display/ScreenProfile and the same
+// library natively, on a loopback panel opened as the editor's is
+// (tools/affa_wasm/affa_bytes.cpp), and every payload must match.
+#include <unity.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <new>
+#include <string>
+#include <vector>
+#include <ArduinoJson.h>
+#include <AffaDisplay.h>
+#include "link/LoopbackLink.h"
+#include "display/ScreenProfile.h"
+#include "display/ScreenPictures.h"
+#include "vectors.h"
+
+using namespace MegaOpen;
+using namespace affa;
+
+void setUp() {}
+void tearDown() {}
+
+namespace
+{
+    // ---- the panel, opened as affa_bytes.cpp opens it -------------------------
+    struct Clock final : IClock {
+        uint32_t t = 0;
+        uint32_t millis() const override { return t; }
+    };
+    Frame mk(uint32_t id, std::initializer_list<uint8_t> bytes)
+    {
+        Frame f;
+        f.id = id;
+        f.len = 8;
+        uint8_t i = 0;
+        for (uint8_t b : bytes) if (i < 8) f.data[i++] = b;
+        return f;
+    }
+    struct Rig {
+        LoopbackLink<256> link;
+        Clock clk;
+        CarminatDisplay d;
+        Rig() : d(link, clk) {}
+        void drain() { Frame f; while (link.takeSent(f)) {} }
+        bool pump()
+        {
+            for (int i = 0; i < 4000 && d.busy(); ++i) { d.poll(); if (d.busy()) clk.t += 1; }
+            return !d.busy();
+        }
+        bool up()
+        {
+            d.begin();
+            d.setSelfAck(true);
+            const Frame req = mk(0x3CF, {0x61, 0x11, 0x00, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3});
+            link.inject(req); d.poll();
+            link.inject(req); d.poll();
+            clk.t += carminat::kHelloFirstDelayMs; d.poll();
+            link.inject(mk(0x1C1, {0x70, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3}));
+            clk.t += carminat::kHelloFrameGapMs; d.poll();
+            clk.t += carminat::kHelloFrameGapMs; d.poll();
+            d.poll();
+            (void)d.setPower(true);
+            for (uint8_t i = 0; i < 8 && !d.registered(); ++i) d.poll();
+            clk.t += carminat::kPayloadAfterRegistrationMs; d.poll();
+            for (uint8_t i = 0; i < 8 && d.phase() == Phase::Powering; ++i) d.poll();
+            pump();
+            drain();
+            return d.registered();
+        }
+    };
+
+    // affa-bytes.js payloads(): ISO-TP put back together, "151:7755..." each.
+    struct Msg { uint32_t id; std::vector<uint8_t> b; size_t len; };
+    void payloads(Rig& r, std::vector<Msg>& out)
+    {
+        Frame f;
+        Msg* cur = nullptr;
+        while (r.link.takeSent(f)) {
+            if (f.id == carminat::kIdSync) continue;
+            const uint8_t pci = f.data[0];
+            if (pci >> 4 == 1) {
+                out.push_back({f.id, std::vector<uint8_t>(f.data + 2, f.data + f.len), (size_t)((pci & 15) << 8 | f.data[1])});
+                cur = &out.back();
+            } else if (pci >> 4 == 2 && cur && cur->id == f.id && cur->b.size() < cur->len) {
+                cur->b.insert(cur->b.end(), f.data + 1, f.data + f.len);
+            } else {
+                cur = nullptr;
+                out.push_back({f.id, std::vector<uint8_t>(f.data + 1, f.data + f.len), (size_t)pci});
+            }
+        }
+    }
+    std::string text(const std::vector<Msg>& m)
+    {
+        std::string s;
+        char b[8];
+        for (const Msg& x : m) {
+            if (!s.empty()) s += ' ';
+            snprintf(b, sizeof(b), "%03X:", (unsigned)x.id);
+            s += b;
+            for (size_t i = 0; i < x.len && i < x.b.size(); ++i) { snprintf(b, sizeof(b), "%02X", x.b[i]); s += b; }
+        }
+        return s;
+    }
+
+    // ---- the editor's values (vectors.h) ------------------------------------------
+    struct Vals { const ScreenVec* v; };
+    // Only the signals the editor had (its demo set): another stays as typed there.
+    bool signal(void* u, const char* name, Vehicle::Meta& m, int32_t& v, bool& fresh)
+    {
+        const char* list = static_cast<Vals*>(u)->v->vals;
+        const size_t n = strlen(name);
+        for (const char* p = list; p && *p;) {
+            const char* e = strchr(p, ';');
+            const size_t len = e ? (size_t)(e - p) : strlen(p);
+            if (len > n && !strncmp(p, name, n) && p[n] == '=') {
+                const uint8_t sg = Vehicle::sigByName(name);
+                if (sg >= Vehicle::SIG_COUNT) return false;
+                m = Vehicle::meta(sg);
+                fresh = len > n + 1;
+                v = fresh ? (int32_t)strtol(p + n + 1, nullptr, 10) : 0;
+                return true;
+            }
+            p = e ? e + 1 : nullptr;
+        }
+        return false;
+    }
+    // The editor's bitmap of a layer that is not the library's.
+    bool editorBits(const ScreenVec& v, const char* src, uint8_t* out)
+    {
+        const size_t n = strlen(src);
+        for (const char* p = v.layers; p && *p;) {
+            const char* e = strchr(p, ';');
+            if (!strncmp(p, src, n) && p[n] == '=') {
+                const char* h = p + n + 1;
+                for (int i = 0; i < 288; ++i) {
+                    char two[3] = {h[2 * i], h[2 * i + 1], 0};
+                    out[i] = (uint8_t)strtol(two, nullptr, 16);
+                }
+                return true;
+            }
+            p = e ? e + 1 : nullptr;
+        }
+        return false;
+    }
+    // The editor draws these two with its own line and circle (web/preview/affa3.js
+    // Pic.line: Bresenham; Pic.circle: floating sine), not MediaPane's: its
+    // preview of them is a few pixels off the board's (docs/BACKLOG.md
+    // Findings 2026-12-13). Kept here so the day the editor is fixed this
+    // test says so.
+    bool editorDrawsOtherwise(const char* src) { return !strcmp(src, "icon:fuel") || !strcmp(src, "icon:gauge"); }
+    bool moves(const char* src) { return !strncmp(src, "scene:", 6) || !strcmp(src, "icon:clock"); }
+
+    // A layer as the board draws it: our still pictures (ScreenPictures, at
+    // 00:00 as the editor's), the editor's for what moves (a scene is the ui
+    // task's pane on the board, not comparable frame by frame) and for the two above.
+    bool layerBits(void* u, const char* src, uint32_t, uint8_t* out)
+    {
+        if (moves(src) || editorDrawsOtherwise(src)) return editorBits(*static_cast<Vals*>(u)->v, src, out);
+        return ScreenPictures::still(src, 0, out);
+    }
+
+    std::string media[4];
+    void ctxOf(const ScreenVec& v, Vals& vals, Screen::Ctx& c)
+    {
+        std::string m = v.media;
+        for (int i = 0; i < 4; ++i) {
+            const size_t e = m.find('\n');
+            media[i] = m.substr(0, e);
+            m = e == std::string::npos ? "" : m.substr(e + 1);
+        }
+        vals.v = &v;
+        c.signal = signal;
+        c.user = &vals;
+        c.clock = v.clock;
+        c.title = media[0].c_str();
+        c.artist = media[1].c_str();
+        c.album = media[2].c_str();
+        c.pos = media[3].c_str();
+    }
+
+    alignas(Rig) unsigned char g_rigMem[sizeof(Rig)];
+
+    // A profile of `v` on a fresh panel: its payloads and each call's verdict.
+    std::string run(const ScreenVec& v, std::string& verdicts)
+    {
+        JsonDocument doc;
+        TEST_ASSERT_FALSE_MESSAGE(deserializeJson(doc, v.file), v.name);
+        Screen::Errors e;
+        TEST_ASSERT_TRUE_MESSAGE(Screen::check(doc.as<JsonVariantConst>(), e), e.count ? e.text[0] : v.name);
+        static Screen::Profile p;
+        TEST_ASSERT_TRUE_MESSAGE(Screen::load(doc.as<JsonVariantConst>(), v.id, p), v.name);
+        Vals vals;
+        Screen::Ctx c;
+        ctxOf(v, vals, c);
+        static Screen::Played pl;
+        Screen::play(p, v.t, c, pl);
+        uint8_t bmp[Screen::BITMAP];
+        Screen::picture(p.pic, v.t, layerBits, &vals, bmp);
+        static Screen::Calls calls;
+        Screen::calls(p, pl, bmp, calls);
+
+        Rig* r = new (g_rigMem) Rig();
+        TEST_ASSERT_TRUE_MESSAGE(r->up(), "the session opens");
+        std::vector<Msg> out;
+        verdicts.clear();
+        for (uint8_t i = 0; i < calls.n; ++i) {
+            const Submitted s = Screen::apply(r->d, calls.call[i]);
+            const bool idle = r->pump();
+            if (!verdicts.empty()) verdicts += ", ";
+            verdicts += Screen::fnName(calls.call[i].fn);
+            verdicts += ' ';
+            verdicts += s.result != Result::Ok ? resultName(s.result) : idle ? "Ok" : "Stuck";
+            payloads(*r, out);
+        }
+        r->~Rig();
+        return text(out);
+    }
+}
+
+// ---- the key check: the editor's bytes ---------------------------------------------
+static void test_every_profile_gives_the_editors_frames()
+{
+    int bad = 0;
+    for (const ScreenVec& v : kScreenVecs) {
+        std::string verdicts;
+        const std::string got = run(v, verdicts);
+        if (got != v.frames || verdicts != v.calls) {
+            if (++bad <= 6)
+                printf("\n%s @%u\n  calls  editor %s\n         board  %s\n  frames editor %s\n         board  %s\n", v.name,
+                       (unsigned)v.t, v.calls, verdicts.c_str(), v.frames, got.c_str());
+        }
+    }
+    char m[64];
+    snprintf(m, sizeof(m), "%d of %u profiles differ from the editor", bad, (unsigned)(sizeof(kScreenVecs) / sizeof(kScreenVecs[0])));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, m);
+}
+
+// The layers the firmware draws itself, still ones: the same as the editor's.
+static void test_our_still_pictures_are_the_editors()
+{
+    int bad = 0;
+    for (const ScreenVec& v : kScreenVecs) {
+        for (const char* p = v.layers; p && *p;) {
+            const char* e = strchr(p, ';');
+            const char* eq = strchr(p, '=');
+            std::string src(p, eq - p);
+            p = e ? e + 1 : nullptr;
+            if (moves(src.c_str())) continue;
+            uint8_t want[288], got[288];
+            TEST_ASSERT_TRUE(editorBits(v, src.c_str(), want));
+            // bmp:tryzub_clock: the editor draws "00:00" (no time source)
+            TEST_ASSERT_TRUE_MESSAGE(ScreenPictures::still(src.c_str(), 0, got), src.c_str());
+            const bool same = !memcmp(want, got, 288);
+            if (same == editorDrawsOtherwise(src.c_str())) {
+                ++bad;
+                printf("\n%s: %s\n", src.c_str(), same ? "the editor draws it as the board now: drop it from editorDrawsOtherwise"
+                                                        : "the board draws it otherwise");
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, bad, "still layers differ from the editor");
+}
+
+// ---- the schema --------------------------------------------------------------------
+static void test_a_file_outside_the_schema_is_refused_with_the_editors_words()
+{
+    for (const SchemaVec& v : kSchemaVecs) {
+        JsonDocument doc;
+        TEST_ASSERT_FALSE(deserializeJson(doc, v.file));
+        Screen::Errors e;
+        const bool ok = Screen::check(doc.as<JsonVariantConst>(), e);
+        std::string got;
+        for (uint16_t i = 0; i < e.count && i < Screen::Errors::MAX; ++i) { if (i) got += '\n'; got += e.text[i]; }
+        if (got != v.errs) printf("\nfile %s\n  editor %s\n  board  %s\n", v.file, v.errs, got.c_str());
+        TEST_ASSERT_EQUAL_STRING(v.errs, got.c_str());
+        TEST_ASSERT_EQUAL(!*v.errs, ok);
+    }
+}
+
+static void test_the_embedded_schema_is_the_contracts()
+{
+    FILE* f = fopen("docs/screen-profile.schema.json", "rb");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, "run from the project root");
+    std::string s;
+    char b[1024];
+    size_t n;
+    while ((n = fread(b, 1, sizeof(b), f)) > 0) s.append(b, n);
+    fclose(f);
+    TEST_ASSERT_EQUAL_STRING(s.c_str(), Screen::schemaText());
+}
+
+static void test_the_examples_load()
+{
+    FILE* f = fopen("docs/screen-profiles.example.json", "rb");
+    TEST_ASSERT_NOT_NULL(f);
+    std::string s;
+    char b[1024];
+    size_t n;
+    while ((n = fread(b, 1, sizeof(b), f)) > 0) s.append(b, n);
+    fclose(f);
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, s));
+    Screen::Errors e;
+    TEST_ASSERT_TRUE(Screen::check(doc.as<JsonVariantConst>(), e));
+    static Screen::Profile p;
+    TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "offroad", p));
+    TEST_ASSERT_EQUAL(Screen::Mode::Street, p.mode);
+    TEST_ASSERT_EQUAL_UINT8(2, p.pic.nLayers);
+    TEST_ASSERT_TRUE(p.lines[1].blink);
+    TEST_ASSERT_TRUE(p.popup);
+    TEST_ASSERT_EQUAL_UINT16(3000, p.popupMs);
+    TEST_ASSERT_FALSE(Screen::load(doc.as<JsonVariantConst>(), "nosuch", p));
+    TEST_ASSERT_TRUE(Screen::moving(p.pic) == false);
+    TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "music", p));
+    TEST_ASSERT_TRUE(Screen::moving(p.pic));
+}
+
+int main(int, char**)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_the_embedded_schema_is_the_contracts);
+    RUN_TEST(test_a_file_outside_the_schema_is_refused_with_the_editors_words);
+    RUN_TEST(test_the_examples_load);
+    RUN_TEST(test_our_still_pictures_are_the_editors);
+    RUN_TEST(test_every_profile_gives_the_editors_frames);
+    return UNITY_END();
+}

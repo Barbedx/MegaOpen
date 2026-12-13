@@ -418,8 +418,10 @@ static void hold(Source& s, bool down, uint32_t& now, uint32_t ms)
     for (uint32_t i = 0; i < ms; ++i) s.sampleButton(0, down, ++now);
 }
 
-void test_button_without_hold_clicks_on_the_way_down()
+void test_button_without_hold_clicks_on_the_release()
 {
+    // #371: a press may still become a held turn, so even a knob with no hold
+    // waits for the release; held long, it is still the click.
     Tape t; Source s; s.begin(Tape::emit, &t);
     Config c = liveConfig();
     c.enc[0].hold = Binding{};                        // the default is Menu now
@@ -427,10 +429,10 @@ void test_button_without_hold_clicks_on_the_way_down()
     uint32_t now = 0;
     hold(s, false, now, 5);
     hold(s, true, now, 25);                           // past the 20 ms debounce
-    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // already out, finger still down
+    TEST_ASSERT_EQUAL_UINT8(0, t.n);                  // nothing while the finger is down
     hold(s, true, now, 2000);
     hold(s, false, now, 50);
-    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // and the release adds nothing
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
     TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Mute);
 }
 
@@ -534,8 +536,10 @@ void test_knob_press_and_turn_pages_and_spends_the_press()
     }
 }
 
-void test_knob_without_a_hold_never_pages()
+void test_knob_without_a_hold_pages_too()
 {
+    // #371: a held turn is a page key on any knob, bound hold or not; the
+    // press is spent, the binding (the head unit's) never sees the turn.
     Tape t; Source s; s.begin(Tape::emit, &t);
     Config c = pageConfig();
     c.enc[0].hold = Binding{};
@@ -543,10 +547,116 @@ void test_knob_without_a_hold_never_pages()
     uint32_t now = 0;
     s.sampleEncoder(0, false, false, now);
     hold(s, false, now, 5);
-    hold(s, true, now, 30);                           // the click on the way down
+    hold(s, true, now, 30);
     turn(s, now, true);
-    TEST_ASSERT_EQUAL_UINT8(2, t.n);
-    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::EncCw);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PageNext);
+    hold(s, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // no click after it
+}
+
+// ---- #371: both knobs, the board's own bindings -------------------------------
+static void holdK(Source& s, uint8_t k, bool down, uint32_t& now, uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; ++i) s.sampleButton(k, down, ++now);
+}
+static void turnK(Source& s, uint8_t k, uint32_t& now, bool cw)
+{
+    for (uint8_t i = 0; i < 4; ++i) {
+        const uint8_t j = cw ? i : (uint8_t)((6 - i) % 4);
+        s.sampleEncoder(k, CW_A[j], CW_B[j], ++now);
+        s.sampleButton(k, s.buttonDown(k), now);
+    }
+}
+static Config bothKnobs()
+{
+    Config c;   // the defaults: right Ok / Menu on hold, left volume / Mute
+    c.enc[ENC_RIGHT].enabled = true;
+    c.enc[ENC_LEFT].enabled = true;
+    return c;
+}
+static uint8_t count(const Tape& t, Keys::Action a)
+{
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < t.n; ++i) n += t.items[i].e.action == a;
+    return n;
+}
+
+void test_left_held_and_turned_steps_the_display_not_the_volume()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_LEFT, false, false, now);
+    holdK(s, ENC_LEFT, false, now, 5);
+    holdK(s, ENC_LEFT, true, now, 100);
+    turnK(s, ENC_LEFT, now, true);
+    turnK(s, ENC_LEFT, now, true);
+    turnK(s, ENC_LEFT, now, false);
+    holdK(s, ENC_LEFT, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(3, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PageNext);
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::PageNext);
+    TEST_ASSERT_TRUE(t.items[2].e.action == Keys::Action::PagePrev);
+    for (uint8_t i = 0; i < 3; ++i) TEST_ASSERT_EQUAL_UINT8(ENC_LEFT, t.items[i].e.codeHint);
+    TEST_ASSERT_EQUAL_UINT8(0, count(t, Keys::Action::VolUp) + count(t, Keys::Action::VolDown) + count(t, Keys::Action::Mute));
+    // let go: the volume again, and a click is Mute (on the release)
+    turnK(s, ENC_LEFT, now, true);
+    TEST_ASSERT_TRUE(t.items[3].e.action == Keys::Action::VolUp);
+    holdK(s, ENC_LEFT, true, now, 50);
+    TEST_ASSERT_EQUAL_UINT8(4, t.n);
+    holdK(s, ENC_LEFT, false, now, 30);
+    TEST_ASSERT_TRUE(t.items[4].e.action == Keys::Action::Mute);
+}
+
+void test_right_held_and_turned_steps_the_picture_and_opens_no_menu()
+{
+    for (uint32_t before : {50u, 1500u}) {            // turned soon, or past the menu's hold time
+        Tape t; Source s; s.begin(Tape::emit, &t);
+        s.configure(bothKnobs());
+        uint32_t now = 0;
+        s.sampleEncoder(ENC_RIGHT, false, false, now);
+        holdK(s, ENC_RIGHT, false, now, 5);
+        holdK(s, ENC_RIGHT, true, now, before);
+        turnK(s, ENC_RIGHT, now, false);
+        holdK(s, ENC_RIGHT, false, now, 30);
+        TEST_ASSERT_EQUAL_UINT8(1, t.n);
+        TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PagePrev);
+        TEST_ASSERT_EQUAL_UINT8(ENC_RIGHT, t.items[0].e.codeHint);
+        TEST_ASSERT_EQUAL_UINT8(0, count(t, Keys::Action::Menu) + count(t, Keys::Action::EncCcw) + count(t, Keys::Action::Ok));
+    }
+}
+
+void test_right_held_still_opens_the_menu_as_before()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_RIGHT, false, false, now);
+    holdK(s, ENC_RIGHT, false, now, 5);
+    holdK(s, ENC_RIGHT, true, now, 1000);
+    TEST_ASSERT_EQUAL_UINT8(0, t.n);                  // on the release, as before
+    holdK(s, ENC_RIGHT, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Menu);
+    holdK(s, ENC_RIGHT, true, now, 100);              // a short one is Ok
+    holdK(s, ENC_RIGHT, false, now, 30);
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Ok);
+}
+
+void test_one_knob_held_does_not_page_the_other()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_LEFT, false, false, now);
+    s.sampleEncoder(ENC_RIGHT, false, false, now);
+    holdK(s, ENC_LEFT, false, now, 5);
+    holdK(s, ENC_RIGHT, false, now, 5);
+    holdK(s, ENC_RIGHT, true, now, 100);              // the right one held...
+    turnK(s, ENC_LEFT, now, true);                    // ...the left one turned: volume
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::VolUp);
 }
 
 void test_button_held_through_boot_is_not_a_press()
@@ -1035,6 +1145,7 @@ void test_the_two_encoders_are_independent()
     TEST_ASSERT_EQUAL_UINT32(0, s.encoder(0).detents());              // the right did not move
     for (uint8_t i = 0; i < 5;  ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }  // seed: released
     for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, true, ++now);  s.sampleButton(0, false, now); }
+    for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }   // the click on the release (#371)
     TEST_ASSERT_EQUAL_UINT8(2, t.n);
     TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Radio);
     TEST_ASSERT_EQUAL_UINT32(1, s.clicks(1));
@@ -1210,12 +1321,16 @@ int main(int, char**)
     RUN_TEST(test_source_disabled_emits_nothing);
     RUN_TEST(test_source_detent_is_a_press_release_pair);
     RUN_TEST(test_source_wheel_actions_are_not_paired);
-    RUN_TEST(test_button_without_hold_clicks_on_the_way_down);
+    RUN_TEST(test_button_without_hold_clicks_on_the_release);
     RUN_TEST(test_button_with_hold_waits_and_picks_one);
     RUN_TEST(test_knob_turn_without_press_is_its_binding);
     RUN_TEST(test_knob_press_without_turn_clicks_or_opens_the_menu_on_release);
     RUN_TEST(test_knob_press_and_turn_pages_and_spends_the_press);
-    RUN_TEST(test_knob_without_a_hold_never_pages);
+    RUN_TEST(test_knob_without_a_hold_pages_too);
+    RUN_TEST(test_left_held_and_turned_steps_the_display_not_the_volume);
+    RUN_TEST(test_right_held_and_turned_steps_the_picture_and_opens_no_menu);
+    RUN_TEST(test_right_held_still_opens_the_menu_as_before);
+    RUN_TEST(test_one_knob_held_does_not_page_the_other);
     RUN_TEST(test_button_held_through_boot_is_not_a_press);
     RUN_TEST(test_reseed_after_an_outage_is_not_a_press_or_a_turn);
     RUN_TEST(test_button_bounce_is_one_click);

@@ -7,6 +7,7 @@
 #include "KeyPath.h"
 #include "LoopTask.h"
 #include "OtaTrial.h"
+#include "ScreenStore.h"
 #include "../Version.h"
 #include "Supervisor.h"
 #include "../link/AppLink.h"
@@ -67,6 +68,8 @@ namespace App
 #if FEATURE_DISPLAY_CAN
                 // Values chosen in the panel menu: stored here, with every other setting.
                 App::PanelMenu::applyPending();
+                // A profile the knob stepped to (#371): read and stored here.
+                App::Screens::applyPending();
 #endif
             }
 

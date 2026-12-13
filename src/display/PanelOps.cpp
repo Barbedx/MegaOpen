@@ -2,6 +2,7 @@
 #include <string.h>
 #include "MediaScreen.h"
 #include "PaneText.h"
+#include "ScreenProfile.h"
 #include "../ui/MenuEngine.h"
 #include "../utils/LogBus.h"
 
@@ -69,6 +70,7 @@ namespace MegaOpen
             case Op::MenuRow:        return "menu/row";
             case Op::PictureText:    return "pane/rows";
             case Op::Raw:            return "raw";
+            case Op::Screen:         return "screen";
         }
         return "?";
     }
@@ -345,6 +347,10 @@ namespace MegaOpen
             // (the 302-byte nav screen) through the long-payload pool. Both copy
             // the bytes at the call; an id that is not a registered function
             // comes back UnknownFunc.
+            case Op::Screen:
+                if (!_carminat || !r.img) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                res = Screen::apply(*_carminat, *reinterpret_cast<const Screen::Call*>(r.img));
+                break;
             case Op::Raw:
                 if (!r.img || !r.len) { res = affa::Submitted::refused(affa::Result::BadArgument); break; }
                 res = r.len <= AFFA_MAX_PAYLOAD ? d.enqueue(r.u16, r.img, (uint8_t)r.len)

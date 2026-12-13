@@ -8,6 +8,7 @@
 #include "Rt.h"
 #include "../cfg/Config.h"
 #include "../diag/CanBench.h"
+#include "ScreenStore.h"
 #include "../display/BeatPane.h"
 #include "../display/CarIcon.h"
 #include "../display/PanelOps.h"
@@ -108,6 +109,7 @@ namespace App
             uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
             bool     g_boxPicOnly = true;
             std::atomic<int8_t> s_pageSteps{0};
+            std::atomic<int8_t> s_picSteps{0};
             MegaOpen::BoxPages::Page s_boxPage = MegaOpen::BoxPages::Page::Media;
             uint32_t s_boxMs = 0;
             char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
@@ -200,7 +202,36 @@ namespace App
                     const auto& car = static_cast<Ctx*>(p)->car;
                     return MegaOpen::BoxPages::shown((MegaOpen::BoxPages::Page)Cfg::boxPage(s), &car);
                 };
-                const uint8_t m = Cfg::nextScreen(g_screenMode, dir, offered, &ctx);
+                // The displays (#371): the firmware's screens, then the editor's
+                // profiles (ScreenStore), round. A profile is asked for here and
+                // made on net_svc; the ui task draws it once it is staged.
+                static App::Screens::Id ids[App::Screens::LIST_MAX];
+                App::Screens::Id wanted = "";
+                uint8_t n = 0;
+                if (!App::Screens::list(ids, n, wanted)) return;   // the file is being written: dropped
+                int8_t at = -1;
+                for (uint8_t i = 0; i < n && wanted[0]; ++i) if (!strcmp(ids[i], wanted)) at = (int8_t)i;
+                uint8_t m;
+                if (at >= 0) {
+                    const int8_t next = (int8_t)(at + dir);
+                    if (next >= 0 && next < n) {
+                        App::Screens::requestSelect(ids[next]);
+                        LOGI("ui", "screen: profile %s (knob)", ids[next]);
+                        return;
+                    }
+                    // Past the profiles: the firmware's first (or last) screen.
+                    App::Screens::requestSelect("");
+                    m = Cfg::nextScreen(dir > 0 ? (uint8_t)((uint8_t)Cfg::ScreenMode::_Count - 1) : 0, dir, offered, &ctx);
+                    if (m == g_screenMode) { LOGI("ui", "screen: %s (knob)", Cfg::screenModeId(m)); return; }
+                } else {
+                    m = Cfg::nextScreen(g_screenMode, dir, offered, &ctx);
+                    // Round past the end of the firmware's screens: the profiles.
+                    if (n && (dir > 0 ? m <= g_screenMode : m >= g_screenMode)) {
+                        App::Screens::requestSelect(ids[dir > 0 ? 0 : n - 1]);
+                        LOGI("ui", "screen: profile %s (knob)", ids[dir > 0 ? 0 : n - 1]);
+                        return;
+                    }
+                }
                 if (m == g_screenMode) return;
                 g_screenMode = m;
                 g_mediaAuto  = Cfg::showsMedia(m);
@@ -210,6 +241,28 @@ namespace App
                 screenChanged();
                 PanelMenu::requestSet("screenMode", m);
                 LOGI("ui", "screen: %s (knob)", Cfg::screenModeId(m));
+            }
+
+            // The right knob held and turned (#371): the display's next picture. A
+            // profile has one in schema 1 (a list waits for its schema); the
+            // firmware's screens step the pane's scene, as the carousel does.
+            void stepPicture(int8_t dir)
+            {
+                if (profileOn()) { LOGI("ui", "picture: the profile has one"); return; }
+                using MegaOpen::MediaPane;
+                MediaPane::Scene s = g_pane.scene();
+                if (dir > 0) s = MediaPane::carouselNext(s);
+                else {
+                    // the stop whose next is this one
+                    MediaPane::Scene p = MediaPane::carouselNext(s);
+                    for (uint8_t i = 0; i < MediaPane::SCENE_COUNT && MediaPane::carouselNext(p) != s; ++i)
+                        p = MediaPane::carouselNext(p);
+                    s = p;
+                }
+                g_pane.setScene(s);
+                g_pane.ensureSeeded();
+                g_paneResend = true;
+                LOGI("ui", "picture: %s (knob)", MediaPane::sceneName(s));
             }
 
             // ---- the web's settings and pokes, applied here --------------------------
@@ -432,6 +485,23 @@ namespace App
                 answer((Tag)tag, c.ticket, (affa::Result)c.result, false, now);
             }
 
+            // ---- take the popup back down ---------------------------------------
+            // The panel never removes a popup itself. Not gated on busy(): hidePopup
+            // is one frame on its own RenderSlot.
+            void takeDownPopup(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly)
+            {
+                if (g_popupUntilMs && (int32_t)(now - g_popupUntilMs) >= 0 &&
+                    !s_hideReq && ps.registered && !listenOnly) {
+                    // Off the deadline first; a refusal re-arms it 500 ms out (answer()).
+                    g_popupUntilMs = 0;
+                    PanelOps::Req r;
+                    r.op = PanelOps::Op::HidePopup;
+                    r.deliberate = false;
+                    // A refusal re-arms the take-down (answer()).
+                    s_hideReq = submitTracked(r, T_HIDE, now);
+                }
+            }
+
             // ---- the policy: what to say, and when ---------------------------------
             void policy(const MegaOpen::PanelStatus& ps, uint32_t now)
             {
@@ -551,6 +621,26 @@ namespace App
                     }
                 }
 
+                // ---- the knobs held and turned (#371) --------------------------------
+                // The left one: the display (the firmware's screens, then the
+                // editor's profiles: stepScreen); the right one: the display's
+                // picture (stepPicture). Before the profile, which ends the pass.
+                {
+                    const int8_t steps = s_pageSteps.exchange(0, std::memory_order_relaxed);
+                    for (int8_t i = 0; i != steps; i += steps > 0 ? 1 : -1) stepScreen(steps > 0 ? 1 : -1, now);
+                    const int8_t pics = s_picSteps.exchange(0, std::memory_order_relaxed);
+                    for (int8_t i = 0; i != pics; i += pics > 0 ? 1 : -1) stepPicture(pics > 0 ? 1 : -1);
+                }
+
+                // ---- a screen profile (docs/screen-profile.md, UiProfile.cpp) -------
+                // The screen editor's screen, chosen on the page, in place of the
+                // firmware's own: nothing below draws while one is on (the splash,
+                // now-playing, the car screen, the pane), only the popup comes down.
+                if (profileScreen(ps, now, listenOnly, busy())) {
+                    takeDownPopup(ps, now, listenOnly);
+                    return;
+                }
+
                 // ---- which screen: the car's or now-playing -------------------------
                 // Car and Car+icon always; Auto (#330) while nothing plays (a title
                 // with no transport, the head unit's, counts as playing), never
@@ -592,12 +682,6 @@ namespace App
                 const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
                     g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
                         ? Vehicle::meta(g_carSig[0]).unit : nullptr);
-                // The screen chosen (Cfg::ScreenMode, the one list): the knob turned
-                // held steps it (stepScreen), as the page and the panel menu set it.
-                {
-                    const int8_t steps = s_pageSteps.exchange(0, std::memory_order_relaxed);
-                    for (int8_t i = 0; i != steps; i += steps > 0 ? 1 : -1) stepScreen(steps > 0 ? 1 : -1, now);
-                }
                 // A box screen (Box*): the OEM's `21 05` box with the picture (rc2
                 // P1/P2), now-playing or a car page (display/BoxPages.h). The picture
                 // block sends it; the rows, the car screen, the street line and the
@@ -1214,19 +1298,7 @@ namespace App
                     }
                 }
 
-                // ---- take the popup back down ---------------------------------------
-                // The panel never removes a popup itself. Not gated on busy(): hidePopup
-                // is one frame on its own RenderSlot.
-                if (g_popupUntilMs && (int32_t)(now - g_popupUntilMs) >= 0 &&
-                    !s_hideReq && ps.registered && !listenOnly) {
-                    // Off the deadline first; a refusal re-arms it 500 ms out (answer()).
-                    g_popupUntilMs = 0;
-                    PanelOps::Req r;
-                    r.op = PanelOps::Op::HidePopup;
-                    r.deliberate = false;
-                    // A refusal re-arms the take-down (answer()).
-                    s_hideReq = submitTracked(r, T_HIDE, now);
-                }
+                takeDownPopup(ps, now, listenOnly);
 
                 // The bring-up probe runs only with the media screen off, and
                 // never over the panel menu.
@@ -1469,7 +1541,8 @@ namespace App
         void armPopup(uint32_t ms)        { g_armPopupReq.post(ms); }
         void releaseGlass()               { g_releaseGlassReq.post(1); }
         void requestScene(uint8_t scene)  { g_sceneReq.post(scene); }
-        void stepPage(int8_t dir)         { s_pageSteps.fetch_add(dir, std::memory_order_relaxed); }
+        void stepDisplay(int8_t dir)      { s_pageSteps.fetch_add(dir, std::memory_order_relaxed); }
+        void stepPicture(int8_t dir)      { s_picSteps.fetch_add(dir, std::memory_order_relaxed); }
         void postHuClock(uint16_t hm)     { g_clockReqSlot.post(hm); }
         void noteManualClock(uint16_t hm) { g_manualClockSlot.post(hm); }
 

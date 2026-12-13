@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — Screen profiles on the board (branch `feat/screen-profiles-fw`).**
+  (1) The box row is 15 cells in schema 1 (docs/screen-profile.md), the OEM
+  box shows 16 (the 16th touches the vertical line, 2026-12-12). Kept at 15 as
+  the contract says; a wider row is a schema change. (2) The editor's preview of
+  `icon:fuel` and `icon:gauge` is a few pixels off the board's: web/preview/affa3.js
+  ports MediaPane's line (Bresenham, not MediaPane::line's DDA) and circle
+  (floating sine, not the integer isin) by itself. test_screens names the two
+  (`editorDrawsOtherwise`) and fails the day they agree. (3) A moving layer
+  (`scene:*`, `icon:clock`) is the editor's own animation in the preview and
+  MediaPane/BeatPane on the board: the frames match only for still pictures,
+  by design. (4) `ROUTE_MAX` went 112 -> 114 for `/api/screens` (GET, POST);
+  119 `route("` calls exist in src/net, some behind feature flags. Whether the
+  t2can image already lost a route (`_routesLost`, logged by WebUi::begin) is not
+  checked on a board. (5) The left knob's click (Mute) is now on the release,
+  not the press (#371: a press may still become a held turn): a few hundred ms
+  later than before.
 - **2026-12-13 — Left over from the OEM-bytes pass (branch `fix/affa3-oem-bytes`).**
   (1) The `74` popup (key popup, `/api/display/popup`) has no OEM frame to
   check against: the nav image builds no radio frame, the 24 captures hold no
