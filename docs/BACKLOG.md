@@ -1382,6 +1382,12 @@ where.
   status line shows the last frame's ms instead). A unit that slow is the one
   that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
   `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
+  FIXED 2026-12-13 (fd3e1cc): with 2-7 measured frames in the window
+  the governor goes by the fastest of them (`FrameWindow.judged`, used by
+  `GfxTuner.frame`): over only when every frame was slow, so a spike and a
+  scene asleep between quick frames stay forgiven; hold, 20 s up, the pin and
+  heat unchanged. Tests: `GovernorTest.twoFpsStepsDownAndKeepsStepping`,
+  `GfxTunerTest.twoFpsStepsDownAndComesBack`.
 - **S4: 2026-12-13 — the same `dest` miss also at 720×1280 and 800×1280.**
   `am start -S … --es dest settings/cloud` logged `dest: settings/cloud ->
   settings/cloud` and showed the Overview; one later start (not `-S`) at 800×1280

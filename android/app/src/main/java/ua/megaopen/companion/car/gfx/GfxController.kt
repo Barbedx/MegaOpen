@@ -124,9 +124,10 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             val before = tuner.level
             if (tuner.frame(now(), t)) {
                 val p90 = tuner.p90()
+                val by = if (p90 != null) "p90 ${fmt(p90)}" else "fastest of few ${fmt(tuner.judged())}"
                 val budget = tuner.params.budgetMs
                 refresh(this)
-                Log.i(TAG, "gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} (p90 ${fmt(p90)} ms, budget ${fmt(budget)} ms)")
+                Log.i(TAG, "gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} ($by ms, budget ${fmt(budget)} ms)")
             }
             if (!wasLive) refreshAll()   // another view may now go to the small budget
         }
