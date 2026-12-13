@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Порівняння графіки (docs/design/companion-graphics.md §4): пакет G5. -->
+<resources>
+    <string name="gfx_cmp_a">А</string>
+    <string name="gfx_cmp_b">Б</string>
+    <string name="gfx_cmp_caption">%1$s: %2$s · %3$s</string>
+    <string name="gfx_cmp_apply">Застосувати %1$s</string>
+    <string name="gfx_cmp_stored">Зараз діє</string>
+    <string name="gfx_cmp_grid">Сцени × пресети</string>
+    <string name="gfx_cmp_grid_hint">Дотик — застосувати, довгий дотик — у плитку А чи Б.</string>
+    <string name="gfx_cmp_into">У плитку %1$s</string>
+</resources>

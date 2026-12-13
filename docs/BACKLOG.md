@@ -1382,6 +1382,15 @@ where.
   status line shows the last frame's ms instead). A unit that slow is the one
   that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
   `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
+- **G5: 2026-12-13 — the car view's loop blocks the main thread while the GPU
+  compiles.** After 10 frames Filament skips (`beginFrame` false),
+  `FilamentCarView`'s loop calls `engine.flushAndWait()` on the main thread. On
+  the emulator, opening «Порівняння» (three views, new material variants) the
+  backend thread sat in `glLinkProgram` for minutes and the main thread waited in
+  `Engine.nFlushAndWait` from `FilamentCarView$frame$1.doFrame` the whole time
+  (`debuggerd -j`, 14:51 → 15:03: no app log line, then the pictures came). On a
+  weak unit a first visit with new variants could freeze the UI the same way.
+  `carview/FilamentCarView.kt` (the `skipped >= 10` branch).
 
 ## Open
 

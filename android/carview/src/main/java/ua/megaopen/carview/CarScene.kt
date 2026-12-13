@@ -33,7 +33,8 @@ import java.nio.ByteOrder
  */
 internal class CarScene(
     private val assets: AssetManager,
-    private val model: CarModel,
+    /** The model shown (a compare tile's thumbnail camera aims at its centre). */
+    internal val model: CarModel,
     sceneDef: SceneDef,
     /** Made by FilamentCarView (the backend, the Vulkan -> GLES fallback); destroyed here. */
     val engine: Engine,
@@ -43,12 +44,14 @@ internal class CarScene(
     val view: View = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
-    private val rig: SceneRig
+    /** The lighting scene of [view] (a compare tile sets its clear colour again before this view draws). */
+    internal val rig: SceneRig
     private val post: Post
 
     private val materials = UbershaderProvider(engine)
-    private val loader = AssetLoader(engine, materials, EntityManager.get())
-    private val resources = ResourceLoader(engine)
+    /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
+    internal val loader = AssetLoader(engine, materials, EntityManager.get())
+    internal val resources = ResourceLoader(engine)
     private val car: FilamentAsset
     /** The car upside down under the see-through road: the floor's reflection (car.js: a Reflector). */
     private val mirror: FilamentAsset
@@ -225,8 +228,37 @@ internal class CarScene(
         shownDrive = d
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0) 1 else 0)
         val mirrorOn = d < 2 && params.reflect != Reflect.OFF && rig.def.floor.mirror
-        for (e in mirror.renderableEntities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, if (mirrorOn) 1 else 0)
+        // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
+        val others = mirrorOthers
+        val mask = if (others == null) (if (mirrorOn) 1 else 0) else (if (mirrorOn) MIRROR_BIT else 0) or (if (d < 2) others else 0)
+        for (e in mirror.renderableEntities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, mask)
+        view.setVisibleLayers(0xff, if (others == null) 1 else 1 or MIRROR_BIT)
     }
+
+    /**
+     * CompareView: the mirrored car is shown per view, each view seeing layer 0 (everything else)
+     * and its own bit: [MIRROR_BIT] for this view, the bits the other tiles set here for theirs
+     * (the tiles whose scene and params have the floor's reflection). Null: alone, layer 0.
+     */
+    internal var mirrorOthers: Int? = null
+        set(v) {
+            if (v == field) return
+            field = v
+            shownDrive = -1
+            showDriving()
+        }
+
+    /** Every entity of the model's assets (car, its mirror, halos, road): a compare tile's scene holds them too. */
+    internal fun shared(): IntArray = listOfNotNull(car, mirror, lamps, road).flatMap { it.entities.asList() }.toIntArray()
+
+    /** The road's ground (0: none): a compare tile draws it with its own floor material. */
+    internal val ground: Int get() = road.getFirstEntityByName("ground")
+
+    /** The car's bounds: a compare tile's [Post] places its blob by them. */
+    internal val carBox: com.google.android.filament.Box get() = car.boundingBox
+
+    /** The road style's share of the fog ([CarModel.RoadStyle.fog]): a compare tile's rig takes it too. */
+    internal val fogScale: Float get() = roadStyle.fog
 
     /**
      * The graphics params ([Post]) and the floor's reflection. A new [GfxParams.scene] or
@@ -259,11 +291,7 @@ internal class CarScene(
 
     fun resize(w: Int, h: Int) {
         view.viewport = Viewport(0, 0, w, h)
-        val aspect = w.toDouble() / h.coerceAtLeast(1)
-        // Wide windows keep the height; narrow ones (a third of the screen, a
-        // phone-like PiP) keep the car's length in: the field of view widens.
-        if (aspect >= Motion.WIDE_ASPECT) camera.setProjection(30.0, aspect, 0.1, 200.0, Camera.Fov.VERTICAL)
-        else camera.setProjection(Motion.narrowFovH(aspect), aspect, 0.1, 200.0, Camera.Fov.HORIZONTAL)
+        val aspect = project(camera, w, h)
         // a tall slot gets a lighter dusk behind the car: a red car does not melt into a black backdrop
         val tall = aspect < Motion.TALL_ASPECT
         if (tall != slotBackdrop) { slotBackdrop = tall; rig.tall(tall) }
@@ -287,7 +315,22 @@ internal class CarScene(
             t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), 0.0, 1.0, 0.0)
     }
 
-    private companion object {
+    internal companion object {
+        /** The mirrored car's layer bit for [view] while compared ([mirrorOthers]); a tile's bits are higher. */
+        const val MIRROR_BIT = 2
+
+        /**
+         * [camera]'s projection for a [w] x [h] viewport; returns the aspect. Wide windows keep the
+         * height; narrow ones (a third of the screen, a phone-like PiP) keep the car's length in:
+         * the field of view widens.
+         */
+        fun project(camera: Camera, w: Int, h: Int): Double {
+            val aspect = w.toDouble() / h.coerceAtLeast(1)
+            if (aspect >= Motion.WIDE_ASPECT) camera.setProjection(30.0, aspect, 0.1, 200.0, Camera.Fov.VERTICAL)
+            else camera.setProjection(Motion.narrowFovH(aspect), aspect, 0.1, 200.0, Camera.Fov.HORIZONTAL)
+            return aspect
+        }
+
         /** The chase camera's distance in a tall slot (share of the full-screen one). */
         const val SLOT_CHASE_PULL = 0.78f
         val CHASE_EYE = floatArrayOf(-8.3f, 3.1f, 0f)

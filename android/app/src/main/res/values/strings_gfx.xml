@@ -18,9 +18,6 @@
     <string name="gfx_of_high">High</string>
     <string name="gfx_of_ultra">Ultra</string>
 
-    <!-- the stub page (G0), until G5 builds the compare -->
-    <string name="gfx_stub">This page is being built.</string>
-
     <!-- Settings › Graphics (G4) -->
     <string name="gfx_engine">Engine</string>
     <string name="gfx_engine_gles">OpenGL ES</string>
