@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — Seen while writing the «Екрани з редактора» card (branch `feat/screens-web`).**
+  (1) `tools/check_rules.py` fails on the base (708b2dd, #371): 2 problems,
+  `src/app/KeyPath.cpp:351` `App::Ui::stepDisplay` and `:352`
+  `App::Ui::stepPicture` ("gestureFilter: the render state is App::Ui's: only
+  its asking calls"). (2) `tools/check_i18n.py` with `build/catalog.json`
+  present fails: "catalog: no words for k.arrows.15 (uk.json)". (3) The error
+  code `file_failed` is shared: `e.file_failed` says "not saved to the car
+  file", but `/api/screens` (ScreenStore save/select) answers it for the screens
+  file; the card shows its own words (`sc.scrFileFailed`), other routes reusing
+  the code would show the car-file text. Same for `bad_json` ("запит не
+  прочитано") on an uploaded file: the card says `bd.notJson`. (4) `call()` in
+  web/js/10-api.js had no way to send a raw body; it now takes a string as the
+  body as is (`application/json`), used only by `/api/screens`.
+
 - **2026-12-13 — Screen profiles on the board (branch `feat/screen-profiles-fw`).**
   (1) The box row is 15 cells in schema 1 (docs/screen-profile.md), the OEM
   box shows 16 (the 16th touches the vertical line, 2026-12-12). Kept at 15 as
