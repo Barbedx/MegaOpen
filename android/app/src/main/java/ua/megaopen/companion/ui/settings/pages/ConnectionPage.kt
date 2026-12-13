@@ -42,6 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.board.Discovery
+import ua.megaopen.companion.diag.ElmBridge
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.BlePermissions
 import ua.megaopen.companion.perm.Permissions
@@ -49,6 +50,8 @@ import ua.megaopen.companion.settings.ConnMode
 import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.RowState
+import ua.megaopen.companion.ui.StatusRow
 import ua.megaopen.companion.ui.ToggleRow
 import ua.megaopen.companion.ui.bleText
 import ua.megaopen.companion.ui.rememberClock
@@ -76,7 +79,28 @@ fun ConnectionPage(graph: AppGraph) {
         }
         if (s.connMode.ble) BleBoard(graph)
         if (s.connMode.wifi) WifiHost(graph)
+        ObdBridge(graph)
     }
+}
+
+// «OBD-міст» (diag/ElmBridge): the switch, the network option and the bridge's state.
+@Composable
+private fun ObdBridge(graph: AppGraph) {
+    val s by graph.settings.values.collectAsStateWithLifecycle()
+    val st by graph.obd.status.collectAsStateWithLifecycle()
+    Heading(stringResource(R.string.obd_title))
+    ToggleRow(stringResource(R.string.obd_on), s.obdOn, stringResource(R.string.obd_on_note)) { v -> graph.save { setObdOn(v) } }
+    if (!s.obdOn) return
+    ToggleRow(stringResource(R.string.obd_any), s.obdAny, stringResource(R.string.obd_any_note)) { v -> graph.save { setObdAny(v) } }
+    val (state, word) = when (st.state) {
+        ElmBridge.State.Off -> RowState.Idle to R.string.obd_state_off
+        ElmBridge.State.Listening -> RowState.Idle to R.string.obd_state_listening
+        ElmBridge.State.Client -> RowState.Ok to R.string.obd_state_client
+        ElmBridge.State.Failed -> RowState.Bad to R.string.obd_state_failed
+    }
+    val parts = listOfNotNull(stringResource(word), stringResource(R.string.obd_counts, st.commands),
+        st.lastError.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.obd_error, it) })
+    StatusRow(stringResource(R.string.obd_state), state, parts.joinToString(" · "))
 }
 
 // The board on Bluetooth: chosen once (a picker over the paired devices and a scan), then
