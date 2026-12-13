@@ -107,6 +107,8 @@
     <!-- the status line under the preview -->
     <string name="gfx_st_fps">%1$s fps</string>
     <string name="gfx_st_temp">%1$s °C</string>
+    <string name="gfx_st_ms">%1$s ms</string>
+    <string name="gfx_st_level">level %1$s/%2$s</string>
 
     <!-- «Машинка»: the scene chip and the compare -->
     <string name="gfx_scene_chip">Scene: %1$s</string>

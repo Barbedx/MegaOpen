@@ -13,8 +13,11 @@ import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.Door
 import ua.megaopen.carview.FilamentCarView
+import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.car.gfx.FrameFeed
+import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.car.stage.LookApplier
 
 /**
@@ -48,6 +51,8 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
     private val main = Handler(Looper.getMainLooper())
     private var frame: FrameLayout? = null
     private var car: FilamentCarView? = null
+    /** The car view's graphics (a small window: [Surface.SMALL]); made with the view, closed with it. */
+    private var graphics: GfxController.View? = null
     private var builtFor = ""          // the look the car was built with (model and car-only need a rebuild)
     private var shown = false          // the popup is up (or fading out)
     private var warming = false
@@ -157,6 +162,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         warming = false
         frame?.animate()?.cancel()
         val f = frame ?: return
+        graphics?.close(); graphics = null
         frame = null; car = null; side = ""; shown = false; builtFor = ""
         try { wm.removeView(f) } catch (_: Exception) {}
     }
@@ -168,7 +174,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
 
     /** The look through the shared applier, the graphics of a small window (a popup over another app); a new body rebuilds the window. */
     private fun applyLook(c: FilamentCarView, look: CarLook) =
-        LookApplier.apply(c, look, ctx.assets, surface = Surface.SMALL)
+        LookApplier.apply(c, look, ctx.assets, graphics?.params ?: GfxParams())
 
     /** Builds the window parked (1 x 1 px, invisible). The slow part: do it ahead ([prewarm]). */
     private fun make(): FilamentCarView? {
@@ -176,6 +182,11 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
         val c = FilamentCarView(ctx).apply {
             model = CarModel.load(context.assets, look.body)
             carOnly = look.doorCarOnly
+            graphics?.close()
+            graphics = GfxController.of(ctx).view("door", Surface.SMALL).also { h ->
+                FrameFeed.attach(this, h)
+                h.onParams = { p -> LookApplier.gfx(this, p) }
+            }
         }
         applyLook(c, look)
         val f = FrameLayout(ctx).apply {
@@ -200,6 +211,7 @@ class DoorWindow(private val ctx: Context, private val look: () -> CarLook) {
             frame = f; car = c; builtFor = buildKey(look)
             c
         } catch (_: Exception) {
+            graphics?.close(); graphics = null
             null      // the permission was taken back between the check and here
         }
     }

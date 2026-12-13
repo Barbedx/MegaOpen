@@ -1,10 +1,14 @@
 package ua.megaopen.companion.car.stage
 
+import android.annotation.SuppressLint
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Job
@@ -19,14 +23,19 @@ import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.FilamentCarView
+import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.car.gfx.FrameFeed
+import ua.megaopen.companion.car.gfx.GfxController
 
 /**
  * One activity's 3D car (architecture §3.3, §5.1): the [FilamentCarView] and everything that
  * drives it: the model, the look (the settings' `car`, applied part by part through
- * [LookApplier]: colour and quality live, a new body rebuilds the model), the frames
- * (`graph.car.frames`, while the activity is started) and the CC's roof swap behind a veil.
+ * [LookApplier]: colour, lamps, plate and road live, a new body rebuilds the model), its
+ * graphics (a [GfxController.View]: the params on every change, the frames back for the
+ * governor, the [surface] it is drawn on), the frames (`graph.car.frames`, while the activity
+ * is started) and the CC's roof swap behind a veil.
  * MainActivity has one (its shell moves it between the pages, [CarStageView]), CarActivity
  * another (its own task, for PiP).
  *
@@ -67,7 +76,15 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
     private var roofUpShown = false
     private var roofJob: Job? = null
 
+    /** This view's graphics: the params from GfxController, its frames back to the governor. */
+    private val graphics = graph.gfx.view(name, Surface.FULL).apply {
+        onParams = { p -> _view.value?.let { LookApplier.gfx(it, p) } }
+    }
+
     init {
+        activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) { graphics.close() }
+        })
         scope.launch {
             graph.settings.values.filter { it.loaded }.map { it.car }.distinctUntilChanged().collect { take(it) }
         }
@@ -96,6 +113,13 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
         _view.value?.paused = p
     }
 
+    /**
+     * Where the view is drawn: [Surface.FULL] (the overview, «Машинка», CarActivity full
+     * screen), [Surface.SIDE] (beside a settings page), [Surface.SMALL] (PiP, the launcher's
+     * slot, a split screen). The graphics follow it (§3 «Бюджет малих вікон»).
+     */
+    fun surface(s: Surface) { graphics.surface = s }
+
     /** Shows [s] at once (the car by hand; the frames carry it too, via CarFeed.manual). */
     fun show(s: CarState) { _view.value?.set(s) }
 
@@ -113,13 +137,16 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
             v.model = CarModel.load(assets, l.body)
             rebuild(v, "body ${l.body}")
         }
-        LookApplier.apply(v, l, assets, parts)
+        LookApplier.apply(v, l, assets, graphics.params, parts)
     }
 
+    @SuppressLint("ClickableViewAccessibility")   // the listener only watches; the view handles the touch
     private fun build(l: CarLook) {
         val v = FilamentCarView(activity).apply {
             model = CarModel.load(assets, l.body)
-            onFps = { _fps.value = it }
+            FrameFeed.attach(this, graphics) { _fps.value = it }
+            // the finger on this view: it keeps its budget while other views are live (FilamentCarView still gets the touch)
+            setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) graphics.touch(); false }
             onError = { _error.value = it; Log.w(TAG, "stage $name: 3D error: $it") }
             onTap = tap
             paused = this@CarStage.paused
@@ -128,7 +155,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
                 override fun onViewDetachedFromWindow(v: View) { Log.i(TAG, "stage $name: scene stopped (detached)") }
             })
         }
-        LookApplier.apply(v, l, assets)
+        LookApplier.apply(v, l, assets, graphics.params)
         graph.car.frames.value?.let { v.set(it.state) }
         _view.value = v
     }

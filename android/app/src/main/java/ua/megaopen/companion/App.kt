@@ -23,6 +23,7 @@ import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.car.CarPresence
 import ua.megaopen.companion.car.SyuCanbus
+import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
@@ -67,7 +68,7 @@ class AppGraph(app: Application) {
     val boardLog = BoardLog(scope, connection)
     /** The music's beat to the board's street screen (Visualizer), run by the service. */
     val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
-    val snapshot = SettingsSnapshot(app, boardLog)
+    val snapshot = SettingsSnapshot(app, boardLog, settings)
     val brightness = MsBrightness(app, boardLog)
     /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */
     val syu = SyuCanbus(app)
@@ -85,6 +86,11 @@ class AppGraph(app: Application) {
     val tyres = MutableStateFlow<ua.megaopen.companion.itpms.ItpmsAuto.View?>(null)
     /** Who shows the car now (MainActivity's scene, CarActivity): the door window's «Auto» stays away while any does. */
     val presence = CarPresence()
+    /**
+     * The graphics of every live car view (config, device class, governors, thermal) and what each
+     * surface draws now ([GfxController.now]); built on first use (the first car view or graphics page).
+     */
+    val gfx: GfxController by lazy { GfxController(app, this) }
     /** Every permission's state and how to ask for it; MainActivity refreshes it in onResume. */
     val permissions = Permissions(app)
     val updater = Updater(app)

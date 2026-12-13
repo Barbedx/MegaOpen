@@ -5,10 +5,6 @@ import org.junit.Test
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
 import ua.megaopen.carview.Plate
-import ua.megaopen.carview.gfx.Ao
-import ua.megaopen.carview.gfx.GfxParams
-import ua.megaopen.carview.gfx.Ibl
-import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.car.stage.LookApplier.Part
 
@@ -46,16 +42,5 @@ class LookApplierTest {
     @Test fun noLookFieldIsGraphics() {
         for (l in listOf(base.copy(body = "cc"), base.copy(paint = 1), base.copy(road = "A"), base.copy(dev = true)))
             assertEquals(false, Part.Gfx in LookApplier.diff(base, l))
-    }
-
-    /** Until G3: «Середня» (today's MID); a small window under the eco caps (the door window's old MID cap). */
-    @Test fun theDefaultGraphicsPerSurface() {
-        assertEquals(GfxParams(), LookApplier.gfx(Surface.FULL))
-        assertEquals(GfxParams(), LookApplier.gfx(Surface.SIDE))
-        val small = LookApplier.gfx(Surface.SMALL)
-        assertEquals(30, small.fps)
-        assertEquals(Ao.OFF, small.ao)
-        assertEquals(Ibl.LOW, small.ibl)
-        assertEquals(GfxParams().aa, small.aa)
     }
 }

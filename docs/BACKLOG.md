@@ -1288,6 +1288,7 @@ where.
   The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
   per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
   conflict. `android/app/.../car/stage/CarStage.kt`.
+  (Fixed by G3, 4fab0ec.)
 - **G4: 2026-12-13 — the `dest` deep link to a settings page opened the
   Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
   Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
@@ -1345,6 +1346,42 @@ where.
   stays at the last check (or "") after the app sends a new file. The app's
   AppSync takes it as a hint only (a mismatch means "GET the file"), so
   nothing breaks, but `/api/cloud` shows a stale sha.
+- **G2: 2026-12-13 — the design names filament-utils' GPU filter, which cannot make 512.**
+  `companion-graphics.md` §2.3/§7 G2 say `IBLPrefilterContext` (filament-utils);
+  its Java API (1.74) has only `run(Texture)`, and the native default output is
+  256 px (`libs/iblprefilter/src/IBLPrefilterContext.cpp`: `width(256)`,
+  `max(256, 1 << (levels-1))`). G2 uses core Filament's
+  `Texture.generatePrefilterMipmap` (CPU, Filament's job threads) instead; no
+  filament-utils dependency. The doc's §2.3/§6/§7 wording is left as is.
+- **G2: 2026-12-13 — scenes.json is read by two caches.** `FilamentCarView`
+  (G1's) keeps `sceneTable` for the first scene, `SceneRig.scenes` the same
+  file for scene changes (`CarScene.apply`). One should go when G1 and G2 are
+  merged (FilamentCarView could call `SceneRig.scenes`).
+- **G2: 2026-12-13 — a gradient backdrop has no second colour in the schema.**
+  `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
+  `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
+  explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
+- **G3: 2026-12-13 — the parked door window's Filament engine keeps a core busy.**
+  Emulator, the car page in demo: `top -H` showed two `FEngine::loop` threads at
+  ~105 % each (the main stage and the door window, which is parked: 1 x 1 px,
+  `paused`, no frames posted), and the car drew 1-2 fps
+  (`gfx level=0/8 fps=1/30`). Not judged on a real unit; it may be the
+  emulator's GL translator draining queued work. If the DUDU shows it too, the
+  parked window should destroy its swap chain or its engine. `service/DoorWindow.kt`
+  (`park`, `PARK_AFTER_MS`), `carview/FilamentCarView.kt` (`paused`).
+- **JOIN: 2026-12-13 — the app reads gfx.json and scenes.json twice.**
+  `ui/gfx/GfxState.kt` `GfxTables` (G4) keeps its own `Presets`/`Scenes`, and
+  `car/gfx/GfxController` (G3) loads the same two files (`presets`, `scenes`);
+  carview has a third copy of scenes.json in `SceneRig.scenes`. The pages could
+  take `graph.gfx.presets`/`.scenes` and drop `GfxTables`. Not changed at the join.
+- **JOIN: 2026-12-13 — at a few fps the governor never gets a p90.**
+  The GPU times come one fence at a time (`FilamentCarView`: a new fence only
+  once the last one is read, so at most every other frame), and `FrameWindow`
+  wants `MIN_FRAMES` 8 in `windowS` 2 s. Emulator, car page and graphics page:
+  1-5 fps, `gfx level=0/8 … p90=-` in every line, so no step down ever (the
+  status line shows the last frame's ms instead). A unit that slow is the one
+  that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
+  `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
 
 ## Open
 

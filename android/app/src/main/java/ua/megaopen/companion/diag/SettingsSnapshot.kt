@@ -8,6 +8,7 @@ import android.os.Looper
 import android.provider.Settings
 import org.json.JSONObject
 import ua.megaopen.companion.board.BoardLog
+import ua.megaopen.companion.car.gfx.GfxTest
 import java.io.File
 
 /**
@@ -16,12 +17,17 @@ import java.io.File
  * levels) without adb in the car:
  *  - on each connection, what changed since the last snapshot this app saw
  *    (the first time: everything);
- *  - every row on [full] (the «Знімок налаштувань» button);
+ *  - every row on [full] (the «Знімок налаштувань» button), then the app's graphics
+ *    (companion-graphics.md §5: the stored `gfx` JSON, the device class, the last graphics test);
  *  - each change while the app runs, as it happens (`set <table> <key>: old -> new`).
  * What Android refuses this app to read is said as a count, never guessed.
  * Lines: `settings ...`, packed to [BoardLog.MAX].
  */
-class SettingsSnapshot(private val ctx: Context, private val log: BoardLog) {
+class SettingsSnapshot(
+    private val ctx: Context,
+    private val log: BoardLog,
+    private val settings: ua.megaopen.companion.settings.Settings,
+) {
     private class Table(val name: String, val uri: Uri)
 
     private val tables = listOf(
@@ -87,7 +93,34 @@ class SettingsSnapshot(private val ctx: Context, private val log: BoardLog) {
         known = now
         save(now)
         say("settings: snapshot by hand, ${now.size} rows; ${notes.joinToString(", ")}", now)
+        gfx()
     }
+
+    /**
+     * The graphics: `settings gfx {…}` (Settings.gfx as stored), `settings gfx class=…` (the
+     * measured class, its GL renderer, whether it was measured on this build) and the last
+     * «Тест графіки» report in short ([GfxTest.latest]).
+     */
+    private fun gfx() {
+        val s = settings.values.value
+        log.say("settings gfx ${s.gfx.encode()}".take(BoardLog.MAX))
+        val c = s.gfxClass
+        log.say(if (c == null) "settings gfx class=unknown (not measured)"
+            else "settings gfx class=${c.cls.id} gl=\"${cut(c.renderer)}\"${if (c.validFor(android.os.Build.FINGERPRINT.orEmpty())) "" else " (another build: measured again)"}")
+        val f = GfxTest.latest(ctx)
+        val r = try { if (f.exists()) JSONObject(f.readText()) else null } catch (_: Exception) { null }
+        if (r == null) { log.say("settings gfx test: none"); return }
+        val runs = r.optJSONArray("runs")
+        log.say("settings gfx test ${r.optString("at")} app=${r.optString("app")} class=${r.optString("class")} " +
+            "frames=${r.optString("frameSource")} runs=${runs?.length() ?: 0}")
+        if (runs != null) pack((0 until runs.length()).map { i ->
+            val o = runs.getJSONObject(i)
+            "${o.optString("preset")}/${o.optString("scene")} fps ${num(o, "fpsP50")}/${num(o, "fpsP90")} ms ${num(o, "frameMsP50")}/${num(o, "frameMsP90")}"
+        })
+    }
+
+    private fun num(o: JSONObject, k: String): String =
+        if (o.isNull(k)) "-" else String.format(java.util.Locale.US, "%.1f", o.optDouble(k))
 
     private fun say(head: String, rows: Map<String, String>) {
         log.say(head)

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarState
+import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.App
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.R
@@ -58,8 +59,10 @@ import ua.megaopen.companion.ui.slot
  *  - [EXTRA_PIP]: go into PiP as soon as the scene is ready (the «Машинка» section's PiP button).
  *    «PiP on leaving» (CarLook.autoPip) stays.
  * Debug extras (debug builds only): `test` (a CarDemo.parse spec: the car by hand), `view`
- * ("<yaw>,<pitch>,<distance>"), and `body`, `doorSize`, `doorCarOnly`, `doorOpacity` (written to
+ * ("<yaw>,<pitch>,<distance>"), `gfxLoad` (int, ms added to each frame's time: the governor
+ * steps down; 0 takes it off), and `body`, `doorSize`, `doorCarOnly`, `doorOpacity` (written to
  * the settings at start).
+ * A small window draws under the small windows' graphics budget ([Surface.SMALL]).
  */
 class CarActivity : ComponentActivity() {
     companion object {
@@ -115,6 +118,8 @@ class CarActivity : ComponentActivity() {
     // adb: --es test "<CarDemo.parse spec>" --es view "<yaw>,<pitch>,<distance>": a fixed scene to look at.
     private fun testIntent(i: Intent?) {
         if (!BuildConfig.DEBUG) return   // adb test hooks: debug builds only
+        // --ei gfxLoad N: N ms added to every frame's time of every car view (the governor's check); 0: off
+        if (i?.hasExtra("gfxLoad") == true) graph.gfx.loadMs = i.getIntExtra("gfxLoad", 0)
         i?.getStringExtra("test")?.let { hand(CarDemo.parse(it)) }
         i?.getStringExtra("view")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 3 }
             ?.let { stage.lookFrom(it[0], it[1], it[2]) }
@@ -198,7 +203,10 @@ class CarActivity : ComponentActivity() {
             // nothing over it; a tap on it opens the app full screen. Measured live: resizing the
             // window switches at once (maxWidth/maxHeight are read for that).
             val small = pip || (maxWidth.value > 0f && maxHeight.value > 0f && slot(this@CarActivity).first)
-            SideEffect { stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null) }
+            SideEffect {
+                stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null)
+                stage.surface(if (small) Surface.SMALL else Surface.FULL)   // the small windows' graphics budget
+            }
             if (small) return@BoxWithConstraints
             CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
             Column(Modifier.align(Alignment.TopEnd).padding(Dimens.Pad), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
