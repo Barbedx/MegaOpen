@@ -66,7 +66,7 @@ fun GraphicsPage(graph: AppGraph) {
 
         Heading(stringResource(R.string.gfx_preset))
         GfxChoiceRow(qualityName(c), Preset.entries, c.preset, { stringResource(presetName(it)) }) { p ->
-            graph.editGfx { it.copy(preset = p) }
+            graph.editGfx { it.withPreset(p) }
         }
         if (now != null) {
             if (c.preset == Preset.AUTO) {

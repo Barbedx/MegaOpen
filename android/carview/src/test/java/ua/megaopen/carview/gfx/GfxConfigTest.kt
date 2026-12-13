@@ -16,6 +16,18 @@ class GfxConfigTest {
         assertFalse(c.custom)
     }
 
+    @Test fun pickingAPresetDropsThePinnedValues() {
+        val c = GfxConfig(Preset.MID, "dusk", Backend.VULKAN, GfxOver(aa = Aa.TAA, ev = 0.3f), Small.SAME)
+        assertTrue(c.custom)
+        val h = c.withPreset(Preset.HIGH)
+        assertEquals(Preset.HIGH, h.preset)
+        assertFalse(h.custom)
+        // the scene, the engine and the small windows are not the preset's
+        assertEquals("dusk", h.scene)
+        assertEquals(Backend.VULKAN, h.backend)
+        assertEquals(Small.SAME, h.small)
+    }
+
     @Test fun roundTrip() {
         val c = GfxConfig(Preset.HIGH, "night", Backend.VULKAN,
             GfxOver(scale = 1.5f, fps = 60, aa = Aa.TAA, shadows = Shadows.SOFT, shadowRes = 4096, shadowSoft = 0.3f, ao = Ao.HIGH,

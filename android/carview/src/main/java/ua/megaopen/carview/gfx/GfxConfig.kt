@@ -25,6 +25,9 @@ data class GfxConfig(
 ) {
     val custom: Boolean get() = !over.isEmpty()
 
+    /** Picking a preset drops every pinned value, as in games (owner, 2026-12-13): «Свій» only after a manual change. */
+    fun withPreset(p: Preset): GfxConfig = copy(preset = p, over = GfxOver())
+
     fun toJson(): JSONObject = JSONObject().put("v", VERSION).put("preset", preset.id).put("scene", scene)
         .put("backend", backend.id).put("over", over.toJson()).put("small", small.id)
 
