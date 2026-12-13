@@ -17,6 +17,19 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13 — Left over from the OEM-bytes pass (branch `fix/affa3-oem-bytes`).**
+  (1) The `keyPopup` setting (`SettingsRegistry.cpp:425`, «Key popup») now does
+  nothing: `PanelOps::postPopup` refuses (no OEM `74`). It still shows on the page.
+  (2) The two-row panel menu always sends the screen with `[2] = 7E` and moves the
+  bar with `07 29 01 7F`; the OEM resends the whole screen with `[2] = 7F`, `[8] = 07`,
+  `[35] = 00` when the selection reaches the bottom row (`MENU SAVED DEST
+  MEMORIES … .csv` L30), then the highlight. Bytes are OEM, the sequence is ours
+  (`src/app/PanelMenu.cpp`, `src/ui/MenuEngine.*`). (3) Not in the pass, still off
+  the OEM: `KeySource::Wire` transmits `1C1 03 89 ..` (audit section 2 row 11, no
+  OEM capture or image), the selectable `kLegacyHello` (row 4), and the probe /
+  nav-sweep cards (audit section 4). (4) `PaneText::pages`/`page` keep their
+  `width` parameter though every caller now passes `LINE`.
+
 - **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
   Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
   (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←

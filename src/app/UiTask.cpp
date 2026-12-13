@@ -115,7 +115,7 @@ namespace App
             char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
             bool     s_paneTextKnown = false;
             uint32_t s_paneTextMs = 0;
-            char     s_streetSent[MegaOpen::PaneText::LINE_LONG + 1] = {0};
+            char     s_streetSent[MegaOpen::PaneText::LINE + 1] = {0};
             bool     s_streetKnown = false;
             bool     s_streetIdle = false;     // the street screen shows car data: nothing plays (autoShowsCar)
             uint32_t s_streetMs = 0;
@@ -604,10 +604,12 @@ namespace App
                 // text on the picture stay off.
                 const bool picMode = Cfg::isBox(g_screenMode) && ps.carminat && g_mediaAuto;
                 s_boxPage = (MegaOpen::BoxPages::Page)Cfg::boxPage(g_screenMode);
-                // The street screen (Street): two rows of now-playing beside the
-                // picture in the OEM's guidance street line, which the panel wraps 15
-                // a row, its clock and temperature cells under them (rc2 S6/S7); our
-                // text in the right cell (Cfg::PaneValue). The info rows are not sent.
+                // The street screen (Street): the picture in the OEM's guidance
+                // layout, its clock and temperature cells (rc2 S6/S7); our text in the
+                // right cell (Cfg::PaneValue). The info rows are not sent. Its two rows
+                // beside the picture (now-playing or car values, up to 30 characters in
+                // one `B3 52`) are OFF since the OEM-bytes pass (docs/oem-audit.md,
+                // section 2 row 6): the firmware never sends more than 15 there.
                 const bool streetMode = g_screenMode == (uint8_t)Cfg::ScreenMode::Street && ps.carminat;
                 static bool s_streetModeWas = false;
                 if (streetMode != s_streetModeWas) { g_paneResend = true; s_streetKnown = false; }
@@ -842,62 +844,14 @@ namespace App
                 }
 
                 // ---- the line beside the picture (Cfg::PaneLine) --------------------
-                // The track in pages, or the car screen's first row; long street:
-                // the whole line in one frame (the panel wraps it), else the Becker
-                // cut, 15 a page. Worked out here: a picture takes it ahead of itself.
-                // The street mode: two rows (the title and the artist; two car values),
-                // each in pages of 15 at words, row 1 padded to 15 so the panel's own
-                // wrap (by characters, 15 a row: rc2 S6/S7) starts row 2.
-                const bool lineOn = !picMode && (streetMode ||
-                                                 (paneShown && g_paneLine != (uint8_t)Cfg::PaneLine::Off));
-                const uint8_t lineW = streetMode ? MegaOpen::PaneText::LINE_LONG : MegaOpen::PaneText::LINE;
-                char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
-                if (lineOn && streetMode && s_streetIdle) {
-                    // Nothing plays: the car screen's first two rows (Display › Car), 15 each.
-                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
-                    char r1[R + 1] = "", r2[R + 1] = "";
-                    if (s_d.car) {
-                        auto val = [&](uint8_t sg) {
-                            return MenuUi::TripVal{s_d.car->get(sg),
-                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
-                                                   true, s_d.car->has(sg)};
-                        };
-                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
-                            char r3[R + 1];
-                            char* rows[3] = {r1, r2, r3};
-                            MenuUi::tripRows(rows, R + 1, R, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
-                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
-                        } else {
-                            char* rows[2] = {r1, r2};
-                            for (uint8_t i = 0; i < 2; ++i) {
-                                const uint8_t sg = streetSig[i];
-                                if (sg < Vehicle::SIG_COUNT)
-                                    MenuUi::signalRow(rows[i], R + 1, R, Vehicle::meta(sg), s_d.car->get(sg),
-                                                      val(sg).fresh, true);
-                            }
-                        }
-                    }
-                    MegaOpen::PaneText::twoRows(r1, r2, line);
-                } else if (lineOn && streetMode) {
-                    const char* t = g_media3.title();
-                    const char* a = g_media3.artist();
-                    // Row 2 takes turns: the artist, then the album (when there is one).
-                    if (g_media3.album()[0] &&
-                        ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2)
-                        a = g_media3.album();
-                    if (!strcmp(t, "---")) t = "";     // the head unit's placeholder
-                    char src[sizeof(s_lineSrc)];
-                    snprintf(src, sizeof(src), "%s\n%s", t, a);
-                    if (strcmp(src, s_lineSrc) != 0) {
-                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
-                        s_lineSinceMs = now;
-                    }
-                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
-                    char r1[R + 1], r2[R + 1];
-                    MegaOpen::PaneText::pageAt(t, now - s_lineSinceMs, r1, R);
-                    MegaOpen::PaneText::pageAt(a, now - s_lineSinceMs, r2, R);
-                    MegaOpen::PaneText::twoRows(r1, r2, line);
-                } else if (lineOn) {
+                // The track in pages, or the car screen's first row, the Becker cut
+                // (the firmware's 15), a page at a time. Worked out here: a picture
+                // takes it ahead of itself. Not on the street screen (see streetMode).
+                const bool lineOn = !picMode && !streetMode && paneShown &&
+                                    g_paneLine != (uint8_t)Cfg::PaneLine::Off;
+                const uint8_t lineW = MegaOpen::PaneText::LINE;
+                char line[MegaOpen::PaneText::LINE + 1] = {0};
+                if (lineOn) {
                     char src[sizeof(s_lineSrc)] = {0};
                     if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
                         MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));
@@ -930,9 +884,7 @@ namespace App
                     PanelOps::Req r;
                     r.op = PanelOps::Op::NavStreet;
                     r.p[0] = navLayout;
-                    // Longer than r.a: the text by pointer (copied at the call).
-                    r.img = reinterpret_cast<const uint8_t*>(line);
-                    r.u16 = lineW;
+                    snprintf(r.a, sizeof(r.a), "%s", line);
                     r.deliberate = false;
                     r.yields = true;
                     r.epoch  = s_holdSeq;
