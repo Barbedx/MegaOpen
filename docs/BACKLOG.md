@@ -1288,6 +1288,10 @@ where.
   The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
   per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
   conflict. `android/app/.../car/stage/CarStage.kt`.
+- **G4: 2026-12-13 — the `dest` deep link to a settings page opened the
+  Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
+  Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
+  links / `MainActivity` `--es dest`.
 
 ## Open
 
