@@ -358,6 +358,103 @@ void test_reply_over_the_room_is_bad()
     TEST_ASSERT_EQUAL(1, g_sent.size());            // no FC for a reply we cannot hold
 }
 
+
+// ---- pinned before the CAN redesign (2026-12-14): the adapter's ISO-TP as it
+// behaves today, beyond the cases above.
+
+void test_pin_a_7f_to_our_first_frame_ends_the_request()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    uint8_t r[20] = {0x2E};
+    t.start(0x7E0, r, 20, 0, 1000, true, true);
+    rx(t, 0x7E8, {0x03, 0x7F, 0x2E, 0x22}, 10);              // refused before any FC
+    TEST_ASSERT_EQUAL(St::Negative, t.status());
+    TEST_ASSERT_EQUAL_HEX8(0x22, t.nrc());
+    t.tick(20);
+    TEST_ASSERT_EQUAL(1, g_sent.size());                      // no consecutive frame after it
+}
+
+void test_pin_an_ecu_flow_control_outside_a_long_request_is_ignored()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    const uint8_t r[] = {0x21, 0xA0};
+    t.start(0x7E0, r, 2, 0, 1000, false, false);
+    rx(t, 0x7E8, {0x30, 0x00, 0x00}, 5);
+    TEST_ASSERT_EQUAL(St::Waiting, t.status());
+    TEST_ASSERT_EQUAL(1, g_sent.size());
+    t.tick(1000);                                             // and it did not restart the timer
+    TEST_ASSERT_EQUAL(St::Timeout, t.status());
+}
+
+void test_pin_flow_control_overflow_and_short_are_bad()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    uint8_t r[20] = {0x2E};
+    t.start(0x7E0, r, 20, 0, 1000, true, true);
+    rx(t, 0x7E8, {0x32, 0x00, 0x00}, 5);
+    TEST_ASSERT_EQUAL(St::Bad, t.status());
+    t.clear();
+    t.start(0x7E0, r, 20, 10, 1000, true, true);
+    rx(t, 0x7E8, {0x30, 0x00}, 15);
+    TEST_ASSERT_EQUAL(St::Bad, t.status());
+}
+
+void test_pin_a_full_controller_queue_retries_the_consecutive_frame()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    uint8_t r[20] = {0x2E};
+    t.start(0x7E0, r, 20, 0, 1000, true, true);
+    g_sendOk = false;                                         // the queue is full
+    rx(t, 0x7E8, {0x30, 0x00, 0x00}, 5);
+    TEST_ASSERT_EQUAL(St::Waiting, t.status());
+    TEST_ASSERT_EQUAL(1, g_sent.size());
+    g_sendOk = true;
+    t.tick(6);
+    TEST_ASSERT_EQUAL(3, g_sent.size());                      // both CFs, sequence 1 and 2
+    TEST_ASSERT_EQUAL_HEX8(0x21, g_sent[1].d[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x22, g_sent[2].d[0]);
+}
+
+void test_pin_functional_locks_on_the_first_responder_whichever()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    const uint8_t r[] = {0x01, 0x00};
+    t.start(FUNCTIONAL, r, 2, 0, 1000, false, false);
+    rx(t, 0x7E9, {0x10, 0x08, 0x41, 0x00, 1, 2, 3, 4}, 1);   // the gearbox first
+    TEST_ASSERT_EQUAL_HEX32(0x7E1, g_sent[1].id);             // FC to its physical id
+    rx(t, 0x7E8, {0x06, 0x41, 0x00, 9, 9, 9, 9}, 2);          // the engine: not ours now
+    TEST_ASSERT_EQUAL(St::Waiting, t.status());
+    rx(t, 0x7E9, {0x21, 5, 6}, 3);
+    TEST_ASSERT_EQUAL(St::Ok, t.status());
+    TEST_ASSERT_EQUAL_HEX32(0x7E9, t.respId());
+    rx(t, 0x7F0, {0x02, 0x41, 0x00}, 4);                      // outside 7E8..7EF never
+}
+
+void test_pin_pending_then_a_long_reply()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    const uint8_t r[] = {0x21, 0x80};
+    t.start(0x745, r, 2, 0, 1000, false, false);
+    rx(t, 0x765, {0x03, 0x7F, 0x21, 0x78}, 100);
+    t.tick(4000);
+    TEST_ASSERT_EQUAL(St::Waiting, t.status());
+    rx(t, 0x765, {0x10, 0x09, 0x61, 0x80, 1, 2, 3, 4}, 4500);
+    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent.back().id);         // FC
+    rx(t, 0x765, {0x21, 5, 6, 7}, 4510);
+    TEST_ASSERT_EQUAL(St::Ok, t.status());
+    TEST_ASSERT_EQUAL_UINT16(9, t.replyLen());
+}
+
+void test_pin_one_request_at_a_time()
+{
+    Transfer t(fakeSend, nullptr, g_buf, sizeof(g_buf));
+    const uint8_t r[] = {0x21, 0x80};
+    TEST_ASSERT_EQUAL(Verdict::Ok, t.start(0x7E0, r, 2, 0, 1000, false, false));
+    TEST_ASSERT_EQUAL(Verdict::Param, t.start(0x745, r, 2, 1, 1000, false, false));
+    TEST_ASSERT_EQUAL(1, g_sent.size());
+    TEST_ASSERT_EQUAL(St::Waiting, t.status());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -383,5 +480,12 @@ int main(int, char**)
     RUN_TEST(test_functional_takes_the_first_ecu);
     RUN_TEST(test_bad_sequence_and_send_failure);
     RUN_TEST(test_reply_over_the_room_is_bad);
+    RUN_TEST(test_pin_a_7f_to_our_first_frame_ends_the_request);
+    RUN_TEST(test_pin_an_ecu_flow_control_outside_a_long_request_is_ignored);
+    RUN_TEST(test_pin_flow_control_overflow_and_short_are_bad);
+    RUN_TEST(test_pin_a_full_controller_queue_retries_the_consecutive_frame);
+    RUN_TEST(test_pin_functional_locks_on_the_first_responder_whichever);
+    RUN_TEST(test_pin_pending_then_a_long_reply);
+    RUN_TEST(test_pin_one_request_at_a_time);
     return UNITY_END();
 }
