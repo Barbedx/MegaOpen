@@ -4,6 +4,7 @@
 #include "ScreenStore.h"
 #include "../display/BeatPane.h"
 #include "../display/MediaPane.h"
+#include "../display/MusicViz.h"
 #include "../display/ScreenPictures.h"
 #include "../media/AppBeat.h"
 #include "../utils/PsHeap.h"
@@ -125,6 +126,9 @@ namespace App
                     MegaOpen::MediaPane::Scene of[SLOTS];
                     uint8_t n = 0;
                     MegaOpen::BeatPane beat;
+                    // #369's pictures in time with the music, by name (scene:scope ...).
+                    MegaOpen::MusicViz viz[SLOTS];
+                    uint8_t nViz = 0;
                 };
                 Scenes* s_scenes = nullptr;   // PSRAM, at the first moving profile
 
@@ -148,7 +152,23 @@ namespace App
                         return true;
                     }
                     const MediaPane::Scene sc = MediaPane::sceneFromName(!strcmp(s, "spectrum") ? "media" : s);
-                    if (sc == MediaPane::Scene::Off) return false;   // a name the board does not know: nothing
+                    if (sc == MediaPane::Scene::Off) {
+                        const MegaOpen::MusicViz::Kind k = MegaOpen::MusicViz::fromName(s);
+                        if (strcmp(MegaOpen::MusicViz::name(k), s)) return false;   // a name the board does not know: nothing
+                        MegaOpen::MusicViz* v = nullptr;
+                        for (uint8_t i = 0; i < s_scenes->nViz && !v; ++i) if (s_scenes->viz[i].kind() == k) v = &s_scenes->viz[i];
+                        if (!v) {
+                            if (s_scenes->nViz >= Scenes::SLOTS) return false;
+                            v = &s_scenes->viz[s_scenes->nViz++];
+                            v->setKind(k);
+                        }
+                        // One feed a picture (MusicViz.h): pictures are made every pictureMs.
+                        uint8_t bands[AppBeat::BANDS] = {0}, level = 0;
+                        (void)AppBeat::take(bands, level, now);
+                        v->feed(bands, level);
+                        v->compose(out);
+                        return true;
+                    }
                     MediaPane* p = nullptr;
                     for (uint8_t i = 0; i < s_scenes->n && !p; ++i) if (s_scenes->of[i] == sc) p = &s_scenes->pane[i];
                     if (!p) {
@@ -219,6 +239,12 @@ namespace App
             {
                 auto& st = Screens::staged();
                 if (!Screens::placed()) return false;
+                // The firmware's screen up: a profile of its id redraws it (ScreenStore).
+                static uint8_t s_modeSeen = 0xFF;
+                if (g_screenMode != s_modeSeen) {
+                    s_modeSeen = g_screenMode;
+                    Screens::setMode(Cfg::screenModeId(g_screenMode));
+                }
                 if (st.applyIfDirty()) {
                     const Screens::Active& a = st.live();
                     if (a.seq != s_seq) {

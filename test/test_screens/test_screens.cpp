@@ -167,11 +167,11 @@ namespace
         return ScreenPictures::still(src, 0, out);
     }
 
-    std::string media[4];
+    std::string media[5];
     void ctxOf(const ScreenVec& v, Vals& vals, Screen::Ctx& c)
     {
         std::string m = v.media;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             const size_t e = m.find('\n');
             media[i] = m.substr(0, e);
             m = e == std::string::npos ? "" : m.substr(e + 1);
@@ -184,6 +184,7 @@ namespace
         c.artist = media[1].c_str();
         c.album = media[2].c_str();
         c.pos = media[3].c_str();
+        c.dur = media[4].c_str();
     }
 
     alignas(Rig) unsigned char g_rigMem[sizeof(Rig)];
@@ -201,9 +202,9 @@ namespace
         Screen::Ctx c;
         ctxOf(v, vals, c);
         static Screen::Played pl;
-        Screen::play(p, v.t, c, pl);
+        Screen::play(p, v.t, c, pl, v.pic);
         uint8_t bmp[Screen::BITMAP];
-        Screen::picture(Screen::pictureOf(p, 0), v.t, c, layerBits, &vals, bmp);
+        Screen::picture(Screen::pictureOf(p, v.pic), v.t, c, layerBits, &vals, bmp);
         static Screen::Calls calls;
         Screen::calls(p, pl, bmp, calls);
 
@@ -285,16 +286,43 @@ static void test_a_file_outside_the_schema_is_refused_with_the_editors_words()
     }
 }
 
-static void test_the_embedded_schema_is_the_contracts()
+static std::string fileText(const char* path)
 {
-    FILE* f = fopen("docs/screen-profile.schema.json", "rb");
-    TEST_ASSERT_NOT_NULL_MESSAGE(f, "run from the project root");
+    FILE* f = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, path);   // run from the project root
     std::string s;
     char b[1024];
     size_t n;
     while ((n = fread(b, 1, sizeof(b), f)) > 0) s.append(b, n);
     fclose(f);
-    TEST_ASSERT_EQUAL_STRING(s.c_str(), Screen::schemaText());
+    return s;
+}
+
+static void test_the_embedded_schema_is_the_contracts()
+{
+    TEST_ASSERT_EQUAL_STRING(fileText("docs/screen-profile.schema.json").c_str(), Screen::schemaText(1));
+    TEST_ASSERT_EQUAL_STRING(fileText("docs/screen-profile.schema-2.json").c_str(), Screen::schemaText(2));
+}
+
+// The board's built-in screens (src/display/ScreenDefaults.inc) are the file,
+// inside schema 2, and every profile of it loads.
+static void test_the_built_in_screens_are_the_default_file()
+{
+    const std::string want = fileText("docs/screen-profiles.default.json");
+    static const char kDefault[] =
+#include "display/ScreenDefaults.inc"
+        ;
+    TEST_ASSERT_EQUAL_STRING(want.c_str(), kDefault);
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, kDefault));
+    Screen::Errors e;
+    TEST_ASSERT_TRUE_MESSAGE(Screen::check(doc.as<JsonVariantConst>(), e), e.count ? e.text[0] : "");
+    static Screen::Profile p;
+    for (JsonObjectConst x : doc["profiles"].as<JsonArrayConst>()) TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), x["id"], p));
+    TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "general", p));
+    TEST_ASSERT_TRUE(p.nPics > 1);
+    TEST_ASSERT_EQUAL_STRING("gen:tiles", p.pics[0].layers[0].src);
+    TEST_ASSERT_TRUE(p.pics[0].layers[0].nTiles >= 3);
 }
 
 static void test_the_examples_load()
@@ -327,6 +355,7 @@ int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_embedded_schema_is_the_contracts);
+    RUN_TEST(test_the_built_in_screens_are_the_default_file);
     RUN_TEST(test_a_file_outside_the_schema_is_refused_with_the_editors_words);
     RUN_TEST(test_the_examples_load);
     RUN_TEST(test_our_still_pictures_are_the_editors);

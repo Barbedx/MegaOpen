@@ -30,19 +30,30 @@ const SchemaCheck = require(path.join(WEB, 'schema-check.js'));
 const { PROFILES } = require(path.join(WEB, 'profiles.js'));
 const AffaBytes = await require(path.join(WEB, 'affa-bytes.js')).init(require(path.join(WEB, 'affa-lib.js')));
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profile.schema.json'), 'utf8'));
+const SCHEMA2 = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profile.schema-2.json'), 'utf8'));
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profiles.example.json'), 'utf8'));
-const SIG = signals(), CTX = demoCtx(SIG), bits = Modes.picBits(bitmaps(AFFA3), AFFA3.Pic);
-const fileOf = profiles => ({ kind: 'megaopen-screen-profiles', schema: 1, profiles });
+const DEFAULT = JSON.parse(fs.readFileSync(path.join(ED, 'docs', 'screen-profiles.default.json'), 'utf8'));
+const GenPics = require(path.join(WEB, 'genpics.js'));
+const BITMAPS = bitmaps(AFFA3);
+GenPics.install(AFFA3, require(path.join(WEB, 'extra-pictures.js')), BITMAPS);
+const SIG = signals(), CTX = demoCtx(SIG), bits = Modes.picBits(BITMAPS, AFFA3.Pic, (l, t, c) => GenPics.draw(l, t, c, AFFA3));
+const v2 = p => Modes.needsSchema2(p);
+const fileOf = (profiles, schema = 1) => ({ kind: 'megaopen-screen-profiles', schema, profiles });
 const hex = b => Array.from(b, v => v.toString(16).toUpperCase().padStart(2, '0')).join('');
 
 // ---- the cases: a profile, a time, the values ----
 const cases = [];
-const add = (name, profile, t = 0, ctx = CTX) => cases.push({ name, profile, t, ctx });
+const add = (name, profile, t = 0, ctx = CTX, pic = 0) => cases.push({ name, profile, t, ctx, pic });
 const prof = (mode, lines, more) => Object.assign({ id: 't', mode, lines: lines.map(text => ({ text })) }, more);
 const T = [0, 1900, 5000, 61234];
 
 for (const p of PROFILES) for (const t of T) add('ours ' + p.id, p, t);
 for (const p of EXAMPLE.profiles) for (const t of T) add('example ' + p.id, p, t);
+// schema 2: the board's built-in screens, every picture of each set
+for (const p of DEFAULT.profiles) for (let i = 0; i < (p.pictures || [0]).length; ++i) for (const t of [0, 5000]) add('default ' + p.id + ' #' + i, p, t, CTX, i);
+add('dur', prof('full', ['{media.pos} / {media.dur}', '{media.dur:5}', '']));
+add('tiles stale', { id: 't', mode: 'box', lines: [{ text: 'GEN' }], pictures: [{ layers: [{ src: 'gen:tiles', tiles: [{ icon: 'temp', text: '{out_temp:num}°' }, { icon: 'batt', text: '{batt_v}' }, { icon: 'none', text: 'Ж{clock}' }] }] }] }, 0, Object.assign({}, CTX, { val: Object.assign({}, CTX.val, { out_temp: undefined }) }));
+add('tiles six blend', { id: 't', mode: 'info', lines: [{ text: 'a' }], pictures: [{ layers: [{ src: 'oem:block:96' }, { src: 'gen:tiles', blend: 'xor', tiles: ['temp', 'fuel', 'batt', 'cool', 'speed', 'rpm'].map((icon, k) => ({ icon, text: String(k * 111) })) }], caption: '{media.dur}' }] });
 for (const m of Modes.MODES) for (const t of [0, 5000]) add('blank ' + m.id, Modes.blank(m.id), t);
 // editor.test.mjs's own
 add('text aux', prof('text', ['AUX']));
@@ -101,20 +112,24 @@ add('control chars', prof('full', ['a{09}b{0D}c{01}d{00}e', '{41}{7F}{80}{FF}', 
 
 // ---- run them through the editor ----
 const used = (text, ctx) => Signals.used(text, ctx).filter(u => ctx.sig[u.name]).map(u => u.name);
-const out = cases.map(({ name, profile, t, ctx }) => {
-  const errs = SchemaCheck.check(SCHEMA, fileOf([profile]));
+const out = cases.map(({ name, profile, t, ctx, pic }) => {
+  const two = v2(profile), file = fileOf([profile], two ? 2 : 1);
+  const errs = SchemaCheck.check(two ? SCHEMA2 : SCHEMA, file);
   if (errs.length) throw new Error(name + ': ' + errs.join('; '));
-  const P = Modes.play(profile, t, ctx), layers = Modes.libLayers((profile.picture || {}).layers, bits, t);
+  const picture = Modes.pictureOf(profile, pic);
+  const P = Modes.play(profile, t, ctx, pic), layers = Modes.libLayers(picture.layers, bits, t, ctx);
   const calls = Modes.calls(P).map(c => c.slice(1));
   const res = AffaBytes.run(AffaBytes.picCalls(layers).concat(calls));
-  const texts = [(profile.lines || []).map(l => l.text), profile.picture && profile.picture.caption, profile.popup && profile.popup.text].flat().filter(Boolean);
+  const tiles = (picture.layers || []).flatMap(l => (l.tiles || []).map(x => x.text));
+  const texts = [(profile.lines || []).map(l => l.text), picture.caption, profile.popup && profile.popup.text, tiles].flat().filter(Boolean);
   const names = [...new Set(texts.flatMap(x => used(x, ctx)))];
-  const own = [...new Set(((profile.picture || {}).layers || []).map(l => l.src).filter(s => !/^(oem|raw):/.test(s)))];
+  // gen:* the board draws itself (TilePane, its own golden test): not handed over
+  const own = [...new Set((picture.layers || []).map(l => l.src).filter(s => !/^(oem|raw|gen):/.test(s)))];
   return {
-    name, t, profile: JSON.stringify(fileOf([profile])), id: profile.id,
+    name, t, pic, profile: JSON.stringify(file), id: profile.id,
     vals: names.map(n => n + '=' + (ctx.val[n] === undefined ? '' : ctx.val[n])).join(';'),
-    clock: ctx.clock || '', media: [ctx.media.title, ctx.media.artist, ctx.media.album, ctx.media.pos].map(x => x || '').join('\n'),
-    layers: own.map(s => s + '=' + hex(bits(s, t) || new Uint8Array(288))).join(';'),
+    clock: ctx.clock || '', media: [ctx.media.title, ctx.media.artist, ctx.media.album, ctx.media.pos, ctx.media.dur].map(x => x || '').join('\n'),
+    layers: own.map(s => s + '=' + hex(bits(s, t, picture.layers.find(l => l.src === s), ctx) || new Uint8Array(288))).join(';'),
     calls: res.filter(r => r.call !== 'pic' && r.call !== 'layer' && r.call !== 'layerRaw').map(r => r.call + ' ' + r.result).join(', '),
     frames: res.flatMap(r => AffaBytes.payloads(r.frames)).map(m => m.id + ':' + hex(m.bytes)).join(' '),
   };
@@ -133,7 +148,10 @@ const bad = [
   [1, 2],
   fileOf([{ id: 'oem_ok', mode: 'text', lines: [{ text: 'x' }], picture: { layers: [{ src: 'oem:block:160' }, { src: 'oem:block:0' }, { src: 'oem:block:99' }, { src: 'oem:box:7' }, { src: 'oem:block:05' }, { src: 'oem:box:8' }, { src: 'oem:block:1000' }] } }]),
 ];
-const errors = bad.map(f => ({ file: JSON.stringify(f), errs: SchemaCheck.check(SCHEMA, f) }));
+bad.push({ kind: 'megaopen-screen-profiles', schema: 3, profiles: [] });
+bad.push(fileOf([{ id: 'x', mode: 'box', lines: [], pictures: [{ name: 'n'.repeat(17), layers: [{ src: 'gen:tiles', tiles: [{ icon: 'moon', text: 'x'.repeat(25) }, { text: 'a' }] }, { src: 'scene:Bad' }, { src: 'bmp:' + 'a'.repeat(17) }, { src: 'gen:other' }] }].concat(Array(8).fill({ layers: [] })) }], 2));
+bad.push(fileOf([{ id: 'x', mode: 'box', lines: [], picture: { layers: [{ src: 'scene:tape' }] } }], 1));
+const errors = bad.map(f => ({ file: JSON.stringify(f), errs: SchemaCheck.check(f && f.schema === 2 ? SCHEMA2 : SCHEMA, f) }));
 
 // ---- the header ----
 const lit = s => { if (s.includes(')v"')) throw new Error('delimiter in ' + s); return 'R"v(' + s + ')v"'; };
@@ -142,10 +160,10 @@ const lines = [
   '// Do not edit: run it again. The editor\'s own frames for each profile.',
   '#pragma once',
   '#include <stdint.h>',
-  'struct ScreenVec { const char* name; uint32_t t; const char* file; const char* id; const char* vals; const char* clock;',
+  'struct ScreenVec { const char* name; uint32_t t; uint8_t pic; const char* file; const char* id; const char* vals; const char* clock;',
   '                   const char* media; const char* layers; const char* calls; const char* frames; };',
   'static const ScreenVec kScreenVecs[] = {',
-  ...out.map(v => '  {' + [JSON.stringify(v.name), v.t, lit(v.profile), JSON.stringify(v.id), JSON.stringify(v.vals), JSON.stringify(v.clock),
+  ...out.map(v => '  {' + [JSON.stringify(v.name), v.t, v.pic, lit(v.profile), JSON.stringify(v.id), JSON.stringify(v.vals), JSON.stringify(v.clock),
     lit(v.media), JSON.stringify(v.layers), JSON.stringify(v.calls), JSON.stringify(v.frames)].join(', ') + '},'),
   '};',
   'struct SchemaVec { const char* file; const char* errs; };',

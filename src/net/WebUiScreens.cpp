@@ -9,10 +9,11 @@
 #include "../utils/PsHeap.h"
 #include "../utils/PsramJson.h"
 
-// The screen editor's profiles (docs/screen-profile.md, schema 1), «Дисплей ›
+// The screen profiles (docs/screen-profile.md, schema 1 and 2), «Дисплей ›
 // Екрани з редактора»:
-//   GET  /api/screens          {active, bytes, profiles:[{id, name, mode}]}
-//   GET  /api/screens?file=1   the file itself, as the editor exported it
+//   GET  /api/screens          {active, ready, builtin, bytes, profiles:[{id, name, mode}]}
+//   GET  /api/screens?file=1   the file itself, as the editor exported it; the
+//                              built-in one (docs/screen-profiles.default.json) when none
 //   POST /api/screens          body = the editor's file: checked against
 //                              schema 1 (400 {error:"schema", errors:[...],
 //                              count} with the editor's words), then stored
@@ -22,7 +23,8 @@ void WebUi::routesScreens()
 {
     route("/api/screens", HTTP_GET, [](PsychicRequest* r) {
         if (paramBool(r, "file")) {
-            if (!LittleFS.exists(App::Screens::PATH)) return r->reply(404, "text/plain", "no_file");
+            // None of the owner's: the built-in one, to start from.
+            if (!LittleFS.exists(App::Screens::PATH)) return r->reply(200, "application/json", App::Screens::defaultText());
             PsychicFileResponse resp(r, LittleFS, App::Screens::PATH, "application/json", false);
             return resp.send();
         }
@@ -31,24 +33,28 @@ void WebUi::routesScreens()
         App::Screens::active(id, sizeof(id));
         d["active"] = id;
         d["ready"] = App::Screens::ready();
+        d["builtin"] = App::Screens::builtin();
         JsonArray list = d["profiles"].to<JsonArray>();
         File f = App::Screens::ready() ? LittleFS.open(App::Screens::PATH, "r") : File();
-        if (f) {
-            d["bytes"] = (uint32_t)f.size();
-            // Only the fields the list needs: the rest of the file stays on flash.
-            JsonDocument filter(&PsramJson::instance());
-            filter["profiles"][0]["id"] = true;
-            filter["profiles"][0]["name"] = true;
-            filter["profiles"][0]["mode"] = true;
-            JsonDocument file(&PsramJson::instance());
-            if (!deserializeJson(file, f, DeserializationOption::Filter(filter)))
+        // Only the fields the list needs: the rest of the file stays on flash.
+        JsonDocument filter(&PsramJson::instance());
+        filter["profiles"][0]["id"] = true;
+        filter["profiles"][0]["name"] = true;
+        filter["profiles"][0]["mode"] = true;
+        JsonDocument file(&PsramJson::instance());
+        if (f) d["bytes"] = (uint32_t)f.size();
+        else   d["bytes"] = (uint32_t)strlen(App::Screens::defaultText());
+        {
+            const bool bad = f ? (bool)deserializeJson(file, f, DeserializationOption::Filter(filter))
+                               : (bool)deserializeJson(file, App::Screens::defaultText(), DeserializationOption::Filter(filter));
+            if (!bad)
                 for (JsonObjectConst p : file["profiles"].as<JsonArrayConst>()) {
                     JsonObject o = list.add<JsonObject>();
                     o["id"] = p["id"];
                     o["name"] = p["name"];
                     o["mode"] = p["mode"];
                 }
-            f.close();
+            if (f) f.close();
         }
         return replyDoc(r, d);
     });

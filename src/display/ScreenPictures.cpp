@@ -5,6 +5,8 @@
 #include "CarIcon.h"
 #include "MediaPane.h"
 #include "PaneImages.h"
+#include "PaneArt.h"
+#include "CaptionTail.h"
 #include "../utils/PsHeap.h"
 
 namespace MegaOpen
@@ -30,6 +32,17 @@ namespace MegaOpen
                 affa::carminat::oemPicture(affa::carminat::PictureSet::Block, 100, out, affa::carminat::Blend::Or);
                 if (!strcmp(src, "bmp:arrow")) memset(out + 240, 0, MediaPane::BYTES - 240);
                 return true;
+            }
+            // #369's stills (PaneArt.h), as a bitmap or a scene name; #368's
+            // calibration pictures (CaptionTail), scene names captail_x<n>_<m|z|p>.
+            {
+                struct A { const char* name; const uint8_t* bits; };
+                static const A kArt[] = {{"cow_ufo", PaneArt::kCowUfo}, {"sunflower", PaneArt::kSunflower},
+                                         {"night_road", PaneArt::kNightRoad}, {"tryzub_heart", PaneArt::kTryzubHeart}};
+                const char* name = !strncmp(src, "bmp:", 4) ? src + 4 : !strncmp(src, "scene:", 6) ? src + 6 : nullptr;
+                for (const A& a : kArt)
+                    if (name && !strcmp(name, a.name)) { memcpy(out, a.bits, MediaPane::BYTES); return true; }
+                if (name && name == src + 6 && CaptionTail::fromScene(name, out)) return true;
             }
             if (!strcmp(src, "bmp:tryzub")) { memcpy(out, PaneImages::kTryzub, MediaPane::BYTES); return true; }
             if (!strcmp(src, "bmp:renault")) { memcpy(out, PaneImages::kRenault, MediaPane::BYTES); return true; }
