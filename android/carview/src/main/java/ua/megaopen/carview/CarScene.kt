@@ -31,15 +31,20 @@ import java.nio.ByteOrder
  * Every light and emissive value below is in display units (1 = full white before tone
  * mapping, the camera's exposure at 1).
  */
-internal class CarScene(private val assets: AssetManager, private val model: CarModel, sceneDef: SceneDef) {
-    val engine: Engine = Engine.create()
+internal class CarScene(
+    private val assets: AssetManager,
+    private val model: CarModel,
+    sceneDef: SceneDef,
+    /** Made by FilamentCarView (the backend, the Vulkan -> GLES fallback); destroyed here. */
+    val engine: Engine,
+) {
     val renderer: Renderer = engine.createRenderer()
     val scene: Scene = engine.createScene()
     val view: View = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
     private val rig: SceneRig
-    private val post = Post(engine, view, camera)
+    private val post: Post
 
     private val materials = UbershaderProvider(engine)
     private val loader = AssetLoader(engine, materials, EntityManager.get())
@@ -158,6 +163,7 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         view.scene = scene
         view.camera = camera
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
+        post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
         setLamps(0)
     }
 
@@ -505,13 +511,19 @@ internal class CarScene(private val assets: AssetManager, private val model: Car
         setLamps(mask)
     }
 
+    /** The rig built its lights again (G2's scene change calls this): [Post] sets their shadow maps again. */
+    fun relight() = post.relight()
+
+    /** [Post.still]: the adaptive AA's SSAA frame before the view sleeps. */
+    fun still(on: Boolean): Boolean = post.still(on)
+
     fun destroy() {
+        post.destroy()   // first: the blob is the loader's asset
         for (a in listOfNotNull(car, mirror, lamps, road)) { scene.removeEntities(a.entities); loader.destroyAsset(a) }
         materials.destroyMaterials(); materials.destroy()
         loader.destroy(); resources.destroy()
         rig.destroy()
         plateTexture?.let { engine.destroyTexture(it) }
-        post.destroy()
         for (e in lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
