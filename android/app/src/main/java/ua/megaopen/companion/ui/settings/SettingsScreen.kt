@@ -1,8 +1,17 @@
 package ua.megaopen.companion.ui.settings
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
+import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.ToggleRow
 import ua.megaopen.companion.ui.settings.pages.AlertsVoicePage
 import ua.megaopen.companion.ui.settings.pages.BoardPage
 import ua.megaopen.companion.ui.settings.pages.CarBehaviourPage
@@ -12,25 +21,43 @@ import ua.megaopen.companion.ui.settings.pages.OverviewSetsPage
 import ua.megaopen.companion.ui.settings.pages.PermissionsPage
 import ua.megaopen.companion.ui.settings.pages.TyresPage
 import ua.megaopen.companion.ui.settings.pages.UpdatesPage
+import ua.megaopen.companion.ui.settings.pages.saveCar
 import ua.megaopen.companion.ui.shell.Dest
 import ua.megaopen.companion.ui.shell.ListDetail
 import ua.megaopen.companion.ui.shell.ListEntry
 import ua.megaopen.companion.ui.shell.LocalNav
 import ua.megaopen.companion.ui.shell.SettingsPage
+import ua.megaopen.companion.update.ready
 
 /**
  * The Settings section (architecture §3.8): the list of [SettingsPage]s and the open one
  * ([ListDetail]). AppShell calls it with the address's page (null: none open); the
- * signature `SettingsScreen(graph, page)` is the shell's contract. In wave 1 only P04
- * changes this file (the «Режим розробника» row in the footer, the badges).
+ * signature `SettingsScreen(graph, page)` is the shell's contract. The list marks Updates
+ * when one is ready and Permissions when one is missing (mockup 5); its last row is
+ * «Режим розробника» (`car.dev`: Service's «Car by hand» and the fps counter).
  */
 @Composable
 fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
     val nav = LocalNav.current
+    val s by graph.settings.values.collectAsStateWithLifecycle()
+    val update by graph.update.state.collectAsStateWithLifecycle()
+    val perms by graph.permissions.status.collectAsStateWithLifecycle()
     ListDetail(
-        entries = SettingsPage.entries.map { ListEntry(it, title(it)) },
+        entries = SettingsPage.entries.map { p ->
+            ListEntry(p, title(p), badge = when {
+                p == SettingsPage.Updates && update.ready -> UpdateBadge
+                p == SettingsPage.Permissions && perms.missing.isNotEmpty() -> PermBadge
+                else -> null
+            })
+        },
         selected = page,
         onSelect = { nav.go(Dest.Settings(it)) },
+        footer = {
+            ToggleRow(stringResource(R.string.set_dev), s.car.dev, stringResource(R.string.set_dev_note)) { on ->
+                // off takes the demo drive with it (CarSettingsSheet's rule)
+                graph.saveCar(s.car.copy(dev = on, demo = on && s.car.demo))
+            }
+        },
     ) { p ->
         when (p) {
             SettingsPage.Connection -> ConnectionPage(graph)
@@ -44,6 +71,14 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
             SettingsPage.Board -> BoardPage(graph)
         }
     }
+}
+
+private val UpdateBadge: @Composable () -> Unit = {
+    Icon(Icons.Filled.SystemUpdate, stringResource(R.string.set_badge_update), tint = Palette.Ok)
+}
+
+private val PermBadge: @Composable () -> Unit = {
+    Icon(Icons.Filled.Warning, stringResource(R.string.set_badge_perm), tint = Palette.Warn)
 }
 
 /** A page's name, as the list and the page's header say it. */

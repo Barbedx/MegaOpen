@@ -1284,6 +1284,18 @@ where.
   (P04's `ConnectionPage.kt:10` → `MoreScreen`) still does until P04 lands.
   Goes with MoreScreen in P07 (`ui/MoreScreen.kt:79`), with its `upd_*`
   strings in strings.xml.
+- **P04: 2026-12-12 — CarLook's door-window KDoc is on the wrong field.**
+  `/** The door window's opacity, %. */` sits right before the `doorCarOnly`
+  KDoc, so `doorCarOnly` has two comments and `doorOpacity` has none.
+  `android/.../car/CarLook.kt` (frozen contract, so not fixed here).
+- **P04: 2026-12-12 — `CarLook.pageOpacity` KDoc still says "narrow window's
+  tyres and graphs pages".** Since 88a1e01 it sets the opacity of the overview's
+  cards in portrait. The string `car_page_opacity` says the old meaning too
+  (Settings › Overview uses its own `set_card_opacity`). `car/CarLook.kt`,
+  `res/values*/strings.xml`.
+- **P04: 2026-12-12 — `ChoiceRow` in `ui/Rows.kt` cannot go without a
+  label.** A row of chips with no title (the repeat chips under each phrase)
+  draws an empty Text line, so AlertsVoicePage has its own FlowRow of chips.
 
 ## Open
 
