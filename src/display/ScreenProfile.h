@@ -28,9 +28,14 @@ namespace MegaOpen
 {
     namespace Screen
     {
-        constexpr int SCHEMA = 1;
+        // Schema 2 (docs/screen-profile-2.md) is schema 1 plus a set of
+        // pictures, gen:tiles, open scene and bitmap names, {media.dur}: a
+        // file of either is read, by its `schema`.
+        constexpr int SCHEMA = 2;
         constexpr uint8_t MAX_LINES  = 10;
         constexpr uint8_t MAX_LAYERS = 8;
+        constexpr uint8_t MAX_PICTURES = 8;
+        constexpr uint8_t MAX_TILES = 6;
         constexpr uint16_t BITMAP    = 288;
         // A field of the file in UTF-8: its maxLength in UTF-16 units, three
         // bytes a unit at most, and the NUL.
@@ -54,6 +59,11 @@ namespace MegaOpen
             Blend blend = Blend::Or;
             bool  raw = false;
             uint8_t bits[BITMAP] = {0};
+            // gen:tiles (schema 2): the pairs, TilePane::Icon and the text
+            // with its placeholders.
+            struct TileSpec { uint8_t icon = 0; char text[utf8Cap(24)] = {0}; };
+            uint8_t  nTiles = 0;
+            TileSpec tiles[MAX_TILES];
         };
 
         // The mode's fields with the editor's defaults under them (modes.js
@@ -84,6 +94,7 @@ namespace MegaOpen
         // caller's Bits (picture()), so a generated picture (live values,
         // the music's beat) is one more `src` there.
         struct Picture {
+            char    name[utf8Cap(16)] = {0};   // in a set (schema 2), for the page
             uint8_t nLayers = 0;
             Layer   layers[MAX_LAYERS];
             char    caption[utf8Cap(32)] = {0};
@@ -97,7 +108,10 @@ namespace MegaOpen
             Mode    mode = Mode::Text;
             uint8_t nLines = 0;
             Line    lines[MAX_LINES];
-            Picture pic;                       // schema 1: the one picture
+            // Schema 1's `picture` is pics[0]; schema 2's `pictures` are the set.
+            // Which one is up is the board's (pictureOf()).
+            uint8_t nPics = 0;
+            Picture pics[MAX_PICTURES];
             bool    popup = false;
             char    popupText[utf8Cap(48)] = {0};
             uint16_t popupMs = 0;
@@ -115,12 +129,15 @@ namespace MegaOpen
             uint16_t count = 0;
             void add(const char* at, const char* fmt, ...);
         };
-        // The whole file against schema 1. True when it is inside. The
+        // modes.js pictureOf(): picture `i` of the set, round; none = no layers.
+        const Picture& pictureOf(const Profile& p, uint8_t i);
+
+        // The whole file against its schema (1 or 2). True when it is inside. The
         // schema's document goes to `alloc` (PSRAM on the board), the
         // default allocator when null.
         bool check(JsonVariantConst file, Errors& e, ArduinoJson::Allocator* alloc = nullptr);
-        // The embedded schema (docs/screen-profile.schema.json, verbatim).
-        const char* schemaText();
+        // The embedded schemas (docs/screen-profile.schema.json, -2.json, verbatim).
+        const char* schemaText(int schema = 1);
         // Profile `id` of a checked file into `out`. False: no such id.
         bool load(JsonVariantConst file, const char* id, Profile& out);
 
@@ -152,11 +169,13 @@ namespace MegaOpen
             const char* artist = "";
             const char* album = "";
             const char* pos = "";
+            const char* dur = "";   // {media.dur}, schema 2
         };
 
         // The profile at `t` ms since it appeared (modes.js play()).
         struct Played {
             Mode    mode = Mode::Text;
+            uint8_t pic = 0;             // the picture of the set played
             Units   lines[MAX_LINES];
             uint8_t nLines = 0;
             Units   caption;
@@ -164,7 +183,7 @@ namespace MegaOpen
             bool    popup = false;
             Units   popupText;
         };
-        void play(const Profile& p, uint32_t t, const Ctx& ctx, Played& out);
+        void play(const Profile& p, uint32_t t, const Ctx& ctx, Played& out, uint8_t pic = 0);
 
         // signals.js resolve(): the placeholders of `text`, `width` the line's seen cells.
         void resolve(const char* text, uint8_t width, const Ctx& ctx, Units& out);
@@ -208,8 +227,10 @@ namespace MegaOpen
         // blends; the first layer is copied. `bits` gives a layer that is not
         // the library's (icon:, scene:, bmp:) at `t`: false = all dark.
         using Bits = bool (*)(void* user, const char* src, uint32_t t, uint8_t* out);
-        void picture(const Picture& p, uint32_t t, Bits bits, void* user, uint8_t* out);
-        // Has a layer that moves (scene:*, icon:clock): sent every pictureMs.
+        // A gen:tiles layer is drawn here (TilePane), its texts resolved with `ctx`.
+        void picture(const Picture& p, uint32_t t, const Ctx& ctx, Bits bits, void* user, uint8_t* out);
+        // Has a layer that moves or follows the values (scene:*, gen:*,
+        // icon:clock): made again every pictureMs, sent when it changed.
         bool moving(const Picture& p);
 
         // One call on the library.

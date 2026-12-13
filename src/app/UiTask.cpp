@@ -244,11 +244,11 @@ namespace App
             }
 
             // The right knob held and turned (#371): the display's next picture. A
-            // profile has one in schema 1 (a list waits for its schema); the
-            // firmware's screens step the pane's scene, as the carousel does.
+            // profile steps its set (schema 2 `pictures`); the firmware's
+            // screens step the pane's scene, as the carousel does.
             void stepPicture(int8_t dir)
             {
-                if (profileOn()) { LOGI("ui", "picture: the profile has one"); return; }
+                if (profilePicture(dir)) return;
                 using MegaOpen::MediaPane;
                 MediaPane::Scene s = g_pane.scene();
                 if (dir > 0) s = MediaPane::carouselNext(s);

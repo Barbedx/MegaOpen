@@ -47,9 +47,12 @@ namespace App
                 bool     s_popupArmed = false;
                 uint32_t s_popupEndMs = 0;
 
+                // The picture of the set on the glass (the right knob, #371); 0 on a new profile.
+                uint8_t s_picIdx = 0;
                 // The played screen and its calls (10 kB): PSRAM, at the first profile.
                 struct Work { Screen::Played played; Screen::Calls calls; };
                 Work* s_work = nullptr;
+                char s_dur[8] = "";
                 char s_clock[6] = "", s_pos[8] = "", s_title[MegaOpen::MediaScreen::ROW_MAX * 2] = "";
 
                 uint32_t fnv(uint32_t h, const void* p, size_t n)
@@ -102,15 +105,26 @@ namespace App
                     c.artist = g_media3.artist();
                     c.album = g_media3.album();
                     s_pos[0] = 0;
-                    if (g_media3.hasTransport() && s_title[0]) MegaOpen::PaneText::position(g_media3.elapsed(), s_pos);
+                    s_dur[0] = 0;
+                    if (g_media3.hasTransport() && s_title[0]) {
+                        MegaOpen::PaneText::position(g_media3.elapsed(), s_pos);
+                        if (g_media3.duration()) MegaOpen::PaneText::position(g_media3.duration(), s_dur);
+                    }
                     c.pos = s_pos;
+                    c.dur = s_dur;
                     return c;
                 }
 
                 // ---- the layers the firmware draws -----------------------------------
+                // The scenes a profile names (schema 2: any MediaPane scene by
+                // its name, schema 1's spectrum = media; beat = BeatPane), one
+                // pane each, the first SLOTS named.
                 struct Scenes {
-                    MegaOpen::MediaPane media, vu, wave, stars;
-                    MegaOpen::BeatPane  beat;
+                    static constexpr uint8_t SLOTS = 4;
+                    MegaOpen::MediaPane pane[SLOTS];
+                    MegaOpen::MediaPane::Scene of[SLOTS];
+                    uint8_t n = 0;
+                    MegaOpen::BeatPane beat;
                 };
                 Scenes* s_scenes = nullptr;   // PSRAM, at the first moving profile
 
@@ -124,10 +138,6 @@ namespace App
                         void* m = PsHeap::malloc(sizeof(Scenes));
                         if (!m) return false;
                         s_scenes = new (m) Scenes();
-                        s_scenes->media.setScene(MediaPane::Scene::Media);
-                        s_scenes->vu.setScene(MediaPane::Scene::Vu);
-                        s_scenes->wave.setScene(MediaPane::Scene::Wave);
-                        s_scenes->stars.setScene(MediaPane::Scene::Stars);
                     }
                     const char* s = src + 6;
                     if (!strcmp(s, "beat")) {
@@ -137,9 +147,18 @@ namespace App
                         s_scenes->beat.compose(out);
                         return true;
                     }
-                    MediaPane* p = !strcmp(s, "spectrum") ? &s_scenes->media : !strcmp(s, "vu") ? &s_scenes->vu
-                                 : !strcmp(s, "wave") ? &s_scenes->wave : !strcmp(s, "stars") ? &s_scenes->stars : nullptr;
-                    if (!p) return false;
+                    const MediaPane::Scene sc = MediaPane::sceneFromName(!strcmp(s, "spectrum") ? "media" : s);
+                    if (sc == MediaPane::Scene::Off) return false;   // a name the board does not know: nothing
+                    MediaPane* p = nullptr;
+                    for (uint8_t i = 0; i < s_scenes->n && !p; ++i) if (s_scenes->of[i] == sc) p = &s_scenes->pane[i];
+                    if (!p) {
+                        if (s_scenes->n >= Scenes::SLOTS) return false;
+                        s_scenes->of[s_scenes->n] = sc;
+                        p = &s_scenes->pane[s_scenes->n++];
+                        p->setScene(sc);
+                        p->ensureSeeded();
+                    }
+                    p->setClockSecs(daySecs(now));
                     p->setHasTransport(g_media3.hasTransport());
                     p->setPlaying(g_media3.state() == MegaOpen::MediaScreen::State::Playing);
                     p->setProgress(g_media3.elapsed(), g_media3.duration());
@@ -181,6 +200,21 @@ namespace App
 
             bool profileOn() { return s_on; }
 
+            bool profilePicture(int8_t dir)
+            {
+                if (!s_on || !Screens::placed()) return false;
+                const Screen::Profile& p = Screens::staged().live().p;
+                if (p.nPics > 1) {
+                    s_picIdx = (uint8_t)((s_picIdx + p.nPics + (dir > 0 ? 1 : -1)) % p.nPics);
+                    s_bmpKnown = false;
+                    const char* name = p.pics[s_picIdx].name;
+                    LOGI("ui", "picture %u/%u %s (knob)", (unsigned)s_picIdx + 1, (unsigned)p.nPics, name);
+                } else {
+                    LOGI("ui", "picture: %s has one", p.id);
+                }
+                return true;
+            }
+
             bool profileScreen(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly, bool busy)
             {
                 auto& st = Screens::staged();
@@ -192,6 +226,7 @@ namespace App
                         if (a.on || s_on) screenChanged();   // the old screen's box down, everything again
                         s_on = a.on;
                         reset(now);
+                        s_picIdx = 0;
                         LOGI("ui", "screen profile: %s", a.on ? a.p.id : "off (the firmware's screens)");
                     }
                 }
@@ -210,12 +245,13 @@ namespace App
 
                 const uint32_t t = now - s_startMs;
                 const Screen::Ctx ctx = ctxNow();
-                Screen::play(p, t, ctx, s_played);
+                Screen::play(p, t, ctx, s_played, s_picIdx);
                 // The popup after its `ms`: no longer part of the screen.
                 if (s_popupArmed && p.popupMs && (int32_t)(now - s_popupEndMs) >= 0) s_played.popup = false;
-                const bool moving = Screen::moving(p.pic);
+                const Screen::Picture& pic0 = Screen::pictureOf(p, s_picIdx);
+                const bool moving = Screen::moving(pic0);
                 if (!s_bmpKnown || (moving && (uint32_t)(now - s_bmpMs) >= p.pictureMs)) {
-                    Screen::picture(p.pic, t, bits, nullptr, s_bmp);
+                    Screen::picture(pic0, t, ctx, bits, nullptr, s_bmp);
                     s_bmpMs = now;
                     s_bmpKnown = true;
                 }

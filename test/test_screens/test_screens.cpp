@@ -203,7 +203,7 @@ namespace
         static Screen::Played pl;
         Screen::play(p, v.t, c, pl);
         uint8_t bmp[Screen::BITMAP];
-        Screen::picture(p.pic, v.t, layerBits, &vals, bmp);
+        Screen::picture(Screen::pictureOf(p, 0), v.t, c, layerBits, &vals, bmp);
         static Screen::Calls calls;
         Screen::calls(p, pl, bmp, calls);
 
@@ -313,14 +313,14 @@ static void test_the_examples_load()
     static Screen::Profile p;
     TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "offroad", p));
     TEST_ASSERT_EQUAL(Screen::Mode::Street, p.mode);
-    TEST_ASSERT_EQUAL_UINT8(2, p.pic.nLayers);
+    TEST_ASSERT_EQUAL_UINT8(2, p.pics[0].nLayers);
     TEST_ASSERT_TRUE(p.lines[1].blink);
     TEST_ASSERT_TRUE(p.popup);
     TEST_ASSERT_EQUAL_UINT16(3000, p.popupMs);
     TEST_ASSERT_FALSE(Screen::load(doc.as<JsonVariantConst>(), "nosuch", p));
-    TEST_ASSERT_TRUE(Screen::moving(p.pic) == false);
+    TEST_ASSERT_TRUE(Screen::moving(p.pics[0]) == false);
     TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "music", p));
-    TEST_ASSERT_TRUE(Screen::moving(p.pic));
+    TEST_ASSERT_TRUE(Screen::moving(p.pics[0]));
 }
 
 int main(int, char**)

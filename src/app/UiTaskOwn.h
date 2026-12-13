@@ -299,6 +299,8 @@ namespace App
             // owns the glass, the firmware's screens below it stay off).
             bool   profileScreen(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly, bool busy);
             bool   profileOn();   // a profile is on the glass
+            // The right knob on a profile: its next (+1) or previous picture. False: no profile.
+            bool   profilePicture(int8_t dir);
         }
     }
 }

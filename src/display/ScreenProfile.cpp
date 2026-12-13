@@ -4,6 +4,7 @@
 #include <string.h>
 #include <new>
 #include <carminat/OemPictures.h>
+#include "TilePane.h"
 #include "../ui/SignalText.h"
 #include "../utils/Fixed.h"
 #include "../utils/PsHeap.h"
@@ -16,6 +17,9 @@ namespace MegaOpen
         {
             const char kSchema[] =
 #include "ScreenSchema.inc"
+                ;
+            const char kSchema2[] =
+#include "ScreenSchema2.inc"
                 ;
 
             // ---- UTF-8 <-> UTF-16 units: a JS string's length ----------------
@@ -162,6 +166,34 @@ namespace MegaOpen
                 return false;
             }
             const char kIdPattern[] = "^[a-z][a-z0-9_]{0,23}$";
+            const char kSrc1Pattern[] = "^(oem:box:[0-7]|oem:block:(1[0-5][0-9]|160|[1-9]?[0-9])|icon:(thermometer|battery|fuel|gauge|play|pause|clock)|scene:(beat|spectrum|vu|wave|stars)|bmp:(arrow|arrow_offroad|tryzub|tryzub_clock|renault)|raw:[0-9A-Fa-f]{576})$";
+            const char kSrc2Pattern[] = "^(oem:box:[0-7]|oem:block:(1[0-5][0-9]|160|[1-9]?[0-9])|icon:(thermometer|battery|fuel|gauge|play|pause|clock)|scene:[a-z0-9_]{1,16}|bmp:[a-z0-9_]{1,16}|gen:tiles|raw:[0-9A-Fa-f]{576})$";
+            // [a-z0-9_]{1,16}
+            bool nameOk(const char* s)
+            {
+                const size_t n = strlen(s);
+                if (n < 1 || n > 16) return false;
+                for (size_t i = 0; i < n; ++i) if (!lower(s[i]) && !digit(s[i]) && s[i] != '_') return false;
+                return true;
+            }
+            // Schema 2's layer src: schema 1's, scene and bmp names open, gen:tiles.
+            bool src2Ok(const char* s)
+            {
+                if (!strncmp(s, "scene:", 6)) return nameOk(s + 6);
+                if (!strncmp(s, "bmp:", 4)) return nameOk(s + 4);
+                if (!strcmp(s, "gen:tiles")) return true;
+                return srcOk(s);
+            }
+            // A pattern of the schemas, by its text; another one is refused.
+            bool patternOk(const char* pat, const char* s, bool& known)
+            {
+                known = true;
+                if (!strcmp(pat, kIdPattern)) return idOk(s);
+                if (!strcmp(pat, kSrc1Pattern)) return srcOk(s);
+                if (!strcmp(pat, kSrc2Pattern)) return src2Ok(s);
+                known = false;
+                return false;
+            }
 
             struct Walker {
                 JsonVariantConst root;
@@ -211,8 +243,10 @@ namespace MegaOpen
                         if (!s["maxLength"].isNull() && unitsOf(str) > s["maxLength"].as<size_t>())
                             e.add(at, "longer than %u", (unsigned)s["maxLength"].as<unsigned>());
                         if (const char* pat = s["pattern"]) {
-                            const bool ok = !strcmp(pat, kIdPattern) ? idOk(str) : srcOk(str);
-                            if (!ok) e.add(at, "does not match %s", pat);
+                            bool known;
+                            const bool ok = patternOk(pat, str, known);
+                            if (!known) e.add(at, "schema pattern %s is not checked", pat);
+                            else if (!ok) e.add(at, "does not match %s", pat);
                         }
                     }
                     if (!strcmp(t, "integer") || !strcmp(t, "number")) {
@@ -402,8 +436,10 @@ namespace MegaOpen
                 if (!strncmp(name, "media.", 6)) {
                     const char* f = name + 6;
                     const char* v = !strcmp(f, "title") ? ctx.title : !strcmp(f, "artist") ? ctx.artist
-                                  : !strcmp(f, "album") ? ctx.album : !strcmp(f, "pos") ? ctx.pos : nullptr;
-                    if (!strcmp(f, "title") || !strcmp(f, "artist") || !strcmp(f, "album") || !strcmp(f, "pos")) {
+                                  : !strcmp(f, "album") ? ctx.album : !strcmp(f, "pos") ? ctx.pos
+                                  : !strcmp(f, "dur") ? ctx.dur : nullptr;
+                    if (!strcmp(f, "title") || !strcmp(f, "artist") || !strcmp(f, "album") || !strcmp(f, "pos") ||
+                        !strcmp(f, "dur")) {
                         out.utf8(v ? v : "");
                         return true;
                     }
@@ -454,6 +490,7 @@ namespace MegaOpen
             struct Work {
                 Units in, s, cap, pt, u, pre, t;
                 Cells cells;
+                char  tileText[MAX_TILES][64];   // a tile draws its first 6 cells
             };
             Work* work()
             {
@@ -508,12 +545,15 @@ namespace MegaOpen
             va_end(ap);
         }
 
-        const char* schemaText() { return kSchema; }
+        const char* schemaText(int schema) { return schema == 2 ? kSchema2 : kSchema; }
 
         bool check(JsonVariantConst file, Errors& e, ArduinoJson::Allocator* alloc)
         {
             JsonDocument schema(alloc ? alloc : ArduinoJson::detail::DefaultAllocator::instance());
-            if (deserializeJson(schema, kSchema)) { e.add("", "the schema does not parse"); return false; }
+            // By the file's `schema`: 2 is read against schema 2, anything else
+            // against schema 1 (whose `const` then names what it wants).
+            const bool two = file["schema"].is<int>() && file["schema"].as<int>() == 2 && !file["schema"].is<bool>();
+            if (deserializeJson(schema, two ? kSchema2 : kSchema)) { e.add("", "the schema does not parse"); return false; }
             Walker w{schema.as<JsonVariantConst>(), e};
             w.walk(schema.as<JsonVariantConst>(), file, "");
             return e.count == 0;
@@ -541,11 +581,19 @@ namespace MegaOpen
                 o.blink = l["blink"] | false;
                 o.blinkMs = l["blinkMs"] | 500;
             }
-            JsonObjectConst pic = j["picture"];
+            // `pictures` (schema 2), else the one `picture`.
+            auto picFrom = [&](JsonObjectConst pic, Picture& pp) {
+            copyText(pp.name, sizeof(pp.name), pic["name"] | "");
             for (JsonObjectConst l : pic["layers"].as<JsonArrayConst>()) {
-                if (p.pic.nLayers >= MAX_LAYERS) break;
-                Layer& o = p.pic.layers[p.pic.nLayers++];
+                if (pp.nLayers >= MAX_LAYERS) break;
+                Layer& o = pp.layers[pp.nLayers++];
                 const char* src = l["src"] | "";
+                for (JsonObjectConst tl : l["tiles"].as<JsonArrayConst>()) {
+                    if (o.nTiles >= MAX_TILES) break;
+                    Layer::TileSpec& ts = o.tiles[o.nTiles++];
+                    ts.icon = (uint8_t)TilePane::iconFromName(tl["icon"] | "none");
+                    copyText(ts.text, sizeof(ts.text), tl["text"] | "");
+                }
                 o.blend = blendOf(l["blend"] | "or");
                 if (!strncmp(src, "raw:", 4)) {
                     o.raw = true;
@@ -556,10 +604,17 @@ namespace MegaOpen
                     copyText(o.src, sizeof(o.src), src);
                 }
             }
-            copyText(p.pic.caption, sizeof(p.pic.caption), pic["caption"] | "");
-            p.pic.number = pic["number"] | 0;
+            copyText(pp.caption, sizeof(pp.caption), pic["caption"] | "");
+            pp.number = pic["number"] | 0;
             if (const char* lay = pic["layout"])
-                p.pic.layout = !strcmp(lay, "guidance") ? 0x12 : !strcmp(lay, "plain") ? 0x10 : 0x01;
+                pp.layout = !strcmp(lay, "guidance") ? 0x12 : !strcmp(lay, "plain") ? 0x10 : 0x01;
+            };
+            if (JsonArrayConst set = j["pictures"]) {
+                for (JsonObjectConst x : set) if (p.nPics < MAX_PICTURES) picFrom(x, p.pics[p.nPics++]);
+            } else if (JsonObjectConst one = j["picture"]) {
+                picFrom(one, p.pics[0]);
+                p.nPics = 1;
+            }
             defaults(p.mode, p.opt);
             options(j["options"], p.opt);
             if (JsonObjectConst pop = j["popup"]) {
@@ -669,10 +724,18 @@ namespace MegaOpen
         }
 
         // ---- modes.js play() ------------------------------------------------------------
-        void play(const Profile& p, uint32_t t, const Ctx& ctx, Played& out)
+        const Picture& pictureOf(const Profile& p, uint8_t i)
+        {
+            static const Picture kNone;
+            return p.nPics ? p.pics[i % p.nPics] : kNone;
+        }
+
+        void play(const Profile& p, uint32_t t, const Ctx& ctx, Played& out, uint8_t pic)
         {
             const ModeRow& m = row(p.mode);
             out.mode = p.mode;
+            out.pic = pic;
+            const Picture& pp = pictureOf(p, pic);
             out.nLines = 0;
             out.hasPic = out.popup = false;
             Work* w = work();
@@ -692,8 +755,8 @@ namespace MegaOpen
             Units& cap = w->cap;
             Units& pt = w->pt;
             out.caption.n = 0;
-            if (m.caption) { resolve(p.pic.caption, 5, ctx, cap); out.caption.append(cap, 0, 5); }
-            out.hasPic = m.picture && p.pic.nLayers > 0;
+            if (m.caption) { resolve(pp.caption, 5, ctx, cap); out.caption.append(cap, 0, 5); }
+            out.hasPic = m.picture && pp.nLayers > 0;
             out.popup = p.popup;
             out.popupText.n = 0;
             if (p.popup) { resolve(p.popupText, 16, ctx, pt); out.popupText.append(pt, 0, 16); }
@@ -743,6 +806,7 @@ namespace MegaOpen
             Work* w = work();
             if (!w) return;
             const Options& o = p.opt;
+            const Picture& pp = pictureOf(p, P.pic);
             auto add = [&](Fn fn) -> Call& { Call& c = out.call[out.n++]; c = Call(); c.fn = fn; return c; };
             auto s = [&](Call& c, const char* v) { c.s[c.ns++] = v; };
             const Units* L = P.lines;
@@ -750,8 +814,8 @@ namespace MegaOpen
             auto navPic = [&](uint8_t defLayout) {
                 Call& c = add(Fn::ShowNavPicture);
                 s(c, P.caption.n ? out.text(P.caption) : nullptr);
-                c.n[0] = p.pic.number ? p.pic.number : -1;
-                c.n[1] = p.pic.layout > 0 ? p.pic.layout : defLayout;
+                c.n[0] = pp.number ? pp.number : -1;
+                c.n[1] = pp.layout > 0 ? pp.layout : defLayout;
                 c.bitmap = bitmap;
             };
             switch (p.mode) {
@@ -779,7 +843,7 @@ namespace MegaOpen
                     Call& c = add(Fn::ShowNavStreet);
                     s(c, out.text(t));
                     s(c, o.prefix[0] ? out.text(o.prefix) : nullptr);
-                    c.n[0] = p.pic.layout > 0 ? p.pic.layout : 0x12;
+                    c.n[0] = pp.layout > 0 ? pp.layout : 0x12;
                     if (P.hasPic) navPic(0x12);
                     break;
                 }
@@ -903,7 +967,7 @@ namespace MegaOpen
         }
 
         // ---- the picture (affa-bytes.js picCalls) ----------------------------------------
-        void picture(const Picture& p, uint32_t t, Bits bits, void* user, uint8_t* out)
+        void picture(const Picture& p, uint32_t t, const Ctx& ctx, Bits bits, void* user, uint8_t* out)
         {
             memset(out, 0, BITMAP);
             uint8_t mine[BITMAP];
@@ -917,7 +981,29 @@ namespace MegaOpen
                     continue;
                 }
                 const uint8_t* src = l.bits;
-                if (!l.raw) {
+                if (!strcmp(l.src, "gen:tiles")) {
+                    // genpics.js: each text resolved on 6 cells, TilePane draws it.
+                    TilePane::Tile tl[MAX_TILES];
+                    Work* w = work();
+                    static char none[1] = "";
+                    for (uint8_t k = 0; k < l.nTiles; ++k) {
+                        char* text = w ? w->tileText[k] : none;
+                        text[0] = 0;
+                        if (w) {
+                            resolve(l.tiles[k].text, TilePane::CELLS, ctx, w->pt);
+                            size_t at = 0;
+                            for (uint16_t q = 0; q < w->pt.n; ++q) {
+                                uint32_t cp = w->pt.c[q];
+                                if (cp >= 0xD800 && cp < 0xDC00 && q + 1 < w->pt.n)
+                                    cp = 0x10000 + ((cp - 0xD800) << 10) + (w->pt.c[++q] - 0xDC00);
+                                putUtf8(text, sizeof(w->tileText[k]), at, cp);
+                            }
+                        }
+                        tl[k] = TilePane::Tile{(TilePane::Icon)l.tiles[k].icon, text};
+                    }
+                    TilePane::draw(tl, l.nTiles, mine);
+                    src = mine;
+                } else if (!l.raw) {
                     if (!bits || !bits(user, l.src, t, mine)) memset(mine, 0, BITMAP);
                     src = mine;
                 }
@@ -935,7 +1021,9 @@ namespace MegaOpen
         bool moving(const Picture& p)
         {
             for (uint8_t i = 0; i < p.nLayers; ++i)
-                if (!strncmp(p.layers[i].src, "scene:", 6) || !strcmp(p.layers[i].src, "icon:clock")) return true;
+                if (!strncmp(p.layers[i].src, "scene:", 6) || !strncmp(p.layers[i].src, "gen:", 4) ||
+                    !strcmp(p.layers[i].src, "icon:clock"))
+                    return true;
             return false;
         }
 
