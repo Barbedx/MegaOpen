@@ -53,6 +53,9 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
     /** The p90 frame time of the window, ms; null with too few frames. */
     fun p90(): Float? = window.p90()
 
+    /** What the governor goes by, ms ([FrameWindow.judged]: the p90, or at a few fps the fastest frame); null: nothing yet. */
+    fun judged(): Float? = window.judged()
+
     /**
      * New inputs: the params resolved again. Another config is a new session for the
      * governor (its notches were counted on the old ladder). True when the params changed.
@@ -69,7 +72,8 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
 
     /**
      * A frame drawn at [nowMs] that took [ms]. The governor is asked at most every [SAMPLE_MS]
-     * and only in «Авто» (by hand it changes nothing, §3). True when it moved the level: call
+     * and only in «Авто» (by hand it changes nothing, §3), on [judged]: at a few fps the window
+     * never holds the p90's 8 frames, and a unit that slow needs Auto most. True when it moved the level: call
      * [update] again (with the same inputs) for the new params.
      */
     fun frame(nowMs: Long, ms: Float): Boolean {
@@ -78,9 +82,9 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
         val i = inputs ?: return false
         if (i.config.preset != Preset.AUTO || nowMs - lastSample < SAMPLE_MS) return false
         lastSample = nowMs
-        val p90 = window.p90() ?: return false
+        val judgedMs = window.judged() ?: return false
         val before = governor.level
-        return governor.sample(nowMs, p90, params.budgetMs, i.thermal) != before
+        return governor.sample(nowMs, judgedMs, params.budgetMs, i.thermal) != before
     }
 
     /** Drew within the last [LIVE_MS]. */

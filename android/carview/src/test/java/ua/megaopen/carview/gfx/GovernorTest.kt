@@ -82,6 +82,82 @@ class GovernorTest {
         assertEquals(0, g.level)
     }
 
+    /**
+     * A slow unit's feed: one GPU-timed frame each [everyMs] (FilamentCarView measures one at a
+     * time: at 2 fps drawn, about one a second), [frameMs] each, judged by [FrameWindow.judged].
+     */
+    private fun sparse(g: Governor, w: FrameWindow, from: Long, seconds: Float, frameMs: Float, everyMs: Long = 1000L,
+                       levels: MutableList<Int>? = null, spikeAt: Int = -1): Long {
+        var t = from
+        var n = 0
+        val end = from + (seconds * 1000).toLong()
+        while (t < end) {
+            t += everyMs
+            w.add(t, if (n++ == spikeAt) 500f else frameMs)
+            w.judged()?.let { g.sample(t, it, budget30) }
+            levels?.add(g.level)
+        }
+        return t
+    }
+
+    @Test fun aFewFramesAreJudgedByTheFastest() {
+        val w = FrameWindow(2f)
+        w.add(1000L, 500f)
+        assertNull("one frame alone is never judged", w.judged())
+        w.add(2000L, 400f)
+        assertNull(w.p90())
+        assertEquals(400f, w.judged()!!, 0f)
+        w.add(3000L, 20f)
+        assertEquals("one quick frame: the window is not over", 20f, w.judged()!!, 0f)
+        for (i in 1..10) w.add(3000L + i * 10, 30f)
+        assertEquals("eight or more: the p90", w.p90(), w.judged())
+    }
+
+    @Test fun twoFpsStepsDownAndKeepsStepping() {
+        val g = Governor(rules, maxLevel = 8)
+        val w = FrameWindow(rules.windowS)
+        val levels = ArrayList<Int>()
+        // 2 fps drawn, every other frame measured: one 500 ms frame a second, never 8 in the window
+        var t = sparse(g, w, 0, 4f, frameMs = 500f, levels = levels)
+        assertNull(w.p90())
+        assertEquals("the first notch within 4 s", 1, g.level)
+        t = sparse(g, w, t, 6f, frameMs = 500f, levels = levels)
+        assertEquals("then one per 2 s hold", 4, g.level)
+        sparse(g, w, t, 30f, frameMs = 500f, levels = levels)
+        assertEquals("all the way down", 8, g.level)
+        for (i in 1 until levels.size) assertTrue(levels[i] - levels[i - 1] <= 1)
+    }
+
+    @Test fun aRecoveredFrameRateComesBackByTheUpRule() {
+        val g = Governor(rules, maxLevel = 8)
+        val w = FrameWindow(rules.windowS)
+        var t = sparse(g, w, 0, 6f, frameMs = 500f)
+        val low = g.level
+        assertTrue("$low", low >= 2)
+        // back to 30 fps of 10 ms: the p90 is quick again ~0.7 s in, then 20 s quiet
+        t = run(g, w, t, 2f, frameMs = 10f)
+        assertEquals(low, g.level)
+        t = run(g, w, t, 18f, frameMs = 10f)
+        assertEquals("not before 20 s", low, g.level)
+        t = run(g, w, t, 3f, frameMs = 10f)
+        assertEquals(low - 1, g.level)
+        run(g, w, t, 20f, frameMs = 10f)
+        assertEquals("one notch per 20 s", low - 2, g.level)
+    }
+
+    @Test fun aFewQuickFramesAreNotSlow() {
+        // a scene asleep between short wakes: few frames, each quick, is not a slow unit
+        val g = Governor(rules, maxLevel = 8)
+        sparse(g, FrameWindow(rules.windowS), 0, 30f, frameMs = 12f, everyMs = 700L)
+        assertEquals(0, g.level)
+    }
+
+    @Test fun aSpikeAmongFewFramesIsForgiven() {
+        val g = Governor(rules, maxLevel = 8)
+        sparse(g, FrameWindow(rules.windowS), 0, 20f, frameMs = 12f, everyMs = 500L, spikeAt = 5)
+        assertEquals(0, g.level)
+    }
+
     @Test fun itStopsAtTheBottom() {
         val g = Governor(rules, maxLevel = 3)
         run(g, FrameWindow(rules.windowS), 0, 30f, frameMs = 80f)

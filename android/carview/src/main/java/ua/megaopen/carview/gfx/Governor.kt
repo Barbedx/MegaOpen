@@ -105,9 +105,25 @@ class FrameWindow(private val windowS: Float = 2f) {
         return s[((s.size - 1) * 0.9f).toInt()]
     }
 
+    /**
+     * The frame time the governor judges, ms: the [p90] with [MIN_FRAMES] or more; with
+     * [MIN_SPARSE] to [MIN_FRAMES]-1 (a slow unit: at 2 fps a GPU-timed frame comes about once
+     * a second, FilamentCarView measures one at a time) the fastest of them, so the window is
+     * "over" only when every frame in it was; fewer than [MIN_SPARSE]: null.
+     *
+     * The fastest, not the slowest and not the fps count: one slow frame among fast ones (a
+     * spike, a shader compiled after a wake) stays forgiven, and a scene that sleeps between
+     * a few frames (few frames a second, each one quick) never reads as slow.
+     */
+    fun judged(): Float? = p90() ?: if (ms.size >= MIN_SPARSE) ms.min() else null
+
     fun clear() { at.clear(); ms.clear() }
 
-    companion object { const val MIN_FRAMES = 8 }
+    companion object {
+        const val MIN_FRAMES = 8
+        /** The fewest frames [judged] goes by (one frame alone is never judged). */
+        const val MIN_SPARSE = 2
+    }
 }
 
 /**
@@ -122,8 +138,9 @@ class FrameWindow(private val windowS: Float = 2f) {
  * - a down then an up is a swing; the [GovernorRules.swingsToPin]-th swing does not go up but
  *   pins the level until [reset] (the end of the session).
  *
- * Feed [sample] whenever a p90 is known (each drawn frame, or a few times a second); a gap
- * (the scene asleep) holds the state: nothing is judged without frames.
+ * Feed [sample] whenever the window can be judged ([FrameWindow.judged]: its p90, or at a few
+ * fps the fastest of its frames; each drawn frame, or a few times a second); a gap (the scene
+ * asleep) holds the state: nothing is judged without frames.
  */
 class Governor(private val r: GovernorRules = GovernorRules(), maxLevel: Int) {
     var maxLevel: Int = maxLevel

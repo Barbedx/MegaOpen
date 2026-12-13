@@ -50,6 +50,24 @@ class GfxTunerTest {
         assertEquals(presets[Preset.MID].scale, t.params.scale, 0f)
     }
 
+    @Test fun twoFpsStepsDownAndComesBack() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        var now = 0L
+        // a slow unit: 2 fps drawn, every other frame GPU-timed (one 500 ms frame a second)
+        fun slow(seconds: Int) = repeat(seconds) { now += 1000; if (t.frame(now, 500f)) t.update(auto) }
+        slow(4)
+        assertNull("never a p90 at this rate", t.p90())
+        assertEquals("the first notch within 4 s", 1, t.level)
+        slow(6)
+        val down = t.level
+        assertTrue("keeps stepping (level $down)", down >= 3)
+        // the frame rate recovers: 20 ms frames at the cap; the p90 is quick ~0.7 s in, one notch back 20 s later
+        now = drive(t, now, 19, 20f, 0)
+        assertEquals("not before 20 s", down, t.level)
+        drive(t, now, 3, 20f, 0)
+        assertEquals(down - 1, t.level)
+    }
+
     @Test fun byHandTheGovernorDoesNothing() {
         val hand = auto.copy(config = GfxConfig(preset = Preset.HIGH))
         val t = GfxTuner(presets, scenes).apply { update(hand) }
