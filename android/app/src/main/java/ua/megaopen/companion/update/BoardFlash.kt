@@ -14,11 +14,12 @@ import java.security.MessageDigest
 /**
  * An image handed to the board the way its own page does it (web/js/10-api.js
  * `upload`): /ota/start, then /ota/upload as one multipart file. The board
- * reboots into it and confirms it itself after a minute of healthy work
- * (src/app/OtaTrial.*).
+ * reboots into it on trial and confirms it itself as soon as it has started
+ * (src/app/OtaVerdict.h: setup done, the critical tasks round; not started in
+ * START_MS = 15 s reverts). /api/status `ota.trial` is true until then.
  */
 object BoardFlash {
-    /** How a flash ended: the board on the new tag; back on the old one with why; or not heard. */
+    /** How a flash ended: the board on the new tag and confirmed; back on the old one with why; or not heard. */
     sealed class Result {
         object Ok : Result()
         /** The image did not stay (src/app/OtaTrial: hung, crashed, power_cut, low_voltage, no_start, reset). */
@@ -29,6 +30,14 @@ object BoardFlash {
     /** /api/status `ota.rolledBack.why`, or null. Pure (BoardFlashTest). */
     fun rolledBackWhy(status: JSONObject): String? =
         status.optJSONObject("ota")?.optJSONObject("rolledBack")?.optString("why")?.takeIf { it.isNotEmpty() }
+
+    /**
+     * The board runs [tag] and has confirmed it: /api/status `tag` is [tag] and `ota.trial`
+     * is false (true while the image is on trial, src/net/WebUiStatus.cpp). A board
+     * without the `ota` object is not on trial. Pure (BoardFlashOtaTest).
+     */
+    fun confirmed(status: JSONObject, tag: String): Boolean =
+        status.optString("tag") == tag && status.optJSONObject("ota")?.optBoolean("trial", false) != true
 
     /** The board has booted since [bootsBefore] (unknown before: assume it has). */
     fun rebooted(status: JSONObject, bootsBefore: Long): Boolean =
@@ -76,8 +85,9 @@ object BoardFlash {
 
     /**
      * Send [data] through [send] and wait until the board answers with the
-     * release's tag ([Releases.Firmware.tag], /api/status `tag`): true then,
-     * false when it took the upload and has not come back on that tag in
+     * release's tag ([Releases.Firmware.tag], /api/status `tag`) and has confirmed it
+     * ([confirmed]: `ota.trial` false): Ok then; RolledBack when it came back on another tag
+     * and says why; Late when it took the upload and has not confirmed that tag in
      * about two minutes. [now] is the board to ask after the reboot (the link
      * comes back as a new connection); [send] itself when it is a direct one.
      */
@@ -141,9 +151,10 @@ object BoardFlash {
                 val b = if (send.via == Board.Via.Wifi) send else now()
                 val st = b?.json("/api/status")
                 if (st != null) last = st
-                if (st != null && st.optString("tag") == f.tag) return Result.Ok
+                if (st != null && confirmed(st, f.tag)) return Result.Ok
                 // Back, on another tag, and it says the new one did not stay: no need to wait on.
-                if (st != null && rebooted(st, bootsBefore) && st.optLong("uptimeMs") > 20_000)
+                // (On the new tag, still on trial: wait on for its confirm.)
+                if (st != null && st.optString("tag") != f.tag && rebooted(st, bootsBefore) && st.optLong("uptimeMs") > 20_000)
                     rolledBackWhy(st)?.let { return Result.RolledBack(st.optString("tag"), it) }
             } catch (e: CancellationException) {
                 throw e
@@ -153,7 +164,7 @@ object BoardFlash {
             delay(3_000)
         }
         val st = last
-        val rbWhy = st?.takeIf { rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
+        val rbWhy = st?.takeIf { it.optString("tag") != f.tag && rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
         return if (st != null && rbWhy != null) Result.RolledBack(st.optString("tag"), rbWhy) else Result.Late
     }
 }

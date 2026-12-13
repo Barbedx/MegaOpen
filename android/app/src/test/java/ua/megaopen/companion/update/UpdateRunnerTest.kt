@@ -45,6 +45,10 @@ class UpdateRunnerTest {
         var writing = false
         var uploaded = false
         var downAfterUpload = 2
+        /** Answers on the new tag still on trial (`ota.trial` true) before it confirms. */
+        var trialAnswers = 0
+        var trialSeen = 0
+        var confirmedSent = false
 
         override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?, timeoutMs: Long): HttpWire.Response {
             paths += path.substringBefore('?')
@@ -68,7 +72,16 @@ class UpdateRunnerTest {
                 writing -> o.put("tag", oldTag).put("boots", 10).put("ota", JSONObject().put("state", "running").put("pct", 40))
                 !uploaded -> o.put("tag", oldTag).put("boots", 10)
                 downAfterUpload-- > 0 -> throw IOException("rebooting")
-                after == After.NewTag -> o.put("tag", newTag).put("boots", 11)
+                after == After.NewTag && trialAnswers-- > 0 -> {
+                    trialSeen++
+                    // on trial; an older update's rollback still in the status must not end the wait
+                    o.put("tag", newTag).put("boots", 11).put("ota", JSONObject().put("state", "idle").put("trial", true)
+                        .put("rolledBack", JSONObject().put("why", "crashed")))
+                }
+                after == After.NewTag -> {
+                    confirmedSent = true
+                    o.put("tag", newTag).put("boots", 11).put("ota", JSONObject().put("state", "idle").put("trial", false))
+                }
                 after == After.RollsBack -> o.put("tag", oldTag).put("boots", 11)
                     .put("ota", JSONObject().put("state", "idle").put("rolledBack", JSONObject().put("why", "hung")))
                 else -> o.put("tag", oldTag).put("boots", 10)
@@ -85,6 +98,8 @@ class UpdateRunnerTest {
         var downloads = 0
         var installed: String? = null
         var pending: String? = null
+        /** The board had confirmed when the app's install began (null: no install). */
+        var installAfterConfirm: Boolean? = null
 
         override fun board() = board
         override suspend fun boardIs(board: Board) = Updater.BoardIs(board.fw, "t2can")
@@ -101,6 +116,7 @@ class UpdateRunnerTest {
         }
         override suspend fun setPendingTag(tag: String) { pending = tag }
         override suspend fun install(r: Releases.Release, progress: (Int) -> Unit) {
+            installAfterConfirm = (board as? FakeBoard)?.confirmedSent
             progress(50); delay(1_000); progress(100); delay(500)
             installed = r.tag
         }
@@ -150,6 +166,26 @@ class UpdateRunnerTest {
         val confirm = rig.seen.indexOfFirst { it is UpdateState.Running && it.step == Step.BoardConfirm }
         val app = rig.seen.indexOfFirst { it is UpdateState.Running && it.step == Step.AppDownload }
         assertTrue(confirm in 0 until app)
+    }
+
+    @Test fun theAppWaitsUntilTheBoardConfirmsNotJustTheNewTag() = runTest {
+        val b = FakeBoard(After.NewTag, old, new).apply { trialAnswers = 4 }
+        val ops = FakeOps(b, plan())
+        val rig = rig(ops)
+        checked(rig)
+        rig.runner.start()
+        // through the upload, the reboot and two answers on trial
+        advanceTimeBy(1_000 + 5_000 + 8_000 + 2 * 3_000 + 2 * 3_000 + 500)
+        runCurrent()
+        assertTrue(b.trialSeen >= 2)
+        assertFalse(b.confirmedSent)
+        assertEquals(Step.BoardConfirm, (rig.runner.state.value as UpdateState.Running).step)
+        assertEquals(null, ops.installAfterConfirm)
+        advanceUntilIdle()
+        assertEquals(4, b.trialSeen)
+        assertEquals(true, ops.installAfterConfirm)
+        assertEquals(UpdateState.Done(new, appPending = true), rig.runner.state.value)
+        assertEquals(Step.entries.toList(), rig.steps())
     }
 
     @Test fun aBoardOnlyPlanHasOnlyTheBoardsSteps() = runTest {
