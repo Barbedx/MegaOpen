@@ -1417,6 +1417,15 @@ where.
   that assign a char-array member through a const struct/reference
   (`ArduinoJson/Strings/Adapters/RamString.hpp`: `StringAdapter<const char (&)[N]>`
   sets `isStatic`). A `(const char*)` makes it copy.
+  Swept 2026-12-13 (orchestrator, read-only audit): no other dangerous site in
+  `src/`. Only a CONST `char[N]` is kept by pointer (a non-const array and a
+  mixed-size ternary are copied). Left: `src/app/CarRules.cpp:175,178`
+  (`o["sig"] = e.rule; o["text"] = e.text;` through `const AlertEntry&`) is safe
+  today because both callers (`LinkSession.cpp:458`, `WebUiMap.cpp:940`)
+  serialise in the same scope, and becomes the same bug for a caller that does
+  not. `WebUiMedia.cpp:226-228`'s comment says `pn["bits"]` is kept by pointer;
+  the cast makes it copy. `CarFile.cpp:22 copied()` and `CloudModel.h:58 str()`
+  are the same helper twice.
 
 ## Open
 
