@@ -52,17 +52,43 @@ class DeckLayoutTest {
     }
 
     @Test fun aLowWindowTurnsTheColumnIntoTheGrid() {
-        assertEquals(Arrange.Column, DeckLayout.arrange(BlockSets.SLOTS * DeckLayout.ROW_MIN_DP))
-        assertEquals(Arrange.Column, DeckLayout.arrange(600))
-        assertEquals(Arrange.Grid, DeckLayout.arrange(BlockSets.SLOTS * DeckLayout.ROW_MIN_DP - 1))
-        assertEquals(Arrange.Grid, DeckLayout.arrange(200))
-        assertEquals(Arrange.Grid, DeckLayout.arrange(0))
+        // four rows of 80 dp and three gaps of 8
+        assertEquals(Arrange.Column, DeckLayout.arrange(set("engine"), 344))
+        assertEquals(Arrange.Grid, DeckLayout.arrange(set("engine"), 343))
+        for (s in BlockSets.ALL) {
+            assertEquals(s.id, Arrange.Column, DeckLayout.arrange(s, 600))
+            assertEquals(s.id, Arrange.Grid, DeckLayout.arrange(s, 200))
+            assertEquals(s.id, Arrange.Grid, DeckLayout.arrange(s, 0))
+        }
+    }
+
+    @Test fun theColumnFitsEveryBlockWhole() {
+        // the lamps need more than a number with its graph (2026-12-13: their words were cut on 1280×720)
+        assertEquals(Arrange.Column, DeckLayout.arrange(set("trip"), 4 * DeckLayout.LAMPS_DP + 3 * DeckLayout.GAP_DP))
+        assertEquals(Arrange.Grid, DeckLayout.arrange(set("trip"), 4 * DeckLayout.LAMPS_DP + 3 * DeckLayout.GAP_DP - 1))
+        // the tyres: half of three rows' height less two gaps
+        assertEquals(Arrange.Column, DeckLayout.arrange(set("tyres"), 2 * DeckLayout.TYRES_DP + 2 * DeckLayout.GAP_DP))
+        assertEquals(Arrange.Grid, DeckLayout.arrange(set("tyres"), 2 * DeckLayout.TYRES_DP + 2 * DeckLayout.GAP_DP - 1))
+        for (s in BlockSets.ALL) for (h in 0..800) {
+            if (DeckLayout.arrange(s, h) != Arrange.Column) continue
+            val rows = DeckLayout.rows(s, Arrange.Column)
+            val free = h - DeckLayout.GAP_DP * (rows.size - 1)
+            for (r in rows) for (b in r.cells.filterNotNull())
+                assertTrue("${s.id} at $h: $b", free * r.weight / BlockSets.SLOTS >= DeckLayout.needDp(b))
+        }
     }
 
     @Test fun graphsWhileAPlaceHasTheHeight() {
         assertTrue(DeckLayout.graphs(Arrange.Column, 600))
-        assertTrue(DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP))
-        assertTrue(!DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP - 1))
+        assertTrue(DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP + DeckLayout.GAP_DP))
+        assertTrue(!DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP + DeckLayout.GAP_DP - 1))
+    }
+
+    @Test fun theTrackRowOnlyWhereNoBlockShowsTheTrack() {
+        assertTrue(!DeckLayout.trackRow(set("trip")))
+        assertTrue(DeckLayout.trackRow(set("tyres")))
+        assertTrue(DeckLayout.trackRow(set("engine")))
+        assertTrue(DeckLayout.trackRow(set("dynamics")))
     }
 
     @Test fun portraitCardsAreAtMostFourAndTheTyresAreFourWheels() {

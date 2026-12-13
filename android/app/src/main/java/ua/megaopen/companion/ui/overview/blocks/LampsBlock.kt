@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.megaopen.carview.Door
 import ua.megaopen.companion.R
@@ -55,6 +56,9 @@ internal fun lamps(live: Live): List<Lamp>? {
     )
 }
 
+/** The lamp symbol in the landscape block: with the label above and the word under it, the block fits DeckLayout.LAMPS_DP. */
+private val LAMP_ICON = 26.dp
+
 /** The landscape lamps block: each lamp's symbol over its word, in its colour. */
 @Composable
 fun LampsBlock(live: Live, modifier: Modifier = Modifier) {
@@ -62,11 +66,13 @@ fun LampsBlock(live: Live, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(R.string.ov_lamps), color = Palette.InkDim, fontSize = Dimens.Label)
         if (all == null) Number(DASH, null, Dimens.Value)
-        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (lamp in all) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(lamp.icon, null, tint = lamp.color, modifier = Modifier.size(32.dp))
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // each lamp a quarter of the width: a long word ends in «…» instead of pushing the next away
+            for (lamp in all) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(lamp.icon, null, tint = lamp.color, modifier = Modifier.size(LAMP_ICON))
                 val word = stringResource(lamp.word)
-                Text(if (lamp.value != null) "$word ${lamp.value}" else word, color = lamp.color, fontSize = Dimens.Label, maxLines = 1)
+                Text(if (lamp.value != null) "$word ${lamp.value}" else word, color = lamp.color, fontSize = Dimens.Label, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
     }
