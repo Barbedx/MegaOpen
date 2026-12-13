@@ -5,7 +5,6 @@
     <string name="gfx_page">Graphics</string>
     <string name="gfx_manual_page">Manual settings</string>
     <string name="gfx_compare_page">Compare</string>
-    <string name="gfx_open">Open</string>
 
     <!-- presets -->
     <string name="gfx_preset_auto">Auto</string>
@@ -13,8 +12,103 @@
     <string name="gfx_preset_mid">Medium</string>
     <string name="gfx_preset_high">High</string>
     <string name="gfx_preset_ultra">Ultra</string>
+    <!-- a preset's name after «based on» (Ukrainian takes the genitive) -->
+    <string name="gfx_of_low">Low</string>
+    <string name="gfx_of_mid">Medium</string>
+    <string name="gfx_of_high">High</string>
+    <string name="gfx_of_ultra">Ultra</string>
 
-    <!-- the stub pages (G0), until G4 and G5 build them -->
-    <string name="gfx_now">Now: %1$s</string>
+    <!-- the stub page (G0), until G5 builds the compare -->
     <string name="gfx_stub">This page is being built.</string>
+
+    <!-- Settings › Graphics (G4) -->
+    <string name="gfx_engine">Engine</string>
+    <string name="gfx_engine_gles">OpenGL ES</string>
+    <string name="gfx_engine_vulkan">Vulkan</string>
+    <string name="gfx_engine_note">A change rebuilds the scene.</string>
+    <string name="gfx_preset">Quality</string>
+    <string name="gfx_custom">Custom (based on %1$s)</string>
+    <string name="gfx_reset">Reset to preset</string>
+    <string name="gfx_auto_now">Now: %1$s, class %2$s</string>
+    <string name="gfx_auto_unmeasured">Now: %1$s, the device class is not measured yet</string>
+    <string name="gfx_class_unknown">unknown</string>
+    <string name="gfx_auto_heat">Heat: %1$s</string>
+    <string name="gfx_heat_light">warm</string>
+    <string name="gfx_heat_moderate">heating up, one preset lower</string>
+    <string name="gfx_heat_severe">hot, Low and 30 FPS</string>
+    <string name="gfx_heat_critical">overheating, 15 FPS</string>
+    <string name="gfx_scene">Scene</string>
+    <string name="gfx_scene_pick">Light, backdrop and floor</string>
+    <string name="gfx_scene_studio">Studio</string>
+    <string name="gfx_scene_day">Street by day</string>
+    <string name="gfx_scene_dusk">Dusk</string>
+    <string name="gfx_scene_night">Night</string>
+    <string name="gfx_scene_garage">Garage</string>
+    <string name="gfx_scene_auto">As outside</string>
+    <string name="gfx_scene_auto_note">As outside: night with the dipped beams or the side lights on, else day.</string>
+    <string name="gfx_small">PiP and windows</string>
+    <string name="gfx_small_eco">Economical</string>
+    <string name="gfx_small_same">As full screen</string>
+    <string name="gfx_small_note">PiP, the launcher\'s slot and the door window: 30 FPS, no AO or SSR, shadows at most hard 1024, IBL 256.</string>
+    <string name="gfx_manual_pinned">Pinned by hand: %1$s</string>
+    <string name="gfx_manual_none">Nothing pinned: the bare preset.</string>
+    <string name="gfx_link">Graphics: %1$s</string>
+
+    <!-- Graphics › Manual settings -->
+    <string name="gfx_manual_head">Each row: the preset\'s value or one you pin. Anything pinned makes the quality Custom.</string>
+    <string name="gfx_from_preset">Preset: %1$s</string>
+    <string name="gfx_k_scale">Resolution</string>
+    <string name="gfx_k_fps">Frame rate</string>
+    <string name="gfx_k_aa">Anti-aliasing</string>
+    <string name="gfx_k_shadows">Shadows</string>
+    <string name="gfx_k_shadow_res">Shadow map</string>
+    <string name="gfx_k_shadow_soft">Shadow softness</string>
+    <string name="gfx_k_ao">Ambient occlusion</string>
+    <string name="gfx_k_bloom">Bloom</string>
+    <string name="gfx_k_tone">Tone mapping</string>
+    <string name="gfx_k_ev">Exposure</string>
+    <string name="gfx_k_reflect">Reflections</string>
+    <string name="gfx_k_ibl">Environment</string>
+    <string name="gfx_v_off">Off</string>
+    <string name="gfx_v_low">Low</string>
+    <string name="gfx_v_high">High</string>
+    <string name="gfx_v_adaptive">Adaptive</string>
+    <string name="gfx_v_blob">Patch</string>
+    <string name="gfx_v_hard">Hard</string>
+    <string name="gfx_v_soft">Soft</string>
+    <string name="gfx_v_neutral">Neutral</string>
+    <string name="gfx_v_floor">Floor</string>
+    <string name="gfx_v_pct">%1$s %%</string>
+    <string name="gfx_v_px">%1$s px</string>
+    <string name="gfx_v_ev">%1$s EV</string>
+
+    <!-- what a preset turns on (the grey line, describe()) -->
+    <string name="gfx_d_scale">%1$s %%</string>
+    <string name="gfx_d_scale_fsr">%1$s %% with FSR upscaling</string>
+    <string name="gfx_d_fps">%1$s FPS</string>
+    <string name="gfx_d_aa_off">no anti-aliasing</string>
+    <string name="gfx_d_aa_taa">TAA (8 frames after a motion)</string>
+    <string name="gfx_d_aa_adaptive">adaptive anti-aliasing: MSAA 4x in motion, SSAA 2×2 when still</string>
+    <string name="gfx_d_sh_off">no shadows</string>
+    <string name="gfx_d_sh_blob">a shadow patch under the car</string>
+    <string name="gfx_d_sh_hard">hard shadows %1$s</string>
+    <string name="gfx_d_sh_soft">soft shadows %1$s</string>
+    <string name="gfx_d_ao_low">SSAO</string>
+    <string name="gfx_d_ao_high">SSAO, high quality</string>
+    <string name="gfx_d_bloom">bloom %1$s %%</string>
+    <string name="gfx_d_tone">%1$s tone mapping</string>
+    <string name="gfx_d_tone_ev">%1$s tone mapping, exposure %2$s EV</string>
+    <string name="gfx_d_light">light «%1$s», IBL %2$s</string>
+    <string name="gfx_d_floor">reflection in the floor</string>
+    <string name="gfx_d_ssr">screen-space reflections (SSR)</string>
+    <string name="gfx_d_tris">triangles: %1$s</string>
+    <string name="gfx_d_sleeps">the render sleeps when still</string>
+
+    <!-- the status line under the preview -->
+    <string name="gfx_st_fps">%1$s fps</string>
+    <string name="gfx_st_temp">%1$s °C</string>
+
+    <!-- «Машинка»: the scene chip and the compare -->
+    <string name="gfx_scene_chip">Scene: %1$s</string>
+    <string name="gfx_compare">Compare</string>
 </resources>
