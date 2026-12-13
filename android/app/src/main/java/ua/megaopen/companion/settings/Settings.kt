@@ -19,6 +19,8 @@ import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.itpms.ItpmsConfig
+import ua.megaopen.companion.route.NavApp
+import ua.megaopen.companion.route.Ntfy
 import ua.megaopen.companion.ui.overview.BlockSets
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
@@ -68,6 +70,15 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val gfxClass: DeviceClass.Stored? = null,
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
+        /**
+         * «Маршрут з телефону» (route/ShareRoute, docs/design/share-route.md): listen to the ntfy
+         * topic [routeTopic] and open each shared route in [routeApp] (route/NavApp key). The
+         * three are this device's own (SettingsFile.DEVICE_KEYS): the topic pairs the phone with
+         * this head unit and never leaves it.
+         */
+        val routeOn: Boolean = false,
+        val routeTopic: String = "",
+        val routeApp: String = "auto",
         /** The overview's deck (ui/overview/BlockSets). */
         val overview: OverviewPrefs = OverviewPrefs(),
     ) {
@@ -114,6 +125,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
                 learnKm = p[ITPMS_LEARN_KM] ?: ItpmsConfig.DEFAULT_LEARN_KM,
             ).sane(),
+            routeOn = p[ROUTE_ON] ?: false,
+            routeTopic = p[ROUTE_TOPIC] ?: "",
+            routeApp = p[ROUTE_APP] ?: "auto",
             overview = OverviewPrefs(BlockSets.parse(p[OVERVIEW_SETS])),
         )
     }
@@ -145,6 +159,15 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         it[ITPMS_LEARN_KM] = s.learnKm
     }
 
+    /** «Маршрут з телефону» on or off; on for the first time also makes the topic ([newRouteTopic]). */
+    suspend fun setRouteOn(v: Boolean) = edit {
+        it[ROUTE_ON] = v
+        if (v && !Ntfy.valid(it[ROUTE_TOPIC] ?: "")) it[ROUTE_TOPIC] = Ntfy.newTopic()
+    }
+    /** A new random topic (128 bits): the phone's Shortcut must take the new one. */
+    suspend fun newRouteTopic() = edit { it[ROUTE_TOPIC] = Ntfy.newTopic() }
+    suspend fun setRouteApp(v: NavApp) = edit { it[ROUTE_APP] = v.key }
+
     /**
      * The overview's block sets that show, in this order (ids of BlockSets.ALL). Unknown ids
      * and repeats are dropped; an empty list reads back as BlockSets.DEFAULT.
@@ -154,7 +177,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     /**
      * Every setting the app file carries (settings/SettingsFile.kt) from [v], in one edit: the
      * alerts' off/phrase/repeat keys and the car look's are cleared and written again, so what
-     * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class) and
+     * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class, the shared route's) and
      * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
      */
     suspend fun replace(v: Values) = edit { p ->
@@ -202,6 +225,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val OVERVIEW_SETS = stringPreferencesKey("overview_sets")
         val GFX = stringPreferencesKey("gfx")
         val GFX_CLASS = stringPreferencesKey("gfx_class")
+        val ROUTE_ON = booleanPreferencesKey("routeOn")
+        val ROUTE_TOPIC = stringPreferencesKey("routeTopic")
+        val ROUTE_APP = stringPreferencesKey("routeApp")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"

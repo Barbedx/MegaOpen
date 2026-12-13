@@ -13,7 +13,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * docs/design/cloud-sync.md §2.4): [Settings.Values] ↔ JSON, pure.
  *
  * The file is about the car, not the device: [DEVICE_KEYS] (`host`, `bleAddress`, `bleName`,
- * `installedTag`, `pendingTag`, `gfx_class`) never go in, and on the way back they keep the
+ * `installedTag`, `pendingTag`, `gfx_class`, the shared route's `routeOn`, `routeTopic`, `routeApp`) never go in, and on the way back they keep the
  * device's own values. Shape (version [VERSION]):
  *
  * ```
@@ -34,7 +34,10 @@ object SettingsFile {
     const val VERSION = 1
 
     /** The device's own keys (Settings' DataStore names), never in the file. */
-    val DEVICE_KEYS = setOf("host", "bleAddress", "bleName", "installedTag", "pendingTag", "gfx_class")
+    val DEVICE_KEYS = setOf("host", "bleAddress", "bleName", "installedTag", "pendingTag", "gfx_class",
+        // «Маршрут з телефону»: the topic pairs the owner's phone with this head unit (a secret: whoever
+        // has it can send the head unit somewhere); the switch and the app go with it
+        "routeOn", "routeTopic", "routeApp")
 
     /** [v] as the file's text; the same values always give the same text (sorted sets and maps). */
     fun encode(v: Settings.Values): String {

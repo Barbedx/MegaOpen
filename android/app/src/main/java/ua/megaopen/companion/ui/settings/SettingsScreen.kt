@@ -22,6 +22,7 @@ import ua.megaopen.companion.ui.settings.pages.GraphicsManualPage
 import ua.megaopen.companion.ui.settings.pages.GraphicsPage
 import ua.megaopen.companion.ui.settings.pages.OverviewSetsPage
 import ua.megaopen.companion.ui.settings.pages.PermissionsPage
+import ua.megaopen.companion.ui.settings.pages.ShareRoutePage
 import ua.megaopen.companion.ui.settings.pages.TyresPage
 import ua.megaopen.companion.ui.settings.pages.UpdatesPage
 import ua.megaopen.companion.ui.settings.pages.saveCar
@@ -74,6 +75,7 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
             SettingsPage.OverviewSets -> OverviewSetsPage(graph)
             SettingsPage.Updates -> UpdatesPage(graph)
             SettingsPage.Cloud -> CloudPage(graph)
+            SettingsPage.ShareRoute -> ShareRoutePage(graph)
             SettingsPage.Permissions -> PermissionsPage(graph)
             SettingsPage.Board -> BoardPage(graph)
         }
@@ -100,6 +102,7 @@ fun title(p: SettingsPage): Int = when (p) {
     SettingsPage.OverviewSets -> R.string.page_overview_sets
     SettingsPage.Updates -> R.string.page_updates
     SettingsPage.Cloud -> R.string.cl_page
+    SettingsPage.ShareRoute -> R.string.sr_page
     SettingsPage.Permissions -> R.string.page_permissions
     SettingsPage.Board -> R.string.page_board
 }
