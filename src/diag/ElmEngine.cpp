@@ -1,4 +1,6 @@
 #include "ElmEngine.h"
+#include "ObdGate.h"
+#include "../utils/Hex.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,16 +11,11 @@ namespace Diag
     {
         namespace
         {
-            int nib(char c)
-            {
-                if (c >= '0' && c <= '9') return c - '0';
-                if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-                return -1;
-            }
+            using Hex::nibble;
             bool allHex(const char* s)
             {
                 if (!*s) return false;
-                for (; *s; ++s) if (nib(*s) < 0) return false;
+                for (; *s; ++s) if (nibble(*s) < 0) return false;
                 return true;
             }
             // "7E0" -> 0x7E0; false unless exactly `digits` hex digits.
@@ -26,7 +23,7 @@ namespace Diag
             {
                 if (strlen(s) != digits || !allHex(s)) return false;
                 out = 0;
-                for (; *s; ++s) out = out << 4 | (uint32_t)nib(*s);
+                for (; *s; ++s) out = out << 4 | (uint32_t)nibble(*s);
                 return true;
             }
             bool starts(const char* s, const char* p, const char** rest)
@@ -37,7 +34,8 @@ namespace Diag
                 return true;
             }
             // The reply id the ELM would print for a request to `tx`.
-            uint32_t replyOf(uint32_t tx) { return tx == 0x7DF ? 0x7E8 : tx + (tx >= 0x7E0 ? 8 : 0x20); }
+            // The gate's pair table; an id outside it (nothing is sent there) as tx + 0x20.
+            uint32_t replyOf(uint32_t tx) { const uint32_t r = Obd::replyId(tx); return r ? r : tx + 0x20; }
         }
 
         void Engine::reset()
@@ -161,7 +159,7 @@ namespace Diag
                 return;
             }
             const uint8_t n = (uint8_t)(digits / 2);
-            for (uint8_t i = 0; i < n; ++i) b[i] = (uint8_t)(nib(hex[2 * i]) << 4 | nib(hex[2 * i + 1]));
+            for (uint8_t i = 0; i < n; ++i) b[i] = (uint8_t)(nibble(hex[2 * i]) << 4 | nibble(hex[2 * i + 1]));
             if (_caf) { exchange(b, n); return; }
 
             const uint8_t pci = b[0] >> 4;

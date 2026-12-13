@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-13: the OBD adapter has its own ISO-TP beside `Diag::Exchange`.**
+  `Diag::Obd::Transfer` (`src/diag/ObdGate.cpp`) reassembles SF/FF/CF, sends the
+  flow control, waits out `7F xx 78` and reads the NRC, as `Exchange::onFrame`
+  (`src/diag/ClimDiag.cpp`) does. `docs/design/obd-adapter.md` said `Exchange`
+  "grows into the one gate". One receiver for both (each keeps its own
+  allowlist) touches the climate, UCH and engine reads, which the bench cannot
+  test (no ECU): for the owner to schedule.
+- **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
+  atomics and two semaphores in `src/app/CarDiag.cpp` do what
+  `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:
+  an abandoned job must keep its request buffer until the car task is done.
+- **2026-12-13: an OBD request holds the whole web server.** `obdCall` blocks
+  the one httpd task until the ECU answers (`/api/obd/req`, `/api/obd/elm`,
+  `src/net/WebUiMap.cpp`): a silent ECU costs its timeout, a pending one up to
+  ~10 s, and no other request is served meanwhile.
 - **2026-12-13 — a boot number reused on the same device name lands in an
   old folder, and the push takes GitHub's 422 as "sent".** The bench
   mo-8428's `sys/boots` started again (now 99..102) while megaopen-logs still

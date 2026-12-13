@@ -1046,7 +1046,7 @@ void WebUi::routesDiag()
         if (!hexId(d["tx"] | "", q.tx)) return r->reply(400, "text/plain", "obd_param");
         if (d["rx"].is<const char*>() && !hexId(d["rx"] | "", q.rx)) return r->reply(400, "text/plain", "obd_param");
         const size_t hn = strlen(hs);
-        if (!hn || hn % 2 || hn / 2 > Diag::Obd::MSG_MAX) return r->reply(400, "text/plain", "obd_param");
+        if (!hn) return r->reply(400, "text/plain", "obd_param");
         q.timeoutMs = d["timeoutMs"] | (int)Diag::Obd::TIMEOUT_DEFAULT_MS;
         // Request and reply in PSRAM: up to 4095 bytes each, and the reply's hex.
         uint8_t* buf = (uint8_t*)heap_caps_malloc(2 * Diag::Obd::MSG_MAX + 2 * Diag::Obd::MSG_MAX + 96,
@@ -1055,15 +1055,10 @@ void WebUi::routesDiag()
         uint8_t* req = buf;
         uint8_t* rep = buf + Diag::Obd::MSG_MAX;
         char* txt = (char*)(buf + 2 * Diag::Obd::MSG_MAX);
-        for (size_t i = 0; i < hn / 2; ++i) {
-            auto nib = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 :
-                                           c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
-            const int hi = nib(hs[2 * i]), lo = nib(hs[2 * i + 1]);
-            if (hi < 0 || lo < 0) { heap_caps_free(buf); return r->reply(400, "text/plain", "obd_param"); }
-            req[i] = (uint8_t)(hi << 4 | lo);
-        }
+        const int n = parseHex(hs, req, Diag::Obd::MSG_MAX);
+        if (n <= 0) { heap_caps_free(buf); return r->reply(400, "text/plain", "obd_param"); }
         q.req = req;
-        q.n = (uint16_t)(hn / 2);
+        q.n = (uint16_t)n;
         App::CarDiag::ObdRes res;
         App::CarDiag::obdCall(q, res, rep, Diag::Obd::MSG_MAX);
         if (res.code[0]) {

@@ -207,8 +207,15 @@ namespace App
                 int lfd = -1;
                 for (;;) {
                     if (!CarDiag::obdOn()) {
+                        // Off: the task goes, and its stack with it. The switch
+                        // is read again under the lock start() takes, so one
+                        // flipped back on meanwhile keeps this task.
                         if (lfd >= 0) { ::close(lfd); lfd = -1; setListening(false); LOGI("obd", "ELM TCP closed"); }
-                        vTaskDelay(pdMS_TO_TICKS(1000));
+                        portENTER_CRITICAL(&s_mux);
+                        const bool quit = !CarDiag::obdOn();
+                        if (quit) s_task = nullptr;
+                        portEXIT_CRITICAL(&s_mux);
+                        if (quit) vTaskDelete(nullptr);
                         continue;
                     }
                     if (lfd < 0) {
@@ -252,7 +259,10 @@ namespace App
 
         void start()
         {
-            if (s_task || !s_eng) return;
+            portENTER_CRITICAL(&s_mux);
+            const bool running = s_task != nullptr;
+            portEXIT_CRITICAL(&s_mux);
+            if (running || !s_eng) return;           // one caller at a time: setup(), then httpd
             if (xTaskCreatePinnedToCore(taskBody, "elm", Plan::ELM_STACK, nullptr, Plan::ELM_PRIO, &s_task,
                                         Plan::ELM_CORE) != pdPASS) {
                 s_task = nullptr;

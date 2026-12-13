@@ -24,6 +24,7 @@ namespace App
 
         // setup(), after CarDiag::begin(): the buffers; the TCP task if the
         // adapter is on. start(): the adapter was switched on (idempotent).
+        // The task ends itself when the adapter is switched off.
         void begin();
         void start();
 
