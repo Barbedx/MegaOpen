@@ -206,10 +206,7 @@ internal class SceneRig(
      */
     private fun applyBackdrop() {
         val b = def.background
-        val c = horizon()
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), if (carOnly) 0.0 else 1.0); clear = true
-        }
+        clear()
         scene.skybox = null
         sky?.let { engine.destroySkybox(it) }
         sky = null
@@ -223,6 +220,18 @@ internal class SceneRig(
         val t = skyTexture
         if (!carOnly && t != null && (b.mode == "sky" || b.mode == "gradient")) {
             sky = Skybox.Builder().environment(t).build(engine).also { scene.skybox = it }
+        }
+    }
+
+    /**
+     * The renderer's clear colour for this rig's view (the backdrop behind a scene without a sky).
+     * The renderer is shared by every view of an engine: CompareView sets each tile's again before
+     * that tile draws.
+     */
+    fun clear() {
+        val c = horizon()
+        renderer.clearOptions = Renderer.ClearOptions().apply {
+            clearColor = doubleArrayOf(c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), if (carOnly) 0.0 else 1.0); clear = true
         }
     }
 

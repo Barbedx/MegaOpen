@@ -15,8 +15,6 @@
     <string name="gfx_of_high">Високої</string>
     <string name="gfx_of_ultra">Ультри</string>
 
-    <string name="gfx_stub">Ця сторінка ще будується.</string>
-
     <string name="gfx_engine">Рушій</string>
     <string name="gfx_engine_gles">OpenGL ES</string>
     <string name="gfx_engine_vulkan">Vulkan</string>

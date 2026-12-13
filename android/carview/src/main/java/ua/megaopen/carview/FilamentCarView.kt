@@ -89,6 +89,33 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** A single tap on the car (not a drag or the double tap that resets the view); null: ignored. */
     var onTap: (() -> Unit)? = null
 
+    /**
+     * More views of this car drawn into the same swap chain, by the same engine and model
+     * (CompareView's tiles); null: this view alone. Set before the view is attached.
+     */
+    internal var extra: Extra? = null
+
+    /** What [extra] does at each step of the scene's life and of the loop (all on the main thread). */
+    internal interface Extra {
+        /** The scene is built (attach, a rebuild). */
+        fun attach(sc: CarScene)
+        /** Before the scene is destroyed. */
+        fun detach(sc: CarScene)
+        /** The surface is [w] x [h]: lays out the car's own view and the extra ones (instead of [CarScene.resize]). */
+        fun resize(sc: CarScene, w: Int, h: Int)
+        /** Each loop step: true while the extra views need frames (a scene swapped in, an off-screen picture pending). */
+        fun step(sc: CarScene): Boolean
+        /** Draws the car's own view and the extra ones (instead of rendering [CarScene.view] alone). */
+        fun render(sc: CarScene)
+        /** [CarScene.still] for the extra views; true when one of them now draws its still frame. */
+        fun still(on: Boolean): Boolean
+        /** The extra views' params: the frame cap and TAA's settle frames take the most demanding of all. */
+        val params: List<GfxParams>
+    }
+
+    /** A frame is needed (the extra views changed). */
+    internal fun redraw() = wake()
+
     // A TextureView, not a SurfaceView: it draws inside the window, so the host's
     // views on top (Compose included) and PiP need nothing special.
     private var surface = TextureView(context)
@@ -136,7 +163,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             }
 
             override fun onResized(w: Int, h: Int) {
-                scene?.resize(w, h)
+                scene?.let { sc -> extra?.resize(sc, w, h) ?: sc.resize(w, h) }
                 wakeFrames = SETTLE_FRAMES
             }
         }
@@ -212,7 +239,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             Gltfio.init()
             debugOver = readDebugGfx()
             gfx = debugGfx(gfx)
-            scene = build()
+            scene = build().also { sc -> extra?.attach(sc) }
             ui.isOpaque = !carOnly
             surface.isOpaque = !carOnly
             applyLook()
@@ -267,6 +294,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         ui.detach()
         scene?.let { sc -> fence?.let { sc.engine.destroyFence(it) } }
         fence = null
+        scene?.let { sc -> extra?.detach(sc) }
         scene?.destroy()
         scene = null
         swap = null
@@ -290,7 +318,10 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private fun wake() { wakeFrames = maxOf(wakeFrames, tail(3)); settled = 0 }
 
     /** Frames to draw after the last motion: [TAA_SETTLE_FRAMES] with TAA, else [n]. */
-    private fun tail(n: Int) = if (gfx.aa == Aa.TAA) TAA_SETTLE_FRAMES else n
+    private fun tail(n: Int) = if (gfx.aa == Aa.TAA || extra?.params?.any { it.aa == Aa.TAA } == true) TAA_SETTLE_FRAMES else n
+
+    /** The frame cap: [GfxParams.fps], the highest of the extra views' too. */
+    private fun fpsCap() = maxOf(gfx.fps, extra?.params?.maxOfOrNull { it.fps } ?: 0)
 
     // --- the loop ---
     private val frame = object : Choreographer.FrameCallback {
@@ -299,17 +330,17 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             Choreographer.getInstance().postFrameCallback(this)
             val sc = scene ?: return
             pollFence(sc)
-            val minNs = 1_000_000_000L / gfx.fps - 2_000_000L
+            val minNs = 1_000_000_000L / fpsCap() - 2_000_000L
             if (lastFrameNs != 0L && now - lastFrameNs < minNs) return
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
             t += dt
-            val moving = sc.step(state, dt, t)
+            val moving = sc.step(state, dt, t) or (extra?.step(sc) == true)
             if (moving) { wakeFrames = maxOf(wakeFrames, tail(2)); settled = 0 }
-            if (wakeFrames > 0 && still != Still.NONE) { sc.still(false); still = Still.NONE }
+            if (wakeFrames > 0 && still != Still.NONE) { sc.still(false); extra?.still(false); still = Still.NONE }
             if (wakeFrames <= 0) {
                 // asleep, but adaptive AA first draws one SSAA frame of the standing car
-                if (still == Still.NONE && sc.still(true)) still = Still.PENDING
+                if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
                 if (still != Still.PENDING) return
             }
             sc.look(orbit.eye(model.center), orbit.offset())
@@ -321,7 +352,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             val beganNs = System.nanoTime()
             val began = ui.isReadyToRender && sc.renderer.beginFrame(s, 0L)
             if (began) {
-                sc.renderer.render(sc.view)
+                val x = extra
+                if (x != null) x.render(sc) else sc.renderer.render(sc.view)
                 sc.renderer.endFrame()
                 if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 fpsCount++
