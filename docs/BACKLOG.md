@@ -1276,6 +1276,17 @@ where.
   `done` first (`LinkSession.kt:160`) and calls `ended(why)` last (:167); the
   test waits on `s.closed` and then reads `why`, which can still be empty. Fix
   in the test: wait until `why` is set (or `closed` and `why` both).
+- **G0: 2026-12-13 — the app has no way to drop a DataStore key.** The only
+  migration is `CarLook.migration` (SharedPreferences "car_view" → DataStore,
+  2026-12-11; `settings/Settings.kt` `produceMigrations`). Graphics G0 removed
+  `car_quality` unmigrated (owner: no compatibility layers), so the old value
+  stays on every head unit's disk, read by nothing; so will every key dropped
+  later. Harmless today; a `DataMigration` that removes a list of dead keys
+  would be the app's counterpart of the firmware's `src/cfg/Migrations.*`.
+- **G0: 2026-12-13 — `CarStage.kt:28` still says "colour and quality live".**
+  The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
+  per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
+  conflict. `android/app/.../car/stage/CarStage.kt`.
 
 ## Open
 
