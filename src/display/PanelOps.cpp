@@ -19,7 +19,8 @@ static_assert(MegaOpen::MediaScreen::COLS_INFO == affa::carminat::kInfoCells,
               "info row width != the library's");
 static_assert(MegaOpen::MediaScreen::COLS_PICTURE == affa::carminat::kPictureTextCols,
               "rows beside the picture != the library's");
-static_assert(MegaOpen::PaneText::LINE == affa::carminat::kNavStreetChars,
+static_assert(MegaOpen::PaneText::LINE_LONG == affa::carminat::kNavStreetMax &&
+              MegaOpen::PaneText::LINE == affa::carminat::kNavStreetChars,
               "the line beside the picture != the library's street");
 // The menu's check boxes are the library's panel glyphs, byte for byte.
 static constexpr bool sameText(const char* a, const char* b)
@@ -126,14 +127,11 @@ namespace MegaOpen
         return accepted(submit(r));
     }
 
-    // OFF: the `74` popup is in no OEM capture and not in the image
-    // (docs/oem-audit.md, section 2 row 3), and AffaDisplay 2.2 refuses it. Refused
-    // here, before the queue, so no caller arms a take-down (`54 03`) for a popup
-    // that never went out: the key popup and /api/display/popup answer "refused".
     bool PanelOps::postPopup(const char* text, uint8_t icon, uint8_t srcIcon, uint8_t fmt)
     {
-        (void)text; (void)icon; (void)srcIcon; (void)fmt;
-        return false;
+        Req r; r.op = Op::Popup; copyStr(r.a, text);
+        r.p[0] = icon; r.p[1] = srcIcon; r.p[2] = fmt;
+        return accepted(submit(r));
     }
 
     bool PanelOps::postConfirmBox(const char* caption, const char* row0, const char* row1)
@@ -376,11 +374,15 @@ namespace MegaOpen
                 res = _carminat->showTextBesidePicture(l[0], l[1], l[2], r.img, r.flag);
                 break;
             }
-            // The firmware's form only: 15 characters, 14 after the ">" of r.flag.
+            // The text in r.img when longer than r.a; r.u16 its limit (0: the
+            // Becker cut, 15, or 14 after the ">" of r.flag).
             case Op::NavStreet: {
                 if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
                 namespace C = affa::carminat;
-                res = _carminat->showNavStreet(r.a, r.flag, r.p[0] ? r.p[0] : C::kNavLayoutGuidance);
+                const char* street = r.img ? reinterpret_cast<const char*>(r.img) : r.a;
+                const uint8_t maxChars = r.u16 ? (uint8_t)r.u16 : r.flag ? C::kNavStreetMarked : C::kNavStreetChars;
+                res = _carminat->showNavStreet(street, r.flag ? C::kNavStreetCurrent : nullptr,
+                                               r.p[0] ? r.p[0] : C::kNavLayoutGuidance, maxChars);
                 break;
             }
             // FIFO like Highlight (the library does not coalesce it), so a row

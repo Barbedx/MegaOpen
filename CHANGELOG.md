@@ -6,11 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
-- **The panel gets the OEM's bytes, and nothing else** (docs/oem-audit.md, section 2; AffaDisplay `fix/oem-bytes`, unreleased 2.2.0, pinned locally). Two-row menu `[35]` 00 → 01, `[62]` 01 → 00, 13 frames (was 14); "no arrows" `00` → `0F`; boxes (notifications, rules, confirm) always three rows centred in 22, each ended by `0D` (were left-aligned, empty rows skipped, body space-filled); `setText` 8 space-padded cells, nothing past the declared length (were 14 NUL-padded); `selectMenuItem` `05 29 01 idx glyph thumb`. Each pinned against the OEM captures in the library's `test_oem_bytes`.
+- **The panel gets the OEM's bytes, and nothing else** (docs/oem-audit.md, section 2; AffaDisplay `fix/oem-bytes`, unreleased 2.2.0, pinned locally). The `74` popup and the street screen's two rows stay as they were: not in the captures is not a reason to switch them off. Two-row menu `[35]` 00 → 01, `[62]` 01 → 00, 13 frames (was 14); "no arrows" `00` → `0F`; boxes (notifications, rules, confirm) always three rows centred in 22, each ended by `0D` (were left-aligned, empty rows skipped, body space-filled); `setText` 8 space-padded cells, nothing past the declared length (were 14 NUL-padded); `selectMenuItem` `05 29 01 idx glyph thumb`. Each pinned against the OEM captures in the library's `test_oem_bytes`.
 
-### Removed
-- **The key popup and `/api/display/popup`** (the `74` frame): no OEM capture and no image has it. `PanelOps::postPopup` refuses; the close `54 03` (OEM) stays.
-- **The street screen's two rows beside the picture** (up to 30 characters in one `B3 52`): the firmware never sends more than 15 there. The street screen keeps its picture and the value on it; the line beside the picture on the other screens stays (15, the firmware's cut).
 
 ## [1.20.6] - 2026-12-12
 

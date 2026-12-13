@@ -1096,6 +1096,21 @@ void test_pane_text_pages_break_at_words()
     TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
 }
 
+// Two rows in one street: row 1 padded to 15 so the panel's wrap starts row 2.
+void test_pane_text_two_rows_wrap_at_fifteen()
+{
+    char o[2 * PT::ROW + 1];
+    PT::twoRows("Bohemian", "Queen", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian       Queen", o);
+    PT::twoRows("Bohemian Rhapsody Live", "Queen and friends forever", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian RhapsoQueen and frien", o);
+    PT::twoRows("Title", "", o);
+    TEST_ASSERT_EQUAL_STRING("Title", o);
+    PT::twoRows("", "Artist", o);
+    TEST_ASSERT_EQUAL_STRING("               Artist", o);
+    TEST_ASSERT_TRUE(strlen(o) <= 2 * PT::ROW);
+}
+
 // A picture with the line: the street first, then the picture, as the OEM.
 void test_pane_text_street_goes_before_the_picture()
 {
@@ -1105,6 +1120,21 @@ void test_pane_text_street_goes_before_the_picture()
     TEST_ASSERT_EQUAL(PT::Frame::Picture, f[1]);
     TEST_ASSERT_EQUAL_UINT8(1, PT::pictureOrder(false, f));
     TEST_ASSERT_EQUAL(PT::Frame::Picture, f[0]);
+}
+
+// The long street: one page up to LINE_LONG, broken at a word past it.
+void test_pane_text_long_line_is_one_page()
+{
+    char o[PT::LINE_LONG + 1];
+    const char* s = "Queen - Bohemian Rhapsody";
+    TEST_ASSERT_EQUAL_UINT8(1, PT::pages(s, PT::LINE_LONG));
+    PT::pageAt(s, 5 * PT::PAGE_MS, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_STRING(s, o);
+    char big[100];
+    memset(big, 'A', 70); big[70] = 0; big[30] = ' ';
+    TEST_ASSERT_EQUAL_UINT8(2, PT::pages(big, PT::LINE_LONG));
+    PT::page(big, 0, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_UINT32(30, strlen(o));
 }
 
 void test_pane_text_position_fits_five()
@@ -1326,7 +1356,9 @@ int main(int, char**)
     RUN_TEST(test_pane_text_track_joins_what_is_set);
     RUN_TEST(test_pane_text_pages_break_at_words);
     RUN_TEST(test_pane_text_position_fits_five);
+    RUN_TEST(test_pane_text_long_line_is_one_page);
     RUN_TEST(test_pane_text_street_goes_before_the_picture);
+    RUN_TEST(test_pane_text_two_rows_wrap_at_fifteen);
     RUN_TEST(test_tryzub_clock_shows_the_track_position);
     RUN_TEST(test_box_pages_without_a_car_are_media_alone);
     RUN_TEST(test_box_pages_step_over_the_shown_ones);

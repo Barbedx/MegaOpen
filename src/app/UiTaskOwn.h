@@ -128,7 +128,7 @@ namespace App
             extern char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1];
             extern bool     s_paneTextKnown;
             extern uint32_t s_paneTextMs;
-            extern char     s_streetSent[MegaOpen::PaneText::LINE + 1];
+            extern char     s_streetSent[MegaOpen::PaneText::LINE_LONG + 1];
             extern bool     s_streetKnown;
             extern uint32_t s_streetMs;
             // The line's whole text and when it came: its pages count from then.
