@@ -59,6 +59,12 @@ class DeckLayoutTest {
         assertEquals(Arrange.Grid, DeckLayout.arrange(0))
     }
 
+    @Test fun graphsWhileAPlaceHasTheHeight() {
+        assertTrue(DeckLayout.graphs(Arrange.Column, 600))
+        assertTrue(DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP))
+        assertTrue(!DeckLayout.graphs(Arrange.Grid, 2 * DeckLayout.ROW_MIN_DP - 1))
+    }
+
     @Test fun portraitCardsAreAtMostFourAndTheTyresAreFourWheels() {
         for (s in BlockSets.ALL) assertTrue(s.id, DeckLayout.compact(s).size in 1..BlockSets.SLOTS)
         assertEquals((0..3).map { Card.Wheel(it) }, DeckLayout.compact(set("tyres")))

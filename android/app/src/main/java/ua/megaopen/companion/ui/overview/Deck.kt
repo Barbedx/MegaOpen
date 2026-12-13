@@ -65,17 +65,22 @@ sealed interface Card {
  * scrolls:
  *  - landscape, tall enough ([arrange]): one column, each block a row as tall as its places,
  *    the unused places left empty at the bottom (a block never stretches past its share);
- *  - landscape, low: two columns, two rows; [Block.Tyres] takes a whole row; no graphs;
+ *  - landscape, low: two columns, two rows; [Block.Tyres] takes a whole row; the graphs only
+ *    while each row is still [ROW_MIN_DP] tall ([graphs]);
  *  - portrait ([compact]): up to four small cards 2×2; the tyres are four wheel cards, so the
  *    «Шини» set is the four wheels (what does not fit four cards is not shown there).
  */
 object DeckLayout {
-    /** A column's place: the label, the number and its graph need this much height. */
-    const val ROW_MIN_DP = 96
+    /** A place with its graph: the label and the number (32 sp) in a line, the graph under them. */
+    const val ROW_MIN_DP = 80
 
     /** Column when the deck is at least [BlockSets.SLOTS] × [ROW_MIN_DP] tall, else the grid. */
     fun arrange(deckHeightDp: Int): Arrange =
         if (deckHeightDp >= BlockSets.SLOTS * ROW_MIN_DP) Arrange.Column else Arrange.Grid
+
+    /** A block shows its graph: always in a column; in the grid while each of its two rows is [ROW_MIN_DP] tall. */
+    fun graphs(arrange: Arrange, deckHeightDp: Int): Boolean =
+        arrange == Arrange.Column || deckHeightDp / (BlockSets.SLOTS / 2) >= ROW_MIN_DP
 
     fun rows(set: BlockSet, arrange: Arrange): List<DeckRow> = when (arrange) {
         Arrange.Column -> {
@@ -134,13 +139,15 @@ fun Dots(count: Int, current: Int, modifier: Modifier = Modifier, dot: Dp = 8.dp
 fun Deck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier = Modifier) {
     HorizontalPager(pager, modifier, pageSpacing = Dimens.Pad, key = { sets[it].id }) { page ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val arrange = DeckLayout.arrange(maxHeight.value.toInt())
+            val h = maxHeight.value.toInt()
+            val arrange = DeckLayout.arrange(h)
+            val graph = DeckLayout.graphs(arrange, h)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 for (row in DeckLayout.rows(sets[page], arrange)) {
                     Row(Modifier.fillMaxWidth().weight(row.weight.toFloat()), horizontalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
-                        if (row.cells.size == 1) row.cells[0]?.let { FullBlock(it, arrange, live, Modifier.weight(1f)) }
+                        if (row.cells.size == 1) row.cells[0]?.let { FullBlock(it, graph, live, Modifier.weight(1f)) }
                         else for (c in row.cells) {
-                            if (c == null) Spacer(Modifier.weight(1f)) else FullBlock(c, arrange, live, Modifier.weight(1f))
+                            if (c == null) Spacer(Modifier.weight(1f)) else FullBlock(c, graph, live, Modifier.weight(1f))
                         }
                     }
                 }
@@ -150,10 +157,10 @@ fun Deck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier
 }
 
 @Composable
-private fun FullBlock(b: Block, arrange: Arrange, live: Live, modifier: Modifier) {
-    val m = modifier.fillMaxSize().background(Palette.Glass, RoundedCornerShape(Dimens.Corner)).padding(12.dp)
+private fun FullBlock(b: Block, graph: Boolean, live: Live, modifier: Modifier) {
+    val m = modifier.fillMaxSize().background(CARD_TINT, RoundedCornerShape(Dimens.Corner)).padding(12.dp)
     when (b) {
-        is Block.Value -> ValueBlock(b.measure, live, graph = arrange == Arrange.Column, modifier = m)
+        is Block.Value -> ValueBlock(b.measure, live, graph = graph, modifier = m)
         Block.Tyres -> TyresBlock(live, m)
         Block.Media -> MediaBlock(live.playing, m)
         Block.Lamps -> LampsBlock(live, m)
