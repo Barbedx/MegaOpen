@@ -387,7 +387,7 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                   'CAN A is listen-only: normal mode and sending live in Mcp2518Source only')
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
-                  'only CarDiag transmits on CAN A (the climate, UCH and engine reads, src/diag/ClimDiag.h)')
+                  'only CarDiag transmits on CAN A (its reads, src/diag/ClimDiag.h, and the OBD adapter, src/diag/ObdGate.h)')
 
 # ---- the netjob stack: LogPush's steps stay out of runPush's frame ---------------
 # Inlined, every step's buffers sat in runPush's frame under each PUT and the TLS

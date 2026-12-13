@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The board as an OBD adapter, step 1** (owner, 2026-12-13, form #325; Авто › «OBD-адаптер», `diag/obd`, off by default; `docs/design/obd-adapter.md`). An app sends one diagnostic request, `POST /api/obd/req {tx, req}`, and the board does ISO-TP both ways (up to 4095 bytes; replies longer than 64 bytes, multi-frame requests paced by the ECU's flow control) and puts it in the same queue as the climate, indicator and engine reads: one request on the bus at a time, and an ECU the app talks to is left alone by the polls for 10 s (no read, no session of ours, no `10 81` closing the app's). The gate (`src/diag/ObdGate.*`) lets out only the Mégane II pair table (0x740–0x7E2, from the DDT files) and functional 0x7DF for modes 01/03/07/09; reads whenever the adapter is on; clear, write, actuators, reset and security access only after «Дозволити запис» (10 min, standing, `POST /api/obd {arm}`), each one logged `W [obd]`; ECU flashing (34–37), programming sessions, 28, 85 and `11 40` never. At most 100 frames a second of ours. While the adapter is on, the board's WiFi stays on even with Companion on USB. `GET /api/obd`: switch, arm, counters, pair table. RenScan's «MegaOpen board» transport uses it.
+
 ## [1.22.1] - 2026-12-13
 
 ### Added

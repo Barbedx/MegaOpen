@@ -40,7 +40,7 @@ const BIND={learn:{},
 SCR.car={title:'nav.car',async render(m){
  const C2=has('can2'),CP=has('capture'),V=has('vehicle');
  const DG=has('diag');
- const[c2,cp,cb,dg,cl]=await Promise.all([getIf(C2,'/api/can2'),getIf(CP,'/api/cap'),getIf(V,'/api/can'),getIf(DG,'/api/diag'),getIf(has('logpush'),'/api/cloud')]);
+ const[c2,cp,cb,dg,cl,ob]=await Promise.all([getIf(C2,'/api/can2'),getIf(CP,'/api/cap'),getIf(V,'/api/can'),getIf(DG,'/api/diag'),getIf(has('logpush'),'/api/cloud'),getIf(DG,'/api/obd')]);
  /* CAN-запис у GitHub: лише чип, що веде в «Хмару» на «Платі» (вимикач і ліміт — там; clChip, clDetail — 80-board.js) */
  const clCan=cl&&byId(cl.cats,'can'),clCanC=clCan&&clChip(clCan);
  this.n=0;this.filesSig='';
@@ -64,7 +64,8 @@ SCR.car={title:'nav.car',async render(m){
   (dg.uch?row(t('ca.uchOn'),sw('/api/diag|uch',dg.uch.on),t('ca.diagOnSub'),t('ca.uchH'))+row(t('ca.uchSt'),'<span id="uSt" class="chip off">…</span>','<span id="uW"></span>')+`<div class="fr"><button class="btn" type="button" id="uProbe">${t('ca.uchProbe')}</button></div>`+row('','<span id="uR" class="muted"></span>'):'')+
   (dg.eng?row(t('ca.engOn'),sw('/api/diag|eng',dg.eng.on),t('ca.engOnSub'),t('ca.engH'))+row(t('ca.engSt'),'<span id="eSt" class="chip off">…</span>','<span id="eW"></span>')+`<div class="fr"><button class="btn" type="button" id="eProbe">${t('ca.engProbe')}</button></div>`+
    row(t('ca.engWatch'),sw('/api/diag|engWatch',!!(dg.eng.watch&&dg.eng.watch.on)),t('ca.engWatchSub'),t('ca.engWatchH'))+'<div class="tw" id="eLive"></div>':'')+
-  row(t('ca.belt'),'<span id="bW"></span>','',t('ca.beltH')),'cDiag'):'')+
+  row(t('ca.belt'),'<span id="bW"></span>','',t('ca.beltH'))+
+  (ob?row(t('ca.obdOn'),sw('/api/obd|on',ob.on),t('ca.obdOnSub'),t('ca.obdH'))+row(t('ca.obdSt'),'<span id="oSt" class="chip off">…</span>','<span id="oW"></span>')+`<div class="fr"><button class="btn" type="button" id="oArm">${t('ca.obdArm')}</button></div>`+row('','',t('ca.obdArmH')):''),'cDiag'):'')+
  (CP?card(t('ca.rec'),`<div class="fr"><button class="btn rec big" id="cRec" type="button" style="flex:1">…</button></div>`+
   `<div class="fr"><input class="in" id="mkT" placeholder="${esc(t('ca.markPh'))}" maxlength="40" data-nosave><button class="btn pri" type="button" id="mkGo">${t('ca.mark')}</button></div>`+
   `<div class="pad"><div class="seg wrap" id="quick">${quickMarks().map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`+
@@ -88,6 +89,7 @@ SCR.car={title:'nav.car',async render(m){
  if(dg)$('#dSweep').onclick=e=>ask(e.target,t('ca.diagSweepAsk'),()=>run(e.target,async()=>{await API.post('/api/diag',{sweep:true});setTimeout(()=>this.diag(),2000)},t('ca.diagSent')));
  if(dg&&dg.eng)$('#eProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{engProbe:true});setTimeout(()=>this.diag(),2500)},t('ca.diagSent'));
  if(dg&&dg.uch)$('#uProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{uchProbe:true});setTimeout(()=>this.diag(),2500)},t('ca.diagSent'));
+ if(ob)$('#oArm').onclick=e=>{const go=()=>run(e.target,async()=>{await API.post('/api/obd',{arm:!this.obA});await this.obd()},t('c.done'));this.obA?go():ask(e.target,t('ca.obdArmAsk'),go)};
  if(dg)$('#dProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{probe:true});setTimeout(()=>this.diag(),1500)},t('ca.diagSent'));
  if(CP){$('#cRec').onclick=e=>run(e.target,()=>API.post(e.target.classList.contains('on')?'/api/cap/stop':'/api/cap/start')).then(()=>this.tick(true));
  const mk=(tx,b)=>run(b,()=>API.post('/api/cap/mark?t='+encodeURIComponent(tx)),t('ca.marked',tx));
@@ -124,7 +126,13 @@ async diag(){if(!has('diag')||!$('#dSt'))return;const wOn=$('[data-k="/api/diag|
   /* наживо (стеження): A0 і A2 повністю, назви з DDT */
   const lv=$('#eLive');if(lv){const L=en.live||{};lv.innerHTML=['A0','A2'].filter(k=>L[k]).map(k=>`<table><thead><tr><th colspan="2">21 ${k} ${esc(L[k].name)} · ${Math.round(L[k].agoMs/100)/10} s</th></tr></thead><tbody>${L[k].fields.map(f=>`<tr><td>${esc(f[0])}</td><td class="mono">${esc(f[1]+(f[2]?' '+f[2]:''))}</td></tr>`).join('')}</tbody></table>`).join('')}}
  const b=v.belt,f2=x=>x.toString(2).padStart(2,'0')+' '+t(x===0?'ca.yes':x===1?'ca.no':'ca.beltBad');
- if($('#bW'))$('#bW').textContent=b?`0x651 b2=${b.raw.toString(16).toUpperCase().padStart(2,'0')} · `+t('ca.beltF',f2(b.drv),f2(b.seat),f2(b.pass)):DASH},
+ if($('#bW'))$('#bW').textContent=b?`0x651 b2=${b.raw.toString(16).toUpperCase().padStart(2,'0')} · `+t('ca.beltF',f2(b.drv),f2(b.seat),f2(b.pass)):DASH;
+ await this.obd()},
+/* OBD-адаптер (CarDiag::obdView): вимикач, дозвіл запису, лічильники */
+async obd(){if(!$('#oSt'))return;const o=await API.get('/api/obd');if(!$('#oSt'))return;this.obA=o.armed;
+ setChip('#oSt',o.armed?'warn':o.on?'ok':'off',t('ca.obd.'+o.state)+(o.armed?' · '+t('ca.obdArmed',Math.ceil(o.armLeftS/60)):''));
+ $('#oW').textContent=t('ca.obdW',o.ok,o.neg,o.timeouts,o.refused)+(o.lastTx?' · '+o.lastTx+' '+Math.round(o.lastAgoMs/1000)+' s':'')+(o.standing===false?' · '+t('ca.obdMoving'):'');
+ const b=$('#oArm');if(b)b.textContent=t(o.armed?'ca.obdDisarm':'ca.obdArm')},
 /* картка передач: значення наживо, таблиця з налаштувань, піки навчання */
 async gears(){if(!$('#gT'))return;const g=await API.get('/api/gears');if(!$('#gT'))return;const nv=v=>v===null||v===undefined?DASH:v;
  $('#gV').textContent=g.speed===null?DASH:(g.speed/100).toFixed(1);$('#gR').textContent=nv(g.rpm);$('#gK').textContent=nv(g.ratio);

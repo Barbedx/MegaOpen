@@ -114,6 +114,51 @@ namespace App
         // The last reply of S3k request `idx` (any task): false when none.
         bool live(uint8_t idx, uint8_t* out, uint8_t& len, uint32_t& agoMs);
 
+        // ---- the OBD adapter (docs/design/obd-adapter.md, src/diag/ObdGate.h) --------
+        // NVS "diag/obd", off by default. While on, an app's request (obdCall)
+        // goes out through the same queue as the reads above, one request on
+        // the bus at a time; an ECU the app asked within OBD_HOLD_MS is left
+        // alone by the polls (no read, no session of ours, no 10 81 that would
+        // close the app's), and normal mode is kept OBD_TX_HOLD_MS after the
+        // app's last request. The modify tier needs obdArm(): OBD_ARM_MS, and
+        // the car standing, both when arming and on each request.
+        constexpr uint32_t OBD_HOLD_MS = 10000;
+        constexpr uint32_t OBD_TX_HOLD_MS = 30000;
+        constexpr uint32_t OBD_ARM_MS = 600000;
+        const char* setObd(bool on);
+        bool obdOn();
+        // nullptr, or why not: "obd_off", "obd_moving".
+        const char* obdArm(bool on);
+
+        struct ObdReq {
+            uint32_t       tx = 0;
+            uint32_t       rx = 0;            // 0: the pair table's; else must match it
+            const uint8_t* req = nullptr;
+            uint16_t       n = 0;
+            uint32_t       timeoutMs = 1000;
+        };
+        struct ObdRes {
+            const char* code = "";            // a refusal (obd_*), "" when the exchange ran
+            const char* st = "";              // Transfer::statusId: ok | negative | timeout | bad | send_failed
+            uint8_t     nrc = 0;
+            uint16_t    len = 0;              // reply bytes in `out`
+            uint32_t    ms = 0;
+            uint32_t    respId = 0;
+        };
+        // httpd (any task but the car task): blocks the caller until the reply
+        // or a refusal. out: room for the reply (Diag::Obd::MSG_MAX for any).
+        void obdCall(const ObdReq& in, ObdRes& res, uint8_t* out, uint16_t cap);
+
+        struct ObdView {
+            bool     on = false, armed = false;
+            uint32_t armLeftS = 0;
+            int8_t   standing = -1;           // -1: no speed on the bus
+            const char* state = "off";        // off | idle | busy
+            uint32_t ok = 0, neg = 0, timeouts = 0, refused = 0, bad = 0;
+            uint32_t lastTx = 0, lastAgoMs = 0;
+        };
+        void obdView(ObdView& out);
+
         struct View {
             bool     on = false;
             bool     session = false, inSession = false;

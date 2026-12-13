@@ -522,7 +522,13 @@ void setup()
     // internet (MegaOpen Companion's "net"); BLE never turns it off
     // (AppLink.h). The WebUSB page has none: with WiFi off under it the
     // board had neither, no log push, no update check.
+    // The OBD adapter keeps WiFi on while it is switched on (owner, 2026-12-13:
+    // phone apps reach it on the board's WiFi even with Companion on USB).
+#if FEATURE_DIAG
+    g_wifi.setLinkAlive([]() { return AppLink::usbNet() && !App::CarDiag::obdOn(); });
+#else
     g_wifi.setLinkAlive(AppLink::usbNet);
+#endif
 #if FEATURE_LOG_PUSH
     g_wifi.setUplinkProbe(LogPush::wifiNoAnswer);
 #endif

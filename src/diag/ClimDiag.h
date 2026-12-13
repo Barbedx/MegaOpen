@@ -7,7 +7,8 @@
 // which carries the cabin temperature no broadcast frame has. KWP2000 over
 // ISO-TP, physical addressing, 0x744 -> 0x764.
 //
-// THE ONLY TRANSMIT ON THE CAR BUS. CAN A is listen-only (CLAUDE.md) except
+// THE CAR BUS'S TRANSMIT, with the OBD adapter's gate (src/diag/ObdGate.h,
+// an app's requests, same queue in CarDiag). CAN A is listen-only (CLAUDE.md) except
 // for what this file lets out, all of it to 0x744:
 //   * the polling reads `21 C1` and `21 90` (allowed()), and for the owner's
 //     one-shot sweep (App::CarDiag::sweep()) the other reads DDT lists for

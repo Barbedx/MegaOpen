@@ -684,6 +684,12 @@ const dgView=()=>{const v=S.dg||(S.dg={on:false,session:false,interval:5,ok:0,se
   eng:{on:v.eng!==false,state:v.eng!==false?'idle':'off',why:v.eAt?'probe':'boot',agoMs:v.eAt?now()-v.eAt:40000,passes:1,noAnswer:0,flag181:false,flag551:false,run:2,vbat:13.86,dtc:[{code:'P0638',name:'throttle actuator control',status:0x40}],watch:{on:!!v.engw,state:v.engw?'idle':'off',ok:v.engw?42:0,timeouts:0},...(v.engw?{live:{A0:{name:'Trame 01 : Parametres generaux',agoMs:300,fields:[['Tension batterie mesuree','13.86','V'],['Temperature eau mesuree','84.4','C'],['Regime moteur','812','rpm']]},A2:{name:'Trame 03 : Papillon / pedale',agoMs:640,fields:[['Position pedale mesuree','0.0','%'],['Valeur apprise du limp home position papillon piste 1','10.2','%']]}}}:{})},
   belt:{raw:0x54,drv:0,seat:1,pass:1,agoMs:80}}};
 g('/api/diag',dgView);
+/* OBD-адаптер (CarDiag::obdView, /api/obd): вимикач, дозвіл запису на 10 хв, лічильники */
+const obView=()=>{const o=S.ob||(S.ob={on:false,armAt:0,ok:0});const left=o.armAt?Math.max(0,600-Math.round((now()-o.armAt)/1000)):0;
+ return {on:o.on,armed:left>0,armLeftS:left,standing:true,state:o.on?'idle':'off',ok:o.ok,neg:0,timeouts:0,refused:0,bad:0,ids:['740/760','743/763','744/764','745/765','7E0/7E8']}};
+g('/api/obd',obView);
+po('/api/obd',q=>{obView();const o=S.ob;if(typeof q.on==='boolean'){o.on=q.on;if(!q.on)o.armAt=0}if(typeof q.arm==='boolean'){if(q.arm&&!o.on)return fail(403,'obd_off');o.armAt=q.arm?now():0}return ok});
+po('/api/obd/req',q=>{obView();const o=S.ob;if(!o.on)return fail(403,'obd_off');o.ok++;return {st:'ok',ms:18,rx:'7E8',resp:'61'+String(q.req||'').slice(2,4)+'00'}});
 po('/api/diag',q=>{dgView();const v=S.dg;if(q.interval!==undefined&&!(q.interval>=2&&q.interval<=60))return fail(400,'param interval');
  if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(typeof q.uch==='boolean')v.uch=q.uch;if(typeof q.eng==='boolean')v.eng=q.eng;if(typeof q.engWatch==='boolean')v.engw=q.engWatch;if(q.engProbe){v.eAt=now();emit(2,'CAN','[diag] engine DTC (probe): none')}if(q.uchProbe){v.uAt=now();emit(2,'CAN','[diag] uch 21 14: b6=10 b22=08; right(DF012) ok, left(DF013) LAMP OUT')}if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
  if(q.sweep){v.at=now();v.sent+=6;v.last='ok';emit(2,'CAN','[diag] sweep done; bus now 808 fps, 61 ids (before 61, lowest during 61)')}return ok});

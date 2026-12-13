@@ -6,6 +6,9 @@
 #include "OtaTrial.h"
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ClimDiag.h"
+#include "../diag/ObdGate.h"
+#include "esp_heap_caps.h"
+#include "freertos/semphr.h"
 #include "../diag/S3000.h"
 #include <stdlib.h>
 #include "../utils/LogBus.h"
@@ -164,6 +167,53 @@ namespace App
             uint16_t s_rpm = 0, s_rpmMin = 0xFFFF, s_rpmMax = 0;
             uint32_t s_startSumAt = 0;               // the +3 s line after a start; 0 none
             bool     s_stallWarned = false;
+
+            // ---- the OBD adapter (the car task's, but for the job handoff) ----
+            // httpd hands one job at a time: Free -> Pending (httpd) -> Running
+            // (car task) -> Done (car task) -> Free (httpd, the answer taken). A
+            // caller that gives up turns Pending back to Free (never taken) or
+            // Running to Abandoned (the car task frees it when the reply ends).
+            enum : uint8_t { J_FREE, J_PENDING, J_RUNNING, J_DONE, J_ABANDONED };
+            std::atomic<bool>     s_obdOn{false};
+            std::atomic<uint32_t> s_armUntil{0};     // millis(); 0 not armed
+            std::atomic<uint8_t>  s_job{J_FREE};
+            SemaphoreHandle_t     s_obdCaller = nullptr, s_obdDone = nullptr;
+            struct Job {
+                uint32_t tx = 0, timeoutMs = 0;
+                uint16_t n = 0;
+                bool     armed = false, standing = false;
+                CarDiag::ObdRes res;
+            };
+            Job      s_jobData;                      // the holder of s_job's state writes it
+            uint8_t* s_reqBuf = nullptr;             // PSRAM, MSG_MAX each
+            uint8_t* s_repBuf = nullptr;
+            Diag::Obd::Transfer* s_otx = nullptr;
+            Diag::Obd::Bucket    s_bucket;
+            uint32_t s_obdAt = 0, s_obdTxId = 0, s_jobStart = 0;   // the last request started (car task)
+            std::atomic<uint32_t> s_obdLastMs{0}, s_obdLastTx{0};  // the same, for the view
+            CarDiag::ObdView s_ov;                   // counters, under s_mux
+
+            // The app talks to this ECU: our polls keep off it.
+            bool obdOwns(uint32_t id, uint32_t now)
+            {
+                if (!s_obdAt || (uint32_t)(now - s_obdAt) >= OBD_HOLD_MS) return false;
+                return s_obdTxId == id || (s_obdTxId == Diag::Obd::FUNCTIONAL && id == Diag::ENG_REQ);
+            }
+            bool obdBusy() { const uint8_t j = s_job.load(); return j == J_PENDING || j == J_RUNNING || j == J_ABANDONED; }
+            bool obdHoldsTx(uint32_t now)
+            {
+                return obdBusy() || (s_obdOn.load(std::memory_order_relaxed) && s_obdAt &&
+                                     (uint32_t)(now - s_obdAt) < OBD_TX_HOLD_MS);
+            }
+            bool standing()
+            {
+                return s_state && s_state->has(Vehicle::SIG_SPEED) && s_state->get(Vehicle::SIG_SPEED) < 100;
+            }
+            bool armedNow()
+            {
+                const uint32_t u = s_armUntil.load();
+                return u && (int32_t)(u - millis()) > 0;
+            }
 
             const char* runName(uint8_t r)
             {
@@ -331,6 +381,10 @@ namespace App
                     if (s_uStep >= 0) return false;                     // the indicators' pass first
                     if (s_eStep >= 0 || s_eOwn != EOwn::None) return false;   // the engine first
                     s_sweepReq.store(false);
+                    if (obdHoldsTx(now)) {
+                        LOGW("diag", "sweep: the OBD adapter is in use, nothing sent");
+                        return false;
+                    }
                     if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
                         LOGW("diag", "sweep: the car bus is quiet (ignition off?), nothing sent");
                         return false;
@@ -530,6 +584,12 @@ namespace App
                         break;
                 }
                 s_uex.clear();
+                if (next >= 0 && obdOwns(Diag::UCH_REQ, now)) {
+                    // The app holds the UCH (and maybe its session): no more of ours, no 10 81.
+                    LOGI("diag", "uch: the OBD adapter talks to the UCH, the pass is dropped");
+                    next = -1;
+                    s_uSes = false;
+                }
                 if (next >= 0) uchStart(next, now);
                 else {
                     s_uStep = -1;
@@ -568,6 +628,7 @@ namespace App
                     uchPublish(s_uStopped ? "stopped" : "idle");
                     return false;
                 }
+                if (obdOwns(Diag::UCH_REQ, now)) { uchPublish("obd"); return false; }
                 // The climate first: its request out, or its 21 90 about to follow.
                 if (s_ex.status() == S::Waiting || s_chain90) return false;
                 if (!bus.transmitting() && !bus.setTransmit(true, now)) {
@@ -859,6 +920,7 @@ namespace App
                         engPublish("fault");
                         return false;
                     }
+                    if (obdOwns(Diag::ENG_REQ, now)) { engPublish("obd"); return false; }   // the pass waits
                     startEng(EOwn::Pass, s_eStep == 0 ? PID_DTC : S3k::req(s_eStep - 1).pid, now);
                     engPublish("pass");
                     return true;
@@ -877,6 +939,7 @@ namespace App
                 // Another read first: the climate's request or its 21 90, the
                 // indicators' pass, the sweep.
                 if (s_ex.status() == S::Waiting || s_chain90 || s_uStep >= 0 || s_sweep >= 0) return false;
+                if (obdOwns(Diag::ENG_REQ, now)) { engPublish("obd"); return false; }
                 if ((int32_t)(now - s_eRetryAt) < 0) { engPublish("refused"); return false; }
 
                 // The stop-frame: a probe, a flag (rate-limited), the boot's one pass.
@@ -994,6 +1057,78 @@ namespace App
                 }
             }
 
+            // The app's job, when one is there. The car task. true while its
+            // request is on the bus (everything else waits).
+            void obdDone(const char* code)
+            {
+                s_jobData.res.code = code;
+                if (code[0]) {
+                    portENTER_CRITICAL(&s_mux);
+                    ++s_ov.refused;
+                    portEXIT_CRITICAL(&s_mux);
+                }
+                uint8_t want = J_RUNNING;
+                if (!s_job.compare_exchange_strong(want, J_DONE)) {
+                    want = J_PENDING;
+                    if (!s_job.compare_exchange_strong(want, J_DONE)) { s_job.store(J_FREE); return; }   // abandoned
+                }
+                xSemaphoreGive(s_obdDone);
+            }
+
+            bool obdLoop(uint32_t now, ::Mcp2518Source& bus)
+            {
+                using T = Diag::Obd::Transfer::Status;
+                if (!s_otx) return false;
+                s_otx->tick(now);
+                const uint8_t js = s_job.load();
+                if (js == J_RUNNING || js == J_ABANDONED) {
+                    if (s_otx->status() == T::Waiting) return true;
+                    const T st = s_otx->status();
+                    CarDiag::ObdRes& r = s_jobData.res;
+                    r.st = Diag::Obd::Transfer::statusId(st);
+                    r.nrc = s_otx->nrc();
+                    r.len = s_otx->replyLen();
+                    r.ms = now - s_jobStart;
+                    r.respId = s_otx->respId();
+                    portENTER_CRITICAL(&s_mux);
+                    if (st == T::Ok) ++s_ov.ok;
+                    else if (st == T::Negative) ++s_ov.neg;
+                    else if (st == T::Timeout) ++s_ov.timeouts;
+                    else ++s_ov.bad;
+                    portEXIT_CRITICAL(&s_mux);
+                    LOGD("obd", "%03X: %s%s, %u bytes, %u ms", (unsigned)s_otx->tx(), r.st,
+                         st == T::Negative ? " (NRC)" : "", (unsigned)r.len, (unsigned)r.ms);
+                    s_otx->clear();
+                    obdDone("");
+                    return false;
+                }
+                if (js != J_PENDING) return false;
+                if (s_sweep >= 0) { obdDone("obd_busy"); return false; }
+                if (bus.txFault()) { obdDone("obd_fault"); return false; }
+                if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) { obdDone("obd_quiet"); return false; }
+                // One request on the bus at a time: a read of ours finishes first.
+                if (s_ex.status() == Diag::Exchange::Status::Waiting || s_uex.status() == Diag::Exchange::Status::Waiting ||
+                    s_eex.status() == Diag::Exchange::Status::Waiting) return false;
+                if (!s_bucket.take((uint16_t)(Diag::Obd::framesFor(s_jobData.n) + 1), now)) return false;
+                if (!bus.transmitting() && !bus.setTransmit(true, now)) { obdDone("obd_tx"); return false; }
+                uint8_t want = J_PENDING;
+                if (!s_job.compare_exchange_strong(want, J_RUNNING)) return false;   // the caller gave up
+                s_jobStart = s_obdAt = now ? now : 1;
+                s_obdTxId = s_jobData.tx;
+                s_obdLastMs.store(s_obdAt);
+                s_obdLastTx.store(s_obdTxId);
+                const Diag::Obd::Verdict v = s_otx->start(s_jobData.tx, s_reqBuf, s_jobData.n, now, s_jobData.timeoutMs,
+                                                          s_jobData.armed, s_jobData.standing);
+                if (v != Diag::Obd::Verdict::Ok) { s_otx->clear(); obdDone(Diag::Obd::code(v)); return false; }
+                if (Diag::Obd::tierOf(s_reqBuf, s_jobData.n) == Diag::Obd::Tier::Modify) {
+                    static char b[3 * 24 + 1];
+                    hex(b, sizeof(b), s_reqBuf, s_jobData.n < 24 ? (uint8_t)s_jobData.n : 24);
+                    LOGW("obd", "%03X <- %s%s (armed: clear / write / actuator)", (unsigned)s_jobData.tx, b,
+                         s_jobData.n > 24 ? " ..." : "");
+                }
+                return true;
+            }
+
             void load()
             {
                 Preferences p;
@@ -1004,6 +1139,7 @@ namespace App
                 s_uchOn.store(p.getBool("uch", false));
                 s_engOn.store(p.getBool("eng", true));
                 s_watchOn.store(p.getBool("engw", false));
+                s_obdOn.store(p.getBool("obd", false));
                 p.end();
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
                 s_on.store(on);
@@ -1016,6 +1152,14 @@ namespace App
         {
             s_state = state;
             load();
+            // The adapter's room: a request and a reply of ISO-TP's largest, in PSRAM.
+            s_reqBuf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            s_repBuf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            s_obdCaller = xSemaphoreCreateMutex();
+            s_obdDone = xSemaphoreCreateBinary();
+            if (s_reqBuf && s_repBuf && s_obdCaller && s_obdDone)
+                s_otx = new Diag::Obd::Transfer(sendFrame, nullptr, s_repBuf, Diag::Obd::MSG_MAX);
+            LOGI("obd", "OBD adapter %s%s", s_obdOn.load() ? "ON" : "off", s_otx ? "" : " (no room: PSRAM)");
             LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
                            (unsigned)s_interval.load(), s_session.load() ? ", in a 10 C0 session" : "");
             LOGI("diag", "indicators read (UCH 0x745) %s", s_uchOn.load() ? "ON" : "off");
@@ -1032,6 +1176,7 @@ namespace App
             if (!f.extended && f.id == Diag::CLIM_RESP) s_ex.onFrame(f.id, f.data, f.len, nowMs);
             if (!f.extended && f.id == Diag::UCH_RESP) s_uex.onFrame(f.id, f.data, f.len, nowMs);
             if (!f.extended && f.id == Diag::ENG_RESP) s_eex.onFrame(f.id, f.data, f.len, nowMs);
+            if (s_otx && !f.extended && s_otx->wants(f.id)) s_otx->onFrame(f.id, f.data, f.len, nowMs);
             engWatch(f, nowMs);
             if (!f.extended && f.id == BELT_ID && f.len >= 2) {
                 const uint8_t b = f.data[1];
@@ -1084,6 +1229,7 @@ namespace App
                 s_nextAt = now;
                 bus.clearTxFault();
             }
+            if (obdLoop(now, bus)) return;
             if (engLoop(now, bus)) return;
             if (uchLoop(now, bus)) return;
             const bool on = s_on.load(std::memory_order_relaxed);
@@ -1091,7 +1237,8 @@ namespace App
             const bool waiting = s_ex.status() == S::Waiting;
 
             if (!on && !probe && !waiting && !s_chain90) {   // a probe's pass finishes first
-                if (s_inSes && bus.transmitting() && s_anyFrame && (uint32_t)(now - s_lastFrameMs) < BUS_QUIET_MS) {
+                if (s_inSes && bus.transmitting() && s_anyFrame && (uint32_t)(now - s_lastFrameMs) < BUS_QUIET_MS &&
+                    !obdOwns(Diag::CLIM_REQ, now)) {
                     static const uint8_t END[] = {0x10, 0x81};
                     s_inSes = false;
                     s_pend = Pend::End;
@@ -1099,7 +1246,7 @@ namespace App
                     return publish(now, "off");
                 }
                 s_inSes = false;
-                if (bus.transmitting() && !engHoldsTx()) bus.setTransmit(false, now);   // the engine watch keeps it
+                if (bus.transmitting() && !engHoldsTx() && !obdHoldsTx(now)) bus.setTransmit(false, now);   // the engine watch keeps it
                 return publish(now, "off");
             }
             if (bus.txFault()) {
@@ -1114,6 +1261,7 @@ namespace App
                 return publish(now, "quiet");
             }
             if (waiting) return publish(now, "waiting");
+            if (obdOwns(Diag::CLIM_REQ, now)) return publish(now, "obd");   // the app talks to the climate ECU
 
             // diag.session: open 10 C0 before the read, keep it with 3E 01.
             if (on && !probe && !s_stopped && s_session.load(std::memory_order_relaxed) && !s_sesRefused &&
@@ -1132,7 +1280,7 @@ namespace App
             const bool due = probe || s_chain90 || (on && !s_stopped && (int32_t)(now - s_nextAt) >= 0);
             if (!due) {
                 // A probe done with polling off: back to listen-only.
-                if (!on && bus.transmitting() && !engHoldsTx()) bus.setTransmit(false, now);
+                if (!on && bus.transmitting() && !engHoldsTx() && !obdHoldsTx(now)) bus.setTransmit(false, now);
                 return publish(now, s_stopped ? "stopped" : s_backoff ? "backoff" : "idle");
             }
             if (!bus.transmitting() && !bus.setTransmit(true, now)) {
@@ -1254,6 +1402,110 @@ namespace App
         {
             s_gen.fetch_add(1, std::memory_order_release);
             s_probe.store(true);
+        }
+
+        const char* setObd(bool on)
+        {
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putBool("obd", on);
+            p.end();
+            s_obdOn.store(on);
+            if (!on) s_armUntil.store(0);
+            LOGI("obd", "OBD adapter: %s", on ? "ON" : "off");
+            return nullptr;
+        }
+
+        bool obdOn() { return s_obdOn.load(std::memory_order_relaxed); }
+
+        const char* obdArm(bool on)
+        {
+            if (!on) {
+                if (s_armUntil.exchange(0)) LOGI("obd", "clear / write disarmed");
+                return nullptr;
+            }
+            if (!s_obdOn.load()) return "obd_off";
+            if (!standing()) return "obd_moving";
+            const uint32_t u = millis() + OBD_ARM_MS;
+            s_armUntil.store(u ? u : 1);
+            LOGW("obd", "clear / write ARMED for %u min (standing)", (unsigned)(OBD_ARM_MS / 60000));
+            return nullptr;
+        }
+
+        void obdCall(const ObdReq& in, ObdRes& res, uint8_t* out, uint16_t cap)
+        {
+            res = ObdRes();
+            auto refuse = [&](const char* code) {
+                res.code = code;
+                portENTER_CRITICAL(&s_mux);
+                ++s_ov.refused;
+                portEXIT_CRITICAL(&s_mux);
+            };
+            if (!s_otx) return refuse("obd_mem");
+            if (!s_obdOn.load()) return refuse("obd_off");
+            if (App::OtaTrial::onTrial()) return refuse("obd_trial");
+            if (!in.req || in.n == 0 || in.n > Diag::Obd::MSG_MAX) return refuse("obd_param");
+            if (in.rx && in.rx != Diag::Obd::replyId(in.tx) && !(in.tx == Diag::Obd::FUNCTIONAL && in.rx >= 0x7E8 && in.rx <= 0x7EF))
+                return refuse("obd_addr");
+            const bool armed = armedNow(), stand = standing();
+            const Diag::Obd::Verdict v = Diag::Obd::check(in.tx, in.req, in.n, armed, stand);
+            if (v != Diag::Obd::Verdict::Ok) return refuse(Diag::Obd::code(v));
+            if (xSemaphoreTake(s_obdCaller, pdMS_TO_TICKS(3000)) != pdTRUE) return refuse("obd_busy");
+            // An abandoned job may still be on the bus: it ends within its timeout.
+            for (int i = 0; s_job.load() != J_FREE; ++i) {
+                if (i >= 600) { xSemaphoreGive(s_obdCaller); return refuse("obd_busy"); }
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+            memcpy(s_reqBuf, in.req, in.n);
+            s_jobData.tx = in.tx;
+            s_jobData.n = in.n;
+            s_jobData.timeoutMs = in.timeoutMs;
+            s_jobData.armed = armed;
+            s_jobData.standing = stand;
+            s_jobData.res = ObdRes();
+            xSemaphoreTake(s_obdDone, 0);                 // a give nobody took
+            s_job.store(J_PENDING);
+            const uint32_t waitMs = in.timeoutMs + Diag::Obd::PENDING_MS + 3000;
+            bool got = xSemaphoreTake(s_obdDone, pdMS_TO_TICKS(waitMs)) == pdTRUE;
+            if (!got) {
+                uint8_t want = J_PENDING;
+                if (s_job.compare_exchange_strong(want, J_FREE)) {   // never taken: the queue was full
+                    xSemaphoreGive(s_obdCaller);
+                    return refuse("obd_busy");
+                }
+                want = J_RUNNING;
+                if (s_job.compare_exchange_strong(want, J_ABANDONED)) {
+                    xSemaphoreGive(s_obdCaller);
+                    res.st = "timeout";
+                    res.ms = waitMs;
+                    return;
+                }
+                got = s_job.load() == J_DONE;                // done in between
+            }
+            if (got) {
+                res = s_jobData.res;
+                const uint16_t n = res.len < cap ? res.len : cap;
+                if (out && n) memcpy(out, s_repBuf, n);
+                res.len = n;
+                s_job.store(J_FREE);
+            }
+            xSemaphoreGive(s_obdCaller);
+        }
+
+        void obdView(ObdView& out)
+        {
+            portENTER_CRITICAL(&s_mux);
+            out = s_ov;
+            portEXIT_CRITICAL(&s_mux);
+            out.on = s_obdOn.load();
+            const uint32_t u = s_armUntil.load(), now = millis();
+            out.armed = u && (int32_t)(u - now) > 0;
+            out.armLeftS = out.armed ? (u - now + 999) / 1000 : 0;
+            out.standing = s_state && s_state->has(Vehicle::SIG_SPEED) ? (standing() ? 1 : 0) : -1;
+            out.state = !out.on ? "off" : obdBusy() ? "busy" : "idle";
+            out.lastTx = s_obdLastTx.load();
+            const uint32_t at = s_obdLastMs.load();
+            out.lastAgoMs = at ? now - at : 0;
         }
 
         void view(View& out)

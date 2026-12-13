@@ -8,6 +8,7 @@
 #include "../app/HuTask.h"
 #include "../app/CarDiag.h"
 #include "../diag/ClimDiag.h"
+#include "../diag/ObdGate.h"
 #include "../diag/S3000.h"
 #include "../proto/canbox/Protocol.h"
 #include "../cfg/CarFile.h"
@@ -938,6 +939,111 @@ void WebUi::routesDiag()
         if (d["probe"] | false) App::CarDiag::probe();
         if (d["sweep"] | false) App::CarDiag::sweep();
         return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // ---- /api/obd — the board as an OBD adapter (docs/design/obd-adapter.md) ----
+    // GET: the switch, the arm, the counters, the pair table. POST {on?, arm?}:
+    // on is saved; arm (clear / write for 10 min) only standing.
+    route("/api/obd", HTTP_GET, [](PsychicRequest* r) {
+        App::CarDiag::ObdView v;
+        App::CarDiag::obdView(v);
+        JsonDocument d(&PsramJson::instance());
+        d["on"] = v.on;
+        d["armed"] = v.armed;
+        d["armLeftS"] = v.armLeftS;
+        if (v.standing >= 0) d["standing"] = v.standing == 1;
+        else d["standing"] = nullptr;
+        d["state"] = v.state;
+        d["ok"] = v.ok;
+        d["neg"] = v.neg;
+        d["timeouts"] = v.timeouts;
+        d["refused"] = v.refused;
+        d["bad"] = v.bad;
+        if (v.lastTx) {
+            char t[8];
+            snprintf(t, sizeof(t), "%03X", (unsigned)v.lastTx);
+            d["lastTx"] = t;
+            d["lastAgoMs"] = v.lastAgoMs;
+        }
+        JsonArray ids = d["ids"].to<JsonArray>();
+        for (size_t i = 0; i < Diag::Obd::pairCount(); ++i) {
+            char t[16];
+            const uint32_t tx = Diag::Obd::pairTx(i);
+            snprintf(t, sizeof(t), "%03X/%03X", (unsigned)tx, (unsigned)Diag::Obd::replyId(tx));
+            ids.add(t);
+        }
+        return replyDoc(r, d);
+    });
+
+    route("/api/obd", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        if (d["on"].is<bool>())
+            if (const char* why = App::CarDiag::setObd(d["on"].as<bool>())) return r->reply(400, "text/plain", why);
+        if (d["arm"].is<bool>())
+            if (const char* why = App::CarDiag::obdArm(d["arm"].as<bool>())) return r->reply(403, "text/plain", why);
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // POST {tx:"7E0", req:"2180", rx?:"7E8", timeoutMs?}: one request, the
+    // board does ISO-TP. 200 {st, resp?, nrc?, ms} for an exchange that ran;
+    // a refusal is a status and a code (Diag::Obd::code, CarDiag::obdCall).
+    route("/api/obd/req", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        auto hexId = [](const char* s, uint32_t& out) {
+            if (!s || !*s || strlen(s) > 3) return false;
+            char* e = nullptr;
+            out = strtoul(s, &e, 16);
+            return e && !*e;
+        };
+        App::CarDiag::ObdReq q;
+        const char* hs = d["req"] | "";
+        if (!hexId(d["tx"] | "", q.tx)) return r->reply(400, "text/plain", "obd_param");
+        if (d["rx"].is<const char*>() && !hexId(d["rx"] | "", q.rx)) return r->reply(400, "text/plain", "obd_param");
+        const size_t hn = strlen(hs);
+        if (!hn || hn % 2 || hn / 2 > Diag::Obd::MSG_MAX) return r->reply(400, "text/plain", "obd_param");
+        q.timeoutMs = d["timeoutMs"] | (int)Diag::Obd::TIMEOUT_DEFAULT_MS;
+        // Request and reply in PSRAM: up to 4095 bytes each, and the reply's hex.
+        uint8_t* buf = (uint8_t*)heap_caps_malloc(2 * Diag::Obd::MSG_MAX + 2 * Diag::Obd::MSG_MAX + 96,
+                                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) return r->reply(503, "text/plain", "obd_mem");
+        uint8_t* req = buf;
+        uint8_t* rep = buf + Diag::Obd::MSG_MAX;
+        char* txt = (char*)(buf + 2 * Diag::Obd::MSG_MAX);
+        for (size_t i = 0; i < hn / 2; ++i) {
+            auto nib = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 :
+                                           c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+            const int hi = nib(hs[2 * i]), lo = nib(hs[2 * i + 1]);
+            if (hi < 0 || lo < 0) { heap_caps_free(buf); return r->reply(400, "text/plain", "obd_param"); }
+            req[i] = (uint8_t)(hi << 4 | lo);
+        }
+        q.req = req;
+        q.n = (uint16_t)(hn / 2);
+        App::CarDiag::ObdRes res;
+        App::CarDiag::obdCall(q, res, rep, Diag::Obd::MSG_MAX);
+        if (res.code[0]) {
+            const char* c = res.code;
+            const int status = !strcmp(c, "obd_param") ? 400 : !strcmp(c, "obd_busy") ? 409 :
+                               (!strcmp(c, "obd_quiet") || !strcmp(c, "obd_fault") || !strcmp(c, "obd_trial") ||
+                                !strcmp(c, "obd_tx") || !strcmp(c, "obd_mem")) ? 503 : 403;
+            heap_caps_free(buf);
+            return r->reply(status, "text/plain", c);
+        }
+        size_t k = snprintf(txt, 64, "{\"st\":\"%s\",\"ms\":%u", res.st, (unsigned)res.ms);
+        if (res.nrc) k += snprintf(txt + k, 16, ",\"nrc\":\"%02X\"", res.nrc);
+        if (res.respId) k += snprintf(txt + k, 20, ",\"rx\":\"%03X\"", (unsigned)res.respId);
+        if (res.len) {
+            k += snprintf(txt + k, 12, ",\"resp\":\"");
+            static const char H[] = "0123456789ABCDEF";
+            for (uint16_t i = 0; i < res.len; ++i) { txt[k++] = H[rep[i] >> 4]; txt[k++] = H[rep[i] & 15]; }
+            txt[k++] = '"';
+        }
+        txt[k++] = '}';
+        txt[k] = 0;
+        const esp_err_t e = r->reply(200, "application/json", txt);
+        heap_caps_free(buf);
+        return e;
     });
 }
 #endif

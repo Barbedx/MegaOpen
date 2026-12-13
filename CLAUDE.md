@@ -27,9 +27,16 @@ map; this file is the "where do I look" index for a session in the car.
   the ECU's limp flags rise (at most once a minute, 8 a boot); the watch
   (`diag/engw`, off by default) the same reads in a loop, one every 333 ms.
   A session or tester present for it only with the owner's word. Flow control
-  only in answer to a reply. No other ECU, no functional 0x7DF, no write (3B),
-  clear (14), routine, reset or IO control. Never add another transmit path;
-  `tools/check_rules.py` fails on one.
+  only in answer to a reply. No other ECU, no write (3B), clear (14), routine,
+  reset or IO control from these reads.
+  **The OBD adapter** (owner, 2026-12-13, form #325; `diag/obd`, off by
+  default; `docs/design/obd-adapter.md`): an app's request (`/api/obd/req`)
+  goes out through the same CarDiag queue, checked by `src/diag/ObdGate.*`:
+  only the X84 pair table (11-bit, 0x740–0x7E2), functional 0x7DF only for
+  modes 01/03/07/09; reads whenever the adapter is on; clear / write /
+  actuators / reset / security access only armed (10 min) and standing; never
+  34–37, programming sessions, 28, 85, `11 40`. Never add another transmit
+  path; `tools/check_rules.py` fails on one.
 - **Every finding goes into `docs/BACKLOG.md` → «Findings».** An
   inconsistency, a bug, a suspicion, dead code, a doubt about a doc: one entry
   (date, what, evidence, where), even when it is off the task. Do not fix it on
@@ -136,6 +143,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
 | indicators (UCH DF012/DF013), belts raw (0x651 b2) | `/api/diag` `uch` (`state`, `r14`, `r15`, sides), `belt` (`raw`, fields); `[diag] uch`, `[diag] belts` | `src/app/CarDiag.*` (`uchLoop`), `src/diag/ClimDiag.*` (`decode2114`, `decode2115`) |
 | Check Injection / limp mode, engine faults | `/api/diag` `eng` (`dtc`, `vbat`, `flag181`, `flag551`, `why`, `watch`; `?live=1` every read by name); `[diag] engine` (stop-frame: raw + every field by DDT name; start, stop, stall, flags), `[diag] engw` (the watch's raw replies) | `src/app/CarDiag.*` (`engLoop`, `engWatch`), `src/diag/S3000.*` (the DDT table, `tools/gen_s3000.py`), `src/diag/ClimDiag.*` (`decodeEngDtc`, `engDtcName`); DDT `../ddt-db/x84/S3000_A791_Can_1_X84.json` |
+| OBD adapter (pyren / RenScan / Car Scanner through the board) | `/api/obd` (`on`, `armed`, `state`, counters), `[obd]` | `src/diag/ObdGate.*` (pairs, tiers, ISO-TP), `src/app/CarDiag.cpp` (`obdLoop`, `obdCall`), `src/net/WebUiMap.cpp` (`/api/obd`, `/api/obd/req`); `docs/design/obd-adapter.md` |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`
