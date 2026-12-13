@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The engine's stop-frame** (owner, 2026-12-13, after a Check Injection with limp mode; Авто › «Стоп-кадр двигуна», `diag/eng`, on by default). The board reads the engine ECU (S3000, 0x7E0 → 0x7E8), reads only and in the default session: `17 FF 00` (fault codes, with DDT's names), `21 A0` (battery, coolant, air, manifold, rpm, idle target), `21 A2` (throttle and pedal tracks, the learnt limp-home position), `21 A6` (misfire per cylinder, degraded mode). Once per boot, and at once when the ECU raises its limp flags on the bus (`0x181` byte 5 bit 7, `0x551` byte 3 bit 2 with the engine running), at most once a minute and 8 times a boot; 150 ms between requests, never while another read owns the bus. The engine's start (crank time, rpm over the first 3 s), stop, stall and both flags are logged from the bus with no request. Replies raw and decoded in `[diag] engine` lines; `GET /api/diag` `eng`. `src/app/CarDiag.*`, `src/diag/ClimDiag.*`.
+
 ## [1.22.0] - 2026-12-13
 
 Companion v2 (four sections, one shared car stage), «Хмара» (one place for everything on GitHub, the app's settings through the board), graphics settings (presets, Auto, lighting scenes, compare), «Маршрут з телефону» (a route shared on the iPhone opens on the head unit).

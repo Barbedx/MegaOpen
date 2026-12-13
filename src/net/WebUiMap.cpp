@@ -7,6 +7,7 @@
 #include "../app/CarTask.h"
 #include "../app/HuTask.h"
 #include "../app/CarDiag.h"
+#include "../diag/ClimDiag.h"
 #include "../proto/canbox/Protocol.h"
 #include "../cfg/CarFile.h"
 #include "../cfg/CarStore.h"
@@ -769,7 +770,7 @@ const char* WebUi::carFromText(const char* json, size_t n)
 // /api/diag — the climate ECU's 21 C1 and 21 90 on CAN A (src/app/CarDiag.h)
 // ---------------------------------------------------------------------------
 // GET: the switches, what it is doing, the last reply. POST {on?, interval?,
-// probe?, uch?, uchProbe?}: on/interval/uch are saved (switching on clears a latched bus fault);
+// probe?, uch?, uchProbe?, eng?, engProbe?}: on/interval/uch/eng are saved (switching on clears a latched bus fault);
 // probe = one request now, its reply in the log.
 void WebUi::routesDiag()
 {
@@ -830,6 +831,30 @@ void WebUi::routesDiag()
                 u["vbat"] = v.vbatX100 / 100.0;
             }
         }
+        {                             // the engine's stop-frame, S3000 0x7E0 (CarDiag::setEng)
+            JsonObject e = d["eng"].to<JsonObject>();
+            e["on"] = v.engOn;
+            e["state"] = v.engState;
+            e["why"] = v.engWhy;
+            e["agoMs"] = v.engAgoMs;
+            e["passes"] = v.engPasses;
+            e["noAnswer"] = v.engNoAnswer;
+            e["flag181"] = v.engFlag181;
+            e["flag551"] = v.engFlag551;
+            if (v.engRun != 0xFF) e["run"] = v.engRun;
+            if (v.engBattMv) e["vbat"] = v.engBattMv / 1000.0;
+            if (v.engDtcN >= 0) {
+                JsonArray a = e["dtc"].to<JsonArray>();
+                for (int8_t i = 0; i < v.engDtcN && i < (int8_t)App::CarDiag::ENG_DTC_VIEW; ++i) {
+                    char c[8];
+                    snprintf(c, sizeof(c), "P%04X", v.engDtc[i]);
+                    JsonObject x = a.add<JsonObject>();
+                    x["code"] = c;
+                    x["name"] = Diag::engDtcName(v.engDtc[i]);
+                    x["status"] = v.engDtcSt[i];
+                }
+            }
+        }
         if (v.haveBelt) {             // 0x651 byte 2 as it came: 2-bit fields, 0 yes, 1 no, 2/3 invalid
             JsonObject b = d["belt"].to<JsonObject>();
             b["raw"] = v.belt;
@@ -869,6 +894,10 @@ void WebUi::routesDiag()
             if (const char* why = App::CarDiag::setUch(d["uch"].as<bool>()))
                 return r->reply(400, "text/plain", why);
         if (d["uchProbe"] | false) App::CarDiag::uchProbe();
+        if (d["eng"].is<bool>())
+            if (const char* why = App::CarDiag::setEng(d["eng"].as<bool>()))
+                return r->reply(400, "text/plain", why);
+        if (d["engProbe"] | false) App::CarDiag::engProbe();
         if (d["probe"] | false) App::CarDiag::probe();
         if (d["sweep"] | false) App::CarDiag::sweep();
         return r->reply(200, "application/json", "{\"ok\":true}");

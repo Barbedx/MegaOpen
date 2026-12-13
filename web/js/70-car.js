@@ -62,6 +62,7 @@ SCR.car={title:'nav.car',async render(m){
  (dg?card(t('ca.diag'),row(t('ca.diagOn'),sw('/api/diag|on',dg.on),t('ca.diagOnSub'),t('ca.diagH'))+row(t('ca.diagIv'),num('/api/diag|interval',dg.interval,'min="2" max="60"'))+(dg.session!==undefined?row(t('ca.diagSes'),sw('/api/diag|session',dg.session),'',t('ca.diagSesH')):'')+
   row(t('ca.diagSt'),'<span id="dSt" class="chip off">…</span>','<span id="dW"></span>')+`<div class="fr"><button class="btn" type="button" id="dProbe">${t('ca.diagProbe')}</button><button class="btn" type="button" id="dSweep">${t('ca.diagSweep')}</button></div>`+row('','',t('ca.diagSweepH'))+
   (dg.uch?row(t('ca.uchOn'),sw('/api/diag|uch',dg.uch.on),t('ca.diagOnSub'),t('ca.uchH'))+row(t('ca.uchSt'),'<span id="uSt" class="chip off">…</span>','<span id="uW"></span>')+`<div class="fr"><button class="btn" type="button" id="uProbe">${t('ca.uchProbe')}</button></div>`+row('','<span id="uR" class="muted"></span>'):'')+
+  (dg.eng?row(t('ca.engOn'),sw('/api/diag|eng',dg.eng.on),t('ca.engOnSub'),t('ca.engH'))+row(t('ca.engSt'),'<span id="eSt" class="chip off">…</span>','<span id="eW"></span>')+`<div class="fr"><button class="btn" type="button" id="eProbe">${t('ca.engProbe')}</button></div>`:'')+
   row(t('ca.belt'),'<span id="bW"></span>','',t('ca.beltH')),'cDiag'):'')+
  (CP?card(t('ca.rec'),`<div class="fr"><button class="btn rec big" id="cRec" type="button" style="flex:1">…</button></div>`+
   `<div class="fr"><input class="in" id="mkT" placeholder="${esc(t('ca.markPh'))}" maxlength="40" data-nosave><button class="btn pri" type="button" id="mkGo">${t('ca.mark')}</button></div>`+
@@ -84,6 +85,7 @@ SCR.car={title:'nav.car',async render(m){
   run(b,()=>API.post('/api/settings',{['gear'+i]:this.gK}),t('ca.gSaved',i,this.gK)).then(()=>this.gears())};
  if($('#tyBind'))$('#tyBind').onclick=e=>run(e.target,()=>API.post('/api/tyres',{bind:true}),t('ca.tyBound')).then(()=>this.tyres());
  if(dg)$('#dSweep').onclick=e=>ask(e.target,t('ca.diagSweepAsk'),()=>run(e.target,async()=>{await API.post('/api/diag',{sweep:true});setTimeout(()=>this.diag(),2000)},t('ca.diagSent')));
+ if(dg&&dg.eng)$('#eProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{engProbe:true});setTimeout(()=>this.diag(),2500)},t('ca.diagSent'));
  if(dg&&dg.uch)$('#uProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{uchProbe:true});setTimeout(()=>this.diag(),2500)},t('ca.diagSent'));
  if(dg)$('#dProbe').onclick=e=>run(e.target,async()=>{await API.post('/api/diag',{probe:true});setTimeout(()=>this.diag(),1500)},t('ca.diagSent'));
  if(CP){$('#cRec').onclick=e=>run(e.target,()=>API.post(e.target.classList.contains('on')?'/api/cap/stop':'/api/cap/start')).then(()=>this.tick(true));
@@ -114,6 +116,10 @@ async diag(){if(!has('diag')||!$('#dSt'))return;const v=await API.get('/api/diag
   const side=(x,mem)=>x.open?t('ca.uchOpen'):x.lamp?t('ca.uchLamp'):t('ca.uchOk');
   $('#uW').textContent=u.right?t('ca.uchSides',side(u.left),side(u.right))+(u.left.openMem||u.right.openMem?' · '+t('ca.uchMem',u.left.openMem?t('ca.uchOpen'):'—',u.right.openMem?t('ca.uchOpen'):'—'):'')+(u.curL!==undefined?' · '+t('ca.uchCur',u.curL,u.curR,u.vbat.toFixed(2)):''):(u.last?u.last+(u.nrc?' 7F 21 '+u.nrc.toString(16).toUpperCase().padStart(2,'0'):''):'');
   $('#uR').textContent=(u.r14?'21 14 → '+u.r14:'')+(u.r15?' · 21 15 → '+u.r15:'')}
+ /* двигун (S3000 0x7E0): стоп-кадр — коди, АКБ, прапори аварійного режиму з шини */
+ const en=v.eng;if(en&&$('#eSt')){const fl=en.flag181||en.flag551,pres=(en.dtc||[]).some(x=>x.status&0x20);
+  setChip('#eSt',en.state==='fault'||en.state==='stopped'||fl||pres?'bad':en.dtc?'ok':en.state==='off'?'off':'warn',t('ca.diag.'+(en.state==='pass'?'waiting':en.state)));
+  $('#eW').textContent=[en.dtc?(en.dtc.length?en.dtc.map(x=>x.code+(x.name?' '+x.name:'')).join(', '):t('ca.engNone')):'',en.vbat!==undefined?t('ca.engBatt',en.vbat.toFixed(2)):'',fl?t('ca.engFlag'):'',en.why?en.why:''].filter(Boolean).join(' · ')}
  const b=v.belt,f2=x=>x.toString(2).padStart(2,'0')+' '+t(x===0?'ca.yes':x===1?'ca.no':'ca.beltBad');
  if($('#bW'))$('#bW').textContent=b?`0x651 b2=${b.raw.toString(16).toUpperCase().padStart(2,'0')} · `+t('ca.beltF',f2(b.drv),f2(b.seat),f2(b.pass)):DASH},
 /* картка передач: значення наживо, таблиця з налаштувань, піки навчання */

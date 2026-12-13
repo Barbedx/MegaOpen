@@ -33,6 +33,39 @@ where.
   re-enumerates** (a reboot or OTA: `USBError [Errno 5]` in `_read`, then the
   main loop's PING fails). The bench stand-in for Companion has to be
   restarted by hand after every reboot; Companion reconnects.
+- **2026-12-13 — Check Injection with limp mode after a short cold trip: what
+  the car bus shows (mo-4580, sessions `cap/4767` and `cap/4831`, all 37
+  sessions 22.11–13.12 compared).** Boot 368 (18:35 UTC) started with the
+  fault; the trip before (boot 367, 17:31–17:38 engine time, coolant 6 → 63 °C)
+  had the only stall in all the captures (17:34:30, 0x551 b5 02 → 01 for 3.5 s,
+  rpm 861 → 0 in 0.2 s while creeping; the owner: a hill start). Three signs
+  seen ONLY in 4831: (a) `0x181` byte 5 bit 7 set in every frame (elsewhere
+  always 0, except one frame in 4447 at 2026-12-12 15:27:03, likely noise):
+  undecoded, looks like the ECU's limp/torque-limit flag; (b) `0x181` byte 2
+  (torque/throttle demand) capped near 88–92 with the pedal (byte 3) up to
+  `0xFC`, where other drives reach 170–189: the speed limit the owner feels;
+  (c) `0x551` byte 3 = `84` (running + bit 2): bit 2 otherwise only with the
+  engine stopped (1311, 1695, 2527, 4767); here it rose at the engine stop of
+  17:38:25 and stayed through the next run until 18:40:44. Normal start
+  sequence of b3: 60 → E0 → 80. `0x551` byte 5 & 3 reads 0 off / 1 stopping
+  (a stall holds it) / 2 running / 3 cranking: from the captures, no matrix.
+  No rpm dropout in any session (≥250 rpm in one 10 ms frame above 700 rpm:
+  one, 1361 → 959 in 2719), so nothing on the bus points at the crank sensor;
+  its sync at the start is not in any capture (below). Not decoded as signals:
+  both flags, the b5 engine state. The engine stop-frame read
+  (`feat/engine-diag`, `diag/eng`) logs them and reads the DTCs; the first
+  car report with `[diag] engine DTC` settles the cause. Report:
+  `dist/diag/2026-12-13-check-injection.md` (main checkout).
+- **2026-12-13 — no capture of an engine start at power-on.** The car bus is
+  heard from ~9.2 s after power (`[can2] MCP2518FD listen-only` at 9.234 in
+  `boot-00368/0000.log`); `Capture::begin()` alone takes ~7 s of setup
+  (`[mem] psram ...` at 1.12 s, `[cap] ready` at 8.01 s: `scan()` of 122 files
+  on LittleFS, `src/capture/CanRecorder.cpp` `begin()`), and `main.cpp`
+  starts the car source after it. In both boots of 13.12 the engine was already
+  running at the first 0x551 frame, so a crank (and the crank sensor's sync)
+  is never recorded. Moving `scan()` onto the capwr task and starting the car
+  source earlier would bring it to ~2 s; not done (capture start order, its
+  own slice).
 - **2026-12-13 — PsychicHttp cuts every request body at its first NUL.**
   `PsychicRequest::loadBody` (`.pio/libdeps/*/PsychicHttp/src/PsychicRequest.cpp:157`)
   reads `content_len` bytes and then does `_body = String(buf)`, so a binary

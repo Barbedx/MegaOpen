@@ -11,17 +11,22 @@ map; this file is the "where do I look" index for a session in the car.
 - **Diagnose first, report, then ask.** A finding is not a licence to edit
   source. Show the evidence (log lines, `/api/health` codes, file:line) and
   stop unless the owner asks for a fix.
-- **CAN A (the car) is listen-only, except the climate read.** The owner's opt-in
+- **CAN A (the car) is listen-only, except CarDiag's reads.** The owner's opt-in
   (2026-10-25, Авто › «Діагностика клімату», off by default): `src/app/CarDiag.*`
   sends `21 C1` to the climate ECU (0x744) through `src/diag/ClimDiag.*`. Its
   allowlist (owner, 2026-10-26) also takes the reads `21 80/C0/C2/90/A0` and
   `10 C0` / `3E 01` / `10 81`, for the one-shot sweep and the opt-in session
-  (`diag.session`, off by default). The one other ECU (owner, 2026-12-13,
-  Авто › «Читати поворотники (UCH)», `diag/uch`, off by default): the UCH
-  0x745 -> 0x765, only `10 C0`, `21 14`, `21 15`, `10 81`, once every 30 s,
-  for the indicator faults DF012/DF013. Flow control only in answer to a
-  reply. No other ECU, no functional 0x7DF, no write (3B), clear, routine, reset or IO
-  control. Never add another transmit path; `tools/check_rules.py` fails on one.
+  (`diag.session`, off by default). The UCH (owner, 2026-12-13,
+  Авто › «Читати поворотники (UCH)», `diag/uch`, off by default): 0x745 ->
+  0x765, only `10 C0`, `21 14`, `21 15`, `10 81`, once every 30 s, for the
+  indicator faults DF012/DF013. The engine ECU (owner, 2026-12-13, after a
+  Check Injection; Авто › «Стоп-кадр двигуна», `diag/eng`, **on** by default):
+  the S3000, 0x7E0 -> 0x7E8, only the reads `17 FF 00`, `21 A0`, `21 A2`,
+  `21 A6`, in the default session (no `10`, no `3E`): once per boot and when
+  the ECU's limp flags rise (at most once a minute, 8 a boot). Flow control
+  only in answer to a reply. No other ECU, no functional 0x7DF, no write (3B),
+  clear (14), routine, reset or IO control. Never add another transmit path;
+  `tools/check_rules.py` fails on one.
 - **Every finding goes into `docs/BACKLOG.md` → «Findings».** An
   inconsistency, a bug, a suspicion, dead code, a doubt about a doc: one entry
   (date, what, evidence, where), even when it is off the task. Do not fix it on
@@ -127,6 +132,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | remote log not arriving | `/api/logpush` (`state`, `err`), `[push]` | `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
 | car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
 | indicators (UCH DF012/DF013), belts raw (0x651 b2) | `/api/diag` `uch` (`state`, `r14`, `r15`, sides), `belt` (`raw`, fields); `[diag] uch`, `[diag] belts` | `src/app/CarDiag.*` (`uchLoop`), `src/diag/ClimDiag.*` (`decode2114`, `decode2115`) |
+| Check Injection / limp mode, engine faults | `/api/diag` `eng` (`dtc`, `vbat`, `flag181`, `flag551`, `why`); `[diag] engine` (stop-frame replies raw + decoded; start, stop, stall, flags) | `src/app/CarDiag.*` (`engLoop`, `engWatch`), `src/diag/ClimDiag.*` (`decodeEngDtc`, `decode21A0/A2/A6`, `engDtcName`); DDT `../ddt-db/x84/S3000_A791_Can_1_X84.json` |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 
 Pins live only in `src/board/BoardProfile.h`. Feature flags: `src/Features.h`

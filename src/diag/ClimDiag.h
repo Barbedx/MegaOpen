@@ -24,11 +24,20 @@
 // address, no write, no clear. Frames are sent as PyRen's ELM sends them with
 // CAF0: the bytes given, no padding.
 //
-// The one other ECU (owner's opt-in 2026-12-13, Авто › «Поворотники (UCH)»,
+// Another ECU (owner's opt-in 2026-12-13, Авто › «Поворотники (UCH)»,
 // off by default): the UCH, 0x745 -> 0x765, for the indicator faults DF012 /
 // DF013. Its allowlist: `10 C0`, `21 14` (Trame 14, the faults), `21 15`
 // (Trame 15, the analog readings: the indicator currents), `10 81`; flow
 // control as above, only to a first frame from 0x765.
+//
+// The engine ECU (owner's decision 2026-12-13, after the Check Injection of
+// that evening; Авто › «Стоп-кадр двигуна», NVS "diag/eng", ON by default):
+// the Sagem S3000, 0x7E0 -> 0x7E8, reads only and in the default session (DDT
+// S3000_A791_Can_1_X84: no deny_sds on these): `17 FF 00` (the fault codes),
+// `21 A0` (general: battery, coolant, air, rpm, idle target), `21 A2`
+// (throttle / pedal), `21 A6` (OBD: misfire). No session (10), no tester
+// present, no clear (14), no write. Flow control as above, only to a first
+// frame from 0x7E8.
 //
 // Pure (no Arduino): the host tests drive it with a fake send and a fake clock.
 namespace Diag
@@ -37,6 +46,8 @@ namespace Diag
     constexpr uint32_t CLIM_RESP = 0x764;
     constexpr uint32_t UCH_REQ   = 0x745;
     constexpr uint32_t UCH_RESP  = 0x765;
+    constexpr uint32_t ENG_REQ   = 0x7E0;
+    constexpr uint32_t ENG_RESP  = 0x7E8;
     constexpr uint32_t REPLY_TIMEOUT_MS = 1000;   // the first frame, and between frames
     constexpr uint32_t PENDING_TIMEOUT_MS = 5000; // after `7F 21 78`, response pending
     constexpr uint8_t  REPLY_MAX = 64;
@@ -47,7 +58,7 @@ namespace Diag
     // no routine (31), no reset (11), no IO control (30).
     bool allowed(const uint8_t* req, uint8_t n);
     // Per ECU: CLIM_REQ the list above, UCH_REQ `10 C0`, `21 14`, `21 15`,
-    // `10 81`; any other id nothing.
+    // `10 81`; ENG_REQ `17 FF 00`, `21 A0`, `21 A2`, `21 A6`; any other id nothing.
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
     // false: not sent (the controller refused or is listen-only).
@@ -147,4 +158,41 @@ namespace Diag
     // `61 15 ...` (Trame 15): bytes 3-4 the left indicator current, 5-6 the
     // right, big-endian raw counts (DDT gives no unit). false: too short.
     bool decode2115(const uint8_t* r, uint8_t n, uint16_t& left, uint16_t& right);
+
+    // ---- the engine ECU (S3000, DDT S3000_A791_Can_1_X84) ----
+    // `57 N (code hi, code lo, status) x N`: the code is the OBD P-code's
+    // number (0x0335 = P0335); status bit 0x40 stored, 0x20 present (DDT's
+    // bit 1 / bit 2 counted from the MSB), the low bits the failure type.
+    // false: not 57, or shorter than N says (out still gets what came).
+    struct EngDtc { uint16_t code = 0; uint8_t status = 0; };
+    constexpr uint8_t ENG_DTC_MAX = 20;          // 2 + 3 x 20 fits REPLY_MAX
+    bool decodeEngDtc(const uint8_t* r, uint8_t n, EngDtc* out, uint8_t cap, uint8_t& count);
+    // DDT's short name for a code, "" when it is not in the S3000 list.
+    const char* engDtcName(uint16_t code);
+
+    // `61 A0`, DDT byte k = r[k - 1]: 3 battery x0.03215 +8 V, 4 coolant and
+    // 5 air x0.625 -40 °C, 6-7 manifold x0.0578 +103 mbar, 9-10 rpm,
+    // 11-12 idle target rpm, 14 speed km/h.
+    struct Eng21A0 {
+        uint16_t battMv = 0;
+        int16_t  coolantX10 = 0, airX10 = 0;     // °C x10
+        uint16_t mapMbar = 0, rpm = 0, idleTarget = 0;
+        uint8_t  kmh = 0;
+    };
+    bool decode21A0(const uint8_t* r, uint8_t n, Eng21A0& out);
+
+    // `61 A2`, % x10: 4 / 5 throttle tracks 1 / 2 (/512), 12 pedal, 13 / 14
+    // pedal tracks (/256), 33-34 throttle corrected, 35-36 its setpoint
+    // (/1024), 37 / 38 the learnt limp-home position, tracks 1 / 2 (/256).
+    struct Eng21A2 {
+        uint16_t thr1 = 0, thr2 = 0, pedal = 0, pedal1 = 0, pedal2 = 0;
+        uint16_t thr = 0, thrSet = 0, limp1 = 0, limp2 = 0;
+    };
+    bool decode21A2(const uint8_t* r, uint8_t n, Eng21A2& out);
+
+    // `61 A6`: byte 4 bits 7-4 misfire seen on cylinders 1-4 (as 0x8 = cyl 1),
+    // byte 8 0x10 «mode dégradé misfire actif», bytes 17-18 km run with the
+    // MIL on (DDT bits counted from the MSB).
+    struct Eng21A6 { uint8_t misfire = 0; bool degraded = false; uint16_t milKm = 0; };
+    bool decode21A6(const uint8_t* r, uint8_t n, Eng21A6& out);
 }

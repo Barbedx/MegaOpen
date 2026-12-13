@@ -247,6 +247,131 @@ void test_decode_2114_masks_and_2115_currents()
     TEST_ASSERT_FALSE(decode2115(c, 5, l, rr));
 }
 
+void test_engine_allowlist_four_reads_no_session_no_clear()
+{
+    const uint8_t dtc[] = {0x17, 0xFF, 0x00};
+    TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, dtc, 3));
+    const uint8_t ok[][2] = {{0x21, 0xA0}, {0x21, 0xA2}, {0x21, 0xA6}};
+    for (const auto& r : ok) TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, r, 2));
+    // no session, no tester present, no other read, no clear / write / routine / reset / IO
+    const uint8_t no[][2] = {{0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01}, {0x21, 0xA1}, {0x21, 0xA7},
+                             {0x21, 0x80}, {0x21, 0xC1}, {0x14, 0xFF}, {0x3B, 0x01}, {0x31, 0x01},
+                             {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}};
+    for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2));
+    const uint8_t clear[] = {0x14, 0xFF, 0x00}, dtcOther[] = {0x17, 0xFF, 0x01}, dtc4[] = {0x17, 0xFF, 0x00, 0x00};
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, clear, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, dtcOther, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, dtc4, 4));
+    // the engine's reads go nowhere else, the functional address takes nothing
+    TEST_ASSERT_FALSE(Diag::allowed(CLIM_REQ, dtc, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(UCH_REQ, ok[1], 2));
+    TEST_ASSERT_FALSE(Diag::allowed(0x7DF, dtc, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(0x7DF, ok[0], 2));
+}
+
+void test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode()
+{
+    Exchange e(fakeSend, nullptr, ENG_REQ, ENG_RESP);
+    const uint8_t req[] = {0x17, 0xFF, 0x00};
+    TEST_ASSERT_TRUE(e.start(req, 3, 0));
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);
+    const uint8_t sf[] = {0x03, 0x17, 0xFF, 0x00};
+    TEST_ASSERT_EQUAL(4, (int)g_sent[0].d.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, g_sent[0].d.data(), 4);
+    // two codes: P0638 present+stored (0x61), P0335 stored (0x40) -> 8 bytes, multi-frame
+    rx(e, {0x10, 8, 0x57, 0x02, 0x06, 0x38, 0x61, 0x03}, 10, UCH_RESP);   // not the engine's id
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    rx(e, {0x10, 8, 0x57, 0x02, 0x06, 0x38, 0x61, 0x03}, 10, ENG_RESP);
+    TEST_ASSERT_EQUAL(2, (int)g_sent.size());
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[1].id);                         // flow control to the engine
+    const uint8_t fc[] = {0x30, 0x00, 0x00};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fc, g_sent[1].d.data(), 3);
+    rx(e, {0x21, 0x35, 0x40}, 20, ENG_RESP);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
+    EngDtc d[ENG_DTC_MAX];
+    uint8_t k = 0;
+    TEST_ASSERT_TRUE(decodeEngDtc(e.reply(), e.replyLen(), d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(2, k);
+    TEST_ASSERT_EQUAL_HEX16(0x0638, d[0].code);
+    TEST_ASSERT_EQUAL_HEX8(0x61, d[0].status);
+    TEST_ASSERT_EQUAL_HEX16(0x0335, d[1].code);
+    TEST_ASSERT_EQUAL_STRING("throttle actuator control", engDtcName(0x0638));
+    TEST_ASSERT_EQUAL_STRING("crankshaft (tooth) sensor", engDtcName(0x0335));
+    TEST_ASSERT_EQUAL_STRING("alternator", engDtcName(0x2502));
+    TEST_ASSERT_EQUAL_STRING("", engDtcName(0x9999));
+    // none; one cut short; not a 57
+    const uint8_t none[] = {0x57, 0x00};
+    TEST_ASSERT_TRUE(decodeEngDtc(none, 2, d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(0, k);
+    const uint8_t cut[] = {0x57, 0x02, 0x01, 0x05, 0x20, 0x01};
+    TEST_ASSERT_FALSE(decodeEngDtc(cut, sizeof(cut), d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(1, k);
+    TEST_ASSERT_EQUAL_HEX16(0x0105, d[0].code);
+    const uint8_t neg[] = {0x7F, 0x17, 0x12};
+    TEST_ASSERT_FALSE(decodeEngDtc(neg, sizeof(neg), d, ENG_DTC_MAX, k));
+}
+
+void test_engine_21a0_21a2_21a6_scales()
+{
+    uint8_t a0[21] = {0x61, 0xA0};
+    a0[2] = 140;                 // 140 x 0.03215 + 8 = 12.501 V
+    a0[3] = 128;                 // 128 x 0.625 - 40 = 40.0 C
+    a0[4] = 72;                  // 5.0 C
+    a0[5] = 0x10; a0[6] = 0x00;  // 4096 x 0.0578 + 103 = 339.7 -> 340 mbar
+    a0[8] = 0x03; a0[9] = 0x7A;  // 890 rpm
+    a0[10] = 0x03; a0[11] = 0x84;// 900
+    a0[13] = 31;
+    Eng21A0 v;
+    TEST_ASSERT_TRUE(decode21A0(a0, sizeof(a0), v));
+    TEST_ASSERT_EQUAL_UINT16(12501, v.battMv);
+    TEST_ASSERT_EQUAL_INT16(400, v.coolantX10);
+    TEST_ASSERT_EQUAL_INT16(50, v.airX10);
+    TEST_ASSERT_EQUAL_UINT16(340, v.mapMbar);
+    TEST_ASSERT_EQUAL_UINT16(890, v.rpm);
+    TEST_ASSERT_EQUAL_UINT16(900, v.idleTarget);
+    TEST_ASSERT_EQUAL_UINT8(31, v.kmh);
+    TEST_ASSERT_FALSE(decode21A0(a0, 13, v));
+    a0[1] = 0xA2;
+    TEST_ASSERT_FALSE(decode21A0(a0, sizeof(a0), v));
+
+    uint8_t a2[40] = {0x61, 0xA2};
+    a2[3] = 64; a2[4] = 128;     // tracks 12.5 %, 25.0 %
+    a2[11] = 64;                 // pedal 25.0 %
+    a2[12] = 32; a2[13] = 16;    // 12.5 %, 6.3 %
+    a2[32] = 0x10; a2[33] = 0x00;// 4096 / 1024 x 100 = 400.0 (raw scale as DDT gives it)
+    a2[34] = 0x01; a2[35] = 0x00;// 25.0 %
+    a2[36] = 26; a2[37] = 27;    // limp-home 10.2 %, 10.5 %
+    Eng21A2 t;
+    TEST_ASSERT_TRUE(decode21A2(a2, sizeof(a2), t));
+    TEST_ASSERT_EQUAL_UINT16(125, t.thr1);
+    TEST_ASSERT_EQUAL_UINT16(250, t.thr2);
+    TEST_ASSERT_EQUAL_UINT16(250, t.pedal);
+    TEST_ASSERT_EQUAL_UINT16(125, t.pedal1);
+    TEST_ASSERT_EQUAL_UINT16(63, t.pedal2);
+    TEST_ASSERT_EQUAL_UINT16(4000, t.thr);
+    TEST_ASSERT_EQUAL_UINT16(250, t.thrSet);
+    TEST_ASSERT_EQUAL_UINT16(102, t.limp1);
+    TEST_ASSERT_EQUAL_UINT16(105, t.limp2);
+    Eng21A2 s;
+    TEST_ASSERT_TRUE(decode21A2(a2, 20, s));                   // short: the late fields stay 0
+    TEST_ASSERT_EQUAL_UINT16(0, s.limp1);
+    TEST_ASSERT_FALSE(decode21A2(a2, 13, s));
+
+    uint8_t a6[39] = {0x61, 0xA6};
+    a6[3] = 0x50;                // cylinders 2 and 4 (MSB first: 0x80 cyl 1)
+    a6[7] = 0x10;                // degraded mode
+    a6[16] = 0x01; a6[17] = 0x2C;// 300 km with the MIL
+    Eng21A6 m;
+    TEST_ASSERT_TRUE(decode21A6(a6, sizeof(a6), m));
+    TEST_ASSERT_EQUAL_HEX8(0x5, m.misfire);
+    TEST_ASSERT_TRUE(m.degraded);
+    TEST_ASSERT_EQUAL_UINT16(300, m.milKm);
+    a6[7] = 0xEF;
+    TEST_ASSERT_TRUE(decode21A6(a6, sizeof(a6), m));
+    TEST_ASSERT_FALSE(m.degraded);
+    TEST_ASSERT_FALSE(decode21A6(a6, 7, m));
+}
+
 
 int main(int, char**)
 {
@@ -263,5 +388,8 @@ int main(int, char**)
     RUN_TEST(test_uch_allowlist_reads_only_and_nothing_crosses_ecus);
     RUN_TEST(test_uch_21_14_goes_to_0x745_reads_0x765_and_decodes_the_indicators);
     RUN_TEST(test_decode_2114_masks_and_2115_currents);
+    RUN_TEST(test_engine_allowlist_four_reads_no_session_no_clear);
+    RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
+    RUN_TEST(test_engine_21a0_21a2_21a6_scales);
     return UNITY_END();
 }

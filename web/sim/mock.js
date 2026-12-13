@@ -681,10 +681,11 @@ const dgView=()=>{const v=S.dg||(S.dg={on:false,session:false,interval:5,ok:0,se
   uch:{on:!!v.uch,state:v.uch?'idle':'off',last:v.uAt?'ok':'',nrc:0,agoMs:v.uAt?now()-v.uAt:0,ok:v.uAt?1:0,fail:0,
    ...(v.uAt?{r14:'61 14 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00',right:{open:false,lamp:false,openMem:false},left:{open:false,lamp:true,openMem:true},
     r15:'61 15 00 2E 01 9A 02 10 00 1C 02 9F 00 00 00 00',curL:46,curR:410,vbat:13.12}:{})},
+  eng:{on:v.eng!==false,state:v.eng!==false?'idle':'off',why:v.eAt?'probe':'boot',agoMs:v.eAt?now()-v.eAt:40000,passes:1,noAnswer:0,flag181:false,flag551:false,run:2,vbat:13.86,dtc:[{code:'P0638',name:'throttle actuator control',status:0x40}]},
   belt:{raw:0x54,drv:0,seat:1,pass:1,agoMs:80}}};
 g('/api/diag',dgView);
 po('/api/diag',q=>{dgView();const v=S.dg;if(q.interval!==undefined&&!(q.interval>=2&&q.interval<=60))return fail(400,'param interval');
- if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(typeof q.uch==='boolean')v.uch=q.uch;if(q.uchProbe){v.uAt=now();emit(2,'CAN','[diag] uch 21 14: b6=10 b22=08; right(DF012) ok, left(DF013) LAMP OUT')}if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
+ if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(typeof q.uch==='boolean')v.uch=q.uch;if(typeof q.eng==='boolean')v.eng=q.eng;if(q.engProbe){v.eAt=now();emit(2,'CAN','[diag] engine DTC (probe): none')}if(q.uchProbe){v.uAt=now();emit(2,'CAN','[diag] uch 21 14: b6=10 b22=08; right(DF012) ok, left(DF013) LAMP OUT')}if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
  if(q.sweep){v.at=now();v.sent+=6;v.last='ok';emit(2,'CAN','[diag] sweep done; bus now 808 fps, 61 ids (before 61, lowest during 61)')}return ok});
 po('/ota/upload',q=>{if(!q.size)return fail(400,'param file');S.build='ota '+new Date().toISOString().slice(0,16);setTimeout(doBoot,200);return 'OK'});
 function uart(dir,b){const p=b.split(' ');S.hu.count++;S.uartRing.push({dir,cmd:p[1]||'00',len:Math.max(0,p.length-4),total:p.length,at:now(),data:p.slice(3,-1).join(''),ascii:'',u16:false});if(S.uartRing.length>40)S.uartRing.shift()}
