@@ -5,10 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
-import ua.megaopen.carview.Quality
 
 class CarLookTest {
-    /** The old SharedPreferences "car_view", as CarPrefs wrote it, comes back whole from the DataStore. */
+    /**
+     * The old SharedPreferences "car_view", as CarPrefs wrote it, comes back whole from the DataStore;
+     * its "quality" is no setting any more (graphics: Settings.gfx, Auto when unset; not migrated).
+     */
     @Test fun theOldFileMigrates() {
         val old = mapOf<String, Any?>(
             "paint" to 123, "finish" to "PEARL", "rims" to 456, "head" to "COLD", "position" to "WARM",
@@ -19,14 +21,14 @@ class CarLookTest {
         CarLook.fromOld(old, p)
         assertEquals(
             CarLook(paint = 123, finish = Finish.PEARL, rims = 456, head = LampTint.COLD, position = LampTint.WARM,
-                quality = Quality.HIGH, autoPip = false, demo = true,
+                autoPip = false, demo = true,
                 body = "cc", doorSize = 70, doorOpacity = 60, doorCarOnly = true),
             CarLook.read(p),
         )
     }
 
     @Test fun writeReadRoundTrip() {
-        val l = CarLook(paint = 7, finish = Finish.MATTE, quality = Quality.LOW, body = "sedan", dev = true, doorWhen = "auto", doorSize = 85, doorCarOnly = true, pageOpacity = 55)
+        val l = CarLook(paint = 7, finish = Finish.MATTE, body = "sedan", dev = true, doorWhen = "auto", doorSize = 85, doorCarOnly = true, pageOpacity = 55)
         val p = mutablePreferencesOf()
         CarLook.write(l, p)
         assertEquals(l, CarLook.read(p))

@@ -25,6 +25,21 @@ class StageSlotTest {
         assertEquals(StageSlot.Top(StageSlot.LOOK_TOP), StageSlot.of(d, bar))
     }
 
+    /** The graphics pages show the live preview where car look does (surface side). */
+    @Test fun graphicsPagesHaveTheScene() {
+        for (p in listOf(SettingsPage.Graphics, SettingsPage.GraphicsManual)) {
+            val d = Dest.Settings(p)
+            assertEquals(StageSlot.Side(StageSlot.LOOK_SIDE, atStart = false), StageSlot.of(d, rail))
+            assertEquals(StageSlot.Top(StageSlot.LOOK_TOP), StageSlot.of(d, bar))
+        }
+    }
+
+    /** Compare draws its own tiles: the shell's scene stands still there. */
+    @Test fun compareHasNoStage() {
+        assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, rail))
+        assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, bar))
+    }
+
     @Test fun manualHasTheSceneOnTop() {
         val d = Dest.Service(ServicePage.Manual)
         assertTrue(StageSlot.of(d, rail) is StageSlot.Top)
@@ -35,9 +50,13 @@ class StageSlotTest {
         for (l in OverviewLayout.entries) {
             assertEquals(StageSlot.None, StageSlot.of(Dest.Settings(), l))
             assertEquals(StageSlot.None, StageSlot.of(Dest.Service(), l))
-            for (p in SettingsPage.entries) if (p != SettingsPage.CarLook) assertEquals(p.id, StageSlot.None, StageSlot.of(Dest.Settings(p), l))
+            for (p in SettingsPage.entries) if (p !in WITH_SCENE) assertEquals(p.id, StageSlot.None, StageSlot.of(Dest.Settings(p), l))
             for (p in ServicePage.entries) if (p != ServicePage.Manual) assertEquals(p.id, StageSlot.None, StageSlot.of(Dest.Service(p), l))
         }
+    }
+
+    private companion object {
+        val WITH_SCENE = setOf(SettingsPage.CarLook, SettingsPage.Graphics, SettingsPage.GraphicsManual)
     }
 
     @Test fun fractionsLeaveRoomForTheScreen() {

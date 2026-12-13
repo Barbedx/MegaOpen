@@ -26,6 +26,28 @@ class DestTest {
         assertEquals(Dest.Settings(null), Dest.parse("settings/nope"))
         // a page under overview or car is ignored
         assertEquals(Dest.Car, Dest.parse("car/whatever"))
+        // an unknown sub-page lands on its parent; a sub-page id alone is no page
+        assertEquals(Dest.Settings(SettingsPage.Graphics), Dest.parse("settings/graphics/nope"))
+        assertEquals(Dest.Settings(null), Dest.parse("settings/manual"))
+        assertEquals(Dest.Settings(SettingsPage.Updates), Dest.parse("settings/updates/more"))
+    }
+
+    @Test fun graphicsAddresses() {
+        assertEquals(Dest.Settings(SettingsPage.Graphics), Dest.parse("settings/graphics"))
+        assertEquals(Dest.Settings(SettingsPage.GraphicsManual), Dest.parse("settings/graphics/manual"))
+        assertEquals(Dest.Settings(SettingsPage.GraphicsManual), Dest.parse(" /Settings/Graphics/Manual/ "))
+        assertEquals("settings/graphics/manual", Dest.Settings(SettingsPage.GraphicsManual).path)
+        assertEquals(Dest.CarCompare, Dest.parse("car/compare"))
+        assertEquals("car/compare", Dest.CarCompare.path)
+        assertEquals(Section.Car, Dest.CarCompare.section)
+    }
+
+    @Test fun subPagesNameTheirParent() {
+        for (p in SettingsPage.entries) p.parent?.let { parent ->
+            assertEquals(parent.id, p.id.substringBeforeLast('/'))
+            assertNull(parent.parent)
+        }
+        assertEquals(SettingsPage.Graphics, SettingsPage.GraphicsManual.parent)
     }
 
     @Test fun unknown() {
@@ -36,7 +58,7 @@ class DestTest {
     }
 
     @Test fun everyAddressRoundTrips() {
-        val all = listOf(Dest.Overview, Dest.Car, Dest.Settings(), Dest.Service()) +
+        val all = listOf(Dest.Overview, Dest.Car, Dest.CarCompare, Dest.Settings(), Dest.Service()) +
             SettingsPage.entries.map { Dest.Settings(it) } + ServicePage.entries.map { Dest.Service(it) }
         for (d in all) assertEquals(d.path, d, Dest.parse(d.path))
         assertEquals("settings/updates", Dest.Settings(SettingsPage.Updates).path)

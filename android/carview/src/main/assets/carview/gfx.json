@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "_doc": "docs/design/companion-graphics.md §2.2, §3. Read by Kotlin (carview/gfx/Presets.kt) and the PC viewer; gfx-vectors.json checks both. tone and ev are not a preset's: they come from the scene and the user.",
+  "presets": {
+    "low":   { "scale": 0.75, "fps": 30, "aa": "fxaa",     "shadows": "blob", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "off",  "bloom": 0,    "reflect": "off",   "ibl": "low" },
+    "mid":   { "scale": 1.0,  "fps": 30, "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low",  "bloom": 0.12, "reflect": "floor", "ibl": "high" },
+    "high":  { "scale": 1.0,  "fps": 60, "aa": "adaptive", "shadows": "soft", "shadowRes": 2048, "shadowSoft": 0.5, "ao": "high", "bloom": 0.12, "reflect": "floor", "ibl": "high" },
+    "ultra": { "scale": 2.0,  "fps": 30, "aa": "taa",      "shadows": "soft", "shadowRes": 4096, "shadowSoft": 0.5, "ao": "high", "bloom": 0.15, "reflect": "ssr",   "ibl": "high" }
+  },
+  "eco": { "_doc": "Surface small with \"small\":\"eco\": caps, never raises. MSAA stays (few pixels).",
+    "fps": 30, "reflect": "floor", "ao": "off", "shadows": "hard", "shadowRes": 1024, "ibl": "low" },
+  "classes": {
+    "_doc": "GL_RENDERER against each class's patterns (case-insensitive regex), D first; no match: unknown. Low RAM or less than ramMinMb: D.",
+    "ramMinMb": 1536,
+    "unknown": "mid",
+    "list": [
+      { "id": "D", "start": "low", "match": ["PowerVR.*GE8[0-9]", "Mali-T", "Mali-G31", "Mali-G51", "Adreno \\(TM\\) [1-4][0-9][0-9]\\b", "Adreno \\(TM\\) 50[0-6]\\b", "llvmpipe", "softpipe", "SwiftShader", "Software"] },
+      { "id": "C", "start": "mid", "match": ["Mali-G52", "Mali-G57", "Adreno \\(TM\\) 61[0-9]\\b"] },
+      { "id": "B", "start": "high", "match": ["Mali-G7[6-9]\\b", "Mali-G[6-9]1[0-9]\\b", "Immortalis", "Adreno \\(TM\\) 6[3-9][0-9]\\b", "Adreno \\(TM\\) [7-9][0-9][0-9]\\b"] }
+    ]
+  },
+  "governor": {
+    "_doc": "Down: p90 over downOver x budget for downHoldS. Up: p90 under upUnder x budget for upHoldS, thermal below moderate, at most one step up per upEveryS. swingsToPin down-then-up reversals pin the level for the session. p90 over the last windowS of drawn frames.",
+    "windowS": 2, "downOver": 1.25, "downHoldS": 2, "upUnder": 0.7, "upHoldS": 20, "upEveryS": 20, "swingsToPin": 3,
+    "scaleStep": 0.1, "scaleFloor": 0.6, "scaleFloorSmall": 0.5
+  },
+  "thermal": { "_doc": "moderate: Auto's ceiling one preset lower; severe: low and severeFps, even by hand; critical: criticalFps.",
+    "severeFps": 30, "criticalFps": 15 },
+  "fallback": {
+    "_doc": "The three.js viewer (§1.2's spare path): a value with no counterpart there becomes this.",
+    "three": { "aa": { "taa": "msaa4_fxaa", "adaptive": "msaa4_fxaa" }, "reflect": { "ssr": "floor" }, "tone": { "filmic": "cineon" }, "backend": { "vulkan": "gles" } }
+  }
+}

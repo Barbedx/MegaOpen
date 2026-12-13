@@ -20,18 +20,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.carview.Finish
 import ua.megaopen.carview.LampTint
 import ua.megaopen.carview.Plate
-import ua.megaopen.carview.Quality
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.CarLook
+import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.ChoiceRow
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.SwatchRow
+import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.LocalNav
+import ua.megaopen.companion.ui.shell.SettingsPage
 
 /**
  * Settings › Car: look (`car-look`, architecture §3.8): colour, finish, wheels, lamps, the
- * plate (the CC), body, road, graphics. Copied from the old car settings sheet. The shell puts the
+ * plate (the CC), body, road, and the way to Settings › Graphics. Copied from the old car settings sheet. The shell puts the
  * scene beside this page (StageSlot Side / Top), so a change shows on the car at once; the
  * page itself knows nothing of it.
  */
@@ -40,6 +43,7 @@ fun CarLookPage(graph: AppGraph) {
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val l = s.car
     val set = { n: CarLook -> graph.saveCar(n) }
+    val nav = LocalNav.current
 
     SettingsColumn {
         SwatchRow(stringResource(R.string.car_paint), CarLook.PALETTE.map { (n, c) -> stringResource(n) to c }, l.paint) {
@@ -64,8 +68,8 @@ fun CarLookPage(graph: AppGraph) {
         ChoiceRow(stringResource(R.string.car_road), listOf("C", "B", "A", "D"), l.road, { stringResource(roadName(it)) }) {
             set(l.copy(road = it))
         }
-        ChoiceRow(stringResource(R.string.car_quality), Quality.entries, l.quality, { stringResource(qualityName(it)) },
-            note = stringResource(R.string.car_quality_note)) { set(l.copy(quality = it)) }
+        // the graphics have their own page (G0: a plain link; G4 makes it «Графіка: Авто · Студія ›»)
+        ActionRow(stringResource(R.string.gfx_page), stringResource(R.string.gfx_open)) { nav.go(Dest.Settings(SettingsPage.Graphics)) }
     }
 }
 
@@ -110,11 +114,4 @@ private fun roadName(r: String) = when (r) {
     "B" -> R.string.car_road_b
     "D" -> R.string.car_road_d
     else -> R.string.car_road_c
-}
-
-private fun qualityName(q: Quality) = when (q) {
-    Quality.LOW -> R.string.car_q_low
-    Quality.MID -> R.string.car_q_mid
-    Quality.HIGH -> R.string.car_q_high
-    Quality.MAX -> R.string.car_q_max
 }
