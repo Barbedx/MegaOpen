@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [t2can, t2can_usbhid, t2can_wdt, direct]
+        env: [t2can, t2can_usbhid, recovery, direct]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -122,7 +122,9 @@ jobs:
         run: git diff --exit-code --stat
       - name: check_pages
         run: python tools/check_pages.py
+      # The recovery image has no web page, so no feature list for the simulator.
       - uses: actions/upload-artifact@v7
+        if: matrix.env != 'recovery'
         with:
           name: features-${{ matrix.env }}
           path: build/features/${{ matrix.env }}.json

@@ -17,6 +17,30 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (merge of feat/2.0-app): the main image's HELLO_ACK named
+  fewer caps than it serves, and the app gates on them.** The board's `caps`
+  were `http can ring diag elm`, with no `bb` object, while §3 says "main: all
+  but ota"; the app pulls the blackbox only when `"bb" in caps`
+  (`android/.../cloud/BoardLogs.kt:80`), so it would never have pulled or
+  acked an event and both slots would have stayed full. Fixed in the merge's
+  check commit (`src/link/LinkSession.cpp` hello: `bb` + `{"slots","dumped"}`
+  when the blackbox is on, `sig`, `knob` and `leds` when hooked); the JSON
+  keys are not in the shared vectors (they are text, not a layout). Where:
+  bench, read one HELLO_ACK.
+- **2026-12-14: LEDS refuses bytes after its layout's end; the contract says
+  they are ignored.** `Knobs::parseLeds` checks `len != 5 + 3n`
+  (`src/knobs/LedOverride.h:35`), §2 of `mo-protocol-2.0.md` says "Bytes after
+  the layout's end are ignored (none are sent)". Harmless today (the app sends
+  none); one of the two should change. Where: `LedOverride.h`, the contract §2.
+- **2026-12-14: four page strings no page uses.** `py -3 tools/check_i18n.py`
+  warns `unused key ca.obdDisarm`, `ca.obd.off`, `ca.obd.idle`, `ca.obd.busy`
+  (left by the OBD routes' move to DIAG_REQ). Where: `web/i18n/*.json`.
+- **2026-12-14: env:t2can_wdt removed, env:recovery added to CI.** t2can_wdt
+  was t2can under another name (the task WDT is on in `[t2can_common]`);
+  recovery was built by nothing in CI, only by `-t factory` and the release.
+  CI's firmware matrix is now `t2can t2can_usbhid recovery direct`; recovery
+  uploads no feature list (no page). Where: `.github/workflows/ci.yml`,
+  `platformio.ini`.
 - **2026-12-14 (F7-hardening): the 2.0 hardening switches and what they left.**
   (1) `-Wno-format-truncation` and `-Wno-missing-field-initializers` are off in
   `build_src_flags`: ~25 `snprintf`s into fixed buffers (MediaScreen, UiTask,

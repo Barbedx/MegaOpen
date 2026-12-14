@@ -730,10 +730,26 @@ namespace Link
                 o["lostFrames"] = i.lostFrames;
             }
 #endif
+#if FEATURE_BLACKBOX
+            if (App::Blackbox::on()) {
+                caps.add("bb");
+                BbEntry e[App::Blackbox::SLOTS];
+                const uint8_t n = App::Blackbox::list(e, App::Blackbox::SLOTS);
+                uint8_t dumped = 0;
+                for (uint8_t i = 0; i < n; ++i)
+                    if (e[i].state == (uint8_t)::Rings::Bb::State::Dumped) ++dumped;
+                JsonObject bb = d["bb"].to<JsonObject>();
+                bb["slots"] = App::Blackbox::SLOTS;
+                bb["dumped"] = dumped;
+            }
+#endif
 #if FEATURE_DIAG
             caps.add("diag");
             caps.add("elm");
 #endif
+            caps.add("sig");   // SIG_SET goes to the car task in every main image
+            if (s_knobTake) caps.add("knob");
+            if (s_leds) caps.add("leds");
         }
 #if FEATURE_DIAG
         {

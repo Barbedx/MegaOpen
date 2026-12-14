@@ -524,6 +524,12 @@ its HTTP channels (2) outstanding; ELM_IN and SIG_SET as they come.
 
 ## 18. Test vectors (both sides' host tests decode and encode these)
 
+The full set, one frame for every type's layout, is
+`test/fixtures/mo/vectors.txt` (name, hex, what): the board's
+`test/test_movectors` encodes the board-to-app frames and parses the
+app-to-board ones; the app's `MoVectorsTest` does the reverse. A layout change
+changes that file, and both tests, in one commit. The three below are in it.
+
 | what | bytes |
 | --- | --- |
 | REBOOT recovery, chan 1 | `4d 4f 03 01 01 00 01 00 01 ac e1` |

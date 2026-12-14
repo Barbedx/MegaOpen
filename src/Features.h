@@ -100,8 +100,8 @@
 
 // The task watchdog on our hot tasks (src/app/Rt.cpp, Supervisor.h): keys,
 // hu, knobs, car, ui and the loop subscribe to the core's TWDT (5 s, panic,
-// reboot). Off: 1.12 only logs a late task (`[sup]`). env:t2can_wdt builds it
-// on, so the path compiles in CI.
+// reboot). Off: only a late task is logged (`[sup]`). The car builds turn it
+// on ([t2can_common] in platformio.ini, 2.0 decision 2).
 #ifndef FEATURE_TASK_WDT
 #define FEATURE_TASK_WDT 0
 #endif
