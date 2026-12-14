@@ -17,6 +17,14 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the `logbus` task ran low on stack once.** `W [stk] low
+  task=logbus free=752 limit=1024` at 11443 s on the bench on 1.23.1 (boot 122,
+  cloud off, no CAN frames); its usual free is 1.3-1.7 kB. Not traced to what
+  wrote that line. `src/utils/LogBus.h`, `TaskPlan.h`.
+- **2026-12-14: the bench's GitHub token is refused (401).** The same on 1.23.1
+  and 1.23.2; its last successful push was 2026-12-13 19:08Z on 1.22.0. Until the
+  owner stores a new token there, log push and sync cannot be tested on it.
+
 - **2026-12-14: left over from the web trim.** `PanelOps` still has
   `postMenu`, `postHighlight`, `postMessageBox`, `postConfirmBox`,
   `postSelectButton`, `postTextStyled`, `postAbort`, whose only callers were the
