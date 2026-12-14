@@ -12,6 +12,7 @@
 #include "../utils/Snapshot.h"
 #include "freertos/queue.h"
 #include <esp_heap_caps.h>
+#include "Rings.h"
 #include "HuLink.h"
 #include <new>
 #include <atomic>
@@ -397,6 +398,7 @@ namespace App
                 CarDiag::frame(f, now);      // the climate's reply, and the bus is alive
 #endif
                 if (s_s.tap) s_s.tap(f);
+                Rings::frame(Rings::BUS_CAR, f.id, f.extended, f.data, f.len, false);
                 if (s_s.sniffer) {
                     // 11-bit and 29-bit ids apart: bit 31 marks
                     // an extended one in the table.
@@ -512,6 +514,7 @@ namespace App
                              (unsigned)(BUS_SILENT_MS / 1000));
                     }
                     runFormulas(now);            // after the frames: their values are in
+                    Rings::tick(now);            // the CAN ring's STATS records
 #if FEATURE_DIAG
                     CarDiag::loop(now);          // after the frames: their replies are in
 #endif

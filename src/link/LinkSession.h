@@ -12,7 +12,7 @@ namespace Link
 {
     // The link's protocol (docs/design/usb-link.md), said in HELLO; the app
     // closes a session whose number is not its own.
-    constexpr uint8_t  PROTO = 2;
+    constexpr uint8_t  PROTO = 3;
     // Two requests at a time: each holds two of the web server's four sockets.
     constexpr uint8_t  CHANS = 2;
     // An HTTP frame's `chan`: the channel in the low 4 bits, the app's request
@@ -45,6 +45,7 @@ namespace Link
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 #include "LinkFrame.h"
+#include "MoData.h"
 
 namespace Link
 {
@@ -86,7 +87,7 @@ namespace Link
         // ---- the applink task --------------------------------------------
         void begin(const char* name) { _name = name ? name : ""; }
         void service(uint32_t now);
-        bool busy() const;                      // a channel is open: poll fast
+        bool busy() const;                      // a channel is open, a pull or the live stream runs: poll fast
         bool txBusy() const { return !txIdle() || _kickAgain; }   // a frame waits for room: poll every tick
 
         // ---- any task ----------------------------------------------------
@@ -181,6 +182,28 @@ namespace Link
         uint32_t     _rebootAt = 0;
         void reboot(const Frame& f);
         void result(uint8_t type, uint16_t chan, Result code, uint32_t arg = 0);
+        // Protocol 3's data (mo-protocol-2.0.md §3, §7, §8): the last words
+        // after HELLO_ACK, the live CAN batches, one ring pull, paced.
+        void canStart(const Frame& f);
+        void ringStat(const Frame& f);
+        void ringPull(const Frame& f);
+        void ringAck(const Frame& f);
+        bool lastWordsOne();
+        bool liveOne();
+        bool ringOne(uint32_t now);
+        void dropSession();
+        struct Pull {
+            bool     on = false;
+            uint8_t  ring = 0;
+            uint16_t chan = 0;
+            uint32_t seg = 0, off = 0, left = 0;   // left: bytes still to send (maxBytes)
+        };
+        Pull         _pull;
+        Pacer        _pacer;
+        uint16_t     _liveSeq = 0;
+        uint32_t     _lwAt = 0;           // LAST_WORDS bytes sent this HELLO
+        uint16_t     _lwIdx = 0;
+        bool         _lwOn = false;
         bool         _evMore = false;     // the last ask found an alert: ask again now
         uint32_t     _evSeq = 0;
         uint32_t     _evAt = 0;

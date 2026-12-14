@@ -80,6 +80,17 @@
 // The app link is the USB one (no Bluetooth since 2.0, docs/design/megaopen-2.0.md §14).
 #define FEATURE_APP_LINK FEATURE_USB_LINK
 
+// The PSRAM rings (CAN 4 MB, log 512 kB), the live CAN stream and the last
+// words in RTC RAM, pulled by the app over the link (src/app/Rings.h,
+// megaopen-2.0.md §13). Needs PSRAM and the link.
+#ifndef FEATURE_RINGS
+#if FEATURE_APP_LINK && defined(BOARD_HAS_PSRAM)
+#define FEATURE_RINGS 1
+#else
+#define FEATURE_RINGS 0
+#endif
+#endif
+
 // The task watchdog on our hot tasks (src/app/Rt.cpp, Supervisor.h): keys,
 // hu, knobs, car, ui and the loop subscribe to the core's TWDT (5 s, panic,
 // reboot). Off: 1.12 only logs a late task (`[sup]`). env:t2can_wdt builds it

@@ -1,4 +1,5 @@
 #include "LogSetup.h"
+#include "Rings.h"
 #include "../Features.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
@@ -90,6 +91,9 @@ namespace App
         void sinks()
         {
             LogBus::addSink(serialSink);
+#if FEATURE_RINGS
+            LogBus::addSink(Rings::logSink);   // the log ring and the RTC last words
+#endif
         }
 
         void report(bool ringGrown)

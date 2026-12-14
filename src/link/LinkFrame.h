@@ -28,6 +28,11 @@ namespace Link
         OTA_CHUNK  = 0x51,   //   u32 offset, 1..1020 data bytes
         OTA_END    = 0x52,   //   check, boot main
         OTA_ABORT  = 0x53,
+        CAN_START  = 0x60,   // main (§7): u8 buses, u8 flags, u16 batchMs
+        CAN_STOP   = 0x61,
+        RING_STAT  = 0x62,   // main (§8): u8 ring -> RING_INFO
+        RING_PULL  = 0x63,   //   u8 ring, 0, u16 0, u32 seg, u32 offset, u32 maxBytes -> RING_DATA...
+        RING_ACK   = 0x64,   //   u8 ring, 0, u16 0, u32 seg -> RESULT
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
         LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
@@ -35,6 +40,9 @@ namespace Link
         HTTP_RESP  = 0x90,
         HTTP_FAIL  = 0x91,
         EVENT      = 0xA0,
+        CAN_FRAMES = 0xE0,   // the live stream's batches (MoData.h liveBatch)
+        RING_INFO  = 0xE2,
+        RING_DATA  = 0xE3,
     };
 
     // RESULT's code (mo-protocol-2.0.md §15).

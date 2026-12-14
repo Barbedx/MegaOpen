@@ -93,6 +93,12 @@ namespace Rings
         _open = false;
     }
 
+    void TextLog::setBoot(uint32_t boot)
+    {
+        _boot = boot;
+        if (_ring && _open) put32(_ring->cur() + 8, boot);
+    }
+
     void TextLog::open(uint32_t ms)
     {
         uint8_t* b = _ring->cur();

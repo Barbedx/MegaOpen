@@ -24,6 +24,7 @@
 #include "utils/LogBus.h"
 #include "utils/HeapSentinel.h"
 #include "utils/AllocWatch.h"
+#include "app/Rings.h"
 #include "app/Supervisor.h"
 #include "app/Rt.h"
 #include "app/BootLog.h"
@@ -108,6 +109,9 @@ void setup()
 #endif
     // The log ring into PSRAM before anything logs (LogBus::grow()).
     const bool ringGrown = LogBus::grow();
+    // The PSRAM rings, fixed sizes, once; the last run's words out of RTC RAM
+    // before this run logs over them (src/app/Rings.h).
+    App::Rings::begin();
     Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // USB-CDC console (T-2CAN): with no host reading, a write waits out the
@@ -132,6 +136,7 @@ void setup()
         App::WdtTrace::tick(millis());
     });
     App::Boot::logReason();
+    App::Rings::bootKnown();
     App::LogSetup::report(ringGrown);
 #if FEATURE_RECOVERY
     Boot::CrashGuard::report();

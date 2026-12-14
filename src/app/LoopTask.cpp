@@ -1,3 +1,4 @@
+#include "Rings.h"
 #include "LoopTask.h"
 #include "BootLog.h"
 #include "CarTask.h"
@@ -178,6 +179,8 @@ namespace App
             static void affaTap(const affa::Frame& f, affa::Direction d, void*)
             {
                 probeTap(f, d == affa::Direction::Tx);
+                // The panel bus into the CAN ring and the live stream, both ways (bus 1).
+                Rings::frame(Rings::BUS_PANEL, f.id, f.ext, f.data, f.len, d == affa::Direction::Tx);
                 // Received frames only: what the rest of the bus says, never our own.
                 if (d != affa::Direction::Tx) {
                     g_panelWatch.onRx(f.id, f.len, f.data, millis());

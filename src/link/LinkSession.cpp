@@ -11,6 +11,8 @@
 #include "../boot/CrashGuard.h"
 #endif
 #include "../app/CarTask.h"
+#include "../app/Rings.h"
+#include <esp_timer.h>
 #include "../app/HuBright.h"
 #include "../media/AppBeat.h"
 #include "../utils/LogBus.h"
@@ -27,6 +29,9 @@ namespace Link
     bool Session::busy() const
     {
         for (const auto& c : _ch) if (c.fd >= 0) return true;
+#if FEATURE_RINGS
+        if (_pull.on || _lwOn || App::Rings::liveOn()) return true;
+#endif
         return !txIdle();
     }
 
@@ -111,10 +116,13 @@ namespace Link
         }
     }
 
-    // The next data frame: the channels' answers and the alerts take turns,
-    // so neither waits out a long one of the other.
+    // The next data frame (mo-protocol-2.0.md §16): the last words (control,
+    // right after HELLO_ACK), the live CAN batch, then the channels' answers
+    // and the alerts in turns, so neither waits out a long one of the other;
+    // ring data only when none of these has anything, paced.
     bool Session::nextData(uint32_t now)
     {
+        if (lastWordsOne() || liveOne()) return true;
         for (uint8_t k = 0; k < 2; ++k) {
             const uint8_t p = (uint8_t)((_rr + k) % 2);
             if (p == 0 ? pumpOne(now) : eventOne(now)) {
@@ -122,7 +130,141 @@ namespace Link
                 return true;
             }
         }
+        return ringOne(now);
+    }
+
+    // ---- protocol 3: last words, live CAN, rings ------------------------------
+    bool Session::lastWordsOne()
+    {
+        if (!_lwOn) return false;
+        const char* lw = nullptr;
+        const size_t n = App::Rings::lastWords(lw);
+        if (!lw || _lwAt >= n) { _lwOn = false; return false; }
+        const size_t k = n - _lwAt < MAX_PAYLOAD ? n - _lwAt : MAX_PAYLOAD;
+        const bool last = _lwAt + k >= n;
+        if (!fill(_data, LAST_WORDS, last ? FIN : 0, _lwIdx, (const uint8_t*)lw + _lwAt, k)) return false;
+        _lwAt += (uint32_t)k;
+        ++_lwIdx;
+        if (last) _lwOn = false;
+        return true;
+    }
+
+    bool Session::liveOne()
+    {
+#if FEATURE_RINGS
+        if (!_hello) return false;
+        const size_t n = App::Rings::liveTake((uint64_t)esp_timer_get_time(), _body);
+        if (!n) return false;
+        return fill(_data, CAN_FRAMES, FIN, _liveSeq++, _body, n);
+#else
         return false;
+#endif
+    }
+
+    bool Session::ringOne(uint32_t now)
+    {
+#if FEATURE_RINGS
+        if (!_pull.on || !_hello || !_pacer.may(now)) return false;
+        const uint32_t want = _pull.left < RING_DATA_MAX ? _pull.left : (uint32_t)RING_DATA_MAX;
+        uint32_t n = 0;
+        bool closed = false;
+        const ::Rings::Res r = App::Rings::read(_pull.ring, _pull.seg, _pull.off, _body + RING_DATA_HEAD, want, n, closed);
+        if (r != ::Rings::Res::Ok) {
+            // Overwritten mid-pull: what was sent stays, the rest is gone.
+            _pull.on = false;
+            result(RING_PULL, _pull.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+            return false;
+        }
+        // The end: the segment's (closed), the newest one's for now, or maxBytes.
+        const bool fin = n < want || n == _pull.left;
+        ringDataHead(_pull.ring, closed ? RING_CLOSED : 0, _pull.seg, _pull.off, _body);
+        if (!fill(_data, RING_DATA, fin ? FIN : 0, _pull.chan, _body, RING_DATA_HEAD + n)) return false;
+        _pacer.spent(now, (uint32_t)(RING_DATA_HEAD + n));
+        _pull.off += n;
+        _pull.left -= n;
+        if (fin) _pull.on = false;
+        return true;
+#else
+        (void)now;
+        return false;
+#endif
+    }
+
+    void Session::canStart(const Frame& f)
+    {
+#if FEATURE_RINGS
+        LiveCfg c;
+        if (!parseCanStart(f.payload, f.len, c)) return result(f.type, f.chan, Result::Bad);
+        App::Rings::liveStart(c);
+        _liveSeq = 0;
+        LOGI("link", "%s: live CAN on (buses %u, tx %u, %u ms)", tag(), (unsigned)c.buses, (unsigned)(c.flags & 1),
+             (unsigned)c.batchMs);
+        result(f.type, f.chan, Result::Ok);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringStat(const Frame& f)
+    {
+#if FEATURE_RINGS
+        RingInfo i;
+        if (f.len < 1 || !App::Rings::info(f.payload[0], i)) return result(f.type, f.chan, Result::Bad);
+        uint8_t p[RING_INFO_LEN];
+        ringInfoPayload(i, p);
+        control(RING_INFO, FIN, f.chan, p, sizeof(p));
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringPull(const Frame& f)
+    {
+#if FEATURE_RINGS
+        RingPull rp;
+        if (!parseRingPull(f.payload, f.len, rp)) return result(f.type, f.chan, Result::Bad);
+        // A new pull (either ring) ends the current one; its frames stop without FIN.
+        _pull.on = false;
+        uint32_t n = 0;
+        bool closed = false;
+        const ::Rings::Res r = App::Rings::read(rp.ring, rp.seg, rp.offset, _body, 0, n, closed);
+        if (r != ::Rings::Res::Ok)
+            return result(f.type, f.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+        _pull.ring = rp.ring;
+        _pull.chan = f.chan;
+        _pull.seg = rp.seg;
+        _pull.off = rp.offset;
+        _pull.left = rp.maxBytes ? rp.maxBytes : UINT32_MAX;
+        _pull.on = true;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringAck(const Frame& f)
+    {
+#if FEATURE_RINGS
+        uint8_t ring;
+        uint32_t seg;
+        if (!parseRingAck(f.payload, f.len, ring, seg)) return result(f.type, f.chan, Result::Bad);
+        const ::Rings::Res r = App::Rings::ack(ring, seg);
+        result(f.type, f.chan, r == ::Rings::Res::Ok ? Result::Ok : Result::Range);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    // Per session (§2): a new HELLO or the link down ends the live stream and
+    // the pull; acks stay.
+    void Session::dropSession()
+    {
+#if FEATURE_RINGS
+        App::Rings::liveStop();
+#endif
+        _pull.on = false;
+        _lwOn = false;
+        _lwAt = 0;
+        _lwIdx = 0;
     }
 
     // Control first, at frame boundaries; then data. As much as the pipe
@@ -327,8 +469,35 @@ namespace Link
         d["reset"] = Boot::resetName((int)esp_reset_reason());
         d["crashes"] = 0;
 #endif
-        d["lw"] = 0;
-        char out[384];
+        {
+            JsonArray caps = d["caps"].to<JsonArray>();
+            caps.add("http");
+#if FEATURE_RINGS
+            caps.add("can");
+            caps.add("ring");
+            JsonArray rings = d["rings"].to<JsonArray>();
+            static const char* const NAMES[2] = {"can", "log"};
+            for (uint8_t id = 0; id < 2; ++id) {
+                RingInfo i;
+                if (!App::Rings::info(id, i)) continue;
+                JsonObject o = rings.add<JsonObject>();
+                o["id"] = id;
+                o["name"] = NAMES[id];
+                o["seg"] = App::Rings::segBytes(id);
+                o["size"] = App::Rings::ringBytes(id);
+                o["small"] = id == 0 && App::Rings::small();
+                o["oldest"] = i.oldest;
+                o["newest"] = i.newest;
+                o["lost"] = i.lost;
+                o["lostFrames"] = i.lostFrames;
+            }
+#endif
+        }
+        const char* lw = nullptr;
+        const size_t lwN = App::Rings::lastWords(lw);
+        d["lw"] = lw ? lwN : 0;
+        // Applink's stack is small; the reply is up to a frame.
+        static char out[MAX_PAYLOAD];
         const size_t n = serializeJson(d, out, sizeof(out));
         // The alerts of the last half minute again (the app drops the ones it
         // said, by number): one that rose while the link was down is heard.
@@ -336,6 +505,8 @@ namespace Link
         _evMore = true;
         _brSent = -1;     // a new app: the screen level again
         closeAll();     // a new HELLO is a new app: its old requests are gone
+        dropSession();
+        _lwOn = lw && lwN;   // the last words again, right after HELLO_ACK
         // ... and the old app's data frame, unless half of it is out already.
         if (_data.n && !(_cur == &_data && _data.at)) {
             if (_cur == &_data) _cur = nullptr;
@@ -394,6 +565,18 @@ namespace Link
             case OTA_BEGIN: case OTA_CHUNK: case OTA_END: case OTA_ABORT:
                 result(f.type, f.chan, Result::NoCap);
                 break;
+            case CAN_START:  canStart(f); break;
+            case CAN_STOP:
+#if FEATURE_RINGS
+                App::Rings::liveStop();
+                result(f.type, f.chan, Result::Ok);
+#else
+                result(f.type, f.chan, Result::NoCap);
+#endif
+                break;
+            case RING_STAT:  ringStat(f); break;
+            case RING_PULL:  ringPull(f); break;
+            case RING_ACK:   ringAck(f); break;
             default: break;        // an app newer than us: ignored
         }
     }
@@ -440,6 +623,7 @@ namespace Link
     void Session::down()
     {
         closeAll();
+        dropSession();
         _parser.reset();
         _cur = nullptr;
         _data.n = 0;

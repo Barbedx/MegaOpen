@@ -220,6 +220,8 @@ void test_text_log_segments()
     TEST_ASSERT_EQUAL_UINT32(1, r.newest());
     TEST_ASSERT_EQUAL_UINT8(1, r.cur()[4]);
     TEST_ASSERT_EQUAL_UINT32(0, r.lostFrames());
+    t.setBoot(10);
+    TEST_ASSERT_EQUAL_UINT8(10, r.cur()[8]);
 }
 
 // ---- LAST_WORDS ------------------------------------------------------------------

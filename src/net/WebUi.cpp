@@ -27,6 +27,9 @@
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
 #include <esp_system.h>
+#include <esp_core_dump.h>
+#include <esp_partition.h>
+#include "../app/Rings.h"
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
@@ -289,6 +292,8 @@ void WebUi::routes()
         return replyDoc(r, d);
     });
 
+    routesCrash();           // below: /api/coredump, /api/rings
+
 #if FEATURE_DISPLAY_CAN
     routesMedia();           // WebUiMedia.cpp: /api/app/media, art, beat
 #endif
@@ -301,4 +306,65 @@ void WebUi::routes()
     routesAlerts();          // WebUiMap.cpp: /api/alerts, /api/live
     routesCanbox();          // WebUiCan.cpp: /api/messages, /api/canbox/last
     routesMap();             // WebUiMap.cpp: GET /api/map
+}
+
+// ---- the last crash and the rings (megaopen-2.0.md §13) ---------------------
+// The coredump partition (the prebuilt SDK writes an ELF coredump there on
+// every panic) as it is, for the app to take over the link and send home:
+//   esp-coredump info_corefile -t raw -c coredump.bin firmware.elf
+// 404 when none. It stays until the app erases it (POST /api/coredump/erase)
+// or the next crash writes over it.
+void WebUi::routesCrash()
+{
+    route("/api/coredump", HTTP_GET, [](PsychicRequest* r) {
+        size_t addr = 0, size = 0;
+        if (esp_core_dump_image_check() != ESP_OK || esp_core_dump_image_get(&addr, &size) != ESP_OK || !size)
+            return r->reply(404, "application/json", "{\"err\":\"none\"}");
+        const esp_partition_t* p =
+            esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr);
+        if (!p || addr < p->address || addr + size > p->address + p->size)
+            return r->reply(500, "application/json", "{\"err\":\"partition\"}");
+        ChunkOut out(r, "application/octet-stream");
+        static char s_piece[1024];
+        for (size_t at = 0; at < size;) {
+            const size_t k = size - at < sizeof(s_piece) ? size - at : sizeof(s_piece);
+            if (esp_partition_read(p, addr - p->address + at, s_piece, k) != ESP_OK) break;
+            out.put(s_piece, k);
+            at += k;
+        }
+        return out.finish();
+    });
+    route("/api/coredump/erase", HTTP_POST, [](PsychicRequest* r) {
+        const esp_err_t e = esp_core_dump_image_erase();
+        LOGI("crash", "coredump erased by the app (%s)", esp_err_to_name(e));
+        return r->reply(e == ESP_OK ? 200 : 500, "application/json", e == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+    });
+#if FEATURE_RINGS
+    // The CAN ring's mode for this run (not saved): ?mode=change|full.
+    route("/api/rings", HTTP_GET, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        d["mode"] = App::Rings::mode() ? "full" : "change";
+        d["live"] = App::Rings::liveOn();
+        for (uint8_t id = 0; id < 2; ++id) {
+            Link::RingInfo i;
+            if (!App::Rings::info(id, i)) continue;
+            JsonObject o = d[id ? "log" : "can"].to<JsonObject>();
+            o["size"] = App::Rings::ringBytes(id);
+            o["oldest"] = i.oldest;
+            o["newest"] = i.newest;
+            o["newestLen"] = i.newestLen;
+            o["lost"] = i.lost;
+            o["lostFrames"] = i.lostFrames;
+            o["ackedUpTo"] = i.ackedUpTo;
+        }
+        return replyDoc(r, d);
+    });
+    route("/api/rings", HTTP_POST, [](PsychicRequest* r) {
+        const String m = paramStr(r, "mode");
+        if (m != "change" && m != "full") return r->reply(400, "application/json", "{\"err\":\"mode\"}");
+        App::Rings::setMode(m == "full" ? 1 : 0);
+        LOGI("rings", "CAN ring mode %s", m.c_str());
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+#endif
 }

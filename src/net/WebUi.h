@@ -27,12 +27,12 @@ static inline int replyJson(PsychicRequest* r, const String& out)
 class ChunkOut final : public Catalog::Out
 {
 public:
-    explicit ChunkOut(PsychicRequest* r) : _req(r->request()), _res(r)
+    explicit ChunkOut(PsychicRequest* r, const char* type = "application/json") : _req(r->request()), _res(r)
     {
         // The one buffer, in PSRAM (internal RAM without), at the first use.
         if (!s_buf) s_buf = (uint8_t*)PsHeap::malloc(HEAD + DATA + 2);
         if (!s_buf) _err = ESP_ERR_NO_MEM;
-        _res.setContentType("application/json");
+        _res.setContentType(type);
         _res.sendHeaders();
     }
     void put(const char* s, size_t len) override
@@ -292,6 +292,7 @@ private:
     void route(const char* path, http_method method, PsychicHttpRequestCallback fn);
     esp_err_t dispatch(PsychicRequest* r);
     void routesSettings();       // WebUiSettings.cpp
+    void routesCrash();          // WebUi.cpp: the coredump, the rings' mode
     void routesCanbox();         // WebUiCan.cpp
     void routesMap();            // WebUiMap.cpp
     void routesAlerts();         // WebUiMap.cpp, /api/alerts (MegaOpen Companion)

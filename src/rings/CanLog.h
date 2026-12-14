@@ -57,6 +57,9 @@ namespace Rings
     public:
         static constexpr uint32_t HEAD = 16;
         void begin(SegRing& ring, uint32_t boot);
+        // The boot number once known (it is read after the first lines):
+        // also into the open segment's header.
+        void setBoot(uint32_t boot);
         // A line (no newline in it; one is added), its uptime. A line longer
         // than a segment is cut.
         void line(const char* s, size_t n, uint32_t ms);

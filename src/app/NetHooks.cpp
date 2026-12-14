@@ -1,3 +1,4 @@
+#include "Rings.h"
 #include "NetHooks.h"
 #include <ArduinoJson.h>
 #include "Housekeeping.h"
@@ -114,6 +115,13 @@ namespace App
                 LOGS("media", "hu frames=%u text=%u lockMiss=%u lost=%u",
                      (unsigned)App::Media::hu().frames(), (unsigned)(App::HuLink::decoder() ? App::HuLink::decoder()->stats().textFrames : 0),
                      (unsigned)App::Media::hu().lockMisses(), (unsigned)App::Media::hu().stashDropped());
+#endif
+#if FEATURE_RINGS
+                {
+                    char rl[200];
+                    App::Rings::statusLine(rl, sizeof(rl));
+                    LOGS("rings", "%s", rl + 8);   // past "[rings] "
+                }
 #endif
                 // logq drops = LOGQ records (foreign contexts, utils/LogQ.h) lost to a
                 // full queue since boot.

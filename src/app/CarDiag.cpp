@@ -1,3 +1,4 @@
+#include "Rings.h"
 #include "CarDiag.h"
 #if FEATURE_DIAG
 #include <Arduino.h>
@@ -32,7 +33,10 @@ namespace App
 
             bool sendFrame(uint32_t id, const uint8_t* d, uint8_t len, void*)
             {
-                return ::Mcp2518Source::instance().send(id, d, len);
+                const bool ok = ::Mcp2518Source::instance().send(id, d, len);
+                // Into the rings and the live stream, flagged TX: what the board said to the car.
+                if (ok) App::Rings::frame(App::Rings::BUS_CAR, id, false, d, len, true);
+                return ok;
             }
 
             Vehicle::State* s_state = nullptr;
