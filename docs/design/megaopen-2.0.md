@@ -23,7 +23,7 @@ a USB-CAN adapter.
 | CAN A (MCP2518FD) | rx stream; tx only through the firewall (§2.3) | gs_usb ↔ app |
 | encoders (2) | sampling, decoding, debouncing (`src/input/*`, `KnobSource`) | events → app |
 | LED rings | the strip driver only | colours / pattern ← app |
-| UART (canbox to the HU's MCU) | a byte pipe with its framing and ACK handling | ↔ app |
+| UART (canbox to the HU's MCU) | a byte pipe with its framing and ACK handling, plus the board's own key and volume frames (§7) | ↔ app |
 | panel bus + AFFA3 | see §4 | |
 | WiFi | off, but in safe mode: AP + one OTA endpoint (§3) | |
 | OTA, boot-loop guard, safe mode | yes (§3) | |
@@ -40,7 +40,8 @@ a USB-CAN adapter.
   Scanner on the tablet);
 - CAN capture and the car journal (the app records the gs_usb stream);
 - logs (kept and pushed by the app), the cloud, settings sync, releases;
-- the canbox frames (the Rav4 emitter: doors, climate panel, trip, keys);
+- the canbox data frames (the Rav4 emitter: doors, climate panel, trip); the
+  key frames stay on the board (§7.2, §7.3);
 - what the encoders do (volume, menu, track) and what the rings show.
 
 ## 2. The USB protocol
@@ -228,8 +229,8 @@ included.
 | 3 | gs_usb on the board (CAN A rx, tx through the firewall); Companion gs_usb + slcan drivers; the app records CAN | nothing, adds | 40 |
 | 4 | The app decodes: decode map, State, formulas, derived, rules in Kotlin, in shadow beside the board's, compared over a week of drives | nothing in shadow | 40 |
 | 5 | Diagnostics in the app: scheduler + polls over gs_usb, ELM on the HU's loopback; CarDiag and ObdElm leave the board | climate panel, stop-frame need the app | 24 |
-| 6 | Knobs and rings over the MO link: events to the app, colours from it; the app decides the actions | knob actions need the app (open question 2) | 12 |
-| 7 | UART as a pipe, the canbox frames from the app | car data on DUDU's screens needs the app | 16 |
+| 6 | Knobs and rings over the MO link: events to the app, colours from it; the app decides the actions while it runs; with no app the board's own key and volume codes on the UART (§7.2) | nothing: keys work with or without the app | 12 |
+| 7 | UART as a pipe: the app's canbox frames, the board's key frames merged in (§7.3) | car data on DUDU's screens needs the app; keys do not | 16 |
 | 8 | Panel UI in the app (§4); the board's fallback screen | panel menu and screens need the app | 40 |
 | 9 | Remove web, cloud, BLE, littlefs, the engines; MO messages replace HTTP-over-link; WiFi only in safe mode | no web page, no AP in normal use, no phone/laptop over WiFi; dev access over USB | 24 |
 
@@ -242,13 +243,20 @@ What only the car shows: the guard against a real WDT loop (bench first, with
 a test image that WDTs at minute 2), AFFA3 at the app's render rate, knobs and
 keys during HU boot and sleep, gs_usb + firewall with pyren on the tablet.
 
-## 7. Open
+## 7. Decided (owner, 2026-12-14)
 
-1. AFFA3 protocol on the board, all UI in the app, a fallback screen (§4)?
-2. Knobs with no app (HU booting, app dead): nothing, or a built-in default
-   (volume as a canbox key code on the UART)? Same for the panel's keys.
-3. The canbox UART: all frames from the app (keys too), or the board adds
-   key frames itself (works while the app is down)?
-4. One full flash from the app for the new partitions; the board's captures
-   and flash log pulled first, then gone.
-5. Can BOOT be reached in the car (safe mode and the last resort of B)?
+1. **AFFA3**: the protocol on the board, all UI in the app, a fallback screen
+   while no app is connected (§4).
+2. **Knobs and panel keys with no app** (HU booting, app dead): the board
+   sends the keys and the volume on the UART itself, as a canbox does
+   (today's RAV4 key codes).
+3. **The canbox UART with the app**: the board adds the key frames itself,
+   the app sends everything else (doors, climate, trip...). The board merges
+   the two streams at frame boundaries, keys first.
+4. **The board's captures and flash log** are pulled to the app first, then
+   the flash is erased with the new partition table (step 2).
+5. **BOOT in the car**: still open, the owner will check whether it can be
+   reached. Until then variant B is entered only by `reboot download` from a
+   running image, and safe mode only by the guard.
+
+Step 0 (variant A on 1.23.x) is another session's (d20e5047).
