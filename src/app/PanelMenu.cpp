@@ -13,6 +13,7 @@
 #include "../ui/SignalText.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
+#include "ScreenStore.h"
 
 namespace App
 {
@@ -350,6 +351,10 @@ namespace App
                         // glass was pressed three times more (#292).
                         s_dirty = true;
                         LOGI("menu", "wifi: join now");
+                        break;
+                    case MenuUi::Out::TestScreen:
+                        closeMenu(" (test screen)");
+                        if (!App::Screens::toggleTest()) LOGW("menu", "test screen: the screens are busy");
                         break;
                     case MenuUi::Out::Restart:
                         closeMenu(" (restart)");
