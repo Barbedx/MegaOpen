@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.3] - 2026-12-14
+
 ### Removed
 - **mDNS** (`megaopen.local`, the `mDNS` setting): about 6 kB of internal RAM back. Reach the board by its IP (the panel menu's Network row, the router, `192.168.4.1` on its own AP) or over USB; Companion on WiFi finds it by scanning the network.
 
