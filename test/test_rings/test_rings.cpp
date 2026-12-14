@@ -5,6 +5,7 @@
 #include "rings/SegRing.h"
 #include "rings/CanLog.h"
 #include "rings/LastWords.h"
+#include "rings/Blackbox.h"
 #include "link/MoData.h"
 #include "link/LinkFrame.h"
 #include "capture/CapFormat.h"
@@ -362,6 +363,265 @@ void test_pacer_200k()
     TEST_ASSERT_TRUE(sent >= 190000 && sent <= 215000);
 }
 
+
+// ---- the blackbox (mo-protocol-2.0.md §9) ------------------------------------------
+static constexpr uint32_t BB_SLOT = 4 * Bb::SECTOR;   // 4 sectors a slot for the tests
+
+static Bb::Header bbHead(uint32_t seq, uint8_t ev)
+{
+    Bb::Header h;
+    h.seq = seq; h.event = ev; h.slot = 1; h.boot = 77; h.wall = 1700000000; h.upMs = 123456;
+    h.dataLen = 5000; h.crc32 = 0xDEADBEEF; h.stopLen = 9;
+    return h;
+}
+
+void test_bb_header_roundtrip_and_kinds()
+{
+    uint8_t b[Bb::HDR];
+    Bb::Header h = bbHead(42, 3), o;
+    Bb::encodeHead(h, b);
+    TEST_ASSERT_EQUAL_MEMORY("MOBB1\0\0\0", b, 8);
+    TEST_ASSERT_EQUAL_UINT8(64, b[14]);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, (uint32_t)b[60] | b[61] << 8 | b[62] << 16 | (uint32_t)b[63] << 24);
+    TEST_ASSERT_EQUAL(Bb::Head::Valid, Bb::parseHead(b, o));
+    TEST_ASSERT_EQUAL_UINT32(42, o.seq);
+    TEST_ASSERT_EQUAL_UINT8(3, o.event);
+    TEST_ASSERT_EQUAL_UINT32(77, o.boot);
+    TEST_ASSERT_EQUAL_UINT32(1700000000, o.wall);
+    TEST_ASSERT_EQUAL_UINT32(123456, o.upMs);
+    TEST_ASSERT_EQUAL_UINT32(5000, o.dataLen);
+    TEST_ASSERT_EQUAL_UINT32(0xDEADBEEF, o.crc32);
+    TEST_ASSERT_EQUAL_UINT16(9, o.stopLen);
+    TEST_ASSERT_FALSE(o.taken);
+
+    // The ack mark programmed to 0: taken.
+    memset(b + Bb::ACK_OFF, 0, 4);
+    TEST_ASSERT_EQUAL(Bb::Head::Valid, Bb::parseHead(b, o));
+    TEST_ASSERT_TRUE(o.taken);
+
+    // Erased: blank. Only the first part (the event's start): partial.
+    uint8_t e[Bb::HDR];
+    memset(e, 0xFF, sizeof(e));
+    TEST_ASSERT_EQUAL(Bb::Head::Blank, Bb::parseHead(e, o));
+    Bb::encodeHead(h, b);
+    memcpy(e, b, Bb::HEAD_START);
+    TEST_ASSERT_EQUAL(Bb::Head::Partial, Bb::parseHead(e, o));
+    TEST_ASSERT_EQUAL_UINT32(42, o.seq);
+
+    // Anything else: garbage (old littlefs bytes, a bad mark, zeros).
+    uint8_t g[Bb::HDR];
+    memset(g, 0, sizeof(g));
+    TEST_ASSERT_EQUAL(Bb::Head::Garbage, Bb::parseHead(g, o));
+    Bb::encodeHead(h, b);
+    b[60] = 0x12;
+    TEST_ASSERT_EQUAL(Bb::Head::Garbage, Bb::parseHead(b, o));
+    Bb::encodeHead(h, b);
+    b[14] = 80;
+    TEST_ASSERT_EQUAL(Bb::Head::Garbage, Bb::parseHead(b, o));
+}
+
+void test_bb_crc_and_pages()
+{
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, Bb::crc32((const uint8_t*)"123456789", 9));
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, Bb::crc32((const uint8_t*)"6789", 4, Bb::crc32((const uint8_t*)"12345", 5)));
+
+    // The first page leaves the header's 64 bytes as 0xFF; the CRC is the data's.
+    Bb::PageBuf pb;
+    pb.begin(0x1000, Bb::HDR);
+    uint8_t d[300];
+    for (int i = 0; i < 300; ++i) d[i] = (uint8_t)i;
+    size_t k = pb.put(d, sizeof(d));
+    TEST_ASSERT_EQUAL(192, k);
+    TEST_ASSERT_TRUE(pb.full());
+    TEST_ASSERT_EQUAL_UINT8(0xFF, pb.page()[0]);
+    TEST_ASSERT_EQUAL_UINT8(0xFF, pb.page()[63]);
+    TEST_ASSERT_EQUAL_UINT8(0, pb.page()[64]);
+    TEST_ASSERT_EQUAL_UINT32(0x1000, pb.at());
+    pb.programmed();
+    TEST_ASSERT_EQUAL_UINT32(0x1100, pb.at());
+    TEST_ASSERT_TRUE(pb.empty());
+    k += pb.put(d + k, sizeof(d) - k);
+    TEST_ASSERT_EQUAL(300, k);
+    TEST_ASSERT_FALSE(pb.full());
+    pb.flush();
+    TEST_ASSERT_TRUE(pb.full());
+    TEST_ASSERT_EQUAL_UINT8(299 & 0xFF, pb.page()[107]);
+    TEST_ASSERT_EQUAL_UINT8(0xFF, pb.page()[108]);
+    TEST_ASSERT_EQUAL_UINT32(300, pb.total());
+    TEST_ASSERT_EQUAL_HEX32(Bb::crc32(d, sizeof(d)), pb.crc());
+}
+
+void test_bb_start_reads_headers_only()
+{
+    Bb::Slots s;
+    s.begin(2, BB_SLOT);
+    Bb::Header h = bbHead(9, 1);
+    s.load(0, Bb::Head::Valid, h);           // dumped, not acked
+    Bb::Header p = bbHead(12, 4);
+    s.load(1, Bb::Head::Partial, p);          // a power cut in a dump: erased again
+    TEST_ASSERT_EQUAL(Bb::State::Dumped, s.state(0));
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(1));
+    TEST_ASSERT_EQUAL_UINT32(13, s.nextSeq());   // never reused: past the partial one too
+    s.seqFloor(20);
+    TEST_ASSERT_EQUAL_UINT32(20, s.nextSeq());
+    s.seqFloor(5);
+    TEST_ASSERT_EQUAL_UINT32(20, s.nextSeq());
+
+    // Taken on flash (acked, the erase cut by a power-off): erased again, no new mark.
+    Bb::Slots t;
+    t.begin(2, BB_SLOT);
+    h.taken = true;
+    t.load(0, Bb::Head::Valid, h);
+    t.load(1, Bb::Head::Blank, Bb::Header());
+    TEST_ASSERT_EQUAL(Bb::State::Taken, t.state(0));
+    TEST_ASSERT_EQUAL(Bb::State::Empty, t.state(1));
+    TEST_ASSERT_EQUAL(-1, t.markDue());
+    uint8_t slot; uint32_t off;
+    TEST_ASSERT_TRUE(t.eraseDue(slot, off));
+    TEST_ASSERT_EQUAL_UINT8(0, slot);
+
+    // A header that says more data than the slot holds: garbage.
+    Bb::Slots u;
+    u.begin(1, BB_SLOT);
+    Bb::Header big = bbHead(3, 1);
+    big.dataLen = BB_SLOT;
+    u.load(0, Bb::Head::Valid, big);
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, u.state(0));
+}
+
+void test_bb_event_ack_erase_cycle()
+{
+    Bb::Slots s;
+    s.begin(2, BB_SLOT);
+    s.load(0, Bb::Head::Blank, Bb::Header());
+    s.load(1, Bb::Head::Blank, Bb::Header());
+    uint8_t slot = 9, es; uint32_t seq = 0, off;
+    TEST_ASSERT_FALSE(s.eraseDue(es, off));
+
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Menu, 5, 0, 1000, slot, seq));
+    TEST_ASSERT_EQUAL_UINT8(0, slot);
+    TEST_ASSERT_EQUAL_UINT32(1, seq);
+    TEST_ASSERT_EQUAL(Bb::State::Writing, s.state(0));
+    TEST_ASSERT_TRUE(s.writing());
+    // One dump at a time.
+    uint8_t s2; uint32_t q2;
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Busy, s.start(Bb::Event::App, 5, 0, 1001, s2, q2));
+    TEST_ASSERT_FALSE(s.pullable(0, 1));          // not written yet
+    s.written(0, 3000, 0xABCD, 0);
+    TEST_ASSERT_EQUAL(Bb::State::Dumped, s.state(0));
+    TEST_ASSERT_EQUAL_UINT32(3000, s.header(0).dataLen);
+    TEST_ASSERT_TRUE(s.pullable(0, 1));
+    TEST_ASSERT_FALSE(s.pullable(0, 2));          // not that seq
+
+    // The second slot, then none: counted, nothing overwritten.
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Eng181, 5, 0, 2000, slot, seq));
+    TEST_ASSERT_EQUAL_UINT8(1, slot);
+    TEST_ASSERT_EQUAL_UINT32(2, seq);
+    s.written(1, 100, 1, 9);
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::NoSlot, s.start(Bb::Event::App, 5, 0, 3000, s2, q2));
+    TEST_ASSERT_EQUAL_UINT32(1, s.noSlot());
+    TEST_ASSERT_EQUAL(Bb::State::Dumped, s.state(0));
+    TEST_ASSERT_FALSE(s.eraseDue(es, off));       // nothing erased the app has not taken
+
+    // Ack: a wrong seq is gone; the right one is Taken, the mark first.
+    TEST_ASSERT_FALSE(s.ack(0, 7));
+    TEST_ASSERT_TRUE(s.ack(0, 1));
+    TEST_ASSERT_TRUE(s.ack(0, 1));                // again: fine
+    TEST_ASSERT_EQUAL(Bb::State::Taken, s.state(0));
+    TEST_ASSERT_TRUE(s.pullable(0, 1));           // still readable until the erase starts
+    TEST_ASSERT_EQUAL(0, s.markDue());
+    TEST_ASSERT_FALSE(s.eraseDue(es, off));       // not before the mark is on flash
+    s.marked(0);
+    TEST_ASSERT_EQUAL(-1, s.markDue());
+
+    // The erase-ahead: last sector first, the header's sector last.
+    const uint32_t expect[] = {3 * Bb::SECTOR, 2 * Bb::SECTOR, 1 * Bb::SECTOR, 0};
+    for (uint32_t i = 0; i < 4; ++i) {
+        TEST_ASSERT_TRUE(s.eraseDue(es, off));
+        TEST_ASSERT_EQUAL_UINT8(0, es);
+        TEST_ASSERT_EQUAL_UINT32(expect[i], off);
+        s.erased(0);
+        if (i < 3) {
+            TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(0));
+            TEST_ASSERT_FALSE(s.pullable(0, 1));  // gone once the erase began
+            TEST_ASSERT_FALSE(s.ack(0, 1));
+        }
+    }
+    TEST_ASSERT_EQUAL(Bb::State::Empty, s.state(0));
+    TEST_ASSERT_FALSE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(4, s.erasedSectors());
+
+    // The next event takes the erased slot, with a new seq.
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::App, 5, 0, 4000, slot, seq));
+    TEST_ASSERT_EQUAL_UINT8(0, slot);
+    TEST_ASSERT_EQUAL_UINT32(3, seq);
+    // A failed dump is erased again (no ack needed).
+    s.failed(0);
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(0));
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, off);
+}
+
+void test_bb_erase_one_slot_at_a_time()
+{
+    Bb::Slots s;
+    s.begin(2, BB_SLOT);                          // no load: both unknown, both erased
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(0));
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(1));
+    uint8_t es; uint32_t off;
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT8(0, es);
+    s.erased(0);
+    // Slot 0 under way stays first until it is done.
+    for (int i = 0; i < 3; ++i) {
+        TEST_ASSERT_TRUE(s.eraseDue(es, off));
+        TEST_ASSERT_EQUAL_UINT8(0, es);
+        s.erased(0);
+    }
+    TEST_ASSERT_EQUAL(Bb::State::Empty, s.state(0));
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT8(1, es);
+    // An event meanwhile takes the empty slot 0.
+    uint8_t slot; uint32_t seq;
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Menu, 1, 0, 0, slot, seq));
+    TEST_ASSERT_EQUAL_UINT8(0, slot);
+}
+
+void test_bb_payloads()
+{
+    uint8_t p[16] = {1, 0, 0, 0, 7, 0, 0, 0, 0x10, 0, 0, 0, 0, 4, 0, 0};
+    Link::BbPull bp;
+    TEST_ASSERT_TRUE(Link::parseBbPull(p, 16, bp));
+    TEST_ASSERT_EQUAL_UINT8(1, bp.slot);
+    TEST_ASSERT_EQUAL_UINT32(7, bp.seq);
+    TEST_ASSERT_EQUAL_UINT32(16, bp.offset);
+    TEST_ASSERT_EQUAL_UINT32(1024, bp.maxBytes);
+    TEST_ASSERT_FALSE(Link::parseBbPull(p, 15, bp));
+    uint8_t slot; uint32_t seq;
+    TEST_ASSERT_TRUE(Link::parseBbAck(p, 8, slot, seq));
+    TEST_ASSERT_EQUAL_UINT8(1, slot);
+    TEST_ASSERT_EQUAL_UINT32(7, seq);
+    TEST_ASSERT_FALSE(Link::parseBbAck(p, 7, slot, seq));
+
+    Link::BbEntry e;
+    e.slot = 1; e.state = 3; e.event = 4; e.seq = 0x01020304; e.boot = 5; e.wall = 6; e.upMs = 7;
+    e.dataLen = 8; e.crc32 = 0xA1B2C3D4;
+    uint8_t out[Link::BB_ENTRY_LEN];
+    Link::bbEntryPayload(e, out);
+    const uint8_t want[28] = {1, 3, 4, 0, 4, 3, 2, 1, 5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0, 0xD4, 0xC3, 0xB2, 0xA1};
+    TEST_ASSERT_EQUAL_MEMORY(want, out, 28);
+    uint8_t h[Link::BB_INFO_HEAD];
+    Link::bbInfoHead(2, h);
+    const uint8_t wh[4] = {2, 0, 0, 0};
+    TEST_ASSERT_EQUAL_MEMORY(wh, h, 4);
+    uint8_t d[Link::BB_DATA_HEAD];
+    Link::bbDataHead(1, 0x00010203, d);
+    const uint8_t wd[8] = {1, 0, 0, 0, 3, 2, 1, 0};
+    TEST_ASSERT_EQUAL_MEMORY(wd, d, 8);
+    TEST_ASSERT_EQUAL(1016, Link::BB_DATA_MAX);
+    TEST_ASSERT_EQUAL(Link::MAX_PAYLOAD, Link::BB_DATA_HEAD + Link::BB_DATA_MAX);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -378,5 +638,11 @@ int main(int, char**)
     RUN_TEST(test_live_queue_drops_when_full);
     RUN_TEST(test_ring_payloads);
     RUN_TEST(test_pacer_200k);
+    RUN_TEST(test_bb_header_roundtrip_and_kinds);
+    RUN_TEST(test_bb_crc_and_pages);
+    RUN_TEST(test_bb_start_reads_headers_only);
+    RUN_TEST(test_bb_event_ack_erase_cycle);
+    RUN_TEST(test_bb_erase_one_slot_at_a_time);
+    RUN_TEST(test_bb_payloads);
     return UNITY_END();
 }

@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The MO link's data channels of protocol 3 (mo-protocol-2.0.md §7, §8):
+// The MO link's data channels of protocol 3 (mo-protocol-2.0.md §7-§9):
 // the live CAN stream's queue and batches, the ring messages' payloads, the
 // pacing of ring data. Pure, no lock (the callers hold theirs): host-tested
 // in test/test_rings.
@@ -67,6 +67,28 @@ namespace Link
     constexpr size_t RING_DATA_MAX = 1012;
     constexpr uint8_t RING_CLOSED = 0x01;
     void ringDataHead(uint8_t ring, uint8_t flags, uint32_t seg, uint32_t offset, uint8_t out[RING_DATA_HEAD]);
+
+    // ---- the blackbox (§9) ---------------------------------------------------------
+    // BB_PULL: u8 slot, 0, u16 0, u32 seq, u32 offset, u32 maxBytes.
+    struct BbPull { uint8_t slot; uint32_t seq, offset, maxBytes; };
+    bool parseBbPull(const uint8_t* p, size_t n, BbPull& out);
+    // BB_ACK: u8 slot, 0, u16 0, u32 seq.
+    bool parseBbAck(const uint8_t* p, size_t n, uint8_t& slot, uint32_t& seq);
+
+    // BB_INFO: u8 n, 0, u16 0, then n entries of BB_ENTRY_LEN.
+    struct BbEntry {
+        uint8_t  slot = 0, state = 0, event = 0;
+        uint32_t seq = 0, boot = 0, wall = 0, upMs = 0, dataLen = 0, crc32 = 0;
+    };
+    constexpr size_t BB_INFO_HEAD = 4;
+    constexpr size_t BB_ENTRY_LEN = 28;
+    void bbInfoHead(uint8_t n, uint8_t out[BB_INFO_HEAD]);
+    void bbEntryPayload(const BbEntry& e, uint8_t out[BB_ENTRY_LEN]);
+
+    // BB_DATA: u8 slot, 0, u16 0, u32 offset, then up to BB_DATA_MAX bytes.
+    constexpr size_t BB_DATA_HEAD = 8;
+    constexpr size_t BB_DATA_MAX = 1016;
+    void bbDataHead(uint8_t slot, uint32_t offset, uint8_t out[BB_DATA_HEAD]);
 
     // At most `rate` bytes a second, counted over 100 ms windows: the rings'
     // and the blackbox's data, last on the link (§16).

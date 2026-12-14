@@ -90,6 +90,53 @@ namespace Link
         put32(out + 24, i.ackedUpTo);
     }
 
+    bool parseBbPull(const uint8_t* p, size_t n, BbPull& out)
+    {
+        if (n < 16) return false;
+        out.slot = p[0];
+        out.seq = u32le(p + 4);
+        out.offset = u32le(p + 8);
+        out.maxBytes = u32le(p + 12);
+        return true;
+    }
+
+    bool parseBbAck(const uint8_t* p, size_t n, uint8_t& slot, uint32_t& seq)
+    {
+        if (n < 8) return false;
+        slot = p[0];
+        seq = u32le(p + 4);
+        return true;
+    }
+
+    void bbInfoHead(uint8_t n, uint8_t out[BB_INFO_HEAD])
+    {
+        out[0] = n;
+        out[1] = 0;
+        put16(out + 2, 0);
+    }
+
+    void bbEntryPayload(const BbEntry& e, uint8_t out[BB_ENTRY_LEN])
+    {
+        out[0] = e.slot;
+        out[1] = e.state;
+        out[2] = e.event;
+        out[3] = 0;
+        put32(out + 4, e.seq);
+        put32(out + 8, e.boot);
+        put32(out + 12, e.wall);
+        put32(out + 16, e.upMs);
+        put32(out + 20, e.dataLen);
+        put32(out + 24, e.crc32);
+    }
+
+    void bbDataHead(uint8_t slot, uint32_t offset, uint8_t out[BB_DATA_HEAD])
+    {
+        out[0] = slot;
+        out[1] = 0;
+        put16(out + 2, 0);
+        put32(out + 4, offset);
+    }
+
     void ringDataHead(uint8_t ring, uint8_t flags, uint32_t seg, uint32_t offset, uint8_t out[RING_DATA_HEAD])
     {
         out[0] = ring;
