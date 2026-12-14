@@ -17,6 +17,42 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: protocol 3 has no coredump transfer.** `megaopen-2.0.md` §1
+  ("coredump partition: streamed / pulled by the app") and §14 decision 4
+  ("logs, coredump to GitHub: app") want the app to push coredumps, but
+  `mo-protocol-2.0.md` has only LAST_WORDS (the RTC log tail); no type reads the
+  coredump partition, and the board's HTTP route for it went with littlefs. The
+  app (feat/2.0-app) pushes last words, rings and blackbox dumps, no coredump.
+  Where: `docs/design/mo-protocol-2.0.md` §2 type table, `android/.../cloud/BoardLogs.kt`.
+- **2026-12-14: the contract calls `BoardFlash.kt` "ROM flashing".**
+  `mo-protocol-2.0.md` §17.2: "`BoardFlash.kt` (ROM flashing) stays as the
+  floor". It never was: it was the HTTP `/ota` upload, and on feat/2.0-app it is
+  now the MO OTA through recovery. The app has no esptool/ROM flasher (variant
+  B of `megaopen-2.0.md` §3). The earlier entry below about its START_MS comment
+  is moot there (the file was rewritten). Where: `docs/design/mo-protocol-2.0.md` §17.
+- **2026-12-14: HELLO_ACK names no build env, and the board's folder hangs on
+  its name.** The app picks the release image for `t2can` by a constant
+  (`Updater.ENV`) since protocol 3's HELLO_ACK has `fw build name` but no env
+  (`/api/fw` was the source); and the GitHub folder `mo-XXXX` is derived from
+  HELLO `name` "MegaOpen-XXXX" (the AP name setting + MAC suffix), which the
+  contract does not fix. A renamed `apName` would give no folder. Where:
+  `mo-protocol-2.0.md` §3, `android/.../update/Updater.kt`, `cloud/Cloud.kt` `deviceOf`.
+- **2026-12-14: the app still offers `net` and runs the NET proxy.** Decision 0
+  says no NET proxy over the link; the contract keeps the NET types "until the
+  board's GitHub client is removed". feat/2.0-app keeps `"net":1` in its HELLO
+  and `LinkSession.netRun`; both go with the firmware's GhOta/LogPush/CfgSync.
+  Where: `android/.../link/LinkSession.kt`.
+- **2026-12-14: an update through recovery may meet Android's USB permission
+  dialog.** `REBOOT 1` re-enumerates the board; `UsbLink.connect` asks
+  permission per plug unless «Always» was ticked, so on a head unit the wait for
+  the recovery HELLO (60 s) can end in a dialog nobody answers. Not seen yet,
+  a suspicion. Where: `android/.../link/UsbLink.kt` `connect`, `update/BoardFlash.kt`.
+- **2026-12-14: the Android build's `exportPage` needs `MO_PYTHON` on this PC,
+  and the shared init script shares one build dir between worktrees.**
+  `python3` is not on PATH (exit 9009) unless `MO_PYTHON=py`; and
+  `D:/mo-build/gradle/init-d.gradle` points every worktree at
+  `D:/mo-build/gradle/out/`, so parallel worktree builds overwrite each other
+  (feat/2.0-app used its own `init-wt-app.gradle`). Where: `android/app/build.gradle.kts:29`.
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`
