@@ -100,7 +100,9 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
             val server = ServerSocket()
             try {
                 server.reuseAddress = true
-                server.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), port))
+                // 127.0.0.1 by name, not getLoopbackAddress(): on Android that is ::1, and a socket
+                // bound there takes no IPv4 client (an ELM app set to 127.0.0.1:35000).
+                server.bind(InetSocketAddress(LOOPBACK4, port))
             } catch (e: IOException) {
                 server.close()
                 fail("bind")
@@ -176,8 +178,10 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
             }
         } finally {
             runCatching { s.close() }
-            current.compareAndSet(s, null)
+            // ELM_CLOSE first, then the slot: a client that reconnects at once must not get its
+            // ELM_OPEN to the board ahead of this one's close (the board would close the new one).
             if (ch != null) withContext(NonCancellable) { withTimeoutOrNull(CLOSE_MS) { runCatching { ch.close() } } }
+            current.compareAndSet(s, null)
             say("obd: client gone")
             _status.update { if (it.state == State.Client) it.copy(state = State.Listening) else it }
         }
@@ -188,6 +192,8 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
 
     companion object {
         const val PORT = 35000
+        /** The IPv4 loopback, from its bytes (no lookup). */
+        val LOOPBACK4: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
         const val CLOSE_MS = 3_000L
         val BUS_BUSY = "BUS BUSY\r\r>".toByteArray()
     }

@@ -30,9 +30,17 @@ class Updater(private val ctx: Context) {
         /** The one build 2.0 has (megaopen-2.0.md: t2can only); the HELLO does not name it. */
         const val ENV = "t2can"
 
-        /** The board as its HELLO says: main on `fw` (tag "v<fw>"), or the recovery image. */
-        fun boardIs(h: ua.megaopen.companion.link.Mo.Hello): BoardIs =
-            BoardIs(if (h.recovery || Releases.order(h.fw) == null) "" else "v" + h.fw, ENV)
+        /**
+         * The board as its HELLO says: main on its release `tag` (an rc's `fw` is its final's
+         * version, so "v<fw>" would read rc1 as the final and never offer rc2), "v<fw>" for a local
+         * build (no tag), or the recovery image.
+         */
+        fun boardIs(h: ua.megaopen.companion.link.Mo.Hello): BoardIs = BoardIs(when {
+            h.recovery -> ""
+            Releases.order(h.tag) != null -> h.tag
+            Releases.order(h.fw) != null -> "v" + h.fw
+            else -> ""
+        }, ENV)
     }
 
     /**

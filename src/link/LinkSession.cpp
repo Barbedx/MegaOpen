@@ -692,6 +692,8 @@ namespace Link
         JsonDocument d;
         d["proto"] = PROTO;
         d["fw"] = MEGAOPEN_VERSION;
+        // An rc carries its final's version: only the tag tells rc1 from rc2 ("" for a local build).
+        d["tag"] = MegaOpen::releaseTag();
         d["build"] = MegaOpen::buildId();
         d["name"] = _name;
         d["chans"] = CHANS;

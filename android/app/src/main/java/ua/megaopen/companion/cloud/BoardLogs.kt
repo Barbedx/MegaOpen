@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import ua.megaopen.companion.link.Frames
 import ua.megaopen.companion.link.Mo
 import ua.megaopen.companion.link.MoUp
@@ -54,12 +55,20 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         scope.launch {
             sessions.distinctUntilChanged { a, b -> a?.session === b?.session }.collectLatest { up ->
                 if (up == null) return@collectLatest
-                try {
-                    run({ t, p, ms, take -> up.session.call(t, p, ms, take) }, up.hello, up.lastWords, loop = true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    say("board logs: ${e.message ?: e.javaClass.simpleName}")   // the session ended under it
+                bbSkip.clear()
+                // One timeout or refusal on a live session must not stop the catch-up for the rest of
+                // the drive (the rings keep overwriting): again after RETRY_MS while the session is up.
+                while (true) {
+                    try {
+                        run({ t, p, ms, take -> up.session.call(t, p, ms, take) }, up.hello, up.lastWords, loop = true)
+                        return@collectLatest
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        say("board logs: ${e.message ?: e.javaClass.simpleName}")
+                    }
+                    if (up.session.closed) return@collectLatest   // the session ended under it
+                    delay(RETRY_MS)
                 }
             }
         }
@@ -77,18 +86,24 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         if (device.isEmpty()) return
         lastWords(device, h, lastWords)
         if (h.recovery) return
-        if ("bb" in h.caps) blackbox(port, device)
-        if ("ring" !in h.caps) return
+        val bb = "bb" in h.caps
+        if (!bb && "ring" !in h.caps) return
         while (true) {
-            ring(port, device, h, Mo.RING_LOG, now)
-            if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
+            // The blackbox each pass, not once a session: an event mid-drive is taken (and its slot
+            // freed) while the app is there, or the next events find no empty slot.
+            if (bb) blackbox(port, device)
+            if ("ring" in h.caps) {
+                ring(port, device, h, Mo.RING_LOG, now)
+                if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
+            }
             if (!loop) return
             delay(POLL_MS)
         }
     }
 
     private suspend fun lastWords(device: String, h: Mo.Hello, lw: Deferred<String>) {
-        val text = try { lw.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
+        // Bounded: a lost FIN frame must not hold the session's rings and blackbox.
+        val text = try { withTimeoutOrNull(LW_MS) { lw.await() } ?: "" } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
         val key = "lw:$device"
         if (text.isEmpty() || cloud.note(key) == h.boot.toString()) return
         val head = "board ${h.name} fw ${h.fw} build ${h.build}: boot ${h.boot} started (${h.image}), reset ${h.reset}, " +
@@ -110,7 +125,12 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         }
         cloud.setNote(key, c.text())
         while (true) {
-            val (seg, off) = RingPlan.next(c, info) ?: return
+            val (seg, _) = RingPlan.next(c, info) ?: return
+            val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
+            // The part file is what the app holds of this segment, so the pull resumes at its length,
+            // not at the note's offset: the two are written apart, and a kill between them (or a
+            // failed ack after the part went) would otherwise leave a tail-only or doubled copy.
+            val off = withContext(Dispatchers.IO) { if (part.exists()) part.length() else 0L }
             val got = ByteArrayOutputStream()
             var closed = false
             val r = try {
@@ -129,7 +149,6 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 cloud.setNote(key, c.text())
                 continue
             }
-            val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
             withContext(Dispatchers.IO) {
                 part.parentFile?.mkdirs()
                 if (off == 0L) part.writeBytes(r) else part.appendBytes(r)
@@ -138,9 +157,11 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 val all = withContext(Dispatchers.IO) { part.readBytes() }
                 if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
                 if (ring == Mo.RING_CAN && can?.wanted() == true) can.segment(device, h, seg, all)
-                withContext(Dispatchers.IO) { part.delete() }
                 ack(port, Frames.RING_ACK, Mo.ringAck(ring, seg))
                 c = RingPlan.Cursor(h.boot, seg + 1, 0)
+                cloud.setNote(key, c.text())
+                // Last: until the cursor has moved on, the whole copy is what a retry resumes from.
+                withContext(Dispatchers.IO) { part.delete() }
             } else {
                 c = RingPlan.Cursor(h.boot, seg, off + r.size)
                 // the newest segment, still growing: a copy now and then, so a quiet board's log is seen
@@ -214,6 +235,9 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
 
     // ---- blackbox -----------------------------------------------------------------------------
 
+    /** Slots this session could not take ("board:seq"): kept on the board, not pulled every pass; asked again next session. */
+    private val bbSkip = HashSet<String>()
+
     private suspend fun blackbox(port: Call, device: String) {
         var slots: List<Mo.BbSlot>? = null
         port.call(Frames.BB_LIST, ByteArray(0), ASK_MS) { f ->
@@ -224,7 +248,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             }
             true
         }
-        for (s in slots.orEmpty().filter { it.dumped }) {
+        for (s in slots.orEmpty().filter { it.dumped && "$device:${it.seq}" !in bbSkip }) {
             val file = File(dir, "$device/bb-${s.seq}.part")
             try {
                 withContext(Dispatchers.IO) { file.parentFile?.mkdirs(); file.delete() }
@@ -241,13 +265,18 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 val all = withContext(Dispatchers.IO) { file.readBytes() }
                 val bad = RingPlan.bbCheck(s, all)
                 if (bad != null) {
+                    bbSkip += "$device:${s.seq}"
                     say("board logs: blackbox slot ${s.slot} seq ${s.seq} did not read whole ($bad): kept on the board")
                     continue
                 }
                 outbox.add(Cloud.Cat.Blackbox, device, RingPlan.bbName(s), all)
                 ack(port, Frames.BB_ACK, Mo.bbAck(s.slot, s.seq))
                 say("board logs: blackbox ${s.eventName} seq ${s.seq} (${all.size} B) kept and acked")
-            } catch (e: Refused) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                // This slot only (Refused too): the rings and the other slot go on.
+                bbSkip += "$device:${s.seq}"
                 say("board logs: blackbox slot ${s.slot} seq ${s.seq}: ${e.message}")
             } finally {
                 withContext(Dispatchers.IO) { file.delete() }
@@ -261,6 +290,10 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         const val PULL_MS = 30_000L
         const val BB_PIECE = 256L * 1024
         const val POLL_MS = 10_000L
+        /** A pass that failed on a live session is tried again after this. */
+        const val RETRY_MS = 5_000L
+        /** How long the run before's last words are waited for. */
+        const val LW_MS = 5_000L
         const val PARTIAL_MS = 5 * 60_000L
     }
 }

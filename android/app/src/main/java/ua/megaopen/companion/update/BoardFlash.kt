@@ -49,6 +49,12 @@ object BoardFlash {
         fun current(): Pair<Any, Mo.Hello>?
         /** One request and its RESULT ([Mo.TimedOut] when none came; IOException: no link, the session ended). */
         suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result
+        /**
+         * A main image that answered HELLO but speaks another protocol (its session closed at
+         * once, [ua.megaopen.companion.link.Link.foreign]): a token and its HELLO; null when none.
+         * The new main of a release that bumped the protocol is one: the flash took, the app is next.
+         */
+        fun foreign(): Pair<Any, Mo.Hello>? = null
     }
 
     object Times {
@@ -69,11 +75,11 @@ object BoardFlash {
     fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
 
     /**
-     * Put [data] (the release's `.bin`, version [version]) on the board behind [port].
+     * Put [data] (the release's `.bin`, version [version], release [tag]) on the board behind [port].
      * [phase] is told each phase as it starts, [pct] the share written (0..100). Throws
      * [Refused] when the board says no, IOException when the link fails under a step.
      */
-    suspend fun flash(port: Port, data: ByteArray, version: String,
+    suspend fun flash(port: Port, data: ByteArray, version: String, tag: String = "",
                       phase: (Phase) -> Unit = {}, pct: (Int) -> Unit = {}): Result {
         if (data.isEmpty()) throw IOException("empty image")
         var (token, hello) = port.current() ?: throw IOException("no link")
@@ -106,9 +112,12 @@ object BoardFlash {
         if (!e.ok) throw Refused(Frames.OTA_END, e.code, "end: ${e.name}")
 
         phase(Phase.Confirm)
-        val (_, m) = next(port, token, Times.MAIN_MS) ?: return Result.Late
+        val (_, m) = next(port, token, Times.MAIN_MS, foreignToo = true) ?: return Result.Late
         if (m.recovery) return Result.StayedInRecovery(m.why, m.mainValid)
-        return if (m.fw == version) Result.Ok else Result.OtherVersion(m.fw)
+        // The tag when the new main has one: an rc's fw is its final's, so fw alone cannot tell rc1
+        // (still running: the image did not take) from rc2.
+        val same = if (m.tag.isNotEmpty() && tag.isNotEmpty()) m.tag == tag else m.fw == version
+        return if (same) Result.Ok else Result.OtherVersion(m.tag.ifEmpty { m.fw })
     }
 
     /** The chunks, [Mo.OTA_WINDOW] in flight, until the board has all of [data]. */
@@ -145,11 +154,11 @@ object BoardFlash {
         }
     }
 
-    /** A session other than [after] whose HELLO has come, within [timeoutMs]. */
-    private suspend fun next(port: Port, after: Any, timeoutMs: Long): Pair<Any, Mo.Hello>? =
+    /** A session other than [after] whose HELLO has come, within [timeoutMs]; with [foreignToo], a refused one too. */
+    private suspend fun next(port: Port, after: Any, timeoutMs: Long, foreignToo: Boolean = false): Pair<Any, Mo.Hello>? =
         withTimeoutOrNull(timeoutMs) {
             while (true) {
-                val c = port.current()
+                val c = port.current() ?: if (foreignToo) port.foreign() else null
                 if (c != null && c.first !== after) return@withTimeoutOrNull c
                 delay(Times.POLL_MS)
             }
@@ -161,6 +170,8 @@ object BoardFlash {
         private fun up(): Pair<Link, MoUp>? = links.firstNotNullOfOrNull { l -> l.mo.value?.let { l to it } }
 
         override fun current(): Pair<Any, Mo.Hello>? = up()?.let { it.second.session to it.second.hello }
+
+        override fun foreign(): Pair<Any, Mo.Hello>? = links.firstNotNullOfOrNull { it.foreign.value }
 
         override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result {
             val (link, _) = up() ?: throw IOException("no link")

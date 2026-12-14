@@ -23,12 +23,17 @@ class CloudStore(ctx: Context) {
 
     fun load(): Cloud.Config = Cloud.Config(
         repo = prefs.getString("repo", null) ?: Cloud.DEFAULT_REPO,
-        hasToken = !prefs.getString("token", null).isNullOrEmpty(),
+        // A decrypt, not the pref alone: a token whose key was lost is none, and the page asks for one.
+        hasToken = token().isNotEmpty(),
         on = Cloud.Cat.entries.filter { prefs.getBoolean("on_" + it.id, it.byDefault) }.toSet(),
         device = prefs.getString("device", "") ?: "",
     )
 
-    fun token(): String = prefs.getString("token", null)?.let { open(it) } ?: ""
+    /** The token; "" when none, or when it no longer decrypts (then the pref is dropped too). */
+    fun token(): String {
+        val sealed = prefs.getString("token", null) ?: return ""
+        return open(sealed) ?: "".also { prefs.edit { remove("token") } }
+    }
 
     fun setToken(t: String) = prefs.edit { if (t.isEmpty()) remove("token") else putString("token", seal(t)) }
     fun setRepo(r: String) = prefs.edit { putString("repo", r) }

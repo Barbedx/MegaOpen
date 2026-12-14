@@ -32,7 +32,8 @@ class LinkSessionTest {
     @After fun done() = scope.cancel()
 
     private class FakeBoard(private val answerHello: Boolean = true, private val proto: Int = Frames.PROTO,
-                            private val pong: Boolean = true, private val staleFirst: Boolean = false) : Pipe {
+                            private val pong: Boolean = true, private val staleFirst: Boolean = false,
+                            private val image: String = "main") : Pipe {
         private val out = Executors.newSingleThreadExecutor()
         private val rnd = Random(7)
         private val parser = Frames.Parser()
@@ -62,7 +63,7 @@ class LinkSessionTest {
             when (f.type) {
                 Frames.HELLO -> if (answerHello) {
                     reply(Frames.HELLO_ACK, 0, JSONObject().put("proto", proto).put("fw", "1.9.9").put("name", "MegaOpen-TEST")
-                        .put("chans", 2).put("via", "ble").put("boot", 12).put("image", "main").put("lw", LAST_WORDS.length)
+                        .put("chans", 2).put("via", "ble").put("boot", 12).put("image", image).put("lw", LAST_WORDS.length)
                         .toString().toByteArray())
                     // the run before's last words, in two frames
                     val lw = LAST_WORDS.toByteArray()
@@ -123,8 +124,10 @@ class LinkSessionTest {
 
     private val mo = MutableStateFlow<MoUp?>(null)
 
+    private val foreign = MutableStateFlow<Pair<Any, Mo.Hello>?>(null)
+
     private fun session(board: Pipe, ended: (String) -> Unit = {}) =
-        LinkSession(scope, board, MutableStateFlow(LinkStats()), events, mo, ended)
+        LinkSession(scope, board, MutableStateFlow(LinkStats()), events, mo, foreign, ended)
 
     private val events = MutableSharedFlow<JSONObject>(replay = 4)
 
@@ -210,6 +213,24 @@ class LinkSessionTest {
         assertNull(s.open(3_000))
         assertTrue(why, why.contains("protocol 1"))
         assertTrue(board.closed)
+        // The refused main is told (the update's confirm step reads it), until a session comes up.
+        assertEquals("1.9.9", foreign.value?.second?.fw)
+        assertNotNull(session(FakeBoard()).open(3_000))
+        assertNull(foreign.value)
+    }
+
+    @Test fun theFrozenRecoveryIsTakenOnItsOwnProtocol() = runBlocking {
+        // A main on a newer protocol is refused, but the recovery image never changes: its
+        // protocol is RECOVERY_PROTO whatever PROTO becomes, and the app still talks to it.
+        val s = session(FakeBoard(proto = Frames.RECOVERY_PROTO, image = Mo.IMAGE_RECOVERY))
+        assertNotNull(s.open(3_000))
+        assertNull(foreign.value)
+        s.close("test")
+        var why = ""
+        val t = session(FakeBoard(proto = Frames.RECOVERY_PROTO + 7, image = Mo.IMAGE_RECOVERY)) { why = it }
+        assertNull(t.open(3_000))
+        assertTrue(why, why.contains("protocol"))
+        assertNull(foreign.value)   // not a main
     }
 
     @Test fun aSilentBoardEndsTheSession() = runBlocking {

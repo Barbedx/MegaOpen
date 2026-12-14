@@ -12,7 +12,9 @@ fun interface SigSink {
  * poller read, as SIG_SET entries. A value goes out when it changes and every [refreshMs] while
  * it stays fresh; one the poller has not put again for [staleMs] is no longer refreshed (the board
  * shows "--" 30 s after its last SIG_SET). A clear goes out once and is forgotten. A name the
- * board refused (`sig_unknown`, `range`) is not sent again until its value changes. Pure and
+ * board refused (`sig_unknown`, `range`) twice in a row is not sent again until its value changes
+ * (the first refusal is tried once more: a RESULT's mask does not say which entries were only
+ * `busy`, the car task's full queue, and those must not stay unsent). Pure and
  * thread-safe: SigBookTest.
  */
 class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Long = STALE_MS) : SigSink {
@@ -20,6 +22,8 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
         var dirty = true
         var sentAt = Long.MIN_VALUE / 2
         var refused = false
+        /** Refusals in a row since the value last changed. */
+        var strikes = 0
     }
 
     private val m = LinkedHashMap<String, E>()
@@ -29,7 +33,7 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
     @Synchronized override fun put(name: String, value: Int?) {
         val e = m[name]
         if (e == null) { m[name] = E(value, now); return }
-        if (e.value != value) { e.value = value; e.dirty = true; e.refused = false }
+        if (e.value != value) { e.value = value; e.dirty = true; e.refused = false; e.strikes = 0 }
         e.putAt = now
     }
 
@@ -55,9 +59,19 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
         return out
     }
 
-    /** The board's RESULT for [sent]: bit i of [mask] = entry i refused. */
-    @Synchronized fun refused(sent: List<Mo.Sig>, mask: Long) {
-        sent.forEachIndexed { i, s -> if (mask shr i and 1L != 0L) m[s.name]?.refused = true }
+    /**
+     * The board's RESULT for [sent], not ok, code [code]: bit i of [mask] = entry i not taken.
+     * `busy` (the car task's queue was full) is "again": those go out on the next [due]. Any
+     * other code may still hide busy entries in the mask, so an entry is refused only at its
+     * second refusal in a row.
+     */
+    @Synchronized fun refused(sent: List<Mo.Sig>, mask: Long, code: Int) {
+        val masked = sent.filterIndexed { i, _ -> mask shr i and 1L != 0L }
+        if (code == Mo.BUSY) return failed(masked)
+        for (s in masked) {
+            val e = m[s.name] ?: continue
+            if (++e.strikes >= 2) e.refused = true else e.dirty = true
+        }
     }
 
     /** [sent] did not reach the board (no RESULT): out again on the next [due]. */
@@ -71,7 +85,7 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
 
     /** A new session: every live value goes out again, refusals are asked again. */
     @Synchronized fun resend() {
-        for (e in m.values) { e.dirty = true; e.refused = false }
+        for (e in m.values) { e.dirty = true; e.refused = false; e.strikes = 0 }
     }
 
     /** The names the board refused, for the view. */

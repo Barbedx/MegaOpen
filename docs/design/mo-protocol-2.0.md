@@ -104,6 +104,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 
 | key | type | what |
 | --- | --- | --- |
+| `tag` | string | main only: the release tag the image was built for (`v2.0.0-rc2`; an rc's `fw` is its final's version, so only this tells rc1 from rc2); `""` for a local build. The app's update reads it, and its post-flash check compares it |
 | `boot` | u32 | boot number (NVS `sys/boots`), +1 every start of either image |
 | `reset` | string | why the chip last reset: `poweron`, `brownout`, `panic`, `task_wdt`, `int_wdt`, `wdt` (other WDT), `sw` (esp_restart), `ext`, `deepsleep`, `other` |
 | `image` | string | `main` or `recovery` |

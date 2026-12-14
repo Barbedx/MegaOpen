@@ -62,8 +62,17 @@ object Frames {
     const val KNOB = 0xF5
     const val LEDS = 0x76
 
-    /** The protocol this app speaks (src/link/LinkSession.h PROTO); a board saying another is closed. */
+    /** The protocol this app speaks (src/link/LinkSession.h PROTO); a main image saying another is closed. */
     const val PROTO = 3
+
+    /**
+     * The recovery image's protocol (src/recovery/RecoveryLink.cpp PROTO). The recovery image is
+     * frozen (megaopen-2.0.md §14 decision 1: only a USB flash changes it), so this never
+     * follows [PROTO]: the app keeps speaking its subset (HELLO, PING, REBOOT, OTA_*, RESULT)
+     * whatever the main image's protocol becomes, or a PROTO bump would strand a board in
+     * recovery that no newer app could talk to.
+     */
+    const val RECOVERY_PROTO = 3
 
     /** An HTTP frame's `chan`: the channel in the low 4 bits, the request's number above (the board echoes it). */
     fun httpChan(n: Int, id: Int) = n or (id shl 4)

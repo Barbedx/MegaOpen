@@ -16,7 +16,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.net.InetAddress
 import java.net.Socket
 import java.util.Collections
 
@@ -67,7 +66,7 @@ class ElmPipeTest {
         val ch = FakeChannel()
         val pipe = ElmPipe({ ch })
         val port = start(pipe)
-        Socket(InetAddress.getLoopbackAddress(), port).use { s ->
+        Socket(ElmPipe.LOOPBACK4, port).use { s ->
             val o = s.getOutputStream()
             o.write("AT".toByteArray()); o.flush()
             delay(50)
@@ -87,9 +86,9 @@ class ElmPipeTest {
         val ch = FakeChannel()
         val pipe = ElmPipe({ ch })
         val port = start(pipe)
-        Socket(InetAddress.getLoopbackAddress(), port).use { first ->
+        Socket(ElmPipe.LOOPBACK4, port).use { first ->
             withTimeout(5000) { pipe.status.first { it.state == ElmPipe.State.Client } }
-            Socket(InetAddress.getLoopbackAddress(), port).use { second ->
+            Socket(ElmPipe.LOOPBACK4, port).use { second ->
                 assertEquals("BUS BUSY\r\r>", second.readUntil(1))
             }
             first.getOutputStream().write("ATI\r".toByteArray())
@@ -100,7 +99,7 @@ class ElmPipeTest {
     @Test fun noBoardOrARefusedOpenLetsTheClientGo() = runBlocking {
         for ((pipe, why) in listOf(ElmPipe({ null }) to "no_link", ElmPipe({ FakeChannel(openOk = false) }) to "open")) {
             val port = start(pipe)
-            Socket(InetAddress.getLoopbackAddress(), port).use { s ->
+            Socket(ElmPipe.LOOPBACK4, port).use { s ->
                 s.soTimeout = 5000
                 assertEquals(-1, s.getInputStream().read())
             }
@@ -112,7 +111,7 @@ class ElmPipeTest {
         val ch = FakeChannel()
         val pipe = ElmPipe({ ch })
         val port = start(pipe)
-        Socket(InetAddress.getLoopbackAddress(), port).use { s ->
+        Socket(ElmPipe.LOOPBACK4, port).use { s ->
             withTimeout(5000) { pipe.status.first { it.state == ElmPipe.State.Client } }
             ch.link.complete(Unit)
             s.soTimeout = 5000
@@ -126,5 +125,6 @@ class ElmPipeTest {
         val pipe = ElmPipe({ FakeChannel() })
         start(pipe)
         assertTrue(pipe.boundAddress!!.isLoopbackAddress)
+        assertEquals("127.0.0.1", pipe.boundAddress!!.hostAddress)   // IPv4: Android's getLoopbackAddress() is ::1
     }
 }

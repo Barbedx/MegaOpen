@@ -17,6 +17,19 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (review fixes, feat/2.0-impl): two blackbox points left
+  open after the fixes.** (1) The erase stall that made the erase-ahead wait
+  for a quiet CAN A (`Rings::Bb::Slots::eraseNow`) is inferred from the IDF
+  config (no `CONFIG_SPI_FLASH_AUTO_SUSPEND`), not measured: check `[can2]`
+  overflows during an erase on the bench with a busy bus before tuning it.
+  (2) The NVS `bb/clean` bits that let a blank slot header count as erased
+  survive a flash of a 1.x image over the 2.0 table (its littlefs lies over
+  the blackbox partition) followed by 2.0 again without an NVS wipe: then only
+  the header sector's all-0xFF check stands between old littlefs data and a
+  dump. Where: `src/app/Blackbox.cpp` (`begin`, `sectorBlank`, `keepClean`).
+  The recovery image now refuses 1.x images (`src/boot/ImageMark.h`), so the
+  path needs a USB flash of 1.x.
+
 - **2026-12-14 (car board mo-4580, first 2.0 flash): the 2.0 main image
   (`0c08c08`, and `2ee6a2d` the same) crashes in its first loop pass on this
   board, every boot, so the guard leaves for recovery after three.** Coredump

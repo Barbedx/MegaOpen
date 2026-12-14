@@ -311,6 +311,8 @@ object Mo {
      */
     data class Hello(
         val proto: Int, val fw: String, val build: String, val name: String,
+        /** The release tag the main was built for ("v2.0.0-rc2"); "" for a local build and in recovery. */
+        val tag: String = "",
         val boot: Long, val upMs: Long, val reset: String, val image: String, val why: String, val crashes: Int,
         val mainValid: Boolean, val caps: Set<String>, val rings: List<Ring>, val bbDumped: Int, val lastWords: Int,
     ) {
@@ -329,6 +331,7 @@ object Mo {
         val rings = j.optJSONArray("rings")
         return Hello(
             proto = j.optInt("proto"), fw = j.optString("fw"), build = j.optString("build"), name = j.optString("name"),
+            tag = j.optString("tag"),
             boot = j.optLong("boot"), upMs = j.optLong("upMs"), reset = j.optString("reset"), image = j.optString("image", IMAGE_MAIN),
             why = j.optString("why"), crashes = j.optInt("crashes"), mainValid = j.optBoolean("main", true),
             caps = (0 until (caps?.length() ?: 0)).map { caps!!.optString(it) }.toSet(),

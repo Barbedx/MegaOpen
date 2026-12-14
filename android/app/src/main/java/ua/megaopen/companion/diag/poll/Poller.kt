@@ -137,7 +137,7 @@ class Poller(
                 }
                 val r = res
                 if (r != null && !r.ok) {
-                    book.refused(batch, r.arg)
+                    book.refused(batch, r.arg, r.code)
                     say("poll: SIG_SET ${r.name}: " + batch.filterIndexed { i, _ -> r.arg shr i and 1L != 0L }.joinToString { it.name })
                 }
             } catch (e: CancellationException) {

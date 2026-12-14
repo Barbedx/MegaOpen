@@ -58,7 +58,7 @@ class UpdateRunnerTest {
             return ByteArray(20_000) { it.toByte() }
         }
         override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit) =
-            BoardFlash.flash(board ?: throw IOException("no link"), data, f.version, phase, pct)
+            BoardFlash.flash(board ?: throw IOException("no link"), data, f.version, f.tag, phase, pct)
         override suspend fun reboot(to: Int): Mo.Result =
             (board ?: throw IOException("no link")).result(Frames.REBOOT, Mo.reboot(to), 1_000)
         override suspend fun setPendingTag(tag: String) { pending = tag }
