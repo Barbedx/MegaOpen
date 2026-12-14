@@ -826,6 +826,18 @@ void test_every_menu_row_is_ascii_or_a_glyph()
     }
 }
 
+// Service › «Test: text offset» shuts the menu and says so; the glue toggles
+// the screen (App::Screens::toggleTest).
+void test_service_test_screen()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_TRUE(f.go("Test: text"));
+    TEST_ASSERT_EQUAL_STRING("Test: text offset", f.item(f.e.cursor()).c_str());
+    TEST_ASSERT_EQUAL(Out::TestScreen, f.e.key(Cmd::Select));
+    TEST_ASSERT_FALSE(f.e.isOpen());
+}
+
 // ---- one op in flight (MenuSender, #292) --------------------------------------------
 // A fake panel: each accepted op gets a ticket and is "on the glass" only when
 // its verdict comes. What the glass shows is replayed in verdict order.
@@ -1159,6 +1171,7 @@ int main(int, char**)
     RUN_TEST(test_signal_labels);
     RUN_TEST(test_screen_off);
     RUN_TEST(test_reboot_board_asks_first);
+    RUN_TEST(test_service_test_screen);
     RUN_TEST(test_network_level);
     RUN_TEST(test_network_without_join);
     RUN_TEST(test_car_groups_with_data_only);

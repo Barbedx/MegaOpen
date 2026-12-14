@@ -92,6 +92,14 @@ SETPOINT the driver chose: `21 90`, 15.0–30.5). The last two and the fan come
 only from the climate diagnostic read (off by default): without it they print
 `--`. `clim_air_set` (0x374, broadcast) is the blown-air target, not either.
 
+### «Test: text offset» (`test_offset`)
+
+Panel menu › Service › «Test: text offset» (again = off): the street screen
+with two full 15-cell rows beside a picture whose first ink, a 2 px bar, is
+0, 1, 2 or 4 px in from the left edge (labelled; the right knob held and
+turned steps them). Not of the profile file and not on the left knob's list;
+a left-knob step leaves it. `src/display/ScreenTestOffset.inc`.
+
 ### Calibration: the caption's tail (`calib_caption`, `_up`, `_dn`)
 
 For "0:00/3:45" as a caption: the panel draws five cells, the rest is to be

@@ -24,6 +24,9 @@ namespace App
     {
         static constexpr const char* PATH = "/cfg/screens.json";
         static constexpr size_t FILE_MAX = 96 * 1024;
+        // «Test: text offset» (ScreenTestOffset.inc): chosen by id as any
+        // profile, but not of the file and not on the knob's list.
+        static constexpr const char* TEST_ID = "test_offset";
 
         // What the ui task draws. `seq` moves with every new choice or file.
         struct Active {
@@ -68,6 +71,9 @@ namespace App
         // Asked from the ui task, made on net_svc (applyPending): the file is
         // read and the choice written there, never on the ui task.
         void requestSelect(const char* id);
+        // The panel menu's «Test: text offset»: on; chosen already, off. The
+        // ui task's, as requestSelect(); false = busy.
+        bool toggleTest();
         // The firmware's screen on the glass (Cfg::screenModeId), from the ui
         // task: a profile of that id redraws it.
         void setMode(const char* id);

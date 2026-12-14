@@ -18,8 +18,9 @@
 //   ├─ Network       header: the address; Show address (the full-size
 //   │                notice), Join WiFi (the glue's text while it joins)
 //   ├─ Screen off    the panel's glass only; a knob press lights it again
-//   └─ Service       the registry's Service group, then Reboot board, which
-//                    asks first: "< No" (the cursor) / "Yes, reboot"
+//   └─ Service       the registry's Service group, Test: text offset (a test
+//                    screen on the glass, again = off), then Reboot board,
+//                    which asks first: "< No" (the cursor) / "Yes, reboot"
 //
 // Every level below the root starts with "< Back". Next/Prev move the cursor
 // and stop at the ends (no wrap, #292); Select opens, toggles a Bool, or starts
@@ -89,6 +90,7 @@ namespace MenuUi
         Address,    // «Show address» chosen; the menu shut (the glue shows it full size)
         WifiJoin,   // «Join WiFi» chosen; the menu stays open (the header follows)
         Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
+        TestScreen, // «Test: text offset» chosen; the menu shut (the glue toggles it)
     };
 
     class Engine {
@@ -147,7 +149,7 @@ namespace MenuUi
         // Network and RebootAsk open a level (Network's rows; «< No» / «Yes,
         // reboot»); Restart is that «Yes».
         enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
-                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart };
+                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 

@@ -333,6 +333,49 @@ static void test_the_built_in_screens_are_the_default_file()
     TEST_ASSERT_TRUE(p.pics[0].layers[0].nTiles >= 3);
 }
 
+// «Test: text offset» (ScreenTestOffset.inc): inside the schema; four pictures
+// whose first ink is 0, 1, 2, 4 px in; two full 15-cell rows; the library
+// takes both calls.
+static void test_the_text_offset_screen()
+{
+    static const char kTest[] =
+#include "display/ScreenTestOffset.inc"
+        ;
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, kTest));
+    Screen::Errors e;
+    TEST_ASSERT_TRUE_MESSAGE(Screen::check(doc.as<JsonVariantConst>(), e), e.count ? e.text[0] : "");
+    static Screen::Profile p;
+    TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), "test_offset", p));
+    TEST_ASSERT_EQUAL(Screen::Mode::Street, p.mode);
+    TEST_ASSERT_EQUAL_UINT8(4, p.nPics);
+    const int gaps[4] = {0, 1, 2, 4};
+    Screen::Ctx c;
+    for (uint8_t i = 0; i < 4; ++i) {
+        uint8_t bmp[Screen::BITMAP];
+        Screen::picture(Screen::pictureOf(p, i), 0, c, nullptr, nullptr, bmp);
+        int first = 48;
+        for (int y = 0; y < 48; ++y)
+            for (int x = 0; x < first; ++x)
+                if (bmp[y * 6 + x / 8] & (0x80 >> (x % 8))) first = x;
+        TEST_ASSERT_EQUAL(gaps[i], first);
+
+        static Screen::Played pl;
+        Screen::play(p, 0, c, pl, i);
+        static Screen::Calls calls;
+        Screen::calls(p, pl, bmp, calls);
+        TEST_ASSERT_EQUAL_UINT8(2, calls.n);
+        TEST_ASSERT_EQUAL_STRING("Text offset HHHHHHHHHHHHHHHHHH", calls.call[0].s[0]);
+        Rig* r = new (g_rigMem) Rig();
+        TEST_ASSERT_TRUE(r->up());
+        for (uint8_t k = 0; k < calls.n; ++k) {
+            TEST_ASSERT_TRUE(Screen::apply(r->d, calls.call[k]).result == Result::Ok);
+            TEST_ASSERT_TRUE(r->pump());
+        }
+        r->~Rig();
+    }
+}
+
 static void test_the_examples_load()
 {
     FILE* f = fopen("docs/screen-profiles.example.json", "rb");
@@ -366,6 +409,7 @@ int main(int, char**)
     RUN_TEST(test_the_built_in_screens_are_the_default_file);
     RUN_TEST(test_a_file_outside_the_schema_is_refused_with_the_editors_words);
     RUN_TEST(test_the_examples_load);
+    RUN_TEST(test_the_text_offset_screen);
     RUN_TEST(test_our_still_pictures_are_the_editors);
     RUN_TEST(test_every_profile_gives_the_editors_frames);
     return UNITY_END();

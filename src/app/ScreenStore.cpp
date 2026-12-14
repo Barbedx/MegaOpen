@@ -27,6 +27,9 @@ namespace App
             const char kDefault[] =
 #include "../display/ScreenDefaults.inc"
                 ;
+            const char kTestOffset[] =
+#include "../display/ScreenTestOffset.inc"
+                ;
             // Of the built-in file, the firmware's screens it redraws (#368's
             // table, docs/screen-profile-2.md); its other firmware-screen ids
             // (music, car ...) are references, and oem_* the OEM's, for the
@@ -125,6 +128,10 @@ namespace App
                 if (!force && !strcmp(id, g_shown)) return;
                 JsonDocument mine(&PsramJson::instance());
                 JsonVariantConst doc = docIn;
+                if (!strcmp(id, TEST_ID)) {
+                    if (deserializeJson(mine, kTestOffset)) return;
+                    doc = mine.as<JsonVariantConst>();
+                }
                 if (*id && doc.isNull()) {
                     if (!readFile(mine)) return;
                     doc = mine.as<JsonVariantConst>();
@@ -205,7 +212,7 @@ namespace App
             else {
                 g_builtin = false;
                 // The choice stays while its id is in the new file.
-                bool still = false;
+                bool still = !strcmp(g_active, TEST_ID);
                 for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>())
                     still = still || !strcmp(p["id"] | "", g_active);
                 if (g_active[0] && !still) {
@@ -227,7 +234,7 @@ namespace App
             JsonDocument doc(&PsramJson::instance());
             if (!g_lock.take(LOCK_WAIT_MS)) return "busy";
             const char* why = nullptr;
-            if (*id) {
+            if (*id && strcmp(id, TEST_ID)) {
                 bool found = false;
                 if (!readFile(doc)) why = "no_file";
                 else for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>()) found = found || !strcmp(p["id"] | "", id);
@@ -266,6 +273,16 @@ namespace App
             snprintf(g_req, sizeof(g_req), "%s", id ? id : "");
             g_reqSet = true;
             g_reqLock.unlock();
+        }
+
+        bool toggleTest()
+        {
+            static Id ids[LIST_MAX];
+            uint8_t n = 0;
+            Id wanted = "";
+            if (!list(ids, n, wanted)) return false;
+            requestSelect(strcmp(wanted, TEST_ID) ? TEST_ID : "");
+            return true;
         }
 
         void setMode(const char* id)

@@ -209,6 +209,12 @@ namespace App
                 App::Screens::Id wanted = "";
                 uint8_t n = 0;
                 if (!App::Screens::list(ids, n, wanted)) return;   // the file is being written: dropped
+                // The menu's test screen is not on the list: a step leaves it.
+                if (!strcmp(wanted, App::Screens::TEST_ID)) {
+                    App::Screens::requestSelect("");
+                    LOGI("ui", "screen: the test screen off (knob)");
+                    return;
+                }
                 int8_t at = -1;
                 for (uint8_t i = 0; i < n && wanted[0]; ++i) if (!strcmp(ids[i], wanted)) at = (int8_t)i;
                 uint8_t m;

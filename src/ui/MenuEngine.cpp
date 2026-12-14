@@ -106,6 +106,7 @@ namespace MenuUi
                     if (service >= 0) add(Kind::Group, (uint8_t)service);
                     else add(Kind::RebootAsk, 0);           // no Service group: the row alone
                 } else if (isService(lv.ref)) {
+                    add(Kind::TestScreen, 0);
                     add(Kind::RebootAsk, 0);
                 }
                 break;
@@ -237,6 +238,7 @@ namespace MenuUi
             case Kind::PowerOff: close(); return Out::PowerOff;
             case Kind::RebootAsk: enter(Kind::RebootAsk, 0); return Out::Redraw;
             case Kind::Restart:  close(); return Out::Restart;
+            case Kind::TestScreen: close(); return Out::TestScreen;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
                 // Read-only, or about a pane the layout covers (shown "hidden").
@@ -276,6 +278,7 @@ namespace MenuUi
             case Kind::PowerOff: lay(out, cap, "Screen off", "(knob on)"); break;
             case Kind::RebootAsk: lay(out, cap, "Reboot board", ">"); break;
             case Kind::Restart:  lay(out, cap, "Yes, reboot", nullptr); break;
+            case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
             case Kind::WifiJoin: {
                 char row[COLS + 1] = "Join WiFi";
                 if (_addr->joinRow) _addr->joinRow(_addr->ctx, row, sizeof(row));
