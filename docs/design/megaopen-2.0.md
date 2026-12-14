@@ -642,3 +642,15 @@ above disagree, this section wins.
    (batched, the link's CRC and flow control). gs_usb (§2.1-2.2) moves to
    `docs/BACKLOG.md` (Open › USB link) for after 2.0. Every transmit to CAN A
    still passes the board's firewall (§2.3), whatever sends it.
+9. **ISO-TP lives on the board (owner chose "A").** The app sends a whole
+   request ("to 0x744: 21 C1") over MO; the board sends the frames, answers
+   the ECU's flow control within milliseconds, reassembles the reply and
+   returns it. One ISO-TP (`can-architecture.md`'s `IsoTp`) for the app's
+   polls and the ELM; the firewall sees the whole request; USB and Android
+   latency never touch the flow control. The app owns *what* and *when* (the
+   poller, DDT); the board owns *how* on the wire.
+   **The engine stop-frame trigger stays on the board** (with the
+   recommendation): when the engine ECU raises its fault flags, the board
+   reads `17 FF 00` itself and stores the reply with the blackbox event
+   (decision 6a), so a Check Injection is caught even with no app; the full
+   parameter read is the app's, when it is there.
