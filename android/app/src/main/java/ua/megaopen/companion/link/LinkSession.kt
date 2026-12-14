@@ -88,6 +88,9 @@ abstract class Link {
     fun beat(p: ByteArray): Boolean = session?.takeIf { it.up }?.beat(p) ?: false
 }
 
+/** CAN_FRAMES batches the session holds for a slow reader: ~5 s at 20 ms batches. */
+private const val CAN_BUFFER = 256
+
 /**
  * A session that is up: its board's HELLO_ACK ([hello]) and the run before's last words
  * (LAST_WORDS frames after it, §3 of mo-protocol-2.0.md: "" when the board has none; it
@@ -284,6 +287,10 @@ class LinkSession(
                     c.done.completeExceptionally(e)
                 }
             }
+            Frames.CAN_FRAMES -> {
+                val batch = Mo.canFrames(f.chan, f.payload) ?: return
+                if (!canOut.tryEmit(batch)) canLost.incrementAndGet()
+            }
             Frames.EVENT -> {
                 val j = try { JSONObject(String(f.payload)) } catch (e: Exception) { return }
                 events.tryEmit(j)
@@ -322,6 +329,13 @@ class LinkSession(
     private class Call(val take: (Frames.Frame) -> Boolean) {
         val done = CompletableDeferred<Unit>()
     }
+    private val canOut = MutableSharedFlow<Mo.CanBatch>(extraBufferCapacity = CAN_BUFFER)
+    private val canLost = java.util.concurrent.atomic.AtomicLong(0)
+    /** The live CAN stream's batches (CAN_FRAMES, §7 of mo-protocol-2.0.md) while CAN_START holds. */
+    val can: SharedFlow<Mo.CanBatch> = canOut
+    /** Batches this app could not take (its own queue full, [CAN_BUFFER]): a hole the board's `dropped` does not see. */
+    val canAppLost: Long get() = canLost.get()
+
     private val calls = ConcurrentHashMap<Int, Call>()
     private val nextChan = AtomicInteger(0)
     private val lastWords = CompletableDeferred<String>()

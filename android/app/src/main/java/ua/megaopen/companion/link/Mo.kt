@@ -59,6 +59,53 @@ object Mo {
         return W(4 + n).u32(offset.toLong()).bytes(data, from, n).done()
     }
 
+    // ---- CAN live stream (§7) -------------------------------------------------------------
+    const val BUS_CAN_A = 1
+    const val BUS_PANEL = 2
+    /** CAN_START flags bit 0: the frames the board itself sent on CAN A too (flagged TX). */
+    const val CAN_WITH_TX = 1
+    /** Records in one CAN_FRAMES batch at most. */
+    const val CAN_BATCH_MAX = 56
+
+    fun canStart(buses: Int, flags: Int = 0, batchMs: Int = 0): ByteArray {
+        require(buses in 1..3) { "buses $buses" }
+        require(batchMs == 0 || batchMs in 5..100) { "batchMs $batchMs" }
+        return W(4).u8(buses).u8(flags).u16(batchMs).done()
+    }
+
+    /**
+     * One CAN_FRAMES record: [w] the id word (`id | bus<<29 | ext<<31`, as CapFormat.h), [tUs] the
+     * board's uptime in µs, [tx] sent by the board, [rtr], [len] and [data] (8 bytes, unused 0).
+     */
+    class CanRec(val tUs: Long, val w: Long, val len: Int, val tx: Boolean, val rtr: Boolean, val data: ByteArray) {
+        val id: Long get() = w and 0x1FFFFFFFL
+        val bus: Int get() = (w shr 29 and 3).toInt()
+        val ext: Boolean get() = w and 0x80000000L != 0L
+    }
+
+    /** CAN_FRAMES `E0`: batch [seq] (the frame's chan), [dropped] since START (cumulative), the records. */
+    class CanBatch(val seq: Int, val baseUs: Long, val dropped: Long, val recs: List<CanRec>)
+
+    fun canFrames(seq: Int, p: ByteArray): CanBatch? {
+        if (p.size < 16) return null
+        val r = R(p)
+        val base = r.u32() or (r.u32() shl 32)
+        val dropped = r.u32()
+        val n = r.u16()
+        r.u16()
+        if (n > CAN_BATCH_MAX || p.size < 16 + 18 * n) return null
+        val recs = List(n) {
+            val dt = r.u32()
+            val w = r.u32()
+            val len = r.u8()
+            val flags = r.u8()
+            val data = p.copyOfRange(16 + 18 * it + 10, 16 + 18 * it + 18)
+            r.skip(8)
+            CanRec(base + dt, w, minOf(len, 8), flags and 1 != 0, flags and 2 != 0, data)
+        }
+        return CanBatch(seq, base, dropped, recs)
+    }
+
     // ---- rings (§8) -----------------------------------------------------------------------
     const val RING_CAN = 0
     const val RING_LOG = 1
@@ -179,7 +226,7 @@ object Mo {
      */
     data class Hello(
         val proto: Int, val fw: String, val build: String, val name: String,
-        val boot: Long, val reset: String, val image: String, val why: String, val crashes: Int,
+        val boot: Long, val upMs: Long, val reset: String, val image: String, val why: String, val crashes: Int,
         val mainValid: Boolean, val caps: Set<String>, val rings: List<Ring>, val bbDumped: Int, val lastWords: Int,
     ) {
         val recovery: Boolean get() = image == IMAGE_RECOVERY
@@ -197,7 +244,7 @@ object Mo {
         val rings = j.optJSONArray("rings")
         return Hello(
             proto = j.optInt("proto"), fw = j.optString("fw"), build = j.optString("build"), name = j.optString("name"),
-            boot = j.optLong("boot"), reset = j.optString("reset"), image = j.optString("image", IMAGE_MAIN),
+            boot = j.optLong("boot"), upMs = j.optLong("upMs"), reset = j.optString("reset"), image = j.optString("image", IMAGE_MAIN),
             why = j.optString("why"), crashes = j.optInt("crashes"), mainValid = j.optBoolean("main", true),
             caps = (0 until (caps?.length() ?: 0)).map { caps!!.optString(it) }.toSet(),
             rings = (0 until (rings?.length() ?: 0)).mapNotNull { rings!!.optJSONObject(it) }.map {
@@ -225,5 +272,6 @@ object Mo {
         fun u8(): Int = b[at++].toInt() and 0xFF
         fun u16(): Int = u8() or (u8() shl 8)
         fun u32(): Long = (u16().toLong()) or (u16().toLong() shl 16)
+        fun skip(n: Int) { at += n }
     }
 }
