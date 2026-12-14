@@ -17,6 +17,26 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (car board mo-4580, first 2.0 flash): the 2.0 main image
+  (`0c08c08`, and `2ee6a2d` the same) crashes in its first loop pass on this
+  board, every boot, so the guard leaves for recovery after three.** Coredump
+  (`dist/diag/mo-4580-2026-12-14-2.0-coredump.{bin,txt}`, decoded with
+  `D:/mo-build/2.0/megaopen-t2can.elf`): loopTask, LoadProhibited, excvaddr
+  0xc, `App::Panel::pump()` `src/app/PanelOwner.cpp:167` (`d.poll()`): the
+  CarminatDisplay object (heap, 0x3fcaae38, `new` in
+  `MegaOpen::createDisplay`) has its vtable pointer zeroed (a2=0x3fcaae38,
+  a8=0 before `l32i a8, a8, 12`). Nothing deletes it, so something wrote
+  over it (or freed it twice) between `createDisplay` and the first pump,
+  less than a second after boot. The same class as 1.23.4's loop on this
+  board (the entry below: knobs/hu TCBs overwritten), so suspect what this
+  board has and the bench has not: its NVS (migrated from cfgVer 13, a 116-
+  byte `knobs` blob, `dispType carminat`, `panelRole emulator`) and the
+  knob hardware (PCF8574 + LED rings); the knobs task is running in both
+  dumps (`KnobService.cpp:328`). Also: the recovery HELLO says `lw: 0`
+  after three crashes, so the main image's last words did not reach RTC
+  RAM or were not kept; and `fw` reads `1.23.7` in 2.0 builds. Where:
+  `src/app/PanelOwner.cpp`, `src/display/AffaPort.cpp`, `src/knobs/*`,
+  `src/cfg/Migrations.*`, `src/app/Rings.*`.
 - **2026-12-14 (car board mo-4580, full flash dump before the 2.0 flash):
   the boot loop on the board was 1.23.4, not 1.23.5, and it was memory
   corruption, not a task WDT from capwr's /cap scan.** Evidence, all from
