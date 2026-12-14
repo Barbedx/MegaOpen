@@ -584,3 +584,17 @@ above disagree, this section wins.
    500 kbit/s, listen-only at start; transmit stays gated on the bus being
    heard (frames received within `BUS_QUIET_MS`) and no latched fault, which
    is the part of the old "rate locked" gate that still matters.
+5. **Panel screens and menu stay on the board, as today; the app adds to
+   them.** (Supersedes §4's "all UI in the app".) The UI costs ~10-20 kB of
+   RAM (UI task stack 6 kB, small buffers; profiles read from flash); the RAM
+   that runs out is WiFi / TLS / NetJob / BT / httpd / capture, removed anyway.
+   - The board's screens, pages, menu (with Recovery mode) and popups show
+     the last values it decodes from the bus, with or without the app.
+   - **The app pushes its own values into the board's state** over USB as
+     ordinary signals (cabin temperature, the climate setpoint, engine DTCs,
+     DDT values): the board's screens show them like bus values. Origin
+     "app" in the state.
+   - Animations and the media visualisation come from the app as fullscreen
+     render commands, as today; no app, no visualisation, the rest works.
+   - Which screen shows what is set in the app and reaches the board with the
+     firmware or its config (decision 7).
