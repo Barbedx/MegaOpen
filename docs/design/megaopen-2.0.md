@@ -33,12 +33,12 @@ The owner re-flashes the board over USB at home himself.
 | board updates | the app over USB (today's `BoardFlash.kt`, later the MO `ota` message) | GhOta on the board |
 | WiFi | AP only, only for OTA: (a) a knob's button held at power-up, or (b) no USB host answered within 60 s of boot. One OTA endpoint, no pages. Off as soon as a USB host says HELLO. No station mode | WiFi station, the web UI, safe-mode-only AP of §3 |
 | the poller | configurable, in the app (scheduler + DDT watch of `can-architecture.md`), through gs_usb and the board's firewall | CarDiag's polls on the board |
-| UART | the board forms every frame as today, decoding the CAN rows its fields need; the field table is a config from the app (§7.3) | — (as decided) |
+| UART | the board forms every frame as today, decoding the CAN rows its fields need; the field table is built into the image (§8) | — (as decided) |
 | knobs and rings | the board samples and decodes the encoders and drives the rings (the low-level brains: KnobSource, the strip, its patterns) and sends the events to the HU; what an event does and which pattern shows is the app's config. With no app: the default keys and volume on the UART (§7.2) | — |
-| config | all of it on Android (JSON); the board keeps the last good copy it needs to run without the app, in two slots (§8): UART fields and the CAN rows behind them, knobs, rings, panel role, CAN rate | the web editors, the board as the config's home |
+| config | on Android, but the UART config is built into the image (§8); runtime settings (knobs, rings, panel role, CAN rate) are range-checked NVS keys set over USB | the web editors, the board as the config's home |
 | panel | **thin client** (owner, the same evening): AFFA3's protocol on the board, the app sends what to show over USB, a fallback screen while no app (§4 as written) | the "as it is" reading of "the rest as is" |
 | UART | **unchanged**: everything goes as now; the board forms the frames | — |
-| what to send on the UART, which ids to read | decided by the app, sent as the config (§8) | — |
+| what to send on the UART | the built-in config (§8), changed by a rebuild and a flash from the tablet; which ids the app polls is the app's own config | — |
 | rules, popups, the car screen | in the app (they draw on the glass through the thin client) | — |
 | first flash | the owner, over USB at home (`-factory.bin`) | variant B as the way to the new partitions (B stays as a later step) |
 
@@ -58,7 +58,7 @@ down on the first HELLO. The AP keeps today's password and request gate.
 | CAN A (MCP2518FD) | rx stream; tx only through the firewall (§2.3) | gs_usb ↔ app |
 | encoders (2) | sampling, decoding, debouncing (`src/input/*`, `KnobSource`) | events → app |
 | LED rings | the strip driver only | colours / pattern ← app |
-| UART (canbox to the HU's MCU) | the canbox emitter as today (`Rav4Emitter`, framing, periods, ACKs, 0x90 replies, keys and volume), fed by the few CAN rows its fields need; what goes in which field is a config file (§7.3) | config ← app; HU's bytes → app |
+| UART (canbox to the HU's MCU) | the canbox emitter as today (`Rav4Emitter`, framing, periods, ACKs, 0x90 replies, keys and volume), fed by the few CAN rows its fields need; what goes in which field is built into the image (§8) | HU's bytes → app |
 | panel bus + AFFA3 | see §4 | |
 | WiFi | off, but in safe mode: AP + one OTA endpoint (§3) | |
 | OTA, boot-loop guard, safe mode | yes (§3) | |
@@ -75,9 +75,9 @@ down on the first HELLO. The AP keeps today's password and request gate.
   Scanner on the tablet);
 - CAN capture and the car journal (the app records the gs_usb stream);
 - logs (kept and pushed by the app), the cloud, settings sync, releases;
-- the canbox field editor («Мапа» › Поля on the web page): the app edits and
-  keeps the UART config and sends it to the board; the frames themselves stay
-  the board's (§7.3);
+- the canbox field editor («Мапа» › Поля on the web page) goes: the UART
+  config is built into the image (§8) and the app shows it read-only; the
+  frames themselves stay the board's;
 - what the encoders do (volume, menu, track) and what the rings show.
 
 ## 2. The USB protocol
@@ -178,18 +178,17 @@ entry), speaks esptool's SLIP protocol (a Kotlin port of esptool-js, the code
 the web installer already runs) and writes the full image: bootloader,
 partition table, app. The APK carries the last release's factory image, so no
 internet is needed in the car. This is also how the 2.0 partition table gets
-onto the board (step 2): the migration is the first real test of B.
+onto the board: the owner flashes 2.0 over USB at home (§6, stage 9); B is a later tool.
 
-### Partitions (16 MB, one full flash through B)
+### Partitions (16 MB, the owner's one USB flash of 2.0)
 
 | name | size | note |
 | --- | --- | --- |
 | nvs | 20 kB | same offset: settings survive |
 | otadata | 8 kB | |
 | ota_0, ota_1 | 3 MB each | as now |
-| cfg | 2 x 64 kB | the config's two slots (§8), raw, no filesystem |
 | coredump | 64 kB | |
-| littlefs | shrunk, until step 4 | then gone: no captures or log files on the board |
+| — | ~9.9 MB free | littlefs goes (stage 4): no captures, log or config files on the board |
 
 A separate recovery partition is not needed with A + B. Keep it as an option
 if A's safe mode ever turns out to depend on too much of the image.
@@ -238,9 +237,9 @@ leave the board, which is most of the panel's RAM and flash today.
   leaves the car build);
 - NetJob, LogPush, Cloud, CfgSync, GhOta, the TLS roots;
 - littlefs: the flash log, the CAN recorder (capwr), the screen store;
-- ObdElm (TCP 35000), CarDiag's polls, the formula / rule engines, the
+- the TCP 35000 server (it moves to Companion; ElmEngine stays, §10), CarDiag's polls, the rule engine, the
   sniffer; the decode table shrinks to the rows the UART config names;
-- UiTask's screens, PanelMenu, media panes; the emitter stays (§7.3).
+- UiTask's screens, PanelMenu, media panes; the emitter stays (§8).
 
 Kept as code but out of the car build: `env:direct` and the resistive / matrix
 keys (never delete them).
@@ -251,91 +250,127 @@ WiFi driver remain linked; httpd, TLS, pages, the engines and the UI go),
 applink's loopback, ui, hu, car's engines, ble). Measured after step 8, not
 promised.
 
-## 6. Migration (replaces the plan of the morning)
+## 6. Migration: bench stages, one 2.0 into the car
 
-Each step ships a firmware and an APK that work together in the car; the
-board's old way stays until the app's new one is there. Hours: one
-engineer, board + app, tests included. Step 0 (variant A: confirm at ~60 s,
-3 crashes -> the other slot) is session d20e5047's and comes first.
+Owner (2026-12-14): no intermediate APKs or releases in the car. "Finish the
+app, then we test." Every stage below is checked on the bench only; the car
+gets the finished 2.0 (firmware + APK) at once, after the owner's USB flash at
+home. Hours: one engineer, board + app, tests included.
 
-| # | step | breaks for the user | h |
+| # | stage | done when (on the bench) | h |
 | --- | --- | --- | --- |
-| 1 | **GitHub from Android.** The app holds the token and does all of it: logs (pulled over USB: `/api/logs`, the flash log, coredump), the car file / settings sync, release download and the board's update over USB (`BoardFlash.kt`). The board loses Cloud, LogPush, CfgSync, GhOta, NetJob, the TLS roots and the NET proxy frames | the token is entered once in the app; nothing syncs while the app is not running | 22 |
-| 2 | **Safe config** (§8): the `cfg` partition with two slots, schema + version, check before apply, trial and revert; the app sends the config over USB; the car file moves from littlefs into a slot once. New partition table: **the owner's USB flash at home** (`-factory.bin`, captures pulled first) | one USB flash; the config is edited in the app only (the web editors read-only until step 3) | 26 |
-| 3 | **WiFi = AP for OTA only** (§0): the knob button at power-up or no USB for 60 s; one OTA endpoint; no station mode, no pages | no web page, no home-WiFi access; dev access over USB (`tools/usb_link.py`) | 12 |
-| 4 | **CAN to the app**: gs_usb + the firewall (§2); the app records CAN and keeps the journal; capwr and littlefs leave the board | nothing; captures now live in the app | 40 |
-| 5 | **The poller in the app**: scheduler + configurable polls + DDT watch over gs_usb, ELM on the HU's loopback; CarDiag and ObdElm leave the board | climate panel values and the engine stop-frame need the app | 24 |
-| 6 | **Thin panel** (§4): render ops over USB, fallback screen; screens, menu, rules and popups move to the app | panel menu and screens need the app; keys and the fallback do not | 40 |
-| 7 | **Knob and ring events to the app**, their meaning in the config; the default keys and volume on the UART with no app | nothing | 10 |
-| 8 | **HTTP-over-link -> typed MO messages**, httpd gone; memory measured | nothing (same APK line) | 20 |
+| 0 | **Boot-loop guard** (`fix/bootloop-guard` aa8cacc, session d20e5047) taken into 2.0 | a test image that WDTs at minute 2 lands on the other slot after 3 crashes; an OTA image that crashes before 60 s rolls back; the knob button at power-up gives the AP + OTA | 2 |
+| 1 | **GitHub from Android**: the token in the app; logs, coredump, car journal, captures, release download, the board's update over USB; Cloud, LogPush, CfgSync, GhOta, NetJob, TLS roots, the NET proxy leave the board | the app pushes a log and a coredump of the bench board and updates it over USB from a GitHub release; the image's map file has no mbedTLS / NetJob | 22 |
+| 2 | **UART config at build time** (§8): the JSON in the repo, `tools/gen_uartcfg.py` -> `.inc`, host-tested; the car file, decode / formula editors and littlefs `car.json` leave the board | host tests: the config's schema, limits and names; a recorded drive replayed into the emitter gives the same UART bytes as 1.23.4 | 8 |
+| 3 | **WiFi = AP for OTA only**: knob button at power-up or no USB HELLO for 60 s; one OTA endpoint; station mode and the pages go | OTA through the AP from a phone; no AP while the app is connected; AP off after 10 min alone | 12 |
+| 4 | **CAN to the app**: gs_usb + the firewall (§2); the app records CAN and keeps the journal; capwr and littlefs leave the board; the 2.0 partition table | `candump` on a PC through gs_usb; the app's capture of the bench bus matches the board's counters; refused tx come back with their codes (host tests for the firewall) | 40 |
+| 5 | **The poller in the app** (configurable polls, DDT watch) + **the OBD path** (§10); CarDiag's polls leave the board | the app's polls and pyren on the HU against a bench ECU stand-in (a second board answering 0x744/0x7E0 as recorded), one request in flight | 30 |
+| 6 | **Thin panel** (§4): render ops over USB, fallback screen; screens, menu, rules and popups in the app | the bench panel registers and keeps registered with the app killed; the app's car screen, menu and a popup on the glass | 40 |
+| 7 | **Knob and ring events to the app**; the default keys and volume on the UART with no app | knobs drive the app; with the app killed they still send volume / keys on the UART | 10 |
+| 8 | **HTTP-over-link -> typed MO messages**, httpd gone; heap and image measured | the app works over the MO messages only; heap and image size written into this doc | 20 |
+| 9 | **Release 2.0**: full bench run (a day with the panel, knobs, UART logger, CAN replay), the owner's USB flash at home (`-factory.bin`, captures and the flash log pulled first), then the car | the bench day without a reset; the car: `[ota]`-free first boot, panel, UART, knobs, app link | 8 |
 
-About 195 h. Step 1 can start now: the app already has the cloud screens,
-`BoardFlash.kt` and the link; the board only loses code. Steps 2-3 need the
-owner's one USB flash and are best shipped together. Steps 4-8 each remove a
-part from the board after the app has taken it.
+About 190 h. Stage 0 and 1 can start now. Order: 1-3 make the board smaller
+and safer first (TLS, NetJob, littlefs at boot are what broke it), 4-5 give
+the app the bus, 6-8 move the UI and the transport, 9 is the one release.
 
-What only the car shows: the guard against a real WDT loop (bench first, with
-a test image that WDTs at minute 2), the HU's boot and sleep against the 60 s
-AP rule, AFFA3 at the app's render rate, gs_usb + firewall with pyren on the
-tablet.
+## 8. The UART config: built in, checked at build time
 
-## 8. The config: safe by construction
+Owner: "a normal config, it can be at compile time. On an update we upload
+files from the tablet to the board anyway; rebuild and flash, no big deal."
 
-The owner: "make it safe, so it does not break the board a third time: I have
-to pull it out of the wiring every time". The app owns the config (JSON); the
-board keeps the last good copy of what it needs alone (UART fields and the
-CAN rows behind them, formulas those fields use, knobs, rings, panel role,
-CAN rate). Rules a config must obey on the board:
+**Chosen: the config is compiled into the image.** The JSON (the UART fields,
+the CAN rows behind them, the formulas those fields use) lives in the repo;
+`tools/gen_uartcfg.py` turns it into a `.inc` as `decode_defaults.inc` is
+today; host tests check its schema, limits and names, and replay a recorded
+drive through it. Why this one:
 
-1. **Checked before it is kept.** A config arrives over USB in chunks with a
-   sha256. The board parses it into a staging copy (PSRAM, size capped at
-   32 kB), checks the schema number (the firmware knows exactly one; another
-   is refused with `cfg_schema`), every limit (rows, fields, ids 11/29-bit,
-   expression sizes: today's `Formulas::check`, `DecodeTable` limits), and that
-   every name resolves. Any failure: refused with a code and the path
-   (`cfg_bad: uart.fields[3].sig`), nothing stored, the running config kept.
-2. **Written atomically, two slots.** Raw `cfg` slots A and B, no filesystem.
-   A slot: header {magic, schema, seq, length, crc32} + the JSON. The new
-   config goes into the slot not in use, is read back and its crc checked,
-   and only then becomes current by its higher `seq`. A power cut at any
-   moment leaves the old slot whole.
-3. **A trial, like OTA.** A new config runs on trial until 60 s of uptime;
-   a crash, WDT or brown-out during the trial marks its slot bad at the next
-   boot (an RTC no-init flag set before applying, cleared at 60 s), and the
-   board starts on the other slot. The app is told (`cfg_reverted`, the seq).
-4. **Start never fails on config.** At boot the board reads two headers,
-   crc-checks the newer slot (64 kB at most, ~1 ms), parses it; on any error it
-   takes the other slot, then the built-in defaults (`decode_defaults.inc`,
-   the factory UART fields), and says so in HELLO. The parse is bounded by
-   the cap, not by the data.
-5. **No heavy work at start.** Nothing at boot depends on how many files or
-   how much data there is: no directory scan, no filesystem mount (littlefs
-   goes in step 4, and until then it is mounted after the trial, never before
-   the first frame), no log replay, no network. Anything that can grow runs
-   later, in small steps that yield (the 1.23.5 lesson).
-6. **The board reports what it runs.** HELLO carries the schema, the seq and
-   the sha of the current config and whether it is on trial; the app shows
-   "the board runs config #N" and re-sends when they differ.
-7. **Safe mode ignores the config** (§3): a config that slips through all of
-   this cannot keep the board from OTA.
+- a bad config fails the **build** or a host test, never the board: there is
+  no parse at boot, no storage to corrupt, nothing that grows with data;
+- it ships and rolls back with the image: the OTA trial and the boot-loop
+  guard (stage 0) cover it with no extra code;
+- the two-slot store with its own 60 s trial (the previous version of this
+  section) would be a second rollback mechanism beside OTA's, ~25 h of code
+  and tests for a config that changes a few times a year.
 
-The firmware and the config schema move together: a firmware with schema
-N+1 converts slot content of N once at boot (a `Migrations`-like step,
-host-tested), and the app of the same release writes N+1. No shims (CLAUDE.md).
+A change of fields = edit the JSON, build, flash from the tablet over USB.
+The app shows the config the board runs (its sha in HELLO) and the JSON as
+read-only.
+
+If a config without a rebuild is ever wanted, the next simplest safe form
+is a file flashed *with* the update (a `cfg` data partition written in the
+same OTA session, sha-checked): read at boot within a fixed size, schema
+checked, and on any fault the built-in config, with `cfg_bad` in HELLO. Not
+in 2.0.
+
+What stays a runtime setting (NVS, today's `SettingsRegistry`, each key
+range-checked, set over USB): knob pins and inversion, ring brightness, panel
+role, CAN rate. The ids the *app* reads (its poller) are the app's own config,
+not the board's.
 
 ## 9. Risks
 
 | risk | effect | answer |
 | --- | --- | --- |
 | The HU boots slowly (20-30 s, longer after an update) | no app at first | the board runs alone: panel fallback, UART data from its own decode, keys and volume, rings; the 60 s AP rule may fire on a slow boot (it goes down on HELLO) |
-| Android kills the app (OEM task killers on DUDU, low memory, an update) | the app's features stop: screens, poller, logs, rules | foreground service + battery exemption (CompanionService has both); the board keeps the safe part; the app reconnects on its own and re-sends the config only if the sha differs |
-| USB permission after an app reinstall | Android asks again; until a tap on the HU the app has no board | device filter in the manifest (USB_DEVICE_ATTACHED), the dialog's "always" box; a reinstall is a moment the owner is at the HU anyway |
-| The HU sleeps (DUDU's sleep mode) while the board, on 12 V, runs | no USB host: the 60 s AP rule raises WiFi in a parked car | the AP rule counts only from boot, once per boot, and the AP turns off after 10 min with no client |
-| USB latency / stalls (GC, Doze, a busy HU) | late renders, late poll results | AFFA3 and the UART never wait on the app; the poller is the app's own and tolerant of a late reply |
-| The car's USB history (`megaopen-car-usb-findings`: VBUS diode-OR tripping the DUDU port, CarLink grabbing interface 0, boots that never enumerated) | the whole design rests on USB | the data-only cable and the interface order that work since 1.22 stay; HELLO and the link counters in the app's health; the AP is the way in when USB is down |
-| The app becomes the product | most work moves to Kotlin; a bug there is a bug in the car | the board keeps the parts that must not stop (panel protocol, UART, keys, firewall); the app's parts ship with tests and the board's health |
-| Volume of work (~195 h) | months at evening pace | steps ship one by one, each useful alone; step 1 frees the most risk (TLS, NetJob) for the least work |
-| A plain USB-CAN instead of the board | no panel, knobs, rings or UART | stated in §2.2: a future option for CAN only |
+| Android kills the app (OEM task killers on DUDU, low memory, an update) | the app's features stop: screens, poller, logs, rules, the OBD port | foreground service + battery exemption (CompanionService has both); the board keeps the safe part; the app reconnects on its own |
+| USB permission after an app reinstall | Android asks again; until a tap on the HU the app has no board | device filter in the manifest (USB_DEVICE_ATTACHED), the dialog's "always" box |
+| The HU sleeps (DUDU's sleep mode) while the board, on 12 V, runs | no USB host: the 60 s AP rule could raise WiFi in a parked car | the AP rule counts only from boot, once per boot; the AP turns off after 10 min with no client |
+| USB latency / stalls (GC, Doze, a busy HU) | late renders, late poll results | AFFA3 and the UART never wait on the app; the poller tolerates a late reply |
+| The car's USB history (`megaopen-car-usb-findings`: VBUS diode-OR tripping the DUDU port, CarLink grabbing interface 0, boots that never enumerated) | the whole design rests on USB | the data-only cable and the interface order that work since 1.22 stay; the AP is the way in when USB is down |
+| One release into the car, no intermediate car tests | car-only faults (timings, the HU's sleep, USB in the car) show up all at once | the bench day of stage 9 with the panel, knobs and a UART logger; recorded drives replayed; 1.23.4's image kept on the tablet for a USB flash back |
+| The app becomes the product | most work moves to Kotlin | the board keeps what must not stop (panel protocol, UART, keys, firewall, ELM) |
+| Volume of work (~190 h) | months at evening pace | stages are independent on the bench; 0-3 first, they remove what broke the board |
+
+## 10. The OBD adapter without WiFi or BT on the board
+
+Owner: "through the board we go into OBD" (pyren, RenScan, Car Scanner)
+stays. The board has no AP in normal use, so the clients reach it through
+Companion on the HU:
+
+```
+pyren / RenScan / Car Scanner on the HU  --TCP 127.0.0.1:35000-->  Companion
+iPhone RenScan, laptop pyren  --WiFi-->  HU's IP:35000  -------->  Companion
+Companion  --USB, MO link "elm" channel-->  board: ElmEngine -> firewall -> CAN A
+```
+
+- **ElmEngine stays on the board** (292 lines, host-tested, already the
+  thing `/api/obd/elm` and the TCP server drive). Companion is a pipe: TCP
+  bytes in, one ELM line per MO message, the text back. No Kotlin rewrite of
+  the ELM; the firewall (§2.3) checks every request as today.
+- **On the HU itself** (pyren, RenScan for Android, Car Scanner): Companion
+  listens on `127.0.0.1:35000` only, on by default when the adapter is on.
+  Today's `ElmBridge.kt` path.
+- **From the iPhone or a laptop**: they must share a network with the HU.
+  Two ways, both to be tried on the bench:
+  (a) the HU joins the iPhone's Personal Hotspot (it may already, for
+  internet); RenScan connects to the HU's address on `172.20.10.x:35000`;
+  (b) the HU's own hotspot (Android tethering; DUDU's settings), the iPhone
+  joins it.
+  Companion then listens on the WiFi address too, only while the owner
+  switched "OBD over WiFi" on in the app, off after 30 min idle.
+
+Risks of this path:
+
+| risk | answer |
+| --- | --- |
+| Any device on the HU's WiFi reaches the car's diagnostics | loopback only by default; WiFi only on the owner's switch, time-limited; the board's firewall (read tier; clear / write only armed and standing) applies whatever the client |
+| iOS Personal Hotspot: whether the iPhone can open a TCP connection to a client of its own hotspot, and that the hotspot sleeps after ~90 s idle | bench test first; if (a) fails, (b) |
+| The HU's hotspot may need a SIM / mobile data on DUDU | bench test; else (a) only |
+| Companion killed = no port | the ELM client sees a closed socket and reconnects; the foreground service keeps it up |
+| Latency iPhone -> WiFi -> HU -> USB -> board -> ECU | tens of ms on top; the apps' timeouts are ~1-2 s, ELM's own `AT ST` |
+| One diagnostic owner at a time | as today: the board's ELM takes one session; a second client gets `BUS BUSY` |
+
+Not chosen: keeping the board's AP for OBD (the owner wants WiFi on the board
+only for OTA).
+
+## 11. Experiment: canbox data straight into Android (does not block)
+
+Whether Companion can give DUDU's own car screens the canbox data (dashboard,
+doors, climate) inside Android, with no UART, so one USB link is left. The
+owner runs the research in `dudu7-lab` with a separate agent. If it works, the
+UART emitter becomes an option of the app; if not, the board keeps sending
+on the UART (§8). The plan above does not wait for it.
 
 ## 7. Decided (owner, 2026-12-14)
 
@@ -347,14 +382,14 @@ host-tested), and the app of the same release writes N+1. No shims (CLAUDE.md).
 3. **The canbox UART** (owner, 2026-12-14, later the same day: "we send to
    the UART as we did, a config instead of the editor"): the board forms every
    UART frame itself, as now (data, keys, volume), from the CAN rows its fields
-   need. Which signal goes to which field, and those rows, are a config the app
-   edits and sends; the web editor goes. The UART works with or without the
-   app.
+   need. Which signal goes to which field, and those rows, are a config built
+   into the image (§8, owner: "at compile time is fine"); the web editor goes.
+   The UART works with or without the app.
 4. **The board's captures and flash log** are pulled to the app first, then
-   the flash is erased with the new partition table (step 2, the owner's USB flash at home).
+   the flash is erased with the new partition table (stage 9, the owner's USB flash at home).
 5. **BOOT in the car**: still open, the owner will check whether it can be
    reached. The safe-mode trigger is the right knob's button (§0); BOOT at
    power-up is ROM download (variant B), also entered by `reboot download` from a
    running image.
 
-Step 0 (variant A on 1.23.x) is another session's (d20e5047).
+Stage 0 (the boot-loop guard, `fix/bootloop-guard` aa8cacc) is session d20e5047's and goes into 2.0. No intermediate releases: bench stages, one 2.0 into the car (§6).
