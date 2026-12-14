@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the CAN architecture steps 2-9 cost ~4 kB of heap.** The bench
+  (mo-8428, no CAN frames) after 2.5 min: 96.1 kB free on e495ecc against
+  100.2 kB on 1.22.2 (4addbd3); `setup end` 109.8 kB against ~114.9 kB.
+  Static DRAM went 41.4 % -> 43.0 % of the image (135676 -> 140836 B): the
+  scheduler and its ports' rooms, RR tables (CarDiag's and the ELM's), the
+  DDT watch's rows, staged copy and view, the DDT slots' names, State's origin
+  table (0.8 kB). The design estimated +2.7 kB. Candidates for PSRAM: the DDT
+  watch's state, the ports' rooms, the origin table (RR tables hold semaphores:
+  stay). Not moved: the owner did not ask (2026-12-14). `src/app/CarDiag.cpp`,
+  `src/vehicle/VehicleState.h`, `src/vehicle/Signals.cpp`, `src/diag/Scheduler.*`.
 - **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
   atomics and two semaphores in `src/app/CarDiag.cpp` do what
   `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:
