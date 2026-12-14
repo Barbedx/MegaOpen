@@ -1,0 +1,254 @@
+# MegaOpen 2.0: the board as a USB-CAN gateway, the app does the rest
+
+Status: design, 2026-12-14, task #398, on v1.23.4 (d026255). No code changed.
+
+Why: 1.23.5 put the car's board into a boot loop (capwr scanning the CAN
+files on littlefs starved IDLE0, task WDT), and there was no way back. The
+OTA trial confirms an image a few seconds after boot (`OtaTrial.h`:
+"confirmed once every critical task runs"), so a crash that comes later never
+rolls back, and the only other way in is a USB cable to a PC. The board is
+also out of memory.
+
+The owner (2026-12-14), in short: two encoders, the LED rings and the UART
+are wired to the board and stay. The board keeps a minimum of logic: USB to
+the head unit, the UART, and WiFi only for OTA when there is no USB. The rings
+are driven by the HU, the encoders send to the HU. Everything else is cut
+from the board and moves to the app. In theory the board could be replaced by
+a USB-CAN adapter.
+
+## 1. The board's job
+
+| part | on the board | from / to |
+| --- | --- | --- |
+| CAN A (MCP2518FD) | rx stream; tx only through the firewall (§2.3) | gs_usb ↔ app |
+| encoders (2) | sampling, decoding, debouncing (`src/input/*`, `KnobSource`) | events → app |
+| LED rings | the strip driver only | colours / pattern ← app |
+| UART (canbox to the HU's MCU) | a byte pipe with its framing and ACK handling | ↔ app |
+| panel bus + AFFA3 | see §4 | |
+| WiFi | off, but in safe mode: AP + one OTA endpoint (§3) | |
+| OTA, boot-loop guard, safe mode | yes (§3) | |
+| RAM log ring, coredump partition | yes, streamed / pulled by the app | |
+
+**Moves to Companion** (much is already there: `ddt/`, `journal/`,
+`cloud/`, `diag/ElmBridge.kt`, `update/BoardFlash.kt`, `itpms/`):
+
+- the decode map, `Vehicle::State`, formulas, derived values, rules, alerts;
+- the scheduler and every diagnostic poll (climate, UCH, engine, DDT watch),
+  `docs/design/can-architecture.md`, now sending through gs_usb and the
+  board's firewall;
+- the ELM327 emulation on `127.0.0.1:35000` on the HU (pyren, RenScan, Car
+  Scanner on the tablet);
+- CAN capture and the car journal (the app records the gs_usb stream);
+- logs (kept and pushed by the app), the cloud, settings sync, releases;
+- the canbox frames (the Rav4 emitter: doors, climate panel, trip, keys);
+- what the encoders do (volume, menu, track) and what the rings show.
+
+## 2. The USB protocol
+
+### 2.1 Two interfaces
+
+| interface | what | host side |
+| --- | --- | --- |
+| **gs_usb** (vendor, candleLight-compatible) | CAN: channel 0 = CAN A; channel 1 = panel bus, rx only (if §4 keeps AFFA3 on the board) | Linux `can0/can1` with no driver; Companion's gs_usb driver |
+| **MO link** (vendor, today's `LinkFrame`: magic, type, chan, len, CRC-16, host-tested) | everything that is not a CAN frame | Companion |
+
+The CDC console goes: the S3's OTG has 5 IN endpoints counting EP0, and EP0 +
+gs_usb + MO link + CDC's data and notify would take all of them. The log goes
+over the MO link; "reboot to download" becomes an MO command instead of the
+1200-baud touch.
+
+### 2.2 Why gs_usb, and slcan in the app
+
+- **gs_usb** (the candleLight protocol): binary, 20-byte host frames with a
+  timestamp, multi-channel, bit timing and mode by control requests, an echo
+  of sent frames. In the Linux kernel, so a laptop gets `candump can0` from the
+  board with no tool of ours. CANable / candleLight and their clones speak it:
+  the app's driver for the board is also the driver for them. Load: ~800 fps x
+  20 B = 16 kB/s, nothing for USB full speed.
+- **slcan** (Lawicel ASCII over CDC-ACM) is the other common firmware of cheap
+  adapters. Companion gets an slcan driver too (~200 lines), so "replace the
+  board by a USB-CAN" works with either kind. The board does not speak slcan.
+- With a plain adapter the app has CAN A only: no encoders, rings, UART or
+  panel.
+
+### 2.3 The CAN A firewall stays on the board
+
+The CLAUDE.md rule stays a board rule: a buggy app, or any other app on the
+HU, must not drive the car's bus. Every gs_usb tx frame for channel 0 passes
+`Diag::Obd::check` (today's `ObdGate`: the X84 pair table, 0x7DF modes
+01/03/07/09 only, the read tier; the modify tier only armed and standing;
+never 34-37, programming sessions, 28, 85, `11 40`). The SF or FF carries the
+SID and is checked; CFs pass only after an allowed FF to the same id; a flow
+control only to a pair with a reply in progress. Plus the token bucket
+(100/s, burst 200), the quiet-bus / rate-not-locked / fault gates, and normal
+mode as a lease (on with the first allowed tx, off 30 s after the last). A
+refused frame comes back as a gs_usb error frame with a reason code. The
+firewall is ~3 kB of code and a few hundred bytes of RAM; the gs_usb tx
+handler is the only caller of `Mcp2518Source::send` (`check_rules.py`).
+
+### 2.4 The MO link messages
+
+Today the link carries HTTP to the board's own server on `127.0.0.1:80`. With
+no web server it carries a few typed messages:
+
+| type | dir | what |
+| --- | --- | --- |
+| HELLO / status | both | build, boot number, uptime, heap, reset reason, OTA state, safe mode |
+| knob | board→app | detent ±n / press / release, which knob, time |
+| leds | app→board | the rings' colours, or a pattern id the board runs alone |
+| uart | both | bytes to the HU's MCU; bytes from it |
+| panel | both | §4 |
+| settings | both | the board's few: knob pins/inversion, CAN rate, panel role, firewall arm |
+| log | board→app | the RAM ring, streamed; coredump pull |
+| ota | app→board | begin / chunk / end with sha256; the board writes the other slot |
+| reboot | app→board | normal, safe mode, ROM download |
+
+## 3. Recovery
+
+Two variants, both done; A is what the board does by itself, B is the floor
+when the image cannot run at all.
+
+### Variant A: the board protects itself
+
+1. **Confirm late.** An OTA image stays on trial (APP_ROLLBACK, as today) until
+   it has run ~60 s with its tasks alive; then it is marked valid. A crash, WDT
+   or brown-out before that: the bootloader rolls back to the other slot.
+   1.23.5 would have rolled back.
+2. **Three crashes → the other slot.** A counter in RTC no-init RAM, the first
+   thing in `app_main`: boots that ended under 60 s. At 3 the board marks the
+   running slot invalid and boots the other one (`esp_ota_set_boot_partition`),
+   with a flash-log line saying so. Cleared after 60 s up. Catches an image
+   that was confirmed and loops later.
+3. **BOOT 3 s → safe mode.** Held for 3 s while the board runs (not at
+   power-up: BOOT, GPIO0, low at reset is the ROM's download mode, variant B),
+   the board restarts in safe mode. The guard's 4th fast crash in a row also
+   ends there. Safe mode is the same image with almost nothing started: no
+   CAN, no panel, no knob task; only the MO link over USB and, when no USB host
+   answers within 10 s, WiFi as an AP (`MegaOpen-XXXX`) with a single OTA
+   endpoint (the request gate and `X-MegaOpen` header as today). No web pages.
+   It stays until an image is written or the board is restarted.
+
+What A does not cover: an image that dies before `app_main` (static
+constructors) or before the guard's counter, on a USB-flashed build (never on
+trial). Then B.
+
+### Variant B: Companion flashes the board through the ROM
+
+The ESP32-S3's ROM download mode is in mask ROM and cannot be erased. Entered
+by an MO `reboot download` from any running image (the RTC force-download
+bit, then a reset), or by holding BOOT at power-up. The chip then shows up as
+USB-Serial-JTAG, **303A:1001**. Companion opens it (CDC-ACM, a device filter
+entry), speaks esptool's SLIP protocol (a Kotlin port of esptool-js, the code
+the web installer already runs) and writes the full image: bootloader,
+partition table, app. The APK carries the last release's factory image, so no
+internet is needed in the car. This is also how the 2.0 partition table gets
+onto the board (step 2): the migration is the first real test of B.
+
+### Partitions (16 MB, one full flash through B)
+
+| name | size | note |
+| --- | --- | --- |
+| nvs | 20 kB | same offset: settings survive |
+| otadata | 8 kB | |
+| ota_0, ota_1 | 3 MB each | as now |
+| coredump | 64 kB | |
+| — | ~9.9 MB free | littlefs goes: no captures or log files on the board |
+
+A separate recovery partition is not needed with A + B. Keep it as an option
+if A's safe mode ever turns out to depend on too much of the image.
+
+## 4. AFFA3 and the glass: on the board or in the app
+
+The panel bus is a second CAN wired to the board. The question is who runs
+the AFFA3 protocol (registration, heartbeat, transfers, key ACKs) and who
+decides what the glass shows.
+
+**What the protocol needs** (`docs/DISPLAY-INIT-SPEC.md`, AffaDisplay):
+
+- a heartbeat every 1 s; the panel drops us after `AFFA_PEER_TIMEOUT_MS`;
+- registration: every probe ACKed, in sequence;
+- a render is a multi-frame transfer with the panel's flow control after
+  **every** frame (`30 01 00`, block size 1): one round trip per 8 bytes;
+- the panel's key reports must be ACKed.
+
+**What USB to an Android app gives**: a few ms per round trip on a good day,
+100-500 ms on a bad one (GC, Doze, a HU busy booting or switching sources),
+nothing while the app is not running (HU boot ~20-30 s, app updates, crashes).
+
+| | protocol on the board, UI in the app (**recommended**) | everything in the app (board = 2-channel USB-CAN) |
+| --- | --- | --- |
+| board memory | AffaDisplay + TwaiLink + PanelOps: ~60-80 kB flash, ~15 kB RAM | none |
+| panel stays registered when the app stalls / is absent | yes | no: re-registration after each stall, keys lost |
+| a render | one MO message (the op + text), the board does the ~10-30 frame transfer | 10-30 USB round trips, each a chance for a timeout |
+| keys | ACKed at once by the board, sent to the app | ACKed after a USB round trip; the panel repeats or drops |
+| without the app | a fallback screen (clock, "MegaOpen") | glass blank or stale |
+| a plain USB-CAN instead of the board | panel needs the board | works in principle, best-effort |
+| what the app sends | PanelOps ops: Text, Menu, Highlight, Popup, Fullscreen, Time, Power..., gets the delivery verdict and the keys | raw frames |
+
+So: **the protocol stays on the board** (AffaDisplay unchanged, the loop task
+that polls it, the radio code exchange). **All UI moves to the app**: the
+panel menu (`PanelMenu`, `MenuEngine`), the screens and profiles, media
+panes, the car screen, popups, the glass policy (`GlassGate`'s "a person's
+screen wins"). The board keeps one fallback screen while no app is connected.
+UiTask, ScreenStore, the screen profiles in littlefs and the pane renderers
+leave the board, which is most of the panel's RAM and flash today.
+
+## 5. What goes from the board
+
+- the web server (PsychicHttp), the pages, the request gate's routes but OTA's;
+- WiFi in normal mode, mDNS; WiFi stays linked only for safe mode;
+- BLE and the Apple clients (`FEATURE_BLE=0` in the car already; the code
+  leaves the car build);
+- NetJob, LogPush, Cloud, CfgSync, GhOta, the TLS roots;
+- littlefs: the flash log, the CAN recorder (capwr), the screen store;
+- ObdElm (TCP 35000), CarDiag's polls, the decode / formula / rule engines,
+  Derived, the sniffer;
+- UiTask's screens, PanelMenu, media panes, HuTask's emitter (the UART becomes
+  a pipe).
+
+Kept as code but out of the car build: `env:direct` and the resistive / matrix
+keys (never delete them).
+
+Expected: ~1-1.5 MB less image (WiFi stays for safe mode only, so lwIP and the
+WiFi driver remain linked; httpd, TLS, pages, the engines and the UI go),
+100+ kB of DRAM back, ~12 fewer tasks (net, netjob, httpd, elm, logbus, capwr,
+applink's loopback, ui, hu, car's engines, ble). Measured after step 8, not
+promised.
+
+## 6. Migration
+
+Each step is a release the car runs. Hours: one engineer, board + app, tests
+included.
+
+| # | step | breaks for the user | h |
+| --- | --- | --- | --- |
+| 0 | **Now, on 1.23.x**: variant A (confirm at ~60 s, 3 crashes → other slot, BOOT 3 s → safe mode with USB OTA and the WiFi AP + OTA endpoint); capwr's scan bounded and yielding | nothing | 10 |
+| 1 | Variant B: Companion's ROM flasher for 303A:1001, `reboot download`; bench: a factory image from the tablet, no PC | nothing | 16 |
+| 2 | 2.0 partition table written by B; littlefs pulled to the app first | one full flash from the app; captures and the flash log off the board | 6 |
+| 3 | gs_usb on the board (CAN A rx, tx through the firewall); Companion gs_usb + slcan drivers; the app records CAN | nothing, adds | 40 |
+| 4 | The app decodes: decode map, State, formulas, derived, rules in Kotlin, in shadow beside the board's, compared over a week of drives | nothing in shadow | 40 |
+| 5 | Diagnostics in the app: scheduler + polls over gs_usb, ELM on the HU's loopback; CarDiag and ObdElm leave the board | climate panel, stop-frame need the app | 24 |
+| 6 | Knobs and rings over the MO link: events to the app, colours from it; the app decides the actions | knob actions need the app (open question 2) | 12 |
+| 7 | UART as a pipe, the canbox frames from the app | car data on DUDU's screens needs the app | 16 |
+| 8 | Panel UI in the app (§4); the board's fallback screen | panel menu and screens need the app | 40 |
+| 9 | Remove web, cloud, BLE, littlefs, the engines; MO messages replace HTTP-over-link; WiFi only in safe mode | no web page, no AP in normal use, no phone/laptop over WiFi; dev access over USB | 24 |
+
+About 230 h. Step 0 is urgent and stands alone. Steps 1-2 come before
+anything that moves a feature, so every later step lands on a board the
+tablet can bring back. Steps 4-8 keep the board's version until the app's
+matches it. Step 9 is last: it is where the memory comes back.
+
+What only the car shows: the guard against a real WDT loop (bench first, with
+a test image that WDTs at minute 2), AFFA3 at the app's render rate, knobs and
+keys during HU boot and sleep, gs_usb + firewall with pyren on the tablet.
+
+## 7. Open
+
+1. AFFA3 protocol on the board, all UI in the app, a fallback screen (§4)?
+2. Knobs with no app (HU booting, app dead): nothing, or a built-in default
+   (volume as a canbox key code on the UART)? Same for the panel's keys.
+3. The canbox UART: all frames from the app (keys too), or the board adds
+   key frames itself (works while the app is down)?
+4. One full flash from the app for the new partitions; the board's captures
+   and flash log pulled first, then gone.
+5. Can BOOT be reached in the car (safe mode and the last resort of B)?
