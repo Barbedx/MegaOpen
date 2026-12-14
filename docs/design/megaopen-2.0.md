@@ -558,3 +558,25 @@ above disagree, this section wins.
    image; entered after three crashes, it stays until a new image is written
    or "start the main image" is pressed (app or the OTA page), so a broken
    image cannot loop.
+   The recovery image keeps a minimal web page on its AP: choose a file,
+   upload, "start the main image". Nothing else.
+4. **Modules: board or app.** On the board only what must work without the
+   app or has hard timings; everything heavy goes to the app.
+
+   | module today | goes to | why |
+   | --- | --- | --- |
+   | CAN A receive, autobaud (finds the bus rate by listening; nothing is sent until the rate is locked) | board | hardware; the lock is a safety gate |
+   | CAN A transmit + firewall (`ObdGate`) | board | only the board decides what reaches the car |
+   | decoding the signals the UART needs | board | the UART works without the app |
+   | canbox emitter on the UART, keys, volume | board | unchanged |
+   | AFFA3 protocol | board | timings |
+   | encoders, rings | board | work without the app |
+   | ELM327 (`ElmEngine`) | board | small, tested; the app pipes TCP to USB |
+   | CAN and log rings in PSRAM | board | hold data while the app is away |
+   | formulas, derived values | board only those the UART and the board's own screens need; the rest the app | decision 6 |
+   | rules, popups | app | |
+   | ECU polls (climate, UCH, engine, DDT) | app | heavy, configurable |
+   | CAN capture files, car journal | app | storage |
+   | logs, coredump to GitHub, config sync, releases | app | network, TLS |
+   | WiFi, web, BT, littlefs in the main image | removed | decision 3 |
+   | panel screens and menu | decision 5 | |
