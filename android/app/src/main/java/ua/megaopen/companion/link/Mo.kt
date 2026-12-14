@@ -341,6 +341,56 @@ object Mo {
         )
     }
 
+    // ---- KNOB (§14) and LEDS (§14) --------------------------------------------------------
+    const val KNOB_RIGHT = 0
+    const val KNOB_LEFT = 1
+    const val KNOB_TURN = 0
+    const val KNOB_PRESS = 1
+    const val KNOB_RELEASE = 2
+    const val KNOB_CLICK = 3
+    const val KNOB_HOLD = 4
+    const val KNOB_REC = 8
+    const val KNOB_MAX = 16
+
+    /**
+     * One knob event: [knob] 0 right / 1 left, [kind] (KNOB_*), [detents] (turns: + clockwise),
+     * [action] the board's `Keys::Action` it fired (0 none: the board did nothing for it), [tMs] the board's uptime.
+     */
+    data class KnobEv(val knob: Int, val kind: Int, val detents: Int, val action: Int, val tMs: Long)
+
+    /** A KNOB frame's records, oldest first; null for a payload that is not 1..16 whole records. */
+    fun knobs(p: ByteArray): List<KnobEv>? {
+        if (p.isEmpty() || p.size % KNOB_REC != 0 || p.size / KNOB_REC > KNOB_MAX) return null
+        val r = R(p)
+        return List(p.size / KNOB_REC) { KnobEv(r.u8(), r.u8(), r.u8().toByte().toInt(), r.u8(), r.u32()) }
+    }
+
+    const val LEDS_RIGHT = 1
+    const val LEDS_LEFT = 2
+    const val LED_HAND_BACK = 0
+    const val LED_SOLID = 1
+    const val LED_PER_LED = 2
+    const val LED_BLINK = 3
+    const val LED_PULSE = 4
+    const val LED_ZONE_MAX = 8
+    const val LED_MS_MIN = 100
+    const val LED_MS_MAX = 60_000
+
+    /** LEDS (§14); colours as 0xRRGGBB: none for a hand-back, one for solid / blink / pulse, 1..8 for per-LED. */
+    fun leds(knobs: Int, mode: Int, durationMs: Int, vararg rgb: Int): ByteArray {
+        require(knobs in 1..3) { "knobs $knobs" }
+        when (mode) {
+            LED_HAND_BACK -> require(rgb.isEmpty()) { "a hand-back takes no colours" }
+            LED_SOLID, LED_BLINK, LED_PULSE -> require(rgb.size == 1) { "mode $mode takes one colour" }
+            LED_PER_LED -> require(rgb.size in 1..LED_ZONE_MAX) { "colours ${rgb.size}" }
+            else -> throw IllegalArgumentException("mode $mode")
+        }
+        val ms = if (mode == LED_HAND_BACK) 0 else durationMs.coerceIn(LED_MS_MIN, LED_MS_MAX)
+        val w = W(5 + 3 * rgb.size).u8(knobs).u8(mode).u16(ms).u8(rgb.size)
+        for (c in rgb) w.u8(c shr 16).u8(c shr 8).u8(c)
+        return w.done()
+    }
+
     // ---- little-endian writer / reader ----------------------------------------------------
 
     private class W(n: Int) {

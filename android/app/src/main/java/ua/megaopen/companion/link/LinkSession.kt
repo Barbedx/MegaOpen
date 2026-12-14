@@ -291,6 +291,10 @@ class LinkSession(
                 }
             }
             Frames.ELM_OUT -> if (!elmOut.tryEmit(f.payload)) elmLost.incrementAndGet()
+            Frames.KNOB -> {
+                val k = Mo.knobs(f.payload) ?: return
+                knobOut.tryEmit(k)
+            }
             Frames.CAN_FRAMES -> {
                 val batch = Mo.canFrames(f.chan, f.payload) ?: return
                 if (!canOut.tryEmit(batch)) canLost.incrementAndGet()
@@ -339,6 +343,10 @@ class LinkSession(
     val can: SharedFlow<Mo.CanBatch> = canOut
     /** Batches this app could not take (its own queue full, [CAN_BUFFER]): a hole the board's `dropped` does not see. */
     val canAppLost: Long get() = canLost.get()
+
+    private val knobOut = MutableSharedFlow<List<Mo.KnobEv>>(extraBufferCapacity = 32)
+    /** The knobs' events (KNOB, §14), a frame's records at a time: the board has already acted on them. */
+    val knobs: SharedFlow<List<Mo.KnobEv>> = knobOut
 
     private val elmOut = MutableSharedFlow<ByteArray>(extraBufferCapacity = ELM_BUFFER)
     private val elmLost = java.util.concurrent.atomic.AtomicLong(0)

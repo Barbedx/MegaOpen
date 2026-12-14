@@ -1,5 +1,6 @@
 package ua.megaopen.companion.link
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +71,11 @@ class LinkSessionTest {
                     reply(Frames.EVENT, 0, """{"t":"alert","seq":1,"sig":"fuel"}""".toByteArray())
                 }
                 Frames.PING -> if (pong) reply(Frames.PONG, f.chan, f.payload)
+                Frames.LEDS -> {
+                    reply(Frames.RESULT, f.chan, byteArrayOf(Frames.LEDS.toByte(), 0, 0, 0, 0, 0, 0, 0))
+                    // a knob frame: right knob, hold, no detents, action 9, at 1000 ms
+                    reply(Frames.KNOB, 0, byteArrayOf(0, 4, 0, 9, 0xE8.toByte(), 3, 0, 0))
+                }
                 Frames.REBOOT -> reply(Frames.RESULT, f.chan, byteArrayOf(Frames.REBOOT.toByte(), 0, 0, 0, 0, 0, 0, 0))
                 Frames.RING_PULL -> {
                     // a stale frame on another chan first, then two data frames and the end
@@ -121,6 +127,14 @@ class LinkSessionTest {
         LinkSession(scope, board, MutableStateFlow(LinkStats()), events, mo, ended)
 
     private val events = MutableSharedFlow<JSONObject>(replay = 4)
+
+    @Test fun knobEventsReachTheApp() = runBlocking {
+        val s = session(FakeBoard())
+        assertNotNull(s.open(3_000))
+        val got = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { withTimeout(3_000) { s.knobs.first() } }
+        s.call(Frames.LEDS, Mo.leds(3, Mo.LED_SOLID, 1000, 0xFF0000), 3_000) { true }
+        assertEquals(listOf(Mo.KnobEv(0, Mo.KNOB_HOLD, 0, 9, 1000)), got.await())
+    }
 
     @Test fun helloRequestsAndEvents() = runBlocking {
         val board = FakeBoard()

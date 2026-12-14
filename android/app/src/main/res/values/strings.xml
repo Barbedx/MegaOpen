@@ -322,4 +322,27 @@
     <string name="car_door_always">Always</string>
     <string name="car_door_auto">Auto: when the car screen is not on screen</string>
     <string name="car_door_off">Off</string>
+    <string name="bs_title">Board status</string>
+    <string name="bs_line">%1$s · %2$s · boot %3$d · up %4$s</string>
+    <string name="bs_image_main">Main image</string>
+    <string name="bs_image_recovery">Recovery image</string>
+    <string name="bs_why_manual">Entered on request (panel menu or the app)</string>
+    <string name="bs_why_crashes">Entered after three crashes in a row</string>
+    <string name="bs_reset">Last reset: %1$s</string>
+    <string name="bs_crashes">Crash counter: %1$d of 3</string>
+    <string name="bs_no_main">The main image is not valid: update the board from the Updates page.</string>
+    <string name="bs_rings">%1$s ring: segments %2$d..%3$d, lost %4$d%5$s</string>
+    <string name="bs_ring_small"> (small, 1 MB)</string>
+    <string name="bs_bb">Crash records not yet taken: %1$d</string>
+    <string name="bs_last_words">Last words of the run before</string>
+    <string name="bs_none_words">The board has none.</string>
+    <string name="bs_restart">Restart</string>
+    <string name="bs_recovery">Restart into recovery</string>
+    <string name="bs_start_main">Start the main image</string>
+    <string name="bs_restart_note">The link drops and comes back by itself.</string>
+    <string name="bs_asked">%1$s: asked</string>
+    <string name="bs_refused">%1$s: refused (%2$s)</string>
+    <string name="bs_lights">Knob lights</string>
+    <string name="bs_brightness">Light brightness</string>
+    <string name="bs_setting_failed">The board did not take it: %1$s</string>
 </resources>

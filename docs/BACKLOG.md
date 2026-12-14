@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the knob rings keep an alert's colour for a fixed time, not
+  until it is answered.** `RingLook` (app `board/`) sends LEDS with a duration
+  (4..10 s) and the board returns the rings by itself; an alert that lasts
+  longer (a tyre falling for minutes) is shown once, not held. A held look needs
+  the app to resend before the duration ends, and an "alert cleared" event it
+  does not get today. Where: `android/.../board/RingLook.kt`, `KnobLink.kt`.
+- **2026-12-14: the board status card is link-only and edits two settings.**
+  HELLO_ACK exists only on USB/BLE, so a WiFi board has no card; it edits
+  `ledEnabled` and `ledBrightness` through `/api/settings` (the contract keeps
+  settings on HTTP, section 12). `panelRole` (reboot) and the adapter's switch
+  stay on the board's page below the card. Where: `ui/BoardStatusCard.kt`,
+  `board/BoardSettings.kt`.
+- **2026-12-14: the app's gradle build needs `MO_PYTHON` on this PC.** `python3`
+  is the Store alias; `app/build.gradle.kts` `exportPage` reads `MO_PYTHON`
+  (set it to the real `python.exe`). The CLAUDE.md build recipe does not say so.
+
 - **2026-12-14: the app's poller is refused while the board's adapter is
   off.** In 2.0 every DIAG_REQ passes `Diag::Obd::check` and `diag/obd`
   (§10 of `mo-protocol-2.0.md`, `obd_off`), and the adapter is off by default

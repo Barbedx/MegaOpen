@@ -73,6 +73,9 @@ class CompanionService : LifecycleService() {
         reminders = Reminders(this, lifecycleScope, graph.settings, { text -> speak(text) },
             local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, frame = { graph.car.frames.value })
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
+        // The knob rings take the alert's colour (LEDS); the knobs' events run for the app's own actions.
+        lifecycleScope.launch { graph.connection.alerts.collect { a -> graph.knobs.ring(a, graph.moUp.value?.session) } }
+        lifecycleScope.launch { graph.knobs.runKnobs() }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
         // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.

@@ -124,6 +124,8 @@ class AppGraph(app: Application) {
     /** The session that is up (USB first), protocol 3: the diagnostic port, the ELM pipe and the poller ride it. */
     val moUp: StateFlow<ua.megaopen.companion.link.MoUp?> =
         combine(usb.mo, ble.mo) { u, b -> u ?: b }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The knobs and rings over the MO link (board/KnobLink): the app's own knob actions, the rings for alerts. */
+    val knobs = ua.megaopen.companion.board.KnobLink(moUp.map { it?.session }, boardLog::say)
     /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
     val diagPort = ua.megaopen.companion.diag.MoDiagPort { moUp.value?.session }
     /** «OBD-міст» (diag/ElmPipe): the head unit's ELM apps to the board's ELM channel, run by the service. */

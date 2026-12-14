@@ -18,7 +18,14 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +64,12 @@ fun BoardScreen(graph: AppGraph) {
         Page { Section(stringResource(R.string.tab_board)) { Note(stringResource(R.string.board_none)) } }
         return
     }
-    BoardPage(b)
+    Column(Modifier.fillMaxSize()) {
+        var open by remember { mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { open = !open }) { Text(stringResource(R.string.bs_title)) }
+        if (open) Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { BoardStatusCard(graph, b) }
+        Box(Modifier.weight(1f)) { BoardPage(b) }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
