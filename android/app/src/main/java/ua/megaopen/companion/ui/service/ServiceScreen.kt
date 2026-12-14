@@ -11,6 +11,7 @@ import ua.megaopen.companion.ui.service.pages.CanPage
 import ua.megaopen.companion.ui.service.pages.GfxTestPage
 import ua.megaopen.companion.ui.service.pages.LinkPage
 import ua.megaopen.companion.ui.service.pages.ManualPage
+import ua.megaopen.companion.ui.service.pages.MonitoringPage
 import ua.megaopen.companion.ui.service.pages.MediaPage
 import ua.megaopen.companion.ui.service.pages.SnapshotPage
 import ua.megaopen.companion.ui.service.pages.TestAlertsPage
@@ -41,6 +42,7 @@ fun ServiceScreen(graph: AppGraph, page: ServicePage?) {
             ServicePage.Media -> MediaPage(graph)
             ServicePage.Beat -> BeatPage(graph)
             ServicePage.Can -> CanPage(graph)
+            ServicePage.Monitoring -> MonitoringPage(graph)
             ServicePage.TestAlerts -> TestAlertsPage(graph)
             ServicePage.Manual -> ManualPage(graph)
             ServicePage.Snapshot -> SnapshotPage(graph)
@@ -55,6 +57,7 @@ fun title(p: ServicePage): Int = when (p) {
     ServicePage.Media -> R.string.page_media
     ServicePage.Beat -> R.string.page_beat
     ServicePage.Can -> R.string.page_can
+    ServicePage.Monitoring -> R.string.page_monitoring
     ServicePage.TestAlerts -> R.string.page_test_alerts
     ServicePage.Manual -> R.string.page_manual
     ServicePage.Snapshot -> R.string.page_snapshot

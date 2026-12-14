@@ -31,4 +31,36 @@
     <string name="svc_manual_drive">Рух</string>
     <string name="svc_manual_doors">Двері</string>
     <string name="svc_manual_lights">Світло</string>
+    <!-- Моніторинг (can-architecture.md §2.5): /api/sources -->
+    <string name="mon_note">Для чого плата читає CAN машини. Усе, крім самої шини, питає блок, лише читання.</string>
+    <string name="mon_loading">Питаю плату…</string>
+    <string name="mon_error">Плата не відповіла: %1$s</string>
+    <string name="mon_refused">Плата відмовила: %1$s</string>
+    <string name="mon_on">Увімкнено</string>
+    <string name="mon_passive">Пасивне: завжди увімкнене, лише слухає</string>
+    <string name="mon_interval">Опитувати кожні</string>
+    <string name="mon_seconds">%1$d с</string>
+    <string name="mon_ecu">Блок %1$s</string>
+    <string name="mon_fps">%1$d кадрів/с</string>
+    <string name="mon_ago_s">%1$d с тому</string>
+    <string name="mon_ago_min">%1$d хв тому</string>
+    <string name="mon_ago_h">%1$d год тому</string>
+    <string name="mon_src_broadcast">Шина машини (трансляція)</string>
+    <string name="mon_src_climate">Клімат</string>
+    <string name="mon_src_indicators">Індикатори (UCH)</string>
+    <string name="mon_src_engine_stop">Двигун: на зупинці</string>
+    <string name="mon_src_engine_watch">Двигун: наживо</string>
+    <string name="mon_src_ddt_watch">DDT-спостереження (лише читання)</string>
+    <string name="mon_st_off">вимкнено</string>
+    <string name="mon_st_idle">чекає</string>
+    <string name="mon_st_waiting">чекає відповіді</string>
+    <string name="mon_st_quiet">тиша</string>
+    <string name="mon_st_backoff">пауза після помилок</string>
+    <string name="mon_st_stopped">зупинено</string>
+    <string name="mon_st_fault">збій</string>
+    <string name="mon_st_refused">відмовлено</string>
+    <string name="mon_st_sweep">огляд</string>
+    <string name="mon_st_pass">пройдено</string>
+    <string name="mon_st_live">наживо</string>
+    <string name="mon_st_obd">адаптер</string>
 </resources>

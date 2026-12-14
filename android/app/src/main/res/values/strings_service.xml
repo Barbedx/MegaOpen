@@ -36,4 +36,36 @@
     <string name="svc_manual_drive">Driving</string>
     <string name="svc_manual_doors">Doors</string>
     <string name="svc_manual_lights">Lights</string>
+    <!-- Monitoring (can-architecture.md §2.5): /api/sources -->
+    <string name="mon_note">What the board reads the car\'s CAN for. Everything but the bus itself asks an ECU, reads only.</string>
+    <string name="mon_loading">Asking the board…</string>
+    <string name="mon_error">The board did not answer: %1$s</string>
+    <string name="mon_refused">The board refused: %1$s</string>
+    <string name="mon_on">On</string>
+    <string name="mon_passive">Passive: always on, only listens</string>
+    <string name="mon_interval">Poll every</string>
+    <string name="mon_seconds">%1$d s</string>
+    <string name="mon_ecu">ECU %1$s</string>
+    <string name="mon_fps">%1$d frames/s</string>
+    <string name="mon_ago_s">%1$d s ago</string>
+    <string name="mon_ago_min">%1$d min ago</string>
+    <string name="mon_ago_h">%1$d h ago</string>
+    <string name="mon_src_broadcast">Car bus (broadcast)</string>
+    <string name="mon_src_climate">Climate</string>
+    <string name="mon_src_indicators">Indicators (UCH)</string>
+    <string name="mon_src_engine_stop">Engine: at stop</string>
+    <string name="mon_src_engine_watch">Engine: live</string>
+    <string name="mon_src_ddt_watch">DDT watch (read only)</string>
+    <string name="mon_st_off">off</string>
+    <string name="mon_st_idle">idle</string>
+    <string name="mon_st_waiting">waiting</string>
+    <string name="mon_st_quiet">quiet</string>
+    <string name="mon_st_backoff">backing off</string>
+    <string name="mon_st_stopped">stopped</string>
+    <string name="mon_st_fault">fault</string>
+    <string name="mon_st_refused">refused</string>
+    <string name="mon_st_sweep">sweep</string>
+    <string name="mon_st_pass">passed</string>
+    <string name="mon_st_live">live</string>
+    <string name="mon_st_obd">adapter</string>
 </resources>

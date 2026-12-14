@@ -130,6 +130,8 @@ enum class ServicePage(val id: String) {
     /** «Ритм»: the Visualizer check. */
     Beat("beat"),
     Can("can"),
+    /** «Моніторинг» (can-architecture.md §2.5): what the car's CAN is read for, with switches (`/api/sources`). */
+    Monitoring("monitoring"),
     TestAlerts("test-alerts"),
     /**
      * «Машинка вручну»: listed only in developer mode (CarLook.dev; the list hides it, the
