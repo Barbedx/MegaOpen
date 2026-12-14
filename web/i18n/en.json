@@ -1695,6 +1695,7 @@
  "e.obd_quiet": "the car's bus is silent (ignition?)",
  "e.obd_fault": "bus fault: diagnostics stopped",
  "e.obd_trial": "new firmware on its trial run: wait",
+ "e.obd_gone": "the result was already taken or has expired: send the request again",
  "e.obd_tx": "the bus controller is not ready yet",
  "e.obd_mem": "no memory for the adapter",
  "ca.diag.off": "off",
