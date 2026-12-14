@@ -89,7 +89,7 @@ def main():
         if not str(base[k]).strip():
             errors.append("%s is empty" % k)
 
-    files = [os.path.join(WEB, "js", n) for n in sorted(os.listdir(os.path.join(WEB, "js"))) if n.endswith(".js") and n != "89-probe.js"]
+    files = [os.path.join(WEB, "js", n) for n in sorted(os.listdir(os.path.join(WEB, "js"))) if n.endswith(".js")]
     files.append(os.path.join(WEB, "index.html"))
     used = set()
     lit = re.compile(r"""\bt\(\s*'([A-Za-z]+\.[A-Za-z0-9_.]+)'|data-i18n(?:-aria)?="([^"]+)"|title:'([a-z]+\.[A-Za-z0-9_]+)'""")

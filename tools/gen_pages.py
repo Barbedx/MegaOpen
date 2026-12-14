@@ -10,8 +10,7 @@ page as `const I18N={...}`. tools/check_i18n.py checks the code against it.
 It is gzipped (level 9) into a byte array, PAGE_APP_GZ, and its length, in ONE
 translation unit — one copy in flash.
 
-The pages are the same for every env but for what an image cannot use (PARKED,
-DIRECT). Otherwise the app reads what the build has from /api/catalog
+The pages are the same for every env but for what an image cannot use (DIRECT). Otherwise the app reads what the build has from /api/catalog
 (`features`). What this env has is written down too, for the simulator only:
 build/features/<env>.json, the FEATURE_* values this build compiles with
 (src/Features.h defaults, this env's -D flags, and Features.h's "A needs B"
@@ -74,8 +73,6 @@ def write_env_features():
         with open(out, "w", encoding="utf-8", newline="\n") as fp:
             fp.write(text)
 
-# In no image: the panel probe card (its route, /api/display/probe, stays).
-PARKED = (("89-probe.js",), ("pb.",))
 # Only in an image with the key matrix or the KEY1/KEY2 ladder.
 DIRECT = (("62-direct.js",), ("dr.",))
 
@@ -84,7 +81,7 @@ def i18n():
     with open(os.path.join(WEB, "i18n", "en.json"), encoding="utf-8") as f:
         return json.load(f)
 
-def app_parts(skip_js=PARKED[0], skip_words=PARKED[1]):
+def app_parts(skip_js=(), skip_words=()):
     """web/ as text: (shell, css, js). Shared with tools/build_sim.py, so the
     simulator artifact is built from exactly the bytes the board serves.
 
@@ -157,7 +154,7 @@ def strip_comments(text):
     return "\n".join(out)
 
 def app_page():
-    skip_js, skip_words = PARKED
+    skip_js, skip_words = (), ()
     got = env_features()
     if got and not got[1].get("FEATURE_MATRIX") and not got[1].get("FEATURE_RESISTIVE_KEYS"):
         skip_js, skip_words = skip_js + DIRECT[0], skip_words + DIRECT[1]

@@ -17,9 +17,7 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-14: left over from the web trim.** `web/js/89-probe.js` and
-  `web/i18n/uk.json` are in no image and nothing reads them (`tools/gen_pages.py`
-  `PARKED`): delete both, with the `pb.*` words. `PanelOps` still has
+- **2026-12-14: left over from the web trim.** `PanelOps` still has
   `postMenu`, `postHighlight`, `postMessageBox`, `postConfirmBox`,
   `postSelectButton`, `postTextStyled`, `postAbort`, whose only callers were the
   removed routes. `src/net/RescuePage.h` is still Ukrainian and English (not in

@@ -24,7 +24,7 @@ namespace MegaOpen
             for (const I& i : kIcons)
                 if (!strcmp(src, i.src)) { CarIcon::draw(i.icon, daySecs, out); return true; }
             if (!strcmp(src, "bmp:arrow") || !strcmp(src, "bmp:arrow_offroad")) {
-                // The OEM's navi-start arrow (web/js/89-probe.js PB_ARROW): the
+                // The OEM's navi-start arrow (the former web probe card's PB_ARROW): the
                 // image's own Block 96 under Block 100, which writes OFF ROAD in
                 // rows 40..; bmp:arrow is the arrow alone (PB_ARROW_CLEAN).
                 memset(out, 0, MediaPane::BYTES);

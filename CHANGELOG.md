@@ -5,12 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-14
+
 ### Changed
 - **The board's page is English only**; the Ukrainian dictionary and `GET /i18n/en.json` are gone. The t2can image is 53 kB smaller.
 
 ### Removed
 - From the page: «Display console», the glass sweeps, the display probe card (`/api/display/probe` stays, for the CAN log), the signal binding editor (a binding changes through the config file, `/api/config`), and, in an image with neither the key matrix nor the ladder, the direct-wiring screen.
 - `POST /api/display/{power,menu,highlight,popup,notify,confirm,msgbox,selectbutton,styled,info,fullscreen,abort}`; `text`, `raw`, `clock`, `release`, `clear`, `key`, `resync` and `probe` stay.
+
+### Added
+- **«Test: text offset»** (panel menu › Service): a test screen on the glass, the street screen with two full 15-cell rows beside a picture whose 2 px bar is 0, 1, 2 or 4 px in from its left edge (the right knob held and turned steps them); chosen again it goes, a left-knob step leaves it.
 
 ## [1.23.0] - 2026-12-14
 
