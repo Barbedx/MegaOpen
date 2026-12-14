@@ -136,6 +136,9 @@ class Link:
         self.ctl = queue.Queue()
         self.events = queue.Queue()
         self.chans = {}
+        # Protocol 2: a request's number rides above the channel in `chan`. It
+        # starts anywhere, so a new process does not take the last one's frames.
+        self.reqn = random.randint(1, 4095)
         self.bad = 0
         self.net = net
         self.job = None
@@ -178,7 +181,7 @@ class Link:
 
     def _frame(self, t, flags, chan, p):
         if t in (HTTP_RESP, HTTP_FAIL):
-            self.chans.setdefault(chan, queue.Queue()).put((t, flags, p))
+            self.chans.setdefault(chan & 0x0F, queue.Queue()).put((chan, t, flags, p))
         elif t == EVENT:
             self.events.put(p)
         elif t in (HELLO_ACK, PONG):
@@ -272,14 +275,20 @@ class Link:
                 head += "Content-Type: %s\r\n" % ctype
         data = head.encode() + CRLF + body
         q = self.chans.setdefault(chan, queue.Queue())
+        self.reqn = self.reqn % 4095 + 1
+        tag = chan | self.reqn << 4
         for i in range(0, len(data), 1024):
-            self.send(HTTP_REQ, FIN if i + 1024 >= len(data) else 0, chan, data[i:i + 1024])
+            self.send(HTTP_REQ, FIN if i + 1024 >= len(data) else 0, tag, data[i:i + 1024])
         out = b""
         end = time.time() + timeout_s
         while time.time() < end:
             try:
-                t, flags, p = q.get(timeout=0.2)
+                got, t, flags, p = q.get(timeout=0.2)
             except queue.Empty:
+                continue
+            # Late frames of an earlier request: its answer after a timeout, or
+            # the `91 timeout` of a channel the board closed for 15 s of quiet.
+            if got != tag:
                 continue
             if t == HTTP_FAIL:
                 raise RuntimeError("link FAIL: %s" % p.decode())
@@ -288,6 +297,8 @@ class Link:
             # framing says. The channel stays open for the next request.
             if flags & FIN or complete(out):
                 return out
+        # The board drops the socket, so the next request does not ride it.
+        self.send(HTTP_CLOSE, FIN, tag)
         raise RuntimeError("no end of response (%d bytes)" % len(out))
 
     def get_json(self, path):
