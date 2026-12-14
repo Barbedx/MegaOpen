@@ -536,3 +536,13 @@ above disagree, this section wins.
    **Entry: three restarts.** No button. After three restarts the board
    starts the recovery image instead of the main one (what counts as a
    restart: decision 2).
+2. **What counts as a restart: crashes only, plus a manual way from the
+   app.** The counter (RTC no-init RAM, no flash writes) counts resets by
+   panic, task WDT or interrupt WDT that came before 60 s of uptime; power-on
+   and brown-out resets neither count nor clear it (engine cranking must
+   never send the board into recovery). 60 s up clears it. Every task that
+   matters, IDLE included, is under the task WDT, so a hang becomes a crash.
+   The app can also send "restart into recovery" over USB. Recovery never
+   returns to the main image by itself (no crash loop): it leaves only after
+   a new image is written, or on "start the main image" from the app or the
+   OTA page.
