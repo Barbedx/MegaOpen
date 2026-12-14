@@ -125,9 +125,6 @@ namespace AppLink
 #if FEATURE_USB_LINK
         s_usb = make(UsbPipe::begin(wake), name);
 #endif
-#if FEATURE_BLE_LINK
-        s_ble = make(BlePipe::pipe(wake), name);
-#endif
         App::TaskSpec spec;
         spec.name  = "applink";
         spec.fn    = run;
@@ -152,9 +149,6 @@ namespace AppLink
         if (s_ble) s_ble->stats(out.ble);
 #if FEATURE_USB_LINK
         UsbPipe::bus(out.bus);
-#endif
-#if FEATURE_BLE_LINK
-        BlePipe::stats(out.peer);
 #endif
     }
 

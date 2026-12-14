@@ -69,11 +69,6 @@
 #if FEATURE_CAN2
 #include "bus/Mcp2518Source.h"
 #endif
-#if FEATURE_BLE
-#include "ble/BleHub.h"
-#include "ble/BleService.h"
-#include "ble/bluetooth.h"
-#endif
 #if FEATURE_DISPLAY_CAN
 #include "app/PanelOwner.h"
 #include "app/UiTask.h"
@@ -213,11 +208,6 @@ void setup()
         d.app    = &App::Media::app();
         d.engine = &App::KeyPath::engine();
         d.car    = &g_state;
-#if FEATURE_BLE
-        d.amsActive      = []() { return BleHub::amsActive(); };
-        d.phoneConnected = []() { return Bluetooth::IsConnected(); };
-        d.phoneTimeSet   = []() { return Bluetooth::IsTimeSet(); };
-#endif
         App::Ui::begin(g_cfg, d);
     }
     // The panel menu: reads the settings and the car, hands its changes to
@@ -320,15 +310,12 @@ void setup()
     }
 #endif
 
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
     App::Media::begin(g_cfg.s());
 #endif
 
     App::Loop::begin(g_cfg);
 
-#if FEATURE_BLE
-    BleService::begin(g_cfg.s());
-#endif
 
     // The two core-1 tasks that write the head-unit UART. Here, with every
     // key sink registered and the parser's callbacks set: the panel cannot
@@ -360,9 +347,6 @@ void setup()
         // What the web edits and another task applies (Staged<T>, app/KeyPath.h).
         WebUi::Staging& st = web.st;
         st.routing = &App::KeyPath::routingCfg();
-#if FEATURE_BLE
-        st.volToAms = []() { return App::KeyPath::volToAms(); };
-#endif
         st.keymap  = &App::KeyPath::keymapCfg();
         st.gestures = &App::KeyPath::gestureCfg();
 #if FEATURE_DISPLAY_CAN
@@ -487,30 +471,12 @@ void setup()
     web.affaMap = &App::KeyPath::affaMap();
     web.affaSrc = &App::KeyPath::affaKeys();
     web.keyLast = &App::KeyPath::keyLast();
-#if FEATURE_BLE
-    web.phoneConnected = []() { return Bluetooth::IsConnected(); };
-    web.router = &App::Media::router();
-    web.hu = &App::Media::hu();
-    web.appMedia = &App::Media::app();
-    web.bleStatus = []() { return Bluetooth::GetStatusJson(); };
-    web.bleUnbond = []() { Bluetooth::ClearBonds(); };
-    // Null for a sink not in the chain, so /api/health (keys.dest) can report it as not live.
-    web.amsSink = App::KeyPath::amsSinkLive() ? &App::KeyPath::amsKeys() : nullptr;
-    web.hidSink = App::KeyPath::hidSinkLive() ? &App::KeyPath::hidKeys() : nullptr;
-#if FEATURE_ANCS
-    web.ancsCount = BleService::ancsCount();
-    web.keyEvents = App::KeyPath::engineEvents();
-#else
-    web.keyEvents = App::KeyPath::engineEvents();
-#endif
-#else
     // No BLE compiled in: report no phone.
     web.phoneConnected = []() { return false; };
     web.router = &App::Media::router();
     // The head-unit source is attached in both branches.
     web.hu = &App::Media::hu();
     web.appMedia = &App::Media::app();
-#endif
 #endif
 #if FEATURE_VEHICLE_CAN
     web.sniffer = &g_sniffer;

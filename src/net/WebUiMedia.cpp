@@ -36,9 +36,6 @@
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"
@@ -230,25 +227,6 @@ void WebUi::routesMedia()
         return replyDoc(r, d);
     });
 
-#if FEATURE_BLE
-    // BLE state. `bonded` false while advertising: pairing never completed on the
-    // phone. `bonded` true, `connected` false: stale bond, forget on both sides.
-    route("/api/ble", HTTP_GET, [this](PsychicRequest* r) {
-        if (!_d.bleStatus) return r->reply(503, "text/plain", "not_built ble");
-        const String s = _d.bleStatus();
-        return replyJson(r, s);
-    });
-
-    // Forgets every bond (no per-peer delete). Clears a half-pair only if the
-    // phone also does "Forget This Device".
-    route("/api/ble/unbond", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_d.bleUnbond) return r->reply(503, "text/plain", "not_built ble");
-        _d.bleUnbond();
-        LOGI("ble", "all bonds cleared — now Forget This Device on the phone too");
-        return r->reply(200, "application/json",
-                        "{\"ok\":true,\"note\":\"forget it on the phone as well\"}");
-    });
-#endif
 
     // ---- now playing from the head unit's app (docs/design/companion-media.md)
     // MegaOpen Companion posts what plays on the head unit, on every change

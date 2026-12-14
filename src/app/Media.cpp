@@ -1,5 +1,5 @@
 #include "Media.h"
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
 #include "../utils/Log.h"
 #if FEATURE_DISPLAY_CAN
 #include "UiTask.h"
@@ -49,14 +49,12 @@ namespace App
             s_router.setApp(&s_app);
             {
                 MediaRouter::Mode m = MediaRouter::modeFromStr(s.mediaSource.c_str());
-#if !FEATURE_BLE
                 // No radio in this image, and `ams` is the stored default: force `hu`.
                 if (m == MediaRouter::Mode::Ams) {
                     LOGW("media", "source: NVS says 'ams', but this build has no radio "
                                  "— forcing 'hu'");
                     m = MediaRouter::Mode::Hu;
                 }
-#endif
                 s_router.setMode(m);
             }
         }

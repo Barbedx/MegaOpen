@@ -154,9 +154,6 @@ static inline esp_err_t replyDoc(PsychicRequest* r, JsonVariantConst v)
 #if FEATURE_RESISTIVE_KEYS
 #include "../sinks/ResistiveKeySink.h"
 #endif
-#if FEATURE_BLE
-#include "../sinks/BleKeyProxy.h"
-#endif
 #include "../app/KeysTask.h"
 #include "../utils/Staged.h"
 #if FEATURE_KNOBS
@@ -295,13 +292,6 @@ public:
         // The head unit and the app as media sources, changeable live.
         HuMediaSource*         hu = nullptr;
         AppMediaSource*        appMedia = nullptr;
-#endif
-#if FEATURE_BLE
-        // The two BLE key sinks, for /api/health keys.dest. Null when not in the
-        // chain: the endpoint reports that rather than accepting a mask for a
-        // missing sink. Read only: their masks are staged (st) and the keys task sets them.
-        Sinks::BleKeyProxy*    amsSink = nullptr;
-        Sinks::BleKeyProxy*    hidSink = nullptr;
 #endif
 #if FEATURE_VEHICLE_CAN
         Vehicle::CanSniffer*   sniffer = nullptr;

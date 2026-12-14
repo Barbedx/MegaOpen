@@ -1,7 +1,7 @@
 #pragma once
 
 // Compile-time feature switches (flash is the scarce resource).
-// Override from platformio.ini build_flags, e.g. -D FEATURE_BLE=1.
+// Override from platformio.ini build_flags, e.g. -D FEATURE_KNOBS=1.
 //
 // The TWAI controller serves the panel when FEATURE_DISPLAY_CAN is on, else the
 // car, listen-only (src/bus/TwaiVehicleSource.h).
@@ -20,22 +20,6 @@
 
 #ifndef FEATURE_VEHICLE_CAN
 #define FEATURE_VEHICLE_CAN 1     // vehicle bus sniffer + decode -> canbox telemetry
-#endif
-
-#ifndef FEATURE_BLE
-#define FEATURE_BLE 1             // BLE: AMS now-playing + CTS clock + HID keys
-#endif
-
-// iPhone notifications over ANCS. Off: the service is never started and
-// `AncsUp` is not waited on.
-#ifndef FEATURE_ANCS
-#define FEATURE_ANCS 1
-#endif
-
-// ANCS is a BLE service: no BLE, no ANCS.
-#if FEATURE_ANCS && !FEATURE_BLE
-#undef FEATURE_ANCS
-#define FEATURE_ANCS 0
 #endif
 
 #ifndef FEATURE_RESISTIVE_KEYS
@@ -150,15 +134,8 @@
 #error "FEATURE_USB_LINK needs ARDUINO_USB_MODE=0 (TinyUSB)"
 #endif
 
-// The same link over Bluetooth LE (src/link/BlePipe.h): a GATT service on
-// BleHub's server, in every bleMode but off. AppLink serves both.
-#ifndef FEATURE_BLE_LINK
-#define FEATURE_BLE_LINK FEATURE_BLE
-#endif
-#if FEATURE_BLE_LINK && !FEATURE_BLE
-#error "FEATURE_BLE_LINK needs FEATURE_BLE"
-#endif
-#define FEATURE_APP_LINK (FEATURE_USB_LINK || FEATURE_BLE_LINK)
+// The app link is the USB one (no Bluetooth since 2.0, docs/design/megaopen-2.0.md §14).
+#define FEATURE_APP_LINK FEATURE_USB_LINK
 
 // The task watchdog on our hot tasks (src/app/Rt.cpp, Supervisor.h): keys,
 // hu, knobs, car, ui and the loop subscribe to the core's TWDT (5 s, panic,

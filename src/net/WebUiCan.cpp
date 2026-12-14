@@ -35,9 +35,6 @@
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"

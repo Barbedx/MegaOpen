@@ -41,9 +41,6 @@
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"
@@ -464,28 +461,6 @@ void WebUi::routes()
         return replyDoc(r, d);
     });
 
-#if FEATURE_BLE && FEATURE_ANCS
-    // Cached ANCS notifications, raw UTF-8 (the panel gets the ASCII-folded copy).
-    route("/api/notifications", HTTP_GET, [this](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        d["popup"] = _cfg->s().ancsPopup;
-        JsonArray a = d["items"].to<JsonArray>();
-        // Newest first; capped because the reply is built in RAM.
-        auto recent = AppleNotificationService::GetRecent();
-        uint8_t n = 0;
-        for (const auto& it : recent) {
-            if (n++ >= 20) break;
-            JsonObject o = a.add<JsonObject>();
-            o["uid"]      = it.uid;
-            o["category"] = AppleNotificationService::CategoryName(it.categoryId);
-            o["app"]      = AppleNotificationService::AppName(it.appId);
-            o["appId"]    = it.appId;
-            o["title"]    = it.title;
-            o["message"]  = it.message;
-        }
-        return replyDoc(r, d);
-    });
-#endif
 
     // ---- key routing ---------------------------------------------------------
     // Where a press goes, per destination, as a class mask: the registry's

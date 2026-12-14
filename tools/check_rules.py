@@ -195,7 +195,6 @@ TASK_FILES = [
     'src/app/KeysTask.cpp',
     'src/app/HuTask.cpp',
     'src/app/KeyBus.cpp',
-    'src/sinks/BleKeyProxy.cpp',
     'src/app/PanelOwner.cpp',        # Step 3: the panel task
     'src/app/LoopTask.cpp',          # ...and its loop (main-split.md)
     'src/app/UiPolicy.cpp',

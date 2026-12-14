@@ -303,7 +303,7 @@ namespace App
             // Now-playing text, as the protocol found it in the head unit's frames.
             static void onHuText(Canbox::HuText f, const char* t, void*)
             {
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 App::Media::hu().onText(f, t, millis());
 #else
                 (void)f; (void)t;
@@ -417,7 +417,7 @@ namespace App
                 }
                 huRecord('R', cmd, payload, len, total);
 
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 // Every frame: it is also the head unit's liveness. HuMediaSource decides
                 // what is text; `looksLikeText` is only for the log column.
                 App::Media::hu().onHeard(millis());
@@ -450,7 +450,7 @@ namespace App
                     huRecord('J', 0, g_junk, g_junkLen, g_junkLen);
                     g_junkLen = 0;
                 }
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 // Text frames a busy media mutex held back (HuMediaSource::onFrame).
                 App::Media::hu().service();
 #endif

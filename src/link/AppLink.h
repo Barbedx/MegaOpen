@@ -4,7 +4,6 @@
 #include "../Features.h"
 #include "LinkSession.h"
 #include "UsbPipe.h"
-#include "BlePipe.h"
 
 // The board's link to MegaOpen Companion (docs/design/usb-link.md): the same
 // frames over USB (UsbPipe) and over Bluetooth LE (BlePipe), one session per
@@ -24,7 +23,6 @@ namespace AppLink
         Via                via = Via::None;     // what the app uses now (USB first)
         Link::SessionStats usb, ble;
         UsbPipe::BusStats  bus;
-        BlePipe::PeerStats peer;
     };
 
 #if FEATURE_APP_LINK

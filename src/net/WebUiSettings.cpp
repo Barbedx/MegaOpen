@@ -36,9 +36,6 @@
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"
@@ -67,17 +64,8 @@ void WebUi::putDests(JsonObject out, const App::KeysTask::Routing& k) const
 #endif
     dest(Keys::DEST_UART, k.uartCls, k.uartOn && heard,
          !k.uartOn ? "uart_off" : "hu_silent");
-#if FEATURE_BLE
-    // `volFallback`: volume goes to the phone because nothing live takes it
-    // (Keys::volumeToAms); the mask is the user's, without the fallback bit.
-    const bool vol = _d.st.volToAms && _d.st.volToAms();
-    dest(Keys::DEST_AMS, k.amsCls, _d.amsSink != nullptr, "no_ams_role");
-    out[Keys::DEST_IDS[Keys::DEST_AMS]]["volFallback"] = vol;
-    dest(Keys::DEST_HID, k.hidCls, _d.hidSink != nullptr, "no_hid_role");
-#else
     dest(Keys::DEST_AMS, 0, false, "not_built");
     dest(Keys::DEST_HID, 0, false, "not_built");
-#endif
 #if FEATURE_RESISTIVE_KEYS
     dest(Keys::DEST_RES, k.resCls, k.resOn, "res_off");   // KEY1/KEY2 ladder
 #else

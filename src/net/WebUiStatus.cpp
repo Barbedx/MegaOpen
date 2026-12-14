@@ -39,9 +39,6 @@
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"
@@ -161,20 +158,6 @@ void WebUi::statusJson(JsonObject d)
                 o["busUps"]      = a.bus.busUps;
                 o["addressed"]   = a.bus.addressed;
                 o["suspended"]   = a.bus.suspended;
-            }
-#endif
-#if FEATURE_BLE_LINK
-            {
-                JsonObject o = d["ble"].to<JsonObject>();
-                session(o, a.ble);
-                o["on"]            = a.peer.on;
-                o["subscribed"]    = a.peer.subscribed;
-                o["mtu"]           = a.peer.mtu;
-                o["peer"]          = a.peer.addr;
-                o["subscribes"]    = a.peer.subscribes;
-                o["overflow"]      = a.peer.overflow;
-                o["unencrypted"]   = a.peer.unencrypted;
-                o["notifyRetries"] = a.peer.notifyRetries;
             }
 #endif
         }
@@ -312,17 +295,7 @@ void WebUi::healthJson(JsonObject d)
         // 5. Notifications.
         {
             const uint32_t n = _d.ancsCount ? *_d.ancsCount : 0;
-#if FEATURE_BLE && FEATURE_ANCS
-            static constexpr const char* W[] = {
-                "ancs_ok",
-                "ancs_no_phone",
-                "ancs_waiting"};
-            JsonObject o = chain("ancs", n ? "ok" : "idle", W[n ? 0 : !phone ? 1 : 2]);
-            o["count"] = n;
-            o["popup"] = _cfg->s().ancsPopup;
-#else
             chain("ancs", "off", "ancs_off");
-#endif
         }
 
         // 6. The head unit on the UART: alive while a frame came within

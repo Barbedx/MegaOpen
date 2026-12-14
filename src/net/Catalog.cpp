@@ -109,8 +109,6 @@ namespace Catalog
     #define FEATURE_ROW(id, m) {id, #m, (m) != 0}
     const Feature FEATURES[] = {
         FEATURE_ROW("display", FEATURE_DISPLAY_CAN),
-        FEATURE_ROW("ble",     FEATURE_BLE),
-        FEATURE_ROW("ancs",    FEATURE_ANCS),
         FEATURE_ROW("vehicle", FEATURE_VEHICLE_CAN),
         FEATURE_ROW("can2",    FEATURE_CAN2),
         FEATURE_ROW("capture", FEATURE_CAPTURE),
@@ -397,8 +395,8 @@ namespace Catalog
             // `classes`: the class bits the sink has commands for.
             j.k("dests").arr();
             j.obj().ks("id", DEST_IDS[DEST_UART]).kso("name", nullptr).kb("built", FEATURE_CANBOX_UART).kn("classes", DEST_CLASSES[DEST_UART]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_AMS]).kso("name", "iPhone").kb("built", FEATURE_BLE).kn("classes", DEST_CLASSES[DEST_AMS]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_HID]).kso("name", "HID").kb("built", FEATURE_BLE).kn("classes", DEST_CLASSES[DEST_HID]).endObj();
+            j.obj().ks("id", DEST_IDS[DEST_AMS]).kso("name", "iPhone").kb("built", false).kn("classes", DEST_CLASSES[DEST_AMS]).endObj();
+            j.obj().ks("id", DEST_IDS[DEST_HID]).kso("name", "HID").kb("built", false).kn("classes", DEST_CLASSES[DEST_HID]).endObj();
             j.obj().ks("id", DEST_IDS[DEST_RES]).kso("name", nullptr).kb("built", FEATURE_RESISTIVE_KEYS).kn("classes", DEST_CLASSES[DEST_RES]).endObj();
 #if FEATURE_USB_HID
             j.obj().ks("id", DEST_IDS[DEST_USB]).kso("name", "USB").kb("built", true).kn("classes", DEST_CLASSES[DEST_USB]).endObj();

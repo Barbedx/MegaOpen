@@ -18,9 +18,6 @@
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
 #include "../net/NetJob.h"
 #endif
-#if FEATURE_BLE
-#include "../ble/BleHub.h"
-#endif
 #include "lwip/sockets.h"
 #include "../net/IpNotice.h"
 #include "../net/LogPush.h"
@@ -30,15 +27,12 @@
 #include "../sinks/UartTx.h"
 #include "../utils/Log.h"
 #include "../utils/PsramJson.h"
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
 #include "Media.h"
 #endif
 #if FEATURE_DISPLAY_CAN
 #include "PanelMenu.h"
 #include "UiTask.h"
-#endif
-#if FEATURE_BLE
-#include "../ble/BleService.h"
 #endif
 #if FEATURE_CAN2
 #include "../bus/Mcp2518Source.h"
@@ -192,9 +186,6 @@ namespace App
                     const eTaskState st = eTaskGetState(h);
                     if (st == eRunning || st == eReady) c |= CTX_HTTP;
                 }
-#if FEATURE_BLE
-                c |= ctxBle(BleHub::connectedCount());
-#endif
                 if (s_wifi->connecting()) c |= CTX_JOIN;
                 return c;
             }
@@ -239,20 +230,7 @@ namespace App
                     }
                 }
 #endif
-#if FEATURE_BLE
-                // The BLE key path since boot: q = the keys-to-ble_svc queue's drops;
-                // ams = AMS writes that went out, fail = ones the stack refused;
-                // stale = waited over 300 ms; coal = volume presses folded into one
-                // pending count; nolink = owed with no phone connected; vol = AMS
-                // commands a volume press sends (measured, sinks/AmsVolumeStep.h).
-                LOGS("ble", "keys q=%u ams=%u fail=%u hid=%u stale=%u coal=%u nolink=%u vol=%u",
-                     (unsigned)Sinks::BleKeyQueue::dropped(), (unsigned)BleService::keys().amsWrites(),
-                     (unsigned)BleService::keys().amsFailed(),
-                     (unsigned)BleService::keys().hidPresses(), (unsigned)BleService::keys().stale(),
-                     (unsigned)BleService::keys().coalesced(), (unsigned)BleService::keys().noLink(),
-                     (unsigned)BleService::keys().volSteps());
-#endif
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 // lockMiss = head-unit frames that found a reader holding the media
                 // mutex and were applied a pass later; lost = of those, stash overflow.
                 LOGS("media", "hu frames=%u text=%u lockMiss=%u lost=%u",
