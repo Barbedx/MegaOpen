@@ -549,16 +549,17 @@ namespace Link
             netService();
             txService();
             _kickAgain = _pipe.kick();
-            if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
-#if FEATURE_RECOVERY
-                if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
-#endif
-                esp_restart();
-            }
         } else if (_netSt == NetSt::Send || _netSt == NetSt::Head) {
             // netOpen() checked the link, the link went, then it set Send:
             // down() saw Idle and failed nothing, and Send has no timeout.
             netFail("unplugged");
+        }
+        // REBOOT answered: done whether or not the link stayed up for it.
+        if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
+#if FEATURE_RECOVERY
+            if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
+#endif
+            esp_restart();
         }
         uint8_t open = 0;
         for (const auto& c : _ch) open += c.fd >= 0;
