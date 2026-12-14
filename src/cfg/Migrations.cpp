@@ -1,4 +1,5 @@
 #include "Migrations.h"
+#include <stdio.h>
 #include <initializer_list>
 #include <string.h>
 #include "../utils/Log.h"
@@ -147,6 +148,24 @@ namespace Cfg
                 for (const char* n : {"cfgsync", "logpush", "fw", "net2", "cap"}) ns.erase(n);
                 for (const char* k : {"logfsInit", "logfsSize", "next"}) ns.remove("sys", k);
             }
+
+            // v14 -> v15 (2.0 F4, decision 9 / table of decision 4): the ECU
+            // polls are the app's. Of NVS "diag" the climate read (on, iv,
+            // ses), the UCH (uch, uiv), the engine watch (engw, ewiv), the
+            // DDT watch (ddtw) and the other blocks' switches and paces
+            // (b_<key>, bi_<key>) go; "eng" (the stop-frame) and "obd" (the
+            // adapter) stay.
+            void toV15(Spaces& ns)
+            {
+                for (const char* k : {"on", "iv", "ses", "uch", "uiv", "engw", "ewiv", "ddtw"}) ns.remove("diag", k);
+                for (const char* b : {"abs", "dae", "cluster", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg"}) {
+                    char k[16];
+                    snprintf(k, sizeof(k), "b_%s", b);
+                    ns.remove("diag", k);
+                    snprintf(k, sizeof(k), "bi_%s", b);
+                    ns.remove("diag", k);
+                }
+            }
         }
 
         uint8_t run(Store& s, Spaces& ns, uint8_t& was, Carry& carry)
@@ -171,6 +190,7 @@ namespace Cfg
             if (v < 11) toV11(s, v >= 10);   // a board that never ran 1.20.x keeps its screen
             if (v < 13) toV13(s);
             if (v < 14) toV14(s, ns);
+            if (v < 15) toV15(ns);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

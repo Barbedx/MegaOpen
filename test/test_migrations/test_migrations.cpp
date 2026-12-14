@@ -305,6 +305,26 @@ void test_v14_drops_the_radio_and_flash_settings()
     TEST_ASSERT_TRUE(again.erased.empty() && again.removed.empty());
 }
 
+// v15 (2.0 F4): the ECU polls' switches leave NVS "diag"; the stop-frame's
+// and the adapter's stay. Nothing in Config's namespace changes.
+void test_v15_drops_the_ecu_polls_switches()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "14"}, {"logLv", "2"}};
+    FakeSpaces ns;
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f, ns));
+    for (const char* k : {"diag/on", "diag/iv", "diag/ses", "diag/uch", "diag/uiv", "diag/engw", "diag/ewiv",
+                          "diag/ddtw", "diag/b_abs", "diag/bi_abs", "diag/b_lpg", "diag/bi_lpg", "diag/b_cluster"})
+        TEST_ASSERT_TRUE_MESSAGE(ns.removed.count(k) == 1, k);
+    TEST_ASSERT_FALSE(ns.removed.count("diag/eng"));
+    TEST_ASSERT_FALSE(ns.removed.count("diag/obd"));
+    TEST_ASSERT_TRUE(ns.erased.empty());
+    TEST_ASSERT_TRUE(f.has("logLv"));
+    FakeSpaces again;
+    run(f, again);
+    TEST_ASSERT_TRUE(again.removed.empty());
+}
+
 // The version write fails: the old version is reported, the steps run again
 // next boot and give the same result.
 void test_a_failed_version_write_repeats_safely()
@@ -346,6 +366,7 @@ int main(int, char**)
     RUN_TEST(test_v11_switches_become_screens);
     RUN_TEST(test_v13_drops_the_mdns_switch);
     RUN_TEST(test_v14_drops_the_radio_and_flash_settings);
+    RUN_TEST(test_v15_drops_the_ecu_polls_switches);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();
