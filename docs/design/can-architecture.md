@@ -359,7 +359,7 @@ logic keeps its code with `s_ex/s_uex/s_eex` as ports.
 - [x] 4. climate, UCH, engine, sweep on ports; Exchange and Obd::Transfer deleted; leases (clim, eng, uch, sweep, app) replace the setTransmit calls; `ensureTx` for a pass that needs it now; test_diag / test_obd keep their assertions through a call-shape harness
 - [x] 5. non-blocking `/api/obd/req` and `/api/obd/elm` (firmware 227ba3e: POST 202 {id}, GET ?id 202 wait / result / 404 obd_gone); Companion bridge and RenScan poll (clients: separate commit)
 - [x] 6. origin per signal (`Vehicle::Origin`, set by every writer; /api/map live rows carry it as a 7th element; `fromDiag()` kept for the catalog only, runtime uses the origin; the src letters stay for the page and Companion)
-- [ ] 7. UCH / engine values as signals; ui notify; cabin vs setpoint test
+- [x] 7. UCH / engine values as signals (`ind_fault_l/r`, `ind_cur_l/r`, `eng_dtc_n`, `eng_batt`, origin diag; not on the HU by default); the car task wakes the ui task when a shown signal changed (`Ui::watches`); cabin vs setpoint tests (test_formulas, test_pane)
 - [ ] 8. sources table, `/api/sources`
 - [ ] 9. DdtWatch + car file `watch` section
 - [ ] 10. Companion «Моніторинг» / «Діагностика»

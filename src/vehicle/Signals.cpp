@@ -216,6 +216,12 @@ namespace Vehicle
         {"wheel_rr",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
         {"starter",         "",       0,       1, 0, true,  GRP_ENGINE},
         {"heater_w",        "W",      0,    3100, 0, false, GRP_CLIMATE},
+        {"ind_fault_l",     "",       0,       3, 0, false, GRP_LIGHTS},
+        {"ind_fault_r",     "",       0,       3, 0, false, GRP_LIGHTS},
+        {"ind_cur_l",       "",       0,   65535, 0, false, GRP_LIGHTS},
+        {"ind_cur_r",       "",       0,   65535, 0, false, GRP_LIGHTS},
+        {"eng_dtc_n",       "",       0,     255, 0, false, GRP_ENGINE},
+        {"eng_batt",        "V",      0,    2000, 2, false, GRP_ENGINE},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,

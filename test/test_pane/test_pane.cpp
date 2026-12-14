@@ -1208,6 +1208,18 @@ void test_box_pages_step_over_the_shown_ones()
     TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Trip, 1, &car));   // from a page not shown
 }
 
+// The CLIMATE page shows the cabin, not the setpoint (CAN architecture §2.6).
+void test_box_climate_page_is_the_cabin_not_the_setpoint()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_CLIM_SET] = true;  fc.v[Vehicle::SIG_CLIM_SET] = 215;
+    const BP::Car only = fc.view();
+    TEST_ASSERT_FALSE(BP::shown(BP::Page::Climate, &only));   // a setpoint alone shows no CLIMATE page
+    fc.has[Vehicle::SIG_CABIN_TEMP] = true; fc.v[Vehicle::SIG_CABIN_TEMP] = 180;
+    const BP::Car both = fc.view();
+    TEST_ASSERT_TRUE(BP::shown(BP::Page::Climate, &both));
+}
+
 // A car page: its title, then "Label   value" on 17; a row with no value is empty.
 void test_box_pages_car_rows_fit_the_box()
 {
@@ -1362,6 +1374,7 @@ int main(int, char**)
     RUN_TEST(test_tryzub_clock_shows_the_track_position);
     RUN_TEST(test_box_pages_without_a_car_are_media_alone);
     RUN_TEST(test_box_pages_step_over_the_shown_ones);
+    RUN_TEST(test_box_climate_page_is_the_cabin_not_the_setpoint);
     RUN_TEST(test_box_pages_car_rows_fit_the_box);
     RUN_TEST(test_box_pages_media_rows);
     RUN_TEST(test_beat_pane_bars_follow_the_bands);

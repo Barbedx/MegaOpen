@@ -56,6 +56,30 @@ void test_the_factory_formulas_replace_derived()
     TEST_ASSERT_FALSE(f.inputsOf(SIG_SPEED, in));
 }
 
+// The cabin and the setpoint are two signals and two reads (CAN architecture
+// §2.6): the head unit's climate temperature is the setpoint, never the cabin.
+void test_cabin_and_setpoint_never_stand_in_for_each_other()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    State s;
+    s.set(SIG_CABIN_TEMP, 180, 10);     // the cabin, 18.0 C: no setpoint read yet
+    pass(f, s, 10);
+    TEST_ASSERT_FALSE(s.has(SIG_AC_TEMP_DRV));
+    TEST_ASSERT_FALSE(s.has(SIG_AC_TEMP_PASS));
+    s.set(SIG_CLIM_SET, 215, 20);
+    pass(f, s, 20);
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_DRV));
+    s.set(SIG_CABIN_TEMP, 250, 30);     // the cabin moves, the setpoint does not
+    pass(f, s, 30);
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_DRV));
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_PASS));
+    TEST_ASSERT_EQUAL_INT32(250, s.get(SIG_CABIN_TEMP));
+}
+
 // The factory's climate rows: the panel's state (clim_*, the ECU's codes)
 // becomes the head unit's fields; nothing while that read is off.
 void test_the_factory_climate_rows_fill_the_panel_fields()
@@ -399,6 +423,7 @@ int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_formulas_replace_derived);
+    RUN_TEST(test_cabin_and_setpoint_never_stand_in_for_each_other);
     RUN_TEST(test_the_factory_climate_rows_fill_the_panel_fields);
     RUN_TEST(test_the_reminders_are_factory_rows);
     RUN_TEST(test_driving_without_lights_or_with_the_handbrake);

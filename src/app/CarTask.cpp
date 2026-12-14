@@ -3,6 +3,7 @@
 #include "CarTaskOwn.h"
 #include "OtaMode.h"
 #include "OtaTrial.h"
+#include "UiTask.h"
 #include "../utils/PsHeap.h"
 #include <Preferences.h>
 #include "Rt.h"
@@ -217,6 +218,10 @@ namespace App
                 if (tick) s_formulaTick = now;
                 s_formulas.step(*s_s.state, s_changed, now, tick);
                 s_rules.step(*s_s.state, s_changed, now, tick, onFire, nullptr);
+                // The glass shows one of them: a pass of the ui task now, within its floors.
+#if FEATURE_DISPLAY_CAN
+                if (App::Ui::watches(s_changed.w)) App::Ui::wake();
+#endif
                 s_changed.clear();
             }
 

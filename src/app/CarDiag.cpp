@@ -34,6 +34,8 @@ namespace App
 
             Vehicle::State* s_state = nullptr;
             const Vehicle::Origin CLIM_ORIGIN = Vehicle::Origin::diag(Diag::CLIM_REQ);
+            const Vehicle::Origin UCH_ORIGIN = Vehicle::Origin::diag(Diag::UCH_REQ);
+            const Vehicle::Origin ENG_ORIGIN = Vehicle::Origin::diag(Diag::ENG_REQ);
             // The climate's port on the scheduler (Exchange's API; step 4).
             uint8_t    s_rc[Diag::REPLY_MAX];
             Diag::Port s_ex(Diag::CLIM_REQ, Diag::CLIM_RESP, s_rc, Diag::REPLY_MAX, Diag::REPLY_TIMEOUT_MS);
@@ -560,6 +562,10 @@ namespace App
                         portEXIT_CRITICAL(&s_mux);
                         if (good) {
                             s_uAt = now;
+                            if (s_state) {
+                                s_state->set(Vehicle::SIG_IND_FAULT_L, (ind.leftOpen ? 1 : 0) | (ind.leftLamp ? 2 : 0), now, UCH_ORIGIN);
+                                s_state->set(Vehicle::SIG_IND_FAULT_R, (ind.rightOpen ? 1 : 0) | (ind.rightLamp ? 2 : 0), now, UCH_ORIGIN);
+                            }
                             const bool changed = !s_uLogged || ind.b6 != s_uLast6 || ind.b22 != s_uLast22;
                             if (changed || s_uProbing || (uint32_t)(now - s_uLogAt) >= UCH_LOG_MS) {
                                 LOGI("diag", "uch 21 14: b6=%02X b22=%02X; right(DF012) %s%s, left(DF013) %s%s; "
@@ -588,6 +594,10 @@ namespace App
                         uint16_t l = 0, rr = 0, vb = 0;
                         const bool good = st == S::Ok && Diag::decode2115(r, n, l, rr);
                         if (good && n >= 12) vb = (uint16_t)(((uint32_t)(r[10] << 8 | r[11]) * 1955 + 5000) / 10000);
+                        if (good && s_state) {
+                            s_state->set(Vehicle::SIG_IND_CUR_L, l, now, UCH_ORIGIN);
+                            s_state->set(Vehicle::SIG_IND_CUR_R, rr, now, UCH_ORIGIN);
+                        }
                         if (good) {
                             portENTER_CRITICAL(&s_mux);
                             s_v.have15 = true;
@@ -763,6 +773,7 @@ namespace App
                 if (k) LOGW("diag", "engine DTC (%s): %u code(s)%s: %s; reply %s", why, (unsigned)(whole ? r[1] : k),
                             whole ? "" : " (reply cut)", list, b);
                 else   LOGI("diag", "engine DTC (%s): none; reply %s", why, b);
+                if (s_state) s_state->set(Vehicle::SIG_ENG_DTC_N, whole ? r[1] : k, millis(), ENG_ORIGIN);
                 portENTER_CRITICAL(&s_mux);
                 s_v.engDtcN = (int8_t)k;
                 for (uint8_t i = 0; i < ENG_DTC_VIEW; ++i) {
@@ -783,6 +794,7 @@ namespace App
                     portENTER_CRITICAL(&s_mux);
                     s_v.engBattMv = (uint16_t)(vb * 1000 + 0.5f);
                     portEXIT_CRITICAL(&s_mux);
+                    if (s_state) s_state->set(Vehicle::SIG_ENG_BATT, (int32_t)(vb * 100 + 0.5f), now, ENG_ORIGIN);
                 }
             }
 

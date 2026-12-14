@@ -145,6 +145,9 @@ namespace App
         void postCompletion(const UiWaits::Completion& c);
         // A pass now rather than within 50 ms: the panel menu's key (any task).
         void wake();
+        // The car task, after a pass's changes: does the glass show one of
+        // these now (the car screen's signals)? Then it wakes the ui task.
+        bool watches(const uint32_t (&changed)[8]);
 
         // ---- any task: asks ------------------------------------------------------
         void armPopup(uint32_t ms);        // take the popup down this many ms from now

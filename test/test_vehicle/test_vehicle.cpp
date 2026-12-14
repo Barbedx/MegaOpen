@@ -1344,6 +1344,17 @@ void test_ac_form_needs_a_trusted_signal()
     TEST_ASSERT_TRUE(e.preview(E::MSG_CLIMATE, p, f, n));
 }
 
+// Step 7: the diagnostic reads' signals, by name like the others.
+void test_diag_signals_have_names()
+{
+    TEST_ASSERT_EQUAL_UINT8(SIG_IND_FAULT_L, sigByName("ind_fault_l"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_IND_CUR_R, sigByName("ind_cur_r"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_ENG_DTC_N, sigByName("eng_dtc_n"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_ENG_BATT, sigByName("eng_batt"));
+    TEST_ASSERT_TRUE(fromDiag(SIG_ENG_BATT));
+    TEST_ASSERT_TRUE(SIG_ENG_BATT < SIG_USER_0);
+}
+
 // CAN architecture step 6: where a value came from, as the writer recorded it.
 void test_origin_is_what_the_writer_recorded()
 {
@@ -1440,5 +1451,6 @@ int main(int, char**)
     RUN_TEST(test_a_silent_bus_zeroes_speed_and_rpm_and_drops_the_rest);
     RUN_TEST(test_signal_groups_have_ids_and_the_side_is_computed);
     RUN_TEST(test_origin_is_what_the_writer_recorded);
+    RUN_TEST(test_diag_signals_have_names);
     return UNITY_END();
 }

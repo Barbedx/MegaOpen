@@ -302,6 +302,19 @@ namespace Vehicle
         // for the cabin's PTC heater (ТЕН); 31 (3100 W) is the matrix's invalid.
         // Steps 300 / 600 / 1000 W on cold starts only (docs/BACKLOG.md, 2026-12-11).
         SIG_HEATER_W,
+        // Diagnostic reads as signals (CAN architecture step 7; owner
+        // 2026-12-14: named like the others, not sent to the head unit by
+        // default). The UCH (0x745, 21 14 / 21 15): the indicators' faults,
+        // bit 0 open or short to earth, bit 1 lamp out (DF013 left, DF012
+        // right), and their currents as the UCH counts them (raw, no unit in
+        // DDT). The engine (0x7E0): the fault codes in its last 17 FF 00, and
+        // the battery it measures (21 A0).
+        SIG_IND_FAULT_L,
+        SIG_IND_FAULT_R,
+        SIG_IND_CUR_L,
+        SIG_IND_CUR_R,
+        SIG_ENG_DTC_N,
+        SIG_ENG_BATT,          // V x100
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
@@ -321,7 +334,8 @@ namespace Vehicle
     constexpr bool fromBoard(uint8_t s) { return s >= SIG_BOARD_HEAP && s <= SIG_HU_QUIET; }
     constexpr bool fromDiag(uint8_t s)
     {
-        return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR);
+        return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR) ||
+               (s >= SIG_IND_FAULT_L && s <= SIG_ENG_BATT);
     }
 
 

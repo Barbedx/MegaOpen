@@ -1531,6 +1531,16 @@ namespace App
                 s_qDrops.fetch_add(1, std::memory_order_relaxed);
         }
 
+        bool watches(const uint32_t (&ch)[8])
+        {
+            if (!g_carShown) return false;
+            auto has = [&](uint8_t s) { return s < Vehicle::SIG_COUNT && ((ch[s >> 5] >> (s & 31)) & 1u); };
+            if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip)
+                return has(Vehicle::SIG_CONS_INST) || has(Vehicle::SIG_CONS_AVG) || has(Vehicle::SIG_RANGE_CALC) ||
+                       has(Vehicle::SIG_TRIP_KM);
+            return has(g_carSig[0]) || has(g_carSig[1]) || has(g_carSig[2]);
+        }
+
         void wake()
         {
             if (!s_q || s_wakeQueued.exchange(true, std::memory_order_acq_rel)) return;
