@@ -82,11 +82,10 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         /** The overview's deck (ui/overview/BlockSets). */
         val overview: OverviewPrefs = OverviewPrefs(),
         /**
-         * «OBD-міст» (diag/ElmBridge): an ELM327 on 127.0.0.1:35000 for the head unit's apps;
-         * [obdAny] takes every address (a phone on the hotspot). This device's own (SettingsFile.DEVICE_KEYS).
+         * «OBD-міст» (diag/ElmPipe): an ELM327 on 127.0.0.1:35000 for the head unit's apps.
+         * This device's own (SettingsFile.DEVICE_KEYS).
          */
         val obdOn: Boolean = false,
-        val obdAny: Boolean = false,
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -136,7 +135,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             routeApp = p[ROUTE_APP] ?: "auto",
             overview = OverviewPrefs(BlockSets.parse(p[OVERVIEW_SETS])),
             obdOn = p[OBD_ON] ?: false,
-            obdAny = p[OBD_ANY] ?: false,
         )
     }
 
@@ -176,7 +174,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun newRouteTopic() = edit { it[ROUTE_TOPIC] = Ntfy.newTopic() }
     suspend fun setRouteApp(v: NavApp) = edit { it[ROUTE_APP] = v.key }
     suspend fun setObdOn(v: Boolean) = edit { it[OBD_ON] = v }
-    suspend fun setObdAny(v: Boolean) = edit { it[OBD_ANY] = v }
 
     /**
      * The overview's block sets that show, in this order (ids of BlockSets.ALL). Unknown ids
@@ -239,7 +236,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val ROUTE_TOPIC = stringPreferencesKey("routeTopic")
         val ROUTE_APP = stringPreferencesKey("routeApp")
         val OBD_ON = booleanPreferencesKey("obdBridge")
-        val OBD_ANY = booleanPreferencesKey("obdBridgeAny")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"

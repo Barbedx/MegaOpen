@@ -17,6 +17,46 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the app's poller is refused while the board's adapter is
+  off.** In 2.0 every DIAG_REQ passes `Diag::Obd::check` and `diag/obd`
+  (§10 of `mo-protocol-2.0.md`, `obd_off`), and the adapter is off by default
+  (CLAUDE.md); the board's own CarDiag reads never needed it. So the climate
+  and the engine watch, on by default, read nothing until the owner switches
+  the adapter on; the app's poller holds 10 s on `obd_off` and shows
+  "--". Decide: the read tier of the app's poller passes without the switch,
+  or the switch is the poller's. Where: `android/.../diag/poll/PollScheduler.kt`
+  `holdFor`, `src/diag/ObdGate.*`.
+- **2026-12-14: the climate's session requests from the app may not pass the
+  gate.** The app's climate sends `10 C0`, `3E 01` and `10 81` to 0x744 (as
+  CarDiag did with `diag/ses`, on by default) through DIAG_REQ; whether
+  ObdGate's tiers take a session open / tester present from the app in the
+  read tier (not armed) is not stated in the contract. A refused `10 C0`
+  leaves `clim_set` out for the link session. Where:
+  `android/.../diag/poll/Clients.kt` `ClimateClient`, `src/diag/ObdGate.*`.
+- **2026-12-14: the DDT watch's signals have no name on the board.** The
+  watch rows now live in the app (`filesDir/ddt-watch.json`), and their values
+  go out as SIG_SET with the row's name (`ddt_*`). The board named its
+  `SIG_DDT_0..5` from its own rows (`setDdtSignal`); with no rows on the
+  board, those names are unknown and SIG_SET answers `sig_unknown` (the app
+  keeps the refusal and shows it). §13 says "a user slot's name" but no
+  message names a slot. Where: `android/.../diag/poll/Poller.kt` `pushLoop`,
+  `src/vehicle/Signals.cpp` SIG_DDT_*.
+- **2026-12-14: the blocks' start gate is not in the app.** The board's
+  blocks were never asked "while the starter turns nor in the first 3 s of a
+  start" (can-architecture §2.5); the app's BlockClient has no starter signal
+  and asks on its interval. Either the board's gate holds every DIAG_REQ then
+  (it says `obd_busy`, the app retries) or the app needs `starter`. Where:
+  `android/.../diag/poll/Clients.kt` `BlockClient`.
+- **2026-12-14: the board on feat/2.0-app still polls.** The firmware on
+  this branch keeps CarDiag's climate, UCH, engine watch, blocks and DDT watch
+  (and `/api/sources`, `/api/watch`); with the app's poller (A3) both read the
+  same ECUs until the board's side drops them. Where: `src/app/CarDiag.*`.
+- **2026-12-14: settings the 2.0 app no longer has.** The climate's session
+  switch (`climSession` in `poll.json`, default on) has no row on
+  «Моніторинг»; the board's passive "broadcast" row (fps) is gone from that
+  page; the DataStore key `obdBridgeAny` stays on devices that had it (the app
+  has no settings-migration step for its own preferences). Where:
+  `android/.../ui/service/pages/MonitoringPage.kt`, `settings/Settings.kt`.
 - **2026-12-14: the capture format has no TX bit, so the app's live file
   asks for no TX frames.** CAN_FRAMES flags each record TX / RTR (§7 of
   `mo-protocol-2.0.md`), but neither v1 nor v2 of `src/capture/CapFormat.h` has

@@ -73,8 +73,6 @@
     <string name="obd_title">OBD-міст</string>
     <string name="obd_on">OBD-міст для застосунків (ELM327, 127.0.0.1:35000)</string>
     <string name="obd_on_note">Car Scanner, pyren, RenScan: оберіть WiFi-адаптер ELM327 на 127.0.0.1, порт 35000. Адаптером відповідає плата.</string>
-    <string name="obd_any">Доступ з мережі</string>
-    <string name="obd_any_note">Усі адреси, не лише ця магнітола: телефон на її точці доступу дістає міст за адресою магнітоли. Тоді з машиною може говорити будь-хто в цій мережі.</string>
     <string name="obd_state">Міст</string>
     <string name="obd_state_off">вимкнено</string>
     <string name="obd_state_listening">чекає на застосунок</string>

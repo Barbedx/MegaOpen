@@ -1,38 +1,32 @@
 package ua.megaopen.companion.diag
 
-import org.json.JSONObject
-
 /**
- * One diagnostic request through the board (docs/design/can-architecture.md §2.4): `POST
- * /api/obd/req {"tx","req"}` as a [Ticket], polled until the board's result. The board checks
- * every request (read tier only here, never armed) and holds the one ISO-TP; this only carries
- * bytes. Pure over [BoardCall]: ObdReqTest.
+ * One diagnostic request of the «Діагностика» page through the board (mo-protocol-2.0.md §10):
+ * a [DiagReq] on the app's one [DiagPort] (the poller waits while it runs). The board checks every
+ * request (its firewall: the pair table, the tiers) and owns the ISO-TP; this only carries bytes.
+ * Pure over [DiagPort]: DdtClientTest.
  */
-class ObdReq(private val board: BoardCall, private val giveUpMs: Long = GIVE_UP_MS) {
+class ObdReq(private val port: DiagPort) {
     sealed interface Result {
-        /** A positive reply, [resp] from its SID on. */
-        data class Ok(val resp: ByteArray, val rx: String?, val ms: Int) : Result
+        /** A positive reply, [resp] from its SID on; [rx] the id that answered. */
+        data class Ok(val resp: ByteArray, val rx: String?) : Result
         /** `7F <sid> <nrc>`. */
-        data class Negative(val nrc: Int, val ms: Int) : Result
+        data class Negative(val nrc: Int) : Result
         /** The ECU did not answer (the board's `timeout`). */
         data object NoAnswer : Result
         /** The board's `bad`: a reply it could not take apart. */
         data object Bad : Result
-        /** The board refused the request: `obd_off`, `obd_addr`, `obd_busy`, `obd_gone`, ... */
+        /** The board refused the request: `obd_off`, `obd_addr`, `obd_busy`, ... (`e.<code>`). */
         data class Refused(val code: String) : Result
-        /** No link to the board, or no result within the give-up time. */
+        /** No link to the board, or no answer from the board itself. */
         data class Lost(val code: String) : Result
     }
 
+    /** [req] (hex) to [tx] (hex). A text that is not hex: [Result.Bad] without sending. */
     suspend fun send(tx: String, req: String): Result {
-        val body = JSONObject().put("tx", tx.uppercase()).put("req", req.uppercase()).toString()
-        return when (val o = Ticket.run(board, PATH, body, giveUpMs)) {
-            is Ticket.Outcome.Done -> result(o.r.text())
-            is Ticket.Outcome.Refused -> Result.Refused(o.code)
-            Ticket.Outcome.BadId -> Result.Refused("bad_id")
-            Ticket.Outcome.NoLink -> Result.Lost("no_link")
-            Ticket.Outcome.Timeout -> Result.Lost("obd_timeout")
-        }
+        val id = tx.toIntOrNull(16) ?: return Result.Bad
+        val b = hexBytes(req) ?: return Result.Bad
+        return result(port.request(DiagReq(id, b)))
     }
 
     /**
@@ -53,29 +47,19 @@ class ObdReq(private val board: BoardCall, private val giveUpMs: Long = GIVE_UP_
     data class Read(val result: Result, val session: Boolean)
 
     companion object {
-        const val PATH = "/api/obd/req"
         const val SESSION = "10C0"
         const val NRC_NOT_IN_SESSION = 0x80
-        /** An ECU may answer "response pending" for a while; past this the read is given up. */
-        const val GIVE_UP_MS = 8_000L
 
-        /** The board's `200` body. */
-        fun result(text: String): Result {
-            val j = runCatching { JSONObject(text) }.getOrNull() ?: return Result.Bad
-            val ms = j.optInt("ms", 0)
-            return when (j.optString("st")) {
-                "ok" -> {
-                    val resp = j.optString("resp")
-                    val b = hexBytes(resp) ?: return Result.Bad
-                    Result.Ok(b, j.optString("rx").ifBlank { null }, ms)
-                }
-                "negative" -> Result.Negative(j.optString("nrc").toIntOrNull(16) ?: 0, ms)
-                "timeout" -> Result.NoAnswer
-                else -> Result.Bad
-            }
+        fun result(r: DiagReply): Result = when (r) {
+            is DiagReply.Ok -> Result.Ok(r.bytes, if (r.respId != 0L) "%03X".format(r.respId) else null)
+            is DiagReply.Negative -> Result.Negative(r.nrc)
+            DiagReply.Timeout -> Result.NoAnswer
+            DiagReply.Bad -> Result.Bad
+            is DiagReply.Refused -> Result.Refused(r.name)
+            is DiagReply.Lost -> Result.Lost(r.why)
         }
 
-        private fun hexBytes(s: String): ByteArray? {
+        fun hexBytes(s: String): ByteArray? {
             val t = s.filter { !it.isWhitespace() }
             if (t.isEmpty() || t.length % 2 != 0 || !t.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) return null
             return ByteArray(t.length / 2) { t.substring(it * 2, it * 2 + 2).toInt(16).toByte() }

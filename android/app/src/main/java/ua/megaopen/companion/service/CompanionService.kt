@@ -78,9 +78,9 @@ class CompanionService : LifecycleService() {
         // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.
         lifecycleScope.launch { graph.route.run() }
         // «OBD-міст»: the ELM server on 127.0.0.1:35000 while the setting is on; closed with the service.
-        lifecycleScope.launch {
-            graph.obd.run(graph.settings.values.map { s -> if (s.loaded && s.obdOn) s.obdAny else null })
-        }
+        lifecycleScope.launch { graph.obd.run(graph.settings.values.map { s -> s.loaded && s.obdOn }) }
+        // The poller (diag/poll): climate, indicators, engine watch, the blocks, the DDT watch, while a board is up.
+        lifecycleScope.launch { graph.poller.run(graph.moUp.map { it?.session }) }
         // The graphs' samples on their own clock (a frame comes only on a change), one history for the app.
         lifecycleScope.launch {
             while (true) {

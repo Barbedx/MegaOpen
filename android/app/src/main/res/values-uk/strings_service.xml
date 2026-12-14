@@ -32,10 +32,9 @@
     <string name="svc_manual_doors">Двері</string>
     <string name="svc_manual_lights">Світло</string>
     <!-- Моніторинг (can-architecture.md §2.5): /api/sources -->
-    <string name="mon_note">Для чого плата читає CAN машини. Усе, крім самої шини, питає блок, лише читання.</string>
-    <string name="mon_loading">Питаю плату…</string>
-    <string name="mon_error">Плата не відповіла: %1$s</string>
-    <string name="mon_refused">Плата відмовила: %1$s</string>
+    <string name="mon_note">Що застосунок питає в блоків машини через плату. Лише читання, по одному запиту.</string>
+    <string name="mon_loading">Запускаю…</string>
+    <string name="mon_refused">Не прийнято: %1$s</string>
     <string name="mon_src_blk_abs">ABS / ESP</string>
     <string name="mon_src_blk_dae">Електропідсилювач керма</string>
     <string name="mon_src_blk_cluster">Щиток приладів</string>

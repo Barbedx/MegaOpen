@@ -5,48 +5,40 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import ua.megaopen.companion.diag.BoardCall
+import ua.megaopen.companion.diag.DiagPort
+import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.diag.ObdReq
 import ua.megaopen.companion.link.HttpWire
 
-/** The «Діагностика» page's board work (DdtClient) against a fake board and the real DDT subset. */
+/** The «Діагностика» page's board work (DdtClient) against a fake board, the real DDT subset and a temp watch file. */
 class DdtClientTest {
-    /**
-     * A board: `/api/obd/req` answers each request from [ecu] (request hex → the `200` body), at
-     * once; `/api/watch` holds [watch] and takes a POST's rows when [watchStatus] is 200.
-     */
-    private class Fake(
-        val ecu: (String) -> String,
-        var watch: JSONObject = JSONObject("""{"on":false,"state":"off","rows":[]}"""),
-        val watchStatus: Int = 200,
-        val watchWhy: String = "",
-    ) : BoardCall {
+    @get:Rule val tmp = TemporaryFolder()
+
+    /** A board: each diagnostic request answered from [ecu] (request hex -> the reply), at once; `/api/obd` takes a POST. */
+    private class Fake(val ecu: (String) -> DiagReply) : BoardCall, DiagPort {
         val sent = ArrayList<String>()
         val posts = ArrayList<Pair<String, JSONObject>>()
-        private var last = ""
+        override suspend fun request(r: DiagReq): DiagReply { sent += r.hex; return ecu(r.hex) }
         override suspend fun call(method: String, path: String, body: String?): HttpWire.Response {
-            fun r(code: Int, t: String) = HttpWire.Response(code, emptyMap(), t.toByteArray())
-            return when {
-                method == "POST" && path == ObdReq.PATH -> {
-                    last = JSONObject(body!!).getString("req"); sent += last
-                    r(202, """{"id":${sent.size}}""")
-                }
-                method == "GET" && path.startsWith(ObdReq.PATH) -> r(200, ecu(last))
-                method == "GET" && path == WatchRow.PATH -> r(200, watch.toString())
-                method == "POST" -> {
-                    posts += path to JSONObject(body!!)
-                    if (path == WatchRow.PATH && watchStatus == 200) watch = JSONObject(body).put("on", watch.optBoolean("on"))
-                    if (path == WatchRow.PATH && watchStatus != 200) r(watchStatus, watchWhy) else r(200, """{"ok":true}""")
-                }
-                else -> r(404, "nope")
-            }
+            posts += path to JSONObject(body!!)
+            return HttpWire.Response(200, emptyMap(), """{"ok":true}""".toByteArray())
         }
     }
 
-    private fun ok(hex: String) = """{"st":"ok","ms":12,"resp":"$hex"}"""
+    private class Switch(override var on: Boolean = false) : DdtClient.WatchSwitch {
+        override fun setOn(): Boolean { on = true; return true }
+    }
 
-    private fun client(f: Fake) = DdtClient(f, ObdReq(f), DdtAsset.store)
+    private fun ok(hex: String): DiagReply = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
+
+    private val sw = Switch()
+    private val watch by lazy { WatchStore(tmp.newFile("watch.json")) }
+    private fun client(f: Fake) = DdtClient(f, ObdReq(f), DdtAsset.store, watch, sw)
 
     private val climate = DdtIdent.CAR.first { it.id == "climate" }
 
@@ -64,7 +56,7 @@ class DdtClientTest {
             when (req) {
                 "2180" -> ok(ident(68, "042", "0011", "0201"))
                 "21C1" -> ok("61C10131028203645414 00B0".replace(" ", ""))
-                else -> """{"st":"negative","ms":5,"nrc":"12"}"""
+                else -> DiagReply.Negative(0x12)
             }
         })
         val c = client(f)
@@ -86,11 +78,7 @@ class DdtClientTest {
     }
 
     @Test fun refusalComesBack() = runBlocking {
-        val f = object : BoardCall {
-            override suspend fun call(method: String, path: String, body: String?) =
-                HttpWire.Response(403, emptyMap(), "obd_off".toByteArray())
-        }
-        val got = DdtClient(f, ObdReq(f), DdtAsset.store).identify(climate)
+        val got = client(Fake({ DiagReply.Refused(11, "obd_off") })).identify(climate)
         assertEquals(DdtClient.Got.Fail(ObdReq.Result.Refused(DdtClient.OBD_OFF)), got)
     }
 
@@ -113,41 +101,37 @@ class DdtClientTest {
         assertEquals(listOf("Capteur température intérieure", "Moteur de recyclage"), got.v.dtcs!!.map { it.name })
     }
 
-    @Test fun takeAppendsAndPosts() = runBlocking {
-        val f = Fake({ "" }, JSONObject("""{"on":true,"state":"live","rows":[
+    @Test fun takeAppendsToTheAppsWatch() {
+        watch.save(JSONObject("""{"rows":[
             {"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,"len":8,"signed":false,"mul":643,"div":200,"add":800,
-             "name":"ddt_tension_batterie_m","unit":"V","dec":2,"state":"live","value":1256,"agoMs":100}]}"""))
+             "name":"ddt_tension_batterie_m","unit":"V","dec":2}]}"""))
+        sw.on = true
         val ecu = DdtAsset.ecu(climate.file)
         val req = ecu.requests.first { it.bytes == "21C1" }
+        val f = Fake({ ok("") })
         val t = client(f).take("744", req, req.items.first { it.name == "Température intérieure" })
         assertTrue(t.toString(), t is DdtClient.Take.Ok && t.watchOn)
-        val (path, body) = f.posts.single()
-        assertEquals(WatchRow.PATH, path)
-        val rows = body.getJSONArray("rows")
-        assertEquals(2, rows.length())
-        assertEquals("ddt_tension_batterie_m", rows.getJSONObject(0).getString("name"))
-        assertTrue(!rows.getJSONObject(0).has("value"))
-        assertEquals("ddt_temperature_interie", rows.getJSONObject(1).getString("name"))
-        // the same item again: already there, nothing posted
+        assertEquals(listOf("ddt_tension_batterie_m", "ddt_temperature_interie"), watch.rows().map { it.name })
+        // kept in the file: a new store reads the same rows
+        assertEquals(2, WatchStore(java.io.File(tmp.root, "watch.json")).rows().size)
+        // the same item again: already there
         assertEquals(DdtClient.Take.No(WatchRow.Why.Already), client(f).take("744", req, req.items.first { it.name == "Température intérieure" }))
-        assertEquals(1, f.posts.size)
+        assertTrue(f.sent.isEmpty())
     }
 
-    @Test fun takeRefusedByTheBoardOrTheItem() = runBlocking {
-        val f = Fake({ "" }, watchStatus = 400, watchWhy = "watch: not_read")
+    @Test fun takeRefusedByTheItem() {
         val ecu = DdtAsset.ecu(climate.file)
         val req = ecu.requests.first { it.bytes == "21C1" }
-        assertEquals(DdtClient.Take.Refused("watch: not_read"), client(f).take("744", req, req.items.first { it.name == "Tension +Batt" }))
         val ascii = Ddt.Item("VIN", 3, 0, false, Ddt.Data(bits = 136, kind = Ddt.Kind.Ascii))
-        assertEquals(DdtClient.Take.No(WatchRow.Why.Text), client(f).take("744", req, ascii))
+        assertEquals(DdtClient.Take.No(WatchRow.Why.Text), client(Fake({ ok("") })).take("744", req, ascii))
     }
 
     @Test fun switches() = runBlocking {
-        val f = Fake({ "" })
+        val f = Fake({ ok("") })
         val c = client(f)
         assertNull(c.watchOn())
+        assertTrue(sw.on)
         assertNull(c.adapterOn())
-        assertEquals(DdtClient.SOURCES to """{"id":"ddt_watch","on":true}""", f.posts[0].first to f.posts[0].second.toString())
-        assertEquals(DdtClient.OBD to """{"on":true}""", f.posts[1].first to f.posts[1].second.toString())
+        assertEquals(DdtClient.OBD to """{"on":true}""", f.posts[0].first to f.posts[0].second.toString())
     }
 }

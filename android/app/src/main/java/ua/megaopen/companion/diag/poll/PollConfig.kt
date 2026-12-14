@@ -1,0 +1,93 @@
+package ua.megaopen.companion.diag.poll
+
+import org.json.JSONObject
+
+/**
+ * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
+ * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. Defaults
+ * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (1 s) on,
+ * everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
+ */
+data class PollConfig(
+    val on: Map<String, Boolean> = emptyMap(),
+    val intervalS: Map<String, Int> = emptyMap(),
+    val climSession: Boolean = true,
+) {
+    /** One source's range and default. */
+    data class Pace(val min: Int, val max: Int, val default: Int)
+
+    fun isOn(id: String): Boolean = on[id] ?: (id in ON_BY_DEFAULT)
+
+    /** [id]'s interval in seconds, its default when not set or out of its range; null: no interval. */
+    fun interval(id: String): Int? {
+        val p = pace(id) ?: return null
+        return intervalS[id]?.takeIf { it in p.min..p.max } ?: p.default
+    }
+
+    /** [id] switched; an id the poller does not know: null. */
+    fun withOn(id: String, v: Boolean): PollConfig? = if (id in IDS) copy(on = on + (id to v)) else null
+
+    /** [id]'s interval; null when [id] has no interval or [s] is out of its range. */
+    fun withInterval(id: String, s: Int): PollConfig? {
+        val p = pace(id) ?: return null
+        return if (s in p.min..p.max) copy(intervalS = intervalS + (id to s)) else null
+    }
+
+    fun json(): JSONObject = JSONObject()
+        .put("on", JSONObject().also { o -> on.forEach { (k, v) -> o.put(k, v) } })
+        .put("interval", JSONObject().also { o -> intervalS.forEach { (k, v) -> o.put(k, v) } })
+        .put("climSession", climSession)
+
+    companion object {
+        const val CLIMATE = "climate"
+        const val INDICATORS = "indicators"
+        const val ENGINE_WATCH = "engine_watch"
+        const val DDT_WATCH = "ddt_watch"
+        fun block(key: String) = "blk_$key"
+
+        val IDS: List<String> = listOf(CLIMATE, INDICATORS, ENGINE_WATCH, DDT_WATCH) + Blocks.ALL.map { block(it.key) }
+        private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH)
+
+        fun pace(id: String): Pace? = when {
+            id == CLIMATE -> Pace(2, 60, 5)
+            id == INDICATORS -> Pace(5, 600, 30)
+            id == ENGINE_WATCH -> Pace(1, 60, 1)
+            id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10, 3600, 60)
+            else -> null
+        }
+
+        /** A stored config; anything unreadable is the default. Unknown ids are dropped. */
+        fun parse(text: String?): PollConfig {
+            val j = runCatching { JSONObject(text ?: return PollConfig()) }.getOrNull() ?: return PollConfig()
+            val on = HashMap<String, Boolean>()
+            j.optJSONObject("on")?.let { o -> o.keys().forEach { k -> if (k in IDS) on[k] = o.optBoolean(k) } }
+            val iv = HashMap<String, Int>()
+            j.optJSONObject("interval")?.let { o -> o.keys().forEach { k -> if (pace(k) != null) iv[k] = o.optInt(k) } }
+            return PollConfig(on, iv, j.optBoolean("climSession", true))
+        }
+    }
+}
+
+/**
+ * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
+ * ids; asked `21 80` once a session and `17 FF 00` each interval; the code count into `dtc_<key>`.
+ */
+object Blocks {
+    data class Def(val key: String, val tx: Int, val rx: Int, val warn: String? = null) {
+        val signal get() = "dtc_$key"
+    }
+
+    val ALL = listOf(
+        Def("abs", 0x740, 0x760),
+        Def("dae", 0x742, 0x762),
+        Def("cluster", 0x743, 0x763, "cluster_reboot"),
+        Def("uch", 0x745, 0x765),
+        Def("roof", 0x74B, 0x76B),
+        Def("upc", 0x74D, 0x76D),
+        Def("escl", 0x751, 0x771),
+        Def("airbag", 0x752, 0x772),
+        Def("fpa", 0x755, 0x775),
+        Def("gearbox", 0x7E1, 0x7E9),
+        Def("lpg", 0x7E2, 0x7EA),
+    )
+}
