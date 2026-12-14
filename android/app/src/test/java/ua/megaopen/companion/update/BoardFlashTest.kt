@@ -1,0 +1,107 @@
+package ua.megaopen.companion.update
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import ua.megaopen.companion.link.Frames
+import ua.megaopen.companion.link.Mo
+import java.io.IOException
+
+/** The update through recovery (mo-protocol-2.0.md §4-6) on a made-up board, in virtual time. */
+class BoardFlashTest {
+    private val image = ByteArray(50_000) { (it * 31 + 7).toByte() }
+
+    private fun kotlinx.coroutines.test.TestScope.board(image: String = Mo.IMAGE_MAIN) =
+        FakeMoBoard(backgroundScope, "1.99.0", image).apply { newFw = "2.0.0" }
+
+    @Test fun mainToRecoveryChunksAndBackToTheNewMain() = runTest {
+        val b = board()
+        val phases = ArrayList<BoardFlash.Phase>()
+        val pcts = ArrayList<Int>()
+        val r = BoardFlash.flash(b, image, "2.0.0", { phases += it }, { pcts += it })
+        assertEquals(BoardFlash.Result.Ok, r)
+        assertEquals(BoardFlash.Phase.entries.toList(), phases)
+        assertArrayEquals(image, b.written)
+        assertEquals(Frames.REBOOT, b.asked.first())
+        assertEquals(Frames.OTA_END, b.asked.last())
+        assertEquals(Mo.IMAGE_MAIN, b.image)
+        assertEquals("2.0.0", b.fw)
+        // the window: 8 chunks out, never more
+        assertEquals(Mo.OTA_WINDOW, b.maxInFlight)
+        assertEquals((image.size + Mo.OTA_CHUNK_MAX - 1) / Mo.OTA_CHUNK_MAX, b.chunks)
+        assertEquals(100, pcts.last())
+        assertEquals(pcts.sorted(), pcts)
+    }
+
+    @Test fun aBoardInRecoveryIsNotRebooted() = runTest {
+        val b = board(Mo.IMAGE_RECOVERY).apply { why = "crashes"; mainValid = false }
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
+        assertFalse(Frames.REBOOT in b.asked)
+        assertArrayEquals(image, b.written)
+    }
+
+    @Test fun aLostChunkAndAMissedOneAreSentAgain() = runTest {
+        val b = board()
+        b.lose += 5 * Mo.OTA_CHUNK_MAX
+        b.refuse[20 * Mo.OTA_CHUNK_MAX] = Mo.OTA_OFFSET     // garbled: its RESULT says "not this offset"
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
+        assertArrayEquals(image, b.written)
+        assertTrue(b.chunks > (image.size + Mo.OTA_CHUNK_MAX - 1) / Mo.OTA_CHUNK_MAX)
+    }
+
+    @Test fun anOpenTransferIsAbortedAndBegunAgain() = runTest {
+        val b = board(Mo.IMAGE_RECOVERY)
+        b.result(Frames.OTA_BEGIN, Mo.otaBegin(10, ByteArray(32)), 1000)      // an earlier try left it open
+        b.beginBusyOnce = true
+        b.asked.clear()
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
+        assertEquals(listOf(Frames.OTA_BEGIN, Frames.OTA_ABORT, Frames.OTA_BEGIN), b.asked.take(3))
+    }
+
+    @Test fun theNewMainThatDoesNotStartLeavesTheBoardInRecovery() = runTest {
+        val b = board().apply { after = FakeMoBoard.After.DoesNotStart }
+        assertEquals(BoardFlash.Result.StayedInRecovery("crashes", true), BoardFlash.flash(b, image, "2.0.0"))
+    }
+
+    @Test fun anotherVersionAndNoBoardAtAllAreSaid() = runTest {
+        val b = board().apply { after = FakeMoBoard.After.OtherVersion }
+        assertEquals(BoardFlash.Result.OtherVersion("1.99.0"), BoardFlash.flash(b, image, "2.0.0"))
+        val c = board().apply { after = FakeMoBoard.After.NeverBack }
+        assertEquals(BoardFlash.Result.Late, BoardFlash.flash(c, image, "2.0.0"))
+    }
+
+    @Test fun theBoardsRefusalsAreCodeWords() = runTest {
+        suspend fun refused(b: FakeMoBoard, data: ByteArray = image): BoardFlash.Refused {
+            try {
+                BoardFlash.flash(b, data, "2.0.0")
+            } catch (e: BoardFlash.Refused) {
+                return e
+            }
+            fail("not refused")
+            throw IllegalStateException()
+        }
+        assertEquals("reboot: state", refused(board().apply { rebootCode = Mo.STATE }).message)
+        assertEquals("begin: ota_size (slot 1000 B)", refused(FakeMoBoard(backgroundScope, "1.99.0", slot = 1000)).message)
+        assertEquals("end: ota_sha", refused(board().apply { badShaAtEnd = true }).message)
+        val e = refused(board().apply { refuse[3 * Mo.OTA_CHUNK_MAX] = Mo.FLASH })
+        assertEquals(Frames.OTA_CHUNK, e.type)
+        assertEquals("chunk: flash", e.message)
+    }
+
+    @Test fun noLinkIsAnIoError() = runTest {
+        val gone = object : BoardFlash.Port {
+            override fun current(): Pair<Any, Mo.Hello>? = null
+            override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result = throw IOException("no link")
+        }
+        try {
+            BoardFlash.flash(gone, image, "2.0.0")
+            fail("flashed without a board")
+        } catch (e: IOException) {
+            assertEquals("no link", e.message)
+        }
+    }
+}

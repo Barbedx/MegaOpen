@@ -1,0 +1,144 @@
+package ua.megaopen.companion.update
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import ua.megaopen.companion.link.Frames
+import ua.megaopen.companion.link.Mo
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+
+/**
+ * A made-up board behind [BoardFlash.Port], as mo-protocol-2.0.md §4-6 has it: a main image
+ * that restarts into recovery on `REBOOT 1`, a recovery image that takes OTA_BEGIN / CHUNK /
+ * END and boots what it wrote. Restarts take [rebootMs] of [scope]'s (virtual) time, with no
+ * session meanwhile. [after] says how the written image behaves.
+ */
+class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: String = Mo.IMAGE_MAIN,
+                  val slot: Int = 3 shl 20, val rebootMs: Long = 4_000) : BoardFlash.Port {
+    enum class After { Starts, DoesNotStart, OtherVersion, NeverBack }
+
+    var after = After.Starts
+    /** The version the written image says it is. */
+    var newFw = ""
+    var why = ""
+    var mainValid = true
+    private var token: Any? = Any()
+
+    val asked = ArrayList<Int>()
+    /** Chunk offsets to drop once each, as if the frame never arrived: no RESULT. */
+    val lose = HashSet<Int>()
+    /** Chunk offsets to answer once each with a refusal of this code. */
+    val refuse = HashMap<Int, Int>()
+    /** REBOOT 1 answered with this instead of ok. */
+    var rebootCode = Mo.OK
+    var beginBusyOnce = false
+    var badShaAtEnd = false
+    var inFlight = 0
+    var maxInFlight = 0
+    var chunks = 0
+
+    private var open = false
+    private var size = 0
+    private var sha = ByteArray(0)
+    private val got = ByteArrayOutputStream()
+    val written: ByteArray get() = got.toByteArray()
+
+    override fun current(): Pair<Any, Mo.Hello>? = token?.let { it to hello() }
+
+    fun hello(): Mo.Hello = Mo.hello(JSONObject().put("proto", Frames.PROTO).put("fw", fw).put("image", image)
+        .put("why", if (image == Mo.IMAGE_RECOVERY) why else "").put("main", mainValid)
+        .put("caps", JSONArray(if (image == Mo.IMAGE_RECOVERY) listOf("ota") else listOf("can", "ring", "bb", "diag"))))
+
+    private fun restart(then: () -> Unit) {
+        token = null
+        open = false
+        scope.launch {
+            delay(rebootMs)
+            then()
+            token = Any()
+        }
+    }
+
+    private fun r(type: Int, code: Int, arg: Long = 0) = Mo.Result(type, code, arg)
+
+    override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result {
+        if (token == null) throw java.io.IOException("no link")
+        asked += type
+        inFlight++
+        maxInFlight = maxOf(maxInFlight, inFlight)
+        try {
+            delay(5)          // the link, both ways
+            return answer(type, payload, timeoutMs)
+        } finally {
+            inFlight--
+        }
+    }
+
+    private suspend fun answer(type: Int, p: ByteArray, timeoutMs: Long): Mo.Result {
+        val recovery = image == Mo.IMAGE_RECOVERY
+        when (type) {
+            Frames.REBOOT -> {
+                val to = p[0].toInt()
+                return when {
+                    to == Mo.TO_RECOVERY && !recovery -> {
+                        if (rebootCode != Mo.OK) return r(type, rebootCode)
+                        restart { image = Mo.IMAGE_RECOVERY; why = "manual" }
+                        r(type, Mo.OK)
+                    }
+                    to == Mo.TO_MAIN && recovery -> {
+                        if (!mainValid) return r(type, Mo.NO_MAIN)
+                        restart { image = Mo.IMAGE_MAIN; why = "" }
+                        r(type, Mo.OK)
+                    }
+                    else -> r(type, Mo.STATE)
+                }
+            }
+            Frames.OTA_BEGIN, Frames.OTA_CHUNK, Frames.OTA_END, Frames.OTA_ABORT -> if (!recovery) return r(type, Mo.NO_CAP)
+        }
+        val u32 = { at: Int -> (0 until 4).fold(0L) { a, i -> a or ((p[at + i].toLong() and 0xFF) shl (8 * i)) } }
+        return when (type) {
+            Frames.OTA_BEGIN -> {
+                if (open && beginBusyOnce) { beginBusyOnce = false; return r(type, Mo.BUSY) }
+                beginBusyOnce = false
+                val n = u32(0)
+                if (n == 0L || n > slot) return r(type, Mo.OTA_SIZE, slot.toLong())
+                open = true
+                size = n.toInt()
+                sha = p.copyOfRange(4, 36)
+                got.reset()
+                mainValid = false            // the slot is being overwritten
+                r(type, Mo.OK, slot.toLong())
+            }
+            Frames.OTA_CHUNK -> {
+                chunks++
+                val off = u32(0).toInt()
+                if (lose.remove(off)) { delay(timeoutMs); throw Mo.TimedOut() }
+                refuse.remove(off)?.let { return r(type, it) }
+                if (!open) return r(type, Mo.STATE)
+                if (off != got.size()) return r(type, Mo.OTA_OFFSET, got.size().toLong())
+                if (off + p.size - 4 > size) return r(type, Mo.OTA_SIZE, slot.toLong())
+                got.write(p, 4, p.size - 4)
+                r(type, Mo.OK, got.size().toLong())
+            }
+            Frames.OTA_END -> {
+                if (!open) return r(type, Mo.STATE)
+                open = false
+                if (got.size() != size) return r(type, Mo.OTA_SHORT, got.size().toLong())
+                val have = MessageDigest.getInstance("SHA-256").digest(got.toByteArray())
+                if (badShaAtEnd || !have.contentEquals(sha)) return r(type, Mo.OTA_SHA)
+                when (after) {
+                    After.Starts -> restart { image = Mo.IMAGE_MAIN; fw = newFw; mainValid = true; why = "" }
+                    After.OtherVersion -> restart { image = Mo.IMAGE_MAIN; mainValid = true; why = "" }
+                    After.DoesNotStart -> restart { image = Mo.IMAGE_RECOVERY; why = "crashes"; mainValid = true }
+                    After.NeverBack -> { token = null }
+                }
+                r(type, Mo.OK)
+            }
+            Frames.OTA_ABORT -> { open = false; r(type, Mo.OK) }
+            else -> r(type, Mo.NO_CAP)
+        }
+    }
+}

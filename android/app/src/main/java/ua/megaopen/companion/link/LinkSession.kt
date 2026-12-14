@@ -2,6 +2,7 @@ package ua.megaopen.companion.link
 
 import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,7 +24,9 @@ import ua.megaopen.companion.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import javax.net.ssl.HttpsURLConnection
@@ -65,9 +68,17 @@ abstract class Link {
 
     @Volatile protected var session: LinkSession? = null
 
+    protected val _mo = MutableStateFlow<MoUp?>(null)
+    /** The session that is up and the board's HELLO_ACK as protocol 3 reads it; a new value for each new session. */
+    val mo: StateFlow<MoUp?> = _mo
+
     val up: Boolean get() = session?.up == true
     /** The board's HELLO while up. */
     val hello: JSONObject? get() = session?.takeIf { it.up }?.hello
+
+    /** One protocol-3 request on the session that is up ([LinkSession.call]). */
+    suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean) =
+        (session?.takeIf { it.up } ?: throw IOException("no link")).call(type, payload, timeoutMs, take)
 
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
                         body: ByteArray? = null, timeoutMs: Long = Frames.Times.REQUEST_MS): HttpWire.Response =
@@ -76,6 +87,13 @@ abstract class Link {
     /** One BEAT frame (blocking write); false with no session. */
     fun beat(p: ByteArray): Boolean = session?.takeIf { it.up }?.beat(p) ?: false
 }
+
+/**
+ * A session that is up: its board's HELLO_ACK ([hello]) and the run before's last words
+ * (LAST_WORDS frames after it, §3 of mo-protocol-2.0.md: "" when the board has none; it
+ * completes once all have come, or fails with the session).
+ */
+class MoUp(val session: LinkSession, val hello: Mo.Hello, val lastWords: Deferred<String>)
 
 /**
  * The link's conversation over one [Pipe] (docs/design/usb-link.md): HELLO,
@@ -91,6 +109,8 @@ class LinkSession(
     private val pipe: Pipe,
     private val stats: MutableStateFlow<LinkStats>,
     private val events: MutableSharedFlow<JSONObject>,
+    /** Set to this session while it is up (the [Link]'s [Link.mo]); back to null when it ends. */
+    private val mo: MutableStateFlow<MoUp?> = MutableStateFlow(null),
     /** Called once, with why, when the session ends (either side). */
     private val ended: (String) -> Unit,
 ) {
@@ -149,6 +169,10 @@ class LinkSession(
             jobs += scope.launch { idleLoop() }
         }
         hello = j
+        val lw = j.optInt("lw")
+        if (lw <= 0) lastWords.complete("")
+        mo.value = MoUp(this, Mo.hello(j), lastWords)
+        if (done.get()) mo.value?.let { if (it.session === this) mo.compareAndSet(it, null) }   // closed meanwhile
         return j
     }
 
@@ -164,6 +188,10 @@ class LinkSession(
         for (ch in chans) synchronized(ch) { ch.waiter?.completeExceptionally(IOException(why)); ch.waiter = null }
         helloWait?.cancel()
         netJob?.wake { cancel = true }
+        for (c in calls.values) c.done.completeExceptionally(IOException(why))
+        calls.clear()
+        lastWords.completeExceptionally(IOException(why))
+        mo.value?.let { if (it.session === this) mo.compareAndSet(it, null) }
         ended(why)
     }
 
@@ -243,6 +271,19 @@ class LinkSession(
                     ch.waiter = null
                 }
             }
+            Frames.LAST_WORDS -> {
+                if (lastWords.isCompleted) return
+                lwBuf.write(f.payload)
+                if (f.fin) lastWords.complete(String(lwBuf.toByteArray(), Charsets.UTF_8))
+            }
+            Frames.RESULT, Frames.RING_INFO, Frames.RING_DATA, Frames.BB_INFO, Frames.BB_DATA, Frames.DIAG_RESP -> {
+                val c = calls[f.chan] ?: return       // a late answer to a request given up on
+                try {
+                    if (c.take(f)) c.done.complete(Unit)
+                } catch (e: Exception) {
+                    c.done.completeExceptionally(e)
+                }
+            }
             Frames.EVENT -> {
                 val j = try { JSONObject(String(f.payload)) } catch (e: Exception) { return }
                 events.tryEmit(j)
@@ -273,6 +314,38 @@ class LinkSession(
                 if (j.id == f.chan) j.wake { cancel = true }
             }
             else -> {}   // PONG; or a board newer than us: ignored
+        }
+    }
+
+    // ---- protocol 3 requests (docs/design/mo-protocol-2.0.md) ------------------
+
+    private class Call(val take: (Frames.Frame) -> Boolean) {
+        val done = CompletableDeferred<Unit>()
+    }
+    private val calls = ConcurrentHashMap<Int, Call>()
+    private val nextChan = AtomicInteger(0)
+    private val lastWords = CompletableDeferred<String>()
+    private val lwBuf = ByteArrayOutputStream()
+
+    /**
+     * One request of protocol 3: [payload] as a [type] frame on a fresh `chan` (1..65535,
+     * §2), then every reply frame on that chan (RESULT, RING_INFO/DATA, BB_INFO/DATA,
+     * DIAG_RESP) to [take] on the pipe's thread, until it returns true. Throws [Mo.TimedOut]
+     * after [timeoutMs] without the end, IOException on no link, a failed write or the session's end;
+     * an exception from [take] ends the call with it.
+     */
+    suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean) {
+        if (!up) throw IOException("no link")
+        val chan = nextChan.updateAndGet { it % 65535 + 1 }
+        val c = Call(take)
+        calls[chan] = c
+        try {
+            if (!withContext(Dispatchers.IO) { send(type, Frames.FIN, chan, payload) }) throw IOException("write")
+            withTimeout(timeoutMs) { c.done.await() }
+        } catch (e: TimeoutCancellationException) {
+            throw Mo.TimedOut()
+        } finally {
+            calls.remove(chan)
         }
     }
 

@@ -141,7 +141,7 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         val pipe = BlePipe(ctx, dev) { _state.value = State.Pairing(label) }
         pipe.open(auto)?.let { return it }
         val end = CompletableDeferred<String>()
-        val s = LinkSession(scope, pipe, _stats, _events) { end.complete(it) }
+        val s = LinkSession(scope, pipe, _stats, _events, _mo) { end.complete(it) }
         session = s
         try {
             val hello = s.open(Frames.Times.HELLO_BLE_MS) ?: return end.await()

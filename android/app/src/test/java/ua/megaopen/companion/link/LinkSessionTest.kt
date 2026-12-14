@@ -61,10 +61,22 @@ class LinkSessionTest {
             when (f.type) {
                 Frames.HELLO -> if (answerHello) {
                     reply(Frames.HELLO_ACK, 0, JSONObject().put("proto", proto).put("fw", "1.9.9").put("name", "MegaOpen-TEST")
-                        .put("chans", 2).put("via", "ble").toString().toByteArray())
+                        .put("chans", 2).put("via", "ble").put("boot", 12).put("image", "main").put("lw", LAST_WORDS.length)
+                        .toString().toByteArray())
+                    // the run before's last words, in two frames
+                    val lw = LAST_WORDS.toByteArray()
+                    reply(Frames.LAST_WORDS, 0, lw.copyOfRange(0, 10), fin = false)
+                    reply(Frames.LAST_WORDS, 1, lw.copyOfRange(10, lw.size))
                     reply(Frames.EVENT, 0, """{"t":"alert","seq":1,"sig":"fuel"}""".toByteArray())
                 }
                 Frames.PING -> if (pong) reply(Frames.PONG, f.chan, f.payload)
+                Frames.REBOOT -> reply(Frames.RESULT, f.chan, byteArrayOf(Frames.REBOOT.toByte(), 0, 0, 0, 0, 0, 0, 0))
+                Frames.RING_PULL -> {
+                    // a stale frame on another chan first, then two data frames and the end
+                    reply(Frames.RING_DATA, f.chan + 1000, ByteArray(12) + "stale".toByteArray())
+                    reply(Frames.RING_DATA, f.chan, ByteArray(12) + "ab".toByteArray(), fin = false)
+                    reply(Frames.RING_DATA, f.chan, ByteArray(12) + "cd".toByteArray())
+                }
                 Frames.HTTP_REQ -> {
                     req.getOrPut(f.chan) { ByteArrayOutputStream() }.write(f.payload)
                     if (f.fin && staleFirst) {
@@ -103,8 +115,10 @@ class LinkSessionTest {
         }
     }
 
+    private val mo = MutableStateFlow<MoUp?>(null)
+
     private fun session(board: Pipe, ended: (String) -> Unit = {}) =
-        LinkSession(scope, board, MutableStateFlow(LinkStats()), events, ended)
+        LinkSession(scope, board, MutableStateFlow(LinkStats()), events, mo, ended)
 
     private val events = MutableSharedFlow<JSONObject>(replay = 4)
 
@@ -124,6 +138,39 @@ class LinkSessionTest {
         assertEquals("""posted {"state":"none"}""", p.text())
         s.close("test")
         assertTrue(board.closed)
+    }
+
+    @Test fun protocol3CallsAndTheLastWords() = runBlocking {
+        val board = FakeBoard()
+        val s = session(board)
+        assertNotNull(s.open(3_000))
+        val up = mo.value!!
+        assertEquals(12L, up.hello.boot)
+        assertEquals(LAST_WORDS, withTimeout(3_000) { up.lastWords.await() })
+
+        var res: Mo.Result? = null
+        s.call(Frames.REBOOT, Mo.reboot(Mo.TO_RECOVERY), 3_000) { f -> res = Mo.result(f.payload); true }
+        assertEquals(Mo.Result(Frames.REBOOT, Mo.OK, 0), res)
+
+        val got = StringBuilder()
+        s.call(Frames.RING_PULL, Mo.ringPull(Mo.RING_LOG, 0, 0), 3_000) { f ->
+            got.append(String(Mo.ringData(f.payload)!!.bytes))
+            f.fin
+        }
+        assertEquals("abcd", got.toString())
+        s.close("test")
+        assertNull(mo.value)
+    }
+
+    @Test fun aCallWithNoAnswerTimesOut() = runBlocking {
+        val s = session(FakeBoard())
+        assertNotNull(s.open(3_000))
+        try {
+            s.call(Frames.BB_SAVE, ByteArray(0), 300) { true }
+            org.junit.Assert.fail("answered")
+        } catch (e: Mo.TimedOut) {
+        }
+        s.close("test")
     }
 
     @Test fun pingsEverySecond() = runBlocking {
@@ -168,5 +215,9 @@ class LinkSessionTest {
         assertNull(s.open(300))
         assertEquals("no HELLO from the board", why)
         assertTrue(board.closed)
+    }
+
+    private companion object {
+        const val LAST_WORDS = "E [wdt] task_wdt: car\nI [hb] up 59 s\n"
     }
 }

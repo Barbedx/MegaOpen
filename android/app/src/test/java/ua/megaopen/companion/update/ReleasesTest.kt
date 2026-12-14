@@ -98,13 +98,6 @@ class ReleasesTest {
         assertTrue(noBoard.nothing)
     }
 
-    @Test fun theUploadIsOneFilePart() {
-        val body = String(BoardFlash.multipart("B", "fw.bin", byteArrayOf(65, 66)), Charsets.ISO_8859_1)
-        assertEquals("--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fw.bin\"\r\n" +
-            "Content-Type: application/octet-stream\r\n\r\nAB\r\n--B--\r\n", body)
-        assertEquals("b86fc6b051f63d73de262d4c34e3a0a9", BoardFlash.md5(byteArrayOf(65, 66)))
-    }
-
     @Test fun theAppsLineNamesAMissingOne() {
         assertEquals("tablet apps: com.syu.ms 1.0 (190000000), com.syu.canbus absent",
             ua.megaopen.companion.board.DeviceInfo.apps(listOf("com.syu.ms" to "1.0 (190000000)", "com.syu.canbus" to null)))

@@ -45,7 +45,7 @@ import ua.megaopen.companion.settings.Settings
  * and none is said twice.
  */
 class BoardConnection(ctx: Context, private val scope: CoroutineScope, private val settings: Settings,
-                      private val usb: UsbLink, private val ble: BleLink) {
+                      val usb: UsbLink, val ble: BleLink) {
     sealed interface State {
         data object Starting : State
         /** Looking for the board on WiFi. */
