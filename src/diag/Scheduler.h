@@ -33,6 +33,9 @@ namespace Diag
             : _app(false), _tx(tx), _rx(rx), _room(room), _cap(cap), _timeoutMs(timeoutMs) {}
         // The OBD adapter's: the pair, the room and the timeout per request.
         Port() : _app(true) {}
+        // An app-path port that does not hold its ECU against our polls (the
+        // DDT watch: a read every second would keep the engine's away for good).
+        void noHold() { _holds = false; }
         Port(const Port&) = delete;
         Port& operator=(const Port&) = delete;
 
@@ -63,6 +66,7 @@ namespace Diag
         void fail(Status s, const char* gate) { _queued = false; _st = s; _gate = gate; }
 
         bool           _app;
+        bool           _holds = true;
         uint32_t       _tx = 0, _rx = 0;
         uint8_t*       _room = nullptr;
         uint16_t       _cap = 0;

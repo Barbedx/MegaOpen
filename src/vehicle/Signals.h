@@ -315,6 +315,12 @@ namespace Vehicle
         SIG_IND_CUR_R,
         SIG_ENG_DTC_N,
         SIG_ENG_BATT,          // V x100
+        // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
+        // their own (owner 2026-12-14), named at run time by the car file's
+        // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
+        // ids a byte has left beside the 64 user slots.
+        SIG_DDT_0,
+        SIG_DDT_LAST = SIG_DDT_0 + 5,
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
@@ -365,6 +371,8 @@ namespace Vehicle
     // them). Readers on any task see the old set or the new one, never half
     // of one (two tables, the live one swapped). One writer: the car task.
     void setUserSignals(const UserDef* defs);
+    // A DDT watch slot's name (i < 6); "" frees it.
+    void setDdtSignal(uint8_t i, const char* name, const char* unit, uint8_t decimals);
 
     // Is this signal's value trustworthy: bound to CAN by rows that are all
     // measured (no DF_HYPOTHESIS), and not pinned. The car task owns the

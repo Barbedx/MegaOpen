@@ -677,6 +677,16 @@ void WebUi::mapToFile(ChunkOut& out)
     if (haveC) { out.put(",\"hu\":");       serializeJson(o["hu"], w); }
     if (haveF) { out.put(",\"formulas\":"); serializeJson(o["formulas"], w); }
     if (haveR) { out.put(",\"rules\":");    serializeJson(o["rules"], w); }
+#if FEATURE_DIAG
+    {                                       // the DDT watch's rows
+        Diag::Ddt::RowSet ws;
+        App::CarDiag::watchRows(ws);
+        JsonDocument wd(&PsramJson::instance());
+        CarFile::putWatch(wd.to<JsonObject>(), ws);
+        out.put(",\"watch\":");
+        serializeJson(wd["watch"], w);
+    }
+#endif
 }
 
 const char* WebUi::mapFromFile(JsonObjectConst file, bool dry, FileParts& in)
@@ -727,7 +737,24 @@ const char* WebUi::mapFromFile(JsonObjectConst file, bool dry, FileParts& in)
         if (!Vehicle::Rules::check(*rs, pr)) return pr.e.code ? pr.e.code : "rules";
         in.rules = true;
     }
+#if FEATURE_DIAG
+    // The DDT watch's rows (step 9).
+    static Diag::Ddt::RowSet watch;
+    bool haveW = false;
+    if (!file["watch"].isNull()) {
+        if (const char* why = CarFile::getWatch(file, watch)) return why;
+        haveW = true;
+        in.watch = true;
+    }
+#endif
     if (dry) return nullptr;
+#if FEATURE_DIAG
+    if (haveW) {
+        if (!CarStore::saveWatch(watch)) return "file_failed";
+        App::CarDiag::setWatchRows(watch);
+        LOGI("map", "DDT watch from a settings file: %u row(s)", (unsigned)watch.n);
+    }
+#endif
 
     if (in.formulas) {
         if (!App::Car::formulaSet().edit([&](Vehicle::FormulaSet& f) { f = *fs; })) return "busy";
@@ -1003,6 +1030,41 @@ void WebUi::routesDiag()
             default: return r->reply(400, "text/plain", "param id");   // the broadcast is passive
         }
         if (why) return r->reply(400, "text/plain", why);
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // ---- /api/watch — the DDT watch's rows (CAN architecture §2.5, step 9) ----
+    // GET {on, rows:[{...the car file's row..., state, value?, agoMs?}]};
+    // POST {rows:[...]}: the whole set, checked (CarFile::getWatch) and saved
+    // to the car file; the switch is /api/sources' ddt_watch.
+    route("/api/watch", HTTP_GET, [](PsychicRequest* r) {
+        Diag::Ddt::RowSet rs;
+        App::CarDiag::watchRows(rs);
+        App::CarDiag::WatchView v;
+        App::CarDiag::watchView(v);
+        JsonDocument d(&PsramJson::instance());
+        d["on"] = App::CarDiag::ddtOn();
+        d["state"] = App::CarDiag::ddtState();
+        JsonArray a = d["rows"].to<JsonArray>();
+        for (uint8_t i = 0; i < rs.n; ++i) {
+            JsonObject o = a.add<JsonObject>();
+            CarFile::watchRowTo(o, rs.rows[i]);
+            if (i < v.n) {
+                o["state"] = v.r[i].state;
+                if (v.r[i].have) { o["value"] = v.r[i].v; o["agoMs"] = v.r[i].agoMs; }
+            }
+        }
+        return replyDoc(r, d);
+    });
+    route("/api/watch", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        JsonDocument w(&PsramJson::instance());
+        w["watch"] = d["rows"];
+        Diag::Ddt::RowSet rs;
+        if (const char* why = CarFile::getWatch(w.as<JsonObjectConst>(), rs)) return r->reply(400, "text/plain", why);
+        if (!CarStore::saveWatch(rs)) return r->reply(500, "text/plain", "file_failed");
+        App::CarDiag::setWatchRows(rs);
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 

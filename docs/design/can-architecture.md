@@ -361,5 +361,5 @@ logic keeps its code with `s_ex/s_uex/s_eex` as ports.
 - [x] 6. origin per signal (`Vehicle::Origin`, set by every writer; /api/map live rows carry it as a 7th element; `fromDiag()` kept for the catalog only, runtime uses the origin; the src letters stay for the page and Companion)
 - [x] 7. UCH / engine values as signals (`ind_fault_l/r`, `ind_cur_l/r`, `eng_dtc_n`, `eng_batt`, origin diag; not on the HU by default); the car task wakes the ui task when a shown signal changed (`Ui::watches`); cabin vs setpoint tests (test_formulas, test_pane)
 - [x] 8. sources table (`src/diag/Sources.*`), `GET/POST /api/sources` over the old setters; the DDT watch's own switch `diag/ddtw` (read tier, no TCP 35000); the web page list not done (the diag card keeps its switches)
-- [ ] 9. DdtWatch + car file `watch` section
-- [ ] 10. Companion «Моніторинг» / «Діагностика»
+- [x] 9. DdtWatch (`src/diag/DdtWatch.*`) + the car file's `watch` section (CarFile, CarStore, the settings file, so CfgSync carries it); 6 rows (SIG_DDT_0..5: the ids a byte has left beside the 64 user slots, not 16), read tier only (refused at parse, parked at run), its own port at the lowest priority taking no ECU hold; `GET/POST /api/watch`; bench: rows saved, a clear refused, parked and polling states
+- [~] 10. Companion «Моніторинг» done (4dcb539, Service › «Моніторинг»); «Діагностика» (the DDT subset asset, ECU scan, browse, take a parameter as a watch row) NOT started

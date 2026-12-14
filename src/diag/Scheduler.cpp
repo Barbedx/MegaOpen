@@ -153,7 +153,7 @@ namespace Diag
                 _cur = &p;
                 _curAt = now;
                 ++_st.sent;
-                if (p._app) hold(p._tx, now + APP_HOLD_MS);
+                if (p._app && p._holds) hold(p._tx, now + APP_HOLD_MS);
                 if (!_tp.start(p._tx, p._rx, p._req, p._n, now, p._timeoutMs)) finish(now);   // SendFailed
                 break;
             }

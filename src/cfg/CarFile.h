@@ -7,6 +7,7 @@
 #include "../proto/canbox/Protocol.h"
 #include "../vehicle/Formulas.h"
 #include "../vehicle/Rules.h"
+#include "../diag/DdtWatch.h"
 
 // The car's configuration as one JSON document (docs/design/rules.md, slice 1):
 // what /cfg/car.json in LittleFS holds (CarStore) and what a settings file
@@ -82,6 +83,16 @@ namespace CarFile
     // Keys::EFFECTS[].field names: action | codeHex | codeHex+data | arg}.
     void        ruleRowTo(JsonObject o, const Vehicle::RuleRow& r);
     const char* ruleRowFrom(JsonObjectConst o, Vehicle::RuleRow& r);
+
+    // ---- the DDT watch (Diag::Ddt, CAN architecture step 9) -----------------------
+    // `car["watch"]`: [{"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,
+    // "len":16,"signed":false,"mul":1,"div":100,"add":0,"name":"ddt_batt",
+    // "unit":"V","dec":2}], at most Diag::Ddt::ROWS.
+    void        putWatch(JsonObject car, const Diag::Ddt::RowSet& set);
+    // nullptr = read; "watch: missing" = none; else why, the set empty.
+    const char* getWatch(JsonObjectConst car, Diag::Ddt::RowSet& set);
+    void        watchRowTo(JsonObject o, const Diag::Ddt::Row& r);
+    const char* watchRowFrom(JsonObjectConst o, Diag::Ddt::Row& r);
 
     // ---- one field rule, as /api/hu/fields and the file write it ----------------
     // {"from":"own"|"sig"|"k"|"off","src","mul","div","add"}; the length written.

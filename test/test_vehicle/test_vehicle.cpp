@@ -114,6 +114,7 @@ void test_pin_is_clamped_to_the_signal_range()
 void test_every_signal_has_metadata()
 {
     for (uint8_t i = 0; i < SIG_USER_0; ++i) {
+        if (i >= SIG_DDT_0 && i <= SIG_DDT_LAST) continue;   // the DDT watch's slots: below
         const Meta& m = meta(i);
         TEST_ASSERT_NOT_NULL(m.name);
         TEST_ASSERT_TRUE(m.name[0] != '?' && m.name[0]);
@@ -121,6 +122,14 @@ void test_every_signal_has_metadata()
         TEST_ASSERT_TRUE(exists(i));
         TEST_ASSERT_EQUAL_UINT8(i, sigByName(m.name));   // names are unique
     }
+    // The DDT watch's slots (step 9): free until a watch row names one.
+    for (uint8_t i = SIG_DDT_0; i <= SIG_DDT_LAST; ++i) TEST_ASSERT_FALSE(exists(i));
+    setDdtSignal(1, "ddt_boost", "mbar", 0);
+    TEST_ASSERT_TRUE(exists(SIG_DDT_0 + 1));
+    TEST_ASSERT_EQUAL_UINT8(SIG_DDT_0 + 1, sigByName("ddt_boost"));
+    TEST_ASSERT_EQUAL_STRING("mbar", meta(SIG_DDT_0 + 1).unit);
+    setDdtSignal(1, "", "", 0);
+    TEST_ASSERT_FALSE(exists(SIG_DDT_0 + 1));
     // The user slots: free until a formula names one, and then like any other.
     for (uint8_t i = SIG_USER_0; i < SIG_COUNT; ++i) {
         TEST_ASSERT_EQUAL_STRING("", meta(i).name);

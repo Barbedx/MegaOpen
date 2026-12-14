@@ -3,6 +3,7 @@
 #if FEATURE_DIAG
 #include <stdint.h>
 #include "../bus/Frame.h"
+#include "../diag/DdtWatch.h"
 
 namespace Vehicle { class State; }
 
@@ -119,7 +120,16 @@ namespace App
         // on does not open the ELM's TCP 35000. NVS "diag/ddtw", off by default.
         const char* setDdt(bool on);
         bool        ddtOn();
-        const char* ddtState();           // off | idle | (step 9: polling, parked)
+        const char* ddtState();           // off | idle (no rows) | polling | parked (every row)
+        // The car file's watch rows (CarStore "watch"); any task: staged for
+        // the car task, which loads them and names the SIG_DDT_* slots.
+        void setWatchRows(const Diag::Ddt::RowSet& set);
+        void watchRows(Diag::Ddt::RowSet& out);
+        struct WatchView {
+            uint8_t n = 0;
+            struct R { const char* state; bool have; int32_t v; uint32_t agoMs; } r[Diag::Ddt::ROWS] = {};
+        };
+        void watchView(WatchView& out);
 
         // ---- the OBD adapter (docs/design/obd-adapter.md, src/diag/ObdGate.h) --------
         // NVS "diag/obd", off by default. While on, an app's request (obdCall)

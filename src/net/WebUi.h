@@ -375,8 +375,8 @@ private:
     // applies and saves them; nullptr or a refusal code. `in` says which parts
     // the file carried (the import preview names them).
     struct FileParts {
-        bool map = false, hu = false, formulas = false, rules = false;
-        bool any() const { return map || hu || formulas || rules; }
+        bool map = false, hu = false, formulas = false, rules = false, watch = false;
+        bool any() const { return map || hu || formulas || rules || watch; }
     };
     void mapToFile(ChunkOut& out);
     const char* mapFromFile(JsonObjectConst file, bool dry, FileParts& in);

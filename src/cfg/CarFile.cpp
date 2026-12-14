@@ -1,5 +1,6 @@
 #include "CarFile.h"
 #include "../utils/Hex.h"
+#include "../diag/ObdGate.h"
 #include <initializer_list>
 #include <stdio.h>
 #include <string.h>
@@ -452,6 +453,98 @@ namespace CarFile
             }
             if (clear) continue;
             if (!m.set(r)) { m.clearAll(); return "rows_max 29"; }
+        }
+        return nullptr;
+    }
+}
+
+namespace CarFile
+{
+    void watchRowTo(JsonObject o, const Diag::Ddt::Row& r)
+    {
+        char tx[8], req[16];
+        snprintf(tx, sizeof(tx), "%03X", (unsigned)r.tx);
+        static const char H[] = "0123456789ABCDEF";
+        size_t k = 0;
+        for (uint8_t i = 0; i < r.n && k + 2 < sizeof(req); ++i) { req[k++] = H[r.req[i] >> 4]; req[k++] = H[r.req[i] & 15]; }
+        req[k] = 0;
+        o["tx"] = tx;
+        o["req"] = req;
+        o["ms"] = r.intervalMs;
+        o["byte"] = r.ex.byte;
+        o["bit"] = r.ex.bit;
+        o["len"] = r.ex.len;
+        o["signed"] = r.ex.sign;
+        o["mul"] = r.ex.mul;
+        o["div"] = r.ex.div;
+        o["add"] = r.ex.add;
+        o["name"] = r.name;
+        o["unit"] = r.unit;
+        o["dec"] = r.decimals;
+    }
+
+    const char* watchRowFrom(JsonObjectConst o, Diag::Ddt::Row& r)
+    {
+        r = Diag::Ddt::Row();
+        const char* tx = o["tx"] | "";
+        const char* req = o["req"] | "";
+        char* end = nullptr;
+        r.tx = strtoul(tx, &end, 16);
+        if (!tx[0] || strlen(tx) > 3 || !end || *end) return "watch: tx";
+        const size_t hn = strlen(req);
+        if (!hn || hn % 2 || hn / 2 > sizeof(r.req)) return "watch: req";
+        for (size_t i = 0; i < hn / 2; ++i) {
+            const int a = Hex::nibble(req[2 * i]), b = Hex::nibble(req[2 * i + 1]);
+            if (a < 0 || b < 0) return "watch: req";
+            r.req[i] = (uint8_t)(a << 4 | b);
+        }
+        r.n = (uint8_t)(hn / 2);
+        // The watch reads only: the adapter's read tier, never armed (Diag::Obd::check).
+        if (Diag::Obd::check(r.tx, r.req, r.n, false, false) != Diag::Obd::Verdict::Ok) return "watch: not_read";
+        r.intervalMs = o["ms"] | 1000;
+        const int byte = o["byte"] | 1, bit = o["bit"] | 0, len = o["len"] | 8;
+        if (byte < 1 || byte > 255 || bit < 0 || bit > 7 || len < 1 || len > 32) return "watch: bits";
+        r.ex.byte = (uint8_t)byte;
+        r.ex.bit = (uint8_t)bit;
+        r.ex.len = (uint8_t)len;
+        r.ex.sign = o["signed"] | false;
+        r.ex.mul = o["mul"] | 1;
+        r.ex.div = o["div"] | 1;
+        r.ex.add = o["add"] | 0;
+        if (!r.ex.div) return "watch: div";
+        const char* name = o["name"] | "";
+        const size_t nn = strlen(name);
+        if (!nn || nn > Diag::Ddt::NAME_LEN) return "watch: name";
+        for (size_t i = 0; i < nn; ++i) {
+            const char ch = name[i];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) return "watch: name";
+        }
+        // A built-in's name stays the built-in's.
+        const uint8_t s = Vehicle::sigByName(name);
+        if (s < Vehicle::SIG_DDT_0 || (s > Vehicle::SIG_DDT_LAST && s < Vehicle::SIG_COUNT)) return "watch: name";
+        strcpy(r.name, name);
+        strncpy(r.unit, o["unit"] | "", sizeof(r.unit) - 1);
+        const int dec = o["dec"] | 0;
+        r.decimals = (uint8_t)(dec < 0 ? 0 : dec > 3 ? 3 : dec);
+        return nullptr;
+    }
+
+    void putWatch(JsonObject car, const Diag::Ddt::RowSet& set)
+    {
+        JsonArray a = car["watch"].to<JsonArray>();
+        for (uint8_t i = 0; i < set.n; ++i) watchRowTo(a.add<JsonObject>(), set.rows[i]);
+    }
+
+    const char* getWatch(JsonObjectConst car, Diag::Ddt::RowSet& set)
+    {
+        set.n = 0;
+        if (!car["watch"].is<JsonArrayConst>()) return "watch: missing";
+        for (JsonObjectConst o : car["watch"].as<JsonArrayConst>()) {
+            if (set.n >= Diag::Ddt::ROWS) { set.n = 0; return "watch: rows"; }
+            if (const char* why = watchRowFrom(o, set.rows[set.n])) { set.n = 0; return why; }
+            for (uint8_t k = 0; k < set.n; ++k)
+                if (!strcmp(set.rows[k].name, set.rows[set.n].name)) { set.n = 0; return "watch: name"; }
+            ++set.n;
         }
         return nullptr;
     }

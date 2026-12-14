@@ -213,6 +213,12 @@ namespace CarStore
     }
     bool factoryRules() { return dropPart("rules"); }
 
+    void loadWatch(Diag::Ddt::RowSet& set) { loadPart("watch", set, CarFile::getWatch); }
+    bool saveWatch(const Diag::Ddt::RowSet& set)
+    {
+        return savePart([&](JsonObject car) { CarFile::putWatch(car, set); });
+    }
+
     bool saveFields(const Canbox::Protocol& p, const Canbox::FieldMap& m)
     {
         return savePart([&](JsonObject car) { CarFile::putFields(car, p, m); });

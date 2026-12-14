@@ -419,6 +419,11 @@ void setup()
 #if FEATURE_DIAG
         App::CarDiag::begin(&g_state);   // the switches, before the car task runs
         App::ObdElm::begin();            // the ELM327 on TCP 35000, when the adapter is on
+        {                                // the DDT watch's rows (the car file's "watch")
+            Diag::Ddt::RowSet ws;
+            CarStore::loadWatch(ws);
+            App::CarDiag::setWatchRows(ws);
+        }
 #endif
         App::Car::begin(cs);
         App::Car::setGears(g_cfg.s().gearRatio);

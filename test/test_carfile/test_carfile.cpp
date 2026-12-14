@@ -345,6 +345,53 @@ void test_the_factory_fuel_rule_waits_for_a_steady_lamp()
     TEST_ASSERT_EQUAL_STRING("fuel_low", e["rules"][1]["when"].as<const char*>());
 }
 
+// The DDT watch's rows (CAN architecture step 9): both ways, and what is refused.
+void test_the_watch_section_round_trips_and_refuses()
+{
+    JsonDocument d;
+    deserializeJson(d, R"({"watch":[{"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,"len":16,"signed":false,"mul":1,"div":100,"add":0,"name":"ddt_batt","unit":"V","dec":2},{"tx":"744","req":"21C1","name":"ddt_cabin","byte":9,"add":-40}]})");
+    Diag::Ddt::RowSet set;
+    TEST_ASSERT_NULL(CarFile::getWatch(d.as<JsonObjectConst>(), set));
+    TEST_ASSERT_EQUAL_UINT8(2, set.n);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, set.rows[0].tx);
+    TEST_ASSERT_EQUAL_UINT8(2, set.rows[0].n);
+    TEST_ASSERT_EQUAL_HEX8(0xA0, set.rows[0].req[1]);
+    TEST_ASSERT_EQUAL_UINT8(16, set.rows[0].ex.len);
+    TEST_ASSERT_EQUAL_INT32(100, set.rows[0].ex.div);
+    TEST_ASSERT_EQUAL_STRING("ddt_batt", set.rows[0].name);
+    TEST_ASSERT_EQUAL_INT32(-40, set.rows[1].ex.add);
+    TEST_ASSERT_EQUAL_UINT8(8, set.rows[1].ex.len);           // the defaults
+    JsonDocument o;
+    CarFile::putWatch(o.to<JsonObject>(), set);
+    Diag::Ddt::RowSet back;
+    TEST_ASSERT_NULL(CarFile::getWatch(o.as<JsonObjectConst>(), back));
+    TEST_ASSERT_EQUAL_UINT8(2, back.n);
+    TEST_ASSERT_EQUAL_STRING("21A0", o["watch"][0]["req"].as<const char*>());
+    TEST_ASSERT_EQUAL_STRING("ddt_cabin", back.rows[1].name);
+
+    const char* bad[] = {
+        R"({"watch":[{"tx":"7E0","req":"21A0","name":"speed"}]})",                      // a built-in's name
+        R"({"watch":[{"tx":"7E0","req":"21A0","name":"Bad Name"}]})",
+        R"({"watch":[{"tx":"7E0","req":"21A0FF00FF00FF00","name":"x"}]})",            // longer than a frame
+        R"({"watch":[{"tx":"7E0","req":"21A","name":"x"}]})",
+        R"({"watch":[{"tx":"7E0","req":"21A0","name":"x","div":0}]})",
+        R"({"watch":[{"tx":"7E0","req":"21A0","name":"x","len":33}]})",
+        R"({"watch":[{"tx":"7E0","req":"21A0","name":"x"},{"tx":"744","req":"21C1","name":"x"}]})",   // twice
+        R"({"watch":[{"tx":"7E0","req":"14FF00","name":"x"}]})",                     // a clear: reads only
+        R"({"watch":[{"tx":"7E3","req":"21A0","name":"x"}]})",                       // not in the table
+    };
+    for (const char* b : bad) {
+        JsonDocument e;
+        deserializeJson(e, b);
+        Diag::Ddt::RowSet r;
+        TEST_ASSERT_NOT_NULL(CarFile::getWatch(e.as<JsonObjectConst>(), r));
+        TEST_ASSERT_EQUAL_UINT8(0, r.n);
+    }
+    JsonDocument none;
+    deserializeJson(none, "{}");
+    TEST_ASSERT_EQUAL_STRING("watch: missing", CarFile::getWatch(none.as<JsonObjectConst>(), set));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -358,5 +405,6 @@ int main(int, char**)
     RUN_TEST(test_a_rule_reads_like_the_api_sends_it);
     RUN_TEST(test_an_older_file_gains_the_reminder_rows);
     RUN_TEST(test_the_factory_fuel_rule_waits_for_a_steady_lamp);
+    RUN_TEST(test_the_watch_section_round_trips_and_refuses);
     return UNITY_END();
 }

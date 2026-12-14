@@ -4,6 +4,7 @@
 #include "../proto/canbox/Protocol.h"
 #include "../vehicle/Formulas.h"
 #include "../vehicle/Rules.h"
+#include "../diag/DdtWatch.h"
 
 // The car's configuration on the board: /cfg/car.json in LittleFS (CarFile's
 // document, by signal NAME), held in PSRAM while the board runs. NVS is 20 kB
@@ -51,6 +52,10 @@ namespace CarStore
     bool backup();
     // Called after every write of the file, on the writer's task.
     void onSaved(void (*fn)());
+
+    // The DDT watch's rows; none in the file = none.
+    void loadWatch(Diag::Ddt::RowSet& set);
+    bool saveWatch(const Diag::Ddt::RowSet& set);
 
     // The rules; none in the file = the factory set (RuleSet::factory).
     void loadRules(Vehicle::RuleSet& set);

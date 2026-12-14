@@ -8,6 +8,7 @@
 #include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
 #include "../diag/Scheduler.h"
+#include "../diag/DdtWatch.h"
 #include "RequestReply.h"
 #include "freertos/queue.h"
 #include "esp_heap_caps.h"
@@ -192,7 +193,19 @@ namespace App
             Diag::Port      s_app;                   // the app's port: the first client
             // Normal mode is a lease (the scheduler switches the controller):
             // the app after its last request, each of our reads while it runs.
-            enum : uint8_t { LEASE_APP = 0, LEASE_CLIM, LEASE_ENG, LEASE_UCH, LEASE_SWEEP };
+            enum : uint8_t { LEASE_APP = 0, LEASE_CLIM, LEASE_ENG, LEASE_UCH, LEASE_SWEEP, LEASE_DDT };
+
+            // ---- the DDT watch (step 9): rows from the car file, the app's path
+            // (read tier only, never armed), its own port at the lowest priority.
+            Diag::Port        s_ddtPort;
+            uint8_t           s_ddtRoom[128];
+            Diag::Ddt::Watch  s_watch;
+            int               s_ddtRow = -1;
+            bool              s_ddtWasOn = false;
+            Diag::Ddt::RowSet s_rowsStaged;          // under s_mux
+            std::atomic<bool> s_rowsNew{false};
+            CarDiag::WatchView s_wv;                 // under s_mux
+            uint32_t          s_ddtAt[Diag::Ddt::ROWS] = {};
             constexpr uint32_t LEASE_MS = 200;      // renewed every loop while it holds
             void schedTick(uint32_t now, ::Mcp2518Source& bus) { s_sched.tick(now, false, bus.txFault(), bus.transmitting()); }
             RR::Channel   s_obdRR;
@@ -1173,6 +1186,70 @@ namespace App
                 return true;
             }
 
+            const char* wstate(Diag::Ddt::State s)
+            {
+                switch (s) { case Diag::Ddt::State::Idle: return "idle"; case Diag::Ddt::State::Waiting: return "waiting";
+                             case Diag::Ddt::State::Parked: return "parked"; default: return "off"; }
+            }
+
+            // The DDT watch: its rows' requests through the scheduler (the car task).
+            void ddtLoop(uint32_t now)
+            {
+                using P = Diag::Port::Status;
+                if (s_rowsNew.exchange(false)) {
+                    Diag::Ddt::RowSet rs;
+                    portENTER_CRITICAL(&s_mux);
+                    rs = s_rowsStaged;
+                    portEXIT_CRITICAL(&s_mux);
+                    const uint8_t live = s_watch.load(rs.rows, rs.n);
+                    for (uint8_t i = 0; i < Diag::Ddt::ROWS; ++i)
+                        Vehicle::setDdtSignal(i, i < rs.n ? rs.rows[i].name : "", i < rs.n ? rs.rows[i].unit : "",
+                                              i < rs.n ? rs.rows[i].decimals : 0);
+                    s_ddtRow = -1;
+                    memset(s_ddtAt, 0, sizeof(s_ddtAt));
+                    LOGI("diag", "DDT watch: %u row(s), %u live", (unsigned)rs.n, (unsigned)live);
+                }
+                const bool on = s_ddtOn.load(std::memory_order_relaxed);
+                if (on && !s_ddtWasOn) s_watch.unpark();
+                s_ddtWasOn = on;
+                // A request out: its result first.
+                if (s_ddtRow >= 0 && s_ddtPort.status() != P::Waiting) {
+                    const uint8_t i = (uint8_t)s_ddtRow;
+                    const P st = s_ddtPort.status();
+                    int32_t v = 0;
+                    if (st == P::SendFailed && s_ddtPort.gate()[0]) s_watch.again(i);   // not sent: no miss
+                    else if (s_watch.done(i, st == P::Ok, st == P::Negative || st == P::Refused, s_ddtPort.reply(),
+                                          s_ddtPort.replyLen(), now, v) && s_state) {
+                        s_state->set((uint8_t)(Vehicle::SIG_DDT_0 + i), v, now, Vehicle::Origin::diag(s_watch.row(i).tx));
+                        s_ddtAt[i] = now ? now : 1;
+                    }
+                    if (s_watch.state(i) == Diag::Ddt::State::Parked)
+                        LOGW("diag", "DDT watch: %s parked (%s)", s_watch.row(i).name, Diag::Port::statusId(st));
+                    s_ddtPort.clear();
+                    s_ddtRow = -1;
+                }
+                // The view.
+                portENTER_CRITICAL(&s_mux);
+                s_wv.n = s_watch.count();
+                for (uint8_t i = 0; i < s_wv.n; ++i) {
+                    s_wv.r[i].state = on ? wstate(s_watch.state(i)) : "off";
+                    s_wv.r[i].have = s_ddtAt[i] != 0;
+                    s_wv.r[i].agoMs = s_ddtAt[i] ? now - s_ddtAt[i] : 0;
+                }
+                portEXIT_CRITICAL(&s_mux);
+                if (!on || !s_watch.count() || s_ddtRow >= 0) { s_sched.lease(LEASE_DDT, 0); return; }
+                s_sched.lease(LEASE_DDT, now + 2000);          // polling: normal mode stays
+                if (s_sched.quiet(now)) return;
+                const int i = s_watch.next(now);
+                if (i < 0) return;
+                const Diag::Ddt::Row& r = s_watch.row((uint8_t)i);
+                if (s_sched.held(r.tx, now)) { s_watch.again((uint8_t)i); return; }   // the app talks to it
+                const Diag::Obd::Verdict v = s_ddtPort.startObd(r.tx, r.req, r.n, s_ddtRoom, sizeof(s_ddtRoom), now, 1000,
+                                                                false, false);         // read tier only
+                if (v != Diag::Obd::Verdict::Ok) { int32_t x; s_watch.done((uint8_t)i, false, true, nullptr, 0, now, x); return; }
+                s_ddtRow = i;
+            }
+
             void load()
             {
                 Preferences p;
@@ -1204,6 +1281,8 @@ namespace App
             s_sched.add(s_eex);
             s_sched.add(s_uex);
             s_sched.add(s_ex);
+            s_ddtPort.noHold();
+            s_sched.add(s_ddtPort);                  // the DDT watch: last of all
             s_obdReady = s_obdQ != nullptr;
             LOGI("obd", "OBD adapter %s%s", s_obdOn.load() ? "ON" : "off", s_obdReady ? "" : " (no queue)");
             LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
@@ -1285,6 +1364,7 @@ namespace App
                 bus.clearTxFault();
             }
             if (obdLoop(now, bus)) return;
+            ddtLoop(now);
             if (engLoop(now, bus)) return;
             if (uchLoop(now, bus)) return;
             const bool on = s_on.load(std::memory_order_relaxed);
@@ -1481,7 +1561,39 @@ namespace App
             return nullptr;
         }
         bool ddtOn() { return s_ddtOn.load(std::memory_order_relaxed); }
-        const char* ddtState() { return s_ddtOn.load() ? "idle" : "off"; }
+        const char* ddtState()
+        {
+            if (!s_ddtOn.load()) return "off";
+            WatchView v;
+            watchView(v);
+            bool any = false, live = false;
+            for (uint8_t i = 0; i < v.n; ++i) { any = true; live |= strcmp(v.r[i].state, "parked") != 0; }
+            return !any ? "idle" : live ? "polling" : "parked";
+        }
+
+        void setWatchRows(const Diag::Ddt::RowSet& set)
+        {
+            portENTER_CRITICAL(&s_mux);
+            s_rowsStaged = set;
+            portEXIT_CRITICAL(&s_mux);
+            s_rowsNew.store(true);
+        }
+
+        void watchRows(Diag::Ddt::RowSet& out)
+        {
+            portENTER_CRITICAL(&s_mux);
+            out = s_rowsStaged;
+            portEXIT_CRITICAL(&s_mux);
+        }
+
+        void watchView(WatchView& out)
+        {
+            portENTER_CRITICAL(&s_mux);
+            out = s_wv;
+            portEXIT_CRITICAL(&s_mux);
+            for (uint8_t i = 0; i < out.n; ++i)
+                if (out.r[i].have && s_state) out.r[i].v = s_state->get((uint8_t)(Vehicle::SIG_DDT_0 + i));
+        }
 
         const char* obdArm(bool on)
         {
