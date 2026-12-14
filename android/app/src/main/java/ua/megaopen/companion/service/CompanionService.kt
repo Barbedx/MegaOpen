@@ -73,14 +73,17 @@ class CompanionService : LifecycleService() {
         reminders = Reminders(this, lifecycleScope, graph.settings, { text -> speak(text) },
             local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, frame = { graph.car.frames.value })
         lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
+        // The knob rings take the alert's colour (LEDS); the knobs' events run for the app's own actions.
+        lifecycleScope.launch { graph.connection.alerts.collect { a -> graph.knobs.ring(a, graph.moUp.value?.session) } }
+        lifecycleScope.launch { graph.knobs.runKnobs() }
         // The car: one stream for the app (CarFeed), run while the service lives.
         lifecycleScope.launch { graph.car.run() }
         // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.
         lifecycleScope.launch { graph.route.run() }
         // «OBD-міст»: the ELM server on 127.0.0.1:35000 while the setting is on; closed with the service.
-        lifecycleScope.launch {
-            graph.obd.run(graph.settings.values.map { s -> if (s.loaded && s.obdOn) s.obdAny else null })
-        }
+        lifecycleScope.launch { graph.obd.run(graph.settings.values.map { s -> s.loaded && s.obdOn }) }
+        // The poller (diag/poll): climate, indicators, engine watch, the blocks, the DDT watch, while a board is up.
+        lifecycleScope.launch { graph.poller.run(graph.moUp.map { it?.session }) }
         // The graphs' samples on their own clock (a frame comes only on a change), one history for the app.
         lifecycleScope.launch {
             while (true) {

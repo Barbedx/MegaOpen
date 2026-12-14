@@ -3,24 +3,13 @@ package ua.megaopen.companion.ui.service.pages
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
-import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.canview.Sources
 import ua.megaopen.companion.ui.ChoiceRow
 import ua.megaopen.companion.ui.Palette
@@ -28,66 +17,29 @@ import ua.megaopen.companion.ui.ToggleRow
 import ua.megaopen.companion.ui.toast
 
 /**
- * Service › «Моніторинг» (docs/design/can-architecture.md §2.5, step 10a): what the car's CAN is
- * read for, from `GET /api/sources` every 2 s while the page is up, each with its switch
- * (`POST /api/sources`). A switch or an interval flips at once and goes back, with the board's
- * reason in a toast, when the board refuses it. The broadcast is passive: no switch.
+ * Service › «Моніторинг» (docs/design/can-architecture.md §2.5; the poller is the app's since
+ * 2.0, diag/poll/Poller): what the app asks the car's ECUs for through the board, each source
+ * with its switch and pace, its state from the poller. A change is saved at once; the poller
+ * takes it on its next turn.
  */
 @Composable
 fun MonitoringPage(graph: AppGraph) {
     val board by graph.connection.board.collectAsStateWithLifecycle()
+    val rows by graph.poller.sources.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var rows by remember { mutableStateOf<List<Sources.Source>>(emptyList()) }
-    var error by remember { mutableStateOf("") }
-    // ids with a change on its way: a poll does not overwrite what the user just set
-    var busy by remember { mutableStateOf(emptySet<String>()) }
 
-    val b = board
-    LaunchedEffect(b) {
-        rows = emptyList(); error = ""
-        if (b == null) return@LaunchedEffect
-        while (true) {
-            try {
-                val got = withContext(Dispatchers.IO) { Sources.parse(b.json(Sources.PATH)) }
-                val local = rows.associateBy { it.id }
-                rows = got.map { s -> if (s.id in busy) local[s.id] ?: s else s }
-                error = ""
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
-            }
-            delay(2_000)
-        }
-    }
-
-    fun change(board: Board, old: Sources.Source, new: Sources.Source) {
-        val body = Sources.body(new) ?: return
-        rows = rows.map { if (it.id == old.id) new else it }
-        busy = busy + old.id
-        scope.launch {
-            val why = try {
-                val r = withContext(Dispatchers.IO) {
-                    board.request("POST", Sources.PATH, mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json"),
-                        body.toString().toByteArray())
-                }
-                if (r.code == 200) null else r.text().trim().ifBlank { "HTTP ${r.code}" }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
-            busy = busy - old.id
-            if (why != null) {
-                rows = rows.map { if (it.id == old.id) old else it }
-                toast(ctx, ctx.getString(R.string.mon_refused, why))
-            }
-        }
+    fun change(old: Sources.Source, new: Sources.Source) {
+        val ok = graph.poller.set(old.id, new.on.takeIf { it != old.on }, new.intervalS.takeIf { it != old.intervalS })
+        if (!ok) toast(ctx, ctx.getString(R.string.mon_refused, old.id))
     }
 
     ServicePageColumn {
         Group(stringResource(R.string.page_monitoring), first = true) {
             Line(stringResource(R.string.mon_note))
-            if (b == null) { Line(stringResource(R.string.svc_no_board), main = true); return@Group }
-            if (error.isNotEmpty()) Line(stringResource(R.string.mon_error, error), color = Palette.Bad)
-            else if (rows.isEmpty()) Line(stringResource(R.string.mon_loading))
+            if (board == null) Line(stringResource(R.string.svc_no_board), main = true)
+            if (rows.isEmpty()) Line(stringResource(R.string.mon_loading))
         }
-        for (s in rows) Group(name(s.id)) { SourceRow(s) { new -> change(b ?: return@SourceRow, s, new) } }
+        for (s in rows) Group(name(s.id)) { SourceRow(s) { new -> change(s, new) } }
     }
 }
 

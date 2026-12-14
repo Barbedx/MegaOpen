@@ -72,6 +72,8 @@ fun UpdatesPage(graph: AppGraph) {
             val b = board
             Line(if (b != null) stringResource(R.string.update_board, b.fw.ifEmpty { "—" }, b.via.name.uppercase()) else stringResource(R.string.update_board_none))
         }
+        val rec by runner.recovery.collectAsStateWithLifecycle()
+        rec?.let { r -> Recovery(r, busy) { runner.startMain() } }
         ToggleRow(stringResource(R.string.update_pre), s.pre, stringResource(R.string.update_pre_note)) { v ->
             // the setting only (no network); the old check was for the other channel
             scope.launch { graph.settings.setPre(v) }
@@ -109,8 +111,8 @@ fun UpdatesPage(graph: AppGraph) {
                 Line(if (step != null) stringResource(R.string.update_failed_at, stringResource(stepName(step)), why)
                     else stringResource(R.string.update_failed, why), Palette.Bad)
             }
-            is UpdateState.RolledBack -> Line(stringResource(R.string.update_rolled_back,
-                u.runningTag.ifEmpty { "—" }, u.wanted, stringResource(rollbackWhy(u.why))), Palette.Bad)
+            is UpdateState.NotTaken -> Line(if (u.recovery) stringResource(R.string.update_not_taken_recovery, u.wanted)
+                else stringResource(R.string.update_not_taken_other, u.wanted, u.runningFw.ifEmpty { "—" }), Palette.Bad)
             is UpdateState.Late -> Line(stringResource(R.string.update_late, u.wanted), Palette.Warn)
         }
 
@@ -169,7 +171,7 @@ private fun Steps(steps: List<Step>, now: Step, percent: Int?) {
 @StringRes
 private fun stepName(s: Step): Int = when (s) {
     Step.BoardDownload -> R.string.update_step_board_download
-    Step.BoardSend -> R.string.update_step_board_send
+    Step.BoardRecovery -> R.string.update_step_board_recovery
     Step.BoardWrite -> R.string.update_step_board_write
     Step.BoardReboot -> R.string.update_step_board_reboot
     Step.BoardConfirm -> R.string.update_step_board_confirm
@@ -177,13 +179,16 @@ private fun stepName(s: Step): Int = when (s) {
     Step.AppInstall -> R.string.update_step_app_install
 }
 
-/** The board's code word for a rollback (src/app/OtaTrial.cpp rollbackWhy), in words. */
-@StringRes
-private fun rollbackWhy(why: String): Int = when (why) {
-    "hung" -> R.string.update_rb_hung
-    "crashed" -> R.string.update_rb_crashed
-    "power_cut" -> R.string.update_rb_power_cut
-    "low_voltage" -> R.string.update_rb_low_voltage
-    "no_start" -> R.string.update_rb_no_start
-    else -> R.string.update_rb_reset
+/**
+ * The board in its recovery image (mo-protocol-2.0.md §17.3): why it is there, and «start the
+ * main image» (`REBOOT 2`) when its main slot is valid; «Update» above writes a new one.
+ */
+@Composable
+private fun Recovery(r: UpdateRunner.Recovery, busy: Boolean, startMain: () -> Unit) {
+    StatusRow(stringResource(if (r.why == "crashes") R.string.update_recovery_crashes else R.string.update_recovery_manual),
+        RowState.Warn, if (r.mainValid) null else stringResource(R.string.update_recovery_no_main))
+    if (r.mainValid && !busy) OutlinedButton(onClick = startMain, enabled = !r.starting, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.update_start_main), fontSize = Dimens.Body)
+    }
+    if (r.error.isNotEmpty()) Line(stringResource(R.string.update_start_main_failed, r.error), Palette.Bad)
 }

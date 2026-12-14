@@ -29,6 +29,8 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.car.gfx.FrameFeed
 import ua.megaopen.companion.car.gfx.GfxTest
 import ua.megaopen.companion.car.gfx.GfxUpload
+import ua.megaopen.companion.cloud.Cloud
+import ua.megaopen.companion.ui.settings.pages.cloudQueueLine
 import ua.megaopen.companion.car.stage.LookApplier
 import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.gfx.presetName
@@ -104,7 +106,7 @@ fun GfxTestPage(graph: AppGraph) {
                 Line(stringResource(R.string.gfxtest_done, it.reportAt), main = true)
                 Line(stringResource(R.string.gfxtest_pictures, it.pictures))
             }
-            cloudLine(up)?.let { Line(it, main = up.pending > 0 && up.why != null) }
+            cloudLine(graph, up)?.let { Line(it) }
             for (l in lines) Line(l)
         }
     }
@@ -114,19 +116,8 @@ private const val PREVIEW_H = 280
 
 /** Where the last run's report and pictures are on their way to the cloud; null before any run. */
 @Composable
-private fun cloudLine(s: GfxUpload.State): String? {
-    if (s.stamp.isEmpty() && s.pending == 0) return null
-    if (s.pending == 0) return stringResource(R.string.gfxtest_cloud_sent, s.sent, s.stamp)
-    return when (s.why) {
-        null -> stringResource(R.string.gfxtest_cloud_sending, s.pending)
-        GfxUpload.Why.NoBoard -> stringResource(R.string.gfxtest_cloud_no_board, s.pending)
-        GfxUpload.Why.LogsOff -> stringResource(R.string.gfxtest_cloud_logs_off, s.pending)
-        GfxUpload.Why.NoToken -> stringResource(R.string.gfxtest_cloud_no_token, s.pending)
-        GfxUpload.Why.BoardBusy -> stringResource(R.string.gfxtest_cloud_busy, s.pending)
-        GfxUpload.Why.OldBoard -> stringResource(R.string.gfxtest_cloud_old, s.pending)
-        GfxUpload.Why.Error -> stringResource(R.string.gfxtest_cloud_error, s.pending, s.code)
-    }
-}
+private fun cloudLine(graph: AppGraph, s: GfxUpload.State): String? =
+    cloudQueueLine(graph, Cloud.Cat.Gfx) ?: if (s.stamp.isEmpty()) null else stringResource(R.string.gfxtest_cloud_sent, s.files, s.stamp)
 
 private tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this

@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.megaopen.companion.car.gfx.GfxUpload.JpegFit
 import ua.megaopen.companion.car.gfx.GfxUpload.Queue
-import ua.megaopen.companion.car.gfx.GfxUpload.Why
 
 /** «Тест графіки» to the cloud: the picture's sizing and the list's rules (the pure parts of [GfxUpload]). */
 class GfxUploadTest {
@@ -79,44 +78,5 @@ class GfxUploadTest {
         assertEquals("gfx/a_b/x_y_.jpg", Queue.path("a/b", "x y?.jpg"))
         assertEquals("gfx/_/jpg", Queue.path("..", "..jpg"))
         assertEquals("2026-12-13_101500", Queue.stampOf("gfx/2026-12-13_101500/low_city.jpg"))
-    }
-
-    @Test
-    fun theListSurvivesItsText() {
-        val l = listOf("gfx/a/gfx-report.json", "gfx/a/low_x.jpg")
-        assertEquals(l, Queue.decode(Queue.encode(l)))
-        assertEquals(emptyList<String>(), Queue.decode(""))
-        assertEquals(listOf("gfx/a/b.jpg"), Queue.decode("\n gfx/a/b.jpg \n\n"))
-    }
-
-    @Test
-    fun addKeepsTheNewestAndDoesNotDouble() {
-        val (kept, dropped) = Queue.add(listOf("a", "b"), listOf("b", "c"), 15)
-        assertEquals(listOf("a", "b", "c"), kept)
-        assertEquals(emptyList<String>(), dropped)
-
-        val old = (1..14).map { "old$it" }
-        val (k2, d2) = Queue.add(old, listOf("n1", "n2", "n3"), Queue.MAX)
-        assertEquals(Queue.MAX, k2.size)
-        assertEquals(listOf("old1", "old2"), d2)                  // the oldest go
-        assertEquals(listOf("n1", "n2", "n3"), k2.takeLast(3))
-    }
-
-    @Test
-    fun theBoardsAnswers() {
-        assertEquals(Queue.Outcome.Done, Queue.outcome(202, """{"ok":true,"queued":1}"""))
-        assertEquals(Queue.Outcome.Wait(Why.LogsOff), Queue.outcome(409, "cl_up_off"))
-        assertEquals(Queue.Outcome.Wait(Why.NoToken), Queue.outcome(409, "cl_up_token"))
-        assertEquals(Queue.Outcome.Wait(Why.BoardBusy), Queue.outcome(503, "cl_up_full"))
-        assertEquals(Queue.Outcome.Wait(Why.BoardBusy), Queue.outcome(503, "no_memory"))
-        assertEquals(Queue.Outcome.Wait(Why.OldBoard), Queue.outcome(404, "not_found"))
-        assertEquals(Queue.Outcome.Wait(Why.NoBoard), Queue.outcome(-1, "timeout"))
-        assertEquals(Queue.Outcome.Wait(Why.Error), Queue.outcome(403, "refused: no X-MegaOpen"))
-        assertEquals(Queue.Outcome.Wait(Why.Error), Queue.outcome(500, ""))
-        // never taken, whatever the wait: off the list
-        assertEquals(Queue.Outcome.Drop, Queue.outcome(400, "cl_up_path"))
-        assertEquals(Queue.Outcome.Drop, Queue.outcome(400, "cl_up_body"))
-        assertEquals(Queue.Outcome.Drop, Queue.outcome(413, "cl_up_big"))
-        assertEquals(Queue.Outcome.Wait(Why.Error), Queue.outcome(400, "bad_json"))   // not the route's: keep it
     }
 }

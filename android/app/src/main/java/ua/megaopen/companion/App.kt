@@ -96,14 +96,22 @@ class AppGraph(app: Application) {
     val updater = Updater(app)
     /** The update off the screen: survives leaving the Updates page. */
     val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
-    /** The app file to the board and back (cloud/AppSync, docs/design/cloud-sync.md §2.4). */
-    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
-    /** «Тест графіки» to the cloud through the board (car/gfx/GfxUpload): retries on each way in. */
-    val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(app, scope, connection, boardLog::say).also { it.start() }
-    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the board. */
-    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, connection, boardLog::say).also { it.start() }
-    /** The «Хмара» page's client (cloud/CloudClient): one per graph. */
-    val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
+    /** «Хмара»: the GitHub token, the repository, the switches; every file to GitHub goes through it (cloud/Cloud). */
+    val cloud = ua.megaopen.companion.cloud.Cloud(app)
+    /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
+    val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
+        .also { it.start() }
+    /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
+    val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
+    /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
+    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture)
+        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)); capture.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
+    /** The app file to GitHub and back (cloud/AppSync). */
+    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
+    /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
+    val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(scope, outbox, cloud, boardLog::say)
+    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the Outbox. */
+    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, outbox, cloud, boardLog::say).also { it.start() }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
     val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
     /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over whichever link. */
@@ -111,16 +119,37 @@ class AppGraph(app: Application) {
         val b = connection.board.value ?: throw java.io.IOException("no link")
         b.request(method, path,
             if (body != null) mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json") else mapOf("X-MegaOpen" to "1"),
-            body?.toByteArray(), ua.megaopen.companion.diag.ElmBridge.REQUEST_MS)
+            body?.toByteArray(), 5_000L)
     }
-    /** «OBD-міст» (diag/ElmBridge): the head unit's ELM apps to the board, run by the service. */
-    val obd = ua.megaopen.companion.diag.ElmBridge({ method, path, body -> boardCall.call(method, path, body) }, boardLog::say)
-    /** «Діагностика» (can-architecture §2.5): one DDT read at a time through `/api/obd/req`. */
-    val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(boardCall) }
+    /** The session that is up (USB first), protocol 3: the diagnostic port, the ELM pipe and the poller ride it. */
+    val moUp: StateFlow<ua.megaopen.companion.link.MoUp?> =
+        combine(usb.mo, ble.mo) { u, b -> u ?: b }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The knobs and rings over the MO link (board/KnobLink): the app's own knob actions, the rings for alerts. */
+    val knobs = ua.megaopen.companion.board.KnobLink(moUp.map { it?.session }, boardLog::say)
+    /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
+    val diagPort = ua.megaopen.companion.diag.MoDiagPort { moUp.value?.session }
+    /** «OBD-міст» (diag/ElmPipe): the head unit's ELM apps to the board's ELM channel, run by the service. */
+    val obd = ua.megaopen.companion.diag.ElmPipe({
+        moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }
+    }, boardLog::say)
+    /** «Діагностика» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
+    val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(diagPort) }
     /** The DDT database's X84 subset (assets/ddt), read when the «Діагностика» page asks. */
     val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
     /** The «Діагностика» page's board work: identify, read, codes, the watch. */
-    val ddtClient by lazy { ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt) }
+    val ddtClient by lazy {
+        ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt, watchStore, object : ua.megaopen.companion.ddt.DdtClient.WatchSwitch {
+            override val on get() = poller.config.value.isOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH)
+            override fun setOn() = poller.set(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH, true, null)
+        })
+    }
+    /** The DDT watch's rows, the app's own (ddt/WatchStore). */
+    val watchStore = ua.megaopen.companion.ddt.WatchStore(java.io.File(app.filesDir, "ddt-watch.json"))
+    /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
+    val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
+        ua.megaopen.companion.diag.poll.Poller(diagPort, java.io.File(app.filesDir, "poll.json"),
+            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say)
+    }
     val speaker by lazy { Speaker(app) }
 
     /**

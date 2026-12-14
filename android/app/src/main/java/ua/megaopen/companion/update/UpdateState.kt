@@ -5,10 +5,8 @@ package ua.megaopen.companion.update
  * shows all of it; the overview shows only the «update ready» mark ([Available]) and a bar
  * while [Running]. Order of a run: the board first, then the app ([Step]).
  *
- * The runner writes no words: [Failed.message] is the exception's own text, and the page
- * puts it in a sentence; [RolledBack.why] is the board's code word (src/app/OtaTrial.cpp
- * rollbackWhy: hung, crashed, power_cut, low_voltage, no_start, else a reset), the page
- * says it in words (the old More screen did it as rollbackWhyText).
+ * The runner writes no words: [Failed.message] is the exception's own text (a board's
+ * refusal is "<step>: <code>", mo-protocol-2.0.md §15), and the page puts it in a sentence.
  */
 sealed interface UpdateState {
     /** Nothing checked yet in this process (or dismissed). */
@@ -45,17 +43,23 @@ sealed interface UpdateState {
     /** Stopped at [step] (null: during the check) with [message] (the exception's text, no board, a bad SHA…). */
     data class Failed(val step: Step?, val message: String) : UpdateState
 
-    /** The board took the image but went back: it runs [runningTag], [wanted] did not stay, [why] its code word. */
-    data class RolledBack(val runningTag: String, val wanted: String, val why: String) : UpdateState
+    /**
+     * The board took the image but [wanted] does not run: it came back in its recovery image
+     * ([recovery]: the new main did not start) or as a main on [runningFw].
+     */
+    data class NotTaken(val wanted: String, val runningFw: String, val recovery: Boolean) : UpdateState
 
     /** The board did not come back with [wanted] in time (BoardFlash.Result.Late): it may still; check again later. */
     data class Late(val wanted: String) : UpdateState
 }
 
-/** A run's steps, in the order they go: the board's five, then the app's two. */
+/**
+ * A run's steps, in the order they go: the board's five (download, restart into recovery, the
+ * chunks, the restart into the new main, its HELLO), then the app's two.
+ */
 enum class Step(val board: Boolean) {
     BoardDownload(true),
-    BoardSend(true),
+    BoardRecovery(true),
     BoardWrite(true),
     BoardReboot(true),
     BoardConfirm(true),

@@ -65,7 +65,7 @@ class AttentionTest {
         assertEquals(Attention.Kind.UpdateReady, kind(u = UpdateState.Available(plan, "v1.20.6")))
         assertEquals(Attention.Kind.UpdateReady, kind(u = UpdateState.NeedsInstallPermission(plan)))
         assertEquals(Dest.Settings(SettingsPage.Updates), attention(up, all, s, UpdateState.Available(plan, null), false)?.dest)
-        assertNull(kind(u = UpdateState.Running("v1.20.7", emptyList(), ua.megaopen.companion.update.Step.BoardSend, 10)))
+        assertNull(kind(u = UpdateState.Running("v1.20.7", emptyList(), ua.megaopen.companion.update.Step.BoardRecovery, 10)))
     }
 
     @Test fun importanceIsTheEnumsOrder() {

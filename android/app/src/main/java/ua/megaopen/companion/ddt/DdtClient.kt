@@ -9,11 +9,23 @@ import ua.megaopen.companion.link.HttpWire
 /**
  * What the «Діагностика» page does with the board (docs/design/can-architecture.md §2.5), apart
  * from drawing: identify an ECU and pick its DDT file, read one request and decode it, read the
- * codes, take an item into the board's watch, switch the adapter or the watch on. Every request
- * goes through [ObdReq] (the board checks it: read tier only); nothing here holds a session.
- * Call off the main thread. Pure over [BoardCall] and [DdtStore]: DdtClientTest.
+ * codes, take an item into the app's DDT watch ([WatchStore], polled by the app's poller), switch
+ * the watch or the board's adapter on. Every request goes through [ObdReq] (the board checks it);
+ * nothing here holds a session. Call off the main thread. Pure over [BoardCall], [DdtStore] and
+ * [WatchStore]: DdtClientTest.
  */
-class DdtClient(private val board: BoardCall, private val obd: ObdReq, private val store: DdtStore) {
+class DdtClient(
+    private val board: BoardCall,
+    private val obd: ObdReq,
+    private val store: DdtStore,
+    private val watch: WatchStore,
+    /** The watch's switch: its state now, and turning it on. */
+    private val watchSwitch: WatchSwitch,
+) {
+    interface WatchSwitch {
+        val on: Boolean
+        fun setOn(): Boolean
+    }
     /** A read's outcome: [Ok] with whether `10 C0` went first, or the board's / the ECU's [Fail]. */
     sealed interface Got<out T> {
         data class Ok<T>(val v: T, val session: Boolean) : Got<T>
@@ -48,33 +60,29 @@ class DdtClient(private val board: BoardCall, private val obd: ObdReq, private v
     suspend fun codes(ecu: Ddt.Ecu): Got<Reply> = read(ecu, ecu.dtcRequest ?: Ddt.Request(DTC, DTC, false, emptyList()))
 
     sealed interface Take {
-        /** Saved on the board; [watchOn]: its switch was already on. */
+        /** Saved in the app's watch; [watchOn]: its switch was already on. */
         data class Ok(val row: WatchRow.Row, val watchOn: Boolean) : Take
         /** The item cannot be a row, or the set is full. */
         data class No(val why: WatchRow.Why) : Take
-        /** The board said no (its text, `watch: name`) or could not be reached. */
+        /** The row could not be saved. */
         data class Refused(val why: String) : Take
     }
 
-    /** [item] of [req] at [tx] as a watch row: the board's rows read, this one added, the set sent back. */
-    suspend fun take(tx: String, req: Ddt.Request, item: Ddt.Item): Take {
-        val got = call("GET", WatchRow.PATH, null) ?: return Take.Refused(NO_LINK)
-        if (got.code != 200) return Take.Refused(why(got))
-        val watch = runCatching { JSONObject(got.text()) }.getOrNull() ?: return Take.Refused("bad_json")
-        val cur = WatchRow.rowsOf(watch)
+    /** [item] of [req] at [tx] as a watch row: added to the app's rows. */
+    fun take(tx: String, req: Ddt.Request, item: Ddt.Item): Take {
+        val cur = watch.json()
         val row = when (val b = WatchRow.build(tx, req, item, cur.map { it.optString("name") })) {
             is WatchRow.Built.Ok -> b.row
             is WatchRow.Built.No -> return Take.No(b.why)
         }
         val (body, no) = WatchRow.append(cur, row)
         if (body == null) return Take.No(no ?: WatchRow.Why.Full)
-        val put = call("POST", WatchRow.PATH, body.toString()) ?: return Take.Refused(NO_LINK)
-        if (put.code != 200) return Take.Refused(why(put))
-        return Take.Ok(row, watch.optBoolean("on", false))
+        if (!watch.save(body)) return Take.Refused(NOT_SAVED)
+        return Take.Ok(row, watchSwitch.on)
     }
 
-    /** `ddt_watch` on (`POST /api/sources`): null, or the board's reason. */
-    suspend fun watchOn(): String? = post(SOURCES, JSONObject().put("id", WatchRow.SOURCE).put("on", true))
+    /** The app's watch on: null, or the reason. */
+    fun watchOn(): String? = if (watchSwitch.setOn()) null else NOT_SAVED
 
     /** The board's adapter switch on (`POST /api/obd {"on":true}`), asked after an `obd_off`: null, or the reason. */
     suspend fun adapterOn(): String? = post(OBD, JSONObject().put("on", true))
@@ -98,9 +106,9 @@ class DdtClient(private val board: BoardCall, private val obd: ObdReq, private v
 
     companion object {
         const val DTC = "17FF00"
-        const val SOURCES = "/api/sources"
         const val OBD = "/api/obd"
         const val NO_LINK = "no_link"
+        const val NOT_SAVED = "not_saved"
         /** The refusal that the adapter's switch answers. */
         const val OBD_OFF = "obd_off"
     }

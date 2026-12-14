@@ -30,8 +30,40 @@ object Frames {
     const val NET_ACK = 0xC2
     const val NET_CANCEL = 0xC3
 
+    // Protocol 3 (docs/design/mo-protocol-2.0.md §2, the type table; [Mo] encodes and decodes them).
+    const val REBOOT = 0x03
+    const val LAST_WORDS = 0x84
+    const val RESULT = 0x8F
+    const val OTA_BEGIN = 0x50
+    const val OTA_CHUNK = 0x51
+    const val OTA_END = 0x52
+    const val OTA_ABORT = 0x53
+    const val CAN_START = 0x60
+    const val CAN_STOP = 0x61
+    const val CAN_FRAMES = 0xE0
+    const val RING_STAT = 0x62
+    const val RING_INFO = 0xE2
+    const val RING_PULL = 0x63
+    const val RING_DATA = 0xE3
+    const val RING_ACK = 0x64
+    const val BB_LIST = 0x65
+    const val BB_INFO = 0xE5
+    const val BB_PULL = 0x66
+    const val BB_DATA = 0xE6
+    const val BB_ACK = 0x67
+    const val BB_SAVE = 0x68
+    const val DIAG_REQ = 0x70
+    const val DIAG_RESP = 0xF0
+    const val ELM_OPEN = 0x71
+    const val ELM_IN = 0x72
+    const val ELM_OUT = 0xF2
+    const val ELM_CLOSE = 0x73
+    const val SIG_SET = 0x74
+    const val KNOB = 0xF5
+    const val LEDS = 0x76
+
     /** The protocol this app speaks (src/link/LinkSession.h PROTO); a board saying another is closed. */
-    const val PROTO = 2
+    const val PROTO = 3
 
     /** An HTTP frame's `chan`: the channel in the low 4 bits, the request's number above (the board echoes it). */
     fun httpChan(n: Int, id: Int) = n or (id shl 4)

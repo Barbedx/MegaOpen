@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import ua.megaopen.companion.car.gfx.GfxUpload
 import java.util.TimeZone
 
 class JournalTest {
@@ -74,12 +73,5 @@ class JournalTest {
         assertNull(Journal.number(""))
         assertNull(Journal.number("-3"))
         assertNull(Journal.number("abc"))
-    }
-
-    @Test fun anOldBoardKeepsTheEntry() {
-        // 1.23.3 and older refuse journal/ with 400 cl_up_path: wait for an update, never drop
-        assertEquals(GfxUpload.Queue.Outcome.Wait(GfxUpload.Why.OldBoard), CarJournal.outcome(400, "cl_up_path"))
-        assertEquals(GfxUpload.Queue.Outcome.Done, CarJournal.outcome(202, "{}"))
-        assertEquals(GfxUpload.Queue.Outcome.Wait(GfxUpload.Why.LogsOff), CarJournal.outcome(409, "cl_up_off"))
     }
 }

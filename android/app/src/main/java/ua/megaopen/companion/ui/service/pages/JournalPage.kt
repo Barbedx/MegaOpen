@@ -28,8 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.Sig
-import ua.megaopen.companion.car.gfx.GfxUpload
-import ua.megaopen.companion.journal.CarJournal
 import ua.megaopen.companion.journal.Entry
 import ua.megaopen.companion.journal.Journal
 import ua.megaopen.companion.journal.Kind
@@ -38,6 +36,7 @@ import ua.megaopen.companion.journal.Status
 import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.settings.pages.cloudQueueLine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,7 +49,6 @@ import java.util.Locale
 @Composable
 fun JournalPage(graph: AppGraph) {
     val list by graph.journal.entries.collectAsStateWithLifecycle()
-    val up by graph.journal.upload.collectAsStateWithLifecycle()
     val frame by graph.car.frames.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -61,7 +59,8 @@ fun JournalPage(graph: AppGraph) {
     ServicePageColumn {
         Group(stringResource(R.string.page_journal), first = true) {
             Line(stringResource(R.string.journal_note))
-            Line(uploadLine(up), main = up.pending > 0 && up.why != null)
+            val queue = cloudQueueLine(graph, ua.megaopen.companion.cloud.Cloud.Cat.Journal)
+            Line(queue ?: stringResource(R.string.journal_cloud_ok), main = queue != null)
         }
         if (pending.isNotEmpty()) Group(stringResource(R.string.journal_confirm)) {
             for (e in pending) Card {
@@ -196,20 +195,6 @@ private fun summary(e: Entry): String = buildList {
     }
     if (e.note.isNotBlank()) add(e.note)
 }.joinToString(" · ")
-
-@Composable
-private fun uploadLine(u: CarJournal.Upload): String = when {
-    u.pending == 0 -> stringResource(R.string.journal_cloud_ok)
-    u.why == null -> stringResource(R.string.gfxtest_cloud_sending, u.pending)
-    else -> when (u.why) {
-        GfxUpload.Why.NoBoard -> stringResource(R.string.gfxtest_cloud_no_board, u.pending)
-        GfxUpload.Why.LogsOff -> stringResource(R.string.gfxtest_cloud_logs_off, u.pending)
-        GfxUpload.Why.NoToken -> stringResource(R.string.gfxtest_cloud_no_token, u.pending)
-        GfxUpload.Why.BoardBusy -> stringResource(R.string.gfxtest_cloud_busy, u.pending)
-        GfxUpload.Why.OldBoard -> stringResource(R.string.gfxtest_cloud_old, u.pending)
-        GfxUpload.Why.Error -> stringResource(R.string.gfxtest_cloud_error, u.pending, u.code)
-    }
-}
 
 @Composable private fun kindTitle(k: Kind) = stringResource(kindName(k))
 

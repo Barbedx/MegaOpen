@@ -69,6 +69,7 @@ fun CanScreen(graph: AppGraph) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(tab == 0, { tab = 0 }, label = { Text(stringResource(R.string.can_tab_signals)) })
             FilterChip(tab == 1, { tab = 1 }, label = { Text(stringResource(R.string.can_tab_sent)) })
+            FilterChip(tab == 2, { tab = 2 }, label = { Text(stringResource(R.string.cap_tab)) })
             OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.can_filter)) })
             Text(stringResource(R.string.can_pause)); Switch(paused, { paused = it })
@@ -85,7 +86,8 @@ fun CanScreen(graph: AppGraph) {
                 Text(stringResource(R.string.can_sniff_on))
             }
         }
-        if (tab == 0) Signals(snap.rows.filter { CanData.matches(it, query) && (!onlyBad || it.mismatch) })
+        if (tab == 2) Record(graph)
+        else if (tab == 0) Signals(snap.rows.filter { CanData.matches(it, query) && (!onlyBad || it.mismatch) })
         else Sent(graph, snap, query)
     }
 }

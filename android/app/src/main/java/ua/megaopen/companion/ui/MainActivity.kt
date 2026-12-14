@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -103,6 +107,8 @@ class MainActivity : ComponentActivity() {
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         CompanionService.start(this)
         extras(intent)
+        // A knob gesture of the board that asks for a screen (board/KnobActions): while the app is on screen.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { graph.knobs.screens.collect { links.trySend(it) } } }
         stage = CarStage(this, graph, "main")
         setContent {
             CompanionTheme {

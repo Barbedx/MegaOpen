@@ -42,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.board.Discovery
-import ua.megaopen.companion.diag.ElmBridge
+import ua.megaopen.companion.diag.ElmPipe
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.BlePermissions
 import ua.megaopen.companion.perm.Permissions
@@ -83,7 +83,7 @@ fun ConnectionPage(graph: AppGraph) {
     }
 }
 
-// «OBD-міст» (diag/ElmBridge): the switch, the network option and the bridge's state.
+// «OBD-міст» (diag/ElmPipe): the switch and the pipe's state.
 @Composable
 private fun ObdBridge(graph: AppGraph) {
     val s by graph.settings.values.collectAsStateWithLifecycle()
@@ -91,12 +91,11 @@ private fun ObdBridge(graph: AppGraph) {
     Heading(stringResource(R.string.obd_title))
     ToggleRow(stringResource(R.string.obd_on), s.obdOn, stringResource(R.string.obd_on_note)) { v -> graph.save { setObdOn(v) } }
     if (!s.obdOn) return
-    ToggleRow(stringResource(R.string.obd_any), s.obdAny, stringResource(R.string.obd_any_note)) { v -> graph.save { setObdAny(v) } }
     val (state, word) = when (st.state) {
-        ElmBridge.State.Off -> RowState.Idle to R.string.obd_state_off
-        ElmBridge.State.Listening -> RowState.Idle to R.string.obd_state_listening
-        ElmBridge.State.Client -> RowState.Ok to R.string.obd_state_client
-        ElmBridge.State.Failed -> RowState.Bad to R.string.obd_state_failed
+        ElmPipe.State.Off -> RowState.Idle to R.string.obd_state_off
+        ElmPipe.State.Listening -> RowState.Idle to R.string.obd_state_listening
+        ElmPipe.State.Client -> RowState.Ok to R.string.obd_state_client
+        ElmPipe.State.Failed -> RowState.Bad to R.string.obd_state_failed
     }
     val parts = listOfNotNull(stringResource(word), stringResource(R.string.obd_counts, st.commands),
         st.lastError.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.obd_error, it) })

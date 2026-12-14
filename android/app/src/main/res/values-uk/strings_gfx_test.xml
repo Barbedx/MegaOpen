@@ -14,11 +14,4 @@
     <string name="gfxtest_line">%1$s · %2$s: %3$s fps (p90 %4$s), %5$s</string>
     <string name="gfxtest_failed">Тест зупинився: %1$s</string>
     <string name="gfxtest_cloud_sent">Надіслано в Хмару, файлів: %1$d (gfx/%2$s)</string>
-    <string name="gfxtest_cloud_sending">Хмара: надсилаю, у черзі файлів: %1$d</string>
-    <string name="gfxtest_cloud_no_board">Хмара: чекаю плату (файлів: %1$d)</string>
-    <string name="gfxtest_cloud_logs_off">Хмара: чекаю, у Налаштування › Хмара вимкнено «Логи плати» (файлів: %1$d)</string>
-    <string name="gfxtest_cloud_no_token">Хмара: чекаю, на платі немає токена GitHub (Налаштування › Хмара; файлів: %1$d)</string>
-    <string name="gfxtest_cloud_busy">Хмара: черга плати повна, повтор за хвилину (файлів: %1$d)</string>
-    <string name="gfxtest_cloud_old">Хмара: прошивка плати ще не приймає файли, оновіть її (файлів: %1$d)</string>
-    <string name="gfxtest_cloud_error">Хмара: плата відповіла %2$d, повтор за хвилину (файлів: %1$d)</string>
 </resources>

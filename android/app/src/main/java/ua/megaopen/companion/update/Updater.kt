@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import ua.megaopen.companion.BuildConfig
-import ua.megaopen.companion.board.Board
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -24,13 +23,16 @@ import java.security.MessageDigest
 class Updater(private val ctx: Context) {
     private val api = "https://api.github.com/repos/${BuildConfig.RELEASES_REPO}"
 
-    /** What the board runs, as /api/status and /api/fw say it. */
+    /** What the board runs: [tag] "" when unknown (its recovery image: any release is newer). */
     class BoardIs(val tag: String, val env: String)
 
-    suspend fun boardIs(board: Board): BoardIs = withContext(Dispatchers.IO) {
-        val env = board.json("/api/fw").optString("env")
-        if (env.isEmpty()) throw IOException("the board did not name its build")
-        BoardIs(BoardFlash.tagOf(board.json("/api/status")), env)
+    companion object {
+        /** The one build 2.0 has (megaopen-2.0.md: t2can only); the HELLO does not name it. */
+        const val ENV = "t2can"
+
+        /** The board as its HELLO says: main on `fw` (tag "v<fw>"), or the recovery image. */
+        fun boardIs(h: ua.megaopen.companion.link.Mo.Hello): BoardIs =
+            BoardIs(if (h.recovery || Releases.order(h.fw) == null) "" else "v" + h.fw, ENV)
     }
 
     /**

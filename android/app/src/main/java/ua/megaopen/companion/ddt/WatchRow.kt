@@ -8,14 +8,13 @@ import java.text.Normalizer
 
 /**
  * «Взяти в спостереження» (docs/design/can-architecture.md §2.5): a DDT item as a row of the
- * board's watch (`GET/POST /api/watch`, src/diag/DdtWatch.h). The board cuts big-endian bits,
- * DDT's way (byte 1 = the positive SID, bit 0 = the MSB, up to 32 bits), and keeps a signal as a
+ * app's DDT watch ([WatchStore], polled by diag/poll/DdtWatchClient; the board's DdtWatch before
+ * 2.0), its value pushed to the board as a signal (SIG_SET). Bits are cut big-endian,
+ * DDT's way (byte 1 = the positive SID, bit 0 = the MSB, up to 32 bits), and a signal is kept as a
  * scaled integer: value · 10^dec = raw · mul / div + add, all int32. So only a linear item fits;
  * text, hex blocks over 32 bits and multi-byte little-endian items are refused. Pure: WatchRowTest.
  */
 object WatchRow {
-    const val PATH = "/api/watch"
-    const val SOURCE = "ddt_watch"
     const val MAX_ROWS = 6
     const val MAX_REQ = 7
     const val NAME_LEN = 23
@@ -140,8 +139,8 @@ object WatchRow {
     }
 
     /**
-     * The board's rows (`GET /api/watch`'s `rows`) as a POST body's: only the row's own keys, the
-     * live ones (`state`, `value`, `agoMs`) dropped.
+     * The rows of a `{"rows":[...]}` object, each with only the row's own keys (any live ones,
+     * `state`, `value`, `agoMs`, dropped).
      */
     fun rowsOf(watch: JSONObject): List<JSONObject> {
         val a = watch.optJSONArray("rows") ?: return emptyList()
@@ -163,6 +162,34 @@ object WatchRow {
         current.forEach { a.put(it) }
         a.put(row.json())
         return JSONObject().put("rows", a) to null
+    }
+
+    /** A stored row (the app's watch file, [Row.json]); null when a key is missing or wrong. */
+    fun row(o: JSONObject): Row? = runCatching {
+        Row(
+            tx = o.getString("tx"), req = o.getString("req"), ms = o.optInt("ms", INTERVAL_MS),
+            byte = o.getInt("byte"), bit = o.getInt("bit"), len = o.getInt("len"), signed = o.optBoolean("signed"),
+            mul = o.getLong("mul"), div = o.getLong("div"), add = o.optLong("add"),
+            name = o.getString("name"), unit = o.optString("unit"), dec = o.optInt("dec"),
+        )
+    }.getOrNull()
+
+    /**
+     * [row]'s value in [reply] (byte 1 = the positive SID; bit 0 = the MSB; big-endian across
+     * bytes; up to 32 bits), scaled as raw · mul / div + add in 64 bits and cut to int32: the
+     * board's DdtWatch::cut before 2.0. Null: the reply is too short or the row cannot cut.
+     */
+    fun cut(reply: ByteArray, row: Row): Int? {
+        if (row.byte < 1 || row.bit !in 0..7 || row.len !in 1..32 || row.div == 0L) return null
+        val first = (row.byte - 1) * 8 + row.bit
+        if (first + row.len > reply.size * 8) return null
+        var raw = 0L
+        for (k in 0 until row.len) {
+            val b = first + k
+            raw = raw shl 1 or ((reply[b shr 3].toInt() shr (7 - (b and 7))) and 1).toLong()
+        }
+        if (row.signed && raw shr (row.len - 1) and 1L != 0L) raw -= 1L shl row.len
+        return (raw * row.mul / row.div + row.add).toInt()
     }
 
     private fun same(o: JSONObject, r: Row) =

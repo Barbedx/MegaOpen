@@ -78,7 +78,7 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         val i = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_IN }
         val o = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT }
         if (i == null || o == null) { c.close(); return@withLock fail("endpoints") }
-        val s = LinkSession(scope, UsbPipe(c, f, i, o), _stats, _events, ::ended)
+        val s = LinkSession(scope, UsbPipe(c, f, i, o), _stats, _events, _mo, ::ended)
         session = s
         val hello = s.open(Frames.Times.HELLO_USB_MS) ?: return@withLock false
         _state.value = State.Up(hello)

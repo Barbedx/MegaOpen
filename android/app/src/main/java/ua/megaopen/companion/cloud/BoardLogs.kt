@@ -1,0 +1,266 @@
+package ua.megaopen.companion.cloud
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ua.megaopen.companion.link.Frames
+import ua.megaopen.companion.link.Mo
+import ua.megaopen.companion.link.MoUp
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+
+/**
+ * The board's logs to the app (mo-protocol-2.0.md §3, §8, §9, §17.5): on each session, the
+ * run before's last words; the log ring (and the CAN ring when «Хмара» › CAN is on) pulled from
+ * where the app stopped to the newest segment, every closed segment kept in the [Outbox] and
+ * then acked; the blackbox's dumped slots pulled, checked, kept and acked. Then the newest
+ * segments again every [POLL_MS]. The board holds no token: the Outbox takes them to GitHub.
+ *
+ * Cursors are kept per board (its folder) and ring in [Cloud.note]; the newest, still growing
+ * segment is kept in [dir] as it comes and goes to the Outbox at most every [PARTIAL_MS].
+ */
+class BoardLogs(private val dir: File, private val cloud: Cloud, private val outbox: Outbox,
+                private val say: (String) -> Unit, private val can: CanSink? = null) {
+    /** One request on the session ([ua.megaopen.companion.link.LinkSession.call]). */
+    fun interface Call {
+        suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean)
+    }
+
+    /**
+     * Where the CAN ring's segments go besides the cloud: the app's own record
+     * ([ua.megaopen.companion.capture.CanCapture]). The ring is pulled when either wants it.
+     */
+    interface CanSink {
+        fun wanted(): Boolean
+        /** A closed segment of [h]'s boot, kept before its ack. */
+        suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray)
+        /** A hole in what the app took of the ring. */
+        suspend fun gap(device: String, h: Mo.Hello, g: RingPlan.Gap)
+    }
+
+    /** The board said no to a pull or an ack. */
+    class Refused(val code: Int) : IOException(Mo.codeName(code))
+
+    fun start(scope: CoroutineScope, sessions: Flow<MoUp?>) {
+        scope.launch {
+            sessions.distinctUntilChanged { a, b -> a?.session === b?.session }.collectLatest { up ->
+                if (up == null) return@collectLatest
+                try {
+                    run({ t, p, ms, take -> up.session.call(t, p, ms, take) }, up.hello, up.lastWords, loop = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    say("board logs: ${e.message ?: e.javaClass.simpleName}")   // the session ended under it
+                }
+            }
+        }
+    }
+
+    /** The links' sessions as one flow: USB first. */
+    fun sessionsOf(usb: Flow<MoUp?>, ble: Flow<MoUp?>): Flow<MoUp?> = combine(usb, ble) { u, b -> u ?: b }
+
+    private val partialAt = HashMap<String, Long>()
+
+    /** One session: [loop] false does one pass (the tests), true goes on until cancelled. */
+    suspend fun run(port: Call, h: Mo.Hello, lastWords: Deferred<String>, loop: Boolean, now: () -> Long = System::currentTimeMillis) {
+        cloud.meet(h.name)
+        val device = Cloud.deviceOf(h.name)
+        if (device.isEmpty()) return
+        lastWords(device, h, lastWords)
+        if (h.recovery) return
+        if ("bb" in h.caps) blackbox(port, device)
+        if ("ring" !in h.caps) return
+        while (true) {
+            ring(port, device, h, Mo.RING_LOG, now)
+            if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
+            if (!loop) return
+            delay(POLL_MS)
+        }
+    }
+
+    private suspend fun lastWords(device: String, h: Mo.Hello, lw: Deferred<String>) {
+        val text = try { lw.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
+        val key = "lw:$device"
+        if (text.isEmpty() || cloud.note(key) == h.boot.toString()) return
+        val head = "board ${h.name} fw ${h.fw} build ${h.build}: boot ${h.boot} started (${h.image}), reset ${h.reset}, " +
+            "crashes ${h.crashes}. The run before it ended with:\n"
+        outbox.add(Cloud.Cat.Logs, device, "${RingPlan.bootDir(h.boot)}/before.txt", (head + text).toByteArray())
+        cloud.setNote(key, h.boot.toString())
+        say("board logs: the run before boot ${h.boot} (reset ${h.reset}): ${text.length} B of last words kept")
+    }
+
+    // ---- rings --------------------------------------------------------------------------------
+
+    private suspend fun ring(port: Call, device: String, h: Mo.Hello, ring: Int, now: () -> Long) {
+        val key = "ring:$device:$ring"
+        var info = stat(port, ring)
+        val (start, gap) = RingPlan.resume(RingPlan.Cursor.parse(cloud.note(key)), h.boot, info)
+        var c = start
+        if (gap != null) {
+            say("board logs: ${gapNote(device, h, ring, gap).trim()}")
+        }
+        cloud.setNote(key, c.text())
+        while (true) {
+            val (seg, off) = RingPlan.next(c, info) ?: return
+            val got = ByteArrayOutputStream()
+            var closed = false
+            val r = try {
+                pull(port, Frames.RING_PULL, Mo.ringPull(ring, seg, off)) { f ->
+                    val d = Mo.ringData(f.payload) ?: throw IOException("short RING_DATA")
+                    if (d.seg != seg || d.offset != off + got.size()) throw IOException("RING_DATA out of order")
+                    got.write(d.bytes)
+                    closed = d.closed
+                }
+            } catch (e: Refused) {
+                if (e.code != Mo.GONE && e.code != Mo.RANGE) throw e
+                info = stat(port, ring)        // overwritten under us, or the ring moved: look again
+                val (again, g) = RingPlan.resume(c, h.boot, info)
+                if (g != null) gapNote(device, h, ring, g)
+                c = if (again == c) RingPlan.Cursor(h.boot, c.seg + 1, 0) else again
+                cloud.setNote(key, c.text())
+                continue
+            }
+            val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
+            withContext(Dispatchers.IO) {
+                part.parentFile?.mkdirs()
+                if (off == 0L) part.writeBytes(r) else part.appendBytes(r)
+            }
+            if (closed) {
+                val all = withContext(Dispatchers.IO) { part.readBytes() }
+                if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                if (ring == Mo.RING_CAN && can?.wanted() == true) can.segment(device, h, seg, all)
+                withContext(Dispatchers.IO) { part.delete() }
+                ack(port, Frames.RING_ACK, Mo.ringAck(ring, seg))
+                c = RingPlan.Cursor(h.boot, seg + 1, 0)
+            } else {
+                c = RingPlan.Cursor(h.boot, seg, off + r.size)
+                // the newest segment, still growing: a copy now and then, so a quiet board's log is seen
+                val t = now()
+                if (ring == Mo.RING_LOG && t - (partialAt["$key:${h.boot}"] ?: 0L) >= PARTIAL_MS) {
+                    partialAt["$key:${h.boot}"] = t
+                    val all = withContext(Dispatchers.IO) { part.readBytes() }
+                    outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                }
+            }
+            cloud.setNote(key, c.text())
+            if (!closed && r.isEmpty()) return
+        }
+    }
+
+    private fun cloudCan() = Cloud.Cat.Can in cloud.config.on
+
+    /** A hole: a note to the cloud (the CAN one when the cloud takes CAN), and to the app's CAN record. */
+    private suspend fun gapNote(device: String, h: Mo.Hello, ring: Int, g: RingPlan.Gap): String {
+        val (rel, text) = RingPlan.gapNote(ring, g, h.reset, h.boot)
+        if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, rel, text.toByteArray())
+        if (ring == Mo.RING_CAN) can?.gap(device, h, g)
+        return text
+    }
+
+    private fun cat(ring: Int) = if (ring == Mo.RING_LOG) Cloud.Cat.Logs else Cloud.Cat.Can
+    private fun body(ring: Int, b: ByteArray) = if (ring == Mo.RING_LOG) RingPlan.logText(b) else b
+
+    private suspend fun stat(port: Call, ring: Int): Mo.RingInfo {
+        var info: Mo.RingInfo? = null
+        var code = -1
+        port.call(Frames.RING_STAT, Mo.ringStat(ring), ASK_MS) { f ->
+            when (f.type) {
+                Frames.RING_INFO -> info = Mo.ringInfo(f.payload) ?: throw IOException("short RING_INFO")
+                Frames.RESULT -> code = Mo.result(f.payload)?.code ?: Mo.BAD
+                else -> return@call false
+            }
+            true
+        }
+        return info ?: throw Refused(code)
+    }
+
+    /** One pull's bytes, every data frame to [each] in order; [Refused] for a RESULT instead. */
+    private suspend fun pull(port: Call, type: Int, payload: ByteArray, each: (Frames.Frame) -> Unit): ByteArray {
+        val out = ByteArrayOutputStream()
+        var code = Mo.OK
+        port.call(type, payload, PULL_MS) { f ->
+            when (f.type) {
+                Frames.RING_DATA, Frames.BB_DATA -> {
+                    each(f)
+                    out.write(f.payload, if (f.type == Frames.RING_DATA) 12 else 8, f.payload.size - if (f.type == Frames.RING_DATA) 12 else 8)
+                    f.fin
+                }
+                Frames.RESULT -> { code = Mo.result(f.payload)?.code ?: Mo.BAD; true }
+                else -> false
+            }
+        }
+        if (code != Mo.OK) throw Refused(code)
+        return out.toByteArray()
+    }
+
+    private suspend fun ack(port: Call, type: Int, payload: ByteArray) {
+        var code = Mo.BAD
+        port.call(type, payload, ASK_MS) { f ->
+            if (f.type != Frames.RESULT) return@call false
+            code = Mo.result(f.payload)?.code ?: Mo.BAD
+            true
+        }
+        if (code != Mo.OK) throw Refused(code)
+    }
+
+    // ---- blackbox -----------------------------------------------------------------------------
+
+    private suspend fun blackbox(port: Call, device: String) {
+        var slots: List<Mo.BbSlot>? = null
+        port.call(Frames.BB_LIST, ByteArray(0), ASK_MS) { f ->
+            when (f.type) {
+                Frames.BB_INFO -> slots = Mo.bbInfo(f.payload) ?: throw IOException("short BB_INFO")
+                Frames.RESULT -> {}
+                else -> return@call false
+            }
+            true
+        }
+        for (s in slots.orEmpty().filter { it.dumped }) {
+            val file = File(dir, "$device/bb-${s.seq}.part")
+            try {
+                withContext(Dispatchers.IO) { file.parentFile?.mkdirs(); file.delete() }
+                var off = 0L
+                while (off < s.pullLen) {
+                    val b = pull(port, Frames.BB_PULL, Mo.bbPull(s.slot, s.seq, off, minOf(BB_PIECE, s.pullLen - off))) { f ->
+                        val d = Mo.bbData(f.payload) ?: throw IOException("short BB_DATA")
+                        if (d.slot != s.slot) throw IOException("BB_DATA of slot ${d.slot}")
+                    }
+                    if (b.isEmpty()) throw IOException("slot ${s.slot}: nothing at $off")
+                    withContext(Dispatchers.IO) { file.appendBytes(b) }
+                    off += b.size
+                }
+                val all = withContext(Dispatchers.IO) { file.readBytes() }
+                val bad = RingPlan.bbCheck(s, all)
+                if (bad != null) {
+                    say("board logs: blackbox slot ${s.slot} seq ${s.seq} did not read whole ($bad): kept on the board")
+                    continue
+                }
+                outbox.add(Cloud.Cat.Blackbox, device, RingPlan.bbName(s), all)
+                ack(port, Frames.BB_ACK, Mo.bbAck(s.slot, s.seq))
+                say("board logs: blackbox ${s.eventName} seq ${s.seq} (${all.size} B) kept and acked")
+            } catch (e: Refused) {
+                say("board logs: blackbox slot ${s.slot} seq ${s.seq}: ${e.message}")
+            } finally {
+                withContext(Dispatchers.IO) { file.delete() }
+            }
+        }
+    }
+
+    companion object {
+        const val ASK_MS = 5_000L
+        /** A whole 64 kB segment at the board's 200 kB/s with room to spare. */
+        const val PULL_MS = 30_000L
+        const val BB_PIECE = 256L * 1024
+        const val POLL_MS = 10_000L
+        const val PARTIAL_MS = 5 * 60_000L
+    }
+}

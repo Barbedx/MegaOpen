@@ -37,10 +37,9 @@
     <string name="svc_manual_doors">Doors</string>
     <string name="svc_manual_lights">Lights</string>
     <!-- Monitoring (can-architecture.md §2.5): /api/sources -->
-    <string name="mon_note">What the board reads the car\'s CAN for. Everything but the bus itself asks an ECU, reads only.</string>
-    <string name="mon_loading">Asking the board…</string>
-    <string name="mon_error">The board did not answer: %1$s</string>
-    <string name="mon_refused">The board refused: %1$s</string>
+    <string name="mon_note">What the app asks the car\'s ECUs for through the board. Reads only; one request at a time.</string>
+    <string name="mon_loading">Starting…</string>
+    <string name="mon_refused">Not taken: %1$s</string>
     <string name="mon_src_blk_abs">ABS / ESP</string>
     <string name="mon_src_blk_dae">Power steering</string>
     <string name="mon_src_blk_cluster">Instrument cluster</string>

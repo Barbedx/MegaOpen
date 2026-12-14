@@ -238,6 +238,120 @@ where.
   parts; nothing was flashed (F1-recovery). The first flash wipes littlefs
   (the car file, screens, /log). Where: bench, then the car.
 
+- **2026-12-14: the knob rings keep an alert's colour for a fixed time, not
+  until it is answered.** `RingLook` (app `board/`) sends LEDS with a duration
+  (4..10 s) and the board returns the rings by itself; an alert that lasts
+  longer (a tyre falling for minutes) is shown once, not held. A held look needs
+  the app to resend before the duration ends, and an "alert cleared" event it
+  does not get today. Where: `android/.../board/RingLook.kt`, `KnobLink.kt`.
+- **2026-12-14: the board status card is link-only and edits two settings.**
+  HELLO_ACK exists only on USB/BLE, so a WiFi board has no card; it edits
+  `ledEnabled` and `ledBrightness` through `/api/settings` (the contract keeps
+  settings on HTTP, section 12). `panelRole` (reboot) and the adapter's switch
+  stay on the board's page below the card. Where: `ui/BoardStatusCard.kt`,
+  `board/BoardSettings.kt`.
+- **2026-12-14: the app's gradle build needs `MO_PYTHON` on this PC.** `python3`
+  is the Store alias; `app/build.gradle.kts` `exportPage` reads `MO_PYTHON`
+  (set it to the real `python.exe`). The CLAUDE.md build recipe does not say so.
+
+- **2026-12-14: the app's poller is refused while the board's adapter is
+  off.** In 2.0 every DIAG_REQ passes `Diag::Obd::check` and `diag/obd`
+  (§10 of `mo-protocol-2.0.md`, `obd_off`), and the adapter is off by default
+  (CLAUDE.md); the board's own CarDiag reads never needed it. So the climate
+  and the engine watch, on by default, read nothing until the owner switches
+  the adapter on; the app's poller holds 10 s on `obd_off` and shows
+  "--". Decide: the read tier of the app's poller passes without the switch,
+  or the switch is the poller's. Where: `android/.../diag/poll/PollScheduler.kt`
+  `holdFor`, `src/diag/ObdGate.*`.
+- **2026-12-14: the climate's session requests from the app may not pass the
+  gate.** The app's climate sends `10 C0`, `3E 01` and `10 81` to 0x744 (as
+  CarDiag did with `diag/ses`, on by default) through DIAG_REQ; whether
+  ObdGate's tiers take a session open / tester present from the app in the
+  read tier (not armed) is not stated in the contract. A refused `10 C0`
+  leaves `clim_set` out for the link session. Where:
+  `android/.../diag/poll/Clients.kt` `ClimateClient`, `src/diag/ObdGate.*`.
+- **2026-12-14: the DDT watch's signals have no name on the board.** The
+  watch rows now live in the app (`filesDir/ddt-watch.json`), and their values
+  go out as SIG_SET with the row's name (`ddt_*`). The board named its
+  `SIG_DDT_0..5` from its own rows (`setDdtSignal`); with no rows on the
+  board, those names are unknown and SIG_SET answers `sig_unknown` (the app
+  keeps the refusal and shows it). §13 says "a user slot's name" but no
+  message names a slot. Where: `android/.../diag/poll/Poller.kt` `pushLoop`,
+  `src/vehicle/Signals.cpp` SIG_DDT_*.
+- **2026-12-14: the blocks' start gate is not in the app.** The board's
+  blocks were never asked "while the starter turns nor in the first 3 s of a
+  start" (can-architecture §2.5); the app's BlockClient has no starter signal
+  and asks on its interval. Either the board's gate holds every DIAG_REQ then
+  (it says `obd_busy`, the app retries) or the app needs `starter`. Where:
+  `android/.../diag/poll/Clients.kt` `BlockClient`.
+- **2026-12-14: the board on feat/2.0-app still polls.** The firmware on
+  this branch keeps CarDiag's climate, UCH, engine watch, blocks and DDT watch
+  (and `/api/sources`, `/api/watch`); with the app's poller (A3) both read the
+  same ECUs until the board's side drops them. Where: `src/app/CarDiag.*`.
+- **2026-12-14: settings the 2.0 app no longer has.** The climate's session
+  switch (`climSession` in `poll.json`, default on) has no row on
+  «Моніторинг»; the board's passive "broadcast" row (fps) is gone from that
+  page; the DataStore key `obdBridgeAny` stays on devices that had it (the app
+  has no settings-migration step for its own preferences). Where:
+  `android/.../ui/service/pages/MonitoringPage.kt`, `settings/Settings.kt`.
+- **2026-12-14: the capture format has no TX bit, so the app's live file
+  asks for no TX frames.** CAN_FRAMES flags each record TX / RTR (§7 of
+  `mo-protocol-2.0.md`), but neither v1 nor v2 of `src/capture/CapFormat.h` has
+  a field for it, and the app writes its live stream as v1 (so `can_dump.py`
+  reads it). `CanCapture.live` therefore sends CAN_START without
+  `CAN_WITH_TX`: the board's own diagnostic requests are not in the app's live
+  file (the ring may hold them, unflagged). Where: `src/capture/CapFormat.h`
+  KINDS, `android/.../capture/CanCapture.kt` `live`.
+- **2026-12-14: the newest ring segment's partial pull is orphaned when the
+  board restarts.** `BoardLogs.ring` keeps the newest, still growing segment in
+  `filesDir/rings/<device>/boot-N/{log,can}-S.*` until it closes; a new boot
+  moves the cursor on and nothing hands that part over or deletes it. The log
+  ring's part went to the Outbox at most every 5 min; the CAN ring's never
+  reaches the app's record (`CanCapture` takes closed segments only), so up to
+  60 s / 64 kB the app *had* is shown as lost in the power-loss gap and the
+  file stays forever. Where: `android/.../cloud/BoardLogs.kt` `ring`, `RingPlan.resume`.
+- **2026-12-14: the car journal still reads the car over `/api/map`.** The
+  Detector runs on `CarFeed` frames (HTTP over the link to the board's
+  `/api/map?live=1`), not on the CAN the app now records; 2.0 moves the decode
+  map to the app (`megaopen-2.0.md` §1), after which the journal has to be fed
+  from the app's own decode. Where: `android/.../journal/CarJournal.kt` `onFrame`,
+  `car/CarFeed.kt`.
+- **2026-12-14: protocol 3 has no coredump transfer.** `megaopen-2.0.md` §1
+  ("coredump partition: streamed / pulled by the app") and §14 decision 4
+  ("logs, coredump to GitHub: app") want the app to push coredumps, but
+  `mo-protocol-2.0.md` has only LAST_WORDS (the RTC log tail); no type reads the
+  coredump partition, and the board's HTTP route for it went with littlefs. The
+  app (feat/2.0-app) pushes last words, rings and blackbox dumps, no coredump.
+  Where: `docs/design/mo-protocol-2.0.md` §2 type table, `android/.../cloud/BoardLogs.kt`.
+- **2026-12-14: the contract calls `BoardFlash.kt` "ROM flashing".**
+  `mo-protocol-2.0.md` §17.2: "`BoardFlash.kt` (ROM flashing) stays as the
+  floor". It never was: it was the HTTP `/ota` upload, and on feat/2.0-app it is
+  now the MO OTA through recovery. The app has no esptool/ROM flasher (variant
+  B of `megaopen-2.0.md` §3). The earlier entry below about its START_MS comment
+  is moot there (the file was rewritten). Where: `docs/design/mo-protocol-2.0.md` §17.
+- **2026-12-14: HELLO_ACK names no build env, and the board's folder hangs on
+  its name.** The app picks the release image for `t2can` by a constant
+  (`Updater.ENV`) since protocol 3's HELLO_ACK has `fw build name` but no env
+  (`/api/fw` was the source); and the GitHub folder `mo-XXXX` is derived from
+  HELLO `name` "MegaOpen-XXXX" (the AP name setting + MAC suffix), which the
+  contract does not fix. A renamed `apName` would give no folder. Where:
+  `mo-protocol-2.0.md` §3, `android/.../update/Updater.kt`, `cloud/Cloud.kt` `deviceOf`.
+- **2026-12-14: the app still offers `net` and runs the NET proxy.** Decision 0
+  says no NET proxy over the link; the contract keeps the NET types "until the
+  board's GitHub client is removed". feat/2.0-app keeps `"net":1` in its HELLO
+  and `LinkSession.netRun`; both go with the firmware's GhOta/LogPush/CfgSync.
+  Where: `android/.../link/LinkSession.kt`.
+- **2026-12-14: an update through recovery may meet Android's USB permission
+  dialog.** `REBOOT 1` re-enumerates the board; `UsbLink.connect` asks
+  permission per plug unless «Always» was ticked, so on a head unit the wait for
+  the recovery HELLO (60 s) can end in a dialog nobody answers. Not seen yet,
+  a suspicion. Where: `android/.../link/UsbLink.kt` `connect`, `update/BoardFlash.kt`.
+- **2026-12-14: the Android build's `exportPage` needs `MO_PYTHON` on this PC,
+  and the shared init script shares one build dir between worktrees.**
+  `python3` is not on PATH (exit 9009) unless `MO_PYTHON=py`; and
+  `D:/mo-build/gradle/init-d.gradle` points every worktree at
+  `D:/mo-build/gradle/out/`, so parallel worktree builds overwrite each other
+  (feat/2.0-app used its own `init-wt-app.gradle`). Where: `android/app/build.gradle.kts:29`.
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`
