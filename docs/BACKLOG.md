@@ -17,6 +17,56 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the MO contract has no `why` for a recovery start with no
+  mark.** The bootloader starts `factory` by itself when ota_0 holds no valid
+  image or otadata is blank (a USB flash of the recovery image alone); the
+  recovery image then has no NVS `boot/why`. It stays (like `crashes`) and
+  says `crashes`, the closer of the two words. Where:
+  `docs/design/mo-protocol-2.0.md` §3, `src/boot/BootLogic.h` (`whyName`).
+- **2026-12-14: the main image's pages still offer a firmware upload.** With
+  `FEATURE_RECOVERY` the t2can image has no `/ota/start` / `/ota/upload`
+  (ElegantOTA out) and no GitHub update, but the web app's board page
+  (`web/js`), the rescue page (`src/net/RescuePage.h`) and Companion's HTTP
+  update path still call them; `GhOta.*`, `WebUiGhOta.cpp` and `App::OtaMode`
+  are compiled out of t2can and live on only for env:direct. Where: those
+  files; the app's update goes to MO `REBOOT 1` + OTA (contract §17.2).
+- **2026-12-14: NVS keys of the removed OTA trial stay on boards.** Namespace
+  `ota` (`rbSeen`, `rbBuilt`, `rbWhy`, written by the deleted `OtaTrial.cpp`)
+  and the bench's `motest/grown` are never read or removed now. A
+  `Migrations` step (or a decision that other namespaces are not its
+  business) is open. Where: `src/cfg/Migrations.*`.
+- **2026-12-14: the CAN scheduler's `trial` gate is dead.** `CarDiag` passes
+  `trial = false` to `Scheduler::tick` since step 0, and the OTA trial is
+  gone; `obd_trial` (code table, `WebUiMap.cpp`, i18n) can no longer occur.
+  Where: `src/diag/Scheduler.*`, `src/app/CarDiag.cpp:234`, `src/net/WebUiMap.cpp`.
+- **2026-12-14: decision 2's "every task under the task WDT" is not done.**
+  t2can builds with `FEATURE_TASK_WDT=0`, so a hung task is not a reset and
+  the crash guard never counts it; only IDLE starvation (IDF default) and
+  panics do. Where: `platformio.ini`, `src/Features.h`, `src/app/TaskPlan.h`.
+- **2026-12-14: the web installer takes one `-factory.bin` for 0x0.**
+  `tools/stage_installer.py` splits that file around nvs; 2.0's
+  `tools/factory_bin.py` writes two parts (`-factory-boot.bin` at 0x0,
+  `-factory-apps.bin` at 0xe000, a JSON) and no single file, so the next
+  release's Pages run finds no factory image for t2can. Where:
+  `tools/stage_installer.py`, `installer/`, `.github/workflows/pages.yml`.
+- **2026-12-14: the main image's HELLO_ACK is half protocol 3.** It adds
+  `boot`, `reset`, `image`, `crashes`, `lw: 0` and serves `REBOOT`, but
+  `Link::PROTO` is still 2 and `caps`, `rings`, `bb`, LAST_WORDS are not
+  there; the recovery image says `proto: 3`. Where: `src/link/LinkSession.*`.
+- **2026-12-14: the app's HELLO aborts the recovery page's upload.** Both
+  writers share one `Boot::OtaSession`, and a new HELLO closes a transfer
+  (contract §2), so Companion connecting mid-upload ends a phone's WiFi
+  upload with `state`. By the contract, but worth a word on the page.
+  Where: `src/boot/RecoveryProto.cpp`, `src/recovery/RecoveryWeb.cpp`.
+- **2026-12-14: megaopen-2.0.md §3 still describes A/B slots, the OTA trial
+  and safe mode.** §14 decisions 1-3 replace them (the code now follows §14);
+  the intro (line 7, `OtaTrial.h`) and §3's table read as current. Where:
+  `docs/design/megaopen-2.0.md`.
+- **2026-12-14: the recovery image and the 2.0 table are not on a board yet.**
+  env:recovery and t2can build, `test_boot` passes, `-t factory` writes the
+  parts; nothing was flashed (F1-recovery). The first flash wipes littlefs
+  (the car file, screens, /log). Where: bench, then the car.
+
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`

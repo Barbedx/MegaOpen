@@ -67,7 +67,9 @@ map; this file is the "where do I look" index for a session in the car.
   (`www.andruxa@gmail.com`); check `git log -1 --format='%ae %ce'` before a push.
 - **Opening the USB serial port can reset the board.** Prefer the web log
   (`/api/logs`) over the COM port.
-- **Every image keeps OTA.** Never flash a build without the web server/OTA.
+- **Every image keeps OTA.** Never flash a build without a way back: since 2.0
+  the recovery image (`factory`, env:recovery) is that way, and a first flash
+  carries it (`-t factory`).
 - `src/secrets.h` is gitignored (template: `src/secrets.example.h`). Never
   commit WiFi passwords.
 
@@ -138,7 +140,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | car CAN silent | `[can2]` autobaud, `ab=searching` | `src/bus/Mcp2518Source.*`, `Autobaud.*`, `src/app/CarTask.*` |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
 | web page broken | browser console | `web/js/*.js` (built into the image by `tools/gen_pages.py`), `src/net/WebUi*.cpp` |
-| OTA rolls back / boot loop / safe mode | `[ota]`, `[boot]` (`boot-loop guard`, `SAFE MODE`), flash log `the last update did not stay`; `/api/status` `safe` | `src/app/OtaTrial.*`, `OtaVerdict.*` (confirmed after 60 s with every critical task running; reverted if not started within 15 s or a crash before the confirmation), `BootGuard.*` (3 crashes under 60 s on one slot: the other slot; none to go to: safe mode; BOOT held 3 s: safe mode), `SafeMode.*` (USB link, OTA, `/api/status`; the AP after 10 s with no app on USB) |
+| boot loop / recovery image / update | `[boot]` (`crash guard`, `RECOVERY image ... why=`), `[ota]`; MO HELLO_ACK `image`, `why`, `crashes`; the recovery page `http://192.168.4.1/` (`/status`) | main: `src/boot/CrashGuard.*` (3 panic/WDT resets under 60 s: otadata to factory, NVS `boot/why`=crashes; power-on and brown-out neither count nor clear; «Recovery mode» in the panel menu, MO `REBOOT 1`, `/api/reboot?mode=recovery`: why=manual), `BootLogic.h` (the decisions, `test_boot`); recovery image: `src/recovery/*` (env:recovery: USB link, AP with one upload page, `OtaFlash` into ota_0), `src/boot/RecoveryProto.*`, `OtaSession.*`; table `partitions_16mb.csv`; `docs/design/mo-protocol-2.0.md` §4-§6 |
 | reboots / heap low | `[hb]`, `[mem]`, flash log | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
@@ -163,11 +165,12 @@ PlatformIO may not be on PATH: `~/.platformio/penv/Scripts/pio.exe`.
 | what | command |
 | --- | --- |
 | car build | `pio run -e t2can` → `.pio/build/t2can/firmware.bin` |
-| other envs | `t2can_usbhid` (USB keyboard), `direct` (DevKit, no panel) |
+| other envs | `recovery` (the recovery image, `factory` partition), `t2can_usbhid` (USB keyboard), `direct` (DevKit, no panel) |
 | host tests | `pio test -e native` |
-| repo checks | `python tools/check_rules.py`, `tools/build_sim.py`, `tools/check_pages.py` |
+| repo checks | `python tools/check_rules.py` (runs `tools/check_partitions.py`: nvs stays at 0x9000+0x5000), `tools/build_sim.py`, `tools/check_pages.py` |
 | USB flash | `pio run -e t2can -t upload --upload-port COMx` |
-| OTA | `H=$(md5sum firmware.bin \| cut -d' ' -f1); curl -H "X-MegaOpen: 1" "$B/ota/start?mode=fr&hash=$H"; curl -H "X-MegaOpen: 1" -F "file=@firmware.bin;filename=firmware.bin" "$B/ota/upload"` then wait for `[ota] CONFIRMED`. `$B` must be the IP (Host check); every non-GET needs the `X-MegaOpen: 1` header |
+| first flash (keeps nvs) | `pio run -e t2can -t factory` (builds env:recovery too) → `esptool.py --chip esp32s3 write_flash 0x0 firmware-factory-boot.bin 0xe000 firmware-factory-apps.bin` (`firmware-factory.json`) |
+| update (2.0) | `python tools/usb_link.py ota .pio/build/t2can/firmware.bin` (REBOOT recovery, OTA over the MO link, back to main), or the recovery image's page on its AP. The main image never writes itself |
 
 ## Library
 

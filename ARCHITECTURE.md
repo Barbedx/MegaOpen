@@ -58,7 +58,9 @@ The rules behind this layout (the ownership and blocking rules are checked by
 
 | dir | what |
 | --- | --- |
-| `app/` | tasks (`*Task`), the KeyBus, the panel owner, request/reply slots, the OTA trial |
+| `app/` | tasks (`*Task`), the KeyBus, the panel owner, request/reply slots |
+| `boot/` | the 2.0 boot decisions (`BootLogic.h`, pure), the main image's crash guard (`CrashGuard`), the recovery mark (NVS `boot/why`), the OTA session and the recovery image's MO side (pure, `test_boot`) |
+| `recovery/` | env:recovery only: the recovery image in `factory` (USB link, WiFi AP with one upload page, writing ota_0); frozen |
 | `board/` | `BoardProfile.h`, the only file that names a pin |
 | `bus/` | the MCP2518FD driver, the vehicle-frame sources, autobaud |
 | `display/` | AffaDisplay ports (clock, log, panel factory), `PanelOps`, screen/pane composers, `PanelRole` (emulator / extension) and the bus watch |
@@ -73,6 +75,13 @@ The rules behind this layout (the ownership and blocking rules are checked by
 | `cfg/` | NVS-backed settings |
 | `utils/` | LogBus, flash log, locks, snapshots |
 | `ble/` | NimBLE hub, HID role, Apple AMS/ANCS and CTS clients (`*_service.cpp`, `bluetooth.cpp`: MeganeCAN's, byte for byte) |
+
+Flash (16 MB, `partitions_16mb.csv`): nvs (fixed at 0x9000), otadata, `factory`
+= the recovery image, one `ota_0` = the main image, littlefs, `blackbox` (2 x
+4 MB raw, not written yet), coredump. The main image never writes a flash
+image: an update restarts into recovery (MO `REBOOT 1`), which writes ota_0 and
+boots it (`docs/design/mo-protocol-2.0.md` §4-§6). Three crash resets under a
+minute start the recovery image by themselves (`boot/CrashGuard.h`).
 
 `main.cpp` is the wiring: the shared objects (settings, the car's State, the
 web, WiFi) and `setup()` as the order things start in. Each task's work lives
