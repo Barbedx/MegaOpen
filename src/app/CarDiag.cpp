@@ -7,6 +7,9 @@
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
+#include "../diag/Scheduler.h"
+#include "RequestReply.h"
+#include "freertos/queue.h"
 #include "esp_heap_caps.h"
 #include "freertos/semphr.h"
 #include "../diag/S3000.h"
@@ -168,37 +171,48 @@ namespace App
             uint32_t s_startSumAt = 0;               // the +3 s line after a start; 0 none
             bool     s_stallWarned = false;
 
-            // ---- the OBD adapter (the car task's, but for the job handoff) ----
-            // httpd hands one job at a time: Free -> Pending (httpd) -> Running
-            // (car task) -> Done (car task) -> Free (httpd, the answer taken). A
-            // caller that gives up turns Pending back to Free (never taken) or
-            // Running to Abandoned (the car task frees it when the reply ends).
-            enum : uint8_t { J_FREE, J_PENDING, J_RUNNING, J_DONE, J_ABANDONED };
+            // ---- the OBD adapter (docs/design/can-architecture.md, step 3) ----
+            // A caller (the ELM task, httpd) submits a ticket (RR::Channel, the
+            // request's bytes and reply room in a counted RR::Payload); the car
+            // task takes it, sends it through the scheduler's app port and
+            // completes the ticket; the caller polls. A caller that gives up
+            // never frees what the car task still writes into.
             std::atomic<bool>     s_obdOn{false};
             std::atomic<uint32_t> s_armUntil{0};     // millis(); 0 not armed
-            std::atomic<uint8_t>  s_job{J_FREE};
-            SemaphoreHandle_t     s_obdCaller = nullptr, s_obdDone = nullptr;
-            struct Job {
-                uint32_t tx = 0, timeoutMs = 0;
-                uint16_t n = 0;
-                CarDiag::ObdRes res;
-            };
-            Job      s_jobData;                      // the holder of s_job's state writes it
-            uint8_t* s_reqBuf = nullptr;             // PSRAM, MSG_MAX each
-            uint8_t* s_repBuf = nullptr;
-            Diag::Obd::Transfer* s_otx = nullptr;
-            Diag::Obd::Bucket    s_bucket;
+            bool sendTx(bool on, uint32_t now, void*) { return ::Mcp2518Source::instance().setTransmit(on, now); }
+            Diag::Scheduler s_sched(sendFrame, sendTx, nullptr);
+            Diag::Port      s_app;                   // the app's port: the first client
+            enum : uint8_t { LEASE_APP = 0, LEASE_OWN = 1 };
+            RR::Channel   s_obdRR;
+            QueueHandle_t s_obdQ = nullptr;          // tickets for the car task
+            bool          s_obdReady = false;
+            // The ticket the car task holds (taken, its payload referenced).
+            bool          s_have = false;
+            RR::Ticket    s_cur;
+            RR::Args      s_curArgs;
             uint32_t s_obdAt = 0, s_obdTxId = 0, s_jobStart = 0;   // the last request started (car task)
             std::atomic<uint32_t> s_obdLastMs{0}, s_obdLastTx{0};  // the same, for the view
             CarDiag::ObdView s_ov;                   // counters, under s_mux
 
-            // The app talks to this ECU: our polls keep off it.
-            bool obdOwns(uint32_t id, uint32_t now)
+            // A ticket's result: status 0 the exchange ran (u: st, nrc, len, ms,
+            // respId), else a refusal, CODES[status].
+            const char* const CODES[] = {"", "obd_busy", "obd_quiet", "obd_fault", "obd_tx", "obd_trial", "obd_param",
+                                         "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem"};
+            constexpr uint8_t CODES_N = sizeof(CODES) / sizeof(CODES[0]);
+            int32_t codeIndex(const char* c)
             {
-                if (!s_obdAt || (uint32_t)(now - s_obdAt) >= OBD_HOLD_MS) return false;
-                return s_obdTxId == id || (s_obdTxId == Diag::Obd::FUNCTIONAL && id == Diag::ENG_REQ);
+                for (uint8_t i = 1; i < CODES_N; ++i) if (!strcmp(CODES[i], c)) return i;
+                return 1;
             }
-            bool obdBusy() { const uint8_t j = s_job.load(); return j == J_PENDING || j == J_RUNNING || j == J_ABANDONED; }
+            // A ticket id for the caller: generation and slot.
+            uint32_t ticketId(const RR::Ticket& t) { return (uint32_t)t.gen << 8 | t.idx; }
+            RR::Ticket ticketOf(uint32_t id) { RR::Ticket t; t.idx = (uint8_t)(id & 0xFF); t.gen = (uint16_t)(id >> 8); return t; }
+            bool postTicket(const RR::Ticket& t, void*) { return s_obdQ && xQueueSend(s_obdQ, &t, 0) == pdTRUE; }
+
+            // The app talks to this ECU: our polls keep off it (the scheduler's hold).
+            static_assert(OBD_HOLD_MS == Diag::Scheduler::APP_HOLD_MS, "one hold time");
+            bool obdOwns(uint32_t id, uint32_t now) { return s_sched.held(id, now); }
+            bool obdBusy() { return s_have || (s_obdQ && uxQueueMessagesWaiting(s_obdQ) > 0); }
             bool obdHoldsTx(uint32_t now)
             {
                 return obdBusy() || (s_obdOn.load(std::memory_order_relaxed) && s_obdAt &&
@@ -1059,78 +1073,84 @@ namespace App
                 }
             }
 
-            // The app's job, when one is there. The car task. true while its
-            // request is on the bus (everything else waits).
-            void obdDone(const char* code)
+            // The ticket's answer, and the car task lets go of it.
+            void obdComplete(int32_t status, uint32_t now)
             {
-                s_jobData.res.code = code;
-                if (code[0]) {
-                    portENTER_CRITICAL(&s_mux);
-                    ++s_ov.refused;
-                    portEXIT_CRITICAL(&s_mux);
+                RR::Result r;
+                r.status = status;
+                if (!status) {
+                    r.u[0] = (uint32_t)s_app.status();
+                    r.u[1] = s_app.nrc();
+                    r.u[2] = s_app.replyLen();
+                    r.u[3] = now - s_jobStart;
+                    r.u[4] = s_app.respId();
                 }
-                uint8_t want = J_RUNNING;
-                if (!s_job.compare_exchange_strong(want, J_DONE)) {
-                    want = J_PENDING;
-                    if (!s_job.compare_exchange_strong(want, J_DONE)) { s_job.store(J_FREE); return; }   // abandoned
-                }
-                xSemaphoreGive(s_obdDone);
+                portENTER_CRITICAL(&s_mux);
+                if (status) ++s_ov.refused;
+                else if (s_app.status() == Diag::Port::Status::Ok) ++s_ov.ok;
+                else if (s_app.status() == Diag::Port::Status::Negative) ++s_ov.neg;
+                else if (s_app.status() == Diag::Port::Status::Timeout) ++s_ov.timeouts;
+                else ++s_ov.bad;
+                portEXIT_CRITICAL(&s_mux);
+                s_obdRR.complete(s_cur, r, now);
+                RR::unref(s_curArgs.buf);                // the car task's own reference
+                s_curArgs = RR::Args();
+                s_app.clear();
+                s_have = false;
             }
 
+            // The app's ticket, when one is there. The car task. true while its
+            // request is on the bus (everything else waits).
             bool obdLoop(uint32_t now, ::Mcp2518Source& bus)
             {
-                using T = Diag::Obd::Transfer::Status;
-                if (!s_otx) return false;
-                s_otx->tick(now);
-                const uint8_t js = s_job.load();
-                if (js == J_RUNNING || js == J_ABANDONED) {
-                    if (s_otx->status() == T::Waiting) return true;
-                    const T st = s_otx->status();
-                    CarDiag::ObdRes& r = s_jobData.res;
-                    r.st = Diag::Obd::Transfer::statusId(st);
-                    r.nrc = s_otx->nrc();
-                    r.len = s_otx->replyLen();
-                    r.ms = now - s_jobStart;
-                    r.respId = s_otx->respId();
-                    portENTER_CRITICAL(&s_mux);
-                    if (st == T::Ok) ++s_ov.ok;
-                    else if (st == T::Negative) ++s_ov.neg;
-                    else if (st == T::Timeout) ++s_ov.timeouts;
-                    else ++s_ov.bad;
-                    portEXIT_CRITICAL(&s_mux);
-                    LOGD("obd", "%03X: %s%s, %u bytes, %u ms", (unsigned)s_otx->tx(), r.st,
-                         st == T::Negative ? " (NRC)" : "", (unsigned)r.len, (unsigned)r.ms);
-                    s_otx->clear();
-                    obdDone("");
+                using P = Diag::Port::Status;
+                if (!s_obdReady) return false;
+                // Our reads keep normal mode as they did (their own decisions until step 4).
+                s_sched.lease(LEASE_OWN, (engHoldsTx() || bus.transmitting()) ? now + 50 : 0);
+                if (s_have) {
+                    s_sched.tick(now, false, bus.txFault(), bus.transmitting());
+                    if (s_app.status() == P::Waiting) return true;
+                    const char* g = s_app.gate();
+                    if (s_app.status() == P::SendFailed && g[0])
+                        obdComplete(codeIndex(!strcmp(g, "quiet") ? "obd_quiet" : !strcmp(g, "fault") ? "obd_fault" :
+                                              !strcmp(g, "trial") ? "obd_trial" : "obd_tx"), now);
+                    else {
+                        LOGD("obd", "%03X: %s, %u bytes, %u ms", (unsigned)s_app.tx(), Diag::Port::statusId(s_app.status()),
+                             (unsigned)s_app.replyLen(), (unsigned)(now - s_jobStart));
+                        obdComplete(0, now);
+                    }
                     return false;
                 }
-                if (js != J_PENDING) return false;
-                if (s_sweep >= 0) { obdDone("obd_busy"); return false; }
-                if (bus.txFault()) { obdDone("obd_fault"); return false; }
-                if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) { obdDone("obd_quiet"); return false; }
                 // One request on the bus at a time: a read of ours finishes first.
                 if (s_ex.status() == Diag::Exchange::Status::Waiting || s_uex.status() == Diag::Exchange::Status::Waiting ||
                     s_eex.status() == Diag::Exchange::Status::Waiting) return false;
-                if (!s_bucket.take((uint16_t)(Diag::Obd::framesFor(s_jobData.n) + 1), now)) return false;
-                if (!bus.transmitting() && !bus.setTransmit(true, now)) { obdDone("obd_tx"); return false; }
-                uint8_t want = J_PENDING;
-                if (!s_job.compare_exchange_strong(want, J_RUNNING)) return false;   // the caller gave up
-                s_jobStart = s_obdAt = now ? now : 1;
-                s_obdTxId = s_jobData.tx;
-                s_obdLastMs.store(s_obdAt);
-                s_obdLastTx.store(s_obdTxId);
+                RR::Ticket t;
+                if (!xQueueReceive(s_obdQ, &t, 0)) { s_sched.tick(now, false, bus.txFault(), bus.transmitting()); return false; }
+                if (!s_obdRR.take(t, s_curArgs)) return false;     // the caller gave up before
+                s_cur = t;
+                s_have = true;
+                s_jobStart = now;
+                if (s_sweep >= 0) { obdComplete(codeIndex("obd_busy"), now); return false; }
+                RR::Payload* pl = s_curArgs.buf;
+                const uint32_t tx = s_curArgs.u[0];
+                const uint16_t n = (uint16_t)s_curArgs.u[1];
                 // The arm and the standing read again now, at the send: the
                 // queue may have held the job while the car started moving or
                 // the arm ran out.
-                const Diag::Obd::Verdict v = s_otx->start(s_jobData.tx, s_reqBuf, s_jobData.n, now, s_jobData.timeoutMs,
-                                                          armedNow(), standing());
-                if (v != Diag::Obd::Verdict::Ok) { s_otx->clear(); obdDone(Diag::Obd::code(v)); return false; }
-                if (Diag::Obd::tierOf(s_reqBuf, s_jobData.n) == Diag::Obd::Tier::Modify) {
+                const Diag::Obd::Verdict v = s_app.startObd(tx, pl->data(), n, pl->data() + Diag::Obd::MSG_MAX,
+                                                            Diag::Obd::MSG_MAX, now, s_curArgs.u[2], armedNow(), standing());
+                if (v != Diag::Obd::Verdict::Ok) { obdComplete(codeIndex(Diag::Obd::code(v)), now); return false; }
+                s_obdAt = now ? now : 1;
+                s_obdTxId = tx;
+                s_obdLastMs.store(s_obdAt);
+                s_obdLastTx.store(s_obdTxId);
+                s_sched.lease(LEASE_APP, now + OBD_TX_HOLD_MS);
+                if (Diag::Obd::tierOf(pl->data(), n) == Diag::Obd::Tier::Modify) {
                     static char b[3 * 24 + 1];
-                    hex(b, sizeof(b), s_reqBuf, s_jobData.n < 24 ? (uint8_t)s_jobData.n : 24);
-                    LOGW("obd", "%03X <- %s%s (armed: clear / write / actuator)", (unsigned)s_jobData.tx, b,
-                         s_jobData.n > 24 ? " ..." : "");
+                    hex(b, sizeof(b), pl->data(), n < 24 ? (uint8_t)n : 24);
+                    LOGW("obd", "%03X <- %s%s (armed: clear / write / actuator)", (unsigned)tx, b, n > 24 ? " ..." : "");
                 }
+                s_sched.tick(now, false, bus.txFault(), bus.transmitting());
                 return true;
             }
 
@@ -1158,13 +1178,11 @@ namespace App
             s_state = state;
             load();
             // The adapter's room: a request and a reply of ISO-TP's largest, in PSRAM.
-            s_reqBuf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-            s_repBuf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-            s_obdCaller = xSemaphoreCreateMutex();
-            s_obdDone = xSemaphoreCreateBinary();
-            if (s_reqBuf && s_repBuf && s_obdCaller && s_obdDone)
-                s_otx = new Diag::Obd::Transfer(sendFrame, nullptr, s_repBuf, Diag::Obd::MSG_MAX);
-            LOGI("obd", "OBD adapter %s%s", s_obdOn.load() ? "ON" : "off", s_otx ? "" : " (no room: PSRAM)");
+            s_obdRR.begin();
+            s_obdQ = xQueueCreate(RR::SLOTS, sizeof(RR::Ticket));
+            s_sched.add(s_app);
+            s_obdReady = s_obdQ != nullptr;
+            LOGI("obd", "OBD adapter %s%s", s_obdOn.load() ? "ON" : "off", s_obdReady ? "" : " (no queue)");
             LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
                            (unsigned)s_interval.load(), s_session.load() ? ", in a 10 C0 session" : "");
             LOGI("diag", "indicators read (UCH 0x745) %s", s_uchOn.load() ? "ON" : "off");
@@ -1181,7 +1199,7 @@ namespace App
             if (!f.extended && f.id == Diag::CLIM_RESP) s_ex.onFrame(f.id, f.data, f.len, nowMs);
             if (!f.extended && f.id == Diag::UCH_RESP) s_uex.onFrame(f.id, f.data, f.len, nowMs);
             if (!f.extended && f.id == Diag::ENG_RESP) s_eex.onFrame(f.id, f.data, f.len, nowMs);
-            if (s_otx && !f.extended && s_otx->wants(f.id)) s_otx->onFrame(f.id, f.data, f.len, nowMs);
+            if (!f.extended) s_sched.frame(f.id, f.data, f.len, nowMs);
             engWatch(f, nowMs);
             if (!f.extended && f.id == BELT_ID && f.len >= 2) {
                 const uint8_t b = f.data[1];
@@ -1437,62 +1455,81 @@ namespace App
             return nullptr;
         }
 
-        void obdCall(const ObdReq& in, ObdRes& res, uint8_t* out, uint16_t cap)
+        const char* obdSubmit(const ObdReq& in, uint32_t& id)
         {
-            res = ObdRes();
+            id = 0;
             auto refuse = [&](const char* code) {
-                res.code = code;
                 portENTER_CRITICAL(&s_mux);
                 ++s_ov.refused;
                 portEXIT_CRITICAL(&s_mux);
+                return code;
             };
-            if (!s_otx) return refuse("obd_mem");
+            if (!s_obdReady) return refuse("obd_mem");
             if (!s_obdOn.load()) return refuse("obd_off");
             if (App::OtaTrial::onTrial()) return refuse("obd_trial");
             if (!in.req || in.n == 0 || in.n > Diag::Obd::MSG_MAX) return refuse("obd_param");
             if (in.rx && in.rx != Diag::Obd::replyId(in.tx) && !(in.tx == Diag::Obd::FUNCTIONAL && in.rx >= 0x7E8 && in.rx <= 0x7EF))
                 return refuse("obd_addr");
-            const bool armed = armedNow(), stand = standing();
-            const Diag::Obd::Verdict v = Diag::Obd::check(in.tx, in.req, in.n, armed, stand);
+            const Diag::Obd::Verdict v = Diag::Obd::check(in.tx, in.req, in.n, armedNow(), standing());
             if (v != Diag::Obd::Verdict::Ok) return refuse(Diag::Obd::code(v));
-            if (xSemaphoreTake(s_obdCaller, pdMS_TO_TICKS(3000)) != pdTRUE) return refuse("obd_busy");
-            // An abandoned job may still be on the bus: it ends within its timeout.
-            for (int i = 0; s_job.load() != J_FREE; ++i) {
-                if (i >= 600) { xSemaphoreGive(s_obdCaller); return refuse("obd_busy"); }
-                vTaskDelay(pdMS_TO_TICKS(10));
+            // The request's bytes, then its reply room.
+            RR::Payload* pl = RR::Payload::make(2u * Diag::Obd::MSG_MAX);
+            if (!pl) return refuse("obd_mem");
+            memcpy(pl->data(), in.req, in.n);
+            pl->len = in.n;
+            RR::Args a;
+            a.op = 1;
+            a.u[0] = in.tx;
+            a.u[1] = in.n;
+            a.u[2] = in.timeoutMs;
+            a.buf = pl;
+            RR::Ticket t;
+            if (s_obdRR.submit(a, t, postTicket, nullptr, millis()) != RR::Channel::Call::Ok) return refuse("obd_busy");
+            id = ticketId(t);
+            return nullptr;
+        }
+
+        ObdPoll obdPoll(uint32_t id, ObdRes& res, uint8_t* out, uint16_t cap)
+        {
+            res = ObdRes();
+            RR::Result r;
+            RR::Payload* pl = nullptr;
+            switch (s_obdRR.poll(ticketOf(id), r, &pl)) {
+                case RR::Table::Poll::Pending: return ObdPoll::Pending;
+                case RR::Table::Poll::Gone:    return ObdPoll::Gone;
+                default: break;
             }
-            memcpy(s_reqBuf, in.req, in.n);
-            s_jobData.tx = in.tx;
-            s_jobData.n = in.n;
-            s_jobData.timeoutMs = in.timeoutMs;
-            s_jobData.res = ObdRes();
-            xSemaphoreTake(s_obdDone, 0);                 // a give nobody took
-            s_job.store(J_PENDING);
-            const uint32_t waitMs = in.timeoutMs + Diag::Obd::PENDING_MS + 3000;
-            bool got = xSemaphoreTake(s_obdDone, pdMS_TO_TICKS(waitMs)) == pdTRUE;
-            if (!got) {
-                uint8_t want = J_PENDING;
-                if (s_job.compare_exchange_strong(want, J_FREE)) {   // never taken: the queue was full
-                    xSemaphoreGive(s_obdCaller);
-                    return refuse("obd_busy");
-                }
-                want = J_RUNNING;
-                if (s_job.compare_exchange_strong(want, J_ABANDONED)) {
-                    xSemaphoreGive(s_obdCaller);
-                    res.st = "timeout";
-                    res.ms = waitMs;
-                    return;
-                }
-                got = s_job.load() == J_DONE;                // done in between
+            if (r.status) {
+                res.code = r.status > 0 && r.status < CODES_N ? CODES[r.status] : "obd_busy";
+            } else {
+                res.st = Diag::Port::statusId((Diag::Port::Status)r.u[0]);
+                res.nrc = (uint8_t)r.u[1];
+                res.ms = r.u[3];
+                res.respId = r.u[4];
+                const uint16_t n = (uint16_t)(r.u[2] < cap ? r.u[2] : cap);
+                if (out && pl && n) memcpy(out, pl->data() + Diag::Obd::MSG_MAX, n);
+                res.len = out ? n : 0;
             }
-            if (got) {
-                res = s_jobData.res;
-                const uint16_t n = res.len < cap ? res.len : cap;
-                if (out && n) memcpy(out, s_repBuf, n);
-                res.len = n;
-                s_job.store(J_FREE);
+            RR::unref(pl);
+            return ObdPoll::Done;
+        }
+
+        void obdDrop(uint32_t id) { s_obdRR.drop(ticketOf(id)); }
+
+        void obdCall(const ObdReq& in, ObdRes& res, uint8_t* out, uint16_t cap)
+        {
+            res = ObdRes();
+            uint32_t id = 0;
+            if (const char* why = obdSubmit(in, id)) { res.code = why; return; }
+            // Blocking, for the ELM task (its own client): poll until the answer.
+            const uint32_t waitMs = in.timeoutMs + Diag::Obd::PENDING_MS + 3000, t0 = millis();
+            for (;;) {
+                const ObdPoll p = obdPoll(id, res, out, cap);
+                if (p == ObdPoll::Done) return;
+                if (p == ObdPoll::Gone) { res.code = "obd_busy"; return; }
+                if ((uint32_t)(millis() - t0) >= waitMs) { obdDrop(id); res.st = "timeout"; res.ms = waitMs; return; }
+                vTaskDelay(pdMS_TO_TICKS(5));
             }
-            xSemaphoreGive(s_obdCaller);
         }
 
         void obdView(ObdView& out)

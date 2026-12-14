@@ -148,6 +148,14 @@ namespace App
         // httpd (any task but the car task): blocks the caller until the reply
         // or a refusal. out: room for the reply (Diag::Obd::MSG_MAX for any).
         void obdCall(const ObdReq& in, ObdRes& res, uint8_t* out, uint16_t cap);
+        // The same, never waiting (httpd, step 5): a ticket id, or a refusal code.
+        const char* obdSubmit(const ObdReq& in, uint32_t& id);
+        enum class ObdPoll : uint8_t { Pending, Done, Gone };
+        // Done: res (and the reply in out) filled, the ticket freed. Gone:
+        // an id never issued, or freed after RR::RECLAIM_MS uncollected.
+        ObdPoll obdPoll(uint32_t id, ObdRes& res, uint8_t* out, uint16_t cap);
+        // The caller will not ask again.
+        void obdDrop(uint32_t id);
 
         struct ObdView {
             bool     on = false, armed = false;

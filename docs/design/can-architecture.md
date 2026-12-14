@@ -355,7 +355,7 @@ logic keeps its code with `s_ex/s_uex/s_eex` as ports.
 
 - [x] 1. `Diag::IsoTp` (cb0e9e1, in 1.22.2)
 - [x] 2. `Diag::Scheduler` + `Diag::Port`, no clients yet (test_scheduler)
-- [ ] 3. the app as the first client; RR tickets with a counted payload
+- [x] 3. the app as the first client; RR tickets with a counted payload (`obdSubmit` / `obdPoll` / `obdDrop`; `obdCall` = submit + poll, for the ELM task)
 - [ ] 4. climate, UCH, engine, sweep on ports; Exchange deleted; leases replace the setTransmit calls
 - [ ] 5. non-blocking `/api/obd/req` and `/api/obd/elm`; Companion bridge and RenScan poll
 - [ ] 6. origin per signal
