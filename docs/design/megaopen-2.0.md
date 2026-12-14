@@ -621,3 +621,10 @@ above disagree, this section wins.
    - Continuous flash recording (every frame, always) is not done: its erase
      stalls (~45 ms per sector, every ~0.6 s) would hit AFFA3, the UART and
      CAN receive.
+6. **Stale values and what survives a power cut.**
+   - A value the app pushed (decision 5) is shown for 30 s after its last
+     update, then "--". Bus values keep today's rule: a silent bus sets speed
+     and rpm to 0 and drops the rest.
+   - Only the odometers and the service counter persist in NVS, as today
+     (written by a background task about once a minute); everything else
+     starts empty and the bus fills it within a second.
