@@ -91,6 +91,9 @@ abstract class Link {
 /** CAN_FRAMES batches the session holds for a slow reader: ~5 s at 20 ms batches. */
 private const val CAN_BUFFER = 256
 
+/** ELM_OUT frames the session holds for a slow client: an ELM reply is a frame or two. */
+private const val ELM_BUFFER = 64
+
 /**
  * A session that is up: its board's HELLO_ACK ([hello]) and the run before's last words
  * (LAST_WORDS frames after it, §3 of mo-protocol-2.0.md: "" when the board has none; it
@@ -287,6 +290,7 @@ class LinkSession(
                     c.done.completeExceptionally(e)
                 }
             }
+            Frames.ELM_OUT -> if (!elmOut.tryEmit(f.payload)) elmLost.incrementAndGet()
             Frames.CAN_FRAMES -> {
                 val batch = Mo.canFrames(f.chan, f.payload) ?: return
                 if (!canOut.tryEmit(batch)) canLost.incrementAndGet()
@@ -336,6 +340,13 @@ class LinkSession(
     /** Batches this app could not take (its own queue full, [CAN_BUFFER]): a hole the board's `dropped` does not see. */
     val canAppLost: Long get() = canLost.get()
 
+    private val elmOut = MutableSharedFlow<ByteArray>(extraBufferCapacity = ELM_BUFFER)
+    private val elmLost = java.util.concurrent.atomic.AtomicLong(0)
+    /** The ELM channel's text (ELM_OUT, §11), frame by frame, while an ELM session is open. */
+    val elm: SharedFlow<ByteArray> = elmOut
+    /** ELM_OUT frames this app could not take (its queue full). */
+    val elmAppLost: Long get() = elmLost.get()
+
     private val calls = ConcurrentHashMap<Int, Call>()
     private val nextChan = AtomicInteger(0)
     private val lastWords = CompletableDeferred<String>()
@@ -361,6 +372,17 @@ class LinkSession(
         } finally {
             calls.remove(chan)
         }
+    }
+
+    /**
+     * One protocol-3 frame that has no reply of its own (ELM_IN, §11) on a fresh `chan`, written
+     * at once; false when not written (no session, a failed write). A RESULT the board may send
+     * for it (`state` before ELM_OPEN) has no call to go to and is dropped.
+     */
+    fun post(type: Int, payload: ByteArray, off: Int = 0, len: Int = payload.size): Boolean {
+        if (!up) return false
+        val chan = nextChan.updateAndGet { it % 65535 + 1 }
+        return send(type, Frames.FIN, chan, payload, off, len)
     }
 
     // ---- HTTP to the board ----------------------------------------------------

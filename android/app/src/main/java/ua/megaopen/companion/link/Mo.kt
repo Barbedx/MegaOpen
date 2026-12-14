@@ -123,7 +123,92 @@ object Mo {
 
     fun bbAck(slot: Int, seq: Long): ByteArray = W(8).u8(slot).u8(0).u16(0).u32(seq).done()
 
-    // ---- SIG_SET (§13), here for the contract's vector ------------------------------------
+    // ---- diagnostic request (§10) ---------------------------------------------------------
+    /** DIAG_RESP status. */
+    const val DIAG_OK = 0
+    const val DIAG_NEGATIVE = 1
+    const val DIAG_TIMEOUT = 2
+    const val DIAG_REFUSED = 3
+    const val DIAG_BAD = 4
+    /** Request bytes in one DIAG_REQ at most; reply bytes in all DIAG_RESP frames at most. */
+    const val DIAG_REQ_MAX = 1012
+    const val DIAG_REPLY_MAX = 4095
+    const val DIAG_TIMEOUT_MIN = 100
+    const val DIAG_TIMEOUT_MAX = 5000
+
+    /** The refusal codes of DIAG_RESP `refused` (§10), the app's text `e.<name>`. */
+    const val OBD_BUSY = 1
+    const val OBD_QUIET = 2
+    const val OBD_FAULT = 3
+    const val OBD_TX = 4
+    const val OBD_PARAM = 6
+    const val OBD_ADDR = 7
+    const val OBD_NEVER = 8
+    const val OBD_ARM = 9
+    const val OBD_MOVING = 10
+    const val OBD_OFF = 11
+    const val OBD_MEM = 12
+
+    private val OBD_NAMES = arrayOf("", "obd_busy", "obd_quiet", "obd_fault", "obd_tx", "obd_trial", "obd_param",
+        "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem")
+
+    /** A refusal's name (`obd_busy`, ...); an unknown one "obd_N". */
+    fun obdName(code: Int): String = OBD_NAMES.getOrNull(code)?.takeIf { it.isNotEmpty() } ?: "obd_$code"
+
+    /**
+     * DIAG_REQ `70`: [req] (SID first, no PCI) to [tx]; [rx] 0 = the pair table's; [timeoutMs] 0 =
+     * the board's 1000, else 100..5000.
+     */
+    fun diagReq(tx: Int, req: ByteArray, rx: Int = 0, timeoutMs: Int = 0): ByteArray {
+        require(req.size in 1..DIAG_REQ_MAX) { "request ${req.size}" }
+        require(timeoutMs == 0 || timeoutMs in DIAG_TIMEOUT_MIN..DIAG_TIMEOUT_MAX) { "timeout $timeoutMs" }
+        return W(12 + req.size).u32(tx.toLong()).u32(rx.toLong()).u16(timeoutMs).u16(req.size).bytes(req).done()
+    }
+
+    /** A whole DIAG_RESP: [status], [code] (the NRC or the refusal), [respId] (0 none), [bytes] the reply. */
+    class DiagResp(val status: Int, val code: Int, val respId: Long, val bytes: ByteArray)
+
+    /**
+     * The DIAG_RESP frames of one request, put together: [take] each frame's payload in order;
+     * it returns the whole reply on the `FIN` frame, null before. A frame that does not fit
+     * (short, offset or total out of range, total changed) throws IllegalStateException.
+     */
+    class DiagAsm {
+        private var buf: ByteArray? = null
+        private var got = 0
+
+        fun take(p: ByteArray, fin: Boolean): DiagResp? {
+            check(p.size >= 12) { "DIAG_RESP ${p.size}" }
+            val r = R(p)
+            val status = r.u8()
+            val code = r.u8()
+            val total = r.u16()
+            val off = r.u16()
+            r.u16()
+            val respId = r.u32()
+            val n = p.size - 12
+            check(total <= DIAG_REPLY_MAX) { "total $total" }
+            val b = buf ?: ByteArray(total).also { buf = it }
+            check(b.size == total) { "total changed" }
+            check(off == got && off + n <= total) { "offset $off" }
+            System.arraycopy(p, 12, b, off, n)
+            got += n
+            if (!fin) return null
+            check(got == total) { "short: $got of $total" }
+            return DiagResp(status, code, respId, b)
+        }
+    }
+
+    // ---- ELM channel (§11) ----------------------------------------------------------------
+    /** The client's bytes in one ELM_IN frame at most. */
+    const val ELM_IN_MAX = 1024
+
+    // ---- SIG_SET (§13) --------------------------------------------------------------------
+    /** Entries in one SIG_SET at most. */
+    const val SIG_MAX = 32
+    /** A signal name's bytes at most. */
+    const val SIG_NAME_MAX = 31
+
     class Sig(val name: String, val clear: Boolean = false, val value: Int = 0)
 
     fun sigSet(entries: List<Sig>): ByteArray {
