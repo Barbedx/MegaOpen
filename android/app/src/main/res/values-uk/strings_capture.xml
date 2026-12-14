@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CAN › Запис (canview/CaptureView, capture/CanCapture): CAN-запис застосунку (mo-protocol-2.0.md §7-8). -->
+<resources>
+    <string name="cap_tab">Запис</string>
+    <string name="cap_ring">Архів (CAN-кільце плати)</string>
+    <string name="cap_ring_hint">Лише зміни, забираються з плати після кожного підключення: поки плата мала живлення, нічого не губиться</string>
+    <string name="cap_live">Живий потік</string>
+    <string name="cap_live_hint">Кожен кадр CAN A, поки застосунок підключений (~15 кБ/с)</string>
+    <string name="cap_streaming">потік: %1$d пакетів, %2$d кадрів, %3$d втрачено платою, %4$d пакетів пропущено</string>
+    <string name="cap_not_streaming">потік: чекаю плату</string>
+    <string name="cap_kept">%1$d сегментів забрано, %2$d МБ збережено</string>
+    <string name="cap_gaps">Пропуски: %1$d</string>
+    <string name="cap_gaps_clear">Очистити</string>
+    <string name="cap_gaps_none">Пропусків немає</string>
+    <string name="cap_gap_power">Плата втратила живлення: %1$d с не отримано (запуск %2$d)</string>
+    <string name="cap_gap_restart">Плата перезапустилась (%1$s): %2$d с не отримано (запуск %3$d)</string>
+    <string name="cap_gap_overwritten">%1$d сегментів перезаписано, поки застосунок їх не забрав (запуск %2$d)</string>
+    <string name="cap_gap_dropped">Плата втратила %1$d кадрів (запуск %2$d)</string>
+    <string name="cap_gap_live">Живий потік: %1$d кадрів втрачено, %2$d пакетів пропущено</string>
+</resources>

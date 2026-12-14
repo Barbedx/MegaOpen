@@ -29,10 +29,22 @@ import java.io.IOException
  * segment is kept in [dir] as it comes and goes to the Outbox at most every [PARTIAL_MS].
  */
 class BoardLogs(private val dir: File, private val cloud: Cloud, private val outbox: Outbox,
-                private val say: (String) -> Unit) {
+                private val say: (String) -> Unit, private val can: CanSink? = null) {
     /** One request on the session ([ua.megaopen.companion.link.LinkSession.call]). */
     fun interface Call {
         suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean)
+    }
+
+    /**
+     * Where the CAN ring's segments go besides the cloud: the app's own record
+     * ([ua.megaopen.companion.capture.CanCapture]). The ring is pulled when either wants it.
+     */
+    interface CanSink {
+        fun wanted(): Boolean
+        /** A closed segment of [h]'s boot, kept before its ack. */
+        suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray)
+        /** A hole in what the app took of the ring. */
+        suspend fun gap(device: String, h: Mo.Hello, g: RingPlan.Gap)
     }
 
     /** The board said no to a pull or an ack. */
@@ -69,7 +81,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         if ("ring" !in h.caps) return
         while (true) {
             ring(port, device, h, Mo.RING_LOG, now)
-            if (Cloud.Cat.Can in cloud.config.on) ring(port, device, h, Mo.RING_CAN, now)
+            if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
             if (!loop) return
             delay(POLL_MS)
         }
@@ -94,9 +106,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         val (start, gap) = RingPlan.resume(RingPlan.Cursor.parse(cloud.note(key)), h.boot, info)
         var c = start
         if (gap != null) {
-            val (rel, text) = RingPlan.gapNote(ring, gap, h.reset, h.boot)
-            outbox.add(cat(ring), device, rel, text.toByteArray())
-            say("board logs: ${text.trim()}")
+            say("board logs: ${gapNote(device, h, ring, gap).trim()}")
         }
         cloud.setNote(key, c.text())
         while (true) {
@@ -114,10 +124,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 if (e.code != Mo.GONE && e.code != Mo.RANGE) throw e
                 info = stat(port, ring)        // overwritten under us, or the ring moved: look again
                 val (again, g) = RingPlan.resume(c, h.boot, info)
-                if (g != null) {
-                    val (rel, text) = RingPlan.gapNote(ring, g, h.reset, h.boot)
-                    outbox.add(cat(ring), device, rel, text.toByteArray())
-                }
+                if (g != null) gapNote(device, h, ring, g)
                 c = if (again == c) RingPlan.Cursor(h.boot, c.seg + 1, 0) else again
                 cloud.setNote(key, c.text())
                 continue
@@ -129,7 +136,8 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             }
             if (closed) {
                 val all = withContext(Dispatchers.IO) { part.readBytes() }
-                outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                if (ring == Mo.RING_CAN && can?.wanted() == true) can.segment(device, h, seg, all)
                 withContext(Dispatchers.IO) { part.delete() }
                 ack(port, Frames.RING_ACK, Mo.ringAck(ring, seg))
                 c = RingPlan.Cursor(h.boot, seg + 1, 0)
@@ -146,6 +154,16 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             cloud.setNote(key, c.text())
             if (!closed && r.isEmpty()) return
         }
+    }
+
+    private fun cloudCan() = Cloud.Cat.Can in cloud.config.on
+
+    /** A hole: a note to the cloud (the CAN one when the cloud takes CAN), and to the app's CAN record. */
+    private suspend fun gapNote(device: String, h: Mo.Hello, ring: Int, g: RingPlan.Gap): String {
+        val (rel, text) = RingPlan.gapNote(ring, g, h.reset, h.boot)
+        if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, rel, text.toByteArray())
+        if (ring == Mo.RING_CAN) can?.gap(device, h, g)
+        return text
     }
 
     private fun cat(ring: Int) = if (ring == Mo.RING_LOG) Cloud.Cat.Logs else Cloud.Cat.Can

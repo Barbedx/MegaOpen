@@ -53,7 +53,7 @@ class BoardLogsTest {
             fun u32(at: Int) = (0 until 4).fold(0L) { a, i -> a or ((p[at + i].toLong() and 0xFF) shl (8 * i)) }
             val out = ArrayList<Frames.Frame>()
             when (type) {
-                Frames.RING_STAT -> out += frame(Frames.RING_INFO, W().u8(1).u8(0).u16(0).u32(oldest).u32(newest)
+                Frames.RING_STAT -> out += frame(Frames.RING_INFO, W().u8(p[0].toInt()).u8(0).u16(0).u32(oldest).u32(newest)
                     .u32(segs[newest]!!.size.toLong()).u32(0).u32(0).u32(0).done())
                 Frames.RING_PULL -> {
                     val seg = u32(4)
@@ -66,7 +66,7 @@ class BoardLogsTest {
                         // in two frames
                         val half = rest.size / 2
                         for ((i, part) in listOf(rest.copyOfRange(0, half), rest.copyOfRange(half, rest.size)).withIndex())
-                            out += frame(Frames.RING_DATA, W().u8(1).u8(if (closed) 1 else 0).u16(0).u32(seg).u32((off + if (i == 0) 0 else half).toLong())
+                            out += frame(Frames.RING_DATA, W().u8(p[0].toInt()).u8(if (closed) 1 else 0).u16(0).u32(seg).u32((off + if (i == 0) 0 else half).toLong())
                                 .b(part).done(), fin = i == 1)
                     }
                 }
@@ -153,5 +153,25 @@ class BoardLogsTest {
         logs.run(c, hello(6, listOf("ring")), CompletableDeferred(""), loop = false)
         assertTrue(File(root, "logs/mo-8428/boot-00005/log-end.txt").readText().contains("boot 6"))
         assertEquals("new\n", File(root, "logs/mo-8428/boot-00006/log-000000.txt").readText())
+    }
+
+    /** The app's CAN record wants the CAN ring: pulled, handed over and acked with the cloud's CAN off; holes handed too. */
+    @Test fun theCanRingGoesToTheAppsRecordWithoutTheCloud() = runTest {
+        val store = MapStore(tok = "t")
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val got = ArrayList<String>()
+        val sink = object : BoardLogs.CanSink {
+            override fun wanted() = true
+            override suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray) { got += "seg $device ${h.boot} $seg ${String(bytes)}" }
+            override suspend fun gap(device: String, h: Mo.Hello, g: RingPlan.Gap) { got += "gap ${g.from}..${g.until}" }
+        }
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, Outbox(root, backgroundScope, cloud, {}), {}, sink)
+        store.notes["ring:mo-8428:0"] = "5:1:0"
+        val b = Board(3, mutableMapOf(3L to "s3".toByteArray(), 4L to "s4".toByteArray(), 5L to "grow".toByteArray()))
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals(listOf("gap 1..3", "seg mo-8428 5 3 s3", "seg mo-8428 5 4 s4"), got)
+        assertTrue("ring 0 3" in b.acks && "ring 0 4" in b.acks)
+        assertFalse(File(root, "can/mo-8428/boot-00005/can-000003.bin").exists())     // the cloud's CAN is off
     }
 }

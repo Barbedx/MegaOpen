@@ -101,9 +101,11 @@ class AppGraph(app: Application) {
     /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
     val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
         .also { it.start() }
+    /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
+    val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
-    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say)
-        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
+    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture)
+        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)); capture.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
     /** The app file to GitHub and back (cloud/AppSync). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
     /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */

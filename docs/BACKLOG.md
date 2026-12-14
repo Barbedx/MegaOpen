@@ -17,6 +17,28 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the capture format has no TX bit, so the app's live file
+  asks for no TX frames.** CAN_FRAMES flags each record TX / RTR (§7 of
+  `mo-protocol-2.0.md`), but neither v1 nor v2 of `src/capture/CapFormat.h` has
+  a field for it, and the app writes its live stream as v1 (so `can_dump.py`
+  reads it). `CanCapture.live` therefore sends CAN_START without
+  `CAN_WITH_TX`: the board's own diagnostic requests are not in the app's live
+  file (the ring may hold them, unflagged). Where: `src/capture/CapFormat.h`
+  KINDS, `android/.../capture/CanCapture.kt` `live`.
+- **2026-12-14: the newest ring segment's partial pull is orphaned when the
+  board restarts.** `BoardLogs.ring` keeps the newest, still growing segment in
+  `filesDir/rings/<device>/boot-N/{log,can}-S.*` until it closes; a new boot
+  moves the cursor on and nothing hands that part over or deletes it. The log
+  ring's part went to the Outbox at most every 5 min; the CAN ring's never
+  reaches the app's record (`CanCapture` takes closed segments only), so up to
+  60 s / 64 kB the app *had* is shown as lost in the power-loss gap and the
+  file stays forever. Where: `android/.../cloud/BoardLogs.kt` `ring`, `RingPlan.resume`.
+- **2026-12-14: the car journal still reads the car over `/api/map`.** The
+  Detector runs on `CarFeed` frames (HTTP over the link to the board's
+  `/api/map?live=1`), not on the CAN the app now records; 2.0 moves the decode
+  map to the app (`megaopen-2.0.md` §1), after which the journal has to be fed
+  from the app's own decode. Where: `android/.../journal/CarJournal.kt` `onFrame`,
+  `car/CarFeed.kt`.
 - **2026-12-14: protocol 3 has no coredump transfer.** `megaopen-2.0.md` §1
   ("coredump partition: streamed / pulled by the app") and §14 decision 4
   ("logs, coredump to GitHub: app") want the app to push coredumps, but
