@@ -84,6 +84,7 @@ setting must allow USB (`auto` or `usb`, the default `auto` does).
   alert EVENT answered by LEDS, DIAG_REQ refused), and `link_bridge.py` with
   its `Board` swapped for a simulated one (the AVD through the bridge, the
   board leaving USB and coming back: the app reconnects in ~4 s).
-- Found on the way, in BACKLOG «Findings»: the APK lacks `ddt/x84.json.gz`
-  (the app dies once a session is up), and a pipe dying during the HELLO wait
-  stops the app's connection loop.
+- Found on the way and fixed (BACKLOG «Done», 2026-12-14): the APK lacked
+  `ddt/x84.json.gz` (the app died on its first poll; the asset is
+  `ddt/x84.json.gzip` now, `DdtPackagedTest`), and a pipe dying during the
+  HELLO wait stopped the app's connection loop (`BoardConnectionTest`).

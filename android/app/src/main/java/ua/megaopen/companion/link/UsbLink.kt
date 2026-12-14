@@ -49,7 +49,8 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
     private val _state = MutableStateFlow<State>(State.Unplugged)
     val state: StateFlow<State> = _state
 
-    private val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
+    // On first use: the bench (and its JVM test, BoardConnectionTest) never needs it.
+    private val um by lazy { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     private val openLock = Mutex()
     @Volatile private var asked: String? = null
 

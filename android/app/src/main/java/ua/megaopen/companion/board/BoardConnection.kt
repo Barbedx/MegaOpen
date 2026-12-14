@@ -1,6 +1,5 @@
 package ua.megaopen.companion.board
 
-import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +43,7 @@ import ua.megaopen.companion.settings.Settings
  * down is said once it is back (the board sends the last half minute again),
  * and none is said twice.
  */
-class BoardConnection(ctx: Context, private val scope: CoroutineScope, private val settings: Settings,
+class BoardConnection(private val scope: CoroutineScope, private val settings: StateFlow<Settings.Values>,
                       val usb: UsbLink, val ble: BleLink) {
     sealed interface State {
         data object Starting : State
@@ -118,7 +117,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
         var usbTries = 0
         var markHost: String? = null
         while (scope.isActive) {
-            val s = settings.values.value
+            val s = settings.value
             val mode = s.connMode
             // ---- USB first
             if (mode.usb) {
@@ -199,7 +198,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
                 fails++
                 _state.value = State.Lost(h, SystemClock.elapsedRealtime() + LOST_PAUSE_MS)
                 // A found address may have moved (the hotspot's DHCP): look again.
-                if (fails >= 3 && settings.values.value.host.isEmpty()) {
+                if (fails >= 3 && settings.value.host.isEmpty()) {
                     host = null
                     fails = 0
                 }
@@ -227,7 +226,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
 
     // The search, an address typed in, or a better way coming up: whichever first.
     private suspend fun findOrTyped(): Find = coroutineScope {
-        val typed = async { Find.Host(settings.values.first { it.host.isNotEmpty() }.host) }
+        val typed = async { Find.Host(settings.first { it.host.isNotEmpty() }.host) }
         val found = async { discovery.find()?.let { Find.Host(it) } ?: Find.None }
         val other = async { interruptions(null).first(); Find.Interrupted }
         select { typed.onAwait { it }; found.onAwait { it }; other.onAwait { it } }
@@ -242,8 +241,8 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     }
 
     private fun interruptions(current: String?) = merge(
-        settings.values.filter { it.host.isNotEmpty() && it.host != current }.map { },
-        settings.values.map { Triple(it.connMode, it.bleAddress, it.host) }.distinctUntilChanged().drop(1).map { },
+        settings.filter { it.host.isNotEmpty() && it.host != current }.map { },
+        settings.map { Triple(it.connMode, it.bleAddress, it.host) }.distinctUntilChanged().drop(1).map { },
         ble.state.filter { it is BleLink.State.Up }.map { },
         kicks,
     )

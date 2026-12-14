@@ -102,6 +102,16 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
+// The unit tests see the assets as the APK packs them, from the build's merge step, not
+// src/main/assets (the merge unpacks a `.gz` asset and drops the extension): DdtPackagedTest
+// fails when the file the app opens is not in the package.
+tasks.withType<Test>().configureEach {
+    val variant = name.removePrefix("test").removeSuffix("UnitTest")   // Debug, Release
+    val merged = tasks.named<com.android.build.gradle.tasks.MergeSourceSetFolders>("merge${variant}Assets").flatMap { it.outputDir }
+    inputs.dir(merged)
+    doFirst { systemProperty("mo.packagedAssets", merged.get().asFile.path) }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(composeBom)

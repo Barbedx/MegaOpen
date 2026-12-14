@@ -163,7 +163,13 @@ class LinkSession(
             close("write")
             return null
         }
-        val j = withTimeoutOrNull(helloTimeoutMs) { h.await() } ?: run { close("no HELLO from the board"); return null }
+        // The session closed meanwhile (the pipe died, the link closed it) fails the wait with
+        // an IOException: this attempt ends, its caller (BoardConnection's loop) goes on.
+        val j = try {
+            withTimeoutOrNull(helloTimeoutMs) { h.await() }
+        } catch (e: IOException) {
+            return null
+        } ?: run { close("no HELLO from the board"); return null }
         // One protocol, no other: the app and the board update together (Settings › Update).
         if (j.optInt("proto") != Frames.PROTO) { close("the board speaks link protocol ${j.optInt("proto")}, this app ${Frames.PROTO}: update both"); return null }
         val n = j.optInt("chans", 1).coerceIn(1, 8)
@@ -192,7 +198,9 @@ class LinkSession(
         pipe.close()
         free.close()
         for (ch in chans) synchronized(ch) { ch.waiter?.completeExceptionally(IOException(why)); ch.waiter = null }
-        helloWait?.cancel()
+        // Not cancel(): a cancelled wait throws CancellationException out of open(), which ends
+        // the caller's coroutine (the connection loop stopped for good, BACKLOG 2026-12-14).
+        helloWait?.completeExceptionally(IOException(why))
         netJob?.wake { cancel = true }
         for (c in calls.values) c.done.completeExceptionally(IOException(why))
         calls.clear()
