@@ -65,6 +65,9 @@ namespace App
             {
                 (void)now;
                 s_web->loop();
+#if FEATURE_GH_OTA || FEATURE_LOG_PUSH
+                NetJob::reap(now);
+#endif
 #if FEATURE_DISPLAY_CAN
                 // Values chosen in the panel menu: stored here, with every other setting.
                 App::PanelMenu::applyPending();

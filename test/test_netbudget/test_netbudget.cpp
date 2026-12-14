@@ -51,6 +51,14 @@ void test_a_fragmented_heap_is_held()
     TEST_ASSERT_TRUE(verdict(Path::App, 40 * 1024, NetBudget::BIG_APP));
 }
 
+// The worker's stack not allocated: needed on top, and as one block.
+void test_the_workers_stack_is_asked_for_while_it_has_none()
+{
+    TEST_ASSERT_TRUE(verdict(Path::Wifi, 32 * 1024, 12 * 1024, 12 * 1024));
+    TEST_ASSERT_FALSE(verdict(Path::Wifi, 32 * 1024 - 1, 12 * 1024, 12 * 1024));
+    TEST_ASSERT_FALSE(verdict(Path::Wifi, 64 * 1024, 12 * 1024 - 1, 12 * 1024));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -59,5 +67,6 @@ int main(int, char**)
     RUN_TEST(test_a_10k_largest_block_is_normal);
     RUN_TEST(test_the_car_dip_is_held);
     RUN_TEST(test_a_fragmented_heap_is_held);
+    RUN_TEST(test_the_workers_stack_is_asked_for_while_it_has_none);
     return UNITY_END();
 }

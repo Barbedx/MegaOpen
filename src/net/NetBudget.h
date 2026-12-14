@@ -61,10 +61,11 @@ namespace NetBudget
     // The largest free internal block it needs.
     constexpr uint32_t needBig(Path p) { return p == Path::Wifi ? BIG_WIFI : BIG_APP; }
 
-    // free, big: internal heap now (bytes). True: the job may start.
-    constexpr bool verdict(Path p, uint32_t freeNow, uint32_t bigNow)
+    // free, big: internal heap now (bytes). stack: the worker's stack still to
+    // be allocated (0: it has one), one block. True: the job may start.
+    constexpr bool verdict(Path p, uint32_t freeNow, uint32_t bigNow, uint32_t stack = 0)
     {
-        return freeNow >= needFree(p) && bigNow >= needBig(p);
+        return freeNow >= needFree(p) + stack && bigNow >= needBig(p) && bigNow >= stack;
     }
 
     struct Sample {

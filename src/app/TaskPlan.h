@@ -118,9 +118,9 @@ namespace App
         // log push, one job after the other, on one task for the whole boot.
         // Each job used to create and delete a task of its own, 10 kB and
         // 8 kB of internal stack churned through the heap every minute; now
-        // the stack is taken once, at the first job, and kept (not static:
-        // 10 kB of BSS moved the heap under the OTA trial's floor, bench boot
-        // 196). IDLE's priority: at 1 a run of TLS handshakes (a backlog sent
+        // the stack is taken for a run of jobs and given back after 15 s idle
+        // (NetJob::IDLE_FREE_MS; not static: 10 kB of BSS moved the heap under
+        // the OTA trial's floor, bench boot 196). IDLE's priority: at 1 a run of TLS handshakes (a backlog sent
         // every few seconds, ECDH in PSRAM, the car's 800 fps on the same
         // core) kept IDLE0 out for 5 s and the task watchdog rebooted the
         // board, and the next boot's backlog did it again (the car, 12 boots,
@@ -133,7 +133,7 @@ namespace App
         // below the stack (bench boot 100, 1.22.0: assert in multi_heap_free
         // under esp_http_client_cleanup; the freed block, 0x3fcd0b80, sits
         // right below the stack's 0x3fcd0e34). 12288: 4 kB more internal
-        // RAM, taken once.
+        // RAM while a job runs.
         constexpr UBaseType_t NETJOB_PRIO  = 0;
         constexpr int         NETJOB_CORE  = 0;
         constexpr uint32_t    NETJOB_STACK = 12288;
