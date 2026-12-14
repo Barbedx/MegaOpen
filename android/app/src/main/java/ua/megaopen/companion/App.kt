@@ -96,14 +96,20 @@ class AppGraph(app: Application) {
     val updater = Updater(app)
     /** The update off the screen: survives leaving the Updates page. */
     val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
-    /** The app file to the board and back (cloud/AppSync, docs/design/cloud-sync.md §2.4). */
-    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
-    /** «Тест графіки» to the cloud through the board (car/gfx/GfxUpload): retries on each way in. */
-    val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(app, scope, connection, boardLog::say).also { it.start() }
-    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the board. */
-    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, connection, boardLog::say).also { it.start() }
-    /** The «Хмара» page's client (cloud/CloudClient): one per graph. */
-    val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
+    /** «Хмара»: the GitHub token, the repository, the switches; every file to GitHub goes through it (cloud/Cloud). */
+    val cloud = ua.megaopen.companion.cloud.Cloud(app)
+    /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
+    val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
+        .also { it.start() }
+    /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
+    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say)
+        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
+    /** The app file to GitHub and back (cloud/AppSync). */
+    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
+    /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
+    val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(scope, outbox, cloud, boardLog::say)
+    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the Outbox. */
+    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, outbox, cloud, boardLog::say).also { it.start() }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
     val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
     /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over whichever link. */

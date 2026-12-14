@@ -1,105 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings › Cloud (docs/design/cloud-sync.md §2.4, §2.5): packages S0, S4, S5. The same words as
-     the board's page (web/i18n cl.*, e.cl_*); the error words are cl_e_<code> for the board's e.<code>. -->
+<!-- Settings › Cloud (ui/settings/pages/CloudPage, cloud/Cloud): GitHub from the app only (megaopen-2.0.md §0, §14). -->
 <resources>
     <string name="cl_page">Cloud</string>
-    <string name="cl_sync_now">Sync now</string>
-    <string name="cl_board_offline">The board is not reachable: the cloud is the board\'s</string>
+    <string name="cl_intro">This app keeps the GitHub token and sends the board\'s logs, its blackbox, the journal and the app\'s settings to the repository. The board has no internet of its own.</string>
+    <string name="cl_sync_now">Send now</string>
 
     <!-- the connection -->
     <string name="cl_conn">Connection</string>
-    <string name="cl_conn_ok">Working</string>
-    <string name="cl_conn_off">Off</string>
-    <string name="cl_conn_no_token">No token</string>
-    <string name="cl_conn_refused">GitHub refused</string>
-    <string name="cl_conn_offline">No connection</string>
-    <string name="cl_conn_paused">Paused: this firmware does not talk to GitHub</string>
-    <string name="cl_via_wifi">over WiFi</string>
-    <string name="cl_via_app">through the app</string>
-    <string name="cl_via_none">no way out</string>
+    <string name="cl_conn_ready">Ready, nothing sent yet</string>
+    <string name="cl_last_ok">Working, the last file %1$s ago</string>
     <string name="cl_ago">%1$s ago</string>
-    <string name="cl_never">not yet</string>
+    <string name="cl_never">nothing sent yet</string>
     <string name="cl_repo">Repository</string>
+    <string name="cl_repo_hint">owner/name</string>
     <string name="cl_token">Token</string>
-    <string name="cl_token_set">saved</string>
+    <string name="cl_token_new">New token</string>
+    <string name="cl_token_set">saved in this app, encrypted</string>
     <string name="cl_token_none">not set</string>
     <string name="cl_token_change">change</string>
-    <string name="cl_token_hint">The usual way is the board\'s web page or the installer</string>
+    <string name="cl_token_hint">A fine-grained token: Contents read and write, this repository only</string>
 
-    <!-- this device and the others -->
-    <string name="cl_self">This device</string>
-    <string name="cl_rename">rename</string>
-    <string name="cl_name_hint">Up to 24 characters; empty: the folder\'s name</string>
-    <string name="cl_folder">folder %1$s</string>
-    <string name="cl_devices">Devices in the repository</string>
-    <string name="cl_dev_refresh">refresh</string>
-    <string name="cl_dev_this">this one</string>
-    <string name="cl_dev_none">No other boards</string>
-    <string name="cl_dev_loading">reading the repository</string>
-    <string name="cl_dev_share">Everyone with this token reads every folder in the repository</string>
+    <!-- the board's folder -->
+    <string name="cl_folder">The board\'s folder</string>
+    <string name="cl_folder_is">%1$s/%2$s: the board last met; a new board gets its own folder</string>
+    <string name="cl_folder_none">No board met yet: files wait until one is connected</string>
 
-    <!-- what to sync -->
-    <string name="cl_what">What to sync</string>
-    <string name="cl_cat_settings">Board settings</string>
-    <string name="cl_cat_car">Car config</string>
-    <string name="cl_cat_app">App settings</string>
-    <string name="cl_cat_logs">Board logs</string>
-    <string name="cl_cat_can">CAN recording</string>
-    <string name="cl_st_same">in step</string>
-    <string name="cl_st_ahead">the board is newer</string>
-    <string name="cl_st_behind">GitHub is newer</string>
-    <string name="cl_st_conflict">changed on both sides</string>
-    <string name="cl_st_unknown">not checked</string>
-    <string name="cl_st_sending">sending</string>
-    <string name="cl_st_waiting">waiting</string>
-    <string name="cl_st_stopped">stopped</string>
-    <string name="cl_st_off">off</string>
-    <string name="cl_act_check">check</string>
-    <string name="cl_act_pull">take</string>
-    <string name="cl_act_push">send</string>
-    <string name="cl_act_pull_q">Take GitHub\'s copy? The board\'s own is replaced.</string>
-    <string name="cl_act_push_q">Send the board\'s copy? GitHub\'s is replaced.</string>
-    <string name="cl_auto_pull">take by itself at start</string>
-    <string name="cl_app_note">The app does not write to GitHub itself: it hands its file to the board, and the board puts it in its folder (app.json).</string>
-    <string name="cl_files">files: %1$d</string>
-    <string name="cl_queued">queued %1$s</string>
-    <string name="cl_lost">lost %1$s</string>
-    <string name="cl_can_today">%1$s of %2$d MB today</string>
-    <string name="cl_can_limit">limit, MB</string>
-    <string name="cl_can_budget">today\'s limit reached</string>
-    <string name="cl_trial">on trial</string>
+    <!-- what goes -->
+    <string name="cl_what">What goes to GitHub</string>
+    <string name="cl_cat_logs">Board logs and last words</string>
+    <string name="cl_cat_can">Board CAN ring</string>
+    <string name="cl_cat_bb">Blackbox (faults, «Save CAN»)</string>
+    <string name="cl_cat_journal">Car journal</string>
+    <string name="cl_cat_gfx">Graphics test</string>
+    <string name="cl_cat_settings">App settings (app.json)</string>
+    <string name="cl_can_note">about 6 kB/s while the car runs</string>
+    <string name="cl_sent">%1$d sent, the last %2$s ago</string>
+    <string name="cl_waiting">waiting: %1$d files, %2$s</string>
+    <string name="cl_queue_line">Cloud: %1$d file(s) waiting, %2$s</string>
+    <string name="cl_queue_sending">sending</string>
+    <string name="cl_lost">%1$s dropped for room before they were sent</string>
 
-    <!-- errors: what happened and what to do -->
-    <string name="cl_err">Error</string>
-    <string name="cl_fix_no_token">Put a fine-grained token here: Contents read and write, this repository only.</string>
-    <string name="cl_fix_refused">Check the token and the repository\'s name; a token expires.</string>
-    <string name="cl_fix_offline">The board has no internet: WiFi or the app\'s link.</string>
-    <string name="cl_e_push_token">GitHub refused the token (401): wrong or expired</string>
-    <string name="cl_e_push_repo">Repository not found (404), or the token has no access to it</string>
-    <string name="cl_e_push_denied">GitHub said 403: the token lacks Contents: write, or the rate limit</string>
-    <string name="cl_e_push_net">Cannot reach GitHub: no internet, or TLS</string>
-    <string name="cl_e_sync_http">GitHub answered with an error</string>
-    <string name="cl_e_sync_off">The sync is switched off</string>
-    <string name="cl_e_cl_body">The request is not what the board expects</string>
-    <string name="cl_e_cl_cat">No such category or switch</string>
-    <string name="cl_e_cl_what">No such action</string>
-    <string name="cl_e_cl_name">The name: at most 24 characters, no control characters</string>
-    <string name="cl_e_cl_app_json">The app\'s file is not JSON</string>
-    <string name="cl_e_cl_app_big">The app\'s file is over 16 kB</string>
-    <string name="cl_e_push_can_mb">Daily limit: from 1 to 5000 MB</string>
-    <string name="cl_e_push_token_bad">A token is Latin letters, digits and _, 20–255 characters</string>
-    <string name="cl_e_push_repo_bad">The repository as owner/name</string>
-    <string name="cl_e_link">The board did not answer: try again</string>
-    <string name="cl_e_other">The board refused: %1$s</string>
+    <!-- why a file waits -->
+    <string name="cl_why_no_device">no board met yet</string>
+    <string name="cl_why_off">switched off</string>
+    <string name="cl_why_no_token">no token: put one here</string>
+    <string name="cl_why_no_repo">repository not found, or the token has no access to it</string>
+    <string name="cl_why_refused">GitHub refused the token: wrong, expired, without Contents: write, or the rate limit</string>
+    <string name="cl_why_offline">no internet: the files wait</string>
+    <string name="cl_why_error">GitHub answered with an error</string>
 
-    <!-- S4: the page's own words -->
-    <string name="cl_loading">Asking the board</string>
-    <string name="cl_board_old">This board has no Cloud: update its firmware</string>
-    <string name="cl_board_failed">The board did not answer (%1$s)</string>
     <string name="cl_save">Save</string>
     <string name="cl_cancel">Cancel</string>
-    <string name="cl_repo_hint">owner/name</string>
-    <string name="cl_token_new">New token</string>
     <string name="cl_u_s">%1$d s</string>
     <string name="cl_u_min">%1$d min</string>
     <string name="cl_u_h">%1$d h</string>
