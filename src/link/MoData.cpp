@@ -1,0 +1,101 @@
+#include "MoData.h"
+#include "LinkFrame.h"
+#include <string.h>
+
+namespace Link
+{
+    bool LiveQueue::push(const LiveRec& r)
+    {
+        if (!_b || _n == _cap) { ++_dropped; return false; }
+        uint32_t at = _head + _n;
+        if (at >= _cap) at -= _cap;
+        _b[at] = r;
+        ++_n;
+        return true;
+    }
+
+    bool parseCanStart(const uint8_t* p, size_t n, LiveCfg& out)
+    {
+        if (n < 4) return false;
+        const uint8_t buses = p[0], flags = p[1];
+        uint16_t ms = (uint16_t)(p[2] | (p[3] << 8));
+        if (!buses || (buses & ~0x03) || (flags & ~0x01)) return false;
+        if (ms == 0) ms = 20;
+        if (ms < 5 || ms > 100) return false;
+        out.buses = buses;
+        out.flags = flags;
+        out.batchMs = ms;
+        return true;
+    }
+
+    bool liveDue(uint32_t count, uint64_t firstUs, uint64_t lastSentUs, uint64_t nowUs, uint16_t batchMs)
+    {
+        if (count >= LIVE_MAX) return true;
+        if (count) return nowUs - firstUs >= (uint64_t)batchMs * 1000;
+        return nowUs - lastSentUs >= (uint64_t)LIVE_IDLE_MS * 1000;
+    }
+
+    size_t liveBatch(LiveQueue& q, uint64_t nowUs, uint32_t dropped, uint8_t* out)
+    {
+        const uint16_t count = (uint16_t)(q.size() < LIVE_MAX ? q.size() : LIVE_MAX);
+        const uint64_t base = count ? q.front().us : nowUs;
+        put32(out, (uint32_t)base);
+        put32(out + 4, (uint32_t)(base >> 32));
+        put32(out + 8, dropped);
+        put16(out + 12, count);
+        put16(out + 14, 0);
+        uint8_t* r = out + LIVE_HEAD;
+        for (uint16_t i = 0; i < count; ++i, r += LIVE_REC) {
+            const LiveRec& e = q.front();
+            const uint64_t dt = e.us - base;
+            put32(r, dt > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)dt);
+            put32(r + 4, e.w & ~(1u << 30));
+            r[8] = e.len > 8 ? 8 : e.len;
+            r[9] = e.flags & (LIVE_TX | LIVE_RTR);
+            memset(r + 10, 0, 8);
+            memcpy(r + 10, e.data, r[8]);
+            q.pop();
+        }
+        return LIVE_HEAD + (size_t)count * LIVE_REC;
+    }
+
+    bool parseRingPull(const uint8_t* p, size_t n, RingPull& out)
+    {
+        if (n < 16 || p[0] > 1) return false;
+        out.ring = p[0];
+        out.seg = u32le(p + 4);
+        out.offset = u32le(p + 8);
+        out.maxBytes = u32le(p + 12);
+        return true;
+    }
+
+    bool parseRingAck(const uint8_t* p, size_t n, uint8_t& ring, uint32_t& seg)
+    {
+        if (n < 8 || p[0] > 1) return false;
+        ring = p[0];
+        seg = u32le(p + 4);
+        return true;
+    }
+
+    void ringInfoPayload(const RingInfo& i, uint8_t out[RING_INFO_LEN])
+    {
+        out[0] = i.ring;
+        out[1] = i.flags;
+        put16(out + 2, 0);
+        put32(out + 4, i.oldest);
+        put32(out + 8, i.newest);
+        put32(out + 12, i.newestLen);
+        put32(out + 16, i.lost);
+        put32(out + 20, i.lostFrames);
+        put32(out + 24, i.ackedUpTo);
+    }
+
+    void ringDataHead(uint8_t ring, uint8_t flags, uint32_t seg, uint32_t offset, uint8_t out[RING_DATA_HEAD])
+    {
+        out[0] = ring;
+        out[1] = flags;
+        put16(out + 2, 0);
+        put32(out + 4, seg);
+        put32(out + 8, offset);
+    }
+}
