@@ -416,6 +416,11 @@ for m in re.finditer(r'(?:_p\.(?:get\w+|isKey|remove)\s*\(|\bget\(\s*_p\s*,)\s*"
                         '(an old key: a step in src/cfg/Migrations.cpp, not Config)'
                         % (cfg_rel, line_of(cfg_src, m.start()), m.group(1)))
 
+# ---- partition tables: nvs stays where the car's data is (tools/check_partitions.py)
+import check_partitions  # noqa: E402  (tools/ is this script's directory)
+if check_partitions.main():
+    problems.append('tools/check_partitions.py: see above (nvs must stay at 0x9000+0x5000, the first flash off it)')
+
 if warnings:
     print('check_rules: %d warning(s), not errors' % len(warnings))
     for w in warnings:
