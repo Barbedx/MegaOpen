@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.5] - 2026-12-14
+
+### Fixed
+- **The car bus is heard from about 1.5 s after power, not 9 s**: the CAN recorder read its ~120 files on flash in `setup()` (about 60 ms each, 7 s in the car) before the car bus started, so the crank and the first seconds of every start were in neither the log nor the CAN recording. capwr now reads them in the background; frames queue in the 1 MB RAM queue (~25 s of the car's bus) from the first one and are written once the files are read. Until then deleting, protecting or reading a recording answers "failed" (a second or seven). `src/capture/CanRecorder.cpp`; the `[cap] flash read in N ms, M frame(s) queued meanwhile` line says how long it took and how much waited.
+
 ## [1.23.4] - 2026-12-14
 
 ### Added

@@ -153,6 +153,9 @@ namespace Capture
         // A code, "" = none: the page has the words (web/i18n e.<code>).
         const char* volatile g_err = "";
         bool      g_ready = false;
+        // The files on flash are read by capwr after setup (scan(), ~7 s for 120
+        // files): until then frames queue in the RAM ring and the file calls wait.
+        volatile bool g_scanned = false;
 
         struct Lock {
             Lock()  { xSemaphoreTake(g_mx, portMAX_DELAY); }
@@ -770,8 +773,32 @@ namespace Capture
             Log::write(LogLevel::INF, "cap", "%s", strncmp(b, "[cap] ", 6) ? b : b + 6);
         }
 
+        // The flash read and the ready lines, capwr's first job.
+        void scanAndReport()
+        {
+            const uint32_t t0 = millis();
+            scan();
+            g_scanned = true;
+            uint32_t capB, nF;
+            { Lock l; capB = capBytesLocked(); nF = g_nFiles; }
+            LOGI("cap", "ready: queue %u kB (%s), RAM ring %u x %u kB = %u kB (asked %u MB), %lu file(s) %lu kB of %lu kB "
+                        "budget, next %04lu, %s, autostart %s",
+                 (unsigned)(g_cap * sizeof(Slot) / 1024), psramFound() ? "psram" : "internal", (unsigned)g_nSegs, (unsigned)(g_segBytes / 1024),
+                 (unsigned)(g_nSegs * g_segBytes / 1024), (unsigned)g_set.ramMB, (unsigned long)nF,
+                 (unsigned long)(capB / 1024), (unsigned long)(budgetBytes() / 1024), (unsigned long)g_next,
+                 g_mode == MODE_FULL ? "full" : "change-only", g_set.autostart ? "on" : "off");
+            LOGI("cap", "spill policy %s: %s; %u B pieces, %u ms apart",
+                 spillName(g_set.spill),
+                 g_set.spill == SPILL_PACED ? "flash written whenever the ring would lose a segment"
+                                            : "flash written only standing (speed 0, handbrake on), else the oldest is overwritten",
+                 (unsigned)SPILL_PIECE, (unsigned)SPILL_GAP_MS);
+            LOGI("cap", "flash read in %lu ms, %lu frame(s) queued meanwhile", (unsigned long)(millis() - t0),
+                 (unsigned long)g_count);
+        }
+
         void run(void*)
         {
+            scanAndReport();
             uint32_t logAt = millis();
             uint32_t framesAt = g_frames;
             for (;;) {
@@ -960,8 +987,6 @@ namespace Capture
             s.end();
         }
 
-        scan();
-
         App::TaskSpec spec;
         spec.name  = "capwr";
         spec.fn    = run;
@@ -972,21 +997,9 @@ namespace Capture
         g_task = App::spawn(spec);
         if (!g_task) { g_err = "cap_task"; return; }   // capwr did not start
         g_ready = true;
-
-        uint32_t capB, nF;
-        { Lock l; capB = capBytesLocked(); nF = g_nFiles; }
-        LOGI("cap", "ready: queue %u kB (%s), RAM ring %u x %u kB = %u kB (asked %u MB), %lu file(s) %lu kB of %lu kB "
-                    "budget, next %04lu, %s, autostart %s",
-             (unsigned)(ringBytes / 1024), ps ? "psram" : "internal", (unsigned)g_nSegs, (unsigned)(g_segBytes / 1024),
-             (unsigned)(g_nSegs * g_segBytes / 1024), (unsigned)g_set.ramMB, (unsigned long)nF,
-             (unsigned long)(capB / 1024), (unsigned long)(budgetBytes() / 1024), (unsigned long)g_next,
-             g_mode == MODE_FULL ? "full" : "change-only", g_set.autostart ? "on" : "off");
-        LOGI("cap", "spill policy %s: %s; %u B pieces, %u ms apart",
-             spillName(g_set.spill),
-             g_set.spill == SPILL_PACED ? "flash written whenever the ring would lose a segment"
-                                        : "flash written only standing (speed 0, handbrake on), else the oldest is overwritten",
-             (unsigned)SPILL_PIECE, (unsigned)SPILL_GAP_MS);
-        if (g_set.autostart) start();
+        // Frames queue from the car's first one; capwr opens the session once
+        // it has read the flash (no wait here: setup goes on to the car bus).
+        if (g_set.autostart) { g_rec = true; command(CMD_START, 0); }
     }
 
     void setVehicle(const Vehicle::State* s) { g_state = s; }
@@ -1260,7 +1273,7 @@ namespace Capture
 
     Res remove(uint32_t num)
     {
-        if (!g_ready) return Res::FAILED;
+        if (!g_ready || !g_scanned) return Res::FAILED;
         Lock l;
         const int i = indexOf(num);
         if (i < 0) return Res::NOT_FOUND;
@@ -1272,7 +1285,7 @@ namespace Capture
 
     uint32_t removeUnprotected()
     {
-        if (!g_ready) return 0;
+        if (!g_ready || !g_scanned) return 0;
         uint32_t n = 0;
         Lock l;
         for (int i = (int)g_nFiles - 1; i >= 0; --i)
@@ -1283,7 +1296,7 @@ namespace Capture
 
     Res protect(uint32_t num, bool on)
     {
-        if (!g_ready) return Res::FAILED;
+        if (!g_ready || !g_scanned) return Res::FAILED;
         Lock l;
         const int i = indexOf(num);
         if (i < 0) return Res::NOT_FOUND;
@@ -1297,7 +1310,7 @@ namespace Capture
 
     uint32_t formatArea()
     {
-        if (!g_ready) return 0;
+        if (!g_ready || !g_scanned) return 0;
         g_formatCount = 0;
         command(CMD_FORMAT, 5000);
         return g_formatCount;
@@ -1305,7 +1318,7 @@ namespace Capture
 
     Res beginRead(uint32_t num, char* path, size_t n)
     {
-        if (!g_ready) return Res::FAILED;
+        if (!g_ready || !g_scanned) return Res::FAILED;
         Lock l;
         const int i = indexOf(num);
         if (i < 0) return Res::NOT_FOUND;

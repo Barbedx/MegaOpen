@@ -92,8 +92,11 @@ namespace Capture
 
 #if FEATURE_CAPTURE
     // After LogFile::begin() (the recorder shares its littlefs mount). Loads
-    // the settings, allocates the queue and the RAM ring once, scans /cap,
-    // starts capwr, and starts recording if autostart is on.
+    // the settings, allocates the queue and the RAM ring once, starts capwr
+    // and, with autostart on, opens the producers' gate at once: frames queue
+    // in the RAM ring from the car's first one. capwr reads /cap (scan, ~60 ms
+    // a file) before anything else, then opens the session and drains the
+    // queue; until then the file calls (remove, protect, format, read) fail.
     void begin();
     // The car's state, for the spill policy and save()'s refusal (main.cpp,
     // once). Null: never standing, never moving.

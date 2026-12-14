@@ -117,16 +117,6 @@ where.
   (`feat/engine-diag`, `diag/eng`) logs them and reads the DTCs; the first
   car report with `[diag] engine DTC` settles the cause. Report:
   `dist/diag/2026-12-13-check-injection.md` (main checkout).
-- **2026-12-13 — no capture of an engine start at power-on.** The car bus is
-  heard from ~9.2 s after power (`[can2] MCP2518FD listen-only` at 9.234 in
-  `boot-00368/0000.log`); `Capture::begin()` alone takes ~7 s of setup
-  (`[mem] psram ...` at 1.12 s, `[cap] ready` at 8.01 s: `scan()` of 122 files
-  on LittleFS, `src/capture/CanRecorder.cpp` `begin()`), and `main.cpp`
-  starts the car source after it. In both boots of 13.12 the engine was already
-  running at the first 0x551 frame, so a crank (and the crank sensor's sync)
-  is never recorded. Moving `scan()` onto the capwr task and starting the car
-  source earlier would bring it to ~2 s; not done (capture start order, its
-  own slice).
 - **2026-12-13 — PsychicHttp cuts every request body at its first NUL.**
   `PsychicRequest::loadBody` (`.pio/libdeps/*/PsychicHttp/src/PsychicRequest.cpp:157`)
   reads `content_len` bytes and then does `_body = String(buf)`, so a binary
@@ -2019,6 +2009,13 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **No capture of an engine start at power-on** (finding 2026-12-13; 1.23.5):
+  `Capture::begin()` no longer reads /cap in `setup()`; capwr does it first,
+  while frames queue in the RAM ring from the car's first one. Bench
+  (mo-8428, 1.23.4): `[can2] MCP2518FD listen-only` at 4.14 s with 67 files
+  (scan 2.4 s); the car's 122 files took 6.9 s (9.2 s). Measured on 1.23.5:
+  see its CHANGELOG entry and the release note.
 
 - **The OBD adapter's own ISO-TP beside `Diag::Exchange`** (2026-12-13): both
   are wrappers over `Diag::IsoTp` now (`cb0e9e1`, before 1.22.2). Not yet seen
