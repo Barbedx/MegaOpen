@@ -17,6 +17,49 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F2-strip): `env:direct` has no way in any more.** The DevKit
+  has no USB OTG (no MO link) and the main image no WiFi, so the direct build
+  still compiles (CI) but has no OTA and no reachable web server: it is
+  flashed over its serial port only, against CLAUDE.md's "every image keeps
+  OTA". The owner decides: a WiFi recovery image for the DevKit, or direct
+  parked. Where: `platformio.ini` `[env:direct]`, `.github/workflows/ci.yml`.
+- **2026-12-14 (F2-strip): the app still calls board routes that are gone.**
+  Companion uses `/api/cloud*` (`cloud/AppSync.kt`, `CloudClient.kt`,
+  `car/gfx/GfxUpload.kt`), `/api/fw` (`update/Updater.kt`), `/api/releases`,
+  and its bundled page (`ui/BoardScreen.kt`) reads `/api/catalog`, `/api/display*`,
+  `/api/knobs`, `/api/rules`, `/api/screens`, `/api/config`, `/api/wifi` ...:
+  all answer 404 now. The app side of decision 3/4 (GitHub from Android, the
+  page's screens) is its own step. Where: `android/app/src/main/java/ua/megaopen/companion/`.
+- **2026-12-14 (F2-strip): `tools/car_report.sh` and `tools/rc_smoke.sh` speak
+  HTTP to a board IP**; the main image has none. They need the USB link
+  (`tools/usb_link.py`) as their transport. Where: `tools/car_report.sh`,
+  `tools/rc_smoke.sh`.
+- **2026-12-14 (F2-strip): dead code left by the strip, kept to keep the step
+  small.** The panel menu's network rows (`PanelMenu::Deps::address`,
+  `showAddress`, `wifiJoin`, `wifiJoinText`; `MenuUi::AddressView` and its
+  tests) are never set; the probe trace ring (`display/ProbeTrace.h`,
+  `LoopTask.cpp` probeTap) fed `/api/display/probe`, gone; the AMS/HID key
+  destinations (`KeyDests` DEST_AMS/DEST_HID, settings `routeAms`/`routeHid`,
+  `ancsPopup`) have no sink; `SIG_WIFI_RSSI` is never set; `Migrations::Carry`
+  (v7's reminder speeds for the car file) has no reader; `Housekeeping`'s
+  `beatSlow` hook and `CTX_JOIN`/`CTX_JOB` bits have no user; `Catalog` still
+  builds the page's lists for a page the board no longer serves. Comments
+  still name the removed modules (CarStore, LogPush, WifiManager, LogFile,
+  NetJob, LittleFS ...) in `BootLog.cpp`, `CarDiag.h`, `CarTask.h`,
+  `Housekeeping.h`, `HuTask.h`, `LogSetup.cpp`, `PanelMenu.h`, `CapFormat.h`,
+  `CarFile.*`, `Text.h`, `DdtWatch.h`, `LedStrip.cpp`, `RequestGate.h`,
+  `HeapSentinel.h`, `Version.h`. Where: as named.
+- **2026-12-14 (F2-strip): `/api/watch` POST now applies for the run only**
+  (no car file to save to). The DDT watch moves to the app
+  (decision 4), so this is the intended end, but until then a reboot brings the
+  built-in rows back. Where: `src/net/WebUiMap.cpp`.
+- **2026-12-14 (F2-strip): `httpd` cannot bind to 127.0.0.1 alone in IDF 4.4**
+  (`httpd_config_t` has no address; it binds `INADDR_ANY`). With no WiFi the
+  loopback netif is lwIP's only interface, so the effect is the same; a radio
+  added back to the main image would expose every route. `check_rules.py`
+  now fails on a WiFi/BT header outside `src/recovery/`. Where:
+  `src/net/WebUi.cpp` (`listen(80)`), `tools/check_rules.py` («no radio»).
+
 - **2026-12-14: the MO contract has no `why` for a recovery start with no
   mark.** The bootloader starts `factory` by itself when ota_0 holds no valid
   image or otadata is blank (a USB flash of the recovery image alone); the
