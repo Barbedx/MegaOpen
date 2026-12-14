@@ -628,3 +628,12 @@ above disagree, this section wins.
    - Only the odometers and the service counter persist in NVS, as today
      (written by a background task about once a minute); everything else
      starts empty and the bus fills it within a second.
+7. **The board's config is built into the firmware (owner chose "A").**
+   UART fields and the CAN rows behind them, screens, pages and the menu are
+   JSON in the repo, turned into `.inc` at build time and checked by host
+   tests (schema, limits, signal names); a bad config fails the build, never
+   the board. A change (a screen edited in the editor, a UART field) = export
+   the JSON, build, flash from the tablet over USB. No config storage on the
+   board, nothing parsed at start. The small settings (brightness, panel
+   role, knob inversion) stay NVS keys as today, range-checked, set from the
+   panel menu or the app.
