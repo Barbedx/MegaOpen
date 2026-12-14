@@ -71,8 +71,8 @@ down on the first HELLO. The AP keeps today's password and request gate.
 - the scheduler and every diagnostic poll (climate, UCH, engine, DDT watch),
   `docs/design/can-architecture.md`, now sending through gs_usb and the
   board's firewall;
-- the ELM327 emulation on `127.0.0.1:35000` on the HU (pyren, RenScan, Car
-  Scanner on the tablet);
+- the ELM's TCP port `127.0.0.1:35000` on the HU (pyren, RenScan for Android, Car
+  Scanner on the HU), a pipe to the board's ElmEngine (§10);
 - CAN capture and the car journal (the app records the gs_usb stream);
 - logs (kept and pushed by the app), the cloud, settings sync, releases;
 - the canbox field editor («Мапа» › Поля on the web page) goes: the UART
@@ -322,47 +322,25 @@ not the board's.
 | The app becomes the product | most work moves to Kotlin | the board keeps what must not stop (panel protocol, UART, keys, firewall, ELM) |
 | Volume of work (~190 h) | months at evening pace | stages are independent on the bench; 0-3 first, they remove what broke the board |
 
-## 10. The OBD adapter without WiFi or BT on the board
+## 10. The OBD adapter: apps on the HU only
 
-Owner: "through the board we go into OBD" (pyren, RenScan, Car Scanner)
-stays. The board has no AP in normal use, so the clients reach it through
-Companion on the HU:
+Owner: "through the board we go into OBD"; RenScan on the iPhone is dropped
+("forget it", 2026-12-14). The clients are the apps on the HU itself (pyren,
+RenScan for Android, Car Scanner), over the HU's loopback:
 
 ```
 pyren / RenScan / Car Scanner on the HU  --TCP 127.0.0.1:35000-->  Companion
-iPhone RenScan, laptop pyren  --WiFi-->  HU's IP:35000  -------->  Companion
 Companion  --USB, MO link "elm" channel-->  board: ElmEngine -> firewall -> CAN A
 ```
 
-- **ElmEngine stays on the board** (292 lines, host-tested, already the
-  thing `/api/obd/elm` and the TCP server drive). Companion is a pipe: TCP
-  bytes in, one ELM line per MO message, the text back. No Kotlin rewrite of
-  the ELM; the firewall (§2.3) checks every request as today.
-- **On the HU itself** (pyren, RenScan for Android, Car Scanner): Companion
-  listens on `127.0.0.1:35000` only, on by default when the adapter is on.
-  Today's `ElmBridge.kt` path.
-- **From the iPhone or a laptop**: they must share a network with the HU.
-  Two ways, both to be tried on the bench:
-  (a) the HU joins the iPhone's Personal Hotspot (it may already, for
-  internet); RenScan connects to the HU's address on `172.20.10.x:35000`;
-  (b) the HU's own hotspot (Android tethering; DUDU's settings), the iPhone
-  joins it.
-  Companion then listens on the WiFi address too, only while the owner
-  switched "OBD over WiFi" on in the app, off after 30 min idle.
-
-Risks of this path:
-
-| risk | answer |
-| --- | --- |
-| Any device on the HU's WiFi reaches the car's diagnostics | loopback only by default; WiFi only on the owner's switch, time-limited; the board's firewall (read tier; clear / write only armed and standing) applies whatever the client |
-| iOS Personal Hotspot: whether the iPhone can open a TCP connection to a client of its own hotspot, and that the hotspot sleeps after ~90 s idle | bench test first; if (a) fails, (b) |
-| The HU's hotspot may need a SIM / mobile data on DUDU | bench test; else (a) only |
-| Companion killed = no port | the ELM client sees a closed socket and reconnects; the foreground service keeps it up |
-| Latency iPhone -> WiFi -> HU -> USB -> board -> ECU | tens of ms on top; the apps' timeouts are ~1-2 s, ELM's own `AT ST` |
-| One diagnostic owner at a time | as today: the board's ELM takes one session; a second client gets `BUS BUSY` |
-
-Not chosen: keeping the board's AP for OBD (the owner wants WiFi on the board
-only for OTA).
+- **ElmEngine stays on the board** (292 lines, host-tested). Companion is a
+  pipe: TCP bytes in, one ELM line per MO message, the text back. The
+  firewall (§2.3) checks every request.
+- Companion listens on `127.0.0.1:35000` only, while the adapter is on
+  (today's `ElmBridge.kt` path). Nothing listens on the HU's WiFi.
+- One diagnostic owner at a time, as today: a second client gets `BUS BUSY`.
+- Companion killed = no port: the client sees a closed socket and reconnects
+  once the foreground service is back.
 
 ## 11. Experiment: canbox data straight into Android (does not block)
 
