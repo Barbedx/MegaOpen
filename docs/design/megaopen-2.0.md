@@ -372,6 +372,98 @@ owner runs the research in `dudu7-lab` with a separate agent. If it works, the
 UART emitter becomes an option of the app; if not, the board keeps sending
 on the UART (§8). The plan above does not wait for it.
 
+## 12. Engineering rules (the brief for whoever builds 2.0)
+
+Owner: "work the code well, current patterns, clean code, KISS, like
+professional equipment, not something knocked together on a knee". These
+rules hold for every stage of §6; a stage is not done while one is broken.
+
+### 12.1 Shape
+
+- **One module, one job, one owner.** Board: `bus/` (CAN A, panel bus),
+  `usb/` (gs_usb, MO link), `gate/` (the firewall, ElmEngine), `panel/`
+  (AffaDisplay host: render ops, fallback screen), `uart/` (emitter + its
+  built-in config), `knobs/`, `boot/` (guard, safe mode, AP OTA), `log/`.
+  App: `link/` (USB, gs_usb, slcan, MO), `car/` (decode, state, rules),
+  `diag/` (poller, DDT, ELM pipe), `panel/` (screens), `cloud/` (GitHub),
+  `update/`. A module exposes a small interface header / Kotlin interface;
+  nothing reaches into another's internals.
+- **Logic is pure, hardware is a thin edge.** Every decision (firewall,
+  ISO-TP, emitter, knob decoding, config checks, the boot guard's verdict,
+  the MO framing) is a plain class with no Arduino / FreeRTOS / Android
+  type, driven by its inputs and a clock passed in. The edge (drivers,
+  tasks, UsbManager) only moves bytes. The pure part is what the host tests
+  run.
+- **KISS.** The simplest thing that meets the requirement; no framework, no
+  plugin system, no config knob nobody asked for, no abstraction with one
+  user. Fewer tasks, fewer queues, fewer states. Deleting code is progress.
+- **No global mutable state.** Each task owns its objects; others talk to it
+  through its queue or a published snapshot (`Snapshot<T>`, one writer). No
+  `static` variables holding state in functions, no singletons beyond the
+  hardware drivers, no shared buffers without one named owner. Constants are
+  `constexpr`.
+- **Nothing blocks a task that others wait on.** No waits in a task that
+  owns hardware; timeouts everywhere; every queue bounded, with a drop
+  counter.
+- **One way to do a thing.** One ISO-TP, one transmit path, one framing,
+  one log API, one settings registry. A second copy is a bug
+  (`docs/BACKLOG.md` «Findings»).
+
+### 12.2 Determinism
+
+- **Start is fixed and small**: guard, NVS, drivers, tasks, in that order;
+  nothing whose time depends on the amount of data (no scans, no mounts, no
+  replays). Each step logged with its ms; a start over 500 ms to the first
+  CAN frame is a test failure on the bench.
+- **Static memory.** Buffers sized at build time; no heap allocation after
+  start on the board; PSRAM for the big ones, said where. Stack sizes in one
+  table (`TaskPlan.h`), checked by the high-water marks in the log.
+- **Watchdogs on**: the task WDT on every task that owns hardware, the IDLE
+  tasks watched (1.23.5's starvation is then a log line, not a loop).
+- **Errors are values.** Refusals are codes (`e.<code>`), never silent; no
+  exceptions on the board; in Kotlin `Result` / sealed types at module edges,
+  no swallowed `catch`.
+
+### 12.3 Tests
+
+- **Host tests first** (`pio test -e native`, JUnit in the app) for every
+  pure class, written with the code, including the bad inputs: torn frames,
+  wrong CRC, a full queue, a lost USB, a refused request.
+- **Real data.** Recorded drives (`test/fixtures`, the car journal's
+  captures) replayed through the decode and the emitter; the expected UART
+  bytes are the output of 1.23.4 on the same drive. AFFA3 sequences from the
+  OEM captures.
+- **The bench is a car.** A second board plays the car's bus from a
+  recording and answers as the climate / UCH / engine ECUs did; the panel and
+  knobs are real; a USB-UART logger reads the canbox line. Each stage's "done
+  when" (§6) runs there.
+- **Every bug gets the test that would have caught it** before the fix.
+
+### 12.4 Static checks, warnings as errors
+
+- Board: `-Wall -Wextra -Werror` on our sources (not the libraries'),
+  `clang-tidy` (bugprone, performance, cppcoreguidelines subset) and
+  `cppcheck` in CI; `tools/check_rules.py` as today (one transmit path, NVS
+  keys, task plan).
+- App: Kotlin `allWarningsAsErrors = true`, Android lint `warningsAsErrors`
+  with a short, commented disable list, `detekt` + `ktlint` in CI.
+- CI fails on any of them; no suppression without a comment saying why.
+
+### 12.5 Style
+
+- **C++17**, as the toolchain allows: `enum class`, `constexpr`,
+  `std::array`, `span`-like views (pointer + length), RAII for locks; no raw
+  `new` after start, no macros for logic, no `String` (Arduino) on hot paths.
+  Names say what a thing is; functions short; comments say *why*, not what.
+  `.clang-format` in the repo, applied by CI.
+- **Kotlin**: coroutines with structured concurrency (one scope per
+  service, no `GlobalScope`), `Flow` for streams, immutable data classes,
+  sealed types for states and results, dependency passing by constructor (no
+  service locator); UI state hoisted, Compose screens stateless.
+- **Docs**: each module's header says what it owns, who calls it, from which
+  task; `ARCHITECTURE.md` and `CLAUDE.md` updated in the same commit as the
+  code they describe.
+
 ## 7. Decided (owner, 2026-12-14)
 
 1. **AFFA3**: the protocol on the board, all UI in the app (a thin client), a fallback screen
