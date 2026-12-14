@@ -183,7 +183,8 @@ namespace CarFile
         if (v >= VERSION) return false;
         if (v < 2) upgradeTo2(car, lightsKmh, brakeKmh);
         if (v < 3 && car["rules"].is<JsonArray>()) {
-            for (JsonObject o : car["rules"].as<JsonArray>()) {
+            const JsonArray rulesArr = car["rules"].as<JsonArray>();
+            for (JsonObject o : rulesArr) {
                 if (strcmp(o["name"] | "", "fuel_low") || strcmp(o["when"] | "", "rises(fuel_low)")) continue;
                 o["when"] = Vehicle::RuleSet::FUEL_LOW_WHEN;
                 if ((o["pause"] | 0) == 300) o["pause"] = Vehicle::RuleSet::FUEL_LOW_PAUSE_S;

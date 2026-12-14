@@ -97,7 +97,8 @@ namespace MegaOpen
                 _skipSaid = false;
                 settle(State::Typing);
                 _nextAt = nowMs;
-                // fall through: the first key now
+                // the first key now
+                [[fallthrough]];
             case State::Typing: {
                 if ((int32_t)(nowMs - _nextAt) < 0) return;
                 const Step& s = _steps[_at];

@@ -81,7 +81,8 @@ struct Reader {
         else if (!strncmp(p, "null", 4))    { p += 4; }
         else if (*p == '-' || (*p >= '0' && *p <= '9')) {
             char* end; v->t = V::Num; v->n = strtod(p, &end);
-            if (end == p) fail(); p = end;
+            if (end == p) fail();
+            p = end;
         } else fail();
         return v;
     }

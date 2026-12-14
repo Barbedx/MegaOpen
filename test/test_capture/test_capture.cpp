@@ -336,7 +336,7 @@ static SegDecoder      s_dec;   // 3.5 kB of table: not on the stack
 struct RecList { std::vector<Rec> r; };
 static void into(const Rec& r, void* ctx) { ((RecList*)ctx)->r.push_back(r); }
 
-static Rec mkRec(uint8_t kind, uint32_t t, uint32_t w, std::initializer_list<uint8_t> bytes)
+[[maybe_unused]] static Rec mkRec(uint8_t kind, uint32_t t, uint32_t w, std::initializer_list<uint8_t> bytes)
 {
     Rec r;
     r.t = t; r.w = w; r.kind = kind; r.len = (uint8_t)bytes.size();

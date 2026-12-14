@@ -182,7 +182,10 @@ void test_can_overwrite_leaves_a_gap()
     c.begin(r, g_mem, CapFormat::Header(), 0);
     c.setMode(CapFormat::MODE_FULL, 0);
     uint32_t t = 1;
-    while (r.newest() < 3) c.frame(frame(t++, 0x100 + (t % 3), (uint8_t)t));
+    while (r.newest() < 3) {
+        c.frame(frame(t, 0x100 + (t % 3), (uint8_t)t));
+        ++t;
+    }
     TEST_ASSERT_EQUAL_UINT32(1, r.lost());
     TEST_ASSERT_TRUE(r.lostFrames() > 0);
     // The newest segment starts with a GAP (F_FULL: w 1) of those records.

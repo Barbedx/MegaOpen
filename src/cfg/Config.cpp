@@ -293,7 +293,7 @@ namespace Cfg
     void Config::resolveCarSigs()
     {
         for (uint8_t i = 0; i < 3; ++i) {
-            const uint8_t s = _carSigName[i].length() ? Vehicle::sigByName(_carSigName[i].c_str()) : Vehicle::SIG_COUNT;
+            const uint8_t s = _carSigName[i].length() ? Vehicle::sigByName(_carSigName[i].c_str()) : (uint8_t)Vehicle::SIG_COUNT;
             _s.carSig[i] = s;
             // Named, but not (yet) a signal: a user signal whose formula
             // comes later. Kept by name until then.

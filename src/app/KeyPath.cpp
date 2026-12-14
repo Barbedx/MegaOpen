@@ -363,7 +363,7 @@ namespace App
             // ---- scan task --------------------------------------------------------------
             // 1 kHz. Sweeps the matrix and posts its edges to the KeyBus; the keys task
             // dispatches them, so a press waits for neither loop() nor a sink here.
-            static void matrixEmit(const Keys::Event& e, void*)
+            [[maybe_unused]] static void matrixEmit(const Keys::Event& e, void*)
             {
                 App::KeyBus::postEvent(e);
             }

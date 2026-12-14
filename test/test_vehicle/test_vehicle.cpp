@@ -24,7 +24,7 @@ static FieldRule from(uint8_t field, uint8_t src, int16_t mul = 1, int16_t div =
     return r;
 }
 static FieldRule own(uint8_t field) { return from(field, field); }
-static FieldRule konst(uint8_t field, int32_t v)
+[[maybe_unused]] static FieldRule konst(uint8_t field, int32_t v)
 {
     FieldRule r; r.field = field; r.kind = FK_CONST; r.add = v;
     return r;

@@ -56,6 +56,39 @@ jobs:
           path: build/
           if-no-files-found: error
 
+  # Static analysis of src/ (not libraries). Warnings are already errors in the
+  # compiler (platformio.ini build_src_flags); these two add what gcc does not.
+  # Written without a local run (neither tool is on the dev PC): the first CI
+  # run may need a suppression below, each with its reason.
+  static:
+    name: cppcheck + clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: install the tools
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+      # Suppressed: missingInclude* (the Arduino/IDF headers are not here),
+      # unusedFunction (a whole-program guess; the compiler checks the file
+      # level), and the style class (not enabled).
+      - name: cppcheck
+        run: |
+          cppcheck --enable=warning,performance,portability --inconclusive=no \
+            --error-exitcode=1 --inline-suppr --quiet \
+            --suppress=missingInclude --suppress=missingIncludeSystem \
+            --suppress=unusedFunction --suppress=noExplicitConstructor \
+            -I src -D NATIVE=1 -D MEGAOPEN_NATIVE=1 \
+            src/rings src/boot src/diag src/vehicle src/link src/proto src/cfg src/keys src/input
+      # The pure-logic directories only (they compile on the host with no
+      # board headers); a narrow set that finds real bugs and little else.
+      - name: clang-tidy
+        run: |
+          files=$(ls src/rings/*.cpp src/boot/BootLogic*.cpp src/boot/OtaSession.cpp src/boot/RecoveryProto.cpp \
+                     src/diag/IsoTp.cpp src/diag/ObdGate.cpp src/diag/Scheduler.cpp src/diag/ReqSlot.cpp \
+                     src/link/LinkFrame.cpp 2>/dev/null)
+          clang-tidy --quiet --warnings-as-errors='*' \
+            --checks='-*,bugprone-use-after-move,bugprone-infinite-loop,bugprone-undefined-memory-manipulation,bugprone-sizeof-expression,clang-analyzer-core.*' \
+            $files -- -std=gnu++17 -D NATIVE=1 -D MEGAOPEN_NATIVE=1 -I src
+
   firmware:
     name: build ${{ matrix.env }}
     needs: native

@@ -13,10 +13,6 @@ namespace Vehicle
             return (r.flags & DF_EXT) ? (r.canId | 0x80000000u) : r.canId;
         }
 
-        uint8_t* put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); return p + 2; }
-        uint8_t* put32(uint8_t* p, uint32_t v) { p = put16(p, (uint16_t)v); return put16(p, (uint16_t)(v >> 16)); }
-        uint16_t get16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
-        uint32_t get32(const uint8_t* p) { return get16(p) | ((uint32_t)get16(p + 2) << 16); }
 
         // "0x354", "354" or a number.
         bool hexOf(JsonVariantConst v, uint32_t& out)

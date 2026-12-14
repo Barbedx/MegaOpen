@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F7-hardening): the 2.0 hardening switches and what they left.**
+  (1) `-Wno-format-truncation` and `-Wno-missing-field-initializers` are off in
+  `build_src_flags`: ~25 `snprintf`s into fixed buffers (MediaScreen, UiTask,
+  PanelOps, Fixed.h) truncate by design, and `SEntry`/`Raise112` rows lean on
+  member defaults; a real pass would size the buffers and list every field.
+  (2) The task WDT is now on in every car build (`FEATURE_TASK_WDT=1` in
+  `[t2can_common]`), covering keys, hu, knobs, car, ui, the loop (limits in
+  `TaskPlan.h`) and both IDLE tasks; applink, ble_svc, net_svc, blackbox and
+  netjob are not subscribed (long blocking calls), so a hang there is still
+  only a `[sup]` line. `env:t2can_wdt` is now identical to `t2can` and could go
+  with its CI row. (3) The new CI `static` job (cppcheck, clang-tidy) was
+  written without running either tool (not on the dev PC): the first CI run may
+  need a suppression. Where: `platformio.ini`, `src/app/Supervisor.cpp`,
+  `.github/workflows/ci.yml`. Also: `build_src_flags` reaches `test/` too under
+  `test_build_src`, so four test files were fixed for it.
+
 - **2026-12-14 (F6-appsig): app signals are not on the car side of «Сигнали».**
   `Vehicle::fromCar('a')` is false (source letter `a`, `WebUiMap.cpp putLive`),
   so a signal the app set (cabin temperature from the head unit's own sensor,

@@ -25,7 +25,7 @@ namespace App
             // serial sink skips them; on a USB-CDC build the console is not Serial, and
             // this is the only way they reach the USB port.
             static constexpr char IDF[] = "I [idf] ";   // the first byte becomes the line's level
-            static bool isIdfLine(const char* line) { return !strncmp(line + 1, IDF + 1, sizeof(IDF) - 2); }
+            [[maybe_unused]] static bool isIdfLine(const char* line) { return !strncmp(line + 1, IDF + 1, sizeof(IDF) - 2); }
 
             static void serialSink(const char* line, int len, uint32_t)
             {

@@ -70,7 +70,7 @@ namespace
         return b;
     }
 
-    int bad(PsychicRequest* r, int code, const char* id, const char* why)
+    [[maybe_unused]] int bad(PsychicRequest* r, int code, const char* id, const char* why)
     {
         char b[128];
         snprintf(b, sizeof(b), "%s%s%s", id ? id : "", id ? ": " : "", why);
@@ -155,7 +155,7 @@ void WebUi::routesMap()
         // ?sig=<name>: that one car signal's binding (the signals page's
         // editor), as one row; any signal, not only a head-unit field.
         const String one = r->hasParam("sig") ? r->getParam("sig")->value() : String();
-        const uint8_t oneSig = one.length() ? Vehicle::sigByName(one.c_str()) : Vehicle::SIG_COUNT;
+        const uint8_t oneSig = one.length() ? Vehicle::sigByName(one.c_str()) : (uint8_t)Vehicle::SIG_COUNT;
         if (one.length() && oneSig >= Vehicle::SIG_COUNT) return r->reply(404, "text/plain", "not_found");
         ChunkOut out(r);
         char b[320], v[16], k[16];
