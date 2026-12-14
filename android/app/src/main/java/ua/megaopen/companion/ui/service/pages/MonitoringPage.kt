@@ -61,7 +61,7 @@ fun MonitoringPage(graph: AppGraph) {
     }
 
     fun change(board: Board, old: Sources.Source, new: Sources.Source) {
-        val body = Sources.body(new.id, new.on, new.intervalS) ?: return
+        val body = Sources.body(new) ?: return
         rows = rows.map { if (it.id == old.id) new else it }
         busy = busy + old.id
         scope.launch {
@@ -99,6 +99,7 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
         stateWord(s.state),
         s.agoMs?.let { age(it) },
         s.fps?.let { stringResource(R.string.mon_fps, it) },
+        s.dtc?.let { stringResource(R.string.mon_dtc, it) },
     ).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Line(facts, main = true, color = when (Sources.tone(s.state)) {
@@ -107,15 +108,23 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
             Sources.Tone.Bad -> Palette.Bad
             Sources.Tone.Idle -> Palette.InkDim
         })
+        s.warn?.let { Line(warnText(it), color = Palette.Warn) }
         if (s.switchable) ToggleRow(stringResource(R.string.mon_on), s.on) { set(s.copy(on = it)) }
         else Line(stringResource(R.string.mon_passive))
-        if (s.id == Sources.CLIMATE) {
-            val cur = s.intervalS
-            ChoiceRow(stringResource(R.string.mon_interval), Sources.intervals(cur), cur ?: -1,
+        s.intervalS?.let { cur ->
+            ChoiceRow(stringResource(R.string.mon_interval),
+                Sources.intervals(cur, s.intervalMin ?: Sources.INTERVAL_MIN, s.intervalMax ?: Sources.INTERVAL_MAX), cur,
                 { stringResource(R.string.mon_seconds, it) }) { set(s.copy(intervalS = it)) }
         }
         if (s.signals.isNotEmpty()) Line(s.signals.joinToString(", "))
     }
+}
+
+/** A row's warning by the board's key; an unknown key is shown raw. */
+@Composable
+private fun warnText(key: String): String = when (key) {
+    "cluster_reboot" -> stringResource(R.string.mon_warn_cluster_reboot)
+    else -> key
 }
 
 /** A source's name; an id the app does not know is shown as the board says it. */
@@ -127,6 +136,17 @@ private fun name(id: String): String = when (id) {
     "engine_stop" -> stringResource(R.string.mon_src_engine_stop)
     "engine_watch" -> stringResource(R.string.mon_src_engine_watch)
     "ddt_watch" -> stringResource(R.string.mon_src_ddt_watch)
+    "blk_abs" -> stringResource(R.string.mon_src_blk_abs)
+    "blk_dae" -> stringResource(R.string.mon_src_blk_dae)
+    "blk_cluster" -> stringResource(R.string.mon_src_blk_cluster)
+    "blk_uch" -> stringResource(R.string.mon_src_blk_uch)
+    "blk_roof" -> stringResource(R.string.mon_src_blk_roof)
+    "blk_upc" -> stringResource(R.string.mon_src_blk_upc)
+    "blk_escl" -> stringResource(R.string.mon_src_blk_escl)
+    "blk_airbag" -> stringResource(R.string.mon_src_blk_airbag)
+    "blk_fpa" -> stringResource(R.string.mon_src_blk_fpa)
+    "blk_gearbox" -> stringResource(R.string.mon_src_blk_gearbox)
+    "blk_lpg" -> stringResource(R.string.mon_src_blk_lpg)
     else -> id
 }
 

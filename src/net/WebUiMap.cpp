@@ -12,6 +12,7 @@
 #include "../diag/ObdGate.h"
 #include "../diag/Sources.h"
 #include "../diag/S3000.h"
+#include "../diag/Blocks.h"
 #include "../proto/canbox/Protocol.h"
 #include "../cfg/CarFile.h"
 #include "../cfg/CarStore.h"
@@ -995,14 +996,24 @@ void WebUi::routesDiag()
                 case Diag::Sources::Id::Climate:
                     o["on"] = v.on; o["interval"] = v.intervalS; o["state"] = v.state; o["agoMs"] = v.lastAgoMs; break;
                 case Diag::Sources::Id::Indicators:
-                    o["on"] = v.uchOn; o["state"] = v.uchState; o["agoMs"] = v.uchAgoMs; break;
+                    o["on"] = v.uchOn; o["interval"] = v.uchIntervalS; o["state"] = v.uchState; o["agoMs"] = v.uchAgoMs; break;
                 case Diag::Sources::Id::EngineStop:
                     o["on"] = v.engOn; o["state"] = v.engState; o["agoMs"] = v.engAgoMs; break;
                 case Diag::Sources::Id::EngineWatch:
-                    o["on"] = v.watchOn; o["state"] = v.watchState; break;
-                default:
+                    o["on"] = v.watchOn; o["interval"] = v.watchIntervalS; o["state"] = v.watchState; break;
+                case Diag::Sources::Id::DdtWatch:
                     o["on"] = App::CarDiag::ddtOn(); o["state"] = App::CarDiag::ddtState(); break;
+                default: {                    // the other blocks
+                    App::CarDiag::BlockView bv;
+                    App::CarDiag::blockView(Diag::Sources::block(s.id), bv);
+                    o["on"] = bv.on; o["interval"] = bv.intervalS; o["state"] = bv.state;
+                    if (bv.agoMs) o["agoMs"] = bv.agoMs;
+                    if (bv.dtcN >= 0) o["dtc"] = bv.dtcN;
+                    break;
+                }
             }
+            if (s.interval) { o["intervalMin"] = s.ivMin; o["intervalMax"] = s.ivMax; }
+            if (s.warn) o["warn"] = s.warn;
             JsonArray sg = o["signals"].to<JsonArray>();
             for (uint8_t k = 0; k < s.nSigs; ++k) sg.add(Vehicle::meta(s.sigs[k]).name);
         }
@@ -1025,11 +1036,35 @@ void WebUi::routesDiag()
                 why = App::CarDiag::set(hasOn ? on : v.on, (uint8_t)iv);
                 break;
             }
-            case Diag::Sources::Id::Indicators:  if (hasOn) why = App::CarDiag::setUch(on); break;
+            case Diag::Sources::Id::Indicators:
+                if (d["intervalS"].is<int>()) {
+                    const int iv = d["intervalS"].as<int>();
+                    if (iv < App::CarDiag::UCH_IV_MIN_S || iv > App::CarDiag::UCH_IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
+                    why = App::CarDiag::setUchInterval((uint16_t)iv);
+                }
+                if (!why && hasOn) why = App::CarDiag::setUch(on);
+                break;
             case Diag::Sources::Id::EngineStop:  if (hasOn) why = App::CarDiag::setEng(on); break;
-            case Diag::Sources::Id::EngineWatch: if (hasOn) why = App::CarDiag::setWatch(on); break;
+            case Diag::Sources::Id::EngineWatch:
+                if (d["intervalS"].is<int>()) {
+                    const int iv = d["intervalS"].as<int>();
+                    if (iv < App::CarDiag::WATCH_IV_MIN_S || iv > App::CarDiag::WATCH_IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
+                    why = App::CarDiag::setWatchInterval((uint8_t)iv);
+                }
+                if (!why && hasOn) why = App::CarDiag::setWatch(on);
+                break;
             case Diag::Sources::Id::DdtWatch:    if (hasOn) why = App::CarDiag::setDdt(on); break;
-            default: return r->reply(400, "text/plain", "param id");   // the broadcast is passive
+            case Diag::Sources::Id::Broadcast:   return r->reply(400, "text/plain", "param id");   // passive
+            default: {                                                  // the other blocks
+                const uint8_t b = Diag::Sources::block(id);
+                if (d["intervalS"].is<int>()) {
+                    const int iv = d["intervalS"].as<int>();
+                    if (iv < Diag::Blocks::IV_MIN_S || iv > Diag::Blocks::IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
+                    why = App::CarDiag::setBlockInterval(b, (uint16_t)iv);
+                }
+                if (!why && hasOn) why = App::CarDiag::setBlock(b, on);
+                break;
+            }
         }
         if (why) return r->reply(400, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");

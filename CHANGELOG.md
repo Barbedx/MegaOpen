@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.7] - 2026-12-14
+
+### Changed
+- **On by default** (owner, 2026-12-14): the climate read with its 10 C0 session (`diag` on, `diag/ses` on; this car's climate answers nothing without the session) and «Двигун: наживо», the engine watch (`diag/engw`). Every other block stays off. A board that already has its switches saved keeps them.
+
+### Added
+- **The other blocks in «Моніторинг»** (owner, 2026-12-14): ABS/ESP, power steering, the instrument cluster (with the warning that polling can reboot it), UCH codes, the roof, the fuse box (UPC), the steering lock, the airbag, the parking brake, the automatic gearbox and LPG, each with its switch (all off) and its pace (10–3600 s, 60 by default). A block that is on is asked its identification (`21 80`) once a boot and its fault codes (`17 FF 00`) every interval, one request at a time after the climate's, never while the starter turns or in the first 3 s of a start; reads only, no session, no clear. The count goes into the signal `dtc_<key>` (State, so the dashboard, the glass and the rules see it), the codes and raw replies into `[diag] block` lines (the log, megaopen-logs). Three unanswered requests in a row or a refused `17 FF 00` stop a block until it is switched on again. Eleven signal ids come from the user slots: 53 formulas' signals now, not 64. `src/diag/Blocks.*`.
+- **Each block its own pace** in Companion › Сервіс › «Моніторинг»: the indicators (UCH) every 5–600 s (`diag/uiv`, 30 by default) and the engine watch's cycle 1–60 s (`diag/ewiv`: A0 every N s, a read every N/3 s; 1 by default), beside the climate's 2–60 s. `GET /api/sources` gives each row's `interval`, `intervalMin`, `intervalMax` (and `warn`, a warning key the app shows beside the switch); `POST /api/sources {id, intervalS}` sets it.
+
+## [1.23.6] - 2026-12-14
+
+### Fixed
+- **Companion's «Update» flashed the board on every press and never reached the app.** The images 1.23.0–1.23.5 carried no release tag (the local release script did not set `RELEASE_TAG`), so a board updated by the app reported `tag: ""`: the app never saw the new tag confirmed (it waited two minutes, then "late") and, with the board's tag unknown, offered the board's image again on the next press, with the app's own step behind it. The app now takes the board's release from `tag`, or from `fw` when the tag is empty, and the release script sets `RELEASE_TAG`. To get the app from 1.23.4 or older to this one, install its APK once by hand; later presses update both.
+
+## [1.23.5] - 2026-12-14
+
+### Fixed
+- **The car bus is heard from about 1.5 s after power, not 9 s**: the CAN recorder read its ~120 files on flash in `setup()` (about 60 ms each, 7 s in the car) before the car bus started, so the crank and the first seconds of every start were in neither the log nor the CAN recording. capwr now reads them in the background; frames queue in the 1 MB RAM queue (~25 s of the car's bus) from the first one and are written once the files are read. Until then deleting, protecting or reading a recording answers "failed" (a second or seven). `src/capture/CanRecorder.cpp`; the `[cap] flash read in N ms, M frame(s) queued meanwhile` line says how long it took and how much waited.
+
 ## [1.23.4] - 2026-12-14
 
 ### Added

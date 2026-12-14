@@ -30,7 +30,7 @@ class Updater(private val ctx: Context) {
     suspend fun boardIs(board: Board): BoardIs = withContext(Dispatchers.IO) {
         val env = board.json("/api/fw").optString("env")
         if (env.isEmpty()) throw IOException("the board did not name its build")
-        BoardIs(board.json("/api/status").optString("tag"), env)
+        BoardIs(BoardFlash.tagOf(board.json("/api/status")), env)
     }
 
     /**

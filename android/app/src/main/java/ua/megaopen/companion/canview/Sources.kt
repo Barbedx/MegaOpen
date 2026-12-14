@@ -14,20 +14,31 @@ object Sources {
     /** The ids the app has words for; any other is shown as the board says it. */
     const val BROADCAST = "broadcast"
     const val CLIMATE = "climate"
-    val KNOWN = listOf(BROADCAST, CLIMATE, "indicators", "engine_stop", "engine_watch", "ddt_watch")
+    /** The other blocks (the board's src/diag/Blocks.h): `blk_<key>`, all off by default. */
+    val BLOCKS = listOf("abs", "dae", "cluster", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg")
+    val KNOWN = listOf(BROADCAST, CLIMATE, "indicators", "engine_stop", "engine_watch", "ddt_watch") + BLOCKS.map { "blk_$it" }
 
-    /** The climate's poll interval, seconds (the board refuses anything else). */
+    /** The climate's poll interval, seconds, when the board gives no range (the board refuses anything else). */
     const val INTERVAL_MIN = 2
     const val INTERVAL_MAX = 60
-    val INTERVALS = listOf(2, 5, 10, 20, 30, 60)
+    /** The chips, cut to a row's range (`intervalMin`..`intervalMax`). */
+    val CHOICES = listOf(1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600)
+    val INTERVALS = CHOICES.filter { it in INTERVAL_MIN..INTERVAL_MAX }
 
     data class Source(
         val id: String,
         /** "744" as the board says it, null for a passive source. */
         val ecu: String?,
         val on: Boolean,
-        /** Seconds, the climate only. */
+        /** Seconds; null when the row has no interval (the board's `interval`). */
         val intervalS: Int?,
+        /** Its range, the board's `intervalMin` / `intervalMax`. */
+        val intervalMin: Int? = null,
+        val intervalMax: Int? = null,
+        /** A warning to show beside the switch, the board's key (`cluster_reboot`); null for none. */
+        val warn: String? = null,
+        /** The fault codes in the block's last 17 FF 00 (the other blocks), null before one. */
+        val dtc: Int? = null,
         val state: String,
         val agoMs: Long?,
         /** Frames a second, the broadcast only. */
@@ -63,6 +74,10 @@ object Sources {
                 ecu = if (o.isNull("ecu")) null else o.optString("ecu").takeIf { it.isNotBlank() },
                 on = o.optBoolean("on", false),
                 intervalS = if (o.has("interval") && !o.isNull("interval")) o.optInt("interval") else null,
+                intervalMin = if (o.has("intervalMin") && !o.isNull("intervalMin")) o.optInt("intervalMin") else null,
+                intervalMax = if (o.has("intervalMax") && !o.isNull("intervalMax")) o.optInt("intervalMax") else null,
+                warn = o.optString("warn", "").takeIf { it.isNotBlank() },
+                dtc = if (o.has("dtc") && !o.isNull("dtc")) o.optInt("dtc") else null,
                 state = o.optString("state", "").ifBlank { "off" },
                 agoMs = if (o.has("agoMs") && !o.isNull("agoMs")) o.optLong("agoMs") else null,
                 fps = if (o.has("fps") && !o.isNull("fps")) o.optInt("fps") else null,
@@ -76,17 +91,24 @@ object Sources {
         if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotBlank() } }
 
     /**
-     * The POST body: `{"id","on"}`, and `intervalS` (clamped to 2..60) for the climate only, when
-     * given. The broadcast has no switch: null (the board would answer 400 anyway).
+     * The POST body: `{"id","on"}`, and `intervalS` clamped to the row's range when given and the
+     * row has one (`min`/`max`; the climate without a range: 2..60). The broadcast has no switch:
+     * null (the board would answer 400 anyway).
      */
-    fun body(id: String, on: Boolean, intervalS: Int? = null): JSONObject? {
+    fun body(id: String, on: Boolean, intervalS: Int? = null, min: Int? = null, max: Int? = null): JSONObject? {
         if (id == BROADCAST) return null
         val j = JSONObject().put("id", id).put("on", on)
-        if (id == CLIMATE && intervalS != null) j.put("intervalS", intervalS.coerceIn(INTERVAL_MIN, INTERVAL_MAX))
+        val lo = min ?: if (id == CLIMATE) INTERVAL_MIN else null
+        val hi = max ?: if (id == CLIMATE) INTERVAL_MAX else null
+        if (intervalS != null && lo != null && hi != null) j.put("intervalS", intervalS.coerceIn(lo, hi))
         return j
     }
 
-    /** The interval chips: [INTERVALS] and the board's own value when it is another one. */
-    fun intervals(cur: Int?): List<Int> =
-        if (cur == null || cur in INTERVALS || cur !in INTERVAL_MIN..INTERVAL_MAX) INTERVALS else (INTERVALS + cur).sorted()
+    fun body(s: Source): JSONObject? = body(s.id, s.on, s.intervalS, s.intervalMin, s.intervalMax)
+
+    /** The interval chips: [CHOICES] in the range and the board's own value when it is another one. */
+    fun intervals(cur: Int?, min: Int = INTERVAL_MIN, max: Int = INTERVAL_MAX): List<Int> {
+        val base = CHOICES.filter { it in min..max }
+        return if (cur == null || cur in base || cur !in min..max) base else (base + cur).sorted()
+    }
 }

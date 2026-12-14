@@ -96,7 +96,7 @@ static esp_err_t logLines(PsychicRequest* r, uint32_t since)
 }
 
 void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
-                  Sinks::CanboxUartSink& uart)
+                  Sinks::CanboxUartSink& uart, bool safe)
 {
     _cfg = &cfg; _engine = &engine; _map = &map; _uart = &uart;
 
@@ -151,7 +151,7 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
         int one = 1;
         setsockopt(c->socket(), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     });
-    routes();
+    if (safe) routesSafe(); else routes();
     // The one handler for the whole table — see Route in WebUi.h.
     _server.onNotFound([this](PsychicRequest* r) { return dispatch(r); });
     mem("routes");
@@ -275,6 +275,27 @@ void WebUi::loop()
 #if FEATURE_GH_OTA
     GhOta::localTick();
 #endif
+}
+
+// Safe mode (App::SafeMode, src/app/BootGuard.h): what an image needs to be
+// replaced and nothing else. "/" is the rescue page (its firmware upload; its
+// WiFi form has no route here), /api/status is what Companion's update reads
+// (boots, tag, ota, safe). /ota/start and /ota/upload are ElegantOTA's.
+void WebUi::routesSafe()
+{
+    route("/", HTTP_GET, [](PsychicRequest* r) {
+        PsychicResponse resp(r);
+        resp.setCode(200);
+        resp.setContentType("text/html");
+        resp.addHeader("X-MegaOpen-Page", "rescue");
+        resp.setContent(RESCUE_PAGE);
+        return resp.send();
+    });
+    route("/api/status", HTTP_GET, [this](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        statusJson(d.to<JsonObject>());
+        return replyDoc(r, d);
+    });
 }
 
 void WebUi::routes()

@@ -1,6 +1,7 @@
 #include "Housekeeping.h"
 #include "Rt.h"
 #include "OtaTrial.h"
+#include "BootGuard.h"
 #include "../utils/LogBus.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -157,7 +158,9 @@ namespace App
                     const uint32_t now = millis();
                     if (s_h.web)  s_h.web(now);
                     if (s_h.wifi) s_h.wifi(now);
-                    OtaTrial::tick(now, started(now));
+                    const bool up = started(now);
+                    OtaTrial::tick(now, up);
+                    BootGuard::tick(now, up);   // a minute up clears the crash count
                     if (!s_sampler) sampleHeap(nullptr);   // no timer: at this pass's rate
 #if HEAP_SENTINEL
                     static uint32_t s_walkAt = 0;

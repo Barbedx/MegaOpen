@@ -16,6 +16,7 @@
 #include "esp_heap_caps.h"
 #include "freertos/semphr.h"
 #include "../diag/S3000.h"
+#include "../diag/Blocks.h"
 #include <stdlib.h>
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
@@ -43,7 +44,7 @@ namespace App
             Diag::Port s_ex(Diag::CLIM_REQ, Diag::CLIM_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);   // room: begin()
 
             // The switches: any task writes, the car task reads.
-            std::atomic<bool>     s_on{false};
+            std::atomic<bool>     s_on{true};
             std::atomic<uint8_t>  s_interval{INTERVAL_DEFAULT_S};
             std::atomic<uint32_t> s_gen{0};          // bumped by set(): clears a stop
             std::atomic<bool>     s_probe{false};
@@ -78,7 +79,7 @@ namespace App
             // ---- the session for the polling read (diag.session) ----
             enum class Pend : uint8_t { Read, Session, Tester, End };
             constexpr uint32_t TESTER_MS = 2000;
-            std::atomic<bool> s_session{false};
+            std::atomic<bool> s_session{true};
             Pend     s_pend = Pend::Read;
             bool     s_inSes = false, s_sesRefused = false;
             uint32_t s_tpAt = 0;
@@ -119,6 +120,7 @@ namespace App
             enum : int8_t { U_OPEN = 0, U_14 = 1, U_15 = 2, U_CLOSE = 3 };
             Diag::Port s_uex(Diag::UCH_REQ, Diag::UCH_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);
             std::atomic<bool>     s_uchOn{false};
+            std::atomic<uint16_t> s_uchIv{UCH_IV_DEFAULT_S};
             std::atomic<bool>     s_uchProbe{false};
             std::atomic<uint32_t> s_uGen{0};
             uint32_t s_uSeenGen = 0;
@@ -138,7 +140,7 @@ namespace App
             // ---- the engine ECU: S3000 0x7E0 (the car task's) ----
             // The stop-frame: 17 FF 00, then every read DDT lists (S3k, in
             // table order). The watch: 21 A0, 21 A2, then one of the rest in
-            // turn (identification aside), one request every WATCH_SLOT_MS.
+            // turn (identification aside), one request every diag/ewiv / 3 seconds.
             constexpr uint8_t PID_DTC = 0x17;        // stands for 17 FF 00 in the lists
             constexpr uint32_t PASS_GAP_MS = 200;    // between the stop-frame's requests (its log lines too)
             Diag::Port s_eex(Diag::ENG_REQ, Diag::ENG_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);
@@ -158,7 +160,8 @@ namespace App
             uint8_t  s_eNoAnswerRow = 0, s_eFlagPasses = 0;
             uint32_t s_eFlagAt = 0, s_eDoneAt = 0, s_eRetryAt = 0;
             // The watch.
-            std::atomic<bool> s_watchOn{false};
+            std::atomic<bool> s_watchOn{true};
+            std::atomic<uint8_t> s_watchIv{WATCH_IV_DEFAULT_S};
             bool     s_wStopped = false;
             uint8_t  s_wSilentRow = 0, s_wSlot = 0, s_wTurn = 0;
             uint32_t s_wNextAt = 0, s_wSumAt = 0, s_wOk = 0, s_wTimeouts = 0;
@@ -173,6 +176,7 @@ namespace App
             uint32_t s_first551At = 0;
             uint8_t  s_run = 0xFF, s_b3 = 0, s_coolRaw = 0;
             uint32_t s_runAt = 0;                    // since s_run took its value
+            uint32_t s_runStartAt = 0;               // when the engine last went cranking -> running
             bool     s_f181 = false, s_f551 = false;
             uint16_t s_rpm = 0, s_rpmMin = 0xFFFF, s_rpmMax = 0;
             uint32_t s_startSumAt = 0;               // the +3 s line after a start; 0 none
@@ -192,7 +196,7 @@ namespace App
             Diag::Port      s_app;                   // the app's port: the first client
             // Normal mode is a lease (the scheduler switches the controller):
             // the app after its last request, each of our reads while it runs.
-            enum : uint8_t { LEASE_APP = 0, LEASE_CLIM, LEASE_ENG, LEASE_UCH, LEASE_SWEEP, LEASE_DDT };
+            enum : uint8_t { LEASE_APP = 0, LEASE_CLIM, LEASE_ENG, LEASE_UCH, LEASE_SWEEP, LEASE_DDT, LEASE_BLK };
 
             // ---- the DDT watch (step 9): rows from the car file, the app's path
             // (read tier only, never armed), its own port at the lowest priority.
@@ -205,6 +209,7 @@ namespace App
             struct Mem {
                 uint8_t            rc[Diag::REPLY_MAX], ru[Diag::REPLY_MAX], re[Diag::REPLY_MAX];
                 uint8_t            room[128];         // the DDT watch's reply
+                uint8_t            rb[128];           // the other blocks' reply (17 FF 00: up to 42 codes)
                 Diag::Ddt::Watch   watch;
                 Diag::Ddt::RowSet  staged;           // under s_mux
                 CarDiag::WatchView wv;               // under s_mux
@@ -651,7 +656,7 @@ namespace App
                 else {
                     s_uStep = -1;
                     s_uProbing = false;
-                    s_uNextAt = now + UCH_INTERVAL_MS;
+                    s_uNextAt = now + (uint32_t)s_uchIv.load(std::memory_order_relaxed) * 1000u;
                 }
             }
 
@@ -1031,7 +1036,7 @@ namespace App
                     return true;
                 }
                 const uint8_t pid = watchNextPid();
-                s_wNextAt = now + WATCH_SLOT_MS;
+                s_wNextAt = now + (uint32_t)s_watchIv.load(std::memory_order_relaxed) * 1000u / 3u;
                 if (!pid) { engPublish("idle"); return false; }
                 startEng(EOwn::Watch, pid, now);
                 engPublish("idle");
@@ -1076,6 +1081,7 @@ namespace App
                     } else if (run != s_run) {
                         const uint32_t held = now - s_runAt;
                         if (s_run == 3 && run == 2) {
+                            s_runStartAt = now ? now : 1;
                             LOGI("diag", "engine started: cranked %u ms, coolant %d C, b3=%02X", (unsigned)held, (int)f.data[0] - 40, b3);
                             s_startSumAt = now + 3000;
                             s_rpmMin = 0xFFFF;
@@ -1198,6 +1204,107 @@ namespace App
             }
 
             // The DDT watch: its rows' requests through the scheduler (the car task).
+            // ---- the other blocks (src/diag/Blocks.h): 21 80 once, 17 FF 00 every interval ----
+            Diag::Port s_bex(0x740, 0x760, nullptr, 0, Diag::REPLY_TIMEOUT_MS);   // retargeted per request
+            Diag::Blocks::Poller s_blk;
+            std::atomic<bool>     s_bOn[Diag::Blocks::N];
+            std::atomic<uint16_t> s_bIv[Diag::Blocks::N];
+            std::atomic<uint32_t> s_bGen{0};
+            uint32_t s_bSeenGen = 0;
+            int      s_bCur = -1;                    // the block whose request is out
+            uint8_t  s_bLastSt[Diag::Blocks::N] = {};
+
+            const char* blkWord(Diag::Blocks::State st)
+            {
+                switch (st) {
+                    case Diag::Blocks::State::Off: return "off";
+                    case Diag::Blocks::State::Idle: return "idle";
+                    case Diag::Blocks::State::Waiting: return "waiting";
+                    case Diag::Blocks::State::Stopped: return "stopped";
+                }
+                return "off";
+            }
+
+            void blkResult(uint32_t now)
+            {
+                using P = Diag::Port::Status;
+                const uint8_t i = (uint8_t)s_bCur;
+                s_bCur = -1;
+                const P st = s_bex.status();
+                const Diag::Blocks::Def& d = Diag::Blocks::def(i);
+                if (st == P::SendFailed && s_bex.gate()[0]) { s_blk.again(i); s_bex.clear(); return; }   // not sent: no miss
+                const bool ident = s_blk.wasIdent(i);
+                const uint16_t n = s_bex.replyLen();
+                const uint8_t* r = s_bex.reply();
+                static char b[3 * 64 + 1];
+                hex(b, sizeof(b), r, (uint8_t)(n < 64 ? n : 64));
+                const Diag::Blocks::Result res = st == P::Ok ? Diag::Blocks::Result::Ok
+                                               : st == P::Negative ? Diag::Blocks::Result::Negative
+                                               : st == P::Timeout ? Diag::Blocks::Result::Timeout : Diag::Blocks::Result::Other;
+                const int before = s_blk.dtcN(i);
+                int dtcN = -1;
+                const bool got = s_blk.done(i, res, r, n, now, dtcN);
+                if (ident) {
+                    if (st == P::Ok) LOGI("diag", "block %s 0x%03X: identification 21 80: %s", d.key, d.tx, b);
+                    else LOGI("diag", "block %s 0x%03X: identification 21 80: %s%s%s", d.key, d.tx, Diag::Port::statusId(st),
+                              st == P::Negative ? " (refused)" : "", "");
+                } else if (got) {
+                    if (s_state) s_state->set((uint8_t)(Vehicle::SIG_DTC_ABS + i), dtcN, now, Vehicle::Origin::diag(d.tx));
+                    if (dtcN != before) {
+                        // The codes as they came: 2 bytes each and a status (0x20 present, 0x40 stored).
+                        static char list[300];
+                        size_t m = 0;
+                        list[0] = 0;
+                        for (int k = 0; k < dtcN && 2 + 3 * k + 2 < (int)n && m + 24 < sizeof(list); ++k) {
+                            const uint8_t* p = r + 2 + 3 * k;
+                            m += snprintf(list + m, sizeof(list) - m, "%s%02X%02X (%s%02X)", k ? ", " : "", p[0], p[1],
+                                          (p[2] & 0x20) ? "present " : (p[2] & 0x40) ? "stored " : "", p[2]);
+                        }
+                        if (dtcN) LOGW("diag", "block %s 0x%03X: %d fault code(s): %s; reply %s", d.key, d.tx, dtcN, list, b);
+                        else      LOGI("diag", "block %s 0x%03X: no fault codes", d.key, d.tx);
+                    }
+                } else if (st == P::Negative) {
+                    LOGW("diag", "block %s 0x%03X: 17 FF 00 refused (7F 17 %02X), stopped until switched on again", d.key, d.tx, s_bex.nrc());
+                } else {
+                    LOGW("diag", "block %s 0x%03X: 17 FF 00: %s%s", d.key, d.tx, Diag::Port::statusId(st),
+                         s_blk.state(i) == Diag::Blocks::State::Stopped ? "; no answer 3 times, stopped until switched on again" : "");
+                }
+                s_bex.clear();
+            }
+
+            // The other blocks: never blocks the loop; the scheduler keeps one request on the bus.
+            void blkLoop(uint32_t now)
+            {
+                using P = Diag::Port::Status;
+                const uint32_t gen = s_bGen.load(std::memory_order_acquire);
+                if (gen != s_bSeenGen) {
+                    s_bSeenGen = gen;
+                    for (uint8_t i = 0; i < Diag::Blocks::N; ++i) {
+                        const bool on = s_bOn[i].load(std::memory_order_relaxed);
+                        s_blk.setInterval(i, s_bIv[i].load(std::memory_order_relaxed));
+                        if (on != s_blk.on(i) || (on && s_blk.state(i) == Diag::Blocks::State::Stopped)) s_blk.setOn(i, on, now);
+                    }
+                }
+                if (s_bCur >= 0) {
+                    if (s_bex.status() == P::Waiting) return;
+                    blkResult(now);
+                }
+                if (!s_blk.any()) { s_sched.lease(LEASE_BLK, 0); return; }
+                s_sched.lease(LEASE_BLK, now + 2000);           // polling: normal mode stays
+                if (s_sched.quiet(now)) return;
+                // Not while the starter turns, nor in the first 3 s of a start.
+                if (s_run == 3 || (s_runStartAt && (uint32_t)(now - s_runStartAt) < 3000)) return;
+                const uint8_t* req = nullptr;
+                uint8_t n = 0;
+                const int i = s_blk.next(now, req, n);
+                if (i < 0) return;
+                const Diag::Blocks::Def& d = Diag::Blocks::def((uint8_t)i);
+                if (s_sched.held(d.tx, now) || !s_sched.ensureTx(now)) { s_blk.again((uint8_t)i); return; }
+                s_bex.setPair(d.tx, d.rx);
+                if (!s_bex.start(req, n, now)) { s_blk.again((uint8_t)i); return; }
+                s_bCur = i;
+            }
+
             void ddtLoop(uint32_t now)
             {
                 using P = Diag::Port::Status;
@@ -1260,16 +1367,35 @@ namespace App
             {
                 Preferences p;
                 p.begin("diag", true);
-                const bool on = p.getBool("on", false);
+                // On by default (owner 2026-12-14): the engine and the climate,
+                // the climate in its 10 C0 session (this car's climate answers
+                // nothing without it); every other block off.
+                const bool on = p.getBool("on", true);
                 uint8_t iv = p.getUChar("iv", INTERVAL_DEFAULT_S);
-                s_session.store(p.getBool("ses", false));
+                s_session.store(p.getBool("ses", true));
                 s_uchOn.store(p.getBool("uch", false));
+                uint16_t uiv = p.getUShort("uiv", UCH_IV_DEFAULT_S);
                 s_engOn.store(p.getBool("eng", true));
-                s_watchOn.store(p.getBool("engw", false));
+                s_watchOn.store(p.getBool("engw", true));
+                uint8_t wiv = p.getUChar("ewiv", WATCH_IV_DEFAULT_S);
                 s_obdOn.store(p.getBool("obd", false));
                 s_ddtOn.store(p.getBool("ddtw", false));
+                for (uint8_t i = 0; i < Diag::Blocks::N; ++i) {
+                    char k[16];
+                    snprintf(k, sizeof(k), "b_%s", Diag::Blocks::def(i).key);
+                    s_bOn[i].store(p.getBool(k, false));            // every other block off by default
+                    snprintf(k, sizeof(k), "bi_%s", Diag::Blocks::def(i).key);
+                    uint16_t v = p.getUShort(k, Diag::Blocks::IV_DEFAULT_S);
+                    if (v < Diag::Blocks::IV_MIN_S || v > Diag::Blocks::IV_MAX_S) v = Diag::Blocks::IV_DEFAULT_S;
+                    s_bIv[i].store(v);
+                }
+                s_bGen.fetch_add(1);
                 p.end();
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
+                if (uiv < UCH_IV_MIN_S || uiv > UCH_IV_MAX_S) uiv = UCH_IV_DEFAULT_S;
+                if (wiv < WATCH_IV_MIN_S || wiv > WATCH_IV_MAX_S) wiv = WATCH_IV_DEFAULT_S;
+                s_uchIv.store(uiv);
+                s_watchIv.store(wiv);
                 s_on.store(on);
                 s_interval.store(iv);
                 Vehicle::setDiagPeriodMs(on ? iv * 1000u : 0u);
@@ -1285,12 +1411,14 @@ namespace App
             s_obdQ = xQueueCreate(RR::SLOTS, sizeof(RR::Ticket));
             s_m = new (PsHeap::calloc(1, sizeof(Mem))) Mem();
             s_ex.setRoom(s_m->rc, Diag::REPLY_MAX);
+            s_bex.setRoom(s_m->rb, sizeof(s_m->rb));
             s_uex.setRoom(s_m->ru, Diag::REPLY_MAX);
             s_eex.setRoom(s_m->re, Diag::REPLY_MAX);
             s_sched.add(s_app);                      // priority: the app, engine, UCH, climate (the sweep: exclusive)
             s_sched.add(s_eex);
             s_sched.add(s_uex);
             s_sched.add(s_ex);
+            s_sched.add(s_bex);                      // the other blocks: after the climate
             s_ddtPort.noHold();
             s_sched.add(s_ddtPort);                  // the DDT watch: last of all
             s_obdReady = s_obdQ != nullptr;
@@ -1375,6 +1503,7 @@ namespace App
             }
             if (obdLoop(now, bus)) return;
             ddtLoop(now);
+            blkLoop(now);
             if (engLoop(now, bus)) return;
             if (uchLoop(now, bus)) return;
             const bool on = s_on.load(std::memory_order_relaxed);
@@ -1485,6 +1614,73 @@ namespace App
             return nullptr;
         }
 
+        const char* setBlock(uint8_t i, bool on)
+        {
+            if (i >= Diag::Blocks::N) return "param id";
+            char k[16];
+            snprintf(k, sizeof(k), "b_%s", Diag::Blocks::def(i).key);
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putBool(k, on);
+            p.end();
+            s_bOn[i].store(on);
+            s_bGen.fetch_add(1, std::memory_order_release);
+            LOGI("diag", "block %s 0x%03X (21 80 once, 17 FF 00 every %u s): %s", Diag::Blocks::def(i).key,
+                 Diag::Blocks::def(i).tx, (unsigned)s_bIv[i].load(), on ? "ON" : "off");
+            return nullptr;
+        }
+
+        const char* setBlockInterval(uint8_t i, uint16_t s)
+        {
+            if (i >= Diag::Blocks::N) return "param id";
+            if (s < Diag::Blocks::IV_MIN_S || s > Diag::Blocks::IV_MAX_S) return "param intervalS";
+            char k[16];
+            snprintf(k, sizeof(k), "bi_%s", Diag::Blocks::def(i).key);
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putUShort(k, s);
+            p.end();
+            s_bIv[i].store(s);
+            s_bGen.fetch_add(1, std::memory_order_release);
+            return nullptr;
+        }
+
+        void blockView(uint8_t i, BlockView& out)
+        {
+            if (i >= Diag::Blocks::N) return;
+            out.on = s_bOn[i].load(std::memory_order_relaxed);
+            out.intervalS = s_bIv[i].load(std::memory_order_relaxed);
+            // The car task's; a torn read shows one poll late.
+            out.state = out.on ? blkWord(s_blk.state(i)) : "off";
+            const uint32_t at = s_blk.lastAt(i);
+            out.agoMs = at ? millis() - at : 0;
+            out.dtcN = s_blk.dtcN(i);
+        }
+
+        const char* setUchInterval(uint16_t s)
+        {
+            if (s < UCH_IV_MIN_S || s > UCH_IV_MAX_S) return "param intervalS";
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putUShort("uiv", s);
+            p.end();
+            s_uchIv.store(s);
+            LOGI("diag", "indicators read (UCH 0x745): every %u s", (unsigned)s);
+            return nullptr;
+        }
+
+        const char* setWatchInterval(uint8_t s)
+        {
+            if (s < WATCH_IV_MIN_S || s > WATCH_IV_MAX_S) return "param intervalS";
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putUChar("ewiv", s);
+            p.end();
+            s_watchIv.store(s);
+            LOGI("diag", "engine watch: A0 every %u s, a read every %u ms", (unsigned)s, (unsigned)(s * 1000u / 3u));
+            return nullptr;
+        }
+
         const char* setEng(bool on)
         {
             Preferences p;
@@ -1505,7 +1701,8 @@ namespace App
             p.end();
             s_watchOn.store(on);
             s_eGen.fetch_add(1, std::memory_order_release);
-            LOGI("diag", "engine watch (0x7E0, A0/A2 ~1 s, the rest in turn): %s", on ? "ON" : "off");
+            LOGI("diag", "engine watch (0x7E0, A0/A2 every %u s, the rest in turn): %s",
+                 (unsigned)s_watchIv.load(), on ? "ON" : "off");
             return nullptr;
         }
 
@@ -1725,6 +1922,8 @@ namespace App
             out.uchAgoMs = s_uAt ? millis() - s_uAt : 0;
             out.engAgoMs = s_eDoneAt ? millis() - s_eDoneAt : 0;
             out.engWhy = s_eWhy;
+            out.uchIntervalS = s_uchIv.load(std::memory_order_relaxed);
+            out.watchIntervalS = s_watchIv.load(std::memory_order_relaxed);
             // The car task writes these two bytes alone; a torn read shows one frame late.
             out.haveBelt = s_haveBelt;
             out.belt = s_belt;

@@ -13,6 +13,10 @@
 class WifiManager {
 public:
     void begin(Cfg::Config& cfg);
+    // Safe mode (App::SafeMode): the names from the settings, no radio yet;
+    // then, if wanted, the AP alone. loop() is never called after these.
+    void prepare(Cfg::Config& cfg);
+    void startApOnly();
     void loop(uint32_t nowMs);
 
     bool isSta() const { return _sta; }

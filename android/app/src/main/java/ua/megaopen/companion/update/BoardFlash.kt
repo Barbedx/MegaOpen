@@ -37,7 +37,19 @@ object BoardFlash {
      * without the `ota` object is not on trial. Pure (BoardFlashOtaTest).
      */
     fun confirmed(status: JSONObject, tag: String): Boolean =
-        status.optString("tag") == tag && status.optJSONObject("ota")?.optBoolean("trial", false) != true
+        tagOf(status) == tag && status.optJSONObject("ota")?.optBoolean("trial", false) != true
+
+    /**
+     * The release the board runs: /api/status `tag`, or, when it has none, "v" + `fw`. An image put on
+     * by this app (or built without RELEASE_TAG, as 1.23.0-1.23.5 were) has no tag; without this the
+     * app never saw its own update confirmed and offered the board's image again on every press.
+     */
+    fun tagOf(status: JSONObject): String {
+        val t = status.optString("tag")
+        if (t.isNotEmpty()) return t
+        val fw = status.optString("fw")
+        return if (Releases.order(fw) != null) "v$fw" else ""
+    }
 
     /** The board has booted since [bootsBefore] (unknown before: assume it has). */
     fun rebooted(status: JSONObject, bootsBefore: Long): Boolean =
@@ -154,8 +166,8 @@ object BoardFlash {
                 if (st != null && confirmed(st, f.tag)) return Result.Ok
                 // Back, on another tag, and it says the new one did not stay: no need to wait on.
                 // (On the new tag, still on trial: wait on for its confirm.)
-                if (st != null && st.optString("tag") != f.tag && rebooted(st, bootsBefore) && st.optLong("uptimeMs") > 20_000)
-                    rolledBackWhy(st)?.let { return Result.RolledBack(st.optString("tag"), it) }
+                if (st != null && tagOf(st) != f.tag && rebooted(st, bootsBefore) && st.optLong("uptimeMs") > 20_000)
+                    rolledBackWhy(st)?.let { return Result.RolledBack(tagOf(st), it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -164,7 +176,7 @@ object BoardFlash {
             delay(3_000)
         }
         val st = last
-        val rbWhy = st?.takeIf { it.optString("tag") != f.tag && rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
-        return if (st != null && rbWhy != null) Result.RolledBack(st.optString("tag"), rbWhy) else Result.Late
+        val rbWhy = st?.takeIf { tagOf(it) != f.tag && rebooted(it, bootsBefore) }?.let { rolledBackWhy(it) }
+        return if (st != null && rbWhy != null) Result.RolledBack(tagOf(st), rbWhy) else Result.Late
     }
 }

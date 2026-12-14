@@ -1,5 +1,6 @@
 #include "ClimDiag.h"
 #include "S3000.h"
+#include "Blocks.h"
 #include <string.h>
 
 namespace Diag
@@ -19,6 +20,7 @@ namespace Diag
 
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n)
     {
+        if (Blocks::allowed(reqId, req, n)) return true;   // 17 FF 00 and 21 80 to the other blocks
         if (reqId == CLIM_REQ) return allowed(req, n);
         if (reqId == ENG_REQ) {
             if (!req) return false;

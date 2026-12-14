@@ -12,7 +12,11 @@ namespace Diag
 {
     namespace Sources
     {
-        enum class Id : uint8_t { Broadcast, Climate, Indicators, EngineStop, EngineWatch, DdtWatch, Count };
+        // BlockFirst..: the other blocks (src/diag/Blocks.h), in Blocks' order,
+        // `blk_<key>`.
+        enum class Id : uint8_t { Broadcast, Climate, Indicators, EngineStop, EngineWatch, DdtWatch, BlockFirst,
+                                  Count = BlockFirst + 11 };
+        constexpr uint8_t block(Id id) { return (uint8_t)id - (uint8_t)Id::BlockFirst; }   // >= 11: not a block
 
         struct Row {
             Id             id;
@@ -22,6 +26,8 @@ namespace Diag
             bool           interval;     // has an interval (s)
             const uint8_t* sigs;         // the signals it writes (Vehicle::SIG_*)
             uint8_t        nSigs;
+            uint16_t       ivMin = 0, ivMax = 0;   // its interval's range, seconds (interval rows)
+            const char*    warn = nullptr;         // a warning the menu shows beside the switch (i18n key tail)
         };
 
         size_t     count();

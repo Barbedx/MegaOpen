@@ -315,10 +315,24 @@ namespace Vehicle
         SIG_IND_CUR_R,
         SIG_ENG_DTC_N,
         SIG_ENG_BATT,          // V x100
+        // The other blocks' fault-code counts (src/diag/Blocks.h, owner
+        // 2026-12-14: polled only when switched on in «Моніторинг»), in
+        // Blocks' order. Eleven ids taken from the user slots (64 -> 53).
+        SIG_DTC_ABS,
+        SIG_DTC_DAE,
+        SIG_DTC_CLUSTER,
+        SIG_DTC_UCH,
+        SIG_DTC_ROOF,
+        SIG_DTC_UPC,
+        SIG_DTC_ESCL,
+        SIG_DTC_AIRBAG,
+        SIG_DTC_FPA,
+        SIG_DTC_GEARBOX,
+        SIG_DTC_LPG,
         // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
         // their own (owner 2026-12-14), named at run time by the car file's
         // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
-        // ids a byte has left beside the 64 user slots.
+        // ids a byte has left beside the 53 user slots.
         SIG_DDT_0,
         SIG_DDT_LAST = SIG_DDT_0 + 5,
 
@@ -327,7 +341,7 @@ namespace Vehicle
         // not exist: its name is "" and no list shows it. Last: everything
         // saved names a signal by NAME, so their ids may move.
         SIG_USER_0,
-        SIG_USER_LAST = SIG_USER_0 + 63,
+        SIG_USER_LAST = SIG_USER_0 + 52,
 
         SIG_COUNT
     };
@@ -341,7 +355,7 @@ namespace Vehicle
     constexpr bool fromDiag(uint8_t s)
     {
         return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR) ||
-               (s >= SIG_IND_FAULT_L && s <= SIG_ENG_BATT);
+               (s >= SIG_IND_FAULT_L && s <= SIG_DTC_LPG);
     }
 
 

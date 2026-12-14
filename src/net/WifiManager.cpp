@@ -5,7 +5,7 @@
 #include <WiFi.h>
 #include <Preferences.h>
 
-void WifiManager::begin(Cfg::Config& cfg)
+void WifiManager::prepare(Cfg::Config& cfg)
 {
     _cfg = &cfg;
     // Boot copies: httpd saves new values into cfg at any time (POST /api/wifi,
@@ -22,6 +22,19 @@ void WifiManager::begin(Cfg::Config& cfg)
         _apSsid = name;
     }
     WiFi.persistent(false);
+}
+
+void WifiManager::startApOnly()
+{
+    // Safe mode (App::SafeMode): no BLE shares the radio, no join, no loop().
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(_apSsid.c_str(), _apPass.c_str());
+    _sta = false;
+}
+
+void WifiManager::begin(Cfg::Config& cfg)
+{
+    prepare(cfg);
     {
         Preferences p;
         p.begin("net2", true);

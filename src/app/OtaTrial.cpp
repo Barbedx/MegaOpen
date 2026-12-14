@@ -2,6 +2,7 @@
 #include <string.h>
 #include "OtaTrial.h"
 #include "OtaVerdict.h"
+#include "BootGuard.h"
 #include "../utils/LogBus.h"
 #include <Arduino.h>
 #include <esp_ota_ops.h>
@@ -49,7 +50,8 @@ namespace App
             uint32_t id;
             memcpy(&id, d.app_elf_sha256, sizeof(id));
             // Why it did not stay: the reset that ended its trial is this boot's reason.
-            const char* why = rollbackWhy(esp_reset_reason());
+            // The boot-loop guard left it (BootGuard.h): its crashes are the why, not our restart.
+            const char* why = BootGuard::rolledBack() ? "boot_loop" : rollbackWhy(esp_reset_reason());
             Preferences p;
             p.begin("ota", false);
             const bool known = p.getUInt("rbSeen", 0) == id;
@@ -63,8 +65,8 @@ namespace App
             p.end();
             if (known) return;
             LOGW("ota", "the last update did not stay: the image in %s (built %s %s) did not start "
-                        "(%s, in its first %us). Running the previous one",
-                 bad->label, d.date, d.time, why, (unsigned)(OtaVerdict::START_MS / 1000));
+                        "(%s). Running the previous one",
+                 bad->label, d.date, d.time, why);
         }
 
         void begin()
@@ -75,7 +77,8 @@ namespace App
                                  st == ESP_OTA_IMG_PENDING_VERIFY;
             s_v.begin(pending);
             if (pending)
-                LOGI("ota", "on trial: confirmed once every task runs, rolled back if not within %us",
+                LOGI("ota", "on trial: confirmed after %us with every task running, rolled back if not started within %us",
+                               (unsigned)(OtaVerdict::CONFIRM_MS / 1000),
                                (unsigned)(OtaVerdict::START_MS / 1000));
             saidRollback();
             Preferences p;
@@ -112,7 +115,7 @@ namespace App
                         s_rbWhy[0] = 0;
                         s_rbBuilt[0] = 0;
                     }
-                    LOGI("ota", "CONFIRMED (started in %lu ms)", (unsigned long)nowMs);
+                    LOGI("ota", "CONFIRMED (up %lu ms, every task running)", (unsigned long)nowMs);
                     break;
                 case OtaVerdict::Act::Revert:
                     LOGW("ota", "never started (a critical task did not run in %us) - rolling back",

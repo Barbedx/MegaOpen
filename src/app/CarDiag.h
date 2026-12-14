@@ -28,7 +28,7 @@ namespace Vehicle { class State; }
 //
 // The indicators (owner's opt-in 2026-12-13, NVS "diag/uch", off by default):
 // the UCH's indicator faults DF012 (right) / DF013 (left), read from 0x745 once
-// every UCH_INTERVAL_MS while the bus is alive: `10 C0`, `21 14` (the faults),
+// every diag/uiv seconds (30 by default) while the bus is alive: `10 C0`, `21 14` (the faults),
 // `21 15` (the indicator currents), `10 81`, one request at a time, never while
 // a climate request waits. Reads only: no clear, no write. A refused 21 14
 // stops it until switched on again. [diag] uch lines carry the raw replies.
@@ -50,8 +50,8 @@ namespace Vehicle { class State; }
 // Never while another read owns the bus. No answer to 17 FF 00 three passes in
 // a row stops it until switched on again.
 //
-// The watch (owner, 2026-12-13; NVS "diag/engw", OFF by default): the same
-// reads in a loop, one every WATCH_SLOT_MS: 21 A0, 21 A2, then the next of
+// The watch (owner, 2026-12-13; NVS "diag/engw", ON by default since 1.23.7): the same
+// reads in a loop, one every diag/ewiv/3 s (333 ms by default): 21 A0, 21 A2, then the next of
 // the rest in turn (17 FF 00 among them, the identification left out), so A0
 // and A2 come about once a second and each of the rest every ~15 s. No
 // session, no tester present. Every reply raw in the log ([diag] engw), A0
@@ -97,8 +97,16 @@ namespace App
         const char* setSession(bool on);
         // The indicators' read (NVS "diag/uch"); on also clears a latched bus
         // fault and a stop. uchProbe(): one pass now, its replies in the log.
-        constexpr uint32_t UCH_INTERVAL_MS = 30000;
+        // How often (NVS "diag/uiv", seconds; owner 2026-12-14: every block's
+        // own pace in «Моніторинг»).
+        constexpr uint16_t UCH_IV_MIN_S = 5, UCH_IV_MAX_S = 600, UCH_IV_DEFAULT_S = 30;
         const char* setUch(bool on);
+        // The other blocks (src/diag/Blocks.h; NVS "diag/b_<key>", "diag/bi_<key>"; all off).
+        struct BlockView { bool on = false; uint16_t intervalS = 0; const char* state = "off"; uint32_t agoMs = 0; int dtcN = -1; };
+        const char* setBlock(uint8_t i, bool on);
+        const char* setBlockInterval(uint8_t i, uint16_t s);
+        void blockView(uint8_t i, BlockView& out);
+        const char* setUchInterval(uint16_t s);
         void uchProbe();
 
         // The engine's stop-frame (NVS "diag/eng", on by default); on also
@@ -109,9 +117,12 @@ namespace App
         constexpr uint8_t  ENG_DTC_VIEW = 8;
         const char* setEng(bool on);
         void engProbe();
-        constexpr uint32_t WATCH_SLOT_MS = 333;         // one read of the watch
+        // The watch's pace (NVS "diag/ewiv"): A0 comes every `s` seconds, one
+        // read every s/3 (A0, A2, one of the rest); 1 s = a read every 333 ms.
+        constexpr uint8_t  WATCH_IV_MIN_S = 1, WATCH_IV_MAX_S = 60, WATCH_IV_DEFAULT_S = 1;
         constexpr uint32_t WATCH_LOG_MS = 10000;        // A0 / A2 by name in the log
         const char* setWatch(bool on);
+        const char* setWatchInterval(uint8_t s);
         // The last reply of S3k request `idx` (any task): false when none.
         bool live(uint8_t idx, uint8_t* out, uint8_t& len, uint32_t& agoMs);
 
@@ -204,6 +215,7 @@ namespace App
             uint8_t  blower = 0, dist = 0, recirc = 0, ac = 0, clear = 0;   // its codes (Diag::Clim2190)
             // The indicators (UCH 0x745).
             bool     uchOn = false;
+            uint16_t uchIntervalS = UCH_IV_DEFAULT_S;
             const char* uchState = "off"; // off | idle | pass | quiet | fault | refused | stopped
             const char* uchLast = "";     // Port::statusId of the last 21 14
             uint8_t  uchNrc = 0;
@@ -229,6 +241,7 @@ namespace App
             bool     engFlag181 = false, engFlag551 = false;   // the flags now (passive)
             uint8_t  engRun = 0xFF;       // 0x551 byte 5 & 3; 0xFF: not seen
             bool     watchOn = false;
+            uint8_t  watchIntervalS = WATCH_IV_DEFAULT_S;
             const char* watchState = "off"; // off | idle | waiting | stopped
             uint32_t watchOk = 0, watchTimeouts = 0;
             // The belts as the bus carries them (0x651 byte 2, passive).

@@ -29,6 +29,12 @@ void test_ecus_and_switches()
     TEST_ASSERT_EQUAL_HEX32(0x7E0, row((size_t)Id::EngineStop).ecu);
     TEST_ASSERT_EQUAL_HEX32(0x7E0, row((size_t)Id::EngineWatch).ecu);
     TEST_ASSERT_TRUE(row((size_t)Id::DdtWatch).switchable);
+    // every row with an interval has a range (owner 2026-12-14: each block its own pace)
+    TEST_ASSERT_TRUE(row((size_t)Id::Indicators).interval);
+    TEST_ASSERT_TRUE(row((size_t)Id::EngineWatch).interval);
+    TEST_ASSERT_FALSE(row((size_t)Id::EngineStop).interval);
+    for (size_t i = 0; i < count(); ++i)
+        if (row(i).interval) TEST_ASSERT_TRUE(row(i).ivMin >= 1 && row(i).ivMin < row(i).ivMax);
 }
 
 void test_signals_are_real_and_cabin_beside_setpoint()
