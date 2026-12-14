@@ -17,6 +17,43 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F4-isotp): Companion and the page still call the routes F4
+  removed.** `/api/obd/req`, `/api/obd/elm`, `/api/sources`, `/api/watch` and
+  `/api/diag`'s poll fields (climate, UCH, watch, sweep) are gone from the
+  board; Companion's `diag/ElmBridge.kt`, `diag/ObdReq.kt`, `ddt/DdtClient.kt`,
+  `canview/Sources.kt`, `MonitoringPage.kt` and `web/sim/mock.js` still use
+  them. They move to DIAG_REQ / the ELM channel (protocol §17 items 6-7) and
+  the app's own pollers. Where: `android/app/src/main/java/ua/megaopen/companion/`.
+- **2026-12-14 (F4-isotp): the climate / UCH / engine signals have no writer
+  on the board until SIG_SET.** `SIG_CABIN_TEMP`, `SIG_CLIM_*`, `SIG_IND_*`,
+  `SIG_ENG_BATT`, `SIG_DTC_*` were the board's polls; the box page CLIMATE
+  (`src/display/BoxPages.cpp:25`) and the HU's climate fields show nothing
+  until the app pushes them (decision 5, protocol §13). `SIG_ENG_DTC_N` is
+  still set by the stop-frame. Where: `src/vehicle/Signals.h`.
+- **2026-12-14 (F4-isotp): dead after F4.** `Vehicle::setDiagPeriodMs` has no
+  caller (FieldView's diag-origin stale limit is STALE_MS again; decision 6's
+  30 s for app values belongs to SIG_SET); `src/diag/DdtWatch.*`, the car
+  file's `watch` rows (`CarFile::watchRowTo/getWatch`), `CarDefaults::watch`
+  and `SIG_DDT_*` have no board consumer (the DDT watch is the app's); the
+  scheduler's `trial` gate is always false (`obd_trial` reserved);
+  `tools/gen_ddt_subset.py` names the deleted `tools/gen_s3000.py`. Where:
+  `src/vehicle/Signals.cpp`, `src/cfg/CarFile.cpp`, `src/diag/Scheduler.h`.
+- **2026-12-14 (F4-isotp): the stop-frame reads less than 1.x did.** Decision
+  9's text: the trigger is a flag rising *with the engine running*, so a 0x181
+  rise with the engine known off is not read (1.x read any 0x181 rise); the
+  boot-time pass and the 18 `21 xx` reads after `17 FF 00` are gone (the
+  app's, when it is there). If the owner wants the boot read back, it is one
+  more `Eng::Event`. Where: `src/diag/EngStop.cpp` `Trigger::frame`.
+- **2026-12-14 (F4-isotp): DIAG_RESP and ELM_OUT ride the data frame, not
+  the control queue.** §16 lists them as control; the session sends them
+  first among the data (before live CAN), so a half-written HTTP_RESP or ring
+  frame goes out before them (one frame, ~1 ms on USB). The control queue
+  (4 slots) holds the one-frame refusals. Where: `src/link/LinkSession.cpp`
+  `nextData`, `diagOne`, `elmOne`.
+- **2026-12-14 (F4-isotp): the ELM task stays once started; ATRV reads the
+  bus.** The task (4 kB internal stack) is created on the first ELM_OPEN and
+  never ends; ATRV prints `SIG_BATT_V` (the bus's) since the engine's 21 A0
+  and the UCH's 21 15 are not read any more. Where: `src/app/ObdElm.cpp`.
 - **2026-12-14 (F3-rings): LAST_WORDS only from the main image.** The
   contract (`mo-protocol-2.0.md` §3) says both images send it; the recovery
   image cannot read the main image's RTC variables (its own may lie over

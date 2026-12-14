@@ -114,6 +114,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 | `rings` | object[] | main only, one per ring: `{"id":0,"name":"can","seg":65536,"size":4194304,"small":false,"oldest":N,"newest":N,"lost":N,"lostFrames":N}`; `id 1 name log` the same keys (`lostFrames` 0). `small`: PSRAM gave 1 MB instead of 4 MB |
 | `bb` | object | main only: `{"slots":3,"dumped":n}`; `dumped` = slots holding an event not yet acked (pull them, §9) |
 | `lw` | u16 | bytes of last words that follow in LAST_WORDS frames; 0 none |
+| `stop` | object | main only, the engine stop-frame (decision 9): `{"on":true,"n":reads this boot,"ev":event of the last (§9 numbers, 0 none),"upMs":its start,"st":"ok"/"negative"/"timeout"/...,"len":reply bytes kept,"dtc":codes (-1 none)}`; the reply goes into the blackbox event once it exists, until then `GET /api/diag` shows it |
 
 Ring segment numbers are u32, from 0 at each boot (the rings start empty).
 `oldest` = the oldest segment still in the ring, `newest` = the one being
@@ -313,7 +314,12 @@ frame leaves. The board answers the ECU's flow control and waits out
 | 10 | 2 | `u16 n`: request bytes, 1..1012 |
 | 12 | n | the request (SID first, no PCI) |
 
-**One request in flight** for the app (DIAG and the ELM session share it). A
+**One request in flight** for the app (DIAG and the ELM session share it;
+the board: `Diag::ReqSlot`). The adapter off, a second request, a length or
+timeout out of range, `rx` not the pair, no memory: refused at once (one
+DIAG_RESP frame). The firewall (`Obd::check`, with the arm and the standing
+as they are then) runs when the request leaves the queue, right before its
+first frame; its refusal comes the same way. A
 second while one runs: DIAG_RESP refused `obd_busy`. The board's own reads
 (the stop-frame) may delay it; they never refuse it.
 
@@ -359,7 +365,10 @@ at most one request per reply; nothing else limits it.
 The app listens on TCP 35000 and pipes one client to the board's ElmEngine.
 
 - **ELM_OPEN `71`**: no payload. Resets the engine (as `ATZ`), opens the
-  session. `RESULT ok`; an open session is reset and reopened (new client).
+  session. `RESULT ok`; an open session is reset and reopened (new client);
+  `no_cap` when the board has no memory for it. A request of the session
+  waits up to 3 s for the one slot (a DIAG_REQ in flight), then prints
+  `BUS BUSY`.
 - **ELM_IN `72`**: the client's bytes as received (1..1024 a frame, any
   split). The board assembles lines at `\r` (`\n` ignored) and gives each to
   `Elm::Engine::command`; a line over 128 bytes is dropped and answered

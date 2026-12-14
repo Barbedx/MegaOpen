@@ -1,5 +1,12 @@
 # CAN architecture: one scheduler per bus, one ISO-TP, one value registry
 
+**2.0 (F4, 2026-12-14):** the polls this file describes (climate, UCH,
+engine watch, the sweep, the other blocks, the DDT watch) left the board for
+the app (`megaopen-2.0.md` §14 decisions 4, 9). The scheduler and the one
+ISO-TP stay with two clients: the app's one request (DIAG_REQ and the ELM
+channel over the MO link, `src/diag/ReqSlot.*`) and the engine stop-frame
+(`src/diag/EngStop.*`). The HTTP ticket routes of §2.4 are gone.
+
 Status: design, 2026-12-13, on e3f1e87 (release/1.22: 1.22.1 + the OBD
 adapter). No code changed. Owner's decisions 2026-12-14: the plan is
 agreed; step 1 ships in 1.22.2; one request in flight; step 5 ships with

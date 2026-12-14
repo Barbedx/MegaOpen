@@ -737,3 +737,26 @@ what the WiFi driver took when it started (its RX/TX buffers and task, about
 the capture writer's (6 kB). The `[hb]` line of the first bench boot is the
 number to write here.
 
+**Note, step F4-isotp (2026-12-14, feat/2.0-impl; built, host-tested, not yet
+on a board).** Decision 9 on the board. The one ISO-TP (`Diag::IsoTp`) and
+the one scheduler were there since 1.23.0; what changed: the app's requests
+come over the MO link (DIAG_REQ / DIAG_RESP, the ELM channel; protocol §10,
+§11), ONE in flight (`src/diag/ReqSlot.*`, shared by DIAG and the ELM task),
+each checked by the firewall (`Diag::Obd::check`) when it leaves the queue,
+plus the scheduler's bucket, quiet-bus / fault gates and normal mode as a
+lease. The ELM327 engine runs on the board's ELM task, fed lines cut from
+ELM_IN on the link task (`Link::ElmLines`), its text back as ELM_OUT. The
+HTTP routes `/api/obd/req`, `/api/obd/elm`, `/api/sources`, `/api/watch` and
+`/api/diag`'s poll fields went; `/api/obd` (switch, arm, counters) and a
+small `/api/diag` (the stop-frame) stay. Every poll of 1.x left the board
+(climate, UCH, the engine watch and its DDT table `S3000.*`, the other
+blocks, the DDT watch, the sweep, the session): `ClimDiag.*`, `Blocks.*`,
+`Sources.*`, `S3000*`, `tools/gen_s3000.py` deleted; their NVS keys go in
+migration v15. What stays: the engine stop-frame (`src/diag/EngStop.*`):
+`17 FF 00` when 0x181 b5 bit 7 or 0x551 b3 bit 2 rise with the engine
+running (once a minute at most, 8 a boot), its reply kept for the blackbox
+and shown in HELLO `stop` and `/api/diag` until the blackbox exists (the
+boot-time stop-frame and the 21 xx reads after it are the app's now).
+`tools/check_rules.py` keeps `TX_CALLERS = {CarDiag.cpp}` and now also checks
+that CarDiag's one `send()` goes only to the scheduler and that the
+scheduler's ports ask `Obd::check` / `allowed` first.
