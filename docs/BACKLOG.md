@@ -17,34 +17,6 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-14: the app crashes as soon as a session is up: `ddt/x84.json.gz`
-  is not in the APK.** The build (AGP/aapt) unpacks a `.gz` asset and stores it
-  without the extension: `unzip -l app-debug.apk` shows `assets/ddt/x84.json`
-  (3.78 MB), and `Ddt.ASSET` opens `ddt/x84.json.gz` through `GZIPInputStream`.
-  The poller's `EngineWatchClient.order()` loads it on the first `due()`, so
-  the app died (`FileNotFoundException: ddt/x84.json.gz`, `App.kt:139` <-
-  `Clients.kt:272` <- `Poller.pollLoop`) right after HELLO_ACK on the bench
-  (AVD, fake board, `feat/bench-avd` on `feat/2.0-app` 24cb674). A release APK
-  is packed the same way. Unit tests read the file from the source tree and do
-  not see it. Where: `android/.../ddt/Ddt.kt` (`ASSET`, `root`),
-  `tools/gen_ddt_subset.py` (the name), `app/build.gradle.kts`.
-- **2026-12-14: a pipe that dies during the HELLO wait stops the app's
-  connection loop for good.** `LinkSession.close` does `helloWait?.cancel()`;
-  `open()`'s `withTimeoutOrNull { h.await() }` then throws
-  `CancellationException` (not a timeout, so not caught), out of
-  `UsbLink.connect()` into `BoardConnection.loop()`, whose coroutine ends
-  quietly: no USB, BLE or WiFi tries until the process restarts. Seen on the
-  bench: the bridge accepted and closed a connect while the board was off USB,
-  the app's TcpPipe said `gone` before HELLO_ACK, the app never tried again
-  (MoBench log, 2026-12-14 23:09). On the head unit the USB pipe never calls
-  `gone`, but `usb.close()` (the detach receiver, the connection setting) during
-  the 3 s wait takes the same path, and `BleLink` (`s.open(HELLO_BLE_MS)`) on a
-  BLE drop during its wait. The bench avoids it (link_bridge.py listens only
-  while the board is open); the fix belongs in `LinkSession.open/close`
-  (complete the wait exceptionally, return null). Where:
-  `android/.../link/LinkSession.kt` (`open`, `close`),
-  `board/BoardConnection.kt` (`loop`), `link/BleLink.kt:147`.
-
 - **2026-12-14: the knob rings keep an alert's colour for a fixed time, not
   until it is answered.** `RingLook` (app `board/`) sends LEDS with a duration
   (4..10 s) and the board returns the rings by itself; an alert that lasts
@@ -2174,6 +2146,20 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **The app crashed on its first poll: `ddt/x84.json.gz` not in the APK**
+  (finding 2026-12-14; `05f9c0e`, feat/bench-avd): the build unpacks a `.gz`
+  asset and drops the extension. The asset is `ddt/x84.json.gzip` end to end
+  (`tools/gen_ddt_subset.py`, `Ddt.ASSET`); the unit tests get the build's
+  merged assets (`mo.packagedAssets`) and `DdtPackagedTest` fails when the
+  package lacks the file the app opens. AVD + fake board: the engine watch's
+  `21 A0` goes out every 10 s, no crash.
+- **A pipe dying during the HELLO wait stopped the connection loop for good**
+  (finding 2026-12-14; `05f9c0e`): `LinkSession.close` now fails the wait with
+  an IOException and `open()` returns null, so only that attempt ends (USB,
+  and `BleLink.once` the same). `BoardConnectionTest` runs the real loop over
+  the bench's socket: a pipe cut after HELLO, and the link closed during the
+  wait, both come up on the next try; both fail on the code before.
 
 - **No capture of an engine start at power-on** (finding 2026-12-13; 1.23.5):
   `Capture::begin()` no longer reads /cap in `setup()`; capwr does it first,
