@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **One scheduler for CAN A** (`docs/design/can-architecture.md`, steps 2–9). Every request that leaves the board goes through `Diag::Scheduler` (`src/diag/Scheduler.*`): one on the bus at a time, by priority (the app, the engine, the UCH, the climate, the DDT watch; the sweep alone), the one ISO-TP (`Diag::IsoTp`), the token bucket over all our frames, the gates (an image's trial, a bus fault, a quiet bus, a controller that will not transmit), and normal mode as leases instead of five `setTransmit` decisions; an ECU the app talks to is held for 10 s. `Diag::Exchange` and `Obd::Transfer` are gone; the climate, UCH and engine reads keep their requests, order and log lines.
+- **`/api/obd/req` and `/api/obd/elm` never hold the web server** (step 5): POST answers `202 {id}`, `GET ?id=N` answers `202 {state:wait}` until the result (handed out once; `404 obd_gone` after, or 30 s uncollected). The ELM task runs the HTTP sessions too. Companion's bridge and RenScan poll; older builds of both lose `/api/obd/*` (same release line).
+- **Where a value came from** (step 6): each signal records its origin (a frame's id, a diagnostic read's ECU, a formula, Derived, the board, NVS); `/api/map?live=1` rows carry it as a 7th element (`"A 0x354"`, `"A diag 0x744"`).
+
+### Added
+- **Diagnostic reads as signals** (step 7): `ind_fault_l`/`ind_fault_r` (bit 0 open, bit 1 lamp out), `ind_cur_l`/`ind_cur_r` (the UCH's raw counts), `eng_dtc_n`, `eng_batt` (V x100); not sent to the head unit by default. The car screen repaints as soon as a signal it shows changes (within its 1 s floor).
+- **The sources of CAN A** (step 8): `GET /api/sources` (broadcast, climate, indicators, engine stop-frame, engine watch, DDT watch: ECU, state, age, signals), `POST /api/sources {id, on, intervalS}` through the switches they always had; Companion › Service › «Моніторинг» shows and switches them.
+- **The DDT watch** (step 9): up to 6 parameters from the DDT database polled by the board into signals of their own (`SIG_DDT_0..5`, named by the rows), from the car file's new `watch` section (`GET/POST /api/watch`; CfgSync carries it); reads only, never armed, its own switch (`diag/ddtw`, `/api/sources` `ddt_watch`), which does not open TCP 35000; a refused or thrice-unanswered row parks.
+
 ## [1.22.2] - 2026-12-13
 
 ### Added
