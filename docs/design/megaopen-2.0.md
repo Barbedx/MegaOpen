@@ -580,3 +580,7 @@ above disagree, this section wins.
    | logs, coredump to GitHub, config sync, releases | app | network, TLS |
    | WiFi, web, BT, littlefs in the main image | removed | decision 3 |
    | panel screens and menu | decision 5 | |
+   **Autobaud goes** (owner: the bus is always 500k). CAN A runs at a fixed
+   500 kbit/s, listen-only at start; transmit stays gated on the bus being
+   heard (frames received within `BUS_QUIET_MS`) and no latched fault, which
+   is the part of the old "rate locked" gate that still matters.
