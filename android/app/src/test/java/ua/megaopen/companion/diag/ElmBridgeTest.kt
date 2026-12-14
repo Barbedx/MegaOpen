@@ -46,30 +46,54 @@ class ElmBridgeTest {
         assertEquals(listOf("A".repeat(ElmBridge.MAX_LINE), "ATI"), got)
     }
 
-    /** A board that answers each command with "<cmd>\r\r>" after a little while, or as [answer] says. */
-    private class FakeBoard(val answer: (JSONObject) -> HttpWire.Response? = { null }) : ElmBridge.Board {
+    /**
+     * A board as the firmware's contract: a command's POST answers `202 {"id"}`, its id's GET
+     * answers `202 {"state":"wait"}` [waits] times and then `200 "<cmd>\r\r>"` once (after it
+     * `404 obd_gone`); [answer] overrides the POST's reply, [poll] a GET's.
+     */
+    private class FakeBoard(
+        val waits: Int = 2,
+        val poll: (cmd: String) -> HttpWire.Response? = { null },
+        val answer: (JSONObject) -> HttpWire.Response? = { null },
+    ) : ElmBridge.Board {
         val bodies: MutableList<JSONObject> = Collections.synchronizedList(ArrayList())
+        val gets: MutableList<String> = Collections.synchronizedList(ArrayList())
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
+        private val nextId = AtomicInteger(1)
+        private val pending = Collections.synchronizedMap(HashMap<Int, Pair<String, AtomicInteger>>())
 
-        override suspend fun post(body: String): HttpWire.Response {
-            val j = JSONObject(body)
-            bodies += j
-            val n = inFlight.incrementAndGet()
-            maxInFlight.accumulateAndGet(n) { a, b -> maxOf(a, b) }
-            try {
-                delay(30)
+        override suspend fun call(method: String, path: String, body: String?): HttpWire.Response {
+            delay(5)
+            if (method == "POST") {
+                assertEquals(ElmBridge.PATH, path)
+                val j = JSONObject(body!!)
+                bodies += j
                 answer(j)?.let { return it }
-                return HttpWire.Response(200, mapOf("content-type" to "text/plain"),
-                    (j.optString("cmd") + "\r\r>").toByteArray())
-            } finally {
-                inFlight.decrementAndGet()
+                if (j.optBoolean("close")) return json(200, """{"ok":true}""")
+                val n = inFlight.incrementAndGet()
+                maxInFlight.accumulateAndGet(n) { a, b -> maxOf(a, b) }
+                val id = nextId.getAndIncrement()
+                pending[id] = j.getString("cmd") to AtomicInteger(waits)
+                return json(202, """{"id":$id}""")
             }
+            assertEquals("GET", method)
+            assertEquals(null, body)
+            gets += path
+            val id = Regex("""^/api/obd/elm\?id=(\d+)$""").find(path)!!.groupValues[1].toInt()
+            val (cmd, left) = pending[id] ?: return HttpWire.Response(404, emptyMap(), "obd_gone".toByteArray())
+            poll(cmd)?.let { if (it.code != 202) { pending -= id; inFlight.decrementAndGet() }; return it }
+            if (left.getAndDecrement() > 0) return json(202, """{"state":"wait"}""")
+            pending -= id
+            inFlight.decrementAndGet()
+            return HttpWire.Response(200, mapOf("content-type" to "text/plain"), "$cmd\r\r>".toByteArray())
         }
+
+        private fun json(code: Int, t: String) = HttpWire.Response(code, mapOf("content-type" to "application/json"), t.toByteArray())
     }
 
-    private fun start(board: ElmBridge.Board): ElmBridge = runBlocking {
-        val b = ElmBridge(board)
+    private fun start(board: ElmBridge.Board, giveUpMs: Long = ElmBridge.GIVE_UP_MS): ElmBridge = runBlocking {
+        val b = ElmBridge(board, giveUpMs = giveUpMs)
         scope.launch { b.serve(any = false, port = 0) }
         withTimeout(5_000) { b.status.first { it.state == ElmBridge.State.Listening } }
         b
@@ -108,6 +132,53 @@ class ElmBridgeTest {
         assertEquals(listOf("ATZ", "ATE0", "010C"), board.bodies.filter { it.has("cmd") }.map { it.getString("cmd") })
         assertEquals(1, board.maxInFlight.get())
         assertEquals(3L, b.status.value.commands)
+        // each command polled its own id: two waits, then the text
+        assertEquals(listOf(1, 1, 1, 2, 2, 2, 3, 3, 3), board.gets.map { it.substringAfter("id=").toInt() })
+    }
+
+    @Test fun pollsTheBoardsTextVerbatim() {
+        val text = "SEARCHING...\r7E8 06 41 00 BE 3F A8 13\r\r>"
+        val raw = start(object : ElmBridge.Board {
+            override suspend fun call(method: String, path: String, body: String?) = when {
+                method == "POST" && JSONObject(body!!).has("cmd") -> HttpWire.Response(202, emptyMap(), """{"id":7}""".toByteArray())
+                method == "POST" -> HttpWire.Response(200, emptyMap(), """{"ok":true}""".toByteArray())
+                else -> HttpWire.Response(200, mapOf("content-type" to "text/plain"), text.toByteArray())
+            }
+        })
+        connect(raw).use { s ->
+            s.getOutputStream().write("0100\r".toByteArray())
+            assertEquals(text, readPrompts(s, 1))
+        }
+    }
+
+    @Test fun goneIsCanError() {
+        val b = start(FakeBoard(poll = { HttpWire.Response(404, mapOf("content-type" to "text/plain"), "obd_gone".toByteArray()) }))
+        connect(b).use { s ->
+            s.getOutputStream().write("0100\r".toByteArray())
+            assertEquals("CAN ERROR\r\r>", readPrompts(s, 1))
+        }
+        assertEquals("obd_gone", b.status.value.lastError)
+    }
+
+    @Test fun givesUpOnAnEndlessWait() {
+        val board = FakeBoard(waits = Int.MAX_VALUE)
+        val b = start(board, giveUpMs = 400)
+        val t0 = System.currentTimeMillis()
+        connect(b).use { s ->
+            s.getOutputStream().write("0100\r".toByteArray())
+            assertEquals("CAN ERROR\r\r>", readPrompts(s, 1))
+        }
+        val took = System.currentTimeMillis() - t0
+        assertTrue("took $took ms", took in 400..3_000)
+        assertEquals("obd_timeout", b.status.value.lastError)
+        assertTrue("polled ${board.gets.size}", board.gets.size >= 4)
+    }
+
+    @Test fun pollSchedule() {
+        assertEquals(20L, ElmBridge.pollDelay(0))
+        assertEquals(50L, ElmBridge.pollDelay(25))
+        assertEquals(50L, ElmBridge.pollDelay(999))
+        assertEquals(200L, ElmBridge.pollDelay(1_000))
     }
 
     @Test fun aCommandSplitOverTwoWrites() {
@@ -120,13 +191,22 @@ class ElmBridgeTest {
         }
     }
 
-    @Test fun non200IsCanError() {
-        val b = start(FakeBoard { HttpWire.Response(409, emptyMap(), """{"error":"obd_busy"}""".toByteArray()) })
+    @Test fun aRefusedSubmitIsCanError() {
+        val b = start(FakeBoard { HttpWire.Response(409, mapOf("content-type" to "text/plain"), "obd_busy".toByteArray()) })
         connect(b).use { s ->
             s.getOutputStream().write("0100\r".toByteArray())
             assertEquals("CAN ERROR\r\r>", readPrompts(s, 1))
         }
         assertEquals("obd_busy", b.status.value.lastError)
+    }
+
+    @Test fun aRefusedPollIsCanError() {
+        val b = start(FakeBoard(poll = { HttpWire.Response(503, mapOf("content-type" to "text/plain"), "obd_quiet".toByteArray()) }))
+        connect(b).use { s ->
+            s.getOutputStream().write("0100\r".toByteArray())
+            assertEquals("CAN ERROR\r\r>", readPrompts(s, 1))
+        }
+        assertEquals("obd_quiet", b.status.value.lastError)
     }
 
     @Test fun noLinkIsCanError() {
