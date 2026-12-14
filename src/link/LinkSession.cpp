@@ -6,6 +6,10 @@
 #include <fcntl.h>
 #include "lwip/sockets.h"
 #include "../Version.h"
+#include "../boot/BootLogic.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../app/CarTask.h"
 #include "../app/HuBright.h"
 #include "../media/AppBeat.h"
@@ -388,7 +392,18 @@ namespace Link
         d["chans"] = CHANS;
         d["upMs"] = millis();
         d["via"] = tag();
-        char out[256];
+        // Protocol 3's boot keys (mo-protocol-2.0.md §3), the ones this image has.
+        d["boot"] = MegaOpen::bootNo();
+        d["image"] = "main";
+#if FEATURE_RECOVERY
+        d["reset"] = Boot::resetName(Boot::CrashGuard::resetReason());
+        d["crashes"] = Boot::CrashGuard::count();
+#else
+        d["reset"] = Boot::resetName((int)esp_reset_reason());
+        d["crashes"] = 0;
+#endif
+        d["lw"] = 0;
+        char out[384];
         const size_t n = serializeJson(d, out, sizeof(out));
         // The alerts of the last half minute again (the app drops the ones it
         // said, by number): one that rose while the link was down is heard.
@@ -413,6 +428,29 @@ namespace Link
         }
     }
 
+    void Session::result(uint8_t type, uint16_t chan, Result code, uint32_t arg)
+    {
+        uint8_t p[RESULT_LEN];
+        resultPayload(type, code, arg, p);
+        control(RESULT, FIN, chan, p, sizeof(p));
+    }
+
+    // REBOOT (mo-protocol-2.0.md §4): normal, or recovery (manual); start-main
+    // is the recovery image's.
+    void Session::reboot(const Frame& f)
+    {
+        if (f.len < 1) return result(f.type, f.chan, Result::Bad);
+        const uint8_t to = f.payload[0];
+        const bool here = to == (uint8_t)RebootTo::Normal ||
+                          (FEATURE_RECOVERY && to == (uint8_t)RebootTo::Recovery);
+        if (to > (uint8_t)RebootTo::StartMain) return result(f.type, f.chan, Result::Bad);
+        if (!here) return result(f.type, f.chan, Result::State);
+        result(f.type, f.chan, Result::Ok);
+        LOGW("link", "%s: the app asked for a restart%s", tag(), to ? " into recovery" : "");
+        _rebootTo = to;
+        _rebootAt = millis() + REBOOT_AFTER_MS;
+    }
+
     void Session::onFrame(const Frame& f)
     {
         ++_st.rxFrames;
@@ -429,6 +467,11 @@ namespace Link
             case NET_DATA:
             case NET_FAIL:   onNet(f); break;
             case BEAT:       AppBeat::feed(f.payload, f.len, millis()); break;
+            case REBOOT:     reboot(f); break;
+            // The main image never writes itself (§5): the app restarts into recovery first.
+            case OTA_BEGIN: case OTA_CHUNK: case OTA_END: case OTA_ABORT:
+                result(f.type, f.chan, Result::NoCap);
+                break;
             default: break;        // an app newer than us: ignored
         }
     }
@@ -506,6 +549,12 @@ namespace Link
             netService();
             txService();
             _kickAgain = _pipe.kick();
+            if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
+#if FEATURE_RECOVERY
+                if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
+#endif
+                esp_restart();
+            }
         } else if (_netSt == NetSt::Send || _netSt == NetSt::Head) {
             // netOpen() checked the link, the link went, then it set Send:
             // down() saw Idle and failed nothing, and Send has no timeout.

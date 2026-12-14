@@ -12,7 +12,6 @@
 #include "LogPush.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
-#include <ElegantOTA.h>
 #include <WiFi.h>
 #include <driver/twai.h>
 #include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
@@ -26,8 +25,9 @@
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
 #include "../app/OtaMode.h"
-#include "../app/OtaTrial.h"
-#include "../app/BootGuard.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
@@ -75,24 +75,19 @@ void WebUi::statusJson(JsonObject d)
         putTag(d);
         d["build"]     = MegaOpen::buildId();
         d["boots"]     = MegaOpen::bootNo();
-        // Safe mode (BootGuard.h): "button" or "boot_loop"; absent in a normal boot.
-        if (App::BootGuard::safe()) d["safe"] = ::BootGuard::safeName(App::BootGuard::safeWhy());
-        // The update as it goes (App::OtaMode), whether this image is on its
-        // trial, and the last update that did not stay and why (OtaTrial):
-        // the app says "went back to ..., because ..." instead of "not back".
+#if FEATURE_RECOVERY
+        // The crash guard (src/boot/CrashGuard.h): fast crashes this run started with.
+        d["crashes"]   = Boot::CrashGuard::count();
+#else
+        // The update as it goes (App::OtaMode); env:direct only: the 2.0 main
+        // image never writes itself.
         {
             JsonObject o = d["ota"].to<JsonObject>();
             o["state"] = App::OtaMode::stateName(App::OtaMode::state());
             o["pct"]   = App::OtaMode::percent();
             if (App::OtaMode::why()[0]) o["why"] = App::OtaMode::why();
-            o["trial"] = App::OtaTrial::onTrial();
-            char built[32], why[16];
-            if (App::OtaTrial::lastRollback(built, sizeof(built), why, sizeof(why))) {
-                JsonObject rb = o["rolledBack"].to<JsonObject>();
-                rb["built"] = built;
-                rb["why"]   = why;
-            }
         }
+#endif
         d["apName"]    = _d.wifi ? _d.wifi->apSsid() : String();
         d["framesSent"]= _uart->framesSent();
         d["events"]    = _engine->events();

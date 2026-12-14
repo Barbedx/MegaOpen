@@ -17,14 +17,21 @@ namespace Link
     enum Type : uint8_t {
         HELLO      = 0x01,
         PING       = 0x02,
+        REBOOT     = 0x03,   // u8 to: 0 normal, 1 recovery, 2 start-main (mo-protocol-2.0.md §4)
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
         BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
         NET_HEAD   = 0x40,   // the app's internet: the answer's status, length, URL
         NET_DATA   = 0x41,   //   its body, FIN at the end
         NET_FAIL   = 0x42,   //   or why there is none
+        OTA_BEGIN  = 0x50,   // recovery only (mo-protocol-2.0.md §6): u32 size, sha256[32]
+        OTA_CHUNK  = 0x51,   //   u32 offset, 1..1020 data bytes
+        OTA_END    = 0x52,   //   check, boot main
+        OTA_ABORT  = 0x53,
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
+        LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
+        RESULT     = 0x8F,   // the generic reply / refusal (Result below)
         HTTP_RESP  = 0x90,
         HTTP_FAIL  = 0x91,
         EVENT      = 0xA0,
@@ -33,6 +40,25 @@ namespace Link
         NET_ACK    = 0xC2,   //   bytes taken so far (u32): the app's credit
         NET_CANCEL = 0xC3,   //   stop sending
     };
+
+    // RESULT's code (mo-protocol-2.0.md §15).
+    enum class Result : uint8_t {
+        Ok = 0, Bad = 1, Busy = 2, NoCap = 3, Range = 4, Gone = 5, State = 6,
+        OtaOffset = 7, OtaSize = 8, OtaSha = 9, OtaImage = 10, OtaShort = 11,
+        Flash = 12, SigUnknown = 13, NoMain = 14, NoSlot = 15,
+    };
+    constexpr size_t RESULT_LEN = 8;
+    // RESULT's payload: the request's type, the code, 2 zero bytes, u32 arg.
+    void resultPayload(uint8_t reqType, Result code, uint32_t arg, uint8_t out[RESULT_LEN]);
+
+    // REBOOT's targets.
+    enum class RebootTo : uint8_t { Normal = 0, Recovery = 1, StartMain = 2 };
+
+    // Little-endian reads for the payloads.
+    inline uint32_t u32le(const uint8_t* p)
+    {
+        return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    }
 
     // CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), as Kotlin computes it.
     uint16_t crc16(const uint8_t* d, size_t n, uint16_t crc = 0xFFFF);

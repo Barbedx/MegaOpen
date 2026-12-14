@@ -70,11 +70,24 @@
 #error "FEATURE_CAPTURE needs FEATURE_LOGFS (the littlefs mount it writes to)"
 #endif
 
+// MegaOpen 2.0's recovery split (docs/design/megaopen-2.0.md §14, decisions
+// 1-3): the partition table has a recovery image in `factory` (env:recovery,
+// src/recovery/) and one main slot. The main image counts fast crash resets
+// and starts recovery at the third (src/boot/CrashGuard.h); "Recovery mode"
+// restarts into it by hand. The main image never writes a flash image: no
+// ElegantOTA, no GitHub update in it.
+#ifndef FEATURE_RECOVERY
+#define FEATURE_RECOVERY 0
+#endif
+
 // Firmware updates from GitHub Releases over STA (src/net/GhOta.*): TLS to
 // api.github.com and the asset CDN, mbedTLS in PSRAM for the job. The
 // T-2CAN's; the DevKit has no PSRAM to put the handshake in.
 #ifndef FEATURE_GH_OTA
 #define FEATURE_GH_OTA 0
+#endif
+#if FEATURE_GH_OTA && FEATURE_RECOVERY
+#error "FEATURE_GH_OTA writes a flash image; with FEATURE_RECOVERY only the recovery image does"
 #endif
 
 // The log pushed to a private GitHub repository over STA (src/net/LogPush.*):

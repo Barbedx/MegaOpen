@@ -47,9 +47,9 @@
 #include "app/CarDiag.h"
 #include "app/ObdElm.h"
 #include "app/NetHooks.h"
-#include "app/OtaTrial.h"
-#include "app/BootGuard.h"
-#include "app/SafeMode.h"
+#if FEATURE_RECOVERY
+#include "boot/CrashGuard.h"
+#endif
 #include "app/TestCrash.h"
 #include "app/HuBright.h"
 #include "app/ScreenStore.h"
@@ -115,9 +115,11 @@ static bool onSignalsRenamed()
 
 void setup()
 {
-    // The boot-loop guard first: a third fast crash goes back to the other
-    // image before anything else can crash again (src/app/BootGuard.h).
-    App::BootGuard::begin();
+#if FEATURE_RECOVERY
+    // The crash guard first: a third fast crash restarts into the recovery
+    // image before anything else can crash again (src/boot/CrashGuard.h).
+    Boot::CrashGuard::begin();
+#endif
     AllocWatch::begin();   // counts only, from the first allocation on
 #if HEAP_SENTINEL
     HeapSentinel::begin();
@@ -146,16 +148,13 @@ void setup()
     LogBus::startTask(App::Plan::LOGBUS_PRIO, App::core(App::Plan::LOGBUS_CORE), App::Plan::LOGBUS_STACK);
 #if FEATURE_CAPTURE
     // The CAN recorder, after the flash log has mounted littlefs (they share
-    // it). The car task pushes into it from its first frame. Not in safe
-    // mode: its /cap scan is what looped 1.23.5.
-    if (!App::BootGuard::safe()) {
-        Capture::begin();
-        // The spill policy and «зберегти» ask whether the car stands (speed, handbrake).
-        Capture::setVehicle(&g_state);
-    }
+    // it). The car task pushes into it from its first frame.
+    Capture::begin();
+    // The spill policy and «зберегти» ask whether the car stands (speed, handbrake).
+    Capture::setVehicle(&g_state);
 #endif
     App::LogSetup::onShutdown();
-    if (!App::BootGuard::safe()) App::Loop::registerTask();
+    App::Loop::registerTask();
     g_logbusTaskId = App::Tasks::add("logbus", false);
     App::Tasks::setHandle(g_logbusTaskId, LogBus::task());
     // The supervisor runs on this tick, not on net_svc, which it watches.
@@ -166,7 +165,9 @@ void setup()
     });
     App::Boot::logReason();
     App::LogSetup::report(ringGrown);
-    App::BootGuard::report();
+#if FEATURE_RECOVERY
+    Boot::CrashGuard::report();
+#endif
 
     memMark("boot");
     // Tap the system log first, so boot output reaches the browser too.
@@ -174,12 +175,6 @@ void setup()
     Log::setLevel(LogLevel::INF);
 
     g_cfg.begin();
-    if (App::BootGuard::safe()) {
-        // The USB link, OTA and /api/status; nothing else (src/app/SafeMode.h).
-        App::SafeMode::start(g_cfg, g_web, g_wifi, App::KeyPath::engine(), App::KeyPath::map(),
-                             App::KeyPath::keySink());
-        return;
-    }
 #if defined(MO_TEST_CRASH)
     App::TestCrash::arm();   // bench test image only (src/app/TestCrash.h)
 #endif
@@ -266,6 +261,13 @@ void setup()
             delay(300);                 // the glass gets its clear, the log its line
             ESP.restart();
         };
+#if FEATURE_RECOVERY
+        m.recovery = [] {
+            LOGI("sys", "recovery mode requested from the panel menu");
+            delay(300);                 // the glass gets its clear
+            Boot::CrashGuard::restartRecovery();
+        };
+#endif
         App::PanelMenu::begin(m);
     }
 #endif
@@ -558,8 +560,6 @@ void setup()
     g_wifi.setUplinkProbe(LogPush::wifiNoAnswer);
 #endif
     memMark("applink");
-    // The OTA trial's verdict comes from net_svc (Housekeeping).
-    App::OtaTrial::begin();
 
     // httpd is up: a copy under the lock, so the line is never torn.
     const auto staSsid = [] { Cfg::Config::Guard g(g_cfg); return g_cfg.s().ssid; }();
@@ -588,6 +588,5 @@ void setup()
 
 void loop()
 {
-    if (App::BootGuard::safe()) { vTaskDelay(pdMS_TO_TICKS(1000)); return; }   // safe mode: net_svc does it all
     App::Loop::pass();
 }

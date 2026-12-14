@@ -13,7 +13,6 @@
 #include "CfgSync.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
-#include <ElegantOTA.h>
 #include <WiFi.h>
 #include <driver/twai.h>
 #include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc

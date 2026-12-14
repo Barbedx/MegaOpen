@@ -187,7 +187,7 @@ public:
     };
 
     void begin(Cfg::Config& cfg, Keys::KeyEngine& engine, Keys::KeyMap& map,
-               Sinks::CanboxUartSink& uart, bool safe = false);   // safe: App::SafeMode's few routes
+               Sinks::CanboxUartSink& uart);
     void loop();   // ElegantOTA's reboot after an upload
 
     // ---- what the routes read, set once before begin() (main.cpp) -------------
@@ -341,7 +341,6 @@ public:
 
 private:
     void routes();
-    void routesSafe();           // safe mode (App::SafeMode): "/", /api/status; OTA is ElegantOTA's
 
     // ---- Route table ----
     // Each _server.on() costs ~345 B of heap (34.5 kB for all routes). Instead
@@ -435,7 +434,9 @@ private:
     RequestGate::Why gateWhy(PsychicRequest* r);
     // The board's name (Settings::mdnsName), copied at boot: nothing renames it (it is not in the registry).
     char _bootName[33] = {0};
+#if !FEATURE_RECOVERY
     void gateOta();              // after ElegantOTA.begin(): its endpoints gated too
+#endif
 
     PsychicHttpServer      _server;
     Cfg::Config*           _cfg = nullptr;

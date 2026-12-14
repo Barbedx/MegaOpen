@@ -30,6 +30,18 @@ namespace Link
         return HEAD + len + 2;
     }
 
+    void resultPayload(uint8_t reqType, Result code, uint32_t arg, uint8_t out[RESULT_LEN])
+    {
+        out[0] = reqType;
+        out[1] = (uint8_t)code;
+        out[2] = 0;
+        out[3] = 0;
+        out[4] = (uint8_t)arg;
+        out[5] = (uint8_t)(arg >> 8);
+        out[6] = (uint8_t)(arg >> 16);
+        out[7] = (uint8_t)(arg >> 24);
+    }
+
     void Parser::feed(const uint8_t* d, size_t n, OnFrame cb, void* ctx)
     {
         while (n) {

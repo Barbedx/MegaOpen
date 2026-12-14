@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <atomic>
-#include "OtaTrial.h"
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
@@ -1465,10 +1464,6 @@ namespace App
                 s_winStart = now;
                 if (s_sweep >= 0 && ids < s_sweepIdsMin) s_sweepIdsMin = ids;
             }
-            // A new image on its OTA trial: nothing on the car bus until it is
-            // confirmed (owner, 2026-12-12: the climate read's switch of the
-            // controller is the riskiest thing at boot; the image first).
-            if (App::OtaTrial::onTrial()) return publish(now, "off");
             // Normal mode: who holds it now (CAN architecture step 4: one decision, the scheduler's).
             {
                 const uint32_t until = now + LEASE_MS;
@@ -1832,7 +1827,6 @@ namespace App
             };
             if (!s_obdReady) return refuse("obd_mem");
             if (!s_obdOn.load()) return refuse("obd_off");
-            if (App::OtaTrial::onTrial()) return refuse("obd_trial");
             if (!in.req || in.n == 0 || in.n > Diag::Obd::MSG_MAX) return refuse("obd_param");
             if (in.rx && in.rx != Diag::Obd::replyId(in.tx) && !(in.tx == Diag::Obd::FUNCTIONAL && in.rx >= 0x7E8 && in.rx <= 0x7EF))
                 return refuse("obd_addr");

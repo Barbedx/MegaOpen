@@ -6,7 +6,6 @@
 #include "HuLink.h"
 #include "KeyPath.h"
 #include "LoopTask.h"
-#include "OtaTrial.h"
 #include "ScreenStore.h"
 #include "../Version.h"
 #include "Supervisor.h"
@@ -135,13 +134,8 @@ namespace App
 #endif
 #if FEATURE_LOG_PUSH
                 // Online: on WiFi with internet, or an app on the USB link that offers its own.
-                // Not on an OTA trial (its first seconds): the lines wait in the spool
-                // and the flash, and go once the image has confirmed.
-                const bool trial = App::OtaTrial::onTrial();
-                static bool s_trialSaid = false;
-                if (trial && !s_trialSaid) { s_trialSaid = true; LOGI("push", "held until the OTA trial confirms"); }
-                const bool online = !trial && ((s_wifi->isSta() && !s_wifi->connecting() && WiFi.status() == WL_CONNECTED)
-                                               || AppLink::netAvailable());
+                const bool online = (s_wifi->isSta() && !s_wifi->connecting() && WiFi.status() == WL_CONNECTED)
+                                    || AppLink::netAvailable();
                 LogPush::tick(now, online);
                 // The car file's copy on GitHub, after the log's own job.
                 static bool s_syncUp = false;

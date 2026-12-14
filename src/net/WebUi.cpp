@@ -12,7 +12,9 @@
 #include "LogPush.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
+#if !FEATURE_RECOVERY
 #include <ElegantOTA.h>
+#endif
 #include <WiFi.h>
 #include <driver/twai.h>
 #include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
@@ -22,7 +24,9 @@
 #include "../display/PanelRole.h"
 #include "../Version.h"
 #include "../app/TaskPlan.h"
-#include "../app/BootGuard.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../app/KeyBus.h"
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
@@ -97,7 +101,7 @@ static esp_err_t logLines(PsychicRequest* r, uint32_t since)
 }
 
 void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
-                  Sinks::CanboxUartSink& uart, bool safe)
+                  Sinks::CanboxUartSink& uart)
 {
     _cfg = &cfg; _engine = &engine; _map = &map; _uart = &uart;
 
@@ -152,18 +156,21 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
         int one = 1;
         setsockopt(c->socket(), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     });
-    if (safe) routesSafe(); else routes();
+    routes();
     // The one handler for the whole table — see Route in WebUi.h.
     _server.onNotFound([this](PsychicRequest* r) { return dispatch(r); });
     mem("routes");
+#if !FEATURE_RECOVERY
     // No OTA password: the web API that sets every password has none either.
-    // Its endpoints pass the same gate as every route (RequestGate.h).
+    // Its endpoints pass the same gate as every route (RequestGate.h). Not in
+    // the 2.0 main image: it never writes itself (src/boot/CrashGuard.h).
     ElegantOTA.begin(&_server);
     gateOta();
 #if FEATURE_GH_OTA
     gateLocalOta();
 #endif
     mem("ota");
+#endif
     if (_routesLost)
         LOGI("web", "%u route(s) did not fit the table — raise ROUTE_MAX\n", _routesLost);
 }
@@ -191,6 +198,7 @@ RequestGate::Why WebUi::gateWhy(PsychicRequest* r)
 // gate (and stand down while a GitHub job owns OTA); its /update page cannot
 // send the header, so it is off and /update leads to the Плата page. A
 // refused request falls to onNotFound, where dispatch() says why.
+#if !FEATURE_RECOVERY
 void WebUi::gateOta()
 {
     for (PsychicEndpoint* e : _server.*EndpointList::list()) {
@@ -207,6 +215,7 @@ void WebUi::gateOta()
         }
     }
 }
+#endif
 
 void WebUi::route(const char* path, http_method method, PsychicHttpRequestCallback fn)
 {
@@ -272,36 +281,12 @@ esp_err_t WebUi::dispatch(PsychicRequest* r)
 
 void WebUi::loop()
 {
+#if !FEATURE_RECOVERY
     ElegantOTA.loop();
+#endif
 #if FEATURE_GH_OTA
     GhOta::localTick();
 #endif
-}
-
-// Safe mode (App::SafeMode, src/app/BootGuard.h): what an image needs to be
-// replaced and nothing else. "/" is the rescue page (its firmware upload; its
-// WiFi form has no route here), /api/status is what Companion's update reads
-// (boots, tag, ota, safe), /api/reboot leaves it. /ota/start and
-// /ota/upload are ElegantOTA's.
-void WebUi::routesSafe()
-{
-    route("/api/reboot", HTTP_POST, [](PsychicRequest* r) {
-        LOGI("sys", "reboot requested from the web: out of safe mode");
-        return replyAndRestart(r, "{\"ok\":true}");
-    });
-    route("/", HTTP_GET, [](PsychicRequest* r) {
-        PsychicResponse resp(r);
-        resp.setCode(200);
-        resp.setContentType("text/html");
-        resp.addHeader("X-MegaOpen-Page", "rescue");
-        resp.setContent(RESCUE_PAGE);
-        return resp.send();
-    });
-    route("/api/status", HTTP_GET, [this](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        statusJson(d.to<JsonObject>());
-        return replyDoc(r, d);
-    });
 }
 
 void WebUi::routes()
@@ -453,14 +438,20 @@ void WebUi::routes()
         return resp.send();
     });
 
-    // ?mode=safe: one boot in safe mode (src/app/BootGuard.h).
+    // ?mode=recovery: the recovery image, entered by hand (src/boot/CrashGuard.h).
     route("/api/reboot", HTTP_POST, [](PsychicRequest* r) {
-        const bool safe = r->hasParam("mode") && r->getParam("mode")->value() == "safe";
-        LOGI("sys", "reboot requested from the web%s", safe ? " (safe mode)" : "");
-        if (!safe) return replyAndRestart(r, "{\"ok\":true}");
+#if FEATURE_RECOVERY
+        const bool rec = r->hasParam("mode") && r->getParam("mode")->value() == "recovery";
+#else
+        const bool rec = false;
+#endif
+        LOGI("sys", "reboot requested from the web%s", rec ? " (recovery)" : "");
+        if (!rec) return replyAndRestart(r, "{\"ok\":true}");
+#if FEATURE_RECOVERY
         r->reply(200, "application/json", "{\"ok\":true}");
         delay(300);
-        App::BootGuard::restartSafe();
+        Boot::CrashGuard::restartRecovery();   // returns only with no recovery image
+#endif
         return ESP_OK;
     });
 

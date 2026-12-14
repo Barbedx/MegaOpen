@@ -200,6 +200,12 @@ namespace Link
         bool         _up = false;
         bool         _kickAgain = false;  // the pipe's kick() did not take
         bool         _hello = false;
+        // REBOOT (mo-protocol-2.0.md §4): answered, then done this much later.
+        static constexpr uint32_t REBOOT_AFTER_MS = 200;
+        uint8_t      _rebootTo = 0xFF;   // Link::RebootTo, 0xFF none
+        uint32_t     _rebootAt = 0;
+        void reboot(const Frame& f);
+        void result(uint8_t type, uint16_t chan, Result code, uint32_t arg = 0);
         bool         _evMore = false;     // the last ask found an alert: ask again now
         uint32_t     _evSeq = 0;
         uint32_t     _evAt = 0;
