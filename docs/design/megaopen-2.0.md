@@ -546,3 +546,15 @@ above disagree, this section wins.
    returns to the main image by itself (no crash loop): it leaves only after
    a new image is written, or on "start the main image" from the app or the
    OTA page.
+3. **No WiFi in the main image at all.** USB is stable; updates go from the
+   app over USB. WiFi lives only in the recovery image (the rare "the HU is
+   dead" case: OTA from a phone over WiFi in recovery).
+   **"Recovery mode" in the panel menu (AFFA3)**: restarts into recovery, so
+   it works with no HU and no app; it belongs to the board's own menu, which
+   must exist without the app (decision 5).
+   **Back from an accidental recovery**: the main image is untouched in its
+   slot. Recovery remembers why it started: entered by hand (panel menu or
+   app), the next power-on or "start the main image" returns to the main
+   image; entered after three crashes, it stays until a new image is written
+   or "start the main image" is pressed (app or the OTA page), so a broken
+   image cannot loop.
