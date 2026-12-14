@@ -185,6 +185,7 @@ namespace App
             // completes the ticket; the caller polls. A caller that gives up
             // never frees what the car task still writes into.
             std::atomic<bool>     s_obdOn{false};
+            std::atomic<bool>     s_ddtOn{false};    // the DDT watch's own switch (read tier only)
             std::atomic<uint32_t> s_armUntil{0};     // millis(); 0 not armed
             bool sendTx(bool on, uint32_t now, void*) { return ::Mcp2518Source::instance().setTransmit(on, now); }
             Diag::Scheduler s_sched(sendFrame, sendTx, nullptr);
@@ -1183,6 +1184,7 @@ namespace App
                 s_engOn.store(p.getBool("eng", true));
                 s_watchOn.store(p.getBool("engw", false));
                 s_obdOn.store(p.getBool("obd", false));
+                s_ddtOn.store(p.getBool("ddtw", false));
                 p.end();
                 if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
                 s_on.store(on);
@@ -1467,6 +1469,19 @@ namespace App
         }
 
         bool obdOn() { return s_obdOn.load(std::memory_order_relaxed); }
+
+        const char* setDdt(bool on)
+        {
+            Preferences p;
+            if (!p.begin("diag", false)) return "nvs";
+            p.putBool("ddtw", on);
+            p.end();
+            s_ddtOn.store(on);
+            LOGI("diag", "DDT watch: %s", on ? "ON" : "off");
+            return nullptr;
+        }
+        bool ddtOn() { return s_ddtOn.load(std::memory_order_relaxed); }
+        const char* ddtState() { return s_ddtOn.load() ? "idle" : "off"; }
 
         const char* obdArm(bool on)
         {

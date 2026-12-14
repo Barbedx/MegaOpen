@@ -114,6 +114,13 @@ namespace App
         // The last reply of S3k request `idx` (any task): false when none.
         bool live(uint8_t idx, uint8_t* out, uint8_t& len, uint32_t& agoMs);
 
+        // ---- the DDT watch (CAN architecture §2.5, steps 8-9) -----------------------
+        // Its own switch (owner 2026-12-14): read tier only, and switching it
+        // on does not open the ELM's TCP 35000. NVS "diag/ddtw", off by default.
+        const char* setDdt(bool on);
+        bool        ddtOn();
+        const char* ddtState();           // off | idle | (step 9: polling, parked)
+
         // ---- the OBD adapter (docs/design/obd-adapter.md, src/diag/ObdGate.h) --------
         // NVS "diag/obd", off by default. While on, an app's request (obdCall)
         // goes out through the same queue as the reads above, one request on

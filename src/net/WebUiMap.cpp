@@ -10,6 +10,7 @@
 #include "../app/ObdElm.h"
 #include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
+#include "../diag/Sources.h"
 #include "../diag/S3000.h"
 #include "../proto/canbox/Protocol.h"
 #include "../cfg/CarFile.h"
@@ -940,6 +941,68 @@ void WebUi::routesDiag()
                 return r->reply(400, "text/plain", why);
         if (d["probe"] | false) App::CarDiag::probe();
         if (d["sweep"] | false) App::CarDiag::sweep();
+        return r->reply(200, "application/json", "{\"ok\":true}");
+    });
+
+    // ---- /api/sources — what CAN A is read for (CAN architecture §2.5, step 8) ----
+    // GET: a row a source {id, ecu, on, interval?, state, agoMs, signals[], fps?};
+    // POST {id, on?, intervalS?}: the setters each source always had.
+    route("/api/sources", HTTP_GET, [this](PsychicRequest* r) {
+        App::CarDiag::View v;
+        App::CarDiag::view(v);
+        JsonDocument d(&PsramJson::instance());
+        JsonArray a = d["sources"].to<JsonArray>();
+        for (size_t i = 0; i < Diag::Sources::count(); ++i) {
+            const Diag::Sources::Row& s = Diag::Sources::row(i);
+            JsonObject o = a.add<JsonObject>();
+            o["id"] = s.key;
+            if (s.ecu) { char e[8]; snprintf(e, sizeof(e), "%03X", (unsigned)s.ecu); o["ecu"] = e; }
+            else o["ecu"] = nullptr;
+            switch (s.id) {
+                case Diag::Sources::Id::Broadcast:
+                    if (_d.can2) { const Mcp2518Source::Status c = _d.can2->read(); o["on"] = true; o["state"] = c.fps ? "live" : "quiet"; o["fps"] = c.fps; }
+                    else { o["on"] = false; o["state"] = "off"; }
+                    break;
+                case Diag::Sources::Id::Climate:
+                    o["on"] = v.on; o["interval"] = v.intervalS; o["state"] = v.state; o["agoMs"] = v.lastAgoMs; break;
+                case Diag::Sources::Id::Indicators:
+                    o["on"] = v.uchOn; o["state"] = v.uchState; o["agoMs"] = v.uchAgoMs; break;
+                case Diag::Sources::Id::EngineStop:
+                    o["on"] = v.engOn; o["state"] = v.engState; o["agoMs"] = v.engAgoMs; break;
+                case Diag::Sources::Id::EngineWatch:
+                    o["on"] = v.watchOn; o["state"] = v.watchState; break;
+                default:
+                    o["on"] = App::CarDiag::ddtOn(); o["state"] = App::CarDiag::ddtState(); break;
+            }
+            JsonArray sg = o["signals"].to<JsonArray>();
+            for (uint8_t k = 0; k < s.nSigs; ++k) sg.add(Vehicle::meta(s.sigs[k]).name);
+        }
+        return replyDoc(r, d);
+    });
+    route("/api/sources", HTTP_POST, [](PsychicRequest* r) {
+        JsonDocument d(&PsramJson::instance());
+        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
+        Diag::Sources::Id id;
+        if (!Diag::Sources::find(d["id"] | "", id)) return r->reply(400, "text/plain", "param id");
+        App::CarDiag::View v;
+        App::CarDiag::view(v);
+        const bool hasOn = d["on"].is<bool>();
+        const bool on = d["on"] | false;
+        const char* why = nullptr;
+        switch (id) {
+            case Diag::Sources::Id::Climate: {
+                const int iv = d["intervalS"].is<int>() ? d["intervalS"].as<int>() : v.intervalS;
+                if (iv < App::CarDiag::INTERVAL_MIN_S || iv > App::CarDiag::INTERVAL_MAX_S) return r->reply(400, "text/plain", "param intervalS");
+                why = App::CarDiag::set(hasOn ? on : v.on, (uint8_t)iv);
+                break;
+            }
+            case Diag::Sources::Id::Indicators:  if (hasOn) why = App::CarDiag::setUch(on); break;
+            case Diag::Sources::Id::EngineStop:  if (hasOn) why = App::CarDiag::setEng(on); break;
+            case Diag::Sources::Id::EngineWatch: if (hasOn) why = App::CarDiag::setWatch(on); break;
+            case Diag::Sources::Id::DdtWatch:    if (hasOn) why = App::CarDiag::setDdt(on); break;
+            default: return r->reply(400, "text/plain", "param id");   // the broadcast is passive
+        }
+        if (why) return r->reply(400, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
