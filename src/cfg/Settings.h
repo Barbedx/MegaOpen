@@ -118,9 +118,7 @@ namespace Cfg
         // network
         Text<33> ssid = MO_WIFI_SSID;      // defaults: src/secrets.example.h
         Text<65> pass = MO_WIFI_PASS;
-        Text<33> mdnsName = "megaopen";     // -> http://megaopen.local
-        // Off = no .local name; see WifiManager::startMdns().
-        bool     mdnsOn   = true;
+        Text<33> mdnsName = "megaopen";     // the board's name: the DHCP hostname
         // WiFi off while MegaOpen Companion is on the USB link (src/net/WifiManager.h):
         // the app carries the page, the alerts and the internet then.
         bool     wifiAuto = false;

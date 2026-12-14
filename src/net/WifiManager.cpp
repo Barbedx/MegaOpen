@@ -3,7 +3,6 @@
 #include "../Version.h"
 #include "../Features.h"     // FEATURE_BLE decides whether the radio is shared
 #include <WiFi.h>
-#include <ESPmDNS.h>
 #include <Preferences.h>
 
 void WifiManager::begin(Cfg::Config& cfg)
@@ -11,7 +10,7 @@ void WifiManager::begin(Cfg::Config& cfg)
     _cfg = &cfg;
     // Boot copies: httpd saves new values into cfg at any time (POST /api/wifi,
     // /api/settings) and they apply at the next boot, so after this line no
-    // text in cfg is read here except mdnsName, which nothing writes.
+    // text in cfg is read here except mdnsName (the hostname), which nothing writes.
     _ssid1 = cfg.s().ssid.c_str();
     _pass1 = cfg.s().pass.c_str();
     _apPass = cfg.s().apPass.c_str();
@@ -93,7 +92,6 @@ bool WifiManager::linkPolicy(uint32_t nowMs)
         if (want && link && (uint32_t)(nowMs - _linkSince) >= OFF_AFTER_MS && _phase == Phase::Idle &&
             (_sta || WiFi.softAPgetStationNum() == 0)) {
             const uint32_t before = ESP.getFreeHeap();
-            if (_mdnsUp) { MDNS.end(); _mdnsUp = false; setMdns(""); }
             // Else the core's own reconnect answers the disconnect this causes
             // (reason 8) with WiFi.begin(), and WiFi is back in 3 s. start()
             // turns it on again.
@@ -141,38 +139,6 @@ void WifiManager::pickFromScan(int n)
     useNet(see1 || !see2 ? 0 : 1);
     LOGI("wifi", "pick \"%s\" (home %s, second %s)\n", _curSsid.c_str(),
                   see1 ? "seen" : "absent", see2 ? "seen" : "absent");
-}
-
-// http://megaopen.local. Called on every interface transition: the responder
-// binds to the interfaces that exist when it starts, so a registration made
-// before the STA joined silently never resolves.
-void WifiManager::startMdns()
-{
-    // STA only: in AP mode multicast sends fail continuously with ENOMEM, and AP
-    // clients use the fixed AP address anyway.
-    if (!_sta) {
-        if (_mdnsUp) { MDNS.end(); _mdnsUp = false; setMdns(""); }
-        return;
-    }
-    if (_mdnsUp) {
-        MDNS.end();
-        _mdnsUp = false;
-        setMdns("");
-    }
-    // Switchable to save heap: an abort under WiFi buffer pressure had a
-    // backtrace in `_mdns_scheduler_run`. Off means no name, nothing else.
-    if (!_cfg->s().mdnsOn) return;
-    const String host = _cfg->s().mdnsName.length() ? String(_cfg->s().mdnsName.c_str()) : String("megaopen");
-    if (!MDNS.begin(host.c_str())) return;
-    MDNS.addService("http", "tcp", 80);
-    // For OTA tools.
-    MDNS.addService("arduino", "tcp", 3232);
-    // For the phone and tablet apps (the voice alerts): they find the board on
-    // the head unit's hotspot by this, where a .local name does not resolve.
-    MDNS.addService("megaopen", "tcp", 80);
-    MDNS.addServiceTxt("megaopen", "tcp", "fw", MEGAOPEN_VERSION);
-    _mdnsUp = true;
-    setMdns((host + ".local").c_str());
 }
 
 // Modem sleep is mandatory with BT up: the IDF WiFi driver aborts ("Should enable
@@ -240,7 +206,6 @@ void WifiManager::loop(uint32_t nowMs)
             LOGI("wifi", "join now: no saved network");
         else {
             LOGI("wifi", "join now (panel menu)");
-            if (_mdnsUp) { MDNS.end(); _mdnsUp = false; setMdns(""); }
             _sta = false;
             _staDownAt = 0;
             _lastRetry = nowMs;
@@ -267,7 +232,6 @@ void WifiManager::loop(uint32_t nowMs)
             LOGI("wifi", "joined \"%s\" ip=%s\n", _curSsid.c_str(),
                           WiFi.localIP().toString().c_str());
             if (_prov == Prov::Pending) { _prov = Prov::Joined; _provSave = true; }
-            startMdns();
         } else if ((int32_t)(nowMs - _deadline) >= 0) {
             // Plain AP again; the failed attempt cycled the radio through STA.
             _phase = Phase::Idle;
@@ -282,15 +246,12 @@ void WifiManager::loop(uint32_t nowMs)
                 _provOldPass1 = String();
             }
             startAp();
-            startMdns();
         }
         return;
     }
 
     if (_sta) {
         if (WiFi.status() != WL_CONNECTED) {
-            // The responder died with the interface; force a re-register below.
-            _mdnsUp = false;
             if (!_staDownAt) _staDownAt = nowMs ? nowMs : 1;
             if ((uint32_t)(nowMs - _staDownAt) > STA_LOST_TO_AP_MS) {
                 LOGI("wifi", "\"%s\" gone %u s; AP\n", _curSsid.c_str(),
@@ -298,13 +259,11 @@ void WifiManager::loop(uint32_t nowMs)
                 _staDownAt = 0;
                 _lastRetry = nowMs;
                 startAp();
-                startMdns();
             }
             // setAutoReconnect(true) does the retrying until then.
             return;
         }
         _staDownAt = 0;
-        if (!_mdnsUp) startMdns();   // back after a drop, maybe a new lease
         deadLink(nowMs);
         return;
     }
@@ -373,7 +332,6 @@ void WifiManager::provision(const char* ssid, const char* pass, uint32_t nowMs)
         // Leaving the network we are on; startJoin's begin() associates anew.
         _sta = false;
         _staDownAt = 0;
-        if (_mdnsUp) { MDNS.end(); _mdnsUp = false; setMdns(""); }
     }
     LOGI("wifi", "improv: joining \"%s\"", _curSsid.c_str());
     startJoin(nowMs, CONNECT_TIMEOUT_MS);
@@ -399,24 +357,6 @@ void WifiManager::snap(char* dst, const String& src)
     portENTER_CRITICAL(&_snapMux);
     memcpy(dst, b, sizeof(b));
     portEXIT_CRITICAL(&_snapMux);
-}
-
-void WifiManager::setMdns(const char* name)
-{
-    char b[sizeof(_mdns)];
-    snprintf(b, sizeof(b), "%s", name ? name : "");
-    portENTER_CRITICAL(&_snapMux);
-    memcpy(_mdns, b, sizeof(b));
-    portEXIT_CRITICAL(&_snapMux);
-}
-
-String WifiManager::mdnsHost() const
-{
-    char b[sizeof(_mdns)];
-    portENTER_CRITICAL(&_snapMux);
-    memcpy(b, _mdns, sizeof(b));
-    portEXIT_CRITICAL(&_snapMux);
-    return String(b);
 }
 
 String WifiManager::curSsid() const

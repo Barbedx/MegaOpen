@@ -68,7 +68,7 @@
 
     <!-- Connection -->
     <string name="conn_title">Connection</string>
-    <string name="conn_note">On USB the app needs nothing here. On WiFi it finds the board by itself (mDNS, then the hotspot\'s addresses); type an address only if it does not.</string>
+    <string name="conn_note">On USB the app needs nothing here. On WiFi it finds the board by itself on this network; type an address only if it does not.</string>
     <string name="conn_host">Board address</string>
     <string name="conn_host_auto">empty: find it</string>
     <string name="conn_find">Find</string>
@@ -135,7 +135,7 @@
     <string name="ble_up">Bluetooth: %1$s, firmware %2$s</string>
     <string name="ble_retry">Bluetooth: %1$s did not answer (%2$s), next try in %3$d s</string>
     <string name="ble_hint">Not found? On the board set Board › Bluetooth to any mode but «Off» («App on the head unit only» is the link alone).</string>
-    <string name="wifi_searching">WiFi: looking (mDNS, then the hotspot\'s addresses)…</string>
+    <string name="wifi_searching">WiFi: looking on this network…</string>
     <string name="wifi_not_found">WiFi: not found, next search in %1$d s</string>
     <string name="wifi_lost">WiFi: %1$s does not answer, next try in %2$d s</string>
     <string name="conn_mode">How to reach the board</string>

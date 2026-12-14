@@ -15,7 +15,7 @@ No root, no hard-coded addresses, every word in resources (uk, en), tests in CI.
 | package | what | depends on |
 | --- | --- | --- |
 | `link` | frames (`Frames.kt`, the board's `LinkFrame`), HTTP on the wire (`HttpWire.kt`), the session (`LinkSession.kt`: HELLO, ping, channels, events, the board's internet) over a `Pipe`; the transports: `UsbLink.kt` (device, permission, bulk endpoints), `BleLink.kt` (GATT, pairing, reconnect, the picker's scan), `BleBoard.kt` (the UUIDs, the name match, the backoff) | Android USB, Bluetooth |
-| `board` | `Board`: one interface over every way in (`LinkBoard` on USB or Bluetooth, `WifiBoard`), `Discovery` (mDNS, the hotspot's /24), `BoardConnection` (which one now, its state as a `StateFlow`) | `link` |
+| `board` | `Board`: one interface over every way in (`LinkBoard` on USB or Bluetooth, `WifiBoard`), `Discovery` (a scan of the device's /24s and the AP address), `BoardConnection` (which one now, its state as a `StateFlow`) | `link` |
 | `media` | `MediaWatch` (the head unit's media sessions, through `MediaListener`'s notification access), `Cover` (48×48 one-bit cover, pure), `NowPlaying` (the post's JSON, pure), `MediaSender` (to the board) | `board` |
 | `alerts` | the alert model, the factory alerts and their phrases, what to say for an alert | — |
 | `voice` | `Speaker`: TextToSpeech, language, volume, audio focus (the music ducks) | — |

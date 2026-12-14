@@ -9,9 +9,9 @@ labels below are written as the app shows them. Flashing and wiring:
 1. Join the board's WiFi `MegaOpen-XXXX` (`XXXX` from the board's MAC
    address), password `megaopen`.
 2. Open `http://192.168.4.1`. On **Плата → WiFi** add your home network.
-3. At home the board is at `http://megaopen.local` (or the IP your router
-   gives it). Android before 12 does not resolve `.local`: use the IP. A router's own
-   name for the board (`megaopen.fritz.box`) is refused: use the IP or `.local`.
+3. At home the board is at the IP your router gives it (the panel menu's
+   **Network** row shows it). A router's own name for the board
+   (`megaopen.fritz.box`) is refused: use the IP.
 4. **Change the AP password on Плата now.** Until you do, anyone in WiFi range
    of the car can join with the public default (`megaopen`) and flash the
    board. It is also the OTA password; there is no other lock
@@ -47,7 +47,7 @@ The root rows:
 | **Sources** | track source, clock by phone |
 | **Lights** | the knob rings |
 | **Live data** | the car's signals, read-only |
-| **Network** | the header is the board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot). **Show address** shows it full size with the `megaopen.local` name and the boot number (`boot 204`: the number the board's log goes by, say it when reporting), the same as when WiFi connects. **Join WiFi** looks for the saved networks now |
+| **Network** | the header is the board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot). **Show address** shows it full size with the boot number (`boot 204`: the number the board's log goes by, say it when reporting), the same as when WiFi connects. **Join WiFi** looks for the saved networks now |
 | **Screen off (knob on)** | the display only; the board runs on |
 | **Service** | log level; **Reboot board** restarts the MegaOpen board (not the display) and asks first: `< No` / `Yes, reboot` |
 
@@ -343,5 +343,3 @@ keeps the switch until its next reboot).
 
 ## Coming next
 
-* **The board's IP on the display** when it joins a WiFi network, for phones
-  that cannot open `megaopen.local`.

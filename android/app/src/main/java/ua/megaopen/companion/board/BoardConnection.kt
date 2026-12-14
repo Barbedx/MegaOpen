@@ -74,7 +74,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     val boardName: StateFlow<String> = _boardName
     private val kicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    private val discovery = Discovery(ctx)
+    private val discovery = Discovery()
     private var job: Job? = null
 
     fun start() {

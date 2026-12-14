@@ -156,7 +156,7 @@ private fun WifiHost(graph: AppGraph) {
             val app = ctx.applicationContext
             finder.value = true
             graph.scope.launch {
-                val h = try { Discovery(app).find() } finally { finder.value = false }
+                val h = try { Discovery().find() } finally { finder.value = false }
                 toast(app, if (h != null) app.getString(R.string.conn_found, h) else app.getString(R.string.conn_not_found))
             }
         }) { Text(stringResource(if (finding) R.string.conn_finding else R.string.conn_find), fontSize = Dimens.Label) }

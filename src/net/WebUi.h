@@ -432,7 +432,7 @@ private:
 #endif
     // Host and X-MegaOpen (RequestGate.h), for dispatch() and the OTA filter.
     RequestGate::Why gateWhy(PsychicRequest* r);
-    // The mDNS name, copied at boot: nothing renames it (it is not in the registry).
+    // The board's name (Settings::mdnsName), copied at boot: nothing renames it (it is not in the registry).
     char _bootName[33] = {0};
     void gateOta();              // after ElegantOTA.begin(): its endpoints gated too
 

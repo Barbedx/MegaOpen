@@ -542,8 +542,6 @@ void setup()
     // The OTA trial's verdict comes from net_svc (Housekeeping).
     App::OtaTrial::begin();
 
-    const String mdnsName = g_wifi.mdnsHost();
-    const char* mdns = mdnsName.length() ? mdnsName.c_str() : "(mdns FAILED)";
     // httpd is up: a copy under the lock, so the line is never torn.
     const auto staSsid = [] { Cfg::Config::Guard g(g_cfg); return g_cfg.s().ssid; }();
     if (g_wifi.connecting())
@@ -551,13 +549,13 @@ void setup()
         LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, WiFi joining in the background, uart=%u baud",
                       (unsigned)g_cfg.s().uartBaud);
     else if (g_wifi.isSta())
-        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, STA \"%s\", http://%s/  http://%s/  uart=%u baud",
-                      staSsid.c_str(), g_wifi.ip().c_str(), mdns,
+        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, STA \"%s\", http://%s/  uart=%u baud",
+                      staSsid.c_str(), g_wifi.ip().c_str(),
                       (unsigned)g_cfg.s().uartBaud);
     else
-        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, AP \"%s\", http://%s/  http://%s/  uart=%u baud",
+        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, AP \"%s\", http://%s/  uart=%u baud",
                       g_wifi.apSsid().c_str(),
-                      g_wifi.ip().c_str(), mdns, (unsigned)g_cfg.s().uartBaud);
+                      g_wifi.ip().c_str(), (unsigned)g_cfg.s().uartBaud);
 
     App::NetHooks::start();
     memMark("setup end");

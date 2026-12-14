@@ -90,7 +90,8 @@ factory signal rows show up (a saved map keeps the old set).
 1. Join the board's AP `MegaOpen-XXXX` (`XXXX` from the board's MAC address),
    password `megaopen` (or the one in your `src/secrets.h`).
 2. Open `http://192.168.4.1`, go to the board page and add your WiFi.
-3. On your network the board is at `http://megaopen.local` (or the router's IP).
+3. On your network the board is at the IP your router gave it (the panel menu's
+   Network row shows it).
 
 > **Change the AP password at first boot** (board page). Until you do, anyone
 > in WiFi range of the car can join with the public default and flash the

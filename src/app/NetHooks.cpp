@@ -78,12 +78,12 @@ namespace App
 
             // ---- net_svc's hooks (src/app/Housekeeping.h) ---------------------------------
             // WiFi, then the board's address on the panel once per connection
-            // (src/net/IpNotice.h): "IP 192.168.1.15 / megaopen.local boot 204" on the
+            // (src/net/IpNotice.h): "IP 192.168.1.15 / boot 204" on the
             // home network, "AP MegaOpen-XXXX / 192.168.4.1 boot 204" on our own. Polite:
             // it waits out the menu and a glass hold (App::Ui::queueNotice).
 #if FEATURE_DISPLAY_CAN
-            // The address as the panel shows it: "IP 192.168.1.15" over the mDNS name
-            // (empty with mDNS off) and the boot number, or "AP MegaOpen-XXXX" over
+            // The address as the panel shows it: "IP 192.168.1.15" over the boot
+            // number, or "AP MegaOpen-XXXX" over
             // 192.168.4.1 and the boot number. The connect notice (net_svc) and the
             // panel menu's address row (ui task; the row shows the head alone).
             void addressTextImpl(char* head, size_t hn, char* body, size_t bn)
@@ -93,14 +93,13 @@ namespace App
                     snprintf(head, hn, "WiFi joining");
                 } else if (s_wifi->isSta() && WiFi.status() == WL_CONNECTED) {
                     snprintf(head, hn, "IP %s", WiFi.localIP().toString().c_str());
-                    snprintf(body, bn, "%s", s_wifi->mdnsHost().c_str());
                 } else if (WiFi.getMode() & WIFI_AP) {
                     snprintf(head, hn, "AP %s", s_wifi->apSsid().c_str());
                     snprintf(body, bn, "%s", WiFi.softAPIP().toString().c_str());
                 } else {
                     snprintf(head, hn, "WiFi down");
                 }
-                // The boot number after the name or address ("megaopen.local boot 204"):
+                // The boot number, after the address on our AP ("192.168.4.1 boot 204"):
                 // read off the panel for a report, it names the pushed log's folder
                 // (boot-00204). Its own row when the first is full (wrapTwoEllipsis).
                 const size_t n = strlen(body);
@@ -293,16 +292,14 @@ namespace App
                     // A String whose allocation failed has a NULL buffer; strlen(NULL)
                     // in vsnprintf reboots. Print "?" instead.
                     auto nn = [](const char* s) { return s ? s : "?"; };
-                    LOGS("net", "STA ssid=\"%s\" rssi=%d bssid=%s ip=%s gw=%s mask=%s %s",
+                    LOGS("net", "STA ssid=\"%s\" rssi=%d bssid=%s ip=%s gw=%s mask=%s",
                          nn(WiFi.SSID().c_str()), (int)WiFi.RSSI(), nn(WiFi.BSSIDstr().c_str()),
                          nn(WiFi.localIP().toString().c_str()),
                          nn(WiFi.gatewayIP().toString().c_str()),
-                         nn(WiFi.subnetMask().toString().c_str()),
-                         s_wifi->mdnsHost().length() ? nn(s_wifi->mdnsHost().c_str()) : "(no mdns)");
+                         nn(WiFi.subnetMask().toString().c_str()));
                 } else {
-                    LOGI("net", "AP \"%s\" ip=%s %s", s_wifi->apSsid().c_str(),
-                         s_wifi->ip().c_str(),
-                         s_wifi->mdnsHost().length() ? s_wifi->mdnsHost().c_str() : "(no mdns)");
+                    LOGI("net", "AP \"%s\" ip=%s", s_wifi->apSsid().c_str(),
+                         s_wifi->ip().c_str());
                 }
             }
         }

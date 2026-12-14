@@ -366,7 +366,7 @@ apply here, but the probes go only to the two ids we registered.
 
 | need | why | where |
 | --- | --- | --- |
-| a live panel | the only oracle | the car (ignition on, parked; board at `http://192.168.4.1`) — or a bench panel on 12 V with the home board (`http://megaopen.local`) |
+| a live panel | the only oracle | the car (ignition on, parked; board at `http://192.168.4.1`) — or a bench panel on 12 V with the home board (by its IP) |
 | **a camera on the glass** | the ACK says nothing | phone on a holder, video for the whole run (the probe number is on glass at each step); at the bench, the laptop camera (`py` + OpenCV, device 0, BACKLOG's evidence rule) |
 | the probe page | the owner does not type hex | Сервіс (developer mode) › «Проби дисплея (AFFA3)», branch `feat/affa3-probe` |
 | a guidance capture (best of all) | settles §3.4 in one go | a Carminat navigation radio on a bench with a computed route; or the author of the OEM CSVs (Telegram, Aug 2026) asked for "guidance on a street" |

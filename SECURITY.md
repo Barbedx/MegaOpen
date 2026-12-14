@@ -15,8 +15,7 @@ exposes and how to report a problem.
 * **Firmware.** An image flashed over WiFi is not signature-checked. Our
   firmware keeps the car's CAN bus (CAN A) listen-only, but that is enforced
   in software: a foreign image could transmit on it.
-* **Other web sites.** The board answers only to its IP or its own `.local`
-  name, and every change needs the header `X-MegaOpen: 1`, which a page on
+* **Other web sites.** The board answers only to its IP or its own name, and every change needs the header `X-MegaOpen: 1`, which a page on
   another site cannot send. So a page you open while on the board's network
   cannot reboot, reset or flash it. Tools: `curl -H "X-MegaOpen: 1" ...`.
   Every GET is side-effect-free except the two that also need the header

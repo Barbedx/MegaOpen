@@ -61,7 +61,7 @@
     <string name="upd_not_installed">Не встановлено: %1$s</string>
 
     <string name="conn_title">Підключення</string>
-    <string name="conn_note">По USB тут нічого не треба. По WiFi застосунок сам знайде плату (mDNS, потім адреси точки доступу); адресу вписуйте, лише якщо не знаходить.</string>
+    <string name="conn_note">По USB тут нічого не треба. По WiFi застосунок сам знайде плату в цій мережі; адресу вписуйте, лише якщо не знаходить.</string>
     <string name="conn_host">Адреса плати</string>
     <string name="conn_host_auto">порожньо: знайти</string>
     <string name="conn_find">Знайти</string>
@@ -126,7 +126,7 @@
     <string name="ble_up">Bluetooth: %1$s, прошивка %2$s</string>
     <string name="ble_retry">Bluetooth: %1$s не відповіла (%2$s), наступна спроба через %3$d с</string>
     <string name="ble_hint">Не знаходить? На платі встановіть Плата › Bluetooth у будь-який режим, крім «Вимкнено» («Лише апка на ГУ» — тільки зв\'язок).</string>
-    <string name="wifi_searching">WiFi: шукаю (mDNS, потім адреси точки доступу)…</string>
+    <string name="wifi_searching">WiFi: шукаю в цій мережі…</string>
     <string name="wifi_not_found">WiFi: не знайдено, наступний пошук через %1$d с</string>
     <string name="wifi_lost">WiFi: %1$s не відповідає, наступна спроба через %2$d с</string>
     <string name="conn_mode">Як підключатися до плати</string>
