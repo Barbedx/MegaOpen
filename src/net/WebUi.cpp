@@ -22,6 +22,7 @@
 #include "../display/PanelRole.h"
 #include "../Version.h"
 #include "../app/TaskPlan.h"
+#include "../app/BootGuard.h"
 #include "../app/KeyBus.h"
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
@@ -280,9 +281,14 @@ void WebUi::loop()
 // Safe mode (App::SafeMode, src/app/BootGuard.h): what an image needs to be
 // replaced and nothing else. "/" is the rescue page (its firmware upload; its
 // WiFi form has no route here), /api/status is what Companion's update reads
-// (boots, tag, ota, safe). /ota/start and /ota/upload are ElegantOTA's.
+// (boots, tag, ota, safe), /api/reboot leaves it. /ota/start and
+// /ota/upload are ElegantOTA's.
 void WebUi::routesSafe()
 {
+    route("/api/reboot", HTTP_POST, [](PsychicRequest* r) {
+        LOGI("sys", "reboot requested from the web: out of safe mode");
+        return replyAndRestart(r, "{\"ok\":true}");
+    });
     route("/", HTTP_GET, [](PsychicRequest* r) {
         PsychicResponse resp(r);
         resp.setCode(200);
@@ -447,9 +453,15 @@ void WebUi::routes()
         return resp.send();
     });
 
+    // ?mode=safe: one boot in safe mode (src/app/BootGuard.h).
     route("/api/reboot", HTTP_POST, [](PsychicRequest* r) {
-        LOGI("sys", "reboot requested from the web");
-        return replyAndRestart(r, "{\"ok\":true}");
+        const bool safe = r->hasParam("mode") && r->getParam("mode")->value() == "safe";
+        LOGI("sys", "reboot requested from the web%s", safe ? " (safe mode)" : "");
+        if (!safe) return replyAndRestart(r, "{\"ok\":true}");
+        r->reply(200, "application/json", "{\"ok\":true}");
+        delay(300);
+        App::BootGuard::restartSafe();
+        return ESP_OK;
     });
 
     // ---- does it all work together -------------------------------------------

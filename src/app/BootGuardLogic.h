@@ -12,8 +12,10 @@
 // before it had run STABLE_MS. At FAST_ROLLBACK fast crashes in a row on one
 // slot the board goes back to the other slot, when that holds an image the
 // bootloader will run; when it does not, or at the one after, safe mode.
-// Safe mode on request (BOOT held, BootGuard::pollButton) is one boot only:
-// the request is taken as it is read, so any reset after it is a normal boot.
+// Safe mode on request is one boot only: the right knob's button held at
+// power-up (read by BootGuard::begin, keyHeld() below), or `reboot safe` from
+// a running image (requestSafe, kept in RTC memory over the restart). Either
+// is taken as it is read, so any reset after it is a normal boot.
 namespace BootGuard
 {
     static constexpr uint32_t MAGIC         = 0x4D4F4247;   // "MOBG"
@@ -29,7 +31,7 @@ namespace BootGuard
     };
 
     // Why this boot is in safe mode.
-    enum class Safe : uint8_t { No = 0, Button, Loop };
+    enum class Safe : uint8_t { No = 0, Key, Asked, Loop };
 
     enum class Start : uint8_t {
         Normal,
@@ -42,7 +44,7 @@ namespace BootGuard
         uint32_t slot;        // the running slot's flash address, last boot
         uint8_t  armed;       // 1 from the start of a boot until it has run STABLE_MS
         uint8_t  fast;        // fast crashes in a row on `slot`
-        uint8_t  safeReq;     // BOOT held: the next boot is in safe mode
+        uint8_t  safeReq;     // `reboot safe`: the next boot is in safe mode
         uint8_t  rolledBack;  // the guard left `fromSlot` for the other one, said once
         uint32_t fromSlot;
         uint32_t check;
@@ -64,11 +66,12 @@ namespace BootGuard
         uint32_t fromSlot = 0;
     };
 
-    // The first thing a boot does. `rollbackPossible`: the other slot holds
-    // an image the bootloader will run (asked only when it matters, so a
-    // callback). Leaves the record armed for this boot.
+    // The first thing a boot does. `key`: the right knob's button is held
+    // (keyHeld()). `rollbackPossible`: the other slot holds an image the
+    // bootloader will run (asked only when it matters, so a callback). Leaves
+    // the record armed for this boot.
     template <typename RollbackPossible>
-    Verdict onBoot(Mem& m, Reset r, uint32_t slot, RollbackPossible rollbackPossible)
+    Verdict onBoot(Mem& m, Reset r, uint32_t slot, bool key, RollbackPossible rollbackPossible)
     {
         if (r == Reset::PowerOn || !valid(m)) {
             m = Mem{};
@@ -91,10 +94,10 @@ namespace BootGuard
         }
         m.armed = 1;
         v.fast = m.fast;
-        if (m.safeReq) {
-            m.safeReq = 0;
+        if (key || m.safeReq) {
             v.start = Start::Safe;
-            v.safe = Safe::Button;
+            v.safe = key ? Safe::Key : Safe::Asked;
+            m.safeReq = 0;
         } else if (m.fast >= FAST_SAFE) {
             v.start = Start::Safe;
             v.safe = Safe::Loop;
@@ -124,7 +127,7 @@ namespace BootGuard
         seal(m);
     }
 
-    // BOOT held: the next boot in safe mode.
+    // `reboot safe`: the next boot in safe mode.
     inline void requestSafe(Mem& m)
     {
         if (!valid(m)) { m = Mem{}; m.magic = MAGIC; }
@@ -133,24 +136,27 @@ namespace BootGuard
         seal(m);
     }
 
-    // The button: held low this long, sampled every period.
-    static constexpr uint32_t HOLD_MS = 3000;
-    struct Hold {
-        uint32_t lowMs = 0;
-        bool fired = false;
-        // One sample, `low` = pressed. True once, when it has been held HOLD_MS.
-        bool sample(bool low, uint32_t periodMs)
-        {
-            if (!low) { lowMs = 0; return false; }
-            if (fired) return false;
-            lowMs += periodMs;
-            if (lowMs >= HOLD_MS) { fired = true; return true; }
-            return false;
-        }
-    };
+    // The right knob's button at power-up: KEY_SAMPLES reads of its input,
+    // KEY_GAP_MS apart (~60 ms in all, inside the first 100 ms). Held = low in
+    // every one, so a bounce or a floating line is not a request. `n` <
+    // KEY_SAMPLES (the input did not read) is not held.
+    static constexpr uint8_t  KEY_SAMPLES = 4;
+    static constexpr uint32_t KEY_GAP_MS  = 20;
+    inline bool keyHeld(const bool* low, uint8_t n)
+    {
+        if (n < KEY_SAMPLES) return false;
+        for (uint8_t i = 0; i < n; ++i)
+            if (!low[i]) return false;
+        return true;
+    }
 
     inline const char* safeName(Safe s)
     {
-        return s == Safe::Button ? "button" : s == Safe::Loop ? "boot_loop" : "";
+        switch (s) {
+            case Safe::Key:   return "knob";
+            case Safe::Asked: return "asked";
+            case Safe::Loop:  return "boot_loop";
+            default:          return "";
+        }
     }
 }

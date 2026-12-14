@@ -50,6 +50,7 @@
 #include "app/OtaTrial.h"
 #include "app/BootGuard.h"
 #include "app/SafeMode.h"
+#include "app/TestCrash.h"
 #include "app/HuBright.h"
 #include "app/ScreenStore.h"
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
@@ -166,7 +167,6 @@ void setup()
     App::Boot::logReason();
     App::LogSetup::report(ringGrown);
     App::BootGuard::report();
-    App::BootGuard::startButton();   // BOOT held 3 s: safe mode
 
     memMark("boot");
     // Tap the system log first, so boot output reaches the browser too.
@@ -180,6 +180,9 @@ void setup()
                              App::KeyPath::keySink());
         return;
     }
+#if defined(MO_TEST_CRASH)
+    App::TestCrash::arm();   // bench test image only (src/app/TestCrash.h)
+#endif
     // The head-unit protocol, before anything reads Canbox::activeProtocol()
     // (the settings registry, the hu task, the web, the car file).
     {

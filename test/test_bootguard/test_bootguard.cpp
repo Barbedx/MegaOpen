@@ -25,9 +25,9 @@ static G::Mem garbage()
     return m;
 }
 
-static G::Verdict boot(G::Mem& m, R r, uint32_t slot = SLOT_A, bool other = true)
+static G::Verdict boot(G::Mem& m, R r, uint32_t slot = SLOT_A, bool other = true, bool key = false)
 {
-    return other ? G::onBoot(m, r, slot, yes) : G::onBoot(m, r, slot, no);
+    return other ? G::onBoot(m, r, slot, key, yes) : G::onBoot(m, r, slot, key, no);
 }
 
 void test_a_power_up_starts_clean_from_garbage()
@@ -161,14 +161,14 @@ void test_the_fourth_fast_crash_is_safe_mode()
     TEST_ASSERT_TRUE(v.safe == G::Safe::Loop);
 }
 
-void test_the_button_asks_for_one_safe_boot()
+void test_reboot_safe_asks_for_one_safe_boot()
 {
     G::Mem m = garbage();
     boot(m, R::PowerOn);
     G::requestSafe(m);
     G::Verdict v = boot(m, R::Other);
     TEST_ASSERT_TRUE(v.start == S::Safe);
-    TEST_ASSERT_TRUE(v.safe == G::Safe::Button);
+    TEST_ASSERT_TRUE(v.safe == G::Safe::Asked);
     TEST_ASSERT_EQUAL_UINT8(0, v.fast);
     // Taken as it was read: a crash or any restart in safe mode is a normal boot next.
     v = boot(m, R::Crash);
@@ -184,14 +184,37 @@ void test_the_request_survives_only_what_rtc_memory_survives()
     TEST_ASSERT_TRUE(v.start == S::Normal);
 }
 
-void test_the_button_needs_three_seconds_held()
+void test_the_knob_at_power_up_is_safe_mode_for_one_boot()
 {
-    G::Hold h;
-    for (int i = 0; i < 29; ++i) TEST_ASSERT_FALSE(h.sample(true, 100));
-    TEST_ASSERT_FALSE(h.sample(false, 100));         // let go at 2.9 s: starts over
-    for (int i = 0; i < 29; ++i) TEST_ASSERT_FALSE(h.sample(true, 100));
-    TEST_ASSERT_TRUE(h.sample(true, 100));           // 3.0 s
-    TEST_ASSERT_FALSE(h.sample(true, 100));          // once
+    G::Mem m = garbage();
+    G::Verdict v = boot(m, R::PowerOn, SLOT_A, true, true);
+    TEST_ASSERT_TRUE(v.start == S::Safe);
+    TEST_ASSERT_TRUE(v.safe == G::Safe::Key);
+    v = boot(m, R::Other);   // restarted with the knob let go
+    TEST_ASSERT_TRUE(v.start == S::Normal);
+}
+
+void test_the_knob_wins_over_a_boot_loop()
+{
+    G::Mem m = garbage();
+    boot(m, R::PowerOn);
+    boot(m, R::Crash);
+    boot(m, R::Crash);   // the next fast crash would roll back
+    const G::Verdict v = boot(m, R::Crash, SLOT_A, true, true);
+    TEST_ASSERT_TRUE(v.start == S::Safe);
+    TEST_ASSERT_TRUE(v.safe == G::Safe::Key);
+    TEST_ASSERT_EQUAL_UINT8(1, boot(m, R::Crash).fast);   // safe mode started a fresh count
+}
+
+void test_the_knob_is_held_only_when_every_sample_is_low()
+{
+    const bool all[G::KEY_SAMPLES] = {true, true, true, true};
+    const bool bounce[G::KEY_SAMPLES] = {true, false, true, true};
+    TEST_ASSERT_TRUE(G::keyHeld(all, G::KEY_SAMPLES));
+    TEST_ASSERT_FALSE(G::keyHeld(bounce, G::KEY_SAMPLES));
+    TEST_ASSERT_FALSE(G::keyHeld(all, G::KEY_SAMPLES - 1));   // the input did not read every time
+    TEST_ASSERT_FALSE(G::keyHeld(all, 0));
+    TEST_ASSERT_TRUE(G::KEY_SAMPLES * G::KEY_GAP_MS <= 100);  // inside the first 100 ms
 }
 
 int main(int, char**)
@@ -206,8 +229,10 @@ int main(int, char**)
     RUN_TEST(test_no_other_slot_means_safe_mode);
     RUN_TEST(test_both_images_looping_ends_in_safe_mode);
     RUN_TEST(test_the_fourth_fast_crash_is_safe_mode);
-    RUN_TEST(test_the_button_asks_for_one_safe_boot);
+    RUN_TEST(test_reboot_safe_asks_for_one_safe_boot);
     RUN_TEST(test_the_request_survives_only_what_rtc_memory_survives);
-    RUN_TEST(test_the_button_needs_three_seconds_held);
+    RUN_TEST(test_the_knob_at_power_up_is_safe_mode_for_one_boot);
+    RUN_TEST(test_the_knob_wins_over_a_boot_loop);
+    RUN_TEST(test_the_knob_is_held_only_when_every_sample_is_low);
     return UNITY_END();
 }
