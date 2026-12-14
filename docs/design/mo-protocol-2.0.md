@@ -22,11 +22,13 @@ commit. Background: `megaopen-2.0.md` §2.3, §13, §14 (decisions 1-10 win).
   The USB filler (one `0x00` after a board frame whose length is a multiple
   of 64) and the parsers' resync stay as they are.
 - **Unchanged types**: `HELLO 01`, `PING 02`, `HTTP_REQ 10`, `HTTP_CLOSE 11`,
-  `BEAT 20`, `NET_HEAD 40`, `NET_DATA 41`, `NET_FAIL 42`, `HELLO_ACK 81`,
-  `PONG 82`, `HTTP_RESP 90`, `HTTP_FAIL 91`, `EVENT A0`, `NET_REQ C0`,
-  `NET_BODY C1`, `NET_ACK C2`, `NET_CANCEL C3`. HTTP over the link to the
-  board's `127.0.0.1:80` stays for now (settings, §12). The NET types stay
-  until the board's GitHub client is removed (not part of this contract).
+  `BEAT 20`, `HELLO_ACK 81`, `PONG 82`, `HTTP_RESP 90`, `HTTP_FAIL 91`,
+  `EVENT A0`. HTTP over the link to the board's `127.0.0.1:80` stays for now
+  (settings, §12; the board's only interface is lwIP's loopback, no WiFi).
+- **Retired** (2.0 F2, the board's GitHub client removed): `NET_HEAD 40`,
+  `NET_DATA 41`, `NET_FAIL 42`, `NET_REQ C0`, `NET_BODY C1`, `NET_ACK C2`,
+  `NET_CANCEL C3`. Never reused; the board ignores them as unknown, and
+  HELLO's `net` key means nothing to it.
 - **Times**: the app PINGs every 1 s; no frame from the board for 5 s ends
   the session (app); no frame from the app for 3 s = "app gone" (board).
 
@@ -459,10 +461,10 @@ The app's texts: `e.mo_<name>` in `web/i18n` / the app's strings.
 
 Board to app, first to last at every frame boundary:
 
-1. control: HELLO_ACK, PONG, RESULT, HTTP_FAIL, NET_ACK/CANCEL, LAST_WORDS,
+1. control: HELLO_ACK, PONG, RESULT, HTTP_FAIL, LAST_WORDS,
    DIAG_RESP, KNOB, ELM_OUT, RING_INFO, BB_INFO;
 2. CAN_FRAMES (live; frames that do not fit the queue count in `dropped`);
-3. data, round-robin as today: HTTP_RESP, EVENT, NET_REQ/NET_BODY;
+3. data, round-robin as today: HTTP_RESP, EVENT;
 4. RING_DATA / BB_DATA: only when 1-3 have nothing, at most 200 kB/s.
 
 App to board: the app keeps at most 8 OTA chunks, one DIAG_REQ, one pull and

@@ -3,6 +3,7 @@
 #if FEATURE_DIAG
 #include <stdint.h>
 #include "../bus/Frame.h"
+#include "../bus/TxGate.h"
 #include "../diag/DdtWatch.h"
 
 namespace Vehicle { class State; }
@@ -68,7 +69,7 @@ namespace App
 {
     namespace CarDiag
     {
-        constexpr uint32_t BUS_QUIET_MS = 2000;
+        constexpr uint32_t BUS_QUIET_MS = Bus::TxGate::QUIET_MS;
         constexpr uint32_t BACKOFF_MS   = 60000;
         constexpr uint8_t  INTERVAL_MIN_S = 2, INTERVAL_MAX_S = 60, INTERVAL_DEFAULT_S = 5;
 

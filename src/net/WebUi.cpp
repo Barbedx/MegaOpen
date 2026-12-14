@@ -1,21 +1,14 @@
 #include "WebUi.h"
 #include "../utils/HeapSentinel.h"
 #include "../link/AppLink.h"
-#include "RescuePage.h"
 #include "lwip/sockets.h"
 #include "../cfg/SettingsJson.h"
 #include "../proto/canbox/Protocol.h"
 #include "Catalog.h"
 #include "../cfg/SettingsRegistry.h"
 #include "../keys/KeyDests.h"
-#include "GhOta.h"
-#include "LogPush.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
-#if !FEATURE_RECOVERY
-#include <ElegantOTA.h>
-#endif
-#include <WiFi.h>
 #include <driver/twai.h>
 #include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
 #include <driver/gpio.h>
@@ -33,10 +26,6 @@
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
-#if FEATURE_LOGFS
-#include "../utils/LogFile.h"
-#include <LittleFS.h>
-#endif
 #include <esp_system.h>
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
@@ -102,10 +91,9 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
 {
     _cfg = &cfg; _engine = &engine; _map = &map; _uart = &uart;
 
-    // Only ElegantOTA's handlers register with esp_http_server now (the
-    // routes go through dispatch(), see Route in WebUi.h). Overflow fails
-    // silently, and OTA registers last, so it is the one lost.
-    _server.config.max_uri_handlers = 16;
+    // No handler registers with esp_http_server: the routes go through
+    // dispatch() (see Route in WebUi.h).
+    _server.config.max_uri_handlers = 4;
 
     // Required: PsychicHttp leaves LRU purging off without ENABLE_ASYNC, and then
     // a full socket table (aborted requests) stops answering SYNs until a
@@ -116,11 +104,10 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
     // 47 kB free idle, 13.4 kB with four pages fetched in parallel.
     _server.config.max_open_sockets = 4;
 
-    // Below the loop, on the WiFi core. HTTPD_DEFAULT_CONFIG runs the server at
-    // priority 5 on either core, so every request — a 400k-sample diagnostic, a
-    // JSON page, an OTA chunk — preempted the task that owns the panel and the
-    // keys. On core 0 it shares with WiFi, lwIP and NimBLE instead, which are
-    // all above it, and nothing on the key path is there.
+    // Below the loop, on core 0. HTTPD_DEFAULT_CONFIG runs the server at
+    // priority 5 on either core, so every request preempted the task that owns
+    // the panel and the keys. On core 0 it shares with lwIP instead, which is
+    // above it, and nothing on the key path is there.
     _server.config.task_priority = App::Plan::HTTPD_PRIO;
     _server.config.core_id       = App::core(App::Plan::HTTPD_CORE);
     _server.config.stack_size    = App::Plan::HTTPD_STACK;
@@ -128,9 +115,8 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
     // A phone that stops reading holds httpd in send() for this long, not the
     // default 5 s. Seconds.
     _server.config.send_wait_timeout = 2;
-    // A settings file carries the car file (decode rows and formulas by
-    // name): past the library's 16 kB with a full set (128 formulas alone
-    // are ~38 kB). The body is buffered by malloc, in PSRAM at this size.
+    // The app's cover art (/api/app/art) is the biggest body. Buffered by
+    // malloc, in PSRAM at this size.
     _server.maxRequestBodySize = 64 * 1024;
 
     // [mem] marks per step of begin() (serial only; memMark is app/BootLog's).
@@ -143,6 +129,9 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
         Cfg::Config::Guard g(*_cfg);
         snprintf(_bootName, sizeof(_bootName), "%s", _cfg->s().mdnsName.c_str());
     }
+    // Port 80 on every interface lwIP has, and with no WiFi in the image the
+    // only one is loopback: the app reaches it through the USB link
+    // (LinkSession's socket to 127.0.0.1:80). Nothing else can.
     _server.listen(80);
     mem("listen");
     // No Nagle on the server's sockets: httpd sends the headers and the body
@@ -157,28 +146,8 @@ void WebUi::begin(Cfg::Config& cfg, KeyEngine& engine, KeyMap& map,
     // The one handler for the whole table — see Route in WebUi.h.
     _server.onNotFound([this](PsychicRequest* r) { return dispatch(r); });
     mem("routes");
-#if !FEATURE_RECOVERY
-    // No OTA password: the web API that sets every password has none either.
-    // Its endpoints pass the same gate as every route (RequestGate.h). Not in
-    // the 2.0 main image: it never writes itself (src/boot/CrashGuard.h).
-    ElegantOTA.begin(&_server);
-    gateOta();
-#if FEATURE_GH_OTA
-    gateLocalOta();
-#endif
-    mem("ota");
-#endif
     if (_routesLost)
         LOGI("web", "%u route(s) did not fit the table — raise ROUTE_MAX\n", _routesLost);
-}
-
-// PsychicHttpServer keeps its endpoints protected; a pointer to that member,
-// formed through a class derived from it, reads them without a cast.
-namespace
-{
-    struct EndpointList : PsychicHttpServer {
-        static constexpr std::list<PsychicEndpoint*> PsychicHttpServer::*list() { return &EndpointList::_endpoints; }
-    };
 }
 
 RequestGate::Why WebUi::gateWhy(PsychicRequest* r)
@@ -190,29 +159,6 @@ RequestGate::Why WebUi::gateWhy(PsychicRequest* r)
                               m == HTTP_GET || m == HTTP_HEAD, r->path().c_str(),
                               r->header(RequestGate::HEADER).c_str());
 }
-
-// ElegantOTA registers its own handlers: /ota/start and /ota/upload pass the
-// gate (and stand down while a GitHub job owns OTA); its /update page cannot
-// send the header, so it is off and /update leads to the Плата page. A
-// refused request falls to onNotFound, where dispatch() says why.
-#if !FEATURE_RECOVERY
-void WebUi::gateOta()
-{
-    for (PsychicEndpoint* e : _server.*EndpointList::list()) {
-        const String u = e->uri();
-        if (u == "/ota/start" || u == "/ota/upload") {
-            e->setFilter([this](PsychicRequest* r) {
-#if FEATURE_GH_OTA
-                if (GhOta::busy()) return false;
-#endif
-                return gateWhy(r) == RequestGate::Why::Ok;
-            });
-        } else if (u == "/update") {
-            e->setFilter([](PsychicRequest*) { return false; });
-        }
-    }
-}
-#endif
 
 void WebUi::route(const char* path, http_method method, PsychicHttpRequestCallback fn)
 {
@@ -240,8 +186,7 @@ esp_err_t WebUi::dispatch(PsychicRequest* r)
     const http_method m = r->method();
     // Every handler runs under the settings lock (Cfg::Config::lock): the
     // panel menu writes Settings from net_svc, and a String read or assigned
-    // here while it does is a use-after-free. ElegantOTA's upload is not a
-    // table route, so a long upload never holds it.
+    // here while it does is a use-after-free.
     Cfg::Config::Guard cfgLock(*_cfg);
     // Before any route: the Host, and the header on a change (RequestGate.h).
     const RequestGate::Why why = gateWhy(r);
@@ -276,74 +221,12 @@ esp_err_t WebUi::dispatch(PsychicRequest* r)
 #endif
 }
 
-void WebUi::loop()
-{
-#if !FEATURE_RECOVERY
-    ElegantOTA.loop();
-#endif
-#if FEATURE_GH_OTA
-    GhOta::localTick();
-#endif
-}
-
 void WebUi::routes()
 {
-#if FEATURE_WEB_PAGE
-    // The app (web/, tools/gen_pages.py). Its screens are hash routes.
-    route("/", HTTP_GET, [](PsychicRequest* r) {
-        return replyPage(r, PAGE_APP_GZ, PAGE_APP_GZ_LEN);
-    });
-#else
-    // No settings page on the board: MegaOpen Companion and the WebUSB page
-    // carry it (web/ bundled). "/" keeps a firmware update and the WiFi.
-    // The header tells an app with its own copy of the page to use that one.
-    route("/", HTTP_GET, [](PsychicRequest* r) {
-        PsychicResponse resp(r);
-        resp.setCode(200);
-        resp.setContentType("text/html");
-        resp.addHeader("X-MegaOpen-Page", "rescue");
-        resp.setContent(RESCUE_PAGE);
-        return resp.send();
-    });
-#endif
-
-    // The page's lists (Catalog.h), ~11 kB: streamed (ChunkOut).
-    route("/api/catalog", HTTP_GET, [](PsychicRequest* r) {
-        ChunkOut out(r);
-        Catalog::write(out);
-        return out.finish();
-    });
-
-    // The log threshold is the registry's `logLevel` (RAM only, boot is INF):
-    // GET/POST /api/settings, and the panel menu's Service group.
-
-    // ?since=N: the live log (logLines). Without it, the log pipeline: ring
-    // counters always; the flash files where they exist.
-    // The tags seen this boot (they register on first use) and their own
-    // level, null = the global one: the «Журнал» card's per-tag rows.
-    // The page's own errors: a screen that failed to open, an uncaught
-    // exception. One line at WARN under [page], so the flash log and the
-    // push carry what the owner saw; on 2026-11-01 «невідоме значення…» on
-    // «Сигнали» in the car left no trace anywhere, the error lived in the
-    // phone's browser alone. Form fields: where (the screen), msg, req (the
-    // request that failed, if one did). At most one a second; folded to one
-    // line and cut, whatever the page sends.
-    route("/api/page/error", HTTP_POST, [](PsychicRequest* r) {
-        static uint32_t s_lastMs = 0;
-        const uint32_t now = millis();
-        if (now - s_lastMs < 1000) return r->reply(200, "text/plain", "OK");
-        s_lastMs = now;
-        String msg = paramStr(r, "msg"), req = paramStr(r, "req"), where = paramStr(r, "where");
-        auto fold = [](String& s, unsigned cap) {
-            s.replace('\n', ' ');
-            s.replace('\r', ' ');
-            if (s.length() > cap) s.remove(cap);
-        };
-        fold(msg, 160); fold(req, 80); fold(where, 24);
-        if (!msg.length()) return r->reply(400, "text/plain", "param msg");
-        LOGW("page", "%s: %s%s%s", where.c_str(), msg.c_str(), req.length() ? " @ " : "", req.c_str());
-        return r->reply(200, "text/plain", "OK");
-    });
+    // The app's routes only (MegaOpen 2.0, docs/design/megaopen-2.0.md §14):
+    // no page, no config editors. The log threshold is the registry's
+    // `logLevel` (RAM only, boot is INF): GET/POST /api/settings, and the
+    // panel menu's Service group.
 
     // What the head unit is, as MegaOpen Companion says it once per
     // connection (android board/DeviceInfo.kt): model, Android, the firmware
@@ -363,58 +246,14 @@ void WebUi::routes()
         return r->reply(200, "text/plain", "OK");
     });
 
-    route("/api/logs/tags", HTTP_GET, [](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        JsonArray a = d["tags"].to<JsonArray>();
-        const uint8_t n = Log::tagCount();
-        for (uint8_t i = 0; i < n; ++i) {
-            JsonObject o = a.add<JsonObject>();
-            o["tag"] = Log::tagName(i);
-            const uint8_t ov = Log::tagOverride(i);
-            if (ov < Log::LEVELS) o["lvl"] = Log::LEVEL_NAMES[ov];
-            else o["lvl"] = nullptr;
-        }
-        d["spec"] = Log::tagSpec();
-        return replyDoc(r, d);
-    });
-
     route("/api/logs", HTTP_GET, [](PsychicRequest* r) {
         if (r->hasParam("since")) return logLines(r, paramU32(r, "since", "0", 10));
         JsonDocument d(&PsramJson::instance());
         d["lines"]    = LogBus::lines();
         d["dropped"]  = LogBus::dropped();   // non-zero: the ring overflowed
         d["ringSize"] = LogBus::ringSize();
-#if FEATURE_LOGFS
-        d["mounted"] = LogFile::mounted();
-        d["mountError"] = LogFile::mountError();
-        d["buffered"] = LogFile::buffered();   // in RAM, not yet in /log/0.log
-        d["used"]    = LogFile::usedBytes();
-        d["total"]   = LogFile::totalBytes();
-        JsonArray files = d["files"].to<JsonArray>();
-        char p[LogFile::PATH_CAP];
-        for (int n = 0; n < LogFile::FILES; ++n) {
-            if (!LogFile::path(n, p, sizeof(p))) continue;
-            JsonObject f = files.add<JsonObject>();
-            f["n"]    = n;   // 0 = this boot, 1 = the boot before, ...
-            f["size"] = LogFile::size(n);
-        }
-#endif
         return replyDoc(r, d);
     });
-
-#if FEATURE_LOGFS
-    // /api/logs/file?n=1 — one boot's log as text. n=0 is still being written.
-    route("/api/logs/file", HTTP_GET, [](PsychicRequest* r) {
-        const int n = (int)paramU32(r, "n", "0", 10);
-        // This boot's file: an explicit dump, so the RAM buffer goes to flash
-        // first (the LogBus task writes it; this waits up to 500 ms).
-        if (n == 0) LogBus::flushAndWait(500);
-        char p[LogFile::PATH_CAP];
-        if (!LogFile::path(n, p, sizeof(p))) return r->reply(404, "text/plain", "no_log");
-        PsychicFileResponse resp(r, LittleFS, p, "text/plain", false);
-        return resp.send();
-    });
-#endif
 
     route("/api/status", HTTP_GET, [this](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
@@ -422,18 +261,7 @@ void WebUi::routes()
         return replyDoc(r, d);
     });
 
-    routesSettings();        // WebUiSettings.cpp: keymap, settings, the config file
-
-
-    // ElegantOTA's own update page cannot send X-MegaOpen, so it is off
-    // (gateOta()); its address leads to the Плата page, which updates.
-    route("/update", HTTP_GET, [](PsychicRequest* r) {
-        // 302, not the library's redirect() (301, which a browser keeps).
-        PsychicResponse resp(r);
-        resp.setCode(302);
-        resp.addHeader("Location", "/#board");
-        return resp.send();
-    });
+    routesSettings();        // WebUiSettings.cpp: GET/POST /api/settings
 
     // ?mode=recovery: the recovery image, entered by hand (src/boot/CrashGuard.h).
     route("/api/reboot", HTTP_POST, [](PsychicRequest* r) {
@@ -461,59 +289,16 @@ void WebUi::routes()
         return replyDoc(r, d);
     });
 
-
-    // ---- key routing ---------------------------------------------------------
-    // Where a press goes, per destination, as a class mask: the registry's
-    // route* entries (GET/POST /api/settings, staged for the keys task);
-    // each destination's mask and liveness is the keys chain of /api/health.
-
-    routesWifi();            // WebUiSettings.cpp
-
-
 #if FEATURE_DISPLAY_CAN
-    routesDisplay();
-    routesAffaMap();
-    routesMedia();
-    routesScreens();
+    routesMedia();           // WebUiMedia.cpp: /api/app/media, art, beat
 #endif
 #if FEATURE_VEHICLE_CAN
-    routesCan();
-#endif
-#if FEATURE_CAN2
-    routesCan2();
-#endif
-#if FEATURE_CAPTURE
-    routesCap();
-#endif
-#if FEATURE_GH_OTA
-    routesGhOta();
-#endif
-#if FEATURE_LOG_PUSH
-    routesCloud();
+    routesCan();             // WebUiCan.cpp: /api/can/ids, /api/can/sniff
 #endif
 #if FEATURE_DIAG
-    routesDiag();
+    routesDiag();            // WebUiMap.cpp: /api/diag, sources, watch, obd
 #endif
-    routesAlerts();
-#if FEATURE_RESISTIVE_KEYS
-    routesRes();
-#endif
-#if FEATURE_KNOBS
-    routesKnobs();
-#endif
-
-    routesCanbox();
-    routesMap();
-    routesRules();
-
-    // Wipes NVS including the WiFi credentials: the board returns in AP mode at
-    // http://192.168.4.1/ and the password is gone. Requires ?confirm=factory.
-    route("/api/factory", HTTP_POST, [this](PsychicRequest* r) {
-        if (paramStr(r, "confirm") != "factory")
-            return r->reply(400, "application/json",
-                            "{\"ok\":false,\"error\":\"confirm factory\"}");
-        LOGI("cfg", "FACTORY RESET — NVS wiped, rebooting into AP mode");
-        _cfg->factoryReset();
-        return replyAndRestart(r, "{\"ok\":true,\"note\":\"AP mode after reboot\"}");
-    });
+    routesAlerts();          // WebUiMap.cpp: /api/alerts, /api/live
+    routesCanbox();          // WebUiCan.cpp: /api/messages, /api/canbox/last
+    routesMap();             // WebUiMap.cpp: GET /api/map
 }

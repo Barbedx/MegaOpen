@@ -28,30 +28,15 @@ static void IRAM_ATTR canIsr()
 
 namespace
 {
-    constexpr uint32_t NO_REQUEST = 0xFFFFFFFFu;
-
-    // What says "wrong rate" while listening (MCP2518FD datasheet DS20006027,
-    // CiBDIAG0/1; NOT YET CHECKED ON THE CHIP). The controller's TEC/REC are
-    // documented as reset and inactive in listen-only, so they are read but
-    // not relied on. Receive-side only: bit and ACK errors are a transmitter's,
-    // and we never transmit.
-    //   BDIAG1: DCRCERR 29, DSTUFERR 28, DFORMERR 27, NCRCERR 21, NSTUFERR 20,
-    //           NFORMERR 19 (sticky flags; the reset in end() clears them)
-    //   BDIAG0: DRERRCNT 23:16, NRERRCNT 7:0 (receive error counts)
-    constexpr uint32_t BDIAG1_RX_ERRORS = (1u << 29) | (1u << 28) | (1u << 27) |
-                                          (1u << 21) | (1u << 20) | (1u << 19);
-    constexpr uint32_t BDIAG0_RX_COUNTS = 0x00FF00FFu;
     // CiTREC (DS20005688 §4.4): TXBO 21 bus off, TXBP 20 transmit error passive.
     constexpr uint32_t TREC_TXBO = 1u << 21, TREC_TXBP = 1u << 20;
 
-    // How often the search reads the error registers (SPI, ~20 us each).
+    // How often normal mode reads the error registers (SPI, ~20 us each).
     constexpr uint32_t ERR_CHECK_MS   = 100;
     // A begin() that failed for any reason but a mode timeout: the chip itself.
     constexpr uint32_t RETRY_MS       = 5000;
-    // "Still no bus": once after the first fruitless round, then this often.
-    constexpr uint32_t QUIET_LOG_MS   = 600000;
     constexpr uint32_t PUBLISH_MS     = 250;
-    // The locked controller's error registers, for the status only.
+    // The controller's error registers, for the status only.
     constexpr uint32_t STATUS_READ_MS = 1000;
 
     inline unsigned kbps(uint32_t bps) { return (unsigned)(bps / 1000); }
@@ -63,22 +48,11 @@ Mcp2518Source& Mcp2518Source::instance()
     return s;
 }
 
-void Mcp2518Source::configure(uint32_t manualBps, uint32_t savedBps)
-{
-    _manual = Bus::Autobaud::valid(manualBps) ? manualBps : 0;
-    _saved  = Bus::Autobaud::valid(savedBps) ? savedBps : 0;
-}
-
 void Mcp2518Source::setNotifyTask(TaskHandle_t t) { s_notify = t; }
-
-void Mcp2518Source::requestRate(uint32_t manualBps)
-{
-    _req.store(manualBps, std::memory_order_release);
-}
 
 uint32_t Mcp2518Source::bitrate() const
 {
-    return (_live && _ab.state() != Bus::Autobaud::State::Searching) ? _ab.rate() : 0;
+    return _live ? Bus::TxGate::BITRATE : 0;
 }
 
 void Mcp2518Source::stop()
@@ -92,10 +66,10 @@ void Mcp2518Source::stop()
     _live = false;
 }
 
-bool Mcp2518Source::start(uint32_t bps, uint32_t nowMs)
+bool Mcp2518Source::start(uint32_t nowMs)
 {
     stop();
-    ACAN2517FDSettings s(ACAN2517FDSettings::OSC_40MHz, bps, DataBitRateFactor::x1);
+    ACAN2517FDSettings s(ACAN2517FDSettings::OSC_40MHz, Bus::TxGate::BITRATE, DataBitRateFactor::x1);
     // Listen-only, the board's way on the car bus. Normal mode (classic 2.0B)
     // only for the diagnostic read the owner switched on (setTransmit()).
     s.mRequestedMode = _tx ? ACAN2517FDSettings::Normal20B : ACAN2517FDSettings::ListenOnly;
@@ -117,9 +91,8 @@ bool Mcp2518Source::start(uint32_t bps, uint32_t nowMs)
     _begun = true;           // even a failed begin() may have attached and created
     ++_restarts;
     _beginErr = err;
-    _rateFrames = 0;
-    _ab.started(nowMs);
-    _errCheckAtMs = nowMs;
+    _anyRx = false;
+    (void)nowMs;
     if (err) {
         // A half-started controller (mode timeout) would keep its ISR attached
         // and its task alive with nobody draining: stop it.
@@ -141,18 +114,10 @@ bool Mcp2518Source::begin()
         _spiUp = true;
     }
     const uint32_t now = millis();
-    _ab.begin(_manual, _saved, now);
-    const bool ok = start(_ab.rate(), now);
-    if (_manual)
-        LOGI("can2", "MCP2518FD listen-only at %uk, set by hand; cs=GPIO%d int=GPIO%d%s",
-                       kbps(_manual), (int)Board::PIN_CAN2_CS, (int)Board::PIN_CAN2_INT,
-                       ok ? "" : " - begin FAILED");
-    else
-        LOGI("can2", "MCP2518FD listen-only, finding the rate: %uk first (%s); "
-                       "cs=GPIO%d int=GPIO%d%s",
-                       kbps(_ab.rate()), _saved ? "saved" : "default",
-                       (int)Board::PIN_CAN2_CS, (int)Board::PIN_CAN2_INT,
-                       ok ? "" : " - begin FAILED");
+    const bool ok = start(now);
+    LOGI("can2", "MCP2518FD listen-only at %uk; cs=GPIO%d int=GPIO%d%s",
+                   kbps(Bus::TxGate::BITRATE), (int)Board::PIN_CAN2_CS, (int)Board::PIN_CAN2_INT,
+                   ok ? "" : " - begin FAILED");
     if (!ok) {
         LOGI("can2", "begin err=0x%lX (no chip, or a 2515 board?); retrying every %u s",
                        (unsigned long)_beginErr, (unsigned)(RETRY_MS / 1000));
@@ -179,76 +144,12 @@ void Mcp2518Source::service(uint32_t nowMs)
                            !_live ? "controller down" : passiveOrOff ? "error passive / bus off" : "transmit errors",
                            (unsigned)tec, (unsigned long)trec);
             _tx = false;
-            if (_live) start(_ab.rate(), nowMs);
+            if (_live) start(nowMs);
         }
     }
 
-    // A rate set (or cleared) on the web: start the search over, listen-only.
-    const uint32_t req = _req.exchange(NO_REQUEST, std::memory_order_acq_rel);
-    if (req != NO_REQUEST) {
-        _tx = false;
-        _manual = Bus::Autobaud::valid(req) ? req : 0;
-        _ab.begin(_manual, _saved, nowMs);
-        const bool ok = start(_ab.rate(), nowMs);
-        LOGI("can2", "rate %s: listening at %uk%s",
-                       _manual ? "set by hand" : "back to auto", kbps(_ab.rate()),
-                       ok ? "" : " - begin FAILED");
-        if (!ok) _retryAtMs = nowMs + RETRY_MS;
-    }
-
-    if (!_live) {
-        if (_spiUp && (int32_t)(nowMs - _retryAtMs) >= 0) {
-            const bool ok = start(_ab.rate(), nowMs);
-            if (!ok) {
-                const bool modeOnly = _beginErr == ACAN2517FD::kRequestedModeTimeOut;
-                // Listen-only is reached at the first bus idle; a wrong rate
-                // on a busy bus can miss that within begin()'s 10 ms. That is a
-                // verdict on the rate, not the chip: move on. Not at once: a
-                // bus held dominant never goes idle at any rate, and begin()
-                // spins 10 ms each time, so the next try waits one dwell.
-                if (modeOnly && _ab.state() == Bus::Autobaud::State::Searching) {
-                    _ab.observe(nowMs, 0, 1);
-                    _retryAtMs = nowMs + Bus::Autobaud::DEFAULT_DWELL_MS;
-                } else {
-                    _retryAtMs = nowMs + RETRY_MS;
-                }
-            }
-        }
-    } else if (_ab.state() == Bus::Autobaud::State::Searching &&
-               (uint32_t)(nowMs - _errCheckAtMs) >= ERR_CHECK_MS) {
-        _errCheckAtMs = nowMs;
-        const uint32_t d0 = g_can.diagInfos(0);
-        _bdiag1 = g_can.diagInfos(1);
-        _trec = g_can.errorCounters();
-        const uint32_t errors = ((_bdiag1 & BDIAG1_RX_ERRORS) ? 1u : 0u) +
-                                ((d0 & BDIAG0_RX_COUNTS) ? 1u : 0u) + (_trec & 0xFFu);
-        const uint32_t was = _ab.rate();
-        const uint32_t cyclesWas = _ab.cycles();
-        switch (_ab.observe(nowMs, _rateFrames, errors)) {
-            case Bus::Autobaud::Step::Lock:
-                LOGI("can2", "bus found: %uk, %lu clean frames, listen-only",
-                               kbps(was), (unsigned long)_rateFrames);
-                break;
-            case Bus::Autobaud::Step::Next:
-                // Only the first round is told rate by rate; after that the
-                // search goes round quietly and says so every 10 minutes.
-                if (errors && cyclesWas == 0)
-                    LOGI("can2", "%uk: errors (bdiag1=0x%08lX) after %lu frames - "
-                                   "not this rate", kbps(was), (unsigned long)_bdiag1,
-                                   (unsigned long)_rateFrames);
-                if (_ab.cycles() != cyclesWas &&
-                    (_ab.cycles() == 1 || (uint32_t)(nowMs - _quietLogAtMs) >= QUIET_LOG_MS)) {
-                    _quietLogAtMs = nowMs;
-                    LOGI("can2", "no clean frames at 500k/250k/125k/1M (round %lu, "
-                                   "%lu rejected for errors); still listening",
-                                   (unsigned long)_ab.cycles(), (unsigned long)_ab.rejected());
-                }
-                if (!start(_ab.rate(), nowMs)) _retryAtMs = nowMs;
-                break;
-            case Bus::Autobaud::Step::Stay:
-                break;
-        }
-    }
+    if (!_live && _spiUp && (int32_t)(nowMs - _retryAtMs) >= 0 && !start(nowMs))
+        _retryAtMs = nowMs + RETRY_MS;
 
     if ((uint32_t)(nowMs - _fpsAtMs) >= 1000) {
         _fpsAtMs = nowMs;
@@ -262,9 +163,7 @@ void Mcp2518Source::publish(uint32_t nowMs)
 {
     static uint32_t s_readAtMs = 0;
     // The status registers, once a second, on this task (it owns the SPI).
-    // While searching, service() has just read them.
-    if (_live && _ab.state() != Bus::Autobaud::State::Searching &&
-        (uint32_t)(nowMs - s_readAtMs) >= STATUS_READ_MS) {
+    if (_live && (uint32_t)(nowMs - s_readAtMs) >= STATUS_READ_MS) {
         s_readAtMs = nowMs;
         _trec = g_can.errorCounters();
         _bdiag1 = g_can.diagInfos(1);
@@ -272,9 +171,7 @@ void Mcp2518Source::publish(uint32_t nowMs)
     _publishAtMs = nowMs;
     Status s;
     s.live          = _live;
-    s.state         = (uint8_t)_ab.state();
-    s.bps           = _ab.rate();
-    s.detected      = _ab.detected();
+    s.bps           = bitrate();
     s.fps           = _fps;
     s.frames        = _frames;
     s.fdDropped     = _fdDropped;
@@ -291,13 +188,11 @@ void Mcp2518Source::publish(uint32_t nowMs)
     s.txFrames      = _txFrames;
     s.bdiag1        = _bdiag1;
     s.restarts      = _restarts;
-    s.cycles        = _ab.cycles();
-    s.rejected      = _ab.rejected();
     s.beginErr      = _beginErr;
     _snap.publish(s);
 }
 
-size_t Mcp2518Source::drain(Frame* out, size_t max, uint32_t)
+size_t Mcp2518Source::drain(Frame* out, size_t max, uint32_t nowMs)
 {
     if (!_live) return 0;
     // Service the chip on a flag, or on INT simply being low: the level is the
@@ -332,7 +227,7 @@ size_t Mcp2518Source::drain(Frame* out, size_t max, uint32_t)
         f.source = Frame::SRC_VH_CAN;
     }
     _frames += (uint32_t)n;
-    _rateFrames += (uint32_t)n;
+    if (n) { _anyRx = true; _lastRxMs = nowMs; }
     _fpsCount += (uint32_t)n;
     return n;
 }
@@ -350,18 +245,23 @@ IVehicleSource::Stats Mcp2518Source::stats() const
 bool Mcp2518Source::setTransmit(bool on, uint32_t nowMs)
 {
     if (on == _tx) return true;
-    // Normal mode on a wrong rate would put error frames on the car's bus:
-    // only a rate the search locked, or the one set by hand once a frame
-    // has come in at it (a wrong hand-set rate hears nothing).
-    if (on && (_txFault || !_live || (_manual ? _rateFrames == 0 : !_ab.locked()))) return false;
+    // Normal mode on a silent bus (the car off, or not 500k) would put error
+    // frames on it: only while the bus is heard and no fault is latched.
+    if (on) {
+        const Bus::TxGate::Why why = Bus::TxGate::check(_live, _txFault, _anyRx, _lastRxMs, nowMs);
+        if (why != Bus::TxGate::Why::Ok) {
+            LOGD("can2", "normal mode refused: %s", Bus::TxGate::whyName(why));
+            return false;
+        }
+    }
     _tx = on;
-    const bool ok = start(_ab.rate(), nowMs);
+    const bool ok = start(nowMs);
     _txCheckAtMs = nowMs;
     LOGI("can2", "%s at %uk%s", on ? "normal mode (diagnostic read)" : "back to listen-only",
-                   kbps(_ab.rate()), ok ? "" : " - begin FAILED");
+                   kbps(Bus::TxGate::BITRATE), ok ? "" : " - begin FAILED");
     if (!ok) {
         _tx = false;
-        start(_ab.rate(), nowMs);
+        start(nowMs);
         _retryAtMs = nowMs + RETRY_MS;
         return false;
     }

@@ -2,8 +2,8 @@
 
 Firmware for a LilyGO **T-2CAN** (ESP32-S3) in a Renault Mégane II CC. It drives
 the OEM AFFA display panel (Carminat), emulates a Raise/RAV4 canbox towards an
-Android head unit over UART, talks to an iPhone over BLE, and listens to the
-car's CAN. Read `ARCHITECTURE.md` for the block diagram, task table and source
+Android head unit over UART, talks to MegaOpen Companion over USB, and listens
+to the car's CAN (2.0: no WiFi or BLE in the main image). Read `ARCHITECTURE.md` for the block diagram, task table and source
 map; this file is the "where do I look" index for a session in the car.
 
 ## Rules for a session
@@ -75,23 +75,29 @@ map; this file is the "where do I look" index for a session in the car.
 
 ## Reaching the board
 
+Since 2.0 (F2) the main image has **no WiFi, Bluetooth, TLS or littlefs**:
+Companion over USB is the only way in (its link pipes HTTP to the board's
+`127.0.0.1:80`; `tools/usb_link.py` does the same from a PC). The `/api/*`
+routes below are the ones the app uses; the page and the config editors are
+gone from the board.
+
 | where | address |
 | --- | --- |
-| car (board's own AP `MegaOpen-XXXX`, pass `megaopen`) | `http://192.168.4.1` |
-| home WiFi | the router's IP for `megaopen`, or the panel menu's Network row |
+| car / bench, main image | USB: Companion, or `python tools/usb_link.py` on a PC |
+| recovery image (its own AP `MegaOpen-XXXX`, pass `megaopen`) | `http://192.168.4.1` |
 
 ## First look when something is wrong
 
 0. After a drive, grab everything at once: `tools/car_report.sh http://<board>`
-   (status, health, settings, map, both boots' logs, a summary.txt; GETs only).
+   (status, health, settings, map, the log; GETs only; over the USB link since
+   2.0, see BACKLOG «Findings» 2026-12-14).
 1. `GET /api/health` — one object per chain with `state` and `code` (the words
    live in `web/i18n/*.json` as `w.<code>`; error replies are codes too, `e.<code>`):
    `panel`, `media`, `clock`, `keys` (+ `dest` masks), `ancs`, `hu`, `knobs`,
-   `lights`, `app` (Companion: USB, BLE or none), `phone`. Start from the `code`.
-2. `GET /api/status` — build hash, boot number (`boots`), uptime, heap, RSSI;
+   `lights`, `app` (Companion: USB or none), `phone` (always off). Start from the `code`.
+2. `GET /api/status` — build hash, boot number (`boots`), uptime, heap;
    `usb` — the link in three layers (bus `sof`, `addressed`, `mounted`, the app).
-3. `GET /api/logs?since=0` — live log ring; `GET /api/logs/file` — the flash
-   log (survives reboots, written on warnings and before a reboot).
+3. `GET /api/logs?since=0` — live log ring (RAM; no flash log since 2.0).
 4. Periodic lines every 10 s tell the story without a debugger:
 
 | tag | what |
@@ -101,16 +107,13 @@ map; this file is the "where do I look" index for a session in the car.
 | `[panel]`, `[disp]`, `AFFA` | registration phase, posted/delivered renders, failStreak |
 | `[key]` | key latency p50/p99, drops, source counts |
 | `[hu]` | head-unit UART: acks, replies, desync, drops |
-| `[car]`, `[can2]` | car CAN (MCP2518FD): fps, autobaud, overflows |
+| `[car]`, `[can2]` | car CAN (MCP2518FD, fixed 500k): fps, overflows, normal mode |
 | `[ui]`, `[media]` | glass policy, now-playing source |
-| `[ble]` | iPhone link, AMS/HID queues |
 | `[ota]` | trial / CONFIRMED / rolling back |
 | `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
 | `[link]` | Companion: BLE subscribe, HELLO, gone, `app via usb`, `ble` or `none` |
 | `[app]` | what the head unit is, said by Companion on each connection: model, Android, the firmware build and its date, the launcher's and the canbox decoder's versions |
 | `[page]` | the web page's own errors, sent by the page: which screen, the text, the request that failed |
-| `[push]` | log push to GitHub: file sent, bytes queued, GitHub's refusal |
-| `[sync]` | the car file's copy on GitHub: uploaded, taken, which side is newer, a conflict, GitHub's refusal |
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
 | `[mem]`, `[win]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps (`W [stk] low` when a stack runs short) |
 
@@ -131,26 +134,19 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | head unit shows nothing / wrong | health `hu`; `/api/canbox/last?in=1`; `/api/messages` | `src/app/HuTask.*`, `src/app/HuLink.*`, `src/proto/canbox/Rav4Emitter.*`, `src/sinks/CanboxUartSink.*`; `docs/raise-protocol.md`, `docs/hu-decoder.md` |
 | track title from HU | `[media]` | `src/media/HuMediaSource.*`, `MediaRouter.*` |
 | track / cover from the head unit's apps | health `app`, `media`; `/api/media` | `src/media/AppMediaSource.*`, routes `/api/app/media`, `/api/app/art`; Companion `android/`; `docs/design/companion-media.md` |
-| Companion does not connect (USB / BLE) | health `app`; `/api/status` `usb`, `ble`; `[link]`, `[usb]` | `src/link/AppLink.*`, `LinkSession.*`, `UsbPipe.*`, `BlePipe.*`; `docs/design/usb-link.md` |
-| iPhone: no track / clock / notifications | health `phone`, `media`, `clock`, `ancs`; `[ble]` | `src/ble/*` (the hub, HID, the Apple AMS/ANCS and CTS clients, `bluetooth.cpp`), `src/media/AmsMediaSource.*` |
+| Companion does not connect (USB) | health `app`; `/api/status` `usb`; `[link]`, `[usb]` | `src/link/AppLink.*`, `LinkSession.*`, `UsbPipe.*`; `docs/design/usb-link.md` |
 | car value wrong / missing | «Мапа» page `#map` (`/api/map?live=1`), `[car]`, `[can2]` | `src/vehicle/decode_defaults.inc` (factory rows), `CanDecode.*`, `Signals.*`, `Derived.*` (gear, consumption, range); ids in `docs/megane-can-ids.md`, `docs/signal-glossary.md`; car checklist `docs/car-test-can-signals.md` |
-| new signal not shown | since 1.12.18 the car file keeps only the owner's differences, so a new factory row is live at once; one the owner bound or switched off stays theirs | «Мапа» › Сигнали; `src/cfg/CarFile.cpp` (`putDecode`/`getDecode`) |
-| tyre warning (the app's), wheel speeds missing | `/api/tyres` (`wheels`, `bound`); «Авто» › Колеса: «Додати колеса в мапу»; the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../car/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`); `WebUiMap.cpp` (`/api/tyres`), `web/js/70-car.js` |
-| a rule does not fire / popup spam | `[rule]`; `GET /api/rules` (each row's live state) | `src/vehicle/Rules.*` (engine), `src/app/CarRules.cpp` (popups, fire; the car task runs it, `CarTask.cpp`), `src/app/RuleActions.cpp`, `src/net/WebUiRules.cpp` |
-| car CAN silent | `[can2]` autobaud, `ab=searching` | `src/bus/Mcp2518Source.*`, `Autobaud.*`, `src/app/CarTask.*` |
+| new signal not shown | the decode rows are built into the image since 2.0 (no car file): a new factory row is live after a rebuild and flash | `src/vehicle/decode_defaults.inc`, `src/cfg/CarDefaults.h` |
+| tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../car/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |
+| a rule does not fire / popup spam | `[rule]` | `src/vehicle/Rules.*` (engine; the built-in rules, `CarDefaults.h`), `src/app/CarRules.cpp` (popups, fire; the car task runs it, `CarTask.cpp`), `src/app/RuleActions.cpp` |
+| car CAN silent | `[can2]` `live`, `fps`, `bps=500000` | `src/bus/Mcp2518Source.*` (fixed 500k, listen-only; normal mode through `TxGate.h`), `src/app/CarTask.*` |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
-| web page broken | browser console | `web/js/*.js` (built into the image by `tools/gen_pages.py`), `src/net/WebUi*.cpp` |
+| web page broken (the app's copy) | the app's WebView console | `web/js/*.js` (built by `tools/gen_pages.py` for the app; not in the image since 2.0), `src/net/WebUi*.cpp` (the routes left) |
 | boot loop / recovery image / update | `[boot]` (`crash guard`, `RECOVERY image ... why=`), `[ota]`; MO HELLO_ACK `image`, `why`, `crashes`; the recovery page `http://192.168.4.1/` (`/status`) | main: `src/boot/CrashGuard.*` (3 panic/WDT resets under 60 s: otadata to factory, NVS `boot/why`=crashes; power-on and brown-out neither count nor clear; «Recovery mode» in the panel menu, MO `REBOOT 1`, `/api/reboot?mode=recovery`: why=manual), `BootLogic.h` (the decisions, `test_boot`); recovery image: `src/recovery/*` (env:recovery: USB link, AP with one upload page, `OtaFlash` into ota_0), `src/boot/RecoveryProto.*`, `OtaSession.*`; table `partitions_16mb.csv`; `docs/design/mo-protocol-2.0.md` §4-§6 |
-| reboots / heap low | `[hb]`, `[mem]`, flash log | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
-| WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
-| web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
-| remote log not arriving | `/api/cloud` (`conn.state`, `conn.err`, `cats` `logs`/`can`), `[push]` | `src/net/Cloud.*` (the facade), `WebUiCloud.cpp` (routes), `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
-| settings / car config / app file not on GitHub / not taken from it | `/api/cloud` (`cats` `settings`/`car`/`app`: `on`, `state`, `err`, `sha`), `/api/cloud/devices`, `[sync]` | `src/net/Cloud.*`, `WebUiCloud.cpp`, `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText`; design `docs/design/cloud-sync.md` |
-| remote log not arriving | `/api/logpush` (`state`, `err`), `[push]` | `src/net/LogPush.*`, `NetJob.*`; the files: `gh api repos/Barbedx/megaopen-logs/contents/mo-XXXX` or clone the repo |
-| car config not on GitHub / not taken from it | `/api/cfgsync` (`verdict`, `err`, the three shas), `[sync]` | `src/net/CfgSync.*`, `CfgSyncLogic.h` (who is newer), `src/cfg/CarStore.cpp` (`text`, `backup`), `WebUi::carFromText` |
+| reboots / heap low | `[hb]`, `[mem]`, the coredump | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | indicators (UCH DF012/DF013), belts raw (0x651 b2) | `/api/diag` `uch` (`state`, `r14`, `r15`, sides), `belt` (`raw`, fields); `[diag] uch`, `[diag] belts` | `src/app/CarDiag.*` (`uchLoop`), `src/diag/ClimDiag.*` (`decode2114`, `decode2115`) |
 | Check Injection / limp mode, engine faults | `/api/diag` `eng` (`dtc`, `vbat`, `flag181`, `flag551`, `why`, `watch`; `?live=1` every read by name); `[diag] engine` (stop-frame: raw + every field by DDT name; start, stop, stall, flags), `[diag] engw` (the watch's raw replies) | `src/app/CarDiag.*` (`engLoop`, `engWatch`), `src/diag/S3000.*` (the DDT table, `tools/gen_s3000.py`), `src/diag/ClimDiag.*` (`decodeEngDtc`, `engDtcName`); DDT `../ddt-db/x84/S3000_A791_Can_1_X84.json` |
-| OBD adapter (pyren / RenScan / Car Scanner through the board) | `/api/obd` (`on`, `armed`, `state`, counters, `elm`: listening, client, owner), `[obd]` | `src/diag/ObdGate.*` (pairs, tiers, ISO-TP), `src/app/CarDiag.cpp` (`obdLoop`, `obdCall`), `src/diag/ElmEngine.*` (the ELM327 text), `src/app/ObdElm.*` (TCP 35000, `/api/obd/elm` for Companion's bridge `android/.../diag/ElmBridge.kt`), `src/net/WebUiMap.cpp` (`/api/obd*`); `docs/design/obd-adapter.md` |
+| OBD adapter (pyren / RenScan / Car Scanner through the board) | `/api/obd` (`on`, `armed`, `state`, counters, `elm`: owner, counters), `[obd]` | `src/diag/ObdGate.*` (pairs, tiers, ISO-TP), `src/app/CarDiag.cpp` (`obdLoop`, `obdCall`), `src/diag/ElmEngine.*` (the ELM327 text), `src/app/ObdElm.*` (`/api/obd/elm` for Companion's bridge `android/.../diag/ElmBridge.kt`; the board's own TCP 35000 went with WiFi in 2.0), `src/net/WebUiMap.cpp` (`/api/obd*`); `docs/design/obd-adapter.md` |
 | climate read (cabin temp) | `/api/diag` (`state`, `last`, `reply`), `[diag]`, `W [can2] diagnostic read stopped` | `src/app/CarDiag.*`, `src/diag/ClimDiag.*`, `src/bus/Mcp2518Source.*` (`setTransmit`, `send`) |
 | who sends on CAN A, in what order; normal mode on/off | `/api/sources` (each source's state), `[diag]`, `[obd]`, `[can2] normal mode` | `src/diag/Scheduler.*` (one request in flight by priority: app, engine, UCH, climate, DDT watch; leases; gates; the app's ECU hold), `src/diag/IsoTp.*` (the one ISO-TP), `src/app/CarDiag.cpp` (the glue); `docs/design/can-architecture.md` |
 | a DDT parameter (watch row) missing / parked | `/api/watch` (rows, `state`, `value`), `/api/sources` `ddt_watch`, `[diag] DDT watch` | `src/diag/DdtWatch.*`, the car file's `watch` (`src/cfg/CarFile.cpp`), `CarDiag::ddtLoop` |

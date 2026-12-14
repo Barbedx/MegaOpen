@@ -17,7 +17,7 @@ of the generated translation unit gives the exact bytes a browser gets: the app
 
 This is a syntax and wiring check. It does not open a browser and it cannot tell
 you a page WORKS: that takes a browser on the live board.
-Its companion is tools/check_nav.py, which proves the links resolve.
+(tools/check_nav.py, which proved the board served it, went in 2.0: the page is the app's.)
 """
 import gzip, os, re, shutil, subprocess, sys, tempfile
 

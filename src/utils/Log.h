@@ -28,7 +28,7 @@ namespace Log {
 
     // Where a line can go (docs/design/logging.md): each takes lines up to its
     // own level, set by logWeb / logFlash / logPush / logSerial.
-    enum Sink : uint8_t { SINK_WEB = 0, SINK_FLASH, SINK_PUSH, SINK_SERIAL, SINK_COUNT };
+    enum Sink : uint8_t { SINK_WEB = 0, SINK_SERIAL, SINK_COUNT };
 }
 
 // Native (host) test build: no-op stubs so the portable logic layer links

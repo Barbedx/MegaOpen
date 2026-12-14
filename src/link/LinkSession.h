@@ -3,12 +3,11 @@
 #include <stdint.h>
 #include "../Features.h"
 
-// One app on one transport (docs/design/usb-link.md): the frames, HTTP piped
-// to the board's own web server on 127.0.0.1, the alerts pushed as events,
-// the app's internet. What moves the bytes is a Pipe: the USB vendor
-// interface (UsbPipe) or a BLE GATT service (BlePipe). Every session is
-// served by the one "applink" task (AppLink.cpp); only the net calls come
-// from another task (NetJob).
+// One app on the USB link (docs/design/usb-link.md): the frames, HTTP piped
+// to the board's own web server on 127.0.0.1, the alerts pushed as events.
+// What moves the bytes is a Pipe (UsbPipe, the vendor interface). The
+// session is served by the one "applink" task (AppLink.cpp). The board has
+// no internet of its own since 2.0: the app's NET frames are gone.
 namespace Link
 {
     // The link's protocol (docs/design/usb-link.md), said in HELLO; the app
@@ -23,15 +22,6 @@ namespace Link
     constexpr uint16_t reqOf(uint16_t x) { return x >> 4; }
     constexpr uint32_t IDLE_MS = 15000;    // a channel this quiet is closed
     constexpr uint32_t ALIVE_MS = 3000;    // a frame this recent: the app is there
-    // The app's internet: 16 kB of credit at a time.
-    constexpr size_t   NET_WINDOW = 16384;
-
-    struct NetHead {
-        int     status = 0;
-        int64_t len = -1;          // -1: the app does not know
-        char    url[512] = {0};    // where it ended up, after the redirects
-    };
-
     // What every transport counts the same way.
     struct SessionStats {
         bool     up = false;          // the transport has a host / peer
@@ -64,7 +54,7 @@ namespace Link
     class Pipe {
     public:
         virtual ~Pipe() = default;
-        virtual const char* tag() const = 0;    // "usb", "ble": the log's and the API's name
+        virtual const char* tag() const = 0;    // "usb": the log's and the API's name
         virtual bool up() = 0;                  // a host / a subscribed peer is there
         virtual size_t read(uint8_t* buf, size_t n) = 0;   // what is there
         // A frame may start now (USB: the FIFO is empty, LinkFrame.h usbFiller).
@@ -102,20 +92,9 @@ namespace Link
         // ---- any task ----------------------------------------------------
         bool alive() const;                     // up, and a frame lately
         bool helloDone() const { return _hello; }
-        bool netAvailable() const { return _hello && _appNet && alive(); }
         void stats(SessionStats& out) const;
 
-        // The board's own GitHub requests carried by the app (AppLink.h);
-        // one at a time, any task but applink.
-        bool netOpen(const char* method, const char* url, const char* const* headers,
-                     const uint8_t* body, size_t len, uint32_t timeoutMs, NetHead& head,
-                     const char*& why, void (*wake)());
-        int  netRead(uint8_t* buf, size_t n, uint32_t timeoutMs, void (*wake)());
-        void netClose(void (*wake)());
-
     private:
-        enum class NetSt : uint8_t { Idle, Send, Head, Body, Fail };
-        static constexpr uint32_t NET_ACK_STEP = 4096;
         static constexpr uint32_t TX_GIVE_UP_MS = 3000;
         static constexpr uint32_t TX_GONE_MS = 20;
         // While the host is writing to us and not reading: its frames (a new
@@ -171,10 +150,6 @@ namespace Link
         void onRequest(const Frame& f);
         bool pumpOne(uint32_t now);
         bool eventOne(uint32_t now);
-        bool netOne();
-        void netFail(const char* why);
-        void netService();
-        void onNet(const Frame& f);
         void hello(const Frame& f);
         void onFrame(const Frame& f);
         void down();
@@ -186,8 +161,8 @@ namespace Link
         Chan         _ch[CHANS];
         uint8_t      _rx[RX_CHUNK];
         uint8_t      _body[MAX_PAYLOAD];
-        // Out: one data frame (HTTP, an event, the net request) and a few
-        // control frames (PONG, HELLO_ACK, NET_ACK, NET_CANCEL, 91), sent at
+        // Out: one data frame (HTTP, an event) and a few control frames
+        // (PONG, HELLO_ACK, 91), sent at
         // frame boundaries before the data.
         Out          _data;
         Out          _ctl[CTL_SLOTS];
@@ -215,30 +190,6 @@ namespace Link
         volatile bool     _anyRx = false;
         SessionStats _st;
 
-        // ---- the app's internet: one transfer at a time --------------------
-        // The requester fills the request and sets Send; applink sends it and
-        // moves the state on as the app answers; the body comes through a
-        // stream buffer, the requester's to read. Every transfer has its own
-        // number (the frames' chan), so a late frame of a cancelled one is
-        // dropped.
-        volatile NetSt     _netSt = NetSt::Idle;
-        uint16_t           _netId = 0;
-        char               _netReq[MAX_PAYLOAD];
-        size_t             _netReqLen = 0;
-        const uint8_t*     _netBody = nullptr;
-        size_t             _netBodyLen = 0;
-        size_t             _netAt = 0;        // body bytes framed so far (applink's)
-        bool               _netReqOut = false; // the NET_REQ frame made (applink's)
-        NetHead            _netHead;
-        char               _netWhy[40] = {0};
-        StreamBufferHandle_t _netSb = nullptr;
-        StaticStreamBuffer_t _netSbStruct;
-        volatile uint32_t  _netTaken = 0;     // bytes the requester read
-        uint32_t           _netAcked = 0;     // what the app was last told
-        volatile bool      _netEof = false;
-        volatile bool      _netCancel = false;
-        volatile uint16_t  _netCancelId = 0;  // the transfer the cancel is for
-        bool               _appNet = false;   // the app's HELLO offered it
     };
 }
 #endif

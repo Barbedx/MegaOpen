@@ -1,7 +1,6 @@
 #include "../Features.h"
 #include "CarTask.h"
 #include "CarTaskOwn.h"
-#include "OtaMode.h"
 #include "UiTask.h"
 #include "../utils/PsHeap.h"
 #include <Preferences.h>
@@ -13,14 +12,10 @@
 #include "../utils/Snapshot.h"
 #include "freertos/queue.h"
 #include <esp_heap_caps.h>
-#include <WiFi.h>
 #include "HuLink.h"
 #include <new>
 #include <atomic>
 #include <string.h>
-#if FEATURE_CAPTURE
-#include "../capture/CanRecorder.h"
-#endif
 
 namespace App
 {
@@ -133,8 +128,6 @@ namespace App
                 st->set(Vehicle::SIG_BOARD_HEAP_MIN, (int32_t)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), now, BOARD);
                 st->set(Vehicle::SIG_BOARD_PSRAM, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), now, BOARD);
                 st->set(Vehicle::SIG_BOARD_UPTIME, (int32_t)(now / 60000), now, BOARD);
-                if (WiFi.isConnected()) st->set(Vehicle::SIG_WIFI_RSSI, WiFi.RSSI(), now, BOARD);
-                else st->clear(Vehicle::SIG_WIFI_RSSI);
                 const int32_t q = App::HuLink::quietMs(now);
                 if (q >= 0) st->set(Vehicle::SIG_HU_QUIET, q / 1000, now, BOARD);
             }
@@ -410,9 +403,6 @@ namespace App
                     const uint32_t id = f.extended ? (f.id | 0x80000000u) : f.id;
                     s_s.sniffer->ingest(id, f.data, f.len, now);
                 }
-#if FEATURE_CAPTURE
-                Capture::push(f, Capture::CAR, millis());
-#endif
             }
 
             void publish(uint32_t)
@@ -488,17 +478,6 @@ namespace App
                     else if (++busyRun >= BUSY_PASSES) { busyRun = 0; ++s_paced; vTaskDelay(1); }
                     else taskYIELD();
 
-                    // An image coming in (App::OtaMode): the car bus and the climate
-                    // read wait (owner: "a couple of minutes without CAN is fine"),
-                    // the wire and the CPU are the update's. Still beating: alive.
-                    if (App::OtaMode::active()) {
-                        App::OtaMode::tick(millis());
-                        more = false;
-                        vTaskDelay(pdMS_TO_TICKS(100));
-                        Tasks::beat(s_id, 0);
-                        continue;
-                    }
-
                     const uint32_t t0 = micros();
                     const uint32_t now = millis();
 
@@ -522,9 +501,6 @@ namespace App
                         const uint32_t bps = src->bitrate();
                         if (bps && bps != s_rate[i]) {
                             s_rate[i] = bps;
-#if FEATURE_CAPTURE
-                            Capture::setBitrate(Capture::CAR, bps);
-#endif
                         }
                     }
 

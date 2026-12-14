@@ -90,83 +90,34 @@ namespace App
         constexpr uint32_t    UI_STACK   = stack(6144, 4096);
 
         // net_svc, the housekeeping task (src/app/Housekeeping.h): the web
-        // servicing, WiFi, the heartbeat and the OTA
-        // verdict. On the WiFi core and below everything; 6144 because the
-        // heartbeat's lines and the WiFi/String calls now run on it.
+        // servicing, the heartbeat and the OTA verdict. On core 0 and below
+        // everything; 6144 for the heartbeat's lines.
         constexpr UBaseType_t NET_PRIO  = 1;
         constexpr int         NET_CORE  = 0;
         constexpr uint32_t    NET_STACK = 6144;
-        // Its pass when no heartbeat is due sooner (S7, 1.12). The web, WiFi
-        // and the verdict work in seconds; the 20 ms it had was for the heap
+        // Its pass when no heartbeat is due sooner (S7, 1.12). The web and
+        // the verdict work in seconds; the 20 ms it had was for the heap
         // sampling, an esp_timer now. Under the supervisor's 2 s.
         constexpr uint32_t    NET_PASS_MS = 250;
 
-        // BleHub::Service (AMS, ANCS) and the BLE key commands: AMS writes and
-        // HID presses posted by the keys task. 2 on core 0, with the radio and
-        // NimBLE, and off the key core: an AMS write blocks for up to 130 ms.
-        // 4096 measured under 2 kB with AMS and ANCS live.
-        constexpr UBaseType_t BLE_PRIO  = 2;
-        constexpr int         BLE_CORE  = 0;
-        constexpr uint32_t    BLE_STACK = 4096;
-        // ble_svc's wait for a key while no peer is connected (S7, 1.12): it
-        // polled every 20 ms with nothing to do. A new peer waits this long
-        // at most for its next pass (BleHub::Service: AMS setup, advertising).
-        // Connected, it is 20 ms as before. Under the supervisor's 3 s.
-        constexpr uint32_t    BLE_IDLE_MS = 200;
-
-        // The network worker (src/net/NetJob.h): the GitHub update and the
-        // log push, one job after the other, on one task for the whole boot.
-        // Each job used to create and delete a task of its own, 10 kB and
-        // 8 kB of internal stack churned through the heap every minute; now
-        // the stack is taken for a run of jobs and given back after 15 s idle
-        // (NetJob::IDLE_FREE_MS; not static: 10 kB of BSS moved the heap under
-        // the OTA trial's floor, bench boot 196). IDLE's priority: at 1 a run of TLS handshakes (a backlog sent
-        // every few seconds, ECDH in PSRAM, the car's 800 fps on the same
-        // core) kept IDLE0 out for 5 s and the task watchdog rebooted the
-        // board, and the next boot's backlog did it again (the car, 12 boots,
-        // 1.6.0-rc5). The stack holds the TLS handshake and the OTA download,
-        // and must be internal: the flash writes run with the cache off.
-        // 8192 was GhOta's; the push through the app peaks at ~4.3 kB. The
-        // push over the board's own TLS does not fit even with the STEPs
-        // (check_rules): 7.1 kB used on one PUT (`stack 1100 of 8192
-        // unused`), and the next one ran past the end into the heap block
-        // below the stack (bench boot 100, 1.22.0: assert in multi_heap_free
-        // under esp_http_client_cleanup; the freed block, 0x3fcd0b80, sits
-        // right below the stack's 0x3fcd0e34). 12288: 4 kB more internal
-        // RAM while a job runs.
-        constexpr UBaseType_t NETJOB_PRIO  = 0;
-        constexpr int         NETJOB_CORE  = 0;
-        constexpr uint32_t    NETJOB_STACK = 12288;
-
-        // The OBD adapter's ELM327 on TCP 35000 (src/app/ObdElm.h): there only
-        // while the adapter is switched on. One client,
-        // blocking sockets; each command waits on CarDiag's gate (up to ~10 s
-        // with a pending ECU). 4096: the engine's lines and lwIP send.
+        // The OBD adapter's ELM327 task (src/app/ObdElm.h): there only while
+        // the adapter is switched on; runs Companion's commands
+        // (/api/obd/elm), each waiting on CarDiag's gate (up to ~10 s with a
+        // pending ECU). 4096: the engine's lines.
         constexpr UBaseType_t ELM_PRIO  = 1;
         constexpr int         ELM_CORE  = 0;
         constexpr uint32_t    ELM_STACK = 4096;
 
-        // LogBus (src/utils/LogBus.h): below everything, on the WiFi core.
-        // 4096: the sinks format a timestamp and may call into LittleFS.
+        // LogBus (src/utils/LogBus.h): below everything, on core 0.
+        // 4096: the sinks format a timestamp.
         constexpr UBaseType_t LOGBUS_PRIO  = 1;
         constexpr int         LOGBUS_CORE  = 0;
         constexpr uint32_t    LOGBUS_STACK = 4096;
 
-        // capwr, the CAN recorder's writer (src/capture/CanRecorder.h):
-        // below everything, on the WiFi core. 6144: LittleFS calls and the
-        // [cap] printf.
-        constexpr UBaseType_t CAPWR_PRIO  = 1;
-        constexpr int         CAPWR_CORE  = 0;
-        constexpr uint32_t    CAPWR_STACK = 6144;
-
-        // bt_begin (ble/BleService.cpp): BleHub::Begin builds the GATT tree and needs
-        // more stack than setup() has; the task deletes itself after.
-        constexpr uint32_t    BT_BEGIN_STACK = 16384;
-
-        // The app link (src/link/AppLink.h), USB and BLE: the app's frames,
-        // the sockets it pipes to httpd, the alert events. httpd's priority on
-        // its core, so neither starves the other; woken by TinyUSB's rx callback
-        // and BLE's write callback. 4096: one JSON document and lwIP calls, the
+        // The app link (src/link/AppLink.h), USB: the app's frames, the
+        // sockets it pipes to httpd, the alert events. httpd's priority on
+        // its core, so neither starves the other; woken by TinyUSB's rx
+        // callback. 4096: one JSON document and lwIP calls, the
         // frame buffers are in the sessions (PSRAM).
         constexpr UBaseType_t APPLINK_PRIO  = 2;
         constexpr int         APPLINK_CORE  = 0;
@@ -176,13 +127,13 @@ namespace App
         // on either core, which put every web request above the loop. It takes
         // no UART mutex and dispatches no key: it posts to the KeyBus and the
         // hu task's out-queue, and stages configs. Keep it that way — a core-0
-        // holder of a core-1 lock can be preempted by WiFi, lwIP and NimBLE.
+        // holder of a core-1 lock can be preempted by lwIP.
         constexpr UBaseType_t HTTPD_PRIO = 2;
         constexpr int         HTTPD_CORE = 0;
         // Every route runs on it. HTTPD_DEFAULT_CONFIG's 4096 left 256 B after
-        // a settings-file import (POST /api/config, the deepest route) on the
-        // T-2CAN (1.6.3, [stk] httpd=), less than one interrupt frame; 1.6.2's
-        // larger head-unit config on that stack overflowed it.
+        // a settings-file import (POST /api/config, gone in 2.0) on the
+        // T-2CAN (1.6.3, [stk] httpd=); kept at 6144 until the [stk] lines of a
+        // 2.0 drive say how deep the app's routes go.
         constexpr uint32_t    HTTPD_STACK = stack(6144, 4096);
 
         // The car task (src/app/CarTask.h): the vehicle sources, the MCP2518FD's

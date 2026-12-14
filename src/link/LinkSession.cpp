@@ -94,9 +94,6 @@ namespace Link
             ++_st.txFrames;
             _st.txBytes += n;
             if (type == EVENT) ++_st.events;
-            // The request's last frame is out: now the app's answer.
-            if ((type == NET_REQ || type == NET_BODY) && (flags & FIN) && chan == _netId && _netSt == NetSt::Send)
-                _netSt = NetSt::Head;
             return;
         }
         if (at) ++_st.cut; else ++_st.dropped;
@@ -105,9 +102,6 @@ namespace Link
             case HTTP_RESP:
                 if (!(flags & FIN) && chanOf(chan) < CHANS && _ch[chanOf(chan)].id == reqOf(chan)) fail(chanOf(chan), "send");
                 break;
-            case NET_REQ:
-            case NET_BODY:  if (chan == _netId && _netSt == NetSt::Send) netFail("send"); break;
-            case NET_ACK:   _netAcked = 0; break;   // the credit said again next pass
             case HELLO_ACK:
                 ++_st.helloAckFails;
                 LOGW("link", "%s: HELLO_ACK not sent (%s, wait %lu ms)", tag(), at ? "cut" : "dropped",
@@ -117,14 +111,14 @@ namespace Link
         }
     }
 
-    // The next data frame: the channels' answers, the alerts and the net
-    // request take turns, so none waits out a long one of another.
+    // The next data frame: the channels' answers and the alerts take turns,
+    // so neither waits out a long one of the other.
     bool Session::nextData(uint32_t now)
     {
-        for (uint8_t k = 0; k < 3; ++k) {
-            const uint8_t p = (uint8_t)((_rr + k) % 3);
-            if (p == 0 ? pumpOne(now) : p == 1 ? eventOne(now) : netOne()) {
-                _rr = (uint8_t)((p + 1) % 3);
+        for (uint8_t k = 0; k < 2; ++k) {
+            const uint8_t p = (uint8_t)((_rr + k) % 2);
+            if (p == 0 ? pumpOne(now) : eventOne(now)) {
+                _rr = (uint8_t)((p + 1) % 2);
                 return true;
             }
         }
@@ -307,83 +301,14 @@ namespace Link
         return false;
     }
 
-    // ---- the app's internet -----------------------------------------------
-    void Session::netFail(const char* why)
-    {
-        snprintf(_netWhy, sizeof(_netWhy), "%s", why);
-        _netSt = NetSt::Fail;
-    }
-
-    // applink, every pass: the credit back, a cancel (control frames).
-    void Session::netService()
-    {
-        if (_netCancel && control(NET_CANCEL, FIN, _netCancelId, nullptr, 0)) _netCancel = false;
-        if (_netSt == NetSt::Body) {
-            const uint32_t taken = _netTaken;
-            if (taken - _netAcked >= NET_ACK_STEP) {
-                const uint8_t p[4] = {(uint8_t)taken, (uint8_t)(taken >> 8), (uint8_t)(taken >> 16), (uint8_t)(taken >> 24)};
-                if (control(NET_ACK, FIN, _netId, p, 4)) _netAcked = taken;
-            }
-        }
-    }
-
-    // The request, one data frame at a time: NET_REQ, then the body.
-    bool Session::netOne()
-    {
-        if (_netSt != NetSt::Send) return false;
-        if (!_netReqOut) {
-            _netReqOut = true;
-            return fill(_data, NET_REQ, _netBodyLen ? 0 : FIN, _netId, (const uint8_t*)_netReq, _netReqLen);
-        }
-        if (_netAt >= _netBodyLen) return false;
-        const size_t n = _netBodyLen - _netAt < MAX_PAYLOAD ? _netBodyLen - _netAt : MAX_PAYLOAD;
-        const bool ok = fill(_data, NET_BODY, _netAt + n >= _netBodyLen ? FIN : 0, _netId, _netBody + _netAt, n);
-        _netAt += n;
-        return ok;
-    }
-
-    void Session::onNet(const Frame& f)
-    {
-        if (f.chan != _netId) return;     // a transfer given up on
-        if (f.type == NET_FAIL) {
-            if (_netSt == NetSt::Head || _netSt == NetSt::Body) {
-                char w[sizeof(_netWhy)];
-                const size_t n = f.len < sizeof(w) - 1 ? f.len : sizeof(w) - 1;
-                memcpy(w, f.payload, n);
-                w[n] = 0;
-                netFail(w);
-            }
-            return;
-        }
-        if (f.type == NET_HEAD) {
-            if (_netSt != NetSt::Head) return;
-            JsonDocument d;
-            if (deserializeJson(d, f.payload, f.len)) { netFail("head"); return; }
-            _netHead.status = d["status"] | 0;
-            _netHead.len = d["len"] | (int64_t)-1;
-            snprintf(_netHead.url, sizeof(_netHead.url), "%s", d["url"] | "");
-            _netSt = NetSt::Body;
-            return;
-        }
-        if (f.type == NET_DATA) {
-            if (_netSt != NetSt::Body) return;
-            if (f.len && xStreamBufferSend(_netSb, f.payload, f.len, 0) < f.len) {
-                netFail("window");     // the app sent past its credit
-                return;
-            }
-            if (f.flags & FIN) _netEof = true;
-        }
-    }
-
     // ---- control ------------------------------------------------------------
     void Session::hello(const Frame& f)
     {
         {
             JsonDocument a;
-            _appNet = !deserializeJson(a, f.payload, f.len) && (a["net"] | 0) != 0;
-            if (a["time"].is<int64_t>()) WallClock::fromApp(a["time"].as<int64_t>(), tag());
+            if (!deserializeJson(a, f.payload, f.len) && a["time"].is<int64_t>())
+                WallClock::fromApp(a["time"].as<int64_t>(), tag());
         }
-        if (_netSt != NetSt::Idle) netFail("new_app");
         JsonDocument d;
         d["proto"] = PROTO;
         d["fw"] = MEGAOPEN_VERSION;
@@ -416,7 +341,7 @@ namespace Link
             if (_cur == &_data) _cur = nullptr;
             _data.n = 0;
         }
-        if (!_hello) LOGI("link", "%s: the app said HELLO (net %s)", tag(), _appNet ? "offered" : "no");
+        if (!_hello) LOGI("link", "%s: the app said HELLO", tag());
         _hello = true;
         ++_st.hellos;
         // The car (boot 291, 2026-11-22): HELLO in every 5 s, the app never
@@ -463,9 +388,6 @@ namespace Link
             case HTTP_CLOSE:     // of the request it names: a stale one leaves the next alone
                 if (chanOf(f.chan) < CHANS && _ch[chanOf(f.chan)].id == reqOf(f.chan)) closeChan(chanOf(f.chan));
                 break;
-            case NET_HEAD:
-            case NET_DATA:
-            case NET_FAIL:   onNet(f); break;
             case BEAT:       AppBeat::feed(f.payload, f.len, millis()); break;
             case REBOOT:     reboot(f); break;
             // The main image never writes itself (§5): the app restarts into recovery first.
@@ -525,9 +447,7 @@ namespace Link
         _kickAgain = false;
         if (_hello) LOGI("link", "%s: the app is gone", tag());
         _hello = false;
-        _appNet = false;
         _anyRx = false;
-        if (_netSt != NetSt::Idle) netFail("unplugged");
     }
 
     void Session::service(uint32_t now)
@@ -546,13 +466,8 @@ namespace Link
                 _st.rxBytes += r;
                 _parser.feed(_rx, r, frameCb, this);
             }
-            netService();
             txService();
             _kickAgain = _pipe.kick();
-        } else if (_netSt == NetSt::Send || _netSt == NetSt::Head) {
-            // netOpen() checked the link, the link went, then it set Send:
-            // down() saw Idle and failed nothing, and Send has no timeout.
-            netFail("unplugged");
         }
         // REBOOT answered: done whether or not the link stayed up for it.
         if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
@@ -574,96 +489,6 @@ namespace Link
         out = _st;
         out.alive = alive();
         out.lastRxAgoMs = _anyRx ? millis() - _lastRx : UINT32_MAX;
-    }
-
-    // ---- the app's internet (any task but applink) --------------------------
-    bool Session::netOpen(const char* method, const char* url, const char* const* headers,
-                          const uint8_t* body, size_t len, uint32_t timeoutMs, NetHead& head,
-                          const char*& why, void (*wake)())
-    {
-        if (!netAvailable()) { why = "no_app"; return false; }
-        if (_netSt != NetSt::Idle) { why = "busy"; return false; }
-        if (!_netSb) {
-            // The body's buffer in PSRAM: as much as the app may send unasked.
-            uint8_t* store = (uint8_t*)PsHeap::malloc(NET_WINDOW + 1);
-            if (!store) { why = "no_memory"; return false; }
-            // The size is the store's: a static stream buffer holds one byte
-            // less than its size, and at NET_WINDOW a full window failed
-            // "window" (car boot 294: every release check, IncompleteInput).
-            _netSb = xStreamBufferCreateStatic(NET_WINDOW + 1, 1, store, &_netSbStruct);
-        }
-        {
-            JsonDocument d;
-            d["m"] = method;
-            d["url"] = url;
-            JsonObject h = d["h"].to<JsonObject>();
-            for (const char* const* p = headers; p && p[0] && p[1]; p += 2) h[p[0]] = p[1];
-            d["len"] = len;
-            const size_t n = measureJson(d);
-            if (n >= sizeof(_netReq)) { why = "too_long"; return false; }
-            _netReqLen = serializeJson(d, _netReq, sizeof(_netReq));
-        }
-        // The new number first: a late frame of the last transfer is refused
-        // from here on, before its buffer is reused.
-        _netId = (uint16_t)(_netId + 1) ? (uint16_t)(_netId + 1) : 1;
-        xStreamBufferReset(_netSb);
-        _netEof = false;
-        _netTaken = 0;
-        _netAcked = 0;
-        _netWhy[0] = 0;
-        _netBody = body;
-        _netBodyLen = len;
-        _netAt = 0;
-        _netReqOut = false;
-        _netSt = NetSt::Send;
-        if (wake) wake();
-        const uint32_t t0 = millis();
-        while (_netSt == NetSt::Send || _netSt == NetSt::Head) {
-            // Never back out while the body is being sent: it is the caller's.
-            if (_netSt == NetSt::Head && millis() - t0 > timeoutMs) {
-                _netCancelId = _netId;
-                _netCancel = true;
-                _netSt = NetSt::Idle;
-                why = "timeout";
-                return false;
-            }
-            vTaskDelay(pdMS_TO_TICKS(5));
-        }
-        if (_netSt == NetSt::Fail) {
-            static char w[sizeof(_netWhy)];   // one requester at a time (NetJob)
-            memcpy(w, _netWhy, sizeof(w));
-            why = w;
-            _netSt = NetSt::Idle;
-            return false;
-        }
-        head = _netHead;
-        return true;
-    }
-
-    int Session::netRead(uint8_t* buf, size_t n, uint32_t timeoutMs, void (*wake)())
-    {
-        const uint32_t t0 = millis();
-        for (;;) {
-            if (_netSt != NetSt::Body) return -1;
-            const size_t r = xStreamBufferReceive(_netSb, buf, n, pdMS_TO_TICKS(50));
-            if (r) {
-                _netTaken += r;
-                if (wake) wake();   // the credit goes back sooner
-                return (int)r;
-            }
-            if (_netEof && xStreamBufferIsEmpty(_netSb)) return 0;
-            if (millis() - t0 > timeoutMs) return -1;
-        }
-    }
-
-    void Session::netClose(void (*wake)())
-    {
-        if (_netSt == NetSt::Body && !(_netEof && xStreamBufferIsEmpty(_netSb))) {
-            _netCancelId = _netId;
-            _netCancel = true;
-        }
-        _netSt = NetSt::Idle;
-        if (wake) wake();
     }
 }
 #endif

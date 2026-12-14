@@ -2,7 +2,6 @@
 #if FEATURE_DIAG
 #include <Arduino.h>
 #include <string.h>
-#include "lwip/sockets.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -40,39 +39,17 @@ namespace App
             Stats              s_st;                   // under s_mux (but owner)
             TaskHandle_t       s_task = nullptr;
 
-            // Where the engine's text goes for the command running (the ELM task alone).
-            struct Sink { int fd = -1; char* buf = nullptr; size_t cap = 0, len = 0; };
+            // Where the engine's text goes for the command running (the ELM task
+            // alone): the ticket's buffer, cut at its end.
+            struct Sink { char* buf = nullptr; size_t cap = 0, len = 0; };
             Sink s_sink;
-            char s_tcpBuf[512];                        // the TCP client's: flushed when full and at '>'
 
-            void sendAll(int fd, const char* p, size_t n)
-            {
-                while (n) {
-                    const int k = ::send(fd, p, n, 0);
-                    if (k <= 0) return;
-                    p += k;
-                    n -= (size_t)k;
-                }
-            }
-            void flush()
-            {
-                if (s_sink.fd >= 0 && s_sink.len) { sendAll(s_sink.fd, s_sink.buf, s_sink.len); s_sink.len = 0; }
-            }
             void write(const char* p, size_t n, void*)
             {
-                while (n) {
-                    const size_t room = s_sink.cap - s_sink.len;
-                    if (!room) {
-                        if (s_sink.fd < 0) return;              // HTTP: cut at the buffer's end
-                        flush();
-                        continue;
-                    }
-                    const size_t k = n < room ? n : room;
-                    memcpy(s_sink.buf + s_sink.len, p, k);
-                    s_sink.len += k;
-                    p += k;
-                    n -= k;
-                }
+                const size_t room = s_sink.cap - s_sink.len;
+                const size_t k = n < room ? n : room;
+                if (k) memcpy(s_sink.buf + s_sink.len, p, k);
+                s_sink.len += k;
             }
 
             St exchange(uint32_t tx, const uint8_t* req, uint16_t n, uint32_t timeoutMs, uint8_t* reply, uint16_t cap,
@@ -155,20 +132,6 @@ namespace App
             }
             char s_engOwner[24] = {};                  // whose state the engine holds (the ELM task's)
 
-            void tcpLine(int fd, const char* line)
-            {
-                if (!acquire("tcp")) { sendAll(fd, "BUS BUSY\r\r>", 11); return; }
-                resetIfNew("tcp", s_engOwner, sizeof(s_engOwner));
-                s_sink.fd = fd;
-                s_sink.buf = s_tcpBuf;
-                s_sink.cap = sizeof(s_tcpBuf);
-                s_sink.len = 0;
-                s_eng->command(line);
-                flush();
-                s_sink.fd = -1;
-                touch();
-            }
-
             // The HTTP sessions' commands waiting: run them now (the ELM task).
             // off: the adapter went off, each answered obd_off.
             void serveHttp(bool off)
@@ -185,7 +148,6 @@ namespace App
                         const char* sid = head;
                         const char* cmd = head + 24;
                         resetIfNew(sid, s_engOwner, sizeof(s_engOwner));
-                        s_sink.fd = -1;
                         s_sink.buf = head + HTTP_HEAD;
                         s_sink.cap = HTTP_OUT;
                         s_sink.len = 0;
@@ -199,56 +161,14 @@ namespace App
                 }
             }
 
-            void serveClient(int fd)
-            {
-                int one = 1;
-                setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-                struct timeval tv = {0, 50000};               // 50 ms: the HTTP sessions are served between
-                setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-                portENTER_CRITICAL(&s_mux);
-                s_st.tcpClient = true;
-                portEXIT_CRITICAL(&s_mux);
-                LOGI("obd", "ELM client on TCP %u", (unsigned)PORT);
-                char line[128];
-                size_t n = 0;
-                uint8_t in[64];
-                while (CarDiag::obdOn()) {
-                    const int k = ::recv(fd, in, sizeof(in), 0);
-                    if (k == 0) break;
-                    if (k < 0) {
-                        if (errno == EAGAIN || errno == EWOULDBLOCK) { serveHttp(false); continue; }
-                        break;
-                    }
-                    for (int i = 0; i < k; ++i) {
-                        const char c = (char)in[i];
-                        if (c == '\r') { line[n] = 0; tcpLine(fd, line); n = 0; }
-                        else if (c != '\n' && n < sizeof(line) - 1) line[n++] = c;
-                    }
-                }
-                ::close(fd);
-                release("tcp");
-                portENTER_CRITICAL(&s_mux);
-                s_st.tcpClient = false;
-                portEXIT_CRITICAL(&s_mux);
-                LOGI("obd", "ELM client gone");
-            }
-
-            void setListening(bool on)
-            {
-                portENTER_CRITICAL(&s_mux);
-                s_st.listening = on;
-                portEXIT_CRITICAL(&s_mux);
-            }
-
+            // The ELM task: waits for a ticket, runs it, and goes (with its
+            // stack) when the adapter is switched off.
             void taskBody(void*)
             {
-                int lfd = -1;
                 for (;;) {
                     if (!CarDiag::obdOn()) {
-                        // Off: the task goes, and its stack with it. The switch
-                        // is read again under the lock start() takes, so one
-                        // flipped back on meanwhile keeps this task.
-                        if (lfd >= 0) { ::close(lfd); lfd = -1; setListening(false); LOGI("obd", "ELM TCP closed"); }
+                        // The switch is read again under the lock start() takes,
+                        // so one flipped back on meanwhile keeps this task.
                         serveHttp(true);
                         portENTER_CRITICAL(&s_mux);
                         const bool quit = !CarDiag::obdOn();
@@ -257,33 +177,8 @@ namespace App
                         if (quit) vTaskDelete(nullptr);
                         continue;
                     }
-                    if (lfd < 0) {
-                        lfd = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-                        int one = 1;
-                        if (lfd >= 0) setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-                        struct sockaddr_in a;
-                        memset(&a, 0, sizeof(a));
-                        a.sin_family = AF_INET;
-                        a.sin_port = htons(PORT);
-                        a.sin_addr.s_addr = htonl(INADDR_ANY);
-                        if (lfd < 0 || ::bind(lfd, (struct sockaddr*)&a, sizeof(a)) != 0 || ::listen(lfd, 1) != 0) {
-                            if (lfd >= 0) ::close(lfd);
-                            lfd = -1;
-                            vTaskDelay(pdMS_TO_TICKS(2000));   // lwIP not up yet
-                            continue;
-                        }
-                        setListening(true);
-                        LOGI("obd", "ELM327 on TCP %u", (unsigned)PORT);
-                    }
-                    fd_set rs;
-                    FD_ZERO(&rs);
-                    FD_SET(lfd, &rs);
-                    struct timeval tv = {0, 50000};
-                    const int sel = ::select(lfd + 1, &rs, nullptr, nullptr, &tv);
-                    serveHttp(false);
-                    if (sel <= 0) continue;
-                    const int cfd = ::accept(lfd, nullptr, nullptr);
-                    if (cfd >= 0) serveClient(cfd);
+                    RR::Ticket t;
+                    if (xQueuePeek(s_q, &t, pdMS_TO_TICKS(500)) == pdTRUE) serveHttp(false);
                 }
             }
         }
@@ -317,7 +212,7 @@ namespace App
             id = 0;
             if (!s_eng || !s_q) return "obd_mem";
             if (!CarDiag::obdOn() || !s_task) return "obd_off";
-            if (!sid || !sid[0] || !strcmp(sid, "tcp") || strlen(sid) > 23 || !cmd || strlen(cmd) > HTTP_HEAD - 25)
+            if (!sid || !sid[0] || strlen(sid) > 23 || !cmd || strlen(cmd) > HTTP_HEAD - 25)
                 return "obd_param";
             if (!acquire(sid)) return "obd_busy";
             RR::Payload* pl = RR::Payload::make(HTTP_HEAD + HTTP_OUT);

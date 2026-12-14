@@ -10,10 +10,9 @@
 #             main image never writes a flash image (src/boot/CrashGuard.h).
 #   blackbox  two raw 4 MB slots for the CAN ring's copy on an event
 #             (decision 6a). Only allocated here; nothing writes it yet.
-#   littlefs  KEPT in this step, smaller: the car file (/cfg/car.json), the
-#             screen profiles (/cfg/screens.json) and the flash log (/log,
-#             LogFile's fixed 2 MB) still live there. It goes with them
-#             (§6 stage 4, decision 7).
+#   (0x490000-0x7F0000 unused: littlefs went in 2.0 F2 with the car file,
+#             the screen profiles and the flash log, all built in or in RAM
+#             now, decision 7. Free for a later use; nothing reads it.)
 #
 # NVS STAYS EXACTLY WHERE IT WAS (0x9000, 0x5000): the odometers, the service
 # counter and every setting live there and must survive the move to this
@@ -21,15 +20,13 @@
 # tools/check_partitions.py fails the build checks if this line moves.
 #
 # CHANGING THIS TABLE NEEDS ONE USB FLASH (tools/factory_bin.py's parts, see
-# its docstring). On that first boot littlefs sits somewhere new and is
-# formatted once (LogFile::begin, NVS sys/logfsSize): the old /log and /cap are
-# lost, the car file too (download it first).
+# its docstring). The old littlefs (/log, /cap, the car file) is not read
+# again: pull it to the app first (decision 4).
 #
 # Name      Type  SubType  Offset    Size      Flags
 nvs,        data, nvs,     0x9000,   0x5000,
 otadata,    data, ota,     0xe000,   0x2000,
 factory,    app,  factory, 0x10000,  0x180000,
 ota_0,      app,  ota_0,   0x190000, 0x300000,
-littlefs,   data, spiffs,  0x490000, 0x360000,
 blackbox,   data, 0x40,    0x7F0000, 0x800000,
 coredump,   data, coredump,0xFF0000, 0x10000,

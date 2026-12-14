@@ -13,9 +13,6 @@
 #include "../cfg/SettingsRegistry.h"
 #include "../vehicle/Signals.h"
 #include "../media/MediaRouter.h"
-#include "../capture/CapFormat.h"
-#include "../capture/CanRecorder.h"
-#include "../bus/Autobaud.h"
 #include "../proto/canbox/Protocol.h"
 #include "../vehicle/DecodeTable.h"
 #include "../sinks/ResistiveMap.h"
@@ -29,26 +26,6 @@
 namespace Catalog
 {
     // ---- the lists with no other owner ----------------------------------------
-
-    // Config.h bleMode; `ams`: AMS, ANCS and CTS run in this mode.
-    struct BleMode { const char* id; const char* name; bool ams; };
-    static const BleMode kBleModes[] = {
-        {"off",      nullptr,                        false},
-        {"ams",      nullptr, true},
-        {"keyboard", nullptr,                       false},
-        {"both",     nullptr,              true},
-        {"app",      nullptr,                       false},   // the app link alone (it runs in every mode but off)
-    };
-
-    bool bleModeKnown(const char* id)
-    {
-        if (id) for (const auto& m : kBleModes) if (!strcmp(id, m.id)) return true;
-        return false;
-    }
-
-    uint8_t bleModeCount() { return sizeof(kBleModes) / sizeof(kBleModes[0]); }
-    const char* bleModeId(uint8_t i)   { return kBleModes[i < bleModeCount() ? i : 0].id; }
-    const char* bleModeName(uint8_t i) { return kBleModes[i < bleModeCount() ? i : 0].name; }
 
 #if FEATURE_DISPLAY_CAN
     // The ids AffaPort::createDisplay() builds and NVS displayType stores.
@@ -111,15 +88,11 @@ namespace Catalog
         FEATURE_ROW("display", FEATURE_DISPLAY_CAN),
         FEATURE_ROW("vehicle", FEATURE_VEHICLE_CAN),
         FEATURE_ROW("can2",    FEATURE_CAN2),
-        FEATURE_ROW("capture", FEATURE_CAPTURE),
         FEATURE_ROW("knobs",   FEATURE_KNOBS),
         FEATURE_ROW("matrix",  FEATURE_MATRIX),
         FEATURE_ROW("res",     FEATURE_RESISTIVE_KEYS),
-        FEATURE_ROW("logfs",   FEATURE_LOGFS),
         FEATURE_ROW("usb",     FEATURE_USB_HID),
         FEATURE_ROW("uart",    FEATURE_CANBOX_UART),
-        FEATURE_ROW("ghota",   FEATURE_GH_OTA),
-        FEATURE_ROW("logpush", FEATURE_LOG_PUSH),
         FEATURE_ROW("diag",    FEATURE_DIAG),
     };
     #undef FEATURE_ROW
@@ -335,24 +308,7 @@ namespace Catalog
                 j.obj().ks("v", r.id).kso("name", r.name).kb("pick", r.pick).kb("ams", r.ams).endObj();
             j.endArr();
 
-            // 0 = autobaud; then the rates it probes, slowest first.
-            uint32_t rates[Bus::Autobaud::N_RATES];
-            for (uint8_t i = 0; i < Bus::Autobaud::N_RATES; ++i) rates[i] = Bus::Autobaud::rateAt(i);
-            for (uint8_t i = 1; i < Bus::Autobaud::N_RATES; ++i)
-                for (uint8_t k = i; k > 0 && rates[k] < rates[k - 1]; --k) {
-                    const uint32_t t = rates[k]; rates[k] = rates[k - 1]; rates[k - 1] = t;
-                }
-            j.k("canRates").arr().obj().kn("v", 0).kso("name", nullptr).endObj();
-            for (uint32_t r : rates) {
-                char b[8];
-                if (r % 1000000 == 0) snprintf(b, sizeof(b), "%luM", (unsigned long)(r / 1000000));
-                else snprintf(b, sizeof(b), "%luk", (unsigned long)(r / 1000));
-                j.obj().kn("v", (long)r).kso("name", b).endObj();
-            }
-            j.endArr();
 
-            names(j, "capModes", CapFormat::MODE_NAMES);
-            names(j, "capSpill", Capture::SPILL_NAMES);
 
             // The KEY1/KEY2 ladder's spin modes, by the number /api/res uses.
             j.k("resSpin").arr();
@@ -468,10 +424,6 @@ namespace Catalog
             j.endArr().endObj();
         }
 #endif
-        j.endArr();
-
-        j.k("bleModes").arr();
-        for (const auto& m : kBleModes) j.obj().ks("id", m.id).kso("name", m.name).kb("ams", m.ams).endObj();
         j.endArr();
 
         settings(j);

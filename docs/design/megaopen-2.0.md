@@ -661,3 +661,57 @@ above disagree, this section wins.
    actions (a long hold opens a screen in the app). The rings show the board's
    state as today; the app may recolour them for a while (an alert) and hand
    them back.
+
+**Note, step F2-strip (2026-12-14, feat/2.0-impl; built, not yet on a board).**
+Decisions 3, 4 and 7 applied to the main image (env:t2can): out went WiFi
+(station and AP; `WifiManager`, Improv, the IP notice), mDNS (already gone in
+1.23.3), Bluetooth (`src/ble/`, `BlePipe`, the AMS source, the BLE key sinks,
+NimBLE), TLS and the GitHub client (`NetJob`, `LogPush`, `Cloud`, `CfgSync`,
+`GhOta`, `GhRelease`, the link's NET proxy, its frame types retired in
+`mo-protocol-2.0.md` §1), ElegantOTA and `OtaMode`, littlefs and everything on
+it (the flash log `LogFile`, `CanRecorder`, the car file `CarStore`, the screen
+file of `ScreenStore`; the `littlefs` partition left the table), the web page
+(still built by `gen_pages.py` for the app's copy and CI, filtered out of the
+image) and the routes that served the page or edited config (display, affamap,
+knobs, res, rules, screens, config, keymap, wifi, cap, cloud, fw, catalog,
+car/formulas/expr/hu fields/tyres/gears, can/can2 tools). ObdElm lost its TCP
+server; Companion's `/api/obd/elm` bridge and `ElmEngine` stay. The car's
+config is built in (`cfg/CarDefaults.h`: the factory decode rows, formulas,
+rules, DDT watch rows, the protocol's own field map; the screens from
+`ScreenDefaults.inc`, the choice for the run only). **Autobaud is gone**:
+CAN A at a fixed 500 kbit/s, listen-only at start, normal mode only through
+`bus/TxGate.h` (the controller up, no latched fault, a frame heard within
+2 s; host-tested in `test_car`); `check_rules.py` holds `setTransmit()` to it
+and keeps "only CarDiag transmits on CAN A". Settings: migration step v14
+drops `ssid`, `pass`, `wifiAuto`, `logFlash`, `logPush`, `bleMode`,
+`can2Bps`, `can2Det`, erases the namespaces `cfgsync`, `logpush`, `fw`,
+`net2`, `cap`, and the flash log's and recorder's keys of `sys` (`boots`
+stays); `apName`/`apPass` stay for the recovery AP.
+
+HTTP over the link: lwIP's loopback works with no WiFi driver. The prebuilt
+sdkconfig has `CONFIG_LWIP_NETIF_LOOPBACK=1` (8 pbufs), lwIP adds its loopif in
+`lwip_init()`, and `setup()` now calls `esp_netif_init()` itself (WiFi did it
+before). esp_http_server in IDF 4.4 cannot bind one address (`INADDR_ANY`
+only), but with no other netif loopback is the only way to it; the app's
+link connects to `127.0.0.1:80` as before. The routes left are the app's
+(`/api/status`, `health`, `logs`, `reboot`, `app/info`, `settings`,
+`app/media|art|beat`, `can/ids`, `can/sniff`, `messages`, `canbox/last`, `map`,
+`alerts`, `live`, `alerts/test`, `diag`, `sources`, `watch`, `obd`, `obd/elm`,
+`obd/req`): 30 registrations, `ROUTE_MAX` 128 -> 40.
+
+Measured (PlatformIO's size report, env:t2can):
+
+| | before (63f2ea6) | after F2 | change |
+| --- | --- | --- | --- |
+| image (`firmware.bin`) | 1,806,704 B | 990,240 B | -816 kB (-45 %) |
+| flash used (of the 3 MB ota_0) | 1,806,337 B (57.4 %) | 989,873 B (31.5 %) | |
+| static internal RAM (.data + .bss) | 121,212 B (37.0 %) | 86,012 B (26.2 %) | -35.2 kB |
+
+No `esp_wifi_*`, `mbedtls_ssl_*`, `lfs_*`, `esp_bt_*` or NimBLE symbol is
+left in the ELF. Free heap at idle is not measured (no board flashed in this
+step). Expected `[hb] heap=` at idle: up by the 35 kB of static RAM, plus
+what the WiFi driver took when it started (its RX/TX buffers and task, about
+40-50 kB of internal heap), plus the netjob stack (12 kB while a job ran) and
+the capture writer's (6 kB). The `[hb]` line of the first bench boot is the
+number to write here.
+

@@ -18,7 +18,7 @@ namespace Log
         LogTags           g_tags;
         portMUX_TYPE      g_tagMux = portMUX_INITIALIZER_UNLOCKED;
         // web TRC, flash DBG, push TRC, serial INF (the settings' defaults)
-        volatile uint8_t  g_sink[SINK_COUNT] = {4, 3, 4, 2};
+        volatile uint8_t  g_sink[SINK_COUNT] = {4, 2};
         // Status lines: when each tag last wrote one, and how often at INF.
         uint32_t          g_statusAt[LogTags::MAX] = {};
         volatile uint32_t g_statusMs = 60000;
@@ -80,7 +80,6 @@ namespace Log
     void setSinkLevel(Sink s, LogLevel lvl)
     {
         if (s >= SINK_COUNT) return;
-        if (s == SINK_FLASH && lvl > LogLevel::DBG) lvl = LogLevel::DBG;
         g_sink[s] = (uint8_t)lvl;
     }
     LogLevel sinkLevel(Sink s) { return s < SINK_COUNT ? (LogLevel)g_sink[s] : LogLevel::INF; }

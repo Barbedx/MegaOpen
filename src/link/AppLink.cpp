@@ -15,10 +15,6 @@ namespace AppLink
         // Each session holds ~12 kB of frame buffers (the pending frames, the
         // channels' requests): PSRAM, not BSS.
         Link::Session* s_usb = nullptr;
-        Link::Session* s_ble = nullptr;
-        bool         (*s_wifiOnline)() = nullptr;
-        // The session the running net transfer went to (one at a time).
-        Link::Session* volatile s_net = nullptr;
         Via            s_via = Via::None;
 
         void wake() { if (s_task) xTaskNotifyGive(s_task); }
@@ -32,12 +28,9 @@ namespace AppLink
             return s;
         }
 
-        bool wifiOnline() { return s_wifiOnline && s_wifiOnline(); }
-
         Via pick()
         {
             if (s_usb && s_usb->alive()) return Via::Usb;
-            if (s_ble && s_ble->alive()) return Via::Ble;
             return Via::None;
         }
 
@@ -64,12 +57,10 @@ namespace AppLink
             static int8_t linkTag = -1, busTag = -1;
             const uint32_t now = millis();
             // Static: applink's stack has ~1.5 kB to spare (car boot 291).
-            static char u[200], b[200];
+            static char u[200];
             if (Log::statusOn("link", linkTag, now)) {
                 sayOne(u, sizeof(u), "usb", s_usb);
-                sayOne(b, sizeof(b), "ble", s_ble);
                 Log::write(LogLevel::INF, "link", "via=%s %s", viaName(s_via), u);
-                Log::write(LogLevel::INF, "link", "via=%s %s", viaName(s_via), b);
             }
 #if FEATURE_USB_LINK
             if (Log::statusOn("usbbus", busTag, now)) {
@@ -85,13 +76,12 @@ namespace AppLink
         void run(void*)
         {
             for (;;) {
-                // Woken by data from the app (TinyUSB's rx callback, BLE's
-                // write callback) and by room for a frame (TinyUSB's tx
-                // callback); polled faster while a response may be waiting on
+                // Woken by data from the app (TinyUSB's rx callback) and by
+                // room for a frame (TinyUSB's tx callback); polled faster while a response may be waiting on
                 // a socket, every tick while a frame waits for room. No pass
                 // waits itself (R2).
-                const bool tx = (s_usb && s_usb->txBusy()) || (s_ble && s_ble->txBusy());
-                const bool busy = tx || (s_usb && s_usb->busy()) || (s_ble && s_ble->busy());
+                const bool tx = s_usb && s_usb->txBusy();
+                const bool busy = tx || (s_usb && s_usb->busy());
                 ulTaskNotifyTake(pdTRUE, tx ? 1 : pdMS_TO_TICKS(busy ? 2 : 50));
                 const uint32_t t0 = micros();
                 const uint32_t now = millis();
@@ -99,7 +89,6 @@ namespace AppLink
                 UsbPipe::watch(now);
 #endif
                 if (s_usb) s_usb->service(now);
-                if (s_ble) s_ble->service(now);
                 const Via v = pick();
                 if (v != s_via) {
                     LOGI("link", "app via %s (was %s)", viaName(v), viaName(s_via));
@@ -115,7 +104,6 @@ namespace AppLink
     {
         switch (v) {
             case Via::Usb: return "usb";
-            case Via::Ble: return "ble";
             default:       return "none";
         }
     }
@@ -135,10 +123,7 @@ namespace AppLink
         s_task = App::spawn(spec);
     }
 
-    void setWifiOnline(bool (*online)()) { s_wifiOnline = online; }
-
     bool alive()    { return pick() != Via::None; }
-    bool usbNet()   { return s_usb && s_usb->netAvailable(); }
     Via  via()      { return pick(); }
 
     void stats(Stats& out)
@@ -146,52 +131,9 @@ namespace AppLink
         out = Stats{};
         out.via = pick();
         if (s_usb) s_usb->stats(out.usb);
-        if (s_ble) s_ble->stats(out.ble);
 #if FEATURE_USB_LINK
         UsbPipe::bus(out.bus);
 #endif
-    }
-
-    // ---- the app's internet ----------------------------------------------
-    namespace
-    {
-        Link::Session* netSession()
-        {
-            if (s_usb && s_usb->netAvailable()) return s_usb;
-            if (s_ble && s_ble->netAvailable() && !wifiOnline()) return s_ble;
-            return nullptr;
-        }
-    }
-
-    bool netFirst() { return netSession() != nullptr; }
-
-    bool netAvailable()
-    {
-        return (s_usb && s_usb->netAvailable()) || (s_ble && s_ble->netAvailable());
-    }
-
-    bool netOpen(const char* method, const char* url, const char* const* headers,
-                 const uint8_t* body, size_t len, uint32_t timeoutMs, Link::NetHead& head, const char*& why)
-    {
-        // netFirst's choice, else any app that offers it (the caller asked).
-        Link::Session* s = netSession();
-        if (!s) s = (s_usb && s_usb->netAvailable()) ? s_usb : (s_ble && s_ble->netAvailable()) ? s_ble : nullptr;
-        if (!s) { why = "no_app"; return false; }
-        s_net = s;
-        return s->netOpen(method, url, headers, body, len, timeoutMs, head, why, wake);
-    }
-
-    int netRead(uint8_t* buf, size_t n, uint32_t timeoutMs)
-    {
-        Link::Session* s = s_net;
-        return s ? s->netRead(buf, n, timeoutMs, wake) : -1;
-    }
-
-    void netClose()
-    {
-        Link::Session* s = s_net;
-        if (s) s->netClose(wake);
-        s_net = nullptr;
     }
 }
 #endif

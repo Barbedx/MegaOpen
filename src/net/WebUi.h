@@ -4,7 +4,6 @@
 #include "../Features.h"
 #include "RequestGate.h"
 namespace Vehicle { struct RuleSet; }
-#include "gen/PageGz.h"      // the pages, gzipped at build time by tools/gen_pages.py
 
 // Every JSON handler answers through this. A String whose allocation failed has
 // a NULL buffer, and PsychicResponse::setContent() strlen()s it and reboots.
@@ -17,16 +16,6 @@ static inline int replyJson(PsychicRequest* r, const String& out)
 // A page gzipped at build time (tools/gen_pages.py -> src/net/gen/PageGz.cpp).
 // A page in flight holds ~8 kB of lwIP send buffers per socket; gzip cuts the
 // bytes and the time to a quarter.
-static inline int replyPage(PsychicRequest* r, const uint8_t* gz, size_t len,
-                            const char* type = "text/html")
-{
-    PsychicResponse res(r);
-    res.setCode(200);
-    res.setContentType(type);
-    res.addHeader("Content-Encoding", "gzip");
-    res.setContent(gz, len);
-    return res.send();
-}
 #include "Catalog.h"
 #include "../utils/PsramJson.h"
 #include "../utils/PsHeap.h"
@@ -145,8 +134,6 @@ static inline esp_err_t replyDoc(PsychicRequest* r, JsonVariantConst v)
 #endif
 #include "../cfg/Config.h"
 #include "../cfg/SettingsJson.h"
-#include "../cfg/SettingsSync.h"
-#include "WifiManager.h"
 #include "../keys/KeyEngine.h"
 #include "../keys/GestureEngine.h"
 #include "../sinks/CanboxUartSink.h"
@@ -185,18 +172,11 @@ public:
 
     void begin(Cfg::Config& cfg, Keys::KeyEngine& engine, Keys::KeyMap& map,
                Sinks::CanboxUartSink& uart);
-    void loop();   // ElegantOTA's reboot after an upload
 
     // ---- what the routes read, set once before begin() (main.cpp) -------------
     // Every pointer and hook the web is handed, in one place. Null = not in
     // this build or not live (the route reports that, never guesses).
-    using PhoneStateFn = bool (*)();
-    using BleStatusFn  = String (*)();   // pointers, so WebUi compiles with FEATURE_BLE off
-    using BleUnbondFn  = void (*)();
-    using Can2RateFn   = void (*)(uint32_t bps);
     using HuDumpFn     = void (*)(bool inOnly, Catalog::Out& out);
-    using ArmPopupFn   = void (*)(uint32_t ms);
-    using ClearFn      = void (*)();
 
 #if FEATURE_DISPLAY_CAN
     // The render policy: the now-playing screen, the 48x48 pane, the splash,
@@ -208,16 +188,8 @@ public:
     // writes, the keys and ui tasks read), as since Step 2.
     struct UiView {
         Staged<App::Ui::MediaSettings>*      settings = nullptr;
-        Staged<App::Ui::PaneBits>*           paneBits = nullptr;   // the Custom picture
         const Snapshot<App::Ui::UiStatus>*   status   = nullptr;
         const Mirror<MegaOpen::MediaScreen>* media    = nullptr;
-        const Mirror<MegaOpen::MediaPane>*   pane     = nullptr;
-        void (*splashNow)()    = nullptr;   // fire the track splash now
-        void (*releaseGlass)() = nullptr;   // hand the glass back to the repaints
-        void (*manualClock)(uint16_t hm) = nullptr;   // /api/display/clock posted this
-        bool*     keyPopup    = nullptr;
-        uint16_t* keyPopupMs  = nullptr;
-        uint32_t* glassHoldMs = nullptr;
     };
 #endif
 
@@ -227,68 +199,49 @@ public:
     struct Staging {
         Staged<App::KeysTask::Routing>*   routing = nullptr;   // the keys task
         Staged<App::KeysTask::KeyMapCfg>* keymap  = nullptr;   // the scan task, or keys
-        Staged<Keys::GestureTable>*         gestures = nullptr;   // the keys task
 #if FEATURE_DISPLAY_CAN
-        Staged<Keys::AffaMap>*            affa    = nullptr;   // the keys task
 #endif
         // The keys task's volume fallback is on (Keys::volumeToAms). Any task.
-        bool (*volToAms)() = nullptr;
         // Ask the keys task to let go of every ladder rung (and end a learn).
         void (*resAllOff)() = nullptr;
 #if FEATURE_RESISTIVE_KEYS
         // The ladder's ohms, rungs and timing: the keys task applies them, and
         // releases every rung as it does (a held key must not resolve its
         // Release against a different rung).
-        Staged<Sinks::ResistiveMap>*      resMap  = nullptr;
         // A learn hold, run by the keys task (it drives the rung pins).
-        void (*resLearn)(const App::KeysTask::ResLearn& q) = nullptr;
 #endif
     };
 
     struct Deps {
-        // The scan brackets the radio mode, which only WifiManager does safely next to BLE.
-        WifiManager*    wifi = nullptr;
         const uint32_t* ghosts = nullptr;
         const uint32_t* encSteps = nullptr;
         Staging         st;
         // Ungated: the CAN diagnostics page reports it too.
         const uint32_t* canRx = nullptr;
         // Read-only counters for /api/health, each written by one task.
-        const uint32_t* ancsCount = nullptr;
         const uint32_t* keyEvents = nullptr;
         // The keypad page works with no CAN transceiver: the canbox console sends
         // 0x20 key frames and reports what the head unit sent back. `emitter`:
         // the head-unit protocol's live one, null when none was made.
         Vehicle::State*        state = nullptr;
         const Canbox::Emitter* emitter = nullptr;
-        UartTx*                tx = nullptr;
-        Sinks::CanboxUartSink* keySink = nullptr;
         Canbox::Decoder*       huRx = nullptr;   // the protocol's, inbound (forgetText from here)
         // The head-unit UART ring as JSON, streamed; app/HuLink owns the storage.
         HuDumpFn               huDump = nullptr;
         // Arm the popup's take-down `ms` from now (the ui's render state; this only asks).
-        ArmPopupFn             armPopup = nullptr;
         // /api/display/clear.
-        ClearFn                clear  = nullptr;
         // Who else is on the panel bus (health `panel`).
         const MegaOpen::PanelBusWatch* panelWatch = nullptr;
 #if FEATURE_DISPLAY_CAN
         // The OEM display: httpd renders through PanelOps and reads the status
         // the panel task publishes after every poll(), never the library's own.
         const Snapshot<MegaOpen::PanelStatus>* panel = nullptr;   // a copy, never the library
-        MegaOpen::PanelOps*    ops = nullptr;       // every render goes through here
         // The stalk mapping, the source that reports codes with no row, and the
         // last key as the keys task resolved it (a snapshot, copied).
-        Keys::AffaMap*         affaMap = nullptr;
-        Keys::AffaKeySource*   affaSrc = nullptr;
-        const Snapshot<Keys::PanelKeyLast>* keyLast = nullptr;
         UiView                 ui;
         // Phone connected, for /api/media status; the router between the sources.
-        PhoneStateFn           phoneConnected = nullptr;
         MediaRouter*           router = nullptr;
         // BLE status string and bond reset.
-        BleStatusFn            bleStatus = nullptr;
-        BleUnbondFn            bleUnbond = nullptr;
         // The head unit and the app as media sources, changeable live.
         HuMediaSource*         hu = nullptr;
         AppMediaSource*        appMedia = nullptr;
@@ -300,7 +253,6 @@ public:
         // CAN A (/api/can2): the car task's snapshot, and a hand-set rate passed
         // to it (0 = find it). The SPI is the car task's; httpd only reads copies.
         const Snapshot<Mcp2518Source::Status>* can2 = nullptr;
-        Can2RateFn             can2Rate = nullptr;
 #endif
 #if FEATURE_RESISTIVE_KEYS
         // KEY1/KEY2: the sink, read only (its live state, for /api/res/live).
@@ -316,117 +268,46 @@ public:
     // Not feature-gated: App::RuleActions reports effects this build lacks.
 
     PsychicHttpServer& server() { return _server; }
-    // GET /api/status and /api/health, into `d`: the routes, and the status
-    // snapshot LogPush sends to GitHub (app/NetHooks logPushSnapshot). Reads
-    // the same copies the routes read; safe beside httpd.
+    // GET /api/status and /api/health, into `d`. Reads the same copies the
+    // routes read; safe beside httpd.
     void statusJson(JsonObject d);
     void healthJson(JsonObject d);
-    // The car as the board has it now, for the pushed status: `sigs` every
-    // signal with a value, `hu` what each field of the head unit is sent,
-    // `huFrom` the fields that do not take their own signal.
-    void carJson(JsonObject d);
-
-    // /api/display's body.
-    void fillDisplay(JsonObject d);
-
 private:
     void routes();
 
     // ---- Route table ----
     // Each _server.on() costs ~345 B of heap (34.5 kB for all routes). Instead
     // the routes live in this BSS table (~3 kB) and the not-found handler walks
-    // it. ElegantOTA's /update is still registered normally and matches first.
-    // Sized to the largest build plus headroom: t2can registers 102 (ui-v2
-    // slice 8). A route past the end is counted and logged at boot, not served.
+    // it. Sized to the app's routes plus headroom: t2can registers 30 (2.0).
+    // A route past the end is counted and logged at boot, not served.
     struct Route {
         const char*                 path;
         http_method                 method;
         PsychicHttpRequestCallback  fn;
     };
-    static constexpr uint8_t ROUTE_MAX = 128;
+    static constexpr uint8_t ROUTE_MAX = 40;
     Route   _routes[ROUTE_MAX];
     uint8_t _nRoutes = 0;
     uint8_t _routesLost = 0;      // registrations past ROUTE_MAX, logged by begin()
     void route(const char* path, http_method method, PsychicHttpRequestCallback fn);
     esp_err_t dispatch(PsychicRequest* r);
     void routesSettings();       // WebUiSettings.cpp
-    void routesWifi();           // WebUiSettings.cpp
     void routesCanbox();         // WebUiCan.cpp
     void routesMap();            // WebUiMap.cpp
     void routesAlerts();         // WebUiMap.cpp, /api/alerts (MegaOpen Companion)
 #if FEATURE_DIAG
     void routesDiag();           // WebUiMap.cpp, /api/diag
 #endif
-    // The car's tables in the settings file (WebUiMap.cpp): `decode`, `hu`,
-    // `formulas` and `rules`, the car file's own shape (CarFile, by signal
-    // name). mapFromFile checks every part the file carries and, unless dry,
-    // applies and saves them; nullptr or a refusal code. `in` says which parts
-    // the file carried (the import preview names them).
-    struct FileParts {
-        bool map = false, hu = false, formulas = false, rules = false, watch = false;
-        bool any() const { return map || hu || formulas || rules || watch; }
-    };
-    void mapToFile(ChunkOut& out);
-    const char* mapFromFile(JsonObjectConst file, bool dry, FileParts& in);
-public:
-    // A copy of the car file from GitHub (net/CfgSync.h), as text: checked
-    // whole, then applied and saved like a settings file's car part. nullptr
-    // or a refusal code. Any task but httpd: takes the settings lock itself.
-    const char* carFromText(const char* json, size_t n);
-    // The settings file on GitHub (cfg/SettingsSync.h, net/CfgSync.h): the
-    // board's file as text (a PsHeap block, freed by the caller; nullptr: busy
-    // or no memory); a copy from GitHub applied and saved (reboot: a setting
-    // read once at boot changed); the old values of a failed trial put back;
-    // which buses show life. Any task but httpd: they take the settings lock.
-    char* settingsSyncText(size_t& n);
-    const char* settingsFromText(const char* json, size_t n, bool& reboot);
-    const char* settingsUndo(const char* json, size_t n, bool& reboot);
-    bool busesAlive(Cfg::SettingsSync::Alive& out);
-private:
-    const char* settingsApplySync(JsonObjectConst settings, bool arm, bool& reboot);
-
-    void routesRules();          // WebUiRules.cpp
-    // A checked rule set into the car task, the keys task and the car file:
-    // nullptr, "busy", "file_failed" (WebUiRules.cpp; POST /api/rules, /api/config).
-    const char* applyRules(const Vehicle::RuleSet& set, bool factory, uint8_t& gestures);
-#if FEATURE_RESISTIVE_KEYS
-    void routesRes();            // WebUiRes.cpp
-    // The keypad's buttons, best-separated rungs first. Shared by the config
-    // document and auto-assign so they cannot disagree.
-    uint8_t resWantedActions(Keys::Action* out, uint8_t cap) const;
-#endif
-#if FEATURE_KNOBS
-    void routesKnobs();          // WebUiKnobs.cpp
-#endif
 #if FEATURE_DISPLAY_CAN
-    void routesDisplay();
-    void routesAffaMap();
     void routesMedia();
-    void routesScreens();        // WebUiScreens.cpp: the screen editor's profiles
 #endif
 #if FEATURE_VEHICLE_CAN
     void routesCan();
 #endif
-#if FEATURE_CAN2
-    void routesCan2();
-#endif
-#if FEATURE_CAPTURE
-    void routesCap();            // WebUiCap.cpp
-#endif
-#if FEATURE_GH_OTA
-    void routesGhOta();          // WebUiGhOta.cpp
-    void gateLocalOta();         // after ElegantOTA.begin(): one OTA owner
-#endif
-#if FEATURE_LOG_PUSH
-    void routesCloud();          // WebUiCloud.cpp: /api/cloud* («Хмара», Cloud.h)
-#endif
-    // Host and X-MegaOpen (RequestGate.h), for dispatch() and the OTA filter.
+    // Host and X-MegaOpen (RequestGate.h), for dispatch().
     RequestGate::Why gateWhy(PsychicRequest* r);
     // The board's name (Settings::mdnsName), copied at boot: nothing renames it (it is not in the registry).
     char _bootName[33] = {0};
-#if !FEATURE_RECOVERY
-    void gateOta();              // after ElegantOTA.begin(): its endpoints gated too
-#endif
 
     PsychicHttpServer      _server;
     Cfg::Config*           _cfg = nullptr;
@@ -435,13 +316,9 @@ private:
     Sinks::CanboxUartSink* _uart = nullptr;
     Deps                   _d;   // attach(): every route's pointers and hooks
 
-#if FEATURE_DISPLAY_CAN
-    // `last` as JSON, for both /api/affamap shapes.
-    void keyLastJson(char* out, size_t cap) const;
-#endif
     // The routing destinations, for /api/health (keys.dest).
     void putDests(JsonObject out, const App::KeysTask::Routing& k) const;
-    // The registry's values (GET /api/settings; a settings file with forFile).
+    // The registry's values (GET /api/settings).
     void settingsOut(JsonObject out, bool forFile);
     // POST /api/settings and POST /api/config's settings: the HTTP status,
     // body in out/type. dry: check and preview only; file: skip RAM-only keys.

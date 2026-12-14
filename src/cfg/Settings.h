@@ -115,13 +115,8 @@ namespace Cfg
     enum class PaneValue : uint8_t { Off = 0, Clock, Position, Car, _Count };
 
     struct Settings {
-        // network
-        Text<33> ssid = MO_WIFI_SSID;      // defaults: src/secrets.example.h
-        Text<65> pass = MO_WIFI_PASS;
-        Text<33> mdnsName = "megaopen";     // the board's name: the DHCP hostname
-        // WiFi off while MegaOpen Companion is on the USB link (src/net/WifiManager.h):
-        // the app carries the page, the alerts and the internet then.
-        bool     wifiAuto = false;
+        // the board's name: the request gate's Host (net/RequestGate.h)
+        Text<33> mdnsName = "megaopen";
         // The gears, km/h per 1000 rpm x10, 1st..6th (src/vehicle/Derived.h);
         // 0 = no such gear. Copy what [gear] learns, or the live gear_ratio.
         // The log (docs/design/logging.md): the global threshold, per-tag
@@ -130,11 +125,12 @@ namespace Cfg
         uint8_t  logLevel  = 2;
         Text<161> logTags  = "";           // LogTags::SPEC_MAX + 1
         uint8_t  logWeb    = 4;
-        uint8_t  logFlash  = 3;
-        uint8_t  logPush   = 4;
         uint8_t  logSerial = 2;
         uint8_t  logStatus = 1;           // the status lines at INF: 0 = 10 s, 1 = 60 s, 2 = 300 s
         uint16_t gearRatio[6] = {91, 147, 207, 275, 359, 431};
+        // The recovery image's AP (src/recovery/RecoveryMain.cpp reads both
+        // from NVS); the main image has no WiFi. apName also names the board
+        // in the link's HELLO.
         Text<32> apName = "MegaOpen";
         Text<65> apPass = MO_AP_PASS;      // >= 8 chars or the AP comes up open
 
@@ -152,19 +148,12 @@ namespace Cfg
         // off after every boot. Shows the page's developer tools.
         bool     devMode     = false;
 
-        // BLE role: off | ams (phone: now-playing + clock) | keyboard (HID to the
-        // head unit) | both (transport to the phone, volume to the head unit).
-        // Read once at boot; "off" keeps ~40 kB of host state out of RAM.
-        Text<12> bleMode = "ams";
         // The head-unit protocol (Canbox::Protocols), by id. Read once at boot.
         Text<16> huProtocol = "raise112";
         // The stock radio's code (the extension role only: app/StockRadio,
         // src/display/RadioCode.h): four digits typed on the panel bus when
         // the radio asks; "" = off. The registry offers it in that role alone.
         Text<5>  radioCode = "";
-        // No wifiSleep setting: WiFi power save is derived from bleMode
-        // (WifiManager::sleepRequired()). BT on with power save off makes the
-        // IDF WiFi driver abort at radio start and boot-loop.
 
         // Push the phone's clock to the panel. The panel's own clock is not
         // drawn inside the menu/media screen, so we compose one there.
@@ -277,13 +266,5 @@ namespace Cfg
 
         // KEY1/KEY2 link. Off by default, as routeRes.
         bool     resEnabled  = false;
-
-        // CAN A, the car's bus on the T-2CAN (Mcp2518Source; Bus::Autobaud).
-        // can2Bitrate: a rate set by hand, which always wins; 0 = find it.
-        // can2Detected: the rate the search last locked on, tried first at the
-        // next boot. Written by net_svc when the car task reports a new one,
-        // never by the web. Both are 0 or one of 125k/250k/500k/1M.
-        uint32_t can2Bitrate  = 0;
-        uint32_t can2Detected = 0;
     };
 }

@@ -31,11 +31,10 @@ namespace
     struct Fixture {
         Settings            s;
         Knobs::Config       k;
-        Capture::Settings   c;
         Canbox::HuConfig    hu;              // every message on, the protocol's tuning
         Canbox::Tuning&     t   = hu.tuningAs<Canbox::Tuning>();
         bool*               msg = hu.msgOn;
-        Model               m{&s, &k, &c, hu.tuning, hu.msgOn};
+        Model               m{&s, &k, hu.tuning, hu.msgOn};
         Fixture()
         {
             Canbox::activeProtocol().initConfig(hu);
@@ -285,8 +284,6 @@ void test_refusals_write_nothing()
     TEST_ASSERT_FALSE(Registry::set(f.m, *cyc, 601, &ap));
     TEST_ASSERT_EQUAL(30, f.s.paneCycleS);
 
-    const SEntry* det = Registry::find("can2Detected");
-    TEST_ASSERT_FALSE(Registry::set(f.m, *det, 1, &ap));
     TEST_ASSERT_FALSE(Registry::set(f.m, *Registry::find("display"), 0, &ap));
     TEST_ASSERT_EQUAL(0, ap);
 }
@@ -361,7 +358,7 @@ void test_apply_bits_only_on_change()
     TEST_ASSERT_EQUAL(0, ap);
     TEST_ASSERT_TRUE(Registry::set(f.m, *kp, 0, &ap));
     TEST_ASSERT_EQUAL(AP_UI, ap);
-    TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("bleMode"), 0, &ap));
+    TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("displayType"), 1, &ap));
     TEST_ASSERT_EQUAL(AP_UI | AP_REBOOT, ap);
     TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("ledEnabled"), 1, &ap));
     TEST_ASSERT_EQUAL(AP_UI | AP_REBOOT | AP_KNOBS, ap);
@@ -603,7 +600,7 @@ void test_unit_rows_store_the_wire_codes()
 
 // Settings fields with no registry entry, on purpose: strings the panel
 // cannot edit, which keep their own web handling.
-static const char* const kNotInRegistry[] = {"ssid", "pass", "mdnsName", "apName", "apPass"};
+static const char* const kNotInRegistry[] = {"mdnsName", "apName", "apPass"};
 
 // A new field in Cfg::Settings changes its size and lands here: give it a
 // registry entry (or add it to kNotInRegistry with the reason), then update
@@ -611,16 +608,16 @@ static const char* const kNotInRegistry[] = {"ssid", "pass", "mdnsName", "apName
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(600, sizeof(Settings),
+    TEST_ASSERT_EQUAL_MESSAGE(480, sizeof(Settings),   // 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
     for (size_t i = 0; i < Registry::count(); ++i) {
         const SEntry& e = Registry::at(i);
-        if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
+        if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_HU))) ++n;
     }
     // 62 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(61, n);   // + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
+    TEST_ASSERT_EQUAL(55, n);   // 2.0: - bleMode/wifiAuto/logFlash/logPush/can2Bitrate/can2Detected; + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
     (void)kNotInRegistry;
 }
 
@@ -754,7 +751,6 @@ void test_a_settings_file_leaves_out_what_is_not_a_setting()
     JsonDocument d;
     SettingsJson::write(f.m, d.to<JsonObject>(), true);
     TEST_ASSERT_TRUE(d["logLevel"].is<const char*>());            // saved since 1.6.2: in the file
-    TEST_ASSERT_TRUE(d["can2Detected"].isNull());
     TEST_ASSERT_TRUE(d["uartBaud"].is<const char*>());
     JsonDocument in;
     in["logLevel"] = "TRC";
@@ -775,21 +771,19 @@ void test_every_refusal_is_listed()
     in["pulseMs"]      = "fast";     // not a number
     in["mediaStyle"]   = "nope";     // unknown row
     in["uartEnabled"]  = 3;          // not a bool
-    in["can2Detected"] = "500k";     // read-only
     in["debounceMs"]   = 20;         // fine
     in["apPass"]       = "secret12"; // not the registry's: counted, not refused
     static SettingsJson::Read r;
     r = SettingsJson::Read{};
     SettingsJson::Errors err;
     SettingsJson::read(f.m, in.as<JsonObjectConst>(), r, err, false);
-    TEST_ASSERT_EQUAL_UINT8(4, err.n);
+    TEST_ASSERT_EQUAL_UINT8(3, err.n);
     TEST_ASSERT_EQUAL_UINT8(1, r.unknown);
     char why[512];
     err.join(why, sizeof(why));
     TEST_ASSERT_NOT_NULL(strstr(why, "pulseMs: number"));
     TEST_ASSERT_NOT_NULL(strstr(why, "mediaStyle: enum"));
     TEST_ASSERT_NOT_NULL(strstr(why, "uartEnabled: bool"));
-    TEST_ASSERT_NOT_NULL(strstr(why, "can2Detected: ro"));
 }
 
 // The file names its format and schema; anything else is refused before a
@@ -864,7 +858,7 @@ void test_a_file_skips_what_this_board_does_not_have()
     SettingsJson::write(a.m, d.to<JsonObject>(), true);
     TEST_ASSERT_FALSE(d["ledR.anim"].isNull());
     Fixture b;
-    Model noKnobs{&b.s, nullptr, &b.c, b.hu.tuning, b.msg};
+    Model noKnobs{&b.s, nullptr, b.hu.tuning, b.msg};
     static SettingsJson::Read r;
     r = SettingsJson::Read{};
     SettingsJson::Errors err;

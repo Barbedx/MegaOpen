@@ -49,7 +49,7 @@ jobs:
         run: python tools/check_rules.py
       - name: check_i18n
         run: python tools/check_i18n.py --strict
-      # catalog.json, features.json and decode.json for check_nav and build_sim.
+      # catalog.json, features.json and decode.json for build_sim.
       - uses: actions/upload-artifact@v7
         with:
           name: native-build
@@ -87,8 +87,6 @@ jobs:
       # it changed in git would also stamp the image "-dirty".
       - name: the build left the tree clean
         run: git diff --exit-code --stat
-      - name: check_nav
-        run: python tools/check_nav.py ${{ matrix.env }}
       - name: check_pages
         run: python tools/check_pages.py
       - uses: actions/upload-artifact@v7

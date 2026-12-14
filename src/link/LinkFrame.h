@@ -21,9 +21,9 @@ namespace Link
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
         BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
-        NET_HEAD   = 0x40,   // the app's internet: the answer's status, length, URL
-        NET_DATA   = 0x41,   //   its body, FIN at the end
-        NET_FAIL   = 0x42,   //   or why there is none
+        // 0x40-0x42 and 0xC0-0xC3: the board's NET proxy (the app's internet),
+        // retired in 2.0 (no GitHub client on the board). Never reused; a
+        // frame of them is ignored as unknown.
         OTA_BEGIN  = 0x50,   // recovery only (mo-protocol-2.0.md §6): u32 size, sha256[32]
         OTA_CHUNK  = 0x51,   //   u32 offset, 1..1020 data bytes
         OTA_END    = 0x52,   //   check, boot main
@@ -35,10 +35,6 @@ namespace Link
         HTTP_RESP  = 0x90,
         HTTP_FAIL  = 0x91,
         EVENT      = 0xA0,
-        NET_REQ    = 0xC0,   // the board's request: JSON head, FIN when no body
-        NET_BODY   = 0xC1,   //   its body, FIN on the last frame
-        NET_ACK    = 0xC2,   //   bytes taken so far (u32): the app's credit
-        NET_CANCEL = 0xC3,   //   stop sending
     };
 
     // RESULT's code (mo-protocol-2.0.md §15).

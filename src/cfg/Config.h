@@ -74,7 +74,6 @@ namespace Cfg
 
         // net_svc: the detected CAN A rate, only that key. Not save(): one NVS
         // write, and nothing else in Settings is touched from that task.
-        void saveCan2Detected(uint32_t bps);
 
         // THE SETTINGS HAVE ONE LOCK, for the writers. Settings holds no heap
         // (its texts are Cfg::Text), so a reader on another task sees at worst

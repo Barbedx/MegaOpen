@@ -9,10 +9,6 @@
 #include <esp_heap_caps.h>
 #include <esp_core_dump.h>
 #include <esp_flash.h>
-#if FEATURE_LOGFS
-#include "../utils/LogFile.h"
-#include <LittleFS.h>
-#endif
 
 namespace App
 {
@@ -42,24 +38,7 @@ namespace App
             //   esp-coredump info_corefile -t raw -c coredump.bin firmware.elf
             static void keepCrash(uint32_t boot)
             {
-#if FEATURE_LOGFS
-                size_t addr = 0, size = 0;
-                if (!LogFile::fsMounted() || esp_core_dump_image_get(&addr, &size) != ESP_OK || !size || size > 64 * 1024) return;
-                auto* buf = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                if (!buf) return;
-                if (esp_flash_read(esp_flash_default_chip, buf, addr, size) == ESP_OK) {
-                    if (!LittleFS.exists("/crash")) LittleFS.mkdir("/crash");
-                    char path[24];
-                    snprintf(path, sizeof(path), "/crash/%05u.cdmp", (unsigned)boot);
-                    File f = LittleFS.open(path, "w");
-                    const size_t put = f ? f.write(buf, size) : 0;
-                    if (f) f.close();
-                    LOGI("crash", "coredump kept: %s, %u bytes%s", path, (unsigned)size, put == size ? "" : " (write failed)");
-                }
-                heap_caps_free(buf);
-#else
                 (void)boot;
-#endif
             }
 
             static void logCrash(uint32_t boot)

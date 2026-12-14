@@ -7,7 +7,7 @@
 #include "TaskPlan.h"
 #include "TaskRegistry.h"
 #include "../board/BoardProfile.h"
-#include "../cfg/CarStore.h"
+#include "../cfg/CarDefaults.h"
 #include "../input/MatrixScanner.h"
 #include "../knobs/KnobConfig.h"
 #include "../sinks/UartTx.h"
@@ -592,12 +592,11 @@ namespace App
 #endif
 
             // The gesture filter sees every event before any sink; only it may stop
-            // one. Its table is the gesture rules of the car file (Rules::gestures);
-            // httpd rebuilds it on POST /api/rules.
+            // one. Its table is the built-in rules' gestures (Rules::gestures).
             {
                 Keys::GestureTable t;
                 Vehicle::RuleSet rs;
-                CarStore::loadRules(rs);
+                CarDefaults::rules(rs);
                 const uint8_t n = Vehicle::Rules::gestures(rs, t, Keys::GestureTable::COUNT);
                 g_gestures.setTable(t);
                 g_gestureCfg.init(t);
