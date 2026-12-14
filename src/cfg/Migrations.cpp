@@ -138,6 +138,12 @@ namespace Cfg
                 }
                 drop(sync, {"on"});
             }
+
+            // v12 -> v13: mDNS is gone (6 kB of internal RAM); its switch goes.
+            void toV13(Store& s)
+            {
+                drop(s, {"mdnsOn"});
+            }
         }
 
         uint8_t run(Store& s, Store& sync, uint8_t& was, Carry& carry)
@@ -161,6 +167,7 @@ namespace Cfg
             if (v < 10) toV10(s);
             if (v < 11) toV11(s, v >= 10);   // a board that never ran 1.20.x keeps its screen
             if (v < 12) toV12(sync);
+            if (v < 13) toV13(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

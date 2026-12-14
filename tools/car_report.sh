@@ -3,7 +3,7 @@
 # one archive. Read-only: GETs only, never a POST, so no X-MegaOpen header.
 #
 #   tools/car_report.sh http://192.168.4.1          (in the car, the board's AP)
-#   tools/car_report.sh http://megaopen.local [dir] (at home)
+#   tools/car_report.sh http://<the router's IP> [dir] (at home)
 #
 # Writes <dir or .>/car-report-<UTC time>/ and the same as .tar.gz beside it:
 #   status.json health.json settings.json config.json (the settings file, no
@@ -14,13 +14,13 @@
 # Each request has 5 s; one that fails is listed in summary.txt and the rest
 # still run. Needs bash, curl, grep, sed, tar (Git Bash on Windows has them).
 #
-# The board answers only to its IP or <name>.local (Host check), so use one of
-# those, not a router's DNS name. /api/logs/file?n=0 makes the board write its
+# The board answers only to its IP (Host check), so use that, not a router's
+# DNS name. /api/logs/file?n=0 makes the board write its
 # buffered log to flash first (up to 500 ms); nothing else here changes state.
 set -u
 
 B="${1:-}"
-[ -n "$B" ] || { echo "usage: $0 http://<board-ip or name.local> [out-dir]" >&2; exit 2; }
+[ -n "$B" ] || { echo "usage: $0 http://<board-ip> [out-dir]" >&2; exit 2; }
 B="${B%/}"
 case "$B" in http://*|https://*) ;; *) B="http://$B" ;; esac
 OUT="${2:-.}"

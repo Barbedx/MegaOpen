@@ -245,8 +245,7 @@ esp_err_t WebUi::dispatch(PsychicRequest* r)
             // Say where it IS reachable: the address this request came in on.
             static char w[96];
             const String ip = r->client()->localIP().toString();
-            snprintf(w, sizeof(w), "%s http://%s/ http://%s.local/", RequestGate::whyText(why),
-                     ip.c_str(), _bootName[0] ? _bootName : "megaopen");
+            snprintf(w, sizeof(w), "%s http://%s/", RequestGate::whyText(why), ip.c_str());
             return r->reply(403, "text/plain", w);
         }
         return r->reply(403, "text/plain", RequestGate::whyText(why));

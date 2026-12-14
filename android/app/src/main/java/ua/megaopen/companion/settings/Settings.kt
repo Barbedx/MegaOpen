@@ -34,7 +34,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val loaded: Boolean = false,
         /** Say the board's alerts. The service runs while this is on. */
         val voiceOn: Boolean = true,
-        /** Empty: find the board on WiFi (mDNS, then the hotspot's addresses). */
+        /** Empty: find the board on WiFi (this device's subnets, the AP address). */
         val host: String = "",
         /** Which ways to the board the app tries. */
         val connMode: ConnMode = ConnMode.Auto,

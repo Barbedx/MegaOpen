@@ -73,7 +73,6 @@ namespace Cfg
 
         const Field FIELDS[] = {
             field<&Settings::mdnsName>("mdns"),
-            field<&Settings::mdnsOn>("mdnsOn"),
             field<&Settings::wifiAuto>("wifiAuto"),
             field<&Settings::logLevel>("logLv"),
             field<&Settings::logTags>("logTags"),

@@ -42,8 +42,8 @@ namespace App
             void (*stageUi)(const Cfg::Settings& s) = nullptr;
             void (*stageMedia)(const Cfg::Settings& s) = nullptr;
             // The board's address, null: no row in the menu. head = the row
-            // ("IP 192.168.1.15"), body = the second line (the mDNS name or
-            // 192.168.4.1). ui task. showAddress: the notice, full size.
+            // ("IP 192.168.1.15"), body = the second line (192.168.4.1 on
+            // the AP, the boot number). ui task. showAddress: the notice, full size.
             void (*address)(char* head, size_t hn, char* body, size_t bn) = nullptr;
             void (*showAddress)() = nullptr;
             // «Join WiFi» (WifiManager::joinNow), null: no row. Any task.

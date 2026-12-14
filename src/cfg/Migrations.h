@@ -28,7 +28,7 @@
 //      run twice (a failed version write repeats it).
 //   3. CURRENT = N, and `if (v < N) toV<N>(s);` in run(), after the others.
 //   4. A case in test/test_migrations; a line in CHANGELOG.md.
-// A step never touches the network settings (SSID, password, AP name, mDNS):
+// A step never touches the network settings (SSID, password, AP name, the board's name):
 // a bad value there strands the board with no way in over the air.
 //
 // Each step runs once: "cfgVer" is the last step this board has run. The day
@@ -40,7 +40,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 12;
+        inline constexpr uint8_t CURRENT = 13;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {

@@ -15,7 +15,7 @@
 //
 // Values travel as int32_t. A Bool is 0/1; an Enum is its row index, whatever
 // the field stores (a String id or an enum class), so the menu can step it.
-// Strings the panel cannot edit (SSID, passwords, mDNS name) are not here.
+// Strings the panel cannot edit (SSID, passwords, the board's name) are not here.
 //
 // A Table is a grid of such cells (the panel alerts: 16 rules x 5), read and
 // written a cell at a time; the table's own put() is the check, so a cell

@@ -323,6 +323,15 @@ void test_a_failed_version_write_repeats_safely()
     TEST_ASSERT_EQUAL_STRING("extension", f.kv["panelRole"].c_str());
 }
 
+void test_v13_drops_the_mdns_switch()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "12"}, {"mdnsOn", "0"}, {"mdns", "car"}};
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+    TEST_ASSERT_FALSE(f.has("mdnsOn"));
+    TEST_ASSERT_TRUE(f.has("mdns"));   // the board's name stays
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -340,6 +349,7 @@ int main(int, char**)
     RUN_TEST(test_v10_drops_the_rc2_picture_switches);
     RUN_TEST(test_v11_switches_become_screens);
     RUN_TEST(test_v12_sync_switch_becomes_one_per_file);
+    RUN_TEST(test_v13_drops_the_mdns_switch);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

@@ -551,8 +551,6 @@ namespace Cfg
             {"panelRole", "Role", "system", SType::Enum, W, AP_REBOOT,
              0, 0, 0, nullptr, &kPanelRoles, S_GET(rowOf(kPanelRoles, s.panelRole)),
              S_PUT(s.panelRole = kPanelRoles.id((uint8_t)v))},
-            {"mdnsOn", "mDNS", "system", SType::Bool, W, AP_REBOOT,
-             0, 1, 0, nullptr, nullptr, S_GET(s.mdnsOn), S_PUT(s.mdnsOn = v != 0)},
             // Live: WifiManager reads it every pass (net_svc).
             {"wifiAuto", "No WiFi on USB", "system", SType::Bool, W, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.wifiAuto), S_PUT(s.wifiAuto = v != 0)},
