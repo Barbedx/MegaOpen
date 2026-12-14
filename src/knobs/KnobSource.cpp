@@ -53,11 +53,14 @@ namespace Knobs
         Button& s = _btn[k];
         if (s.seeded && s.stable && !s.holdFired) {
             s.turned = true;
-            fire(Binding{d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev, k}, nowMs);
+            const Keys::Action pa = d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev;
+            note(k, KnobRec::Turn, d, pa, nowMs);
+            fire(Binding{pa, k}, nowMs);
             return d;
         }
-        if (d > 0) fire(_c.enc[k].cw, nowMs);
-        else       fire(_c.enc[k].ccw, nowMs);
+        const Binding& tb = d > 0 ? _c.enc[k].cw : _c.enc[k].ccw;
+        note(k, KnobRec::Turn, d, tb.action, nowMs);
+        fire(tb, nowMs);
         return d;
     }
 
@@ -81,8 +84,10 @@ namespace Knobs
         bool pressed = false;
         if (s.cand != s.stable && (uint32_t)(nowMs - s.sinceMs) >= DEBOUNCE_MS) {
             s.stable = s.cand;
+            if (!s.stable) note(k, KnobRec::Release, 0, Keys::Action::None, nowMs);
             if (s.stable) {
                 pressed = true;
+                note(k, KnobRec::Press, 0, Keys::Action::None, nowMs);
                 s.downMs = nowMs;
                 s.holdFired = false;
                 s.turned = false;
@@ -94,9 +99,11 @@ namespace Knobs
                 // which left nothing for a held turn of the left knob).
                 if (e.hold.action != Keys::Action::None && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
                     ++s.holds;
+                    note(k, KnobRec::Hold, 0, e.hold.action, nowMs);
                     fire(e.hold, nowMs);
                 } else {
                     ++s.clicks;
+                    note(k, KnobRec::Click, 0, e.click.action, nowMs);
                     fire(e.click, nowMs);
                 }
             }

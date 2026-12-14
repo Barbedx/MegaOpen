@@ -3,7 +3,7 @@
 #include "HuTask.h"
 #include "Media.h"
 #include "../board/BoardProfile.h"
-#include "../cfg/CarStore.h"
+#include "../cfg/CarDefaults.h"
 #include "../media/HuMediaSource.h"
 #include "../sinks/UartTx.h"
 #include "../utils/JsonEscape.h"
@@ -13,9 +13,6 @@
 #include <atomic>
 #if FEATURE_DISPLAY_CAN
 #include "UiTask.h"
-#endif
-#if FEATURE_CAPTURE
-#include "../capture/CanRecorder.h"
 #endif
 
 namespace App
@@ -80,20 +77,6 @@ namespace App
                     g_huInHead = (uint8_t)((g_huInHead + 1) % kHuInLen);
                 }
                 portEXIT_CRITICAL(&g_huMux);
-#if FEATURE_CAPTURE
-                // Every frame both ways into the capture, bus 2 (docs/design/logging.md):
-                // records of 8 bytes, id = cmd | dir << 8 | piece << 11 | len << 15
-                // (dir 0 T, 1 V, 2 R, 3 J). Capture::push never waits.
-                const uint8_t d = dir == 'T' ? 0 : dir == 'V' ? 1 : dir == 'R' ? 2 : 3;
-                for (uint8_t k = 0; k == 0 || k * 8 < n; ++k) {
-                    Frame f;
-                    const uint8_t at = (uint8_t)(k * 8);
-                    f.id = (uint32_t)cmd | ((uint32_t)d << 8) | ((uint32_t)k << 11) | ((uint32_t)n << 15);
-                    f.len = (uint8_t)(n - at < 8 ? n - at : 8);
-                    if (f.len) memcpy(f.data, p + at, f.len);
-                    Capture::push(f, Capture::HU, now);
-                }
-#endif
             }
 
             // One entry, copied whole: a writer on the other task cannot tear it.
@@ -303,7 +286,7 @@ namespace App
             // Now-playing text, as the protocol found it in the head unit's frames.
             static void onHuText(Canbox::HuText f, const char* t, void*)
             {
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 App::Media::hu().onText(f, t, millis());
 #else
                 (void)f; (void)t;
@@ -417,7 +400,7 @@ namespace App
                 }
                 huRecord('R', cmd, payload, len, total);
 
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 // Every frame: it is also the head unit's liveness. HuMediaSource decides
                 // what is text; `looksLikeText` is only for the log column.
                 App::Media::hu().onHeard(millis());
@@ -450,7 +433,7 @@ namespace App
                     huRecord('J', 0, g_junk, g_junkLen, g_junkLen);
                     g_junkLen = 0;
                 }
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
                 // Text frames a busy media mutex held back (HuMediaSource::onFrame).
                 App::Media::hu().service();
 #endif
@@ -489,9 +472,7 @@ namespace App
                 proto.initConfig(ec);
                 cfg.loadTuning(proto, ec.tuning);
                 ec.enabled = cfg.loadHuSend() && cfg.s().uartEnabled;
-                CarStore::loadFields(proto, ec.fields);
-                if (ec.fields.count())
-                    LOGI("hu", "field map: %u rule(s) from the car file", (unsigned)ec.fields.count());
+                CarDefaults::fields(ec.fields);   // the protocol's own, built in
                 // Emitter and decoder, once, in internal RAM: the hu task's 2 ms pass.
                 void* mem = heap_caps_aligned_alloc(8, proto.emitterSize(), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
                 if (mem) s_emitter = proto.makeEmitter(mem);

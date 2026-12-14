@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "cfg/Migrations.h"
-#include "net/CfgSyncLogic.h"
+#include <set>
 
 using namespace Cfg;
 
@@ -37,18 +37,23 @@ namespace
         void remove(const char* k) override { kv.erase(k); }
     };
 
-    // The config sync's namespace ("cfgsync"), empty unless a test fills it.
-    Fake g_sync;
+    // The other namespaces: what a step erased or removed there.
+    struct FakeSpaces : Migrations::Spaces {
+        std::set<std::string> erased, removed;   // removed: "ns/key"
+        void erase(const char* ns) override { erased.insert(ns); }
+        void remove(const char* ns, const char* k) override { removed.insert(std::string(ns) + "/" + k); }
+    };
+    FakeSpaces g_ns;
 
-    uint8_t run(Fake& f, Fake& sync = g_sync)
+    uint8_t run(Fake& f, FakeSpaces& ns = g_ns)
     {
         uint8_t was = 0xEE;
         Migrations::Carry c;
-        return Migrations::run(f, sync, was, c);
+        return Migrations::run(f, ns, was, c);
     }
 }
 
-void setUp() { g_sync.kv.clear(); }
+void setUp() { g_ns.erased.clear(); g_ns.removed.clear(); }
 void tearDown() {}
 
 // A fresh board: nothing to carry, the version is written.
@@ -57,7 +62,7 @@ void test_a_fresh_board_gets_the_current_version()
     Fake f;
     uint8_t was = 0xEE;
     Migrations::Carry c;
-    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_sync, was, c));
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_ns, was, c));
     TEST_ASSERT_EQUAL_UINT8(0, was);
     TEST_ASSERT_EQUAL_STRING(std::to_string(Migrations::CURRENT).c_str(), f.kv["cfgVer"].c_str());
     TEST_ASSERT_FALSE(f.has("panelRole"));
@@ -145,7 +150,7 @@ void test_v7_carries_the_reminder_speeds()
     f.kv = {{"cfgVer", "6"}, {"rmLights", "20"}, {"rmBrake", "0"}, {"g2", "147"}};
     uint8_t was = 0;
     Migrations::Carry c;
-    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_sync, was, c));
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, Migrations::run(f, g_ns, was, c));
     TEST_ASSERT_EQUAL_INT16(20, c.lightsKmh);
     TEST_ASSERT_EQUAL_INT16(0, c.brakeKmh);
     TEST_ASSERT_FALSE(f.has("rmLights"));
@@ -155,12 +160,12 @@ void test_v7_carries_the_reminder_speeds()
     Fake none;
     none.kv = {{"cfgVer", "6"}};
     Migrations::Carry n;
-    Migrations::run(none, g_sync, was, n);
+    Migrations::run(none, g_ns, was, n);
     TEST_ASSERT_EQUAL_INT16(-1, n.lightsKmh);
     TEST_ASSERT_EQUAL_INT16(-1, n.brakeKmh);
     f.kv["cfgVer"] = "6";
     Migrations::Carry again;
-    Migrations::run(f, g_sync, was, again);
+    Migrations::run(f, g_ns, was, again);
     TEST_ASSERT_EQUAL_INT16(-1, again.lightsKmh);
 }
 
@@ -275,38 +280,49 @@ void test_a_current_board_runs_nothing()
     TEST_ASSERT_FALSE(f.has("panelRole"));
 }
 
-// v12: the config sync's shared switch becomes one per file, each with the
-// old value; "on" goes. The keys are the ones CfgSync reads.
-void test_v12_sync_switch_becomes_one_per_file()
+// v14 (2.0 F2): the settings of WiFi, Bluetooth, the flash log, the log
+// push and autobaud go; the retired modules' namespaces are erased; "sys"
+// keeps the boot counter. The recovery AP's settings and the name stay.
+void test_v14_drops_the_radio_and_flash_settings()
 {
-    for (const char* on : {"0", "1"}) {
-        Fake f, sync;
-        f.kv = {{"cfgVer", "11"}};
-        sync.kv = {{"on", on}, {"auto", "1"}, {"base", "x"}};
-        TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f, sync));
-        for (const char* k : CfgSync::ON_KEYS) TEST_ASSERT_EQUAL_STRING(on, sync.kv[k].c_str());
-        TEST_ASSERT_FALSE(sync.has("on"));
-        TEST_ASSERT_EQUAL_STRING("1", sync.kv["auto"].c_str());     // the car file's own, untouched
-        TEST_ASSERT_EQUAL_STRING("x", sync.kv["base"].c_str());
-        TEST_ASSERT_FALSE(f.has("onCar"));                          // nothing in Config's namespace
-    }
-    // Never stored: nothing written, CfgSync's defaults apply.
-    Fake f, sync;
-    f.kv = {{"cfgVer", "11"}};
-    run(f, sync);
-    TEST_ASSERT_TRUE(sync.kv.empty());
-    // Run twice (a failed version write): a switch set since is kept.
-    Fake g, again;
-    g.kv = {{"cfgVer", "11"}};
-    again.kv = {{"on", "1"}, {"onApp", "0"}};
-    run(g, again);
-    TEST_ASSERT_EQUAL_STRING("0", again.kv["onApp"].c_str());
-    TEST_ASSERT_EQUAL_STRING("1", again.kv["onCar"].c_str());
-    g.kv["cfgVer"] = "11";
-    again.kv["onCar"] = "0";
-    run(g, again);
-    TEST_ASSERT_EQUAL_STRING("0", again.kv["onCar"].c_str());
-    TEST_ASSERT_FALSE(again.has("on"));
+    Fake f;
+    f.kv = {{"cfgVer", "13"}, {"ssid", "home"}, {"pass", "secret"}, {"wifiAuto", "1"},
+            {"logFlash", "3"}, {"logPush", "4"}, {"bleMode", "ams"}, {"can2Bps", "0"},
+            {"can2Det", "500000"}, {"apName", "MegaOpen"}, {"apPass", "megaopen"},
+            {"mdns", "car"}, {"logLv", "2"}};
+    FakeSpaces ns;
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f, ns));
+    for (const char* k : {"ssid", "pass", "wifiAuto", "logFlash", "logPush", "bleMode", "can2Bps", "can2Det"})
+        TEST_ASSERT_FALSE_MESSAGE(f.has(k), k);
+    for (const char* k : {"apName", "apPass", "mdns", "logLv"}) TEST_ASSERT_TRUE_MESSAGE(f.has(k), k);
+    for (const char* n : {"cfgsync", "logpush", "fw", "net2", "cap"}) TEST_ASSERT_TRUE_MESSAGE(ns.erased.count(n) == 1, n);
+    TEST_ASSERT_EQUAL(5, (int)ns.erased.size());
+    TEST_ASSERT_FALSE(ns.erased.count("sys"));     // the boot counter lives there
+    for (const char* k : {"sys/logfsInit", "sys/logfsSize", "sys/next"}) TEST_ASSERT_TRUE_MESSAGE(ns.removed.count(k) == 1, k);
+    // A current board runs nothing.
+    FakeSpaces again;
+    run(f, again);
+    TEST_ASSERT_TRUE(again.erased.empty() && again.removed.empty());
+}
+
+// v15 (2.0 F4): the ECU polls' switches leave NVS "diag"; the stop-frame's
+// and the adapter's stay. Nothing in Config's namespace changes.
+void test_v15_drops_the_ecu_polls_switches()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "14"}, {"logLv", "2"}};
+    FakeSpaces ns;
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f, ns));
+    for (const char* k : {"diag/on", "diag/iv", "diag/ses", "diag/uch", "diag/uiv", "diag/engw", "diag/ewiv",
+                          "diag/ddtw", "diag/b_abs", "diag/bi_abs", "diag/b_lpg", "diag/bi_lpg", "diag/b_cluster"})
+        TEST_ASSERT_TRUE_MESSAGE(ns.removed.count(k) == 1, k);
+    TEST_ASSERT_FALSE(ns.removed.count("diag/eng"));
+    TEST_ASSERT_FALSE(ns.removed.count("diag/obd"));
+    TEST_ASSERT_TRUE(ns.erased.empty());
+    TEST_ASSERT_TRUE(f.has("logLv"));
+    FakeSpaces again;
+    run(f, again);
+    TEST_ASSERT_TRUE(again.removed.empty());
 }
 
 // The version write fails: the old version is reported, the steps run again
@@ -348,8 +364,9 @@ int main(int, char**)
     RUN_TEST(test_v9_splash_mode_from_the_length_and_layout);
     RUN_TEST(test_v10_drops_the_rc2_picture_switches);
     RUN_TEST(test_v11_switches_become_screens);
-    RUN_TEST(test_v12_sync_switch_becomes_one_per_file);
     RUN_TEST(test_v13_drops_the_mdns_switch);
+    RUN_TEST(test_v14_drops_the_radio_and_flash_settings);
+    RUN_TEST(test_v15_drops_the_ecu_polls_switches);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

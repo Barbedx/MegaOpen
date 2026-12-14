@@ -1,19 +1,14 @@
 #include "WebUi.h"
 #include "../utils/HeapSentinel.h"
 #include "../link/AppLink.h"
-#include "RescuePage.h"
 #include "lwip/sockets.h"
 #include "../cfg/SettingsJson.h"
 #include "../proto/canbox/Protocol.h"
 #include "Catalog.h"
 #include "../cfg/SettingsRegistry.h"
 #include "../keys/KeyDests.h"
-#include "GhOta.h"
-#include "LogPush.h"
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
-#include <ElegantOTA.h>
-#include <WiFi.h>
 #include <driver/twai.h>
 #include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
 #include <driver/gpio.h>
@@ -25,23 +20,16 @@
 #include "../app/KeyBus.h"
 #include "../app/HuTask.h"
 #include "../app/CarTask.h"
-#include "../app/OtaMode.h"
-#include "../app/OtaTrial.h"
-#include "../app/BootGuard.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
-#if FEATURE_LOGFS
-#include "../utils/LogFile.h"
-#include <LittleFS.h>
-#endif
 #include <esp_system.h>
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
-#if FEATURE_BLE && FEATURE_ANCS
-#include "../ble/apple_notification_service.h"
-#endif
 
 using namespace Keys;
 #include "WebUiKit.h"
@@ -54,46 +42,32 @@ namespace
     void putTag(JsonObject d)
     {
         char tag[24];
-#if FEATURE_GH_OTA
-        GhOta::runningTag(tag, sizeof(tag));
-#else
         snprintf(tag, sizeof(tag), "%s", MegaOpen::releaseTag());
-#endif
         d["tag"] = tag;
     }
 }
 
-// GET /api/status's object; also the status snapshot LogPush sends to GitHub.
+// GET /api/status's object.
 void WebUi::statusJson(JsonObject d)
 {
-        d["ip"]        = WiFi.isConnected() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
-        d["mode"]      = _d.wifi && _d.wifi->off() ? "off" : WiFi.isConnected() ? "sta" : "ap";
-        d["ssid"]      = WiFi.isConnected() ? WiFi.SSID() : WiFi.softAPSSID();
-        d["rssi"]      = WiFi.RSSI();
+        // No WiFi in the main image (2.0): the radio is the recovery image's.
+        d["mode"]      = "off";
         d["uptimeMs"]  = millis();
         d["fw"]        = MEGAOPEN_VERSION;
         putTag(d);
         d["build"]     = MegaOpen::buildId();
         d["boots"]     = MegaOpen::bootNo();
-        // Safe mode (BootGuard.h): "button" or "boot_loop"; absent in a normal boot.
-        if (App::BootGuard::safe()) d["safe"] = ::BootGuard::safeName(App::BootGuard::safeWhy());
-        // The update as it goes (App::OtaMode), whether this image is on its
-        // trial, and the last update that did not stay and why (OtaTrial):
-        // the app says "went back to ..., because ..." instead of "not back".
+#if FEATURE_RECOVERY
+        // The crash guard (src/boot/CrashGuard.h): fast crashes this run started with.
+        d["crashes"]   = Boot::CrashGuard::count();
+#endif
         {
-            JsonObject o = d["ota"].to<JsonObject>();
-            o["state"] = App::OtaMode::stateName(App::OtaMode::state());
-            o["pct"]   = App::OtaMode::percent();
-            if (App::OtaMode::why()[0]) o["why"] = App::OtaMode::why();
-            o["trial"] = App::OtaTrial::onTrial();
-            char built[32], why[16];
-            if (App::OtaTrial::lastRollback(built, sizeof(built), why, sizeof(why))) {
-                JsonObject rb = o["rolledBack"].to<JsonObject>();
-                rb["built"] = built;
-                rb["why"]   = why;
-            }
+            // The recovery image's AP name (apName + the MAC's last two bytes,
+            // src/recovery/RecoveryMain.cpp): the app finds the board there.
+            char ap[40];
+            snprintf(ap, sizeof(ap), "%s-%04X", _cfg->s().apName.c_str(), (uint16_t)(ESP.getEfuseMac() & 0xFFFF));
+            d["apName"] = ap;
         }
-        d["apName"]    = _d.wifi ? _d.wifi->apSsid() : String();
         d["framesSent"]= _uart->framesSent();
         d["events"]    = _engine->events();
         d["ghosts"]    = _d.ghosts ? *_d.ghosts : 0;
@@ -112,17 +86,6 @@ void WebUi::statusJson(JsonObject d)
                 o["task"] = f.task;
             }
         }
-#if FEATURE_LOG_PUSH
-        {
-            // The push's counters; held = waits NetBudget asked for (src/net/NetBudget.h).
-            LogPush::View v;
-            LogPush::view(v);
-            JsonObject o = d["push"].to<JsonObject>();
-            o["state"] = LogPush::stateId(v.state);
-            o["files"] = v.files;
-            o["held"]  = v.held;
-        }
-#endif
 #if FEATURE_APP_LINK
         {
             AppLink::Stats a;
@@ -168,25 +131,11 @@ void WebUi::statusJson(JsonObject d)
                 o["suspended"]   = a.bus.suspended;
             }
 #endif
-#if FEATURE_BLE_LINK
-            {
-                JsonObject o = d["ble"].to<JsonObject>();
-                session(o, a.ble);
-                o["on"]            = a.peer.on;
-                o["subscribed"]    = a.peer.subscribed;
-                o["mtu"]           = a.peer.mtu;
-                o["peer"]          = a.peer.addr;
-                o["subscribes"]    = a.peer.subscribes;
-                o["overflow"]      = a.peer.overflow;
-                o["unencrypted"]   = a.peer.unencrypted;
-                o["notifyRetries"] = a.peer.notifyRetries;
-            }
-#endif
         }
 #endif
 }
 
-// GET /api/health's object; also the status snapshot LogPush sends to GitHub.
+// GET /api/health's object.
 void WebUi::healthJson(JsonObject d)
 {
         d["fw"] = MEGAOPEN_VERSION;
@@ -207,13 +156,8 @@ void WebUi::healthJson(JsonObject d)
             return o;
         };
 
-        // _d.phoneConnected (AMS/CTS link) exists only in display builds.
-#if FEATURE_DISPLAY_CAN
-        const bool phone = _d.phoneConnected ? _d.phoneConnected() : false;
-#else
-        const bool phone = false;
+        const bool phone = false;   // no Bluetooth since 2.0: no phone link
         (void)phone;
-#endif
 
 #if FEATURE_DISPLAY_CAN
         // The panel task's copy: httpd never asks the library itself. The ui
@@ -316,18 +260,7 @@ void WebUi::healthJson(JsonObject d)
 
         // 5. Notifications.
         {
-            const uint32_t n = _d.ancsCount ? *_d.ancsCount : 0;
-#if FEATURE_BLE && FEATURE_ANCS
-            static constexpr const char* W[] = {
-                "ancs_ok",
-                "ancs_no_phone",
-                "ancs_waiting"};
-            JsonObject o = chain("ancs", n ? "ok" : "idle", W[n ? 0 : !phone ? 1 : 2]);
-            o["count"] = n;
-            o["popup"] = _cfg->s().ancsPopup;
-#else
             chain("ancs", "off", "ancs_off");
-#endif
         }
 
         // 6. The head unit on the UART: alive while a frame came within
@@ -402,13 +335,9 @@ void WebUi::healthJson(JsonObject d)
         // 6c. MegaOpen Companion: on which link it is, and what it posted.
         {
             const AppLink::Via via = AppLink::via();
-            const bool bleOff = _cfg->s().bleMode == "off";
             JsonObject o = chain("app", via != AppLink::Via::None ? "ok" : "idle",
-                                 via == AppLink::Via::Usb ? "app_usb"
-                                 : via == AppLink::Via::Ble ? "app_ble"
-                                 : bleOff ? "app_none_ble_off" : "app_none");
+                                 via == AppLink::Via::Usb ? "app_usb" : "app_none");
             o["via"] = AppLink::viaName(via);
-            o["net"] = AppLink::netAvailable();
             if (_d.appMedia) {
                 o["mediaPosts"] = _d.appMedia->posts();
                 const uint32_t last = _d.appMedia->lastPostMs();
@@ -418,10 +347,6 @@ void WebUi::healthJson(JsonObject d)
         }
 #endif
 
-        // 7. The phone link itself, last, because everything above cites it.
-        chain("phone", phone ? "ok" : "idle",
-              phone ? "phone_ok"
-              : _cfg->s().bleMode == "off" ? "phone_ble_off"
-                                           : "phone_advertising");
-        d["bleMode"] = _cfg->s().bleMode.c_str();
+        // 7. The phone link: none since 2.0 (no Bluetooth in the image).
+        chain("phone", "off", "phone_ble_off");
 }

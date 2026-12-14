@@ -24,7 +24,7 @@ static FieldRule from(uint8_t field, uint8_t src, int16_t mul = 1, int16_t div =
     return r;
 }
 static FieldRule own(uint8_t field) { return from(field, field); }
-static FieldRule konst(uint8_t field, int32_t v)
+[[maybe_unused]] static FieldRule konst(uint8_t field, int32_t v)
 {
     FieldRule r; r.field = field; r.kind = FK_CONST; r.add = v;
     return r;
@@ -1394,6 +1394,58 @@ void test_origin_is_what_the_writer_recorded()
     TEST_ASSERT_EQUAL_STRING("A ext", s.origin(SIG_SPEED).text(b, sizeof(b)));
 }
 
+
+// The app's signals (mo-protocol-2.0.md §13): origin "app", "--" 30 s after
+// the last set, a fresh bus value wins, a pin wins.
+void test_app_signal_goes_stale_after_30_s()
+{
+    State s;
+    char b[16];
+    TEST_ASSERT_TRUE(s.setApp(SIG_CABIN_TEMP, 215, 1000));
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(Origin::App, s.origin(SIG_CABIN_TEMP).kind);
+    TEST_ASSERT_EQUAL_STRING("app", s.origin(SIG_CABIN_TEMP).text(b, sizeof(b)));
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(1000 + State::APP_STALE_MS));        // exactly 30 s: still there
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(1, s.expireApp(1001 + State::APP_STALE_MS));
+    TEST_ASSERT_FALSE(s.has(SIG_CABIN_TEMP));
+}
+
+void test_app_signal_kept_fresh_by_a_new_set()
+{
+    State s;
+    s.setApp(SIG_CABIN_TEMP, 215, 1000);
+    s.setApp(SIG_CABIN_TEMP, 216, 25000);
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(40000));
+    TEST_ASSERT_EQUAL_INT32(216, s.get(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(1, s.expireApp(55001));
+}
+
+void test_app_signal_clear_and_the_bus_wins()
+{
+    State s;
+    s.setApp(SIG_CABIN_TEMP, 215, 1000);
+    TEST_ASSERT_TRUE(s.clearApp(SIG_CABIN_TEMP));
+    TEST_ASSERT_FALSE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_FALSE(s.clearApp(SIG_CABIN_TEMP));
+    // A fresh bus value stands; the app cannot clear it either.
+    s.set(SIG_SPEED, 5000, 2000, Origin::frame(0x354));
+    TEST_ASSERT_FALSE(s.setApp(SIG_SPEED, 100, 3000));
+    TEST_ASSERT_FALSE(s.clearApp(SIG_SPEED));
+    TEST_ASSERT_EQUAL_INT32(5000, s.get(SIG_SPEED));
+    // The bus value gone stale (30 s), the app's may take its place.
+    TEST_ASSERT_TRUE(s.setApp(SIG_SPEED, 100, 2000 + State::APP_STALE_MS + 1));
+    TEST_ASSERT_EQUAL_INT32(100, s.get(SIG_SPEED));
+    // A pin wins over all; the bus going silent leaves the app's value to its own clock.
+    s.pin(SIG_CABIN_TEMP, 50);
+    TEST_ASSERT_FALSE(s.setApp(SIG_CABIN_TEMP, 1, 5000));
+    s.unpin(SIG_CABIN_TEMP);
+    s.setApp(SIG_CABIN_TEMP, 215, 6000);
+    s.busSilent(7000);
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1461,5 +1513,8 @@ int main(int, char**)
     RUN_TEST(test_signal_groups_have_ids_and_the_side_is_computed);
     RUN_TEST(test_origin_is_what_the_writer_recorded);
     RUN_TEST(test_diag_signals_have_names);
+    RUN_TEST(test_app_signal_goes_stale_after_30_s);
+    RUN_TEST(test_app_signal_kept_fresh_by_a_new_set);
+    RUN_TEST(test_app_signal_clear_and_the_bus_wins);
     return UNITY_END();
 }

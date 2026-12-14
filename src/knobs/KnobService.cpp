@@ -75,6 +75,7 @@ namespace Knobs
         mem("strip");
 
         _src.begin(emitThunk, this);
+        _src.setNote(noteThunk, this);
         _src.configure(_cfg);
         _lights.configure(_cfg);
         mem("lights");
@@ -99,6 +100,29 @@ namespace Knobs
     {
         Service* s = static_cast<Service*>(self);
         if (!s->_post || !s->_post(e, pair, s->_postCtx)) ++s->_dropped;
+    }
+
+    void Service::noteThunk(const KnobRec& r, void* self)
+    {
+        Service* s = static_cast<Service*>(self);
+        portENTER_CRITICAL(&s->_mux);
+        s->_kev.add(r);
+        portEXIT_CRITICAL(&s->_mux);
+    }
+
+    uint8_t Service::takeEvents(KnobRec* out)
+    {
+        portENTER_CRITICAL(&_mux);
+        const uint8_t n = _kev.take(out);
+        portEXIT_CRITICAL(&_mux);
+        return n;
+    }
+
+    void Service::leds(const LedCmd& c)
+    {
+        portENTER_CRITICAL(&_mux);
+        _ledBox[_ledN < LED_BOX ? _ledN++ : LED_BOX - 1] = c;
+        portEXIT_CRITICAL(&_mux);
     }
 
     Config Service::config()
@@ -316,6 +340,18 @@ namespace Knobs
                 _src.configure(c);
                 _lights.configure(c);
                 everShown = false;          // a new order or count wants a frame
+            }
+
+            // The app's LEDS, in the order they came.
+            if (_ledN) {
+                LedCmd box[LED_BOX];
+                uint8_t n;
+                portENTER_CRITICAL(&_mux);
+                n = _ledN;
+                for (uint8_t i = 0; i < n; ++i) box[i] = _ledBox[i];
+                _ledN = 0;
+                portEXIT_CRITICAL(&_mux);
+                for (uint8_t i = 0; i < n; ++i) _lights.setOverride(box[i], now);
             }
 
             // One read of all six lines per tick (one I2C byte on an expander).

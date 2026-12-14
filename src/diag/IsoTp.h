@@ -9,9 +9,9 @@
 // `30 00 00` to its first frame; `7F xx 78` (response pending) waited out for
 // PENDING_MS; the bytes sent as given, no padding.
 //
-// NO POLICY HERE. Whoever starts a request has checked it first: CarDiag's
-// reads and the OBD adapter, through Diag::Scheduler (src/diag/Scheduler.h):
-// its ports check Diag::allowed (src/diag/ClimDiag.h) or Diag::Obd::check
+// NO POLICY HERE. Whoever starts a request has checked it first: the board's
+// stop-frame and the app's requests, through Diag::Scheduler (src/diag/Scheduler.h):
+// its ports check Diag::allowed (src/diag/EngStop.h) or Diag::Obd::check
 // (src/diag/ObdGate.h) before a request is queued.
 // Nothing else may call start().
 //

@@ -22,11 +22,13 @@ commit. Background: `megaopen-2.0.md` §2.3, §13, §14 (decisions 1-10 win).
   The USB filler (one `0x00` after a board frame whose length is a multiple
   of 64) and the parsers' resync stay as they are.
 - **Unchanged types**: `HELLO 01`, `PING 02`, `HTTP_REQ 10`, `HTTP_CLOSE 11`,
-  `BEAT 20`, `NET_HEAD 40`, `NET_DATA 41`, `NET_FAIL 42`, `HELLO_ACK 81`,
-  `PONG 82`, `HTTP_RESP 90`, `HTTP_FAIL 91`, `EVENT A0`, `NET_REQ C0`,
-  `NET_BODY C1`, `NET_ACK C2`, `NET_CANCEL C3`. HTTP over the link to the
-  board's `127.0.0.1:80` stays for now (settings, §12). The NET types stay
-  until the board's GitHub client is removed (not part of this contract).
+  `BEAT 20`, `HELLO_ACK 81`, `PONG 82`, `HTTP_RESP 90`, `HTTP_FAIL 91`,
+  `EVENT A0`. HTTP over the link to the board's `127.0.0.1:80` stays for now
+  (settings, §12; the board's only interface is lwIP's loopback, no WiFi).
+- **Retired** (2.0 F2, the board's GitHub client removed): `NET_HEAD 40`,
+  `NET_DATA 41`, `NET_FAIL 42`, `NET_REQ C0`, `NET_BODY C1`, `NET_ACK C2`,
+  `NET_CANCEL C3`. Never reused; the board ignores them as unknown, and
+  HELLO's `net` key means nothing to it.
 - **Times**: the app PINGs every 1 s; no frame from the board for 5 s ends
   the session (app); no frame from the app for 3 s = "app gone" (board).
 
@@ -102,6 +104,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 
 | key | type | what |
 | --- | --- | --- |
+| `tag` | string | main only: the release tag the image was built for (`v2.0.0-rc2`; an rc's `fw` is its final's version, so only this tells rc1 from rc2); `""` for a local build. The app's update reads it, and its post-flash check compares it |
 | `boot` | u32 | boot number (NVS `sys/boots`), +1 every start of either image |
 | `reset` | string | why the chip last reset: `poweron`, `brownout`, `panic`, `task_wdt`, `int_wdt`, `wdt` (other WDT), `sw` (esp_restart), `ext`, `deepsleep`, `other` |
 | `image` | string | `main` or `recovery` |
@@ -112,6 +115,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 | `rings` | object[] | main only, one per ring: `{"id":0,"name":"can","seg":65536,"size":4194304,"small":false,"oldest":N,"newest":N,"lost":N,"lostFrames":N}`; `id 1 name log` the same keys (`lostFrames` 0). `small`: PSRAM gave 1 MB instead of 4 MB |
 | `bb` | object | main only: `{"slots":3,"dumped":n}`; `dumped` = slots holding an event not yet acked (pull them, §9) |
 | `lw` | u16 | bytes of last words that follow in LAST_WORDS frames; 0 none |
+| `stop` | object | main only, the engine stop-frame (decision 9): `{"on":true,"n":reads this boot,"ev":event of the last (§9 numbers, 0 none),"upMs":its start,"st":"ok"/"negative"/"timeout"/...,"len":reply bytes kept,"dtc":codes (-1 none)}`; the reply also goes first into the flag's blackbox event (§9); `GET /api/diag` shows it too |
 
 Ring segment numbers are u32, from 0 at each boot (the rings start empty).
 `oldest` = the oldest segment still in the ring, `newest` = the one being
@@ -168,12 +172,19 @@ One transfer at a time, one session. Sizes in bytes.
 
 **OTA_END `52`**: no payload. The board checks written == `size`
 (`ota_short`, arg = written), the SHA-256 of what it wrote (`ota_sha`), the
-image (`esp_ota_end`, `ota_image`), sets the main slot to boot, clears the
+2.0 main image's mark (`MegaOpen-2-main` in the custom app descriptor, image
+offset 288, src/boot/ImageMark.h: a 1.x asset or the recovery image's own
+.bin is refused, `ota_image` arg 1), the image (`esp_ota_end`, `ota_image`
+arg 0), sets the main slot to boot, clears the
 crash counter and the recovery mark, answers `RESULT ok`, resets 200 ms later
 into main. Any failure closes the transfer; the old main may be half
 overwritten, so recovery stays (`main: false` in the next HELLO_ACK).
 
 **OTA_ABORT `53`**: closes a transfer; `ok` even when none was open.
+
+The transfer belongs to whoever opened it: the link's OTA_* or the recovery
+page's upload. While the page owns it, the link's OTA_BEGIN / CHUNK / END and
+REBOOT answer `busy`, and its HELLO, OTA_ABORT or a link drop leave it alone.
 
 **Timeout**: no OTA frame for 30 s with a transfer open: the board closes it
 (logged). Link down / new HELLO: closed.
@@ -256,8 +267,9 @@ board sends RING_DATA and BB_DATA last of all (§16), at most 200 kB/s.
 
 ## 9. Blackbox (`65`..`68`, `E5`, `E6`), decision 6a
 
-A `blackbox` flash partition of N slots (3 planned), each the CAN ring's
-size. On an event the CAN ring's content is copied into an erased slot.
+A `blackbox` flash partition of N slots (2 in `partitions_16mb.csv`, 4 MB
+each, the CAN ring's size). On an event the CAN ring's content is copied into
+an erased slot (its oldest segment left out: the next the ring overwrites).
 
 Slot states: 0 `empty` (erased, ready), 1 `erasing` (erase-ahead running),
 2 `writing`, 3 `dumped` (an event, not acked), 4 `taken` (acked, erase-ahead
@@ -275,9 +287,20 @@ Events: 1 `eng181` (0x181 b5 bit 7), 2 `eng551` (0x551 b3 bit 2), 3 `menu`
 Slot layout on flash, which BB_PULL returns from offset 0: a 64-byte header
 (`char[8] "MOBB1\0\0\0"`, `u32 seq`, `u8 event`, `u8 slot`, `u16 hdrLen` = 64,
 `u32 boot`, `u32 wall`, `u32 upMs`, `u32 dataLen`, `u32 crc32`, `u16 stopLen`,
-zeros to 64), then the data: `stopLen` bytes of the engine's `17 FF 00` reply
-when the board read one for this event (decision 9; 0 none), then capture v2
-segments back to back.
+zeros to 60, `u32 ack` at 60: `FF FF FF FF` until the app acks, then 0), then
+the data (`dataLen` bytes, `crc32` of them): `stopLen` bytes of the engine's
+`17 FF 00` reply when the board read one for this event (decision 9; 0
+none), then capture v2 segments back to back, each with its own `segLen`
+(the newest one's header copied with its length at that moment).
+
+How the board keeps it (`src/rings/Blackbox.h`): the header's first 28 bytes
+(to `upMs`) are programmed at the event's start, the rest when the data is
+on flash, the ack mark at the ack; nothing is erased at an event. Start
+reads the headers only: all `FF` = empty (the erase-ahead clears the header's
+sector last), the first part only = a dump a power cut stopped (erased
+again), whole = dumped or taken (by the mark), anything else = erased. A
+`seq` is never reused: past every header's, and kept in NVS (`bb/seq`)
+before a header is erased.
 
 **BB_PULL `66`**: `u8 slot`, `u8 0`, `u16 0`, `u32 seq`, `u32 offset`,
 `u32 maxBytes` (0 = to the end). Reply **BB_DATA `E6`** frames (`chan`
@@ -292,7 +315,8 @@ not match.
 
 **BB_SAVE `68`**: no payload. Starts an `app` event: `RESULT ok` with arg =
 the new `seq`; `no_slot` if no slot is `empty` (nothing overwritten that the
-app has not taken); `busy` if a dump is being written.
+app has not taken); `busy` if a dump is being written; `no_cap` when the
+board has no blackbox partition (BB_LIST, BB_PULL and BB_ACK too).
 
 ## 10. Diagnostic request (`70`, `F0`), decision 9
 
@@ -311,7 +335,12 @@ frame leaves. The board answers the ECU's flow control and waits out
 | 10 | 2 | `u16 n`: request bytes, 1..1012 |
 | 12 | n | the request (SID first, no PCI) |
 
-**One request in flight** for the app (DIAG and the ELM session share it). A
+**One request in flight** for the app (DIAG and the ELM session share it;
+the board: `Diag::ReqSlot`). The adapter off, a second request, a length or
+timeout out of range, `rx` not the pair, no memory: refused at once (one
+DIAG_RESP frame). The firewall (`Obd::check`, with the arm and the standing
+as they are then) runs when the request leaves the queue, right before its
+first frame; its refusal comes the same way. A
 second while one runs: DIAG_RESP refused `obd_busy`. The board's own reads
 (the stop-frame) may delay it; they never refuse it.
 
@@ -357,7 +386,10 @@ at most one request per reply; nothing else limits it.
 The app listens on TCP 35000 and pipes one client to the board's ElmEngine.
 
 - **ELM_OPEN `71`**: no payload. Resets the engine (as `ATZ`), opens the
-  session. `RESULT ok`; an open session is reset and reopened (new client).
+  session. `RESULT ok`; an open session is reset and reopened (new client);
+  `no_cap` when the board has no memory for it. A request of the session
+  waits up to 3 s for the one slot (a DIAG_REQ in flight), then prints
+  `BUS BUSY`.
 - **ELM_IN `72`**: the client's bytes as received (1..1024 a frame, any
   split). The board assembles lines at `\r` (`\n` ignored) and gives each to
   `Elm::Engine::command`; a line over 128 bytes is dropped and answered
@@ -393,12 +425,15 @@ protocol number).
 | 4 | `i32 value`: the scaled integer (`decimals` of the signal: `cabin_temp` 21.5 °C = 215); ignored for clear |
 
 Every entry is applied on its own. `RESULT`: `ok` all taken, else
-`sig_unknown` (a name not known) or `range` (outside the signal's
-`min..max`); arg = bitmask of the refused entries (bit i = entry i). The
+`sig_unknown` (a name not known), `range` (outside the signal's
+`min..max`) or `busy` (the car task's command queue was full; retry); arg = bitmask of the refused entries (bit i = entry i). The
 board stores taken values with origin `app` (source letter `a`); a value
 not set again for **30 s** is shown as "--" (decision 6). Bus values the
 board decodes itself win over the app's for the same signal (the app should
-not set those). Rate: on change, and every 10 s to keep it fresh; at most
+not set those): an entry for a signal that holds a bus or diagnostic value
+less than 30 s old, or a pin, is taken but not applied. The live map row's
+source letter is `a`; the bus going silent leaves the app's values to their own
+30 s clock. Rate: on change, and every 10 s to keep it fresh; at most
 20 SIG_SET frames a second.
 
 ## 14. Knobs (`F5`) and rings (`76`), decision 10
@@ -459,10 +494,10 @@ The app's texts: `e.mo_<name>` in `web/i18n` / the app's strings.
 
 Board to app, first to last at every frame boundary:
 
-1. control: HELLO_ACK, PONG, RESULT, HTTP_FAIL, NET_ACK/CANCEL, LAST_WORDS,
+1. control: HELLO_ACK, PONG, RESULT, HTTP_FAIL, LAST_WORDS,
    DIAG_RESP, KNOB, ELM_OUT, RING_INFO, BB_INFO;
 2. CAN_FRAMES (live; frames that do not fit the queue count in `dropped`);
-3. data, round-robin as today: HTTP_RESP, EVENT, NET_REQ/NET_BODY;
+3. data, round-robin as today: HTTP_RESP, EVENT;
 4. RING_DATA / BB_DATA: only when 1-3 have nothing, at most 200 kB/s.
 
 App to board: the app keeps at most 8 OTA chunks, one DIAG_REQ, one pull and
@@ -496,6 +531,12 @@ its HTTP channels (2) outstanding; ELM_IN and SIG_SET as they come.
 10. Settings: unchanged, `/api/settings` over HTTP_REQ.
 
 ## 18. Test vectors (both sides' host tests decode and encode these)
+
+The full set, one frame for every type's layout, is
+`test/fixtures/mo/vectors.txt` (name, hex, what): the board's
+`test/test_movectors` encodes the board-to-app frames and parses the
+app-to-board ones; the app's `MoVectorsTest` does the reverse. A layout change
+changes that file, and both tests, in one commit. The three below are in it.
 
 | what | bytes |
 | --- | --- |

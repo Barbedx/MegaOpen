@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include "Settings.h"
 #include "../knobs/KnobConfig.h"
-#include "../capture/CanRecorder.h"
 
 // Every setting the user can change, described once: the web form and the
 // panel menu are both drawn from this table, so they cannot disagree on a
@@ -25,7 +24,7 @@
 namespace Cfg
 {
     // What a registry entry reads and writes. `k` is null on a board without
-    // knobs, `c` without the capture recorder, `a` where the caller has no
+    // knobs, `a` where the caller has no
     // alert rules at hand, `hu`/`msg` (the head-unit protocol's tuning,
     // Canbox::HuConfig::tuning, which only its own rows read, and its message
     // switches, together) without the emitter; their entries then report
@@ -33,7 +32,6 @@ namespace Cfg
     struct Model {
         Settings*            s = nullptr;
         Knobs::Config*       k = nullptr;
-        Capture::Settings*   c = nullptr;
         void*                hu = nullptr;
         bool*                msg = nullptr;
     };
@@ -61,7 +59,6 @@ namespace Cfg
         AP_KEYS   = 0x02,  // keys task: timing, pulse, links, routing
         AP_KNOBS  = 0x04,  // knob service: lights, encoders (knobs blob)
         AP_MEDIA  = 0x08,  // media router / HU text learner
-        AP_CAP    = 0x20,  // capture recorder (own NVS namespace "cap")
         AP_HU     = 0x40,  // hu task: the emitter's tuning and message switches
         AP_REBOOT = 0x80,  // read once at boot: saved, applied by a reboot
     };

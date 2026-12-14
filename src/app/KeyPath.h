@@ -13,9 +13,6 @@
 #if FEATURE_RESISTIVE_KEYS
 #include "../sinks/ResistiveKeySink.h"
 #endif
-#if FEATURE_BLE
-#include "../sinks/BleKeyProxy.h"
-#endif
 #if FEATURE_DISPLAY_CAN
 #include <AffaDisplay.h>
 #include "../keys/AffaMap.h"
@@ -71,16 +68,6 @@ namespace App
         Staged<Sinks::ResistiveMap>&       resMapCfg();
         OneShot<uint8_t>&                  resAllOffReq();
         OneShot<KeysTask::ResLearn>&       resLearnReq();
-#endif
-#if FEATURE_BLE
-        Sinks::BleKeyProxy& amsKeys();
-        Sinks::BleKeyProxy& hidKeys();
-        // Whether each BLE key sink is in the dispatch chain; setup().
-        void setBleSinks(bool amsLive, bool hidLive);
-        bool amsSinkLive();
-        bool hidSinkLive();
-        // Volume falls back to the phone now. Any task.
-        bool volToAms();
 #endif
 #if FEATURE_DISPLAY_CAN
         Keys::AffaMap&                 affaMap();

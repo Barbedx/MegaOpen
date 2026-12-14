@@ -91,6 +91,8 @@ namespace MenuUi
         WifiJoin,   // «Join WiFi» chosen; the menu stays open (the header follows)
         Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
         TestScreen, // «Test: text offset» chosen; the menu shut (the glue toggles it)
+        Recovery,   // «Yes, recovery» chosen; the menu shut (the glue restarts into the recovery image)
+        SaveCan,    // «Save CAN» chosen; the menu shut (the glue starts a blackbox event)
     };
 
     class Engine {
@@ -101,6 +103,12 @@ namespace MenuUi
         // first (a Bool pressed twice toggles twice). The owner re-reads its
         // copy once its commits are through.
         void begin(Cfg::Model* m, const CarView* car = nullptr, const AddressView* addr = nullptr);
+        // «Recovery mode» under «Reboot board» (docs/design/megaopen-2.0.md
+        // §14, decision 3): only where the image has a recovery image to go to.
+        void offerRecovery(bool on) { _recovery = on; }
+        // «Save CAN» beside «Reboot board» (decision 6a): only where the image
+        // has the blackbox.
+        void offerSaveCan(bool on) { _saveCan = on; }
 
         // Opens at the root, cursor on the first row after "< Exit".
         void open();
@@ -146,10 +154,12 @@ namespace MenuUi
         static constexpr uint8_t MAX_DEPTH = 4;
 
     private:
-        // Network and RebootAsk open a level (Network's rows; «< No» / «Yes,
-        // reboot»); Restart is that «Yes».
+        // Network, RebootAsk and RecoveryAsk open a level (Network's rows;
+        // «< No» / «Yes, reboot» / «Yes, recovery»); Restart and Recovery are
+        // those «Yes».
         enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
-                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen };
+                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen,
+                                    RecoveryAsk, Recovery, SaveCan };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 
@@ -163,6 +173,8 @@ namespace MenuUi
         Cfg::Model*       _m = nullptr;
         const CarView*    _car = nullptr;
         const AddressView* _addr = nullptr;
+        bool               _recovery = false;
+        bool               _saveCan = false;
         bool    _open = false;
         bool    _editing = false;
         int32_t _editValue = 0;

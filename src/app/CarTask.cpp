@@ -1,8 +1,6 @@
 #include "../Features.h"
 #include "CarTask.h"
 #include "CarTaskOwn.h"
-#include "OtaMode.h"
-#include "OtaTrial.h"
 #include "UiTask.h"
 #include "../utils/PsHeap.h"
 #include <Preferences.h>
@@ -14,14 +12,11 @@
 #include "../utils/Snapshot.h"
 #include "freertos/queue.h"
 #include <esp_heap_caps.h>
-#include <WiFi.h>
+#include "Rings.h"
 #include "HuLink.h"
 #include <new>
 #include <atomic>
 #include <string.h>
-#if FEATURE_CAPTURE
-#include "../capture/CanRecorder.h"
-#endif
 
 namespace App
 {
@@ -41,14 +36,14 @@ namespace App
         namespace
         {
             using namespace Own;
-            constexpr uint8_t  CMD_DEPTH  = 16;
+            constexpr uint8_t  CMD_DEPTH  = 32;       // a SIG_SET of 32 entries lands whole
             constexpr uint32_t PUBLISH_MS = 250;
             constexpr uint32_t LOG_MS     = 10000;   // the [car] line
             constexpr uint8_t  BUSY_PASSES = 16;     // full drains in a row before a tick of sleep
             uint32_t           s_paced = 0;          // times that sleep was taken ([car] paced=)
             constexpr uint32_t BUS_SILENT_MS = 5000; // no frame from any source: the values are stale
 
-            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try };
+            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try, AppSet, AppClear };
             struct Cmd {
                 Op       op = Op::Pin;
                 uint8_t  sig = 0;
@@ -134,8 +129,6 @@ namespace App
                 st->set(Vehicle::SIG_BOARD_HEAP_MIN, (int32_t)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), now, BOARD);
                 st->set(Vehicle::SIG_BOARD_PSRAM, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), now, BOARD);
                 st->set(Vehicle::SIG_BOARD_UPTIME, (int32_t)(now / 60000), now, BOARD);
-                if (WiFi.isConnected()) st->set(Vehicle::SIG_WIFI_RSSI, WiFi.RSSI(), now, BOARD);
-                else st->clear(Vehicle::SIG_WIFI_RSSI);
                 const int32_t q = App::HuLink::quietMs(now);
                 if (q >= 0) st->set(Vehicle::SIG_HU_QUIET, q / 1000, now, BOARD);
             }
@@ -294,6 +287,13 @@ namespace App
                     case Op::Try:
                         performRow(c.row, true);
                         return;
+                    // The app's values (SIG_SET): the bus's and a pin win.
+                    case Op::AppSet:
+                        st.setApp(c.sig, c.value, now);
+                        return;
+                    case Op::AppClear:
+                        st.clearApp(c.sig);
+                        return;
                 }
                 s_testsPub.publish(s_tests);
                 refreshVerified();
@@ -346,19 +346,21 @@ namespace App
                 if (s_formulaSet.applyIfDirty()) applyFormulas();
                 if (s_ruleSet.applyIfDirty()) applyRules();
                 expireTests(now);
+                s_s.state->expireApp(now);
                 popups(now);
             }
 
-            void post(const Cmd& c)
+            bool post(const Cmd& c)
             {
-                if (!s_s.state) return;
+                if (!s_s.state) return false;
                 // No task: the loop drains the queue (service()), so State
                 // keeps one writer.
                 if (!s_cmd || xQueueSend(s_cmd, &c, 0) != pdTRUE) {
                     s_cmdDrops.fetch_add(1, std::memory_order_relaxed);
-                    return;
+                    return false;
                 }
                 if (s_task) xTaskNotifyGive(s_task);
+                return true;
             }
 
             Vehicle::DecodeTable* newTable(bool psram)
@@ -405,15 +407,13 @@ namespace App
                 CarDiag::frame(f, now);      // the climate's reply, and the bus is alive
 #endif
                 if (s_s.tap) s_s.tap(f);
+                Rings::frame(Rings::BUS_CAR, f.id, f.extended, f.data, f.len, false);
                 if (s_s.sniffer) {
                     // 11-bit and 29-bit ids apart: bit 31 marks
                     // an extended one in the table.
                     const uint32_t id = f.extended ? (f.id | 0x80000000u) : f.id;
                     s_s.sniffer->ingest(id, f.data, f.len, now);
                 }
-#if FEATURE_CAPTURE
-                Capture::push(f, Capture::CAR, millis());
-#endif
             }
 
             void publish(uint32_t)
@@ -489,17 +489,6 @@ namespace App
                     else if (++busyRun >= BUSY_PASSES) { busyRun = 0; ++s_paced; vTaskDelay(1); }
                     else taskYIELD();
 
-                    // An image coming in (App::OtaMode): the car bus and the climate
-                    // read wait (owner: "a couple of minutes without CAN is fine"),
-                    // the wire and the CPU are the update's. Still beating: alive.
-                    if (App::OtaMode::active()) {
-                        App::OtaMode::tick(millis());
-                        more = false;
-                        vTaskDelay(pdMS_TO_TICKS(100));
-                        Tasks::beat(s_id, 0);
-                        continue;
-                    }
-
                     const uint32_t t0 = micros();
                     const uint32_t now = millis();
 
@@ -523,9 +512,6 @@ namespace App
                         const uint32_t bps = src->bitrate();
                         if (bps && bps != s_rate[i]) {
                             s_rate[i] = bps;
-#if FEATURE_CAPTURE
-                            Capture::setBitrate(Capture::CAR, bps);
-#endif
                         }
                     }
 
@@ -537,6 +523,7 @@ namespace App
                              (unsigned)(BUS_SILENT_MS / 1000));
                     }
                     runFormulas(now);            // after the frames: their values are in
+                    Rings::tick(now);            // the CAN ring's STATS records
 #if FEATURE_DIAG
                     CarDiag::loop(now);          // after the frames: their replies are in
 #endif
@@ -627,6 +614,23 @@ namespace App
             c.sig = sig;
             c.value = value;
             post(c);
+        }
+
+        bool appSet(uint8_t sig, int32_t value)
+        {
+            Cmd c;
+            c.op = Op::AppSet;
+            c.sig = sig;
+            c.value = value;
+            return post(c);
+        }
+
+        bool appClear(uint8_t sig)
+        {
+            Cmd c;
+            c.op = Op::AppClear;
+            c.sig = sig;
+            return post(c);
         }
 
         void unpin(uint8_t sig)

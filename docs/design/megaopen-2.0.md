@@ -518,6 +518,28 @@ spill.
 
 Stage 0 (the boot-loop guard, `fix/bootloop-guard` aa8cacc) is session d20e5047's and goes into 2.0. No intermediate releases: bench stages, one 2.0 into the car (§6).
 
+**Note, step F3-rings (2026-12-14, feat/2.0-impl; built, not yet on a board).**
+The rings above are on the board (env:t2can, `FEATURE_RINGS`: PSRAM and the
+link). `src/app/Rings.*` is the edge: at the top of `setup()` it allocates the
+CAN ring (4 MB, 64 kB segments; 1 MB and `small` if PSRAM cannot give it), the
+log ring (512 kB, 16 kB segments) and the live queue (1024 records), once,
+and copies the previous run's last words out of RTC no-init RAM. The pure
+parts are host-tested in `test_rings`: `rings/SegRing` (slots, oldest
+overwritten, `lost`/`lostFrames` for unacked segments only, ack, pull ranges),
+`rings/CanLog` (the capture's change-only filter and v2 `SegEncoder` into the
+ring's slots; a GAP (F_FULL) of the records lost at the start of the next
+segment; STATS a second; full mode switchable, `POST /api/rings?mode=full`),
+`rings/TextLog` (`MOLG` header, lines `<ms> <line>\n`), `rings/LastWords`
+(4 kB tail, whole lines, garbage-proof), `link/MoData` (CAN_START, the
+CAN_FRAMES batches, RING_* payloads, the 200 kB/s pacer). Fed by the car task
+(CAN A), the loop task's panel tap (bus 1, both ways) and CarDiag's sends
+(TX). The link speaks protocol 3 for these: HELLO_ACK `caps`, `rings`, `lw`;
+LAST_WORDS after it; CAN_START/STOP and CAN_FRAMES (second after control);
+RING_STAT/PULL/ACK with RING_DATA last, paced. The coredump stays on flash
+for the app: `GET /api/coredump`, `POST /api/coredump/erase` (HTTP over the
+link). Nothing is written to flash, nothing scanned at start. Open: the
+blackbox (decision 6a), LAST_WORDS from recovery, the app's side.
+
 ## 14. Decisions, one question at a time (owner, 2026-12-14, night)
 
 Owner's starting points: do it once and properly; no rollback to the
@@ -661,3 +683,101 @@ above disagree, this section wins.
    actions (a long hold opens a screen in the app). The rings show the board's
    state as today; the app may recolour them for a while (an alert) and hand
    them back.
+
+**Note, step F2-strip (2026-12-14, feat/2.0-impl; built, not yet on a board).**
+Decisions 3, 4 and 7 applied to the main image (env:t2can): out went WiFi
+(station and AP; `WifiManager`, Improv, the IP notice), mDNS (already gone in
+1.23.3), Bluetooth (`src/ble/`, `BlePipe`, the AMS source, the BLE key sinks,
+NimBLE), TLS and the GitHub client (`NetJob`, `LogPush`, `Cloud`, `CfgSync`,
+`GhOta`, `GhRelease`, the link's NET proxy, its frame types retired in
+`mo-protocol-2.0.md` §1), ElegantOTA and `OtaMode`, littlefs and everything on
+it (the flash log `LogFile`, `CanRecorder`, the car file `CarStore`, the screen
+file of `ScreenStore`; the `littlefs` partition left the table), the web page
+(still built by `gen_pages.py` for the app's copy and CI, filtered out of the
+image) and the routes that served the page or edited config (display, affamap,
+knobs, res, rules, screens, config, keymap, wifi, cap, cloud, fw, catalog,
+car/formulas/expr/hu fields/tyres/gears, can/can2 tools). ObdElm lost its TCP
+server; Companion's `/api/obd/elm` bridge and `ElmEngine` stay. The car's
+config is built in (`cfg/CarDefaults.h`: the factory decode rows, formulas,
+rules, DDT watch rows, the protocol's own field map; the screens from
+`ScreenDefaults.inc`, the choice for the run only). **Autobaud is gone**:
+CAN A at a fixed 500 kbit/s, listen-only at start, normal mode only through
+`bus/TxGate.h` (the controller up, no latched fault, a frame heard within
+2 s; host-tested in `test_car`); `check_rules.py` holds `setTransmit()` to it
+and keeps "only CarDiag transmits on CAN A". Settings: migration step v14
+drops `ssid`, `pass`, `wifiAuto`, `logFlash`, `logPush`, `bleMode`,
+`can2Bps`, `can2Det`, erases the namespaces `cfgsync`, `logpush`, `fw`,
+`net2`, `cap`, and the flash log's and recorder's keys of `sys` (`boots`
+stays); `apName`/`apPass` stay for the recovery AP.
+
+HTTP over the link: lwIP's loopback works with no WiFi driver. The prebuilt
+sdkconfig has `CONFIG_LWIP_NETIF_LOOPBACK=1` (8 pbufs), lwIP adds its loopif in
+`lwip_init()`, and `setup()` now calls `esp_netif_init()` itself (WiFi did it
+before). esp_http_server in IDF 4.4 cannot bind one address (`INADDR_ANY`
+only), but with no other netif loopback is the only way to it; the app's
+link connects to `127.0.0.1:80` as before. The routes left are the app's
+(`/api/status`, `health`, `logs`, `reboot`, `app/info`, `settings`,
+`app/media|art|beat`, `can/ids`, `can/sniff`, `messages`, `canbox/last`, `map`,
+`alerts`, `live`, `alerts/test`, `diag`, `sources`, `watch`, `obd`, `obd/elm`,
+`obd/req`): 30 registrations, `ROUTE_MAX` 128 -> 40.
+
+Measured (PlatformIO's size report, env:t2can):
+
+| | before (63f2ea6) | after F2 | change |
+| --- | --- | --- | --- |
+| image (`firmware.bin`) | 1,806,704 B | 990,240 B | -816 kB (-45 %) |
+| flash used (of the 3 MB ota_0) | 1,806,337 B (57.4 %) | 989,873 B (31.5 %) | |
+| static internal RAM (.data + .bss) | 121,212 B (37.0 %) | 86,012 B (26.2 %) | -35.2 kB |
+
+No `esp_wifi_*`, `mbedtls_ssl_*`, `lfs_*`, `esp_bt_*` or NimBLE symbol is
+left in the ELF. Free heap at idle is not measured (no board flashed in this
+step). Expected `[hb] heap=` at idle: up by the 35 kB of static RAM, plus
+what the WiFi driver took when it started (its RX/TX buffers and task, about
+40-50 kB of internal heap), plus the netjob stack (12 kB while a job ran) and
+the capture writer's (6 kB). The `[hb]` line of the first bench boot is the
+number to write here.
+
+**Note, step F4-isotp (2026-12-14, feat/2.0-impl; built, host-tested, not yet
+on a board).** Decision 9 on the board. The one ISO-TP (`Diag::IsoTp`) and
+the one scheduler were there since 1.23.0; what changed: the app's requests
+come over the MO link (DIAG_REQ / DIAG_RESP, the ELM channel; protocol §10,
+§11), ONE in flight (`src/diag/ReqSlot.*`, shared by DIAG and the ELM task),
+each checked by the firewall (`Diag::Obd::check`) when it leaves the queue,
+plus the scheduler's bucket, quiet-bus / fault gates and normal mode as a
+lease. The ELM327 engine runs on the board's ELM task, fed lines cut from
+ELM_IN on the link task (`Link::ElmLines`), its text back as ELM_OUT. The
+HTTP routes `/api/obd/req`, `/api/obd/elm`, `/api/sources`, `/api/watch` and
+`/api/diag`'s poll fields went; `/api/obd` (switch, arm, counters) and a
+small `/api/diag` (the stop-frame) stay. Every poll of 1.x left the board
+(climate, UCH, the engine watch and its DDT table `S3000.*`, the other
+blocks, the DDT watch, the sweep, the session): `ClimDiag.*`, `Blocks.*`,
+`Sources.*`, `S3000*`, `tools/gen_s3000.py` deleted; their NVS keys go in
+migration v15. What stays: the engine stop-frame (`src/diag/EngStop.*`):
+`17 FF 00` when 0x181 b5 bit 7 or 0x551 b3 bit 2 rise with the engine
+running (once a minute at most, 8 a boot), its reply kept for the blackbox
+and shown in HELLO `stop` and `/api/diag` until the blackbox exists (the
+boot-time stop-frame and the 21 xx reads after it are the app's now).
+`tools/check_rules.py` keeps `TX_CALLERS = {CarDiag.cpp}` and now also checks
+that CarDiag's one `send()` goes only to the scheduler and that the
+scheduler's ports ask `Obd::check` / `allowed` first.
+
+**Note, step F5-blackbox (2026-12-14, feat/2.0-impl; built, host-tested, not
+yet on a board).** Decision 6a. `src/rings/Blackbox.*` (pure: the 64-byte
+header, the slot states, the page buffer, CRC-32; `test/test_rings`) and
+`src/app/Blackbox.*` (the edge: the `blackbox` partition, 2 x 4 MB, one
+spinlock, the `bb` task at priority 1 on core 0 that does every flash write
+and erase). An event (the engine flags through CarDiag, with the stop-frame
+reply first when it was read, and also when it was not; «Save CAN» under
+Service in the panel menu; BB_SAVE) takes an empty slot and copies the CAN
+ring's segments oldest+1..newest (the oldest is the next one overwritten;
+without it the rest always fits) with one 256-byte page program every 3 ms
+(~50 s for 4 MB), never an erase. The header's first part goes at the
+start, the rest at the end, so a power cut mid-dump is seen at the next
+start and erased again. The app's BB_ACK programs an ack mark in the header,
+then the erase-ahead clears the slot one 4 kB sector a second, the header's
+sector last: start reads only the two headers (blank = empty). No empty
+slot: counted (`[bb] noSlot=`) and logged, nothing overwritten. The seq is
+kept in NVS (`bb/seq`) before a header is erased, so it is never reused.
+BB_LIST / BB_PULL (the one pull with RING_PULL, paced at 200 kB/s) / BB_ACK /
+BB_SAVE in `LinkSession.cpp`; `[bb]` in the heartbeat. The protocol's §9 got
+the ack mark (at 60) and the two-part header.

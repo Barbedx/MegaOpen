@@ -1,3 +1,4 @@
+#include "Rings.h"
 #include "LoopTask.h"
 #include "BootLog.h"
 #include "CarTask.h"
@@ -26,7 +27,6 @@
 #include "../display/AffaPort.h"
 #include "../display/PanelRole.h"
 #include "../display/ProbeTrace.h"
-#include "../capture/CanRecorder.h"
 #endif
 
 using App::Boot::memMark;
@@ -160,8 +160,8 @@ namespace App
 
             // ---- the probe session (Сервіс › «Проби дисплея», docs/affa3-protocol.md §4)
             // Only while the page has armed it (a deadline, so it lapses on its own):
-            // every panel frame both ways into a ring the page reads, and into the
-            // capture as bus 1 (Capture::PANEL), unfiltered. Off, it costs one branch.
+            // every panel frame both ways into a ring the page reads, unfiltered.
+            // Off, it costs one branch.
             // The ring is PSRAM, allocated by the first arm (httpd), never freed.
             static MegaOpen::ProbeTrace g_probe;
             static portMUX_TYPE g_probeMux = portMUX_INITIALIZER_UNLOCKED;
@@ -173,21 +173,14 @@ namespace App
                 portENTER_CRITICAL(&g_probeMux);
                 const bool kept = g_probe.onFrame((uint16_t)f.id, f.len, f.data, tx, now);
                 portEXIT_CRITICAL(&g_probeMux);
-#if FEATURE_CAPTURE
-                if (kept) {
-                    Frame c;
-                    c.id = f.id; c.len = f.len > 8 ? 8 : f.len; c.extended = f.ext;
-                    memcpy(c.data, f.data, c.len);
-                    Capture::push(c, Capture::PANEL, now);
-                }
-#else
                 (void)kept;
-#endif
             }
 
             static void affaTap(const affa::Frame& f, affa::Direction d, void*)
             {
                 probeTap(f, d == affa::Direction::Tx);
+                // The panel bus into the CAN ring and the live stream, both ways (bus 1).
+                Rings::frame(Rings::BUS_PANEL, f.id, f.ext, f.data, f.len, d == affa::Direction::Tx);
                 // Received frames only: what the rest of the bus says, never our own.
                 if (d != affa::Direction::Tx) {
                     g_panelWatch.onRx(f.id, f.len, f.data, millis());

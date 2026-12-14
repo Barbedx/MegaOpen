@@ -39,7 +39,9 @@ foreign        (R1, docs/design/stabilisation-1-12.md) code on a stack that is
 contexts       not ours: a lambda given to .onEvent(, a tud_*_cb, an IRAM_ATTR
                body. It never logs except through LOGQ; `// ctx: task <name>`
                on its first line or the line above says it runs on our task.
-               NimBLE callback classes: listed as warnings, never an error.
+
+no radio       (2.0) no WiFi, Bluetooth, TLS, littlefs, mDNS or ElegantOTA
+               header in src/ outside src/recovery/: the main image has none.
 
 Config.cpp     reads only the NVS keys it writes: an old key is rewritten by a
                step in src/cfg/Migrations.cpp (the recipe is in Migrations.h).
@@ -195,7 +197,6 @@ TASK_FILES = [
     'src/app/KeysTask.cpp',
     'src/app/HuTask.cpp',
     'src/app/KeyBus.cpp',
-    'src/sinks/BleKeyProxy.cpp',
     'src/app/PanelOwner.cpp',        # Step 3: the panel task
     'src/app/LoopTask.cpp',          # ...and its loop (main-split.md)
     'src/app/UiPolicy.cpp',
@@ -334,12 +335,10 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
 
 # ---- R1: foreign contexts only count, flag, post or notify (stabilisation 1.12) --
 # Code that runs on a stack that is not ours: lambdas handed to an
-# `.onEvent(` (WiFi's and USB's event tasks), TinyUSB's tud_*_cb, and IRAM_ATTR
+# `.onEvent(` (the core's event tasks), TinyUSB's tud_*_cb, and IRAM_ATTR
 # bodies (ISRs, driver callbacks). Their log is LOGQ (utils/LogQ.h): numbers
 # posted, formatted later on the logbus task. A LOGI there formats a 320 B line
-# on a 2 kB stack (car boots 289/290). NimBLE's callback classes run on its
-# host task: their logs are reported as warnings (BLE is MeganeCAN's code, this
-# release measures before it changes them). Escape: `// ctx: task <name>`.
+# on a 2 kB stack (car boots 289/290). Escape: `// ctx: task <name>`.
 FOREIGN_LOG = (r'\bLOG[EWIDTS]\s*\(|\bLog::(?:write|emit|printf)\s*\(|\bLogBus::(?:line|lineAt|printf)\s*\('
                r'|\bSerial\d?\s*\.\s*(?:print|printf|println|write)\b|(?<![\w.:])printf\s*\(|\bESP_LOG[EWIDV]\s*\(')
 FOREIGN_SCANS = [
@@ -362,18 +361,12 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                     continue
                 check(rel, src[i:j], FOREIGN_LOG, '%s: LOGQ, or count and log on a task of ours (R1)' % what,
                       i, src)
-        # NimBLE: a report, not a rule (yet).
-        for m in re.finditer(r'\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?:\s*public\s+NimBLE\w*Callbacks\b[^{;]*\{', src):
-            i = m.end() - 1
-            j = matching(src, i)
-            if j < 0 or escaped(raw_lines, line_of(src, m.start())):
-                continue
-            check(rel, src[i:j + 1], FOREIGN_LOG, '%s: a NimBLE callback logs on the host task' % m.group(1),
-                  i, src, warnings)
 
-# ---- CAN A: listen-only, but for CarDiag's reads (climate, UCH, engine) ---------------------------------
+# ---- CAN A: listen-only, but for the app's requests and the stop-frame (2.0) -----------------------
 # The car bus is written in one place: Mcp2518Source puts the chip in normal mode
-# and sends, and only CarDiag (through Diag::Exchange's allowlist) asks it to.
+# and sends, and only CarDiag asks it to, through the one scheduler (one
+# ISO-TP): the app's requests checked by Diag::Obd::check (the firewall), the
+# board's own stop-frame by Diag::allowed (src/diag/EngStop.h).
 TX_OWNER = 'src/bus/Mcp2518Source.cpp'
 TX_CALLERS = {'src/app/CarDiag.cpp'}
 for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
@@ -387,19 +380,44 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                   'CAN A is listen-only: normal mode and sending live in Mcp2518Source only')
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
-                  'only CarDiag transmits on CAN A (its reads, src/diag/ClimDiag.h, and the OBD adapter, src/diag/ObdGate.h)')
+                  'only CarDiag transmits on CAN A (the app through the firewall, src/diag/ObdGate.h; the stop-frame, src/diag/EngStop.h)')
+# CarDiag's one send() is sendFrame, and sendFrame goes only to the scheduler:
+# no frame of CarDiag's reaches the bus beside the ISO-TP and its checks.
+cd_src = strip_comments(read('src/app/CarDiag.cpp'))
+if len(re.findall(r'\.\s*send\s*\(', cd_src)) != 1:
+    problems.append('src/app/CarDiag.cpp: one Mcp2518Source send(), in sendFrame (the scheduler\'s)')
+if len(re.findall(r'\bsendFrame\b', cd_src)) != 2 or not re.search(r'Diag::Scheduler\s+\w+\s*\(\s*sendFrame\b', cd_src):
+    problems.append('src/app/CarDiag.cpp: sendFrame is handed to Diag::Scheduler only, never called')
+# Every request of the app's port passes the firewall before it is queued.
+sch_body, _ = function_body(strip_comments(read('src/diag/Scheduler.cpp')), 'Port::startObd')
+if not sch_body or not re.search(r'\bObd::check\s*\(', sch_body):
+    problems.append('src/diag/Scheduler.cpp: Port::startObd() must ask Obd::check() (the firewall)')
+sch_body, _ = function_body(strip_comments(read('src/diag/Scheduler.cpp')), 'Port::start')
+if not sch_body or not re.search(r'\ballowed\s*\(', sch_body):
+    problems.append('src/diag/Scheduler.cpp: Port::start() must ask Diag::allowed() (the board\'s own reads)')
+# Normal mode only through the gate (bus/TxGate.h, 2.0): a heard bus, no latched fault.
+tx_src = strip_comments(read(TX_OWNER))
+body, _ = function_body(tx_src, 'Mcp2518Source::setTransmit')
+if not body or not re.search(r'\bBus::TxGate::check\s*\(', body):
+    problems.append('%s: setTransmit() must ask Bus::TxGate::check() before normal mode' % TX_OWNER)
 
-# ---- the netjob stack: LogPush's steps stay out of runPush's frame ---------------
-# Inlined, every step's buffers sat in runPush's frame under each PUT and the TLS
-# handshake overflowed the 8 kB netjob stack (1.22.0 boot loop). A step, and
-# getSha that a step calls, is defined STEP (noinline).
-lp_rel = 'src/net/LogPush.cpp'
-lp_src = strip_comments(read(lp_rel))
-for m in re.finditer(r'^[ \t]*(?:(STEP)[ \t]+)?(?:bool|int)[ \t]+(\w+Step|getSha)\s*\([^;{]*\)\s*\{', lp_src, re.M):
-    if not m.group(1):
-        problems.append('%s:%d: %s() without STEP  (inlined into runPush, its buffers sit under '
-                        'every PUT and the TLS handshake overflows the netjob stack)'
-                        % (lp_rel, line_of(lp_src, m.start()), m.group(2)))
+# ---- the main image has no radio and no file system (2.0, megaopen-2.0.md §14) ----
+# Decisions 3 and 7: no WiFi (station or AP), no Bluetooth, no TLS / GitHub
+# client, no littlefs, no ElegantOTA in the main image; the app over USB is the
+# only way in, and the recovery image (src/recovery/) alone has the AP. A
+# header of one of them in src/ outside src/recovery/ brings it back.
+NO_RADIO = (r'#\s*include\s*[<"](?:WiFi\w*\.h|esp_wifi\w*\.h|LittleFS\.h|esp_littlefs\.h|NimBLE\w*\.h'
+            r'|esp_bt\w*\.h|ElegantOTA\.h|HTTPClient\.h|esp_http_client\.h|esp_crt_bundle\.h'
+            r'|mbedtls/(?:ssl|x509\w*)\.h|ESPmDNS\.h|mdns\.h)[>"]')
+for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
+    for fn in files:
+        if not fn.endswith(('.cpp', '.h', '.inc')):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
+        if rel.startswith('src/recovery/'):
+            continue
+        check(rel, strip_comments(read(rel)), NO_RADIO,
+              'no WiFi, Bluetooth, TLS, littlefs or ElegantOTA in the main image (2.0: the recovery image has the AP)')
 
 # ---- settings: one format, migrations in one place (src/cfg/Migrations.h) --------
 # Config.cpp reads only the NVS keys it writes. An old key is rewritten into the
@@ -415,6 +433,11 @@ for m in re.finditer(r'(?:_p\.(?:get\w+|isKey|remove)\s*\(|\bget\(\s*_p\s*,)\s*"
         problems.append('%s:%d: NVS key "%s" read or removed but never written  '
                         '(an old key: a step in src/cfg/Migrations.cpp, not Config)'
                         % (cfg_rel, line_of(cfg_src, m.start()), m.group(1)))
+
+# ---- partition tables: nvs stays where the car's data is (tools/check_partitions.py)
+import check_partitions  # noqa: E402  (tools/ is this script's directory)
+if check_partitions.main():
+    problems.append('tools/check_partitions.py: see above (nvs must stay at 0x9000+0x5000, the first flash off it)')
 
 if warnings:
     print('check_rules: %d warning(s), not errors' % len(warnings))

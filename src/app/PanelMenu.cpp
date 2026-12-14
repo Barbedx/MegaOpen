@@ -360,6 +360,14 @@ namespace App
                         closeMenu(" (restart)");
                         if (s_d.restart) s_d.restart();
                         break;
+                    case MenuUi::Out::Recovery:
+                        closeMenu(" (recovery)");
+                        if (s_d.recovery) s_d.recovery();
+                        break;
+                    case MenuUi::Out::SaveCan:
+                        closeMenu(" (save CAN)");
+                        if (s_d.saveCan) s_d.saveCan();
+                        break;
                     case MenuUi::Out::PowerOff:
                         // «Screen off»: the glass only. Only from Open: a hold
                         // that closed the menu meanwhile wins, the panel stays on.
@@ -394,6 +402,8 @@ namespace App
             if (d.wifiJoin) s_addrView.join = [](void*) { s_d.wifiJoin(); };
             if (d.wifiJoin && d.wifiJoinText) s_addrView.joinRow = joinRow;
             s_menu.begin(&s_model, d.car ? &s_carView : nullptr, d.address ? &s_addrView : nullptr);
+            s_menu.offerRecovery(d.recovery != nullptr);
+            s_menu.offerSaveCan(d.saveCan != nullptr);
         }
 
         bool filter(const Keys::Event& e)

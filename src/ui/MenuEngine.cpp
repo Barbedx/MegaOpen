@@ -104,10 +104,16 @@ namespace MenuUi
                     if (_addr && (_addr->row || _addr->join)) add(Kind::Network, 0);
                     add(Kind::PowerOff, 0);
                     if (service >= 0) add(Kind::Group, (uint8_t)service);
-                    else add(Kind::RebootAsk, 0);           // no Service group: the row alone
+                    else {                                   // no Service group: the rows alone
+                        if (_saveCan) add(Kind::SaveCan, 0);
+                        add(Kind::RebootAsk, 0);
+                        if (_recovery) add(Kind::RecoveryAsk, 0);
+                    }
                 } else if (isService(lv.ref)) {
                     add(Kind::TestScreen, 0);
+                    if (_saveCan) add(Kind::SaveCan, 0);
                     add(Kind::RebootAsk, 0);
+                    if (_recovery) add(Kind::RecoveryAsk, 0);
                 }
                 break;
             }
@@ -117,6 +123,9 @@ namespace MenuUi
                 break;
             case Kind::RebootAsk:
                 add(Kind::Restart, 0);                       // below «< No», where the cursor opens
+                break;
+            case Kind::RecoveryAsk:
+                add(Kind::Recovery, 0);
                 break;
             case Kind::CarRoot: {
                 uint8_t sig[1];
@@ -238,6 +247,9 @@ namespace MenuUi
             case Kind::PowerOff: close(); return Out::PowerOff;
             case Kind::RebootAsk: enter(Kind::RebootAsk, 0); return Out::Redraw;
             case Kind::Restart:  close(); return Out::Restart;
+            case Kind::RecoveryAsk: enter(Kind::RecoveryAsk, 0); return Out::Redraw;
+            case Kind::Recovery: close(); return Out::Recovery;
+            case Kind::SaveCan:  close(); return Out::SaveCan;
             case Kind::TestScreen: close(); return Out::TestScreen;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
@@ -267,7 +279,8 @@ namespace MenuUi
         switch (it.kind) {
             case Kind::Back:
                 // The question's way out says what it does.
-                lay(out, cap, _stack[_depth].kind == Kind::RebootAsk ? "< No" : "< Back", nullptr);
+                lay(out, cap, _stack[_depth].kind == Kind::RebootAsk || _stack[_depth].kind == Kind::RecoveryAsk
+                                  ? "< No" : "< Back", nullptr);
                 break;
             case Kind::Exit:     lay(out, cap, "< Exit", nullptr); break;
             case Kind::Group:    lay(out, cap, Registry::at(it.ref).tag, ">"); break;
@@ -278,6 +291,9 @@ namespace MenuUi
             case Kind::PowerOff: lay(out, cap, "Screen off", "(knob on)"); break;
             case Kind::RebootAsk: lay(out, cap, "Reboot board", ">"); break;
             case Kind::Restart:  lay(out, cap, "Yes, reboot", nullptr); break;
+            case Kind::RecoveryAsk: lay(out, cap, "Recovery mode", ">"); break;
+            case Kind::Recovery: lay(out, cap, "Yes, recovery", nullptr); break;
+            case Kind::SaveCan:  lay(out, cap, "Save CAN", nullptr); break;
             case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
             case Kind::WifiJoin: {
                 char row[COLS + 1] = "Join WiFi";
@@ -327,6 +343,7 @@ namespace MenuUi
         else if (lv.kind == Kind::CarRoot)            t = "Live data";
         else if (lv.kind == Kind::CarGroup)           t = _car->groupTag(_car->ctx, lv.ref);
         else if (lv.kind == Kind::RebootAsk)          t = "Reboot board?";
+        else if (lv.kind == Kind::RecoveryAsk)        t = "Recovery mode?";
         else if (lv.kind == Kind::Network) {
             // The address itself, refreshed with the rows: a join shows here.
             t = "Network";

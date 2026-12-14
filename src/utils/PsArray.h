@@ -43,7 +43,7 @@ public:
     bool resize(uint16_t n)
     {
         if (!reserve(n)) return false;
-        if (n) memset(_p, 0, sizeof(T) * n);
+        if (n) memset(static_cast<void*>(_p), 0, sizeof(T) * n);
         _n = n;
         return true;
     }

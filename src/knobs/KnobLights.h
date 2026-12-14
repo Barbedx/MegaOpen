@@ -1,5 +1,6 @@
 #pragma once
 #include "KnobConfig.h"
+#include "LedOverride.h"
 
 // What the LEDs behind the two knobs show. Portable: fills a buffer of RGB
 // triplets and reports changes; LedStrip puts it on the wire.
@@ -23,6 +24,12 @@ namespace Knobs
         // position, not a movement.
         void setLevel(uint8_t zone, uint8_t level, uint32_t nowMs);
         void onButton(uint8_t zone, uint32_t nowMs);
+
+        // The app's colours (LEDS, mo-protocol-2.0.md §14) over the board's own
+        // for their duration; the knob task only.
+        void setOverride(const LedCmd& c, uint32_t nowMs) { _ovr.set(c, nowMs); }
+        void clearOverride() { _ovr.clear(); }
+        bool overridden(uint8_t zone, uint32_t nowMs) const { return _ovr.active(zone, nowMs); }
 
         // Overrides Config::brightness — the pot as a dimmer.
         void setMaster(uint8_t brightness) { _master = brightness; }
@@ -73,6 +80,7 @@ namespace Knobs
         void limitCurrent(uint8_t* rgb);
 
         Config    _c;
+        LedOverride _ovr;
         ZoneState _z[ZONES];
         uint8_t   _master = 128;
         uint8_t   _px[MAX_LEDS * 3] = {0};

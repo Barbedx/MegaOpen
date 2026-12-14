@@ -11,8 +11,9 @@
 // transmit), normal mode as a lease, and the per-ECU hold of the OBD
 // adapter (an ECU the app talks to is skipped by our polls).
 //
-// A client holds a Port: Diag::Exchange's API (start / status / reply /
-// clear), so CarDiag's reads keep their code. start() checks the client's
+// A client holds a Port (start / status / reply / clear): the app's (one
+// request of Diag::ReqSlot at a time) and the board's stop-frame (2.0,
+// src/diag/EngStop.h). start() checks the client's
 // policy at once (Diag::allowed for ours, Diag::Obd::check for the app's)
 // and queues the request; the scheduler sends it when its turn comes and the
 // gates are open, and the reply lands in the port's own room.
@@ -27,7 +28,7 @@ namespace Diag
     public:
         using Status = IsoTp::Status;
 
-        // CarDiag's read of one ECU: allowed(tx, ...) first, single frame,
+        // The board's own read of one ECU: allowed(tx, ...) first, single frame,
         // the reply in `room` (cap bytes), `timeoutMs` a frame.
         Port(uint32_t tx, uint32_t rx, uint8_t* room, uint16_t cap, uint32_t timeoutMs)
             : _app(false), _tx(tx), _rx(rx), _room(room), _cap(cap), _timeoutMs(timeoutMs) {}
@@ -109,9 +110,6 @@ namespace Diag
         // transmitting: the controller's mode as it is now.
         void tick(uint32_t nowMs, bool trial, bool fault, bool transmitting);
 
-        // While set, only this port is served (the sweep); nullptr ends it.
-        void setExclusive(Port* p) { _excl = p; }
-        Port* exclusive() const { return _excl; }
         // A lease keeps normal mode until untilMs (0 drops it). key < MAX_LEASES.
         void lease(uint8_t key, uint32_t untilMs) { if (key < MAX_LEASES) _lease[key] = untilMs; }
         // The app's hold on an ECU (0x7DF holds 0x7E0); our ports to it wait.
@@ -144,7 +142,6 @@ namespace Diag
         Port*    _ports[MAX_PORTS] = {};
         uint8_t  _n = 0;
         Port*    _cur = nullptr;
-        Port*    _excl = nullptr;
         uint32_t _curAt = 0;
         bool     _anyFrame = false;
         uint32_t _lastFrameMs = 0;

@@ -81,7 +81,8 @@ struct Reader {
         else if (!strncmp(p, "null", 4))    { p += 4; }
         else if (*p == '-' || (*p >= '0' && *p <= '9')) {
             char* end; v->t = V::Num; v->n = strtod(p, &end);
-            if (end == p) fail(); p = end;
+            if (end == p) fail();
+            p = end;
         } else fail();
         return v;
     }
@@ -123,7 +124,7 @@ static void test_parses()
 
 static void test_required_keys()
 {
-    for (const char* k : {"layouts", "styles", "scenes", "panels", "bleModes", "classes",
+    for (const char* k : {"layouts", "styles", "scenes", "panels", "classes",
                           "dests", "actions", "panelKeys", "huKeys", "raise", "logTags", "sigGroups"})
         list(k);
     // The head-unit protocol and the group of its own settings (raise.*).
@@ -134,7 +135,7 @@ static void test_required_keys()
     }
     const V* e = cat().get("enums");
     TEST_ASSERT_NOT_NULL(e);
-    for (const char* k : {"arrows", "icons", "src", "fmt", "mediaSrc", "canRates", "capModes", "capSpill",
+    for (const char* k : {"arrows", "icons", "src", "fmt", "mediaSrc",
                           "mapSrc", "ruleTriggers", "ruleEffects",
                           "ledOrder", "ledIdle", "ledReact", "logLevels"}) {
         const V* l = e->get(k);
@@ -171,7 +172,7 @@ static void unique(const char* listKey, const char* idKey)
 static void test_ids_unique()
 {
     unique("layouts", "id");   unique("styles", "id");   unique("scenes", "id");
-    unique("panels", "id");    unique("bleModes", "id"); unique("classes", "bit");
+    unique("panels", "id");    unique("classes", "bit");
     unique("dests", "id");     unique("actions", "id");  unique("panelKeys", "id");
     unique("huKeys", "code");  unique("raise", "id");
     unique("sigGroups", "id");
@@ -257,17 +258,11 @@ static void test_raise_rows_are_complete()
 
 static void test_fixed_ids_the_page_uses()
 {
-    // The plan's fixed literals: scene "custom" last, bleMode "off", action None.
+    // The plan's fixed literals: scene "custom" last, action None.
     TEST_ASSERT_EQUAL_STRING("custom", list("scenes").a.back()->get("id")->s.c_str());
-    bool off = false;
-    for (const auto& m : list("bleModes").a) off |= m->get("id")->s == "off";
-    TEST_ASSERT_TRUE(off);
     const V& none = *list("actions").a.front();
     TEST_ASSERT_EQUAL_STRING("None", none.get("id")->s.c_str());
     TEST_ASSERT_EQUAL(V::Null, none.get("class")->t);
-    TEST_ASSERT_TRUE(Catalog::bleModeKnown("both"));
-    TEST_ASSERT_FALSE(Catalog::bleModeKnown("ancs"));
-    TEST_ASSERT_FALSE(Catalog::bleModeKnown(nullptr));
 }
 
 // `settings`: the registry as the page draws it. Ids unique, every parent a
@@ -309,7 +304,7 @@ static void test_settings_list()
     }
     // The keys the pages already post to /api/settings are registry ids.
     for (const char* k : {"uartEnabled", "pulseMs", "keyPopupMs", "mediaSource", "ancsPopup",
-                          "bleMode", "raise.titleCmd", "huTitleFirst", "huProtocol"})
+                          "raise.titleCmd", "huTitleFirst", "huProtocol"})
         TEST_ASSERT_TRUE_MESSAGE(ids.count(k), k);
 }
 

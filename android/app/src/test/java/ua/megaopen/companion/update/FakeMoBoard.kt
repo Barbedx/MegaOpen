@@ -18,14 +18,19 @@ import java.security.MessageDigest
  */
 class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: String = Mo.IMAGE_MAIN,
                   val slot: Int = 3 shl 20, val rebootMs: Long = 4_000) : BoardFlash.Port {
-    enum class After { Starts, DoesNotStart, OtherVersion, NeverBack }
+    enum class After { Starts, DoesNotStart, OtherVersion, NeverBack, NewProto }
 
     var after = After.Starts
     /** The version the written image says it is. */
     var newFw = ""
+    /** The release tags: the running main's, and the written image's. */
+    var tag = ""
+    var newTag = ""
     var why = ""
     var mainValid = true
     private var token: Any? = Any()
+    /** The session up speaks another protocol: the app closed it, [foreign] says what it was. */
+    private var otherProto = false
 
     val asked = ArrayList<Int>()
     /** Chunk offsets to drop once each, as if the frame never arrived: no RESULT. */
@@ -46,9 +51,10 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
     private val got = ByteArrayOutputStream()
     val written: ByteArray get() = got.toByteArray()
 
-    override fun current(): Pair<Any, Mo.Hello>? = token?.let { it to hello() }
+    override fun current(): Pair<Any, Mo.Hello>? = if (otherProto) null else token?.let { it to hello() }
+    override fun foreign(): Pair<Any, Mo.Hello>? = if (otherProto) token?.let { it to hello() } else null
 
-    fun hello(): Mo.Hello = Mo.hello(JSONObject().put("proto", Frames.PROTO).put("fw", fw).put("image", image)
+    fun hello(): Mo.Hello = Mo.hello(JSONObject().put("proto", Frames.PROTO).put("fw", fw).put("tag", if (image == Mo.IMAGE_RECOVERY) "" else tag).put("image", image)
         .put("why", if (image == Mo.IMAGE_RECOVERY) why else "").put("main", mainValid)
         .put("caps", JSONArray(if (image == Mo.IMAGE_RECOVERY) listOf("ota") else listOf("can", "ring", "bb", "diag"))))
 
@@ -130,10 +136,11 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
                 val have = MessageDigest.getInstance("SHA-256").digest(got.toByteArray())
                 if (badShaAtEnd || !have.contentEquals(sha)) return r(type, Mo.OTA_SHA)
                 when (after) {
-                    After.Starts -> restart { image = Mo.IMAGE_MAIN; fw = newFw; mainValid = true; why = "" }
+                    After.Starts -> restart { image = Mo.IMAGE_MAIN; fw = newFw; tag = newTag; mainValid = true; why = "" }
                     After.OtherVersion -> restart { image = Mo.IMAGE_MAIN; mainValid = true; why = "" }
                     After.DoesNotStart -> restart { image = Mo.IMAGE_RECOVERY; why = "crashes"; mainValid = true }
                     After.NeverBack -> { token = null }
+                    After.NewProto -> restart { image = Mo.IMAGE_MAIN; fw = newFw; mainValid = true; why = ""; otherProto = true }
                 }
                 r(type, Mo.OK)
             }

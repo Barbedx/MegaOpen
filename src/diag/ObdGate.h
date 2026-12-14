@@ -27,7 +27,7 @@
 // ISO-TP both ways, up to 4095 bytes: a single frame or first frame plus
 // consecutive frames out (paced by the ECU's flow control: block size and
 // STmin), the reply reassembled with our flow control `30 00 00`. Frames are
-// sent as the bytes given, no padding, as ClimDiag sends them.
+// sent as the bytes given, no padding.
 //
 // Pure (no Arduino): the host tests drive it with a fake send and clock.
 namespace Diag
@@ -77,15 +77,18 @@ namespace Diag
             bool     _started = false;
         };
 
-        // Standing, for the modify tier: a speed CAN decoded (never a value
-        // pinned in the web UI), under 1 km/h (speedX100 < 100, km/h x100 as
+        // Standing, for the modify tier: a speed the car said (fromCar: its
+        // origin is a CAN A frame or a diagnostic read; never a value pinned
+        // in the web UI, nor one the app set over SIG_SET or a formula: the
+        // party that sends the modify request must not certify standing),
+        // under 1 km/h (speedX100 < 100, km/h x100 as
         // SIG_SPEED), set within SPEED_MAX_AGE_MS, and the bus alive within
         // that time too (State::busSilent writes a fresh 0 when the bus stops:
         // the bus's own last frame tells it apart). stampMs / lastFrameMs 0:
         // never.
         constexpr uint32_t SPEED_MAX_AGE_MS = 1500;
         constexpr int32_t  STANDING_BELOW_X100 = 100;
-        bool standing(bool pinned, uint32_t stampMs, int32_t speedX100, uint32_t lastFrameMs, uint32_t nowMs);
+        bool standing(bool pinned, bool fromCar, uint32_t stampMs, int32_t speedX100, uint32_t lastFrameMs, uint32_t nowMs);
 
         // Frames a request of n bytes takes on the bus (FF + CFs, or one SF).
         uint16_t framesFor(uint16_t n);

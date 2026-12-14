@@ -10,6 +10,15 @@
     python tools/usb_link.py gateway          # be the app's internet for the board, until ^C
     python tools/usb_link.py gateway check    # ... and ask the board to check GitHub for an update
     python tools/usb_link.py cable [seconds]  # test a USB cable: echoes checked byte for byte, a verdict
+    python tools/usb_link.py reboot [normal|recovery|main]   # MO REBOOT (protocol 3, mo-protocol-2.0.md §4)
+    python tools/usb_link.py ota firmware.bin  # the main image through the recovery image (§5, §6)
+
+`ota` is what Companion does to update the board (MegaOpen 2.0): REBOOT
+recovery when the main image answers, wait for the recovery image's HELLO_ACK
+(`image: recovery`), OTA_BEGIN with the file's size and SHA-256, OTA_CHUNKs of
+1020 bytes with up to 8 unanswered, OTA_END; the recovery image checks the
+image, boots it, and the main image's HELLO_ACK is waited for and its build
+printed. A refused chunk (`ota_offset`) resumes at the offset the board names.
 
 `cable` sends PINGs of every size up to 1024 bytes, random bytes with a
 sequence number, a few in flight, and checks every PONG against what was sent.
@@ -51,10 +60,40 @@ except ImportError:
     BACKEND = None
 
 VID = 0x303A
+# The S3's ROM / USB-Serial-JTAG device (download mode, or a board whose image has
+# no TinyUSB): same VID, no vendor interface, and Windows will not open it.
+PID_JTAG = 0x1001
+
+
+def find_board():
+    """The first VID 303A device that is not the USB-Serial-JTAG one; MO_USB_SERIAL
+    (the USB serial number, e.g. 80456B2CDAF8) picks one of several boards."""
+    want = os.environ.get("MO_USB_SERIAL", "").strip().upper()
+    for dev in usb.core.find(find_all=True, idVendor=VID, backend=BACKEND):
+        if dev.idProduct == PID_JTAG:
+            continue
+        if want:
+            try:
+                sn = (usb.util.get_string(dev, dev.iSerialNumber) or "").upper()
+            except (usb.core.USBError, ValueError):
+                continue
+            if sn != want:
+                continue
+        return dev
+    return None
+
+
 HELLO, PING, HTTP_REQ, HTTP_CLOSE = 0x01, 0x02, 0x10, 0x11
 NET_HEAD, NET_DATA, NET_FAIL = 0x40, 0x41, 0x42
 HELLO_ACK, PONG, HTTP_RESP, HTTP_FAIL, EVENT = 0x81, 0x82, 0x90, 0x91, 0xA0
 NET_REQ, NET_BODY, NET_ACK, NET_CANCEL = 0xC0, 0xC1, 0xC2, 0xC3
+REBOOT, LAST_WORDS, RESULT = 0x03, 0x84, 0x8F
+OTA_BEGIN, OTA_CHUNK, OTA_END, OTA_ABORT = 0x50, 0x51, 0x52, 0x53
+# RESULT codes (mo-protocol-2.0.md §15).
+RESULT_NAMES = ["ok", "bad", "busy", "no_cap", "range", "gone", "state", "ota_offset", "ota_size",
+                "ota_sha", "ota_image", "ota_short", "flash", "sig_unknown", "no_main", "no_slot"]
+OTA_CHUNK_MAX = 1020
+OTA_WINDOW = 8
 FIN = 1
 NET_WINDOW = 16383   # one less than the board's: boards up to 1.12.0 hold 16383
 NET_HOSTS = {"api.github.com", "github.com", "objects.githubusercontent.com",
@@ -120,7 +159,7 @@ def split(resp):
 
 class Link:
     def __init__(self, net=False):
-        dev = next(iter(usb.core.find(find_all=True, idVendor=VID, backend=BACKEND)), None)
+        dev = find_board()
         if dev is None:
             sys.exit("no MegaOpen board on USB (VID 303A)")
         cfg = dev.get_active_configuration()
@@ -136,6 +175,7 @@ class Link:
         self.ctl = queue.Queue()
         self.events = queue.Queue()
         self.chans = {}
+        self.results = queue.Queue()   # (chan, request type, code, arg)
         # Protocol 2: a request's number rides above the channel in `chan`. It
         # starts anywhere, so a new process does not take the last one's frames.
         self.reqn = random.randint(1, 4095)
@@ -186,6 +226,9 @@ class Link:
             self.events.put(p)
         elif t in (HELLO_ACK, PONG):
             self.ctl.put((t, p))
+        elif t == RESULT and len(p) >= 8:
+            rt, code, _, arg = struct.unpack("<BBHI", p[:8])
+            self.results.put((chan, rt, code, arg))
         elif t == NET_REQ:
             self.req = (chan, json.loads(p), bytearray())
             if flags & FIN:
@@ -415,6 +458,118 @@ def cable(seconds):
     return 0 if not why else 1
 
 
+def result_name(code):
+    return RESULT_NAMES[code] if code < len(RESULT_NAMES) else str(code)
+
+
+def wait_result(link, chan, timeout=10):
+    """The RESULT for request `chan`: (code, arg); exits on silence."""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            c, _, code, arg = link.results.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        if c == chan:
+            return code, arg
+    sys.exit("no RESULT for request %d" % chan)
+
+
+def reconnect(wait_s=30):
+    """A new Link once the board is back on USB after a restart, and its HELLO_ACK."""
+    end = time.time() + wait_s
+    time.sleep(1.0)
+    while time.time() < end:
+        try:
+            link = Link()
+            return link, link.hello()
+        except SystemExit:
+            time.sleep(0.5)
+    sys.exit("the board did not come back on USB in %d s" % wait_s)
+
+
+def close(link):
+    try:
+        usb.util.dispose_resources(link.dev)
+    except usb.core.USBError:
+        pass
+
+
+def reboot(link, to):
+    chan = random.randint(1, 65535)
+    link.send(REBOOT, chan=chan, payload=bytes([to]))
+    code, _ = wait_result(link, chan, 5)
+    return code
+
+
+def ota(link, info, path):
+    """The main image through the recovery image (mo-protocol-2.0.md §5, §6)."""
+    import hashlib
+    data = open(path, "rb").read()
+    sha = hashlib.sha256(data).digest()
+    if info.get("image") != "recovery":
+        code = reboot(link, 1)
+        if code:
+            sys.exit("REBOOT recovery refused: %s" % result_name(code))
+        print("restarting into recovery...")
+        close(link)
+        link, info = reconnect()
+        print("HELLO", info)
+        if info.get("image") != "recovery":
+            sys.exit("the board came back as %s, not recovery" % info.get("image"))
+    chan = random.randint(1, 30000)
+    link.send(OTA_BEGIN, chan=chan, payload=struct.pack("<I", len(data)) + sha)
+    code, arg = wait_result(link, chan)
+    if code:
+        sys.exit("OTA_BEGIN refused: %s (arg %d)" % (result_name(code), arg))
+    print("slot %d bytes; sending %d" % (arg, len(data)))
+    t0 = time.time()
+    off = 0
+    out = {}          # chan -> offset of a chunk sent and not answered
+    done = 0          # bytes the board confirmed
+    shown = 0         # tenths printed
+    while done < len(data):
+        while off < len(data) and len(out) < OTA_WINDOW:
+            chan += 1
+            n = min(OTA_CHUNK_MAX, len(data) - off)
+            link.send(OTA_CHUNK, chan=chan, payload=struct.pack("<I", off) + data[off:off + n])
+            out[chan] = off
+            off += n
+        try:
+            c, _, code, arg = link.results.get(timeout=10)
+        except queue.Empty:
+            sys.exit("no answer to the chunks at %d" % done)
+        if c not in out:
+            continue
+        del out[c]
+        if code == 0:
+            done = max(done, arg)
+            if done * 10 // len(data) > shown:
+                shown = done * 10 // len(data)
+                print("  %3d%%  %d kB/s" % (done * 100 // len(data), done / max(time.time() - t0, 0.001) / 1024))
+        elif RESULT_NAMES[code] == "ota_offset":
+            # Out of order: drop what is in flight and go on from the board's offset.
+            for k in list(out):
+                try:
+                    link.results.get(timeout=5)
+                except queue.Empty:
+                    pass
+                out.pop(k, None)
+            off = done = arg
+        else:
+            sys.exit("chunk refused: %s (arg %d)" % (result_name(code), arg))
+    chan += 1
+    link.send(OTA_END, chan=chan)
+    code, arg = wait_result(link, chan, 30)
+    if code:
+        sys.exit("OTA_END refused: %s (arg %d); the recovery image stays" % (result_name(code), arg))
+    print("written and checked in %.1f s; the main image starts" % (time.time() - t0))
+    close(link)
+    link, info = reconnect(60)
+    print("HELLO", info)
+    return link
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "hello"
     if cmd == "cable":
@@ -422,7 +577,14 @@ def main():
     link = Link(net=cmd == "gateway")
     info = link.hello()
     print("HELLO", info)
-    if cmd == "get":
+    if cmd == "reboot":
+        to = {"normal": 0, "recovery": 1, "main": 2}[sys.argv[2] if len(sys.argv) > 2 else "normal"]
+        print("REBOOT:", result_name(reboot(link, to)))
+    elif cmd == "ota":
+        if len(sys.argv) < 3:
+            sys.exit("usage: usb_link.py ota firmware.bin")
+        link = ota(link, info, sys.argv[2])
+    elif cmd == "get":
         status, hdr, body = split(link.request("GET", sys.argv[2]))
         print(status)
         print(body.decode("utf-8", "replace")[:4000])

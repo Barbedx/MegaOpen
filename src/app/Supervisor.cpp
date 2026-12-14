@@ -3,6 +3,9 @@
 #include "TaskRegistry.h"
 #include "../Features.h"
 #include "../utils/LogBus.h"
+#if FEATURE_TASK_WDT
+#include <esp_task_wdt.h>
+#endif
 
 namespace App
 {
@@ -28,6 +31,15 @@ namespace App
             // loopTaskWDTEnabled); the loop wakes every 2 ms at most.
             enableLoopWDT();
             LOGI("task", "loop: task watchdog on");
+            // Both IDLE tasks: starving either core for the 5 s is a crash. The
+            // IDF config may already watch IDLE0 (then add says so; harmless).
+            for (int c = 0; c < 2; ++c) {
+                TaskHandle_t idle = xTaskGetIdleTaskHandleForCPU(c);
+                if (!idle) continue;
+                const esp_err_t e = esp_task_wdt_add(idle);
+                LOGI("task", "idle%d: task watchdog %s", c,
+                     e == ESP_OK ? "on" : (e == ESP_ERR_INVALID_ARG ? "already on" : "FAILED"));
+            }
 #endif
             s_on = true;
         }

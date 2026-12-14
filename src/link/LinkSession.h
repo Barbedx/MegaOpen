@@ -3,17 +3,16 @@
 #include <stdint.h>
 #include "../Features.h"
 
-// One app on one transport (docs/design/usb-link.md): the frames, HTTP piped
-// to the board's own web server on 127.0.0.1, the alerts pushed as events,
-// the app's internet. What moves the bytes is a Pipe: the USB vendor
-// interface (UsbPipe) or a BLE GATT service (BlePipe). Every session is
-// served by the one "applink" task (AppLink.cpp); only the net calls come
-// from another task (NetJob).
+// One app on the USB link (docs/design/usb-link.md): the frames, HTTP piped
+// to the board's own web server on 127.0.0.1, the alerts pushed as events.
+// What moves the bytes is a Pipe (UsbPipe, the vendor interface). The
+// session is served by the one "applink" task (AppLink.cpp). The board has
+// no internet of its own since 2.0: the app's NET frames are gone.
 namespace Link
 {
     // The link's protocol (docs/design/usb-link.md), said in HELLO; the app
     // closes a session whose number is not its own.
-    constexpr uint8_t  PROTO = 2;
+    constexpr uint8_t  PROTO = 3;
     // Two requests at a time: each holds two of the web server's four sockets.
     constexpr uint8_t  CHANS = 2;
     // An HTTP frame's `chan`: the channel in the low 4 bits, the app's request
@@ -23,15 +22,6 @@ namespace Link
     constexpr uint16_t reqOf(uint16_t x) { return x >> 4; }
     constexpr uint32_t IDLE_MS = 15000;    // a channel this quiet is closed
     constexpr uint32_t ALIVE_MS = 3000;    // a frame this recent: the app is there
-    // The app's internet: 16 kB of credit at a time.
-    constexpr size_t   NET_WINDOW = 16384;
-
-    struct NetHead {
-        int     status = 0;
-        int64_t len = -1;          // -1: the app does not know
-        char    url[512] = {0};    // where it ended up, after the redirects
-    };
-
     // What every transport counts the same way.
     struct SessionStats {
         bool     up = false;          // the transport has a host / peer
@@ -55,6 +45,9 @@ namespace Link
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 #include "LinkFrame.h"
+#include "MoData.h"
+#include "../knobs/KnobEvents.h"
+#include "../knobs/LedOverride.h"
 
 namespace Link
 {
@@ -64,7 +57,7 @@ namespace Link
     class Pipe {
     public:
         virtual ~Pipe() = default;
-        virtual const char* tag() const = 0;    // "usb", "ble": the log's and the API's name
+        virtual const char* tag() const = 0;    // "usb": the log's and the API's name
         virtual bool up() = 0;                  // a host / a subscribed peer is there
         virtual size_t read(uint8_t* buf, size_t n) = 0;   // what is there
         // A frame may start now (USB: the FIFO is empty, LinkFrame.h usbFiller).
@@ -88,6 +81,13 @@ namespace Link
     using BrightFn = int16_t (*)(uint32_t now);
     void setBrightSource(BrightFn fn);
 
+    // The knobs, for the app (§14): the events since the last take, and the
+    // rings' colours. Set once at boot, before the applink task starts; null
+    // = no knobs in this image (LEDS: no_cap, no KNOB frames).
+    using KnobTakeFn = uint8_t (*)(Knobs::KnobRec* out);
+    using LedsFn = void (*)(const Knobs::LedCmd& c);
+    void setKnobHooks(KnobTakeFn take, LedsFn leds);
+
     class Session {
     public:
         explicit Session(Pipe& pipe) : _pipe(pipe) {}
@@ -96,26 +96,15 @@ namespace Link
         // ---- the applink task --------------------------------------------
         void begin(const char* name) { _name = name ? name : ""; }
         void service(uint32_t now);
-        bool busy() const;                      // a channel is open: poll fast
+        bool busy() const;                      // a channel is open, a pull or the live stream runs: poll fast
         bool txBusy() const { return !txIdle() || _kickAgain; }   // a frame waits for room: poll every tick
 
         // ---- any task ----------------------------------------------------
         bool alive() const;                     // up, and a frame lately
         bool helloDone() const { return _hello; }
-        bool netAvailable() const { return _hello && _appNet && alive(); }
         void stats(SessionStats& out) const;
 
-        // The board's own GitHub requests carried by the app (AppLink.h);
-        // one at a time, any task but applink.
-        bool netOpen(const char* method, const char* url, const char* const* headers,
-                     const uint8_t* body, size_t len, uint32_t timeoutMs, NetHead& head,
-                     const char*& why, void (*wake)());
-        int  netRead(uint8_t* buf, size_t n, uint32_t timeoutMs, void (*wake)());
-        void netClose(void (*wake)());
-
     private:
-        enum class NetSt : uint8_t { Idle, Send, Head, Body, Fail };
-        static constexpr uint32_t NET_ACK_STEP = 4096;
         static constexpr uint32_t TX_GIVE_UP_MS = 3000;
         static constexpr uint32_t TX_GONE_MS = 20;
         // While the host is writing to us and not reading: its frames (a new
@@ -171,10 +160,6 @@ namespace Link
         void onRequest(const Frame& f);
         bool pumpOne(uint32_t now);
         bool eventOne(uint32_t now);
-        bool netOne();
-        void netFail(const char* why);
-        void netService();
-        void onNet(const Frame& f);
         void hello(const Frame& f);
         void onFrame(const Frame& f);
         void down();
@@ -186,8 +171,8 @@ namespace Link
         Chan         _ch[CHANS];
         uint8_t      _rx[RX_CHUNK];
         uint8_t      _body[MAX_PAYLOAD];
-        // Out: one data frame (HTTP, an event, the net request) and a few
-        // control frames (PONG, HELLO_ACK, NET_ACK, NET_CANCEL, 91), sent at
+        // Out: one data frame (HTTP, an event) and a few control frames
+        // (PONG, HELLO_ACK, 91), sent at
         // frame boundaries before the data.
         Out          _data;
         Out          _ctl[CTL_SLOTS];
@@ -200,6 +185,61 @@ namespace Link
         bool         _up = false;
         bool         _kickAgain = false;  // the pipe's kick() did not take
         bool         _hello = false;
+        // REBOOT (mo-protocol-2.0.md §4): answered, then done this much later.
+        static constexpr uint32_t REBOOT_AFTER_MS = 200;
+        uint8_t      _rebootTo = 0xFF;   // Link::RebootTo, 0xFF none
+        uint32_t     _rebootAt = 0;
+        void reboot(const Frame& f);
+        void result(uint8_t type, uint16_t chan, Result code, uint32_t arg = 0);
+        // Protocol 3's data (mo-protocol-2.0.md §3, §7, §8): the last words
+        // after HELLO_ACK, the live CAN batches, one ring pull, paced.
+        void canStart(const Frame& f);
+        void ringStat(const Frame& f);
+        void ringPull(const Frame& f);
+        void ringAck(const Frame& f);
+        // The blackbox (§9): its list, pull (the one pull), ack and save.
+        void bbList(const Frame& f);
+        void bbPull(const Frame& f);
+        void bbAck(const Frame& f);
+        void bbSave(const Frame& f);
+        bool bbOne(uint32_t now);
+        bool lastWordsOne();
+        bool liveOne();
+        // The diagnostic request and the ELM channel (§10, §11): one DIAG_REQ
+        // of ours in flight; its DIAG_RESP frames and the ELM's text go
+        // first among the data.
+        void diagReq(const Frame& f);
+        void diagRefuse(uint16_t chan, uint8_t code);
+        bool diagOne();
+        // SIG_SET, LEDS, and the KNOB frames out (§13, §14).
+        void sigSet(const Frame& f);
+        void ledsFrame(const Frame& f);
+        bool knobOne();
+        bool elmOne();
+        void elmFrame(const Frame& f);
+        struct DiagOut {
+            bool     on = false;
+            uint16_t chan = 0;
+            uint16_t off = 0;
+        };
+        DiagOut      _diag;
+        bool ringOne(uint32_t now);
+        void dropSession();
+        // The one pull (§8, §9): a ring's segment, or a blackbox slot (bb:
+        // ring = the slot, seg = its seq).
+        struct Pull {
+            bool     on = false;
+            bool     bb = false;
+            uint8_t  ring = 0;
+            uint16_t chan = 0;
+            uint32_t seg = 0, off = 0, left = 0;   // left: bytes still to send (maxBytes)
+        };
+        Pull         _pull;
+        Pacer        _pacer;
+        uint16_t     _liveSeq = 0;
+        uint32_t     _lwAt = 0;           // LAST_WORDS bytes sent this HELLO
+        uint16_t     _lwIdx = 0;
+        bool         _lwOn = false;
         bool         _evMore = false;     // the last ask found an alert: ask again now
         uint32_t     _evSeq = 0;
         uint32_t     _evAt = 0;
@@ -209,30 +249,6 @@ namespace Link
         volatile bool     _anyRx = false;
         SessionStats _st;
 
-        // ---- the app's internet: one transfer at a time --------------------
-        // The requester fills the request and sets Send; applink sends it and
-        // moves the state on as the app answers; the body comes through a
-        // stream buffer, the requester's to read. Every transfer has its own
-        // number (the frames' chan), so a late frame of a cancelled one is
-        // dropped.
-        volatile NetSt     _netSt = NetSt::Idle;
-        uint16_t           _netId = 0;
-        char               _netReq[MAX_PAYLOAD];
-        size_t             _netReqLen = 0;
-        const uint8_t*     _netBody = nullptr;
-        size_t             _netBodyLen = 0;
-        size_t             _netAt = 0;        // body bytes framed so far (applink's)
-        bool               _netReqOut = false; // the NET_REQ frame made (applink's)
-        NetHead            _netHead;
-        char               _netWhy[40] = {0};
-        StreamBufferHandle_t _netSb = nullptr;
-        StaticStreamBuffer_t _netSbStruct;
-        volatile uint32_t  _netTaken = 0;     // bytes the requester read
-        uint32_t           _netAcked = 0;     // what the app was last told
-        volatile bool      _netEof = false;
-        volatile bool      _netCancel = false;
-        volatile uint16_t  _netCancelId = 0;  // the transfer the cancel is for
-        bool               _appNet = false;   // the app's HELLO offered it
     };
 }
 #endif

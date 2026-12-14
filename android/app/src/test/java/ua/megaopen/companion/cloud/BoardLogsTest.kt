@@ -35,6 +35,8 @@ class BoardLogsTest {
         val bbData: ByteArray
         val bbSlot: Mo.BbSlot
         var bbDumped = true
+        /** BB_PULL answers with no bytes: the slot "has nothing" (an IOException in the app). */
+        var bbEmpty = false
 
         init {
             val data = ByteArray(1000) { (it * 3).toByte() }
@@ -78,7 +80,9 @@ class BoardLogsTest {
                         .u32(s.upMs).u32(s.dataLen).u32(s.crc32)
                     out += frame(Frames.BB_INFO, w.done())
                 }
-                Frames.BB_PULL -> {
+                Frames.BB_PULL -> if (bbEmpty) {
+                    out += frame(Frames.BB_DATA, W().u8(bbSlot.slot).u8(0).u16(0).u32(u32(8)).done())
+                } else {
                     val off = u32(8).toInt()
                     val max = u32(12).toInt()
                     val end = if (max == 0) bbData.size else minOf(bbData.size, off + max)
@@ -173,5 +177,50 @@ class BoardLogsTest {
         assertEquals(listOf("gap 1..3", "seg mo-8428 5 3 s3", "seg mo-8428 5 4 s4"), got)
         assertTrue("ring 0 3" in b.acks && "ring 0 4" in b.acks)
         assertFalse(File(root, "can/mo-8428/boot-00005/can-000003.bin").exists())     // the cloud's CAN is off
+    }
+
+    /** The part file, not the note, says where a segment resumes: no doubled bytes, no tail-only copy. */
+    @Test fun aSegmentResumesFromWhatTheAppHolds() = runTest {
+        val store = MapStore(tok = "t")
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val rings = tmp.newFolder("rings")
+        val logs = BoardLogs(rings, cloud, Outbox(root, backgroundScope, cloud, {}), {})
+        val b = Board(0, mutableMapOf(0L to logSeg("a\n"), 1L to logSeg("growing\n")))
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals("5:1:24", store.notes["ring:mo-8428:1"])
+        // killed between the append and the note: the note is behind the part
+        store.notes["ring:mo-8428:1"] = "5:1:0"
+        b.segs[1] = logSeg("growing\nmore\n")
+        b.segs[2] = logSeg("")
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals("growing\nmore\n", File(root, "logs/mo-8428/boot-00005/log-000001.txt").readText())
+
+        // the part went (a kill after it, before the cursor moved): the whole segment again, not its tail
+        b.segs[2] = logSeg("third\n")
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals("5:2:22", store.notes["ring:mo-8428:1"])
+        File(rings, "mo-8428").walk().filter { it.isFile }.forEach { it.delete() }
+        b.segs[2] = logSeg("third\nend\n")
+        b.segs[3] = logSeg("")
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals("third\nend\n", File(root, "logs/mo-8428/boot-00005/log-000002.txt").readText())
+    }
+
+    /** A slot that cannot be read and last words that never end stop neither the rings nor the session. */
+    @Test fun aBadSlotAndLostLastWordsDoNotStopTheRings() = runTest {
+        val store = MapStore(tok = "t")
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, Outbox(root, backgroundScope, cloud, {}), {})
+        val b = Board(0, mutableMapOf(0L to logSeg("a\n"), 1L to logSeg("b\n"))).apply { bbEmpty = true }
+        logs.run(b, hello(5), CompletableDeferred(), loop = false)      // the FIN of the last words never came
+        assertEquals(listOf("ring 1 0"), b.acks)
+        assertEquals("a\n", File(root, "logs/mo-8428/boot-00005/log-000000.txt").readText())
+        // the slot is not pulled again this session
+        b.bbEmpty = false
+        b.acks.clear()
+        logs.run(b, hello(5), CompletableDeferred(""), loop = false)
+        assertFalse(b.acks.any { it.startsWith("bb") })
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "KnobConfig.h"
+#include "KnobEvents.h"
 #include "../input/QuadDecoder.h"
 #include "../input/PotStepper.h"
 
@@ -19,6 +20,10 @@ namespace Knobs
         using EmitFn = void (*)(const Keys::Event& e, bool pair, void* ctx);
 
         void begin(EmitFn emit, void* ctx) { _emit = emit; _ctx = ctx; }
+        // Every turn, press, release, click and hold, with the action the
+        // board fired for it (the app is told too, mo-protocol-2.0.md §14).
+        using NoteFn = void (*)(const KnobRec& r, void* ctx);
+        void setNote(NoteFn f, void* ctx) { _note = f; _noteCtx = ctx; }
         void configure(const Config& c);
         // Forget the encoders' and buttons' history, as configure() does: after
         // an outage of the inputs (the expander came back), the next sample is
@@ -57,6 +62,15 @@ namespace Knobs
         };
 
         void fire(const Binding& b, uint32_t nowMs);
+        void note(uint8_t k, uint8_t kind, int8_t detents, Keys::Action a, uint32_t nowMs) const
+        {
+            if (!_note) return;
+            KnobRec r;
+            r.knob = k == ENC_RIGHT ? 0 : 1; r.kind = kind; r.detents = detents; r.action = (uint8_t)a; r.tMs = nowMs;
+            _note(r, _noteCtx);
+        }
+        NoteFn _note = nullptr;
+        void*  _noteCtx = nullptr;
 
         EmitFn _emit = nullptr;
         void*  _ctx = nullptr;

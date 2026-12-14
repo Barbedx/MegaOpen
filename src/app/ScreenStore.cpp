@@ -1,6 +1,5 @@
 #include "ScreenStore.h"
 #if FEATURE_DISPLAY_CAN
-#include <LittleFS.h>
 #include <new>
 #include <string.h>
 #include "../cfg/Settings.h"
@@ -8,9 +7,6 @@
 #include "../utils/Log.h"
 #include "../utils/PsHeap.h"
 #include "../utils/PsramJson.h"
-#if FEATURE_LOGFS
-#include "../utils/LogFile.h"
-#endif
 
 namespace App
 {
@@ -18,12 +14,7 @@ namespace App
     {
         namespace
         {
-            constexpr const char* DIR = "/cfg";
-            constexpr const char* TMP = "/cfg/screens.tmp";
-            constexpr const char* SEL = "/cfg/screen.sel";
-            constexpr const char* SEL_TMP = "/cfg/screen.tmp";
-
-            // docs/screen-profiles.default.json: the screens of a board with no file.
+            // docs/screen-profiles.default.json, built into the image (decision 7).
             const char kDefault[] =
 #include "../display/ScreenDefaults.inc"
                 ;
@@ -33,20 +24,18 @@ namespace App
             // Of the built-in file, the firmware's screens it redraws (#368's
             // table, docs/screen-profile-2.md); its other firmware-screen ids
             // (music, car ...) are references, and oem_* the OEM's, for the
-            // previewer. An uploaded file redraws every screen it names.
+            // previewer.
             const char* const kBuiltinRedraws[] = {"street", "box", "box_climate", "box_fuel", "box_engine"};
 
             Staged<Active, true> g_staged;
-            bool g_ready = false;
             bool g_placed = false;
-            // The state below; httpd and net_svc write it, one at a time.
+            // The state below; net_svc writes it.
             Locks::Mutex g_lock;
             constexpr uint32_t LOCK_WAIT_MS = 500;
-            bool    g_builtin = true;      // no /cfg/screens.json: kDefault
-            Id      g_active = "";         // the owner's choice (/cfg/screen.sel)
+            Id      g_active = "";         // the choice, for this run (no file since 2.0)
             Id      g_mode = "";           // the firmware's screen on the glass (Cfg::screenModeId)
             Id      g_shown = "";          // the profile staged for the ui task
-            Id      g_ids[LIST_MAX];       // the knob's displays: the file's own screens
+            Id      g_ids[LIST_MAX];       // the knob's displays: the built-in file's own screens
             uint8_t g_nIds = 0;
             Id      g_redraw[LIST_MAX];    // the firmware's screens the file redraws
             uint8_t g_nRedraw = 0;
@@ -73,41 +62,20 @@ namespace App
                 for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>()) {
                     const char* id = p["id"] | "";
                     if (isScreenMode(id)) {
-                        if ((!g_builtin || builtinRedraws(id)) && g_nRedraw < LIST_MAX)
+                        if (builtinRedraws(id) && g_nRedraw < LIST_MAX)
                             snprintf(g_redraw[g_nRedraw++], sizeof(Id), "%s", id);
-                    } else if (!(g_builtin && !strncmp(id, "oem_", 4)) && g_nIds < LIST_MAX) {
+                    } else if (strncmp(id, "oem_", 4) && g_nIds < LIST_MAX) {
                         snprintf(g_ids[g_nIds++], sizeof(Id), "%s", id);
                     }
                 }
             }
 
-            bool writeFile(const char* tmp, const char* path, const char* data, size_t n)
-            {
-                File f = LittleFS.open(tmp, "w");
-                if (!f) return false;
-                const bool ok = f.write((const uint8_t*)data, n) == n && !f.getWriteError();
-                f.close();
-                if (!ok || !LittleFS.rename(tmp, path)) {
-                    LittleFS.remove(tmp);
-                    return false;
-                }
-                return true;
-            }
-
-            // The file, or the built-in one when there is none, into `doc`
-            // (its pools in PSRAM). False: it does not parse.
+            // The built-in screens into `doc` (its pools in PSRAM). False: they
+            // do not parse (a host test checks they do).
             bool readFile(JsonDocument& doc)
             {
-                File f = g_ready && LittleFS.exists(PATH) ? LittleFS.open(PATH, "r") : File();
-                g_builtin = !f;
-                if (!f) {
-                    const DeserializationError e = deserializeJson(doc, kDefault);
-                    if (e) LOGW("screen", "the built-in screens do not parse (%s)", e.c_str());
-                    return !e;
-                }
-                const DeserializationError e = deserializeJson(doc, f);
-                f.close();
-                if (e) LOGW("screen", "%s does not parse (%s)", PATH, e.c_str());
+                const DeserializationError e = deserializeJson(doc, kDefault);
+                if (e) LOGW("screen", "the built-in screens do not parse (%s)", e.c_str());
                 return !e;
             }
 
@@ -148,10 +116,7 @@ namespace App
         }
 
         Staged<Active, true>& staged() { return g_staged; }
-        bool ready() { return g_ready; }
         bool placed() { return g_placed; }
-        bool builtin() { return g_builtin; }
-        const char* defaultText() { return kDefault; }
 
         void begin()
         {
@@ -166,66 +131,12 @@ namespace App
             }
             g_staged.place(new (a) Active(), new (b) Active());
             g_placed = true;
-#if FEATURE_LOGFS
-            if (LogFile::mounted()) {
-                if (!LittleFS.exists(DIR)) LittleFS.mkdir(DIR);
-                g_ready = true;
-                File s = LittleFS.open(SEL, "r");
-                if (s) {
-                    const size_t n = s.readBytes(g_active, sizeof(g_active) - 1);
-                    g_active[n] = 0;
-                    s.close();
-                }
-            } else {
-                LOGW("screen", "no file system: the built-in screens, nothing stored this boot");
-            }
-#endif
             JsonDocument doc(&PsramJson::instance());
             if (!readFile(doc)) return;
             listFrom(doc.as<JsonVariantConst>());
-            LOGI("screen", "%s: %u display(s), %u screen(s) redrawn, choice %s", g_builtin ? "built-in screens" : PATH,
-                 (unsigned)g_nIds, (unsigned)g_nRedraw, g_active[0] ? g_active : "none");
+            LOGI("screen", "built-in screens: %u display(s), %u screen(s) redrawn",
+                 (unsigned)g_nIds, (unsigned)g_nRedraw);
             refresh(doc.as<JsonVariantConst>(), true);
-        }
-
-        void active(char* out, size_t cap)
-        {
-            if (!cap) return;
-            if (!g_lock.take(LOCK_WAIT_MS)) { out[0] = 0; return; }
-            snprintf(out, cap, "%s", g_active);
-            g_lock.give();
-        }
-
-        const char* save(const char* json, size_t n, MegaOpen::Screen::Errors& e, uint16_t& count)
-        {
-            count = 0;
-            if (!g_ready) return "no_fs";
-            if (n > FILE_MAX) return "too_big";
-            JsonDocument doc(&PsramJson::instance());
-            if (deserializeJson(doc, json, n)) return "bad_json";
-            if (doc.overflowed()) return "no_memory";
-            if (!MegaOpen::Screen::check(doc.as<JsonVariantConst>(), e, &PsramJson::instance())) return "schema";
-            count = (uint16_t)doc["profiles"].size();
-            if (!g_lock.take(LOCK_WAIT_MS)) return "busy";
-            const char* why = nullptr;
-            if (!writeFile(TMP, PATH, json, n)) why = "file_failed";
-            else {
-                g_builtin = false;
-                // The choice stays while its id is in the new file.
-                bool still = !strcmp(g_active, TEST_ID);
-                for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>())
-                    still = still || !strcmp(p["id"] | "", g_active);
-                if (g_active[0] && !still) {
-                    LOGI("screen", "profile %s is not in the new file: the firmware's screens", g_active);
-                    g_active[0] = 0;
-                    LittleFS.remove(SEL);
-                }
-                listFrom(doc.as<JsonVariantConst>());
-                LOGI("screen", "%s: %u B, %u profile(s)", PATH, (unsigned)n, (unsigned)count);
-                refresh(doc.as<JsonVariantConst>(), true);
-            }
-            g_lock.give();
-            return why;
         }
 
         const char* select(const char* id)
@@ -240,11 +151,8 @@ namespace App
                 else for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>()) found = found || !strcmp(p["id"] | "", id);
                 if (!why && !found) why = "no_profile";
             }
-            if (!why && g_ready &&
-                (*id ? !writeFile(SEL_TMP, SEL, id, strlen(id)) : (LittleFS.exists(SEL) && !LittleFS.remove(SEL))))
-                why = "file_failed";
             if (!why) {
-                // Without a file system the choice lives until the reboot.
+                // The choice lives until the reboot (no file since 2.0).
                 snprintf(g_active, sizeof(g_active), "%s", id);
                 LOGI("screen", "choice: %s", *id ? id : "none (the firmware's screens)");
                 refresh(doc.isNull() ? JsonVariantConst() : doc.as<JsonVariantConst>());

@@ -1,4 +1,5 @@
 #include "Migrations.h"
+#include <stdio.h>
 #include <initializer_list>
 #include <string.h>
 #include "../utils/Log.h"
@@ -123,30 +124,51 @@ namespace Cfg
                 drop(s, {"boxScr", "longSt"});
             }
 
-            // v11 -> v12 (cloud S2, docs/design/cloud-sync.md §2.3): a switch
-            // per synced file. NVS "cfgsync"'s shared Bool "on" (both config
-            // files) becomes "onCar", "onSet" and "onApp" (net/CfgSyncLogic.h
-            // ON_KEYS), each taking the old value, so what was synced still
-            // is; "on" goes. A board that never stored "on" gets the new
-            // defaults (CfgSync::ON_DEFAULT).
-            void toV12(Store& sync)
-            {
-                if (sync.has("on")) {
-                    const bool on = sync.getBool("on", true);
-                    for (const char* k : {"onCar", "onSet", "onApp"})
-                        if (!sync.has(k)) sync.putBool(k, on);
-                }
-                drop(sync, {"on"});
-            }
+            // v11 -> v12 rewrote the config sync's switches in NVS "cfgsync";
+            // that namespace went whole in v14, and the step with it.
 
             // v12 -> v13: mDNS is gone (6 kB of internal RAM); its switch goes.
             void toV13(Store& s)
             {
                 drop(s, {"mdnsOn"});
             }
+
+            // v13 -> v14 (2.0 F2, docs/design/megaopen-2.0.md §14 decisions 3, 4, 7):
+            // no WiFi station, Bluetooth, littlefs, GitHub client, CAN capture
+            // or autobaud in the main image. Their settings go: the station's
+            // network, "No WiFi on USB", the log to flash and to GitHub, the
+            // Bluetooth mode, CAN A's rate and the rate it found (fixed 500k).
+            // Whole namespaces: the config sync ("cfgsync"), the log push and
+            // its token ("logpush"), the GitHub update channel ("fw"), the
+            // second network ("net2"), the capture recorder ("cap"); of "sys"
+            // the flash log's and the recorder's keys ("boots" stays).
+            void toV14(Store& s, Spaces& ns)
+            {
+                drop(s, {"ssid", "pass", "wifiAuto", "logFlash", "logPush", "bleMode", "can2Bps", "can2Det"});
+                for (const char* n : {"cfgsync", "logpush", "fw", "net2", "cap"}) ns.erase(n);
+                for (const char* k : {"logfsInit", "logfsSize", "next"}) ns.remove("sys", k);
+            }
+
+            // v14 -> v15 (2.0 F4, decision 9 / table of decision 4): the ECU
+            // polls are the app's. Of NVS "diag" the climate read (on, iv,
+            // ses), the UCH (uch, uiv), the engine watch (engw, ewiv), the
+            // DDT watch (ddtw) and the other blocks' switches and paces
+            // (b_<key>, bi_<key>) go; "eng" (the stop-frame) and "obd" (the
+            // adapter) stay.
+            void toV15(Spaces& ns)
+            {
+                for (const char* k : {"on", "iv", "ses", "uch", "uiv", "engw", "ewiv", "ddtw"}) ns.remove("diag", k);
+                for (const char* b : {"abs", "dae", "cluster", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg"}) {
+                    char k[16];
+                    snprintf(k, sizeof(k), "b_%s", b);
+                    ns.remove("diag", k);
+                    snprintf(k, sizeof(k), "bi_%s", b);
+                    ns.remove("diag", k);
+                }
+            }
         }
 
-        uint8_t run(Store& s, Store& sync, uint8_t& was, Carry& carry)
+        uint8_t run(Store& s, Spaces& ns, uint8_t& was, Carry& carry)
         {
             const uint8_t v = s.getU8("cfgVer", 0);
             was = v;
@@ -166,8 +188,9 @@ namespace Cfg
             if (v < 9) toV9(s);
             if (v < 10) toV10(s);
             if (v < 11) toV11(s, v >= 10);   // a board that never ran 1.20.x keeps its screen
-            if (v < 12) toV12(sync);
             if (v < 13) toV13(s);
+            if (v < 14) toV14(s, ns);
+            if (v < 15) toV15(ns);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

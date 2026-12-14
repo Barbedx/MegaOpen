@@ -8,8 +8,6 @@
 #include "../display/MediaPane.h"
 #include "../media/MediaRouter.h"
 #endif
-#include "../bus/Autobaud.h"
-#include "../capture/CapFormat.h"
 #include "../display/PanelRole.h"
 #include "../utils/Log.h"
 #include "../utils/LogTags.h"
@@ -159,7 +157,6 @@ namespace Cfg
         };
 #endif
 
-        const SEnum kBleModes = { Catalog::bleModeCount, Catalog::bleModeId, Catalog::bleModeName, "ble" };
         // Every head-unit protocol in this image (Canbox::Protocols), by id.
         const SEnum kHuProtocols = {
             [] { return Canbox::Protocols::count(); },
@@ -183,42 +180,6 @@ namespace Cfg
             return m.s && MegaOpen::PanelRoles::parse(m.s->panelRole.c_str(), r) &&
                    r == MegaOpen::PanelRole::Extension;
         }
-
-        // can2Bitrate: 0 = find it, then the rates Autobaud probes, ascending.
-        uint32_t rateRow(uint8_t i)
-        {
-            if (!i) return 0;
-            uint32_t r[Bus::Autobaud::N_RATES];
-            for (uint8_t k = 0; k < Bus::Autobaud::N_RATES; ++k) r[k] = Bus::Autobaud::rateAt(k);
-            for (uint8_t a = 1; a < Bus::Autobaud::N_RATES; ++a)
-                for (uint8_t b = a; b > 0 && r[b] < r[b - 1]; --b) { const uint32_t t = r[b]; r[b] = r[b - 1]; r[b - 1] = t; }
-            return i <= Bus::Autobaud::N_RATES ? r[i - 1] : 0;
-        }
-        const char* rateId(uint8_t i)
-        {
-            static const char* const kIds[] = {"auto", "125k", "250k", "500k", "1M"};
-            const uint32_t r = rateRow(i);
-            switch (r) {
-                case 0:       return kIds[0];
-                case 125000:  return kIds[1];
-                case 250000:  return kIds[2];
-                case 500000:  return kIds[3];
-                case 1000000: return kIds[4];
-                default:      return "?";
-            }
-        }
-        uint8_t rateIndex(uint32_t bps)
-        {
-            for (uint8_t i = 0; i <= Bus::Autobaud::N_RATES; ++i) if (rateRow(i) == bps) return i;
-            return 0;
-        }
-
-        const SEnum kRates = {
-            [] { return (uint8_t)(Bus::Autobaud::N_RATES + 1); },
-            rateId,
-            [](uint8_t i) -> const char* { return i ? rateId(i) : nullptr; },
-            "rate",
-        };
 
         // uartBaud: the rates canbox dialects use; Raise/RAV4 is 38400. A
         // stored rate not in the list reads as no row (BAUDS, out of range:
@@ -287,8 +248,6 @@ namespace Cfg
                [](uint8_t i) { return T[i].name; }, DOM }
         const SEnum kReact = UI_NAMES_ENUM(Knobs::REACT_NAMES, "ledReact");
         const SEnum kAnim  = UI_NAMES_ENUM(Knobs::ANIM_NAMES, "ledIdle");
-        const SEnum kCapModes = UI_NAMES_ENUM(CapFormat::MODE_NAMES, "capModes");
-        const SEnum kCapSpill = UI_NAMES_ENUM(Capture::SPILL_NAMES, "capSpill");
 
         // Log levels: row i = LogLevel i, the id is also the name.
         const SEnum kLogLevels = {
@@ -367,8 +326,6 @@ namespace Cfg
 #define S_PUT(stmt) [](Model& m, int32_t v) { Settings& s = *m.s; (void)v; stmt; }
 #define K_GET(expr) [](const Model& m) -> int32_t { const Knobs::Config& k = *m.k; return (int32_t)(expr); }
 #define K_PUT(stmt) [](Model& m, int32_t v) { Knobs::Config& k = *m.k; (void)v; stmt; }
-#define C_GET(expr) [](const Model& m) -> int32_t { const Capture::Settings& c = *m.c; return (int32_t)(expr); }
-#define C_PUT(stmt) [](Model& m, int32_t v) { Capture::Settings& c = *m.c; (void)v; stmt; }
 
         const SEntry kTable[] = {
 #if FEATURE_DISPLAY_CAN    // the screen: nothing to set on a build without the panel
@@ -542,29 +499,16 @@ namespace Cfg
 
             // ---- read at boot ----------------------------------------------
             G("system", "System", nullptr, W),
-            {"bleMode", "Bluetooth", "system", SType::Enum, W, AP_REBOOT,
-             0, 0, 0, nullptr, &kBleModes, S_GET(rowOf(kBleModes, s.bleMode)),
-             S_PUT(s.bleMode = kBleModes.id((uint8_t)v))},
             {"displayType", "Panel", "system", SType::Enum, W, AP_REBOOT,
              0, 0, 0, nullptr, &kPanels, S_GET(rowOf(kPanels, s.displayType)),
              S_PUT(s.displayType = kPanels.id((uint8_t)v))},
             {"panelRole", "Role", "system", SType::Enum, W, AP_REBOOT,
              0, 0, 0, nullptr, &kPanelRoles, S_GET(rowOf(kPanelRoles, s.panelRole)),
              S_PUT(s.panelRole = kPanelRoles.id((uint8_t)v))},
-            // Live: WifiManager reads it every pass (net_svc).
-            {"wifiAuto", "No WiFi on USB", "system", SType::Bool, W, AP_NONE,
-             0, 1, 0, nullptr, nullptr, S_GET(s.wifiAuto), S_PUT(s.wifiAuto = v != 0)},
             // The extension role only (`when`); live: the panel task reads it
             // on the next pass after a save (App::StockRadio).
             {"radioCode", "Radio code", "system", SType::Str, W, AP_NONE,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kRadioCode, extendsRadio},
-            {"can2Bitrate", "CAN A rate", "system", SType::Enum, W, AP_REBOOT,
-             0, 0, 0, nullptr, &kRates, S_GET(rateIndex(s.can2Bitrate)),
-             S_PUT(s.can2Bitrate = rateRow((uint8_t)v))},
-            // Written by net_svc when the search locks on; shown only.
-            {"can2Detected", "CAN A found", "system", SType::Enum, W | F_RO, AP_NONE,
-             0, 0, 0, nullptr, &kRates, S_GET(rateIndex(s.can2Detected)),
-             S_PUT(s.can2Detected = rateRow((uint8_t)v))},
 
             // ---- service: RAM only ------------------------------------------
             // TRC costs the CAN path real time, so the level is never saved:
@@ -594,12 +538,6 @@ namespace Cfg
             {"logWeb", "Log to page", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogLevels, S_GET(s.logWeb),
              [](Model& m, int32_t v) { m.s->logWeb = (uint8_t)v; Log::setSinkLevel(Log::SINK_WEB, (LogLevel)v); }},
-            {"logFlash", "Log to flash", "service", SType::Enum, W, AP_NONE,
-             0, 3, 0, nullptr, &kLogLevels, S_GET(s.logFlash),
-             [](Model& m, int32_t v) { m.s->logFlash = (uint8_t)v; Log::setSinkLevel(Log::SINK_FLASH, (LogLevel)v); }},
-            {"logPush", "Log to GitHub", "service", SType::Enum, W, AP_NONE,
-             0, 0, 0, nullptr, &kLogLevels, S_GET(s.logPush),
-             [](Model& m, int32_t v) { m.s->logPush = (uint8_t)v; Log::setSinkLevel(Log::SINK_PUSH, (LogLevel)v); }},
             {"logStatus", "Status every", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogStatus, S_GET(s.logStatus),
              [](Model& m, int32_t v) {
@@ -614,28 +552,6 @@ namespace Cfg
             {"devMode", "Dev mode", "service", SType::Bool, W | F_VOLATILE, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.devMode), S_PUT(s.devMode = v != 0)},
 
-            // ---- the CAN capture recorder (its own NVS namespace) -------------
-            // Ranges are Capture::setSettings()'s clamps.
-            G("cap", "Capture", nullptr, W),
-            {"cap.autostart", "Autostart", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.autostart), C_PUT(c.autostart = v != 0)},
-            {"cap.mode", "Mode", "cap", SType::Enum, W, AP_CAP,
-             0, 0, 0, nullptr, &kCapModes, C_GET(c.mode), C_PUT(c.mode = (uint8_t)v)},
-            {"cap.ring", "Ring", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.ring), C_PUT(c.ring = v != 0)},
-            {"cap.fill", "Fill", "cap", SType::Int, W, AP_CAP,
-             10, 95, 5, "%", nullptr, C_GET(c.fillPct), C_PUT(c.fillPct = (uint8_t)v)},
-            {"cap.fileMB", "File size", "cap", SType::Int, W, AP_CAP,
-             1, 8, 1, "MB", nullptr, C_GET(c.fileMB), C_PUT(c.fileMB = (uint8_t)v)},
-            {"cap.autoProtect", "Mark protects", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.autoProtect), C_PUT(c.autoProtect = v != 0)},
-            // The RAM ring of segments (read at boot; PSRAM may give less) and
-            // when a segment nobody sent may go to flash (docs/design/stabilisation-1-12.md S4).
-            {"cap.ramMB", "RAM ring", "cap", SType::Int, W, AP_CAP,
-             1, 8, 1, "MB", nullptr, C_GET(c.ramMB), C_PUT(c.ramMB = (uint8_t)v)},
-            {"cap.spill", "Flash writes", "cap", SType::Enum, W, AP_CAP,
-             0, 0, 0, nullptr, &kCapSpill, C_GET(c.spill), C_PUT(c.spill = (uint8_t)v)},
-
             // ---- which Raise messages go to the head unit: RAM only ---------
             // A bench switch (every boot sends them all); drawn by the service
             // page next to each message's live bytes (/api/messages).
@@ -646,8 +562,6 @@ namespace Cfg
 #undef S_PUT
 #undef K_GET
 #undef K_PUT
-#undef C_GET
-#undef C_PUT
 
         constexpr size_t N = sizeof(kTable) / sizeof(kTable[0]);
     }
@@ -680,7 +594,6 @@ namespace Cfg
         {
             if (e.type == SType::Group) return true;
             if (e.when && !e.when(m)) return false;
-            if (e.apply & AP_CAP) return m.c != nullptr;
             if (e.apply & AP_HU)  return m.hu != nullptr && m.msg != nullptr;
             return (e.apply & AP_KNOBS) ? m.k != nullptr : m.s != nullptr;
         }

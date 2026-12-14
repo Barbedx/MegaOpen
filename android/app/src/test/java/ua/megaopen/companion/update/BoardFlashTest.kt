@@ -22,7 +22,7 @@ class BoardFlashTest {
         val b = board()
         val phases = ArrayList<BoardFlash.Phase>()
         val pcts = ArrayList<Int>()
-        val r = BoardFlash.flash(b, image, "2.0.0", { phases += it }, { pcts += it })
+        val r = BoardFlash.flash(b, image, "2.0.0", phase = { phases += it }, pct = { pcts += it })
         assertEquals(BoardFlash.Result.Ok, r)
         assertEquals(BoardFlash.Phase.entries.toList(), phases)
         assertArrayEquals(image, b.written)
@@ -72,6 +72,25 @@ class BoardFlashTest {
         assertEquals(BoardFlash.Result.OtherVersion("1.99.0"), BoardFlash.flash(b, image, "2.0.0"))
         val c = board().apply { after = FakeMoBoard.After.NeverBack }
         assertEquals(BoardFlash.Result.Late, BoardFlash.flash(c, image, "2.0.0"))
+    }
+
+    @Test fun anRcIsToldFromItsFinalAndFromTheOtherRcByItsTag() = runTest {
+        // rc1 and rc2 both say fw 2.0.0: the tag tells whether the new image runs.
+        val stays = board().apply { fw = "2.0.0"; tag = "v2.0.0-rc1"; after = FakeMoBoard.After.OtherVersion }
+        assertEquals(BoardFlash.Result.OtherVersion("v2.0.0-rc1"), BoardFlash.flash(stays, image, "2.0.0", "v2.0.0-rc2"))
+        val takes = board().apply { fw = "2.0.0"; tag = "v2.0.0-rc1"; newTag = "v2.0.0-rc2" }
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(takes, image, "2.0.0", "v2.0.0-rc2"))
+        // the board on rc1 reads as rc1, not as the final: rc2 is newer
+        assertEquals("v2.0.0-rc1", Updater.boardIs(stays.hello()).tag)
+        assertEquals("v1.99.0", Updater.boardIs(board().hello()).tag)            // a local build: no tag, its fw
+        assertEquals("", Updater.boardIs(board(Mo.IMAGE_RECOVERY).hello()).tag)
+    }
+
+    @Test fun aNewMainOnANewerProtocolIsTheReleaseTaken() = runTest {
+        // The release bumped the link protocol: this app closes the new main's session, but its
+        // HELLO said the release's version, so the flash took and the app is updated next.
+        val b = board().apply { after = FakeMoBoard.After.NewProto }
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
     }
 
     @Test fun theBoardsRefusalsAreCodeWords() = runTest {

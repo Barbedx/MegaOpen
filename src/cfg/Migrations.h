@@ -28,8 +28,9 @@
 //      run twice (a failed version write repeats it).
 //   3. CURRENT = N, and `if (v < N) toV<N>(s);` in run(), after the others.
 //   4. A case in test/test_migrations; a line in CHANGELOG.md.
-// A step never touches the network settings (SSID, password, AP name, the board's name):
-// a bad value there strands the board with no way in over the air.
+// A step never touches the recovery image's AP settings (apName, apPass) or the
+// board's name (mdns, the request gate's): a bad value there strands the board
+// with no way in over the air.
 //
 // Each step runs once: "cfgVer" is the last step this board has run. The day
 // no board older than a step is left, the step goes.
@@ -40,7 +41,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 13;
+        inline constexpr uint8_t CURRENT = 15;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {
@@ -57,6 +58,13 @@ namespace Cfg
             virtual ~Store() = default;
         };
 
+        // The other NVS namespaces, for a step that retires a module's whole
+        // store (v14). Config adapts Preferences.
+        struct Spaces {
+            virtual void erase(const char* ns) = 0;                      // every key of `ns`
+            virtual void remove(const char* ns, const char* key) = 0;
+            virtual ~Spaces() = default;
+        };
         // What a step took out of NVS for a place outside it, handed on by
         // the boot (main.cpp) and used there the same boot.
         struct Carry {
@@ -68,11 +76,10 @@ namespace Cfg
         // From the stored "cfgVer" to CURRENT. Returns the version stored
         // after: CURRENT, or the old one when the version write failed (the
         // steps then run again next boot). `s` is Config's namespace
-        // ("megaopen", where "cfgVer" lives); `sync` the config sync's
-        // ("cfgsync", net/CfgSync.h), which a step may rewrite too. `was`
-        // gets the version this boot started from; `carry` what a step
-        // handed on.
-        uint8_t run(Store& s, Store& sync, uint8_t& was, Carry& carry);
+        // ("megaopen", where "cfgVer" lives); `ns` the others, for a step
+        // that retires a module's store. `was` gets the version this boot
+        // started from; `carry` what a step handed on.
+        uint8_t run(Store& s, Spaces& ns, uint8_t& was, Carry& carry);
 
         // v8's rule, also for a settings file written before it (SettingsJson
         // reads its "mediaScreen" / "carScreen"): the two switches as one

@@ -2,10 +2,12 @@
 #include <string.h>
 #include <vector>
 #include "diag/Scheduler.h"
-#include "diag/ClimDiag.h"
+#include "diag/EngStop.h"
 
-// CAN A's scheduler (src/diag/Scheduler.h, architecture step 2): priority,
-// one request in flight, the app's hold, the lease, the gates, the bucket.
+// CAN A's scheduler (src/diag/Scheduler.h): priority, one request in flight,
+// the app's hold, the lease, the gates, the bucket. 2.0: two kinds of client,
+// the app's ports (Diag::Obd::check) and the board's stop-frame (Diag::allowed:
+// 17 FF 00 to 0x7E0 only).
 
 using namespace Diag;
 using St = Port::Status;
@@ -24,8 +26,8 @@ namespace
     }
     bool fakeTx(bool on, uint32_t, void*) { g_txCalls.push_back(on); return !on || g_txOk; }
 
-    uint8_t g_rc[REPLY_MAX], g_ru[REPLY_MAX], g_re[REPLY_MAX], g_ra[4095];
-    const uint8_t C1[] = {0x21, 0xC1}, U14[] = {0x21, 0x14}, A0[] = {0x21, 0xA0};
+    uint8_t g_re[REPLY_MAX], g_ra[4095], g_rb[4095];
+    const uint8_t DTC[] = {0x17, 0xFF, 0x00}, U14[] = {0x21, 0x14}, C1[] = {0x21, 0xC1};
 
     void rx(Scheduler& s, uint32_t id, std::initializer_list<uint8_t> b, uint32_t now)
     {
@@ -39,92 +41,101 @@ namespace
         Scheduler s{fakeSend, fakeTx, nullptr};
         Port app;
         Port eng{ENG_REQ, ENG_RESP, g_re, sizeof(g_re), REPLY_TIMEOUT_MS};
-        Port uch{UCH_REQ, UCH_RESP, g_ru, sizeof(g_ru), REPLY_TIMEOUT_MS};
-        Port clim{CLIM_REQ, CLIM_RESP, g_rc, sizeof(g_rc), REPLY_TIMEOUT_MS};
+        Port app2;                                  // a second app-path port, last
         bool tx = false;
-        Rig() { s.add(app); s.add(eng); s.add(uch); s.add(clim); }
+        Rig() { app2.noHold(); s.add(app); s.add(eng); s.add(app2); }
         void tick(uint32_t now, bool trial = false, bool fault = false)
         {
             s.tick(now, trial, fault, tx);
             tx = s.transmitting();
         }
+        bool dtc(uint32_t now) { return eng.start(DTC, 3, now); }
     };
 }
 
 void setUp() { g_sent.clear(); g_sendOk = true; g_txOk = true; g_txCalls.clear(); }
 void tearDown() {}
 
-void test_a_port_is_exchange_for_its_client()
+void test_our_port_reads_only_the_stop_frame()
 {
     Rig r;
     alive(r.s, 0);
-    const uint8_t w[] = {0x3B, 0x01};
-    TEST_ASSERT_FALSE(r.clim.start(w, 2, 0));                  // not on its allowlist
-    TEST_ASSERT_TRUE(r.clim.status() == St::Refused);
-    TEST_ASSERT_TRUE(r.clim.start(C1, 2, 0));
-    TEST_ASSERT_TRUE(r.clim.status() == St::Waiting);
-    TEST_ASSERT_FALSE(r.clim.start(C1, 2, 0));                 // one at a time
+    const uint8_t w[] = {0x3B, 0x01}, a0[] = {0x21, 0xA0}, dtc0[] = {0x17, 0xFF};
+    TEST_ASSERT_FALSE(r.eng.start(w, 2, 0));                   // not on its allowlist
+    TEST_ASSERT_TRUE(r.eng.status() == St::Refused);
+    TEST_ASSERT_FALSE(r.eng.start(a0, 2, 0));                  // the watch's reads are the app's now
+    TEST_ASSERT_FALSE(r.eng.start(dtc0, 2, 0));
+    TEST_ASSERT_TRUE(r.dtc(0));
+    TEST_ASSERT_TRUE(r.eng.status() == St::Waiting);
+    TEST_ASSERT_FALSE(r.dtc(0));                               // one at a time
     TEST_ASSERT_EQUAL(0, (int)g_sent.size());                  // nothing until the tick
     r.tick(1);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[0].id);
-    const uint8_t want[] = {0x02, 0x21, 0xC1};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_sent[0].d.data(), 3);
-    rx(r.s, 0x764, {0x10, 0x0C, 0x61, 0xC1, 1, 2, 3, 4}, 5);
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[1].id);              // FC
-    rx(r.s, 0x764, {0x21, 5, 6, 7, 8, 9, 10}, 6);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);
+    const uint8_t want[] = {0x03, 0x17, 0xFF, 0x00};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_sent[0].d.data(), 4);
+    rx(r.s, 0x7E8, {0x10, 0x0B, 0x57, 0x03, 0x03, 0x35, 0x20, 0x01}, 5);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[1].id);              // FC
+    rx(r.s, 0x7E8, {0x21, 0x10, 0x40, 0x04, 0x20, 0x60}, 6);
     r.tick(7);
-    TEST_ASSERT_TRUE(r.clim.status() == St::Ok);
-    TEST_ASSERT_EQUAL(12, r.clim.replyLen());
-    TEST_ASSERT_EQUAL_HEX8(0x61, r.clim.reply()[0]);
-    r.clim.clear();
-    TEST_ASSERT_TRUE(r.clim.status() == St::Idle);
+    TEST_ASSERT_TRUE(r.eng.status() == St::Ok);
+    TEST_ASSERT_EQUAL(11, r.eng.replyLen());
+    TEST_ASSERT_EQUAL_HEX8(0x57, r.eng.reply()[0]);
+    r.eng.clear();
+    TEST_ASSERT_TRUE(r.eng.status() == St::Idle);
+    // No other id: the board asks nothing of any other ECU by itself.
+    Port clim(0x744, 0x764, g_re, sizeof(g_re), REPLY_TIMEOUT_MS);
+    TEST_ASSERT_FALSE(clim.start(C1, 2, 0));
+    TEST_ASSERT_FALSE(clim.start(DTC, 3, 0));
 }
 
 void test_priority_and_one_in_flight()
 {
     Rig r;
     alive(r.s, 0);
-    r.clim.start(C1, 2, 0);
-    r.uch.start(U14, 2, 0);
-    r.eng.start(A0, 2, 0);
+    TEST_ASSERT_EQUAL(Obd::Verdict::Ok, r.app2.startObd(0x744, C1, 2, g_rb, sizeof(g_rb), 0, 1000, false, false));
+    r.dtc(0);
+    TEST_ASSERT_EQUAL(Obd::Verdict::Ok, r.app.startObd(0x745, U14, 2, g_ra, sizeof(g_ra), 0, 1000, false, false));
     r.tick(1);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);              // the engine first
+    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[0].id);              // the app first
     r.tick(2);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());                  // the others wait for its reply
-    rx(r.s, 0x7E8, {0x02, 0x61, 0xA0}, 10);
-    r.tick(11);                                                // engine done, UCH out
-    TEST_ASSERT_TRUE(r.eng.status() == St::Ok);
+    rx(r.s, 0x765, {0x02, 0x61, 0x14}, 10);
+    r.tick(11);                                                // app done, the stop-frame out
+    TEST_ASSERT_TRUE(r.app.status() == St::Ok);
     TEST_ASSERT_EQUAL(2, (int)g_sent.size());
-    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[1].id);
-    r.tick(11 + REPLY_TIMEOUT_MS);                             // UCH times out, climate out
-    TEST_ASSERT_TRUE(r.uch.status() == St::Timeout);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[1].id);
+    r.tick(11 + REPLY_TIMEOUT_MS);                             // it times out, the last one out
+    TEST_ASSERT_TRUE(r.eng.status() == St::Timeout);
     TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[2].id);
 }
 
-void test_the_apps_hold_skips_a_poller_not_the_others()
+void test_the_apps_hold_skips_our_read_not_the_apps()
 {
     Rig r;
     alive(r.s, 0);
-    TEST_ASSERT_EQUAL(Obd::Verdict::Ok, r.app.startObd(0x745, U14, 2, g_ra, sizeof(g_ra), 0, 1000, false, false));
+    const uint8_t a0[] = {0x21, 0xA0};
+    TEST_ASSERT_EQUAL(Obd::Verdict::Ok, r.app.startObd(0x7E0, a0, 2, g_ra, sizeof(g_ra), 0, 1000, false, false));
     r.tick(1);
-    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[0].id);
-    rx(r.s, 0x765, {0x02, 0x61, 0x14}, 5);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);
+    rx(r.s, 0x7E8, {0x02, 0x61, 0xA0}, 5);
     r.tick(6);
     TEST_ASSERT_TRUE(r.app.status() == St::Ok);
-    TEST_ASSERT_TRUE(r.s.held(UCH_REQ, 6));
-    r.uch.start(U14, 2, 6);
-    r.clim.start(C1, 2, 6);
+    TEST_ASSERT_TRUE(r.s.held(ENG_REQ, 6));
+    r.dtc(6);
+    TEST_ASSERT_EQUAL(Obd::Verdict::Ok, r.app2.startObd(0x744, C1, 2, g_rb, sizeof(g_rb), 6, 1000, false, false));
     r.tick(7);
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent.back().id);          // the climate goes, the UCH waits
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 8);
+    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent.back().id);          // the app's other port goes, ours waits
+    rx(r.s, 0x7E8, {0x02, 0x57, 0x00}, 8);
     r.tick(9);
-    TEST_ASSERT_TRUE(r.uch.status() == St::Waiting);
+    TEST_ASSERT_TRUE(r.eng.status() == St::Waiting);
     TEST_ASSERT_EQUAL(2, (int)g_sent.size());
+    TEST_ASSERT_FALSE(r.s.held(0x744, 9));                     // a noHold port holds nothing
     alive(r.s, 1 + Scheduler::APP_HOLD_MS);
     r.tick(1 + Scheduler::APP_HOLD_MS);                        // the hold ran out
-    TEST_ASSERT_EQUAL_HEX32(0x745, g_sent.back().id);
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent.back().id);
+    TEST_ASSERT_EQUAL_HEX8(0x17, g_sent.back().d[1]);
     // 0x7DF holds the engine.
     r.s.hold(Obd::FUNCTIONAL, 50000);
     TEST_ASSERT_TRUE(r.s.held(0x7E0, 20000));
@@ -136,19 +147,19 @@ void test_lease_turns_normal_mode_on_and_off()
     alive(r.s, 0);
     r.tick(1);
     TEST_ASSERT_EQUAL(0, (int)g_txCalls.size());               // nobody wants it
-    r.clim.start(C1, 2, 1);
+    r.eng.start(DTC, 3, 1);
     r.tick(2);
     TEST_ASSERT_TRUE(r.tx);
     TEST_ASSERT_EQUAL(1, (int)g_txCalls.size());
     TEST_ASSERT_TRUE(g_txCalls[0]);
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 3);
+    rx(r.s, 0x7E8, {0x02, 0x57, 0x00}, 3);
     r.tick(4);                                                 // done, no lease: back to listen-only
     TEST_ASSERT_FALSE(r.tx);
     TEST_ASSERT_FALSE(g_txCalls.back());
     r.s.lease(0, 1000);                                        // a poller keeps it
-    r.clim.start(C1, 2, 5);
+    r.eng.start(DTC, 3, 5);
     r.tick(6);
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 7);
+    rx(r.s, 0x7E8, {0x02, 0x57, 0x00}, 7);
     r.tick(8);
     TEST_ASSERT_TRUE(r.tx);
     alive(r.s, 999);
@@ -164,34 +175,34 @@ void test_a_controller_that_will_not_transmit()
     Rig r;
     alive(r.s, 0);
     g_txOk = false;
-    r.clim.start(C1, 2, 0);
+    r.eng.start(DTC, 3, 0);
     r.tick(1);
-    TEST_ASSERT_TRUE(r.clim.status() == St::SendFailed);
-    TEST_ASSERT_EQUAL_STRING("tx", r.clim.gate());
+    TEST_ASSERT_TRUE(r.eng.status() == St::SendFailed);
+    TEST_ASSERT_EQUAL_STRING("tx", r.eng.gate());
     TEST_ASSERT_EQUAL(0, (int)g_sent.size());
 }
 
 void test_gates_quiet_fault_trial()
 {
     Rig r;
-    r.clim.start(C1, 2, 0);
+    r.eng.start(DTC, 3, 0);
     r.tick(1);                                                 // no frame ever: quiet
-    TEST_ASSERT_TRUE(r.clim.status() == St::SendFailed);
-    TEST_ASSERT_EQUAL_STRING("quiet", r.clim.gate());
+    TEST_ASSERT_TRUE(r.eng.status() == St::SendFailed);
+    TEST_ASSERT_EQUAL_STRING("quiet", r.eng.gate());
     alive(r.s, 10);
-    r.clim.start(C1, 2, 10);
+    r.eng.start(DTC, 3, 10);
     r.tick(11, false, true);
-    TEST_ASSERT_EQUAL_STRING("fault", r.clim.gate());
-    r.clim.start(C1, 2, 12);
+    TEST_ASSERT_EQUAL_STRING("fault", r.eng.gate());
+    r.eng.start(DTC, 3, 12);
     r.tick(13, true, false);
-    TEST_ASSERT_EQUAL_STRING("trial", r.clim.gate());
+    TEST_ASSERT_EQUAL_STRING("trial", r.eng.gate());
     TEST_ASSERT_EQUAL(0, (int)g_sent.size());
     // The bus goes quiet while transmitting: back to listen-only.
     r.s.lease(1, 100000);
-    r.clim.start(C1, 2, 14);
+    r.eng.start(DTC, 3, 14);
     r.tick(14);
     TEST_ASSERT_TRUE(r.tx);
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 15);
+    rx(r.s, 0x7E8, {0x02, 0x57, 0x00}, 15);
     r.tick(16);
     r.tick(15 + Scheduler::QUIET_MS);
     TEST_ASSERT_FALSE(r.tx);
@@ -202,36 +213,19 @@ void test_the_bucket_counts_every_frame_ours_included()
     Rig r;
     alive(r.s, 0);
     r.s.bucket().take(198, 0);                                 // 2 left
-    r.clim.start(C1, 2, 0);                                    // 1 frame + its FC = 2
+    r.eng.start(DTC, 3, 0);                                     // 1 frame + its FC = 2
     r.tick(1);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 2);
+    rx(r.s, 0x7E8, {0x02, 0x57, 0x00}, 2);
     r.tick(2);
-    r.clim.clear();
-    r.clim.start(C1, 2, 3);
+    r.eng.clear();
+    r.eng.start(DTC, 3, 3);
     r.tick(3);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());                  // no tokens: waits, still queued
-    TEST_ASSERT_TRUE(r.clim.status() == St::Waiting);
+    TEST_ASSERT_TRUE(r.eng.status() == St::Waiting);
     alive(r.s, 25);
     r.tick(25);                                                // 22 ms = 2 frames
     TEST_ASSERT_EQUAL(2, (int)g_sent.size());
-}
-
-void test_the_sweep_is_exclusive()
-{
-    Rig r;
-    alive(r.s, 0);
-    r.s.setExclusive(&r.clim);
-    r.eng.start(A0, 2, 0);
-    r.clim.start(C1, 2, 0);
-    r.tick(1);
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[0].id);              // the engine, first by rank, waits
-    rx(r.s, 0x764, {0x02, 0x61, 0xC1}, 2);
-    r.tick(3);
-    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-    r.s.setExclusive(nullptr);
-    r.tick(4);
-    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[1].id);
 }
 
 void test_the_apps_port_long_request_and_room()
@@ -250,12 +244,13 @@ void test_the_apps_port_long_request_and_room()
     r.tick(4);
     TEST_ASSERT_TRUE(r.app.status() == St::Ok);
     TEST_ASSERT_EQUAL_HEX32(0x7E8, r.app.respId());
-    // Our port's room caps its reply (64 bytes as Exchange did).
-    r.clim.start(C1, 2, 5);
+    // Our port's room caps its reply (REPLY_MAX). (The app's hold on 0x7E0 ended.)
+    r.s.hold(ENG_REQ, 5);
+    r.eng.start(DTC, 3, 5);
     r.tick(5);
-    rx(r.s, 0x764, {0x10, 65, 0x61, 0xC1, 0, 0, 0, 0}, 6);
+    rx(r.s, 0x7E8, {0x10, (uint8_t)(REPLY_MAX + 1), 0x57, 0x2A, 0, 0, 0, 0}, 6);
     r.tick(7);
-    TEST_ASSERT_TRUE(r.clim.status() == St::Bad);
+    TEST_ASSERT_TRUE(r.eng.status() == St::Bad);
 }
 
 void test_send_failure_of_the_first_frame()
@@ -263,24 +258,23 @@ void test_send_failure_of_the_first_frame()
     Rig r;
     alive(r.s, 0);
     g_sendOk = false;
-    r.clim.start(C1, 2, 0);
+    r.eng.start(DTC, 3, 0);
     r.tick(1);
-    TEST_ASSERT_TRUE(r.clim.status() == St::SendFailed);
-    TEST_ASSERT_EQUAL_STRING("", r.clim.gate());
+    TEST_ASSERT_TRUE(r.eng.status() == St::SendFailed);
+    TEST_ASSERT_EQUAL_STRING("", r.eng.gate());
     TEST_ASSERT_FALSE(r.s.busy());
 }
 
 int main(int, char**)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_a_port_is_exchange_for_its_client);
+    RUN_TEST(test_our_port_reads_only_the_stop_frame);
     RUN_TEST(test_priority_and_one_in_flight);
-    RUN_TEST(test_the_apps_hold_skips_a_poller_not_the_others);
+    RUN_TEST(test_the_apps_hold_skips_our_read_not_the_apps);
     RUN_TEST(test_lease_turns_normal_mode_on_and_off);
     RUN_TEST(test_a_controller_that_will_not_transmit);
     RUN_TEST(test_gates_quiet_fault_trial);
     RUN_TEST(test_the_bucket_counts_every_frame_ours_included);
-    RUN_TEST(test_the_sweep_is_exclusive);
     RUN_TEST(test_the_apps_port_long_request_and_room);
     RUN_TEST(test_send_failure_of_the_first_frame);
     return UNITY_END();

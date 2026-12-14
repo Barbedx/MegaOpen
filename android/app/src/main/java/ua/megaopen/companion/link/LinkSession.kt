@@ -72,6 +72,14 @@ abstract class Link {
     /** The session that is up and the board's HELLO_ACK as protocol 3 reads it; a new value for each new session. */
     val mo: StateFlow<MoUp?> = _mo
 
+    protected val _foreign = MutableStateFlow<Pair<Any, Mo.Hello>?>(null)
+    /**
+     * The last main image whose HELLO_ACK was refused for its protocol (its session as the token),
+     * null once a session comes up: the board flashed with a release whose protocol this app does
+     * not speak yet. The update's confirm step reads it ([ua.megaopen.companion.update.BoardFlash]).
+     */
+    val foreign: StateFlow<Pair<Any, Mo.Hello>?> = _foreign
+
     val up: Boolean get() = session?.up == true
     /** The board's HELLO while up. */
     val hello: JSONObject? get() = session?.takeIf { it.up }?.hello
@@ -117,6 +125,8 @@ class LinkSession(
     private val events: MutableSharedFlow<JSONObject>,
     /** Set to this session while it is up (the [Link]'s [Link.mo]); back to null when it ends. */
     private val mo: MutableStateFlow<MoUp?> = MutableStateFlow(null),
+    /** Set when the board's main speaks another protocol ([Link.foreign]); cleared when this session comes up. */
+    private val foreign: MutableStateFlow<Pair<Any, Mo.Hello>?> = MutableStateFlow(null),
     /** Called once, with why, when the session ends (either side). */
     private val ended: (String) -> Unit,
 ) {
@@ -170,8 +180,16 @@ class LinkSession(
         } catch (e: IOException) {
             return null
         } ?: run { close("no HELLO from the board"); return null }
-        // One protocol, no other: the app and the board update together (Settings › Update).
-        if (j.optInt("proto") != Frames.PROTO) { close("the board speaks link protocol ${j.optInt("proto")}, this app ${Frames.PROTO}: update both"); return null }
+        // One protocol, no other: the app and the board update together (Settings › Update). The
+        // recovery image is frozen: its own protocol, whatever the main's is.
+        val p = j.optInt("proto")
+        val recovery = j.optString("image") == Mo.IMAGE_RECOVERY
+        if (p != (if (recovery) Frames.RECOVERY_PROTO else Frames.PROTO)) {
+            if (!recovery) foreign.value = this to Mo.hello(j)
+            close("the board speaks link protocol $p, this app ${if (recovery) Frames.RECOVERY_PROTO else Frames.PROTO}: update both")
+            return null
+        }
+        foreign.value = null
         val n = j.optInt("chans", 1).coerceIn(1, 8)
         chans = Array(n) { Chan(it) }
         chans.forEach { free.trySend(it) }
@@ -287,6 +305,9 @@ class LinkSession(
             }
             Frames.LAST_WORDS -> {
                 if (lastWords.isCompleted) return
+                // `chan` is the frame's index (§3): a frame the parser dropped is a hole, said in the text.
+                if (f.chan != lwNext) lwBuf.write("\n[last words: ${f.chan - lwNext} frame(s) lost here]\n".toByteArray())
+                lwNext = f.chan + 1
                 lwBuf.write(f.payload)
                 if (f.fin) lastWords.complete(String(lwBuf.toByteArray(), Charsets.UTF_8))
             }
@@ -367,6 +388,7 @@ class LinkSession(
     private val nextChan = AtomicInteger(0)
     private val lastWords = CompletableDeferred<String>()
     private val lwBuf = ByteArrayOutputStream()
+    private var lwNext = 0
 
     /**
      * One request of protocol 3: [payload] as a [type] frame on a fresh `chan` (1..65535,

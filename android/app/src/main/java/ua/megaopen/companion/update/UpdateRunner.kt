@@ -85,7 +85,7 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
         }
         override suspend fun firmwareBytes(f: Releases.Firmware, progress: (Int) -> Unit) = updater.firmwareBytes(f, progress)
         override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit) =
-            BoardFlash.flash(port, data, f.version, phase, pct)
+            BoardFlash.flash(port, data, f.version, f.tag, phase, pct)
         override suspend fun setPendingTag(tag: String) { settings.setPendingTag(tag) }
         override suspend fun install(r: Releases.Release, progress: (Int) -> Unit) { updater.install(r, progress) }
     }

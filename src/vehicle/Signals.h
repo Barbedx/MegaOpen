@@ -315,9 +315,9 @@ namespace Vehicle
         SIG_IND_CUR_R,
         SIG_ENG_DTC_N,
         SIG_ENG_BATT,          // V x100
-        // The other blocks' fault-code counts (src/diag/Blocks.h, owner
-        // 2026-12-14: polled only when switched on in «Моніторинг»), in
-        // Blocks' order. Eleven ids taken from the user slots (64 -> 53).
+        // The other blocks' fault-code counts (owner 2026-12-14; since 2.0
+        // the app polls them and sets these). Eleven ids taken from the user
+        // slots (64 -> 53).
         SIG_DTC_ABS,
         SIG_DTC_DAE,
         SIG_DTC_CLUSTER,

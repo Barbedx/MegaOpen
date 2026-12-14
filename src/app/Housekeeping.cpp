@@ -1,7 +1,8 @@
 #include "Housekeeping.h"
 #include "Rt.h"
-#include "OtaTrial.h"
-#include "BootGuard.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../utils/LogBus.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -129,26 +130,6 @@ namespace App
                 Tasks::newWindow();
             }
 
-            // The OTA trial's "started": every critical task in the registry
-            // (the loop that owns the panel, keys, hu, knobs, scan and this
-            // task) came round within the last 2 s. This task runs only after
-            // setup(), so its first such pass is a finished start.
-            // Peripherals never gate it — no panel, no car, no head unit is a
-            // parked car, not a bad build.
-            bool started(uint32_t now)
-            {
-                const char* late = nullptr;
-                const bool alive = Tasks::criticalAlive(now, 2000, &late);
-                // Said once per change, so a trial that will not confirm says why.
-                static bool s_wasAlive = true;
-                if (alive != s_wasAlive) {
-                    s_wasAlive = alive;
-                    if (!alive) LOGI("task", "%s has not run for over 2 s", late ? late : "?");
-                    else        LOGI("task", "every critical task is running again");
-                }
-                return alive;
-            }
-
             void run(void*)
             {
                 uint32_t beatAt = millis(), slowAt = 0;
@@ -158,9 +139,9 @@ namespace App
                     const uint32_t now = millis();
                     if (s_h.web)  s_h.web(now);
                     if (s_h.wifi) s_h.wifi(now);
-                    const bool up = started(now);
-                    OtaTrial::tick(now, up);
-                    BootGuard::tick(now, up);   // a minute up clears the crash count
+#if FEATURE_RECOVERY
+                    Boot::CrashGuard::tick(now);   // a minute up clears the crash count
+#endif
                     if (!s_sampler) sampleHeap(nullptr);   // no timer: at this pass's rate
 #if HEAP_SENTINEL
                     static uint32_t s_walkAt = 0;

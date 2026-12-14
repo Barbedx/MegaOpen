@@ -401,6 +401,50 @@ void test_reboot_board_asks_first()
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
+// «Recovery mode» (2.0, decision 3): offered only when the glue says the image
+// has one; asks first like «Reboot board»; «Yes, recovery» is Out::Recovery.
+void test_recovery_mode_asks_first()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_FALSE(f.go("Recovery mode"));
+    f.e.close();
+    f.e.offerRecovery(true);
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_TRUE(f.go("Recovery mode"));
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));
+    Engine::Screen s;
+    f.e.screen(s);
+    TEST_ASSERT_EQUAL_STRING("Recovery mode?", s.header);
+    TEST_ASSERT_EQUAL_STRING("< No", f.item(0).c_str());
+    TEST_ASSERT_EQUAL_STRING("Yes, recovery", f.item(1).c_str());
+    TEST_ASSERT_EQUAL(0, f.e.cursor());
+    TEST_ASSERT_EQUAL(Out::Redraw, f.e.key(Cmd::Select));   // No: back
+    TEST_ASSERT_TRUE(f.e.isOpen());
+    TEST_ASSERT_TRUE(f.into({"Recovery mode"}));
+    TEST_ASSERT_TRUE(f.go("Yes"));
+    TEST_ASSERT_EQUAL(Out::Recovery, f.e.key(Cmd::Select));
+    TEST_ASSERT_FALSE(f.e.isOpen());
+}
+
+// «Save CAN» (2.0, decision 6a): under Service only when the glue has the
+// blackbox; one press is Out::SaveCan and the menu shuts.
+void test_save_can_row()
+{
+    Fixture f;
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_FALSE(f.go("Save CAN"));
+    f.e.close();
+    f.e.offerSaveCan(true);
+    f.e.open();
+    TEST_ASSERT_TRUE(f.into({"Service"}));
+    TEST_ASSERT_TRUE(f.go("Save CAN"));
+    TEST_ASSERT_TRUE(f.item(f.e.cursor()).size() <= ROW_COLS);
+    TEST_ASSERT_EQUAL(Out::SaveCan, f.e.key(Cmd::Select));
+    TEST_ASSERT_FALSE(f.e.isOpen());
+}
+
 // «Screen off» darkens the glass only; its row says how it comes back.
 void test_screen_off()
 {
@@ -1171,6 +1215,8 @@ int main(int, char**)
     RUN_TEST(test_signal_labels);
     RUN_TEST(test_screen_off);
     RUN_TEST(test_reboot_board_asks_first);
+    RUN_TEST(test_recovery_mode_asks_first);
+    RUN_TEST(test_save_can_row);
     RUN_TEST(test_service_test_screen);
     RUN_TEST(test_network_level);
     RUN_TEST(test_network_without_join);

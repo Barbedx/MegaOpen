@@ -28,6 +28,18 @@ namespace Cfg
             bool    putStr(const char* k, const char* v) override   { return p.putString(k, v) != 0; }
             void    remove(const char* k) override                  { p.remove(k); }
         };
+        struct NvsSpaces : Migrations::Spaces {
+            void erase(const char* ns) override
+            {
+                Preferences p;
+                if (p.begin(ns, false)) { p.clear(); p.end(); }
+            }
+            void remove(const char* ns, const char* k) override
+            {
+                Preferences p;
+                if (p.begin(ns, false)) { p.remove(k); p.end(); }
+            }
+        };
     }
 
     namespace
@@ -35,7 +47,7 @@ namespace Cfg
         // The settings that are one NVS key each: the key, the field. Load and
         // save both walk this table; the default is the field's own (Settings.h),
         // so a setting is its field there, this line and its registry row.
-        // The ones with more to them (the WiFi seed, the gears, the timing,
+        // The ones with more to them (the gears, the timing,
         // the clamped enums, the car rows by name) are written out below.
         void get(Preferences& p, const char* k, bool& v, bool d)         { v = p.isKey(k) ? p.getBool(k, d) : d; }
         void get(Preferences& p, const char* k, uint8_t& v, uint8_t d)   { v = p.isKey(k) ? p.getUChar(k, d) : d; }
@@ -73,12 +85,9 @@ namespace Cfg
 
         const Field FIELDS[] = {
             field<&Settings::mdnsName>("mdns"),
-            field<&Settings::wifiAuto>("wifiAuto"),
             field<&Settings::logLevel>("logLv"),
             field<&Settings::logTags>("logTags"),
             field<&Settings::logWeb>("logWeb"),
-            field<&Settings::logFlash>("logFlash"),
-            field<&Settings::logPush>("logPush"),
             field<&Settings::logSerial>("logSer"),
             field<&Settings::logStatus>("logStat"),
             field<&Settings::apName>("apName"),
@@ -86,7 +95,6 @@ namespace Cfg
             field<&Settings::encInverted>("encInv"),
             field<&Settings::displayType>("dispType"),
             field<&Settings::panelRole>("panelRole"),
-            field<&Settings::bleMode>("bleMode"),
             field<&Settings::huProtocol>("huProto"),
             field<&Settings::radioCode>("radioCode"),
             field<&Settings::autoTime>("autoTime"),
@@ -117,8 +125,6 @@ namespace Cfg
             field<&Settings::uartBaud>("baud"),
             field<&Settings::pulseMs>("pulse"),
             field<&Settings::resEnabled>("resEn"),
-            field<&Settings::can2Bitrate>("can2Bps"),
-            field<&Settings::can2Detected>("can2Det"),
         };
     }
 
@@ -129,12 +135,8 @@ namespace Cfg
         // everything below reads only those (cfg/Migrations.h).
         {
             NvsStore st(_p);
-            // The config sync's namespace (net/CfgSync.h): a step may move its keys.
-            Preferences sp;
-            const bool spOk = sp.begin("cfgsync", false);
-            NvsStore sync(sp);
-            _ver = Migrations::run(st, sync, _verWas, _carry);
-            if (spOk) sp.end();
+            NvsSpaces ns;    // the other namespaces, for a step that retires one
+            _ver = Migrations::run(st, ns, _verWas, _carry);
         }
 
         // Read first, seed afterwards. The seed calls save(), which writes every
@@ -142,9 +144,6 @@ namespace Cfg
         // namespace without a `seeded` key (AffaDisplay's examples share the
         // `megaopen` namespace and the `ssid`/`pass` keys).
         for (const Field& f : FIELDS) f.load(_p, f.key, _s);
-        _s.ssid  = _p.getString("ssid", "");
-        _s.pass   = _p.getString("pass", "");
-        if (!_s.ssid.length()) { _s.ssid = MO_WIFI_SSID; _s.pass = MO_WIFI_PASS; }
 
         {
             // The defaults are the struct's own (Settings.h, KeyDebouncer::Params).
@@ -208,8 +207,6 @@ namespace Cfg
     {
         Guard g(*this);
         for (const Field& f : FIELDS) f.save(_p, f.key, _s);
-        _p.putString("ssid", _s.ssid.c_str());
-        _p.putString("pass", _s.pass.c_str());
 
         {
             static const char* const key[6] = {"g1", "g2", "g3", "g4", "g5", "g6"};
@@ -249,14 +246,6 @@ namespace Cfg
         out = _s;
         unlock();
         return true;
-    }
-
-    void Config::saveCan2Detected(uint32_t bps)
-    {
-        // No lock: one aligned word, and net_svc must not wait behind a web
-        // request. A save() racing it stores the old or the new rate.
-        _s.can2Detected = bps;
-        _p.putULong("can2Det", bps);
     }
 
     void Config::saveKeyMap(const Keys::KeyMap& m)
@@ -304,7 +293,7 @@ namespace Cfg
     void Config::resolveCarSigs()
     {
         for (uint8_t i = 0; i < 3; ++i) {
-            const uint8_t s = _carSigName[i].length() ? Vehicle::sigByName(_carSigName[i].c_str()) : Vehicle::SIG_COUNT;
+            const uint8_t s = _carSigName[i].length() ? Vehicle::sigByName(_carSigName[i].c_str()) : (uint8_t)Vehicle::SIG_COUNT;
             _s.carSig[i] = s;
             // Named, but not (yet) a signal: a user signal whose formula
             // comes later. Kept by name until then.

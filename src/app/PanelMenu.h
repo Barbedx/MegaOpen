@@ -55,6 +55,10 @@ namespace App
             void (*wakeUi)() = nullptr;
             // "Restart": reboots the board (it does not return). ui task.
             void (*restart)() = nullptr;
+            // «Recovery mode»: restart into the recovery image; null: not offered.
+            void (*recovery)() = nullptr;
+            // «Save CAN»: a blackbox event (App::Blackbox); null: not offered. ui task.
+            void (*saveCan)() = nullptr;
         };
 
         // setup(), before the keys and ui tasks start.

@@ -52,12 +52,30 @@ class SigBookTest {
         val b = SigBook()
         b.at(0, "ddt_x", 1); b.at(0, "cabin_temp", 2)
         val sent = b.due(0)
-        b.refused(sent, 1L)                             // entry 0, ddt_x
+        b.refused(sent, 1L, Mo.SIG_UNKNOWN)             // entry 0, ddt_x: tried once more
+        assertTrue(b.refusedNames().isEmpty())
+        val again = b.due(100)
+        assertEquals(listOf("ddt_x"), again.names())
+        b.refused(again, 1L, Mo.SIG_UNKNOWN)            // the second in a row: refused
         assertEquals(listOf("ddt_x"), b.refusedNames())
         b.at(9000, "ddt_x", 1); b.at(9000, "cabin_temp", 2)
         assertEquals(listOf("cabin_temp"), b.due(10_000).names())
         b.at(11_000, "ddt_x", 3)
         assertEquals(listOf("ddt_x"), b.due(11_000).names())
+    }
+
+    @Test fun busyIsAgainNeverRefused() {
+        // `busy`: the car task's queue was full. A stable value (a DTC count of 0) must not stay
+        // unsent until it changes, or the board shows "--" 30 s later.
+        val b = SigBook()
+        b.at(0, "eng_dtc", 0)
+        repeat(3) {
+            val sent = b.due(it * 100L)
+            assertEquals(listOf("eng_dtc"), sent.names())
+            b.refused(sent, 1L, Mo.BUSY)
+        }
+        assertTrue(b.refusedNames().isEmpty())
+        assertEquals(listOf("eng_dtc"), b.due(400).names())
     }
 
     @Test fun aFailedFrameAndANewSessionSendAgain() {

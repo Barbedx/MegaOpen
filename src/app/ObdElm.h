@@ -4,47 +4,39 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The OBD adapter as an ELM327 (docs/design/obd-adapter.md, packages 3-4):
-// one Diag::Elm::Engine (src/diag/ElmEngine.h) whose requests go through
-// CarDiag's gate (App::CarDiag::obdCall), fed by two pipes:
-//   * TCP 35000 on the board's WiFi (AP 192.168.4.1 or the station's IP):
-//     pyren, RenScan, Car Scanner as to any WiFi ELM327; one client at a time;
-//   * POST /api/obd/elm {sid, cmd}: Companion's bridge on the head unit
-//     (127.0.0.1:35000 there), one command a request.
-// One session at a time, the bus having one diagnostic owner: the other way
-// in gets `BUS BUSY` (TCP) or 409 obd_busy (HTTP) while the first one spoke
-// within SESSION_IDLE_MS (a second TCP client waits in the backlog); a new session starts from ATZ's defaults.
-// Nothing listens while the adapter is off.
+// The ELM channel (mo-protocol-2.0.md §11): the app listens on TCP
+// 127.0.0.1:35000 on the head unit and pipes one client's bytes over the MO
+// link; the board runs the ELM327 (Diag::Elm::Engine, src/diag/ElmEngine.h).
+// ELM_IN's bytes are cut into lines on the link task (Link::ElmLines) and
+// handed to the ELM task, the only one that waits on the bus: each request
+// goes through CarDiag's one app request (the same one-in-flight and the same
+// firewall as DIAG_REQ). The engine's text comes back through a stream the
+// link task reads into ELM_OUT frames. One session at a time.
 namespace App
 {
     namespace ObdElm
     {
-        constexpr uint16_t PORT = 35000;
-        constexpr uint32_t SESSION_IDLE_MS = 30000;
+        // How long a request waits for the one slot (a DIAG_REQ in flight)
+        // before the ELM says BUS BUSY.
+        constexpr uint32_t SLOT_WAIT_MS = 3000;
 
-        // setup(), after CarDiag::begin(): the buffers; the TCP task if the
-        // adapter is on. start(): the adapter was switched on (idempotent).
-        // The task ends itself when the adapter is switched off.
+        // setup(), after CarDiag::begin(): the buffers. The task starts with
+        // the first ELM_OPEN.
         void begin();
-        void start();
 
-        // httpd, never waiting (CAN architecture step 5): one command of
-        // session `sid` handed to the ELM task, which runs every session (TCP
-        // and HTTP) and is the only one that waits on the bus. nullptr and a
-        // ticket id, or a refusal code (obd_off, obd_busy, obd_param, obd_mem).
-        const char* httpSubmit(const char* sid, const char* cmd, uint32_t& id);
-        enum class Poll : uint8_t { Pending, Done, Gone };
-        // Done: the ELM's text in out (cut at cap), or code (the task went
-        // with the adapter switched off). The ticket is freed.
-        Poll        httpPoll(uint32_t id, char* out, size_t cap, size_t& len, const char*& code);
-        void        httpClose(const char* sid);
+        // ---- the link task ----------------------------------------------------------
+        // ELM_OPEN: the session (re)starts from ATZ's defaults. false: no
+        // memory / no task.
+        bool open();
+        // ELM_CLOSE, the link down, a new HELLO.
+        void close();
+        bool isOpen();
+        // ELM_IN: the client's bytes, any split.
+        void input(const uint8_t* d, size_t n);
+        // The engine's text for ELM_OUT, up to cap bytes; 0 none.
+        size_t output(uint8_t* out, size_t cap);
 
-        struct Stats {
-            bool     listening = false;
-            bool     tcpClient = false;
-            char     owner[24] = {};      // "tcp", the HTTP sid, or "" (none)
-            uint32_t commands = 0, sessions = 0, busy = 0;
-        };
+        struct Stats { uint32_t commands = 0, sessions = 0, busy = 0, dropped = 0; bool open = false; };
         void stats(Stats& out);
     }
 }

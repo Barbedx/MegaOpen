@@ -1,5 +1,5 @@
-// The wiring: the shared objects (the settings, the car's State, the web,
-// WiFi, the per-ID table), and setup() as the order things start in. Each
+// The wiring: the shared objects (the settings, the car's State, the web
+// server the app's link reaches, the per-ID table), and setup() as the order things start in. Each
 // module owns its objects and its task's work (docs/design/main-split.md):
 //   app/LogSetup, app/BootLog   the log's sinks, the boot and crash evidence
 //   app/KeyPath                 every key object; the keys and scan tasks' hooks
@@ -7,29 +7,25 @@
 //   app/Media                   now-playing (head unit, phone)
 //   app/LoopTask                the loop: TWAI, the panel's construction, the pass
 //   app/RuleActions             what a rule does, from the car task
-//   app/NetHooks                net_svc: web, WiFi, the heartbeat lines
+//   app/NetHooks                net_svc: the web server's pass, the heartbeat lines
 //   ble/BleService              the phone side and ble_svc
 #include <Arduino.h>
 #include "Features.h"
 #include "Version.h"
 #include "board/BoardProfile.h"
 #include "cfg/Config.h"
-#include "cfg/CarStore.h"
+#include "cfg/CarDefaults.h"
 #include "proto/canbox/Protocol.h"
 #include "vehicle/VehicleState.h"
 #include "net/WebUi.h"
-#include "net/WifiManager.h"
-#include "net/LogPush.h"
-#include "net/CfgSync.h"
-#if FEATURE_IMPROV
-#include "net/ImprovSerial.h"
-#endif
 #include "link/AppLink.h"
-#include <WiFi.h>          // AppLink's "WiFi online" answer reads the station's status
+#include "esp_netif.h"     // lwIP without WiFi: the app's link reaches httpd on loopback
 #include "utils/Log.h"
 #include "utils/LogBus.h"
 #include "utils/HeapSentinel.h"
 #include "utils/AllocWatch.h"
+#include "app/Rings.h"
+#include "app/Blackbox.h"
 #include "app/Supervisor.h"
 #include "app/Rt.h"
 #include "app/BootLog.h"
@@ -47,18 +43,12 @@
 #include "app/CarDiag.h"
 #include "app/ObdElm.h"
 #include "app/NetHooks.h"
-#include "app/OtaTrial.h"
-#include "app/BootGuard.h"
-#include "app/SafeMode.h"
+#if FEATURE_RECOVERY
+#include "boot/CrashGuard.h"
+#endif
 #include "app/TestCrash.h"
 #include "app/HuBright.h"
 #include "app/ScreenStore.h"
-#if FEATURE_GH_OTA || FEATURE_LOG_PUSH
-#include "net/NetJob.h"
-#endif
-#if FEATURE_CAPTURE
-#include "capture/CanRecorder.h"
-#endif
 #if FEATURE_VEHICLE_CAN
 #include "vehicle/CanSniffer.h"
 #include "bus/TwaiVehicleSource.h"
@@ -68,11 +58,6 @@
 #endif
 #if FEATURE_CAN2
 #include "bus/Mcp2518Source.h"
-#endif
-#if FEATURE_BLE
-#include "ble/BleHub.h"
-#include "ble/BleService.h"
-#include "ble/bluetooth.h"
 #endif
 #if FEATURE_DISPLAY_CAN
 #include "app/PanelOwner.h"
@@ -89,7 +74,6 @@ static Knobs::Service        g_knobs;
 #endif
 static Vehicle::State        g_state;
 static WebUi                 g_web;
-static WifiManager           g_wifi;
 
 // Task registry ids (src/app/TaskRegistry.h): each task beats its own, and the
 // [task] heartbeat line and the OTA verdict read them all. -1 = not running.
@@ -115,15 +99,20 @@ static bool onSignalsRenamed()
 
 void setup()
 {
-    // The boot-loop guard first: a third fast crash goes back to the other
-    // image before anything else can crash again (src/app/BootGuard.h).
-    App::BootGuard::begin();
+#if FEATURE_RECOVERY
+    // The crash guard first: a third fast crash restarts into the recovery
+    // image before anything else can crash again (src/boot/CrashGuard.h).
+    Boot::CrashGuard::begin();
+#endif
     AllocWatch::begin();   // counts only, from the first allocation on
 #if HEAP_SENTINEL
     HeapSentinel::begin();
 #endif
     // The log ring into PSRAM before anything logs (LogBus::grow()).
     const bool ringGrown = LogBus::grow();
+    // The PSRAM rings, fixed sizes, once; the last run's words out of RTC RAM
+    // before this run logs over them (src/app/Rings.h).
+    App::Rings::begin();
     Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // USB-CDC console (T-2CAN): with no host reading, a write waits out the
@@ -132,30 +121,13 @@ void setup()
 #endif
     delay(200);
 
-    // What net_svc's hooks read (the settings, the web, WiFi): addresses only.
-    App::NetHooks::bind(g_cfg, g_web, g_wifi);
+    // What net_svc's hooks read (the settings, the web): addresses only.
+    App::NetHooks::bind(g_cfg, g_web);
     // Logging first: every line from here on goes through the LogBus.
     App::LogSetup::sinks();
-#if FEATURE_GH_OTA || FEATURE_LOG_PUSH
-    NetJob::begin();   // the GitHub jobs' worker, before anything can post one
-#endif
-#if FEATURE_LOG_PUSH
-    App::LogSetup::push(App::NetHooks::logPushSnapshot);
-#endif
-    // Below the loop task (raised in setup()'s tail), on the core WiFi lives on.
+    // Below the loop task (raised in setup()'s tail), on core 0.
     LogBus::startTask(App::Plan::LOGBUS_PRIO, App::core(App::Plan::LOGBUS_CORE), App::Plan::LOGBUS_STACK);
-#if FEATURE_CAPTURE
-    // The CAN recorder, after the flash log has mounted littlefs (they share
-    // it). The car task pushes into it from its first frame. Not in safe
-    // mode: its /cap scan is what looped 1.23.5.
-    if (!App::BootGuard::safe()) {
-        Capture::begin();
-        // The spill policy and «зберегти» ask whether the car stands (speed, handbrake).
-        Capture::setVehicle(&g_state);
-    }
-#endif
-    App::LogSetup::onShutdown();
-    if (!App::BootGuard::safe()) App::Loop::registerTask();
+    App::Loop::registerTask();
     g_logbusTaskId = App::Tasks::add("logbus", false);
     App::Tasks::setHandle(g_logbusTaskId, LogBus::task());
     // The supervisor runs on this tick, not on net_svc, which it watches.
@@ -165,8 +137,13 @@ void setup()
         App::WdtTrace::tick(millis());
     });
     App::Boot::logReason();
+    App::Rings::bootKnown();
+    // The blackbox's slot headers (one read each) and its task (src/app/Blackbox.h).
+    App::Blackbox::begin();
     App::LogSetup::report(ringGrown);
-    App::BootGuard::report();
+#if FEATURE_RECOVERY
+    Boot::CrashGuard::report();
+#endif
 
     memMark("boot");
     // Tap the system log first, so boot output reaches the browser too.
@@ -174,17 +151,11 @@ void setup()
     Log::setLevel(LogLevel::INF);
 
     g_cfg.begin();
-    if (App::BootGuard::safe()) {
-        // The USB link, OTA and /api/status; nothing else (src/app/SafeMode.h).
-        App::SafeMode::start(g_cfg, g_web, g_wifi, App::KeyPath::engine(), App::KeyPath::map(),
-                             App::KeyPath::keySink());
-        return;
-    }
 #if defined(MO_TEST_CRASH)
     App::TestCrash::arm();   // bench test image only (src/app/TestCrash.h)
 #endif
     // The head-unit protocol, before anything reads Canbox::activeProtocol()
-    // (the settings registry, the hu task, the web, the car file).
+    // (the settings registry, the hu task, the web).
     {
         const int hp = Canbox::Protocols::find(g_cfg.s().huProtocol.c_str());
         Canbox::Protocols::select(hp < 0 ? 0 : (uint8_t)hp);
@@ -192,16 +163,9 @@ void setup()
             LOGW("hu", "protocol \"%s\" is not in this image: %s", g_cfg.s().huProtocol.c_str(),
                  Canbox::activeProtocol().id());
     }
-    // The car's configuration (/cfg/car.json; none yet: the factory's).
-    // After the protocol (its field map is the protocol's) and the flash
-    // log (which mounts LittleFS).
-    CarStore::begin(g_cfg.carried().lightsKmh, g_cfg.carried().brakeKmh);
 #if FEATURE_DISPLAY_CAN
-    // The screen editor's profiles (/cfg/screens.json) and the one chosen.
+    // The built-in screen profiles (app/ScreenStore.h).
     App::Screens::begin();
-#endif
-#if FEATURE_LOG_PUSH
-    CfgSync::begin();
 #endif
     // The log's own settings, saved (docs/design/logging.md).
     App::LogSetup::apply(g_cfg.s());
@@ -218,11 +182,6 @@ void setup()
         d.app    = &App::Media::app();
         d.engine = &App::KeyPath::engine();
         d.car    = &g_state;
-#if FEATURE_BLE
-        d.amsActive      = []() { return BleHub::amsActive(); };
-        d.phoneConnected = []() { return Bluetooth::IsConnected(); };
-        d.phoneTimeSet   = []() { return Bluetooth::IsTimeSet(); };
-#endif
         App::Ui::begin(g_cfg, d);
     }
     // The panel menu: reads the settings and the car, hands its changes to
@@ -244,28 +203,27 @@ void setup()
         m.stageMedia = [](const Cfg::Settings& s) {
             App::Media::router().setMode(MediaRouter::modeFromStr(s.mediaSource.c_str()));
         };
-        // The address row, and on Select the same notice as on connect.
-        m.address = App::NetHooks::addressText;
-        m.showAddress = [] {
-            char head[40], body[40];
-            App::NetHooks::addressText(head, sizeof(head), body, sizeof(body));
-            App::Ui::queueNotice(head, body);
-            LOGI("menu", "address on the panel: %s / %s\n", head, body);
-        };
-        m.wifiJoin = [] { g_wifi.joinNow(); };
-        // The row answers a press: WiFi off while the app is on USB (a press
-        // does nothing then), a join asked or under way, else the offer.
-        m.wifiJoinText = []() -> const char* {
-            if (g_wifi.off()) return "WiFi off: app on USB";
-            if (g_wifi.joinPending() || g_wifi.connecting()) return "Joining WiFi..";
-            return "Join WiFi";
-        };
         m.wakeUi = App::Ui::wake;
         m.restart = [] {
             LOGI("sys", "reboot requested from the panel menu");
             delay(300);                 // the glass gets its clear, the log its line
             ESP.restart();
         };
+#if FEATURE_RECOVERY
+        m.recovery = [] {
+            LOGI("sys", "recovery mode requested from the panel menu");
+            delay(300);                 // the glass gets its clear
+            Boot::CrashGuard::restartRecovery();
+        };
+#endif
+#if FEATURE_BLACKBOX
+        if (App::Blackbox::on())
+            m.saveCan = [] {
+                uint32_t seq = 0;
+                const App::Blackbox::Save r = App::Blackbox::save(::Rings::Bb::Event::Menu, seq);
+                if (r == App::Blackbox::Save::Ok) LOGI("menu", "save CAN: blackbox event seq %lu", (unsigned long)seq);
+            };
+#endif
         App::PanelMenu::begin(m);
     }
 #endif
@@ -318,15 +276,12 @@ void setup()
     }
 #endif
 
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
     App::Media::begin(g_cfg.s());
 #endif
 
     App::Loop::begin(g_cfg);
 
-#if FEATURE_BLE
-    BleService::begin(g_cfg.s());
-#endif
 
     // The two core-1 tasks that write the head-unit UART. Here, with every
     // key sink registered and the parser's callbacks set: the panel cannot
@@ -344,35 +299,21 @@ void setup()
     }
 #endif
 
-    g_wifi.begin(g_cfg);
-#if FEATURE_IMPROV
-    ImprovSerial::begin(g_wifi);
-#endif
-    memMark("wifi");
+    // lwIP and its loopback interface, with no WiFi: httpd listens there and
+    // the app's link connects to it (docs/design/megaopen-2.0.md §14, F2).
+    ESP_ERROR_CHECK(esp_netif_init());
+    memMark("netif");
     // What the web's routes read, gathered here and handed over before begin().
     WebUi::Deps web;
-    web.wifi = &g_wifi;
     web.ghosts = App::KeyPath::ghosts();
     web.encSteps = App::KeyPath::encSteps();
     {
         // What the web edits and another task applies (Staged<T>, app/KeyPath.h).
         WebUi::Staging& st = web.st;
         st.routing = &App::KeyPath::routingCfg();
-#if FEATURE_BLE
-        st.volToAms = []() { return App::KeyPath::volToAms(); };
-#endif
         st.keymap  = &App::KeyPath::keymapCfg();
-        st.gestures = &App::KeyPath::gestureCfg();
-#if FEATURE_DISPLAY_CAN
-        st.affa    = &App::KeyPath::affaCfg();
-#endif
 #if FEATURE_RESISTIVE_KEYS
         st.resAllOff = []() { App::KeyPath::resAllOffReq().post(1); App::KeyBus::kick(); };
-        st.resMap    = &App::KeyPath::resMapCfg();
-        st.resLearn  = [](const App::KeysTask::ResLearn& q) {
-            App::KeyPath::resLearnReq().post(q);
-            App::KeyBus::kick();
-        };
 #endif
     }
 #if FEATURE_RESISTIVE_KEYS
@@ -382,11 +323,10 @@ void setup()
     web.knobs = &g_knobs;
 #endif
 #if FEATURE_CAN2
-    // CAN A: the car's bus on the board itself. Listen-only in the controller, its rate found by listening; started
-    // on the car task, which owns the SPI from its first instruction.
-    Mcp2518Source::instance().configure(g_cfg.s().can2Bitrate, g_cfg.s().can2Detected);
+    // CAN A: the car's bus on the board itself, 500k, listen-only in the
+    // controller until a diagnostic read; started on the car task, which owns
+    // the SPI from its first instruction.
     web.can2 = &Mcp2518Source::instance().status();
-    web.can2Rate = [](uint32_t bps) { Mcp2518Source::instance().requestRate(bps); };
 #endif
     // ---- the car task: its sources are chosen here, at boot -----------------
     // CAN A on the T-2CAN, the TWAI on env:direct.
@@ -405,14 +345,14 @@ void setup()
 #if FEATURE_DISPLAY_CAN || FEATURE_VEHICLE_CAN
         cs.tap = App::Loop::carTap;
 #endif
-        // The decode map from the car file (none: the factory table), for
+        // The decode map built into the image (cfg/CarDefaults.h), for
         // begin() only: the car task copies it (its rows are in PSRAM).
         Vehicle::DecodeTable decode;
-        CarStore::loadDecode(decode, cs.decodeFrom);
+        CarDefaults::decode(decode);
         cs.decode = &decode;
         // The formulas (none in the file: the factory's, fuel_pct and range_calc).
         Vehicle::FormulaSet formulas;
-        CarStore::loadFormulas(formulas);
+        CarDefaults::formulas(formulas);
         cs.formulas = &formulas;
         // Once the user signals have their names: the car screen's rows,
         // saved by name, find them.
@@ -420,7 +360,7 @@ void setup()
         // The rules (none in the file: the factory's three), and the hand that
         // performs their actions (popups the car task queues itself).
         Vehicle::RuleSet rules;
-        CarStore::loadRules(rules);
+        CarDefaults::rules(rules);
         cs.rules = &rules;
         cs.perform = App::RuleActions::perform;
 #if FEATURE_DISPLAY_CAN
@@ -437,12 +377,7 @@ void setup()
 #endif
 #if FEATURE_DIAG
         App::CarDiag::begin(&g_state);   // the switches, before the car task runs
-        App::ObdElm::begin();            // the ELM327 on TCP 35000, when the adapter is on
-        {                                // the DDT watch's rows (the car file's "watch")
-            Diag::Ddt::RowSet ws;
-            CarStore::loadWatch(ws);
-            App::CarDiag::setWatchRows(ws);
-        }
+        App::ObdElm::begin();            // the ELM327 of the link's ELM channel
 #endif
         App::Car::begin(cs);
         App::Car::setGears(g_cfg.s().gearRatio);
@@ -459,19 +394,10 @@ void setup()
     // The render policy's side through copies, staged settings and asks: the
     // live screen and pane are the ui task's, and httpd never touches them.
     {
-        const App::Ui::Words w = App::Ui::words();
         WebUi::UiView& v = web.ui;
         v.settings     = &App::Ui::settings();
-        v.paneBits     = &App::Ui::paneBits();
         v.status       = &App::Ui::status();
         v.media        = &App::Ui::mediaMirror();
-        v.pane         = &App::Ui::paneMirror();
-        v.splashNow    = App::Ui::splashNow;
-        v.releaseGlass = App::Ui::releaseGlass;
-        v.manualClock  = App::Ui::noteManualClock;
-        v.keyPopup     = w.keyPopup;
-        v.keyPopupMs   = w.keyPopupMs;
-        v.glassHoldMs  = w.glassHoldMs;
     }
     // Who else is on the bus, for health `panel` and the [panel] lines
     // (panelWatchStep). The link transmits from its first poll() in either
@@ -481,49 +407,17 @@ void setup()
     // The panel through its snapshot only: httpd never calls the library.
     web.panel = &App::Panel::statusSnapshot();
     web.canRx = App::Loop::canRx();
-    web.ops = &App::Panel::ops();
-    web.affaMap = &App::KeyPath::affaMap();
-    web.affaSrc = &App::KeyPath::affaKeys();
-    web.keyLast = &App::KeyPath::keyLast();
-#if FEATURE_BLE
-    web.phoneConnected = []() { return Bluetooth::IsConnected(); };
     web.router = &App::Media::router();
     web.hu = &App::Media::hu();
     web.appMedia = &App::Media::app();
-    web.bleStatus = []() { return Bluetooth::GetStatusJson(); };
-    web.bleUnbond = []() { Bluetooth::ClearBonds(); };
-    // Null for a sink not in the chain, so /api/health (keys.dest) can report it as not live.
-    web.amsSink = App::KeyPath::amsSinkLive() ? &App::KeyPath::amsKeys() : nullptr;
-    web.hidSink = App::KeyPath::hidSinkLive() ? &App::KeyPath::hidKeys() : nullptr;
-#if FEATURE_ANCS
-    web.ancsCount = BleService::ancsCount();
-    web.keyEvents = App::KeyPath::engineEvents();
-#else
-    web.keyEvents = App::KeyPath::engineEvents();
-#endif
-#else
-    // No BLE compiled in: report no phone.
-    web.phoneConnected = []() { return false; };
-    web.router = &App::Media::router();
-    // The head-unit source is attached in both branches.
-    web.hu = &App::Media::hu();
-    web.appMedia = &App::Media::app();
-#endif
 #endif
 #if FEATURE_VEHICLE_CAN
     web.sniffer = &g_sniffer;
 #endif
     web.state = &g_state;
     web.emitter = App::HuLink::emitter();
-    web.tx = &App::HuLink::tx();
-    web.keySink = &App::KeyPath::keySink();
     web.huRx = App::HuLink::decoder();
     web.huDump = App::HuLink::lastFramesJson;
-#if FEATURE_DISPLAY_CAN
-    web.armPopup = App::Ui::armPopup;
-    // Clear is only a count in PanelOps; the ui task acts on it.
-    web.clear = []() { App::Panel::ops().postClear(); };
-#endif
     g_web.attach(web);
     g_web.begin(g_cfg, App::KeyPath::engine(), App::KeyPath::map(), App::KeyPath::keySink());
     memMark("web");
@@ -539,42 +433,24 @@ void setup()
                                 ? (int16_t)g_state.get(Vehicle::SIG_BACKLIGHT) : -1;
         return HuBright::level(raw, c);
     });
+#if FEATURE_KNOBS
+    // The knobs for the app (mo-protocol-2.0.md §14): their events out, the
+    // rings' colours in. Before the applink task starts.
+    Link::setKnobHooks([](Knobs::KnobRec* out) -> uint8_t { return g_knobs.takeEvents(out); },
+                       [](const Knobs::LedCmd& c) { g_knobs.leds(c); });
 #endif
-    // The app's link pipes to the web server: after it listens.
-    AppLink::begin(g_wifi.apSsid().c_str());
-    AppLink::setWifiOnline([]() { return g_wifi.isSta() && !g_wifi.connecting() && WiFi.status() == WL_CONNECTED; });
-    // wifiAuto: WiFi off only for a USB client that carries the board's
-    // internet (MegaOpen Companion's "net"); BLE never turns it off
-    // (AppLink.h). The WebUSB page has none: with WiFi off under it the
-    // board had neither, no log push, no update check.
-    // The OBD adapter keeps WiFi on while it is switched on (owner, 2026-12-13:
-    // phone apps reach it on the board's WiFi even with Companion on USB).
-#if FEATURE_DIAG
-    g_wifi.setLinkAlive([]() { return AppLink::usbNet() && !App::CarDiag::obdOn(); });
-#else
-    g_wifi.setLinkAlive(AppLink::usbNet);
 #endif
-#if FEATURE_LOG_PUSH
-    g_wifi.setUplinkProbe(LogPush::wifiNoAnswer);
-#endif
+    // The app's link pipes to the web server: after it listens. HELLO names
+    // the board as the recovery image's AP does (apName + the MAC's tail).
+    {
+        char name[40];
+        snprintf(name, sizeof(name), "%s-%04X", g_cfg.s().apName.c_str(), (uint16_t)(ESP.getEfuseMac() & 0xFFFF));
+        AppLink::begin(name);
+    }
     memMark("applink");
-    // The OTA trial's verdict comes from net_svc (Housekeeping).
-    App::OtaTrial::begin();
 
-    // httpd is up: a copy under the lock, so the line is never torn.
-    const auto staSsid = [] { Cfg::Config::Guard g(g_cfg); return g_cfg.s().ssid; }();
-    if (g_wifi.connecting())
-        // WiFi no longer blocks setup(); the outcome is logged by [wifi] lines.
-        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, WiFi joining in the background, uart=%u baud",
-                      (unsigned)g_cfg.s().uartBaud);
-    else if (g_wifi.isSta())
-        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, STA \"%s\", http://%s/  uart=%u baud",
-                      staSsid.c_str(), g_wifi.ip().c_str(),
-                      (unsigned)g_cfg.s().uartBaud);
-    else
-        LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, AP \"%s\", http://%s/  uart=%u baud",
-                      g_wifi.apSsid().c_str(),
-                      g_wifi.ip().c_str(), (unsigned)g_cfg.s().uartBaud);
+    LOGI("boot", "MegaOpen " MEGAOPEN_VERSION " up, no WiFi (the app over USB), uart=%u baud",
+         (unsigned)g_cfg.s().uartBaud);
 
     App::NetHooks::start();
     memMark("setup end");
@@ -588,6 +464,5 @@ void setup()
 
 void loop()
 {
-    if (App::BootGuard::safe()) { vTaskDelay(pdMS_TO_TICKS(1000)); return; }   // safe mode: net_svc does it all
     App::Loop::pass();
 }

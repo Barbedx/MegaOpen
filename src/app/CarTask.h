@@ -103,6 +103,11 @@ namespace App
         // Zero wait; a full queue drops the edit and counts it.
         void pin(uint8_t sig, int32_t value);
         void unpin(uint8_t sig);
+        // The app's signal values over MO (SIG_SET, mo-protocol-2.0.md §13):
+        // origin "app", shown like a bus value, "--" 30 s after the last set.
+        // A fresh bus value and a pin win. Zero wait; false = the queue was full.
+        bool appSet(uint8_t sig, int32_t value);
+        bool appClear(uint8_t sig);
         // /api/map/test: pin `value` for `forMs`, then give the signal back to
         // its binding (CAN, or its constant). RAM only.
         void test(uint8_t sig, int32_t value, uint32_t forMs);
