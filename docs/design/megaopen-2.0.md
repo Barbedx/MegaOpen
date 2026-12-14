@@ -16,6 +16,38 @@ are driven by the HU, the encoders send to the HU. Everything else is cut
 from the board and moves to the app. In theory the board could be replaced by
 a USB-CAN adapter.
 
+## 0. The owner's final call (2026-12-14, evening): this overrides the rest
+
+"The whole board moves into the app: all GitHub traffic, updates, reading the
+car's ECUs. The ESP is an adapter, plus the brains of the encoders and the
+rings, and it repeats the CAN values on the UART to the head unit. All config
+lives on Android. Android talks to the internet. The app talks to the board
+over USB. OTA is a must: booted with the button held, or simply at start with
+no USB, the board raises a WiFi AP, you join it and do OTA. Then every ECU
+is read as agreed: a config with a configurable poller. The rest as it is."
+The owner re-flashes the board over USB at home himself.
+
+| topic | now decided | replaces |
+| --- | --- | --- |
+| GitHub | only from Android: logs, CAN captures, the car file / settings, release downloads. The token lives in the app. The board has no TLS, no GitHub client, no NET proxy over the link | the board's Cloud / LogPush / CfgSync / GhOta (today the board holds the token and syncs) |
+| board updates | the app over USB (today's `BoardFlash.kt`, later the MO `ota` message) | GhOta on the board |
+| WiFi | AP only, only for OTA: (a) a knob's button held at power-up, or (b) no USB host answered within 60 s of boot. One OTA endpoint, no pages. Off as soon as a USB host says HELLO. No station mode | WiFi station, the web UI, safe-mode-only AP of §3 |
+| the poller | configurable, in the app (scheduler + DDT watch of `can-architecture.md`), through gs_usb and the board's firewall | CarDiag's polls on the board |
+| UART | the board forms every frame as today, decoding the CAN rows its fields need; the field table is a config from the app (§7.3) | — (as decided) |
+| knobs and rings | **the brains stay on the board** (KnobService, KnobLights: detents, actions, ring patterns); their config comes from the app; events are also sent to the app | §1's "events → app, colours ← app" |
+| config | all of it on Android; the board keeps a copy in NVS of what it needs to run without the app (knobs, rings, UART fields, panel, CAN rate) | the web editors, the board as the config's home |
+| the rest (panel and its screens, rules, formulas, the car screen) | **as it is**, on the board, with its config from the app | §4's "all UI moves to the app" and steps 6, 8 of §6: not in this plan |
+| first flash | the owner, over USB at home (`-factory.bin`) | variant B as the way to the new partitions (B stays as a later step) |
+
+"Button held at power-up" cannot be BOOT: BOOT is GPIO0, and GPIO0 low at
+reset puts the chip in ROM download mode before our code runs (useful, but
+it is variant B, not the AP). The trigger is a knob's push button (right
+knob), read in the first 100 ms of `app_main`.
+
+With no USB host for 60 s the AP comes up on its own, so in the car it will
+also rise when the HU takes long to boot or the app is not running; it goes
+down on the first HELLO. The AP keeps today's password and request gate.
+
 ## 1. The board's job
 
 | part | on the board | from / to |
