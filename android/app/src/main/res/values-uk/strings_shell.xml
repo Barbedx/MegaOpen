@@ -21,6 +21,7 @@
     <string name="page_beat">Ритм</string>
     <string name="page_can">CAN</string>
     <string name="page_monitoring">Моніторинг</string>
+    <string name="page_diagnostics">Діагностика</string>
     <string name="page_test_alerts">Тест попереджень</string>
     <string name="page_manual">Машинка вручну</string>
     <string name="page_snapshot">Знімок налаштувань</string>

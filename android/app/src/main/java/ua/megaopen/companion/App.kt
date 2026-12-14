@@ -104,13 +104,21 @@ class AppGraph(app: Application) {
     val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
     val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
-    /** «OBD-міст» (diag/ElmBridge): the head unit's ELM apps to the board, run by the service. */
-    val obd = ua.megaopen.companion.diag.ElmBridge({ method, path, body ->
+    /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over whichever link. */
+    val boardCall = ua.megaopen.companion.diag.BoardCall { method, path, body ->
         val b = connection.board.value ?: throw java.io.IOException("no link")
         b.request(method, path,
             if (body != null) mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json") else mapOf("X-MegaOpen" to "1"),
             body?.toByteArray(), ua.megaopen.companion.diag.ElmBridge.REQUEST_MS)
-    }, boardLog::say)
+    }
+    /** «OBD-міст» (diag/ElmBridge): the head unit's ELM apps to the board, run by the service. */
+    val obd = ua.megaopen.companion.diag.ElmBridge({ method, path, body -> boardCall.call(method, path, body) }, boardLog::say)
+    /** «Діагностика» (can-architecture §2.5): one DDT read at a time through `/api/obd/req`. */
+    val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(boardCall) }
+    /** The DDT database's X84 subset (assets/ddt), read when the «Діагностика» page asks. */
+    val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
+    /** The «Діагностика» page's board work: identify, read, codes, the watch. */
+    val ddtClient by lazy { ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt) }
     val speaker by lazy { Speaker(app) }
 
     /**

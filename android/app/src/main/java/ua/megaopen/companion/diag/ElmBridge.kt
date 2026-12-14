@@ -1,10 +1,8 @@
 package ua.megaopen.companion.diag
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,13 +41,8 @@ class ElmBridge(
     private val say: (String) -> Unit = {},
     private val giveUpMs: Long = GIVE_UP_MS,
 ) {
-    /**
-     * The board's side, injectable for the tests: one request to [path] ([PATH] or
-     * `[PATH]?id=N`); [body] (JSON) for a POST, null for a GET.
-     */
-    fun interface Board {
-        suspend fun call(method: String, path: String, body: String?): HttpWire.Response
-    }
+    /** The board's side ([BoardCall]): the tests inject a fake. */
+    fun interface Board : BoardCall
 
     enum class State { Off, Listening, Client, Failed }
 
@@ -149,51 +142,28 @@ class ElmBridge(
         }
     }
 
-    /** One command to the board (submit, then poll) and its reply, or [CAN_ERROR]. */
+    /** One command to the board (a [Ticket]: submit, then poll) and its reply, or [CAN_ERROR]. */
     private suspend fun command(sid: String, cmd: String): ByteArray {
         _status.update { it.copy(commands = it.commands + 1) }
-        var r = call("POST", PATH, JSONObject().put("sid", sid).put("cmd", cmd).toString()) ?: return CAN_ERROR
-        if (r.code != 202) return refused(cmd, r)
-        val id = runCatching { JSONObject(r.text()).getLong("id") }.getOrNull()
-        if (id == null || id <= 0) {
-            fail("bad_id")
-            say("obd: $cmd -> 202 without an id")
-            return CAN_ERROR
-        }
-        val t0 = System.currentTimeMillis()
-        while (true) {
-            val waited = System.currentTimeMillis() - t0
-            if (waited >= giveUpMs) {
+        return when (val o = Ticket.run(board, PATH, JSONObject().put("sid", sid).put("cmd", cmd).toString(), giveUpMs)) {
+            is Ticket.Outcome.Done -> o.r.body
+            is Ticket.Outcome.Refused -> {
+                fail(o.code)
+                say("obd: $cmd -> ${o.http} ${o.code}")
+                CAN_ERROR
+            }
+            Ticket.Outcome.NoLink -> { fail("no_link"); CAN_ERROR }
+            Ticket.Outcome.BadId -> {
+                fail("bad_id")
+                say("obd: $cmd -> 202 without an id")
+                CAN_ERROR
+            }
+            Ticket.Outcome.Timeout -> {
                 fail("obd_timeout")
                 say("obd: $cmd -> no answer in $giveUpMs ms")
-                return CAN_ERROR
-            }
-            delay(pollDelay(waited))
-            r = call("GET", "$PATH?id=$id", null) ?: return CAN_ERROR
-            when (r.code) {
-                200 -> return r.body
-                202 -> continue
-                else -> return refused(cmd, r)
+                CAN_ERROR
             }
         }
-    }
-
-    /** One request; null (and `no_link` in [status]) when it did not get through. */
-    private suspend fun call(method: String, path: String, body: String?): HttpWire.Response? =
-        try {
-            board.call(method, path, body)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            fail("no_link")
-            null
-        }
-
-    private fun refused(cmd: String, r: HttpWire.Response): ByteArray {
-        val code = errorCode(r)
-        fail(code)
-        say("obd: $cmd -> ${r.code} $code")
-        return CAN_ERROR
     }
 
     private fun setState(s: State) = _status.update { it.copy(state = s) }
@@ -211,26 +181,11 @@ class ElmBridge(
         val CAN_ERROR = "CAN ERROR\r\r>".toByteArray()
         val BUS_BUSY = "BUS BUSY\r\r>".toByteArray()
 
-        /** The wait before the next poll, [waited] ms after the submit: 20 ms, 50 ms for a second, then 200 ms. */
-        fun pollDelay(waited: Long): Long = when {
-            waited < 20 -> 20
-            waited < 1_000 -> 50
-            else -> 200
-        }
+        /** [Ticket.pollDelay]. */
+        fun pollDelay(waited: Long): Long = Ticket.pollDelay(waited)
 
-        /**
-         * The board's error code from a non-200 reply: a JSON body's `error`/`err`/`code`, or a
-         * plain body that is one code word (`obd_busy`); else `http_<status>`.
-         */
-        fun errorCode(r: HttpWire.Response): String {
-            val t = r.text().trim()
-            val j = runCatching { JSONObject(t) }.getOrNull()
-            if (j != null) for (k in listOf("error", "err", "code")) {
-                val v = j.optString(k)
-                if (v.isNotEmpty()) return v
-            }
-            return if (Regex("[a-z][a-z0-9_]{0,40}").matches(t)) t else "http_${r.code}"
-        }
+        /** [Ticket.errorCode]. */
+        fun errorCode(r: HttpWire.Response): String = Ticket.errorCode(r)
     }
 }
 
