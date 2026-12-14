@@ -376,11 +376,18 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
 # and sends, and only CarDiag (through Diag::Exchange's allowlist) asks it to.
 TX_OWNER = 'src/bus/Mcp2518Source.cpp'
 TX_CALLERS = {'src/app/CarDiag.cpp'}
+# The ONE exclusion: src/benchsim/ is not MegaOpen. It is the bench emulator's
+# own image (env:benchsim, docs/design/benchsim.md) for a second board that
+# plays the car, so it transmits on CAN A by design. That it stays out of every
+# MegaOpen image is checked right below (the build filters); nothing else is exempt.
+BENCHSIM = 'src/benchsim/'
 for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
     for fn in files:
         if not fn.endswith(('.cpp', '.h')):
             continue
         rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
+        if rel.startswith(BENCHSIM):
+            continue
         src = strip_comments(read(rel))
         if rel != TX_OWNER:
             check(rel, src, r'\bNormal20B\b|\bg_can\s*\.\s*tryToSend\b',
@@ -388,6 +395,40 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
                   'only CarDiag transmits on CAN A (its reads, src/diag/ClimDiag.h, and the OBD adapter, src/diag/ObdGate.h)')
+
+# ... and the price of that exclusion: no MegaOpen env compiles src/benchsim/.
+# Every env but env:benchsim filters it out (+<*> needs -<benchsim/>); the host
+# tests take its pure core only (+<benchsim/core/>, which drives no controller).
+import configparser
+_pio = configparser.ConfigParser(interpolation=None, strict=False)
+_pio.read(os.path.join(ROOT, 'platformio.ini'), encoding='utf-8')
+def _src_filter(sec, depth=0):
+    if _pio.has_option(sec, 'build_src_filter'):
+        return _pio.get(sec, 'build_src_filter')
+    if depth < 5 and _pio.has_option(sec, 'extends'):
+        for parent in _pio.get(sec, 'extends').split(','):
+            f = _src_filter(parent.strip(), depth + 1)
+            if f is not None:
+                return f
+    return None
+for sec in _pio.sections():
+    if not sec.startswith('env:') or sec == 'env:benchsim':
+        continue
+    flt = _src_filter(sec) or '+<*>'
+    items = re.findall(r'[+-]<[^>]*>', flt)
+    if '+<*>' in items and '-<benchsim/>' not in items:
+        problems.append('platformio.ini [%s]: build_src_filter takes +<*> without -<benchsim/>  '
+                        '(the bench emulator transmits on CAN A; it is never in a MegaOpen image)' % sec)
+    for it in items:
+        if it.startswith('+<benchsim') and it != '+<benchsim/core/>':
+            problems.append('platformio.ini [%s]: %s  (only env:benchsim builds the emulator; the tests take +<benchsim/core/>)'
+                            % (sec, it))
+for dirpath, _, files in os.walk(os.path.join(ROOT, BENCHSIM, 'core')):
+    for fn in files:
+        if fn.endswith(('.cpp', '.h')):
+            rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
+            check(rel, strip_comments(read(rel)), r'\bNormal20B\b|\btryToSend\b|\btwai_transmit\b|#include\s*<Arduino\.h>',
+                  'src/benchsim/core is pure (the host tests link it): no controller, no Arduino')
 
 # ---- the netjob stack: LogPush's steps stay out of runPush's frame ---------------
 # Inlined, every step's buffers sat in runPush's frame under each PUT and the TLS
