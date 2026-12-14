@@ -329,8 +329,7 @@ stays. The board has no AP in normal use, so the clients reach it through
 Companion on the HU:
 
 ```
-pyren / RenScan / Car Scanner on the HU  --TCP 127.0.0.1:35000-->  Companion
-iPhone RenScan, laptop pyren  --WiFi-->  HU's IP:35000  -------->  Companion
+pyren / Car Scanner on the HU  --TCP 127.0.0.1:35000-->  Companion
 Companion  --USB, MO link "elm" channel-->  board: ElmEngine -> firewall -> CAN A
 ```
 
@@ -341,24 +340,15 @@ Companion  --USB, MO link "elm" channel-->  board: ElmEngine -> firewall -> CAN 
 - **On the HU itself** (pyren, RenScan for Android, Car Scanner): Companion
   listens on `127.0.0.1:35000` only, on by default when the adapter is on.
   Today's `ElmBridge.kt` path.
-- **From the iPhone or a laptop**: they must share a network with the HU.
-  Two ways, both to be tried on the bench:
-  (a) the HU joins the iPhone's Personal Hotspot (it may already, for
-  internet); RenScan connects to the HU's address on `172.20.10.x:35000`;
-  (b) the HU's own hotspot (Android tethering; DUDU's settings), the iPhone
-  joins it.
-  Companion then listens on the WiFi address too, only while the owner
-  switched "OBD over WiFi" on in the app, off after 30 min idle.
+- **No iPhone or laptop access** (owner, 2026-12-14: "forget RenScan and the
+  iPhone"): no port on the HU's WiFi, no switch in Companion; OBD is for the
+  apps on the HU only (pyren, Car Scanner on `127.0.0.1:35000`).
 
 Risks of this path:
 
 | risk | answer |
 | --- | --- |
-| Any device on the HU's WiFi reaches the car's diagnostics | loopback only by default; WiFi only on the owner's switch, time-limited; the board's firewall (read tier; clear / write only armed and standing) applies whatever the client |
-| iOS Personal Hotspot: whether the iPhone can open a TCP connection to a client of its own hotspot, and that the hotspot sleeps after ~90 s idle | bench test first; if (a) fails, (b) |
-| The HU's hotspot may need a SIM / mobile data on DUDU | bench test; else (a) only |
 | Companion killed = no port | the ELM client sees a closed socket and reconnects; the foreground service keeps it up |
-| Latency iPhone -> WiFi -> HU -> USB -> board -> ECU | tens of ms on top; the apps' timeouts are ~1-2 s, ELM's own `AT ST` |
 | One diagnostic owner at a time | as today: the board's ELM takes one session; a second client gets `BUS BUSY` |
 
 Not chosen: keeping the board's AP for OBD (the owner wants WiFi on the board
