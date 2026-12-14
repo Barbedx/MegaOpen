@@ -26,7 +26,12 @@ map; this file is the "where do I look" index for a session in the car.
   default session (no `10`, no `3E`): the stop-frame once per boot and when
   the ECU's limp flags rise (at most once a minute, 8 a boot); the watch
   (`diag/engw`, off by default) the same reads in a loop, one every 333 ms.
-  A session or tester present for it only with the owner's word. Flow control
+  A session or tester present for it only with the owner's word. The other
+  blocks (owner, 2026-12-14; `src/diag/Blocks.*`, «Моніторинг» `blk_<key>`,
+  all off by default, the cluster with a warning): ABS/ESP 0x740, DAE 0x742,
+  cluster 0x743, UCH 0x745, roof 0x74B, UPC 0x74D, ESCL 0x751, airbag 0x752,
+  FPA 0x755, gearbox 0x7E1, LPG 0x7E2, only `21 80` (once a boot) and
+  `17 FF 00` (every interval), in the default session. Flow control
   only in answer to a reply. No other ECU, no write (3B), clear (14), routine,
   reset or IO control from these reads.
   **The OBD adapter** (owner, 2026-12-13, form #325; `diag/obd`, off by

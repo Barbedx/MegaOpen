@@ -52,7 +52,9 @@ class SourcesTest {
         // the interval is the climate's only, clamped to 2..60
         assertEquals(60, Sources.body("climate", true, 600)!!.getInt("intervalS"))
         assertEquals(2, Sources.body("climate", true, 0)!!.getInt("intervalS"))
-        assertEquals(mapOf("id" to "indicators", "on" to true), m(Sources.body("indicators", true, 5)))
+        assertEquals(mapOf("id" to "indicators", "on" to true), m(Sources.body("indicators", true, 5)))   // no range given
+        assertEquals(mapOf("id" to "indicators", "on" to true, "intervalS" to 600), m(Sources.body("indicators", true, 900, 5, 600)))
+        assertEquals(mapOf("id" to "engine_watch", "on" to true, "intervalS" to 1), m(Sources.body("engine_watch", true, 0, 1, 60)))
         // the broadcast has no switch
         assertNull(Sources.body("broadcast", true))
     }
@@ -62,5 +64,23 @@ class SourcesTest {
         assertEquals(Sources.INTERVALS, Sources.intervals(null))
         assertEquals(listOf(2, 5, 7, 10, 20, 30, 60), Sources.intervals(7))
         assertEquals(Sources.INTERVALS, Sources.intervals(600))
+        assertEquals(listOf(5, 10, 20, 30, 60, 120, 300, 600), Sources.intervals(30, 5, 600))
+        assertEquals(listOf(1, 2, 5, 10, 20, 30, 60), Sources.intervals(1, 1, 60))
+    }
+
+    @Test fun parsesABlockRowWithItsRangeWarningAndCodes() {
+        val j = org.json.JSONObject("""{"sources":[{"id":"blk_cluster","ecu":"743","on":false,"interval":60,
+            "intervalMin":10,"intervalMax":3600,"warn":"cluster_reboot","state":"off","dtc":2,"signals":["dtc_cluster"]}]}""")
+        val s = Sources.parse(j).single()
+        assertEquals("blk_cluster", s.id)
+        assertEquals(60, s.intervalS)
+        assertEquals(10, s.intervalMin)
+        assertEquals(3600, s.intervalMax)
+        assertEquals("cluster_reboot", s.warn)
+        assertEquals(2, s.dtc)
+        assertEquals("0x743", s.ecuText)
+        assertEquals(3600, Sources.body(s.copy(on = true, intervalS = 9000))!!.getInt("intervalS"))
+        assertEquals(listOf(10, 20, 30, 60, 120, 300, 600, 1800, 3600), Sources.intervals(60, 10, 3600))
+        assertEquals(true, "blk_cluster" in Sources.KNOWN)
     }
 }

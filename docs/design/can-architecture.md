@@ -218,6 +218,24 @@ an add-on, low priority (it already works through the ELM, §2.4).
 | engine watch | 0x7E0 | `diag/engw` | the same, live |
 | DDT watch | any pair in the table | the adapter (`diag/obd`) + the list | user signals (below) |
 
+**The other blocks and each one's pace** (owner, 2026-12-14, 1.23.7): every
+row with a request has its own interval (`interval`, `intervalMin`,
+`intervalMax` in `GET /api/sources`): climate 2–60 s, indicators 5–600 s
+(`diag/uiv`), the engine watch 1–60 s (`diag/ewiv`, A0 every N s), each other
+block 10–3600 s. On by default: the engine (stop-frame and watch) and the
+climate with its `10 C0` session (`diag/ses`); everything else off. The
+other blocks (`src/diag/Blocks.*`): ABS/ESP 0x740, DAE 0x742, cluster 0x743
+(off, with the warning `cluster_reboot`: polling it can reboot it), UCH 0x745
+(codes; its indicator read stays its own row), roof 0x74B, UPC 0x74D, ESCL
+0x751, airbag 0x752, FPA 0x755, gearbox 0x7E1, LPG 0x7E2. A block that is on
+is asked `21 80` once a boot and `17 FF 00` (DDT's ReadDTC for each of them)
+every interval, through one shared port after the climate's, never while the
+starter turns nor in the first 3 s of a start. The code count goes into
+`dtc_<key>` (eleven signals taken from the user slots, 64 -> 53), the codes
+and the raw replies into `[diag] block`. Three silences in a row or a refused
+`17 FF 00` stop a block until it is switched on again. No session, no clear,
+no write: `Diag::allowed` takes only those two requests to these pairs.
+
 `GET /api/sources` lists them; `POST /api/sources {id, on, intervalS}` sets one
 and goes to the same setters as today (`CarDiag::set`, `setUch`, ...), so the
 NVS keys and their meaning do not change and no migration step is needed. The

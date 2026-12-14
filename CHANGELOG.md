@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.7] - 2026-12-14
+
+### Changed
+- **On by default** (owner, 2026-12-14): the climate read with its 10 C0 session (`diag` on, `diag/ses` on; this car's climate answers nothing without the session) and «Двигун: наживо», the engine watch (`diag/engw`). Every other block stays off. A board that already has its switches saved keeps them.
+
+### Added
+- **The other blocks in «Моніторинг»** (owner, 2026-12-14): ABS/ESP, power steering, the instrument cluster (with the warning that polling can reboot it), UCH codes, the roof, the fuse box (UPC), the steering lock, the airbag, the parking brake, the automatic gearbox and LPG, each with its switch (all off) and its pace (10–3600 s, 60 by default). A block that is on is asked its identification (`21 80`) once a boot and its fault codes (`17 FF 00`) every interval, one request at a time after the climate's, never while the starter turns or in the first 3 s of a start; reads only, no session, no clear. The count goes into the signal `dtc_<key>` (State, so the dashboard, the glass and the rules see it), the codes and raw replies into `[diag] block` lines (the log, megaopen-logs). Three unanswered requests in a row or a refused `17 FF 00` stop a block until it is switched on again. Eleven signal ids come from the user slots: 53 formulas' signals now, not 64. `src/diag/Blocks.*`.
+- **Each block its own pace** in Companion › Сервіс › «Моніторинг»: the indicators (UCH) every 5–600 s (`diag/uiv`, 30 by default) and the engine watch's cycle 1–60 s (`diag/ewiv`: A0 every N s, a read every N/3 s; 1 by default), beside the climate's 2–60 s. `GET /api/sources` gives each row's `interval`, `intervalMin`, `intervalMax` (and `warn`, a warning key the app shows beside the switch); `POST /api/sources {id, intervalS}` sets it.
+
 ## [1.23.6] - 2026-12-14
 
 ### Fixed
