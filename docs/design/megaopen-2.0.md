@@ -517,3 +517,147 @@ spill.
    running image.
 
 Stage 0 (the boot-loop guard, `fix/bootloop-guard` aa8cacc) is session d20e5047's and goes into 2.0. No intermediate releases: bench stages, one 2.0 into the car (§6).
+
+## 14. Decisions, one question at a time (owner, 2026-12-14, night)
+
+Owner's starting points: do it once and properly; no rollback to the
+previous version; a board that fails is re-flashed from the tablet over USB
+or from a phone over WiFi, "as if nothing happened", and that recovery path
+is frozen; the heavy work goes to the app. Where this section and the ones
+above disagree, this section wins.
+
+1. **Recovery is its own small image, frozen.** Partitions: a `factory`
+   recovery image (~0.5 MB) and one main app slot; no A/B, no automatic
+   rollback. The recovery image does only: the USB link to the app, a WiFi
+   AP that stays on the whole time it runs, and writing a new main image
+   (from the app over USB, or OTA from a phone through the AP). No CAN, no
+   panel, no encoders, no UART. It is never updated by OTA; only a full USB
+   flash changes it.
+   **Entry: three restarts.** No button. After three restarts the board
+   starts the recovery image instead of the main one (what counts as a
+   restart: decision 2).
+2. **What counts as a restart: crashes only, plus a manual way from the
+   app.** The counter (RTC no-init RAM, no flash writes) counts resets by
+   panic, task WDT or interrupt WDT that came before 60 s of uptime; power-on
+   and brown-out resets neither count nor clear it (engine cranking must
+   never send the board into recovery). 60 s up clears it. Every task that
+   matters, IDLE included, is under the task WDT, so a hang becomes a crash.
+   The app can also send "restart into recovery" over USB. Recovery never
+   returns to the main image by itself (no crash loop): it leaves only after
+   a new image is written, or on "start the main image" from the app or the
+   OTA page.
+3. **No WiFi in the main image at all.** USB is stable; updates go from the
+   app over USB. WiFi lives only in the recovery image (the rare "the HU is
+   dead" case: OTA from a phone over WiFi in recovery).
+   **"Recovery mode" in the panel menu (AFFA3)**: restarts into recovery, so
+   it works with no HU and no app; it belongs to the board's own menu, which
+   must exist without the app (decision 5).
+   **Back from an accidental recovery**: the main image is untouched in its
+   slot. Recovery remembers why it started: entered by hand (panel menu or
+   app), the next power-on or "start the main image" returns to the main
+   image; entered after three crashes, it stays until a new image is written
+   or "start the main image" is pressed (app or the OTA page), so a broken
+   image cannot loop.
+   The recovery image keeps a minimal web page on its AP: choose a file,
+   upload, "start the main image". Nothing else.
+4. **Modules: board or app.** On the board only what must work without the
+   app or has hard timings; everything heavy goes to the app.
+
+   | module today | goes to | why |
+   | --- | --- | --- |
+   | CAN A receive, autobaud (finds the bus rate by listening; nothing is sent until the rate is locked) | board | hardware; the lock is a safety gate |
+   | CAN A transmit + firewall (`ObdGate`) | board | only the board decides what reaches the car |
+   | decoding the signals the UART needs | board | the UART works without the app |
+   | canbox emitter on the UART, keys, volume | board | unchanged |
+   | AFFA3 protocol | board | timings |
+   | encoders, rings | board | work without the app |
+   | ELM327 (`ElmEngine`) | board | small, tested; the app pipes TCP to USB |
+   | CAN and log rings in PSRAM | board | hold data while the app is away |
+   | formulas, derived values | board only those the UART and the board's own screens need; the rest the app | decision 6 |
+   | rules, popups | app | |
+   | ECU polls (climate, UCH, engine, DDT) | app | heavy, configurable |
+   | CAN capture files, car journal | app | storage |
+   | logs, coredump to GitHub, config sync, releases | app | network, TLS |
+   | WiFi, web, BT, littlefs in the main image | removed | decision 3 |
+   | panel screens and menu | decision 5 | |
+   **Autobaud goes** (owner: the bus is always 500k). CAN A runs at a fixed
+   500 kbit/s, listen-only at start; transmit stays gated on the bus being
+   heard (frames received within `BUS_QUIET_MS`) and no latched fault, which
+   is the part of the old "rate locked" gate that still matters.
+5. **Panel screens and menu stay on the board, as today; the app adds to
+   them.** (Supersedes §4's "all UI in the app".) The UI costs ~10-20 kB of
+   RAM (UI task stack 6 kB, small buffers; profiles read from flash); the RAM
+   that runs out is WiFi / TLS / NetJob / BT / httpd / capture, removed anyway.
+   - The board's screens, pages, menu (with Recovery mode) and popups show
+     the last values it decodes from the bus, with or without the app.
+   - **The app pushes its own values into the board's state** over USB as
+     ordinary signals (cabin temperature, the climate setpoint, engine DTCs,
+     DDT values): the board's screens show them like bus values. Origin
+     "app" in the state.
+   - Animations and the media visualisation come from the app as fullscreen
+     render commands, as today; no app, no visualisation, the rest works.
+   - Which screen shows what is set in the app and reaches the board with the
+     firmware or its config (decision 7).
+6a. **CAN to flash: only on an event (owner chose "C").** The PSRAM ring
+   (§13, ~10 min change-only) is the normal store; on an event its content is
+   copied once into a raw flash partition, no filesystem, so it survives a
+   power cut.
+   - Events: the engine ECU's fault flags (0x181 b5 bit 7, 0x551 b3 bit 2,
+     the triggers the stop-frame uses today), "Save CAN" in the panel menu,
+     and the app's command.
+   - Store: a `blackbox` data partition of 2-3 slots, each the ring's size
+     (4 MB); each slot a header {magic, seq, event, time, length, crc} and the
+     v2 segments.
+   - **No erase stalls at the event**: a slot is erased ahead, one 4 kB sector
+     at a time with gaps (~1 sector/s, about 17 min for 4 MB), as soon as the
+     app has taken and acked its previous content. At the event only page
+     programs run (256 B, ~1 ms each, paced), never an erase. No slot erased:
+     the event is counted and logged, nothing is overwritten that the app has
+     not taken.
+   - **Start reads only the slot headers** (a fixed handful of reads), never
+     the data: time does not depend on how much is stored.
+   - The app pulls dumped slots after HELLO, stores them, acks; the slot is
+     then erased ahead for the next event.
+   - Continuous flash recording (every frame, always) is not done: its erase
+     stalls (~45 ms per sector, every ~0.6 s) would hit AFFA3, the UART and
+     CAN receive.
+6. **Stale values and what survives a power cut.**
+   - A value the app pushed (decision 5) is shown for 30 s after its last
+     update, then "--". Bus values keep today's rule: a silent bus sets speed
+     and rpm to 0 and drops the rest.
+   - Only the odometers and the service counter persist in NVS, as today
+     (written by a background task about once a minute); everything else
+     starts empty and the bus fills it within a second.
+7. **The board's config is built into the firmware (owner chose "A").**
+   UART fields and the CAN rows behind them, screens, pages and the menu are
+   JSON in the repo, turned into `.inc` at build time and checked by host
+   tests (schema, limits, signal names); a bad config fails the build, never
+   the board. A change (a screen edited in the editor, a UART field) = export
+   the JSON, build, flash from the tablet over USB. No config storage on the
+   board, nothing parsed at start. The small settings (brightness, panel
+   role, knob inversion) stay NVS keys as today, range-checked, set from the
+   panel menu or the app.
+8. **CAN to the app on the MO link, for now (owner chose "B").** One USB
+   interface: CAN frames travel on their own MO channel beside the rest
+   (batched, the link's CRC and flow control). gs_usb (§2.1-2.2) moves to
+   `docs/BACKLOG.md` (Open › USB link) for after 2.0. Every transmit to CAN A
+   still passes the board's firewall (§2.3), whatever sends it.
+9. **ISO-TP lives on the board (owner chose "A").** The app sends a whole
+   request ("to 0x744: 21 C1") over MO; the board sends the frames, answers
+   the ECU's flow control within milliseconds, reassembles the reply and
+   returns it. One ISO-TP (`can-architecture.md`'s `IsoTp`) for the app's
+   polls and the ELM; the firewall sees the whole request; USB and Android
+   latency never touch the flow control. The app owns *what* and *when* (the
+   poller, DDT); the board owns *how* on the wire.
+   **The engine stop-frame trigger stays on the board** (with the
+   recommendation): when the engine ECU raises its fault flags, the board
+   reads `17 FF 00` itself and stores the reply with the blackbox event
+   (decision 6a), so a Check Injection is caught even with no app; the full
+   parameter read is the app's, when it is there.
+10. **The board decides what a knob does, always (owner chose "A").** The
+   board's knob map (built-in config + the NVS settings, as today) acts the
+   same with or without the app: volume, track, panel-menu navigation, keys
+   on the UART. Every event is also sent to the app, which may add its own
+   actions (a long hold opens a screen in the app). The rings show the board's
+   state as today; the app may recolour them for a while (an alert) and hand
+   them back.
