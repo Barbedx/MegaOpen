@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.2] - 2026-12-14
+
 ### Changed
 - **More internal RAM free** on the T-2CAN: the GitHub worker's 12 kB stack goes back 15 s after the last trip (it was kept until a reboot); the unused USB mass-storage and DFU classes are out of the image (8 kB); `/api/live` and `/api/alerts` work in PSRAM (5.5 kB).
 
