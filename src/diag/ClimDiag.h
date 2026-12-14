@@ -62,36 +62,9 @@ namespace Diag
     // `10 81`; ENG_REQ `17 FF 00` and the 21 xx reads of S3k; any other id nothing.
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
-    // CarDiag's own read of one ECU: allowed() first, then Diag::IsoTp
-    // (src/diag/IsoTp.h, the one ISO-TP) with a single-frame request, the
-    // reply in a REPLY_MAX room, REPLY_TIMEOUT_MS for each frame.
-    class Exchange {
-    public:
-        using Status = IsoTp::Status;
-
-        // reqId: CLIM_REQ (its reply on CLIM_RESP), UCH_REQ, ENG_REQ.
-        Exchange(SendFn send, void* ctx, uint32_t reqId = CLIM_REQ, uint32_t respId = CLIM_RESP)
-            : _reqId(reqId), _respId(respId), _tp(send, ctx, _buf, REPLY_MAX) {}
-
-        // One request at a time; false (and nothing sent) while one waits.
-        bool start(const uint8_t* req, uint8_t n, uint32_t nowMs);
-        // Every frame of the car bus may come here; only respId is read.
-        void onFrame(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs) { _tp.onFrame(id, data, len, nowMs); }
-        void tick(uint32_t nowMs) { _tp.tick(nowMs); }
-        // Back to Idle after a result was read.
-        void clear() { _tp.clear(); }
-
-        Status         status() const { return _tp.status(); }
-        uint8_t        nrc() const { return _tp.nrc(); }
-        const uint8_t* reply() const { return _tp.reply(); }
-        uint8_t        replyLen() const { return (uint8_t)_tp.replyLen(); }
-        static const char* statusId(Status s) { return IsoTp::statusId(s); }
-
-    private:
-        uint32_t _reqId, _respId;
-        uint8_t  _buf[REPLY_MAX] = {};
-        IsoTp    _tp;
-    };
+    // CarDiag's reads go through a Diag::Port on the scheduler
+    // (src/diag/Scheduler.h), which checks allowed() above before anything is
+    // queued; REPLY_MAX is a port's room, REPLY_TIMEOUT_MS its frame limit.
 
     // `61 C1 ...` as DDT numbers it (byte 1 = 0x61): 4 outside -40 °C,
     // 6 coolant -40 °C, 8 evaporator x0.5 -40 °C, 9 cabin x0.5 -40 °C,

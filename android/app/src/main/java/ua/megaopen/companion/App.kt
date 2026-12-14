@@ -105,11 +105,11 @@ class AppGraph(app: Application) {
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
     val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
     /** «OBD-міст» (diag/ElmBridge): the head unit's ELM apps to the board, run by the service. */
-    val obd = ua.megaopen.companion.diag.ElmBridge({ body ->
+    val obd = ua.megaopen.companion.diag.ElmBridge({ method, path, body ->
         val b = connection.board.value ?: throw java.io.IOException("no link")
-        b.request("POST", ua.megaopen.companion.diag.ElmBridge.PATH,
-            mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json"), body.toByteArray(),
-            ua.megaopen.companion.diag.ElmBridge.REQUEST_MS)
+        b.request(method, path,
+            if (body != null) mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json") else mapOf("X-MegaOpen" to "1"),
+            body?.toByteArray(), ua.megaopen.companion.diag.ElmBridge.REQUEST_MS)
     }, boardLog::say)
     val speaker by lazy { Speaker(app) }
 

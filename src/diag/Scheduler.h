@@ -113,6 +113,9 @@ namespace Diag
         bool anyFrame() const { return _anyFrame; }
         uint32_t lastFrameMs() const { return _lastFrameMs; }
         bool transmitting() const { return _tx; }
+        // Normal mode now, before a client's pass (its own "refused" when not):
+        // false when the controller will not (rate not locked, a latched fault).
+        bool ensureTx(uint32_t nowMs);
         // A request on the bus, or one queued.
         bool busy() const;
         const Port* inFlight() const { return _cur; }

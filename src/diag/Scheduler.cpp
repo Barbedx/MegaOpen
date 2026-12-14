@@ -81,6 +81,15 @@ namespace Diag
         return false;
     }
 
+    bool Scheduler::ensureTx(uint32_t now)
+    {
+        if (_tx) return true;
+        if (!_txFn || !_txFn(true, now, _ctx)) return false;
+        _tx = true;
+        ++_st.txOn;
+        return true;
+    }
+
     bool Scheduler::busy() const
     {
         if (_cur) return true;

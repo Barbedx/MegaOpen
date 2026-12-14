@@ -3,6 +3,7 @@
 #include <vector>
 #include "diag/ClimDiag.h"
 #include "diag/S3000.h"
+#include "diag/Scheduler.h"
 #include <stdlib.h>
 #include <string>
 
@@ -23,6 +24,39 @@ namespace
         return true;
     }
     const uint8_t REQ[] = {0x21, 0xC1};
+
+    // CAN architecture step 4: Diag::Exchange is gone; a read holds a Port on
+    // the scheduler (src/diag/Scheduler.h). This keeps Exchange's call shape,
+    // so every assertion below reads as it did: a scheduler of its own with a
+    // live bus, the port's request sent at once, the reply's frames routed.
+    bool txOk(bool, uint32_t, void*) { return true; }
+    class Exchange {
+    public:
+        using Status = Port::Status;
+        Exchange(SendFn send, void* ctx, uint32_t req = CLIM_REQ, uint32_t resp = CLIM_RESP)
+            : _s(send, txOk, ctx), _p(req, resp, _room, REPLY_MAX, REPLY_TIMEOUT_MS) { _s.add(_p); }
+        bool start(const uint8_t* r, uint8_t n, uint32_t now)
+        {
+            alive(now);
+            if (!_p.start(r, n, now)) return false;
+            run(now);
+            return _p.status() != Status::SendFailed;
+        }
+        void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t now) { _s.frame(id, d, len, now); run(now); }
+        void tick(uint32_t now) { alive(now); run(now); }
+        void clear() { _p.clear(); }
+        Status         status() const { return _p.status(); }
+        uint8_t        nrc() const { return _p.nrc(); }
+        const uint8_t* reply() const { return _p.reply(); }
+        uint8_t        replyLen() const { return (uint8_t)_p.replyLen(); }
+    private:
+        void alive(uint32_t now) { static const uint8_t z[2] = {0, 0}; _s.frame(0x354, z, 2, now); }
+        void run(uint32_t now) { _s.tick(now, false, false, _tx); _tx = _s.transmitting(); }
+        Scheduler _s;
+        uint8_t   _room[REPLY_MAX] = {};
+        Port      _p;
+        bool      _tx = false;
+    };
 
     void rx(Exchange& e, std::initializer_list<uint8_t> b, uint32_t now, uint32_t id = CLIM_RESP)
     {

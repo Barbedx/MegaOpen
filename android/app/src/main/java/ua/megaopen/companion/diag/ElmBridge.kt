@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,16 +30,25 @@ import kotlin.random.Random
  * apps (Car Scanner, pyren in Termux, RenScan). A TCP server on [PORT] (127.0.0.1; every
  * address when «доступ з мережі» is on, for a phone on the head unit's hotspot) takes one
  * client at a time; each command line (split on CR, LF ignored, [MAX_LINE] chars kept) goes to
- * the board as `POST /api/obd/elm {"sid","cmd"}`, strictly one in flight, and the board's text
- * goes back verbatim. The board does all the ELM; this only shuttles lines. A client gone:
- * `{"sid","close":true}`. Any non-200 or no link: [CAN_ERROR] to the client, the code in [status].
+ * the board as `POST /api/obd/elm {"sid","cmd"}` (`202 {"id"}`), then `GET /api/obd/elm?id=N` is
+ * polled ([pollDelay]) until its `200` text, which goes back verbatim; strictly one in flight. The
+ * board does all the ELM; this only shuttles lines. A client gone: `{"sid","close":true}`. Any
+ * other reply, no link, or no answer within [giveUpMs]: [CAN_ERROR] to the client, the code in
+ * [status].
  *
  * [run] lives in CompanionService and follows the setting; cancelling it closes every socket.
  */
-class ElmBridge(private val board: Board, private val say: (String) -> Unit = {}) {
-    /** The board's side, injectable for the tests: one POST of [body] (JSON) to [PATH]. */
+class ElmBridge(
+    private val board: Board,
+    private val say: (String) -> Unit = {},
+    private val giveUpMs: Long = GIVE_UP_MS,
+) {
+    /**
+     * The board's side, injectable for the tests: one request to [path] ([PATH] or
+     * `[PATH]?id=N`); [body] (JSON) for a POST, null for a GET.
+     */
     fun interface Board {
-        suspend fun post(body: String): HttpWire.Response
+        suspend fun call(method: String, path: String, body: String?): HttpWire.Response
     }
 
     enum class State { Off, Listening, Client, Failed }
@@ -131,7 +141,7 @@ class ElmBridge(private val board: Board, private val say: (String) -> Unit = {}
             current.compareAndSet(s, null)
             withContext(NonCancellable) {
                 withTimeoutOrNull(CLOSE_MS) {
-                    runCatching { board.post(JSONObject().put("sid", sid).put("close", true).toString()) }
+                    runCatching { board.call("POST", PATH, JSONObject().put("sid", sid).put("close", true).toString()) }
                 }
             }
             say("obd: client $sid gone")
@@ -139,24 +149,51 @@ class ElmBridge(private val board: Board, private val say: (String) -> Unit = {}
         }
     }
 
-    /** One command to the board and its reply, or [CAN_ERROR]. */
+    /** One command to the board (submit, then poll) and its reply, or [CAN_ERROR]. */
     private suspend fun command(sid: String, cmd: String): ByteArray {
         _status.update { it.copy(commands = it.commands + 1) }
-        val r = try {
-            board.post(JSONObject().put("sid", sid).put("cmd", cmd).toString())
+        var r = call("POST", PATH, JSONObject().put("sid", sid).put("cmd", cmd).toString()) ?: return CAN_ERROR
+        if (r.code != 202) return refused(cmd, r)
+        val id = runCatching { JSONObject(r.text()).getLong("id") }.getOrNull()
+        if (id == null || id <= 0) {
+            fail("bad_id")
+            say("obd: $cmd -> 202 without an id")
+            return CAN_ERROR
+        }
+        val t0 = System.currentTimeMillis()
+        while (true) {
+            val waited = System.currentTimeMillis() - t0
+            if (waited >= giveUpMs) {
+                fail("obd_timeout")
+                say("obd: $cmd -> no answer in $giveUpMs ms")
+                return CAN_ERROR
+            }
+            delay(pollDelay(waited))
+            r = call("GET", "$PATH?id=$id", null) ?: return CAN_ERROR
+            when (r.code) {
+                200 -> return r.body
+                202 -> continue
+                else -> return refused(cmd, r)
+            }
+        }
+    }
+
+    /** One request; null (and `no_link` in [status]) when it did not get through. */
+    private suspend fun call(method: String, path: String, body: String?): HttpWire.Response? =
+        try {
+            board.call(method, path, body)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             fail("no_link")
-            return CAN_ERROR
+            null
         }
-        if (r.code != 200) {
-            val code = errorCode(r)
-            fail(code)
-            say("obd: $cmd -> ${r.code} $code")
-            return CAN_ERROR
-        }
-        return r.body
+
+    private fun refused(cmd: String, r: HttpWire.Response): ByteArray {
+        val code = errorCode(r)
+        fail(code)
+        say("obd: $cmd -> ${r.code} $code")
+        return CAN_ERROR
     }
 
     private fun setState(s: State) = _status.update { it.copy(state = s) }
@@ -165,12 +202,21 @@ class ElmBridge(private val board: Board, private val say: (String) -> Unit = {}
     companion object {
         const val PORT = 35000
         const val PATH = "/api/obd/elm"
-        /** A command may wait on an ECU's "response pending" for ~10 s on the board. */
-        const val REQUEST_MS = 15_000L
+        /** One HTTP request (a submit or a poll); the board answers at once. */
+        const val REQUEST_MS = 5_000L
+        /** A command may wait on an ECU's "response pending" for ~10 s on the board: polled this long. */
+        const val GIVE_UP_MS = 15_000L
         const val CLOSE_MS = 3_000L
         const val MAX_LINE = 256
         val CAN_ERROR = "CAN ERROR\r\r>".toByteArray()
         val BUS_BUSY = "BUS BUSY\r\r>".toByteArray()
+
+        /** The wait before the next poll, [waited] ms after the submit: 20 ms, 50 ms for a second, then 200 ms. */
+        fun pollDelay(waited: Long): Long = when {
+            waited < 20 -> 20
+            waited < 1_000 -> 50
+            else -> 200
+        }
 
         /**
          * The board's error code from a non-200 reply: a JSON body's `error`/`err`/`code`, or a

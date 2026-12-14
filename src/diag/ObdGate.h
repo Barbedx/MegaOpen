@@ -92,39 +92,7 @@ namespace Diag
 
         using SendFn = Diag::SendFn;
 
-        // The adapter's request: check() first, then Diag::IsoTp (src/diag/
-        // IsoTp.h, the one ISO-TP): any pair of the table, up to 4095 bytes
-        // each way, the caller's timeout (clamped), 0x7DF to the first ECU
-        // that answers.
-        class Transfer {
-        public:
-            using Status = IsoTp::Status;
-
-            // buf: the reply's room (cap bytes, MSG_MAX for any reply).
-            Transfer(SendFn send, void* ctx, uint8_t* buf, uint16_t cap) : _tp(send, ctx, buf, cap) {}
-
-            // The one way out: check() first; anything but Ok sends nothing
-            // (status Refused). One request at a time: Param while one waits.
-            // `req` must stay valid while Waiting.
-            Verdict start(uint32_t tx, const uint8_t* req, uint16_t n, uint32_t nowMs,
-                          uint32_t timeoutMs, bool armed, bool standing);
-            void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) { _tp.onFrame(id, d, len, nowMs); }
-            // Timeouts, and the consecutive frames of a long request.
-            void tick(uint32_t nowMs) { _tp.tick(nowMs); }
-            void clear() { _tp.clear(); }
-
-            Status         status() const { return _tp.status(); }
-            uint8_t        nrc() const { return _tp.nrc(); }
-            const uint8_t* reply() const { return _tp.reply(); }
-            uint16_t       replyLen() const { return _tp.replyLen(); }
-            uint32_t       tx() const { return _tp.tx(); }
-            uint32_t       respId() const { return _tp.respId(); }
-            uint16_t       framesSent() const { return _tp.framesSent(); }
-            bool           wants(uint32_t id) const { return _tp.wants(id); }
-            static const char* statusId(Status s) { return IsoTp::statusId(s); }
-
-        private:
-            IsoTp _tp;
-        };
+        // The adapter's requests go through the scheduler's app port
+        // (Diag::Port::startObd, src/diag/Scheduler.h): check() first.
     }
 }

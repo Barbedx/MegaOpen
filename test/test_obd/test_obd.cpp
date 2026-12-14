@@ -2,11 +2,48 @@
 #include <string.h>
 #include <vector>
 #include "diag/ObdGate.h"
+#include "diag/Scheduler.h"
 
 // The OBD adapter's gate (src/diag/ObdGate.h): what the policy lets out, and
 // ISO-TP both ways as the bus sees it.
 
 using namespace Diag::Obd;
+
+namespace
+{
+    // CAN architecture step 4: Obd::Transfer is gone; the app holds a Port on
+    // the scheduler (src/diag/Scheduler.h). This keeps Transfer's call shape,
+    // so every assertion below reads as it did.
+    bool txOk(bool, uint32_t, void*) { return true; }
+    class Transfer {
+    public:
+        using Status = Diag::Port::Status;
+        Transfer(SendFn send, void* ctx, uint8_t* room, uint16_t cap) : _s(send, txOk, ctx), _room(room), _cap(cap) { _s.add(_p); }
+        Verdict start(uint32_t tx, const uint8_t* r, uint16_t n, uint32_t now, uint32_t timeoutMs, bool armed, bool standing)
+        {
+            alive(now);
+            const Verdict v = _p.startObd(tx, r, n, _room, _cap, now, timeoutMs, armed, standing);
+            if (v == Verdict::Ok) run(now);
+            return v;
+        }
+        void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t now) { _s.frame(id, d, len, now); run(now); }
+        void tick(uint32_t now) { alive(now); run(now); }
+        void clear() { _p.clear(); }
+        Status         status() const { return _p.status(); }
+        uint8_t        nrc() const { return _p.nrc(); }
+        const uint8_t* reply() const { return _p.reply(); }
+        uint16_t       replyLen() const { return _p.replyLen(); }
+        uint32_t       respId() const { return _p.respId(); }
+    private:
+        void alive(uint32_t now) { static const uint8_t z[2] = {0, 0}; _s.frame(0x354, z, 2, now); }
+        void run(uint32_t now) { _s.tick(now, false, false, _tx); _tx = _s.transmitting(); }
+        Diag::Scheduler _s;
+        Diag::Port      _p;
+        uint8_t*        _room;
+        uint16_t        _cap;
+        bool            _tx = false;
+    };
+}
 using St = Transfer::Status;
 
 namespace

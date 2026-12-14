@@ -30,13 +30,6 @@ namespace Diag
         return r == 0x10C0 || r == 0x2114 || r == 0x2115 || r == 0x1081;
     }
 
-    bool Exchange::start(const uint8_t* req, uint8_t n, uint32_t nowMs)
-    {
-        if (_tp.status() == Status::Waiting) return false;
-        if (!allowed(_reqId, req, n)) { _tp.refuse(); return false; }
-        return _tp.start(_reqId, _respId, req, n, nowMs, REPLY_TIMEOUT_MS);
-    }
-
     bool decode21C1(const uint8_t* r, uint8_t n, ClimValues& v)
     {
         // DDT byte k is r[k - 1].

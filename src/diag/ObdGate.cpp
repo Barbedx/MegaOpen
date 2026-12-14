@@ -130,17 +130,5 @@ namespace Diag
             return true;
         }
 
-        // ---- Transfer --------------------------------------------------------------
-
-        Verdict Transfer::start(uint32_t tx, const uint8_t* req, uint16_t n, uint32_t now,
-                                uint32_t timeoutMs, bool armed, bool standing)
-        {
-            if (_tp.status() == Status::Waiting) return Verdict::Param;
-            const Verdict v = check(tx, req, n, armed, standing);
-            if (v != Verdict::Ok) { _tp.refuse(); return v; }
-            const uint32_t t = timeoutMs < TIMEOUT_MIN_MS ? TIMEOUT_MIN_MS : timeoutMs > TIMEOUT_MAX_MS ? TIMEOUT_MAX_MS : timeoutMs;
-            _tp.start(tx, tx == FUNCTIONAL ? 0 : replyId(tx), req, n, now, t);
-            return v;
-        }
     }
 }

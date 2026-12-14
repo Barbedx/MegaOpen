@@ -10,8 +10,9 @@
 // PENDING_MS; the bytes sent as given, no padding.
 //
 // NO POLICY HERE. Whoever starts a request has checked it first: CarDiag's
-// reads through Diag::Exchange (Diag::allowed, src/diag/ClimDiag.h), the OBD
-// adapter through Diag::Obd::Transfer (Diag::Obd::check, src/diag/ObdGate.h).
+// reads and the OBD adapter, through Diag::Scheduler (src/diag/Scheduler.h):
+// its ports check Diag::allowed (src/diag/ClimDiag.h) or Diag::Obd::check
+// (src/diag/ObdGate.h) before a request is queued.
 // Nothing else may call start().
 //
 // Pure (no Arduino): the host tests drive it with a fake send and clock.

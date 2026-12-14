@@ -139,7 +139,7 @@ namespace App
         };
         struct ObdRes {
             const char* code = "";            // a refusal (obd_*), "" when the exchange ran
-            const char* st = "";              // Transfer::statusId: ok | negative | timeout | bad | send_failed
+            const char* st = "";              // Port::statusId: ok | negative | timeout | bad | send_failed
             uint8_t     nrc = 0;
             uint16_t    len = 0;              // reply bytes in `out`
             uint32_t    ms = 0;
@@ -172,7 +172,7 @@ namespace App
             bool     session = false, inSession = false;
             uint8_t  intervalS = INTERVAL_DEFAULT_S;
             const char* state = "off";    // off | idle | waiting | quiet | backoff | stopped | fault | refused | sweep
-            const char* last = "";        // Exchange::statusId of the last result
+            const char* last = "";        // Port::statusId of the last result
             uint8_t  nrc = 0;
             uint8_t  reply[24] = {};      // the last reply's first bytes
             uint8_t  replyLen = 0;
@@ -188,7 +188,7 @@ namespace App
             // The indicators (UCH 0x745).
             bool     uchOn = false;
             const char* uchState = "off"; // off | idle | pass | quiet | fault | refused | stopped
-            const char* uchLast = "";     // Exchange::statusId of the last 21 14
+            const char* uchLast = "";     // Port::statusId of the last 21 14
             uint8_t  uchNrc = 0;
             uint32_t uchAgoMs = 0;        // since the last 21 14 answer; 0: none
             uint32_t uchOk = 0, uchFail = 0;
