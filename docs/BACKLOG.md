@@ -17,6 +17,43 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F3-rings): LAST_WORDS only from the main image.** The
+  contract (`mo-protocol-2.0.md` §3) says both images send it; the recovery
+  image cannot read the main image's RTC variables (its own may lie over
+  them, `CrashGuard.cpp`), so it says `lw 0`. Reading them needs one fixed
+  RTC address both images agree on (a linker section). Where:
+  `src/recovery/RecoveryLink.cpp`, `src/app/Rings.cpp` (`s_rtc`).
+- **2026-12-14 (F3-rings): the last words miss what LogBus had not drained.**
+  The RTC tail is a LogBus sink (the LogBus task, priority 1): lines still in
+  the LogBus queue at a panic never reach it. Writing the tail in
+  `LogBus::line` itself would catch them, at a cost on every logging task.
+  Where: `src/app/Rings.cpp` `logSink`, `src/utils/LogBus.cpp`.
+- **2026-12-14 (F3-rings): the log ring's line text is not pinned by the
+  contract.** §8 says "log lines as `/api/logs` prints them"; `/api/logs` prints
+  JSON. The board writes `<uptime ms> <line>\n` (the line as LogBus has it,
+  `W [tag] msg`). The contract should say so, in one commit with the app.
+  Where: `src/rings/CanLog.cpp` `TextLog::line`, `docs/design/mo-protocol-2.0.md` §8.
+- **2026-12-14 (F3-rings): HELLO_ACK `caps` lists what is served, not "all
+  but ota".** Today `http`, `can`, `ring`; `bb`, `diag`, `elm`, `sig`, `knob`,
+  `leds` come with their steps. The app must read `caps`, never assume.
+  Where: `src/link/LinkSession.cpp` `hello`.
+- **2026-12-14 (F3-rings): the CAN ring's v2 records carry no TX flag.** The
+  board's own CAN A frames (CarDiag) and the panel frames the board sends are
+  in the ring like received ones; only the live stream flags them (§7). The
+  ring's reader tells them by id (0x7E0, 0x744 ... are the board's). Where:
+  `src/app/Rings.cpp` `frame`, `src/capture/CapFormat.h`.
+- **2026-12-14 (F3-rings): the CAN ring's STATS records are written inside
+  its spinlock.** Once a second, one record per id seen (~100 on CAN A plus the
+  panel's): an estimated 50-100 µs with interrupts off on the car task's core.
+  Unmeasured; measure on the bench (`[stall]`, the panel's TWAI overruns)
+  before the car. Where: `src/app/Rings.cpp` `tick`, `src/rings/CanLog.cpp`.
+- **2026-12-14 (F3-rings): the coredump is over HTTP, not an MO type.**
+  `GET /api/coredump` (raw image, 404 none) and `POST /api/coredump/erase`
+  through HTTP over the link; the contract has no coredump message and §12
+  keeps HTTP for now. The boot no longer erases it; its summary line is said
+  only on the boot right after the crash. The app's side (take, store, send
+  home, erase) is open. Where: `src/net/WebUi.cpp` `routesCrash`,
+  `src/app/BootLog.cpp`.
 - **2026-12-14 (F2-strip): `env:direct` has no way in any more.** The DevKit
   has no USB OTG (no MO link) and the main image no WiFi, so the direct build
   still compiles (CI) but has no OTA and no reachable web server: it is

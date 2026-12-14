@@ -518,6 +518,28 @@ spill.
 
 Stage 0 (the boot-loop guard, `fix/bootloop-guard` aa8cacc) is session d20e5047's and goes into 2.0. No intermediate releases: bench stages, one 2.0 into the car (§6).
 
+**Note, step F3-rings (2026-12-14, feat/2.0-impl; built, not yet on a board).**
+The rings above are on the board (env:t2can, `FEATURE_RINGS`: PSRAM and the
+link). `src/app/Rings.*` is the edge: at the top of `setup()` it allocates the
+CAN ring (4 MB, 64 kB segments; 1 MB and `small` if PSRAM cannot give it), the
+log ring (512 kB, 16 kB segments) and the live queue (1024 records), once,
+and copies the previous run's last words out of RTC no-init RAM. The pure
+parts are host-tested in `test_rings`: `rings/SegRing` (slots, oldest
+overwritten, `lost`/`lostFrames` for unacked segments only, ack, pull ranges),
+`rings/CanLog` (the capture's change-only filter and v2 `SegEncoder` into the
+ring's slots; a GAP (F_FULL) of the records lost at the start of the next
+segment; STATS a second; full mode switchable, `POST /api/rings?mode=full`),
+`rings/TextLog` (`MOLG` header, lines `<ms> <line>\n`), `rings/LastWords`
+(4 kB tail, whole lines, garbage-proof), `link/MoData` (CAN_START, the
+CAN_FRAMES batches, RING_* payloads, the 200 kB/s pacer). Fed by the car task
+(CAN A), the loop task's panel tap (bus 1, both ways) and CarDiag's sends
+(TX). The link speaks protocol 3 for these: HELLO_ACK `caps`, `rings`, `lw`;
+LAST_WORDS after it; CAN_START/STOP and CAN_FRAMES (second after control);
+RING_STAT/PULL/ACK with RING_DATA last, paced. The coredump stays on flash
+for the app: `GET /api/coredump`, `POST /api/coredump/erase` (HTTP over the
+link). Nothing is written to flash, nothing scanned at start. Open: the
+blackbox (decision 6a), LAST_WORDS from recovery, the app's side.
+
 ## 14. Decisions, one question at a time (owner, 2026-12-14, night)
 
 Owner's starting points: do it once and properly; no rollback to the
