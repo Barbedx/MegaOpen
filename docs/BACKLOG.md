@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the DDT watch cuts toward zero, the page rounds.** The board's
+  `Diag::Ddt::cut` (`src/diag/DdtWatch.cpp`) does `v * mul / div + add` in
+  integers, so a watched value is truncated: the S3000's battery `0x8E` is
+  12.565 V, the watch says 12.56 while Companion's «Діагностика» shows 12.57
+  (`WatchRowTest.s3000BatteryAndCoolantScale`). Off by one in the last decimal.
+- **2026-12-14: `deny_sds` read as "needs 10 C0" is DDT4all's convention, not
+  checked on the car.** `tools/gen_ddt_subset.py` marks a request `ses` when the
+  DDT file's `deny_sds` has `nosds`; 47 of the UCH file's 49 reads carry it,
+  including `21 14`, which the firmware reads after its own `10 C0`
+  (`src/diag/ClimDiag.cpp`). The climate's `21 80` is denied in every session
+  but the default one: identifying an ECU left in `10 C0` may fail.
+- **2026-12-14: the S3000 reply in the 10b brief decodes to 12.57 V / 88.75 °C,
+  not "~13.7 V / ~79 °C".** `61A08ECE5E…` through the DDT file's own scaling
+  (same as `src/diag/S3000Table.inc`); MAP 1000 mb and 0 rpm say engine off, so
+  12.57 V is plausible. The brief's numbers came from somewhere else.
 - **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
   atomics and two semaphores in `src/app/CarDiag.cpp` do what
   `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:

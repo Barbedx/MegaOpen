@@ -117,6 +117,8 @@ class AppGraph(app: Application) {
     val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(boardCall) }
     /** The DDT database's X84 subset (assets/ddt), read when the «Діагностика» page asks. */
     val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
+    /** The «Діагностика» page's board work: identify, read, codes, the watch. */
+    val ddtClient by lazy { ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt) }
     val speaker by lazy { Speaker(app) }
 
     /**

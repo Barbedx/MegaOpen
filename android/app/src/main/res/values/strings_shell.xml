@@ -24,6 +24,7 @@
     <string name="page_beat">Beat</string>
     <string name="page_can">CAN</string>
     <string name="page_monitoring">Monitoring</string>
+    <string name="page_diagnostics">Diagnostics</string>
     <string name="page_test_alerts">Test alerts</string>
     <string name="page_manual">Car by hand</string>
     <string name="page_snapshot">Settings snapshot</string>
