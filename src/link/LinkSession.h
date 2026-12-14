@@ -190,6 +190,20 @@ namespace Link
         void ringAck(const Frame& f);
         bool lastWordsOne();
         bool liveOne();
+        // The diagnostic request and the ELM channel (§10, §11): one DIAG_REQ
+        // of ours in flight; its DIAG_RESP frames and the ELM's text go
+        // first among the data.
+        void diagReq(const Frame& f);
+        void diagRefuse(uint16_t chan, uint8_t code);
+        bool diagOne();
+        bool elmOne();
+        void elmFrame(const Frame& f);
+        struct DiagOut {
+            bool     on = false;
+            uint16_t chan = 0;
+            uint16_t off = 0;
+        };
+        DiagOut      _diag;
         bool ringOne(uint32_t now);
         void dropSession();
         struct Pull {

@@ -14,8 +14,8 @@
 //
 // LISTEN-ONLY, IN THE CHIP. The controller's own ListenOnly mode never drives
 // the bus — no ACK, no error frames, no TX — so a firmware bug cannot touch the
-// car. The one exception is the diagnostic read (src/diag/ClimDiag.h, the
-// owner's opt-in): setTransmit() puts the chip in normal mode, only while
+// car. The one exception is CarDiag (src/app/CarDiag.h: the app's requests
+// through the firewall, the engine stop-frame): setTransmit() puts the chip in normal mode, only while
 // Bus::TxGate says so (a heard bus, no latched fault), and send() is its only
 // way out. Any sign of trouble
 // on the bus (TEC past the warning level, error passive, bus off) drops it
@@ -60,7 +60,7 @@ public:
     uint32_t    bitrate() const override;
     Stats       stats() const override;
 
-    // ---- the diagnostic read (car task; src/diag/ClimDiag.h is the only user) --
+    // ---- the diagnostic requests (car task; src/app/CarDiag.cpp is the only user) --
     // Normal mode (the chip ACKs and may send) or back to listen-only: a
     // controller restart either way, a few ms of frames lost. false: refused
     // (Bus::TxGate: the controller down, a latched fault, a quiet bus).

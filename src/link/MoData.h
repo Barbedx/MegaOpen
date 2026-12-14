@@ -80,6 +80,41 @@ namespace Link
         uint32_t _per, _at = 0, _used = 0;
     };
 
+    // ---- diagnostic request (§10) -------------------------------------------------
+    // DIAG_REQ: u32 tx, u32 rx, u16 timeoutMs, u16 n, n request bytes. Bad:
+    // shorter than its layout (RESULT bad). n and the timeout's range are the
+    // request slot's (Diag::ReqSlot::submit, refused obd_param).
+    struct DiagReq { uint32_t tx = 0, rx = 0; uint16_t timeoutMs = 0, n = 0; const uint8_t* req = nullptr; };
+    constexpr size_t DIAG_REQ_HEAD = 12;
+    constexpr uint16_t DIAG_REQ_MAX = 1012;
+    bool parseDiagReq(const uint8_t* p, size_t n, DiagReq& out);
+
+    // DIAG_RESP: u8 status, u8 code, u16 total, u16 offset, u16 0, u32
+    // respId, then up to DIAG_RESP_MAX of the reply's bytes from `offset`.
+    // The payload's length; the frame is the last (FIN) when offset + what
+    // it carries reaches total.
+    constexpr size_t DIAG_RESP_HEAD = 12;
+    constexpr size_t DIAG_RESP_MAX = 1012;
+    size_t diagRespFrame(uint8_t st, uint8_t code, uint16_t total, uint16_t offset, uint32_t respId,
+                         const uint8_t* bytes, uint8_t* out, bool& last);
+
+    // ---- the ELM channel (§11) -------------------------------------------------------
+    // ELM_IN's bytes into lines: `\r` ends one, `\n` is ignored; a line over
+    // ELM_LINE_MAX is dropped and said as `tooLong` at its `\r`.
+    constexpr size_t ELM_LINE_MAX = 128;
+    class ElmLines {
+    public:
+        using LineFn = void (*)(const char* line, bool tooLong, void* ctx);
+        void feed(const uint8_t* d, size_t n, LineFn fn, void* ctx);
+        void reset() { _n = 0; _over = false; }
+    private:
+        char   _buf[ELM_LINE_MAX + 1] = {};
+        size_t _n = 0;
+        bool   _over = false;
+    };
+    // ELM_OUT's FIN: the prompt `>` is in these bytes.
+    bool elmPrompt(const uint8_t* d, size_t n);
+
     inline void put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
     inline void put32(uint8_t* p, uint32_t v) { put16(p, (uint16_t)v); put16(p + 2, (uint16_t)(v >> 16)); }
 }

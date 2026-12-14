@@ -7,13 +7,9 @@
 #include "../app/HuTask.h"
 #include "../app/CarDiag.h"
 #include "../app/ObdElm.h"
-#include "../diag/ClimDiag.h"
 #include "../diag/ObdGate.h"
-#include "../diag/Sources.h"
-#include "../diag/S3000.h"
-#include "../diag/Blocks.h"
+#include "../diag/EngStop.h"
 #include "../proto/canbox/Protocol.h"
-#include "../cfg/CarFile.h"
 #include "../vehicle/Rules.h"
 #include "../vehicle/ExprState.h"
 #include "../utils/PsramJson.h"
@@ -240,142 +236,44 @@ void WebUi::routesMap()
 
 #if FEATURE_DIAG
 // ---------------------------------------------------------------------------
-// /api/diag — the climate ECU's 21 C1 and 21 90 on CAN A (src/app/CarDiag.h)
+// /api/diag — the engine's stop-frame (src/app/CarDiag.h, decision 9)
 // ---------------------------------------------------------------------------
-// GET: the switches, what it is doing, the last reply. POST {on?, interval?,
-// probe?, uch?, uchProbe?, eng?, engProbe?, engWatch?}: on/interval/uch/eng/engWatch are saved (switching on clears a latched bus fault);
-// probe = one request now, its reply in the log.
+// GET: the switch, the flags, the last read (its codes, its reply raw).
+// POST {eng?}: the switch, saved (on also clears a latched bus fault). Every
+// other read is the app's (DIAG_REQ over the link, mo-protocol-2.0.md §10).
 void WebUi::routesDiag()
 {
     route("/api/diag", HTTP_GET, [](PsychicRequest* r) {
-        App::CarDiag::View v;
-        App::CarDiag::view(v);
-        char hex[3 * sizeof(v.reply) + 1] = "";
-        size_t k = 0;
-        for (uint8_t i = 0; i < v.replyLen && k + 4 < sizeof(hex); ++i)
-            k += snprintf(hex + k, sizeof(hex) - k, "%s%02X", i ? " " : "", v.reply[i]);
+        App::CarDiag::StopView v;
+        App::CarDiag::stopView(v);
         JsonDocument d(&PsramJson::instance());
-        d["on"]        = v.on;
-        d["session"]   = v.session;
-        d["inSession"] = v.inSession;
-        d["interval"]  = v.intervalS;
-        d["state"]     = v.state;
-        d["last"]      = v.last;
-        d["nrc"]       = v.nrc;
-        d["reply"]     = hex;
-        d["lastAgoMs"] = v.lastAgoMs;
-        d["ok"]        = v.ok;
-        d["timeouts"]  = v.timeouts;
-        d["negatives"] = v.negatives;
-        d["bad"]       = v.bad;
-        d["sent"]      = v.sent;
-        d["tx"]        = v.tx;
-        if (v.haveValues) {
-            d["cabin"] = v.cabinX10 / 10.0;
-            d["sun"]   = v.sunWm2;
+        d["on"] = v.on;
+        d["state"] = v.state;
+        d["reads"] = v.reads;
+        d["event"] = v.event;
+        d["upMs"] = v.upMs;
+        d["st"] = v.st;
+        d["flag181"] = v.flag181;
+        d["flag551"] = v.flag551;
+        if (v.run != Diag::Eng::RUN_UNKNOWN) d["run"] = v.run;
+        else d["run"] = nullptr;
+        {
+            uint8_t b[Diag::REPLY_MAX];
+            const uint16_t n = App::CarDiag::stopReply(b, sizeof(b));
+            char h[3 * Diag::REPLY_MAX + 1];
+            size_t k = 0;
+            h[0] = 0;
+            for (uint16_t i = 0; i < n && k + 4 < sizeof(h); ++i) k += snprintf(h + k, sizeof(h) - k, "%s%02X", i ? " " : "", b[i]);
+            d["reply"] = h;
         }
-        {                             // the indicators, UCH 0x745 (CarDiag::setUch)
-            auto hx = [](const uint8_t* b, uint8_t n, char* out, size_t cap) {
-                size_t k = 0; out[0] = 0;
-                for (uint8_t i = 0; i < n && k + 4 < cap; ++i) k += snprintf(out + k, cap - k, "%s%02X", i ? " " : "", b[i]);
-            };
-            JsonObject u = d["uch"].to<JsonObject>();
-            u["on"] = v.uchOn;
-            u["state"] = v.uchState;
-            u["last"] = v.uchLast;
-            u["nrc"] = v.uchNrc;
-            u["agoMs"] = v.uchAgoMs;
-            u["ok"] = v.uchOk;
-            u["fail"] = v.uchFail;
-            char h[3 * sizeof(v.r14) + 1];
-            if (v.have14) {
-                hx(v.r14, v.r14Len, h, sizeof(h));
-                u["r14"] = h;
-                JsonObject rt = u["right"].to<JsonObject>();
-                rt["open"] = v.rOpen; rt["lamp"] = v.rLamp; rt["openMem"] = v.rOpenMem;
-                JsonObject lt = u["left"].to<JsonObject>();
-                lt["open"] = v.lOpen; lt["lamp"] = v.lLamp; lt["openMem"] = v.lOpenMem;
-            }
-            if (v.have15) {
-                hx(v.r15, v.r15Len, h, sizeof(h));
-                u["r15"] = h;
-                u["curL"] = v.curL;
-                u["curR"] = v.curR;
-                u["vbat"] = v.vbatX100 / 100.0;
-            }
-        }
-        {                             // the engine's stop-frame, S3000 0x7E0 (CarDiag::setEng)
-            JsonObject e = d["eng"].to<JsonObject>();
-            e["on"] = v.engOn;
-            e["state"] = v.engState;
-            e["why"] = v.engWhy;
-            e["agoMs"] = v.engAgoMs;
-            e["passes"] = v.engPasses;
-            e["noAnswer"] = v.engNoAnswer;
-            e["flag181"] = v.engFlag181;
-            e["flag551"] = v.engFlag551;
-            if (v.engRun != 0xFF) e["run"] = v.engRun;
-            JsonObject w = e["watch"].to<JsonObject>();
-            w["on"] = v.watchOn;
-            w["state"] = v.watchState;
-            w["ok"] = v.watchOk;
-            w["timeouts"] = v.watchTimeouts;
-            // ?live=1: the last reply of every engine read (the watch's, the
-            // stop-frame's), field by field with DDT's names: {pid: {name, agoMs,
-            // fields: [[name, value, unit], ...]}}.
-            if (r->hasParam("live")) {
-                JsonObject lv = e["live"].to<JsonObject>();
-                uint8_t buf[Diag::REPLY_MAX];
-                for (size_t i = 0; i < S3k::reqCount(); ++i) {
-                    uint8_t n = 0;
-                    uint32_t ago = 0;
-                    if (!App::CarDiag::live((uint8_t)i, buf, n, ago)) continue;
-                    const S3k::Req& q = S3k::req(i);
-                    char key[4];
-                    snprintf(key, sizeof(key), "%02X", q.pid);
-                    JsonObject o = lv[key].to<JsonObject>();
-                    o["name"] = S3k::str(q.name);
-                    o["agoMs"] = ago;
-                    JsonArray fs = o["fields"].to<JsonArray>();
-                    for (uint16_t k = 0; k < q.count; ++k) {
-                        const S3k::Field& f = S3k::field(q.first + k);
-                        char val[48];
-                        if (!S3k::value(buf, n, f, val, sizeof(val))) continue;
-                        JsonArray x = fs.add<JsonArray>();
-                        x.add(S3k::str(f.name));
-                        x.add(val);
-                        x.add(S3k::str(f.unit));
-                    }
-                }
-            }
-            if (v.engBattMv) e["vbat"] = v.engBattMv / 1000.0;
-            if (v.engDtcN >= 0) {
-                JsonArray a = e["dtc"].to<JsonArray>();
-                for (int8_t i = 0; i < v.engDtcN && i < (int8_t)App::CarDiag::ENG_DTC_VIEW; ++i) {
-                    char c[8];
-                    snprintf(c, sizeof(c), "P%04X", v.engDtc[i]);
-                    JsonObject x = a.add<JsonObject>();
-                    x["code"] = c;
-                    x["name"] = Diag::engDtcName(v.engDtc[i]);
-                    x["status"] = v.engDtcSt[i];
-                }
-            }
-        }
-        if (v.haveBelt) {             // 0x651 byte 2 as it came: 2-bit fields, 0 yes, 1 no, 2/3 invalid
-            JsonObject b = d["belt"].to<JsonObject>();
-            b["raw"] = v.belt;
-            b["drv"] = v.belt & 3;
-            b["seat"] = (v.belt >> 4) & 3;
-            b["pass"] = (v.belt >> 6) & 3;
-            b["agoMs"] = v.beltAgoMs;
-        }
-        if (v.have90) {               // the panel's state, DDT codes (Diag::Clim2190)
-            d["set"]    = v.setX10 / 10.0;
-            d["blower"] = v.blower;
-            d["dist"]   = v.dist;
-            d["recirc"] = v.recirc;
-            d["ac"]     = v.ac;
-            d["clear"]  = v.clear;
+        JsonArray dtc = d["dtc"].to<JsonArray>();
+        for (int8_t i = 0; i < v.dtcN && i < (int8_t)App::CarDiag::STOP_DTC_VIEW; ++i) {
+            JsonObject o = dtc.add<JsonObject>();
+            char c[8];
+            snprintf(c, sizeof(c), "P%04X", (unsigned)v.dtc[i]);
+            o["code"] = c;
+            o["status"] = v.dtcSt[i];
+            o["name"] = Diag::engDtcName(v.dtc[i]);
         }
         return replyDoc(r, d);
     });
@@ -383,170 +281,15 @@ void WebUi::routesDiag()
     route("/api/diag", HTTP_POST, [](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        App::CarDiag::View v;
-        App::CarDiag::view(v);
-        const bool hasOn = d["on"].is<bool>(), hasIv = d["interval"].is<int>();
-        if (hasOn || hasIv) {
-            const int iv = hasIv ? d["interval"].as<int>() : v.intervalS;
-            if (iv < App::CarDiag::INTERVAL_MIN_S || iv > App::CarDiag::INTERVAL_MAX_S)
-                return r->reply(400, "text/plain", "param interval");
-            if (const char* why = App::CarDiag::set(hasOn ? d["on"].as<bool>() : v.on, (uint8_t)iv))
-                return r->reply(400, "text/plain", why);
-        }
-        if (d["session"].is<bool>())
-            if (const char* why = App::CarDiag::setSession(d["session"].as<bool>()))
-                return r->reply(400, "text/plain", why);
-        if (d["uch"].is<bool>())
-            if (const char* why = App::CarDiag::setUch(d["uch"].as<bool>()))
-                return r->reply(400, "text/plain", why);
-        if (d["uchProbe"] | false) App::CarDiag::uchProbe();
         if (d["eng"].is<bool>())
-            if (const char* why = App::CarDiag::setEng(d["eng"].as<bool>()))
-                return r->reply(400, "text/plain", why);
-        if (d["engProbe"] | false) App::CarDiag::engProbe();
-        if (d["engWatch"].is<bool>())
-            if (const char* why = App::CarDiag::setWatch(d["engWatch"].as<bool>()))
-                return r->reply(400, "text/plain", why);
-        if (d["probe"] | false) App::CarDiag::probe();
-        if (d["sweep"] | false) App::CarDiag::sweep();
-        return r->reply(200, "application/json", "{\"ok\":true}");
-    });
-
-    // ---- /api/sources — what CAN A is read for (CAN architecture §2.5, step 8) ----
-    // GET: a row a source {id, ecu, on, interval?, state, agoMs, signals[], fps?};
-    // POST {id, on?, intervalS?}: the setters each source always had.
-    route("/api/sources", HTTP_GET, [this](PsychicRequest* r) {
-        App::CarDiag::View v;
-        App::CarDiag::view(v);
-        JsonDocument d(&PsramJson::instance());
-        JsonArray a = d["sources"].to<JsonArray>();
-        for (size_t i = 0; i < Diag::Sources::count(); ++i) {
-            const Diag::Sources::Row& s = Diag::Sources::row(i);
-            JsonObject o = a.add<JsonObject>();
-            o["id"] = s.key;
-            if (s.ecu) { char e[8]; snprintf(e, sizeof(e), "%03X", (unsigned)s.ecu); o["ecu"] = e; }
-            else o["ecu"] = nullptr;
-            switch (s.id) {
-                case Diag::Sources::Id::Broadcast:
-                    if (_d.can2) { const Mcp2518Source::Status c = _d.can2->read(); o["on"] = true; o["state"] = c.fps ? "live" : "quiet"; o["fps"] = c.fps; }
-                    else { o["on"] = false; o["state"] = "off"; }
-                    break;
-                case Diag::Sources::Id::Climate:
-                    o["on"] = v.on; o["interval"] = v.intervalS; o["state"] = v.state; o["agoMs"] = v.lastAgoMs; break;
-                case Diag::Sources::Id::Indicators:
-                    o["on"] = v.uchOn; o["interval"] = v.uchIntervalS; o["state"] = v.uchState; o["agoMs"] = v.uchAgoMs; break;
-                case Diag::Sources::Id::EngineStop:
-                    o["on"] = v.engOn; o["state"] = v.engState; o["agoMs"] = v.engAgoMs; break;
-                case Diag::Sources::Id::EngineWatch:
-                    o["on"] = v.watchOn; o["interval"] = v.watchIntervalS; o["state"] = v.watchState; break;
-                case Diag::Sources::Id::DdtWatch:
-                    o["on"] = App::CarDiag::ddtOn(); o["state"] = App::CarDiag::ddtState(); break;
-                default: {                    // the other blocks
-                    App::CarDiag::BlockView bv;
-                    App::CarDiag::blockView(Diag::Sources::block(s.id), bv);
-                    o["on"] = bv.on; o["interval"] = bv.intervalS; o["state"] = bv.state;
-                    if (bv.agoMs) o["agoMs"] = bv.agoMs;
-                    if (bv.dtcN >= 0) o["dtc"] = bv.dtcN;
-                    break;
-                }
-            }
-            if (s.interval) { o["intervalMin"] = s.ivMin; o["intervalMax"] = s.ivMax; }
-            if (s.warn) o["warn"] = s.warn;
-            JsonArray sg = o["signals"].to<JsonArray>();
-            for (uint8_t k = 0; k < s.nSigs; ++k) sg.add(Vehicle::meta(s.sigs[k]).name);
-        }
-        return replyDoc(r, d);
-    });
-    route("/api/sources", HTTP_POST, [](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        Diag::Sources::Id id;
-        if (!Diag::Sources::find(d["id"] | "", id)) return r->reply(400, "text/plain", "param id");
-        App::CarDiag::View v;
-        App::CarDiag::view(v);
-        const bool hasOn = d["on"].is<bool>();
-        const bool on = d["on"] | false;
-        const char* why = nullptr;
-        switch (id) {
-            case Diag::Sources::Id::Climate: {
-                const int iv = d["intervalS"].is<int>() ? d["intervalS"].as<int>() : v.intervalS;
-                if (iv < App::CarDiag::INTERVAL_MIN_S || iv > App::CarDiag::INTERVAL_MAX_S) return r->reply(400, "text/plain", "param intervalS");
-                why = App::CarDiag::set(hasOn ? on : v.on, (uint8_t)iv);
-                break;
-            }
-            case Diag::Sources::Id::Indicators:
-                if (d["intervalS"].is<int>()) {
-                    const int iv = d["intervalS"].as<int>();
-                    if (iv < App::CarDiag::UCH_IV_MIN_S || iv > App::CarDiag::UCH_IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
-                    why = App::CarDiag::setUchInterval((uint16_t)iv);
-                }
-                if (!why && hasOn) why = App::CarDiag::setUch(on);
-                break;
-            case Diag::Sources::Id::EngineStop:  if (hasOn) why = App::CarDiag::setEng(on); break;
-            case Diag::Sources::Id::EngineWatch:
-                if (d["intervalS"].is<int>()) {
-                    const int iv = d["intervalS"].as<int>();
-                    if (iv < App::CarDiag::WATCH_IV_MIN_S || iv > App::CarDiag::WATCH_IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
-                    why = App::CarDiag::setWatchInterval((uint8_t)iv);
-                }
-                if (!why && hasOn) why = App::CarDiag::setWatch(on);
-                break;
-            case Diag::Sources::Id::DdtWatch:    if (hasOn) why = App::CarDiag::setDdt(on); break;
-            case Diag::Sources::Id::Broadcast:   return r->reply(400, "text/plain", "param id");   // passive
-            default: {                                                  // the other blocks
-                const uint8_t b = Diag::Sources::block(id);
-                if (d["intervalS"].is<int>()) {
-                    const int iv = d["intervalS"].as<int>();
-                    if (iv < Diag::Blocks::IV_MIN_S || iv > Diag::Blocks::IV_MAX_S) return r->reply(400, "text/plain", "param intervalS");
-                    why = App::CarDiag::setBlockInterval(b, (uint16_t)iv);
-                }
-                if (!why && hasOn) why = App::CarDiag::setBlock(b, on);
-                break;
-            }
-        }
-        if (why) return r->reply(400, "text/plain", why);
-        return r->reply(200, "application/json", "{\"ok\":true}");
-    });
-
-    // ---- /api/watch — the DDT watch's rows (CAN architecture §2.5, step 9) ----
-    // GET {on, rows:[{...the car file's row..., state, value?, agoMs?}]};
-    // POST {rows:[...]}: the whole set, checked (CarFile::getWatch) and saved
-    // to the car file; the switch is /api/sources' ddt_watch.
-    route("/api/watch", HTTP_GET, [](PsychicRequest* r) {
-        Diag::Ddt::RowSet rs;
-        App::CarDiag::watchRows(rs);
-        App::CarDiag::WatchView v;
-        App::CarDiag::watchView(v);
-        JsonDocument d(&PsramJson::instance());
-        d["on"] = App::CarDiag::ddtOn();
-        d["state"] = App::CarDiag::ddtState();
-        JsonArray a = d["rows"].to<JsonArray>();
-        for (uint8_t i = 0; i < rs.n; ++i) {
-            JsonObject o = a.add<JsonObject>();
-            CarFile::watchRowTo(o, rs.rows[i]);
-            if (i < v.n) {
-                o["state"] = v.r[i].state;
-                if (v.r[i].have) { o["value"] = v.r[i].v; o["agoMs"] = v.r[i].agoMs; }
-            }
-        }
-        return replyDoc(r, d);
-    });
-    route("/api/watch", HTTP_POST, [](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        JsonDocument w(&PsramJson::instance());
-        w["watch"] = d["rows"];
-        Diag::Ddt::RowSet rs;
-        if (const char* why = CarFile::getWatch(w.as<JsonObjectConst>(), rs)) return r->reply(400, "text/plain", why);
-        // For this run only: the board keeps no car file since 2.0 (the
-        // built-in rows come back at the next start; the watch moves to the app).
-        App::CarDiag::setWatchRows(rs);
+            if (const char* why = App::CarDiag::setEng(d["eng"].as<bool>())) return r->reply(400, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
     // ---- /api/obd — the board as an OBD adapter (docs/design/obd-adapter.md) ----
     // GET: the switch, the arm, the counters, the pair table. POST {on?, arm?}:
-    // on is saved; arm (clear / write for 10 min) only standing.
+    // on is saved; arm (clear / write for 10 min) only standing. The requests
+    // themselves come over the link (DIAG_REQ, the ELM channel).
     route("/api/obd", HTTP_GET, [](PsychicRequest* r) {
         App::CarDiag::ObdView v;
         App::CarDiag::obdView(v);
@@ -568,14 +311,15 @@ void WebUi::routesDiag()
             d["lastTx"] = t;
             d["lastAgoMs"] = v.lastAgoMs;
         }
-        {                             // the ELM327 (Companion's bridge, /api/obd/elm)
+        {                             // the ELM channel (the app's TCP 35000 over the link)
             App::ObdElm::Stats s;
             App::ObdElm::stats(s);
             JsonObject e = d["elm"].to<JsonObject>();
-            e["owner"] = s.owner;
+            e["open"] = s.open;
             e["commands"] = s.commands;
             e["sessions"] = s.sessions;
             e["busy"] = s.busy;
+            e["dropped"] = s.dropped;
         }
         JsonArray ids = d["ids"].to<JsonArray>();
         for (size_t i = 0; i < Diag::Obd::pairCount(); ++i) {
@@ -590,121 +334,11 @@ void WebUi::routesDiag()
     route("/api/obd", HTTP_POST, [](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        if (d["on"].is<bool>()) {
+        if (d["on"].is<bool>())
             if (const char* why = App::CarDiag::setObd(d["on"].as<bool>())) return r->reply(400, "text/plain", why);
-            if (d["on"].as<bool>()) App::ObdElm::start();
-        }
         if (d["arm"].is<bool>())
             if (const char* why = App::CarDiag::obdArm(d["arm"].as<bool>())) return r->reply(403, "text/plain", why);
         return r->reply(200, "application/json", "{\"ok\":true}");
-    });
-
-    // The OBD routes never wait (CAN architecture step 5): a POST hands the
-    // work over and answers 202 {id}; GET ?id=N answers 202 {state:wait}
-    // until the result, which it hands out once; 404 obd_gone after that, or
-    // after 30 s uncollected.
-    auto obdStatus = [](const char* c) {
-        return !strcmp(c, "obd_param") ? 400 : !strcmp(c, "obd_busy") ? 409 :
-               (!strcmp(c, "obd_quiet") || !strcmp(c, "obd_fault") || !strcmp(c, "obd_trial") ||
-                !strcmp(c, "obd_tx") || !strcmp(c, "obd_mem")) ? 503 : 403;
-    };
-    auto accepted = [](PsychicRequest* r, uint32_t id) {
-        char b[32];
-        snprintf(b, sizeof(b), "{\"id\":%u}", (unsigned)id);
-        return r->reply(202, "application/json", b);
-    };
-    auto idOf = [](PsychicRequest* r) -> uint32_t {
-        return r->hasParam("id") ? (uint32_t)strtoul(r->getParam("id")->value().c_str(), nullptr, 10) : 0;
-    };
-
-    // POST {sid, cmd} | {sid, close:true}: one ELM327 command of Companion's
-    // bridge, run by the ELM task (App::ObdElm); GET ?id=N: the ELM's text.
-    route("/api/obd/elm", HTTP_POST, [obdStatus, accepted](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        const char* sid = d["sid"] | "";
-        if (d["close"] | false) {
-            App::ObdElm::httpClose(sid);
-            return r->reply(200, "application/json", "{\"ok\":true}");
-        }
-        uint32_t id = 0;
-        if (const char* why = App::ObdElm::httpSubmit(sid, d["cmd"] | "", id)) return r->reply(obdStatus(why), "text/plain", why);
-        return accepted(r, id);
-    });
-    route("/api/obd/elm", HTTP_GET, [obdStatus, idOf](PsychicRequest* r) {
-        constexpr size_t CAP = 16384;
-        char* out = (char*)heap_caps_malloc(CAP + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!out) return r->reply(503, "text/plain", "obd_mem");
-        size_t len = 0;
-        const char* code = "";
-        const App::ObdElm::Poll p = App::ObdElm::httpPoll(idOf(r), out, CAP, len, code);
-        esp_err_t e;
-        if (p == App::ObdElm::Poll::Pending) e = r->reply(202, "application/json", "{\"state\":\"wait\"}");
-        else if (p == App::ObdElm::Poll::Gone) e = r->reply(404, "text/plain", "obd_gone");
-        else if (code[0]) e = r->reply(obdStatus(code), "text/plain", code);
-        else { out[len] = 0; e = r->reply(200, "text/plain", out); }
-        heap_caps_free(out);
-        return e;
-    });
-
-    // POST {tx:"7E0", req:"2180", rx?:"7E8", timeoutMs?}: one request, the
-    // board does ISO-TP; 202 {id}. GET ?id=N: {st, resp?, nrc?, rx?, ms} for an
-    // exchange that ran; a refusal is a status and a code (CarDiag::obdSubmit).
-    route("/api/obd/req", HTTP_POST, [obdStatus, accepted](PsychicRequest* r) {
-        JsonDocument d(&PsramJson::instance());
-        if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
-        auto hexId = [](const char* s, uint32_t& out) {
-            if (!s || !*s || strlen(s) > 3) return false;
-            char* e = nullptr;
-            out = strtoul(s, &e, 16);
-            return e && !*e;
-        };
-        App::CarDiag::ObdReq q;
-        const char* hs = d["req"] | "";
-        if (!hexId(d["tx"] | "", q.tx)) return r->reply(400, "text/plain", "obd_param");
-        if (d["rx"].is<const char*>() && !hexId(d["rx"] | "", q.rx)) return r->reply(400, "text/plain", "obd_param");
-        if (!strlen(hs)) return r->reply(400, "text/plain", "obd_param");
-        q.timeoutMs = d["timeoutMs"] | (int)Diag::Obd::TIMEOUT_DEFAULT_MS;
-        uint8_t* req = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!req) return r->reply(503, "text/plain", "obd_mem");
-        const int n = parseHex(hs, req, Diag::Obd::MSG_MAX);
-        if (n <= 0) { heap_caps_free(req); return r->reply(400, "text/plain", "obd_param"); }
-        q.req = req;
-        q.n = (uint16_t)n;
-        uint32_t id = 0;
-        const char* why = App::CarDiag::obdSubmit(q, id);    // copies the bytes into the ticket
-        heap_caps_free(req);
-        if (why) return r->reply(obdStatus(why), "text/plain", why);
-        return accepted(r, id);
-    });
-    route("/api/obd/req", HTTP_GET, [obdStatus, idOf](PsychicRequest* r) {
-        // The reply and its hex in PSRAM: up to 4095 bytes.
-        uint8_t* buf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX + 2 * Diag::Obd::MSG_MAX + 96, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!buf) return r->reply(503, "text/plain", "obd_mem");
-        uint8_t* rep = buf;
-        char* txt = (char*)(buf + Diag::Obd::MSG_MAX);
-        App::CarDiag::ObdRes res;
-        const App::CarDiag::ObdPoll p = App::CarDiag::obdPoll(idOf(r), res, rep, Diag::Obd::MSG_MAX);
-        esp_err_t e;
-        if (p == App::CarDiag::ObdPoll::Pending) e = r->reply(202, "application/json", "{\"state\":\"wait\"}");
-        else if (p == App::CarDiag::ObdPoll::Gone) e = r->reply(404, "text/plain", "obd_gone");
-        else if (res.code[0]) e = r->reply(obdStatus(res.code), "text/plain", res.code);
-        else {
-            size_t k = snprintf(txt, 64, "{\"st\":\"%s\",\"ms\":%u", res.st, (unsigned)res.ms);
-            if (res.nrc) k += snprintf(txt + k, 16, ",\"nrc\":\"%02X\"", res.nrc);
-            if (res.respId) k += snprintf(txt + k, 20, ",\"rx\":\"%03X\"", (unsigned)res.respId);
-            if (res.len) {
-                k += snprintf(txt + k, 12, ",\"resp\":\"");
-                static const char H[] = "0123456789ABCDEF";
-                for (uint16_t i = 0; i < res.len; ++i) { txt[k++] = H[rep[i] >> 4]; txt[k++] = H[rep[i] & 15]; }
-                txt[k++] = '"';
-            }
-            txt[k++] = '}';
-            txt[k] = 0;
-            e = r->reply(200, "application/json", txt);
-        }
-        heap_caps_free(buf);
-        return e;
     });
 }
 #endif

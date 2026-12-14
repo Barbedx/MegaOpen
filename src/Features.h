@@ -47,8 +47,8 @@
 #define FEATURE_RECOVERY 0
 #endif
 
-// The climate ECU's `21 C1` on CAN A (src/app/CarDiag.h, src/diag/ClimDiag.h):
-// the one transmit on the car bus, off until the owner switches it on.
+// CAN A's transmit (src/app/CarDiag.h): the app's diagnostic requests through
+// the firewall (src/diag/ObdGate.h) and the engine stop-frame (src/diag/EngStop.h).
 #ifndef FEATURE_DIAG
 #define FEATURE_DIAG 0
 #endif

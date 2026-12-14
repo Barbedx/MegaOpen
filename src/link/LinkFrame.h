@@ -33,6 +33,10 @@ namespace Link
         RING_STAT  = 0x62,   // main (§8): u8 ring -> RING_INFO
         RING_PULL  = 0x63,   //   u8 ring, 0, u16 0, u32 seg, u32 offset, u32 maxBytes -> RING_DATA...
         RING_ACK   = 0x64,   //   u8 ring, 0, u16 0, u32 seg -> RESULT
+        DIAG_REQ   = 0x70,   // main (§10): u32 tx, u32 rx, u16 timeoutMs, u16 n, request -> DIAG_RESP...
+        ELM_OPEN   = 0x71,   // main (§11): the ELM session (as ATZ) -> RESULT
+        ELM_IN     = 0x72,   //   the client's bytes, any split
+        ELM_CLOSE  = 0x73,   //   -> RESULT
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
         LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
@@ -43,6 +47,8 @@ namespace Link
         CAN_FRAMES = 0xE0,   // the live stream's batches (MoData.h liveBatch)
         RING_INFO  = 0xE2,
         RING_DATA  = 0xE3,
+        DIAG_RESP  = 0xF0,   // MoData.h diagRespFrame
+        ELM_OUT    = 0xF2,   // the ELM's text; FIN with the prompt
     };
 
     // RESULT's code (mo-protocol-2.0.md §15).

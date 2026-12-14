@@ -301,7 +301,7 @@ void WebUi::routes()
     routesCan();             // WebUiCan.cpp: /api/can/ids, /api/can/sniff
 #endif
 #if FEATURE_DIAG
-    routesDiag();            // WebUiMap.cpp: /api/diag, sources, watch, obd
+    routesDiag();            // WebUiMap.cpp: /api/diag (the stop-frame), /api/obd
 #endif
     routesAlerts();          // WebUiMap.cpp: /api/alerts, /api/live
     routesCanbox();          // WebUiCan.cpp: /api/messages, /api/canbox/last

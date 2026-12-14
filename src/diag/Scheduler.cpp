@@ -1,5 +1,5 @@
 #include "Scheduler.h"
-#include "ClimDiag.h"
+#include "EngStop.h"
 #include <string.h>
 
 namespace Diag
@@ -140,7 +140,6 @@ namespace Diag
             for (uint8_t i = 0; i < _n; ++i) {
                 Port& p = *_ports[i];
                 if (!p._queued) continue;
-                if (_excl && &p != _excl) continue;            // the sweep alone
                 if (!p._app && held(p._tx, now)) continue;     // the app talks to this ECU: wait
                 if (!_bucket.take((uint16_t)(Obd::framesFor(p._n) + 1), now)) break;   // our pace: later
                 if (!_tx) {

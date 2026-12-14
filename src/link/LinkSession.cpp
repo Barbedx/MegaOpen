@@ -12,6 +12,10 @@
 #endif
 #include "../app/CarTask.h"
 #include "../app/Rings.h"
+#if FEATURE_DIAG
+#include "../app/CarDiag.h"
+#include "../app/ObdElm.h"
+#endif
 #include <esp_timer.h>
 #include "../app/HuBright.h"
 #include "../media/AppBeat.h"
@@ -122,7 +126,7 @@ namespace Link
     // ring data only when none of these has anything, paced.
     bool Session::nextData(uint32_t now)
     {
-        if (lastWordsOne() || liveOne()) return true;
+        if (lastWordsOne() || diagOne() || elmOne() || liveOne()) return true;
         for (uint8_t k = 0; k < 2; ++k) {
             const uint8_t p = (uint8_t)((_rr + k) % 2);
             if (p == 0 ? pumpOne(now) : eventOne(now)) {
@@ -254,6 +258,86 @@ namespace Link
 #endif
     }
 
+    // ---- protocol 3: the diagnostic request, the ELM channel ---------------------
+    void Session::diagRefuse(uint16_t chan, uint8_t code)
+    {
+        uint8_t p[DIAG_RESP_HEAD];
+        bool last;
+        diagRespFrame(3 /* refused */, code, 0, 0, 0, nullptr, p, last);
+        control(DIAG_RESP, FIN, chan, p, sizeof(p));
+    }
+
+    void Session::diagReq(const Frame& f)
+    {
+#if FEATURE_DIAG
+        DiagReq q;
+        if (!parseDiagReq(f.payload, f.len, q)) return result(f.type, f.chan, Result::Bad);
+        // One of ours in flight: the next one is refused, never queued.
+        if (_diag.on) return diagRefuse(f.chan, (uint8_t)Diag::Refusal::Busy);
+        const Diag::Refusal r = App::CarDiag::submit(App::CarDiag::Who::Link, q.tx, q.rx, q.req, q.n, q.timeoutMs);
+        if (r != Diag::Refusal::None) return diagRefuse(f.chan, (uint8_t)r);
+        _diag.on = true;
+        _diag.chan = f.chan;
+        _diag.off = 0;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    bool Session::diagOne()
+    {
+#if FEATURE_DIAG
+        if (!_diag.on) return false;
+        Diag::DiagResult res;
+        const uint8_t* rep = nullptr;
+        if (!App::CarDiag::poll(App::CarDiag::Who::Link, res, rep)) return false;
+        bool last = false;
+        const size_t n = diagRespFrame((uint8_t)res.st, res.code, res.len, _diag.off, res.respId, rep, _body, last);
+        if (!fill(_data, DIAG_RESP, last ? FIN : 0, _diag.chan, _body, n)) return false;
+        _diag.off = (uint16_t)(_diag.off + (n - DIAG_RESP_HEAD));
+        if (last) {
+            App::CarDiag::release(App::CarDiag::Who::Link);
+            _diag.on = false;
+        }
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    bool Session::elmOne()
+    {
+#if FEATURE_DIAG
+        if (!_hello || !App::ObdElm::isOpen()) return false;
+        const size_t n = App::ObdElm::output(_body, MAX_PAYLOAD);
+        if (!n) return false;
+        return fill(_data, ELM_OUT, elmPrompt(_body, n) ? FIN : 0, 0, _body, n);
+#else
+        return false;
+#endif
+    }
+
+    void Session::elmFrame(const Frame& f)
+    {
+#if FEATURE_DIAG
+        switch (f.type) {
+            case ELM_OPEN:
+                if (!App::ObdElm::open()) return result(f.type, f.chan, Result::NoCap);
+                return result(f.type, f.chan, Result::Ok);
+            case ELM_IN:
+                if (!App::ObdElm::isOpen()) return result(f.type, f.chan, Result::State);
+                App::ObdElm::input(f.payload, f.len);
+                return;
+            case ELM_CLOSE:
+                App::ObdElm::close();
+                return result(f.type, f.chan, Result::Ok);
+            default: return;
+        }
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
     // Per session (§2): a new HELLO or the link down ends the live stream and
     // the pull; acks stay.
     void Session::dropSession()
@@ -265,6 +349,12 @@ namespace Link
         _lwOn = false;
         _lwAt = 0;
         _lwIdx = 0;
+#if FEATURE_DIAG
+        // A request in flight finishes on the bus; its reply is dropped.
+        if (_diag.on) App::CarDiag::release(App::CarDiag::Who::Link);
+        App::ObdElm::close();
+#endif
+        _diag.on = false;
     }
 
     // Control first, at frame boundaries; then data. As much as the pipe
@@ -492,7 +582,27 @@ namespace Link
                 o["lostFrames"] = i.lostFrames;
             }
 #endif
+#if FEATURE_DIAG
+            caps.add("diag");
+            caps.add("elm");
+#endif
         }
+#if FEATURE_DIAG
+        {
+            // The engine's stop-frame (decision 9): the last one this boot, its
+            // reply kept for the blackbox (mo-protocol-2.0.md §3 "stop").
+            App::CarDiag::StopView v;
+            App::CarDiag::stopView(v);
+            JsonObject o = d["stop"].to<JsonObject>();
+            o["on"] = v.on;
+            o["n"] = v.reads;
+            o["ev"] = v.event;
+            o["upMs"] = v.upMs;
+            o["st"] = v.st;
+            o["len"] = v.len;
+            o["dtc"] = v.dtcN;
+        }
+#endif
         const char* lw = nullptr;
         const size_t lwN = App::Rings::lastWords(lw);
         d["lw"] = lw ? lwN : 0;
@@ -577,6 +687,8 @@ namespace Link
             case RING_STAT:  ringStat(f); break;
             case RING_PULL:  ringPull(f); break;
             case RING_ACK:   ringAck(f); break;
+            case DIAG_REQ:   diagReq(f); break;
+            case ELM_OPEN: case ELM_IN: case ELM_CLOSE: elmFrame(f); break;
             default: break;        // an app newer than us: ignored
         }
     }

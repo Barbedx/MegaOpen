@@ -362,9 +362,11 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                 check(rel, src[i:j], FOREIGN_LOG, '%s: LOGQ, or count and log on a task of ours (R1)' % what,
                       i, src)
 
-# ---- CAN A: listen-only, but for CarDiag's reads (climate, UCH, engine) ---------------------------------
+# ---- CAN A: listen-only, but for the app's requests and the stop-frame (2.0) -----------------------
 # The car bus is written in one place: Mcp2518Source puts the chip in normal mode
-# and sends, and only CarDiag (through Diag::Exchange's allowlist) asks it to.
+# and sends, and only CarDiag asks it to, through the one scheduler (one
+# ISO-TP): the app's requests checked by Diag::Obd::check (the firewall), the
+# board's own stop-frame by Diag::allowed (src/diag/EngStop.h).
 TX_OWNER = 'src/bus/Mcp2518Source.cpp'
 TX_CALLERS = {'src/app/CarDiag.cpp'}
 for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
@@ -378,7 +380,21 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
                   'CAN A is listen-only: normal mode and sending live in Mcp2518Source only')
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
-                  'only CarDiag transmits on CAN A (its reads, src/diag/ClimDiag.h, and the OBD adapter, src/diag/ObdGate.h)')
+                  'only CarDiag transmits on CAN A (the app through the firewall, src/diag/ObdGate.h; the stop-frame, src/diag/EngStop.h)')
+# CarDiag's one send() is sendFrame, and sendFrame goes only to the scheduler:
+# no frame of CarDiag's reaches the bus beside the ISO-TP and its checks.
+cd_src = strip_comments(read('src/app/CarDiag.cpp'))
+if len(re.findall(r'\.\s*send\s*\(', cd_src)) != 1:
+    problems.append('src/app/CarDiag.cpp: one Mcp2518Source send(), in sendFrame (the scheduler\'s)')
+if len(re.findall(r'\bsendFrame\b', cd_src)) != 2 or not re.search(r'Diag::Scheduler\s+\w+\s*\(\s*sendFrame\b', cd_src):
+    problems.append('src/app/CarDiag.cpp: sendFrame is handed to Diag::Scheduler only, never called')
+# Every request of the app's port passes the firewall before it is queued.
+sch_body, _ = function_body(strip_comments(read('src/diag/Scheduler.cpp')), 'Port::startObd')
+if not sch_body or not re.search(r'\bObd::check\s*\(', sch_body):
+    problems.append('src/diag/Scheduler.cpp: Port::startObd() must ask Obd::check() (the firewall)')
+sch_body, _ = function_body(strip_comments(read('src/diag/Scheduler.cpp')), 'Port::start')
+if not sch_body or not re.search(r'\ballowed\s*\(', sch_body):
+    problems.append('src/diag/Scheduler.cpp: Port::start() must ask Diag::allowed() (the board\'s own reads)')
 # Normal mode only through the gate (bus/TxGate.h, 2.0): a heard bus, no latched fault.
 tx_src = strip_comments(read(TX_OWNER))
 body, _ = function_body(tx_src, 'Mcp2518Source::setTransmit')
