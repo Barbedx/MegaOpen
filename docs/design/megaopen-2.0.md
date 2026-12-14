@@ -598,3 +598,26 @@ above disagree, this section wins.
      render commands, as today; no app, no visualisation, the rest works.
    - Which screen shows what is set in the app and reaches the board with the
      firmware or its config (decision 7).
+6a. **CAN to flash: only on an event (owner chose "C").** The PSRAM ring
+   (§13, ~10 min change-only) is the normal store; on an event its content is
+   copied once into a raw flash partition, no filesystem, so it survives a
+   power cut.
+   - Events: the engine ECU's fault flags (0x181 b5 bit 7, 0x551 b3 bit 2,
+     the triggers the stop-frame uses today), "Save CAN" in the panel menu,
+     and the app's command.
+   - Store: a `blackbox` data partition of 2-3 slots, each the ring's size
+     (4 MB); each slot a header {magic, seq, event, time, length, crc} and the
+     v2 segments.
+   - **No erase stalls at the event**: a slot is erased ahead, one 4 kB sector
+     at a time with gaps (~1 sector/s, about 17 min for 4 MB), as soon as the
+     app has taken and acked its previous content. At the event only page
+     programs run (256 B, ~1 ms each, paced), never an erase. No slot erased:
+     the event is counted and logged, nothing is overwritten that the app has
+     not taken.
+   - **Start reads only the slot headers** (a fixed handful of reads), never
+     the data: time does not depend on how much is stored.
+   - The app pulls dumped slots after HELLO, stores them, acks; the slot is
+     then erased ahead for the next event.
+   - Continuous flash recording (every frame, always) is not done: its erase
+     stalls (~45 ms per sector, every ~0.6 s) would hit AFFA3, the UART and
+     CAN receive.
