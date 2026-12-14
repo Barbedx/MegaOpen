@@ -48,6 +48,8 @@
 #include "app/ObdElm.h"
 #include "app/NetHooks.h"
 #include "app/OtaTrial.h"
+#include "app/BootGuard.h"
+#include "app/SafeMode.h"
 #include "app/HuBright.h"
 #include "app/ScreenStore.h"
 #if FEATURE_GH_OTA || FEATURE_LOG_PUSH
@@ -112,6 +114,9 @@ static bool onSignalsRenamed()
 
 void setup()
 {
+    // The boot-loop guard first: a third fast crash goes back to the other
+    // image before anything else can crash again (src/app/BootGuard.h).
+    App::BootGuard::begin();
     AllocWatch::begin();   // counts only, from the first allocation on
 #if HEAP_SENTINEL
     HeapSentinel::begin();
@@ -140,13 +145,16 @@ void setup()
     LogBus::startTask(App::Plan::LOGBUS_PRIO, App::core(App::Plan::LOGBUS_CORE), App::Plan::LOGBUS_STACK);
 #if FEATURE_CAPTURE
     // The CAN recorder, after the flash log has mounted littlefs (they share
-    // it). The car task pushes into it from its first frame.
-    Capture::begin();
-    // The spill policy and «зберегти» ask whether the car stands (speed, handbrake).
-    Capture::setVehicle(&g_state);
+    // it). The car task pushes into it from its first frame. Not in safe
+    // mode: its /cap scan is what looped 1.23.5.
+    if (!App::BootGuard::safe()) {
+        Capture::begin();
+        // The spill policy and «зберегти» ask whether the car stands (speed, handbrake).
+        Capture::setVehicle(&g_state);
+    }
 #endif
     App::LogSetup::onShutdown();
-    App::Loop::registerTask();
+    if (!App::BootGuard::safe()) App::Loop::registerTask();
     g_logbusTaskId = App::Tasks::add("logbus", false);
     App::Tasks::setHandle(g_logbusTaskId, LogBus::task());
     // The supervisor runs on this tick, not on net_svc, which it watches.
@@ -157,6 +165,8 @@ void setup()
     });
     App::Boot::logReason();
     App::LogSetup::report(ringGrown);
+    App::BootGuard::report();
+    App::BootGuard::startButton();   // BOOT held 3 s: safe mode
 
     memMark("boot");
     // Tap the system log first, so boot output reaches the browser too.
@@ -164,6 +174,12 @@ void setup()
     Log::setLevel(LogLevel::INF);
 
     g_cfg.begin();
+    if (App::BootGuard::safe()) {
+        // The USB link, OTA and /api/status; nothing else (src/app/SafeMode.h).
+        App::SafeMode::start(g_cfg, g_web, g_wifi, App::KeyPath::engine(), App::KeyPath::map(),
+                             App::KeyPath::keySink());
+        return;
+    }
     // The head-unit protocol, before anything reads Canbox::activeProtocol()
     // (the settings registry, the hu task, the web, the car file).
     {
@@ -569,5 +585,6 @@ void setup()
 
 void loop()
 {
+    if (App::BootGuard::safe()) { vTaskDelay(pdMS_TO_TICKS(1000)); return; }   // safe mode: net_svc does it all
     App::Loop::pass();
 }

@@ -27,6 +27,7 @@
 #include "../app/CarTask.h"
 #include "../app/OtaMode.h"
 #include "../app/OtaTrial.h"
+#include "../app/BootGuard.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../utils/LogRing.h"
@@ -74,6 +75,8 @@ void WebUi::statusJson(JsonObject d)
         putTag(d);
         d["build"]     = MegaOpen::buildId();
         d["boots"]     = MegaOpen::bootNo();
+        // Safe mode (BootGuard.h): "button" or "boot_loop"; absent in a normal boot.
+        if (App::BootGuard::safe()) d["safe"] = ::BootGuard::safeName(App::BootGuard::safeWhy());
         // The update as it goes (App::OtaMode), whether this image is on its
         // trial, and the last update that did not stay and why (OtaTrial):
         // the app says "went back to ..., because ..." instead of "not back".

@@ -187,7 +187,7 @@ public:
     };
 
     void begin(Cfg::Config& cfg, Keys::KeyEngine& engine, Keys::KeyMap& map,
-               Sinks::CanboxUartSink& uart);
+               Sinks::CanboxUartSink& uart, bool safe = false);   // safe: App::SafeMode's few routes
     void loop();   // ElegantOTA's reboot after an upload
 
     // ---- what the routes read, set once before begin() (main.cpp) -------------
@@ -341,6 +341,7 @@ public:
 
 private:
     void routes();
+    void routesSafe();           // safe mode (App::SafeMode): "/", /api/status; OTA is ElegantOTA's
 
     // ---- Route table ----
     // Each _server.on() costs ~345 B of heap (34.5 kB for all routes). Instead

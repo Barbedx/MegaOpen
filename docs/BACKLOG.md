@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
+  (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
+  404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`
+  is 404 too, while the Pages workflow runs "success" after every release
+  (runs 49312206772, 49337061139, 49342967101). So the first-flash path in the
+  release notes and `installer/` reaches nothing, and the WebUSB descriptor's
+  URL (`USB_WEBUSB_URL`) too. Seen while looking for a way to unbrick mo-4580
+  in the car. Where: repo Settings › Pages, `.github/workflows/pages.yml`.
+- **2026-12-14: Companion's BoardFlash comment still says "confirms as soon as
+  it has started (START_MS = 15 s)".** The board now confirms after a minute
+  (fix/bootloop-guard, `OtaVerdict::CONFIRM_MS`); the wait itself (8 s + 40 x
+  3 s) covers it. Where: `android/.../update/BoardFlash.kt:14-20`.
+- **2026-12-14: `/api/status` in safe mode reads WiFi before WiFi is up.**
+  `statusJson` calls `WiFi.RSSI()`, `WiFi.softAPIP()` with no WiFi mode set
+  for the first 10 s of safe mode (fix/bootloop-guard); harmless on the bench
+  if the IDF error lines stay quiet, but noted. Where: `src/net/WebUiStatus.cpp`.
 - **2026-12-14: the car journal cannot record the range or the place.**
   `range` (`SIG_RANGE`) has no row in `src/vehicle/decode_defaults.inc`, so
   `/api/live` gives it only when pinned; the factory formula `range_calc`

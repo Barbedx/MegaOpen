@@ -138,7 +138,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | car CAN silent | `[can2]` autobaud, `ab=searching` | `src/bus/Mcp2518Source.*`, `Autobaud.*`, `src/app/CarTask.*` |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
 | web page broken | browser console | `web/js/*.js` (built into the image by `tools/gen_pages.py`), `src/net/WebUi*.cpp` |
-| OTA rolls back | `[ota]`, flash log `the last update did not stay` | `src/app/OtaTrial.*`, `OtaVerdict.*` (confirmed once every critical task runs, seconds after boot; reverted only if not started within 15 s or a crash before that) |
+| OTA rolls back / boot loop / safe mode | `[ota]`, `[boot]` (`boot-loop guard`, `SAFE MODE`), flash log `the last update did not stay`; `/api/status` `safe` | `src/app/OtaTrial.*`, `OtaVerdict.*` (confirmed after 60 s with every critical task running; reverted if not started within 15 s or a crash before the confirmation), `BootGuard.*` (3 crashes under 60 s on one slot: the other slot; none to go to: safe mode; BOOT held 3 s: safe mode), `SafeMode.*` (USB link, OTA, `/api/status`; the AP after 10 s with no app on USB) |
 | reboots / heap low | `[hb]`, `[mem]`, flash log | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | WiFi / AP | `/api/wifi` | `src/net/WifiManager.*` |
 | web installer / WiFi from USB (Improv) | `[improv]`, `[wifi] improv:` | `installer/`, `tools/stage_installer.py`, `.github/workflows/pages.yml`; `src/net/Improv.*`, `ImprovSerial.*` |
