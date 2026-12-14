@@ -23,7 +23,7 @@ a USB-CAN adapter.
 | CAN A (MCP2518FD) | rx stream; tx only through the firewall (§2.3) | gs_usb ↔ app |
 | encoders (2) | sampling, decoding, debouncing (`src/input/*`, `KnobSource`) | events → app |
 | LED rings | the strip driver only | colours / pattern ← app |
-| UART (canbox to the HU's MCU) | a byte pipe with its framing and ACK handling, plus the board's own key and volume frames (§7) | ↔ app |
+| UART (canbox to the HU's MCU) | the canbox emitter as today (`Rav4Emitter`, framing, periods, ACKs, 0x90 replies, keys and volume), fed by the few CAN rows its fields need; what goes in which field is a config file (§7.3) | config ← app; HU's bytes → app |
 | panel bus + AFFA3 | see §4 | |
 | WiFi | off, but in safe mode: AP + one OTA endpoint (§3) | |
 | OTA, boot-loop guard, safe mode | yes (§3) | |
@@ -40,8 +40,9 @@ a USB-CAN adapter.
   Scanner on the tablet);
 - CAN capture and the car journal (the app records the gs_usb stream);
 - logs (kept and pushed by the app), the cloud, settings sync, releases;
-- the canbox data frames (the Rav4 emitter: doors, climate panel, trip); the
-  key frames stay on the board (§7.2, §7.3);
+- the canbox field editor («Мапа» › Поля on the web page): the app edits and
+  keeps the UART config and sends it to the board; the frames themselves stay
+  the board's (§7.3);
 - what the encoders do (volume, menu, track) and what the rings show.
 
 ## 2. The USB protocol
@@ -202,10 +203,9 @@ leave the board, which is most of the panel's RAM and flash today.
   leaves the car build);
 - NetJob, LogPush, Cloud, CfgSync, GhOta, the TLS roots;
 - littlefs: the flash log, the CAN recorder (capwr), the screen store;
-- ObdElm (TCP 35000), CarDiag's polls, the decode / formula / rule engines,
-  Derived, the sniffer;
-- UiTask's screens, PanelMenu, media panes, HuTask's emitter (the UART becomes
-  a pipe).
+- ObdElm (TCP 35000), CarDiag's polls, the formula / rule engines, the
+  sniffer; the decode table shrinks to the rows the UART config names;
+- UiTask's screens, PanelMenu, media panes; the emitter stays (§7.3).
 
 Kept as code but out of the car build: `env:direct` and the resistive / matrix
 keys (never delete them).
@@ -230,11 +230,11 @@ included.
 | 4 | The app decodes: decode map, State, formulas, derived, rules in Kotlin, in shadow beside the board's, compared over a week of drives | nothing in shadow | 40 |
 | 5 | Diagnostics in the app: scheduler + polls over gs_usb, ELM on the HU's loopback; CarDiag and ObdElm leave the board | climate panel, stop-frame need the app | 24 |
 | 6 | Knobs and rings over the MO link: events to the app, colours from it; the app decides the actions while it runs; with no app the board's own key and volume codes on the UART (§7.2) | nothing: keys work with or without the app | 12 |
-| 7 | UART as a pipe: the app's canbox frames, the board's key frames merged in (§7.3) | car data on DUDU's screens needs the app; keys do not | 16 |
+| 7 | UART config instead of the editor: the board keeps sending as today (emitter, keys, volume); the field table and the CAN rows behind it become one config file the app edits and sends over the MO link (stored in NVS through a `Migrations` step); the web editor goes in step 9 | nothing: DUDU's screens keep working without the app; editing moves to the app | 12 |
 | 8 | Panel UI in the app (§4); the board's fallback screen | panel menu and screens need the app | 40 |
 | 9 | Remove web, cloud, BLE, littlefs, the engines; MO messages replace HTTP-over-link; WiFi only in safe mode | no web page, no AP in normal use, no phone/laptop over WiFi; dev access over USB | 24 |
 
-About 230 h. Step 0 is urgent and stands alone. Steps 1-2 come before
+About 225 h. Step 0 is urgent and stands alone. Steps 1-2 come before
 anything that moves a feature, so every later step lands on a board the
 tablet can bring back. Steps 4-8 keep the board's version until the app's
 matches it. Step 9 is last: it is where the memory comes back.
@@ -250,9 +250,12 @@ keys during HU boot and sleep, gs_usb + firewall with pyren on the tablet.
 2. **Knobs and panel keys with no app** (HU booting, app dead): the board
    sends the keys and the volume on the UART itself, as a canbox does
    (today's RAV4 key codes).
-3. **The canbox UART with the app**: the board adds the key frames itself,
-   the app sends everything else (doors, climate, trip...). The board merges
-   the two streams at frame boundaries, keys first.
+3. **The canbox UART** (owner, 2026-12-14, later the same day: "we send to
+   the UART as we did, a config instead of the editor"): the board forms every
+   UART frame itself, as now (data, keys, volume), from the CAN rows its fields
+   need. Which signal goes to which field, and those rows, are a config the app
+   edits and sends; the web editor goes. The UART works with or without the
+   app.
 4. **The board's captures and flash log** are pulled to the app first, then
    the flash is erased with the new partition table (step 2).
 5. **BOOT in the car**: still open, the owner will check whether it can be
