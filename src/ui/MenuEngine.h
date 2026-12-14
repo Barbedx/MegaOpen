@@ -92,6 +92,7 @@ namespace MenuUi
         Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
         TestScreen, // «Test: text offset» chosen; the menu shut (the glue toggles it)
         Recovery,   // «Yes, recovery» chosen; the menu shut (the glue restarts into the recovery image)
+        SaveCan,    // «Save CAN» chosen; the menu shut (the glue starts a blackbox event)
     };
 
     class Engine {
@@ -105,6 +106,9 @@ namespace MenuUi
         // «Recovery mode» under «Reboot board» (docs/design/megaopen-2.0.md
         // §14, decision 3): only where the image has a recovery image to go to.
         void offerRecovery(bool on) { _recovery = on; }
+        // «Save CAN» beside «Reboot board» (decision 6a): only where the image
+        // has the blackbox.
+        void offerSaveCan(bool on) { _saveCan = on; }
 
         // Opens at the root, cursor on the first row after "< Exit".
         void open();
@@ -155,7 +159,7 @@ namespace MenuUi
         // those «Yes».
         enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
                                     Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen,
-                                    RecoveryAsk, Recovery };
+                                    RecoveryAsk, Recovery, SaveCan };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 
@@ -170,6 +174,7 @@ namespace MenuUi
         const CarView*    _car = nullptr;
         const AddressView* _addr = nullptr;
         bool               _recovery = false;
+        bool               _saveCan = false;
         bool    _open = false;
         bool    _editing = false;
         int32_t _editValue = 0;

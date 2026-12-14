@@ -1,4 +1,5 @@
 #include "Rings.h"
+#include "Blackbox.h"
 #include "NetHooks.h"
 #include <ArduinoJson.h>
 #include "Housekeeping.h"
@@ -121,6 +122,13 @@ namespace App
                     char rl[200];
                     App::Rings::statusLine(rl, sizeof(rl));
                     LOGS("rings", "%s", rl + 8);   // past "[rings] "
+                }
+#endif
+#if FEATURE_BLACKBOX
+                {
+                    char bl[160];
+                    App::Blackbox::statusLine(bl, sizeof(bl));
+                    LOGS("bb", "%s", bl + 5);      // past "[bb] "
                 }
 #endif
                 // logq drops = LOGQ records (foreign contexts, utils/LogQ.h) lost to a

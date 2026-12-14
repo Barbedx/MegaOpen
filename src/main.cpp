@@ -25,6 +25,7 @@
 #include "utils/HeapSentinel.h"
 #include "utils/AllocWatch.h"
 #include "app/Rings.h"
+#include "app/Blackbox.h"
 #include "app/Supervisor.h"
 #include "app/Rt.h"
 #include "app/BootLog.h"
@@ -137,6 +138,8 @@ void setup()
     });
     App::Boot::logReason();
     App::Rings::bootKnown();
+    // The blackbox's slot headers (one read each) and its task (src/app/Blackbox.h).
+    App::Blackbox::begin();
     App::LogSetup::report(ringGrown);
 #if FEATURE_RECOVERY
     Boot::CrashGuard::report();
@@ -212,6 +215,14 @@ void setup()
             delay(300);                 // the glass gets its clear
             Boot::CrashGuard::restartRecovery();
         };
+#endif
+#if FEATURE_BLACKBOX
+        if (App::Blackbox::on())
+            m.saveCan = [] {
+                uint32_t seq = 0;
+                const App::Blackbox::Save r = App::Blackbox::save(::Rings::Bb::Event::Menu, seq);
+                if (r == App::Blackbox::Save::Ok) LOGI("menu", "save CAN: blackbox event seq %lu", (unsigned long)seq);
+            };
 #endif
         App::PanelMenu::begin(m);
     }

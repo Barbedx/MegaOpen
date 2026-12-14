@@ -188,6 +188,12 @@ namespace Link
         void ringStat(const Frame& f);
         void ringPull(const Frame& f);
         void ringAck(const Frame& f);
+        // The blackbox (§9): its list, pull (the one pull), ack and save.
+        void bbList(const Frame& f);
+        void bbPull(const Frame& f);
+        void bbAck(const Frame& f);
+        void bbSave(const Frame& f);
+        bool bbOne(uint32_t now);
         bool lastWordsOne();
         bool liveOne();
         // The diagnostic request and the ELM channel (§10, §11): one DIAG_REQ
@@ -206,8 +212,11 @@ namespace Link
         DiagOut      _diag;
         bool ringOne(uint32_t now);
         void dropSession();
+        // The one pull (§8, §9): a ring's segment, or a blackbox slot (bb:
+        // ring = the slot, seg = its seq).
         struct Pull {
             bool     on = false;
+            bool     bb = false;
             uint8_t  ring = 0;
             uint16_t chan = 0;
             uint32_t seg = 0, off = 0, left = 0;   // left: bytes still to send (maxBytes)

@@ -205,6 +205,19 @@ namespace App
             return res;
         }
 
+        Res head(uint8_t ring, uint32_t seg, uint8_t* out, uint32_t max, uint32_t& n, uint32_t& len)
+        {
+            Ring* r = ringOf(ring);
+            n = len = 0;
+            if (!r) return Res::Range;
+            bool closed = false;
+            portENTER_CRITICAL(&r->mux);
+            const Res res = r->ring.read(seg, 0, out, max, n, closed);
+            if (res == Res::Ok) len = r->ring.lenOf(seg);
+            portEXIT_CRITICAL(&r->mux);
+            return res;
+        }
+
         bool small() { return s_small; }
         uint32_t ringBytes(uint8_t ring) { const Ring* r = ringOf(ring); return r ? r->bytes : 0; }
         uint32_t segBytes(uint8_t ring) { return ring == CAN ? CAN_SEG : ring == LOG ? LOG_SEG : 0; }

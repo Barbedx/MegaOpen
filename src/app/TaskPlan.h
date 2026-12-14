@@ -108,6 +108,15 @@ namespace App
         constexpr int         ELM_CORE  = 0;
         constexpr uint32_t    ELM_STACK = 4096;
 
+        // The blackbox (src/app/Blackbox.h): every write and erase of the
+        // `blackbox` partition. A dump is one 256-byte page program every
+        // 3 ms (each stalls both cores' cache ~1 ms), the erase-ahead one
+        // 4 kB sector a second (~45 ms); sleeps otherwise. Below everything,
+        // on core 0; not watched (a flash op may hold it).
+        constexpr UBaseType_t BB_PRIO  = 1;
+        constexpr int         BB_CORE  = 0;
+        constexpr uint32_t    BB_STACK = 4096;
+
         // LogBus (src/utils/LogBus.h): below everything, on core 0.
         // 4096: the sinks format a timestamp.
         constexpr UBaseType_t LOGBUS_PRIO  = 1;

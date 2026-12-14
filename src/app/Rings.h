@@ -49,6 +49,11 @@ namespace App
         ::Rings::Res read(uint8_t ring, uint32_t seg, uint32_t off, uint8_t* out, uint32_t max,
                           uint32_t& n, bool& closed);
         ::Rings::Res ack(uint8_t ring, uint32_t seg);
+        // The blackbox's copy (App::Blackbox, the bb task): a segment's
+        // first max bytes (its header) and its length, taken together under
+        // the lock, so the copied header says where the copy ends even while
+        // the newest segment grows.
+        ::Rings::Res head(uint8_t ring, uint32_t seg, uint8_t* out, uint32_t max, uint32_t& n, uint32_t& len);
         bool small();          // the CAN ring is CAN_SMALL
         uint32_t ringBytes(uint8_t ring);
         uint32_t segBytes(uint8_t ring);

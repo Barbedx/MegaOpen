@@ -12,6 +12,7 @@
 #endif
 #include "../app/CarTask.h"
 #include "../app/Rings.h"
+#include "../app/Blackbox.h"
 #if FEATURE_DIAG
 #include "../app/CarDiag.h"
 #include "../app/ObdElm.h"
@@ -169,6 +170,7 @@ namespace Link
     {
 #if FEATURE_RINGS
         if (!_pull.on || !_hello || !_pacer.may(now)) return false;
+        if (_pull.bb) return bbOne(now);
         const uint32_t want = _pull.left < RING_DATA_MAX ? _pull.left : (uint32_t)RING_DATA_MAX;
         uint32_t n = 0;
         bool closed = false;
@@ -234,6 +236,7 @@ namespace Link
         const ::Rings::Res r = App::Rings::read(rp.ring, rp.seg, rp.offset, _body, 0, n, closed);
         if (r != ::Rings::Res::Ok)
             return result(f.type, f.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+        _pull.bb = false;
         _pull.ring = rp.ring;
         _pull.chan = f.chan;
         _pull.seg = rp.seg;
@@ -256,6 +259,100 @@ namespace Link
 #else
         result(f.type, f.chan, Result::NoCap);
 #endif
+    }
+
+    // ---- protocol 3: the blackbox (§9) -----------------------------------------------
+    void Session::bbList(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        BbEntry e[App::Blackbox::SLOTS];
+        const uint8_t n = App::Blackbox::list(e, App::Blackbox::SLOTS);
+        uint8_t p[BB_INFO_HEAD + App::Blackbox::SLOTS * BB_ENTRY_LEN];
+        bbInfoHead(n, p);
+        for (uint8_t i = 0; i < n; ++i) bbEntryPayload(e[i], p + BB_INFO_HEAD + i * BB_ENTRY_LEN);
+        control(BB_INFO, FIN, f.chan, p, BB_INFO_HEAD + (size_t)n * BB_ENTRY_LEN);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::bbPull(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        BbPull bp;
+        if (!parseBbPull(f.payload, f.len, bp)) return result(f.type, f.chan, Result::Bad);
+        // One pull for the rings and the blackbox: a new one ends the current one.
+        _pull.on = false;
+        uint32_t n = 0, total = 0;
+        const ::Rings::Res r = App::Blackbox::read(bp.slot, bp.seq, bp.offset, _body, 0, n, total);
+        if (r != ::Rings::Res::Ok)
+            return result(f.type, f.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+        _pull.bb = true;
+        _pull.ring = bp.slot;
+        _pull.seg = bp.seq;
+        _pull.chan = f.chan;
+        _pull.off = bp.offset;
+        _pull.left = bp.maxBytes ? bp.maxBytes : UINT32_MAX;
+        _pull.on = true;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    bool Session::bbOne(uint32_t now)
+    {
+#if FEATURE_BLACKBOX
+        const uint32_t want = _pull.left < BB_DATA_MAX ? _pull.left : (uint32_t)BB_DATA_MAX;
+        uint32_t n = 0, total = 0;
+        const ::Rings::Res r = App::Blackbox::read(_pull.ring, _pull.seg, _pull.off, _body + BB_DATA_HEAD, want, n, total);
+        if (r != ::Rings::Res::Ok) {
+            // Acked and erased under the pull: what was sent stays, the rest is gone.
+            _pull.on = false;
+            result(BB_PULL, _pull.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+            return false;
+        }
+        // The slot's end, or maxBytes.
+        const bool fin = _pull.off + n >= total || n == _pull.left;
+        bbDataHead(_pull.ring, _pull.off, _body);
+        if (!fill(_data, BB_DATA, fin ? FIN : 0, _pull.chan, _body, BB_DATA_HEAD + n)) return false;
+        _pacer.spent(now, (uint32_t)(BB_DATA_HEAD + n));
+        _pull.off += n;
+        _pull.left -= n;
+        if (fin) _pull.on = false;
+        return true;
+#else
+        (void)now;
+        return false;
+#endif
+    }
+
+    void Session::bbAck(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        uint8_t slot;
+        uint32_t seq;
+        if (!parseBbAck(f.payload, f.len, slot, seq)) return result(f.type, f.chan, Result::Bad);
+        result(f.type, f.chan, App::Blackbox::ack(slot, seq) ? Result::Ok : Result::Gone);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::bbSave(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        uint32_t seq = 0;
+        switch (App::Blackbox::save(::Rings::Bb::Event::App, seq)) {
+            case App::Blackbox::Save::Ok:     return result(f.type, f.chan, Result::Ok, seq);
+            case App::Blackbox::Save::NoSlot: return result(f.type, f.chan, Result::NoSlot);
+            case App::Blackbox::Save::Busy:   return result(f.type, f.chan, Result::Busy);
+            case App::Blackbox::Save::Off:    break;
+        }
+#endif
+        result(f.type, f.chan, Result::NoCap);
     }
 
     // ---- protocol 3: the diagnostic request, the ELM channel ---------------------
@@ -687,6 +784,10 @@ namespace Link
             case RING_STAT:  ringStat(f); break;
             case RING_PULL:  ringPull(f); break;
             case RING_ACK:   ringAck(f); break;
+            case BB_LIST:    bbList(f); break;
+            case BB_PULL:    bbPull(f); break;
+            case BB_ACK:     bbAck(f); break;
+            case BB_SAVE:    bbSave(f); break;
             case DIAG_REQ:   diagReq(f); break;
             case ELM_OPEN: case ELM_IN: case ELM_CLOSE: elmFrame(f); break;
             default: break;        // an app newer than us: ignored

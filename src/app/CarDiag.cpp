@@ -1,5 +1,6 @@
 #include "Rings.h"
 #include "CarDiag.h"
+#include "Blackbox.h"
 #if FEATURE_DIAG
 #include <Arduino.h>
 #include <Preferences.h>
@@ -144,6 +145,18 @@ namespace App
                 }
             }
 
+            // An engine flag's blackbox event: the CAN ring with the
+            // stop-frame's reply (none when it was not read).
+            void blackbox(Diag::Eng::Event ev, const uint8_t* reply, uint16_t n)
+            {
+                uint32_t seq = 0;
+                const ::Rings::Bb::Event e =
+                    ev == Diag::Eng::Event::Flag181 ? ::Rings::Bb::Event::Eng181 : ::Rings::Bb::Event::Eng551;
+                if (App::Blackbox::save(e, seq, reply, n) == App::Blackbox::Save::Ok)
+                    LOGI("diag", "engine stop-frame (%s): blackbox event seq %lu, reply %u bytes", Diag::Eng::eventName(ev),
+                         (unsigned long)seq, (unsigned)n);
+            }
+
             void stopPublish(const char* state)
             {
                 portENTER_CRITICAL(&s_mux);
@@ -197,9 +210,9 @@ namespace App
                 } else {
                     LOGW("diag", "engine 17 FF 00 (%s): %s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "", keep ? b : "");
                 }
-                // The blackbox (decision 6a) is not in this image yet: the reply
-                // stays here, in HELLO's "stop" and /api/diag, until the next read.
-                LOGI("diag", "engine stop-frame (%s) kept: %u bytes, for the blackbox (not built yet)", why, (unsigned)keep);
+                // The blackbox event (decision 6a) with this reply first; it
+                // also stays in HELLO's "stop" and /api/diag until the next read.
+                blackbox(s_eEvent, s_stopBuf, keep);
                 s_eng.clear();
             }
 
@@ -214,10 +227,16 @@ namespace App
                     stopResult(now);
                 }
                 const Diag::Eng::Event ev = s_trig.due(now);
-                if (!s_engOn.load(std::memory_order_relaxed)) { s_trig.drop(); return stopPublish("off"); }
+                if (!s_engOn.load(std::memory_order_relaxed)) {
+                    // The flag still keeps the CAN ring, without the read.
+                    if (ev != Diag::Eng::Event::None) blackbox(ev, nullptr, 0);
+                    s_trig.drop();
+                    return stopPublish("off");
+                }
                 if (ev == Diag::Eng::Event::None) return stopPublish(bus.txFault() ? "fault" : "idle");
                 if (bus.txFault() || quiet(now)) {
                     LOGW("diag", "engine stop-frame (%s) not read: %s", Diag::Eng::eventName(ev), bus.txFault() ? "bus fault" : "quiet bus");
+                    blackbox(ev, nullptr, 0);
                     s_trig.drop();
                     return stopPublish(bus.txFault() ? "fault" : "idle");
                 }
@@ -231,6 +250,7 @@ namespace App
                 if (!s_eng.start(REQ, sizeof(REQ), now)) {
                     LOGW("diag", "engine stop-frame (%s): not queued (%s)", Diag::Eng::eventName(ev), Diag::Port::statusId(s_eng.status()));
                     s_eng.clear();
+                    blackbox(ev, nullptr, 0);
                     return stopPublish("idle");
                 }
                 s_eWaiting = true;

@@ -105,11 +105,13 @@ namespace MenuUi
                     add(Kind::PowerOff, 0);
                     if (service >= 0) add(Kind::Group, (uint8_t)service);
                     else {                                   // no Service group: the rows alone
+                        if (_saveCan) add(Kind::SaveCan, 0);
                         add(Kind::RebootAsk, 0);
                         if (_recovery) add(Kind::RecoveryAsk, 0);
                     }
                 } else if (isService(lv.ref)) {
                     add(Kind::TestScreen, 0);
+                    if (_saveCan) add(Kind::SaveCan, 0);
                     add(Kind::RebootAsk, 0);
                     if (_recovery) add(Kind::RecoveryAsk, 0);
                 }
@@ -247,6 +249,7 @@ namespace MenuUi
             case Kind::Restart:  close(); return Out::Restart;
             case Kind::RecoveryAsk: enter(Kind::RecoveryAsk, 0); return Out::Redraw;
             case Kind::Recovery: close(); return Out::Recovery;
+            case Kind::SaveCan:  close(); return Out::SaveCan;
             case Kind::TestScreen: close(); return Out::TestScreen;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
@@ -290,6 +293,7 @@ namespace MenuUi
             case Kind::Restart:  lay(out, cap, "Yes, reboot", nullptr); break;
             case Kind::RecoveryAsk: lay(out, cap, "Recovery mode", ">"); break;
             case Kind::Recovery: lay(out, cap, "Yes, recovery", nullptr); break;
+            case Kind::SaveCan:  lay(out, cap, "Save CAN", nullptr); break;
             case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
             case Kind::WifiJoin: {
                 char row[COLS + 1] = "Join WiFi";

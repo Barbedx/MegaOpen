@@ -91,6 +91,13 @@
 #endif
 #endif
 
+// The blackbox (src/app/Blackbox.h, megaopen-2.0.md §14 decision 6a): the
+// CAN ring copied into the `blackbox` flash partition on an event, pulled by
+// the app. Needs the rings (and the partition, checked at start).
+#ifndef FEATURE_BLACKBOX
+#define FEATURE_BLACKBOX FEATURE_RINGS
+#endif
+
 // The task watchdog on our hot tasks (src/app/Rt.cpp, Supervisor.h): keys,
 // hu, knobs, car, ui and the loop subscribe to the core's TWDT (5 s, panic,
 // reboot). Off: 1.12 only logs a late task (`[sup]`). env:t2can_wdt builds it

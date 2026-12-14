@@ -27,8 +27,9 @@ namespace Vehicle { class State; }
 //     OBD_TX_HOLD_MS after its last request.
 //   * the engine stop-frame (NVS "diag/eng", on by default): `17 FF 00` to
 //     0x7E0 when the engine ECU raises its fault flags (src/diag/EngStop.h),
-//     its reply kept for the blackbox event (decision 6a; until the blackbox
-//     is built: logged, and in HELLO and /api/diag).
+//     its reply goes first in the blackbox event (decision 6a, App::Blackbox),
+//     and stays in HELLO and /api/diag until the next read. A flag that is
+//     not read (switched off, a quiet bus, a fault) still makes the event.
 // Every poll of 1.x (climate, UCH, the engine watch, the other blocks, the
 // DDT watch, the sweep) is the app's now (decision 4).
 //
