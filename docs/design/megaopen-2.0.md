@@ -654,3 +654,10 @@ above disagree, this section wins.
    reads `17 FF 00` itself and stores the reply with the blackbox event
    (decision 6a), so a Check Injection is caught even with no app; the full
    parameter read is the app's, when it is there.
+10. **The board decides what a knob does, always (owner chose "A").** The
+   board's knob map (built-in config + the NVS settings, as today) acts the
+   same with or without the app: volume, track, panel-menu navigation, keys
+   on the UART. Every event is also sent to the app, which may add its own
+   actions (a long hold opens a screen in the app). The rings show the board's
+   state as today; the app may recolour them for a while (an alert) and hand
+   them back.
