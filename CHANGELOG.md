@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [1.23.6] - 2026-12-14
+
+### Fixed
+- **Companion's «Update» flashed the board on every press and never reached the app.** The images 1.23.0–1.23.5 carried no release tag (the local release script did not set `RELEASE_TAG`), so a board updated by the app reported `tag: ""`: the app never saw the new tag confirmed (it waited two minutes, then "late") and, with the board's tag unknown, offered the board's image again on the next press, with the app's own step behind it. The app now takes the board's release from `tag`, or from `fw` when the tag is empty, and the release script sets `RELEASE_TAG`. To get the app from 1.23.4 or older to this one, install its APK once by hand; later presses update both.
+
 ## [1.23.5] - 2026-12-14
 
 ### Fixed
