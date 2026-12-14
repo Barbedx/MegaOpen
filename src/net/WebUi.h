@@ -199,7 +199,6 @@ public:
     using Can2RateFn   = void (*)(uint32_t bps);
     using HuDumpFn     = void (*)(bool inOnly, Catalog::Out& out);
     using ArmPopupFn   = void (*)(uint32_t ms);
-    using NotifyFn     = void (*)(const char* sender, const char* text);
     using ClearFn      = void (*)();
 
 #if FEATURE_DISPLAY_CAN
@@ -272,8 +271,7 @@ public:
         HuDumpFn               huDump = nullptr;
         // Arm the popup's take-down `ms` from now (the ui's render state; this only asks).
         ArmPopupFn             armPopup = nullptr;
-        // /api/display/notify and /api/display/clear.
-        NotifyFn               notify = nullptr;
+        // /api/display/clear.
         ClearFn                clear  = nullptr;
         // Who else is on the panel bus (health `panel`).
         const MegaOpen::PanelBusWatch* panelWatch = nullptr;

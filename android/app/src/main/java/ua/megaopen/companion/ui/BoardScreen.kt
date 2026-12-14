@@ -96,7 +96,7 @@ private fun BoardPage(board: Board) {
 private const val HOST = "megaopen.board"
 
 /**
- * Every GET of the page's host. The page itself ("/", "/i18n/en.json") is the
+ * Every GET of the page's host. The page itself ("/") is the
  * app's own copy of web/ (assets/page, tools/export_page.py): the app and the
  * board are one release line (one Update button), and the copy spares the
  * link the page's bytes. The board's only when this build has no copy.
@@ -107,7 +107,6 @@ private class PageClient(private val ctx: Context, private val board: Board) : W
     private fun own(path: String): WebResourceResponse? {
         val (file, mime) = when (path) {
             "/" -> "page/index.html" to "text/html"
-            "/i18n/en.json" -> "page/i18n/en.json" to "application/json"
             else -> return null
         }
         return try {
@@ -121,8 +120,7 @@ private class PageClient(private val ctx: Context, private val board: Board) : W
     override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
         if (req.url.host != HOST || req.method != "GET") return null
         val path = req.url.encodedPath.orEmpty().ifEmpty { "/" } + (req.url.encodedQuery?.let { "?$it" } ?: "")
-        val page = path == "/" || path == "/i18n/en.json"
-        if (page) own(path)?.let { return it }
+        own(path)?.let { return it }
         return try {
             val r = runBlocking { board.request("GET", path) }
             // A WebResourceResponse may not carry a 3xx.

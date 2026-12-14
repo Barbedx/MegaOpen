@@ -20,12 +20,9 @@ window.addEventListener('hashchange',()=>{if(CAT)route()});
 /* тема */
 const THEMES=['auto','light','dark'];let th='auto';try{th=localStorage.getItem('mo-theme')||'auto'}catch(e){}
 const applyTh=()=>{if(th==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=th;$('#themeBtn').textContent=th==='auto'?'◐':th==='light'?'☀':'☾';if(cur&&cur.me)glassDraw(cur.me)};
-/* мова: перемикач у шапці показує ту, на яку перейде; перехід — перезавантаження сторінки */
-$('#langBtn').textContent=LANG==='uk'?'EN':'UA';
-$('#langBtn').onclick=()=>{try{localStorage.setItem('mo-lang',LANG==='uk'?'en':'uk')}catch(e){}location.reload()};
 applyTh();$('#themeBtn').onclick=()=>{th=THEMES[(THEMES.indexOf(th)+1)%3];try{localStorage.setItem('mo-theme',th)}catch(e){}applyTh()};
 /* старт: після розбору всієї сторінки (у симуляторі після sim-скриптів), спершу каталог */
-async function start(){await i18nLoad();devUi();
+async function start(){i18nApply();devUi();
  try{CAT=i18nCat(deep(await API.get('/api/catalog')))}catch(e){$('#main').innerHTML=card(t('c.errTitle'),row(esc(t('m.catalog',errT(e))),`<button class="btn" type="button" onclick="start()">${t('c.retry')}</button>`));return}
  $('[data-t="screen"]').hidden=!has('display');
  route();foot().catch(()=>{});

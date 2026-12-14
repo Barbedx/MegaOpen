@@ -124,7 +124,7 @@ static void test_parses()
 static void test_required_keys()
 {
     for (const char* k : {"layouts", "styles", "scenes", "panels", "bleModes", "classes",
-                          "dests", "actions", "panelKeys", "huKeys", "console", "raise", "logTags", "sigGroups"})
+                          "dests", "actions", "panelKeys", "huKeys", "raise", "logTags", "sigGroups"})
         list(k);
     // The head-unit protocol and the group of its own settings (raise.*).
     for (const char* k : {"proto", "protoSet"}) {
@@ -173,7 +173,7 @@ static void test_ids_unique()
     unique("layouts", "id");   unique("styles", "id");   unique("scenes", "id");
     unique("panels", "id");    unique("bleModes", "id"); unique("classes", "bit");
     unique("dests", "id");     unique("actions", "id");  unique("panelKeys", "id");
-    unique("huKeys", "code");  unique("console", "cmd");   unique("raise", "id");
+    unique("huKeys", "code");  unique("raise", "id");
     unique("sigGroups", "id");
     for (const auto& kv : cat().get("enums")->o) {
         std::set<std::string> seen;
@@ -198,7 +198,6 @@ static void fieldsResolve(const V& fields, const char* where)
 static void test_fields_name_existing_lists()
 {
     for (const auto& l : list("layouts").a) fieldsResolve(*l->get("params"), "layout params");
-    for (const auto& c : list("console").a) fieldsResolve(*c->get("fields"), "console fields");
 }
 
 static void test_layout_panels_exist()
@@ -333,7 +332,6 @@ static void test_features()
     }
     auto on = [&](const char* id) { const V* v = f->get(id); return v && v->b; };
     TEST_ASSERT_EQUAL(on("display"), !list("layouts").a.empty());
-    TEST_ASSERT_EQUAL(on("display"), !list("console").a.empty());
     TEST_ASSERT_EQUAL(on("display"), !list("panels").a.empty());
     bool usb = false;
     for (const auto& d : list("dests").a) {

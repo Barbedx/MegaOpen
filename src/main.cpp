@@ -503,7 +503,6 @@ void setup()
 #if FEATURE_DISPLAY_CAN
     web.armPopup = App::Ui::armPopup;
     // Clear is only a count in PanelOps; the ui task acts on it.
-    web.notify = App::Ui::queueNotification;
     web.clear = []() { App::Panel::ops().postClear(); };
 #endif
     g_web.attach(web);

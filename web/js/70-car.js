@@ -8,35 +8,8 @@ const idRow=x=>{const bytes=(x.data.match(/../g)||[]);return {id:'0x'+Number(x.i
 const huW=(p,k)=>tHas(p+k)?t(p+k):'';
 const huRow=x=>`<tr class="${x.dir==='R'?'':'muted'}"><td class="num">${(x.ageMs/1000).toFixed(1)}</td><td>${huW('ca.hu.',x.dir)||x.dir}</td><td class="mono">${x.cmd}${huW('ca.hucmd.',x.cmd)?' · '+huW('ca.hucmd.',x.cmd):''}</td><td>${x.text!==undefined?'<b>'+esc(huW('ca.hufld.',x.field)||t('ca.field',x.field))+':</b> '+esc(x.text):`<span class="mono">${esc((x.data.match(/../g)||[]).join(' '))}</span>`}</td></tr>`;
 const fmtV=r=>r.v==null?DASH:r.kind==='b'?(r.v?t('ca.yes'):t('ca.no')):(+r.v).toFixed(r.dec)+(r.unit&&!/–/.test(r.unit)?' '+r.unit:'');
-/* прив'язка сигналу до машини: CAN-рядок, константа або вимк. Одна на сигнал (POST /api/map {rows:[{id,src,k,can}]},
-   id — назва сигналу); редагується в таблиці сигналів («Мапа» › «Сигнали»), рядок — GET /api/map?sig=<назва> */
+/* прив'язка сигналу словами; змінюється конфігом авто (/api/config), не на сторінці */
 const bindLbl=r=>r.src==='can'&&r.can?t('ca.byte',r.can.id,r.can.byte)+(r.can.len>1?'–'+(r.can.byte+r.can.len-1):''):r.src==='const'?t('ca.const',r.k):r.calc?t('ca.calc'):t('ca.unbound');
-const bindEd=(r,cols)=>{const c=r.can||{id:'',byte:0,len:1,shift:0,mask:'FF',mul:1,div:1,add:0,le:false,signed:false};return `<tr class="bindEd" data-for="${r.id}"><td colspan="${cols}">${sheetHead(tHas('k.sig.'+r.id)?t('k.sig.'+r.id):r.name||r.id)}<div class="mg">
- <label>${t('ca.src')}${sel('#src',enumOpts('mapSrc').map(o=>r.calc&&o[0]==='off'?['off',t('ca.calc')]:o),r.src,'data-str')}</label>
- <label data-s="can">ID<input class="in" data-f="id" list="idl" value="${esc(c.id)}" placeholder="0x354" autocomplete="off"></label>
- <label data-s="can">${t('ca.byteL')}${num('#byte',c.byte,'min="0" max="7"')}</label><label data-s="can">${t('ca.len')}${num('#len',c.len,'min="1" max="4"')}</label>
- <label data-s="can">${t('ca.shift')}${num('#shift',c.shift,'min="0" max="31"')}</label><label data-s="can">${t('ca.mask')}${txt('#mask',c.mask,'FF','in')}</label>
- <label data-s="can">×${num('#mul',c.mul,'step="any"')}</label><label data-s="can">÷${num('#div',c.div,'step="any"')}</label><label data-s="can">+${num('#add',c.add,'step="any"')}</label>
- <label data-s="can" class="ck"><input type="checkbox" class="cb" data-f="le"${c.le?' checked':''}> ${t('ca.le')}</label><label data-s="can" class="ck"><input type="checkbox" class="cb" data-f="signed"${c.signed?' checked':''}> ${t('ca.signed')}</label>
- <label data-s="const">${t('ca.value')}${num('#k',r.k,'step="any"')}</label></div>
- <div class="mf" style="margin-top:8px"><span class="mw" data-raw style="color:var(--mute)">${esc(r.raw?r.raw+' → '+fmtV(r):'')}</span>${has('vehicle')?`<button class="btn sm" type="button" data-learn>${t('ca.learn')}</button>`:''}<button class="btn sm pri" type="button" data-save>${t('ca.save')}</button><button class="btn sm" type="button" data-close>✕</button></div></td></tr>`};
-/* кнопки редактора прив'язки; done() — після збереження. learn: стан «запам'ятати / показати зміни» на сигнал */
-const BIND={learn:{},
- vis(ed){const s=val($('[data-f="src"]',ed));$$('[data-s]',ed).forEach(l=>l.hidden=l.dataset.s!==s)},
- async click(b,ed,done){const id=ed.dataset.for,g=f=>val($(`[data-f="${f}"]`,ed));
-  if(b.dataset.close!==undefined){ed.remove();return}
-  if(b.dataset.save!==undefined){const src=g('src');
-   const row={id,src,k:g('k')||0,can:src==='can'?{id:(g('id')||'').trim(),byte:g('byte'),len:g('len'),shift:g('shift')||0,mask:(g('mask')||'').replace(/^0x/i,''),mul:g('mul'),div:g('div'),add:g('add')||0,le:g('le'),signed:g('signed')}:null};
-   run(b,()=>API.post('/api/map',{rows:[row]}),t('ca.saved')).then(r=>{if(r){ed.remove();done()}});return}
-  if(b.dataset.learn!==undefined){const cid=val($('[data-f="id"]',ed)).trim().toUpperCase().replace('0X','0x');
-   if(!this.learn[id]){await run(b,()=>API.post('/api/can/baseline'),t('ca.baseOk'));this.learn[id]=true;b.textContent=t('ca.showChanges');$('[data-raw]',ed).textContent=t('ca.doIt');return}
-   const r=await API.get('/api/can/ids');const ch=r.ids.filter(x=>x.changed).map(idRow);const mine=ch.find(x=>x.id===cid);
-   $('[data-raw]',ed).innerHTML=(mine?esc(t('ca.changedBytes',cid,mine.bytes.map((b,i)=>mine.ch[i]?i:null).filter(x=>x!==null).join(', '))):cid?esc(t('ca.notChanged',cid)):'')+esc(t('ca.changed'))+(ch.map(x=>`<a href="#" data-pick="${x.id}">${x.id}</a>`).join(' ')||esc(t('ca.nothing')));
-   this.learn[id]=false;b.textContent=t('ca.learn')}},
- /* слухачі на таблиці: вибір ID зі змінених, зміна джерела */
- wire(tb){tb.addEventListener('click',e=>{const a=e.target.closest('[data-pick]');if(!a)return;e.preventDefault();$('[data-f="id"]',a.closest('tr.bindEd')).value=a.dataset.pick});
-  tb.addEventListener('change',e=>{const ed=e.target.closest('tr.bindEd');if(ed&&e.target.dataset.f==='src')this.vis(ed)})},
- async ids(){const r=await API.get('/api/can/ids');const d=$('#idl');if(d)d.innerHTML=r.ids.map(idRow).map(x=>`<option value="${x.id}">${x.bytes.join(' ')}</option>`).join('')}};
 SCR.car={title:'nav.car',async render(m){
  const C2=has('can2'),CP=has('capture'),V=has('vehicle');
  const DG=has('diag');

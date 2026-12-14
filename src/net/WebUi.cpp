@@ -285,10 +285,6 @@ void WebUi::routes()
     route("/", HTTP_GET, [](PsychicRequest* r) {
         return replyPage(r, PAGE_APP_GZ, PAGE_APP_GZ_LEN);
     });
-    // The page's English words (web/i18n/en.json); Ukrainian is in the page.
-    route("/i18n/en.json", HTTP_GET, [](PsychicRequest* r) {
-        return replyPage(r, PAGE_I18N_EN_GZ, PAGE_I18N_EN_GZ_LEN, "application/json");
-    });
 #else
     // No settings page on the board: MegaOpen Companion and the WebUSB page
     // carry it (web/ bundled). "/" keeps a firmware update and the WiFi.

@@ -3,8 +3,7 @@
 
     python tools/export_page.py OUTDIR
 
-Writes OUTDIR/index.html (the same page the board serves at "/", PAGE_APP) and
-OUTDIR/i18n/en.json (PAGE_I18N_EN). Built by tools/gen_pages.py's own
+Writes OUTDIR/index.html (the same page the board serves at "/", PAGE_APP) and. Built by tools/gen_pages.py's own
 functions, so the copies cannot drift from the board's.
 MegaOpen Companion runs this at build time (android/app/build.gradle.kts).
 Standard library only.
@@ -30,7 +29,6 @@ def main():
         sys.exit(__doc__)
     out = sys.argv[1]
     write(os.path.join(out, "index.html"), gen_pages.app_page())
-    write(os.path.join(out, "i18n", "en.json"), gen_pages.i18n_min("en"))
     print("export_page: %s" % out)
 
 

@@ -85,8 +85,8 @@ details>summary{cursor:pointer;padding:10px 0;color:var(--mut)}
 'use strict';
 const $ = s => document.querySelector(s);
 const LS = {repo: 'mo.set.repo', dev: 'mo.set.dev', tok: 'mo.set.tok'};
-// Слова: з web/i18n/uk.json репозиторію плати (k.set.<id>, k.<dom>.<id>); немає — сам id.
-const WORDS_URL = 'https://raw.githubusercontent.com/Barbedx/MegaOpen/master/web/i18n/uk.json';
+// Слова: з web/i18n/en.json репозиторію плати (k.set.<id>, k.<dom>.<id>); немає — сам id.
+const WORDS_URL = 'https://raw.githubusercontent.com/Barbedx/MegaOpen/master/web/i18n/en.json';
 const GROUPS = {display: 'Екран і панель', 'display.car': 'Екран авто', lights: 'Підсвітка ручок', keys: 'Клавіші',
   link: 'Магнітола', system: 'Система', remind: 'Нагадування', gears: 'Передачі', tyres: 'Шини', service: 'Журнал'};
 const DEV_RE = /^mo-[0-9A-F]{4}$/, DEVICES_MAX = 8;   // як Cloud::isDeviceDir і DEVICES_MAX на платі

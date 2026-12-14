@@ -7,25 +7,19 @@ WHAT IT PROVES, per env:
      is in the .elf.
   2. Every page the app links to (href="/..." in the served PAGE_APP; /update is
      ElegantOTA's own and skipped) is in this binary. Today there is none.
-  3. The service console: every cmd in the catalog has a route.
-  4. The layout parameters: every one is reported and assigned by /api/media.
+  3. The layout parameters: every one is reported and assigned by /api/media.
 
 HOW (2). A page route is the only thing that references its PAGE_<X>_GZ array.
 With the route compiled out nothing references it and --gc-sections drops it,
 so a page whose symbol is absent from the .elf is a page with no route. The
 linker knows the #if blocks better than a reading of the .cpp would.
 
-THE CONSOLE. The service console's commands are a table in src/net/Catalog.cpp
-(served in /api/catalog), and the page posts each to /api/display/<cmd>. The
-routes are hand-written in WebUi.cpp, so every cmd in build/catalog.json
-(written by `pio test -e native -f test_catalog`) must name one there.
-
 THE LAYOUT PARAMETERS. The page renders each layout's `params` from the
 catalog and posts them to /api/media, then reads them back from GET /api/media.
 Each param name must be both written by the GET handler (d["n"] = ...) and
 assigned by the POST handler (m.n = ..., or the setter setN(...)) in WebUi.cpp.
-String presence, no more. Without build/catalog.json neither the console nor
-the params can be checked, so that is a failure, not a note.
+String presence, no more. Without build/catalog.json the params are not checked;
+that is a failure, not a note.
 """
 import glob, gzip, json, os, re, subprocess, sys
 
@@ -68,18 +62,10 @@ def root_serves_app(web):
         return ['"/" — WebUi.cpp does not serve PAGE_APP_GZ there']
     return []
 
-def console_missing(web):
-    cat = os.path.join(ROOT, "build", "catalog.json")
-    if not os.path.exists(cat):
-        return ["build/catalog.json missing — run `pio test -e native -f test_catalog` first"]
-    cmds = [c["cmd"] for c in json.load(open(cat, encoding="utf-8"))["console"]]
-    return ["console %s — no route \"/api/display/%s\" in WebUi.cpp" % (c, c)
-            for c in cmds if '"/api/display/%s"' % c not in web]
-
 def layout_params_missing(web):
     cat = os.path.join(ROOT, "build", "catalog.json")
     if not os.path.exists(cat):
-        return []
+        return ["build/catalog.json missing — run `pio test -e native -f test_catalog` first"]
     a = web.find('route("/api/media", HTTP_GET')
     b = web.find('route("/api/media", HTTP_POST')
     if a < 0 or b < 0:
@@ -113,7 +99,6 @@ def main():
             bad.append("%s — the app links it, but check_nav has no symbol for it" % href)
         elif (s + "_GZ") not in syms:
             bad.append("%s — %s_GZ is not in the binary (route compiled out)" % (href, s))
-    bad += console_missing(web)
     bad += layout_params_missing(web)
     for b in bad:
         print("FAIL " + b)

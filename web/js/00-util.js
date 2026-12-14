@@ -3,20 +3,15 @@
    web/js/*.js склеюються в один <script> за іменем файлу (tools/gen_pages.py,
    tools/build_sim.py): без модулів і збирача, тож порядок файлів = порядок коду. */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
-/* ============ мова ============
-   Слова сторінки — у web/i18n/<мова>.json (ключ -> текст). Українська вбудована в
-   сторінку (I18N.uk, tools/gen_pages.py), англійську сторінка бере з /i18n/en.json,
-   лише коли її вибрано. Вибір живе в цьому браузері (mo-lang); ?lang=en в адресі важить більше.
-   t(ключ, ...аргументи): "{0}" -> перший аргумент (нема аргументу — порожньо). Нема в мові — українською; нема
-   й там — сам ключ, тож ще не перекладений текст, переданий як ключ, лишається як є.
-   Ніколи не під час завантаження скрипта: англійська приходить пізніше (i18nLoad) */
-let LANG='uk';try{if((new URLSearchParams(location.search).get('lang')||localStorage.getItem('mo-lang'))==='en')LANG='en'}catch(e){}
-const tHas=k=>k in(I18N[LANG]||I18N.uk)||k in I18N.uk;
-const t=(k,...a)=>{const d=I18N[LANG]||{},s=k in d?d[k]:k in I18N.uk?I18N.uk[k]:k;return s.replace(/\{(\d)\}/g,(m,i)=>a[i]==null?'':a[i])};
-const LOCALE=()=>LANG==='en'?'en-GB':'uk-UA';
-async function i18nLoad(){
- if(!I18N[LANG]){try{const r=await fetch('/i18n/'+LANG+'.json');if(r.ok)I18N[LANG]=await r.json()}catch(e){}}
- document.documentElement.lang=LANG;
+/* ============ слова ============
+   Сторінка лише англійською: слова — web/i18n/en.json (ключ -> текст), вбудовані в
+   сторінку як I18N (tools/gen_pages.py).
+   t(ключ, ...аргументи): "{0}" -> перший аргумент (нема аргументу — порожньо).
+   Нема ключа — сам ключ, тож текст, переданий як ключ, лишається як є */
+const tHas=k=>k in I18N;
+const t=(k,...a)=>{const s=k in I18N?I18N[k]:k;return s.replace(/\{(\d)\}/g,(m,i)=>a[i]==null?'':a[i])};
+const LOCALE=()=>'en-GB';
+function i18nApply(){
  $$('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));
  $$('[data-i18n-aria]').forEach(e=>e.setAttribute('aria-label',t(e.dataset.i18nAria)));
 }

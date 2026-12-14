@@ -175,11 +175,6 @@ for code in hu_dialect_vw panel_foreign_master panel_beside_radio panel_no_radio
     if grep -q "\"$code\"" "$BODY"; then echo "NOTE  health reports $code"; fi
 done
 
-# ---- the page's English words (web/i18n/en.json, gzipped) ----------------------
-req i18n GET /i18n/en.json --compressed
-expect_code "GET /i18n/en.json" 200
-has "  English words" '"nav.home":"Overview"'
-
 # ---- logs -----------------------------------------------------------------------
 req logs GET /api/logs
 expect_code "GET /api/logs" 200

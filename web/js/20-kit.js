@@ -26,7 +26,6 @@ function i18nCat(c){
  for(const[l,d]of[['styles','style'],['scenes','scene'],['bleModes','ble'],['panels','panel'],['dests','dest'],['actions','action'],['panelKeys','pkey']])
   for(const x of c[l]||[])tr('k.'+d+'.'+x.id,x,'name',x.id);
  for(const x of c.classes||[])tr('k.class.'+x.bit,x,'name',x.bit);
- for(const x of c.console||[]){tr('k.con.'+x.cmd,x,'name',x.cmd);for(const f of x.fields||[])tr('k.con.'+x.cmd+'.'+f.n,f,'label',f.n)}
  for(const g of c.sigGroups||[])tr('k.grp.'+g.id,g,'name',g.id);
  for(const x of c.raise||[]){tr('k.raise.'+x.id,x,'name',x.id);tr('k.rgroup.'+x.group,x,'group');tr('k.unit.'+x.unit,x,'unit')}
  return c;
@@ -153,11 +152,11 @@ document.addEventListener('click',e=>{
  const mb=e.target.closest('.multi button');if(mb){mb.classList.toggle('on');const m=mb.parentElement;m.dataset.v=$$('button.on',m).map(b=>b.dataset.key).join(',');m.dispatchEvent(new Event('change',{bubbles:true}));return}
  const ib=e.target.closest('.i');if(ib){const h=(ib.closest('.l')||ib.parentElement).querySelector('.hint');if(h)h.hidden=!h.hidden}
 });
-/* редактор у вікні (.sheet): правило (.rule.open), поле ГУ (tr.mapEd), прив'язка сигналу (tr.bindEd)
+/* редактор у вікні (.sheet): правило (.rule.open), поле ГУ (tr.mapEd)
    стоять поверх сторінки, а не розкриваються в списку: на вузькому екрані знизу, на ширшому посередині.
    Затемнення під ним; дотик поза ним, ✕ (data-sheetx) або Esc закриває. Розмітка лишається на місці
    (збереження читає поля звідти), тож вікно стежить за DOM само, без викликів зі сторінок. */
-const SHEET={sel:'tr.mapEd,tr.bindEd,.rule.open',
+const SHEET={sel:'tr.mapEd,.rule.open',
  cur(){return $(this.sel)},
  close(){const el=this.cur();if(!el)return;if(el.matches('.rule')){const b=$('button[data-open]',el);if(b)b.click();return}el.remove()},
  sync(){const on=!!this.cur();this.scrim.hidden=!on;document.body.classList.toggle('sheeted',on)},

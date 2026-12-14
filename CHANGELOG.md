@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **The board's page is English only**; the Ukrainian dictionary and `GET /i18n/en.json` are gone. The t2can image is 53 kB smaller.
+
+### Removed
+- From the page: «Display console», the glass sweeps, the display probe card (`/api/display/probe` stays, for the CAN log), the signal binding editor (a binding changes through the config file, `/api/config`), and, in an image with neither the key matrix nor the ladder, the direct-wiring screen.
+- `POST /api/display/{power,menu,highlight,popup,notify,confirm,msgbox,selectbutton,styled,info,fullscreen,abort}`; `text`, `raw`, `clock`, `release`, `clear`, `key`, `resync` and `probe` stay.
+
 ## [1.23.0] - 2026-12-14
 
 A new CAN architecture (one request queue for the bus, one value registry, a web server that never waits on the bus), and in Companion «Моніторинг» and «Діагностика» by the DDT database.

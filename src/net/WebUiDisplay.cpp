@@ -95,10 +95,6 @@ void WebUi::routesDisplay()
         return posted(r, ok);
     });
 
-    route("/api/display/power", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        return posted(r, _d.ops->postPower(paramBool(r, "on", true)));
-    });
 
     // Hand the glass back to automatic repaints now. `ms` sets the hold for later
     // draws; 0 = hold until this route is called.
@@ -110,52 +106,9 @@ void WebUi::routesDisplay()
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
-    // Three rows of arbitrary ASCII: the general "draw anything" surface.
-    route("/api/display/menu", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String h  = paramStr(r, "header");
-        const String r0 = paramStr(r, "row0");
-        const String r1 = paramStr(r, "row1");
-        uint8_t scroll = 0x0B;   // carminat::kScrollDown, the library's default
-        if (r->hasParam("scroll")) {
-            const uint32_t v = paramU32(r, "scroll", "11", 0);
-            if (!Catalog::arrowsKnown((int)v)) return r->reply(400, "text/plain", kScrollWhy);
-            scroll = (uint8_t)v;
-        }
-        return posted(r, _d.ops->postMenu(h.c_str(), r0.c_str(), r1.c_str(), scroll));
-    });
 
-    // Move the selection bar. Own RenderSlot, so it and a pending redraw never
-    // replace each other.
-    route("/api/display/highlight", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        return posted(r, _d.ops->postHighlight((uint8_t)atoi(paramStr(r, "row", "0").c_str())));
-    });
 
-    // icon / src / fmt exposed because they are still being reverse-engineered.
-    route("/api/display/popup", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        if (paramBool(r, "hide")) return posted(r, _d.ops->postHidePopup());
-        if (!r->hasParam("text")) return r->reply(400, "text/plain", "param text");
-        const uint8_t icon = (uint8_t)paramU32(r, "icon", "0x55", 0);
-        const uint8_t src  = (uint8_t)paramU32(r, "src",  "0xFF", 0);
-        const uint8_t fmt  = (uint8_t)paramU32(r, "fmt",  "0x60", 0);
-        const bool ok = _d.ops->postPopup(paramStr(r, "text").c_str(), icon, src, fmt);
-        // `ms` arms the auto-hide (default 3 s, as the firmware's own popups);
-        // ms=0 leaves it up until hide=1 or /api/display/clear.
-        if (ok && _d.armPopup) {
-            const uint32_t ms = paramU32(r, "ms", "3000", 0);
-            if (ms) _d.armPopup(ms);
-        }
-        return posted(r, ok);
-    });
 
-    // The same path as a phone notification: fullscreen, sender + wrapped body.
-    route("/api/display/notify", HTTP_POST, [this](PsychicRequest* r) {
-        if (!_d.notify) return r->reply(503, "text/plain", "not_built display");
-        _d.notify(paramStr(r, "title").c_str(), paramStr(r, "body").c_str());
-        return r->reply(200, "application/json", "{\"ok\":true}");
-    });
 
     // Back to the media screen: ends a splash/notification, hides a popup,
     // releases the glass hold, resends text and pane.
@@ -165,52 +118,9 @@ void WebUi::routesDisplay()
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
-    route("/api/display/confirm", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String cap = paramStr(r, "caption");
-        const String r0  = paramStr(r, "row0");
-        const String r1  = paramStr(r, "row1");
-        return posted(r, _d.ops->postConfirmBox(cap.c_str(), r0.c_str(), r1.c_str()));
-    });
 
-    // The mode 0x05 message box with a real button count (0..2; confirm is fixed
-    // at one). `labels` is comma-separated, each truncated to 6 bytes. The
-    // two-button form is 119 wire bytes, the longest message we send, and wraps
-    // the ISO-TP counter to 0x20.
-    route("/api/display/msgbox", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String r0  = paramStr(r, "row0");
-        const String r1  = paramStr(r, "row1");
-        const String lab = paramStr(r, "labels");
-        const uint8_t n  = (uint8_t)paramU32(r, "buttons", "1", 10);
-        const uint8_t se = (uint8_t)paramU32(r, "selected", "0", 10);
-        return posted(r, _d.ops->postMessageBox(r0.c_str(), r1.c_str(), lab.c_str(), n, se));
-    });
 
-    // `03 29 05 <n>`: select a message-box button. Not /api/display/highlight,
-    // which is the list's `29 01 <rowtag>`.
-    route("/api/display/selectbutton", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const uint8_t i = (uint8_t)paramU32(r, "index", "0", 10);
-        return posted(r, _d.ops->postSelectButton(i));
-    });
 
-    // setText with the four header bytes exposed, including iconBank2. Icon
-    // polarity is inverted (set bit = icon off, so "no icons" is 0x55). Defaults
-    // are the library's captured values, so a bare call is a plain setText.
-    route("/api/display/styled", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String t = paramStr(r, "text");
-        auto byteOf = [&](const char* k, uint32_t dflt) -> uint8_t {
-            if (!r->hasParam(k)) return (uint8_t)dflt;
-            return (uint8_t)paramU32(r, k, "0", 0);
-        };
-        return posted(r, _d.ops->postTextStyled(t.c_str(),
-                                              byteOf("icon", 0x55),
-                                              byteOf("src", 0xFF),
-                                              byteOf("fmt", 0x60),
-                                              byteOf("bank2", 0x55)));
-    });
 
     // Any message on a registered function id (151 = the text, 1F1 = the nav
     // pane), the bytes as they go on the wire WITH the first frame's PCI
@@ -276,25 +186,7 @@ void WebUi::routesDisplay()
         return replyDoc(r, d);
     });
 
-    // The three-row info list: three messages on the wire, one per row, not
-    // coalesced. No hide command is known; draw the next screen instead.
-    route("/api/display/info", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String l1 = paramStr(r, "l1");
-        const String l2 = paramStr(r, "l2");
-        const String l3 = paramStr(r, "l3");
-        return posted(r, _d.ops->postInfoPopup(l1.c_str(), l2.c_str(), l3.c_str()));
-    });
 
-    // No hide: a fullscreen is not an overlay, setText() over it replaces it
-    // (measured on the panel). `02 54 03` is popup?hide=1.
-    route("/api/display/fullscreen", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        const String l1 = paramStr(r, "l1");
-        const String l2 = paramStr(r, "l2");
-        const String l3 = paramStr(r, "l3");
-        return posted(r, _d.ops->postFullscreen(l1.c_str(), l2.c_str(), l3.c_str()));
-    });
 
     // Inject a key as if the panel sent it (KeySource::Local, see PanelOps);
     // same path as a key decoded off the wire.
@@ -332,11 +224,6 @@ void WebUi::routesDisplay()
                         "{\"ok\":true,\"note\":\"handshake restarting; watch registered\"}");
     });
 
-    // Drop everything queued but not started; the transfer in flight completes.
-    route("/api/display/abort", HTTP_POST, [this, posted](PsychicRequest* r) {
-        if (!_d.ops) return r->reply(503, "text/plain", "not_built display");
-        return posted(r, _d.ops->postAbort());
-    });
 }
 
 // ---- the stalk mapping --------------------------------------------------------

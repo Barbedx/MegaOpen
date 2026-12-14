@@ -91,51 +91,6 @@ namespace Catalog
         return false;
     }
 
-    // The service console: one row per /api/display/<cmd> route in WebUi.cpp
-    // (tools/check_nav.py checks each cmd has one). Fields are its parameters.
-    struct Command { const char* cmd; const char* name; const UiField* fields; uint8_t nFields; };
-    static const UiField kText[]      = {uiText("text", nullptr, 14)};
-    static const UiField kMenu[]      = {uiText("header", nullptr, 26), uiText("row0", nullptr, 26),
-                                         uiText("row1", nullptr, 26), uiEnum("scroll", nullptr, "arrows")};
-    static const UiField kHighlight[] = {uiNum("row", nullptr, 0, 1)};
-    static const UiField kInfo[]      = {uiText("l1", nullptr, 8), uiText("l2", nullptr, 8),
-                                         uiText("l3", nullptr, 8)};
-    static const UiField kFull[]      = {uiText("l1", nullptr, 26), uiText("l2", nullptr, 26),
-                                         uiText("l3", nullptr, 26)};
-    static const UiField kPopup[]     = {uiText("text", nullptr, 16), uiEnum("icon", nullptr, "icons"),
-                                         uiNum("ms", nullptr, 0, 60000)};
-    static const UiField kStyled[]    = {uiText("text", nullptr, 14), uiEnum("icon", nullptr, "icons"),
-                                         uiEnum("src", nullptr, "src"), uiEnum("fmt", nullptr, "fmt")};
-    static const UiField kRaw[]       = {uiText("id", nullptr, 3), uiText("data", nullptr, 960)};
-    static const UiField kConfirm[]   = {uiText("caption", nullptr, 6), uiText("row0", nullptr, 26),
-                                         uiText("row1", nullptr, 26)};
-    static const UiField kMsgbox[]    = {uiText("row0", nullptr, 26), uiText("row1", nullptr, 26),
-                                         uiText("labels", nullptr, 13),
-                                         uiNum("buttons", nullptr, 0, 2), uiNum("selected", nullptr, 0, 1)};
-    static const UiField kSelect[]    = {uiNum("index", nullptr, 0, 1)};
-    static const UiField kNotify[]    = {uiText("title", nullptr, 26), uiText("body", nullptr, 52)};
-    static const UiField kClock[]     = {uiText("time", nullptr, 4)};
-    static const UiField kRelease[]   = {uiNum("ms", nullptr, 0, 60000)};
-    #define FLDS(a) a, (uint8_t)(sizeof(a) / sizeof(a[0]))
-    static const Command kConsole[] = {
-        {"text",         nullptr,                   FLDS(kText)},
-        {"menu",         nullptr,                    FLDS(kMenu)},
-        {"highlight",    nullptr,     FLDS(kHighlight)},
-        {"info",         nullptr,                FLDS(kInfo)},
-        {"fullscreen",   nullptr,            FLDS(kFull)},
-        {"popup",        nullptr,                   FLDS(kPopup)},
-        {"styled",       nullptr,       FLDS(kStyled)},
-        {"raw",          nullptr,       FLDS(kRaw)},
-        {"confirm",      nullptr,                  FLDS(kConfirm)},
-        {"msgbox",       nullptr,        FLDS(kMsgbox)},
-        {"selectbutton", nullptr, FLDS(kSelect)},
-        {"notify",       nullptr,              FLDS(kNotify)},
-        {"clock",        nullptr,                FLDS(kClock)},
-        {"release",      nullptr,   FLDS(kRelease)},
-        {"clear",        nullptr,   nullptr, 0},
-        {"abort",        nullptr,          nullptr, 0},
-    };
-    #undef FLDS
 #else
     uint8_t panelCount() { return 0; }
     const char* panelId(uint8_t)   { return ""; }
@@ -523,16 +478,6 @@ namespace Catalog
 
         settings(j);
         keys(j);
-
-        j.k("console").arr();
-#if FEATURE_DISPLAY_CAN
-        for (const auto& c : kConsole) {
-            j.obj().ks("cmd", c.cmd).kso("name", c.name);
-            fields(j, "fields", c.fields, c.nFields);
-            j.endObj();
-        }
-#endif
-        j.endArr();
 
         // Every field the active head-unit protocol carries (Protocol.h): min
         // and max with the decimal point placed, as the page types and shows

@@ -65,36 +65,28 @@ web/
     40-home.js … 90-service.js   one file per screen
     99-main.js      router, poll loop, theme, language switch
   i18n/
-    uk.json         every word the page shows, key -> text (the default)
-    en.json         the same keys in English
+    en.json         every word the page shows, key -> text
   sim/
     mock.js         the simulated board: state and routes
                     used by the simulator only, never shipped to the board
 tools/gen_pages.py  inlines web/index.html + app.css + js/* into PAGE_APP (gzip),
                     keeps the build-time feature gating
 tools/build_sim.py  the same app plus sim/mock.js, as one HTML file (the artifact)
-tools/check_i18n.py the dictionaries agree, and every key the code names exists
+tools/check_i18n.py every key the code and the firmware name exists
 ```
 
-## Languages
+## Words
 
-The page speaks Ukrainian (default) and English; the switch in the header
-(EN / UA) is per browser (`localStorage` `mo-lang`, or `?lang=en` in the
-address) and reloads the page.
+The page is English only (2026-12-14; the Ukrainian dictionary was twice the
+bytes).
 
-- Every word is in `web/i18n/<lang>.json`, flat `"area.name": "text"` keys:
+- Every word is in `web/i18n/en.json`, flat `"area.name": "text"` keys:
   `nav.*` tabs, `m.*` header and restart bar, `c.*` shared words, `s.<state>`
-  and `w.<code>` for `/api/health`, then one prefix per screen (`h.*` Огляд).
+  and `w.<code>` for `/api/health`, then one prefix per screen (`h.*`).
   `{0}`, `{1}` are arguments.
-- `t(key, ...args)` (`00-util.js`) looks the key up in the chosen language,
-  then in Ukrainian, then returns the key itself. Never at script load: the
-  English file arrives later (`i18nLoad()` in `start()`), so a screen's
-  `title` is a key and the router translates it.
+- `t(key, ...args)` (`00-util.js`) returns the key itself when there is none.
 - Static text in `index.html` is `data-i18n="key"` / `data-i18n-aria="key"`,
-  filled by `i18nLoad()`.
-- The board's page inlines only `uk.json`; `en.json` is a separate gzipped
-  file at `GET /i18n/en.json`, fetched by an English viewer only. The
-  simulator inlines both.
+  filled by `i18nApply()`.
 - The catalog's names are words too, `k.*`, put in by `i18nCat()` (`20-kit.js`)
   once, right after `/api/catalog`, so the screens read `name`, `label`,
   `group` and `unit` as before. The key comes from the id: `k.set.<setting>`
