@@ -36,14 +36,14 @@ namespace App
         namespace
         {
             using namespace Own;
-            constexpr uint8_t  CMD_DEPTH  = 16;
+            constexpr uint8_t  CMD_DEPTH  = 32;       // a SIG_SET of 32 entries lands whole
             constexpr uint32_t PUBLISH_MS = 250;
             constexpr uint32_t LOG_MS     = 10000;   // the [car] line
             constexpr uint8_t  BUSY_PASSES = 16;     // full drains in a row before a tick of sleep
             uint32_t           s_paced = 0;          // times that sleep was taken ([car] paced=)
             constexpr uint32_t BUS_SILENT_MS = 5000; // no frame from any source: the values are stale
 
-            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try };
+            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try, AppSet, AppClear };
             struct Cmd {
                 Op       op = Op::Pin;
                 uint8_t  sig = 0;
@@ -287,6 +287,13 @@ namespace App
                     case Op::Try:
                         performRow(c.row, true);
                         return;
+                    // The app's values (SIG_SET): the bus's and a pin win.
+                    case Op::AppSet:
+                        st.setApp(c.sig, c.value, now);
+                        return;
+                    case Op::AppClear:
+                        st.clearApp(c.sig);
+                        return;
                 }
                 s_testsPub.publish(s_tests);
                 refreshVerified();
@@ -339,19 +346,21 @@ namespace App
                 if (s_formulaSet.applyIfDirty()) applyFormulas();
                 if (s_ruleSet.applyIfDirty()) applyRules();
                 expireTests(now);
+                s_s.state->expireApp(now);
                 popups(now);
             }
 
-            void post(const Cmd& c)
+            bool post(const Cmd& c)
             {
-                if (!s_s.state) return;
+                if (!s_s.state) return false;
                 // No task: the loop drains the queue (service()), so State
                 // keeps one writer.
                 if (!s_cmd || xQueueSend(s_cmd, &c, 0) != pdTRUE) {
                     s_cmdDrops.fetch_add(1, std::memory_order_relaxed);
-                    return;
+                    return false;
                 }
                 if (s_task) xTaskNotifyGive(s_task);
+                return true;
             }
 
             Vehicle::DecodeTable* newTable(bool psram)
@@ -605,6 +614,23 @@ namespace App
             c.sig = sig;
             c.value = value;
             post(c);
+        }
+
+        bool appSet(uint8_t sig, int32_t value)
+        {
+            Cmd c;
+            c.op = Op::AppSet;
+            c.sig = sig;
+            c.value = value;
+            return post(c);
+        }
+
+        bool appClear(uint8_t sig)
+        {
+            Cmd c;
+            c.op = Op::AppClear;
+            c.sig = sig;
+            return post(c);
         }
 
         void unpin(uint8_t sig)

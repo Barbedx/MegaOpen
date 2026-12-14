@@ -622,6 +622,56 @@ void test_bb_payloads()
     TEST_ASSERT_EQUAL(Link::MAX_PAYLOAD, Link::BB_DATA_HEAD + Link::BB_DATA_MAX);
 }
 
+
+// ---- SIG_SET (§13) ---------------------------------------------------------------
+static size_t sigEntry(uint8_t* b, const char* name, uint8_t op, int32_t v)
+{
+    const size_t n = strlen(name);
+    b[0] = (uint8_t)n; memcpy(b + 1, name, n); b[1 + n] = op;
+    for (int i = 0; i < 4; ++i) b[2 + n + i] = (uint8_t)((uint32_t)v >> (8 * i));
+    return n + 6;
+}
+
+void test_sig_set_entries_judged_on_their_own()
+{
+    uint8_t b[200]; size_t at = 0;
+    at += sigEntry(b + at, "cabin_temp", 0, 215);          // ok
+    at += sigEntry(b + at, "no_such_signal", 0, 1);        // unknown
+    at += sigEntry(b + at, "cabin_temp", 0, 999999);       // range
+    at += sigEntry(b + at, "cabin_temp", 1, 0);            // clear: the value is ignored
+    Link::SigEntry e[Link::SIG_SET_MAX];
+    const Link::SigSetParse r = Link::parseSigSet(b, at, e);
+    TEST_ASSERT_TRUE(r.code == Link::Result::SigUnknown);  // unknown wins over range
+    TEST_ASSERT_EQUAL_UINT8(4, r.n);
+    TEST_ASSERT_EQUAL_HEX32(0x6, r.mask);
+    TEST_ASSERT_TRUE(e[0].taken);
+    TEST_ASSERT_EQUAL_INT32(215, e[0].value);
+    TEST_ASSERT_FALSE(e[1].taken);
+    TEST_ASSERT_FALSE(e[2].taken);
+    TEST_ASSERT_TRUE(e[3].taken && e[3].clear);
+    // Only a range fault: Range; none: Ok.
+    at = sigEntry(b, "cabin_temp", 0, 999999);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, at, e).code == Link::Result::Range);
+    at = sigEntry(b, "cabin_temp", 0, 215);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, at, e).code == Link::Result::Ok);
+}
+
+void test_sig_set_malformed_is_bad()
+{
+    uint8_t b[600]; Link::SigEntry e[Link::SIG_SET_MAX];
+    size_t at = sigEntry(b, "cabin_temp", 0, 215);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, 0, e).code == Link::Result::Bad);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, at - 1, e).code == Link::Result::Bad);   // cut
+    b[0] = 0;
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, at, e).code == Link::Result::Bad);       // nameLen 0
+    sigEntry(b, "cabin_temp", 2, 215);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, at, e).code == Link::Result::Bad);       // op 2
+    size_t k = 0;
+    for (int i = 0; i < 33; ++i) k += sigEntry(b + k, "cabin_temp", 0, 1);
+    TEST_ASSERT_TRUE(k < sizeof(b) + 1);
+    TEST_ASSERT_TRUE(Link::parseSigSet(b, k, e).code == Link::Result::Bad);       // 33 entries
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -644,5 +694,7 @@ int main(int, char**)
     RUN_TEST(test_bb_event_ack_erase_cycle);
     RUN_TEST(test_bb_erase_one_slot_at_a_time);
     RUN_TEST(test_bb_payloads);
+    RUN_TEST(test_sig_set_entries_judged_on_their_own);
+    RUN_TEST(test_sig_set_malformed_is_bad);
     return UNITY_END();
 }

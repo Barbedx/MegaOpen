@@ -1,6 +1,7 @@
 #include "MoData.h"
 #include "LinkFrame.h"
 #include <string.h>
+#include "../vehicle/Signals.h"
 
 namespace Link
 {
@@ -193,5 +194,45 @@ namespace Link
     bool elmPrompt(const uint8_t* d, size_t n)
     {
         return d && memchr(d, '>', n) != nullptr;
+    }
+
+    SigSetParse parseSigSet(const uint8_t* p, size_t len, SigEntry out[SIG_SET_MAX])
+    {
+        SigSetParse r;
+        if (!p || !len) return r;
+        size_t at = 0;
+        bool unknown = false, range = false;
+        uint8_t n = 0;
+        while (at < len) {
+            if (n == SIG_SET_MAX) return r;
+            const uint8_t nl = p[at++];
+            if (nl < 1 || nl > 31 || at + nl + 5 > len) return r;
+            char name[32];
+            memcpy(name, p + at, nl);
+            name[nl] = 0;
+            at += nl;
+            const uint8_t op = p[at++];
+            if (op > 1) return r;
+            const int32_t v = (int32_t)((uint32_t)p[at] | (uint32_t)p[at + 1] << 8 | (uint32_t)p[at + 2] << 16 | (uint32_t)p[at + 3] << 24);
+            at += 4;
+            SigEntry& e = out[n];
+            e = SigEntry{};
+            e.sig = Vehicle::sigByName(name);
+            e.clear = op == 1;
+            e.value = v;
+            if (e.sig >= Vehicle::SIG_COUNT || !Vehicle::exists(e.sig)) {
+                unknown = true;
+                r.mask |= 1u << n;
+            } else if (!e.clear && (v < Vehicle::meta(e.sig).min || v > Vehicle::meta(e.sig).max)) {
+                range = true;
+                r.mask |= 1u << n;
+            } else {
+                e.taken = true;
+            }
+            ++n;
+        }
+        r.n = n;
+        r.code = unknown ? Result::SigUnknown : range ? Result::Range : Result::Ok;
+        return r;
     }
 }

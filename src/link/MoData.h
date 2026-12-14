@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "LinkFrame.h"
 
 // The MO link's data channels of protocol 3 (mo-protocol-2.0.md §7-§9):
 // the live CAN stream's queue and batches, the ring messages' payloads, the
@@ -139,4 +140,17 @@ namespace Link
 
     inline void put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
     inline void put32(uint8_t* p, uint32_t v) { put16(p, (uint16_t)v); put16(p + 2, (uint16_t)(v >> 16)); }
+
+    // ---- the app's signals (§13) ---------------------------------------------------
+    // SIG_SET: 1..SIG_SET_MAX entries of u8 nameLen (1..31), the name, u8 op
+    // (0 set, 1 clear), i32 value. Every entry is judged on its own: `taken`
+    // entries are to be applied; a refused one's bit is in `mask`.
+    constexpr uint8_t SIG_SET_MAX = 32;
+    struct SigEntry { uint8_t sig = 0; bool clear = false; bool taken = false; int32_t value = 0; };
+    struct SigSetParse {
+        Result   code = Result::Bad;   // Ok, SigUnknown, Range (unknown first), Bad: the payload is malformed
+        uint32_t mask = 0;             // bit i = entry i refused
+        uint8_t  n = 0;
+    };
+    SigSetParse parseSigSet(const uint8_t* p, size_t len, SigEntry out[SIG_SET_MAX]);
 }

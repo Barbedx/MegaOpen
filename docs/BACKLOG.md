@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F6-appsig): app signals are not on the car side of «Сигнали».**
+  `Vehicle::fromCar('a')` is false (source letter `a`, `WebUiMap.cpp putLive`),
+  so a signal the app set (cabin temperature from the head unit's own sensor,
+  say) lands on the head unit's side of the map page and `72-map.js` paints it
+  `board`. Whether the car side should take it is the owner's call. Where:
+  `src/vehicle/Signals.h` fromCar, `web/js/72-map.js` lvCls.
+
+- **2026-12-14 (F6-appsig): KNOB events skip the pot.** With the left knob in
+  pot mode (`PotMode::Steps`/`Brightness`) its zones are key events but not
+  KNOB records (only the two encoders' turn/press/release/click/hold are
+  told). Where: `Knobs::Source::samplePot`, mo-protocol-2.0.md §14.
+
+- **2026-12-14 (F6-appsig): a SIG_SET that loses to the bus answers `ok`.**
+  The car task refuses an entry for a signal with a fresh bus value or a pin
+  after the RESULT has gone; the app is not told. The queue is 32 deep
+  (`busy` when full). Where: `App::Car::appSet`, `State::appMaySet`.
+
 - **2026-12-14 (F5-blackbox): the blackbox's flash pacing is not measured.**
   A dump is one 256-byte page program every 3 ms for ~50 s (4 MB), each
   stalling both cores' cache ~1 ms; the erase-ahead one 4 kB sector (~45 ms

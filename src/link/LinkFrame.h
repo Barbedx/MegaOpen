@@ -41,6 +41,8 @@ namespace Link
         ELM_OPEN   = 0x71,   // main (§11): the ELM session (as ATZ) -> RESULT
         ELM_IN     = 0x72,   //   the client's bytes, any split
         ELM_CLOSE  = 0x73,   //   -> RESULT
+        SIG_SET    = 0x74,   // main (§13): entries of name, op, i32 -> RESULT
+        LEDS       = 0x76,   // main (§14): knobs, mode, u16 ms, n, colours -> RESULT
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
         LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
@@ -54,6 +56,7 @@ namespace Link
         BB_INFO    = 0xE5,
         BB_DATA    = 0xE6,
         DIAG_RESP  = 0xF0,   // MoData.h diagRespFrame
+        KNOB       = 0xF5,   // §14: 8-byte records, Knobs::KnobRec
         ELM_OUT    = 0xF2,   // the ELM's text; FIN with the prompt
     };
 

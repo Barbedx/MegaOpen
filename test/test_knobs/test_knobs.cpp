@@ -6,6 +6,8 @@
 #include "knobs/KnobConfig.h"
 #include "knobs/KnobSource.h"
 #include "knobs/KnobLights.h"
+#include "knobs/KnobEvents.h"
+#include "knobs/LedOverride.h"
 
 using namespace Knobs;
 
@@ -1290,6 +1292,144 @@ void test_sanitize_reports_what_it_clamped()
     TEST_ASSERT_EQUAL_HEX16(0, c.sanitize());
 }
 
+
+// ---- the app over MO (mo-protocol-2.0.md §14) -----------------------------------
+struct Notes {
+    KnobRec r[16]; uint8_t n = 0;
+    static void note(const KnobRec& x, void* self) { Notes* t = static_cast<Notes*>(self); if (t->n < 16) t->r[t->n++] = x; }
+};
+
+void test_source_tells_the_app_turn_press_release_click()
+{
+    Tape t; Notes nt; Source s; s.begin(Tape::emit, &t); s.setNote(Notes::note, &nt);
+    s.configure(liveConfig());
+    uint32_t now = 0;
+    s.sampleEncoder(0, false, false, now);
+    for (uint8_t i = 0; i < 4; ++i) s.sampleEncoder(0, CW_A[i], CW_B[i], ++now);
+    TEST_ASSERT_EQUAL_UINT8(1, nt.n);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Turn, nt.r[0].kind);
+    TEST_ASSERT_EQUAL_INT8(1, nt.r[0].detents);
+    TEST_ASSERT_EQUAL_UINT8(0, nt.r[0].knob);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)Keys::Action::VolUp, nt.r[0].action);   // the board acts too
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    s.sampleButton(0, false, ++now);                  // the first sample only seeds
+    for (uint8_t i = 0; i < 40; ++i) s.sampleButton(0, true, ++now);
+    for (uint8_t i = 0; i < 40; ++i) s.sampleButton(0, false, ++now);
+    TEST_ASSERT_EQUAL_UINT8(4, nt.n);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Press, nt.r[1].kind);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Release, nt.r[2].kind);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Click, nt.r[3].kind);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)Keys::Action::Mute, nt.r[3].action);
+}
+
+void test_knob_turns_within_20_ms_merge()
+{
+    EventLog l;
+    KnobRec a; a.kind = KnobRec::Turn; a.detents = 1; a.knob = 0; a.tMs = 100;
+    l.add(a); a.tMs = 115; l.add(a); a.tMs = 130; l.add(a);        // each within 20 ms of the last
+    TEST_ASSERT_EQUAL_UINT8(1, l.size());
+    a.tMs = 200; l.add(a);                                         // a pause: a new record
+    a.knob = 1; a.tMs = 205; l.add(a);                             // the other knob: its own
+    a.kind = KnobRec::Click; l.add(a);
+    TEST_ASSERT_EQUAL_UINT8(4, l.size());
+    KnobRec o[KNOB_MAX];
+    TEST_ASSERT_EQUAL_UINT8(4, l.take(o));
+    TEST_ASSERT_EQUAL_INT8(3, o[0].detents);
+    TEST_ASSERT_EQUAL_UINT32(130, o[0].tMs);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Click, o[3].kind);
+    TEST_ASSERT_EQUAL_UINT8(0, l.take(o));
+    uint8_t b[KNOB_REC_LEN];
+    o[0].tMs = 0x01020304; knobRecPayload(o[0], b);
+    TEST_ASSERT_EQUAL_HEX8(0x04, b[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b[7]);
+}
+
+static LedCmd leds(uint8_t knobs, uint8_t mode, uint16_t ms, uint8_t r)
+{
+    LedCmd c; c.knobs = knobs; c.mode = mode; c.durationMs = ms; c.n = 1; c.c[0] = Rgb{r, 0, 0};
+    return c;
+}
+
+void test_leds_recolour_for_a_duration_then_the_board_returns()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(1, LedCmd::Solid, 1000, 200), 5000);              // right only
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 3, 5000, out));
+    TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    TEST_ASSERT_FALSE(o.color(ZONE_LEFT, 3, 5000, out));
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 0, 5999, out));
+    TEST_ASSERT_FALSE(o.color(ZONE_RIGHT, 0, 6000, out));        // back to the board's own
+    TEST_ASSERT_FALSE(o.active(ZONE_RIGHT, 6000));
+}
+
+void test_leds_new_command_replaces_and_off_hands_back()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(3, LedCmd::Solid, 5000, 10), 0);
+    o.set(leds(2, LedCmd::Solid, 5000, 99), 100);                // the left ring only
+    o.color(ZONE_RIGHT, 0, 200, out); TEST_ASSERT_EQUAL_UINT8(10, out.r);
+    o.color(ZONE_LEFT, 0, 200, out);  TEST_ASSERT_EQUAL_UINT8(99, out.r);
+    o.set(leds(1, LedCmd::Off, 0, 0), 300);
+    TEST_ASSERT_FALSE(o.active(ZONE_RIGHT, 300));
+    TEST_ASSERT_TRUE(o.active(ZONE_LEFT, 300));
+    o.clear();                                                   // the link went down
+    TEST_ASSERT_FALSE(o.active(ZONE_LEFT, 300));
+}
+
+void test_leds_blink_pulse_per_led()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(1, LedCmd::Blink, 5000, 200), 0);
+    o.color(ZONE_RIGHT, 0, 100, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);   // 2 Hz: on 250 ms
+    o.color(ZONE_RIGHT, 0, 300, out);  TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    o.color(ZONE_RIGHT, 0, 600, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    o.set(leds(1, LedCmd::Pulse, 5000, 200), 0);
+    o.color(ZONE_RIGHT, 0, 0, out);    TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    o.color(ZONE_RIGHT, 0, 250, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    o.color(ZONE_RIGHT, 0, 500, out);  TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    LedCmd p = leds(1, LedCmd::PerLed, 1000, 0); p.n = 2; p.c[0] = Rgb{1, 2, 3}; p.c[1] = Rgb{4, 5, 6};
+    o.set(p, 0);
+    o.color(ZONE_RIGHT, 1, 10, out);   TEST_ASSERT_EQUAL_UINT8(4, out.r);
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 5, 10, out));                          // the rest of the ring off
+    TEST_ASSERT_EQUAL_UINT8(0, out.b);
+}
+
+void test_leds_parse()
+{
+    const uint8_t ok[] = {3, LedCmd::Solid, 0xE8, 0x03, 1, 10, 20, 30};          // 1000 ms
+    LedCmd c;
+    TEST_ASSERT_TRUE(parseLeds(ok, sizeof(ok), c));
+    TEST_ASSERT_EQUAL_UINT16(1000, c.durationMs);
+    TEST_ASSERT_EQUAL_UINT8(20, c.c[0].g);
+    const uint8_t off[] = {1, LedCmd::Off, 0, 0, 0};
+    TEST_ASSERT_TRUE(parseLeds(off, sizeof(off), c));
+    const uint8_t shortMs[] = {3, LedCmd::Solid, 50, 0, 1, 1, 2, 3};
+    TEST_ASSERT_FALSE(parseLeds(shortMs, sizeof(shortMs), c));                   // < 100 ms
+    const uint8_t wrongN[] = {3, LedCmd::Solid, 0xE8, 0x03, 2, 1, 2, 3, 4, 5, 6};
+    TEST_ASSERT_FALSE(parseLeds(wrongN, sizeof(wrongN), c));
+    const uint8_t trunc[] = {3, LedCmd::Solid, 0xE8, 0x03, 1, 1, 2};
+    TEST_ASSERT_FALSE(parseLeds(trunc, sizeof(trunc), c));
+    const uint8_t noKnob[] = {0, LedCmd::Off, 0, 0, 0};
+    TEST_ASSERT_FALSE(parseLeds(noKnob, sizeof(noKnob), c));
+}
+
+void test_lights_show_the_app_colour_over_their_own()
+{
+    Lights l; l.configure(litConfig());                // both rings rest white, 2 LEDs each: right ring = pixels 6..11 if left first
+    LedCmd o = leds(1, LedCmd::Solid, 1000, 12); o.c[0] = Rgb{0, 0, 0};
+    uint32_t now = 0;
+    run(l, now, 400);
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[0]);
+    l.setOverride(o, now);                             // the right ring dark for 1 s
+    run(l, now, 600);
+    TEST_ASSERT_TRUE(l.overridden(ZONE_RIGHT, now));
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[0]);       // the left ring is the board's own
+    TEST_ASSERT_EQUAL_UINT8(0, l.pixels()[6]);         // the right one is the app's
+    run(l, now, 1500);
+    TEST_ASSERT_FALSE(l.overridden(ZONE_RIGHT, now));  // the board's own state is back
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[6]);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1363,5 +1503,12 @@ int main(int, char**)
     RUN_TEST(test_wire_bytes_for_rgbw_take_white_out_of_the_mix);
     RUN_TEST(test_rgbw_is_a_strip_type_by_name_and_in_the_blob);
     RUN_TEST(test_sanitize_reports_what_it_clamped);
+    RUN_TEST(test_source_tells_the_app_turn_press_release_click);
+    RUN_TEST(test_knob_turns_within_20_ms_merge);
+    RUN_TEST(test_leds_recolour_for_a_duration_then_the_board_returns);
+    RUN_TEST(test_leds_new_command_replaces_and_off_hands_back);
+    RUN_TEST(test_leds_blink_pulse_per_led);
+    RUN_TEST(test_leds_parse);
+    RUN_TEST(test_lights_show_the_app_colour_over_their_own);
     return UNITY_END();
 }

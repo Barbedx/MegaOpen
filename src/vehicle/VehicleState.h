@@ -15,11 +15,13 @@ namespace Vehicle
     // read and the ECU's request id, a formula, Derived's math, the board's
     // own numbers, a value kept in NVS. A pin is State::pinned(), not an origin.
     struct Origin {
-        enum Kind : uint8_t { None = 0, Frame, Diag, Formula, Derived, Board, Keep };
+        enum Kind : uint8_t { None = 0, Frame, Diag, Formula, Derived, Board, Keep, App };
         uint8_t  kind = None;
         uint16_t id = 0;          // the frame id (0xFFFF: a 29-bit one) or the ECU's request id
         static Origin frame(uint32_t fid, bool ext = false) { Origin o; o.kind = Frame; o.id = ext ? 0xFFFF : (uint16_t)fid; return o; }
         static Origin diag(uint32_t ecu) { Origin o; o.kind = Diag; o.id = (uint16_t)ecu; return o; }
+        // A value the app pushed over MO (SIG_SET): "app", source letter 'a'.
+        static Origin app() { return of(App); }
         static Origin of(Kind k) { Origin o; o.kind = k; return o; }
         // "A 0x354", "A diag 0x744", "formula", "derived", "board", "keep", "" (none).
         const char* text(char* b, size_t cap) const;
@@ -60,6 +62,35 @@ namespace Vehicle
         {
             if (s < SIG_COUNT && !_pinned[s] && _ts[s] && ts && (int32_t)(ts - _ts[s]) > 0) _ts[s] = ts;
         }
+
+        // --- the app's values (mo-protocol-2.0.md §13, decision 6) -----------
+        // A value the app set (origin App) is shown only while it is kept
+        // fresh: APP_STALE_MS after the last SIG_SET it is "--" again.
+        static constexpr uint32_t APP_STALE_MS = 30000;
+        // Whether the app may set `s` now: not pinned, and no bus or
+        // diagnostic value fresher than APP_STALE_MS stands there (those win).
+        bool appMaySet(uint8_t s, uint32_t nowMs) const
+        {
+            if (s >= SIG_COUNT || _pinned[s]) return false;
+            const uint8_t k = origin(s).kind;
+            return !(_ts[s] && k != Origin::App && k != Origin::None && (uint32_t)(nowMs - _ts[s]) <= APP_STALE_MS);
+        }
+        // The app's value (the car task only: one writer). False: refused.
+        bool setApp(uint8_t s, int32_t v, uint32_t nowMs)
+        {
+            if (!appMaySet(s, nowMs)) return false;
+            set(s, clamp(s, v), nowMs, Origin::app());
+            return true;
+        }
+        // Back to "--" now; only a value the app set.
+        bool clearApp(uint8_t s)
+        {
+            if (s >= SIG_COUNT || !_ts[s] || origin(s).kind != Origin::App) return false;
+            clear(s);
+            return true;
+        }
+        // The app's signals not set again for APP_STALE_MS are cleared; how many.
+        uint8_t expireApp(uint32_t nowMs);
 
         // The bus went silent: speed and rpm read 0 (the head unit and the
         // rules must not keep the last ones), every other decoded value is

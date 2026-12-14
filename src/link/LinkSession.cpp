@@ -125,9 +125,53 @@ namespace Link
     // right after HELLO_ACK), the live CAN batch, then the channels' answers
     // and the alerts in turns, so neither waits out a long one of the other;
     // ring data only when none of these has anything, paced.
+    namespace
+    {
+        KnobTakeFn s_knobTake = nullptr;
+        LedsFn     s_leds = nullptr;
+    }
+    void setKnobHooks(KnobTakeFn take, LedsFn leds) { s_knobTake = take; s_leds = leds; }
+
+    // SIG_SET: every entry on its own; the taken ones go to the car task.
+    void Session::sigSet(const Frame& f)
+    {
+        SigEntry e[SIG_SET_MAX];
+        const SigSetParse r = parseSigSet(f.payload, f.len, e);
+        if (r.code == Result::Bad) return result(f.type, f.chan, Result::Bad);
+        uint32_t mask = r.mask;
+        bool full = false;
+        for (uint8_t i = 0; i < r.n; ++i) {
+            if (!e[i].taken) continue;
+            const bool ok = e[i].clear ? App::Car::appClear(e[i].sig) : App::Car::appSet(e[i].sig, e[i].value);
+            if (!ok) { mask |= 1u << i; full = true; }
+        }
+        Result code = r.code;
+        if (code == Result::Ok && full) code = Result::Busy;
+        result(f.type, f.chan, code, mask);
+    }
+
+    void Session::ledsFrame(const Frame& f)
+    {
+        if (!s_leds) return result(f.type, f.chan, Result::NoCap);
+        Knobs::LedCmd c;
+        if (!Knobs::parseLeds(f.payload, f.len, c)) return result(f.type, f.chan, Result::Bad);
+        s_leds(c);
+        result(f.type, f.chan, Result::Ok);
+    }
+
+    bool Session::knobOne()
+    {
+        if (!_hello || !s_knobTake) return false;
+        Knobs::KnobRec r[Knobs::KNOB_MAX];
+        const uint8_t n = s_knobTake(r);
+        if (!n) return false;
+        for (uint8_t i = 0; i < n; ++i) Knobs::knobRecPayload(r[i], _body + i * Knobs::KNOB_REC_LEN);
+        return fill(_data, KNOB, FIN, 0, _body, (size_t)n * Knobs::KNOB_REC_LEN);
+    }
+
     bool Session::nextData(uint32_t now)
     {
-        if (lastWordsOne() || diagOne() || elmOne() || liveOne()) return true;
+        if (lastWordsOne() || diagOne() || knobOne() || elmOne() || liveOne()) return true;
         for (uint8_t k = 0; k < 2; ++k) {
             const uint8_t p = (uint8_t)((_rr + k) % 2);
             if (p == 0 ? pumpOne(now) : eventOne(now)) {
@@ -452,6 +496,13 @@ namespace Link
         App::ObdElm::close();
 #endif
         _diag.on = false;
+        // The rings are the board's again, and the knob events of a gone app go.
+        if (s_leds) {
+            Knobs::LedCmd off;
+            off.knobs = 3;
+            s_leds(off);
+        }
+        if (s_knobTake) { Knobs::KnobRec r[Knobs::KNOB_MAX]; while (s_knobTake(r)) {} }
     }
 
     // Control first, at frame boundaries; then data. As much as the pipe
@@ -789,6 +840,8 @@ namespace Link
             case BB_ACK:     bbAck(f); break;
             case BB_SAVE:    bbSave(f); break;
             case DIAG_REQ:   diagReq(f); break;
+            case SIG_SET:    sigSet(f); break;
+            case LEDS:       ledsFrame(f); break;
             case ELM_OPEN: case ELM_IN: case ELM_CLOSE: elmFrame(f); break;
             default: break;        // an app newer than us: ignored
         }

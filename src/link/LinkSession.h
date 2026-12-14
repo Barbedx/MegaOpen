@@ -46,6 +46,8 @@ namespace Link
 #include "freertos/stream_buffer.h"
 #include "LinkFrame.h"
 #include "MoData.h"
+#include "../knobs/KnobEvents.h"
+#include "../knobs/LedOverride.h"
 
 namespace Link
 {
@@ -78,6 +80,13 @@ namespace Link
     // asked on that task every pass.
     using BrightFn = int16_t (*)(uint32_t now);
     void setBrightSource(BrightFn fn);
+
+    // The knobs, for the app (§14): the events since the last take, and the
+    // rings' colours. Set once at boot, before the applink task starts; null
+    // = no knobs in this image (LEDS: no_cap, no KNOB frames).
+    using KnobTakeFn = uint8_t (*)(Knobs::KnobRec* out);
+    using LedsFn = void (*)(const Knobs::LedCmd& c);
+    void setKnobHooks(KnobTakeFn take, LedsFn leds);
 
     class Session {
     public:
@@ -202,6 +211,10 @@ namespace Link
         void diagReq(const Frame& f);
         void diagRefuse(uint16_t chan, uint8_t code);
         bool diagOne();
+        // SIG_SET, LEDS, and the KNOB frames out (§13, §14).
+        void sigSet(const Frame& f);
+        void ledsFrame(const Frame& f);
+        bool knobOne();
         bool elmOne();
         void elmFrame(const Frame& f);
         struct DiagOut {

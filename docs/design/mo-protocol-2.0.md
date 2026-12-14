@@ -417,12 +417,15 @@ protocol number).
 | 4 | `i32 value`: the scaled integer (`decimals` of the signal: `cabin_temp` 21.5 °C = 215); ignored for clear |
 
 Every entry is applied on its own. `RESULT`: `ok` all taken, else
-`sig_unknown` (a name not known) or `range` (outside the signal's
-`min..max`); arg = bitmask of the refused entries (bit i = entry i). The
+`sig_unknown` (a name not known), `range` (outside the signal's
+`min..max`) or `busy` (the car task's command queue was full; retry); arg = bitmask of the refused entries (bit i = entry i). The
 board stores taken values with origin `app` (source letter `a`); a value
 not set again for **30 s** is shown as "--" (decision 6). Bus values the
 board decodes itself win over the app's for the same signal (the app should
-not set those). Rate: on change, and every 10 s to keep it fresh; at most
+not set those): an entry for a signal that holds a bus or diagnostic value
+less than 30 s old, or a pin, is taken but not applied. The live map row's
+source letter is `a`; the bus going silent leaves the app's values to their own
+30 s clock. Rate: on change, and every 10 s to keep it fresh; at most
 20 SIG_SET frames a second.
 
 ## 14. Knobs (`F5`) and rings (`76`), decision 10

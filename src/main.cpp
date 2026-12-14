@@ -433,6 +433,12 @@ void setup()
                                 ? (int16_t)g_state.get(Vehicle::SIG_BACKLIGHT) : -1;
         return HuBright::level(raw, c);
     });
+#if FEATURE_KNOBS
+    // The knobs for the app (mo-protocol-2.0.md §14): their events out, the
+    // rings' colours in. Before the applink task starts.
+    Link::setKnobHooks([](Knobs::KnobRec* out) -> uint8_t { return g_knobs.takeEvents(out); },
+                       [](const Knobs::LedCmd& c) { g_knobs.leds(c); });
+#endif
 #endif
     // The app's link pipes to the web server: after it listens. HELLO names
     // the board as the recovery image's AP does (apName + the MAC's tail).
