@@ -47,7 +47,16 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
         val rpm = v[Sig.RPM] ?: return emptyList()
         val now = snap(v, nowMs)
         if (rpm < RUN_RPM) {
-            if (runSince != 0L) { runSince = 0; armed = before != null }
+            if (runSince != 0L) {
+                // The engine just stopped: the reading at the stop is the one to compare with, and
+                // it is kept now ([stopped]), not on the next periodic save. A stop inside the
+                // settle time (a stall right after a start) keeps the older reading: the
+                // comparison for that start has not been made yet.
+                if (!armed) before = fill(now, before)
+                runSince = 0
+                armed = before != null
+                stopped = true
+            }
             return emptyList()
         }
         if (runSince == 0L) runSince = nowMs
@@ -69,6 +78,11 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
         if (b != null && up(b.serviceKm, now.serviceKm) >= SERVICE_MIN_KM) return listOf(Found(Kind.Service, b, now, 0, false))
         return emptyList()
     }
+
+    /** Set when the engine stopped in a [step]; [takeStopped] reads and clears it (the store saves at once then). */
+    private var stopped = false
+
+    fun takeStopped(): Boolean = stopped.also { stopped = false }
 
     /** Kept across restarts (the store writes it now and then and at each stop). */
     fun save(): String = JSONObject().putOpt("before", before?.json()).toString()
@@ -94,6 +108,12 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
         fun snap(v: Map<String, Double>, atMs: Long) = Snap(
             atMs, (v[Sig.ODO_CLUSTER] ?: v[Sig.ODOMETER])?.toLong(), v[Sig.FUEL_LEVEL], v[Sig.RANGE],
             v[Sig.OIL_LEVEL], v[Sig.SERVICE_KM],
+        )
+
+        /** [s] with what it lacks taken from [old] (a stop frame may miss a slow signal). */
+        private fun fill(s: Snap, old: Snap?): Snap = if (old == null) s else s.copy(
+            odoKm = s.odoKm ?: old.odoKm, fuelL = s.fuelL ?: old.fuelL, rangeKm = s.rangeKm ?: old.rangeKm,
+            oil = s.oil ?: old.oil, serviceKm = s.serviceKm ?: old.serviceKm,
         )
 
         private fun up(a: Double?, b: Double?): Double = if (a == null || b == null) 0.0 else b - a

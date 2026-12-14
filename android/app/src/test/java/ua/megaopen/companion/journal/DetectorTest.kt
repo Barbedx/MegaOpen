@@ -85,6 +85,35 @@ class DetectorTest {
         assertEquals(listOf(Kind.Refuel), f.map { it.kind })
     }
 
+    @Test fun theStopIsKeptAtOnce() {
+        val d = Detector()
+        d.step(car(800.0, fuel = 30.0, odo = 100.0), 1_000)
+        assertFalse(d.takeStopped())
+        // the stop frame: newer fuel and odometer, the oil missing from it
+        d.step(car(0.0, fuel = 29.0, oil = null, odo = 101.0), 61_000)
+        assertTrue(d.takeStopped())                   // the store saves now, not 30 s later
+        assertFalse(d.takeStopped())                  // once
+        val back = Detector.load(d.save())
+        assertEquals(61_000L, back.before!!.atMs)     // the stop's time, so the parked time is right
+        assertEquals(29.0, back.before!!.fuelL!!, 0.0)
+        assertEquals(101L, back.before!!.odoKm)
+        assertEquals(2.0, back.before!!.oil!!, 0.0)   // kept from the last running reading
+        assertTrue(back.armed)
+    }
+
+    @Test fun aStallInsideTheSettleTimeKeepsTheOlderReading() {
+        val d = Detector()
+        d.step(car(800.0, fuel = 30.0), 1_000)        // (0 is the detector's "not running")
+        d.step(car(0.0, fuel = 30.0), 2_000)          // stop, refuel
+        d.step(car(800.0, fuel = 55.0), 600_000)      // start
+        d.step(car(0.0, fuel = 55.0), 605_000)        // stall before the comparison
+        assertEquals(30.0, d.before!!.fuelL!!, 0.0)    // the refuel is not lost
+        val f = ArrayList<Detector.Found>()
+        var t = 610_000L
+        repeat(30) { f += d.step(car(800.0, fuel = 55.0), t); t += 1000 }
+        assertEquals(listOf(Kind.Refuel), f.map { it.kind })
+    }
+
     @Test fun aBrokenSaveIsAFreshStart() {
         assertEquals(null, Detector.load("nope").before)
         assertEquals(null, Detector.load(null).before)

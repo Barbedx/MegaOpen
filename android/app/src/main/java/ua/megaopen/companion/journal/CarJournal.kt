@@ -73,11 +73,12 @@ class CarJournal(
     /** One car frame (the service, on each): the detector, on the board's own data only. */
     fun onFrame(f: CarFeed.Frame, nowMs: Long = System.currentTimeMillis()) {
         if (f.source != "board" || f.byHand) return
-        val armedBefore = detector.armed
         val found = detector.step(f.values, nowMs)
-        if (found.isNotEmpty() || detector.armed != armedBefore || nowMs - savedAtMs >= SAVE_MS) {
+        // at the stop at once and synchronously (the head unit may lose power right after it), else now and then
+        val stopped = detector.takeStopped()
+        if (stopped || found.isNotEmpty() || nowMs - savedAtMs >= SAVE_MS) {
             savedAtMs = nowMs
-            prefs.edit { putString("detector", detector.save()) }
+            prefs.edit(commit = stopped) { putString("detector", detector.save()) }
         }
         for (x in found) {
             val e = Detector.entry(x)
