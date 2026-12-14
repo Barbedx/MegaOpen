@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include "benchsim/core/Hub.h"
 #include "benchsim/core/Wiring.h"
+#include "benchsim/core/Glass.h"
 #include "vehicle/CanDecode.h"
 #include "vehicle/VehicleState.h"
 #include "diag/IsoTp.h"
@@ -416,6 +417,192 @@ void test_panel_goes_back_to_waking_when_the_radio_is_gone()
     TEST_ASSERT_TRUE(r.panel.state() == PanelSim::State::Waking);
 }
 
+// ---- the glass, rebuilt from a real radio's transfers --------------------------------
+
+namespace
+{
+    std::string glassJson(PanelRig& r)
+    {
+        static char b[2048];
+        r.panel.glass.json(b, sizeof(b));
+        return b;
+    }
+    bool has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
+}
+
+void test_glass_follows_what_the_radio_draws()
+{
+    PanelRig r;
+    r.d.begin();
+    r.panel.setOn(true, 0);
+    r.run(3000);
+    TEST_ASSERT_TRUE(r.d.registered());
+    r.run(800);
+
+    (void)r.d.setText("RADIO 1");
+    r.run(300);
+    std::string j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"layout\":\"text77\",\"text\":\"RADIO 1 \""), j.c_str());
+
+    (void)r.d.setTime("0945");
+    r.run(300);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "\"clock\":\"09:45\""), glassJson(r).c_str());
+
+    (void)r.d.showMenu("SETTINGS", "Brightness", "Language");
+    r.run(800);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"layout\":\"menu\",\"header\":\"SETTINGS\",\"items\":[\"Brightness\",\"Language\"]"), j.c_str());
+    TEST_ASSERT_TRUE(has(j, "\"sel\":0"));
+    (void)r.d.highlightItem(1);
+    r.run(300);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "\"sel\":1"), glassJson(r).c_str());
+
+    const char* items[] = {"One", "Two", "Three", "Four"};
+    (void)r.d.showMenuN("LIST", items, 4, 2, 0x03, 0x26, 0x30);
+    r.run(800);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"items\":[\"One\",\"Two\",\"Three\",\"Four\"],\"sel\":2,\"glyph\":38,\"thumb\":48,\"up\":true,\"down\":true"), j.c_str());
+    (void)r.d.selectMenuItem(3, 0x26, 0x58);
+    r.run(300);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "\"sel\":3"), glassJson(r).c_str());
+
+    (void)r.d.showFullscreenText("FIRST ROW", "SECOND", "THIRD ROW HERE");
+    r.run(800);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"layout\":\"full\"") && has(j, "FIRST ROW") && has(j, "THIRD ROW HERE") && has(j, "\"buttons\":[]"), j.c_str());
+
+    const char* labels[] = {"YES", "NO"};
+    (void)r.d.showMessageBox("Delete it?", "Really", labels, 2, 1);
+    r.run(800);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"buttons\":[\"YES\",\"NO\"],\"selected\":1") && has(j, "Delete it?"), j.c_str());
+    (void)r.d.selectBoxButton(0);
+    r.run(300);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "\"selected\":0"), glassJson(r).c_str());
+
+    (void)r.d.showPopupText("VOL 28");
+    r.run(400);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "{\"layout\":\"popup74\",\"text\":\"VOL 28\",\"under\":{\"layout\":\"full\""), j.c_str());
+    (void)r.d.hidePopup();
+    r.run(300);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "{\"layout\":\"full\""), glassJson(r).c_str());
+
+    (void)r.d.showInfoPopup("Range", "540 km", "Fuel");
+    r.run(800);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"layout\":\"info\",\"sel\":-1,\"rows\":[\"Range\",\"540 km\",\"Fuel\"]"), j.c_str());
+
+    uint8_t bmp[288];
+    for (int i = 0; i < 288; ++i) bmp[i] = (uint8_t)i;
+    (void)r.d.showTextBesidePicture("ENGINE", "80C", "12.4V", bmp, true);
+    r.run(1500);
+    j = glassJson(r);
+    TEST_ASSERT_TRUE_MESSAGE(has(j, "\"layout\":\"box\"") && has(j, "ENGINE") && has(j, "\"pic\":\"000102"), j.c_str());
+
+    (void)r.d.showNavStreet("RUE DE LA PAIX");
+    r.run(500);
+    TEST_ASSERT_TRUE_MESSAGE(has(glassJson(r), "\"layout\":\"street\",\"text\":\"RUE DE LA PAIX\""), glassJson(r).c_str());
+
+    (void)r.d.setPower(false);
+    r.run(300);
+    TEST_ASSERT_EQUAL_STRING("{\"layout\":\"off\"}", glassJson(r).c_str());
+}
+
+void test_glass_radio_code_cursor()
+{
+    Glass g;
+    // The stock radio's code entry: 77 cells "  B0 0 0 0 ", the cursor on the first place.
+    const uint8_t p[16] = {0x10, 0x0E, 0x77, 0x55, 0x55, 0xFF, 0x60, 0x01, ' ', ' ', 0xB2, '0', '0', '0', ' ', ' '};
+    g.apply(0x151, p, 16);
+    char b[512];
+    g.json(b, sizeof(b));
+    TEST_ASSERT_TRUE_MESSAGE(strstr(b, "\"text\":\"  2000  \",\"blink\":2") != nullptr, b);
+}
+
+// ---- the car panel's controls ----------------------------------------------------
+
+void test_car_controls_drive_the_decoded_frames()
+{
+    CarSim car;
+    car.setMode(CarMode::Drive, 0);
+    car.model(35000);
+    TEST_ASSERT_TRUE(car.setControl("speed", "42.5", 35000));
+    TEST_ASSERT_TRUE(car.mode() == CarMode::Manual);
+    TEST_ASSERT_TRUE(car.setControl("door_rr", "1", 35000));
+    TEST_ASSERT_TRUE(car.setControl("gear", "R", 35000));
+    TEST_ASSERT_TRUE(car.setControl("coolant", "97", 35000));
+    TEST_ASSERT_TRUE(car.setControl("batt", "13.8", 35000));
+    TEST_ASSERT_TRUE(car.setControl("odo", "123456", 35000));
+    TEST_ASSERT_TRUE(car.setControl("fuel", "5", 35000));
+    TEST_ASSERT_TRUE(car.setControl("hazard", "on", 35000));
+    TEST_ASSERT_FALSE(car.setControl("speed", "999", 35000));
+    TEST_ASSERT_FALSE(car.setControl("gear", "X", 35000));
+    TEST_ASSERT_FALSE(car.setControl("warp", "1", 35000));
+    Bus bus;
+    Vehicle::CanDecode dec;
+    TEST_ASSERT_TRUE(dec.loadDefaults());
+    Vehicle::State s;
+    bool sawLeft = false, sawRight = false;
+    for (uint32_t t = 35001; t < 36500; ++t) {
+        car.tick(t, bus);
+        for (const Msg& m : bus.out) {
+            dec.apply(toFrame(m), s, t);
+            if (m.id == 0x60D) {
+                const uint32_t w = (uint32_t)(m.d[0] << 16 | m.d[1] << 8 | m.d[2]);
+                sawLeft |= (w >> 13) & 1;
+                sawRight |= (w >> 14) & 1;
+            }
+        }
+        bus.out.clear();
+    }
+    TEST_ASSERT_EQUAL_INT32(4250, s.get(Vehicle::SIG_SPEED));
+    TEST_ASSERT_EQUAL_INT32(1, s.get(Vehicle::SIG_DOOR_RR));
+    TEST_ASSERT_EQUAL_INT32(1, s.get(Vehicle::SIG_REVERSE));
+    TEST_ASSERT_EQUAL_INT32(97, s.get(Vehicle::SIG_ENG_TEMP));
+    TEST_ASSERT_INT32_WITHIN(7, 1380, s.get(Vehicle::SIG_BATT_V));
+    TEST_ASSERT_EQUAL_INT32(123456, s.get(Vehicle::SIG_ODO_CLUSTER));
+    TEST_ASSERT_EQUAL_INT32(5, s.get(Vehicle::SIG_FUEL_LEVEL));
+    TEST_ASSERT_EQUAL_INT32(1, s.get(Vehicle::SIG_FUEL_LOW));
+    TEST_ASSERT_TRUE(sawLeft && sawRight);   // hazard: both blink
+
+    TEST_ASSERT_TRUE(car.setControl("key", "0", 36500));
+    Msg m;
+    car.encode(0x551, m);
+    TEST_ASSERT_EQUAL_HEX8(0, m.d[5] & 3);     // the engine stops with the key
+    char j[1500];
+    car.json(j, sizeof(j));
+    TEST_ASSERT_TRUE_MESSAGE(strstr(j, "\"mode\":\"manual\"") && strstr(j, "\"speed\":42.50") && strstr(j, "\"gear\":\"R\"") &&
+                             strstr(j, "\"key\":0") && strstr(j, "\"engine\":0"), j);
+}
+
+void test_climate_panel_state_in_2190()
+{
+    Rig r;
+    Bus p;
+    r.hub.command("clim set 22.5", 0, r.toDut, p, r.log);
+    r.hub.command("clim blower 4", 0, r.toDut, p, r.log);
+    r.hub.command("clim ac off", 0, r.toDut, p, r.log);
+    r.hub.command("clim recirc on", 0, r.toDut, p, r.log);
+    r.hub.command("clim dist 5", 0, r.toDut, p, r.log);
+    r.hub.command("clim cabin 19", 0, r.toDut, p, r.log);
+    r.hub.command("clim set 99", 0, r.toDut, p, r.log);
+    TEST_ASSERT_TRUE(r.log.has("ERR clim"));
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x10, 0xC0}) == St::Ok);
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x21, 0x90}) == St::Ok);
+    Diag::Clim2190 c;
+    TEST_ASSERT_TRUE(Diag::decode2190(r.tp.reply(), (uint8_t)r.tp.replyLen(), c));
+    TEST_ASSERT_EQUAL_UINT16(225, c.setX10);
+    TEST_ASSERT_EQUAL_UINT8(4, c.blower);
+    TEST_ASSERT_EQUAL_UINT8(1, c.ac);
+    TEST_ASSERT_EQUAL_UINT8(1, c.recirc);
+    TEST_ASSERT_EQUAL_UINT8(5, c.dist);
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x21, 0xC1}) == St::Ok);
+    Diag::ClimValues v;
+    TEST_ASSERT_TRUE(Diag::decode21C1(r.tp.reply(), (uint8_t)r.tp.replyLen(), v));
+    TEST_ASSERT_EQUAL_INT16(190, v.cabinX10);
+}
+
 // ---- wiring ----------------------------------------------------------------------
 
 void test_wiring_verdicts()
@@ -475,8 +662,13 @@ void test_commands_and_replay()
     TEST_ASSERT_EQUAL(1, (int)panel.out.size());
     TEST_ASSERT_EQUAL_HEX32(0x1C1, panel.out[0].id);
     TEST_ASSERT_EQUAL_HEX8(0x03, panel.out[0].d[3]);
+    h.command("set speed 100", 0, car, panel, log);
+    h.command("peek 354", 0, car, panel, log);
+    TEST_ASSERT_TRUE_MESSAGE(log.has("PEEK 354 27 10"), log.all().c_str());   // 10000 = 0x2710
+    h.command("set speed fast", 0, car, panel, log);
+    TEST_ASSERT_TRUE(log.has("ERR set speed fast"));
     h.command("stats", 0, car, panel, log);
-    TEST_ASSERT_TRUE(log.has("STATS mode=replay"));
+    TEST_ASSERT_TRUE(log.has("STATS mode=manual"));
     uint8_t b[4];
     TEST_ASSERT_EQUAL(3, parseHex("0a,1B 2c", b, 4));
     TEST_ASSERT_EQUAL(-1, parseHex("0a1", b, 4));
@@ -497,6 +689,10 @@ int main(int, char**)
     RUN_TEST(test_isotp_server_block_size_and_fc_timeout);
     RUN_TEST(test_panel_opens_a_session_with_affadisplay);
     RUN_TEST(test_panel_goes_back_to_waking_when_the_radio_is_gone);
+    RUN_TEST(test_glass_follows_what_the_radio_draws);
+    RUN_TEST(test_glass_radio_code_cursor);
+    RUN_TEST(test_car_controls_drive_the_decoded_frames);
+    RUN_TEST(test_climate_panel_state_in_2190);
     RUN_TEST(test_wiring_verdicts);
     RUN_TEST(test_commands_and_replay);
     return UNITY_END();

@@ -110,9 +110,10 @@ namespace Bsim
     void PanelSim::decode(uint16_t id, const uint8_t* p, uint16_t n, Log& log)
     {
         // p: the payload from its first byte (`10 len cmd ...` for a long one).
+        glass.apply(id, p, n);
         char t[96];
         char line[140];
-        if (n >= 3 && p[0] == 0x10) {
+        if (n >= 3 && (p[0] & 0xF0) == 0x10) {
             const uint8_t cmd = p[2];
             const uint8_t* c = p + 2;          // the content, from the command byte
             const uint16_t cn = (uint16_t)(n - 2);
@@ -197,9 +198,10 @@ namespace Bsim
             }
             return;
         }
-        if (b0 == 0x10 && m.len >= 2) {
+        if ((b0 & 0xF0) == 0x10 && m.len >= 2) {
             x.on = true;
-            x.need = (uint16_t)(2 + m.d[1]);
+            x.need = (uint16_t)(2 + ((b0 & 0x0F) << 8 | m.d[1]));
+            if (x.need > sizeof(x.buf)) x.need = sizeof(x.buf);
             x.have = 0;
             x.seq = 1;
             memcpy(x.buf, m.d, 8);

@@ -27,8 +27,13 @@ the DUT's CAN B (TWAI, always normal mode) ACKs it and AffaDisplay answers on
 the port that heard 0x3AF is the panel side, else the one that was ACKed,
 else straight is assumed (`certain=0`). A probe heard on our *other* port
 means this board's own CAN A and CAN B share one wire (`verdict=joined`):
-fix the wiring. At run time, 0x3AF heard on the car port (or the DUT's
-0x7E0/744/745 on the panel port) three times swaps the roles.
+fix the wiring. At run time, one 0x3AF heard on the car port (or one of the
+DUT's 0x7E0/744/745 on the panel port) swaps the roles; while the verdict is
+not certain the car port also gets the panel's wake-up every 2 s, so a DUT
+whose panel side is there answers at once. A 0x3AF on the panel port confirms
+the wiring. (The owner's bench, 2026-12-14 late: "straight on the photo", most
+likely crossed in board terms; the DUT is silent until it is re-flashed, so
+the probe says `straight certain=0` and the swap waits for its first frame.)
 
 **Transmitting where nobody ACKs.** The DUT's CAN A is listen-only, so the
 car's frames get no ACK. On the MCP2518FD the car role sends each frame once
@@ -71,6 +76,43 @@ switches to normal mode for a diagnostic read.
   `1C1 03 89 HH LL` (hold: low byte | 0xC0); the DUT's `5C1 74` is counted.
   No 3AF for 5 s sends the panel back to waking.
 
+## The page (http://192.168.100.110/, or 192.168.4.1 on its AP)
+
+`web/benchsim/index.html` + `affa3.js` (the screen editor's glass renderer,
+copied verbatim from `feat/screen-editor:web/preview/affa3.js`), inlined and
+gzipped into the image by `tools/benchsim_page.py` (~17 kB; no CDN, works on a
+phone). One request, `GET /api/poll?g=<glass seq>&l=<log seq>` every 0.6 s,
+brings the status, the car's controls, the glass when it changed and the new
+log lines.
+
+* **The glass.** `Glass` (src/benchsim/core) rebuilds the screen from every
+  transfer the DUT sends (layouts in its header: 77 text with the radio-code
+  cursor B0..B9, 74/54 popup over the screen, 21 01 list with selection,
+  glyph, thumb and arrows, 29 highlight / select / row rewrite / box button /
+  speller cursor, 21 05 fullscreen and message box with buttons, the box
+  beside the 1F1 picture, 21 03 speller, 76 info rows, B3 street, 56 clock,
+  52 power) and gives affa3.js its screen description; day/night themes. The
+  panel's keys under it: tap = click, hold 0.6 s = long press (no hold on the
+  wheel).
+* **The car.** drive / manual / replay / silent; every control is a
+  `set <name> <value>` (CarSim::setControl) and drives the decode rows'
+  frames: key off/acc/on, engine, Check Injection, gear P/R/N/D (reverse and
+  neutral bits), speed (and the four wheel counts), rpm, pedal, steering,
+  doors, boot, locks, handbrake, brake, clutch, belts, passenger, airbag fault,
+  sidelights, dipped, main, fogs, indicators L/R and hazard (blinking at 1.5 Hz
+  in 0x60D), rear defrost, AC request, coolant, outside, intake, fuel, battery,
+  dash light, wipers, oil level, odometer. Touching a control while driving
+  switches to manual from the loop's values. `peek <id>` prints the frame now.
+* **ECUs.** mode per ECU, UCH faults, and the climate panel the 0x744
+  responder returns (`clim set|blower|ac|recirc|dist|clear|cabin`: 21 90 in
+  the session, the cabin in 21 C1).
+* **Replay.** A candump text file from the browser, paced by its timestamps
+  and posted in batches (`POST /api/frames`); MOCAP captures and long ones
+  through `tools/benchsim.py replay` over USB.
+* **Log.** Every line the emulator writes (REQ/RSP/FC: the DUT's ISO-TP;
+  PANEL: what it drew; HB/STATS; WIRING), coloured, with a regex filter;
+  stats / re-probe wiring / selftest / status buttons.
+
 ## Control
 
 USB console (the S3's USB-Serial-JTAG, VID 303A PID 1001, 115200; it does not
@@ -81,7 +123,8 @@ produced), `GET /log?since=N`. OTA: `/update` (HTTPUpdateServer); back to
 MegaOpen with `tools/benchsim.py restore --ota IP --bin firmware.bin` (same
 partition table as env:t2can, NVS untouched).
 
-Commands: `mode drive|replay|silent`, `f <id> <hex>`, `checkinj on|off`,
+Commands: `mode drive|manual|replay|silent`, `set <control> <value>`,
+`clim <field> <value>`, `peek <id>`, `f <id> <hex>`, `checkinj on|off`,
 `ecu …`, `uch fault …`, `key …`, `panel on|off`, `trace car|panel on|off`,
 `wiring`, `stats`, `status`, `selftest`, `help`. Lines start with a tag the
 script asserts on: `WIRING`, `REQ`/`RSP`/`NEG`/`PENDING`/`SILENT`/`FC`/`ISOTP`
@@ -127,7 +170,12 @@ and in exchange fails any MegaOpen env whose source filter would compile it.
   repetition while held is not known. No panel-initiated `05 63 "0037"` /
   `02 64 0F` traffic on 0x1C1. The nav pane (0x1F1) payloads are ACKed and
   shown as `PANEL draw 1F1`, not decoded.
-* Drive values are plausible, not a real trip: no gear lever/reverse,
-  climate panel changes, wipers or belt alarms unless a replay brings them.
+* Drive values are plausible, not a real trip; the page's manual mode sets
+  the rest. The bonnet has no row in decode_defaults.inc (SIG_BONNET is
+  never decoded), so there is nothing to drive; PRND is the reverse and
+  neutral bits (a manual gearbox), MegaOpen derives the gear itself.
+* The glass: affa3.js is a reconstruction (its own notes say which layouts
+  are measured); the list's check-box glyphs (B8 B9 / A7 A8) show as "??",
+  the nav pane's text field only as the box's value. Web Serial/WebUSB not done.
 * `wiring` from a straight setup cannot tell "nothing connected" from "both
   listen-only": with no 0x3AF and no ACK it assumes straight, `certain=0`.

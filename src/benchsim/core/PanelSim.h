@@ -1,5 +1,6 @@
 #pragma once
 #include "Bench.h"
+#include "Glass.h"
 
 // The AFFA3 display (Carminat) toward the board under test, which plays the
 // radio (docs/DISPLAY-INIT-SPEC.md; AffaDisplay's core/AffaSync.cpp is the
@@ -43,6 +44,8 @@ namespace Bsim
 
         // The last text drawn (the 8-cell setText, or a screen's rows joined by '|').
         const char* lastText() const { return _text; }
+        // The glass rebuilt from every transfer (the page draws it).
+        Glass glass;
         uint32_t heartbeats = 0, hellos = 0, announces = 0, regAcks = 0, transfers = 0, flowCtl = 0,
                  keyAcks = 0, keysSent = 0, sessions = 0, badSeq = 0;
 

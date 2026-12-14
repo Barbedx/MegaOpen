@@ -75,6 +75,22 @@ namespace Bsim
         // The answer to a request, as the ECU would give it (no transport).
         uint16_t answer(const uint8_t* q, uint8_t n, const CarSim& car, uint32_t now, uint8_t* r, uint16_t cap);
 
+        // The climate panel the 0x744 responder reports (21 90 in the session,
+        // the cabin in 21 C1), as Diag::decode2190 reads it.
+        struct ClimPanel {
+            uint16_t setX10 = 200;      // 15.0 .. 30.5 C, 0.5 steps
+            uint8_t  recirc = 0;        // 0 auto, 1 recycle, 2 outside
+            uint8_t  dist = 0;          // 0 auto, 1 face, 2 feet/face, 3 all, 4 feet/screen, 5 screen
+            uint8_t  blower = 0;        // 0 auto, 1 stop, 2..9 = 1..8
+            uint8_t  ac = 0;            // 0 auto, 1 off, 2 on
+            uint8_t  clear = 0;         // «voir clair»
+            int16_t  cabinX10 = 215;
+        };
+        ClimPanel climPanel;
+        // `set 21.5`, `blower 3`, `ac on|off|auto`, `recirc auto|on|off`, `dist 0..5`,
+        // `clear 0|1`, `cabin 22.0`; false: bad field or value.
+        bool setClim(const char* field, const char* value);
+
         // UCH faults: bit 0 left, bit 1 right (DF013 / DF012 open circuit, present).
         void     setUchFaults(uint8_t f) { _uchFaults = f; }
         bool     extended() const { return _session; }

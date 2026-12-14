@@ -146,9 +146,24 @@ namespace Bsim
             if (!strcmp(argv[1], "drive")) m = CarMode::Drive;
             else if (!strcmp(argv[1], "replay")) m = CarMode::Replay;
             else if (!strcmp(argv[1], "silent")) m = CarMode::Silent;
-            else { sayf(log, "ERR mode drive|replay|silent"); return Action::None; }
+            else if (!strcmp(argv[1], "manual")) m = CarMode::Manual;
+            else { sayf(log, "ERR mode drive|manual|replay|silent"); return Action::None; }
             car.setMode(m, now);
             sayf(log, "OK mode %s", carModeName(m));
+            return Action::None;
+        }
+        if (!strcmp(c, "set") && argc >= 3) {
+            // One car control (CarSim::setControl): switches a driving car to manual.
+            if (!car.setControl(argv[1], argv[2], now)) { sayf(log, "ERR set %s %s: no such control or a bad value", argv[1], argv[2]); return Action::None; }
+            sayf(log, "OK set %s %s", argv[1], argv[2]);
+            return Action::None;
+        }
+        if (!strcmp(c, "clim") && argc >= 3) {
+            if (!clim.setClim(argv[1], argv[2])) {
+                sayf(log, "ERR clim set 15..30.5 | cabin C | blower 0..9 | dist 0..5 | ac|recirc auto|on|off | clear 0|1");
+                return Action::None;
+            }
+            sayf(log, "OK clim %s %s", argv[1], argv[2]);
             return Action::None;
         }
         if (!strcmp(c, "checkinj")) {
@@ -202,13 +217,23 @@ namespace Bsim
             sayf(log, "OK trace %s %s", argv[1], v ? "on" : "off");
             return Action::None;
         }
+        if (!strcmp(c, "peek") && argc >= 2) {
+            // The frame the car sends now for an id (what the controls made of it).
+            Msg m;
+            const uint32_t id = (uint32_t)strtoul(argv[1], nullptr, 16);
+            if (!car.encode(id, m)) { sayf(log, "ERR peek: no decode row for %03X", (unsigned)id); return Action::None; }
+            char h[40];
+            hex(m.d, m.len, h, sizeof(h));
+            sayf(log, "PEEK %03X %s", (unsigned)id, h);
+            return Action::None;
+        }
         if (!strcmp(c, "stats")) { stats(log); return Action::None; }
         if (!strcmp(c, "wiring")) return Action::Wiring;
         if (!strcmp(c, "help")) {
-            sayf(log, "HELP mode drive|replay|silent; f <id> <hex>; checkinj on|off; "
+            sayf(log, "HELP mode drive|manual|replay|silent; set <control> <value>; clim <field> <value>; f <id> <hex>; checkinj on|off; "
                       "ecu clim|uch|eng|all ok|pending|timeout|negative; uch fault none|left|right|both");
             sayf(log, "HELP key <load|srcnext|srcprev|volup|voldown|pause|rollup|rolldown> [hold]; panel on|off; "
-                      "trace car|panel on|off; wiring; stats; status; selftest");
+                      "trace car|panel on|off; peek <id>; wiring; stats; status; selftest");
             return Action::None;
         }
         sayf(log, "ERR unknown command: %s (help)", c);

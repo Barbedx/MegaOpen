@@ -22,6 +22,7 @@
 #include "core/Wiring.h"
 #include "../diag/IsoTp.h"
 #include "../diag/ClimDiag.h"
+#include "gen/PageGz.h"
 
 #if __has_include("../secrets.h")
 #  include "../secrets.h"
@@ -304,6 +305,64 @@ namespace
     WebServer        g_http(80);
     HTTPUpdateServer g_ota;
 
+    void jsonStr(String& o, const char* t)
+    {
+        o += '"';
+        for (; *t; ++t) {
+            const char c = *t;
+            if (c == '"' || c == '\\') { o += '\\'; o += c; }
+            else if ((unsigned char)c < 0x20) o += ' ';
+            else o += c;
+        }
+        o += '"';
+    }
+
+    // GET /api/poll?g=<glass seq>&l=<log seq>: the status, the car's controls,
+    // the glass when it changed, the log lines after l.
+    void poll()
+    {
+        const long g = g_http.hasArg("g") ? g_http.arg("g").toInt() : -1;
+        uint32_t l = (uint32_t)g_http.arg("l").toInt();
+        String o;
+        o.reserve(6000);
+        {
+            Lock lk;
+            char b[1600];
+            snprintf(b, sizeof(b),
+                     "{\"st\":{\"name\":\"%s\",\"up\":%lu,\"wiring\":\"%s\",\"certain\":%s,\"car\":\"%s\",\"panelCtl\":\"%s\","
+                     "\"panel\":\"%s\",\"ctx\":%lu,\"crx\":%lu,\"ctec\":%u,\"ptx\":%lu,\"prx\":%lu,\"rq\":[%lu,%lu,%lu]},\"car\":",
+                     g_name, (unsigned long)millis(), g_wiring.joined ? "joined" : (g_wiring.straight() ? "straight" : "crossed"),
+                     g_wiring.certain ? "true" : "false", Bsim::ctlName(g_wiring.car), Bsim::ctlName(g_wiring.panel),
+                     Bsim::PanelSim::stateName(g_hub.panel.state()), (unsigned long)g_car->tx, (unsigned long)g_car->rx,
+                     g_car->tec(), (unsigned long)g_panel->tx, (unsigned long)g_panel->rx, (unsigned long)g_hub.clim.requests,
+                     (unsigned long)g_hub.uch.requests, (unsigned long)g_hub.eng.requests);
+            o += b;
+            g_hub.car.json(b, sizeof(b));
+            o += b;
+            const uint32_t gs = g_hub.panel.glass.seq();
+            o += ",\"gseq\":";
+            o += String(gs);
+            if (g < 0 || (uint32_t)g != gs) {
+                g_hub.panel.glass.json(b, sizeof(b));
+                o += ",\"glass\":";
+                o += b;
+            }
+            o += ",\"log\":[";
+            const uint32_t first = g_log.seq > (uint32_t)LogSink::N ? g_log.seq - LogSink::N : 0;
+            if (l < first) l = first;
+            for (uint32_t k = l; k < g_log.seq; ++k) {
+                if (k > l) o += ',';
+                o += '[';
+                o += String(k + 1);
+                o += ',';
+                jsonStr(o, g_log.ring[k % LogSink::N]);
+                o += ']';
+            }
+            o += "]}";
+        }
+        g_http.send(200, "application/json", o);
+    }
+
     void netBegin()
     {
         String ssid, pass;
@@ -326,10 +385,30 @@ namespace
         Bsim::sayf(g_log, "NET AP %s (192.168.4.1), STA %s", ap, ssid.length() ? ssid.c_str() : "(none)");
 
         g_ota.setup(&g_http, "/update");   // GET: a form; POST: the image (curl -F "firmware=@x.bin" http://ip/update)
+        // The page (web/benchsim/, gzipped by tools/benchsim_page.py): the glass,
+        // the panel's keys, the car, the ECUs, the log. One poll feeds it.
         g_http.on("/", HTTP_GET, []() {
-            g_http.send(200, "text/plain",
-                        "MegaOpen bench emulator (benchsim). /api/status, /cmd?c=<command>, /log?since=N, /update (OTA).\n"
-                        "Commands: help\n");
+            g_http.sendHeader("Content-Encoding", "gzip");
+            g_http.sendHeader("Cache-Control", "no-cache");
+            g_http.send_P(200, "text/html", (const char*)BENCHSIM_PAGE_GZ, BENCHSIM_PAGE_GZ_LEN);
+        });
+        g_http.on("/api/poll", HTTP_GET, []() { poll(); });
+        g_http.on("/api/frames", HTTP_POST, []() {
+            // A replay batch from the page: `f <id> <hex>` lines.
+            const String body = g_http.arg("plain");
+            uint32_t n = 0;
+            {
+                Lock lk;
+                int a = 0;
+                while (a < (int)body.length()) {
+                    int e = body.indexOf('\n', a);
+                    if (e < 0) e = body.length();
+                    const String line = body.substring(a, e);
+                    if (line.startsWith("f ")) { g_hub.command(line.c_str(), millis(), *g_car, *g_panel, g_log); ++n; }
+                    a = e + 1;
+                }
+            }
+            g_http.send(200, "text/plain", String(n));
         });
         g_http.on("/api/status", HTTP_GET, []() {
             Lock lk;
@@ -530,10 +609,28 @@ static void canPass()
         g_hub.onCar(m, now, *g_car, g_log);
     }
     for (int i = 0; i < 64 && g_panel->recv(m); ++i) {
+        if (m.id == 0x3AF && !g_wiring.certain && !g_wiring.joined) {
+            g_wiring.certain = true;
+            g_wiring.why = "the DUT's panel side (0x3AF) answered on the panel port";
+            Bsim::sayf(g_log, "WIRING confirmed: car=%s(%s) panel=%s(%s)", Bsim::ctlName(g_wiring.car), Bsim::ctlPort(g_wiring.car),
+                       Bsim::ctlName(g_wiring.panel), Bsim::ctlPort(g_wiring.panel));
+        }
         if ((m.id == 0x7E0 || m.id == 0x744 || m.id == 0x745) && !g_wiring.joined) ++g_wrongSide;
         g_hub.onPanel(m, now, *g_panel, g_log);
     }
-    if (g_wrongSide >= 3) {
+    // Wiring not proven: ask the car port too, once every 2 s, with the panel's
+    // wake-up. Only the DUT's panel side answers it (0x3AF), and that swaps.
+    static uint32_t s_ask = 0;
+    if (!g_wiring.certain && !g_wiring.joined && now - s_ask >= 2000) {
+        s_ask = now;
+        Msg q;
+        q.id = 0x3CF;
+        const uint8_t w[8] = {0x61, 0x11, 0x01, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3};
+        memcpy(q.d, w, 8);
+        g_car->sendOnce(q);
+    }
+    // One frame is enough: the DUT's car side never sends 0x3AF, its panel side never 0x7E0.
+    if (g_wrongSide >= 1) {
         const Bsim::Ctl was = g_wiring.car;
         g_wiring.car = g_wiring.panel;
         g_wiring.panel = was;

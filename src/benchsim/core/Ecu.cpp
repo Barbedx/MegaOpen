@@ -2,6 +2,7 @@
 #include "CarSim.h"
 #include "../../diag/S3000.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace Bsim
@@ -192,6 +193,28 @@ namespace Bsim
         }
     }
 
+    bool Ecu::setClim(const char* f, const char* v)
+    {
+        if (!f || !v) return false;
+        char* end = nullptr;
+        const double x = strtod(v, &end);
+        const bool num = end && end != v && *end == 0;
+        ClimPanel& c = climPanel;
+        if (!strcmp(f, "set") && num && x >= 15 && x <= 30.5) { c.setX10 = (uint16_t)(lround(x * 2) * 5); return true; }
+        if (!strcmp(f, "cabin") && num && x >= -40 && x <= 80) { c.cabinX10 = (int16_t)(lround(x * 2) * 5); return true; }
+        if (!strcmp(f, "blower") && num && x >= 0 && x <= 9) { c.blower = (uint8_t)x; return true; }
+        if (!strcmp(f, "dist") && num && x >= 0 && x <= 5) { c.dist = (uint8_t)x; return true; }
+        if (!strcmp(f, "clear") && num && (x == 0 || x == 1)) { c.clear = (uint8_t)x; return true; }
+        if (!strcmp(f, "ac") || !strcmp(f, "recirc")) {
+            // ac: auto / off / on; recirc: auto / on (recycle) / off (outside air)
+            const uint8_t k = !strcmp(v, "auto") ? 0 : !strcmp(v, "off") ? (f[0] == 'a' ? 1 : 2) : !strcmp(v, "on") ? (f[0] == 'a' ? 2 : 1) : 0xFF;
+            if (k == 0xFF) return false;
+            (f[0] == 'a' ? c.ac : c.recirc) = k;
+            return true;
+        }
+        return false;
+    }
+
     const char* Ecu::name() const
     {
         switch (_kind) {
@@ -263,14 +286,19 @@ namespace Bsim
                 r[3] = (uint8_t)(out + 40);
                 r[5] = (uint8_t)(cool + 40);
                 r[7] = (uint8_t)((4 + 40) * 2);           // evaporator 4.0 C
-                r[8] = (uint8_t)((21.5 + 40) * 2);        // cabin 21.5 C
+                r[8] = (uint8_t)((climPanel.cabinX10 + 400) / 5);   // cabin, 0.5 C
                 r[9] = 100;                               // sun 300 W/m2
                 r[11] = (uint8_t)lround(car.sig(SIG_BATT_V) / 100.0 / 0.078);
                 return 18;
             }
             case 0x90:
                 if (!_session) return neg(0x80);          // as the car's: only in the 10 C0 session
-                r[2] = 0x0A;                              // AUTO, 20.0 C
+                {
+                    const ClimPanel& c = climPanel;
+                    r[2] = (uint8_t)((c.recirc & 7) << 5 | ((c.setX10 / 5 - 30) & 0x1F));
+                    r[3] = (uint8_t)((c.dist & 0x0F) << 4 | (c.blower & 0x0F));
+                    r[4] = (uint8_t)((c.clear & 1) << 4 | (c.ac & 0x0F));
+                }
                 return 8;
             case 0x80: {
                 static const char ID[] = "BENCHSIM CLIM";
