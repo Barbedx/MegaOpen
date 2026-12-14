@@ -28,9 +28,15 @@ namespace App
         void begin();
         void start();
 
-        // httpd. One command of session `sid`; its text into out (cap bytes,
-        // cut there). nullptr, or a refusal code (obd_off, obd_busy, obd_mem).
-        const char* httpCommand(const char* sid, const char* cmd, char* out, size_t cap, size_t& len);
+        // httpd, never waiting (CAN architecture step 5): one command of
+        // session `sid` handed to the ELM task, which runs every session (TCP
+        // and HTTP) and is the only one that waits on the bus. nullptr and a
+        // ticket id, or a refusal code (obd_off, obd_busy, obd_param, obd_mem).
+        const char* httpSubmit(const char* sid, const char* cmd, uint32_t& id);
+        enum class Poll : uint8_t { Pending, Done, Gone };
+        // Done: the ELM's text in out (cut at cap), or code (the task went
+        // with the adapter switched off). The ticket is freed.
+        Poll        httpPoll(uint32_t id, char* out, size_t cap, size_t& len, const char*& code);
         void        httpClose(const char* sid);
 
         struct Stats {

@@ -11,6 +11,8 @@
 #include "../diag/ElmEngine.h"
 #include "../diag/ObdGate.h"
 #include "../utils/LogBus.h"
+#include "RequestReply.h"
+#include "freertos/queue.h"
 
 namespace App
 {
@@ -23,14 +25,22 @@ namespace App
             Diag::Elm::Engine* s_eng = nullptr;
             uint8_t*           s_reply = nullptr;      // PSRAM, MSG_MAX each
             uint8_t*           s_pend = nullptr;
-            SemaphoreHandle_t  s_engLock = nullptr;    // one command at a time (it waits on the gate)
+            // HTTP sessions' commands, for the ELM task (step 5): a ticket each,
+            // its payload the session id and the command, then the ELM's text.
+            constexpr size_t   HTTP_HEAD = 160;         // sid (24) + command (<= 128)
+            constexpr size_t   HTTP_OUT = 16384;        // the text of a 4095-byte reply: ~13 kB
+            RR::Channel        s_rr;
+            QueueHandle_t      s_q = nullptr;
+            bool postTicket(const RR::Ticket& t, void*) { return s_q && xQueueSend(s_q, &t, 0) == pdTRUE; }
+            uint32_t   ticketId(const RR::Ticket& t) { return (uint32_t)t.gen << 8 | t.idx; }
+            RR::Ticket ticketOf(uint32_t id) { RR::Ticket t; t.idx = (uint8_t)(id & 0xFF); t.gen = (uint16_t)(id >> 8); return t; }
             portMUX_TYPE       s_mux = portMUX_INITIALIZER_UNLOCKED;
             char               s_owner[24] = {};       // under s_mux
             uint32_t           s_lastMs = 0;
             Stats              s_st;                   // under s_mux (but owner)
             TaskHandle_t       s_task = nullptr;
 
-            // Where the engine's text goes for the command running (under s_engLock).
+            // Where the engine's text goes for the command running (the ELM task alone).
             struct Sink { int fd = -1; char* buf = nullptr; size_t cap = 0, len = 0; };
             Sink s_sink;
             char s_tcpBuf[512];                        // the TCP client's: flushed when full and at '>'
@@ -143,12 +153,11 @@ namespace App
                 strncpy(last, who, cap - 1);
                 last[cap - 1] = 0;
             }
-            char s_engOwner[24] = {};                  // whose state the engine holds (under s_engLock)
+            char s_engOwner[24] = {};                  // whose state the engine holds (the ELM task's)
 
             void tcpLine(int fd, const char* line)
             {
                 if (!acquire("tcp")) { sendAll(fd, "BUS BUSY\r\r>", 11); return; }
-                xSemaphoreTake(s_engLock, portMAX_DELAY);
                 resetIfNew("tcp", s_engOwner, sizeof(s_engOwner));
                 s_sink.fd = fd;
                 s_sink.buf = s_tcpBuf;
@@ -157,15 +166,44 @@ namespace App
                 s_eng->command(line);
                 flush();
                 s_sink.fd = -1;
-                xSemaphoreGive(s_engLock);
                 touch();
+            }
+
+            // The HTTP sessions' commands waiting: run them now (the ELM task).
+            // off: the adapter went off, each answered obd_off.
+            void serveHttp(bool off)
+            {
+                RR::Ticket t;
+                while (s_q && xQueueReceive(s_q, &t, 0) == pdTRUE) {
+                    RR::Args a;
+                    if (!s_rr.take(t, a)) continue;              // the caller gave up
+                    RR::Result r;
+                    if (off || !a.buf) {
+                        r.status = 1;
+                    } else {
+                        char* head = (char*)a.buf->data();
+                        const char* sid = head;
+                        const char* cmd = head + 24;
+                        resetIfNew(sid, s_engOwner, sizeof(s_engOwner));
+                        s_sink.fd = -1;
+                        s_sink.buf = head + HTTP_HEAD;
+                        s_sink.cap = HTTP_OUT;
+                        s_sink.len = 0;
+                        s_eng->command(cmd);
+                        r.u[0] = (uint32_t)s_sink.len;
+                        s_sink.buf = nullptr;
+                        touch();
+                    }
+                    s_rr.complete(t, r, millis());
+                    RR::unref(a.buf);
+                }
             }
 
             void serveClient(int fd)
             {
                 int one = 1;
                 setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-                struct timeval tv = {1, 0};
+                struct timeval tv = {0, 50000};               // 50 ms: the HTTP sessions are served between
                 setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
                 portENTER_CRITICAL(&s_mux);
                 s_st.tcpClient = true;
@@ -178,7 +216,7 @@ namespace App
                     const int k = ::recv(fd, in, sizeof(in), 0);
                     if (k == 0) break;
                     if (k < 0) {
-                        if (errno == EAGAIN || errno == EWOULDBLOCK) continue;
+                        if (errno == EAGAIN || errno == EWOULDBLOCK) { serveHttp(false); continue; }
                         break;
                     }
                     for (int i = 0; i < k; ++i) {
@@ -211,6 +249,7 @@ namespace App
                         // is read again under the lock start() takes, so one
                         // flipped back on meanwhile keeps this task.
                         if (lfd >= 0) { ::close(lfd); lfd = -1; setListening(false); LOGI("obd", "ELM TCP closed"); }
+                        serveHttp(true);
                         portENTER_CRITICAL(&s_mux);
                         const bool quit = !CarDiag::obdOn();
                         if (quit) s_task = nullptr;
@@ -239,8 +278,10 @@ namespace App
                     fd_set rs;
                     FD_ZERO(&rs);
                     FD_SET(lfd, &rs);
-                    struct timeval tv = {1, 0};
-                    if (::select(lfd + 1, &rs, nullptr, nullptr, &tv) <= 0) continue;
+                    struct timeval tv = {0, 50000};
+                    const int sel = ::select(lfd + 1, &rs, nullptr, nullptr, &tv);
+                    serveHttp(false);
+                    if (sel <= 0) continue;
                     const int cfd = ::accept(lfd, nullptr, nullptr);
                     if (cfd >= 0) serveClient(cfd);
                 }
@@ -251,8 +292,9 @@ namespace App
         {
             s_reply = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
             s_pend = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-            s_engLock = xSemaphoreCreateMutex();
-            if (s_reply && s_pend && s_engLock)
+            s_rr.begin();
+            s_q = xQueueCreate(RR::SLOTS, sizeof(RR::Ticket));
+            if (s_reply && s_pend && s_q)
                 s_eng = new Diag::Elm::Engine(exchange, write, volts, nullptr, s_reply, s_pend, Diag::Obd::MSG_MAX);
             if (CarDiag::obdOn()) start();
         }
@@ -270,25 +312,47 @@ namespace App
             }
         }
 
-        const char* httpCommand(const char* sid, const char* cmd, char* out, size_t cap, size_t& len)
+        const char* httpSubmit(const char* sid, const char* cmd, uint32_t& id)
+        {
+            id = 0;
+            if (!s_eng || !s_q) return "obd_mem";
+            if (!CarDiag::obdOn() || !s_task) return "obd_off";
+            if (!sid || !sid[0] || !strcmp(sid, "tcp") || strlen(sid) > 23 || !cmd || strlen(cmd) > HTTP_HEAD - 25)
+                return "obd_param";
+            if (!acquire(sid)) return "obd_busy";
+            RR::Payload* pl = RR::Payload::make(HTTP_HEAD + HTTP_OUT);
+            if (!pl) return "obd_mem";
+            char* head = (char*)pl->data();
+            memset(head, 0, HTTP_HEAD);
+            strcpy(head, sid);
+            strcpy(head + 24, cmd);
+            RR::Args a;
+            a.op = 1;
+            a.buf = pl;
+            RR::Ticket t;
+            if (s_rr.submit(a, t, postTicket, nullptr, millis()) != RR::Channel::Call::Ok) return "obd_busy";
+            id = ticketId(t);
+            return nullptr;
+        }
+
+        Poll httpPoll(uint32_t id, char* out, size_t cap, size_t& len, const char*& code)
         {
             len = 0;
-            if (!s_eng) return "obd_mem";
-            if (!CarDiag::obdOn()) return "obd_off";
-            if (!sid || !sid[0] || !strcmp(sid, "tcp")) return "obd_param";
-            if (!acquire(sid)) return "obd_busy";
-            if (xSemaphoreTake(s_engLock, pdMS_TO_TICKS(15000)) != pdTRUE) return "obd_busy";
-            resetIfNew(sid, s_engOwner, sizeof(s_engOwner));
-            s_sink.fd = -1;
-            s_sink.buf = out;
-            s_sink.cap = cap;
-            s_sink.len = 0;
-            s_eng->command(cmd);
-            len = s_sink.len;
-            s_sink.buf = nullptr;
-            xSemaphoreGive(s_engLock);
-            touch();
-            return nullptr;
+            code = "";
+            RR::Result r;
+            RR::Payload* pl = nullptr;
+            switch (s_rr.poll(ticketOf(id), r, &pl)) {
+                case RR::Table::Poll::Pending: return Poll::Pending;
+                case RR::Table::Poll::Gone:    return Poll::Gone;
+                default: break;
+            }
+            if (r.status) code = "obd_off";
+            else if (pl && out) {
+                len = r.u[0] < cap ? r.u[0] : cap;
+                memcpy(out, pl->data() + HTTP_HEAD, len);
+            }
+            RR::unref(pl);
+            return Poll::Done;
         }
 
         void httpClose(const char* sid)

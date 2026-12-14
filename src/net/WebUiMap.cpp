@@ -1000,9 +1000,27 @@ void WebUi::routesDiag()
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
+    // The OBD routes never wait (CAN architecture step 5): a POST hands the
+    // work over and answers 202 {id}; GET ?id=N answers 202 {state:wait}
+    // until the result, which it hands out once; 404 obd_gone after that, or
+    // after 30 s uncollected.
+    auto obdStatus = [](const char* c) {
+        return !strcmp(c, "obd_param") ? 400 : !strcmp(c, "obd_busy") ? 409 :
+               (!strcmp(c, "obd_quiet") || !strcmp(c, "obd_fault") || !strcmp(c, "obd_trial") ||
+                !strcmp(c, "obd_tx") || !strcmp(c, "obd_mem")) ? 503 : 403;
+    };
+    auto accepted = [](PsychicRequest* r, uint32_t id) {
+        char b[32];
+        snprintf(b, sizeof(b), "{\"id\":%u}", (unsigned)id);
+        return r->reply(202, "application/json", b);
+    };
+    auto idOf = [](PsychicRequest* r) -> uint32_t {
+        return r->hasParam("id") ? (uint32_t)strtoul(r->getParam("id")->value().c_str(), nullptr, 10) : 0;
+    };
+
     // POST {sid, cmd} | {sid, close:true}: one ELM327 command of Companion's
-    // bridge (App::ObdElm), the ELM's text back as it would print it.
-    route("/api/obd/elm", HTTP_POST, [](PsychicRequest* r) {
+    // bridge, run by the ELM task (App::ObdElm); GET ?id=N: the ELM's text.
+    route("/api/obd/elm", HTTP_POST, [obdStatus, accepted](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         const char* sid = d["sid"] | "";
@@ -1010,29 +1028,30 @@ void WebUi::routesDiag()
             App::ObdElm::httpClose(sid);
             return r->reply(200, "application/json", "{\"ok\":true}");
         }
-        const char* cmd = d["cmd"] | "";
-        if (strlen(cmd) > 120) return r->reply(400, "text/plain", "obd_param");
-        // The text of a 4095-byte reply in the ELM's frames: ~13 kB.
+        uint32_t id = 0;
+        if (const char* why = App::ObdElm::httpSubmit(sid, d["cmd"] | "", id)) return r->reply(obdStatus(why), "text/plain", why);
+        return accepted(r, id);
+    });
+    route("/api/obd/elm", HTTP_GET, [obdStatus, idOf](PsychicRequest* r) {
         constexpr size_t CAP = 16384;
         char* out = (char*)heap_caps_malloc(CAP + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!out) return r->reply(503, "text/plain", "obd_mem");
         size_t len = 0;
-        if (const char* why = App::ObdElm::httpCommand(sid, cmd, out, CAP, len)) {
-            heap_caps_free(out);
-            const int st = !strcmp(why, "obd_busy") ? 409 : !strcmp(why, "obd_param") ? 400 :
-                           !strcmp(why, "obd_off") ? 403 : 503;
-            return r->reply(st, "text/plain", why);
-        }
-        out[len] = 0;
-        const esp_err_t e = r->reply(200, "text/plain", out);
+        const char* code = "";
+        const App::ObdElm::Poll p = App::ObdElm::httpPoll(idOf(r), out, CAP, len, code);
+        esp_err_t e;
+        if (p == App::ObdElm::Poll::Pending) e = r->reply(202, "application/json", "{\"state\":\"wait\"}");
+        else if (p == App::ObdElm::Poll::Gone) e = r->reply(404, "text/plain", "obd_gone");
+        else if (code[0]) e = r->reply(obdStatus(code), "text/plain", code);
+        else { out[len] = 0; e = r->reply(200, "text/plain", out); }
         heap_caps_free(out);
         return e;
     });
 
     // POST {tx:"7E0", req:"2180", rx?:"7E8", timeoutMs?}: one request, the
-    // board does ISO-TP. 200 {st, resp?, nrc?, ms} for an exchange that ran;
-    // a refusal is a status and a code (Diag::Obd::code, CarDiag::obdCall).
-    route("/api/obd/req", HTTP_POST, [](PsychicRequest* r) {
+    // board does ISO-TP; 202 {id}. GET ?id=N: {st, resp?, nrc?, rx?, ms} for an
+    // exchange that ran; a refusal is a status and a code (CarDiag::obdSubmit).
+    route("/api/obd/req", HTTP_POST, [obdStatus, accepted](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");
         auto hexId = [](const char* s, uint32_t& out) {
@@ -1045,42 +1064,46 @@ void WebUi::routesDiag()
         const char* hs = d["req"] | "";
         if (!hexId(d["tx"] | "", q.tx)) return r->reply(400, "text/plain", "obd_param");
         if (d["rx"].is<const char*>() && !hexId(d["rx"] | "", q.rx)) return r->reply(400, "text/plain", "obd_param");
-        const size_t hn = strlen(hs);
-        if (!hn) return r->reply(400, "text/plain", "obd_param");
+        if (!strlen(hs)) return r->reply(400, "text/plain", "obd_param");
         q.timeoutMs = d["timeoutMs"] | (int)Diag::Obd::TIMEOUT_DEFAULT_MS;
-        // Request and reply in PSRAM: up to 4095 bytes each, and the reply's hex.
-        uint8_t* buf = (uint8_t*)heap_caps_malloc(2 * Diag::Obd::MSG_MAX + 2 * Diag::Obd::MSG_MAX + 96,
-                                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!buf) return r->reply(503, "text/plain", "obd_mem");
-        uint8_t* req = buf;
-        uint8_t* rep = buf + Diag::Obd::MSG_MAX;
-        char* txt = (char*)(buf + 2 * Diag::Obd::MSG_MAX);
+        uint8_t* req = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!req) return r->reply(503, "text/plain", "obd_mem");
         const int n = parseHex(hs, req, Diag::Obd::MSG_MAX);
-        if (n <= 0) { heap_caps_free(buf); return r->reply(400, "text/plain", "obd_param"); }
+        if (n <= 0) { heap_caps_free(req); return r->reply(400, "text/plain", "obd_param"); }
         q.req = req;
         q.n = (uint16_t)n;
+        uint32_t id = 0;
+        const char* why = App::CarDiag::obdSubmit(q, id);    // copies the bytes into the ticket
+        heap_caps_free(req);
+        if (why) return r->reply(obdStatus(why), "text/plain", why);
+        return accepted(r, id);
+    });
+    route("/api/obd/req", HTTP_GET, [obdStatus, idOf](PsychicRequest* r) {
+        // The reply and its hex in PSRAM: up to 4095 bytes.
+        uint8_t* buf = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX + 2 * Diag::Obd::MSG_MAX + 96, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) return r->reply(503, "text/plain", "obd_mem");
+        uint8_t* rep = buf;
+        char* txt = (char*)(buf + Diag::Obd::MSG_MAX);
         App::CarDiag::ObdRes res;
-        App::CarDiag::obdCall(q, res, rep, Diag::Obd::MSG_MAX);
-        if (res.code[0]) {
-            const char* c = res.code;
-            const int status = !strcmp(c, "obd_param") ? 400 : !strcmp(c, "obd_busy") ? 409 :
-                               (!strcmp(c, "obd_quiet") || !strcmp(c, "obd_fault") || !strcmp(c, "obd_trial") ||
-                                !strcmp(c, "obd_tx") || !strcmp(c, "obd_mem")) ? 503 : 403;
-            heap_caps_free(buf);
-            return r->reply(status, "text/plain", c);
+        const App::CarDiag::ObdPoll p = App::CarDiag::obdPoll(idOf(r), res, rep, Diag::Obd::MSG_MAX);
+        esp_err_t e;
+        if (p == App::CarDiag::ObdPoll::Pending) e = r->reply(202, "application/json", "{\"state\":\"wait\"}");
+        else if (p == App::CarDiag::ObdPoll::Gone) e = r->reply(404, "text/plain", "obd_gone");
+        else if (res.code[0]) e = r->reply(obdStatus(res.code), "text/plain", res.code);
+        else {
+            size_t k = snprintf(txt, 64, "{\"st\":\"%s\",\"ms\":%u", res.st, (unsigned)res.ms);
+            if (res.nrc) k += snprintf(txt + k, 16, ",\"nrc\":\"%02X\"", res.nrc);
+            if (res.respId) k += snprintf(txt + k, 20, ",\"rx\":\"%03X\"", (unsigned)res.respId);
+            if (res.len) {
+                k += snprintf(txt + k, 12, ",\"resp\":\"");
+                static const char H[] = "0123456789ABCDEF";
+                for (uint16_t i = 0; i < res.len; ++i) { txt[k++] = H[rep[i] >> 4]; txt[k++] = H[rep[i] & 15]; }
+                txt[k++] = '"';
+            }
+            txt[k++] = '}';
+            txt[k] = 0;
+            e = r->reply(200, "application/json", txt);
         }
-        size_t k = snprintf(txt, 64, "{\"st\":\"%s\",\"ms\":%u", res.st, (unsigned)res.ms);
-        if (res.nrc) k += snprintf(txt + k, 16, ",\"nrc\":\"%02X\"", res.nrc);
-        if (res.respId) k += snprintf(txt + k, 20, ",\"rx\":\"%03X\"", (unsigned)res.respId);
-        if (res.len) {
-            k += snprintf(txt + k, 12, ",\"resp\":\"");
-            static const char H[] = "0123456789ABCDEF";
-            for (uint16_t i = 0; i < res.len; ++i) { txt[k++] = H[rep[i] >> 4]; txt[k++] = H[rep[i] & 15]; }
-            txt[k++] = '"';
-        }
-        txt[k++] = '}';
-        txt[k] = 0;
-        const esp_err_t e = r->reply(200, "application/json", txt);
         heap_caps_free(buf);
         return e;
     });
