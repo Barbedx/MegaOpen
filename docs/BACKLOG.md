@@ -17,16 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-14: the CAN architecture steps 2-9 cost ~4 kB of heap.** The bench
-  (mo-8428, no CAN frames) after 2.5 min: 96.1 kB free on e495ecc against
-  100.2 kB on 1.22.2 (4addbd3); `setup end` 109.8 kB against ~114.9 kB.
-  Static DRAM went 41.4 % -> 43.0 % of the image (135676 -> 140836 B): the
-  scheduler and its ports' rooms, RR tables (CarDiag's and the ELM's), the
-  DDT watch's rows, staged copy and view, the DDT slots' names, State's origin
-  table (0.8 kB). The design estimated +2.7 kB. Candidates for PSRAM: the DDT
-  watch's state, the ports' rooms, the origin table (RR tables hold semaphores:
-  stay). Not moved: the owner did not ask (2026-12-14). `src/app/CarDiag.cpp`,
-  `src/vehicle/VehicleState.h`, `src/vehicle/Signals.cpp`, `src/diag/Scheduler.*`.
+- **2026-12-14: the CAN architecture steps 2-9 cost ~4 kB of heap; 3.6 kB of it moved
+  to PSRAM.** The bench (mo-8428, no CAN frames), heap after ~3 min: 100.2 kB on
+  1.22.2 (4addbd3), 96.1 kB on e495ecc (static DRAM 41.4 % -> 43.0 %, 135676 ->
+  140836 B), 99.7 kB with the move (137236 B; `setup end` 109.8 -> 113.4 kB).
+  Moved (owner's go, 2026-12-14; nothing an ISR, DMA or the TWAI driver touches):
+  the reads' reply rooms and the DDT watch's rows, staged copy, view and room
+  (one PsHeap block in CarDiag), the DDT slots' names (taken at the first name),
+  State's origin table (taken at the first origin), RR::Channel's slots. Left in
+  DRAM: RR's semaphores (the tick interrupt walks their waiting lists, also while
+  the flash cache is off), the scheduler and the IsoTp (small, the car task's hot
+  path). The ~0.5 kB left: the scheduler, the ports and the queues.
 - **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
   atomics and two semaphores in `src/app/CarDiag.cpp` do what
   `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:

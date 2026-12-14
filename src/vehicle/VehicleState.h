@@ -1,6 +1,7 @@
 #pragma once
 #include "Signals.h"
 #include "Expr.h"
+#include "../utils/PsHeap.h"
 
 // One value per signal, plus where it came from:
 //   * unknown      — never decoded, not pinned: the emitter stays silent about it;
@@ -26,18 +27,26 @@ namespace Vehicle
 
     class State {
     public:
+        State() = default;
+        State(const State&) = delete;
+        State& operator=(const State&) = delete;
+        ~State() { PsHeap::free(_o); }
+
         // --- from the decoder -------------------------------------------------
         // Without an origin the one recorded stays (State::busSilent's zero).
         void set(uint8_t s, int32_t v, uint32_t nowMs);
         void set(uint8_t s, int32_t v, uint32_t nowMs, Origin o)
         {
             set(s, v, nowMs);
-            if (s < SIG_COUNT) { _oKind[s] = o.kind; _oId[s] = o.id; }
+            if (s >= SIG_COUNT) return;
+            // The table in PSRAM (0.8 kB), taken at the first origin recorded.
+            if (!_o) _o = static_cast<OriginTab*>(PsHeap::calloc(1, sizeof(OriginTab)));
+            if (_o) { _o->kind[s] = o.kind; _o->id[s] = o.id; }
         }
         Origin origin(uint8_t s) const
         {
             Origin o;
-            if (s < SIG_COUNT) { o.kind = _oKind[s]; o.id = _oId[s]; }
+            if (_o && s < SIG_COUNT) { o.kind = _o->kind[s]; o.id = _o->id[s]; }
             return o;
         }
 
@@ -101,7 +110,7 @@ namespace Vehicle
         uint32_t _ts[SIG_COUNT]  = {};    // 0 = never decoded
         int32_t  _pin[SIG_COUNT] = {};
         bool     _pinned[SIG_COUNT] = {};
-        uint8_t  _oKind[SIG_COUNT] = {};   // Origin::Kind
-        uint16_t _oId[SIG_COUNT] = {};
+        struct OriginTab { uint8_t kind[SIG_COUNT]; uint16_t id[SIG_COUNT]; };
+        OriginTab* _o = nullptr;           // Origin::Kind and id per signal
     };
 }

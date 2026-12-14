@@ -141,6 +141,7 @@ namespace RR
         using PostFn = bool (*)(const Ticket& t, void* ctx);
         enum class Call : uint8_t { Ok, NoSlot, PostFailed, Timeout };
 
+        // Before any call: the slots (PSRAM) and the semaphores.
         void begin();
 
         // httpd. Blocks this handler (only) for up to timeoutMs.
@@ -165,7 +166,10 @@ namespace RR
         uint32_t stale();
 
     private:
-        Table             _t;
+        // The slots in PSRAM (begin()): plain data, read and written only by
+        // tasks under _mux. The semaphores stay internal: the tick interrupt
+        // walks their waiting lists, also while the flash cache is off.
+        Table*            _t = nullptr;
         Locks::Spin       _mux;
         StaticSemaphore_t _semBuf[SLOTS];
         SemaphoreHandle_t _sem[SLOTS] = {};

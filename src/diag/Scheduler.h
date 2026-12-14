@@ -36,6 +36,8 @@ namespace Diag
         // An app-path port that does not hold its ECU against our polls (the
         // DDT watch: a read every second would keep the engine's away for good).
         void noHold() { _holds = false; }
+        // Our port's reply room, given after construction (CarDiag puts it in PSRAM).
+        void setRoom(uint8_t* room, uint16_t cap) { if (!_app && _st != Status::Waiting) { _room = room; _cap = cap; } }
         Port(const Port&) = delete;
         Port& operator=(const Port&) = delete;
 

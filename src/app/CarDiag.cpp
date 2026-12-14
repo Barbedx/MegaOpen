@@ -9,6 +9,8 @@
 #include "../diag/ObdGate.h"
 #include "../diag/Scheduler.h"
 #include "../diag/DdtWatch.h"
+#include "../utils/PsHeap.h"
+#include <new>
 #include "RequestReply.h"
 #include "freertos/queue.h"
 #include "esp_heap_caps.h"
@@ -38,8 +40,7 @@ namespace App
             const Vehicle::Origin UCH_ORIGIN = Vehicle::Origin::diag(Diag::UCH_REQ);
             const Vehicle::Origin ENG_ORIGIN = Vehicle::Origin::diag(Diag::ENG_REQ);
             // The climate's port on the scheduler (Exchange's API; step 4).
-            uint8_t    s_rc[Diag::REPLY_MAX];
-            Diag::Port s_ex(Diag::CLIM_REQ, Diag::CLIM_RESP, s_rc, Diag::REPLY_MAX, Diag::REPLY_TIMEOUT_MS);
+            Diag::Port s_ex(Diag::CLIM_REQ, Diag::CLIM_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);   // room: begin()
 
             // The switches: any task writes, the car task reads.
             std::atomic<bool>     s_on{false};
@@ -116,8 +117,7 @@ namespace App
                 {{0x10, 0x81}, "10 81"},
             };
             enum : int8_t { U_OPEN = 0, U_14 = 1, U_15 = 2, U_CLOSE = 3 };
-            uint8_t    s_ru[Diag::REPLY_MAX];
-            Diag::Port s_uex(Diag::UCH_REQ, Diag::UCH_RESP, s_ru, Diag::REPLY_MAX, Diag::REPLY_TIMEOUT_MS);
+            Diag::Port s_uex(Diag::UCH_REQ, Diag::UCH_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);
             std::atomic<bool>     s_uchOn{false};
             std::atomic<bool>     s_uchProbe{false};
             std::atomic<uint32_t> s_uGen{0};
@@ -141,8 +141,7 @@ namespace App
             // turn (identification aside), one request every WATCH_SLOT_MS.
             constexpr uint8_t PID_DTC = 0x17;        // stands for 17 FF 00 in the lists
             constexpr uint32_t PASS_GAP_MS = 200;    // between the stop-frame's requests (its log lines too)
-            uint8_t    s_re[Diag::REPLY_MAX];
-            Diag::Port s_eex(Diag::ENG_REQ, Diag::ENG_RESP, s_re, Diag::REPLY_MAX, Diag::REPLY_TIMEOUT_MS);
+            Diag::Port s_eex(Diag::ENG_REQ, Diag::ENG_RESP, nullptr, 0, Diag::REPLY_TIMEOUT_MS);
             std::atomic<bool>     s_engOn{true};
             std::atomic<bool>     s_engProbe{false};
             std::atomic<uint32_t> s_eGen{0};
@@ -198,14 +197,20 @@ namespace App
             // ---- the DDT watch (step 9): rows from the car file, the app's path
             // (read tier only, never armed), its own port at the lowest priority.
             Diag::Port        s_ddtPort;
-            uint8_t           s_ddtRoom[128];
-            Diag::Ddt::Watch  s_watch;
             int               s_ddtRow = -1;
             bool              s_ddtWasOn = false;
-            Diag::Ddt::RowSet s_rowsStaged;          // under s_mux
             std::atomic<bool> s_rowsNew{false};
-            CarDiag::WatchView s_wv;                 // under s_mux
-            uint32_t          s_ddtAt[Diag::Ddt::ROWS] = {};
+            // What needs no internal RAM, in one PSRAM block (begin()): the
+            // reads' reply rooms and the DDT watch's rows and view.
+            struct Mem {
+                uint8_t            rc[Diag::REPLY_MAX], ru[Diag::REPLY_MAX], re[Diag::REPLY_MAX];
+                uint8_t            room[128];         // the DDT watch's reply
+                Diag::Ddt::Watch   watch;
+                Diag::Ddt::RowSet  staged;           // under s_mux
+                CarDiag::WatchView wv;               // under s_mux
+                uint32_t           at[Diag::Ddt::ROWS];
+            };
+            Mem* s_m = nullptr;
             constexpr uint32_t LEASE_MS = 200;      // renewed every loop while it holds
             void schedTick(uint32_t now, ::Mcp2518Source& bus) { s_sched.tick(now, false, bus.txFault(), bus.transmitting()); }
             RR::Channel   s_obdRR;
@@ -1196,57 +1201,58 @@ namespace App
             void ddtLoop(uint32_t now)
             {
                 using P = Diag::Port::Status;
+                if (!s_m) return;
                 if (s_rowsNew.exchange(false)) {
                     Diag::Ddt::RowSet rs;
                     portENTER_CRITICAL(&s_mux);
-                    rs = s_rowsStaged;
+                    rs = s_m->staged;
                     portEXIT_CRITICAL(&s_mux);
-                    const uint8_t live = s_watch.load(rs.rows, rs.n);
+                    const uint8_t live = s_m->watch.load(rs.rows, rs.n);
                     for (uint8_t i = 0; i < Diag::Ddt::ROWS; ++i)
                         Vehicle::setDdtSignal(i, i < rs.n ? rs.rows[i].name : "", i < rs.n ? rs.rows[i].unit : "",
                                               i < rs.n ? rs.rows[i].decimals : 0);
                     s_ddtRow = -1;
-                    memset(s_ddtAt, 0, sizeof(s_ddtAt));
+                    memset(s_m->at, 0, sizeof(s_m->at));
                     LOGI("diag", "DDT watch: %u row(s), %u live", (unsigned)rs.n, (unsigned)live);
                 }
                 const bool on = s_ddtOn.load(std::memory_order_relaxed);
-                if (on && !s_ddtWasOn) s_watch.unpark();
+                if (on && !s_ddtWasOn) s_m->watch.unpark();
                 s_ddtWasOn = on;
                 // A request out: its result first.
                 if (s_ddtRow >= 0 && s_ddtPort.status() != P::Waiting) {
                     const uint8_t i = (uint8_t)s_ddtRow;
                     const P st = s_ddtPort.status();
                     int32_t v = 0;
-                    if (st == P::SendFailed && s_ddtPort.gate()[0]) s_watch.again(i);   // not sent: no miss
-                    else if (s_watch.done(i, st == P::Ok, st == P::Negative || st == P::Refused, s_ddtPort.reply(),
+                    if (st == P::SendFailed && s_ddtPort.gate()[0]) s_m->watch.again(i);   // not sent: no miss
+                    else if (s_m->watch.done(i, st == P::Ok, st == P::Negative || st == P::Refused, s_ddtPort.reply(),
                                           s_ddtPort.replyLen(), now, v) && s_state) {
-                        s_state->set((uint8_t)(Vehicle::SIG_DDT_0 + i), v, now, Vehicle::Origin::diag(s_watch.row(i).tx));
-                        s_ddtAt[i] = now ? now : 1;
+                        s_state->set((uint8_t)(Vehicle::SIG_DDT_0 + i), v, now, Vehicle::Origin::diag(s_m->watch.row(i).tx));
+                        s_m->at[i] = now ? now : 1;
                     }
-                    if (s_watch.state(i) == Diag::Ddt::State::Parked)
-                        LOGW("diag", "DDT watch: %s parked (%s)", s_watch.row(i).name, Diag::Port::statusId(st));
+                    if (s_m->watch.state(i) == Diag::Ddt::State::Parked)
+                        LOGW("diag", "DDT watch: %s parked (%s)", s_m->watch.row(i).name, Diag::Port::statusId(st));
                     s_ddtPort.clear();
                     s_ddtRow = -1;
                 }
                 // The view.
                 portENTER_CRITICAL(&s_mux);
-                s_wv.n = s_watch.count();
-                for (uint8_t i = 0; i < s_wv.n; ++i) {
-                    s_wv.r[i].state = on ? wstate(s_watch.state(i)) : "off";
-                    s_wv.r[i].have = s_ddtAt[i] != 0;
-                    s_wv.r[i].agoMs = s_ddtAt[i] ? now - s_ddtAt[i] : 0;
+                s_m->wv.n = s_m->watch.count();
+                for (uint8_t i = 0; i < s_m->wv.n; ++i) {
+                    s_m->wv.r[i].state = on ? wstate(s_m->watch.state(i)) : "off";
+                    s_m->wv.r[i].have = s_m->at[i] != 0;
+                    s_m->wv.r[i].agoMs = s_m->at[i] ? now - s_m->at[i] : 0;
                 }
                 portEXIT_CRITICAL(&s_mux);
-                if (!on || !s_watch.count() || s_ddtRow >= 0) { s_sched.lease(LEASE_DDT, 0); return; }
+                if (!on || !s_m->watch.count() || s_ddtRow >= 0) { s_sched.lease(LEASE_DDT, 0); return; }
                 s_sched.lease(LEASE_DDT, now + 2000);          // polling: normal mode stays
                 if (s_sched.quiet(now)) return;
-                const int i = s_watch.next(now);
+                const int i = s_m->watch.next(now);
                 if (i < 0) return;
-                const Diag::Ddt::Row& r = s_watch.row((uint8_t)i);
-                if (s_sched.held(r.tx, now)) { s_watch.again((uint8_t)i); return; }   // the app talks to it
-                const Diag::Obd::Verdict v = s_ddtPort.startObd(r.tx, r.req, r.n, s_ddtRoom, sizeof(s_ddtRoom), now, 1000,
+                const Diag::Ddt::Row& r = s_m->watch.row((uint8_t)i);
+                if (s_sched.held(r.tx, now)) { s_m->watch.again((uint8_t)i); return; }   // the app talks to it
+                const Diag::Obd::Verdict v = s_ddtPort.startObd(r.tx, r.req, r.n, s_m->room, sizeof(s_m->room), now, 1000,
                                                                 false, false);         // read tier only
-                if (v != Diag::Obd::Verdict::Ok) { int32_t x; s_watch.done((uint8_t)i, false, true, nullptr, 0, now, x); return; }
+                if (v != Diag::Obd::Verdict::Ok) { int32_t x; s_m->watch.done((uint8_t)i, false, true, nullptr, 0, now, x); return; }
                 s_ddtRow = i;
             }
 
@@ -1277,6 +1283,10 @@ namespace App
             // The adapter's room: a request and a reply of ISO-TP's largest, in PSRAM.
             s_obdRR.begin();
             s_obdQ = xQueueCreate(RR::SLOTS, sizeof(RR::Ticket));
+            s_m = new (PsHeap::calloc(1, sizeof(Mem))) Mem();
+            s_ex.setRoom(s_m->rc, Diag::REPLY_MAX);
+            s_uex.setRoom(s_m->ru, Diag::REPLY_MAX);
+            s_eex.setRoom(s_m->re, Diag::REPLY_MAX);
             s_sched.add(s_app);                      // priority: the app, engine, UCH, climate (the sweep: exclusive)
             s_sched.add(s_eex);
             s_sched.add(s_uex);
@@ -1573,23 +1583,28 @@ namespace App
 
         void setWatchRows(const Diag::Ddt::RowSet& set)
         {
+            if (!s_m) return;
             portENTER_CRITICAL(&s_mux);
-            s_rowsStaged = set;
+            s_m->staged = set;
             portEXIT_CRITICAL(&s_mux);
             s_rowsNew.store(true);
         }
 
         void watchRows(Diag::Ddt::RowSet& out)
         {
+            out.n = 0;
+            if (!s_m) return;
             portENTER_CRITICAL(&s_mux);
-            out = s_rowsStaged;
+            out = s_m->staged;
             portEXIT_CRITICAL(&s_mux);
         }
 
         void watchView(WatchView& out)
         {
+            out = WatchView();
+            if (!s_m) return;
             portENTER_CRITICAL(&s_mux);
-            out = s_wv;
+            out = s_m->wv;
             portEXIT_CRITICAL(&s_mux);
             for (uint8_t i = 0; i < out.n; ++i)
                 if (out.r[i].have && s_state) out.r[i].v = s_state->get((uint8_t)(Vehicle::SIG_DDT_0 + i));

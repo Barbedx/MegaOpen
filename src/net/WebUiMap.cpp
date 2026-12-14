@@ -739,7 +739,9 @@ const char* WebUi::mapFromFile(JsonObjectConst file, bool dry, FileParts& in)
     }
 #if FEATURE_DIAG
     // The DDT watch's rows (step 9).
-    static Diag::Ddt::RowSet watch;
+    Scratch<Diag::Ddt::RowSet> watchBox;     // PSRAM, this request's
+    if (!watchBox) return "no_memory";
+    Diag::Ddt::RowSet& watch = *watchBox;
     bool haveW = false;
     if (!file["watch"].isNull()) {
         if (const char* why = CarFile::getWatch(file, watch)) return why;

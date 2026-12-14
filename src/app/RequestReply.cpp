@@ -4,6 +4,7 @@
 #ifndef NATIVE
 #include "esp_heap_caps.h"
 #endif
+#include "../utils/PsHeap.h"
 
 // The Table is portable and host-tested (test/test_runtime); the Channel
 // below it is the FreeRTOS half and is compiled only for the target.
@@ -146,6 +147,7 @@ namespace RR
 {
     void Channel::begin()
     {
+        if (!_t) _t = new (PsHeap::calloc(1, sizeof(Table))) Table();
         for (uint8_t i = 0; i < SLOTS; ++i)
             if (!_sem[i]) _sem[i] = xSemaphoreCreateBinaryStatic(&_semBuf[i]);
     }
@@ -155,7 +157,7 @@ namespace RR
     {
         Ticket t;
         _mux.lock();
-        const bool got = _t.acquire(a, t);
+        const bool got = _t->acquire(a, t);
         _mux.unlock();
         if (!got) return Call::NoSlot;
 
@@ -165,7 +167,7 @@ namespace RR
 
         if (!post || !post(t, ctx)) {
             _mux.lock();
-            _t.release(t);
+            _t->release(t);
             _mux.unlock();
             return Call::PostFailed;
         }
@@ -181,7 +183,7 @@ namespace RR
             const bool woke = spent < total
                 && xSemaphoreTake(_sem[t.idx], total - spent) == pdTRUE;
             _mux.lock();
-            const Table::Settle s = _t.settle(t, woke, out);
+            const Table::Settle s = _t->settle(t, woke, out);
             _mux.unlock();
             if (s == Table::Settle::Answer) return Call::Ok;
             if (s == Table::Settle::GaveUp) { ++_timeouts; return Call::Timeout; }
@@ -191,7 +193,7 @@ namespace RR
     bool Channel::take(const Ticket& t, Args& out)
     {
         _mux.lock();
-        const bool ok = _t.take(t, out);
+        const bool ok = _t->take(t, out);
         _mux.unlock();
         return ok;
     }
@@ -199,13 +201,13 @@ namespace RR
     Channel::Call Channel::submit(const Args& a, Ticket& t, PostFn post, void* ctx, uint32_t nowMs)
     {
         _mux.lock();
-        _t.reclaim(nowMs, RECLAIM_MS);
-        const bool got = _t.acquire(a, t, nowMs);
+        _t->reclaim(nowMs, RECLAIM_MS);
+        const bool got = _t->acquire(a, t, nowMs);
         _mux.unlock();
         if (!got) { unref(a.buf); return Call::NoSlot; }
         if (!post || !post(t, ctx)) {
             _mux.lock();
-            _t.release(t);
+            _t->release(t);
             _mux.unlock();
             return Call::PostFailed;
         }
@@ -215,7 +217,7 @@ namespace RR
     Table::Poll Channel::poll(const Ticket& t, Result& out, Payload** keep)
     {
         _mux.lock();
-        const Table::Poll p = _t.poll(t, out, keep);
+        const Table::Poll p = _t->poll(t, out, keep);
         _mux.unlock();
         return p;
     }
@@ -224,14 +226,14 @@ namespace RR
     {
         Result r;
         _mux.lock();
-        if (!_t.collect(t, r)) _t.abandon(t);
+        if (!_t->collect(t, r)) _t->abandon(t);
         _mux.unlock();
     }
 
     bool Channel::wanted(const Ticket& t)
     {
         _mux.lock();
-        const bool w = _t.state(t.idx) == State::Pending && _t.gen(t.idx) == t.gen;
+        const bool w = _t->state(t.idx) == State::Pending && _t->gen(t.idx) == t.gen;
         _mux.unlock();
         return w;
     }
@@ -239,7 +241,7 @@ namespace RR
     void Channel::complete(const Ticket& t, const Result& r, uint32_t nowMs)
     {
         _mux.lock();
-        const bool wake = _t.complete(t, r, nowMs);
+        const bool wake = _t->complete(t, r, nowMs);
         _mux.unlock();
         if (wake) xSemaphoreGive(_sem[t.idx]);
     }
@@ -247,7 +249,7 @@ namespace RR
     uint32_t Channel::stale()
     {
         _mux.lock();
-        const uint32_t n = _t.stale();
+        const uint32_t n = _t->stale();
         _mux.unlock();
         return n;
     }
