@@ -637,3 +637,8 @@ above disagree, this section wins.
    board, nothing parsed at start. The small settings (brightness, panel
    role, knob inversion) stay NVS keys as today, range-checked, set from the
    panel menu or the app.
+8. **CAN to the app on the MO link, for now (owner chose "B").** One USB
+   interface: CAN frames travel on their own MO channel beside the rest
+   (batched, the link's CRC and flow control). gs_usb (§2.1-2.2) moves to
+   `docs/BACKLOG.md` (Open › USB link) for after 2.0. Every transmit to CAN A
+   still passes the board's firewall (§2.3), whatever sends it.

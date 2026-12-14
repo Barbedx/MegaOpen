@@ -1883,6 +1883,13 @@ after another, each researched, planned, then implemented.
   did it again. If it comes back: the `[usb]` lines, `/api/status` `usb`, and
   whether `tud_vendor_n_available` stays 0 (the OUT endpoint not re-armed).
 
+- **gs_usb (candleLight) for CAN, after 2.0 (owner, 2026-12-14).** 2.0
+  carries CAN frames on the MO link (`docs/design/megaopen-2.0.md` §14,
+  decision 8). Later: a second USB interface speaking gs_usb, so a Linux PC
+  sees the board as `can0` with no driver and the app's driver also works
+  with off-the-shelf adapters (CANable); the board's tx firewall stays.
+  ~32 h board + app.
+
 ### Companion: PiP dashboard (owner 2026-12-10)
 
 Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
