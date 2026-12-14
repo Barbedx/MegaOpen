@@ -65,7 +65,8 @@ import ua.megaopen.companion.ui.shell.StageSlot
  * Extras:
  *  - [MENU]: open the menu even in the launcher's slot (never redirected to the car);
  *  - [Dest.EXTRA] (`dest`, a String address, ui/shell/Dest): open there, at start or on a new intent;
- *  - [DEMO] (`demo`, a boolean, debug builds only): made-up driving for this process (AppGraph.demo).
+ *  - [DEMO] (`demo`, a boolean, debug builds only): made-up driving for this process (AppGraph.demo);
+ *  - [BENCH] (`bench`, a String, debug builds only): the board over the PC's TCP bridge, kept (link/Bench).
  */
 class MainActivity : ComponentActivity() {
     companion object {
@@ -73,6 +74,8 @@ class MainActivity : ComponentActivity() {
         const val MENU = "menu"
         /** Debug extra: made-up driving for this process. */
         const val DEMO = "demo"
+        /** Debug extra: the board over the PC's TCP bridge, `host:port` or "off" (link/Bench, docs/design/bench-avd.md). */
+        const val BENCH = "bench"
     }
 
     private val graph get() = (application as App).graph
@@ -177,6 +180,10 @@ class MainActivity : ComponentActivity() {
             if (d != null) links.trySend(d)
         }
         if (BuildConfig.DEBUG && i.hasExtra(DEMO)) graph.demo.value = i.getBooleanExtra(DEMO, false)
+        if (BuildConfig.DEBUG && i.hasExtra(BENCH)) {
+            ua.megaopen.companion.link.Bench.set(this, graph.usb, i.getStringExtra(BENCH))
+            graph.connection.poke()
+        }
     }
 
     /** The scene really shows the car: resumed and the page gives it a place (the door window's «Auto»). */

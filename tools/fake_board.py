@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""A pretend board on the bench bridge's TCP port, for Companion in the
+emulator without a board (docs/design/bench-avd.md).
+
+    py -3 tools/fake_board.py                  # 127.0.0.1:7780, as tools/link_bridge.py
+    py -3 tools/fake_board.py --alert 20       # an alert EVENT every 20 s
+
+It speaks link protocol 3 (docs/design/mo-protocol-2.0.md) far enough for the
+app to bring its session up: HELLO -> HELLO_ACK (a main image, caps `http
+leds sig knob`) and LAST_WORDS, PING -> PONG, HTTP_REQ -> a small JSON reply
+(/api/status, else 404), LEDS / SIG_SET -> RESULT ok, any other request ->
+RESULT no_cap. It adds the USB filler byte after a frame of 64*k bytes, as
+the board does, and drops the session after 3 s without a frame from the app
+after its HELLO (the board's "app gone"). Every frame in and out is logged.
+"""
+import argparse
+import json
+import socket
+import struct
+import sys
+import threading
+import time
+
+HELLO, PING, REBOOT = 0x01, 0x02, 0x03
+HTTP_REQ, HTTP_CLOSE = 0x10, 0x11
+LEDS, SIG_SET = 0x76, 0x74
+HELLO_ACK, PONG, LAST_WORDS, RESULT = 0x81, 0x82, 0x84, 0x8F
+HTTP_RESP, EVENT = 0x90, 0xA0
+FIN = 1
+OK, NO_CAP = 0, 3
+PROTO = 3
+NAMES = {HELLO: "HELLO", PING: "PING", REBOOT: "REBOOT", HTTP_REQ: "HTTP_REQ", HTTP_CLOSE: "HTTP_CLOSE",
+         0x20: "BEAT", LEDS: "LEDS", SIG_SET: "SIG_SET", 0x60: "CAN_START", 0x61: "CAN_STOP", 0x62: "RING_STAT",
+         0x65: "BB_LIST", 0x70: "DIAG_REQ", 0x71: "ELM_OPEN", 0x72: "ELM_IN", 0x73: "ELM_CLOSE"}
+
+
+def crc16(data, crc=0xFFFF):
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def encode(t, flags, chan, payload=b""):
+    body = struct.pack("<BBHH", t, flags, chan, len(payload)) + payload
+    f = b"MO" + body + struct.pack("<H", crc16(body))
+    # The board's USB filler: a read ends on a short packet (src/link/LinkFrame.h usbFiller).
+    return f + b"\x00" if len(f) % 64 == 0 else f
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+class Session:
+    def __init__(self, c, args, boot):
+        self.c = c
+        self.args = args
+        self.boot = boot
+        self.wlock = threading.Lock()
+        self.last = time.time()
+        self.up = False
+        self.alive = True
+        self.http = {}
+        self.seq = 0
+        self.t0 = time.time()
+
+    def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):
+        with self.wlock:
+            self.c.sendall(encode(t, flags, chan, payload))
+        if not quiet:
+            log("  -> %02X chan %d %d B %s" % (t, chan, len(payload), payload[:80]))
+
+    def result(self, req, chan, code, arg=0):
+        self.send(RESULT, chan, struct.pack("<BBHI", req, code, 0, arg))
+
+    def hello(self):
+        lw = self.args.last_words.encode()
+        ack = {"proto": PROTO, "fw": "2.0.0-fake", "build": "fake", "name": self.args.name, "chans": 2,
+               "upMs": int((time.time() - self.t0) * 1000), "via": "usb", "boot": self.boot, "reset": "poweron",
+               "image": "main", "crashes": 0, "caps": ["http", "leds", "sig", "knob"], "rings": [],
+               "bb": {"slots": 3, "dumped": 0}, "lw": len(lw)}
+        self.send(HELLO_ACK, 0, json.dumps(ack, separators=(",", ":")).encode())
+        for i in range(0, len(lw), 1024):
+            self.send(LAST_WORDS, 0, lw[i:i + 1024], FIN if i + 1024 >= len(lw) else 0)
+        self.up = True
+
+    def http_req(self, chan, data):
+        head = data.split(b"\r\n", 1)[0].decode("latin-1")
+        parts = head.split(" ")
+        path = parts[1] if len(parts) > 1 else "/"
+        if path.startswith("/api/status"):
+            code, body = 200, {"fw": "2.0.0-fake", "boots": self.boot, "uptimeMs": int((time.time() - self.t0) * 1000),
+                               "heap": 100000, "name": self.args.name, "fake": True}
+        else:
+            code, body = 404, {"err": "fake board: %s" % path}
+        b = json.dumps(body).encode()
+        resp = ("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n"
+                % (code, "OK" if code == 200 else "Not Found", len(b))).encode() + b
+        for i in range(0, len(resp), 1024):
+            self.send(HTTP_RESP, chan, resp[i:i + 1024], 0)   # keep-alive: no FIN, as the board's server
+
+    def frame(self, t, flags, chan, p):
+        self.last = time.time()
+        if t != PING:
+            log("<-  %02X %s chan %d %d B %s" % (t, NAMES.get(t, "?"), chan, len(p), p[:80]))
+        if t == HELLO:
+            log("    app HELLO: %s" % p.decode("utf-8", "replace"))
+            self.hello()
+        elif not self.up:
+            return
+        elif t == PING:
+            self.send(PONG, chan, p, quiet=True)
+        elif t == HTTP_REQ:
+            self.http.setdefault(chan, bytearray()).extend(p)
+            if flags & FIN:
+                self.http_req(chan, bytes(self.http.pop(chan)))
+        elif t in (HTTP_CLOSE, 0x20, 0x72):   # no reply: a socket closed, the beat, ELM text
+            pass
+        elif t in (LEDS, SIG_SET):
+            self.result(t, chan, OK)
+        else:
+            self.result(t, chan, NO_CAP)
+
+    def watchdog(self):
+        while self.alive:
+            time.sleep(0.5)
+            # As the board: its "app gone" holds a session, which starts at HELLO
+            # (an app slow to say HELLO after the connect is not gone).
+            if self.up and time.time() - self.last > 3:
+                log("app gone (3 s without a frame)")
+                self.alive = False
+                try:
+                    self.c.close()
+                except OSError:
+                    pass
+            elif self.up and self.args.alert and time.time() - self.t0 > (self.seq + 1) * self.args.alert:
+                self.seq += 1
+                ev = {"t": "alert", "seq": self.seq, "sig": "fuel_low", "value": 1, "text": "fake alert %d" % self.seq,
+                      "agoMs": 0, "upMs": int((time.time() - self.t0) * 1000)}
+                try:
+                    self.send(EVENT, 0, json.dumps(ev).encode())
+                except OSError:
+                    pass
+
+    def run(self):
+        threading.Thread(target=self.watchdog, daemon=True).start()
+        buf = b""
+        pings = 0
+        while self.alive:
+            try:
+                d = self.c.recv(16384)
+            except OSError:
+                break
+            if not d:
+                break
+            buf += d
+            while True:
+                i = buf.find(b"MO")
+                if i < 0:
+                    buf = buf[-1:]
+                    break
+                buf = buf[i:]
+                if len(buf) < 8:
+                    break
+                t, flags, chan, n = struct.unpack("<BBHH", buf[2:8])
+                if n > 1024:
+                    buf = buf[1:]
+                    continue
+                if len(buf) < 10 + n:
+                    break
+                if crc16(buf[2:8 + n]) != struct.unpack("<H", buf[8 + n:10 + n])[0]:
+                    log("bad CRC")
+                    buf = buf[1:]
+                    continue
+                p, buf = buf[8:8 + n], buf[10 + n:]
+                if t == PING:
+                    pings += 1
+                    if pings % 10 == 0:
+                        log("    %d PINGs" % pings)
+                self.frame(t, flags, chan, p)
+        self.alive = False
+        log("session over")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=7780)
+    ap.add_argument("--name", default="MegaOpen-FAKE")
+    ap.add_argument("--last-words", default="fake board: the run before ended cleanly")
+    ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
+    args = ap.parse_args()
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((args.host, args.port))
+    srv.listen(1)
+    log("fake board on %s:%d (the emulator: 10.0.2.2:%d)" % (args.host, args.port, args.port))
+    boot = 1
+    try:
+        while True:
+            c, peer = srv.accept()
+            c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            log("client %s:%d" % peer)
+            Session(c, args, boot).run()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())

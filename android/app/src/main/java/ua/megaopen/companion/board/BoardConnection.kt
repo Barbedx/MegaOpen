@@ -122,7 +122,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
             val mode = s.connMode
             // ---- USB first
             if (mode.usb) {
-                val plugged = usb.device() != null
+                val plugged = usb.plugged()
                 if (usb.up || (plugged && usb.connect())) {
                     usbTries = 0
                     ble.stop()          // one link at a time: the board counts each as an app
