@@ -1341,15 +1341,17 @@ void WebUi::routesAlerts()
         const uint32_t since = r->hasParam("since") ? (uint32_t)strtoul(r->getParam("since")->value().c_str(), nullptr, 10) : 0;
         // t: the app's clock (ms since 1970), the board's date (src/utils/WallClock.h).
         if (r->hasParam("t")) WallClock::fromApp(strtoll(r->getParam("t")->value().c_str(), nullptr, 10), "wifi");
-        static App::Car::AlertEntry list[App::Car::ALERT_LOG];   // httpd is one task
+        struct List { App::Car::AlertEntry e[App::Car::ALERT_LOG]; };
+        Scratch<List> list;
+        if (!list) return r->reply(503, "text/plain", "heap_low");
         uint32_t last = 0;
-        const uint8_t n = App::Car::alertsSince(since, list, App::Car::ALERT_LOG, last);
+        const uint8_t n = App::Car::alertsSince(since, list->e, App::Car::ALERT_LOG, last);
         const uint32_t now = millis();
         JsonDocument d(&PsramJson::instance());
         d["last"] = last;
         d["upMs"] = now;
         JsonArray a = d["alerts"].to<JsonArray>();
-        for (uint8_t i = 0; i < n; ++i) App::Car::alertJson(a.add<JsonObject>(), list[i], now);
+        for (uint8_t i = 0; i < n; ++i) App::Car::alertJson(a.add<JsonObject>(), list->e[i], now);
         return replyDoc(r, d);
     });
 
@@ -1364,7 +1366,10 @@ void WebUi::routesAlerts()
         if (!r->hasParam("names")) return r->reply(400, "text/plain", "param names");
         char want[640];
         snprintf(want, sizeof(want), "%s", r->getParam("names")->value().c_str());
-        static char out[4096];   // httpd is one task
+        struct Out { char s[4096]; };
+        Scratch<Out> mem;
+        if (!mem) return r->reply(503, "text/plain", "heap_low");
+        char (&out)[4096] = mem->s;
         const uint32_t now = millis();
         size_t n = (size_t)snprintf(out, sizeof(out), "{\"t\":%lu,\"v\":{", (unsigned long)now);
         bool first = true;
