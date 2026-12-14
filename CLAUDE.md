@@ -103,6 +103,7 @@ gone from the board.
 | `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
 | `[link]` | Companion: BLE subscribe, HELLO, gone, `app via usb`, `ble` or `none` |
 | `[rings]` | the PSRAM rings: CAN and log segments oldest..newest, lost, acked, the CAN ring's mode, the live stream on/off |
+| `[bb]` | the blackbox: each slot's state/seq, dumps, failed, events with no empty slot, sectors erased |
 | `[app]` | what the head unit is, said by Companion on each connection: model, Android, the firmware build and its date, the launcher's and the canbox decoder's versions |
 | `[page]` | the web page's own errors, sent by the page: which screen, the text, the request that failed |
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
@@ -127,6 +128,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | track / cover from the head unit's apps | health `app`, `media`; `/api/media` | `src/media/AppMediaSource.*`, routes `/api/app/media`, `/api/app/art`; Companion `android/`; `docs/design/companion-media.md` |
 | Companion does not connect (USB) | health `app`; `/api/status` `usb`; `[link]`, `[usb]` | `src/link/AppLink.*`, `LinkSession.*`, `UsbPipe.*`; `docs/design/usb-link.md` |
 | app has no CAN / log backlog, live CAN missing, last words empty, no coredump | `/api/rings`, `[rings]`, HELLO_ACK `rings`/`lw`; `/api/coredump` | `src/app/Rings.*` (the edge), `src/rings/*` (pure), `src/link/MoData.*`, `LinkSession.cpp` (protocol 3 types); `docs/design/mo-protocol-2.0.md` §7-8, `megaopen-2.0.md` §13 |
+| blackbox: an event not kept, a slot not pulled / not erased, «Save CAN» does nothing | `[bb]` (heartbeat), `[bb] slot N:` lines (event, dumped, taken, erased, power-cut dump), BB_LIST over the link | `src/app/Blackbox.*` (the edge, the `bb` task), `src/rings/Blackbox.*` (pure: header, slot states), `LinkSession.cpp` (BB_*), CarDiag (`blackbox()`, the engine events), `MenuEngine` «Save CAN»; `docs/design/mo-protocol-2.0.md` §9, `megaopen-2.0.md` §14 6a |
 | car value wrong / missing | «Мапа» page `#map` (`/api/map?live=1`), `[car]`, `[can2]` | `src/vehicle/decode_defaults.inc` (factory rows), `CanDecode.*`, `Signals.*`, `Derived.*` (gear, consumption, range); ids in `docs/megane-can-ids.md`, `docs/signal-glossary.md`; car checklist `docs/car-test-can-signals.md` |
 | new signal not shown | the decode rows are built into the image since 2.0 (no car file): a new factory row is live after a rebuild and flash | `src/vehicle/decode_defaults.inc`, `src/cfg/CarDefaults.h` |
 | tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../car/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |

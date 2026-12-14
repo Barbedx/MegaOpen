@@ -9,7 +9,7 @@
 #   ota_0     the one main image (env:t2can). No second slot, no rollback; the
 #             main image never writes a flash image (src/boot/CrashGuard.h).
 #   blackbox  two raw 4 MB slots for the CAN ring's copy on an event
-#             (decision 6a). Only allocated here; nothing writes it yet.
+#             (decision 6a; src/app/Blackbox.h, mo-protocol-2.0.md §9).
 #   (0x490000-0x7F0000 unused: littlefs went in 2.0 F2 with the car file,
 #             the screen profiles and the flash log, all built in or in RAM
 #             now, decision 7. Free for a later use; nothing reads it.)

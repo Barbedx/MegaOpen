@@ -760,3 +760,24 @@ boot-time stop-frame and the 21 xx reads after it are the app's now).
 `tools/check_rules.py` keeps `TX_CALLERS = {CarDiag.cpp}` and now also checks
 that CarDiag's one `send()` goes only to the scheduler and that the
 scheduler's ports ask `Obd::check` / `allowed` first.
+
+**Note, step F5-blackbox (2026-12-14, feat/2.0-impl; built, host-tested, not
+yet on a board).** Decision 6a. `src/rings/Blackbox.*` (pure: the 64-byte
+header, the slot states, the page buffer, CRC-32; `test/test_rings`) and
+`src/app/Blackbox.*` (the edge: the `blackbox` partition, 2 x 4 MB, one
+spinlock, the `bb` task at priority 1 on core 0 that does every flash write
+and erase). An event (the engine flags through CarDiag, with the stop-frame
+reply first when it was read, and also when it was not; «Save CAN» under
+Service in the panel menu; BB_SAVE) takes an empty slot and copies the CAN
+ring's segments oldest+1..newest (the oldest is the next one overwritten;
+without it the rest always fits) with one 256-byte page program every 3 ms
+(~50 s for 4 MB), never an erase. The header's first part goes at the
+start, the rest at the end, so a power cut mid-dump is seen at the next
+start and erased again. The app's BB_ACK programs an ack mark in the header,
+then the erase-ahead clears the slot one 4 kB sector a second, the header's
+sector last: start reads only the two headers (blank = empty). No empty
+slot: counted (`[bb] noSlot=`) and logged, nothing overwritten. The seq is
+kept in NVS (`bb/seq`) before a header is erased, so it is never reused.
+BB_LIST / BB_PULL (the one pull with RING_PULL, paced at 200 kB/s) / BB_ACK /
+BB_SAVE in `LinkSession.cpp`; `[bb]` in the heartbeat. The protocol's §9 got
+the ack mark (at 60) and the two-part header.

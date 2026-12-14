@@ -17,6 +17,27 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (F5-blackbox): the blackbox's flash pacing is not measured.**
+  A dump is one 256-byte page program every 3 ms for ~50 s (4 MB), each
+  stalling both cores' cache ~1 ms; the erase-ahead one 4 kB sector (~45 ms
+  stall) a second for ~17 min after an ack. Whether AFFA3, the UART acks and
+  CAN A's FIFO keep up under that was not tried on a board: watch `[key]`
+  p99, `[hu]` desync, `[can2]` overflows and `[stall]` during a «Save CAN»
+  and after a BB_ACK. Where: `src/app/Blackbox.h` (`PAGE_GAP_MS`,
+  `ERASE_GAP_MS`), `src/app/TaskPlan.h` (`BB_*`).
+- **2026-12-14 (F5-blackbox): an engine flag makes a blackbox event even with
+  the stop-frame switched off** (`diag/eng` off, a quiet bus, a bus fault:
+  the event goes without the reply). Decision 6a lists the flags as events on
+  their own, so it was built that way; the owner may want the switch to cover
+  both. Where: `src/app/CarDiag.cpp` (`engLoop`, `blackbox()`).
+- **2026-12-14 (F5-blackbox): two CRC-32 implementations.** `Rings::Bb::crc32`
+  (incremental, the blackbox) and `AppMediaSource::crc32` (the cover art) are
+  the same IEEE CRC. Where: `src/rings/Blackbox.cpp`,
+  `src/media/AppMediaSource.cpp:4`.
+- **2026-12-14 (F5-blackbox): the app has no blackbox side yet.** BB_LIST /
+  BB_PULL / BB_ACK / BB_SAVE (protocol §9, §17 item 5) are on the board only;
+  until Companion pulls and acks, both slots fill on the first two events and
+  every later one is `no_slot`. Where: `android/`.
 - **2026-12-14 (F4-isotp): Companion and the page still call the routes F4
   removed.** `/api/obd/req`, `/api/obd/elm`, `/api/sources`, `/api/watch` and
   `/api/diag`'s poll fields (climate, UCH, watch, sweep) are gone from the

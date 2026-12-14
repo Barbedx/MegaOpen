@@ -114,7 +114,7 @@ must fit 1024 bytes) keeps `proto fw build name chans upMs via` and adds:
 | `rings` | object[] | main only, one per ring: `{"id":0,"name":"can","seg":65536,"size":4194304,"small":false,"oldest":N,"newest":N,"lost":N,"lostFrames":N}`; `id 1 name log` the same keys (`lostFrames` 0). `small`: PSRAM gave 1 MB instead of 4 MB |
 | `bb` | object | main only: `{"slots":3,"dumped":n}`; `dumped` = slots holding an event not yet acked (pull them, §9) |
 | `lw` | u16 | bytes of last words that follow in LAST_WORDS frames; 0 none |
-| `stop` | object | main only, the engine stop-frame (decision 9): `{"on":true,"n":reads this boot,"ev":event of the last (§9 numbers, 0 none),"upMs":its start,"st":"ok"/"negative"/"timeout"/...,"len":reply bytes kept,"dtc":codes (-1 none)}`; the reply goes into the blackbox event once it exists, until then `GET /api/diag` shows it |
+| `stop` | object | main only, the engine stop-frame (decision 9): `{"on":true,"n":reads this boot,"ev":event of the last (§9 numbers, 0 none),"upMs":its start,"st":"ok"/"negative"/"timeout"/...,"len":reply bytes kept,"dtc":codes (-1 none)}`; the reply also goes first into the flag's blackbox event (§9); `GET /api/diag` shows it too |
 
 Ring segment numbers are u32, from 0 at each boot (the rings start empty).
 `oldest` = the oldest segment still in the ring, `newest` = the one being
@@ -259,8 +259,9 @@ board sends RING_DATA and BB_DATA last of all (§16), at most 200 kB/s.
 
 ## 9. Blackbox (`65`..`68`, `E5`, `E6`), decision 6a
 
-A `blackbox` flash partition of N slots (3 planned), each the CAN ring's
-size. On an event the CAN ring's content is copied into an erased slot.
+A `blackbox` flash partition of N slots (2 in `partitions_16mb.csv`, 4 MB
+each, the CAN ring's size). On an event the CAN ring's content is copied into
+an erased slot (its oldest segment left out: the next the ring overwrites).
 
 Slot states: 0 `empty` (erased, ready), 1 `erasing` (erase-ahead running),
 2 `writing`, 3 `dumped` (an event, not acked), 4 `taken` (acked, erase-ahead
@@ -278,9 +279,20 @@ Events: 1 `eng181` (0x181 b5 bit 7), 2 `eng551` (0x551 b3 bit 2), 3 `menu`
 Slot layout on flash, which BB_PULL returns from offset 0: a 64-byte header
 (`char[8] "MOBB1\0\0\0"`, `u32 seq`, `u8 event`, `u8 slot`, `u16 hdrLen` = 64,
 `u32 boot`, `u32 wall`, `u32 upMs`, `u32 dataLen`, `u32 crc32`, `u16 stopLen`,
-zeros to 64), then the data: `stopLen` bytes of the engine's `17 FF 00` reply
-when the board read one for this event (decision 9; 0 none), then capture v2
-segments back to back.
+zeros to 60, `u32 ack` at 60: `FF FF FF FF` until the app acks, then 0), then
+the data (`dataLen` bytes, `crc32` of them): `stopLen` bytes of the engine's
+`17 FF 00` reply when the board read one for this event (decision 9; 0
+none), then capture v2 segments back to back, each with its own `segLen`
+(the newest one's header copied with its length at that moment).
+
+How the board keeps it (`src/rings/Blackbox.h`): the header's first 28 bytes
+(to `upMs`) are programmed at the event's start, the rest when the data is
+on flash, the ack mark at the ack; nothing is erased at an event. Start
+reads the headers only: all `FF` = empty (the erase-ahead clears the header's
+sector last), the first part only = a dump a power cut stopped (erased
+again), whole = dumped or taken (by the mark), anything else = erased. A
+`seq` is never reused: past every header's, and kept in NVS (`bb/seq`)
+before a header is erased.
 
 **BB_PULL `66`**: `u8 slot`, `u8 0`, `u16 0`, `u32 seq`, `u32 offset`,
 `u32 maxBytes` (0 = to the end). Reply **BB_DATA `E6`** frames (`chan`
@@ -295,7 +307,8 @@ not match.
 
 **BB_SAVE `68`**: no payload. Starts an `app` event: `RESULT ok` with arg =
 the new `seq`; `no_slot` if no slot is `empty` (nothing overwritten that the
-app has not taken); `busy` if a dump is being written.
+app has not taken); `busy` if a dump is being written; `no_cap` when the
+board has no blackbox partition (BB_LIST, BB_PULL and BB_ACK too).
 
 ## 10. Diagnostic request (`70`, `F0`), decision 9
 
