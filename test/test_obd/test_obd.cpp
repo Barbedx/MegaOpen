@@ -102,20 +102,22 @@ void test_read_memory_by_address_needs_the_arm()
 void test_standing_needs_a_fresh_decoded_speed()
 {
     const uint32_t now = 100000;
-    TEST_ASSERT_TRUE(standing(false, now - 50, 0, now - 5, now));
-    TEST_ASSERT_TRUE(standing(false, now - 50, 99, now - 5, now));            // 0.99 km/h
-    TEST_ASSERT_FALSE(standing(false, now - 50, 100, now - 5, now));          // 1 km/h: moving
-    TEST_ASSERT_FALSE(standing(false, now - 50, 5000, now - 5, now));
-    TEST_ASSERT_FALSE(standing(false, 0, 0, now - 5, now));                   // never decoded
-    TEST_ASSERT_FALSE(standing(true, now - 50, 0, now - 5, now));             // pinned in the web UI
-    TEST_ASSERT_TRUE(standing(false, now - SPEED_MAX_AGE_MS, 0, now - 5, now));
-    TEST_ASSERT_FALSE(standing(false, now - SPEED_MAX_AGE_MS - 1, 0, now - 5, now));   // the speed frame stopped
+    TEST_ASSERT_TRUE(standing(false, true, now - 50, 0, now - 5, now));
+    TEST_ASSERT_TRUE(standing(false, true, now - 50, 99, now - 5, now));            // 0.99 km/h
+    TEST_ASSERT_FALSE(standing(false, true, now - 50, 100, now - 5, now));          // 1 km/h: moving
+    TEST_ASSERT_FALSE(standing(false, true, now - 50, 5000, now - 5, now));
+    TEST_ASSERT_FALSE(standing(false, true, 0, 0, now - 5, now));                   // never decoded
+    TEST_ASSERT_FALSE(standing(true, true, now - 50, 0, now - 5, now));             // pinned in the web UI
+    TEST_ASSERT_TRUE(standing(false, true, now - SPEED_MAX_AGE_MS, 0, now - 5, now));
+    TEST_ASSERT_FALSE(standing(false, true, now - SPEED_MAX_AGE_MS - 1, 0, now - 5, now));   // the speed frame stopped
     // State::busSilent wrote a fresh 0, but the bus itself has been quiet.
-    TEST_ASSERT_FALSE(standing(false, now - 10, 0, now - 2000, now));
-    TEST_ASSERT_FALSE(standing(false, now - 10, 0, 0, now));
-    TEST_ASSERT_FALSE(standing(false, now - 10, -1, now - 5, now));
+    TEST_ASSERT_FALSE(standing(false, true, now - 10, 0, now - 2000, now));
+    TEST_ASSERT_FALSE(standing(false, true, now - 10, 0, 0, now));
+    TEST_ASSERT_FALSE(standing(false, true, now - 10, -1, now - 5, now));
+    // The app's own SIG_SET (or a formula) is not the car saying it stands.
+    TEST_ASSERT_FALSE(standing(false, false, now - 50, 0, now - 5, now));
     // Across millis()' wrap.
-    TEST_ASSERT_TRUE(standing(false, 0xFFFFFF00u, 0, 0xFFFFFFF0u, 0x00000100u));
+    TEST_ASSERT_TRUE(standing(false, true, 0xFFFFFF00u, 0, 0xFFFFFFF0u, 0x00000100u));
 }
 
 void test_unknown_ids_are_refused()

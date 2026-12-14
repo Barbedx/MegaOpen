@@ -95,9 +95,9 @@ namespace Diag
             return (uint16_t)(1 + (n - 6 + 6) / 7);
         }
 
-        bool standing(bool pinned, uint32_t stampMs, int32_t speedX100, uint32_t lastFrameMs, uint32_t now)
+        bool standing(bool pinned, bool fromCar, uint32_t stampMs, int32_t speedX100, uint32_t lastFrameMs, uint32_t now)
         {
-            if (pinned || !stampMs || !lastFrameMs) return false;
+            if (pinned || !fromCar || !stampMs || !lastFrameMs) return false;
             if ((uint32_t)(now - stampMs) > SPEED_MAX_AGE_MS) return false;
             if ((uint32_t)(now - lastFrameMs) > SPEED_MAX_AGE_MS) return false;
             return speedX100 >= 0 && speedX100 < STANDING_BELOW_X100;

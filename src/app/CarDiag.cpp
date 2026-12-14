@@ -75,7 +75,9 @@ namespace App
             bool standing()
             {
                 if (!s_state || !s_anyFrame) return false;
-                return Diag::Obd::standing(s_state->pinned(Vehicle::SIG_SPEED), s_state->stamp(Vehicle::SIG_SPEED),
+                const uint8_t k = s_state->origin(Vehicle::SIG_SPEED).kind;
+                const bool fromCar = k == Vehicle::Origin::Frame || k == Vehicle::Origin::Diag;
+                return Diag::Obd::standing(s_state->pinned(Vehicle::SIG_SPEED), fromCar, s_state->stamp(Vehicle::SIG_SPEED),
                                            s_state->decoded(Vehicle::SIG_SPEED), s_lastFrameMs, millis());
             }
             bool armedNow()

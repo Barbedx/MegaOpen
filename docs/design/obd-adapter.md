@@ -271,7 +271,8 @@ out. Writes stay off until package 6 and the owner's explicit switch.
    rule is rewritten in package 1; `check_rules.py` still allows one
    transmit path.
 2. **Clear and write behind their own switch**, armed for 10 minutes and only
-   standing (speed 0). Never: ECU flashing (34–37), programming sessions,
+   standing (speed 0, as the car said it: a CAN A frame or a diag read, never a
+   value the app set over SIG_SET, a pin or a formula). Never: ECU flashing (34–37), programming sessions,
    28 / 85, `11 40`.
 3. **Functional 0x7DF is allowed** for OBD-II modes 01 / 03 / 07 / 09 only.
 4. **The board's WiFi stays on while the adapter is on**, even with
