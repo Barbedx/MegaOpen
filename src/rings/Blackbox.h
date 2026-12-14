@@ -13,9 +13,15 @@
 //
 // What the flash says about a slot, read from its header alone at start
 // (never the data, so start time does not depend on what is stored):
-//   * all 0xFF             -> empty. The erase-ahead clears the header's
-//                             sector LAST, so a blank header means the whole
-//                             slot is erased.
+//   * all 0xFF             -> empty, but only when this scheme erased the
+//                             slot before (an NVS bit a slot, set when its
+//                             erase-ahead finished) and the header's whole
+//                             sector reads 0xFF (blankTrust()). The erase-ahead
+//                             clears the header's sector LAST, so then the
+//                             whole slot is erased. A blank header on content
+//                             from before 2.0 (the 1.x littlefs lay here) or a
+//                             power cut in the header sector's own erase is
+//                             erased like garbage.
 //   * magic, the end part
 //     not yet written       -> a dump a power cut stopped: erased again.
 //   * magic, whole, ack
@@ -60,6 +66,10 @@ namespace Rings
 
         enum class Head : uint8_t { Blank, Valid, Partial, Garbage };
         Head parseHead(const uint8_t in[HDR], Header& out);
+        // A Blank header counts as Blank only when the slot was erased by this
+        // scheme before (erasedBefore) and its header's sector is all 0xFF
+        // (sectorBlank); else it is Garbage (erased before use).
+        Head blankTrust(Head k, bool erasedBefore, bool sectorBlank);
 
         // CRC-32/IEEE (as java.util.zip.CRC32), incremental: start at 0.
         uint32_t crc32(const uint8_t* d, size_t n, uint32_t crc = 0);
@@ -123,6 +133,15 @@ namespace Rings
             // The next sector to erase: its slot and its offset in the slot;
             // false when none is due. The last sector first, the header's last.
             bool eraseDue(uint8_t& slot, uint32_t& offset) const;
+            // Whether the erase-ahead runs now. A sector erase stalls the flash
+            // cache on both cores (tens of ms, no auto-suspend in this IDF), and
+            // with it the CAN A drain: while the bus is busy it runs only when
+            // no slot is empty (the next event would have nowhere to go).
+            bool eraseNow(bool busBusy) const;
+            // The edge is about to erase that slot's sector (before the flash
+            // erase, under the same lock as pullable()): a taken slot is gone
+            // from here on, so a read racing the erase never passes.
+            void eraseBegins(uint8_t slot);
             // That sector is erased; the slot is Empty after its sector 0.
             void erased(uint8_t slot);
             // The next seq would pass this once the slot being erased drops

@@ -7,6 +7,8 @@ namespace Boot
 
     namespace
     {
+        constexpr OtaSession::Who LINK = OtaSession::Who::Link;
+
         // The protocol-3 requests the main image serves and recovery does not.
         bool mainOnly(uint8_t t)
         {
@@ -21,21 +23,23 @@ namespace Boot
         _env.send(RESULT, FIN, chan, p, sizeof(p));
     }
 
-    void RecoveryProto::onLinkDown() { _ota.abort(); }
+    void RecoveryProto::onLinkDown() { _ota.abort(LINK); }
 
     void RecoveryProto::reboot(const Frame& f, uint32_t now)
     {
         if (f.len < 1) return result(f.type, f.chan, Result::Bad);
         switch (f.payload[0]) {
             case (uint8_t)RebootTo::Normal:
-                _ota.abort();
+                if (_ota.openBy(OtaSession::Who::Page)) return result(f.type, f.chan, Result::Busy);
+                _ota.abort(LINK);
                 result(f.type, f.chan, Result::Ok);
                 return restartIn(Restart::Same, now);
             case (uint8_t)RebootTo::Recovery:
                 return result(f.type, f.chan, Result::State);   // here already
             case (uint8_t)RebootTo::StartMain:
+                if (_ota.openBy(OtaSession::Who::Page)) return result(f.type, f.chan, Result::Busy);
                 if (!_env.mainValid()) return result(f.type, f.chan, Result::NoMain);
-                _ota.abort();
+                _ota.abort(LINK);
                 result(f.type, f.chan, Result::Ok);
                 return restartIn(Restart::Main, now);
             default:
@@ -48,7 +52,7 @@ namespace Boot
         if (_restart != Restart::None) return;   // on its way out
         switch (f.type) {
             case HELLO: {
-                _ota.abort();   // a new HELLO is a new session (§2)
+                _ota.abort(LINK);   // a new HELLO is a new session (§2); the page's upload is not the link's
                 char j[512];
                 const size_t n = _env.helloAck(j, sizeof(j));
                 _env.send(HELLO_ACK, FIN, f.chan, (const uint8_t*)j, n);
@@ -60,18 +64,18 @@ namespace Boot
                 return reboot(f, now);
             case OTA_BEGIN:
                 if (f.len < 36) return result(f.type, f.chan, Result::Bad);
-                return reply(f.type, f.chan, _ota.begin(u32le(f.payload), f.payload + 4, now));
+                return reply(f.type, f.chan, _ota.begin(LINK, u32le(f.payload), f.payload + 4, now));
             case OTA_CHUNK:
                 if (f.len < 5) return result(f.type, f.chan, Result::Bad);
-                return reply(f.type, f.chan, _ota.chunk(u32le(f.payload), f.payload + 4, f.len - 4u, now));
+                return reply(f.type, f.chan, _ota.chunk(LINK, u32le(f.payload), f.payload + 4, f.len - 4u, now));
             case OTA_END: {
-                const OtaReply r = _ota.end(now);
+                const OtaReply r = _ota.end(LINK, now);
                 reply(f.type, f.chan, r);
                 if (r.ok()) restartIn(Restart::Main, now);
                 return;
             }
             case OTA_ABORT:
-                _ota.abort();
+                _ota.abort(LINK);
                 return result(f.type, f.chan, Result::Ok);
             case HTTP_REQ: {
                 static constexpr char NO[] = "no_cap";

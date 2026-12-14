@@ -590,6 +590,58 @@ void test_bb_erase_one_slot_at_a_time()
     TEST_ASSERT_EQUAL_UINT8(0, slot);
 }
 
+void test_bb_blank_is_trusted_only_after_our_erase()
+{
+    // A blank header on content from before 2.0 (littlefs lay there), or after
+    // a power cut in the header sector's erase: erased like garbage.
+    TEST_ASSERT_EQUAL(Bb::Head::Garbage, Bb::blankTrust(Bb::Head::Blank, false, true));
+    TEST_ASSERT_EQUAL(Bb::Head::Garbage, Bb::blankTrust(Bb::Head::Blank, true, false));
+    TEST_ASSERT_EQUAL(Bb::Head::Blank, Bb::blankTrust(Bb::Head::Blank, true, true));
+    TEST_ASSERT_EQUAL(Bb::Head::Valid, Bb::blankTrust(Bb::Head::Valid, false, false));
+    Bb::Slots s;
+    s.begin(1, BB_SLOT);
+    s.load(0, Bb::blankTrust(Bb::Head::Blank, false, true), Bb::Header());
+    TEST_ASSERT_EQUAL(Bb::State::Erasing, s.state(0));
+    uint8_t es; uint32_t off;
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, off);   // the whole slot, from its end
+}
+
+void test_bb_taken_is_gone_once_its_erase_begins()
+{
+    Bb::Slots s;
+    s.begin(1, BB_SLOT);
+    s.load(0, Bb::Head::Blank, Bb::Header());
+    uint8_t slot, es; uint32_t seq, off;
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Menu, 1, 0, 0, slot, seq));
+    s.written(0, 100, 1, 0);
+    TEST_ASSERT_TRUE(s.ack(0, seq));
+    s.marked(0);
+    TEST_ASSERT_TRUE(s.pullable(0, seq));
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    // Before the flash erase, not after it: a read racing it sees Gone.
+    s.eraseBegins(0);
+    TEST_ASSERT_FALSE(s.pullable(0, seq));
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, off);    // the same sector, still due
+    s.erased(0);
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(2 * Bb::SECTOR, off);
+}
+
+void test_bb_erase_waits_for_a_quiet_bus_while_a_slot_is_empty()
+{
+    Bb::Slots s;
+    s.begin(2, BB_SLOT);
+    s.load(0, Bb::Head::Blank, Bb::Header());
+    s.load(1, Bb::Head::Garbage, Bb::Header());
+    TEST_ASSERT_FALSE(s.eraseNow(true));          // slot 0 is ready: no stall while driving
+    TEST_ASSERT_TRUE(s.eraseNow(false));
+    uint8_t slot; uint32_t seq;
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Menu, 1, 0, 0, slot, seq));
+    TEST_ASSERT_TRUE(s.eraseNow(true));           // none empty: erase even under traffic
+}
+
 void test_bb_payloads()
 {
     uint8_t p[16] = {1, 0, 0, 0, 7, 0, 0, 0, 0x10, 0, 0, 0, 0, 4, 0, 0};
@@ -696,6 +748,9 @@ int main(int, char**)
     RUN_TEST(test_bb_start_reads_headers_only);
     RUN_TEST(test_bb_event_ack_erase_cycle);
     RUN_TEST(test_bb_erase_one_slot_at_a_time);
+    RUN_TEST(test_bb_blank_is_trusted_only_after_our_erase);
+    RUN_TEST(test_bb_taken_is_gone_once_its_erase_begins);
+    RUN_TEST(test_bb_erase_waits_for_a_quiet_bus_while_a_slot_is_empty);
     RUN_TEST(test_bb_payloads);
     RUN_TEST(test_sig_set_entries_judged_on_their_own);
     RUN_TEST(test_sig_set_malformed_is_bad);

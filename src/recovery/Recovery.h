@@ -11,7 +11,9 @@
 //
 // Two writers of one transfer (the link's OTA_*, the page's upload) share
 // one Boot::OtaSession under one lock; whoever opens it owns it until it
-// ends (the other gets `busy`). Restarts are asked here and done by the loop
+// ends (the other gets `busy`, and its abort, HELLO or link drop leaves
+// it alone; a page upload whose client went quiet is dropped by the
+// session's timeout). Restarts are asked here and done by the loop
 // a moment later, after the answer went out.
 namespace Rec
 {

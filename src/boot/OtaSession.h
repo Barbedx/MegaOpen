@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "../link/LinkFrame.h"
+#include "ImageMark.h"
 
 // One transfer of a main image into ota_0 (docs/design/mo-protocol-2.0.md §6),
 // whoever sends it: the MO link's OTA_* or the recovery page's upload. Pure:
@@ -12,7 +13,8 @@
 // other than the bytes written so far is refused with the expected one, and
 // nothing is written); the slot is erased as the writes reach it (the sink's
 // sequential mode), so no reply waits on an erase; OTA_END checks the length,
-// the SHA-256 and the image before the slot is set to boot. Any failure after
+// the SHA-256, the 2.0 main image's mark (src/boot/ImageMark.h) and the image
+// before the slot is set to boot. Any failure after
 // the slot was opened closes the transfer: ota_0 may be half overwritten.
 namespace Boot
 {
@@ -42,25 +44,36 @@ namespace Boot
 
         explicit OtaSession(OtaSink& sink) : _sink(sink) {}
 
-        OtaReply begin(uint32_t size, const uint8_t sha[32], uint32_t now);
-        OtaReply chunk(uint32_t offset, const uint8_t* d, size_t n, uint32_t now);
+        // The writer: whoever opens the transfer owns it until it ends. The
+        // other writer's chunk / end get Busy and its abort does nothing, so
+        // the app's HELLO or a USB link drop never breaks an upload the page
+        // is doing (and the page never breaks the link's).
+        enum class Who : uint8_t { Link, Page };
+
+        OtaReply begin(Who who, uint32_t size, const uint8_t sha[32], uint32_t now);
+        OtaReply chunk(Who who, uint32_t offset, const uint8_t* d, size_t n, uint32_t now);
         // Ok: the image is in ota_0 and set to boot; the caller restarts.
-        OtaReply end(uint32_t now);
-        void abort();
+        OtaReply end(Who who, uint32_t now);
+        // Closes the transfer if `who` owns it.
+        void abort(Who who);
         // Closes a transfer that has seen nothing for TIMEOUT_MS; true then.
         bool tick(uint32_t now);
 
         bool open() const { return _open; }
+        bool openBy(Who who) const { return _open && _who == who; }
         uint32_t size() const { return _size; }
         uint32_t written() const { return _written; }
 
     private:
         OtaReply fail(Link::Result code, uint32_t arg);
+        void close();
         OtaSink& _sink;
         bool     _open = false;
+        Who      _who = Who::Link;
         uint32_t _size = 0;
         uint32_t _written = 0;
         uint32_t _last = 0;
         uint8_t  _sha[32] = {};
+        uint8_t  _mark[ImageMark::LEN] = {};   // the image's bytes at ImageMark::OFFSET, as they pass
     };
 }

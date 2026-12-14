@@ -15,6 +15,7 @@ void tearDown() {}
 
 using namespace Boot;
 using Link::Result;
+static constexpr OtaSession::Who L = OtaSession::Who::Link;
 
 // ---- the crash counter -----------------------------------------------------------
 
@@ -146,6 +147,8 @@ static std::vector<uint8_t> image(size_t n)
 {
     std::vector<uint8_t> v(n);
     for (size_t i = 0; i < n; ++i) v[i] = (uint8_t)(i * 7 + 3);
+    // A 2.0 main image carries its mark (src/boot/ImageMark.h).
+    if (n >= ImageMark::OFFSET + ImageMark::LEN) memcpy(v.data() + ImageMark::OFFSET, ImageMark::TEXT, ImageMark::LEN);
     return v;
 }
 
@@ -156,16 +159,16 @@ void test_ota_whole_transfer()
     const auto img = image(2500);
     uint8_t sha[32];
     digestOf(img, sha);
-    OtaReply r = o.begin((uint32_t)img.size(), sha, 0);
+    OtaReply r = o.begin(L, (uint32_t)img.size(), sha, 0);
     TEST_ASSERT_TRUE(r.ok());
     TEST_ASSERT_EQUAL_UINT32(4096, r.arg);
     for (size_t off = 0; off < img.size(); off += 1000) {
         const size_t n = img.size() - off < 1000 ? img.size() - off : 1000;
-        r = o.chunk((uint32_t)off, img.data() + off, n, 1);
+        r = o.chunk(L, (uint32_t)off, img.data() + off, n, 1);
         TEST_ASSERT_TRUE(r.ok());
         TEST_ASSERT_EQUAL_UINT32(off + n, r.arg);
     }
-    TEST_ASSERT_TRUE(o.end(2).ok());
+    TEST_ASSERT_TRUE(o.end(L, 2).ok());
     TEST_ASSERT_TRUE(s.active);
     TEST_ASSERT_FALSE(o.open());
 }
@@ -175,26 +178,26 @@ void test_ota_refusals()
     FakeSink s;
     OtaSession o(s);
     uint8_t sha[32] = {};
-    TEST_ASSERT_TRUE(o.begin(0, sha, 0).code == Result::OtaSize);
-    OtaReply r = o.begin(5000, sha, 0);
+    TEST_ASSERT_TRUE(o.begin(L, 0, sha, 0).code == Result::OtaSize);
+    OtaReply r = o.begin(L, 5000, sha, 0);
     TEST_ASSERT_TRUE(r.code == Result::OtaSize);
     TEST_ASSERT_EQUAL_UINT32(4096, r.arg);
-    TEST_ASSERT_TRUE(o.chunk(0, sha, 4, 0).code == Result::State);
-    TEST_ASSERT_TRUE(o.end(0).code == Result::State);
-    TEST_ASSERT_TRUE(o.begin(100, sha, 0).ok());
-    TEST_ASSERT_TRUE(o.begin(100, sha, 0).code == Result::Busy);
+    TEST_ASSERT_TRUE(o.chunk(L, 0, sha, 4, 0).code == Result::State);
+    TEST_ASSERT_TRUE(o.end(L, 0).code == Result::State);
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).ok());
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).code == Result::Busy);
     // Out of order: the expected offset, nothing written, still open.
-    r = o.chunk(8, sha, 4, 0);
+    r = o.chunk(L, 8, sha, 4, 0);
     TEST_ASSERT_TRUE(r.code == Result::OtaOffset);
     TEST_ASSERT_EQUAL_UINT32(0, r.arg);
     TEST_ASSERT_TRUE(o.open());
     TEST_ASSERT_EQUAL(0, (int)s.data.size());
     // Past the size.
     uint8_t big[200] = {};
-    TEST_ASSERT_TRUE(o.chunk(0, big, 101, 0).code == Result::OtaSize);
+    TEST_ASSERT_TRUE(o.chunk(L, 0, big, 101, 0).code == Result::OtaSize);
     // Short at the end: closed.
-    TEST_ASSERT_TRUE(o.chunk(0, big, 50, 0).ok());
-    r = o.end(0);
+    TEST_ASSERT_TRUE(o.chunk(L, 0, big, 50, 0).ok());
+    r = o.end(L, 0);
     TEST_ASSERT_TRUE(r.code == Result::OtaShort);
     TEST_ASSERT_EQUAL_UINT32(50, r.arg);
     TEST_ASSERT_FALSE(o.open());
@@ -207,17 +210,53 @@ void test_ota_sha_mismatch_and_bad_image_do_not_activate()
     OtaSession o(s);
     const auto img = image(64);
     uint8_t sha[32] = {};
-    TEST_ASSERT_TRUE(o.begin(64, sha, 0).ok());
-    TEST_ASSERT_TRUE(o.chunk(0, img.data(), 64, 0).ok());
-    TEST_ASSERT_TRUE(o.end(0).code == Result::OtaSha);
+    TEST_ASSERT_TRUE(o.begin(L, 64, sha, 0).ok());
+    TEST_ASSERT_TRUE(o.chunk(L, 0, img.data(), 64, 0).ok());
+    TEST_ASSERT_TRUE(o.end(L, 0).code == Result::OtaSha);
     TEST_ASSERT_FALSE(s.active);
     digestOf(img, sha);
     s.failFinish = 0x1503;
-    TEST_ASSERT_TRUE(o.begin(64, sha, 0).ok());
-    TEST_ASSERT_TRUE(o.chunk(0, img.data(), 64, 0).ok());
-    TEST_ASSERT_TRUE(o.end(0).code == Result::OtaImage);
+    TEST_ASSERT_TRUE(o.begin(L, 64, sha, 0).ok());
+    TEST_ASSERT_TRUE(o.chunk(L, 0, img.data(), 64, 0).ok());
+    TEST_ASSERT_TRUE(o.end(L, 0).code == Result::OtaImage);
     TEST_ASSERT_FALSE(s.active);
     TEST_ASSERT_FALSE(o.open());
+}
+
+// The image in chunks of at most CHUNK_MAX, the first one `first` bytes.
+static void sendCut(OtaSession& o, const std::vector<uint8_t>& img, size_t first)
+{
+    for (size_t off = 0; off < img.size();) {
+        size_t n = off ? OtaSession::CHUNK_MAX : first;
+        if (n > img.size() - off) n = img.size() - off;
+        TEST_ASSERT_TRUE(o.chunk(L, (uint32_t)off, img.data() + off, n, 0).ok());
+        off += n;
+    }
+}
+
+void test_ota_refuses_an_image_without_the_main_mark()
+{
+    // A 1.x asset or the recovery image's own .bin: the SHA is right, the
+    // image is not a 2.0 main image. Refused, ota_0 not set to boot.
+    FakeSink s;
+    OtaSession o(s);
+    auto img = image(2500);
+    img[ImageMark::OFFSET + 3] ^= 0x20;
+    uint8_t sha[32];
+    digestOf(img, sha);
+    TEST_ASSERT_TRUE(o.begin(L, (uint32_t)img.size(), sha, 0).ok());
+    // Chunk edges inside the mark.
+    sendCut(o, img, ImageMark::OFFSET + 5);
+    TEST_ASSERT_TRUE(o.end(L, 0).code == Result::OtaImage);
+    TEST_ASSERT_FALSE(s.active);
+    TEST_ASSERT_FALSE(o.open());
+    // The same with its mark whole, cut the same way: taken.
+    img[ImageMark::OFFSET + 3] ^= 0x20;
+    digestOf(img, sha);
+    TEST_ASSERT_TRUE(o.begin(L, (uint32_t)img.size(), sha, 0).ok());
+    sendCut(o, img, ImageMark::OFFSET + 5);
+    TEST_ASSERT_TRUE(o.end(L, 0).ok());
+    TEST_ASSERT_TRUE(s.active);
 }
 
 void test_ota_write_error_closes_and_timeout_closes()
@@ -225,14 +264,14 @@ void test_ota_write_error_closes_and_timeout_closes()
     FakeSink s;
     OtaSession o(s);
     uint8_t sha[32] = {}, d[4] = {1, 2, 3, 4};
-    TEST_ASSERT_TRUE(o.begin(100, sha, 0).ok());
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).ok());
     s.failWrite = 0x105;
-    OtaReply r = o.chunk(0, d, 4, 0);
+    OtaReply r = o.chunk(L, 0, d, 4, 0);
     TEST_ASSERT_TRUE(r.code == Result::Flash);
     TEST_ASSERT_EQUAL_UINT32(0x105, r.arg);
     TEST_ASSERT_FALSE(o.open());
     s.failWrite = 0;
-    TEST_ASSERT_TRUE(o.begin(100, sha, 1000).ok());
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 1000).ok());
     TEST_ASSERT_FALSE(o.tick(1000 + OtaSession::TIMEOUT_MS - 1));
     TEST_ASSERT_TRUE(o.tick(1000 + OtaSession::TIMEOUT_MS));
     TEST_ASSERT_FALSE(o.open());
@@ -241,10 +280,10 @@ void test_ota_write_error_closes_and_timeout_closes()
     // tick then sees a `now` a few ms before the last frame. That is not 30 s
     // of silence (mo-4580, 2026-12-14: every OTA over USB closed at once, the
     // first chunk answered `state`).
-    TEST_ASSERT_TRUE(o.begin(100, sha, 5000).ok());
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 5000).ok());
     TEST_ASSERT_FALSE(o.tick(4998));
     TEST_ASSERT_TRUE(o.open());
-    TEST_ASSERT_TRUE(o.chunk(0, d, 4, 5001).ok());
+    TEST_ASSERT_TRUE(o.chunk(L, 0, d, 4, 5001).ok());
 }
 
 // ---- the recovery image's MO side --------------------------------------------------------
@@ -406,6 +445,44 @@ void test_a_new_hello_closes_a_transfer()
     TEST_ASSERT_TRUE(lastCode(e) == Result::Bad);
 }
 
+void test_the_link_leaves_the_pages_upload_alone()
+{
+    // The page (POST /ota) opened the transfer: the app's HELLO, a USB link
+    // drop, OTA_ABORT, OTA_CHUNK / OTA_END and a reboot do not touch it.
+    FakeSink s;
+    OtaSession o(s);
+    FakeEnv e;
+    RecoveryProto rp(e, o);
+    const auto img = image(1500);
+    uint8_t sha[32];
+    digestOf(img, sha);
+    const OtaSession::Who P = OtaSession::Who::Page;
+    TEST_ASSERT_TRUE(o.begin(P, (uint32_t)img.size(), sha, 0).ok());
+    TEST_ASSERT_TRUE(o.chunk(P, 0, img.data(), 1000, 0).ok());
+    frame(rp, Link::HELLO, 0, {});
+    rp.onLinkDown();
+    frame(rp, Link::OTA_ABORT, 1, {});
+    TEST_ASSERT_TRUE(o.openBy(P));
+    std::vector<uint8_t> c = {0xE8, 0x03, 0, 0, 1, 2, 3};
+    frame(rp, Link::OTA_CHUNK, 2, c);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    frame(rp, Link::OTA_END, 3, {});
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    std::vector<uint8_t> b = {100, 0, 0, 0};
+    b.resize(36, 0);
+    frame(rp, Link::OTA_BEGIN, 4, b);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    frame(rp, Link::REBOOT, 5, {0});
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::None);
+    // The page's own abort is not the link's: the link cannot close it, the page can.
+    o.abort(L);
+    TEST_ASSERT_TRUE(o.openBy(P));
+    TEST_ASSERT_TRUE(o.chunk(P, 1000, img.data() + 1000, 500, 0).ok());
+    TEST_ASSERT_TRUE(o.end(P, 0).ok());
+    TEST_ASSERT_TRUE(s.active);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -421,6 +498,7 @@ int main(int, char**)
     RUN_TEST(test_ota_whole_transfer);
     RUN_TEST(test_ota_refusals);
     RUN_TEST(test_ota_sha_mismatch_and_bad_image_do_not_activate);
+    RUN_TEST(test_ota_refuses_an_image_without_the_main_mark);
     RUN_TEST(test_ota_write_error_closes_and_timeout_closes);
     RUN_TEST(test_vector_reboot_recovery_is_state_in_recovery);
     RUN_TEST(test_vector_result_ok_for_reboot_encodes);
@@ -429,5 +507,6 @@ int main(int, char**)
     RUN_TEST(test_hello_ping_and_what_recovery_does_not_serve);
     RUN_TEST(test_ota_over_the_link_then_main);
     RUN_TEST(test_a_new_hello_closes_a_transfer);
+    RUN_TEST(test_the_link_leaves_the_pages_upload_alone);
     return UNITY_END();
 }

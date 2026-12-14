@@ -9,6 +9,7 @@
 #include "../capture/CapFormat.h"
 #include "../utils/Log.h"
 #include "../utils/WallClock.h"
+#include "CarTask.h"
 #include "Rings.h"
 #include "Rt.h"
 #include "TaskPlan.h"
@@ -26,6 +27,7 @@ namespace App
             constexpr uint8_t PART_SUBTYPE = 0x40;   // partitions_16mb.csv
             const char* NVS_NS = "bb";
             const char* NVS_SEQ = "seq";              // the next event number, kept before a header is erased
+            const char* NVS_CLEAN = "clean";          // bit a slot: its erase-ahead finished once (a blank header is ours)
 
             const esp_partition_t* s_part = nullptr;
             portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -67,6 +69,7 @@ namespace App
             uint8_t  s_chunk[Bb::PAGE];
             uint32_t s_lastErase = 0;
             uint32_t s_seqSaved = 0;
+            uint32_t s_clean = 0;                     // NVS_CLEAN as stored
             uint32_t s_dumps = 0, s_failed = 0;
 
             uint32_t slotBase(uint8_t slot) { return (uint32_t)slot * s_slots.slotBytes(); }
@@ -86,6 +89,28 @@ namespace App
                 p.putUInt(NVS_SEQ, next);
                 p.end();
                 s_seqSaved = next;
+            }
+
+            void keepClean(uint8_t slot)
+            {
+                const uint32_t bit = 1u << slot;
+                if (s_clean & bit) return;
+                Preferences p;
+                if (!p.begin(NVS_NS, false)) return;
+                p.putUInt(NVS_CLEAN, s_clean | bit);
+                p.end();
+                s_clean |= bit;
+            }
+
+            // The header's whole sector reads 0xFF (a blank header is not
+            // enough: a power cut in that sector's erase can leave the rest).
+            bool sectorBlank(uint8_t slot)
+            {
+                for (uint32_t at = 0; at < Bb::SECTOR; at += sizeof(s_chunk)) {
+                    if (esp_partition_read(s_part, slotBase(slot) + at, s_chunk, sizeof(s_chunk)) != ESP_OK) return false;
+                    for (uint8_t b : s_chunk) if (b != 0xFF) return false;
+                }
+                return true;
             }
 
             void failJob(const char* why)
@@ -252,14 +277,20 @@ namespace App
                 uint8_t slot = 0;
                 uint32_t off = 0, next = 0;
                 bool due;
+                const bool busBusy = App::Car::stats().fps > 0;
                 portENTER_CRITICAL(&s_mux);
-                due = s_slots.eraseDue(slot, off);
+                due = s_slots.eraseNow(busBusy) && s_slots.eraseDue(slot, off);
                 next = s_slots.nextSeq();
                 portEXIT_CRITICAL(&s_mux);
                 if (!due) return false;
                 // The header goes with sector 0: its seq is kept first.
                 if (off == 0) keepSeq(next);
                 s_lastErase = now;
+                // Gone for BB_PULL from here: a read waiting on the flash lock
+                // must not take the erased bytes as the slot's.
+                portENTER_CRITICAL(&s_mux);
+                s_slots.eraseBegins(slot);
+                portEXIT_CRITICAL(&s_mux);
                 const esp_err_t e = esp_partition_erase_range(s_part, slotBase(slot) + off, Bb::SECTOR);
                 if (e != ESP_OK) {
                     LOGW("bb", "slot %u: erase at 0x%06lX failed: %s", (unsigned)slot, (unsigned long)off, esp_err_to_name(e));
@@ -269,7 +300,10 @@ namespace App
                 s_slots.erased(slot);
                 const Bb::State st = s_slots.state(slot);
                 portEXIT_CRITICAL(&s_mux);
-                if (st == Bb::State::Empty) LOGI("bb", "slot %u: erased, ready for the next event", (unsigned)slot);
+                if (st == Bb::State::Empty) {
+                    keepClean(slot);
+                    LOGI("bb", "slot %u: erased, ready for the next event", (unsigned)slot);
+                }
                 return true;
             }
 
@@ -306,6 +340,7 @@ namespace App
             Preferences p;
             if (p.begin(NVS_NS, true)) {
                 s_seqSaved = p.getUInt(NVS_SEQ, 0);
+                s_clean = p.getUInt(NVS_CLEAN, 0);
                 p.end();
             }
             // The headers only: one read a slot.
@@ -314,6 +349,7 @@ namespace App
                 Bb::Header h;
                 Bb::Head k = Bb::Head::Garbage;
                 if (esp_partition_read(s_part, slotBase(i), head, sizeof(head)) == ESP_OK) k = Bb::parseHead(head, h);
+                if (k == Bb::Head::Blank) k = Bb::blankTrust(k, (s_clean >> i) & 1u, sectorBlank(i));
                 s_slots.load(i, k, h);
                 const Bb::State st = s_slots.state(i);
                 if (k == Bb::Head::Partial) LOGW("bb", "slot %u: a dump a power cut stopped (seq %lu): erased again", (unsigned)i, (unsigned long)h.seq);

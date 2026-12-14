@@ -14,8 +14,11 @@
 //     slot with page programs only, one page every PAGE_GAP_MS; never an
 //     erase at the event. The engine's stop-frame reply (CarDiag) goes first.
 //   * the app's ack programs the slot's ack mark, then the erase-ahead clears
-//     the slot one 4 kB sector every ERASE_GAP_MS, the header's last.
-//   * start reads the slot headers only (one 64-byte read each).
+//     the slot one 4 kB sector every ERASE_GAP_MS, the header's last; while
+//     the car bus has traffic only when no slot is empty (an erase stalls the
+//     flash cache, and the CAN A drain with it: Rings::Bb::Slots::eraseNow).
+//   * start reads the slot headers only (one 64-byte read each; a blank
+//     one also its 4 kB sector, see Rings::Bb::blankTrust).
 // No empty slot: the event is counted and logged, nothing the app has not
 // taken is overwritten.
 namespace App

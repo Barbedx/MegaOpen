@@ -6,6 +6,7 @@
 #include <esp_system.h>
 #include <string.h>
 #include "BootLogic.h"
+#include "ImageMark.h"
 #include "RecoveryMark.h"
 #include "../utils/Log.h"
 
@@ -13,6 +14,11 @@
 static_assert(ESP_RST_POWERON == 1 && ESP_RST_SW == 3 && ESP_RST_PANIC == 4 && ESP_RST_INT_WDT == 5 &&
               ESP_RST_TASK_WDT == 6 && ESP_RST_WDT == 7 && ESP_RST_BROWNOUT == 9,
               "esp_reset_reason_t moved: BootLogic.h sortReset/resetName");
+
+// The 2.0 main image's mark (ImageMark.h): first after esp_app_desc_t. The
+// recovery image does not link this file.
+extern "C" const char mo_main_image_mark[Boot::ImageMark::LEN]
+    __attribute__((section(".rodata_custom_desc"), used, aligned(4))) = "MegaOpen-2-main";   // = ImageMark::TEXT
 
 namespace Boot
 {
@@ -37,14 +43,20 @@ namespace Boot
                 return id;
             }
 
+            bool s_markFailed = false;
+
             // otadata to factory, the mark, the restart. False when the table
-            // has no recovery image (an old table: keep running).
+            // has no recovery image (an old table: keep running) or otadata
+            // cannot be set. The mark is best effort: without it the recovery
+            // image stays (BootLogic.h onRecoveryStart, Why::None), which is
+            // what a crash loop needs, so a full or broken NVS (perhaps the
+            // crash's own cause) never keeps the board in main.
             bool leave(Why why)
             {
                 const esp_partition_t* f =
                     esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr);
                 if (!f) return false;
-                if (!Mark::write(why)) return false;
+                s_markFailed = !Mark::write(why);
                 if (esp_ota_set_boot_partition(f) != ESP_OK) {
                     Mark::write(Why::None);
                     return false;
@@ -57,6 +69,8 @@ namespace Boot
 
         void begin()
         {
+            // Keeps the mark through --gc-sections (the linker script has no KEEP for it).
+            __asm__ __volatile__("" ::"r"(mo_main_image_mark));
             s_reason = (int)esp_reset_reason();
             s_v = onMainBoot(s_mem, sortReset(s_reason), imageId());
             if (s_v.act == Act::Recovery) s_leaveFailed = !leave(Why::Crashes);
@@ -66,7 +80,7 @@ namespace Boot
         {
             if (s_leaveFailed)
                 LOGW("boot", "crash guard: %u fast crashes in a row, but no recovery image to go to "
-                             "(the partition table is older than 2.0); running on",
+                             "(no factory partition: the table is older than 2.0, or otadata not written); running on",
                      (unsigned)s_v.count);
             else if (s_v.count)
                 LOGW("boot", "crash guard: %u fast crash(es) in a row (reset %s); at %u the board starts "
@@ -86,7 +100,8 @@ namespace Boot
         {
             LOGW("boot", "restarting into the recovery image (asked)");
             delay(100);   // the line to the log's sinks
-            if (leave(Why::Manual)) return true;
+            if (leave(Why::Manual)) return true;   // not reached
+            if (s_markFailed) LOGW("boot", "the recovery mark could not be written (NVS)");
             LOGW("boot", "no recovery image in this partition table: not restarting");
             return false;
         }

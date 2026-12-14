@@ -178,6 +178,12 @@ namespace Rings
             }
         }
 
+        Head blankTrust(Head k, bool erasedBefore, bool sectorBlank)
+        {
+            if (k == Head::Blank && !(erasedBefore && sectorBlank)) return Head::Garbage;
+            return k;
+        }
+
         Slots::Start Slots::start(Event e, uint32_t boot, uint32_t wall, uint32_t upMs, uint8_t& slotOut, uint32_t& seqOut)
         {
             if (writing()) return Start::Busy;
@@ -268,6 +274,20 @@ namespace Rings
             slot = (uint8_t)pick;
             offset = (_s[pick].eraseNext - 1) * SECTOR;
             return true;
+        }
+
+        bool Slots::eraseNow(bool busBusy) const
+        {
+            if (!busBusy) return true;
+            for (uint8_t i = 0; i < _n; ++i) if (_s[i].st == State::Empty) return false;
+            return true;
+        }
+
+        void Slots::eraseBegins(uint8_t slot)
+        {
+            if (slot >= _n) return;
+            S& s = _s[slot];
+            if (s.st == State::Taken && s.eraseNext) s.st = State::Erasing;
         }
 
         void Slots::erased(uint8_t slot)

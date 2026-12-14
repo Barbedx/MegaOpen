@@ -17,6 +17,7 @@ namespace Rec
     {
         constexpr size_t BUF = 1024;   // the chunk the session takes (OtaSession::CHUNK_MAX rounds it)
         uint8_t s_buf[BUF];            // one upload at a time: the session says busy to a second
+        constexpr Boot::OtaSession::Who PAGE = Boot::OtaSession::Who::Page;
 
         bool header(httpd_req_t* r, const char* name, char* out, size_t cap)
         {
@@ -105,7 +106,7 @@ namespace Rec
             const uint32_t size = (uint32_t)r->content_len;
             {
                 Locked l;
-                const Boot::OtaReply b = l.ota().begin(size, want, millis());
+                const Boot::OtaReply b = l.ota().begin(PAGE, size, want, millis());
                 if (!b.ok()) return text(r, "409 Conflict", codeName(b.code));
             }
             LOGI("ota", "page: upload of %lu bytes", (unsigned long)size);
@@ -113,10 +114,20 @@ namespace Rec
             uint32_t got = 0;
             while (got < size) {
                 const int n = httpd_req_recv(r, (char*)s_buf, BUF < size - got ? BUF : size - got);
-                if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+                if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+                    // A client that left the AP sends no FIN: lwIP never sees
+                    // it go. Waiting only while the transfer is still ours and
+                    // open (the session's tick closes it after TIMEOUT_MS of
+                    // nothing) keeps the single httpd task from hanging here.
+                    Locked l;
+                    if (l.ota().openBy(PAGE)) continue;
+                    LOGW("ota", "page: nothing for %lu s at %lu bytes: the upload is dropped",
+                         (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000), (unsigned long)got);
+                    return ESP_FAIL;
+                }
                 if (n <= 0) {
                     Locked l;
-                    l.ota().abort();
+                    l.ota().abort(PAGE);
                     LOGW("ota", "page: the upload broke off at %lu bytes", (unsigned long)got);
                     return ESP_FAIL;
                 }
@@ -124,9 +135,9 @@ namespace Rec
                     const size_t k = (size_t)(n - off) < Boot::OtaSession::CHUNK_MAX ? (size_t)(n - off)
                                                                                       : Boot::OtaSession::CHUNK_MAX;
                     Locked l;
-                    const Boot::OtaReply c = l.ota().chunk(got, s_buf + off, k, millis());
+                    const Boot::OtaReply c = l.ota().chunk(PAGE, got, s_buf + off, k, millis());
                     if (!c.ok()) {
-                        l.ota().abort();
+                        l.ota().abort(PAGE);
                         LOGW("ota", "page: refused at %lu: %s", (unsigned long)got, codeName(c.code));
                         return text(r, "409 Conflict", codeName(c.code));
                     }
@@ -137,7 +148,7 @@ namespace Rec
             Boot::OtaReply e;
             {
                 Locked l;
-                e = l.ota().end(millis());
+                e = l.ota().end(PAGE, millis());
             }
             if (!e.ok()) {
                 LOGW("ota", "page: the image was refused: %s", codeName(e.code));

@@ -171,12 +171,19 @@ One transfer at a time, one session. Sizes in bytes.
 
 **OTA_END `52`**: no payload. The board checks written == `size`
 (`ota_short`, arg = written), the SHA-256 of what it wrote (`ota_sha`), the
-image (`esp_ota_end`, `ota_image`), sets the main slot to boot, clears the
+2.0 main image's mark (`MegaOpen-2-main` in the custom app descriptor, image
+offset 288, src/boot/ImageMark.h: a 1.x asset or the recovery image's own
+.bin is refused, `ota_image` arg 1), the image (`esp_ota_end`, `ota_image`
+arg 0), sets the main slot to boot, clears the
 crash counter and the recovery mark, answers `RESULT ok`, resets 200 ms later
 into main. Any failure closes the transfer; the old main may be half
 overwritten, so recovery stays (`main: false` in the next HELLO_ACK).
 
 **OTA_ABORT `53`**: closes a transfer; `ok` even when none was open.
+
+The transfer belongs to whoever opened it: the link's OTA_* or the recovery
+page's upload. While the page owns it, the link's OTA_BEGIN / CHUNK / END and
+REBOOT answer `busy`, and its HELLO, OTA_ABORT or a link drop leave it alone.
 
 **Timeout**: no OTA frame for 30 s with a transfer open: the board closes it
 (logged). Link down / new HELLO: closed.
