@@ -9,10 +9,37 @@
 // Pinning lets the head-unit side be tested without any decoded CAN.
 namespace Vehicle
 {
+    // Where a signal's value came from, recorded by whoever set it (CAN
+    // architecture §2.3, step 6): a frame of CAN A and its id, a diagnostic
+    // read and the ECU's request id, a formula, Derived's math, the board's
+    // own numbers, a value kept in NVS. A pin is State::pinned(), not an origin.
+    struct Origin {
+        enum Kind : uint8_t { None = 0, Frame, Diag, Formula, Derived, Board, Keep };
+        uint8_t  kind = None;
+        uint16_t id = 0;          // the frame id (0xFFFF: a 29-bit one) or the ECU's request id
+        static Origin frame(uint32_t fid, bool ext = false) { Origin o; o.kind = Frame; o.id = ext ? 0xFFFF : (uint16_t)fid; return o; }
+        static Origin diag(uint32_t ecu) { Origin o; o.kind = Diag; o.id = (uint16_t)ecu; return o; }
+        static Origin of(Kind k) { Origin o; o.kind = k; return o; }
+        // "A 0x354", "A diag 0x744", "formula", "derived", "board", "keep", "" (none).
+        const char* text(char* b, size_t cap) const;
+    };
+
     class State {
     public:
         // --- from the decoder -------------------------------------------------
+        // Without an origin the one recorded stays (State::busSilent's zero).
         void set(uint8_t s, int32_t v, uint32_t nowMs);
+        void set(uint8_t s, int32_t v, uint32_t nowMs, Origin o)
+        {
+            set(s, v, nowMs);
+            if (s < SIG_COUNT) { _oKind[s] = o.kind; _oId[s] = o.id; }
+        }
+        Origin origin(uint8_t s) const
+        {
+            Origin o;
+            if (s < SIG_COUNT) { o.kind = _oKind[s]; o.id = _oId[s]; }
+            return o;
+        }
 
         // No value any more (a formula that has none): has() is false again.
         void clear(uint8_t s);
@@ -74,5 +101,7 @@ namespace Vehicle
         uint32_t _ts[SIG_COUNT]  = {};    // 0 = never decoded
         int32_t  _pin[SIG_COUNT] = {};
         bool     _pinned[SIG_COUNT] = {};
+        uint8_t  _oKind[SIG_COUNT] = {};   // Origin::Kind
+        uint16_t _oId[SIG_COUNT] = {};
     };
 }

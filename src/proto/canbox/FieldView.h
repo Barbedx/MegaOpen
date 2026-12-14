@@ -38,7 +38,7 @@ namespace Canbox
             if (!_now || _s.pinned(sig) || Vehicle::fromBoard(sig) ||
                 sig == Vehicle::SIG_ODOMETER || sig == Vehicle::SIG_ODO_CLUSTER) return true;
             uint32_t limit = STALE_MS;
-            if (Vehicle::fromDiag(sig)) {
+            if (_s.origin(sig).kind == Vehicle::Origin::Diag) {   // a diagnostic read: its own pace
                 const uint32_t p = Vehicle::diagPeriodMs();
                 if (p && 3 * p + 2000 > limit) limit = 3 * p + 2000;
             }

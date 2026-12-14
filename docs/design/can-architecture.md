@@ -357,8 +357,8 @@ logic keeps its code with `s_ex/s_uex/s_eex` as ports.
 - [x] 2. `Diag::Scheduler` + `Diag::Port`, no clients yet (test_scheduler)
 - [x] 3. the app as the first client; RR tickets with a counted payload (`obdSubmit` / `obdPoll` / `obdDrop`; `obdCall` = submit + poll, for the ELM task)
 - [x] 4. climate, UCH, engine, sweep on ports; Exchange and Obd::Transfer deleted; leases (clim, eng, uch, sweep, app) replace the setTransmit calls; `ensureTx` for a pass that needs it now; test_diag / test_obd keep their assertions through a call-shape harness
-- [ ] 5. non-blocking `/api/obd/req` and `/api/obd/elm`; Companion bridge and RenScan poll
-- [ ] 6. origin per signal
+- [x] 5. non-blocking `/api/obd/req` and `/api/obd/elm` (firmware 227ba3e: POST 202 {id}, GET ?id 202 wait / result / 404 obd_gone); Companion bridge and RenScan poll (clients: separate commit)
+- [x] 6. origin per signal (`Vehicle::Origin`, set by every writer; /api/map live rows carry it as a 7th element; `fromDiag()` kept for the catalog only, runtime uses the origin; the src letters stay for the page and Companion)
 - [ ] 7. UCH / engine values as signals; ui notify; cabin vs setpoint test
 - [ ] 8. sources table, `/api/sources`
 - [ ] 9. DdtWatch + car file `watch` section

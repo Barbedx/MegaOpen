@@ -252,7 +252,7 @@ namespace Vehicle
             int32_t raw;
             if (Expr::toRaw(v, meta(l.target).decimals, raw)) {
                 raw = State::clamp(l.target, raw);
-                st.set(l.target, raw, now);
+                st.set(l.target, raw, now, Origin::of(Origin::Formula));
                 if (!st.pinned(l.target) && (!had || raw != was)) changed.set(l.target);
             } else if (had && !st.pinned(l.target)) {
                 st.clear(l.target);

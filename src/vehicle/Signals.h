@@ -315,8 +315,9 @@ namespace Vehicle
     constexpr uint8_t USER_SIGNALS = SIG_USER_LAST - SIG_USER_0 + 1;
     static_assert(SIG_COUNT <= 255, "a signal id is a byte, and 255 is no signal");
     constexpr bool isUser(uint8_t s) { return s >= SIG_USER_0 && s < SIG_COUNT; }
-    // Read from an ECU by a diagnostic request (App::CarDiag), not decoded
-    // from a broadcast frame: the live row's source 'r', verified as read.
+    // The signals a diagnostic read makes (App::CarDiag), for the catalog
+    // (test_decode's decode.json). At run time the origin State recorded
+    // decides (Vehicle::Origin::Diag): the live row's 'r', the HU's freshness.
     constexpr bool fromBoard(uint8_t s) { return s >= SIG_BOARD_HEAP && s <= SIG_HU_QUIET; }
     constexpr bool fromDiag(uint8_t s)
     {

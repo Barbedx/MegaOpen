@@ -88,7 +88,7 @@ void test_a_value_the_car_stopped_sending_is_not_sent()
     State s;
     s.set(SIG_OUT_TEMP, 12, 1000);
     s.set(SIG_ODOMETER, 123456, 1000);
-    s.set(SIG_CABIN_TEMP, 215, 1000);                 // a climate read
+    s.set(SIG_CABIN_TEMP, 215, 1000, Origin::diag(0x744));   // a climate read (its origin decides its pace)
     s.pin(SIG_FUEL_LEVEL, 30);
     FieldMap m;
     FieldRule r;

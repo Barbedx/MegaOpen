@@ -33,6 +33,7 @@ namespace App
             }
 
             Vehicle::State* s_state = nullptr;
+            const Vehicle::Origin CLIM_ORIGIN = Vehicle::Origin::diag(Diag::CLIM_REQ);
             // The climate's port on the scheduler (Exchange's API; step 4).
             uint8_t    s_rc[Diag::REPLY_MAX];
             Diag::Port s_ex(Diag::CLIM_REQ, Diag::CLIM_RESP, s_rc, Diag::REPLY_MAX, Diag::REPLY_TIMEOUT_MS);
@@ -264,12 +265,12 @@ namespace App
                 s_v.recirc = d.recirc; s_v.ac = d.ac; s_v.clear = d.clear;
                 portEXIT_CRITICAL(&s_mux);
                 if (!s_state) return;
-                s_state->set(Vehicle::SIG_CLIM_SET, d.setX10, now);
-                s_state->set(Vehicle::SIG_CLIM_BLOWER, d.blower, now);
-                s_state->set(Vehicle::SIG_CLIM_DIST, d.dist, now);
-                s_state->set(Vehicle::SIG_CLIM_RECIRC, d.recirc, now);
-                s_state->set(Vehicle::SIG_CLIM_AC_REQ, d.ac, now);
-                s_state->set(Vehicle::SIG_CLIM_CLEAR, d.clear, now);
+                s_state->set(Vehicle::SIG_CLIM_SET, d.setX10, now, CLIM_ORIGIN);
+                s_state->set(Vehicle::SIG_CLIM_BLOWER, d.blower, now, CLIM_ORIGIN);
+                s_state->set(Vehicle::SIG_CLIM_DIST, d.dist, now, CLIM_ORIGIN);
+                s_state->set(Vehicle::SIG_CLIM_RECIRC, d.recirc, now, CLIM_ORIGIN);
+                s_state->set(Vehicle::SIG_CLIM_AC_REQ, d.ac, now, CLIM_ORIGIN);
+                s_state->set(Vehicle::SIG_CLIM_CLEAR, d.clear, now, CLIM_ORIGIN);
             }
 
             void result(uint32_t now)
@@ -331,8 +332,8 @@ namespace App
                     s_backoff = false;
                     if (was90) apply2190(d90, now);
                     else if (s_state) {
-                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now);
-                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now);
+                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now, CLIM_ORIGIN);
+                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now, CLIM_ORIGIN);
                     }
                 } else if (st == S::Timeout) {
                     if (++s_timeoutsInRow >= 3) {
@@ -476,8 +477,8 @@ namespace App
                     LOGI("diag", "sweep: cabin %d.%d C, sun %u W/m2", cv.cabinX10 / 10, abs(cv.cabinX10 % 10),
                                    (unsigned)cv.sunWm2);
                     if (s_state) {
-                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now);
-                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now);
+                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now, CLIM_ORIGIN);
+                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now, CLIM_ORIGIN);
                     }
                 }
                 portENTER_CRITICAL(&s_mux);

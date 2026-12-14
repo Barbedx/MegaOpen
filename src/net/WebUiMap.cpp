@@ -82,18 +82,19 @@ namespace
     }
 
     // ?live=1: every signal, in enum order (the meta's order), as
-    // [value, ageMs, src, verified, confirm, car]: value null when there is none,
+    // [value, ageMs, src, verified, confirm, car, origin]: value null when there is none,
     // age null when CAN never set it or pinned; src c=can k=const p=pinned d=derived
     // f=a formula o=off; confirm 1 = a CAN hypothesis the owner may ✓, 2 = ✓ by the owner
     // (the factory row is a hypothesis), may be taken back, 0 = neither; car 1 =
     // the car's side of «Сигнали» (Vehicle::fromCar of the binding, a pin aside),
-    // 0 = the head unit's alone. Compact on purpose: the live page polls it every 1.5 s.
+    // 0 = the head unit's alone; origin as State recorded it (Vehicle::Origin::text: "A 0x354",
+    // "A diag 0x744", "formula", ...; "" none). Compact on purpose: the live page polls it every 1.5 s.
     void putLive(ChunkOut& out, const Vehicle::State& st, uint32_t now)
     {
         uint8_t how[Vehicle::SIG_COUNT], conf[Vehicle::SIG_COUNT] = {};
         for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
             const uint8_t* in = nullptr;
-            how[s] = Vehicle::fromBoard(s) ? 'h' : Vehicle::fromDiag(s) ? 'r' : Vehicle::Derived::inputs(s, in) ? 'd' : 'o';
+            how[s] = Vehicle::fromBoard(s) ? 'h' : st.origin(s).kind == Vehicle::Origin::Diag ? 'r' : Vehicle::Derived::inputs(s, in) ? 'd' : 'o';
         }
         // A formula over Derived's math; a row or a constant over both.
         const Expr::SigSet ft = App::Car::formulaTargets();
@@ -107,13 +108,13 @@ namespace
         // Outside the staging mutex: the factory table is flash.
         for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s)
             if (conf[s] == 2 && Vehicle::DecodeTable::factoryMeasured(s)) conf[s] = 0;
-        char b[64], v[16], a[12];
+        char b[96], v[16], a[12], o[20];
         out.put(",\"sigs\":[");
         for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
             const char h = st.pinned(s) && how[s] != 'k' ? 'p' : (char)how[s];
-            out.put(b, fit(snprintf(b, sizeof(b), "%s[%s,%s,\"%c\",%d,%u,%d]", s ? "," : "",
+            out.put(b, fit(snprintf(b, sizeof(b), "%s[%s,%s,\"%c\",%d,%u,%d,\"%s\"]", s ? "," : "",
                                     valText(v, sizeof(v), &st, s), ageText(a, sizeof(a), &st, s, now), h, Vehicle::verified(s) ? 1 : 0, (unsigned)conf[s],
-                                    Vehicle::fromCar((char)how[s]) ? 1 : 0), sizeof(b)));
+                                    Vehicle::fromCar((char)how[s]) ? 1 : 0, st.origin(s).text(o, sizeof(o))), sizeof(b)));
         }
         const App::Car::RuleStats as = App::Car::ruleStats();
         out.put(b, fit(snprintf(b, sizeof(b), "],\"ruleStats\":{\"fired\":%lu,\"shown\":%lu,\"dropped\":%lu}",

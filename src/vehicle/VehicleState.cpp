@@ -1,7 +1,22 @@
 #include "VehicleState.h"
+#include <stdio.h>
 
 namespace Vehicle
 {
+    const char* Origin::text(char* b, size_t cap) const
+    {
+        switch (kind) {
+            case Frame:   if (id == 0xFFFF) snprintf(b, cap, "A ext"); else snprintf(b, cap, "A 0x%03X", (unsigned)id); break;
+            case Diag:    snprintf(b, cap, "A diag 0x%03X", (unsigned)id); break;
+            case Formula: snprintf(b, cap, "formula"); break;
+            case Derived: snprintf(b, cap, "derived"); break;
+            case Board:   snprintf(b, cap, "board"); break;
+            case Keep:    snprintf(b, cap, "keep"); break;
+            default:      if (cap) b[0] = 0; break;
+        }
+        return b;
+    }
+
     int32_t State::clamp(uint8_t s, int32_t v)
     {
         const Meta& m = meta(s);

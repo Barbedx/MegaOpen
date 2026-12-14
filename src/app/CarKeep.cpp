@@ -45,9 +45,9 @@ namespace App
             {
                 if (!s_s.state) return;
                 if (s_odoSaved > 0 && !s_s.state->has(Vehicle::SIG_ODOMETER))
-                    s_s.state->set(Vehicle::SIG_ODOMETER, s_odoSaved, now);
+                    s_s.state->set(Vehicle::SIG_ODOMETER, s_odoSaved, now, Vehicle::Origin::of(Vehicle::Origin::Keep));
                 if (s_odoCSaved > 0 && !s_s.state->has(Vehicle::SIG_ODO_CLUSTER))
-                    s_s.state->set(Vehicle::SIG_ODO_CLUSTER, s_odoCSaved, now);
+                    s_s.state->set(Vehicle::SIG_ODO_CLUSTER, s_odoCSaved, now, Vehicle::Origin::of(Vehicle::Origin::Keep));
             }
 
             void odoRestore(uint32_t now)
@@ -59,8 +59,8 @@ namespace App
                 p.end();
                 s_odoSaved = km;
                 s_odoCSaved = kmC;
-                if (km && !s_s.state->has(Vehicle::SIG_ODOMETER)) s_s.state->set(Vehicle::SIG_ODOMETER, km, now);
-                if (kmC && !s_s.state->has(Vehicle::SIG_ODO_CLUSTER)) s_s.state->set(Vehicle::SIG_ODO_CLUSTER, kmC, now);
+                if (km && !s_s.state->has(Vehicle::SIG_ODOMETER)) s_s.state->set(Vehicle::SIG_ODOMETER, km, now, Vehicle::Origin::of(Vehicle::Origin::Keep));
+                if (kmC && !s_s.state->has(Vehicle::SIG_ODO_CLUSTER)) s_s.state->set(Vehicle::SIG_ODO_CLUSTER, kmC, now, Vehicle::Origin::of(Vehicle::Origin::Keep));
                 if (km || kmC)
                     LOGI("car", "odometer from NVS: %ld km (cluster %ld km), until the car sends it",
                                    (long)km, (long)kmC);

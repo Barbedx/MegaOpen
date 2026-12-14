@@ -17,7 +17,7 @@ namespace Vehicle
         void store(State& s, uint8_t sig, int64_t v, uint32_t now)
         {
             if (v > INT32_MAX) v = INT32_MAX;
-            s.set(sig, State::clamp(sig, (int32_t)v), now);
+            s.set(sig, State::clamp(sig, (int32_t)v), now, Origin::of(Origin::Derived));
         }
     }
 

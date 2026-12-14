@@ -128,14 +128,15 @@ namespace App
             {
                 Vehicle::State* st = s_s.state;
                 if (!st) return;
-                st->set(Vehicle::SIG_BOARD_HEAP, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), now);
-                st->set(Vehicle::SIG_BOARD_HEAP_MIN, (int32_t)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), now);
-                st->set(Vehicle::SIG_BOARD_PSRAM, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), now);
-                st->set(Vehicle::SIG_BOARD_UPTIME, (int32_t)(now / 60000), now);
-                if (WiFi.isConnected()) st->set(Vehicle::SIG_WIFI_RSSI, WiFi.RSSI(), now);
+                const Vehicle::Origin BOARD = Vehicle::Origin::of(Vehicle::Origin::Board);
+                st->set(Vehicle::SIG_BOARD_HEAP, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), now, BOARD);
+                st->set(Vehicle::SIG_BOARD_HEAP_MIN, (int32_t)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), now, BOARD);
+                st->set(Vehicle::SIG_BOARD_PSRAM, (int32_t)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), now, BOARD);
+                st->set(Vehicle::SIG_BOARD_UPTIME, (int32_t)(now / 60000), now, BOARD);
+                if (WiFi.isConnected()) st->set(Vehicle::SIG_WIFI_RSSI, WiFi.RSSI(), now, BOARD);
                 else st->clear(Vehicle::SIG_WIFI_RSSI);
                 const int32_t q = App::HuLink::quietMs(now);
-                if (q >= 0) st->set(Vehicle::SIG_HU_QUIET, q / 1000, now);
+                if (q >= 0) st->set(Vehicle::SIG_HU_QUIET, q / 1000, now, BOARD);
             }
 
             void refreshVerified()
@@ -147,12 +148,13 @@ namespace App
                 static bool ok[Vehicle::SIG_COUNT];   // the car task's alone
                 const Vehicle::DecodeTable& t = s_table.live();
                 auto pinned = [](uint8_t s) { return s_s.state && s_s.state->pinned(s); };
+                auto isDiag = [](uint8_t s) { return s_s.state && s_s.state->origin(s).kind == Vehicle::Origin::Diag; };
                 for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
                     const uint8_t* in = nullptr;
                     const uint8_t n = Vehicle::Derived::inputs(s, in);
                     bool v = !pinned(s);
                     if (n) for (uint8_t i = 0; i < n; ++i) v = v && t.measured(in[i]) && !pinned(in[i]);
-                    else   v = v && (t.measured(s) || Vehicle::fromDiag(s) ||   // read from the ECU: as good as measured
+                    else   v = v && (t.measured(s) || isDiag(s) ||             // read from an ECU (its recorded origin): as good as measured
                                      Vehicle::fromBoard(s));                    // the board's own numbers
                     ok[s] = v;
                 }

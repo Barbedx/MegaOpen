@@ -1344,6 +1344,36 @@ void test_ac_form_needs_a_trusted_signal()
     TEST_ASSERT_TRUE(e.preview(E::MSG_CLIMATE, p, f, n));
 }
 
+// CAN architecture step 6: where a value came from, as the writer recorded it.
+void test_origin_is_what_the_writer_recorded()
+{
+    State s;
+    char b[24];
+    TEST_ASSERT_EQUAL_UINT8(Origin::None, s.origin(SIG_SPEED).kind);
+    TEST_ASSERT_EQUAL_STRING("", s.origin(SIG_SPEED).text(b, sizeof(b)));
+    s.set(SIG_SPEED, 5000, 10, Origin::frame(0x354));
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    TEST_ASSERT_EQUAL_STRING("A 0x354", s.origin(SIG_SPEED).text(b, sizeof(b)));
+    s.set(SIG_CABIN_TEMP, 215, 10, Origin::diag(0x744));
+    TEST_ASSERT_EQUAL_STRING("A diag 0x744", s.origin(SIG_CABIN_TEMP).text(b, sizeof(b)));
+    s.set(SIG_CABIN_TEMP, 220, 20);                          // no origin given: the recorded one stays
+    TEST_ASSERT_EQUAL_UINT8(Origin::Diag, s.origin(SIG_CABIN_TEMP).kind);
+    s.pin(SIG_SPEED, 0);                                     // a pin is pinned(), not an origin
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    s.busSilent(30);                                         // its zero keeps the frame's origin
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    s.set(SIG_RANGE, 400, 40, Origin::of(Origin::Formula));
+    TEST_ASSERT_EQUAL_STRING("formula", s.origin(SIG_RANGE).text(b, sizeof(b)));
+    s.set(SIG_GEAR, 3, 40, Origin::of(Origin::Derived));
+    TEST_ASSERT_EQUAL_STRING("derived", s.origin(SIG_GEAR).text(b, sizeof(b)));
+    s.set(SIG_BOARD_HEAP, 99, 40, Origin::of(Origin::Board));
+    TEST_ASSERT_EQUAL_STRING("board", s.origin(SIG_BOARD_HEAP).text(b, sizeof(b)));
+    s.set(SIG_ODOMETER, 123456, 40, Origin::of(Origin::Keep));
+    TEST_ASSERT_EQUAL_STRING("keep", s.origin(SIG_ODOMETER).text(b, sizeof(b)));
+    s.set(SIG_SPEED, 1, 50, Origin::frame(0x18DAF110, true));
+    TEST_ASSERT_EQUAL_STRING("A ext", s.origin(SIG_SPEED).text(b, sizeof(b)));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1409,5 +1439,6 @@ int main(int, char**)
     RUN_TEST(test_the_version_string_follows_the_firmware_unless_the_owner_wrote_one);
     RUN_TEST(test_a_silent_bus_zeroes_speed_and_rpm_and_drops_the_rest);
     RUN_TEST(test_signal_groups_have_ids_and_the_side_is_computed);
+    RUN_TEST(test_origin_is_what_the_writer_recorded);
     return UNITY_END();
 }
