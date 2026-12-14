@@ -236,6 +236,15 @@ void test_ota_write_error_closes_and_timeout_closes()
     TEST_ASSERT_FALSE(o.tick(1000 + OtaSession::TIMEOUT_MS - 1));
     TEST_ASSERT_TRUE(o.tick(1000 + OtaSession::TIMEOUT_MS));
     TEST_ASSERT_FALSE(o.open());
+    // The recovery link samples its pass's `now` before it waits for a packet,
+    // and the frame handler stamps OTA_BEGIN with millis() after it: the pass's
+    // tick then sees a `now` a few ms before the last frame. That is not 30 s
+    // of silence (mo-4580, 2026-12-14: every OTA over USB closed at once, the
+    // first chunk answered `state`).
+    TEST_ASSERT_TRUE(o.begin(100, sha, 5000).ok());
+    TEST_ASSERT_FALSE(o.tick(4998));
+    TEST_ASSERT_TRUE(o.open());
+    TEST_ASSERT_TRUE(o.chunk(0, d, 4, 5001).ok());
 }
 
 // ---- the recovery image's MO side --------------------------------------------------------

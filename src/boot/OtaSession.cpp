@@ -63,7 +63,10 @@ namespace Boot
 
     bool OtaSession::tick(uint32_t now)
     {
-        if (!_open || (uint32_t)(now - _last) < TIMEOUT_MS) return false;
+        // Signed: a `now` sampled before the last frame's stamp (the recovery
+        // link takes its pass's time before it waits for a packet) is a few ms
+        // "in the past", not 49 days of silence.
+        if (!_open || (int32_t)(now - _last) < (int32_t)TIMEOUT_MS) return false;
         abort();
         return true;
     }

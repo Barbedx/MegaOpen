@@ -60,6 +60,29 @@ except ImportError:
     BACKEND = None
 
 VID = 0x303A
+# The S3's ROM / USB-Serial-JTAG device (download mode, or a board whose image has
+# no TinyUSB): same VID, no vendor interface, and Windows will not open it.
+PID_JTAG = 0x1001
+
+
+def find_board():
+    """The first VID 303A device that is not the USB-Serial-JTAG one; MO_USB_SERIAL
+    (the USB serial number, e.g. 80456B2CDAF8) picks one of several boards."""
+    want = os.environ.get("MO_USB_SERIAL", "").strip().upper()
+    for dev in usb.core.find(find_all=True, idVendor=VID, backend=BACKEND):
+        if dev.idProduct == PID_JTAG:
+            continue
+        if want:
+            try:
+                sn = (usb.util.get_string(dev, dev.iSerialNumber) or "").upper()
+            except (usb.core.USBError, ValueError):
+                continue
+            if sn != want:
+                continue
+        return dev
+    return None
+
+
 HELLO, PING, HTTP_REQ, HTTP_CLOSE = 0x01, 0x02, 0x10, 0x11
 NET_HEAD, NET_DATA, NET_FAIL = 0x40, 0x41, 0x42
 HELLO_ACK, PONG, HTTP_RESP, HTTP_FAIL, EVENT = 0x81, 0x82, 0x90, 0x91, 0xA0
@@ -136,7 +159,7 @@ def split(resp):
 
 class Link:
     def __init__(self, net=False):
-        dev = next(iter(usb.core.find(find_all=True, idVendor=VID, backend=BACKEND)), None)
+        dev = find_board()
         if dev is None:
             sys.exit("no MegaOpen board on USB (VID 303A)")
         cfg = dev.get_active_configuration()
