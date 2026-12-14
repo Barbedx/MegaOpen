@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **Car journal** (Companion › Сервіс › «Журнал авто»): refuels, oil top-ups and services. The app compares the tank (`fuel_level`), the cluster's oil level (`oil_level`) and the km to the service (`service_km`) before the engine stopped and 20 s after it started, and shows a card to confirm: what changed, how long the engine stood, the odometer; a refuel takes the litres and the price a litre, a top-up the millilitres. A jump after less than 2 min standing is marked as maybe the gauge's own. Entries can also be added by hand, edited and deleted. The overview's action line points to a card waiting.
+- **The journal on GitHub**: each confirmed entry goes through the board as one new file, `<device>/journal/<yyyy-MM>/<yyyyMMdd-HHmmss>_<kind>_r<rev>.json`; an edit is the next `r<rev>`, nothing is rewritten. Without a board, or with «Логи плати» off, they wait in the app. The board's `PUT /api/cloud/upload` takes `journal/<month>/<name>.json` beside `gfx/`.
+
 ## [1.23.3] - 2026-12-14
 
 ### Removed

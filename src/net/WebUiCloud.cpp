@@ -72,7 +72,8 @@ void WebUi::routesCloud()
     });
 
     // A file the app hands over for the board's folder (Cloud::UP_*, the
-    // «Тест графіки» report and pictures): ?path=gfx/<stamp>/<name>.json|jpg,
+    // «Тест графіки» report and pictures; the car journal's entries):
+    // ?path=gfx/<stamp>/<name>.json|jpg or journal/<month>/<name>.json,
     // the body the file in base64. 202 {"ok":true,"queued":N}: LogPush sends
     // it as <repo>/<device>/<path> with the next jobs. Else a code: 400
     // cl_up_path / cl_up_body, 413 cl_up_big, 409 cl_up_off («logs» off) /

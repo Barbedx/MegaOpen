@@ -350,6 +350,14 @@ static void test_upload_path()
     TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a b/c.json"));
     TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx/a/b%2F.json"));
     TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("gfx\\a\\b.json"));
+    // the car journal: json only, one month folder
+    TEST_ASSERT_NULL(upPathCheck("journal/2026-12/20261214-204215_refuel_r1.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journal/2026-12/a.jpg"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journal/a.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journal/a/b/c.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journal/../config/settings.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journalx/a/b.json"));
+    TEST_ASSERT_EQUAL_STRING(E_UP_PATH, upPathCheck("journal"));
     // UP_PATH_MAX characters fit, one more does not
     std::string p = "gfx/a/" + std::string(UP_PATH_MAX - 6 - 4, 'x') + ".jpg";
     TEST_ASSERT_EQUAL(UP_PATH_MAX, p.size());

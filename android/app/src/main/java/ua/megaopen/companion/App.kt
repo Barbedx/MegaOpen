@@ -100,6 +100,8 @@ class AppGraph(app: Application) {
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, connection, boardLog::say).also { it.start() }
     /** «Тест графіки» to the cloud through the board (car/gfx/GfxUpload): retries on each way in. */
     val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(app, scope, connection, boardLog::say).also { it.start() }
+    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the board. */
+    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, connection, boardLog::say).also { it.start() }
     /** The «Хмара» page's client (cloud/CloudClient): one per graph. */
     val cloud by lazy { ua.megaopen.companion.cloud.CloudClient(scope, connection.board) }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
@@ -127,8 +129,10 @@ class AppGraph(app: Application) {
      */
     @OptIn(FlowPreview::class)
     val attention: StateFlow<Attention?> =
-        combine(connection.state, permissions.status, settings.values, update.state, media.now.map { it?.playing == true }) { st, p, s, u, playing ->
-            attention(st, p, s, u, playing)
+        combine(connection.state, permissions.status, settings.values, update.state,
+            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } }) { a, b -> a to b },
+        ) { st, p, s, u, (playing, pending) ->
+            attention(st, p, s, u, playing, pending)
         }
             .distinctUntilChanged()
             .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }

@@ -10,6 +10,7 @@ import ua.megaopen.companion.ui.service.pages.BeatPage
 import ua.megaopen.companion.ui.service.pages.CanPage
 import ua.megaopen.companion.ui.service.pages.DiagnosticsPage
 import ua.megaopen.companion.ui.service.pages.GfxTestPage
+import ua.megaopen.companion.ui.service.pages.JournalPage
 import ua.megaopen.companion.ui.service.pages.LinkPage
 import ua.megaopen.companion.ui.service.pages.ManualPage
 import ua.megaopen.companion.ui.service.pages.MonitoringPage
@@ -39,6 +40,7 @@ fun ServiceScreen(graph: AppGraph, page: ServicePage?) {
         onSelect = { nav.go(Dest.Service(it)) },
     ) { p ->
         when (p) {
+            ServicePage.Journal -> JournalPage(graph)
             ServicePage.Link -> LinkPage(graph)
             ServicePage.Media -> MediaPage(graph)
             ServicePage.Beat -> BeatPage(graph)
@@ -55,6 +57,7 @@ fun ServiceScreen(graph: AppGraph, page: ServicePage?) {
 
 /** A page's name, as the list and the page's header say it. */
 fun title(p: ServicePage): Int = when (p) {
+    ServicePage.Journal -> R.string.page_journal
     ServicePage.Link -> R.string.page_link
     ServicePage.Media -> R.string.page_media
     ServicePage.Beat -> R.string.page_beat

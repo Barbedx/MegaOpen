@@ -79,6 +79,9 @@
   Плата ставить його в чергу (до 8 файлів, PSRAM) і `LogPush` кладе в
   `<repo>/<device>/<path>`, як частину логу. Лише коли «Логи плати» ввімкнено
   і токен є (`409 cl_up_off` / `cl_up_token`); `202` — у черзі. Апка: `car/gfx/GfxUpload.kt`.
+  Друга тека — `journal/<yyyy-MM>/<yyyyMMdd-HHmmss>_<kind>_r<rev>.json` (лише .json):
+  журнал авто з апки (заправки, масло, ТО; `journal/JournalUpload.kt`), один новий
+  файл на підтверджений запис, правка — наступний `r<rev>`, нічого не переписується.
 
 Коди помилок ті самі (`push_token`, `push_repo`, `sync_no_token`…), слова в
 `web/i18n` і `strings_cloud.xml`. Схема і приклади відповідей лежать у

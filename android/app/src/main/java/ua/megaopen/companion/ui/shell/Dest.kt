@@ -125,6 +125,8 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
 
 /** Service's pages, in the list's order (architecture §3.9). */
 enum class ServicePage(val id: String) {
+    /** «Журнал авто»: refuels, oil top-ups, services; the found ones to confirm (journal/). */
+    Journal("journal"),
     Link("link"),
     Media("media"),
     /** «Ритм»: the Visualizer check. */

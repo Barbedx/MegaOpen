@@ -230,9 +230,13 @@ namespace Cloud
     constexpr size_t  UP_FILE_MAX = UP_BODY_MAX / 4 * 3; // 48 kB decoded: its base64 is the cap
     constexpr size_t  UP_PATH_MAX = 63;
     constexpr uint8_t UP_FILES    = 8;                   // queued at once (8 x 48 kB PSRAM at most)
-    constexpr const char* UP_ROOT = "gfx";               // the one folder the app may write
+    constexpr const char* UP_ROOT = "gfx";               // the graphics test's folder: .json and .jpg
+    // The car journal (Companion's journal/: refuels, oil, service): one new
+    // .json file per confirmed entry, journal/<yyyy-MM>/<stamp>_<kind>_r<rev>.json;
+    // never rewritten (a PUT of a file GitHub has is "sent before", 422).
+    constexpr const char* UP_JOURNAL = "journal";
 
-    constexpr const char* E_UP_PATH  = "cl_up_path";     // not gfx/<stamp>/<name>.json|jpg
+    constexpr const char* E_UP_PATH  = "cl_up_path";     // not gfx/<stamp>/<name>.json|jpg, journal/<month>/<name>.json
     constexpr const char* E_UP_BODY  = "cl_up_body";     // the body is not base64, or empty
     constexpr const char* E_UP_BIG   = "cl_up_big";      // over UP_FILE_MAX
     constexpr const char* E_UP_OFF   = "cl_up_off";      // the «logs» switch is off
@@ -244,14 +248,16 @@ namespace Cloud
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                c == '_' || c == '.' || c == '-';
     }
-    // gfx/<stamp>/<name>: two segments under gfx/ of [A-Za-z0-9_.-], none
-    // empty or starting with '.' (so no "." or ".."), the last ending .json
-    // or .jpg. nullptr: fine; else E_UP_PATH.
+    // gfx/<stamp>/<name> or journal/<month>/<name>: two segments under the
+    // root of [A-Za-z0-9_.-], none empty or starting with '.' (so no "." or
+    // ".."), the last ending .json (gfx: or .jpg). nullptr: fine; else E_UP_PATH.
     inline const char* upPathCheck(const char* p)
     {
         if (!p) return E_UP_PATH;
-        const size_t n = strlen(p), root = strlen(UP_ROOT);
-        if (n > UP_PATH_MAX || strncmp(p, UP_ROOT, root) || p[root] != '/') return E_UP_PATH;
+        const auto under = [&](const char* r) { const size_t k = strlen(r); return !strncmp(p, r, k) && p[k] == '/'; };
+        const bool gfx = under(UP_ROOT), journal = under(UP_JOURNAL);
+        const size_t n = strlen(p), root = strlen(journal ? UP_JOURNAL : UP_ROOT);
+        if (n > UP_PATH_MAX || !(gfx || journal)) return E_UP_PATH;
         uint8_t segs = 0;
         for (const char* s = p + root + 1;;) {
             const char* e = s;
@@ -266,7 +272,7 @@ namespace Cloud
         }
         if (segs != 2) return E_UP_PATH;
         const auto ends = [&](const char* x) { const size_t k = strlen(x); return n > k && !strcmp(p + n - k, x); };
-        return ends(".json") || ends(".jpg") ? nullptr : E_UP_PATH;
+        return ends(".json") || (gfx && ends(".jpg")) ? nullptr : E_UP_PATH;
     }
     // The decoded size of standard base64 (A-Z a-z 0-9 + /, '=' padding at
     // the end only, a multiple of 4), or -1 when it is not that.

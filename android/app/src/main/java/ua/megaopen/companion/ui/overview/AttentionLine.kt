@@ -37,6 +37,7 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.NoOverlay -> R.string.att_no_overlay
     Attention.Kind.NoMediaAccess -> R.string.att_no_media
     Attention.Kind.NoMic -> R.string.att_no_mic
+    Attention.Kind.JournalPending -> R.string.att_journal
     Attention.Kind.UpdateReady -> R.string.att_update
 }
 

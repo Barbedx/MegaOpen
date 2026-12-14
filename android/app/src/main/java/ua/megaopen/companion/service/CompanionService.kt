@@ -94,7 +94,9 @@ class CompanionService : LifecycleService() {
             this@CompanionService.itpms = itpms
             graph.tyres.value = itpms.view()
             var last = System.nanoTime()
+            graph.journal.onFound = { e -> window.show(getString(R.string.journal_found_window, getString(ua.megaopen.companion.ui.service.pages.kindName(e.kind)))) }
             graph.car.frames.filterNotNull().collect { f ->
+                graph.journal.onFrame(f)
                 // the tyre check on the real data only (the board's wheels), never the demo;
                 // dt runs from the last board frame, so a long gap is the car having been off
                 if (f.source == "board") {

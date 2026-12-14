@@ -42,6 +42,13 @@ object Sig {
     const val DRIVE_NO_LIGHTS = "drive_no_lights"
     const val DRIVE_HANDBRAKE = "drive_handbrake"
     const val FUEL_LOW = "fuel_low"
+    /** The car journal's (journal/Detector): the tank, the range, the cluster's oil level, the km to the service, the odometers. */
+    const val FUEL_LEVEL = "fuel_level"
+    const val RANGE = "range"
+    const val OIL_LEVEL = "oil_level"
+    const val SERVICE_KM = "service_km"
+    const val ODO_CLUSTER = "odo_cluster"
+    const val ODOMETER = "odometer"
     /** Not a board signal: a user signal of that name in the car file, if the owner makes one (none by default). */
     const val BOOST = "boost"
     /** The app's own: the four wheels' spread ([withDerived] in Measures.kt), never asked of the board. */
@@ -55,6 +62,7 @@ object Sig {
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
         REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V,
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
+        FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER,
     ) + WHEELS + BOOST
 
     /** Names in [FEED] that are not in the board's table by design ([BOOST]): SigTest lets them through. */

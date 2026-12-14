@@ -17,6 +17,19 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14: the car journal cannot record the range or the place.**
+  `range` (`SIG_RANGE`) has no row in `src/vehicle/decode_defaults.inc`, so
+  `/api/live` gives it only when pinned; the factory formula `range_calc`
+  (`Formulas.cpp:116`) is a user signal `/api/live` does not serve. Companion
+  has no location permission (`AndroidManifest.xml`: the location pair only
+  up to SDK 30, for BLE), so a refuel has no place. Where:
+  `android/.../journal/Detector.kt` (`Sig.RANGE`), `CarJournal.kt`.
+- **2026-12-14: on the dev PC `python` is the Microsoft Store alias.**
+  `python tools/check_rules.py` prints "Python was not found" (exit 49); the
+  real one is `C:/Users/Andru/AppData/Local/Programs/Python/Python312/python.exe`
+  (`gr.sh` sets `MO_PYTHON` to it). A script that calls bare `python` fails
+  quietly here.
+
 - **2026-12-14: the `logbus` task ran low on stack once.** `W [stk] low
   task=logbus free=752 limit=1024` at 11443 s on the bench on 1.23.1 (boot 122,
   cloud off, no CAN frames); its usual free is 1.3-1.7 kB. Not traced to what

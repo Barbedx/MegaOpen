@@ -4,6 +4,7 @@ import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.ServicePage
 import ua.megaopen.companion.ui.shell.SettingsPage
 import ua.megaopen.companion.update.UpdateState
 import ua.megaopen.companion.update.ready
@@ -14,7 +15,7 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(val kind: Kind, val dest: Dest) {
     /** By importance: the first that holds wins. */
-    enum class Kind { NoBoard, BoardLost, NoOverlay, NoMediaAccess, NoMic, UpdateReady }
+    enum class Kind { NoBoard, BoardLost, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
 }
 
 /**
@@ -26,6 +27,7 @@ data class Attention(val kind: Kind, val dest: Dest) {
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
  *  - [Attention.Kind.NoMic]: no microphone while music [playing] (the beat) → settings/permissions;
+ *  - [Attention.Kind.JournalPending]: the car journal found a refuel, a top-up or a service to confirm → service/journal;
  *  - [Attention.Kind.UpdateReady]: an update to install → settings/updates.
  * A kind in [Permissions.Status.unavailable] is never raised.
  *
@@ -37,6 +39,7 @@ fun attention(
     settings: Settings.Values,
     update: UpdateState,
     playing: Boolean,
+    journalPending: Boolean = false,
 ): Attention? {
     fun missing(k: Permissions.Kind) = !perms.has(k) && k !in perms.unavailable
     val connection = Dest.Settings(SettingsPage.Connection)
@@ -49,6 +52,7 @@ fun attention(
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
         missing(Permissions.Kind.Mic) && playing -> Attention(Attention.Kind.NoMic, permissions)
+        journalPending -> Attention(Attention.Kind.JournalPending, Dest.Service(ServicePage.Journal))
         update.ready -> Attention(Attention.Kind.UpdateReady, Dest.Settings(SettingsPage.Updates))
         else -> null
     }
