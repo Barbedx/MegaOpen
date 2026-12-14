@@ -517,3 +517,22 @@ spill.
    running image.
 
 Stage 0 (the boot-loop guard, `fix/bootloop-guard` aa8cacc) is session d20e5047's and goes into 2.0. No intermediate releases: bench stages, one 2.0 into the car (§6).
+
+## 14. Decisions, one question at a time (owner, 2026-12-14, night)
+
+Owner's starting points: do it once and properly; no rollback to the
+previous version; a board that fails is re-flashed from the tablet over USB
+or from a phone over WiFi, "as if nothing happened", and that recovery path
+is frozen; the heavy work goes to the app. Where this section and the ones
+above disagree, this section wins.
+
+1. **Recovery is its own small image, frozen.** Partitions: a `factory`
+   recovery image (~0.5 MB) and one main app slot; no A/B, no automatic
+   rollback. The recovery image does only: the USB link to the app, a WiFi
+   AP that stays on the whole time it runs, and writing a new main image
+   (from the app over USB, or OTA from a phone through the AP). No CAN, no
+   panel, no encoders, no UART. It is never updated by OTA; only a full USB
+   flash changes it.
+   **Entry: three restarts.** No button. After three restarts the board
+   starts the recovery image instead of the main one (what counts as a
+   restart: decision 2).
