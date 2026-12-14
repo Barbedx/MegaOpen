@@ -5,71 +5,109 @@ these diagrams: `dist/megaopen-2.0-architecture.html` (not in git).
 
 ## 1. Components
 
+### 1.1 The big picture
+
 ```mermaid
 flowchart TB
-  subgraph CAR["Car"]
-    CANA[("CAN A<br/>500k")]
-    AFFA["AFFA3 panel"]
-    ENC["2 encoders<br/>+ LED rings"]
-  end
-
-  subgraph BOARD["Board: T-2CAN, ESP32-S3"]
-    bus["bus<br/>MCP2518 + TWAI"]
-    gate["gate<br/>firewall + ElmEngine"]
-    panel["panel<br/>AFFA3 host"]
-    uart["uart<br/>emitter + built-in config"]
-    knobs["knobs<br/>decode + rings"]
-    usb["usb<br/>gs_usb + MO link"]
-    boot["boot<br/>guard, safe mode, AP OTA"]
-    log["log<br/>RAM ring, coredump"]
-  end
-
-  subgraph HU["Head unit: DUDU, Android"]
-    MCU["HU MCU<br/>com.syu.ms"]
-    subgraph APP["Companion"]
-      link["link<br/>USB, gs_usb, MO"]
-      car["car<br/>decode, state, rules"]
-      diag["diag<br/>poller, DDT, ELM pipe"]
-      apanel["panel<br/>screens, menu"]
-      cloud["cloud<br/>GitHub"]
-      update["update<br/>board + app"]
-    end
-    OBDAPPS["pyren / RenScan /<br/>Car Scanner"]
-  end
-
+  CANA[("CAN A, car")]
+  AFFA["AFFA3 panel"]
+  ENC["2 encoders + LED rings"]
+  BOARD["Board<br/>T-2CAN"]
+  MCU["HU MCU<br/>com.syu.ms"]
+  APP["Companion<br/>on the HU"]
+  OBD["pyren / RenScan /<br/>Car Scanner on the HU"]
   GH[("GitHub")]
-  PHONE["phone or laptop<br/>(safe mode only)"]
+  PHONE["phone / laptop"]
 
-  CANA -- "broadcast ~800 fps<br/>ECU replies" --> bus
-  gate -- "diag requests ≤100 fps<br/>only what passes" --> bus
-  bus -- "frames" --> gate
+  CANA -- "CAN 500k<br/>~800 fps + ECU replies" --> BOARD
+  BOARD -- "diag requests<br/>≤100 fps, firewall" --> CANA
+  BOARD <-- "CAN 500k<br/>sync 1 Hz, renders, keys" --> AFFA
+  ENC <-- "GPIO 1 kHz / WS2812" --> BOARD
+  BOARD -- "UART 38400<br/>canbox frames, keys" --> MCU
+  BOARD <== "USB: gs_usb + MO link" ==> APP
+  OBD <-- "TCP 127.0.0.1:35000" --> APP
+  APP <-- "HTTPS" --> GH
+  PHONE -. "WiFi AP, OTA only" .-> BOARD
+```
+
+### 1.2 Inside the board
+
+```mermaid
+flowchart TB
+  CANA[("CAN A")]
+  AFFA["AFFA3"]
+  ENC["encoders, rings"]
+  bus["bus<br/>MCP2518 + TWAI"]
+  panel["panel<br/>AFFA3 host"]
+  knobs["knobs<br/>decode + rings"]
+  gate["gate<br/>firewall + ElmEngine"]
+  uart["uart<br/>emitter + config"]
+  ring["rings, PSRAM<br/>CAN 4 MB, log 512 kB"]
+  log["log<br/>coredump, last words"]
+  boot["boot<br/>guard, safe, AP"]
+  usb["usb<br/>gs_usb + MO link"]
+  MCU["HU MCU"]
+  APP["Companion"]
+
+  CANA -- "~800 fps" --> bus
+  AFFA <-- "TWAI" --> panel
+  ENC --> knobs
+  bus <-- "tx / replies" --> gate
   bus -- "decoded rows" --> uart
-  bus -- "all frames" --> usb
-  panel <-- "TWAI 500k: sync 1 Hz,<br/>renders, keys + ACK" --> AFFA
-  ENC -- "GPIO 1 kHz" --> knobs
-  knobs -- "WS2812 on change" --> ENC
-  knobs -- "default keys, volume" --> uart
-  uart -- "UART 38400: canbox frames<br/>0.25-5 s, keys on press" --> MCU
-  MCU -- "ACK, 0x90 requests" --> uart
-  knobs -- "events" --> usb
+  knobs -- "default keys" --> uart
+  bus -- "change-only" --> ring
+  log -- "lines" --> ring
+  uart -- "UART" --> MCU
+  gate <-- "ELM, tx" --> usb
+  ring -- "segments on pull" --> usb
+  bus -- "live frames" --> usb
   panel <-- "render ops, keys" --> usb
-  gate <-- "ELM lines, tx frames" --> usb
-  log -- "log lines, coredump" --> usb
-  boot -- "status" --> usb
+  knobs -- "events" --> usb
+  boot -- "HELLO" --> usb
+  usb <== "USB" ==> APP
+```
 
-  usb <== "USB FS<br/>gs_usb: 20 B frames ~800/s up, requests down<br/>MO: HELLO 1 Hz, knob, leds, panel,<br/>elm, log, ota, settings" ==> link
+| arrow | carries | rate |
+| --- | --- | --- |
+| usb → app, gs_usb | CAN frames, 20 B each | ~800/s |
+| app → usb, gs_usb | diag requests, flow control | ≤100/s |
+| MO, both | HELLO / status | 1 Hz |
+| MO, board → app | knob events, panel keys, delivery verdicts | on event |
+| MO, app → board | leds, panel render ops, ELM lines, settings | on change, ~1-5/s for the panel |
+| MO, board → app | ring segments (pull + ack), coredump | app-paced, ≤200 kB/s |
+| MO, app → board | OTA chunks | during an update |
 
-  link --> car
-  link --> diag
-  link <--> apanel
-  car --> apanel
+### 1.3 Inside Companion
+
+```mermaid
+flowchart TB
+  BOARD["Board"]
+  GH[("GitHub")]
+  OBD["pyren / RenScan /<br/>Car Scanner"]
+  DUDU["DUDU screens<br/>(experiment §11)"]
+
+  link["link<br/>USB, gs_usb, slcan, MO"]
+  store["store<br/>captures, journal, logs"]
+  car["car<br/>decode, state, rules"]
+  diag["diag<br/>poller, DDT, ELM pipe"]
+  apanel["panel<br/>screens, menu, popups"]
+  cloud["cloud<br/>GitHub, token"]
+  update["update<br/>board + app"]
+
+  BOARD <== "USB" ==> link
+  link -- "live frames" --> car
+  link -- "live + backlog" --> store
+  link -- "replies" --> diag
   diag -- "requests" --> link
-  OBDAPPS <-- "TCP 127.0.0.1:35000<br/>ELM text" --> diag
-  cloud <-- "HTTPS: logs, captures,<br/>journal, config, releases" --> GH
-  link -- "log, coredump" --> cloud
-  update -- "release image" --> link
-  cloud -- "releases" --> update
-  PHONE -. "WiFi AP + HTTP OTA" .-> boot
+  OBD <-- "TCP :35000" --> diag
+  car --> apanel
+  apanel -- "render ops" --> link
+  link -- "knob events, keys" --> apanel
+  store -- "logs, captures, journal" --> cloud
+  cloud <-- "HTTPS" --> GH
+  cloud -- "release" --> update
+  update -- "OTA chunks" --> link
+  car -.-> DUDU
 ```
 
 ## 2. Sequences
@@ -105,16 +143,25 @@ sequenceDiagram
 sequenceDiagram
   participant A as Companion
   participant L as usb
+  participant R as rings (PSRAM)
   participant B as boot
   participant PN as panel
   A->>L: open USB, claim gs_usb + MO
   A->>L: MO HELLO
-  L-->>A: HELLO: build, boot no., reset reason, config sha
+  L-->>A: HELLO: build, boot, reset, rings, last words
   B->>B: AP off if up
   A->>L: gs_usb start channel 0
-  L-->>A: CAN frames stream
+  L-->>A: live CAN frames
   A->>PN: first screen (render op)
-  L-->>A: log ring, coredump if any
+  loop backlog, app-paced, lowest priority
+    A->>L: pull(ring, seg, maxBytes)
+    L->>R: read segment
+    R-->>A: segment (v2 records / log lines)
+    A->>A: store
+    A->>L: ack(ring, seg)
+  end
+  Note over A: ack of the newest segment ends the catch-up
+  L-->>A: coredump if any
 ```
 
 ### 2.3 A screen on the AFFA3
@@ -273,11 +320,13 @@ stateDiagram-v2
   Start --> Safe: right knob held at power-up / 4th fast crash
   Start --> Revert: 3rd fast crash
   Revert --> Start: other slot
-  Start --> NoApp: tasks up
-  NoApp --> Normal: USB HELLO
+  Start --> NoApp: tasks up, rings empty
+  NoApp --> CatchUp: USB HELLO
+  CatchUp --> Normal: newest segment acked
   Normal --> NoApp: USB gone
+  CatchUp --> NoApp: USB gone
   NoApp --> NoAppAP: 60 s without HELLO
-  NoAppAP --> Normal: USB HELLO (AP off)
+  NoAppAP --> CatchUp: USB HELLO (AP off)
   NoAppAP --> NoApp: 10 min, no client (AP off)
   Normal --> OTA: MO ota begin
   NoAppAP --> OTA: HTTP OTA
@@ -286,16 +335,23 @@ stateDiagram-v2
   OTA --> Normal: failed (USB)
   OTA --> NoAppAP: failed (AP)
 
-  state Normal {
-    [*] --> Run
-    Run: CAN to app, panel from app, knobs to app, UART own
-  }
   state NoApp {
     [*] --> Alone
-    Alone: UART own, fallback screen, default keys
+    Alone: UART own, fallback screen, default keys, rings record (oldest overwritten, lost counted)
+  }
+  state CatchUp {
+    [*] --> Pull
+    Pull: live stream + backlog pulled and acked
+  }
+  state Normal {
+    [*] --> Run
+    Run: CAN to app, panel from app, knobs to app, UART own, rings record
   }
   state Safe {
     [*] --> Min
     Min: USB MO + AP OTA only
   }
 ```
+
+Power lost in any state: the rings are gone; the app records the gap from
+the new boot number.

@@ -260,17 +260,17 @@ home. Hours: one engineer, board + app, tests included.
 | # | stage | done when (on the bench) | h |
 | --- | --- | --- | --- |
 | 0 | **Boot-loop guard** (`fix/bootloop-guard` aa8cacc, session d20e5047) taken into 2.0 | a test image that WDTs at minute 2 lands on the other slot after 3 crashes; an OTA image that crashes before 60 s rolls back; the knob button at power-up gives the AP + OTA | 2 |
-| 1 | **GitHub from Android**: the token in the app; logs, coredump, car journal, captures, release download, the board's update over USB; Cloud, LogPush, CfgSync, GhOta, NetJob, TLS roots, the NET proxy leave the board | the app pushes a log and a coredump of the bench board and updates it over USB from a GitHub release; the image's map file has no mbedTLS / NetJob | 22 |
+| 1 | **GitHub from Android**: the token in the app; logs, coredump, car journal, captures, release download, the board's update over USB; Cloud, LogPush, CfgSync, GhOta, NetJob, TLS roots, the NET proxy leave the board | the app pushes a log and a coredump of the bench board and updates it over USB from a GitHub release; the image's map file has no mbedTLS / NetJob; a log line written while the app was off arrives once, after HELLO ; the log ring pulled with acks (§13) | 25 |
 | 2 | **UART config at build time** (§8): the JSON in the repo, `tools/gen_uartcfg.py` -> `.inc`, host-tested; the car file, decode / formula editors and littlefs `car.json` leave the board | host tests: the config's schema, limits and names; a recorded drive replayed into the emitter gives the same UART bytes as 1.23.4 | 8 |
 | 3 | **WiFi = AP for OTA only**: knob button at power-up or no USB HELLO for 60 s; one OTA endpoint; station mode and the pages go | OTA through the AP from a phone; no AP while the app is connected; AP off after 10 min alone | 12 |
-| 4 | **CAN to the app**: gs_usb + the firewall (§2); the app records CAN and keeps the journal; capwr and littlefs leave the board; the 2.0 partition table | `candump` on a PC through gs_usb; the app's capture of the bench bus matches the board's counters; refused tx come back with their codes (host tests for the firewall) | 40 |
+| 4 | **CAN to the app**: gs_usb + the firewall (§2); the app records CAN and keeps the journal; the CAN backlog ring in PSRAM (§13); capwr and littlefs leave the board; the 2.0 partition table | `candump` on a PC through gs_usb; the app's capture of the bench bus matches the board's counters; refused tx come back with their codes (host tests for the firewall); 10 min of bench bus with the app killed arrive after HELLO with no gap and the loss counter 0 | 46 |
 | 5 | **The poller in the app** (configurable polls, DDT watch) + **the OBD path** (§10); CarDiag's polls leave the board | the app's polls and pyren on the HU against a bench ECU stand-in (a second board answering 0x744/0x7E0 as recorded), one request in flight | 30 |
 | 6 | **Thin panel** (§4): render ops over USB, fallback screen; screens, menu, rules and popups in the app | the bench panel registers and keeps registered with the app killed; the app's car screen, menu and a popup on the glass | 40 |
 | 7 | **Knob and ring events to the app**; the default keys and volume on the UART with no app | knobs drive the app; with the app killed they still send volume / keys on the UART | 10 |
 | 8 | **HTTP-over-link -> typed MO messages**, httpd gone; heap and image measured | the app works over the MO messages only; heap and image size written into this doc | 20 |
 | 9 | **Release 2.0**: full bench run (a day with the panel, knobs, UART logger, CAN replay), the owner's USB flash at home (`-factory.bin`, captures and the flash log pulled first), then the car | the bench day without a reset; the car: `[ota]`-free first boot, panel, UART, knobs, app link | 8 |
 
-About 190 h. Stage 0 and 1 can start now. Order: 1-3 make the board smaller
+About 200 h. Stage 0 and 1 can start now. Order: 1-3 make the board smaller
 and safer first (TLS, NetJob, littlefs at boot are what broke it), 4-5 give
 the app the bus, 6-8 move the UI and the transport, 9 is the one release.
 
@@ -441,6 +441,60 @@ rules hold for every stage of §6; a stage is not done while one is broken.
 - **Docs**: each module's header says what it owns, who calls it, from which
   task; `ARCHITECTURE.md` and `CLAUDE.md` updated in the same commit as the
   code they describe.
+
+## 13. While the app is away: rings in PSRAM, pulled on demand
+
+Owner: "if the app is not connected and takes nothing, does it pile up in
+PSRAM and come out bit by bit on request?" Yes, for CAN and for the log.
+
+**Two rings, fixed size, PSRAM** (the N16R8 has 8 MB):
+
+| ring | size | content | allocated |
+| --- | --- | --- | --- |
+| CAN | 4 MB | CAN A (and the panel bus, flagged) in the capture's v2 format (`src/capture/CapFormat.h`), 64 kB segments | once, first thing after PSRAM init, a build-time constant; if PSRAM cannot give it, 1 MB and a HELLO flag |
+| log | 512 kB | log lines and events (boot, reset reason, faults, gate refusals, OTA) | the same way |
+
+- **Change-only by default**, the capture's existing filter: a frame is kept
+  when its id is new or its data / length changed, plus a keyframe per id
+  every 5 s and a STATS record, so periods and liveness stay visible. Full mode
+  (every frame) is a setting the app can switch.
+- **How long it holds** at ~800 fps: change-only v2 measured ~6.6 kB/s in the
+  car (`stabilisation-1-12.md` E4): 4 MB ≈ **10 min**. Full mode, 18-byte
+  records: ~14.4 kB/s, 4 MB ≈ **4.8 min**. The log ring holds hours at the
+  normal rate.
+- **Oldest goes first.** A segment overwritten before the app took it is
+  counted (`lost`, segments and frames) and leaves a GAP record, so the app
+  shows the hole with its time.
+- **Nothing to flash, nothing scanned at start.** The rings start empty at
+  each boot; no files, no mount, no replay. The capture's spill to littlefs
+  and its files go (that is what starved IDLE0 in 1.23.5).
+
+**Pull, paced by the app, acked:**
+
+1. HELLO reports each ring's `oldest`, `newest` segment number and `lost`.
+2. The app asks `pull(ring, seg, maxBytes)`; the board answers with that
+   segment (or its part), on the MO link's lowest priority: after control
+   and the live gs_usb stream, at most 200 kB/s (the link measured ~143 kB/s
+   both ways on the bench; the live stream needs ~16 kB/s).
+3. The app writes it to its own storage, then `ack(ring, seg)`; the board
+   marks it taken (it stays in the ring until overwritten, so a lost ack
+   costs a re-send, not data).
+4. Meanwhile the live stream runs as usual; the ring records it too, and the
+   app's ack of the newest segment ends the catch-up. A 10-minute backlog
+   comes over in under a minute.
+
+**Power lost**: PSRAM is gone, so is whatever the app had not taken. The next
+HELLO has a new boot number and the reset reason; the app knows the last
+segment it got and its time, and records the gap ("board lost power: N s not
+received"). A crash or WDT (soft reset) also loses the rings (the heap is
+rebuilt); what survives it is the coredump partition and the last ~4 kB of
+log lines in RTC no-init RAM, sent with the first HELLO. Nothing is written
+to flash for this, by design.
+
+**Plan**: the log ring with its pull and ack in stage 1 (+3 h), the CAN ring
+in stage 4 (+6 h). Both reuse code already on the board (the log ring, the
+capture's RAM ring, v2 format and change-only filter; host-tested), minus the
+spill.
 
 ## 7. Decided (owner, 2026-12-14)
 
