@@ -17,6 +17,32 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-14 (car board mo-4580, full flash dump before the 2.0 flash):
+  the boot loop on the board was 1.23.4, not 1.23.5, and it was memory
+  corruption, not a task WDT from capwr's /cap scan.** Evidence, all from
+  `dist/diag/mo-4580-2026-12-14-full.bin` (16 MiB, read twice, sha256
+  `b44db3b4…94f24fc` both times): both app slots hold the exact
+  `v1.23.4` release image (`d026255`), otadata seq 27 (app0); no `fw=1.23.5`
+  line anywhere in the flash log; NVS `sys` boots=1916 crashes=1609. The
+  coredump partition was empty (BootLog copies it to `/crash/<boot>.cdmp` and
+  erases it), so the dumps were carved out of littlefs
+  (`dist/diag/mo-4580-2026-12-14-crash/`, 28 whole ones, `lfs_ctz_carve.py`;
+  pio's mklittlefs 0.2.3 cannot read this disk, "Corrupted dir pair at 1 0",
+  the fs is lfs disk version 2.1) and decoded with the 1.23.4 ELF
+  (`D:/mo-build/dist-1.23.4/elf/`). Two signatures, ~half each: (a)
+  LoadProhibited in `vListInsert(xDelayedTaskList1)` on a "Corrupted TCB",
+  the TCB at 0x3fcb62d0 (`knobs`) or 0x3fcb9738 (`hu`), about 0.5-1 s after
+  `[cap] ready` (which itself came 7.5 s into setup with 121 files); (b)
+  DebugException (the end-of-stack watchpoint) in `ipc0`, stack 912 used /
+  108 free, backtrace ends in 0xa5a5a599: ipc0's stack overflowed. The one
+  task WDT (boot 371 -> 372, `task_wdt_isr`, httpd current) was after 1159 s
+  of uptime, not in setup. So the "capwr starves IDLE0" cause is NOT what
+  this board's flash shows; a stray write over the knobs/hu TCBs and an ipc0
+  overflow are. Where: 1.23.4 `src/knobs/KnobService.cpp`, `src/app/HuTask.*`
+  (their TCBs), whatever runs `esp_ipc_call` on core 0 at ~9 s (2.0 does not
+  run this code; recorded for the 1.23 line). Odometers in NVS before the
+  flash: `odo` kmC=263462, svO=263323, svB=26400, svS=26250, svK=1 (no
+  `km` key).
 - **2026-12-14 (merge of feat/2.0-app): the main image's HELLO_ACK named
   fewer caps than it serves, and the app gates on them.** The board's `caps`
   were `http can ring diag elm`, with no `bb` object, while §3 says "main: all
