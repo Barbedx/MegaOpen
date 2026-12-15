@@ -15,6 +15,12 @@ differ:**
 3. The tab takes the place of «Сервіс › Діагностика» (no fifth section).
 4. One scan after install is fine. What a session reads from a block
    (identification, faults) is kept in `car.json`, not lost.
+6. **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
+   2026-12-15 late). Commands (actuator tests, resets of adaptations,
+   configuration, the VIN write) are not in the tab at all: no menu item, no
+   button. Their code stays in RenScan; one switch brings them back
+   (pyren-web `src/diag/offer.ts`, `HOST_COMMANDS`). «Стерти несправності»
+   stays, after «Дозволити», standing.
 5. The Mégane II base goes into this public repo, beside the DDT subset. No
    private assets repo; split it off only if compliance ever asks.
 
@@ -429,6 +435,14 @@ fault codes · live · 2": the poller on the car file, end to end. **Not seen:**
 Overview's faults line and its tap to the block. The emulator has no cloud
 token, and that line stands above it; the line's logic and the block handed to
 the page are unit-tested only.
+
+**No commands in the tab (2.0.2).** pyren-web `tests/offer.test.ts`: the
+switch is off, command-only screens are not listed, a reading screen loses its
+command rows, outside a host nothing changes. On the real base, the page as
+Companion hosts it was walked in headless Chrome: 17 blocks of a demo scan,
+160 lists two levels deep: no actuator-test, VIN, reset or configuration item,
+no command row, no red button but the faults screen's «Стерти несправності».
+The screens named EZSTEP that remain in three blocks hold values only.
 
 **Still not checked, and why** (the lines below this one were written before
 the emulator run): against a board. In the bench window the only board on the
