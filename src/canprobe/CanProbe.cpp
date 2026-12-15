@@ -248,15 +248,14 @@ namespace
     {
         const uint32_t trec = mcpRead(spi, R_TREC), d0 = mcpRead(spi, R_BDIAG0), d1 = mcpRead(spi, R_BDIAG1),
                        in = mcpRead(spi, R_INT), con = mcpRead(spi, R_CON);
+        char bd[96];
         say("MCP %s: opmode=%lu TREC=%08lX (tec=%lu rec=%lu%s%s%s) BDIAG0=%08lX (nrec=%lu ntec=%lu) BDIAG1=%08lX "
-            "[EFMSG=%lu%s%s%s%s%s%s%s] CiINT=%08lX%s%s%s",
+            "[%s] CiINT=%08lX%s%s%s",
             when, (unsigned long)((con >> 21) & 7), (unsigned long)trec, (unsigned long)((trec >> 8) & 0xFF),
             (unsigned long)(trec & 0xFF), (trec & (1u << 21)) ? " BUSOFF" : "", (trec & (1u << 20)) ? " TXPASSIVE" : "",
             (trec & (1u << 19)) ? " RXPASSIVE" : "", (unsigned long)d0, (unsigned long)(d0 & 0xFF),
-            (unsigned long)((d0 >> 8) & 0xFF), (unsigned long)d1, (unsigned long)(d1 & 0xFFFF),
-            (d1 & (1u << 16)) ? " NBIT0" : "", (d1 & (1u << 17)) ? " NBIT1" : "", (d1 & (1u << 18)) ? " NACK" : "",
-            (d1 & (1u << 19)) ? " NFORM" : "", (d1 & (1u << 20)) ? " NSTUFF" : "", (d1 & (1u << 21)) ? " NCRC" : "",
-            (d1 & (1u << 23)) ? " TXBO" : "", (unsigned long)in, (in & (1u << 15)) ? " IVMIF" : "",
+            (unsigned long)((d0 >> 8) & 0xFF), (unsigned long)d1, CanWire::bdiag1Text(d1, bd, sizeof(bd)),
+            (unsigned long)in, (in & (1u << 15)) ? " IVMIF" : "",
             (in & (1u << 13)) ? " CERRIF" : "", (in & (1u << 14)) ? " WAKIF" : "");
     }
 
