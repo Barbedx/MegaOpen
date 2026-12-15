@@ -30,6 +30,12 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         protected set
     /** The board signals it writes. */
     abstract val signals: List<String>
+    /**
+     * The car stands (a fresh speed under 1 km/h; unknown is not standing). No client opens a
+     * diagnostic session (`10 C0`) otherwise: on the move only the default session (the RenScan
+     * architect's rule, 2026-12-15). The poller sets it; never standing until it does.
+     */
+    var standing: () -> Boolean = { false }
     open val warn: String? get() = null
     open val dtc: Int? get() = null
 
@@ -111,7 +117,8 @@ abstract class PollClient(val id: String, val ecu: Int?) {
  * the panel's `21 90` in a `10 C0` session (tester present `3E 01` every 2 s between passes, as
  * the board did) -> `clim_set` and the panel's state. A refused `10 C0` leaves the setpoint out
  * until the next link session; `7F 21 80` reopens the session on the next pass. Three silent
- * passes in a row: 30 s back-off.
+ * passes in a row: 30 s back-off. The session only while the car stands ([standing]); it moves:
+ * `10 81`, the cabin alone.
  */
 class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
     var session = true
@@ -132,7 +139,7 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
     private val wantSes get() = session && !sesRefused
 
     override fun due(now: Long): DiagReq? {
-        if ((!on || !session) && inSes) return CLOSE   // back to the default session
+        if ((!on || !session || !standing()) && inSes) return CLOSE   // back to the default session
         if (!on) return null
         if (now < backoffUntil) return null
         if (step == 1) return if (inSes) R90 else OPEN
@@ -149,7 +156,7 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
                     ok(now); misses = 0
                     sig.put("cabin_temp", c.cabinX10); sig.put("clim_sun", c.sunWm2)
                 } else miss(r)
-                if (on && wantSes && r !is DiagReply.Timeout) step = 1 else endPass(now)
+                if (on && wantSes && r !is DiagReply.Timeout && (inSes || standing())) step = 1 else endPass(now)
             }
             OPEN -> if (replyTo(r, 0x10) != null) { inSes = true; tpAt = now } else {
                 if (r !is DiagReply.Timeout) sesRefused = true
@@ -196,9 +203,11 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
 }
 
 /**
- * The UCH's indicator faults (0x745, DF012/DF013): each interval `10 C0`, `21 14` ->
- * `ind_fault_l/r`, `21 15` -> `ind_cur_l/r`, `10 81`. A refused `21 14` stops it until switched
- * on again; three silent passes: 30 s back-off.
+ * The UCH's indicator faults (0x745, DF012/DF013): each interval, while the car stands
+ * ([standing]), `10 C0`, `21 14` -> `ind_fault_l/r`, `21 15` -> `ind_cur_l/r`. No `10 81`: the
+ * UCH's session lapses by itself (closing it each pass is not needed, RenScan architect
+ * 2026-12-15). A refused `21 14` stops it until switched on again; three silent passes: 30 s
+ * back-off.
  */
 class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
     private var step = 0
@@ -214,10 +223,9 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
     override fun due(now: Long): DiagReq? {
         if (!on || stopped || now < backoffUntil) return null
         return when (step) {
-            0 -> if (now >= nextAt) OPEN else null
+            0 -> if (now >= nextAt && standing()) OPEN else null
             1 -> R14
-            2 -> R15
-            else -> CLOSE
+            else -> R15
         }
     }
 
@@ -238,16 +246,15 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
                     lastWhy = why(r); stopped = true; state = "stopped"; step = 0
                 } else {
                     lastWhy = why(r); if (r is DiagReply.Timeout) misses++
-                    step = 3
+                    endPass(now)
                 }
             }
             R15 -> {
                 CarReads.uch2115(replyTo(r, 0x21, 0x15) ?: ByteArray(0))?.let { (l, rr) ->
                     sig.put("ind_cur_l", l); sig.put("ind_cur_r", rr)
                 }
-                step = 3
+                endPass(now)
             }
-            CLOSE -> endPass(now)
         }
     }
 
@@ -262,7 +269,6 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
         val OPEN = DiagReq(TX, bytes(0x10, 0xC0))
         val R14 = DiagReq(TX, bytes(0x21, 0x14))
         val R15 = DiagReq(TX, bytes(0x21, 0x15))
-        val CLOSE = DiagReq(TX, bytes(0x10, 0x81))
     }
 }
 
@@ -374,51 +380,92 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
 }
 
 /**
- * One of the other blocks ([Blocks.Def]): `21 80` once a link session, then `17 FF 00` each
- * interval -> `dtc_<key>`. Three silences in a row or a refused `17 FF 00` stop it until switched
- * on again; a refused `21 80` is skipped.
+ * One of the other blocks ([Blocks.Def]), or the engine's codes ([Blocks.ENGINE]): `21 80` once a
+ * link session (not the engine), then `17 FF 00` each interval -> its signal (the code count) and
+ * [codes] (decoded by [dtcReq], the ECU file's `17 FF 00`, when there is one).
+ *
+ * A block allowed a session ([Blocks.Def.session]: the UCH) that answers `7F xx 80` / `7F xx 7F`
+ * (not in this session) is read after a `10 C0` from then on, only while the car stands
+ * ([standing]); no `10 81`, the session lapses by itself. Any other block that says so stops
+ * with that word (mo-4580, 2026-12-15: the ABS answered `7F 80` to `21 80` and `17 FF 00`; no
+ * session in the ABS, the steering, the airbag: RenScan architect, 2026-12-15). A refused
+ * `10 C0` or `17 FF 00` stops it until switched on again; a refused `21 80` is skipped. Three
+ * silences in a row stop it too, except [Blocks.Def.keep] (the engine): it asks each interval.
  */
-class BlockClient(val def: Blocks.Def) : PollClient(PollConfig.block(def.key), def.tx) {
+class BlockClient(val def: Blocks.Def, private val dtcReq: () -> Ddt.Request? = { null }) : PollClient(PollConfig.block(def.key), def.tx) {
     private var identDone = false
     private var nextAt = 0L
     private var misses = 0
     private var stopped = false
     private var count: Int? = null
+    /** The ECU wants its session: each pass opens it first. */
+    private var ses = false
+    /** The pass's `10 C0` was answered. */
+    private var opened = false
+
+    /** The codes of the last `17 FF 00` reply. */
+    var codes: List<DdtDecode.Dtc> = emptyList()
+        private set
 
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
     override val dtc get() = count
 
     private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
-    private val codes = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
+    private val codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
+    private val open = DiagReq(def.tx, bytes(0x10, 0xC0))
 
-    override fun reset(now: Long) { identDone = false; nextAt = now; misses = 0; stopped = false; count = null }
+    override fun reset(now: Long) {
+        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null
+        ses = false; opened = false; codes = emptyList()
+    }
 
     override fun due(now: Long): DiagReq? {
         if (!on || stopped || now < nextAt) return null
-        return if (identDone) codes else ident
+        if (ses && !opened) return if (standing()) open else null
+        return if (identDone) codesReq else ident
     }
 
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
         if (r is DiagReply.Timeout) {
             lastWhy = why(r)
-            if (++misses >= MISSES_MAX) { stopped = true; state = "stopped" }
+            if (++misses >= MISSES_MAX) {
+                if (def.keep) { misses = 0; state = "backoff" } else { stopped = true; state = "stopped" }
+            }
             nextAt = now + intervalMs
+            opened = false
             return
         }
         misses = 0
+        if (req === open) {
+            if (replyTo(r, 0x10) != null) opened = true
+            else { lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped" }
+            return
+        }
+        if (def.session && !ses && notInSession(r)) { ses = true; lastWhy = why(r); return }   // again, after its 10 C0
         if (req === ident) {
             identDone = true
             if (replyTo(r, 0x21, 0x80) != null) ok(now) else lastWhy = why(r)
             return
         }
-        val n = replyTo(r, 0x17)?.let { CarReads.dtcCount(it) }
-        if (n != null) {
+        opened = false
+        val b = replyTo(r, 0x17)
+        val n = b?.let { CarReads.dtcCount(it) }
+        if (b != null && n != null) {
             ok(now); count = n; sig.put(def.signal, n)
+            codes = DdtDecode.dtcs(b, dtcReq()) ?: emptyList()
             nextAt = now + intervalMs
         } else {
             lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped"
         }
+    }
+
+    /** The codes as the log says them: `0235 <name>, 9101`; "" none. */
+    fun codesText(): String = codes.joinToString(", ") { d -> d.codeText + (d.name?.let { " $it" } ?: "") }
+
+    companion object {
+        /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */
+        fun notInSession(r: DiagReply) = r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F)
     }
 }
 

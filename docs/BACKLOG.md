@@ -17,6 +17,68 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (car, 2.0.1, mo-4580 boot 2151): the engine ECU answered
+  nothing the board sent it.** Blackbox seq 8 (17:58:19-18:00:00 UTC):
+  the app's engine watch `7E0 02 21 A0` 17:58:48.9, `21 A2` 17:58:51.0,
+  `21 A1` 17:58:53.0, again 17:59:23.9-28.0 (ignition on, engine off); the
+  board's stop-frame `7E0 03 17 FF 00` 17:59:55.9 (engine just started,
+  Check Injection lit): no `7E8` frame at all, not even a `7F`. No `7E8`
+  in any capture of `mo-4580/cap` either. The climate (0x744) answered the
+  same 3-byte frames every 2 s. Every S3000 read known to work
+  (`../MeganeCAN/notes/dt4all log`, 2026-06-14) went through an ELM327,
+  which sends DLC 8, and opened `10 C0` first; DDT (`S3000_A791`) allows
+  `21 A0` and `17 FF 00` outside a session (`deny_sds` empty). Changed on
+  fix/companion-block-poll: Diag::IsoTp pads every frame to 8 with 00
+  (test_isotp, test_diag, test_obd). Not proven: if the engine stays silent
+  with DLC 8, the next suspect is the `10 C0` session (the owner's word
+  needed, CLAUDE.md). The board log's app lines hint at one positive engine
+  reply between 17:59:30 and 18:18:18 UTC (`poll: engine_watch backoff`
+  logged again at 1766123 ms, so the state was `live` in between); no
+  capture covers it. Where: `src/diag/IsoTp.cpp`, the next drive's
+  `[app] poll: blk_engine` lines and a 7E0/7E8 capture.
+- **2026-12-15 (car, boot 2151): the ABS wants a session for its codes.**
+  18:20:21 UTC `poll: blk_abs idle 7F 80`, then `poll: blk_abs stopped
+  7F 80` (NRC 0x80, not in this session, to `21 80` and `17 FF 00`).
+  1.23.7's `Blocks.cpp` asked the same. Not opened on purpose (RenScan
+  architect, 2026-12-15): no session in the ABS, the steering or the
+  airbag; sessions only in the engine, the climate and the UCH, and never
+  while the car moves. On fix/companion-block-poll: the ABS stops with
+  `7F 80` shown; the UCH block opens `10 C0` on `7F 80` only standing; no
+  client opens a session on the move or with no fresh speed; no per-pass
+  `10 81` (indicators, blocks). Reading the ABS codes needs an owner's
+  decision (a session standing only?).
+- **2026-12-15: nothing in the app read the engine's codes.** The board's
+  stop-frame reads `17 FF 00` once per fault rise (timed out, above); the
+  app's poller had no engine `17 FF 00` (not in `Blocks.ALL`). Fixed on
+  fix/companion-block-poll: `blk_engine` (`Blocks.ENGINE`, on by default,
+  30 s, first in the queue, never stopped by silence, no session) ->
+  `eng_dtc_n`, the codes in `[app] poll: blk_engine codes N: ...`.
+- **2026-12-15: the app's DDT subset has no `17FF00` for any S3000 file**
+  (`ddt/x84.json.gzip`: `S3000_A791_Can_1_X84` lists only `21xx`;
+  `manualsend` requests dropped by `tools/gen_ddt_subset.py`?), so the
+  engine's codes have no names, on «Діагностика» either. Where:
+  `tools/gen_ddt_subset.py`, `Ddt.Ecu.dtcRequest`.
+- **2026-12-15: Companion acked CAN segments 0..226 of boot 2151 but only
+  157..226 reached GitHub** (`[rings] can 149..212 ... acked=211`; the
+  repo's history adds no `can-00000x..156`), so the drive's start
+  (17:49-18:54 UTC) with the engine watch's traffic is gone. Where: the
+  app's ring upload (fix/companion-own-logs may touch it).
+- **2026-12-15: the pushed ring segments' headers carry a stale segLen.**
+  `mo-4580/boot-02151/can-000157.bin`: 65515 bytes, header segLen 13001
+  (records 2553 of 13145); `tools/can_dump.py` then reads the rest as a
+  second segment and fails (`not a MegaOpen capture (magic b'\xf0...')`).
+  69 of 70 files; `can-000216.bin` is right. Read here by setting segLen to
+  the file size. Where: the board's ring writer (`src/capture/*`) or the
+  app's segment upload; `tools/can_dump.py` `read_segment`.
+- **2026-12-15: "boost" in the app is fed only by CarDemo.** `Sig.BOOST`
+  is in no board table (`Sig.NOT_BOARD`) and no app code sets it, so the
+  overview's boost tile is "--" in the car. The value is the S3000's
+  `21 A0` bytes 16-17 «Pression de suralimentation» (see 2026-12-11); the
+  engine watch already reads and decodes `21 A0` into `live`, nothing maps
+  it to `boost`, and the board has no `boost` signal for its screens.
+  Where: `car/Sig.kt`, `diag/poll/Clients.kt` `EngineWatchClient`,
+  `src/vehicle/Signals.cpp`.
+
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat
@@ -3110,3 +3172,11 @@ starts after them. Newest at the bottom.
 - **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
   .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
   (2026-10-28). Nothing newer than `d0257f5` was in the repo.
+- **2026-12-15 (engine diag / block poll, Companion 2.0.1)** (repo at
+  `a48a929d`). `mo-4580`: `boot-02150` (log-000000, log-end), `boot-02151`
+  (log-000000..021 whole; can-000157..226 = 18:54:48-19:14:42 UTC, decoded
+  for 7xx ids only), `bb/000008-eng551-boot02151` (17:58:19-18:00:00 UTC,
+  7xx ids), `bb/000006`, `000007` (7xx ids: none); every `cap/*` searched
+  for 7E0-7EF only. Not read: the ring segments' other ids, `mo-8428`, the
+  Companion's own log (none in the repo). Next review: `mo-4580` after
+  `boot-02151` / `bb/000008`.

@@ -71,6 +71,7 @@
     <string name="mon_src_indicators">Indicators (UCH)</string>
     <string name="mon_src_engine_stop">Engine: at stop</string>
     <string name="mon_src_engine_watch">Engine: live</string>
+    <string name="mon_src_blk_engine">Engine: fault codes</string>
     <string name="mon_src_ddt_watch">DDT watch (read only)</string>
     <string name="mon_st_off">off</string>
     <string name="mon_st_idle">idle</string>

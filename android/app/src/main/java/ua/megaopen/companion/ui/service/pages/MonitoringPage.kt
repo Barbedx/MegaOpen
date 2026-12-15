@@ -89,6 +89,7 @@ private fun name(id: String): String = when (id) {
     "indicators" -> stringResource(R.string.mon_src_indicators)
     "engine_stop" -> stringResource(R.string.mon_src_engine_stop)
     "engine_watch" -> stringResource(R.string.mon_src_engine_watch)
+    "blk_engine" -> stringResource(R.string.mon_src_blk_engine)
     "ddt_watch" -> stringResource(R.string.mon_src_ddt_watch)
     "blk_abs" -> stringResource(R.string.mon_src_blk_abs)
     "blk_dae" -> stringResource(R.string.mon_src_blk_dae)

@@ -66,6 +66,7 @@
     <string name="mon_src_indicators">Індикатори (UCH)</string>
     <string name="mon_src_engine_stop">Двигун: на зупинці</string>
     <string name="mon_src_engine_watch">Двигун: наживо</string>
+    <string name="mon_src_blk_engine">Двигун: коди помилок</string>
     <string name="mon_src_ddt_watch">DDT-спостереження (лише читання)</string>
     <string name="mon_st_off">вимкнено</string>
     <string name="mon_st_idle">чекає</string>
