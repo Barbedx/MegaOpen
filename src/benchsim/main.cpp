@@ -23,6 +23,7 @@
 #include "../diag/IsoTp.h"
 #include "../diag/ClimDiag.h"
 #include "gen/PageGz.h"
+#include "../canprobe/CanProbe.h"
 
 #if __has_include("../secrets.h")
 #  include "../secrets.h"
@@ -35,7 +36,7 @@ namespace
     // ---- the log: USB console + a ring for /log ------------------------------------
 
     struct LogSink : Bsim::Log {
-        static constexpr int N = 96, W = 200;
+        static constexpr int N = 320, W = 240;
         char     ring[N][W];
         uint32_t seq = 0;   // lines written; line k is ring[k % N]
         // The ring only: the console task prints it. A USB-Serial-JTAG write
@@ -443,6 +444,101 @@ namespace
         g_http.begin();
     }
 
+    // ---- the wire probe (src/canprobe/CanProbe.h) ----------------------------------------
+    // `wire ...` takes both controllers away from the emulator until `wire off`:
+    //   wire flood both|twai|mcp  send 0x5E1 on the TWAI (NO_ACK mode) and/or
+    //                             0x5E2 on the MCP (Normal20B, one shot), one a ms each
+    //   wire listen               send nothing: GPIO6 sampled (TX recessive) and the
+    //                             MCP in ListenOnly, in turns, each logged
+    //   wire cap | wire contention | wire self | wire echo [ns/bit] | wire mcpinfo | wire mcplisten [normal]
+    //                             one measurement now
+    //   wire off                  back to the emulator (the roles as probed)
+    enum class Wire : uint8_t { Off, Idle, Flood, Listen };
+    Wire     g_wire = Wire::Off;
+    bool     g_floodTwai = false, g_floodMcp = false;
+    uint32_t g_floodSeq = 0, g_floodNext = 0, g_floodTwaiOk = 0, g_floodMcpOk = 0, g_floodT0 = 0;
+
+    void wireSay(const char* l) { Bsim::sayf(g_log, "WIRE %s", l); }
+
+    void wireRelease()
+    {
+        if (g_mcpCtl.on) { g_mcp.end(); g_mcpCtl.on = false; }
+        if (g_twaiCtl.on) { twai_stop(); twai_driver_uninstall(); g_twaiCtl.on = false; }
+    }
+
+    void wirePass()
+    {
+        if (g_wire == Wire::Flood) {
+            g_mcpCtl.service();
+            g_twaiCtl.service();
+            const uint32_t now = micros();
+            if ((int32_t)(now - g_floodNext) >= 0) {
+                g_floodNext = now + 1000;
+                Msg m;
+                m.len = 8;
+                const uint8_t d[8] = {(uint8_t)(g_floodSeq >> 8), (uint8_t)g_floodSeq, 0xCA, 0xFE, 0x55, 0xAA, 0x0F, 0xF0};
+                memcpy(m.d, d, 8);
+                ++g_floodSeq;
+                if (g_floodTwai) { m.id = 0x5E1; if (g_twaiCtl.sendOnce(m)) ++g_floodTwaiOk; }
+                if (g_floodMcp) { m.id = 0x5E2; if (g_mcpCtl.sendOnce(m)) ++g_floodMcpOk; }
+            }
+            Msg r;
+            while (g_mcpCtl.recv(r)) {}
+            while (g_twaiCtl.recv(r)) {}
+            static uint32_t s_hb = 0;
+            if (millis() - s_hb >= 2000) {
+                s_hb = millis();
+                Bsim::sayf(g_log, "WIRE flooding %lus: twai 5E1 sent=%lu tec=%u rec=%u heard=%lu | mcp 5E2 sent=%lu tec=%u rec=%u heard=%lu",
+                           (unsigned long)((millis() - g_floodT0) / 1000), (unsigned long)g_floodTwaiOk, g_twaiCtl.tec(),
+                           g_twaiCtl.rec(), (unsigned long)g_twaiCtl.rx, (unsigned long)g_floodMcpOk, g_mcpCtl.tec(),
+                           g_mcpCtl.rec(), (unsigned long)g_mcpCtl.rx);
+            }
+        } else if (g_wire == Wire::Listen) {
+            CanProbe::capture("emu rx", false, 3, 35000);
+            CanProbe::mcpListen(g_spi, false, 1500);
+        }
+    }
+
+    void wireCommand(const char* a)
+    {
+        while (*a == ' ') ++a;
+        CanProbe::setSay(wireSay);
+        if (!strncmp(a, "off", 3)) {
+            wireRelease();
+            g_wire = Wire::Off;
+            applyRoles();
+            Bsim::sayf(g_log, "WIRE off: the emulator again");
+            return;
+        }
+        wireRelease();
+        if (!strncmp(a, "flood", 5)) {
+            const char* w = a + 5;
+            while (*w == ' ') ++w;
+            g_floodTwai = !strncmp(w, "both", 4) || !strncmp(w, "twai", 4);
+            g_floodMcp = !strncmp(w, "both", 4) || !strncmp(w, "mcp", 3);
+            if (g_floodTwai) g_twaiCtl.begin(true);   // NO_ACK mode
+            if (g_floodMcp) g_mcpCtl.begin(true);     // Normal20B, one shot
+            g_floodSeq = g_floodTwaiOk = g_floodMcpOk = 0;
+            g_twaiCtl.rx = g_mcpCtl.rx = 0;
+            g_floodNext = micros();
+            g_floodT0 = millis();
+            g_wire = Wire::Flood;
+            Bsim::sayf(g_log, "WIRE flood: twai(5E1)=%d mcp(5E2)=%d", g_floodTwai, g_floodMcp);
+        } else if (!strncmp(a, "listen", 6)) {
+            g_wire = Wire::Listen;
+            Bsim::sayf(g_log, "WIRE listen: silent; GPIO6 sampled and the MCP in ListenOnly, in turns");
+        } else {
+            g_wire = Wire::Idle;   // both controllers off until `wire off` or another `wire`
+            if (!strncmp(a, "cap", 3)) CanProbe::capture("emu rx", false, 3, 35000);
+            else if (!strncmp(a, "contention", 10)) CanProbe::capture("emu contention", true, 3, 5000);
+            else if (!strncmp(a, "self", 4)) CanProbe::selfCapture("emu");
+            else if (!strncmp(a, "echo", 4)) CanProbe::echo("emu", a[4] ? (uint32_t)atoi(a + 4) : 2000, 0x5C0);
+            else if (!strncmp(a, "mcpinfo", 7)) CanProbe::mcpInfo(g_spi);
+            else if (!strncmp(a, "mcplisten", 9)) CanProbe::mcpListen(g_spi, strstr(a, "normal") != nullptr, 3000);
+            else Bsim::sayf(g_log, "ERR wire: flood both|twai|mcp, listen, cap, contention, self, echo [ns], mcpinfo, mcplisten [normal], off");
+        }
+    }
+
     // ---- commands from the console and from /cmd -------------------------------------
 
     void status()
@@ -505,6 +601,7 @@ namespace
     {
         if (!strncmp(line, "status", 6)) { status(); return; }
         if (!strncmp(line, "selftest", 8)) { selftest(); return; }
+        if (!strncmp(line, "wire", 4)) { wireCommand(line + 4); return; }
         if (g_hub.command(line, millis(), *g_car, *g_panel, g_log) == Bsim::Hub::Action::Wiring) runWiring();
     }
 
@@ -662,7 +759,8 @@ static void canTask(void*)
     for (;;) {
         {
             Lock lk;
-            canPass();
+            if (g_wire == Wire::Off) canPass();
+            else { wirePass(); readConsole(); }
         }
         vTaskDelay(1);
     }

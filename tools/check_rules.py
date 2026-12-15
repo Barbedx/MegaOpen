@@ -381,12 +381,15 @@ TX_CALLERS = {'src/app/CarDiag.cpp'}
 # plays the car, so it transmits on CAN A by design. That it stays out of every
 # MegaOpen image is checked right below (the build filters); nothing else is exempt.
 BENCHSIM = 'src/benchsim/'
+# The bench wire probe (src/canprobe/CanProbe.h): env:benchsim and the bench
+# test image env:t2can_canprobe only; it floods both ports by design.
+CANPROBE = 'src/canprobe/'
 for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
     for fn in files:
         if not fn.endswith(('.cpp', '.h')):
             continue
         rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
-        if rel.startswith(BENCHSIM):
+        if rel.startswith(BENCHSIM) or rel.startswith(CANPROBE):
             continue
         src = strip_comments(read(rel))
         if rel != TX_OWNER:
@@ -414,6 +417,9 @@ def _src_filter(sec, depth=0):
 for sec in _pio.sections():
     if not sec.startswith('env:') or sec == 'env:benchsim':
         continue
+    _it = re.findall(r'[+-]<[^>]*>', _src_filter(sec) or '+<*>')
+    if ('+<*>' in _it and '-<canprobe/>' not in _it) or any(x.startswith('+<canprobe') for x in _it):
+        problems.append('platformio.ini [%s]: builds src/canprobe/ (the bench wire probe transmits on CAN A)' % sec)
     flt = _src_filter(sec) or '+<*>'
     items = re.findall(r'[+-]<[^>]*>', flt)
     if '+<*>' in items and '-<benchsim/>' not in items:
