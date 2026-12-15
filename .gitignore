@@ -24,3 +24,6 @@ android/carview/src/main/assets/carview/owner.json
 
 # release files, screenshots and reports kept beside the project (owner, 2026-12-13)
 /dist/
+
+# tools/benchsim_page.py output, written by every env:benchsim build
+src/benchsim/gen/

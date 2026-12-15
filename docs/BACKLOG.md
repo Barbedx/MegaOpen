@@ -624,6 +624,30 @@ where.
   `D:/mo-build/gradle/init-d.gradle` points every worktree at
   `D:/mo-build/gradle/out/`, so parallel worktree builds overwrite each other
   (feat/2.0-app used its own `init-wt-app.gradle`). Where: `android/app/build.gradle.kts:29`.
+- **2026-12-14: on the bench, mo-4580 says nothing, on USB or on CAN.**
+  COM4 (USB serial 80456B2CDAF8 = mo-4580) enumerates as MegaOpen's TinyUSB
+  device, but its link gives no HELLO reply (`usb_link.Link().hello()`, ~21:50),
+  it is not on the home WiFi (192.168.100.0/24 scanned), and on the wire the
+  bench emulator (env:benchsim on mo-8428) shares with it nothing came in 75 s:
+  no 0x3AF answer to the panel's `61 11 01`, no 0x7E0 after the Check
+  Injection flags. The emulator also found its own CAN A and CAN B on one wire
+  (`WIRING verdict=joined`, each port ACKs and hears the other's probe), so the
+  owner's "CAN A connected with CAN B" may be that. Not touched further.
+  Where: the bench; docs/design/benchsim.md.
+- **2026-12-14: on a bench where the car bus and the panel bus are one wire,
+  0x551 means two things.** The car's engine frame 0x551 (coolant, run state)
+  is also the AFFA ACK id of 0x151 (0x151 | 0x400): AffaDisplay's ACK matcher
+  (`handleAckFrame`, any id with 0x400) would read the car's frames as the
+  panel's answers to our renders. Harmless in the car (two buses); it only
+  bites when both are tied together.
+  Where: `.pio/libdeps/*/AffaDisplay/src/core/AffaTx.cpp`, the bench wiring.
+- **2026-12-14: a USB-Serial-JTAG `Serial.println` blocks while the PC has the
+  port closed**, `setTxTimeoutMs(0)` notwithstanding (arduino-esp32 2.0.17's
+  HWCDC): measured in env:benchsim, its CAN task (which printed) stopped for
+  minutes and resumed the moment a terminal opened COM3. MegaOpen's images use
+  TinyUSB's CDC, not HWCDC, so they are not affected; an image that does (a
+  recovery or test image) must print from a task that may block.
+  Where: `framework-arduinoespressif32/cores/esp32/HWCDC.cpp`; `src/benchsim/main.cpp`.
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`
