@@ -31,7 +31,7 @@
 // ISO-TP both ways, up to 4095 bytes: a single frame or first frame plus
 // consecutive frames out (paced by the ECU's flow control: block size and
 // STmin), the reply reassembled with our flow control `30 00 00`. Frames are
-// sent as the bytes given, no padding.
+// padded to 8 bytes with 00 (Diag::IsoTp).
 //
 // Pure (no Arduino): the host tests drive it with a fake send and clock.
 namespace Diag

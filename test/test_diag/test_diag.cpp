@@ -89,9 +89,9 @@ void test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode()
     const uint8_t req[] = {0x17, 0xFF, 0x00};
     TEST_ASSERT_TRUE(e.start(req, 3, 0));
     TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);
-    const uint8_t sf[] = {0x03, 0x17, 0xFF, 0x00};
-    TEST_ASSERT_EQUAL(4, (int)g_sent[0].d.size());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, g_sent[0].d.data(), 4);
+    const uint8_t sf[] = {0x03, 0x17, 0xFF, 0x00, 0, 0, 0, 0};   // padded to 8 (Diag::IsoTp)
+    TEST_ASSERT_EQUAL(8, (int)g_sent[0].d.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, g_sent[0].d.data(), 8);
     // two codes: P0638 present+stored (0x61), P0335 stored (0x40) -> 8 bytes, multi-frame
     rx(e, {0x10, 8, 0x57, 0x02, 0x06, 0x38, 0x61, 0x03}, 10, 0x765);      // not the engine's id
     TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
@@ -320,7 +320,8 @@ void test_pin_it_reads_only_its_reply_id_and_flows_to_its_own()
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
     rx(g, {0x10, 0x0B, 0x57, 0x03, 0, 0, 0, 0}, 1, ENG_RESP);
     TEST_ASSERT_EQUAL_HEX32(ENG_REQ, g_sent.back().id);
-    TEST_ASSERT_EQUAL(3, (int)g_sent.back().d.size());
+    TEST_ASSERT_EQUAL(8, (int)g_sent.back().d.size());   // 30 00 00, padded to 8
+    TEST_ASSERT_EQUAL_HEX8(0x30, g_sent.back().d[0]);
 }
 
 int main(int, char**)

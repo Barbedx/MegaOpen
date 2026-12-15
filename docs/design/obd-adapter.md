@@ -135,7 +135,7 @@ Data lines: hex with or without spaces, optional trailing digit "frames
 expected".
 
 - **CAF0** (RenScan, pyren): each line is one raw CAN payload (PCI included)
-  to `SH`, sent as given, no padding (as ClimDiag already sends). Replies:
+  to `SH`, padded to 8 bytes with 00 (Diag::IsoTp, since 2026-12-15). Replies:
   raw frames from `CRA`, one per line.
 - **CAF1** (Car Scanner, generic apps): the engine builds SF/FF/CF itself and
   prints the reassembled reply ELM-style (`01A` / `0:` / `1:` with headers
