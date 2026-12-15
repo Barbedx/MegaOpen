@@ -133,6 +133,15 @@ where.
   WDT reset either. ota_0 was rewritten up to ~30 %: after a power cycle the
   board needs an image through the recovery. Where: src/recovery/RecoveryLink.cpp,
   src/link/UsbPipe.cpp, src/boot/OtaSession.cpp (no watchdog on a dead link?).
+- **2026-12-15 (CAN wire probe): the 1.23.7 cantest's BDIAG1 decode was
+  wrong.** D:/mo-build/cantest.patch printed NBIT0/NBIT1/NACK... from BDIAG1
+  bits 0-7; in the MCP2518FD those are EFMSGCNT, the flags are bits 16-23
+  (NBIT0ERR 16, NBIT1ERR 17, NACKERR 18, NFORMERR 19, NSTUFERR 20, NCRCERR 21,
+  TXBOERR 23). Its "NBIT0" verdicts (ct1/ct2) say nothing; src/canprobe/CanProbe.cpp
+  reads the right bits. Also: the vendor's std schematic render
+  (D:/mo-build/t2can-sch/std.pdf, hi-1.png) draws an MCP2515 with a 16 MHz
+  crystal on CAN A, while the emulator (mo-8428) answers as an MCP2517/18FD at
+  40.002 MHz (DEVID reads 0, CiNBTCFG 011E0707): that render is not these boards'.
 - **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
   link never ends.** `usb_link.py get`-style request of it on the rc main
   (boot 1987, ~110 lines in the ring): the chunked reply stops after 5213
