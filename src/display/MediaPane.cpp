@@ -20,6 +20,9 @@ namespace MegaOpen
         {{0x70, 0x88, 0x88, 0x78, 0x08, 0x10, 0x60}}, // 9
     };
     const MediaPane::Glyph MediaPane::kColon = {{0x00, 0x20, 0x20, 0x00, 0x20, 0x20, 0x00}};
+    const MediaPane::Glyph MediaPane::kDot   = {{0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0xC0}};   // 2 columns
+    const MediaPane::Glyph MediaPane::kDash  = {{0x00, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00}};
+    const MediaPane::Glyph MediaPane::kVolt  = {{0x88, 0x88, 0x88, 0x88, 0x50, 0x50, 0x20}};
 
     // ---- names -----------------------------------------------------------
     // One table, walked both ways and served by /api/catalog; the static_assert
@@ -496,8 +499,9 @@ namespace MegaOpen
         rect(b, cx - 1, cy - 1, cx + 1, cy + 1, true);
     }
 
-    // The small tryzub (rows 0..30) and the time under it, HH:MM in the
-    // pane's 5x7 digits, centred: 27 columns (digit 6, colon 4, last digit 5).
+    // The small tryzub (rows 0..30) and the board voltage under it, "13.4V"
+    // in the pane's 5x7 digits, centred (the owner, 2026-12-15: the clock
+    // drawn here looked poor; the voltage fits the same five cells).
     void MediaPane::drawTryzubClock(uint8_t* b) const
     {
         memcpy(b, PaneImages::kTryzubSmall, sizeof(PaneImages::kTryzubSmall));
@@ -520,14 +524,24 @@ namespace MegaOpen
             if (len > 0) hline(b, 2, 2 + len - 1, 46);
             return;
         }
-        const uint32_t h = _clockSecs / 3600, m = (_clockSecs / 60) % 60;
-        int at = (W - 27) / 2;
-        const int y = 37;
-        glyph(b, kDigits[h / 10], at, y); at += 6;
-        glyph(b, kDigits[h % 10], at, y); at += 6;
-        glyph(b, kColon, at, y);          at += 4;
-        glyph(b, kDigits[m / 10], at, y); at += 6;
-        glyph(b, kDigits[m % 10], at, y);
+        // "NN.NV" (a digit 6 columns, the dot 3, the V 5); under 10 V one
+        // digit less; never known: "--.-V".
+        const Glyph* g[5];
+        int adv[5], n = 0;
+        if (_voltsX10 < 0) {
+            g[n] = &kDash; adv[n++] = 6; g[n] = &kDash; adv[n++] = 6; g[n] = &kDot; adv[n++] = 3; g[n] = &kDash; adv[n++] = 6;
+        } else {
+            const int v = _voltsX10 > 999 ? 999 : _voltsX10;
+            if (v >= 100) { g[n] = &kDigits[v / 100]; adv[n++] = 6; }
+            g[n] = &kDigits[(v / 10) % 10]; adv[n++] = 6;
+            g[n] = &kDot; adv[n++] = 3;
+            g[n] = &kDigits[v % 10]; adv[n++] = 6;
+        }
+        g[n] = &kVolt; adv[n++] = 5;
+        int width = 0;
+        for (int i = 0; i < n; ++i) width += adv[i];
+        int at = (W - width) / 2;
+        for (int i = 0; i < n; ++i) { glyph(b, *g[i], at, 37); at += adv[i]; }
     }
 
     void MediaPane::drawStars(uint8_t* b) const

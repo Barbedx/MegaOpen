@@ -207,6 +207,7 @@ namespace App
                         p->ensureSeeded();
                     }
                     p->setClockSecs(daySecs(now));
+                    p->setVoltsX10(battLastX10());
                     p->setHasTransport(g_media3.hasTransport());
                     p->setPlaying(g_media3.state() == MegaOpen::MediaScreen::State::Playing);
                     p->setProgress(g_media3.elapsed(), g_media3.duration());

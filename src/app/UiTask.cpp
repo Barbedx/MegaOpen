@@ -1049,6 +1049,7 @@ namespace App
                         uint32_t secs;
                         if (daySecs(secs)) g_pane.setClockSecs(secs);
                     }
+                    if (g_pane.scene() == MegaOpen::MediaPane::Scene::TryzubClock) g_pane.setVoltsX10(battLastX10());
 
                     // The G-meter: 0x2A0's two accelerations. Moving while both are
                     // fresh; the ring dotted until both decodes are verified (the
