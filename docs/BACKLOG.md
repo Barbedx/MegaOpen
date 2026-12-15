@@ -17,6 +17,38 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (2.0.0-rc1 on mo-4580): the rc main's first boot after the
+  OTA panicked once (boot 1979).** OTA through the recovery from `12cf6b6`;
+  boot 1979 died about 0.6 s in (last words end at `[rule] 3 rule(s)
+  running`; logbus was printing `[cfg] NVS: 423 entries`), boot 1980 came up
+  with `reset=panic crashes=1`. The coredump (rc ELF): `DoubleException` on
+  `ipc0`, its stack 912 used / 96 free of 1 kB, PC in the coredump writer
+  (`core_dump_elf.c:567`); other tasks idle. Not seen again: the second OTA
+  from recovery (boot 1982) and the esptool reset (1983, up 18 min) were
+  clean. Kept: `D:/mo-build/2.0-rc1-check/boot1979-{coredump.bin,coredump.txt,lastwords.txt}`.
+  Suspect something ran an IPC call with a deep stack on CPU0 at boot; not
+  diagnosed.
+- **2026-12-15 (rc1 bench run, side findings).** (1) `tools/usb_link.py`
+  `hello()` dies on the old main's garbage name: `json.loads` is strict, the
+  bytes held control characters (722ec31 made them UTF-8-safe, not
+  control-safe), and `print` fails on a cp1252 console; `reconnect()` after
+  OTA_END raised a `USBError` while the board re-enumerated (twice) instead of
+  retrying. (2) A refused OTA_END (`ota_image`, the recovery's own .bin)
+  leaves `main: false`: the slot was already overwritten, the board stays in
+  recovery until a good OTA. (3) With the board's OBD adapter off (`/api/obd`
+  `refused 64`) the app's Monitoring shows the engine watch as `idle`: the
+  scheduler holds on `OBD_OFF` and the client never sees the refusal; the
+  app's `poll: engine_watch idle` repeats in the board log. (4) The headless
+  AVD (`-gpu swiftshader_indirect`) died (exit 139) about 30 s after the
+  app's 3D scene started; with a window it ran 15 min. Stopping
+  `avd_bench.py`'s shell also took the emulator down despite the detach
+  flags. (5) CLAUDE.md's symptom table points at `/api/sources`: 404 on the
+  2.0 main. (6) The app's Board page shows `catalog: 404 · Not found on the
+  board` under Theme. (7) `esptool read_flash` with `default_reset` on
+  COM4 left the board in download mode on another COM (PID 1001); the read
+  needed `--before no_reset` there. (8) mo-4580's recovery is
+  `642434e-dirty` and reports fw `1.23.7`, not the rc's recovery build.
+
 - **2026-12-15 (bench, mo-4580 USB-only): both of mo-4580's CAN
   transceivers work; the fault is between the boards, most likely CANH/CANL
   swapped.** A boot-time self-test image (uncommitted, `env:t2can_cantest`,
