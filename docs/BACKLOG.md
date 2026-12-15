@@ -17,6 +17,13 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (2.0.0 release, mo-4580): `usb_link.py ota` hit `[Errno 32]
+  Pipe error` a third time** (main rc1 -> REBOOT recovery -> first chunks). This
+  time the recovery's own watchdog (dd5ebcf) restarted it within ~30 s (boot
+  2047, `main:false`, its USB back), and a second `ota` wrote cf60531 in 8.2 s.
+  The app's path (AVD + bridge, the board already in recovery) did not hit it in
+  two runs. Still unread: the host side right after the recovery enumerates.
+  Where: tools/usb_link.py (ota), src/link/UsbPipe.cpp.
 - **2026-12-15 (2.0.0 release check B): Companion cannot flash the board
   through the recovery: its OTA_CHUNKs leave out of order.** AVD mo_bench +
   link_bridge, mo-4580 in recovery (dd5ebcf), app 1fbfdcd debug on the rc
