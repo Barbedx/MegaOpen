@@ -141,11 +141,19 @@ namespace Rings
             for (uint8_t i = 0; i < _n; ++i) { _s[i].h.slot = i; toErase(_s[i], false); }
         }
 
-        void Slots::toErase(S& s, bool needMark)
+        void Slots::toErase(S& s, bool needMark, uint32_t sectors)
         {
+            const uint32_t all = _bytes / SECTOR;
             s.st = needMark ? State::Taken : State::Erasing;
             s.marked = !needMark;
-            s.eraseNext = _bytes / SECTOR;
+            s.eraseTotal = sectors && sectors < all ? sectors : all;
+            s.eraseNext = s.eraseTotal;
+        }
+
+        uint32_t Slots::dumpSectors(const Header& h) const
+        {
+            const uint64_t used = (uint64_t)HDR + h.dataLen;
+            return (uint32_t)((used + SECTOR - 1) / SECTOR);
         }
 
         void Slots::load(uint8_t slot, Head k, const Header& h)
@@ -164,7 +172,7 @@ namespace Rings
                     s.h = h;
                     s.h.slot = slot;
                     if (h.dataLen > _bytes - HDR) { s.h = Header(); s.h.slot = slot; toErase(s, false); return; }
-                    if (h.taken) { toErase(s, false); s.st = State::Taken; return; }
+                    if (h.taken) { toErase(s, false, dumpSectors(h)); s.st = State::Taken; return; }
                     s.st = State::Dumped;
                     s.marked = false;
                     s.eraseNext = 0;
@@ -232,7 +240,7 @@ namespace Rings
         {
             if (!pullable(slot, seq)) return false;
             S& s = _s[slot];
-            if (s.st == State::Dumped) toErase(s, true);
+            if (s.st == State::Dumped) toErase(s, true, dumpSectors(s.h));
             return true;
         }
 
@@ -242,7 +250,7 @@ namespace Rings
             const S& s = _s[slot];
             if (s.h.seq != seq) return false;
             // A taken slot whose erase has begun is gone.
-            if (s.st == State::Taken) return s.eraseNext == _bytes / SECTOR;
+            if (s.st == State::Taken) return s.eraseNext == s.eraseTotal;
             return s.st == State::Dumped;
         }
 
@@ -264,7 +272,7 @@ namespace Rings
             int pick = -1;
             for (uint8_t i = 0; i < _n && pick < 0; ++i) {
                 const S& s = _s[i];
-                if (s.st == State::Erasing && s.eraseNext && s.eraseNext < _bytes / SECTOR) pick = i;
+                if (s.st == State::Erasing && s.eraseNext && s.eraseNext < s.eraseTotal) pick = i;
             }
             for (uint8_t i = 0; i < _n && pick < 0; ++i) {
                 const S& s = _s[i];

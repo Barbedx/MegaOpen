@@ -510,9 +510,9 @@ void test_bb_event_ack_erase_cycle()
     uint8_t s2; uint32_t q2;
     TEST_ASSERT_EQUAL(Bb::Slots::Start::Busy, s.start(Bb::Event::App, 5, 0, 1001, s2, q2));
     TEST_ASSERT_FALSE(s.pullable(0, 1));          // not written yet
-    s.written(0, 3000, 0xABCD, 0);
+    s.written(0, 3 * Bb::SECTOR, 0xABCD, 0);      // header + data span all 4 sectors
     TEST_ASSERT_EQUAL(Bb::State::Dumped, s.state(0));
-    TEST_ASSERT_EQUAL_UINT32(3000, s.header(0).dataLen);
+    TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, s.header(0).dataLen);
     TEST_ASSERT_TRUE(s.pullable(0, 1));
     TEST_ASSERT_FALSE(s.pullable(0, 2));          // not that seq
 
@@ -565,6 +565,51 @@ void test_bb_event_ack_erase_cycle()
     TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, off);
 }
 
+// 2.0.0 bench: an ack erased the whole 4 MB slot, one sector a second (~17
+// min), though a dump writes only its header + data (~200 kB); an event in
+// that time found no slot and was lost. Only the dump's sectors are erased.
+void test_bb_ack_erases_only_the_dumps_sectors()
+{
+    constexpr uint32_t BIG = 64 * Bb::SECTOR;
+    Bb::Slots s;
+    s.begin(2, BIG);
+    s.load(0, Bb::Head::Blank, Bb::Header());
+    s.load(1, Bb::Head::Blank, Bb::Header());
+    uint8_t slot, es; uint32_t seq, off;
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Eng181, 1, 0, 0, slot, seq));
+    s.written(0, 2 * Bb::SECTOR - Bb::HDR + 1, 1, 0);   // header + data: 2 sectors and 1 byte
+    TEST_ASSERT_TRUE(s.ack(0, seq));
+    s.marked(0);
+    const uint32_t expect[] = {2 * Bb::SECTOR, 1 * Bb::SECTOR, 0};
+    for (uint32_t want : expect) {
+        TEST_ASSERT_TRUE(s.eraseDue(es, off));
+        TEST_ASSERT_EQUAL_UINT8(0, es);
+        TEST_ASSERT_EQUAL_UINT32(want, off);
+        s.eraseBegins(0);
+        s.erased(0);
+    }
+    TEST_ASSERT_EQUAL(Bb::State::Empty, s.state(0));
+    TEST_ASSERT_EQUAL_UINT32(3, s.erasedSectors());
+
+    // A taken header read at start (a reboot before its erase ended): the same.
+    Bb::Header h;
+    h.seq = 9; h.dataLen = 100; h.taken = true;
+    s.load(1, Bb::Head::Valid, h);
+    TEST_ASSERT_EQUAL(Bb::State::Taken, s.state(1));
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT8(1, es);
+    TEST_ASSERT_EQUAL_UINT32(0, off);             // one sector holds it all
+    s.eraseBegins(1);
+    s.erased(1);
+    TEST_ASSERT_EQUAL(Bb::State::Empty, s.state(1));
+
+    // A failed dump (unknown bytes written) is still erased whole.
+    TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::App, 1, 0, 0, slot, seq));
+    s.failed(slot);
+    TEST_ASSERT_TRUE(s.eraseDue(es, off));
+    TEST_ASSERT_EQUAL_UINT32(63 * Bb::SECTOR, off);
+}
+
 void test_bb_erase_one_slot_at_a_time()
 {
     Bb::Slots s;
@@ -614,7 +659,7 @@ void test_bb_taken_is_gone_once_its_erase_begins()
     s.load(0, Bb::Head::Blank, Bb::Header());
     uint8_t slot, es; uint32_t seq, off;
     TEST_ASSERT_EQUAL(Bb::Slots::Start::Ok, s.start(Bb::Event::Menu, 1, 0, 0, slot, seq));
-    s.written(0, 100, 1, 0);
+    s.written(0, 3 * Bb::SECTOR, 1, 0);           // all 4 sectors
     TEST_ASSERT_TRUE(s.ack(0, seq));
     s.marked(0);
     TEST_ASSERT_TRUE(s.pullable(0, seq));
@@ -747,6 +792,7 @@ int main(int, char**)
     RUN_TEST(test_bb_crc_and_pages);
     RUN_TEST(test_bb_start_reads_headers_only);
     RUN_TEST(test_bb_event_ack_erase_cycle);
+    RUN_TEST(test_bb_ack_erases_only_the_dumps_sectors);
     RUN_TEST(test_bb_erase_one_slot_at_a_time);
     RUN_TEST(test_bb_blank_is_trusted_only_after_our_erase);
     RUN_TEST(test_bb_taken_is_gone_once_its_erase_begins);

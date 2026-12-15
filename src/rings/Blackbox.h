@@ -34,6 +34,10 @@
 // the ack mark is programmed to 0 when the app acks. Nothing is erased at an
 // event; the erase-ahead clears a taken slot one sector at a time, the last
 // sector first and the header's sector last.
+// A taken dump is erased only over the sectors it wrote (header + dataLen): a
+// dump starts only in an empty, whole-erased slot, so the rest is still 0xFF
+// (a 200 kB dump frees its slot in ~50 s, not the whole 4 MB's ~17 min).
+// Garbage, a partial and a failed dump are erased whole.
 namespace Rings
 {
     namespace Bb
@@ -162,8 +166,13 @@ namespace Rings
                 Header   h;
                 bool     marked = false;          // Taken: the ack mark is on flash
                 uint32_t eraseNext = 0;           // Erasing / Taken: sectors left (the next is eraseNext - 1)
+                uint32_t eraseTotal = 0;          // the sectors this erase clears (eraseNext's start)
             };
-            void toErase(S& s, bool needMark);
+            // sectors: how many from the slot's start; 0 = the whole slot.
+            void toErase(S& s, bool needMark, uint32_t sectors = 0);
+            // The sectors a whole dump wrote (header + dataLen): only those
+            // need an erase, the rest of the slot was erased before the dump.
+            uint32_t dumpSectors(const Header& h) const;
             S        _s[MAX_SLOTS];
             uint8_t  _n = 0;
             uint32_t _bytes = 0, _next = 1, _noSlot = 0, _erasedSectors = 0;

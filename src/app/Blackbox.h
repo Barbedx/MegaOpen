@@ -27,7 +27,7 @@ namespace App
     {
         constexpr uint8_t  SLOTS = 2;
         constexpr uint32_t PAGE_GAP_MS = 3;       // ~85 kB/s: 4 MB in ~50 s
-        constexpr uint32_t ERASE_GAP_MS = 1000;   // one sector a second: 4 MB in ~17 min
+        constexpr uint32_t ERASE_GAP_MS = 1000;   // one sector a second: a 200 kB dump ~50 s, 4 MB of garbage ~17 min
         constexpr uint16_t STOP_MAX = 128;        // the stop-frame reply kept (Diag::REPLY_MAX)
 
         enum class Save : uint8_t { Ok, NoSlot, Busy, Off };
