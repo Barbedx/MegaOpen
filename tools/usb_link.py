@@ -308,7 +308,8 @@ class Link:
             t, p = self.ctl.get(timeout=3)
         except queue.Empty:
             sys.exit("no HELLO reply")
-        return json.loads(p)
+        # The board's name is its own bytes: a bad one must not stop the tool.
+        return json.loads(p.decode("utf-8", "replace"))
 
     def request(self, method, path, body=b"", ctype=None, chan=0, timeout_s=10):
         head = "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nX-MegaOpen: 1\r\n" % (method, path)
@@ -334,7 +335,7 @@ class Link:
             if got != tag:
                 continue
             if t == HTTP_FAIL:
-                raise RuntimeError("link FAIL: %s" % p.decode())
+                raise RuntimeError("link FAIL: %s" % p.decode("utf-8", "replace"))
             out += p
             # The server keeps the connection: the response ends where its
             # framing says. The channel stays open for the next request.
@@ -605,14 +606,14 @@ def main():
         sig = sys.argv[2] if len(sys.argv) > 2 else "drive_no_lights"
         print(link.post_json("/api/alerts/test", {"sig": sig})[0])
         try:
-            print("EVENT", link.events.get(timeout=3).decode())
+            print("EVENT", link.events.get(timeout=3).decode("utf-8", "replace"))
         except queue.Empty:
             print("EVENT none")
     elif cmd == "events":
         while True:
             link.send(PING, payload=b"")
             try:
-                print(time.strftime("%H:%M:%S"), link.events.get(timeout=1).decode())
+                print(time.strftime("%H:%M:%S"), link.events.get(timeout=1).decode("utf-8", "replace"))
             except queue.Empty:
                 pass
     elif cmd == "watch":

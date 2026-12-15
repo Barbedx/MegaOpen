@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include <string>
 #include <vector>
@@ -175,6 +176,26 @@ void test_hello_ack_never_ends_on_a_packet()
     TEST_ASSERT_TRUE(sawBoundary);   // the case the filler is for did come up
 }
 
+void test_board_name_is_a_copy()
+{
+    // setup() builds the name in a stack buffer and returns: the session's
+    // HELLO_ACK name must not follow what later reuses that stack.
+    BoardName n;
+    {
+        char buf[40];
+        snprintf(buf, sizeof(buf), "%s-%04X", "MegaOpen", 0x4580);
+        n.set(buf);
+        memset(buf, 0xA5, sizeof(buf));   // the stack reused
+    }
+    TEST_ASSERT_EQUAL_STRING("MegaOpen-4580", n.c_str());
+    // Too long: cut, terminated; null: empty.
+    const std::string longName(100, 'Q');
+    n.set(longName.c_str());
+    TEST_ASSERT_EQUAL_UINT32(BoardName::CAP - 1, strlen(n.c_str()));
+    n.set(nullptr);
+    TEST_ASSERT_EQUAL_STRING("", n.c_str());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -189,5 +210,6 @@ int main(int, char**)
     RUN_TEST(test_long_frame_in_pieces_is_not_cut);
     RUN_TEST(test_usb_filler_on_packet_boundaries);
     RUN_TEST(test_hello_ack_never_ends_on_a_packet);
+    RUN_TEST(test_board_name_is_a_copy);
     return UNITY_END();
 }

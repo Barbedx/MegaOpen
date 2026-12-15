@@ -695,7 +695,7 @@ namespace Link
         // An rc carries its final's version: only the tag tells rc1 from rc2 ("" for a local build).
         d["tag"] = MegaOpen::releaseTag();
         d["build"] = MegaOpen::buildId();
-        d["name"] = _name;
+        d["name"] = _name.c_str();
         d["chans"] = CHANS;
         d["upMs"] = millis();
         d["via"] = tag();

@@ -276,8 +276,7 @@ class LinkSession(
         stats.update { it.copy(rxFrames = it.rxFrames + 1) }
         when (f.type) {
             Frames.HELLO_ACK -> {
-                val j = try { JSONObject(String(f.payload)) } catch (e: Exception) { JSONObject() }
-                helloWait?.complete(j)
+                helloWait?.complete(Mo.helloJson(f.payload))
             }
             Frames.HTTP_RESP -> {
                 val ch = chans.getOrNull(f.chan and 0xF) ?: return
