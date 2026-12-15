@@ -35,6 +35,7 @@ import ua.megaopen.companion.ui.shell.SettingsPage
 fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.NoCloudToken -> R.string.att_no_token
     Attention.Kind.NoBoard -> R.string.att_no_board
+    Attention.Kind.Faults -> R.string.att_faults
     Attention.Kind.NoOverlay -> R.string.att_no_overlay
     Attention.Kind.NoMediaAccess -> R.string.att_no_media
     Attention.Kind.NoMic -> R.string.att_no_mic
@@ -45,7 +46,8 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
 
 /** Where the line leads, in words: the page's own name (strings_shell). */
 @StringRes
-fun destText(dest: Dest): Int = if (dest == Dest.Service(ServicePage.Link)) R.string.page_link else when ((dest as? Dest.Settings)?.page) {
+fun destText(dest: Dest): Int = if (dest == Dest.Service(ServicePage.Link)) R.string.page_link
+else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostics else when ((dest as? Dest.Settings)?.page) {
     SettingsPage.Permissions -> R.string.page_permissions
     SettingsPage.Updates -> R.string.page_updates
     SettingsPage.Cloud -> R.string.cl_page
@@ -54,18 +56,18 @@ fun destText(dest: Dest): Int = if (dest == Dest.Service(ServicePage.Link)) R.st
 
 /**
  * The overview's action line (architecture §4.5): only while [a] is not null; the problem and
- * where to fix it, one tap away ([go] with [Attention.dest]). [height]: Dimens.Target in landscape.
+ * where to fix it, one tap away ([go]: to [Attention.dest]). [height]: Dimens.Target in landscape.
  */
 @Composable
-fun AttentionLine(a: Attention?, go: (Dest) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target) {
+fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target) {
     if (a == null) return
     Row(modifier.fillMaxWidth().heightIn(min = height)
         .background(Palette.Warn.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-        .clickable(role = Role.Button) { go(a.dest) }
+        .clickable(role = Role.Button) { go(a) }
         .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
         Icon(Icons.Filled.Warning, null, tint = Palette.Warn, modifier = Modifier.size(24.dp))
-        Text(stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = Dimens.Body, maxLines = 1,
+        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = Dimens.Body, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(stringResource(destText(a.dest)), color = Palette.Warn, fontSize = Dimens.Label, maxLines = 1)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Palette.Warn, modifier = Modifier.size(20.dp))

@@ -27,6 +27,17 @@ class AttentionTest {
 
     @Test fun nothingWrong() = assertNull(kind())
 
+    /** A block with fault codes: said with its name and count, and the line leads to «Діагностика» on that block. */
+    @Test fun aBlocksFaults() {
+        val f = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0")
+        val a = attention(up, all, s, idle, false, faults = f)!!
+        assertEquals(Attention.Kind.Faults, a.kind)
+        assertEquals(Dest.Service(ServicePage.Diagnostics), a.dest)
+        assertEquals(listOf("ВПОРСКУВАННЯ", 2, "7E0"), listOf(a.what, a.count, a.block))
+        assertEquals(Attention.Kind.NoBoard, attention(State.Waiting, all, s, idle, false, faults = f)?.kind)
+        assertEquals(Attention.Kind.Faults, attention(up, Permissions.Status(emptySet()), s, idle, true, journalPending = true, faults = f)?.kind)
+    }
+
     /** The board is up and the car was never scanned: the poller reads no block, the line leads to «Діагностика». */
     @Test fun theCarNotScanned() {
         val a = attention(up, all, s, idle, false, carScanned = false)

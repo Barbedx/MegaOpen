@@ -22,6 +22,12 @@ class RenScanHost(
 ) {
     @Volatile private var obd: JSONObject? = null
 
+    /** The block (request id, "7E0") the page opens when it starts next: set by who leads the person to it. */
+    @Volatile var target: String = ""
+
+    /** [target], once. */
+    fun takeTarget(): String = target.also { target = "" }
+
     private val _scanned = MutableStateFlow(CarFile.parse(loadCar()) != null)
     /** The car is scanned (its file holds a car): the poller reads its blocks, Overview stops asking for a scan. */
     val scanned: StateFlow<Boolean> = _scanned

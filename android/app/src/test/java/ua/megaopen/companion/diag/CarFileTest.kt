@@ -23,6 +23,7 @@ class CarFileTest {
         val engine = car[0x7E0]!!
         assertEquals("10088", engine.name)
         assertEquals("STD_A", engine.std)
+        assertEquals("СИСТЕМА ВПРЫСКА", engine.title)
         assertEquals("17FF00", engine.dtcReq)
         assertEquals("RU", engine.lang)
         assertEquals(57, engine.names.size)
@@ -38,6 +39,7 @@ class CarFileTest {
         assertNull(CarFile.parse("{not json"))
         val bare = CarFile.parse("""[{"id":"a","ecus":[{"name":"10088","doc":"INJ","bus":"can","tx":"7E0","rx":"7E8","stdType":"STD_A"}]}]""")
         assertEquals("", bare!![0x7E0]!!.dtcReq)
+        assertEquals("INJ", bare[0x7E0]!!.title)   // no name yet: the block's own
     }
 
     @Test fun theNewestCarIsTheCar() {

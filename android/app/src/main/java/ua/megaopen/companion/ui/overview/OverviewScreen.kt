@@ -65,7 +65,7 @@ fun OverviewScreen(graph: AppGraph) {
     key(s.overview.sets) {
         val pager = rememberPagerState { sets.size }
         Wide(sets, pager, live, s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-            { nav.go(Dest.Settings(SettingsPage.Updates)) }, attention, nav::go)
+            { nav.go(Dest.Settings(SettingsPage.Updates)) }, attention, { a -> follow(graph, nav, a) })
     }
 }
 
@@ -103,7 +103,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
                 { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 48.dp, note = note)
             CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
             Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
-            if (attention != null) AttentionLine(attention, nav::go, height = 48.dp)
+            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, height = 48.dp)
             else if (DeckLayout.trackRow(set)) TrackChip(live.playing, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
         }
     }
@@ -128,7 +128,7 @@ private fun rememberLive(graph: AppGraph): Live {
 @Composable
 private fun Wide(
     sets: List<BlockSet>, pager: PagerState, live: Live, voiceOn: Boolean, setVoice: (Boolean) -> Unit,
-    mark: UpdateMark?, openUpdates: () -> Unit, attention: Attention?, go: (Dest) -> Unit,
+    mark: UpdateMark?, openUpdates: () -> Unit, attention: Attention?, go: (Attention) -> Unit,
 ) {
     val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
     Column(Modifier.fillMaxSize().background(Palette.Page).padding(horizontal = Dimens.Pad, vertical = Dimens.Gap),
@@ -139,4 +139,10 @@ private fun Wide(
         Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally))
         if (DeckLayout.trackRow(set)) TrackRow(live.playing, Modifier.fillMaxWidth())
     }
+}
+
+/** The attention line's tap: to its page; for a block's faults, «Діагностика» opens on that block. */
+private fun follow(graph: AppGraph, nav: ua.megaopen.companion.ui.shell.Nav, a: Attention) {
+    if (a.block.isNotEmpty()) graph.renscan.target = a.block
+    nav.go(a.dest)
 }

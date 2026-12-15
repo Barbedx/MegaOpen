@@ -86,6 +86,24 @@ class RenScanHostTest {
         same("""{"st":"refused","code":"obd_moving"}""", h.arm())
     }
 
+    @Test fun theBlockToOpenIsGivenOnce() {
+        val h = host()
+        assertEquals("", h.takeTarget())
+        h.target = "7E0"
+        assertEquals("7E0", h.takeTarget())
+        assertEquals("", h.takeTarget())
+    }
+
+    @Test fun theScanIsKnownFromTheFile() {
+        val h = host()
+        assertFalse(h.scanned.value)
+        h.saveCar("""[{"id":"a","ecus":[]}]""")
+        assertTrue(h.scanned.value)
+        assertTrue(host().scanned.value)
+        h.saveCar("[]")
+        assertFalse(h.scanned.value)
+    }
+
     @Test fun theCarIsKeptInItsFile() {
         val h = host()
         assertEquals("", h.loadCar())

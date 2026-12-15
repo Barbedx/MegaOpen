@@ -11,6 +11,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +34,8 @@ import org.json.JSONObject
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.diag.RenScanHost
+import ua.megaopen.companion.ui.Dimens
+import ua.megaopen.companion.ui.Palette
 
 /**
  * «Діагностика»: RenScan (`../pyren-web`, pyren in TypeScript) from the app's assets in a
@@ -56,19 +61,33 @@ fun RenScanPage(graph: AppGraph) {
     // The arm and standing are the board's word: asked while the tab is on show.
     LaunchedEffect(Unit) { while (true) { graph.renscan.refresh(); delay(STATUS_MS) } }
 
+    // The page draws with the app's own colours and a driver's sizes (its style.css variables).
+    val scheme = MaterialTheme.colorScheme
+    val theme = remember(scheme) {
+        JSONObject()
+            .put("bg", css(scheme.background)).put("card", css(scheme.surface)).put("field", css(scheme.surfaceVariant))
+            .put("line", css(scheme.surfaceVariant)).put("edge", css(scheme.surfaceVariant))
+            .put("text", css(scheme.onBackground)).put("muted", css(Palette.InkDim)).put("accent", css(scheme.primary))
+            .put("ok", css(Palette.Ok)).put("warn", css(Palette.Warn)).put("bad", css(Palette.Bad))
+            .put("row", "${Dimens.Row.value.toInt()}px")
+            .toString()
+    }
+
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
         WebView(c).apply {
             // The page fills its viewport (height: 100%): a WebView left to wrap its content has none.
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            addJavascriptInterface(Bridge(graph.renscan, io, { n -> post { depth = n } }) { code -> post { evaluateJavascript(code, null) } }, "MODiag")
+            addJavascriptInterface(Bridge(graph.renscan, io, theme, { n -> post { depth = n } }) { code -> post { evaluateJavascript(code, null) } }, "MODiag")
             webViewClient = Assets(c)
             loadUrl("http://$HOST/")
             web = this
         }
     })
 }
+
+private fun css(c: Color) = "#%06X".format(c.toArgb() and 0xFFFFFF)
 
 private const val HOST = "renscan.app"
 private const val DIR = "renscan"
@@ -101,7 +120,7 @@ private class Assets(private val ctx: Context) : WebViewClient() {
 
 /** `window.MODiag` (the contract: pyren-web `src/transport/companionBridge.ts`). Called on WebView's own thread. */
 private class Bridge(
-    private val host: RenScanHost, private val io: CoroutineScope,
+    private val host: RenScanHost, private val io: CoroutineScope, private val theme: String,
     private val onDepth: (Int) -> Unit, private val js: (String) -> Unit,
 ) {
     private fun answer(id: Int, o: JSONObject) = js("window.__moDiag($id,${JSONObject.quote(o.toString())})")
@@ -124,6 +143,8 @@ private class Bridge(
     @JavascriptInterface fun loadCar(): String = host.loadCar()
     @JavascriptInterface fun saveCar(json: String) = host.saveCar(json)
     @JavascriptInterface fun nav(depth: Int) = onDepth(depth)
+    @JavascriptInterface fun theme(): String = theme
+    @JavascriptInterface fun target(): String = host.takeTarget()
     @JavascriptInterface
     fun log(line: String) {
         // Debug builds: the page's log in logcat too (tag MoRenScan), as the bench's MoBench.

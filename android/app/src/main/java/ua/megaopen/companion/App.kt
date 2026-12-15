@@ -180,11 +180,18 @@ class AppGraph(app: Application) {
             combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } },
                 cloud.state.map { it.config.hasToken }) { a, b, t -> Triple(a, b, t) },
             renscan.scanned,
+            // the first block with fault codes (the engine's first), named by the car file
+            poller.sources.map { l ->
+                l.firstOrNull { it.id.startsWith("blk_") && (it.dtc ?: 0) > 0 }?.let { s ->
+                    val tx = s.ecu.orEmpty()
+                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx)
+                }
+            }.distinctUntilChanged(),
         ) { v ->
             @Suppress("UNCHECKED_CAST") val t = v[4] as Triple<Boolean, Boolean, Boolean>
             attention(v[0] as ua.megaopen.companion.board.BoardConnection.State, v[1] as ua.megaopen.companion.perm.Permissions.Status,
                 v[2] as ua.megaopen.companion.settings.Settings.Values, v[3] as ua.megaopen.companion.update.UpdateState,
-                t.first, t.second, t.third, v[5] as Boolean)
+                t.first, t.second, t.third, v[5] as Boolean, v[6] as ua.megaopen.companion.ui.overview.BlockFaults?)
         }
             .distinctUntilChanged()
             .debounce { a -> if (a?.kind == Attention.Kind.NoBoard) BOARD_GRACE_MS else 0L }

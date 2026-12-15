@@ -1,6 +1,6 @@
 # RenScan in Companion: the «Діагностика» tab
 
-Status: 2026-12-15. Design accepted (form #382); stages 0-3 are written (this
+Status: 2026-12-15. Design accepted (form #382); stages 0-4 are written (this
 branch on rc/2.0.2, and `feat/companion` in `../pyren-web`), unit-tested,
 built as CI does and run in the emulator with no board; never run against a
 car's ECUs (§6): the bench has one board, so "MegaOpen + BenchSim" cannot be
@@ -316,6 +316,29 @@ palette and dimensions as CSS variables at load, from `Palette.kt` and
   tab on that block.
 - The old «Сервіс › Діагностика» keeps only DDT parameters and watch rows.
 
+**As built (stage 4):**
+
+- The page takes the app's colours as its CSS variables at start
+  (`MODiag.theme`, built in `RenScanPage.kt` from the Material scheme and
+  `Palette`; no colour is written twice) and, inside a host, a driver's sizes
+  (`body.host`: rows `Dimens.Row` = 64 px, buttons 56 px, text 20 px, nothing
+  under 14 px).
+- The tab opens on the car's blocks; its home (Scan, settings) is one Back
+  away. No car yet: the home.
+- While the board says the car moves (`standing` false), Scan, «Стерти
+  несправності», a command's «Виконати» and the VIN write are greyed, with
+  «Авто рухається: зупиніться» beside Scan and the clear. The board still
+  refuses them itself.
+- Overview's line «<block>: кодів несправностей N» (`Attention.Kind.Faults`,
+  right under "no board"): the first block the poller read codes in, named by
+  the car file; a tap opens the tab on that block (`RenScanHost.target`,
+  `MODiag.target`).
+- Android's Back leads back inside the tab; the status in the header follows
+  the board's link.
+
+Not done: no dialog-free arming (the arm still asks once, in a sheet), and
+the block's own menu keeps RenScan's two-letter codes (DE, SP, ...).
+
 Not in the first version: scenarios other than VIN (RenScan does not have
 them), K-line blocks (the board has no K-line; 8 of the 95 candidates), the
 ELM terminal.
@@ -378,6 +401,14 @@ the status says «MegaOpen» only with the link up («немає плати» wi
 the page's settings no longer offer to pick or delete the base; Android's
 Back leads back inside the tab (`MODiag.nav`, `__moBack`). The emulator
 itself exited twice more for no reason this branch gives (no crash record).
+
+**Stage 4, 2026-12-15 night.** Unit tests (`AttentionTest`: a block's
+faults and where the line leads; `RenScanHostTest`: the block to open is
+given once) and CI's gradle command green. The look was read from the page
+itself in desktop Chrome at the tab's size (864x636) with the app's colours
+fed through a stand-in bridge: the block list as the first screen, Scan
+greyed with its note while "moving". Not looked at in the emulator or on the
+DUDU7 (the bench was held for the 2.0.2 release).
 
 **Still not checked, and why** (the lines below this one were written before
 the emulator run): against a board. In the bench window the only board on the

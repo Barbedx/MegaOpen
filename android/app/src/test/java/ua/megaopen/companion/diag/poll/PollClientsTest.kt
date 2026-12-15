@@ -20,7 +20,7 @@ class PollClientsTest {
     private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
 
     /** [def] as a scan of the car gives it (diag/CarFile): asked with `17 FF 00`, no names. */
-    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "17FF00", "GB", emptyMap()) }
+    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
@@ -431,7 +431,7 @@ class PollClientsTest {
     /** A UDS block: `19 02 AF`, four bytes a code, the count is the entries'. */
     @Test fun aUdsBlockIsAskedWith1902AndItsCodesCounted() {
         val def = Blocks.ALL.first { it.key == "airbag" }
-        val c = BlockClient(def) { CarFile.Block(def.tx, "1", "X", "UDS", "1902AF", "GB", mapOf("9A12" to "DF031 Squib")) }
+        val c = BlockClient(def) { CarFile.Block(def.tx, "1", "X", "UDS", "AIRBAG", "1902AF", "GB", mapOf("9A12" to "DF031 Squib")) }
             .also { it.configure(true, 60_000L, 0, sink) }
         step(c, 0) { ok("6180" + "00".repeat(20)) }
         assertEquals("1902AF", step(c, 10) { ok("5902FF" + "9A1213C9" + "010200 08".replace(" ", "")) }!!.hex)

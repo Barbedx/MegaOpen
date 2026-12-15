@@ -15,12 +15,12 @@ object CarFile {
     const val NAME = "car.json"
 
     /**
-     * One block on the car's CAN. [dtcReq] the faults request in hex (`17FF00`, `1902AF`), ""
+     * One block on the car's CAN. [title] its name for a person in [lang] ("ВПОРСКУВАННЯ"). [dtcReq] the faults request in hex (`17FF00`, `1902AF`), ""
      * when the block has no list of codes (pyren's FAILFLAG kind); [names] code (four hex
      * digits) -> the dealer's number and text in [lang].
      */
     data class Block(
-        val tx: Int, val name: String, val doc: String, val std: String,
+        val tx: Int, val name: String, val doc: String, val std: String, val title: String,
         val dtcReq: String, val lang: String, val names: Map<String, String>,
     )
 
@@ -37,6 +37,7 @@ object CarFile {
             val names = poll?.optJSONObject("names")
             out[tx] = Block(
                 tx = tx, name = e.optString("name"), doc = e.optString("doc"), std = e.optString("stdType"),
+                title = poll?.optString("title").orEmpty().ifEmpty { e.optString("doc") },
                 dtcReq = poll?.optString("dtcReq").orEmpty().uppercase(), lang = poll?.optString("lang").orEmpty(),
                 names = names?.keys()?.asSequence()?.associate { it.uppercase() to names.optString(it) } ?: emptyMap(),
             )
