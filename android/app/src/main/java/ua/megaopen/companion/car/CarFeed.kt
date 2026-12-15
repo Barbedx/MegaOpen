@@ -193,6 +193,15 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
         /** A live request that takes longer is given up (the next round asks again). */
         const val LIVE_TIMEOUT_MS = 2_000L
 
+        /**
+         * Night for the «Як надворі» scene (position or dipped lamps on); null when [f] says nothing
+         * about the lamps: no frame, or a board answer older than [FRESH_MS] (source "none", its values
+         * empty). The scene keeps the last known value then: on a late answer the empty frame read as
+         * "lamps off" and the scene went day for a moment (owner, 2026-12-15, boot 2151: "мигає").
+         */
+        fun night(f: Frame?): Boolean? =
+            if (f == null || (f.source == "none" && !f.byHand)) null else f.state.lamps.let { it.dipped || it.position }
+
         /** Is [sig] on (has a value, not 0) in a board frame; null when [f] is not a fresh board frame (can't tell now). */
         fun boardOn(f: Frame?, sig: String): Boolean? =
             if (f == null || f.source != "board") null else (f.values[sig] ?: 0.0) != 0.0

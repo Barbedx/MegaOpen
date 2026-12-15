@@ -72,6 +72,25 @@ class CarFrameTest {
         assertEquals(null, CarFeed.boardOn(null, "drive_no_lights"))
     }
 
+    @Test fun theNightSceneKeepsItsLastValueWhileTheBoardIsLate() {
+        // boot 2151 (2026-12-15): a late answer made a "none" frame with no values, read as "lamps off",
+        // and the «Як надворі» scene went day for a moment. Such a frame says nothing (null): GfxController keeps the last value.
+        val lit = CarFeed.Frame(CarFrame.state(mapOf(Sig.LIGHT_DIP to 1.0), false, false), mapOf(Sig.LIGHT_DIP to 1.0), "board")
+        assertEquals(true, CarFeed.night(lit))
+        assertEquals(true, CarFeed.night(CarFeed.Frame(CarFrame.state(mapOf(Sig.LIGHT_POS to 1.0), false, false), mapOf(Sig.LIGHT_POS to 1.0), "board")))
+        assertEquals(false, CarFeed.night(CarFeed.Frame(CarFrame.state(emptyMap(), false, false), mapOf(Sig.SPEED to 50.0), "board")))
+        val late = CarFeed.Frame(CarFrame.state(emptyMap(), false, false), emptyMap(), "none")
+        assertEquals(null, CarFeed.night(late))
+        assertEquals(null, CarFeed.night(null))
+        // the car by hand and the demo speak for themselves
+        assertEquals(true, CarFeed.night(CarFeed.byHand(late, lit.state)))
+        assertEquals(false, CarFeed.night(late.copy(source = "demo")))
+        // the sequence the scene sees: lit, late, late, lit -> never day in between
+        var night = false
+        val seen = listOf(lit, late, late, lit).map { f -> CarFeed.night(f)?.let { night = it }; night }
+        assertEquals(listOf(true, true, true, true), seen)
+    }
+
     @Test fun theSameAnswerTwiceIsOneFrame() {
         // StateFlow passes a value only when it is not equal to the last: a parked car, no new frames.
         val a = JSONObject("""{"t":1,"v":{"speed":[0,10],"door_fl":[1,20]}}""")

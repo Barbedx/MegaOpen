@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.megaopen.carview.gfx.Backend
@@ -30,6 +31,7 @@ import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.carview.gfx.Thermal
 import ua.megaopen.companion.App
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.car.CarFeed
 
 /**
  * The graphics of every live car view (docs/design/companion-graphics.md §3, §6): the stored
@@ -55,7 +57,9 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
     val deviceClass: StateFlow<DeviceClass.Stored?> = _deviceClass
 
     private var config = GfxConfig()
-    private var night = false
+    private val _night = MutableStateFlow(false)
+    /** Night for the «Як надворі» scene: the last known lamps ([CarFeed.night]), kept while the board is late or gone. */
+    val night: StateFlow<Boolean> = _night
     private val views = ArrayList<View>()
     private var touched: View? = null
     private var probing = false
@@ -170,8 +174,8 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             }
         }
         s.launch {
-            graph.car.frames.map { f -> f?.state?.lamps?.let { it.dipped || it.position } ?: false }.distinctUntilChanged().collect {
-                night = it
+            graph.car.frames.mapNotNull(CarFeed::night).distinctUntilChanged().collect {
+                _night.value = it
                 refreshAll()
             }
         }
@@ -226,7 +230,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         val on = GfxTuner.surfaceOf(v.surface, live.any { it !== v }, focused = v === focus || v !in live)
         if (on != v.drawnOn) Log.i(TAG, "gfx ${v.name}: surface ${v.drawnOn.id} → ${on.id}")
         v.drawnOn = on
-        if (v.tuner.update(GfxTuner.Inputs(v.config, cls, on, night, _thermal.value))) v.onParams?.invoke(v.tuner.params)
+        if (v.tuner.update(GfxTuner.Inputs(v.config, cls, on, _night.value, _thermal.value))) v.onParams?.invoke(v.tuner.params)
         publish(v, live)
     }
 
