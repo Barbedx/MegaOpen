@@ -172,13 +172,13 @@ object BoardFlash {
             @Suppress("UNREACHABLE_CODE") null
         }
 
-    /** The port over the app's links: the first one up (USB, then Bluetooth), its session as the token. */
-    class LinkPort(private val links: List<Link>) : Port {
-        private fun up(): Pair<Link, MoUp>? = links.firstNotNullOfOrNull { l -> l.mo.value?.let { l to it } }
+    /** The port over the USB link: its session as the token. */
+    class LinkPort(private val link: Link) : Port {
+        private fun up(): Pair<Link, MoUp>? = link.mo.value?.let { link to it }
 
         override fun current(): Pair<Any, Mo.Hello>? = up()?.let { it.second.session to it.second.hello }
 
-        override fun foreign(): Pair<Any, Mo.Hello>? = links.firstNotNullOfOrNull { it.foreign.value }
+        override fun foreign(): Pair<Any, Mo.Hello>? = link.foreign.value
 
         override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result {
             val (link, _) = up() ?: throw IOException("no link")

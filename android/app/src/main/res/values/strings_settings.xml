@@ -9,11 +9,9 @@
 
     <!-- links to the Permissions page -->
     <string name="set_to_permissions">Permissions</string>
-    <string name="set_ble_not_allowed">Bluetooth is not allowed: the board cannot be chosen</string>
     <string name="set_overlay_missing">No permission to draw over other apps: the window cannot come up</string>
 
     <!-- Connection -->
-    <string name="set_ble_state">Now</string>
 
     <!-- Tyres -->
     <string name="set_tyre_progress">Learning the normal</string>

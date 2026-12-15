@@ -30,7 +30,6 @@ class SettingsFileTest {
     /** One change per field the file carries, each away from the default. */
     private val oneField: Map<String, Settings.Values> = mapOf(
         "voiceOn" to base.copy(voiceOn = false),
-        "connMode" to base.copy(connMode = ConnMode.Ble),
         "autostart" to base.copy(autostart = false),
         "voiceLang" to base.copy(voiceLang = "en"),
         "volume" to base.copy(volume = 42),
@@ -77,7 +76,7 @@ class SettingsFileTest {
     @Test fun allFieldsAtOnceRoundTrip() {
         val all = oneField.values.fold(base) { acc, v ->
             acc.copy(
-                voiceOn = acc.voiceOn && v.voiceOn, connMode = if (v.connMode != base.connMode) v.connMode else acc.connMode,
+                voiceOn = acc.voiceOn && v.voiceOn,
                 autostart = acc.autostart && v.autostart, voiceLang = if (v.voiceLang != base.voiceLang) v.voiceLang else acc.voiceLang,
                 volume = minOf(acc.volume, v.volume), others = acc.others || v.others, pre = acc.pre || v.pre,
                 off = acc.off + v.off, phrases = acc.phrases + v.phrases, repeat = acc.repeat + v.repeat,
@@ -95,11 +94,10 @@ class SettingsFileTest {
     }
 
     @Test fun deviceKeysAreNotInTheFile() {
-        val dev = base.copy(host = "10.0.0.7", bleAddress = "AA:BB:CC:DD:EE:FF", bleName = "MegaOpen-8428",
-            installedTag = "v1.20.6", pendingTag = "v1.21.0-rc1", gfxClass = DeviceClass.Stored(GpuClass.C, "fp1", "Mali-G52"))
+        val dev = base.copy(installedTag = "v1.20.6", pendingTag = "v1.21.0-rc1", gfxClass = DeviceClass.Stored(GpuClass.C, "fp1", "Mali-G52"))
         val text = SettingsFile.encode(dev)
         for (k in SettingsFile.DEVICE_KEYS + listOf("gfxClass", "loaded")) assertFalse(k, keysOf(JSONObject(text)).contains(k))
-        for (s in listOf("10.0.0.7", "AA:BB:CC", "MegaOpen-8428", "v1.20.6", "v1.21.0-rc1", "Mali-G52")) assertFalse(s, text.contains(s))
+        for (s in listOf("v1.20.6", "v1.21.0-rc1", "Mali-G52")) assertFalse(s, text.contains(s))
         assertEquals(text, SettingsFile.encode(base))                 // the device's keys change nothing in the file
         // and taking a file keeps this device's own values
         val other = base.copy(volume = 10)
@@ -129,7 +127,6 @@ class SettingsFileTest {
             JSONObject(good.toString()).put("volume", "loud").toString(),
             JSONObject(good.toString()).put("volume", 1.5).toString(),
             JSONObject(good.toString()).put("voiceOn", 1).toString(),
-            JSONObject(good.toString()).put("connMode", "carrier-pigeon").toString(),
             JSONObject(good.toString()).put("off", JSONArray().put(1)).toString(),
             JSONObject(good.toString()).put("phrases", JSONArray()).toString(),
             JSONObject(good.toString()).put("car", JSONObject(good.getJSONObject("car").toString()).put("finish", "CHROME")).toString(),

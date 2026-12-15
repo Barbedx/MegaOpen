@@ -10,7 +10,6 @@ import ua.megaopen.companion.link.HttpWire
 
 class BoardSettingsTest {
     private class Fake(val code: Int = 200, val reply: String = "{}") : Board {
-        override val via = Board.Via.Usb
         override val label = "fake"
         override val fw = "2.0.0"
         val sent = ArrayList<Triple<String, String, String>>()

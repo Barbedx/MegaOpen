@@ -12,12 +12,11 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * The app's settings as the file the board keeps on GitHub (`<device>/config/app.json`,
  * docs/design/cloud-sync.md §2.4): [Settings.Values] ↔ JSON, pure.
  *
- * The file is about the car, not the device: [DEVICE_KEYS] (`host`, `bleAddress`, `bleName`,
- * `installedTag`, `pendingTag`, `gfx_class`, the shared route's `routeOn`, `routeTopic`, `routeApp`, the OBD bridge's `obdBridge`) never go in, and on the way back they keep the
+ * The file is about the car, not the device: [DEVICE_KEYS] (`installedTag`, `pendingTag`, `gfx_class`, the shared route's `routeOn`, `routeTopic`, `routeApp`, the OBD bridge's `obdBridge`) never go in, and on the way back they keep the
  * device's own values. Shape (version [VERSION]):
  *
  * ```
- * { "v": 2, "voiceOn", "connMode", "autostart", "voiceLang", "volume", "others", "pre",
+ * { "v": 3, "voiceOn", "autostart", "voiceLang", "volume", "others", "pre",
  *   "notify", "window", "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
  *   "car": {paint, finish, rims, head, position, autoPip, demo, body, doorWhen, doorSize,
  *           doorCarOnly, doorOpacity, pageOpacity, plate: {text, country} | null, slotCar, road, dev},
@@ -27,14 +26,15 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * [decode] checks the whole file before anything is taken: not a JSON object, or any known key
  * with the wrong type (or an unknown enum name) gives null and no setting changes. A key the file
  * does not have keeps the base's value; keys it has that this app does not know are ignored.
+ * v3 (2.0) dropped `connMode` (the board is on USB only): a v2 file's `connMode` is ignored like any unknown key.
  * Values are brought in range the way [Settings] reads them, so what [decode] gives is what the
  * store reads back (no false "changed" after a file is taken).
  */
 object SettingsFile {
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** The device's own keys (Settings' DataStore names), never in the file. */
-    val DEVICE_KEYS = setOf("host", "bleAddress", "bleName", "installedTag", "pendingTag", "gfx_class",
+    val DEVICE_KEYS = setOf("installedTag", "pendingTag", "gfx_class",
         // «Маршрут з телефону»: the topic pairs the owner's phone with this head unit (a secret: whoever
         // has it can send the head unit somewhere); the switch and the app go with it
         "routeOn", "routeTopic", "routeApp",
@@ -56,7 +56,7 @@ object SettingsFile {
         val repeat = JSONObject().also { o -> v.repeat.toSortedMap().forEach { (k, s) -> o.put(k, s) } }
         return JSONObject()
             .put("v", VERSION)
-            .put("voiceOn", v.voiceOn).put("connMode", v.connMode.key).put("autostart", v.autostart)
+            .put("voiceOn", v.voiceOn).put("autostart", v.autostart)
             .put("voiceLang", v.voiceLang).put("volume", v.volume).put("others", v.others).put("pre", v.pre)
             .put("notify", v.notify).put("window", v.window)
             .put("off", JSONArray(v.off.sorted()))
@@ -82,8 +82,6 @@ object SettingsFile {
 
     private fun read(o: JSONObject, b: Settings.Values): Settings.Values {
         val ver = if (o.has("v")) o.int("v", 0) else 1
-        val conn = o.str("connMode", b.connMode.key)
-        val connMode = ConnMode.entries.firstOrNull { it.key == conn } ?: throw Bad("connMode")
         val off = o.arr("off")?.let { a -> (0 until a.length()).map { a.get(it) as? String ?: throw Bad("off") }.toSet() } ?: b.off
         val phrases = o.obj("phrases")?.let { p ->
             p.keys().asSequence().associateWith { (p.get(it) as? String ?: throw Bad("phrases")).trim() }.filterValues { it.isNotBlank() }
@@ -102,7 +100,6 @@ object SettingsFile {
         } ?: b.overview
         return b.copy(
             voiceOn = o.bool("voiceOn", b.voiceOn),
-            connMode = connMode,
             autostart = o.bool("autostart", b.autostart),
             voiceLang = o.str("voiceLang", b.voiceLang),
             volume = o.int("volume", b.volume).coerceIn(0, 100),

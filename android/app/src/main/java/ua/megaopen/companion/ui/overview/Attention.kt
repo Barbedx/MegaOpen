@@ -15,14 +15,12 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(val kind: Kind, val dest: Dest) {
     /** By importance: the first that holds wins. */
-    enum class Kind { NoBoard, BoardLost, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
+    enum class Kind { NoBoard, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
 }
 
 /**
  * The most important problem, or null. Pure (AttentionTest).
- *  - [Attention.Kind.NoBoard]: searching, not found, or the one allowed way is not up
- *    (never while Starting) → settings/connection;
- *  - [Attention.Kind.BoardLost]: the WiFi board stopped answering → settings/connection;
+ *  - [Attention.Kind.NoBoard]: no board up on USB (never while Starting) → service/link (the USB devices the head unit sees);
  *  - [Attention.Kind.NoOverlay]: no «over other apps» while the door window or the alert
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
@@ -42,12 +40,10 @@ fun attention(
     journalPending: Boolean = false,
 ): Attention? {
     fun missing(k: Permissions.Kind) = !perms.has(k) && k !in perms.unavailable
-    val connection = Dest.Settings(SettingsPage.Connection)
+    val link = Dest.Service(ServicePage.Link)
     val permissions = Dest.Settings(SettingsPage.Permissions)
     return when {
-        state is BoardConnection.State.Searching || state is BoardConnection.State.NotFound ||
-            state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, connection)
-        state is BoardConnection.State.Lost -> Attention(Attention.Kind.BoardLost, connection)
+        state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)

@@ -49,6 +49,4 @@
     <string name="perm_mic_why">The music\'s beat on the board</string>
     <string name="perm_install">Install updates</string>
     <string name="perm_install_why">The app updates itself from GitHub</string>
-    <string name="perm_bluetooth">Bluetooth</string>
-    <string name="perm_bluetooth_why">Finding the board on Bluetooth</string>
 </resources>

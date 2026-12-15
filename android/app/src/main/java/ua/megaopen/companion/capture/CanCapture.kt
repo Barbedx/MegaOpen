@@ -75,7 +75,7 @@ class CanCapture(private val dir: File, private val say: (String) -> Unit, priva
         if (!s.ring && !s.live) synchronized(marks) { marks.clear(); write("marks.json", "{}") }
     }
 
-    /** Every session ([BoardLogs.sessionsOf]): the boot checked, the live stream while «Живий потік» is on. */
+    /** Every session (the USB link's, [ua.megaopen.companion.link.Link.mo]): the boot checked, the live stream while «Живий потік» is on. */
     fun start(scope: CoroutineScope, sessions: Flow<MoUp?>) {
         scope.launch {
             sessions.distinctUntilChanged { a, b -> a?.session === b?.session }.collectLatest { up ->

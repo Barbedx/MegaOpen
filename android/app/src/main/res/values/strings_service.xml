@@ -9,10 +9,6 @@
     <string name="svc_link_now">Now</string>
     <string name="svc_fw_none">Firmware: not known (no board)</string>
     <string name="svc_link_usb">USB</string>
-    <string name="svc_link_ble">Bluetooth</string>
-    <string name="svc_link_wifi">WiFi</string>
-    <string name="svc_way_off">Not used (Settings › Connection)</string>
-    <string name="svc_wifi_idle">Not tried now</string>
     <string name="svc_link_app">This app</string>
     <string name="svc_slot_none">The menu has not said its window yet</string>
 

@@ -107,10 +107,10 @@ class IndicatorLatch(private val holdMs: Long = 800) {
  */
 class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Boolean = { false }) {
     /**
-     * The way to the board and when it last answered: [via] null = no board;
-     * [lastMs] (System.currentTimeMillis) 0 = no answer yet on this way.
+     * The board and when it last answered: [up] false = no board;
+     * [lastMs] (System.currentTimeMillis) 0 = no answer yet.
      */
-    data class Link(val via: Board.Via? = null, val lastMs: Long = 0)
+    data class Link(val up: Boolean = false, val lastMs: Long = 0)
 
     /**
      * [state]: what the car view shows; [values]: the signals as they came
@@ -127,7 +127,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
     val frames: StateFlow<Frame?> = _frames
 
     private val _links = MutableStateFlow(Link())
-    /** The way to the board and when it last answered the feed (the link badge). */
+    /** The board and when it last answered the feed (the link badge). */
     val links: StateFlow<Link> = _links
 
     /** The car screen's controls (and its adb test intent): while set, every frame shows this state. */
@@ -145,7 +145,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                     val path = CarFrame.query()
                     while (true) {
                         val b = board.value
-                        if (b?.via != _links.value.via) _links.value = Link(b?.via)
+                        if ((b != null) != _links.value.up) _links.value = Link(b != null)
                         val got = if (b == null) null else try {
                             val r = b.request("GET", path, timeoutMs = LIVE_TIMEOUT_MS)
                             if (r.code != 200) throw IOException("HTTP ${r.code}")
@@ -155,7 +155,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                         } catch (e: Exception) {
                             null
                         }
-                        if (got != null) { fromBoard = got; _links.value = Link(b?.via, System.currentTimeMillis()) }
+                        if (got != null) { fromBoard = got; _links.value = Link(true, System.currentTimeMillis()) }
                         delay(if (got == null) 1_000 else boardEveryMs)
                     }
                 }

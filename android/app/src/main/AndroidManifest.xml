@@ -2,17 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The board on the head unit's USB (docs/design/usb-link.md); WiFi without it. -->
+    <!-- The board on the head unit's USB (docs/design/usb-link.md), the only way to it since 2.0. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <!-- Or on Bluetooth LE: the board's link service (docs/design/usb-link.md). -->
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The Visualizer test («Музика з планшета»): hearing the output mix. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- A precondition of the connectedDevice foreground service. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -25,17 +22,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The app updates itself from GitHub; Android still asks each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
-    <!-- Bluetooth: Android 12+ asks for these two at run time; the scan never
-         finds a location. Older Android: the legacy pair, and a scan needs location. -->
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="s" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
 
     <!-- Service › Мікрофон і голос lists the voice packages by name (voice/VoiceSnapshot.kt); Android 11+ hides the rest without this.
          Kept on purpose (owner, 2026-12-15): the voice-assistant snapshot must see every installed voice package,
@@ -55,7 +41,7 @@
         </intent>
     </queries>
 
-    <!-- The board speaks plain HTTP on the car's own network (WiFi without USB). -->
+    <!-- Settings › Board loads http://megaopen.board/, answered inside the app (ui/BoardScreen.kt), never on a network. -->
     <application
         android:name=".App"
         android:allowBackup="false"

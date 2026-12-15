@@ -5,11 +5,7 @@
 
     <!-- The connection, in the notification, on Home and in Diagnostics -->
     <string name="state_starting">Starting…</string>
-    <string name="state_searching">Looking for the board…</string>
-    <string name="state_not_found">No board found, looking again</string>
     <string name="state_usb">On USB: %1$s</string>
-    <string name="state_wifi">On WiFi: %1$s</string>
-    <string name="state_lost">No answer from %1$s</string>
 
     <string name="tab_board">Board</string>
 
@@ -58,7 +54,7 @@
     <string name="voice_phrase_note">An empty phrase says the default (grey). {v} is replaced by the value.</string>
 
     <!-- The board's page -->
-    <string name="board_none">No board yet: plug it into USB, choose it on Bluetooth, or let the app find it on WiFi (More › Connection).</string>
+    <string name="board_none">No board: plug it into the head unit\'s USB (Service › Link shows what the USB sees).</string>
     <string name="board_unreachable">The board did not answer: %1$s</string>
     <string name="board_saved">Saved: %1$s</string>
     <string name="board_not_saved">Not saved: %1$s</string>
@@ -68,13 +64,7 @@
 
     <!-- Connection -->
     <string name="conn_title">Connection</string>
-    <string name="conn_note">On USB the app needs nothing here. On WiFi it finds the board by itself on this network; type an address only if it does not.</string>
-    <string name="conn_host">Board address</string>
-    <string name="conn_host_auto">empty: find it</string>
-    <string name="conn_find">Find</string>
-    <string name="conn_finding">Looking…</string>
-    <string name="conn_found">Board at %1$s</string>
-    <string name="conn_not_found">No board on this network</string>
+    <string name="conn_note">The board is on the head unit\'s USB, the only way to it: nothing to choose. Service › Link shows the link.</string>
     <string name="conn_autostart">Start with the head unit</string>
     <string name="conn_autostart_note">If the head unit closes background apps, exempt this one from battery optimisation or put it on its auto-start list.</string>
     <string name="obd_title">OBD bridge</string>
@@ -119,42 +109,8 @@
     <string name="window_on">A window over other apps</string>
     <string name="window_note">Every alert and every popup of your own rules (a gear) for a moment over the map or the player. Needs the "Display over other apps" permission.</string>
     <string name="notify_note">On the screen while the alert lasts (lights still off), gone when it is fixed.</string>
-    <!-- Bluetooth, now playing -->
-    <string name="state_ble">On Bluetooth: %1$s</string>
     <string name="state_waiting_usb">Waiting for the board on USB</string>
-    <string name="state_waiting_ble">Waiting for the board on Bluetooth</string>
-    <string name="diag_usb_off">USB: not used (the connection setting)</string>
-    <string name="ble_off">Bluetooth: not used</string>
-    <string name="ble_no_board">Bluetooth: no board chosen (More › Connection)</string>
-    <string name="ble_no_permission">Bluetooth: not allowed (More › Connection)</string>
-    <string name="ble_adapter_off">Bluetooth is off on this device</string>
-    <string name="ble_connecting">Bluetooth: connecting to %1$s (try %2$d)</string>
-    <string name="ble_pairing">Bluetooth: pairing with %1$s; confirm it if Android asks</string>
-    <string name="ble_up">Bluetooth: %1$s, firmware %2$s</string>
-    <string name="ble_retry">Bluetooth: %1$s did not answer (%2$s), next try in %3$d s</string>
-    <string name="ble_hint">Not found? On the board set Board › Bluetooth to any mode but «Off» («App on the head unit only» is the link alone).</string>
-    <string name="wifi_searching">WiFi: looking on this network…</string>
-    <string name="wifi_not_found">WiFi: not found, next search in %1$d s</string>
-    <string name="wifi_lost">WiFi: %1$s does not answer, next try in %2$d s</string>
-    <string name="conn_mode">How to reach the board</string>
-    <string name="conn_mode_auto">Auto: USB, then Bluetooth, then WiFi</string>
-    <string name="conn_mode_usb">USB only</string>
-    <string name="conn_mode_ble">Bluetooth only</string>
-    <string name="conn_mode_wifi">WiFi only</string>
-    <string name="conn_ble">Bluetooth board</string>
-    <string name="conn_ble_none">None chosen yet</string>
-    <string name="conn_ble_chosen">%1$s (%2$s)</string>
-    <string name="conn_ble_pick">Choose</string>
-    <string name="conn_ble_forget">Forget</string>
-    <string name="conn_ble_off">Turn Bluetooth on first</string>
-    <string name="pick_title">Choose the board</string>
-    <string name="pick_scanning">Looking for boards near by…</string>
-    <string name="pick_none">No board found.</string>
-    <string name="pick_paired">paired</string>
-    <string name="pick_rssi">%1$d dBm</string>
-    <string name="pick_cancel">Cancel</string>
-    <string name="pick_location_note">Android before 12 also needs Location turned on to scan.</string>
-    <string name="diag_link_stats">Frames in %1$d, out %2$d, bad bytes %3$d; requests %4$d, failed %5$d; the board\'s internet %6$d</string>
+    <string name="diag_link_stats">Frames in %1$d, out %2$d, bad bytes %3$d; requests %4$d, failed %5$d</string>
     <string name="media_access_restricted">Greyed out or «restricted setting»? Open App info, ⋮ at the top right, «Allow restricted settings», then press the button above again.</string>
     <string name="media_access_adb">No such screen on this head unit: over adb, adb shell cmd notification allow_listener %1$s. Or take the track from the head unit itself: the board\'s «Track source» = hu or auto.</string>
     <string name="media_none">Nothing plays</string>
@@ -236,8 +192,6 @@
     <string name="car_src_none">no car data</string>
     <string name="car_error">3D error: %1$s</string>
     <string name="link_usb">USB</string>
-    <string name="link_ble">BLE</string>
-    <string name="link_wifi">WiFi</string>
     <string name="link_none">no board</string>
     <string name="link_age_s">%1$d s</string>
     <string name="link_age_m">%1$d min</string>

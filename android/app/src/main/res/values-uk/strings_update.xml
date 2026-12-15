@@ -2,7 +2,7 @@
 <!-- Налаштування › Оновлення (ui/settings/pages/UpdatesPage, update/UpdateRunner): пакет P03. -->
 <resources>
     <string name="update_app">Апка %1$s</string>
-    <string name="update_board">Плата %1$s (%2$s)</string>
+    <string name="update_board">Плата %1$s</string>
     <string name="update_board_none">Плата: не підключена</string>
     <string name="update_pre">Тестові випуски (rc)</string>
     <string name="update_pre_note">Ще й кандидати в реліз, до фінальної версії</string>

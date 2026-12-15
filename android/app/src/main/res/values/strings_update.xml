@@ -2,7 +2,7 @@
 <!-- Settings › Updates (ui/settings/pages/UpdatesPage, update/UpdateRunner): package P03. -->
 <resources>
     <string name="update_app">App %1$s</string>
-    <string name="update_board">Board %1$s (%2$s)</string>
+    <string name="update_board">Board %1$s</string>
     <string name="update_board_none">Board: not connected</string>
     <string name="update_pre">Test versions (rc)</string>
     <string name="update_pre_note">Release candidates too, before they are final</string>

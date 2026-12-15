@@ -10,7 +10,6 @@
 
     <!-- the action line -->
     <string name="att_no_board">Немає плати</string>
-    <string name="att_board_lost">Плата не відповідає</string>
     <string name="att_no_overlay">Немає дозволу «поверх інших»</string>
     <string name="att_no_media">Немає доступу до медіа</string>
     <string name="att_no_mic">Немає мікрофона для ритму</string>

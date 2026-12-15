@@ -50,7 +50,7 @@ import ua.megaopen.companion.board.Board
 import java.io.File
 
 /**
- * The board's own settings page, whichever way the board is reached. The page
+ * The board's own settings page, over the USB link. The page
  * is loaded from http://megaopen.board/, which never reaches a network: every
  * GET of that host is answered through [Board] here, and the page's API calls
  * (web/js/10-api.js) go through window.MOLink, since an intercepted request
@@ -166,7 +166,7 @@ private class Bridge(private val ctx: Context, private val board: Board, private
                 val hj = JSONObject(headersJson.ifEmpty { "{}" })
                 val h = hj.keys().asSequence().associateWith { hj.getString(it) }
                 val body = if (bodyB64.isEmpty()) null else Base64.decode(bodyB64, Base64.NO_WRAP)
-                val r = board.request(method, path, h, body, if (path.startsWith("/ota/")) 180_000 else 20_000)
+                val r = board.request(method, path, h, body, 20_000)
                 js("window.__moDone($id,${r.code},${JSONObject.quote(r.type)},'${Base64.encodeToString(r.body, Base64.NO_WRAP)}')")
             } catch (e: Exception) {
                 js("window.__moDone($id,-1,'',${JSONObject.quote(e.message ?: "link")})")

@@ -27,13 +27,13 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.ServicePage
 import ua.megaopen.companion.ui.shell.SettingsPage
 
 /** What the line says for [kind]. */
 @StringRes
 fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.NoBoard -> R.string.att_no_board
-    Attention.Kind.BoardLost -> R.string.att_board_lost
     Attention.Kind.NoOverlay -> R.string.att_no_overlay
     Attention.Kind.NoMediaAccess -> R.string.att_no_media
     Attention.Kind.NoMic -> R.string.att_no_mic
@@ -43,8 +43,7 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
 
 /** Where the line leads, in words: the page's own name (strings_shell). */
 @StringRes
-fun destText(dest: Dest): Int = when ((dest as? Dest.Settings)?.page) {
-    SettingsPage.Connection -> R.string.page_connection
+fun destText(dest: Dest): Int = if (dest == Dest.Service(ServicePage.Link)) R.string.page_link else when ((dest as? Dest.Settings)?.page) {
     SettingsPage.Permissions -> R.string.page_permissions
     SettingsPage.Updates -> R.string.page_updates
     else -> R.string.sec_settings

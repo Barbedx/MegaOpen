@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import ua.megaopen.companion.R
-import ua.megaopen.companion.link.BlePermissions
 import ua.megaopen.companion.media.MediaListener
 import ua.megaopen.companion.service.AlertWindow
 import ua.megaopen.companion.service.CompanionService
@@ -29,7 +28,7 @@ import ua.megaopen.companion.service.CompanionService
  * system screen), [rememberPermissionRequest] after a runtime answer.
  */
 class Permissions(private val app: Application) {
-    /** The six, in the page's order. [title]: its name; [why]: what it is for, one line. */
+    /** The five, in the page's order. [title]: its name; [why]: what it is for, one line. */
     enum class Kind(@StringRes val title: Int, @StringRes val why: Int) {
         /** The service's notification and the alerts' (Android 13+ asks at run time). */
         Notifications(R.string.perm_notifications, R.string.perm_notifications_why),
@@ -41,8 +40,6 @@ class Permissions(private val app: Application) {
         Mic(R.string.perm_mic, R.string.perm_mic_why),
         /** Installing the app's own update (canRequestPackageInstalls). */
         Install(R.string.perm_install, R.string.perm_install_why),
-        /** Finding and connecting to the board on Bluetooth (BlePermissions.scan: before Android 12 the location). */
-        Bluetooth(R.string.perm_bluetooth, R.string.perm_bluetooth_why),
     }
 
     /**
@@ -75,7 +72,6 @@ class Permissions(private val app: Application) {
         if (Build.VERSION.SDK_INT < 26) un += Kind.Overlay else if (AlertWindow.allowed(app)) g += Kind.Overlay
         if (has(Manifest.permission.RECORD_AUDIO)) g += Kind.Mic
         if (Build.VERSION.SDK_INT < 26 || app.packageManager.canRequestPackageInstalls()) g += Kind.Install
-        if (BlePermissions.has(app, BlePermissions.scan)) g += Kind.Bluetooth
         return Status(g, un)
     }
 
@@ -88,7 +84,6 @@ class Permissions(private val app: Application) {
     fun runtime(k: Kind): Array<String> = when (k) {
         Kind.Notifications -> if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
         Kind.Mic -> arrayOf(Manifest.permission.RECORD_AUDIO)
-        Kind.Bluetooth -> BlePermissions.scan
         else -> emptyArray()
     }
 
@@ -112,7 +107,7 @@ class Permissions(private val app: Application) {
             )
             Kind.Overlay -> listOf(Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
             Kind.Install -> if (Build.VERSION.SDK_INT >= 26) listOf(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg)) else emptyList()
-            Kind.Mic, Kind.Bluetooth -> emptyList()
+            Kind.Mic -> emptyList()
         }
         return own + details
     }

@@ -20,7 +20,7 @@ import ua.megaopen.companion.board.BoardConnection
 
 /**
  * Now playing to the board (`POST /api/app/media`, then `/api/app/art` when
- * the board asks for the cover), over whichever way the board is reached:
+ * the board asks for the cover), over the USB link:
  * on a change (300 ms quiet first), on every (re)connection, and every 20 s
  * while a session lasts (the board forgets the app's source a minute after
  * the last post). "none" once when the session is gone. A refusal (4xx/5xx,
@@ -125,8 +125,6 @@ class MediaSender(private val scope: CoroutineScope, private val watch: MediaWat
 
     private fun linkKey(s: BoardConnection.State): String? = when (s) {
         is BoardConnection.State.Usb -> "usb:" + s.name
-        is BoardConnection.State.Ble -> "ble:" + s.name
-        is BoardConnection.State.Wifi -> "wifi:" + s.host
         else -> null
     }
 

@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -17,12 +16,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import ua.megaopen.companion.BuildConfig
-import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.Frames
 import ua.megaopen.companion.link.TcpPipe
 import ua.megaopen.companion.link.UsbLink
-import ua.megaopen.companion.settings.ConnMode
-import ua.megaopen.companion.settings.Settings
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -82,8 +78,7 @@ class BoardConnectionTest {
         val ctx = ContextWrapper(null)
         val usb = UsbLink(ctx, scope)
         usb.bench = TcpPipe.Target("127.0.0.1", server.localPort)
-        val settings = MutableStateFlow(Settings.Values(loaded = true, connMode = ConnMode.Usb))
-        return BoardConnection(scope, settings, usb, BleLink(ctx, scope))
+        return BoardConnection(scope, usb)
     }
 
     @Test fun aPipeDyingDuringHelloEndsOnlyThatAttempt() = runBlocking {

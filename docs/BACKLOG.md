@@ -17,6 +17,50 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (fix/companion-no-1x) — the board's web page in Companion
+  cannot start on 2.0, and the page and the firmware still show 1.x
+  features.** Found while removing Bluetooth/WiFi from Companion (that part
+  is fixed on the branch). Not fixed, for the owner to decide:
+  - **The page is dead.** `web/js/99-main.js:26` loads `/api/catalog` first
+    and stops on its failure; 2.0 registers no such route (`src/net/WebUi*.cpp`,
+    26 `route()` calls; `WebUi::dispatch` answers 404), and
+    `android/.../ui/BoardScreen.kt` serves only `/` itself. Settings › Board
+    shows the native status card and, under it, "catalog: not_found". Either
+    serve the catalog (the board or the app) and cut the page to the 2.0
+    routes, or drop the page from the app.
+  - **The page calls routes 2.0 removed:** `10-api.js` (JSON_PATHS,
+    `/api/page/error`, `upload()` on `/ota/*`), `40-home.js` (display, cap,
+    media, can2), `50-screen.js`, `60-keys.js`, `62-direct.js`, `72-map.js`
+    (formulas, expr, rules, POST map), `70-car.js` (can2, can, cap, tyres,
+    gears, config; diag's climate/UCH/watch/sweep), `80-board.js` (wifi, ble,
+    fw, cloud, logs/file, config, factory), `90-service.js` (media, can,
+    messages/send, canbox/key|raw, can/ecc, cap/format), `web/usb/shell.js`.
+    1.x text: the Wi-Fi row (`wifiChip`), Phone/BLE row, autobaud
+    (`canChip`), the CAN recorder, `st.ip` in the footer; `web/i18n/en.json`
+    keys `cl.*`, `bd.gh*`, `e.push_*`/`e.sync_*`/`e.gh_*`/`e.fw_*`, Wi-Fi,
+    Bluetooth/iPhone/AMS/ANCS, recorder/flash-log and autobaud keys.
+    No factory-reset route exists in 2.0 (`/api/factory` gone).
+  - **Firmware, visible:** `/api/health` chains `ancs` (`ancs_off`) and
+    `phone` (`phone_ble_off`) always present (`WebUiStatus.cpp:263,350`);
+    `ClockHealth.h` codes `clock_phone`/`clock_waiting`; `keys.dest` reports
+    `ams`/`hid` (`WebUiSettings.cpp:57`, `KeyDests.h`); `/api/status`
+    `mode:"off"`. Settings: `ancsPopup` (panel menu, nothing reads it),
+    `autoTime` named "Clock by phone" (it is the HU's 0x9D clock),
+    `mediaSource` still offers and defaults to `ams` "iPhone" (`Settings.h:216`;
+    `Media.cpp:51` forces `hu` with a W line every boot; choosing it shows
+    "NO PHONE", `UiMedia.cpp:105`), `routeAms`/`routeHid`, `devMode` (unread),
+    `logWeb` "Log to page". Panel: signal `wifi_rssi` (`SIG_WIFI_RSSI`,
+    always "--", in Live data and the car rows; stored by index, needs care);
+    the menu's Network level and `servicePhoneClock` (dead code, never shown).
+    Log text: `Rt.cpp:22` "fails its OTA trial" (no trial in 2.0), `WebUi.cpp:276`
+    "from the web", `LoopTask.cpp:583` "the Service page", `StockRadio.cpp:62`
+    "the Плата page", `PanelMenu.cpp` "panel/web", `Log.h` tag groups BLE/CAP/
+    NET-wifi, `Housekeeping.cpp:77` ctx `job`/`ble`/`join`.
+  - Companion: `AttentionLine.destText` names every Service page "Settings"
+    (Journal's line said "Settings"); only Link is named on this branch.
+  - Recovery (`src/recovery/`) matches §14; one comment
+    (`RecoveryMain.cpp:85`, "the main image's AP") is stale.
+
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat

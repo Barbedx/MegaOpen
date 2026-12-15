@@ -29,7 +29,7 @@ import ua.megaopen.companion.link.Mo
 /**
  * The board's status over the MO link (HELLO_ACK, docs/design/mo-protocol-2.0.md §3): which image
  * runs and why, the boot, the reset, the rings, the last words; the restart buttons (§4) and the
- * few settings (§12, HTTP). Shown only while a link session is up: a WiFi board has no HELLO.
+ * few settings (§12, HTTP). Shown only while a link session is up.
  */
 @Composable
 fun BoardStatusCard(graph: AppGraph, board: Board?) {

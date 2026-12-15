@@ -17,18 +17,13 @@ object Frames {
     const val HTTP_CLOSE = 0x11
     /** The music's level and 8 bands, a byte each (the board's media/AppBeat.h); no answer. */
     const val BEAT = 0x20
-    const val NET_HEAD = 0x40
-    const val NET_DATA = 0x41
-    const val NET_FAIL = 0x42
     const val HELLO_ACK = 0x81
     const val PONG = 0x82
     const val HTTP_RESP = 0x90
     const val HTTP_FAIL = 0x91
     const val EVENT = 0xA0
-    const val NET_REQ = 0xC0
-    const val NET_BODY = 0xC1
-    const val NET_ACK = 0xC2
-    const val NET_CANCEL = 0xC3
+    // 0x40-0x42, 0xC0-0xC3: the board's GitHub requests through the app (NET_*), retired in 2.0
+    // (mo-protocol-2.0.md §1), never reused.
 
     // Protocol 3 (docs/design/mo-protocol-2.0.md §2, the type table; [Mo] encodes and decodes them).
     const val REBOOT = 0x03
@@ -77,17 +72,13 @@ object Frames {
     /** An HTTP frame's `chan`: the channel in the low 4 bits, the request's number above (the board echoes it). */
     fun httpChan(n: Int, id: Int) = n or (id shl 4)
 
-    /** Bytes the app may send ahead of the board's NET_ACK: the board's NET_WINDOW (src/link/LinkSession.h). */
-    const val NET_WINDOW = 16384
-
     /**
      * The link's times, in one place (the board's are in src/link/LinkSession.h:
      * its idle close 15 s, its "app alive" 3 s).
      */
     object Times {
-        /** The board's HELLO after ours: USB answers at once; BLE after its own setup. */
+        /** The board's HELLO after ours: USB answers at once. */
         const val HELLO_USB_MS = 3_000L
-        const val HELLO_BLE_MS = 5_000L
         /** A PING this often; the board's PONG (any frame) keeps the session. */
         const val PING_MS = 1_000L
         /** No frame from the board this long: the link is dead under a live pipe, the session ends. */
