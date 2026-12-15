@@ -470,6 +470,14 @@ namespace App
                     if (!s_s.src[i]->notifies()) polled = true;
                 }
                 const TickType_t idle = pdMS_TO_TICKS(polled ? 2 : 20);
+                // The ipc tasks' 1 kB stacks once the controller's interrupt
+                // is attached (src/board/GpioIrq.cpp: no IPC there since 2.0).
+                {
+                    const TaskHandle_t i0 = xTaskGetHandle("ipc0"), i1 = xTaskGetHandle("ipc1");
+                    LOGI("task", "ipc stacks after the car's begin: ipc0 free=%u ipc1 free=%u",
+                         i0 ? (unsigned)uxTaskGetStackHighWaterMark(i0) : 0u,
+                         i1 ? (unsigned)uxTaskGetStackHighWaterMark(i1) : 0u);
+                }
                 odoRestore(millis());
                 uint32_t publishAt = millis(), logAt = publishAt, fpsAt = publishAt;
                 bool more = false;

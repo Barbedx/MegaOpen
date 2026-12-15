@@ -40,6 +40,9 @@ contexts       not ours: a lambda given to .onEvent(, a tud_*_cb, an IRAM_ATTR
                body. It never logs except through LOGQ; `// ctx: task <name>`
                on its first line or the line above says it runs on our task.
 
+GPIO           (2.0) no IDF GPIO ISR service in src/: attachInterrupt is
+interrupts     src/board/GpioIrq.cpp's (no IPC on the 1 kB ipc task).
+
 no radio       (2.0) no WiFi, Bluetooth, TLS, littlefs, mDNS or ElegantOTA
                header in src/ outside src/recovery/: the main image has none.
 
@@ -418,6 +421,20 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
             continue
         check(rel, strip_comments(read(rel)), NO_RADIO,
               'no WiFi, Bluetooth, TLS, littlefs or ElegantOTA in the main image (2.0: the recovery image has the AP)')
+
+# ---- GPIO interrupts: one path, no IPC (src/board/GpioIrq.cpp, 2.0) ----------------
+# IDF 4.4 installs its GPIO ISR service through esp_ipc on the 1 kB ipc task:
+# mo-4580's ipc0 overflows (1.23.4 coredumps, 2.0.0-rc1 boot 1979). The image's
+# attachInterrupt allocates the GPIO interrupt on the caller's stack instead;
+# IDF's service beside it would take the GPIO source away from it.
+for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
+    for fn in files:
+        if not fn.endswith(('.cpp', '.h')):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
+        check(rel, strip_comments(read(rel)),
+              r'\bgpio_(?:install_isr_service|isr_handler_add|isr_register)\s*\(|\b__attachInterrupt\w*\s*\(',
+              'GPIO interrupts through attachInterrupt only (src/board/GpioIrq.cpp): IDF\'s ISR service runs on the 1 kB ipc task')
 
 # ---- settings: one format, migrations in one place (src/cfg/Migrations.h) --------
 # Config.cpp reads only the NVS keys it writes. An old key is rewritten into the
