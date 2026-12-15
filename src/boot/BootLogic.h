@@ -150,6 +150,37 @@ namespace Boot
              : stored == (uint8_t)Why::Crashes ? Why::Crashes : Why::None;
     }
 
+    // ---- the main image's start: both counters, one decision ----------------
+    // CrashGuard::begin() runs exactly this (the edge only reads and writes):
+    // the crash counter first (RTC); a crash loop leaves for recovery
+    // (Crashes) and the quick count is left as it is; else the quick power-on
+    // count (NVS), whose third leaves as "Recovery mode" (Manual).
+    struct BootPlan {
+        CrashVerdict crash;
+        QuickVerdict quick;
+        bool readQuick = false;   // the quick count was evaluated (NVS read)
+        bool leave = false;
+        Why  why = Why::None;     // the mark when leaving
+    };
+
+    inline BootPlan planBoot(CrashMem& m, Reset r, uint32_t image, uint8_t quickStored)
+    {
+        BootPlan p;
+        p.crash = onMainBoot(m, r, image);
+        if (p.crash.act == Act::Recovery) {
+            p.leave = true;
+            p.why = Why::Crashes;
+            return p;
+        }
+        p.readQuick = true;
+        p.quick = onPowerUp(quickStored, r);
+        if (p.quick.recovery) {
+            p.leave = true;
+            p.why = Why::Manual;
+        }
+        return p;
+    }
+
     // HELLO_ACK's `why` (docs/design/mo-protocol-2.0.md §3) has two words;
     // None stays like Crashes and is said as it.
     inline const char* whyName(Why w) { return w == Why::Manual ? "manual" : "crashes"; }
