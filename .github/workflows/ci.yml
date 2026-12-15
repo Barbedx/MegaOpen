@@ -128,7 +128,9 @@ jobs:
       # it changed in git would also stamp the image "-dirty".
       - name: the build left the tree clean
         run: git diff --exit-code --stat
+      # Not for the recovery image: its env runs no gen_pages.py (no page).
       - name: check_pages
+        if: matrix.env != 'recovery'
         run: python tools/check_pages.py
       # The recovery image has no web page, so no feature list for the simulator.
       - uses: actions/upload-artifact@v7
