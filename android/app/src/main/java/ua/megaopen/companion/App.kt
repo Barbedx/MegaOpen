@@ -135,15 +135,23 @@ class AppGraph(app: Application) {
     val knobs = ua.megaopen.companion.board.KnobLink(moUp.map { it?.session }, boardLog::say)
     /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
     val diagPort = ua.megaopen.companion.diag.MoDiagPort { moUp.value?.session }
+    /** Who has the bus in the app (diag/DiagArbiter): the «Діагностика» tab or an ELM app as the tester, the poller in the gaps. */
+    val arbiter = ua.megaopen.companion.diag.DiagArbiter(diagPort,
+        moving = { car.frames.value?.let { it.source == "board" && it.state.speedKmh >= 1f } ?: false })
     /** «OBD-міст» (diag/ElmPipe): the head unit's ELM apps to the board's ELM channel, run by the service. */
     val obd = ua.megaopen.companion.diag.ElmPipe({
         moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }
-    }, boardLog::say)
-    /** «Діагностика» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
+    }, boardLog::say, arbiter)
+    /** «Діагностика» (diag/RenScanHost): what RenScan's page gets from the app; the car it scanned in car.json. */
+    val renscan by lazy {
+        ua.megaopen.companion.diag.RenScanHost(arbiter, boardCall, { moUp.value != null },
+            java.io.File(app.filesDir, "car.json"), obd::kick, boardLog::say)
+    }
+    /** «Параметри DDT» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
     val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(diagPort) }
-    /** The DDT database's X84 subset (assets/ddt), read when the «Діагностика» page asks. */
+    /** The DDT database's X84 subset (assets/ddt), read when the «Параметри DDT» page asks. */
     val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
-    /** The «Діагностика» page's board work: identify, read, codes, the watch. */
+    /** The «Параметри DDT» page's board work: identify, read, codes, the watch. */
     val ddtClient by lazy {
         ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt, watchStore, object : ua.megaopen.companion.ddt.DdtClient.WatchSwitch {
             override val on get() = poller.config.value.isOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH)
@@ -154,13 +162,14 @@ class AppGraph(app: Application) {
     val watchStore = ua.megaopen.companion.ddt.WatchStore(java.io.File(app.filesDir, "ddt-watch.json"))
     /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
-        ua.megaopen.companion.diag.poll.Poller(diagPort, java.io.File(app.filesDir, "poll.json"),
+        ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
             engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say,
             engineDtcReq = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest },
             standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
             engineDtcNames = ua.megaopen.companion.diag.poll.EngineDtcNames.parse(
-                runCatching { app.assets.open(ua.megaopen.companion.diag.poll.EngineDtcNames.ASSET).bufferedReader().readText() }.getOrNull()))
+                runCatching { app.assets.open(ua.megaopen.companion.diag.poll.EngineDtcNames.ASSET).bufferedReader().readText() }.getOrNull()),
+            skip = arbiter::skip)
     }
     val speaker by lazy { Speaker(app) }
 

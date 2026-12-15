@@ -41,6 +41,8 @@ class Poller(
     rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
+    skip: (Int?) -> Boolean = { false },
 ) {
     private val climate = ClimateClient()
     val engine = EngineWatchClient(engineReads)
@@ -49,6 +51,7 @@ class Poller(
     val engineCodes = BlockClient(Blocks.ENGINE, engineDtcReq, engineDtcNames::name)
     private val sched = PollScheduler(
         listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map { BlockClient(it) } + watch,
+        skip = { skip(it.ecu) },
     )
     val book = SigBook()
 

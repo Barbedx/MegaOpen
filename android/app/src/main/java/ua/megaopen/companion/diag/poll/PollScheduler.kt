@@ -12,9 +12,10 @@ import ua.megaopen.companion.link.Mo
  * says "not now" (the board busy, a quiet or faulted bus, the adapter off, the board's other
  * image) or a lost link holds the whole queue for a while; the same request comes again. The
  * client is not handed the reply, but one refused for more than "busy" shows `refused` and the
- * code in «Моніторинг» until it is answered. Any other reply goes to its client. Pure: PollSchedulerTest.
+ * code in «Моніторинг» until it is answered. Any other reply goes to its client. A client [skip]
+ * names is passed over, not waited for (its ECU is a tester's now: diag/DiagArbiter). Pure: PollSchedulerTest.
  */
-class PollScheduler(val clients: List<PollClient>) {
+class PollScheduler(val clients: List<PollClient>, private val skip: (PollClient) -> Boolean = { false }) {
     class Pick(val client: PollClient, val req: DiagReq)
 
     private var out: Pick? = null
@@ -31,6 +32,7 @@ class PollScheduler(val clients: List<PollClient>) {
         if (out != null || now < holdUntil) return null
         held = ""
         for (c in clients) {
+            if (skip(c)) continue
             val r = c.due(now) ?: continue
             return Pick(c, r).also { out = it }
         }

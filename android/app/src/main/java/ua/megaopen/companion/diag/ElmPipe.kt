@@ -67,11 +67,17 @@ class MoElmChannel(private val s: LinkSession, private val sessions: Flow<LinkSe
  * board's ELM engine over the link (ELM_OPEN, ELM_IN, ELM_CLOSE), and the engine's text
  * (ELM_OUT) back. The board assembles the lines and does all the ELM; this only carries bytes.
  * A second client gets `BUS BUSY` and is let go; no link: the client is let go. The link going
- * away closes the client (the app reconnects).
+ * away closes the client (the app reconnects). With [arbiter] the client is the app's tester
+ * while it is on: it and the «Діагностика» tab exclude each other (`BUS BUSY` while the tab
+ * works), and the poller leaves the ECU of its `AT SH` header alone.
  *
  * [run] lives in CompanionService and follows the setting; cancelling it closes every socket.
  */
-class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) -> Unit = {}) {
+class ElmPipe(
+    private val channel: () -> ElmChannel?,
+    private val say: (String) -> Unit = {},
+    private val arbiter: DiagArbiter? = null,
+) {
     enum class State { Off, Listening, Client, Failed }
 
     /** For the settings page: the state, ELM_IN frames since the app started, the last error code. */
@@ -118,15 +124,18 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
             launch {
                 while (true) {
                     val s = try { server.accept() } catch (e: IOException) { break }
-                    if (!current.compareAndSet(null, s)) {
-                        // ELM apps talk to one adapter: a second one is told so and let go
+                    // ELM apps talk to one adapter: a second one, or one that comes while the
+                    // «Діагностика» tab is the tester, is told so and let go
+                    val mine = current.compareAndSet(null, s)
+                    if (!mine || arbiter?.elmOpen() == false) {
+                        if (mine) { current.set(null); say("obd: a client while the tab works: BUS BUSY") }
                         runCatching { s.getOutputStream().write(BUS_BUSY); s.getOutputStream().flush() }
                         runCatching { s.close() }
                         continue
                     }
                     open += s
                     launch {
-                        try { client(s) } finally { open -= s }
+                        try { client(s) } finally { open -= s; arbiter?.elmClose() }
                     }
                 }
             }
@@ -162,10 +171,12 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
                 try {
                     val input = s.getInputStream()
                     val buf = ByteArray(Mo.ELM_IN_MAX)
+                    val header = ElmHeader { tx -> arbiter?.elmEcu(tx) }
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
                         if (n == 0) continue
+                        header.feed(buf, 0, n)
                         _status.update { it.copy(commands = it.commands + 1) }
                         if (!ch.input(buf, 0, n)) { fail("write"); break }
                     }
@@ -185,6 +196,11 @@ class ElmPipe(private val channel: () -> ElmChannel?, private val say: (String) 
             say("obd: client gone")
             _status.update { if (it.state == State.Client) it.copy(state = State.Listening) else it }
         }
+    }
+
+    /** Let the client go (the tab's «Відключити її»). */
+    fun kick() {
+        current.get()?.let { runCatching { it.close() } }
     }
 
     private fun setState(s: State) = _status.update { it.copy(state = s) }

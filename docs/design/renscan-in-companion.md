@@ -1,7 +1,20 @@
 # RenScan in Companion: the «Діагностика» tab
 
-Status: design, 2026-12-15, form #381. No code changed. Based on master
-`a745dafd` and `../pyren-web` `d052529`.
+Status: 2026-12-15. Design accepted (form #382); stages 0-2 are written (this
+branch, and `feat/companion` in `../pyren-web`), unit-tested and built as
+CI does; not yet run on the bench or in the car (§6). Stage 3 waits for #419.
+
+**The owner's answers (form #382), which override the text below where they
+differ:**
+
+1. The tab may open a session in any block, the engine included, no limits.
+2. Texts: English (default), Russian and Ukrainian, as files a person can
+   edit; the language is switched on the screen itself, at once.
+3. The tab takes the place of «Сервіс › Діагностика» (no fifth section).
+4. One scan after install is fine. What a session reads from a block
+   (identification, faults) is kept in `car.json`, not lost.
+5. The Mégane II base goes into this public repo, beside the DDT subset. No
+   private assets repo; split it off only if compliance ever asks.
 
 The owner's decision: RenScan (`../pyren-web`, pyren rewritten in TypeScript,
 with its database) goes into Companion as the tab «Діагностика», and pyren's
@@ -83,23 +96,41 @@ database from assets, and refuses every other URL. No network.
 
 ### 2.2 Changes in pyren-web
 
-- `src/diag/companionLink.ts`: `DiagLink` over `MODiag`. Takes `BoardLink`'s
-  behaviour and tests (retries on NRC 21/23, `78`, the 4 s session re-open,
-  the refusal codes, `1140` never sent, K-line and 29-bit refused).
-- `BoardLink`, `boardHttp.ts`, `board.test.ts` are deleted (their route is
-  gone; no shim).
-- A build mode `companion`: only this link, no connection screen, no ELM
-  terminal, no log upload, the database fetched from the bundle's origin.
-- `tools/subset.ts <pack> TCOM_086 --lang GB,RU`: writes a pack of the same
-  format with one model's entries (§3.3).
+As built:
+
+- `BoardLink` stays (retries on NRC 21/23, `78`, the 4 s session re-open,
+  `1140` never sent, K-line and 29-bit refused) on a small `BoardPort`
+  interface instead of HTTP; `src/transport/companionBridge.ts` is that port
+  over `MODiag`. `boardHttp.ts` and the dead `/api/obd/req` path are gone.
+- Texts: a pack with no `lang/` entries takes them from `lang/<L>.json`
+  beside the page (`lang/index.json` lists them). A button in the header
+  steps through the languages; the open block's labels are read again and the
+  screen on show is redrawn. Menus already on the stack under it keep their
+  old words until they are opened again.
+- The saved cars go through `carStore`: the browser's storage, or the host's
+  file. A scanned block keeps its identification answers; a fault read keeps
+  the list and the time.
+- `tools/subset.ts <pack> TCOM_086 <out> GB,RU`: one model's pack and its
+  texts as files (§3.3).
 - The Capacitor iPhone build stays as it is.
 
 ### 2.3 How the bundle reaches the APK
 
-pyren-web publishes `renscan-companion-<version>.zip` as a release asset.
-Companion pins a version and its sha256 in one file (as AffaDisplay is pinned
-by tag); a Gradle task (beside `exportPage`) unpacks it into generated assets.
-Local work: `-PrenscanDist=../pyren-web/dist`. Companion's build needs no Node.
+As built (the owner's "do not overthink it"): the built page, the base and
+the texts are files in this repo, `android/app/src/main/assets/renscan/`,
+as the DDT subset is. `VERSION` there names the pyren-web commit. The build
+needs no Node and no second repo. To update:
+
+```
+cd ../pyren-web && npm run build
+node tools/subset.ts data/renscan.rsdb TCOM_086 <tmp> GB,RU     # only for a new base
+cp -r dist/. <MegaOpen>/android/app/src/main/assets/renscan/     # the page
+cp <tmp>/x84.rsdb .../renscan/renscan.rsdb; cp <tmp>/lang/*.json .../renscan/lang/
+```
+
+One bundle for the iPhone build and for Companion: the page finds
+`window.MODiag` at start and then has no adapter screen, no ELM terminal and
+no log upload. There is no separate build mode.
 
 ## 3. pyren's database as the one source
 
@@ -156,18 +187,23 @@ separate decision.
 
 ### 3.3 The file: format, size, update
 
-- Format: RenScan's own `RSDB0001` pack, unchanged. The reader exists.
-- Size: Mégane II only, two languages: about 3.6 MB (1.98 MB + 2 x 0.8 MB).
-  The whole base (57.5 MB) is not shipped.
-- Where: **not in this repo** (it is public, the data is Renault's). It lives
-  in the private `megaopen-assets` and enters the APK through the existing
-  `-PmegaopenAssets`. An APK built without it (CI) shows «Бази нема» and
-  RenScan's own «Вибрати файл».
-- Update: a new pyren data set is rare. `subset.ts` again, commit to
-  `megaopen-assets`, next APK. The tab shows the base's number; `car.json`
-  records it, so a scan made on an older base is visible.
-- Texts: the database has no Ukrainian. RenScan's language choice stays (GB,
-  RU, FR, ...); the tab's own words are Ukrainian.
+As built:
+
+- Format: RenScan's own `RSDB0001` pack, unchanged: `renscan.rsdb`, Mégane
+  II only (95 candidate blocks), 2.16 MB, no texts inside. The whole base
+  (57.5 MB) is not shipped.
+- Texts: `lang/GB.json`, `RU.json`, `UK.json`, 3971 texts each (only those
+  the Mégane II blocks use), 0.2-0.4 MB, one text a line sorted by id, so a
+  correction is a one-line diff. English and Russian are the base's own;
+  **Ukrainian is a machine translation** made 2026-12-15 from both, to be
+  corrected by hand in that file. Known rough spots: unit letters are
+  sometimes Latin and sometimes Cyrillic, and the base's French leftovers
+  (`PARAMETRE PRIVE n`) are left as they are.
+- Where: in this repo, `android/app/src/main/assets/renscan/` (the owner's
+  answer 5).
+- Update: a new pyren data set is rare. `subset.ts` again; a text id the new
+  set adds is missing from `UK.json` until translated (the page then shows
+  the base's default text for it).
 
 ## 4. Who has the bus
 
@@ -210,8 +246,9 @@ the 150 ms engine watch shares the engine ECU with Car Scanner.
 
 ## 5. The tab on the head unit
 
-A fifth section «Діагностика» in the rail (the owner's word: a tab). It is
-RenScan's screens with Companion's colours and sizes: Companion passes its
+«Сервіс › Діагностика» is the tab (the owner's answer 3); the DDT page it
+replaced is «Сервіс › Параметри DDT» until stage 3 cuts it down. It is
+RenScan's screens with Companion's colours and sizes (stage 4): Companion passes its
 palette and dimensions as CSS variables at load, from `Palette.kt` and
 `Dimens.kt`, so there is one source.
 
@@ -260,6 +297,32 @@ on mo-8428 with BenchSim (`bench-avd.md`, `benchsim.md`): climate 0x744, UCH
 | 4 | the HU look: tokens, sizes, the moving state, the Overview link, the old page cut down | AVD at the DUDU7's resolution: screenshots of the five screens, every target >= 64 dp; replay with speed: the moving state on and off | 7 |
 | 5 | the car | standing: scan, the block list against pyren or Car Scanner the same day; one stored code cleared, armed; a 10 minute drive with the engine's parameters open; then Car Scanner on 35000 with the tab closed, the cabin temperature still on the HU | 3 + 3 for what it finds |
 
+**Done and how it was checked (2026-12-15):**
+
+- Stage 0: pyren-web `feat/companion`; `tsc`, 97 vitest tests (the board
+  link on its port, the bridge: ids, refusals, a lost link, give-up), the
+  bundle built; every block definition of the subset pack loads
+  (`tools/ecu-check.ts`, 0 errors).
+- Stage 1: `diag/RenScanHost.kt`, `ui/service/pages/RenScanPage.kt`, the
+  assets. `RenScanHostTest`. The page with the shipped assets and a stand-in
+  bridge in headless Chrome 158: the base opens, a demo scan lists 17 blocks
+  and saves the car through the bridge, a block opens, the language button
+  changes the texts on the screen (EN, RU, UK).
+- Stage 2: `diag/DiagArbiter.kt` (+ `ElmHeader`), hooks in `PollScheduler`,
+  `Poller`, `ElmPipe`. `DiagArbiterTest` (every rule of §4),
+  `PollSchedulerTest`, `ElmPipeTest`.
+- All of it: `gradle -p android testDebugUnitTest lintRelease assembleRelease`
+  green; the release APK carries `assets/renscan/*`; `tools/check_rules.py` ok.
+
+**Not checked, and why:** nothing ran in a WebView on Android, against
+BenchSim, or in the car. The bench emulator and mo-8428 were in use by another
+session and the PC had no memory for a second emulator. So the bench lines of
+stages 1 and 2 in the table above are still to do, first of all: the page in
+the emulator's WebView (and the DUDU7's), a real scan of BenchSim's three
+blocks, the ELM client against the open tab. The moving gate in the app reads
+the car's speed from the app's feed (`speed` >= 1 km/h); the board's own
+standing check is unchanged.
+
 About 48 hours. Stages 0-2 add files and touch `Dest.kt`, `AppShell.kt`,
 `App.kt` and `ElmPipe.kt` by a few lines each, so they can run beside the
 agents now in Companion; stage 3 is the only one that edits `diag/poll`, and
@@ -284,7 +347,7 @@ are first seen in stage 5.
 | the pinned bundle and the app drift | a bridge call that does not exist | the bridge has a version; RenScan shows «Оновіть Companion» on a mismatch, no fallback paths |
 | parallel work in Companion (logs, 1.x removal, #419) | merge conflicts | new files first; stage 3 after #419 |
 
-## 8. Questions for the owner
+## 8. Questions for the owner (answered: see the top)
 
 1. The tab opens a diagnostic session in any block when the database says so,
    the engine included, as pyren and CLIP do. Is that the owner's word for the

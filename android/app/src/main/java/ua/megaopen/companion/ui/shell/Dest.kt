@@ -134,8 +134,10 @@ enum class ServicePage(val id: String) {
     Can("can"),
     /** «Моніторинг» (can-architecture.md §2.5): what the car's CAN is read for, with switches (`/api/sources`). */
     Monitoring("monitoring"),
-    /** «Діагностика» (can-architecture.md §2.5): any ECU parameter by the DDT database, its codes, a parameter into the board's watch. */
+    /** «Діагностика» (renscan-in-companion.md): RenScan, the car's blocks, their faults, screens and commands by pyren's database. */
     Diagnostics("diagnostics"),
+    /** «Параметри DDT» (can-architecture.md §2.5): any ECU parameter by the DDT database, a parameter into the app's watch. */
+    Ddt("ddt"),
     TestAlerts("test-alerts"),
     /**
      * «Машинка вручну»: listed only in developer mode (CarLook.dev; the list hides it, the

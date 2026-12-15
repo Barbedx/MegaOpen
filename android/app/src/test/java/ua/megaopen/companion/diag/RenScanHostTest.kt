@@ -1,0 +1,98 @@
+package ua.megaopen.companion.diag
+
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import ua.megaopen.companion.link.HttpWire
+
+/** What RenScan's page gets from the app: requests as the tester, the arm, the state, the car's file. */
+class RenScanHostTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val sent = ArrayList<DiagReq>()
+    private var reply: DiagReply = DiagReply.Ok(byteArrayOf(0x61, 0x80.toByte(), 0xAA.toByte()), 0x765)
+    private val arbiter = DiagArbiter({ r -> sent += r; reply }, { false }, { 0L })
+    private val calls = ArrayList<String>()
+    private var obd = """{"on":true,"armed":true,"armLeftS":540,"standing":true}"""
+    private var postCode = 200
+    private var postText = """{"ok":true}"""
+    private var up = true
+    private var kicked = 0
+    private val board = BoardCall { method, path, body ->
+        calls += "$method $path ${body ?: ""}".trim()
+        if (method == "GET") HttpWire.Response(200, emptyMap(), obd.toByteArray())
+        else HttpWire.Response(postCode, emptyMap(), postText.toByteArray())
+    }
+    private fun host() = RenScanHost(arbiter, board, { up }, java.io.File(tmp.root, "car.json"), { kicked++ })
+    private fun same(expected: String, o: JSONObject) = assertEquals(JSONObject(expected).toString(), o.toString())
+
+    @Test fun aRequestGoesAsTheTesterAndItsReplyComesBackInHex() = runBlocking {
+        same("""{"st":"ok","resp":"6180AA"}""", host().request("745", "21 80", 1000))
+        assertEquals("745 2180", sent.single().toString())
+        assertEquals(1000, sent.single().timeoutMs)
+        assertTrue("the poller leaves that ECU", arbiter.skip(0x745))
+    }
+
+    @Test fun everyKindOfReply() = runBlocking {
+        val h = host()
+        reply = DiagReply.Negative(0x12); same("""{"st":"negative","resp":"7F2112"}""", h.request("745", "2180", 1000))
+        reply = DiagReply.Timeout; same("""{"st":"timeout"}""", h.request("745", "2180", 1000))
+        reply = DiagReply.Bad; same("""{"st":"bad"}""", h.request("745", "2180", 1000))
+        reply = DiagReply.Refused(9, "obd_arm"); same("""{"st":"refused","code":"obd_arm"}""", h.request("745", "14FF00", 1000))
+        reply = DiagReply.Lost("no_link"); same("""{"st":"lost","code":"no_link"}""", h.request("745", "2180", 1000))
+    }
+
+    @Test fun aRequestThatIsNotHexIsRefusedHereAndTheTimeoutIsKeptInTheBoardsRange() = runBlocking {
+        val h = host()
+        same("""{"st":"refused","code":"obd_param"}""", h.request("74Z", "2180", 1000))
+        same("""{"st":"refused","code":"obd_param"}""", h.request("745", "218", 1000))
+        assertTrue(sent.isEmpty())
+        h.request("745", "2180", 60_000)
+        h.request("745", "2180", 1)
+        assertEquals(listOf(5000, 100), sent.map { it.timeoutMs })
+    }
+
+    @Test fun whileAnElmAppHoldsTheBusTheRequestIsRefusedHeldAndKickLetsItGo() = runBlocking {
+        arbiter.elmOpen()
+        val h = host()
+        same("""{"st":"refused","code":"held"}""", h.request("745", "2180", 1000))
+        assertEquals("elm", h.status().getString("holder"))
+        h.kick()
+        assertEquals(1, kicked)
+    }
+
+    @Test fun theStatusIsTheBoardsLastWordAndNeverWaits() = runBlocking {
+        val h = host()
+        same("""{"link":true,"armed":false,"armLeftS":0,"standing":null,"holder":""}""", h.status())
+        h.refresh()
+        same("""{"link":true,"armed":true,"armLeftS":540,"standing":true,"holder":""}""", h.status())
+        obd = """{"on":false,"armed":false,"armLeftS":0,"standing":null}"""
+        up = false
+        h.refresh()
+        same("""{"link":false,"armed":false,"armLeftS":0,"standing":null,"holder":""}""", h.status())
+    }
+
+    @Test fun theArmSwitchesTheAdapterOnWithIt_aRefusalIsTheBoardsWord() = runBlocking {
+        val h = host()
+        same("""{"st":"ok"}""", h.arm())
+        assertTrue(calls.first().startsWith("POST /api/obd "))
+        same("""{"on":true,"arm":true}""", JSONObject(calls.first().removePrefix("POST /api/obd ")))
+        postCode = 403; postText = "obd_moving"
+        same("""{"st":"refused","code":"obd_moving"}""", h.arm())
+    }
+
+    @Test fun theCarIsKeptInItsFile() {
+        val h = host()
+        assertEquals("", h.loadCar())
+        h.saveCar("""[{"id":"a"}]""")
+        assertEquals("""[{"id":"a"}]""", host().loadCar())
+        h.saveCar("[]")
+        assertEquals("[]", h.loadCar())
+        assertFalse(java.io.File(tmp.root, "car.json.tmp").exists())
+    }
+}
