@@ -10,7 +10,7 @@ namespace App
     namespace Ui
     {
         // Who set the panel's clock last (GET /api/media clockSrc).
-        enum class ClockSrc : uint8_t { None = 0, Hu, Cts, Manual };
+        enum class ClockSrc : uint8_t { None = 0, Hu, Manual };
 
         // The head unit sends 0x9D every minute: one missed is fine, three
         // missed is a head unit that stopped (or never was).
@@ -21,17 +21,14 @@ namespace App
             const char* code;    // stable; the page has the words for it
         };
 
-        // want: autoTime is on. phone: the AMS/CTS link is up. src, sinceSetMs:
-        // who set the clock last and how long ago. The phone counts while it is
-        // connected (it sets the time every minute it changes); the head unit
-        // while its minutes keep coming. A manual set is neither.
-        inline ClockHealth clockHealth(bool want, bool phone, ClockSrc src, uint32_t sinceSetMs)
+        // want: autoTime is on. src, sinceSetMs: who set the clock last and how
+        // long ago. The head unit counts while its minutes keep coming; a
+        // manual set does not. (The phone's clock, BLE CTS, went with 2.0.)
+        inline ClockHealth clockHealth(bool want, ClockSrc src, uint32_t sinceSetMs)
         {
             if (!want) return {"off", "clock_off"};
-            if (src == ClockSrc::Cts && phone) return {"ok", "clock_phone"};
             if (src == ClockSrc::Hu && sinceSetMs <= HU_CLOCK_FRESH_MS)
                 return {"ok", "clock_hu"};
-            if (phone) return {"idle", "clock_waiting"};
             return {"idle", "clock_no_source"};
         }
     }

@@ -101,7 +101,7 @@ namespace App
         };
 
         // ClockSrc: ClockHealth.h.
-        const char* clockSrcName(ClockSrc s);   // "", "hu", "cts", "manual"
+        const char* clockSrcName(ClockSrc s);   // "", "hu", "manual"
 
         // The ui task's counters for the web, published every pass.
         struct UiStatus {
@@ -128,9 +128,6 @@ namespace App
             const Keys::KeyEngine*  engine = nullptr;     // events(): the pane's key-quiet gate
             const Vehicle::State*   car    = nullptr;     // the car screen's values; null: none
             // The phone, without the BLE headers. Null in an image with no radio.
-            bool (*amsActive)()      = nullptr;
-            bool (*phoneConnected)() = nullptr;
-            bool (*phoneTimeSet)()   = nullptr;
         };
 
         // setup(): the settings from NVS, the objects it draws from, and the
