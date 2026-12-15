@@ -55,20 +55,46 @@ function Get-Parent($id) {
 function Test-Hub($d) {
     return ($d.InstanceId -like 'USB\VID_*' -and $d.InstanceId -notlike 'USB\ROOT_HUB*' -and $d.FriendlyName -match 'Hub')
 }
+$StateFile = Join-Path $LogDir 'disabled.txt'   # devices THIS script disabled and has not re-enabled yet
+function Get-State { if (Test-Path $StateFile) { @(Get-Content $StateFile | Where-Object { $_ -match '^USB\\' }) } else { @() } }
+function Add-State([string]$id) { if ((Get-State) -notcontains $id) { Add-Content -Path $StateFile -Value $id -Encoding UTF8 } }
+function Remove-State([string]$id) {
+    $keep = @(Get-State | Where-Object { $_ -ne $id })
+    if ($keep.Count) { Set-Content -Path $StateFile -Value $keep -Encoding UTF8 } else { Remove-Item $StateFile -Force -ErrorAction SilentlyContinue }
+}
+function Enable-Retry([string]$id) {
+    for ($i = 1; $i -le 5; $i++) {
+        $o = & pnputil.exe /enable-device "$id" 2>&1 | Out-String
+        $rc = $LASTEXITCODE
+        Log ("pnputil /enable-device {0} try {1} -> rc={2} {3}" -f $id, $i, $rc, ($o -replace '\s+', ' ').Trim())
+        if ($rc -eq 0) { return $true }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
 function Restart-One([string]$id) {
     if ($WhatIf) { Log "would run: pnputil /restart-device `"$id`""; return $true }
     $out = & pnputil.exe /restart-device "$id" 2>&1 | Out-String
     $rc = $LASTEXITCODE
     Log ("pnputil /restart-device {0} -> rc={1} {2}" -f $id, $rc, ($out -replace '\s+', ' ').Trim())
-    if ($rc -ne 0) {
-        # fall back to disable + enable
-        $o1 = & pnputil.exe /disable-device "$id" 2>&1 | Out-String; $r1 = $LASTEXITCODE
-        Start-Sleep -Milliseconds 800
-        $o2 = & pnputil.exe /enable-device "$id" 2>&1 | Out-String; $r2 = $LASTEXITCODE
-        Log ("fallback disable rc={0}, enable rc={1}" -f $r1, $r2)
-        return ($r2 -eq 0)
+    if ($rc -eq 0) { return $true }
+    # fall back to disable + enable; the id is written down BEFORE the disable,
+    # so a crash between the two still leaves a record for the next run
+    Add-State $id
+    $null = & pnputil.exe /disable-device "$id" 2>&1 | Out-String; $r1 = $LASTEXITCODE
+    Log ("fallback: disable rc={0}" -f $r1)
+    Start-Sleep -Milliseconds 800
+    if (Enable-Retry $id) { Remove-State $id; return $true }
+    Log "LEFT DISABLED: $id (the next run will try to enable it again)"
+    return $false
+}
+function Resume-Disabled {
+    # only what this script disabled itself (disabled.txt); a device the user disabled is never in it
+    foreach ($id in (Get-State)) {
+        if ($WhatIf) { Log "would enable (left disabled by an earlier run): $id"; continue }
+        Log "left disabled by an earlier run, enabling: $id"
+        if (Enable-Retry $id) { Remove-State $id; Log "enabled again: $id" } else { Log "LEFT DISABLED: $id (still)" }
     }
-    return $true
 }
 
 $mutex = New-Object System.Threading.Mutex($false, 'Global\MO-UsbHeal')
@@ -76,6 +102,7 @@ if (-not $mutex.WaitOne(0)) { Log 'another run is active, exit'; exit 0 }
 try {
     if (-not $WhatIf -and -not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
     Log ("start{0}" -f $(if ($WhatIf) { ' (WhatIf)' } else { '' }))
+    Resume-Disabled
 
     $usb = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'USB\*' })
     $bad = @($usb | Where-Object { Test-Bad $_ })

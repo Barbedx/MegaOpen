@@ -11,6 +11,9 @@ runs one script and nothing else. `usb-heal.ps1` takes no arguments; it
 list (Espressif `VID_303A`, CH340 `1A86:7523`, «Unknown USB Device (…Failed)»),
 and if that does not help, their parent when it is a white-listed device or an
 external hub. Never a root hub / controller, never a device the user disabled.
+If a fallback disable/enable leaves a device disabled (log: `LEFT DISABLED`), its id
+is kept in `C:\ProgramData\mo-usb-heal\disabled.txt` and the next run enables it;
+only ids the script itself wrote there, never a device disabled by hand.
 
 Cautions:
 
