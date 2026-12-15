@@ -141,6 +141,42 @@ void test_the_apps_hold_skips_our_read_not_the_apps()
     TEST_ASSERT_TRUE(r.s.held(0x7E0, 20000));
 }
 
+// CarDiag's order: the urgent stop-frame first, then the app. An app polling
+// the engine every 150 ms (its hold never runs out) does not starve it: it
+// goes right after the app's request on the bus.
+void test_the_stop_frame_goes_first_through_an_app_polling_the_engine()
+{
+    g_sent.clear();
+    Scheduler s{fakeSend, fakeTx, nullptr};
+    Port eng{ENG_REQ, ENG_RESP, g_re, sizeof(g_re), REPLY_TIMEOUT_MS};
+    Port app;
+    eng.urgent();
+    s.add(eng);
+    s.add(app);
+    bool tx = false;
+    auto tick = [&](uint32_t now) { s.tick(now, false, false, tx); tx = s.transmitting(); };
+    const uint8_t a0[] = {0x21, 0xA0};
+    uint32_t now = 0, dtcAt = 0, dtcSent = 0;
+    for (int i = 0; i < 20; ++i) {
+        alive(s, now);
+        TEST_ASSERT_EQUAL(Obd::Verdict::Ok, app.startObd(0x7E0, a0, 2, g_ra, sizeof(g_ra), now, 1000, false, false));
+        tick(++now);
+        if (i == 5) { TEST_ASSERT_TRUE(eng.start(DTC, 3, now)); dtcAt = now; }
+        rx(s, 0x7E8, {0x02, 0x61, 0xA0}, now += 20);
+        tick(++now);
+        TEST_ASSERT_TRUE(app.status() == St::Ok);
+        app.clear();
+        if (!dtcSent) for (const Sent& f : g_sent) if (f.d.size() > 1 && f.d[1] == 0x17) dtcSent = now;
+        if (eng.status() == St::Waiting && dtcSent) { rx(s, 0x7E8, {0x02, 0x57, 0x00}, now += 5); tick(++now); }
+        now += 150;                                            // the app's floor between a reply and its next
+    }
+    TEST_ASSERT_TRUE(dtcSent != 0);
+    TEST_ASSERT_TRUE(dtcSent - dtcAt < 100);                   // the very next free slot
+    TEST_ASSERT_TRUE(eng.status() == St::Ok);
+    TEST_ASSERT_TRUE(s.held(ENG_REQ, now));                    // the app's hold never ran out
+    // A non-urgent port of ours would still wait for the hold (the other test).
+}
+
 void test_lease_turns_normal_mode_on_and_off()
 {
     Rig r;
@@ -271,6 +307,7 @@ int main(int, char**)
     RUN_TEST(test_our_port_reads_only_the_stop_frame);
     RUN_TEST(test_priority_and_one_in_flight);
     RUN_TEST(test_the_apps_hold_skips_our_read_not_the_apps);
+    RUN_TEST(test_the_stop_frame_goes_first_through_an_app_polling_the_engine);
     RUN_TEST(test_lease_turns_normal_mode_on_and_off);
     RUN_TEST(test_a_controller_that_will_not_transmit);
     RUN_TEST(test_gates_quiet_fault_trial);

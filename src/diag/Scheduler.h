@@ -37,6 +37,11 @@ namespace Diag
         // An app-path port that does not hold its ECU against our polls (the
         // DDT watch: a read every second would keep the engine's away for good).
         void noHold() { _holds = false; }
+        // Ours, never kept waiting by the app's hold on its ECU: the engine
+        // stop-frame, whose moment is the fault's. An app polling the engine
+        // renews its hold for good (the bench, 2026-12-15: Check Injection with
+        // Companion's engine poll on, no 17 FF 00 in 45 s).
+        void urgent() { if (!_app) _urgent = true; }
         // Ours, another ECU for the next request (the other blocks share one
         // port); nothing while one waits.
         void setPair(uint32_t tx, uint32_t rx) { if (!_app && _st != Status::Waiting) { _tx = tx; _rx = rx; } }
@@ -73,6 +78,7 @@ namespace Diag
 
         bool           _app;
         bool           _holds = true;
+        bool           _urgent = false;
         uint32_t       _tx = 0, _rx = 0;
         uint8_t*       _room = nullptr;
         uint16_t       _cap = 0;

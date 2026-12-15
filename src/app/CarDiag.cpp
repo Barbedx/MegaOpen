@@ -291,8 +291,13 @@ namespace App
             uint8_t* rep = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
             if (req && rep && s_lock) s_slot.begin(req, rep, Diag::Obd::MSG_MAX);
             else LOGW("obd", "no memory for the app's request: refused obd_mem");
-            s_sched.add(s_app);                      // priority: the app, then the stop-frame
+            // Priority: the stop-frame, then the app. It is one read a fault
+            // (8 a boot at most) and must land while the fault is there; behind
+            // the app it waited for a gap and for the app's hold on 0x7E0,
+            // which an engine poll never lets run out (the bench, 2026-12-15).
+            s_eng.urgent();
             s_sched.add(s_eng);
+            s_sched.add(s_app);
             LOGI("obd", "OBD adapter %s", s_obdOn.load() ? "ON" : "off");
             LOGI("diag", "engine stop-frame (0x7E0: 17 FF 00 on the fault flags) %s", s_engOn.load() ? "ON" : "off");
         }

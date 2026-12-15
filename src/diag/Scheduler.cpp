@@ -140,7 +140,8 @@ namespace Diag
             for (uint8_t i = 0; i < _n; ++i) {
                 Port& p = *_ports[i];
                 if (!p._queued) continue;
-                if (!p._app && held(p._tx, now)) continue;     // the app talks to this ECU: wait
+                // The app talks to this ECU: ours waits (an urgent one does not).
+                if (!p._app && !p._urgent && held(p._tx, now)) continue;
                 if (!_bucket.take((uint16_t)(Obd::framesFor(p._n) + 1), now)) break;   // our pace: later
                 if (!_tx) {
                     if (!_txFn || !_txFn(true, now, _ctx)) { p.fail(Port::Status::SendFailed, "tx"); ++_st.gated; break; }
