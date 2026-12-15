@@ -28,29 +28,26 @@ where.
   chains, `clock_phone`/`clock_waiting`, the AMS/HID key destinations,
   `ancsPopup`, `routeAms`/`routeHid`, `devMode`, the track source «iPhone»
   (migration v16: `medSrc=ams` -> `hu`), `wifi_rssi`, the menu's Network
-  level, the BLE/CAP log tag rows and the 1.x log texts. Left:
-  - **Not touched, another agent's files (screens, day/night):**
-    `src/app/UiTask.cpp` `servicePhoneClock` and `ClockSrc::Cts` (the phone's
-    clock, never set); `src/app/UiMedia.cpp:105` "NO PHONE" (now only for no
-    source at all) and its AMS comment.
-  - `Catalog::write` (the page's whole `/api/catalog`) is served by nothing;
-    only `writeSettings` is. It stays because `test_catalog` checks every list
-    through it; delete it with those tests, or keep it as the lists' check.
-  - `GET /api/alerts` has no caller since the app's WiFi poll went (alerts come
-    as link events); `/api/alerts/test` is used.
-  - No factory reset in 2.0 (no route, no MO command); the page's went with it.
-  - The native settings show the registry's English tags and the enum ids
-    (most enum rows have no name: the page had the words in `web/i18n`).
-  - Docs still describe 1.x: `docs/USER-GUIDE.md` (the page, WiFi, the AP,
-    `w.<code>` in `web/i18n`), `docs/RELEASING.md` (OTA from the page,
-    `tools/rc_smoke.sh`), `tools/car_report.sh` (HTTP to the board's IP),
-    `docs/design/web-ui.md` and the other design notes.
+  level, the BLE/CAP log tag rows and the 1.x log texts. A second pass (same
+  branch) moved the page's words for the settings into the app (uk + en,
+  `res/raw*/board_words.json`), dropped `Catalog::write` (only
+  `writeSettings` is left) and `GET /api/alerts`, added a factory reset (MO
+  `FACTORY 04`, Settings › Board, with a confirmation), rewrote
+  `docs/USER-GUIDE.md`, `docs/RELEASING.md` and `tools/car_report.sh` (over
+  the USB link, `usb_link.py save`) and took the NET gateway out of
+  `tools/usb_link.py`. Left:
+  - **Another agent's files (screens, day/night, the clock becomes the
+    voltage):** `src/app/UiTask.cpp` `servicePhoneClock` and `ClockSrc::Cts`;
+    `src/app/UiMedia.cpp:105` "NO PHONE" (now only for no source at all).
+  - 261 enum rows had no words on the page either (most are signals in the
+    car rows' list: `speed`, `rpm`, the Raise fields): the app shows the
+    board's id for them.
   - Internal names: `Housekeeping::Hooks::wifi` (runs AllocWatch), `web`
     ("ElegantOTA"), the "verdict"/"OTA trial" comments in `Housekeeping.h`,
-    `KeysTask.cpp`, `UiTask.cpp`, `LoopTask.cpp`.
+    `KeysTask.cpp`, `UiTask.cpp`, `LoopTask.cpp`; the design notes under
+    `docs/design/` still describe 1.x where they were written for it.
   - `apPass` posted to the main image marks `pendingReboot` for nothing.
-  - The WebUSB descriptor's URL now names the installer
-    (`https://barbedx.github.io/MegaOpen/`): `/usb/` is no longer deployed.
+  - Migration v16 here; a step another branch adds must take the next number.
 
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the

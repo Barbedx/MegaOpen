@@ -25,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ua.megaopen.companion.R
 import ua.megaopen.companion.board.Board
@@ -33,6 +35,7 @@ import ua.megaopen.companion.board.BoardSettings
 import ua.megaopen.companion.board.BoardSettingsMeta
 import ua.megaopen.companion.board.BoardSettingsMeta.Entry
 import ua.megaopen.companion.board.BoardSettingsMeta.Type
+import ua.megaopen.companion.board.BoardSettingsMeta.Words
 import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Note
@@ -43,7 +46,8 @@ import ua.megaopen.companion.ui.toast
 /**
  * Every setting the board's registry offers (`/api/settings/meta`), edited through
  * `/api/settings`: a switch, a number in its range, one of a list, a text. The board checks
- * each change again and says why it refuses one. Tables are not edited here.
+ * each change again and says why it refuses one. Tables are not edited here. The words are the
+ * app's (res/raw/board_words.json, per language); a setting with none shows the board's tag.
  */
 @Composable
 internal fun BoardSettingsRows(board: Board) {
@@ -53,10 +57,14 @@ internal fun BoardSettingsRows(board: Board) {
     var values by remember(board) { mutableStateOf(JSONObject()) }
     var error by remember(board) { mutableStateOf("") }
     var editing by remember(board) { mutableStateOf<Entry?>(null) }
+    var words by remember { mutableStateOf(Words()) }
 
     suspend fun reload() { values = board.json("/api/settings") }
     LaunchedEffect(board) {
         try {
+            words = withContext(Dispatchers.IO) {
+                Words.parse(ctx.resources.openRawResource(R.raw.board_words).bufferedReader().use { it.readText() })
+            }
             rows = BoardSettingsMeta.parse(board.json("/api/settings/meta"))
             reload()
             error = ""
@@ -69,7 +77,7 @@ internal fun BoardSettingsRows(board: Board) {
     fun set(e: Entry, v: Any) = scope.launch {
         try {
             val r = board.postJson("/api/settings", JSONObject().put(e.id, v))
-            if (r.code != 200) toast(ctx, ctx.getString(R.string.bset_refused, e.tag, BoardSettings.refusal(r.code, r.text())))
+            if (r.code != 200) toast(ctx, ctx.getString(R.string.bset_refused, words.label(e), BoardSettings.refusal(r.code, r.text())))
             reload()
         } catch (x: CancellationException) {
             throw x
@@ -82,14 +90,16 @@ internal fun BoardSettingsRows(board: Board) {
         if (error.isNotEmpty()) Note(stringResource(R.string.board_unreachable, error))
         val reboot = stringResource(R.string.bset_reboot)
         rows?.forEach { e ->
-            val note = if (e.reboot) reboot else null
+            val note = listOfNotNull(words.help(e), if (e.reboot) reboot else null).joinToString(" ").ifEmpty { null }
+            val label = words.label(e)
             when (e.type) {
-                Type.Group -> Text(e.tag, style = MaterialTheme.typography.titleSmall)
+                Type.Group -> Text(label, style = MaterialTheme.typography.titleSmall)
                 Type.Table -> {}
-                Type.Bool -> if (values.has(e.id)) ToggleRow(e.tag, values.optBoolean(e.id), note) { v -> set(e, v) }
+                Type.Bool -> if (values.has(e.id)) ToggleRow(label, values.optBoolean(e.id), note) { v -> set(e, v) }
                 else -> if (values.has(e.id)) {
-                    val v = BoardSettingsMeta.text(values, e).ifEmpty { "—" } + if (e.unit.isNotEmpty()) " ${e.unit}" else ""
-                    ActionRow(e.tag, v, note, enabled = !e.readOnly) { editing = e }
+                    val u = words.unit(e)
+                    val v = BoardSettingsMeta.text(values, e, words).ifEmpty { "—" } + if (u.isNotEmpty()) " $u" else ""
+                    ActionRow(label, v, note, enabled = !e.readOnly) { editing = e }
                 }
             }
         }
@@ -98,13 +108,13 @@ internal fun BoardSettingsRows(board: Board) {
             editing = Entry(AP_PASS, ctx.getString(R.string.bset_ap), Type.Str, maxLen = 63)
         }
     }
-    editing?.let { e -> Edit(e, values, { editing = null }) { v -> editing = null; set(e, v) } }
+    editing?.let { e -> Edit(e, values, words, { editing = null }) { v -> editing = null; set(e, v) } }
 }
 
 private const val AP_PASS = "apPass"
 
 @Composable
-private fun Edit(e: Entry, values: JSONObject, cancel: () -> Unit, save: (Any) -> Unit) {
+private fun Edit(e: Entry, values: JSONObject, words: Words, cancel: () -> Unit, save: (Any) -> Unit) {
     var text by remember(e) { mutableStateOf(if (e.id == AP_PASS) "" else values.opt(e.id)?.toString().orEmpty()) }
     var choice by remember(e) { mutableStateOf(values.optString(e.id)) }
     val typed: Any? = when (e.type) {
@@ -114,7 +124,7 @@ private fun Edit(e: Entry, values: JSONObject, cancel: () -> Unit, save: (Any) -
     }
     AlertDialog(
         onDismissRequest = cancel,
-        title = { Text(e.tag) },
+        title = { Text(words.label(e)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (e.type) {
@@ -122,7 +132,7 @@ private fun Edit(e: Entry, values: JSONObject, cancel: () -> Unit, save: (Any) -
                         Row(Modifier.fillMaxWidth().heightIn(min = Dimens.Row).clickable { choice = c.v },
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = choice == c.v, onClick = { choice = c.v })
-                            Text(c.name, fontSize = Dimens.Body)
+                            Text(words.choice(e, c), fontSize = Dimens.Body)
                         }
                     }
                     else -> {

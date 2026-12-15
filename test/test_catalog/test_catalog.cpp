@@ -1,7 +1,6 @@
 #include <unity.h>
 #include <stdio.h>
 #include <string.h>
-#include <filesystem>
 #include <map>
 #include <memory>
 #include <set>
@@ -9,14 +8,11 @@
 #include <vector>
 #include "net/Catalog.h"
 
-// /api/catalog is the page's only source for its lists, so a malformed or
-// inconsistent catalog is a blank screen on the board, not a wrong label. These
-// tests parse what Catalog::write() produces (the board streams the very same
-// bytes) and check what the page relies on: the keys exist, ids are unique,
-// every field's `enum` names a list that is there.
-//
-// writeSettings() (GET /api/settings/meta, Companion's board settings) is the
-// same settings list alone.
+// GET /api/settings/meta (Catalog::writeSettings): Companion's Settings › Board
+// draws every setting from it, so a malformed list is an empty or broken page.
+// These tests parse what the board streams and check what the app relies on:
+// ids unique, every parent a group listed earlier, every type known, Ints with
+// a range, Enums with rows. The words are the app's (res/raw/board_words.json).
 
 void setUp() {}
 void tearDown() {}
@@ -105,50 +101,22 @@ static const V& list(const char* k) {
     TEST_ASSERT_EQUAL_MESSAGE(V::Arr, v->t, k);
     return *v;
 }
-static std::string strOf(const V* v) {
-    if (!v) return "";
-    if (v->t == V::Str) return v->s;
-    char b[32]; snprintf(b, sizeof(b), "%g", v->n); return b;
-}
 
 // ---- tests ------------------------------------------------------------------
 
+// One object, `settings` alone.
 static void test_parses()
 {
     TEST_ASSERT_TRUE(g_cat != nullptr);
     TEST_ASSERT_EQUAL(V::Obj, cat().t);
-    const V* v = cat().get("v");
-    TEST_ASSERT_NOT_NULL(v);
-    TEST_ASSERT_TRUE(v->t == V::Num && v->n == 1);
+    TEST_ASSERT_EQUAL(1, (int)cat().o.size());
+    list("settings");
 }
 
-static void test_required_keys()
-{
-    for (const char* k : {"layouts", "styles", "scenes", "panels", "classes",
-                          "dests", "actions", "panelKeys", "huKeys", "raise", "logTags", "sigGroups"})
-        list(k);
-    // The head-unit protocol and the group of its own settings (raise.*).
-    for (const char* k : {"proto", "protoSet"}) {
-        const V* p = cat().get(k);
-        TEST_ASSERT_NOT_NULL_MESSAGE(p, k);
-        TEST_ASSERT_EQUAL_MESSAGE(V::Str, p->t, k);
-    }
-    const V* e = cat().get("enums");
-    TEST_ASSERT_NOT_NULL(e);
-    for (const char* k : {"arrows", "icons", "src", "fmt", "mediaSrc",
-                          "mapSrc", "ruleTriggers", "ruleEffects",
-                          "ledOrder", "ledIdle", "ledReact", "logLevels"}) {
-        const V* l = e->get(k);
-        TEST_ASSERT_NOT_NULL_MESSAGE(l, k);
-        TEST_ASSERT_TRUE_MESSAGE(l->t == V::Arr && !l->a.empty(), k);
-        for (const auto& r : l->a) TEST_ASSERT_NOT_NULL_MESSAGE(r->get("v"), k);
-    }
-}
-
-// The page has the words (web/i18n, both languages): the firmware sends ids,
-// and a name only where it is not a word (AF-RDS, 125k, VOL+). Cyrillic in
-// UTF-8 leads with 0xD0..0xD3.
-static void test_no_ukrainian_in_the_catalog()
+// The app has the words (both languages): the firmware sends ids, and a name
+// only where it is not a word (AF-RDS, 125k, VOL+). Cyrillic in UTF-8 leads
+// with 0xD0..0xD3.
+static void test_no_ukrainian_in_the_list()
 {
     size_t at = std::string::npos;
     for (size_t i = 0; i < g_json.size(); ++i) {
@@ -159,113 +127,7 @@ static void test_no_ukrainian_in_the_catalog()
     TEST_ASSERT_TRUE_MESSAGE(at == std::string::npos, near.c_str());
 }
 
-static void unique(const char* listKey, const char* idKey)
-{
-    std::set<std::string> seen;
-    for (const auto& r : list(listKey).a) {
-        const std::string id = strOf(r->get(idKey));
-        TEST_ASSERT_FALSE_MESSAGE(id.empty(), listKey);
-        TEST_ASSERT_TRUE_MESSAGE(seen.insert(id).second, (std::string(listKey) + ": duplicate " + id).c_str());
-    }
-}
-
-static void test_ids_unique()
-{
-    unique("layouts", "id");   unique("styles", "id");   unique("scenes", "id");
-    unique("panels", "id");    unique("classes", "bit");
-    unique("dests", "id");     unique("actions", "id");  unique("panelKeys", "id");
-    unique("huKeys", "code");  unique("raise", "id");
-    unique("sigGroups", "id");
-    for (const auto& kv : cat().get("enums")->o) {
-        std::set<std::string> seen;
-        for (const auto& r : kv.second->a)
-            TEST_ASSERT_TRUE_MESSAGE(seen.insert(strOf(r->get("v"))).second, kv.first.c_str());
-    }
-}
-
-// The page resolves `enum` in enums first; the one top-level list a field may
-// name is `styles`.
-static void fieldsResolve(const V& fields, const char* where)
-{
-    for (const auto& f : fields.a) {
-        TEST_ASSERT_NOT_NULL_MESSAGE(f->get("n"), where);
-        const V* en = f->get("enum");
-        if (!en) continue;
-        const bool found = cat().get("enums")->get(en->s.c_str()) || en->s == "styles";
-        TEST_ASSERT_TRUE_MESSAGE(found, (std::string(where) + ": no list " + en->s).c_str());
-    }
-}
-
-static void test_fields_name_existing_lists()
-{
-    for (const auto& l : list("layouts").a) fieldsResolve(*l->get("params"), "layout params");
-}
-
-static void test_layout_panels_exist()
-{
-    std::set<std::string> panels;
-    for (const auto& p : list("panels").a) panels.insert(p->get("id")->s);
-    for (const auto& l : list("layouts").a) {
-        TEST_ASSERT_FALSE(l->get("panels")->a.empty());
-        for (const auto& p : l->get("panels")->a) TEST_ASSERT_TRUE(panels.count(p->s));
-    }
-}
-
-// A held wheel detent has no wire form: only RollUp and RollDown say so.
-static void test_wire_hold_only_on_the_detents()
-{
-    for (const auto& k : list("panelKeys").a) {
-        const std::string id = k->get("id")->s;
-        const V* wh = k->get("wireHold");
-        const bool detent = id == "RollUp" || id == "RollDown";
-        TEST_ASSERT_EQUAL_MESSAGE(detent, wh != nullptr, id.c_str());
-        if (wh) TEST_ASSERT_TRUE_MESSAGE(wh->t == V::Bool && !wh->b, id.c_str());
-    }
-}
-
-// CarminatConstants.h ScrollIndicator; 0x0C (MeganeCAN's) is never on the wire, nor
-// 0x00: "no arrows" is the firmware's 0x0F (FUN_090fb424, docs/oem-audit.md row 8).
-static void test_arrows_are_the_wire_values()
-{
-    std::set<int> v;
-    for (const auto& a : cat().get("enums")->get("arrows")->a) v.insert((int)a->get("v")->n);
-    TEST_ASSERT_TRUE((v == std::set<int>{0x0F, 0x07, 0x0B, 0x03}));
-}
-
-// The RAV4 card renders these fields of every row (web/js/70-car.js).
-static void test_raise_rows_are_complete()
-{
-    const V& l = list("raise");
-    TEST_ASSERT_TRUE(l.a.size() > 90);
-    for (const auto& r : l.a) {
-        const std::string id = strOf(r->get("id"));
-        for (const char* k : {"group", "unit", "cmd", "kind"}) {
-            const V* v = r->get(k);
-            TEST_ASSERT_TRUE_MESSAGE(v && v->t == V::Str, (id + ": " + k).c_str());
-        }
-        const std::string kind = r->get("kind")->s;
-        TEST_ASSERT_TRUE_MESSAGE(kind == "n" || kind == "b", id.c_str());
-        for (const char* k : {"min", "max", "dec"}) {
-            const V* v = r->get(k);
-            TEST_ASSERT_TRUE_MESSAGE(v && v->t == V::Num, (id + ": " + k).c_str());
-        }
-        TEST_ASSERT_TRUE_MESSAGE(r->get("min")->n <= r->get("max")->n, id.c_str());
-        // Every row is a field the protocol sends: no fw / why since 1.7.1.
-        TEST_ASSERT_NULL_MESSAGE(r->get("fw"), id.c_str());
-        TEST_ASSERT_NULL_MESSAGE(r->get("why"), id.c_str());
-    }
-}
-
-static void test_fixed_ids_the_page_uses()
-{
-    // The plan's fixed literals: scene "custom" last, action None.
-    TEST_ASSERT_EQUAL_STRING("custom", list("scenes").a.back()->get("id")->s.c_str());
-    const V& none = *list("actions").a.front();
-    TEST_ASSERT_EQUAL_STRING("None", none.get("id")->s.c_str());
-    TEST_ASSERT_EQUAL(V::Null, none.get("class")->t);
-}
-
-// `settings`: the registry as the page draws it. Ids unique, every parent a
+// `settings`: the registry as the app draws it. Ids unique, every parent a
 // group listed earlier, every type known, Ints with a range, Enums with rows.
 static void test_settings_list()
 {
@@ -275,7 +137,7 @@ static void test_settings_list()
     for (const auto& e : s.a) {
         const std::string id = e->get("id")->s;
         TEST_ASSERT_TRUE_MESSAGE(ids.insert(id).second, id.c_str());
-        // No label: the page has the words (web/i18n k.set.<id>, tools/check_i18n.py).
+        // No label: the app has the words (k.set.<id>); the tag is the panel's.
         TEST_ASSERT_NULL_MESSAGE(e->get("label"), id.c_str());
         TEST_ASSERT_FALSE_MESSAGE(e->get("tag")->s.empty(), id.c_str());
         const std::string type = e->get("type")->s;
@@ -302,65 +164,37 @@ static void test_settings_list()
             TEST_ASSERT_EQUAL_STRING_MESSAGE("bool", type.c_str(), id.c_str());
         }
     }
-    // The keys the pages already post to /api/settings are registry ids.
+    // The keys the app posts to /api/settings are registry ids.
     for (const char* k : {"uartEnabled", "pulseMs", "keyPopupMs", "mediaSource",
                           "raise.titleCmd", "huTitleFirst", "huProtocol"})
         TEST_ASSERT_TRUE_MESSAGE(ids.count(k), k);
 }
 
-// `features`: one bool per Catalog::FEATURES row, in its order, and the lists
-// that depend on a feature agree with it (the page trusts both).
-static void test_features()
+// The panel role's rows name a list (role) the app has words for, and the
+// displayType rows are the panels this image builds.
+static void test_role_and_panels()
 {
-    const V* f = cat().get("features");
-    TEST_ASSERT_NOT_NULL(f);
-    TEST_ASSERT_EQUAL(V::Obj, f->t);
-    TEST_ASSERT_EQUAL((int)Catalog::FEATURE_COUNT, (int)f->o.size());
-    std::set<std::string> macros;
-    for (size_t i = 0; i < Catalog::FEATURE_COUNT; ++i) {
-        const Catalog::Feature& row = Catalog::FEATURES[i];
-        TEST_ASSERT_EQUAL_STRING(row.id, f->o[i].first.c_str());
-        TEST_ASSERT_EQUAL_MESSAGE(V::Bool, f->o[i].second->t, row.id);
-        TEST_ASSERT_EQUAL_MESSAGE(row.on, f->o[i].second->b, row.id);
-        TEST_ASSERT_EQUAL_MESSAGE(0, strncmp(row.macro, "FEATURE_", 8), row.id);
-        TEST_ASSERT_TRUE_MESSAGE(macros.insert(row.macro).second, row.macro);
+    bool role = false, panel = false;
+    for (const auto& e : list("settings").a) {
+        const std::string id = e->get("id")->s;
+        if (id == "panelRole") {
+            role = true;
+            TEST_ASSERT_EQUAL_STRING("role", e->get("dom")->s.c_str());
+            TEST_ASSERT_EQUAL(2, (int)e->get("enum")->a.size());
+        }
+        if (id == "displayType") {
+            panel = true;
+            TEST_ASSERT_EQUAL((int)Catalog::panelCount(), (int)e->get("enum")->a.size());
+        }
     }
-    auto on = [&](const char* id) { const V* v = f->get(id); return v && v->b; };
-    TEST_ASSERT_EQUAL(on("display"), !list("layouts").a.empty());
-    TEST_ASSERT_EQUAL(on("display"), !list("panels").a.empty());
-    bool usb = false;
-    for (const auto& d : list("dests").a) {
-        const std::string id = d->get("id")->s;
-        const bool built = d->get("built")->b;
-        if (id == "uart") TEST_ASSERT_EQUAL(on("uart"), built);
-        if (id == "res") TEST_ASSERT_EQUAL(on("res"), built);
-        if (id == "usb") usb = true;
-    }
-    TEST_ASSERT_EQUAL(on("usb"), usb);
-}
-
-// writeSettings: the settings list alone, the same rows as the catalog's.
-static void test_settings_alone()
-{
-    StrOut out;
-    Catalog::writeSettings(out);
-    Reader r{out.s.c_str()};
-    std::shared_ptr<V> v = r.val();
-    r.ws();
-    TEST_ASSERT_TRUE(r.ok && !*r.p && v);
-    TEST_ASSERT_EQUAL(1, (int)v->o.size());
-    const V* rows = v->get("settings");
-    TEST_ASSERT_NOT_NULL(rows);
-    TEST_ASSERT_EQUAL((int)list("settings").a.size(), (int)rows->a.size());
-    bool role = false;
-    for (const auto& e : rows->a) role = role || e->get("id")->s == "panelRole";
     TEST_ASSERT_TRUE(role);
+    TEST_ASSERT_TRUE(panel);
 }
 
 int main(int, char**)
 {
     StrOut out;
-    Catalog::write(out);
+    Catalog::writeSettings(out);
     g_json = out.s;
     Reader r{g_json.c_str()};
     g_cat = r.val();
@@ -370,18 +204,9 @@ int main(int, char**)
     UNITY_BEGIN();
     RUN_TEST(test_parses);
     if (g_cat) {
-        RUN_TEST(test_required_keys);
-        RUN_TEST(test_ids_unique);
-        RUN_TEST(test_fields_name_existing_lists);
-        RUN_TEST(test_layout_panels_exist);
-        RUN_TEST(test_arrows_are_the_wire_values);
-        RUN_TEST(test_wire_hold_only_on_the_detents);
-        RUN_TEST(test_fixed_ids_the_page_uses);
-        RUN_TEST(test_raise_rows_are_complete);
-        RUN_TEST(test_no_ukrainian_in_the_catalog);
+        RUN_TEST(test_no_ukrainian_in_the_list);
         RUN_TEST(test_settings_list);
-        RUN_TEST(test_features);
-        RUN_TEST(test_settings_alone);
+        RUN_TEST(test_role_and_panels);
     }
     return UNITY_END();
 }

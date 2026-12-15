@@ -87,9 +87,10 @@ gone from the board.
 
 ## First look when something is wrong
 
-0. After a drive, grab everything at once: `tools/car_report.sh http://<board>`
-   (status, health, settings, map, the log; GETs only; over the USB link since
-   2.0, see BACKLOG «Findings» 2026-12-14).
+0. The board on a PC's USB: `tools/car_report.sh [dir]` grabs everything at
+   once over the USB link (status, health, settings, map, diag, the log ring,
+   the last words; GETs only, `tools/usb_link.py save`). In the car the log
+   and CAN rings reach GitHub through Companion.
 1. `GET /api/health` — one object per chain with `state` and `code` (Companion's
    Settings › Board shows them with words, `ui/settings/pages/BoardPage.kt`; error
    replies are codes too): `panel`, `media`, `clock`, `keys` (+ `dest` masks), `hu`,

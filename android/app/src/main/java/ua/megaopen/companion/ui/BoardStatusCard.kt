@@ -1,7 +1,9 @@
 package ua.megaopen.companion.ui
 
 import android.content.Context
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,15 +72,37 @@ fun BoardStatusCard(graph: AppGraph) {
         ActionRow(stringResource(R.string.bs_restart), stringResource(R.string.bs_restart)) {
             reboot(ctx, scope, u.session, Mo.TO_NORMAL, R.string.bs_restart)
         }
+        // The main image only (§4b): every stored setting back to its default, after a yes.
+        if (!h.recovery) {
+            var ask by remember(u) { mutableStateOf(false) }
+            ActionRow(stringResource(R.string.bs_factory), stringResource(R.string.bs_factory_go),
+                note = stringResource(R.string.bs_factory_note)) { ask = true }
+            if (ask) AlertDialog(
+                onDismissRequest = { ask = false },
+                title = { Text(stringResource(R.string.bs_factory_ask)) },
+                text = { Text(stringResource(R.string.bs_factory_note)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        ask = false
+                        send(ctx, scope, u.session, Frames.FACTORY, Mo.FACTORY_WORD, R.string.bs_factory)
+                    }) { Text(stringResource(R.string.bs_factory_go)) }
+                },
+                dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.bset_cancel)) } },
+            )
+        }
     }
 }
 
-private fun reboot(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, s: LinkSession, to: Int, label: Int) {
+private fun reboot(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, s: LinkSession, to: Int, label: Int) =
+    send(ctx, scope, s, Frames.REBOOT, Mo.reboot(to), label)
+
+/** One request answered by RESULT and then a restart (REBOOT, FACTORY); the outcome as a toast. */
+private fun send(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, s: LinkSession, type: Int, payload: ByteArray, label: Int) {
     scope.launch {
         val name = ctx.getString(label)
         val msg = try {
             var r: Mo.Result? = null
-            s.call(Frames.REBOOT, Mo.reboot(to), 5_000) { f -> r = Mo.result(f.payload); true }
+            s.call(type, payload, 5_000) { f -> r = Mo.result(f.payload); true }
             val got = r
             if (got == null || got.ok) ctx.getString(R.string.bs_asked, name) else ctx.getString(R.string.bs_refused, name, got.name)
         } catch (e: java.io.IOException) {

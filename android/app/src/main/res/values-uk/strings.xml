@@ -282,6 +282,10 @@
     <string name="bs_restart">Перезапустити</string>
     <string name="bs_recovery">Перезапуск у відновлення</string>
     <string name="bs_start_main">Запустити основний образ</string>
+    <string name="bs_factory">Скидання до заводських</string>
+    <string name="bs_factory_go">Скинути</string>
+    <string name="bs_factory_ask">Скинути плату до заводських налаштувань?</string>
+    <string name="bs_factory_note">Усі налаштування плати повертаються до типових (роль на шині, код магнітоли, енкодери, пароль точки доступу відновлення теж), потім плата перезапускається. Дані авто й логи в цьому застосунку лишаються.</string>
     <string name="bs_restart_note">Зв’язок обірветься і відновиться сам.</string>
     <string name="bs_asked">%1$s: надіслано</string>
     <string name="bs_refused">%1$s: відмова (%2$s)</string>

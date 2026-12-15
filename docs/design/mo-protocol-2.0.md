@@ -66,6 +66,7 @@ commit. Background: `megaopen-2.0.md` §2.3, §13, §14 (decisions 1-10 win).
 | type | name | dir | reply |
 | --- | --- | --- | --- |
 | `03` | REBOOT | app→board | RESULT, then the reset |
+| `04` | FACTORY | app→board | RESULT, then the settings wiped and the reset |
 | `84` | LAST_WORDS | board→app | — (after HELLO_ACK) |
 | `8F` | RESULT | board→app | — |
 | `50` | OTA_BEGIN | app→board | RESULT |
@@ -140,6 +141,15 @@ Payload `u8 to`:
 
 The board answers `RESULT ok` and resets 200 ms later (the frame goes out
 first). Not allowed in this image: `RESULT state`. Anything else: `bad`.
+
+## 4b. FACTORY `04` (main only)
+
+Payload: the ASCII word `factory` (7 bytes), so no stray frame wipes a board;
+anything else is `RESULT bad`. The board answers `RESULT ok`, and 200 ms later
+(the reply has left) wipes every stored setting of its namespace
+(`Cfg::Config::factoryReset`, the recovery hotspot's `apName`/`apPass` too)
+and restarts; it comes back with the defaults. The recovery image does not
+serve it. Companion: Settings › Board, «Factory reset», after a confirmation.
 
 ## 5. Images and who writes what
 

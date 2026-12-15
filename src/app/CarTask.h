@@ -147,7 +147,7 @@ namespace App
         RuleStats ruleStats();
 
         // The last ALERT_LOG popups shown, numbered from 1 since boot: what the
-        // phone and tablet apps read (GET /api/alerts?since=N) to speak them.
+        // app gets as link events (replayed on each connect) to speak them.
         // Any task; a copy under a short lock.
         static constexpr uint8_t ALERT_LOG = 16;
         struct AlertEntry {
@@ -164,8 +164,7 @@ namespace App
         // `maxAgeMs` come again: an app (re)connecting hears what rose while
         // it was away; it drops the ones it has said by their number.
         uint32_t alertsReplayFrom(uint32_t maxAgeMs);
-        // One alert as every way to the apps sends it (GET /api/alerts, the
-        // link's EVENT): seq, agoMs, sig (the rule's name), rule (-1 = a
+        // One alert as the link's EVENT sends it: seq, agoMs, sig (the rule's name), rule (-1 = a
         // test), value, text.
         void alertJson(JsonObject o, const AlertEntry& e, uint32_t now);
         // How long an alert is worth saying late (the apps' window too).

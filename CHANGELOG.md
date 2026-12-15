@@ -19,7 +19,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   the page's dev-mode switch.
 
 ### Added
-- `GET /api/settings/meta`: how to draw every setting (Companion).
+- `GET /api/settings/meta`: how to draw every setting (Companion), with the
+  settings' words in the app (Ukrainian and English).
+- Factory reset from the app (Settings › Board, after a confirmation): MO
+  `FACTORY 04` wipes the stored settings and restarts the board.
+- `tools/usb_link.py save`: several GETs in one session;
+  `tools/car_report.sh` uses it over USB.
 
 ### Changed
 - Settings schema v16: `ancsPop`, `rtAms`, `rtHid` go; a track source of

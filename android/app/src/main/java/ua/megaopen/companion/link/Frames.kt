@@ -27,6 +27,8 @@ object Frames {
 
     // Protocol 3 (docs/design/mo-protocol-2.0.md §2, the type table; [Mo] encodes and decodes them).
     const val REBOOT = 0x03
+    /** Main only (mo-protocol-2.0.md §4b): [Mo.FACTORY_WORD] -> RESULT, then the settings wiped and a restart. */
+    const val FACTORY = 0x04
     const val LAST_WORDS = 0x84
     const val RESULT = 0x8F
     const val OTA_BEGIN = 0x50

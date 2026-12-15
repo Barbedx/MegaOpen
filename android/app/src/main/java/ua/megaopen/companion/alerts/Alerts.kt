@@ -5,7 +5,7 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.settings.Settings
 import java.util.Locale
 
-/** An alert the board raised (src/app/CarTask.cpp's ring, /api/alerts or a link event). */
+/** An alert the board raised (src/app/CarTask.cpp's ring, as a link event). */
 data class Alert(val seq: Long, val sig: String, val value: Long, val text: String, val agoMs: Long = 0)
 
 /**

@@ -449,6 +449,12 @@ void setup()
                                 ? (int16_t)g_state.get(Vehicle::SIG_BACKLIGHT) : -1;
         return HuBright::level(raw, c);
     });
+    // The app's «Factory reset» (mo-protocol-2.0.md §4b): every stored
+    // setting, then the link restarts the board.
+    Link::setFactoryReset([] {
+        LOGW("cfg", "FACTORY RESET from the app: the settings wiped, restarting");
+        g_cfg.factoryReset();
+    });
 #if FEATURE_KNOBS
     // The knobs for the app (mo-protocol-2.0.md §14): their events out, the
     // rings' colours in. Before the applink task starts.

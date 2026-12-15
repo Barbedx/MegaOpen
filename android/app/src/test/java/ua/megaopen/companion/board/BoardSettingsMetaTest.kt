@@ -45,6 +45,42 @@ class BoardSettingsMetaTest {
         assertEquals("", BoardSettingsMeta.text(JSONObject("{}"), rows.getValue("keyPopup")))
     }
 
+    @Test fun wordsNameTheRowsAndFallBackToTheBoards() {
+        val rows = BoardSettingsMeta.parse(JSONObject("""{"settings":[
+            {"id":"panelRole","tag":"Role","type":"enum","dom":"role","enum":[{"v":"emulator"},{"v":"extension"}]},
+            {"id":"splashMode","tag":"Splash","type":"enum","enum":[{"v":"off"},{"v":"music","name":"Music"}]},
+            {"id":"keyPopupMs","tag":"Popup time","type":"int","min":300,"max":10000,"unit":"ms"},
+            {"id":"odd","tag":"Odd","type":"bool"}]}""")).associateBy { it.id }
+        val w = BoardSettingsMeta.Words.parse("""{"k.set.panelRole":"Роль на шині дисплея","k.set.panelRole.h":"Після перезапуску.",
+            "k.role.emulator":"Емулятор магнітоли","k.set.splashMode.off":"Вимк.","k.unit.ms":"мс"}""")
+        val role = rows.getValue("panelRole")
+        assertEquals("role", role.dom)
+        assertEquals("Роль на шині дисплея", w.label(role))
+        assertEquals("Після перезапуску.", w.help(role))
+        assertEquals("Емулятор магнітоли", w.choice(role, role.choices[0]))
+        assertEquals("extension", w.choice(role, role.choices[1]))          // no word: the id
+        val splash = rows.getValue("splashMode")
+        assertEquals("Вимк.", w.choice(splash, splash.choices[0]))         // the setting's own list
+        assertEquals("Music", w.choice(splash, splash.choices[1]))         // no word: the board's name
+        assertEquals("мс", w.unit(rows.getValue("keyPopupMs")))
+        assertEquals("Odd", w.label(rows.getValue("odd")))
+        assertNull(w.help(rows.getValue("odd")))
+        assertEquals("Емулятор магнітоли", BoardSettingsMeta.text(JSONObject("""{"panelRole":"emulator"}"""), role, w))
+    }
+
+    /** The packed word files: the same keys in both languages, none empty. */
+    @Test fun theWordFilesAgree() {
+        fun keys(path: String): Map<String, String> {
+            val o = JSONObject(java.io.File(path).readText())
+            return o.keys().asSequence().associateWith { o.getString(it) }
+        }
+        val en = keys("src/main/res/raw/board_words.json")
+        val uk = keys("src/main/res/raw-uk/board_words.json")
+        assertEquals(en.keys, uk.keys)
+        assertEquals(emptyList<String>(), (en + uk).filterValues { it.isBlank() }.keys.toList())
+        assertEquals("Роль на шині дисплея", uk["k.set.panelRole"])
+    }
+
     @Test fun anIntIsCheckedAgainstItsRange() {
         val ms = BoardSettingsMeta.parse(meta).first { it.id == "keyPopupMs" }
         assertEquals(500L, BoardSettingsMeta.intOf(ms, " 500 "))

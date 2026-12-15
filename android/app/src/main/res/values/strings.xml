@@ -290,6 +290,10 @@
     <string name="bs_restart">Restart</string>
     <string name="bs_recovery">Restart into recovery</string>
     <string name="bs_start_main">Start the main image</string>
+    <string name="bs_factory">Factory reset</string>
+    <string name="bs_factory_go">Reset</string>
+    <string name="bs_factory_ask">Reset the board to its factory settings?</string>
+    <string name="bs_factory_note">Every board setting goes back to its default (the panel role, the radio code, the knobs, the recovery hotspot password too), then the board restarts. The car data and the logs in this app stay.</string>
     <string name="bs_restart_note">The link drops and comes back by itself.</string>
     <string name="bs_asked">%1$s: asked</string>
     <string name="bs_refused">%1$s: refused (%2$s)</string>

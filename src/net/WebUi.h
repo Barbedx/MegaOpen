@@ -291,7 +291,7 @@ private:
     void routesCrash();          // WebUi.cpp: the coredump, the rings' mode
     void routesCanbox();         // WebUiCan.cpp
     void routesMap();            // WebUiMap.cpp
-    void routesAlerts();         // WebUiMap.cpp, /api/alerts (MegaOpen Companion)
+    void routesAlerts();         // WebUiMap.cpp, /api/live, /api/alerts/test (MegaOpen Companion)
 #if FEATURE_DIAG
     void routesDiag();           // WebUiMap.cpp, /api/diag
 #endif

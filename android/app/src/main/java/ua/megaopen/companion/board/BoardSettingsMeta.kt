@@ -26,6 +26,8 @@ object BoardSettingsMeta {
         val max: Long = 0,
         val unit: String = "",
         val choices: List<Choice> = emptyList(),
+        /** Enum: the word list its rows are named in (`k.<dom>.<v>`); "" = the setting's own (`k.set.<id>.<v>`). */
+        val dom: String = "",
         /** Str: the longest text the board takes. */
         val maxLen: Int = 0,
     )
@@ -59,16 +61,37 @@ object BoardSettingsMeta {
             out += Entry(id, o.optString("tag").ifEmpty { id }, type, path,
                 reboot = o.optBoolean("reboot"), readOnly = o.optBoolean("ro"),
                 min = o.optLong("min"), max = o.optLong("max"), unit = o.optString("unit"),
-                choices = choices, maxLen = if (type == Type.Str) o.optInt("max") else 0)
+                choices = choices, dom = o.optString("dom"), maxLen = if (type == Type.Str) o.optInt("max") else 0)
         }
         return out
     }
 
+    /**
+     * The words for the settings (res/raw/board_words.json, per language; the keys the board's
+     * web page used: `k.set.<id>`, `k.set.<id>.h`, `k.<dom>.<v>`, `k.unit.<unit>`). A key with
+     * no word falls back to the board's own text, then to the id.
+     */
+    class Words(private val w: Map<String, String> = emptyMap()) {
+        fun label(e: Entry): String = w["k.set." + e.id] ?: e.tag
+        /** The setting's explanation, null when there is none. */
+        fun help(e: Entry): String? = w["k.set." + e.id + ".h"]
+        fun choice(e: Entry, c: Choice): String =
+            w[if (e.dom.isNotEmpty()) "k.${e.dom}.${c.v}" else "k.set.${e.id}.${c.v}"] ?: c.name
+        fun unit(e: Entry): String = if (e.unit.isEmpty()) "" else w["k.unit." + e.unit] ?: e.unit
+
+        companion object {
+            fun parse(text: String): Words {
+                val o = JSONObject(text)
+                return Words(o.keys().asSequence().associateWith { o.optString(it) })
+            }
+        }
+    }
+
     /** A setting's value as `/api/settings` gives it, as text for a row ("" when absent). */
-    fun text(values: JSONObject, e: Entry): String {
+    fun text(values: JSONObject, e: Entry, words: Words = Words()): String {
         if (!values.has(e.id) || values.isNull(e.id)) return ""
         return when (e.type) {
-            Type.Enum -> values.optString(e.id).let { v -> e.choices.firstOrNull { it.v == v }?.name ?: v }
+            Type.Enum -> values.optString(e.id).let { v -> e.choices.firstOrNull { it.v == v }?.let { words.choice(e, it) } ?: v }
             else -> values.opt(e.id).toString()
         }
     }
