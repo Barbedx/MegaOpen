@@ -277,8 +277,9 @@ back), and loop() going on into the AP's join retry in the same pass.
 ## The WebUSB page
 
 `web/usb/` is the same settings page in a desktop or Android Chrome/Edge, over
-the same link: https://barbedx.github.io/MegaOpen/usb/, the address WebUSB on
-`t2can` names. Chrome then offers it when the board is plugged in. GitHub Pages
+the same link: https://barbedx.github.io/MegaOpen/usb/ (when Pages is on). WebUSB
+on `t2can` names the repo page, https://github.com/Barbedx/MegaOpen (2.0.2: the
+Pages site was off and the old address a 404). GitHub Pages
 serves only a shell (`.github/workflows/pages.yml`): the board's own page comes
 over USB, so it is always the firmware's.
 

@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image and the app come through the app as usual; the recovery's new entry (three quick power cycles) reaches a board only with the `-factory` parts over USB.
 
 ### Fixed
+- **Plugging the board into a PC with Chrome offered a dead page**: the WebUSB descriptor named the GitHub Pages site, which is off (404). It names the repo page now. Main image and recovery.
 - **The engine's fault codes at a Check Injection were not read**: the stop-frame `17 FF 00` went out the instant the engine started and was never asked again. ISO-TP frames are now padded to 8 bytes (the S3000 answers no short frame), and a failed read goes again 5 s later, then every 60 s while the lamp stays on.
 - **Climate on the glass showed `--`** between the app's reads: the app's values stay while the app is on the link (10 min at most), 30 s once it is gone.
 - **Box pages switched with a flicker**: `box_trip` and `box_drive` are drawn like the other boxes; a screen chosen with the knob shows at once (it waited up to 250 ms).

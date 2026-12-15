@@ -1,6 +1,6 @@
 # The web installer (installer/, ESP Web Tools) on GitHub Pages, at
-# https://barbedx.github.io/MegaOpen/ — also the address the board's WebUSB
-# descriptor names (USB_WEBUSB_URL in platformio.ini).
+# https://barbedx.github.io/MegaOpen/ (the board's WebUSB descriptor names the
+# repo page instead, USB_WEBUSB_URL in platformio.ini: Pages may be off).
 # tools/stage_installer.py copies the Latest release's factory images (and the
 # newest pre-release's, when newer) into the site with a manifest each — the
 # bins live in the site because release downloads carry no CORS header. So it
