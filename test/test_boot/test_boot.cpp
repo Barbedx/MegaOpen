@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "boot/CrashTally.h"
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -780,6 +781,29 @@ void test_boot_counters_together_nvs_write_fails()
     TEST_ASSERT_TRUE(b.inRecovery);
 }
 
+// The car, 2026-12-15: `crashes=1630` on a healthy 2.0.1 was the lifetime count.
+// The boot line now says the crashes since this image; the lifetime stays as `all`.
+void test_crash_tally_counts_since_the_image()
+{
+    using namespace Boot::CrashTally;
+    Tally t;
+    t.image = 0x1111; t.crashes = 5; t.brownouts = 9; t.all = 1630;   // the board as it came from 1.23.x
+    onBoot(t, 0x2222, Kind::Clean);                                 // the new image's first boot
+    TEST_ASSERT_EQUAL_UINT32(0, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(0, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1630, t.all);
+    onBoot(t, 0x2222, Kind::BrownOut);                              // cranking
+    onBoot(t, 0x2222, Kind::Crash);
+    onBoot(t, 0x2222, Kind::Clean);
+    TEST_ASSERT_EQUAL_UINT32(1, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(1, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1632, t.all);
+    onBoot(t, 0x3333, Kind::Crash);                                 // an update, and it crashed at once
+    TEST_ASSERT_EQUAL_UINT32(1, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(0, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1633, t.all);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -798,6 +822,7 @@ int main(int, char**)
     RUN_TEST(test_boot_counters_together_ten_seconds_and_cranking);
     RUN_TEST(test_boot_counters_together_with_crashes);
     RUN_TEST(test_boot_counters_together_nvs_write_fails);
+    RUN_TEST(test_crash_tally_counts_since_the_image);
     RUN_TEST(test_crashes_and_no_mark_stay);
     RUN_TEST(test_ota_whole_transfer);
     RUN_TEST(test_ota_refusals);
