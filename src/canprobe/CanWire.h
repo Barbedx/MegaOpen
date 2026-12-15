@@ -204,4 +204,38 @@ namespace CanWire
             if (o < maxOut) out[o++] = t;
         return o;
     }
+
+    // The MCP2518FD's CiBDIAG1 in words (DS20005678 §4.6, register 4-20): bits
+    // 15:0 are EFMSGCNT, the error-free message count, NOT flags; the flags are
+    // 16 NBIT0ERR, 17 NBIT1ERR, 18 NACKERR, 19 NFORMERR, 20 NSTUFERR,
+    // 21 NCRCERR, 23 TXBOERR, 24 DBIT0ERR, 25 DBIT1ERR, 27 DFORMERR,
+    // 28 DSTUFERR, 29 DCRCERR, 30 ESI, 31 DLCMM. The 1.23.7 cantest read bits
+    // 0-7 as the flags (BACKLOG 2026-12-15): its "NBIT0" was a message count.
+    // "EFMSG=682 NBIT1 NFORM NSTUFF NCRC"; returns `out`.
+    inline const char* bdiag1Text(uint32_t v, char* out, size_t cap)
+    {
+        static const struct { uint8_t bit; const char* name; } kFlags[] = {
+            {16, "NBIT0"}, {17, "NBIT1"}, {18, "NACK"}, {19, "NFORM"}, {20, "NSTUFF"}, {21, "NCRC"},
+            {23, "TXBO"}, {24, "DBIT0"}, {25, "DBIT1"}, {27, "DFORM"}, {28, "DSTUFF"}, {29, "DCRC"},
+            {30, "ESI"}, {31, "DLCMM"},
+        };
+        if (!out || !cap) return out;
+        size_t n = 0;
+        auto put = [&](const char* t) {
+            while (*t && n + 1 < cap) out[n++] = *t++;
+            out[n] = 0;
+        };
+        char num[12];
+        uint32_t c = v & 0xFFFFu, k = 0;
+        char rev[6];
+        do { rev[k++] = (char)('0' + c % 10); c /= 10; } while (c);
+        for (uint32_t j = 0; j < k; ++j) num[j] = rev[k - 1 - j];
+        num[k] = 0;
+        out[0] = 0;
+        put("EFMSG=");
+        put(num);
+        for (const auto& f : kFlags)
+            if (v & (1u << f.bit)) { put(" "); put(f.name); }
+        return out;
+    }
 }

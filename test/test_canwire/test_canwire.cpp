@@ -128,6 +128,19 @@ void test_stuff_bit_after_crc()
     TEST_ASSERT_EQUAL(1, f[0].ack);
 }
 
+// CiBDIAG1: the flags live in bits 16-31; 15:0 is a message count (the old
+// cantest read bits 0-7 as NBIT0.. and reported a count as bit errors).
+void test_bdiag1_flags_are_bits_16_up()
+{
+    char b[96];
+    TEST_ASSERT_EQUAL_STRING("EFMSG=0 NACK", CanWire::bdiag1Text(0x00040000u, b, sizeof(b)));
+    TEST_ASSERT_EQUAL_STRING("EFMSG=682 NBIT1 NFORM NSTUFF NCRC", CanWire::bdiag1Text(0x003A02AAu, b, sizeof(b)));
+    TEST_ASSERT_EQUAL_STRING("EFMSG=255", CanWire::bdiag1Text(0x000000FFu, b, sizeof(b)));   // no flag from a count
+    TEST_ASSERT_EQUAL_STRING("EFMSG=65535 NBIT0 TXBO DCRC DLCMM", CanWire::bdiag1Text(0xA081FFFFu, b, sizeof(b)));
+    char s[8];
+    TEST_ASSERT_EQUAL_STRING("EFMSG=6", CanWire::bdiag1Text(0x003A0006u, s, sizeof(s)));         // cut, terminated
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -137,5 +150,6 @@ int main(int, char**)
     RUN_TEST(test_inverted_capture_decodes_only_inverted);
     RUN_TEST(test_wrong_bit_time_fails_crc);
     RUN_TEST(test_stuff_bit_after_crc);
+    RUN_TEST(test_bdiag1_flags_are_bits_16_up);
     return UNITY_END();
 }
