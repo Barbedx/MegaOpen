@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (fix/2.0.1 bench, mo-4580): after old recovery -> new main,
+  Windows marked the port `Unknown USB Device (Device Descriptor Request
+  Failed)`** (stress4 round 1, COM4 open through the restart): the main image
+  ran (the emulator saw the panel registered, `Door open!` drawn) but never
+  re-enumerated; pnputil restart needs admin, so a replug. One in ~40 such
+  restarts today. Not read further. Where: the main image's USB start
+  (esp32-hal-tinyusb tinyusb_init), the host.
+- **2026-12-15 (fix/2.0.1): the CDC notification endpoint 0x85 gets a fake FIFO 5,
+  and dcd_esp32sx writes its DIEPTXF[4], past the four the S3 has (0x114).**
+  Harmless while nothing sends on 0x85 (TinyUSB 0.16's CDC never does); a
+  notification would go to a FIFO that does not exist. Where: the core's
+  dcd_esp32sx.c dcd_edpt_open (`epnum == 5`).
+- **2026-12-15 (fix/2.0.1): `usb_link.py` crashed (0xC0000374 / 0xC0000005)
+  after `no HELLO reply`.** hello() called sys.exit with the reader thread in a
+  libusb read, the case close() exists for. Fixed in the same branch: close()
+  first.
 - **2026-12-15 (2.0.0 release, mo-4580): `usb_link.py ota` hit `[Errno 32]
   Pipe error` a third time** (main rc1 -> REBOOT recovery -> first chunks). This
   time the recovery's own watchdog (dd5ebcf) restarted it within ~30 s (boot
@@ -71,10 +87,22 @@ where.
   encoding of the setpoint or the decode of `clim_set` is off; not read
   further. Where: benchsim `Ecu.cpp` (0x90), the app's climate client
   (diag/poll/Clients.kt) / ClimDiag's 21 90 decode.
+  **FIXED 2026-12-15 (fix/2.0.1, 1934633b): not a decode bug.** `61 90 19` is
+  27.5 °C by the car's own encoding (`61 90 0A` = 20.0, 2026-10-28); benchsim
+  encoded what it held and the app / glass decoded it right. The emulator's page
+  drew its sliders at fixed first values (20 / 21.5) and never read the ECU
+  back, so an earlier change showed as 20. The poll carries the panel now
+  (`Ecu::climJson`), the page shows it, `clim` prints it; live on mo-8428:
+  `CLIM {"set":20.0,...}`. test_climate_panel_state_is_reported.
 - **2026-12-15 (bench-can2): benchsim answers no J1979 request.** ELM `0100`
   through mo-4580 reaches the wire (`CTRACE 7DF 02 01 00`) and ends `NO DATA`
   (obd timeouts +1 each); the S3000 model answers only its `21 xx`. Where:
   benchsim `src/benchsim/core/Ecu.cpp`; evidence item1-emu-trace.txt.
+  **FIXED 2026-12-15 (fix/2.0.1, 188d1b72):** the engine takes single frames on
+  0x7DF as well as 0x7E0 and answers modes 01 (00 01 05 0C 0D 0F 11 1C), 03 / 07
+  (P0300 P0301 under checkinj) and 09 (00, 02 = VIN `VF1BENCHSIM000001`, multi-
+  frame, flow control to 0x7E0); an unsupported PID is not answered.
+  test_engine_answers_j1979 fails on the old code.
 - **2026-12-15 (bench-can2): the door popup is timed, not held.** `door_open`
   shows ~5 s (the notification's time) and goes while the door is still open;
   Companion's door window stays until it closes. If the glass should hold it
@@ -133,6 +161,11 @@ where.
   the whole 4 MB slot, 1024 sectors), so a Check Injection in that time has no
   slot. Erasing only the sectors the dump wrote (dataLen + header) would free
   a slot in seconds. Where: src/rings/Blackbox.*.
+  **FIXED 2026-12-15 (fix/2.0.1, 8137b104):** an ack (and a taken header read at
+  start) erases only the sectors header + dataLen cover; a dump starts only in
+  a whole-erased slot, so the rest is 0xFF. Garbage, a partial and a failed dump
+  are still erased whole. test_bb_ack_erases_only_the_dumps_sectors fails on
+  the old code (258048 for 8192: the slot's last sector first).
 - **2026-12-15 (full CAN bench): MCP2518FD BDIAG1 carries RX error flags in
   listen-only on a clean bench.** `[can2] bdiag1=0x003A....` (NBIT1, NFORM,
   NSTUFF, NCRC) with fps 558, rec 0, hwOvf 0 before the first normal-mode
@@ -168,6 +201,23 @@ where.
   COM4 open during the OTA would keep the last lines.
   Where: src/link/UsbPipe.cpp, src/recovery/RecoveryLink.cpp, the core's
   cores/esp32/USB.cpp / USBCDC.cpp.
+  **2026-12-15 (fix/2.0.1): one USB defect found and fixed, the incidents'
+  own trigger still unproven.** Arduino 2.0.17's dcd_esp32sx.c (dcd_edpt_open)
+  gives IN endpoints FIFO numbers in open order but writes DIEPTXF[epnum - 1]:
+  the CDC console's EP 0x84 sends from FIFO 2, whose register keeps its power-
+  on 0x01000300 (read on mo-4580: `[usb] IN FIFOs ... 002F0044 01000300
+  01000400 002F0073`), 256 words from word 0x300 of a 256-word RAM. With COM4
+  open (DTR, the board writing its log there) the link's IN died for good in
+  main and in the recovery (every HELLO_ACK dropped; old build failed on the
+  2nd and 8th reboot+HELLO, once 8 HELLOs into a fresh recovery). ba2284fd
+  sets DIEPTXF1-4 on every mount: 20 of 20 reboot+HELLO with COM4 open. But
+  the release session's COM4 had DTR off (rel200/com4.py), so the console
+  wrote nothing then and this defect cannot have been the trigger there. The
+  third incident's ~30 s fits the httpd probe (30 s), not usbd (5 s): USB and
+  WiFi went together, as in the first (the AP gone). d4e49a7f keeps the
+  watchdog's reason over the restart (`[wdt] the last restart`, HELLO `wdt`):
+  the next hang names its probe. The recovery changes reach a board only by
+  the USB factory flash; mo-4580 still runs the 2.0.0 recovery.
 - **2026-12-15 (CAN wire probe, bench): an interrupted USB OTA wedged
   mo-4580's recovery image.** `usb_link.py ota` of a 965 kB main image
   (bench/canprobe, env:t2can_canprobe) into the 2.0.0 recovery: at 30 % the

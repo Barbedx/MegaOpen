@@ -313,6 +313,10 @@ class Link:
         try:
             t, p = self.ctl.get(timeout=3)
         except queue.Empty:
+            # The reader first (close()): exiting with its libusb read in
+            # flight crashed the process (0xC0000374 / 0xC0000005, bench
+            # 2026-12-15), and the next run met a board mid-frame.
+            close(self)
             sys.exit("no HELLO reply")
         # The board's name is its own bytes: a bad one must not stop the tool
         # (an old main's HELLO held control characters: strict=False).

@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-15
+
+Fixes for what the 2.0.0 bench found. The main image comes through the app as usual; the recovery image's two changes reach a board only with the `-factory.bin` over USB (the recovery is never updated by OTA).
+
+### Fixed
+- **USB link dead until a reset while the board's console was read.** Arduino 2.0.17's USB driver left the CDC console's transmit FIFO at its power-on place, outside the FIFO RAM; with the console port open (DTR) the link's replies stopped for good (every `HELLO_ACK` dropped). The board now sets all four IN FIFOs itself on every connection and logs them once (`[usb] IN FIFOs ...`). Main image and recovery.
+- **Check Injection events lost for ~17 min after the app took a blackbox dump.** An ack erased the whole 4 MB slot, one sector a second; now only the sectors the dump wrote (a 200 kB dump: about 50 s).
+
+### Added
+- **The recovery keeps why its watchdog restarted it** (which probe, after how long, the transfer open or not) over the restart: `[wdt] the last restart: ...` at the next start, `wdt` in its HELLO and on its page.
+- **Bench emulator (BenchSim):** the engine answers J1979 (`0100` and friends on 0x7DF / 0x7E0: modes 01, 03, 07, 09 with the VIN), so the ELM test runs end to end; the page shows the climate panel's real state (it showed fixed 20 °C / 21.5 °C, so `Set 27.5C` on the glass looked wrong while it was right) and `clim` prints it.
+
 ## [2.0.0] - 2026-12-15
 
 The board is a USB gateway now; the app does the rest. One-time step: flash the `-factory.bin` over USB (the NVS settings are kept); after that the board is updated only from Companion.
