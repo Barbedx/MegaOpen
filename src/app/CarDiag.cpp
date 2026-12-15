@@ -214,7 +214,7 @@ namespace App
                 } else {
                     s_eAgain = s_trig.retry(s_eEvent);
                     LOGW("diag", "engine 17 FF 00 (%s): %s%s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "",
-                         keep ? b : "", s_eAgain ? "; read again in 60 s while the flag stays" : "");
+                         keep ? b : "", s_eAgain ? "; read again soon (5 s, then every 60 s) while the flag stays" : "");
                 }
                 // The blackbox event (decision 6a) with this reply first; it
                 // also stays in HELLO's "stop" and /api/diag until the next read.

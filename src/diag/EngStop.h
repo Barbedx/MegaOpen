@@ -43,6 +43,10 @@ namespace Diag
         const char* eventName(Event e);              // "flag 181", "flag 551", ""
 
         constexpr uint32_t GAP_MS = 60000;           // between two reads
+        // A failed read's first retry: the car, boot 2151, sent 17 FF 00 0.8 s
+        // after the ECU woke (the crank -> run frame) and got nothing; 5 s on
+        // the engine runs. Later retries wait GAP_MS.
+        constexpr uint32_t RETRY_MS = 5000;
         constexpr uint8_t  MAX = 8;                  // reads a boot
         constexpr uint8_t  RUN_UNKNOWN = 0xFF;
         constexpr uint8_t  RUN_RUNNING = 2;          // 0x551 byte 5 & 3 (0 off, 1 stopping, 2 running, 3 cranking)
@@ -68,7 +72,8 @@ namespace Diag
             // The waiting event is not read (switched off, a quiet bus, a fault).
             void drop() { _pend = Event::None; }
             // The read taken for `e` got no codes (a timeout, a refusal, a
-            // negative reply): `e` waits again, read GAP_MS after that read,
+            // negative reply): `e` waits again, read RETRY_MS after that read
+            // the first time, GAP_MS after it the next times,
             // while its flag stays up and MAX allows. The car, 2026-12-15 (boot
             // 2151): the only read went at the very crank -> run frame, timed
             // out, and 0x551's lamp stayed on 7 more minutes with no codes read.
@@ -90,6 +95,8 @@ namespace Diag
             uint16_t _rpm = 0;
             Event    _pend = Event::None;
             uint32_t _lastAt = 0;
+            uint32_t _gap = GAP_MS;                  // the wait before the next read (RETRY_MS for a first retry)
+            uint8_t  _retries = 0;
             bool     _any = false;
         };
     }

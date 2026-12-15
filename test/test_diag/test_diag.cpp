@@ -355,14 +355,21 @@ void test_trigger_retries_a_failed_read_while_the_flag_stays_car_2151()
         }
     }
     TEST_ASSERT_TRUE(t.flag551());
-    // The read timed out: again GAP_MS after it, not before, while the flag stays.
+    // The read timed out: again RETRY_MS after it (the engine runs by then), not before.
     TEST_ASSERT_TRUE(t.retry(Event::Flag551));
-    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::GAP_MS - 1) == Event::None);
-    const uint8_t on[7] = {0x58, 0x30, 0x66, 0x84, 0xFE, 0x02, 0x00};
-    t.frame(0x551, on, 7, readAt + 30000);                          // still up half a minute later
-    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::GAP_MS) == Event::Flag551);
-    t.taken(readAt + Diag::Eng::GAP_MS);
+    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::RETRY_MS - 1) == Event::None);
+    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::RETRY_MS) == Event::Flag551);
+    t.taken(readAt + Diag::Eng::RETRY_MS);
     TEST_ASSERT_EQUAL_UINT8(2, t.reads());
+    // That one failed too: the next waits GAP_MS, while the flag stays.
+    const uint32_t second = readAt + Diag::Eng::RETRY_MS;
+    TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    TEST_ASSERT_TRUE(t.due(second + Diag::Eng::RETRY_MS) == Event::None);
+    const uint8_t on[7] = {0x58, 0x30, 0x66, 0x84, 0xFE, 0x02, 0x00};
+    t.frame(0x551, on, 7, second + 30000);                          // still up half a minute later
+    TEST_ASSERT_TRUE(t.due(second + Diag::Eng::GAP_MS) == Event::Flag551);
+    t.taken(second + Diag::Eng::GAP_MS);
+    TEST_ASSERT_EQUAL_UINT8(3, t.reads());
 
     // A flag that went down before the retry's turn: no read (as a rise would).
     TEST_ASSERT_TRUE(t.retry(Event::Flag551));
