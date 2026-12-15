@@ -113,7 +113,7 @@ const S={
   .map((m,i)=>({id:i,name:m[0],cmd:m[1],interval:m[2],enabled:m[3],conf:m[4],note:'',ready:i<4,bytes:'2E '+h2(m[1])+' 02 01 00 '+h2(0xDA-i)})),
  uartRing:[]
 };
-const bleOn=()=>S.set.bleMode!=='off', amsOn=()=>!!(C.bleModes.find(b=>b.id===S.set.bleMode)||{}).ams, hidOn=()=>['keyboard','both'].includes(S.set.bleMode);
+const bleOn=()=>S.set.bleMode!=='off', amsOn=()=>!!((C.bleModes||[]).find(b=>b.id===S.set.bleMode)||{}).ams, hidOn=()=>['keyboard','both'].includes(S.set.bleMode);
 const phone=()=>amsOn()&&S.ble.connected;
 function mediaSrc(){const hu=S.set.uartEnabled&&S.hu.connected,s=S.set.mediaSource;
  if(s==='hu')return hu?'hu':'none';if(s==='ams')return phone()?'ams':'none';return hu?'hu':phone()?'ams':'none'}
@@ -276,7 +276,7 @@ po('/api/settings',q=>{const s=S.set,ap=q.apPass===undefined?'':String(q.apPass)
  if(typeof q.mediaSource==='string'&&['ams','hu','auto'].includes(q.mediaSource))s.mediaSource=q.mediaSource;
  if(q.huForget){S.hu.learnedTitle=0;S.hu.learnedArtist=0}
  if(q.uartEnabled===false)S.emitter=false;
- if(typeof q.bleMode==='string'&&C.bleModes.some(b=>b.id===q.bleMode)){rb=rb||q.bleMode!==s.bleMode;S.staged.bleMode=q.bleMode}
+ if(typeof q.bleMode==='string'&&(C.bleModes||[]).some(b=>b.id===q.bleMode)){rb=rb||q.bleMode!==s.bleMode;S.staged.bleMode=q.bleMode}
  if(ap){rb=rb||ap!==(S.staged.apPass||S.wifi.apPass);S.staged.apPass=ap}
  if(MG)MG.forEach((x,i)=>S.msgs[i].enabled=x);
  emit(2,'NET',rb?'settings saved, pending reboot':'settings saved');return rb?{ok:true,pendingReboot:true}:ok});
