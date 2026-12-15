@@ -382,7 +382,7 @@ namespace Bsim
                 }
             }
         }
-        put("}}");
+        put("%s", "}}");
         return k < cap ? k : cap - 1;
     }
 

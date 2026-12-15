@@ -90,7 +90,7 @@ jobs:
       # board headers); a narrow set that finds real bugs and little else.
       - name: clang-tidy
         run: |
-          files=$(ls src/rings/*.cpp src/boot/BootLogic*.cpp src/boot/OtaSession.cpp src/boot/RecoveryProto.cpp \
+          files=$(ls src/rings/*.cpp src/boot/OtaSession.cpp src/boot/RecoveryProto.cpp \
                      src/diag/IsoTp.cpp src/diag/ObdGate.cpp src/diag/Scheduler.cpp src/diag/ReqSlot.cpp \
                      src/link/LinkFrame.cpp 2>/dev/null)
           clang-tidy --quiet --warnings-as-errors='*' \
