@@ -70,12 +70,20 @@ jobs:
       # Suppressed: missingInclude* (the Arduino/IDF headers are not here),
       # unusedFunction (a whole-program guess; the compiler checks the file
       # level), and the style class (not enabled).
+      # First local run (2026-12-15, cppcheck 2.13 as on ubuntu-24.04):
+      # syntaxError in SettingsRegistry.cpp (its parser fails on a lambda in an
+      # aggregate initializer; gcc builds it), uninitvar in Expr.cpp's eval
+      # (stk is read only when sp == 1, i.e. after a push), and
+      # knownConditionTrueFalse in BoardProfile.h (constexpr board pins).
+      # `--inconclusive=no` is not an option of cppcheck (the job failed on it).
       - name: cppcheck
         run: |
-          cppcheck --enable=warning,performance,portability --inconclusive=no \
+          cppcheck --enable=warning,performance,portability \
             --error-exitcode=1 --inline-suppr --quiet \
             --suppress=missingInclude --suppress=missingIncludeSystem \
             --suppress=unusedFunction --suppress=noExplicitConstructor \
+            --suppress=syntaxError:src/cfg/SettingsRegistry.cpp --suppress=uninitvar:src/vehicle/Expr.cpp \
+            --suppress=knownConditionTrueFalse:src/board/BoardProfile.h \
             -I src -D NATIVE=1 -D MEGAOPEN_NATIVE=1 \
             src/rings src/boot src/diag src/vehicle src/link src/proto src/cfg src/keys src/input
       # The pure-logic directories only (they compile on the host with no

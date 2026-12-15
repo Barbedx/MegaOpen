@@ -11,7 +11,12 @@
 #               newest vX.Y.Z-rc* release on that commit, checks SHA256SUMS and
 #               publishes them as the latest release. The car OTAs from latest,
 #               so what goes there is exactly what was tried on a board (build
-#               stamps make two builds of one commit differ). No rc, no release.
+#               stamps make two builds of one commit differ).
+#               No rc on the commit: since 2.0 a release is built and checked on
+#               the bench locally and published straight to latest right after
+#               its tag is pushed (owner, 2026-12-15). The run then waits up to
+#               5 min for that release, checks it has SHA256SUMS and leaves it
+#               as it is; no rc and no release in that time is an error.
 #
 # Both: X.Y.Z must equal MEGAOPEN_VERSION (and its WIRE string) in src/Version.h.
 # Notes: the CHANGELOG.md section for X.Y.Z and the AffaDisplay commit built.
@@ -173,11 +178,26 @@ jobs:
             n="${t##*-rc}"
             if [ "$n" -gt "$best" ]; then best=$n; rc=$t; fi
           done
-          [ -n "$rc" ] || { echo "::error::no v$VER-rc* release on ${GITHUB_SHA:0:7}; tag an rc first"; exit 1; }
-          echo "promoting $rc"
-          echo "RCTAG=$rc" >> "$GITHUB_ENV"
+          if [ -n "$rc" ]; then
+            echo "promoting $rc"
+            echo "RCTAG=$rc" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # A release published locally: the tag goes up a few seconds before it.
+          for i in $(seq 1 30); do
+            if gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' > assets.txt 2>/dev/null; then
+              grep -qx SHA256SUMS assets.txt \
+                || { echo "::error::release $GITHUB_REF_NAME has no SHA256SUMS"; exit 1; }
+              echo "release $GITHUB_REF_NAME was published from the bench build; nothing to promote:"
+              cat assets.txt
+              echo "LOCAL=1" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::no v$VER-rc* release on ${GITHUB_SHA:0:7} and no $GITHUB_REF_NAME release published in 5 min"; exit 1
       - name: Publish release
-        if: env.RC == '0'
+        if: env.RC == '0' && env.LOCAL != '1'
         run: |
           mkdir -p dist
           gh release download "$RCTAG" -D dist
