@@ -235,6 +235,15 @@ class HuLogTest {
         assertEquals("net: cellular, internet not validated", HuEvents.netLine(listOf("cellular"), true, false))
     }
 
+    @Test fun eachStartHasItsOwnCloudWaits() {
+        val noToken = mapOf(Cloud.Cat.Logs to "NoToken")
+        val first = HuEvents.Waits()
+        assertEquals(listOf("cloud: logs waits: NoToken"), first.next(noToken))
+        assertEquals(emptyList<String>(), first.next(noToken))
+        // a new start (the process again, another test) says it again: nothing kept from the one before
+        assertEquals(listOf("cloud: logs waits: NoToken"), HuEvents.Waits().next(noToken))
+    }
+
     @Test fun aRetryingLinkIsSaidOncePerMinute() {
         val r = HuEvents.Repeats(60_000)
         assertTrue(r.fresh("usb link: failed: no HELLO from the board", 0))

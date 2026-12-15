@@ -54,6 +54,7 @@ object HuEvents {
         log.flushSoon()
 
         val repeats = Repeats()
+        val waits = Waits()            // this start's own: nothing carried over from an earlier one
         usbSeen.onEvent = { e ->
             say(usbLine(e, e.came && usbSeen.permitted(e.dev.key)))
             log.flushSoon()
@@ -74,7 +75,7 @@ object HuEvents {
         }
         scope.launch {
             cloud.state.map { st -> st.cats.mapValues { (_, c) -> waitText(c) } }.distinctUntilChanged()
-                .collect { now -> cloudChanges(now).forEach(say) }
+                .collect { now -> waits.next(now).forEach(say) }
         }
         scope.launch { cloud.state.map { it.config }.distinctUntilChanged().drop(1).collect { say(cloudLine(it)) } }
         watchNet(ctx, say) { outbox.kick(); log.flushSoon() }
@@ -166,14 +167,15 @@ object HuEvents {
     fun waitText(c: Cloud.CatState): String =
         c.why?.let { w -> "$w" + (if (c.code != 0) " ${c.code}" else "") + (if (c.text.isNotEmpty()) " ${c.text}" else "") } ?: ""
 
-    private var lastWaits: Map<Cloud.Cat, String> = emptyMap()
-
-    /** The categories whose wait changed since the last call: "cloud: logs waits: NoToken" / "cloud: logs sends again". */
-    @Synchronized
-    fun cloudChanges(now: Map<Cloud.Cat, String>): List<String> {
-        val out = changes(lastWaits, now)
-        lastWaits = now
-        return out
+    /** The categories whose wait changed since the last [next]: "cloud: logs waits: NoToken" / "cloud: logs sends again". One per [start]. */
+    class Waits {
+        private var last: Map<Cloud.Cat, String> = emptyMap()
+        @Synchronized
+        fun next(now: Map<Cloud.Cat, String>): List<String> {
+            val out = changes(last, now)
+            last = now
+            return out
+        }
     }
 
     fun changes(before: Map<Cloud.Cat, String>, now: Map<Cloud.Cat, String>): List<String> =

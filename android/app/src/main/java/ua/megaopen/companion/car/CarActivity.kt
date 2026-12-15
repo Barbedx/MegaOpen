@@ -209,10 +209,6 @@ class CarActivity : ComponentActivity() {
             }
             if (small) return@BoxWithConstraints
             CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
-            // the own check's question here too: the car screen is what the launcher opens
-            ua.megaopen.companion.ui.shell.UpdateOffer(graph) {
-                startActivity(Intent(this@CarActivity, MainActivity::class.java).putExtras(ua.megaopen.companion.update.UpdateNotice.extras()))
-            }
             Column(Modifier.align(Alignment.TopEnd).padding(Dimens.Pad), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 StageButton(Icons.Filled.Apps, stringResource(R.string.car_menu)) { openMenu(fullScreen = false) }
                 if (Build.VERSION.SDK_INT >= 26) StageButton(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) { enterPip() }

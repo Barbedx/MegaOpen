@@ -34,9 +34,10 @@ where.
   overview's line says «Хмара: нема токена, логи не йдуть» (first, before «no
   board»). Same day, same branch: the app looks for its update by itself
   (30 s after the start, then daily) and asks «Є vX.Y.Z. Оновити?» in the
-  shell, over the car screen (CarActivity) and as a notification leading to
+  shell (MainActivity) and as a notification leading to
   Settings › Updates. A debug build `X.Y.Z-dev` counts as `X.Y.Z`: the release
   of its own number is not offered (it would not update the `.dev` package).
+  Over the car screen only the notification asks, never a dialog (review).
 
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the

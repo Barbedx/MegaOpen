@@ -251,7 +251,7 @@ private fun NavUi(layout: OverviewLayout, current: Section, go: (Section) -> Uni
 }
 
 /**
- * «Є 2.0.x. Оновити?» in the shell and over the car screen (CarActivity), when the app's own check found a release (UpdateRunner.offer,
+ * «Є 2.0.x. Оновити?» in the shell only (never over the car screen while driving: there the notification asks, UpdateNotice), when the app's own check found a release (UpdateRunner.offer,
  * owner 2026-12-15: no button to press first). «Оновити» starts the same run as the Updates page
  * and opens it, so its steps are seen; «Пізніше» asks again at the next own check.
  */
