@@ -3,6 +3,7 @@ package ua.megaopen.companion.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -62,16 +63,19 @@ import ua.megaopen.companion.ui.shell.StageSlot
  * overview, the «Машинка» section and Settings › car look never rebuilds it (the log shows one
  * `startScene` per activity). Touches the shell's screens leave alone fall through to it.
  *
+ * In a small window (the launcher's slot, a split screen: ui/slot) the app is the car's dashboard
+ * ([CarActivity][ua.megaopen.companion.car.CarActivity]), never the menu, while Settings › car_slotCar
+ * is on: checked at start, on each new intent and on each change of the window, since a running
+ * MainActivity (singleTask, the window changes in its manifest) can be moved into the slot without
+ * being created again (owner, 2026-12-15: the slot showed the menu with its bottom bar at times).
+ *
  * Extras:
- *  - [MENU]: open the menu even in the launcher's slot (never redirected to the car);
  *  - [Dest.EXTRA] (`dest`, a String address, ui/shell/Dest): open there, at start or on a new intent;
  *  - [DEMO] (`demo`, a boolean, debug builds only): made-up driving for this process (AppGraph.demo);
  *  - [BENCH] (`bench`, a String, debug builds only): the board over the PC's TCP bridge, kept (link/Bench).
  */
 class MainActivity : ComponentActivity() {
     companion object {
-        /** Extra: open the menu, even in the launcher's slot. */
-        const val MENU = "menu"
         /** Debug extra: made-up driving for this process. */
         const val DEMO = "demo"
         /** Debug extra: the board over the PC's TCP bridge, `host:port` or "off" (link/Bench, docs/design/bench-avd.md). */
@@ -92,19 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Put in the launcher's slot: that is the car, not the menu (Settings: car_slotCar). In the same
-        // task, so it stays in the slot (a new task would open full screen).
-        val graph0 = graph
-        val (embedded, line) = slot(this)
-        // MENU: asked for the menu (the car's tap in the slot, its menu button): never sent back to the car
-        val toCar = embedded && graph0.settings.values.value.car.slotCar && !intent.getBooleanExtra(MENU, false)
-        graph0.slotLine = "$line${if (toCar) " car" else ""}"
-        android.util.Log.i("MegaOpen", graph0.slotLine)
-        if (toCar) {
-            startActivity(Intent(this, ua.megaopen.companion.car.CarActivity::class.java))
-            finish()
-            return
-        }
+        if (toCarIfSlot()) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -172,6 +164,30 @@ class MainActivity : ComponentActivity() {
             .drawWithContent { if (shown) drawContent() })
     }
 
+    // Moved into the launcher's slot or resized without being created again (the manifest's configChanges).
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!isFinishing) toCarIfSlot()
+    }
+
+    /**
+     * In the launcher's slot (a small window, ui/slot) with Settings › car_slotCar on: hand the window
+     * to the car's dashboard and finish. Started from here with no launch display, so it opens on this
+     * activity's display, the slot's (CarActivity's own task; seen on the emulator 2026-12-15). The
+     * figures go to the board's log.
+     */
+    private fun toCarIfSlot(): Boolean {
+        val (embedded, line) = slot(this)
+        val toCar = embedded && graph.settings.values.value.car.slotCar
+        val log = "$line${if (toCar) " car" else ""}"
+        if (log != graph.slotLine) android.util.Log.i("MegaOpen", log)
+        graph.slotLine = log
+        if (!toCar) return false
+        startActivity(Intent(this, ua.megaopen.companion.car.CarActivity::class.java))
+        finish()
+        return true
+    }
+
     private fun extras(i: Intent?) {
         i ?: return
         i.getStringExtra(Dest.EXTRA)?.let { s ->
@@ -208,6 +224,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (toCarIfSlot()) return
         CompanionService.start(this)
         extras(intent)
     }

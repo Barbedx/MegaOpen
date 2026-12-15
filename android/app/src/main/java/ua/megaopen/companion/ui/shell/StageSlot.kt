@@ -42,8 +42,13 @@ sealed interface StageSlot {
     companion object {
         /** The overview in landscape: the scene ~60 % in the middle, the blocks on the right. */
         const val OVERVIEW_SIDE = 0.6f
-        /** [Under]: the screen over the scene is at most this share of the content area's height. */
-        const val UNDER_MAX = 1f / 3f
+        /**
+         * [Under]: the screen over the scene is at most this share of the content area's height. A third
+         * squeezed the compact block's second row of cards away (the rear tyres, 2026-12-15) whenever the
+         * action line was up: the block needs about 270 dp (header 48, two rows of 58, the dots, the line
+         * 48), which is 42 % of a 467x724 dp window less the bar and a third of the launcher's 808 dp slot.
+         */
+        const val UNDER_MAX = 0.42f
         /** Settings › car look in landscape: the scene on the right of the page (the list is hidden). */
         const val LOOK_SIDE = 0.45f
         /** Settings › car look in portrait: the scene over the page, a third of the height. */
