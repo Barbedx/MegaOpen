@@ -10,7 +10,7 @@ import kotlin.math.abs
  * captures (megaopen-logs mo-4580/cap, sessions 0607-2527, 2026-11/12, replayed offline at
  * 10 Hz with the last value held): 18 steady 1 km windows (the old rule, 40-130 km/h and
  * 15 deg in 2 km windows, found 5 to 7 in the same capture). Learning on the first five,
- * nothing later is more than 0.108 % from the normal, a third of the yellow threshold.
+ * nothing later reads more than 0.15 % (the wheel against the other three, from a 0.108 % deviation), under half the yellow threshold.
  */
 class ItpmsRealWindowsTest {
     private val windows = listOf(
@@ -36,7 +36,7 @@ class ItpmsRealWindowsTest {
         val t = ItpmsAuto()
         windows.take(5).forEach { drive1km(t, it) }
         assertEquals(1.0, t.view().learned, 0.0)
-        windows.drop(5).forEach { drive1km(t, it); assertTrue(t.view().devPct.all { d -> abs(d!!) < 0.12 }) }
+        windows.drop(5).forEach { drive1km(t, it); assertTrue(t.view().devPct.all { d -> abs(d!!) < 0.16 }) }
         assertTrue(t.view().state.all { it == ItpmsAuto.State.OK })
     }
 }
