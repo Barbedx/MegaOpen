@@ -565,7 +565,11 @@ namespace MegaOpen
             for (JsonObjectConst x : file["profiles"].as<JsonArrayConst>())
                 if (id && x["id"].as<const char*>() && !strcmp(x["id"].as<const char*>(), id)) { j = x; break; }
             if (j.isNull()) return false;
-            p = Profile();
+            // In place: `p = Profile()` builds a 53 kB temporary on the
+            // caller's stack, and net_svc's is 6 kB (mo-4580's boot loop,
+            // test_loading_a_profile_fits_net_svcs_stack).
+            p.~Profile();
+            new (&p) Profile();
             copyText(p.id, sizeof(p.id), j["id"].as<const char*>());
             copyText(p.name, sizeof(p.name), j["name"] | "");
             const char* mode = j["mode"] | "text";

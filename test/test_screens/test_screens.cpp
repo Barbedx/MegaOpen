@@ -402,11 +402,73 @@ static void test_the_examples_load()
     TEST_ASSERT_TRUE(Screen::moving(p.pics[0]));
 }
 
+// mo-4580's boot loop (1.22.0 .. 2.0, 2026-12-14): its screenMode is street,
+// so at boot net_svc (a 6 kB stack, Plan::NET_STACK) loads the built-in
+// "street" profile into the ui task's buffer (ScreenStore refresh). load()
+// began with `p = Profile();`: a 53 kB temporary on net_svc's stack, zeroed by
+// a memset that ran down past the stack's end over the knobs, hu and ui stacks
+// and the panel's CarminatDisplay (panic text: "Stack canary watchpoint
+// triggered (net_svc)", memset(0x3fcaa1c8, 0, 53540) called from
+// Screen::load). Here: the stack load() itself uses, painted and measured.
+namespace
+{
+    constexpr size_t STACK_PROBE = 256 * 1024;
+    constexpr uint8_t STACK_PAINT = 0xA5;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+    // The region below the caller's frame, painted. Same frame shape as
+    // stackUntouched(), so both arrays sit at the same addresses.
+    __attribute__((noinline)) void stackPaint()
+    {
+        volatile uint8_t b[STACK_PROBE];
+        for (size_t i = 0; i < STACK_PROBE; ++i) b[i] = STACK_PAINT;
+    }
+    // How much of it a call between the two wrote: the paint is intact from
+    // the deep end (b[0]) up to the call's deepest write.
+    __attribute__((noinline)) size_t stackUsed()
+    {
+        volatile uint8_t b[STACK_PROBE];
+        size_t i = 0;
+        while (i < STACK_PROBE && b[i] == STACK_PAINT) ++i;
+        return STACK_PROBE - i;
+    }
+#pragma GCC diagnostic pop
+    __attribute__((noinline)) bool loadStreet(JsonVariantConst doc, Screen::Profile& p)
+    {
+        return Screen::load(doc, "street", p);
+    }
+}
+
+static void test_loading_a_profile_fits_net_svcs_stack()
+{
+    static const char kDefault[] =
+#include "display/ScreenDefaults.inc"
+        ;
+    static JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, kDefault));
+    Screen::Profile* p = new Screen::Profile();
+    stackPaint();
+    const bool ok = loadStreet(doc.as<JsonVariantConst>(), *p);
+    const size_t used = stackUsed();
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_EQUAL(Screen::Mode::Street, p->mode);
+    char m[96];
+    snprintf(m, sizeof(m), "Screen::load used %u B of stack; a Profile is %u B", (unsigned)used,
+             (unsigned)sizeof(Screen::Profile));
+    // net_svc has 6 kB for everything else as well; a whole Profile (or a
+    // Picture, 6 kB) on the stack is far past it.
+    TEST_ASSERT_TRUE_MESSAGE(used < 3072, m);
+    delete p;
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_embedded_schema_is_the_contracts);
     RUN_TEST(test_the_built_in_screens_are_the_default_file);
+    RUN_TEST(test_loading_a_profile_fits_net_svcs_stack);
     RUN_TEST(test_a_file_outside_the_schema_is_refused_with_the_editors_words);
     RUN_TEST(test_the_examples_load);
     RUN_TEST(test_the_text_offset_screen);
