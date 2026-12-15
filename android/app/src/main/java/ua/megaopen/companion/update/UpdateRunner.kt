@@ -56,7 +56,8 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
         /** Android lets this app install packages (read afresh). */
         fun canInstall(): Boolean
         suspend fun firmwareBytes(f: Releases.Firmware, progress: (Int) -> Unit): ByteArray
-        suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit): BoardFlash.Result
+        suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit,
+                          log: (String) -> Unit): BoardFlash.Result
         /** The board's HELLO as sessions come and go (null: none up). */
         fun hellos(): Flow<Mo.Hello?> = flowOf(board())
         /** `REBOOT [to]` and its RESULT. */
@@ -85,11 +86,15 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
             return permissions.status.value.has(Permissions.Kind.Install)
         }
         override suspend fun firmwareBytes(f: Releases.Firmware, progress: (Int) -> Unit) = updater.firmwareBytes(f, progress)
-        override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit) =
-            BoardFlash.flash(port, data, f.version, f.tag, phase, pct)
+        override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit,
+                                   log: (String) -> Unit) =
+            BoardFlash.flash(port, data, f.version, f.tag, phase, pct, log)
         override suspend fun setPendingTag(tag: String) { settings.setPendingTag(tag) }
         override suspend fun install(r: Releases.Release, progress: (Int) -> Unit) { updater.install(r, progress) }
     }
+
+    /** The app's log ([startAuto]): the board flash's retries go there. */
+    private var say: (String) -> Unit = {}
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
@@ -142,6 +147,7 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
      * [AUTO_MS]; a check that failed (no network) again after [AUTO_RETRY_MS]. [say]: the app's log.
      */
     fun startAuto(say: (String) -> Unit = {}) {
+        this.say = say
         scope.launch {
             delay(AUTO_FIRST_MS)
             while (true) delay(if (autoCheck(say)) AUTO_MS else AUTO_RETRY_MS)
@@ -226,7 +232,7 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
                             BoardFlash.Phase.Reboot -> go(Step.BoardReboot)
                             BoardFlash.Phase.Confirm -> go(Step.BoardConfirm)
                         }
-                    }) { p -> if (step == Step.BoardWrite) at(Step.BoardWrite, p.coerceIn(0, 100)) }
+                    }, { p -> if (step == Step.BoardWrite) at(Step.BoardWrite, p.coerceIn(0, 100)) }, say)
                     when (res) {
                         is BoardFlash.Result.Ok -> {}
                         is BoardFlash.Result.OtherVersion -> {

@@ -40,6 +40,11 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
     /** REBOOT 1 answered with this instead of ok. */
     var rebootCode = Mo.OK
     var beginBusyOnce = false
+    /** REBOOT 1 done, its answer lost on the way (a busy host missed it). */
+    var loseRebootAnswer = false
+    /** Chunk offsets where the USB link breaks (once each): the call fails, the recovery restarts. */
+    val breakAt = ArrayList<Int>()
+    var breaks = 0
     var badShaAtEnd = false
     var inFlight = 0
     var maxInFlight = 0
@@ -90,6 +95,13 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
     private fun arrive(type: Int, payload: ByteArray): Boolean {
         if (type != Frames.OTA_CHUNK) return false
         val off = (0 until 4).fold(0) { a, i -> a or ((payload[i].toInt() and 0xFF) shl (8 * i)) }
+        if (breakAt.remove(off)) {
+            // The link breaks under this chunk; the recovery restarts itself (its deaf-link or
+            // OTA timeout) and comes back, the half-written slot invalid.
+            breaks++
+            restart { image = Mo.IMAGE_RECOVERY; why = "manual"; mainValid = false }
+            throw java.io.IOException("link gone")
+        }
         arrivals += off
         return lose.remove(off)
     }
@@ -103,6 +115,7 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
             write()
             if (arrive(type, payload)) { chunks++; delay(timeoutMs); throw Mo.TimedOut() }
             val r = answer(type, payload)
+            if (type == Frames.REBOOT && loseRebootAnswer) { delay(timeoutMs); throw Mo.TimedOut() }
             delay(5)          // the answer back
             return r
         } finally {

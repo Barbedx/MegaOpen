@@ -86,6 +86,43 @@ class BoardFlashTest {
         assertEquals(listOf(Frames.OTA_BEGIN, Frames.OTA_ABORT, Frames.OTA_BEGIN), b.asked.take(3))
     }
 
+    @Test fun aRestartWhoseAnswerWasLostIsJudgedByWhatComesBack() = runTest {
+        // A busy host missed main's RESULT; the board went all the same (bench 2026-12-16).
+        val b = board().apply { loseRebootAnswer = true }
+        val log = ArrayList<String>()
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0", log = { log += it }))
+        assertArrayEquals(image, b.written)
+        assertTrue(log.single().startsWith("flash: no answer to the restart into recovery"))
+    }
+
+    @Test fun aTransferTheLinkBrokeStartsAgainAndSaysSo() = runTest {
+        // `Pipe error` on a chunk (bench 2026-12-15/16): the recovery restarts itself, the app
+        // waits for it and begins again from OTA_BEGIN.
+        val b = board().apply { breakAt += 12 * Mo.OTA_CHUNK_MAX }
+        val log = ArrayList<String>()
+        val pcts = ArrayList<Int>()
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0", pct = { pcts += it }, log = { log += it }))
+        assertArrayEquals(image, b.written)
+        assertEquals(1, b.breaks)
+        assertEquals(1, log.size)
+        assertTrue(log[0], log[0].startsWith("flash: RETRY 1: the transfer broke (link gone)"))
+        assertEquals(2, b.asked.count { it == Frames.OTA_BEGIN })
+        assertEquals(100, pcts.last())
+    }
+
+    @Test fun aLinkThatBreaksEveryTryEndsTheFlash() = runTest {
+        val b = board(Mo.IMAGE_RECOVERY).apply { breakAt += listOf(3, 5, 7).map { it * Mo.OTA_CHUNK_MAX } }
+        val log = ArrayList<String>()
+        try {
+            BoardFlash.flash(b, image, "2.0.0", log = { log += it })
+            fail("flashed over a link that always breaks")
+        } catch (e: IOException) {
+            assertEquals("the transfer broke ${BoardFlash.TRIES} times; last: link gone", e.message)
+        }
+        assertEquals(BoardFlash.TRIES - 1, log.size)
+        assertEquals(BoardFlash.TRIES, b.breaks)
+    }
+
     @Test fun theNewMainThatDoesNotStartLeavesTheBoardInRecovery() = runTest {
         val b = board().apply { after = FakeMoBoard.After.DoesNotStart }
         assertEquals(BoardFlash.Result.StayedInRecovery("crashes", true), BoardFlash.flash(b, image, "2.0.0"))

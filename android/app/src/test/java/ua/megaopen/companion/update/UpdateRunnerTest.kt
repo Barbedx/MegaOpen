@@ -57,7 +57,7 @@ class UpdateRunnerTest {
             if (badSha) throw IOException("SHA-256 does not match")
             return ByteArray(20_000) { it.toByte() }
         }
-        override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit) =
+        override suspend fun flash(f: Releases.Firmware, data: ByteArray, phase: (BoardFlash.Phase) -> Unit, pct: (Int) -> Unit, log: (String) -> Unit) =
             BoardFlash.flash(board ?: throw IOException("no link"), data, f.version, f.tag, phase, pct)
         override suspend fun reboot(to: Int): Mo.Result =
             (board ?: throw IOException("no link")).result(Frames.REBOOT, Mo.reboot(to), 1_000)

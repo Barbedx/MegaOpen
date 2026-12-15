@@ -87,17 +87,30 @@ object BoardFlash {
 
     /**
      * Put [data] (the release's `.bin`, version [version], release [tag]) on the board behind [port].
-     * [phase] is told each phase as it starts, [pct] the share written (0..100). Throws
-     * [Refused] when the board says no, IOException when the link fails under a step.
+     * [phase] is told each phase as it starts, [pct] the share written (0..100), [log] each retry
+     * (the app's log). Throws [Refused] when the board says no, IOException when the link fails
+     * under a step [TRIES] times.
+     *
+     * A busy host can miss an answer or have the USB link break under the transfer (bench
+     * 2026-12-15/16, `tools/usb_link.py ota` on a loaded PC: 7 restarts' answers missed, 2 chunks
+     * refused by the link, in 26 rounds). So, as that tool does: a restart whose answer did not
+     * come is judged by the session that comes back, and a transfer the link broke starts again
+     * from OTA_BEGIN once the recovery answers again (it restarts itself 10-30 s after such a
+     * break), [TRIES] times in all.
      */
     suspend fun flash(port: Port, data: ByteArray, version: String, tag: String = "",
-                      phase: (Phase) -> Unit = {}, pct: (Int) -> Unit = {}): Result {
+                      phase: (Phase) -> Unit = {}, pct: (Int) -> Unit = {}, log: (String) -> Unit = {}): Result {
         if (data.isEmpty()) throw IOException("empty image")
         var (token, hello) = port.current() ?: throw IOException("no link")
         phase(Phase.Recovery)
         if (!hello.recovery) {
-            val r = port.result(Frames.REBOOT, Mo.reboot(Mo.TO_RECOVERY), Times.ASK_MS)
-            if (!r.ok) throw Refused(Frames.REBOOT, r.code, "reboot: ${r.name}")
+            val r = try {
+                port.result(Frames.REBOOT, Mo.reboot(Mo.TO_RECOVERY), Times.ASK_MS)
+            } catch (e: IOException) {
+                log("flash: no answer to the restart into recovery (${e.message}): checking what comes back")
+                null
+            }
+            if (r != null && !r.ok) throw Refused(Frames.REBOOT, r.code, "reboot: ${r.name}")
             val (t, h) = next(port, token, Times.RECOVERY_MS)
                 ?: throw IOException("no recovery image in ${Times.RECOVERY_MS / 1000} s")
             if (!h.recovery) throw IOException("the board came back as ${h.image}, not recovery")
@@ -108,15 +121,26 @@ object BoardFlash {
 
         phase(Phase.Write)
         val sha = sha256(data)
-        var b = port.result(Frames.OTA_BEGIN, Mo.otaBegin(data.size, sha), Times.ASK_MS)
-        if (b.code == Mo.BUSY) {
-            // A transfer of an earlier try is still open on the board: close it, begin again.
-            port.result(Frames.OTA_ABORT, ByteArray(0), Times.ASK_MS)
-            b = port.result(Frames.OTA_BEGIN, Mo.otaBegin(data.size, sha), Times.ASK_MS)
+        var attempt = 1
+        while (true) {
+            try {
+                write(port, data, sha, pct)
+                break
+            } catch (e: Refused) {
+                throw e
+            } catch (e: IOException) {
+                if (attempt == TRIES) throw IOException("the transfer broke $attempt times; last: ${e.message}")
+                log("flash: RETRY $attempt: the transfer broke (${e.message}); waiting for the recovery image")
+                attempt++
+                // The same session if it lived, else the next one: in recovery either way.
+                val (t, h) = port.current()?.takeIf { it.first === token }
+                    ?: next(port, token, Times.RECOVERY_MS)
+                    ?: throw IOException("no recovery image in ${Times.RECOVERY_MS / 1000} s after the break")
+                if (!h.recovery) throw IOException("the board came back as ${h.image}, not recovery")
+                token = t
+                pct(0)
+            }
         }
-        if (!b.ok) throw Refused(Frames.OTA_BEGIN, b.code,
-            "begin: ${b.name}" + if (b.code == Mo.OTA_SIZE) " (slot ${b.arg} B)" else "")
-        send(port, data, pct)
 
         phase(Phase.Reboot)
         val e = port.result(Frames.OTA_END, ByteArray(0), Times.END_MS)
@@ -129,6 +153,22 @@ object BoardFlash {
         // (still running: the image did not take) from rc2.
         val same = if (m.tag.isNotEmpty() && tag.isNotEmpty()) m.tag == tag else m.fw == version
         return if (same) Result.Ok else Result.OtherVersion(m.tag.ifEmpty { m.fw })
+    }
+
+    /** Tries of the transfer (OTA_BEGIN and the chunks) a broken link gets. */
+    const val TRIES = 3
+
+    /** OTA_BEGIN (an earlier transfer still open: aborted first) and the chunks. */
+    private suspend fun write(port: Port, data: ByteArray, sha: ByteArray, pct: (Int) -> Unit) {
+        var b = port.result(Frames.OTA_BEGIN, Mo.otaBegin(data.size, sha), Times.ASK_MS)
+        if (b.code == Mo.BUSY) {
+            // A transfer of an earlier try is still open on the board: close it, begin again.
+            port.result(Frames.OTA_ABORT, ByteArray(0), Times.ASK_MS)
+            b = port.result(Frames.OTA_BEGIN, Mo.otaBegin(data.size, sha), Times.ASK_MS)
+        }
+        if (!b.ok) throw Refused(Frames.OTA_BEGIN, b.code,
+            "begin: ${b.name}" + if (b.code == Mo.OTA_SIZE) " (slot ${b.arg} B)" else "")
+        send(port, data, pct)
     }
 
     /**
