@@ -102,6 +102,7 @@
     <string name="diag_about">MegaOpen Компаньйон %1$s · github.com/%2$s</string>
 
     <string name="channel_alerts">Попередження</string>
+    <string name="channel_updates">Оновлення</string>
     <string name="repeat_once">Раз</string>
     <string name="repeat_every">кожні %1$d с</string>
     <string name="repeat_every_min">кожні %1$d хв</string>

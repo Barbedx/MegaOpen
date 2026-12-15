@@ -190,6 +190,8 @@ class AppGraph(app: Application) {
         // The app's own log from the start, with or without the service: USB comings and goings too.
         ua.megaopen.companion.cloud.HuEvents.start(app, scope, huLog, cloud, outbox, usbSeen, usb, connection, moUp)
         usbSeen.start()
+        // the own update check's offer as a notification too: seen over the car screen and other apps
+        ua.megaopen.companion.update.UpdateNotice.start(app, scope, update.offer)
         // Each new way in to the board: what this head unit is, and what changed
         // in its settings since the last time, into the board's log.
         scope.launch {

@@ -13,6 +13,8 @@ import org.json.JSONObject
  */
 object Releases {
     const val ASSET_PREFIX = "megaopen-companion-"
+    /** A debug build's version suffix (app/build.gradle.kts `versionNameSuffix`). */
+    const val DEV_SUFFIX = "-dev"
 
     class Release(val tag: String, val apkUrl: String, val apkName: String, val sumsUrl: String?)
 
@@ -34,7 +36,10 @@ object Releases {
     /** What this install is: the tag it came from when that is this version, else the version as a final. */
     fun mine(versionName: String, installedTag: String, builtTag: String = ""): List<Int>? {
         val tag = installedTag.ifEmpty { builtTag }
-        val own = order(versionName) ?: return order(tag)
+        // A debug build ("2.0.1-dev", build.gradle's versionNameSuffix) counts as its version's final
+        // (decided 2026-12-15): the release of the same number is not newer and is not offered; it
+        // would not update this build anyway (another package, `.dev`, another key).
+        val own = order(versionName.removeSuffix(DEV_SUFFIX)) ?: return order(tag)
         val tagged = order(tag)
         return if (tagged != null && tagged.subList(0, 3) == own.subList(0, 3)) tagged else own
     }

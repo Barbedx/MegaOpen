@@ -53,6 +53,18 @@ class ReleasesTest {
         assertFalse(Releases.isNewer(Releases.parse(rel("v1.6.0"))!!, upd))
     }
 
+    @Test fun aDevBuildIsItsVersionsFinalAndNotOfferedTheSameRelease() {
+        // 2026-12-15: the emulator's 2.0.1-dev was offered v2.0.1
+        val mine = Releases.mine("2.0.1-dev", "")
+        assertEquals(listOf(2, 0, 1, Int.MAX_VALUE), mine)
+        assertFalse(Releases.isNewer(Releases.parse(rel("v2.0.1"))!!, mine))
+        assertFalse(Releases.isNewer(Releases.parse(rel("v2.0.1-rc2", pre = true))!!, mine))
+        assertTrue(Releases.isNewer(Releases.parse(rel("v2.0.2"))!!, mine))
+        assertNull(Releases.plan(JSONArray().put(rel("v2.0.1")), false, mine, "", null)!!.app)   // no offer
+        // a dev build of an rc's version knows its rc from the build's tag
+        assertTrue(Releases.isNewer(Releases.parse(rel("v2.0.2"))!!, Releases.mine("2.0.2-dev", "", "v2.0.2-rc1")))
+    }
+
     @Test fun aStaleTagIsIgnored() {
         // Put on by hand since: the tag is of another version, the version wins.
         val mine = Releases.mine("1.6.1", "v1.6.0-rc1")

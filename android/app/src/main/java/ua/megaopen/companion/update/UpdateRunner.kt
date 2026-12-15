@@ -160,7 +160,7 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
                 say("update: ${r.plan.tag} found by the app's own check (app ${r.plan.app?.tag ?: "-"}, board ${r.plan.board?.tag ?: "-"}): asked")
                 true
             }
-            is UpdateState.UpToDate -> { say("update: own check: up to date (${r.appTag})"); true }
+            is UpdateState.UpToDate -> { say("update: own check: up to date (${r.appTag.ifEmpty { "this build" }})"); true }
             is UpdateState.Failed -> {
                 _state.value = was          // a check nobody asked for leaves no failure on the page
                 say("update: own check failed: ${r.message}")

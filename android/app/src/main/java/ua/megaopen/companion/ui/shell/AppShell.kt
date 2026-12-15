@@ -251,12 +251,12 @@ private fun NavUi(layout: OverviewLayout, current: Section, go: (Section) -> Uni
 }
 
 /**
- * «Є 2.0.x. Оновити?» on any screen, when the app's own check found a release (UpdateRunner.offer,
+ * «Є 2.0.x. Оновити?» in the shell and over the car screen (CarActivity), when the app's own check found a release (UpdateRunner.offer,
  * owner 2026-12-15: no button to press first). «Оновити» starts the same run as the Updates page
  * and opens it, so its steps are seen; «Пізніше» asks again at the next own check.
  */
 @Composable
-private fun UpdateOffer(graph: AppGraph, open: () -> Unit) {
+fun UpdateOffer(graph: AppGraph, open: () -> Unit) {
     val plan by graph.update.offer.collectAsStateWithLifecycle()
     val p = plan ?: return
     androidx.compose.material3.AlertDialog(
