@@ -83,9 +83,11 @@ namespace Link
     // at most REBOOT_MAX_MS after the answer. A fixed 200 ms restarted with
     // the RESULT still queued behind a data frame: `usb_link.py ota` saw no
     // RESULT in 5 s, the board went to recovery all the same (bench
-    // 2026-12-15, mo-8428, main up 42 s).
+    // 2026-12-15, mo-8428, main up 42 s). The cap is the tool's own wait
+    // for a RESULT: a PC under full load left its reader thread off for
+    // over 2 s (2 of 5 restarts lost the answer at a 2 s cap).
     constexpr uint32_t REBOOT_MIN_MS = 200;
-    constexpr uint32_t REBOOT_MAX_MS = 2000;
+    constexpr uint32_t REBOOT_MAX_MS = 5000;
     inline bool rebootDue(uint32_t now, uint32_t answeredAt, bool sent)
     {
         const uint32_t w = now - answeredAt;

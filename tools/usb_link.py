@@ -447,7 +447,13 @@ def ota(link, info, path):
     data = open(path, "rb").read()
     sha = hashlib.sha256(data).digest()
     if info.get("image") != "recovery":
-        code = reboot(link, 1)
+        try:
+            code = reboot(link, 1)
+        except SystemExit as e:
+            # A slow host can miss the answer (the board waits up to 5 s for
+            # it, Link::REBOOT_MAX_MS): what comes back says whether it went.
+            print("%s: checking what comes back" % e)
+            code = 0
         if code:
             sys.exit("REBOOT recovery refused: %s" % result_name(code))
         print("restarting into recovery...")
@@ -456,6 +462,32 @@ def ota(link, info, path):
         print("HELLO", info)
         if info.get("image") != "recovery":
             sys.exit("the board came back as %s, not recovery" % info.get("image"))
+    # A transfer the USB link broke (bench 2026-12-15: `Pipe error` on a
+    # chunk with the PC loaded; the recovery restarts itself 10-30 s later)
+    # starts again from a new HELLO, OTA_TRIES times in all. Each retry is
+    # printed: a run that needed one is not a clean run.
+    for attempt in range(1, OTA_TRIES + 1):
+        try:
+            return _transfer(link, data, sha)
+        except (usb.core.USBError, LinkLost) as e:
+            if attempt == OTA_TRIES:
+                sys.exit("the transfer broke %d times; last: %s" % (attempt, e))
+            print("RETRY %d: the transfer broke (%s); reconnecting" % (attempt, e))
+            close(link)
+            link, info = reconnect(120)
+            print("HELLO", info)
+            if info.get("image") != "recovery":
+                sys.exit("the board came back as %s, not recovery" % info.get("image"))
+
+
+OTA_TRIES = 3
+
+
+class LinkLost(Exception):
+    pass
+
+
+def _transfer(link, data, sha):
     chan = random.randint(1, 30000)
     link.send(OTA_BEGIN, chan=chan, payload=struct.pack("<I", len(data)) + sha)
     code, arg = wait_result(link, chan)
@@ -477,7 +509,7 @@ def ota(link, info, path):
         try:
             c, _, code, arg = link.results.get(timeout=10)
         except queue.Empty:
-            sys.exit("no answer to the chunks at %d" % done)
+            raise LinkLost("no answer to the chunks at %d" % done)
         if c not in out:
             continue
         del out[c]

@@ -958,7 +958,10 @@ namespace Link
         }
         // REBOOT answered: done once the answer left, or REBOOT_MAX_MS
         // after it whether or not the link stayed up for it.
-        if (_rebootTo != 0xFF && rebootDue(now, _rebootAt, !up || (txIdle() && _pipe.drained()))) {
+        const bool sent = !up || (txIdle() && _pipe.drained());
+        if (_rebootTo != 0xFF && rebootDue(now, _rebootAt, sent)) {
+            LOGW("link", "%s: restarting %lu ms after the answer (%s)", tag(), (unsigned long)(now - _rebootAt),
+                 !up ? "link down" : sent ? "it left" : "not taken");
             if (_wipe && s_factory) s_factory();
 #if FEATURE_RECOVERY
             if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
