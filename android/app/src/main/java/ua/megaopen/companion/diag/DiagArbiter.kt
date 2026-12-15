@@ -13,14 +13,15 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - the poller ([poller]) goes in the gaps: a tester's request waiting goes first, and a poll
  *    client whose ECU the tester used in the last [HOLD_MS] is not asked at all ([skip]), the
  *    others go on;
- *  - a scan of the whole car ([scan]) stops every poll;
- *  - while the car moves the safety blocks ([SAFETY]) are not polled.
+ *  - a scan of the whole car ([scan]) stops every poll.
+ *
+ * Whether a poll may open a session while the car moves is the poller's own rule (its clients'
+ * `standing`), not this one's.
  *
  * Reads are the board's to allow or refuse; this only keeps the app's users apart. Pure: DiagArbiterTest.
  */
 class DiagArbiter(
     private val port: DiagPort,
-    private val moving: () -> Boolean = { false },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val tabWaiting = AtomicInteger()
@@ -70,8 +71,7 @@ class DiagArbiter(
         val elm = elmOn || now - elmAt < HOLD_MS
         if (ecu == null) return tab || elm
         if (tab && ecu == tabEcu) return true
-        if (elm && ecu == elmEcu) return true
-        return ecu in SAFETY && moving()
+        return elm && ecu == elmEcu
     }
 
     /** An ELM app connects: false (it is told `BUS BUSY`) while the tab is the tester. */
@@ -98,8 +98,6 @@ class DiagArbiter(
         const val FUNCTIONAL = 0x7DF
         /** Whom a functional OBD request (and an ELM before any header) talks to: the engine. */
         const val OBD_ENGINE = 0x7E0
-        /** ABS/ESP, the steering, the steering lock, the airbag: never polled while the car moves. */
-        val SAFETY = setOf(0x740, 0x742, 0x751, 0x752)
         private const val NEVER = Long.MIN_VALUE / 2
     }
 }

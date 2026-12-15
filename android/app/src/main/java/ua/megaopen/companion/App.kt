@@ -136,8 +136,7 @@ class AppGraph(app: Application) {
     /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
     val diagPort = ua.megaopen.companion.diag.MoDiagPort { moUp.value?.session }
     /** Who has the bus in the app (diag/DiagArbiter): the «Діагностика» tab or an ELM app as the tester, the poller in the gaps. */
-    val arbiter = ua.megaopen.companion.diag.DiagArbiter(diagPort,
-        moving = { car.frames.value?.let { it.source == "board" && it.state.speedKmh >= 1f } ?: false })
+    val arbiter = ua.megaopen.companion.diag.DiagArbiter(diagPort)
     /** «OBD-міст» (diag/ElmPipe): the head unit's ELM apps to the board's ELM channel, run by the service. */
     val obd = ua.megaopen.companion.diag.ElmPipe({
         moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }

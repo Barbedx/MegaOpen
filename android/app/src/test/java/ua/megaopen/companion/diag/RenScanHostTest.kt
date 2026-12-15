@@ -16,7 +16,7 @@ class RenScanHostTest {
 
     private val sent = ArrayList<DiagReq>()
     private var reply: DiagReply = DiagReply.Ok(byteArrayOf(0x61, 0x80.toByte(), 0xAA.toByte()), 0x765)
-    private val arbiter = DiagArbiter({ r -> sent += r; reply }, { false }, { 0L })
+    private val arbiter = DiagArbiter({ r -> sent += r; reply }) { 0L }
     private val calls = ArrayList<String>()
     private var obd = """{"on":true,"armed":true,"armLeftS":540,"standing":true}"""
     private var postCode = 200

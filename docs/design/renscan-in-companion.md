@@ -241,6 +241,11 @@ Rules, all pure and unit-tested:
    speed. The app's gate is for behaviour, the board's for safety.
 6. **Nothing new on the board.** No protocol change, no firmware work.
 
+As built on rc/2.0.2: the poll's half of rule 5 is the poller's own (#419: a
+client opens a session only while the car stands, `PollClient.standing`), so
+`DiagArbiter` has no moving rule of its own. The tab's half (Scan greyed
+while moving) is stage 4.
+
 What this fixes that is open today: the indicators poll closes the UCH's
 session with `10 81` every pass, which would end a tester's session in the UCH;
 the 150 ms engine watch shares the engine ECU with Car Scanner.
@@ -316,7 +321,26 @@ on mo-8428 with BenchSim (`bench-avd.md`, `benchsim.md`): climate 0x744, UCH
 - All of it: `gradle -p android testDebugUnitTest lintRelease assembleRelease`
   green; the release APK carries `assets/renscan/*`; `tools/check_rules.py` ok.
 
-**Not checked, and why:** nothing ran in a WebView on Android, against
+**In the emulator, 2026-12-15 late** (mo_bench, Android 14, WebView 113, the
+debug build of this branch on rc/2.0.2; no board on the link): the tab opens,
+the base loads, the board's state reads «плату не підключено», a demo scan
+lists the blocks and `files/car.json` is written, the language button changes
+the list at once. It found two bugs, both fixed: the WebView had no height of
+its own (the page was a strip), and the page's home screen froze 3 s after it
+opened (a listener that re-registered itself while the list was walked). A
+debug build prints the page's log to logcat, tag `MoRenScan`. `adb shell
+input tap` does not press the page's buttons; a 120 ms press does. The
+headless emulator (`avd_bench.py --headless`) exits about 20 s after the app
+starts, with or without this tab; with a window it runs.
+
+**Still not checked, and why** (the lines below this one were written before
+the emulator run): against a board. In the bench window the only board on the
+PC's USB was one in USB-serial mode (303A:1001); no MegaOpen board (303A:80C3)
+enumerated, so the bridge had nothing to open. Open: a real scan of BenchSim's
+blocks, faults with their texts, a silent ECU, the engine watch beside the
+tab, the ELM client against the tab, a replayed trip.
+
+**Not checked, and why (before the emulator run):** nothing ran in a WebView on Android, against
 BenchSim, or in the car. The bench emulator and mo-8428 were in use by another
 session and the PC had no memory for a second emulator. So the bench lines of
 stages 1 and 2 in the table above are still to do, first of all: the page in

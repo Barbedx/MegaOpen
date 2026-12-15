@@ -9,14 +9,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Who has the bus in the app: one tester, the poller around its ECU, the scan, the moving gate. */
+/** Who has the bus in the app: one tester, the poller around its ECU, the scan. */
 class DiagArbiterTest {
     private var now = 0L
-    private var moving = false
     private val sent = ArrayList<String>()
     private val ok = DiagReply.Ok(byteArrayOf(0x61), 0x765)
     private val port = DiagPort { r -> sent += r.toString(); ok }
-    private val arb = DiagArbiter(port, { moving }, { now })
+    private val arb = DiagArbiter(port) { now }
     private fun req(tx: Int) = DiagReq(tx, byteArrayOf(0x21, 0x80.toByte()))
 
     @Test fun nobodyAroundEveryPollGoes() {
@@ -90,19 +89,11 @@ class DiagArbiterTest {
         assertFalse(arb.skip(0x7E0))
     }
 
-    @Test fun whileTheCarMovesTheSafetyBlocksAreNotPolled() {
-        moving = true
-        for (ecu in DiagArbiter.SAFETY) assertTrue("%03X".format(ecu), arb.skip(ecu))
-        for (ecu in listOf(0x744, 0x745, 0x7E0, 0x743)) assertFalse("%03X".format(ecu), arb.skip(ecu))
-        moving = false
-        assertFalse(arb.skip(0x740))
-    }
-
     @Test fun thePollersRequestWaitsWhileTheTabsIsInFlight() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val order = ArrayList<String>()
         val slow = DiagPort { r -> if (r.tx == 0x745) gate.await(); order += "%03X".format(r.tx); ok }
-        val a = DiagArbiter(slow, { false }, { now })
+        val a = DiagArbiter(slow) { now }
         val tab = async { a.tab(req(0x745)) }
         kotlinx.coroutines.yield()
         val poll = async { a.poller.request(req(0x744)) }

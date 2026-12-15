@@ -2,6 +2,8 @@ package ua.megaopen.companion.ui.service.pages
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -25,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.BuildConfig
 import ua.megaopen.companion.diag.RenScanHost
 
 /**
@@ -50,6 +53,8 @@ fun RenScanPage(graph: AppGraph) {
 
     AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
         WebView(c).apply {
+            // The page fills its viewport (height: 100%): a WebView left to wrap its content has none.
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             addJavascriptInterface(Bridge(graph.renscan, io) { code -> post { evaluateJavascript(code, null) } }, "MODiag")
@@ -110,5 +115,10 @@ private class Bridge(private val host: RenScanHost, private val io: CoroutineSco
     @JavascriptInterface fun kick() = host.kick()
     @JavascriptInterface fun loadCar(): String = host.loadCar()
     @JavascriptInterface fun saveCar(json: String) = host.saveCar(json)
-    @JavascriptInterface fun log(line: String) = host.log(line)
+    @JavascriptInterface
+    fun log(line: String) {
+        // Debug builds: the page's log in logcat too (tag MoRenScan), as the bench's MoBench.
+        if (BuildConfig.DEBUG) Log.i("MoRenScan", line)
+        host.log(line)
+    }
 }
