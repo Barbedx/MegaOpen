@@ -86,6 +86,22 @@ class RenScanHostTest {
         same("""{"st":"refused","code":"obd_moving"}""", h.arm())
     }
 
+    /**
+     * 2.0.2: the tab reads and clears faults, nothing else. The page lists no command (actuator
+     * tests, resets, configuration, the VIN write) while the app answers false here; what the page
+     * does with the answer is pyren-web's tests/offer.test.ts.
+     */
+    @Test fun commandsAreNotOfferedInTheTab() {
+        assertFalse(RenScanHost.COMMANDS)
+    }
+
+    /** The page in the APK is one that asks the app (an older bundle would offer commands unasked). */
+    @Test fun theShippedPageAsksTheAppAboutCommands() {
+        val js = java.io.File("src/main/assets/renscan/assets").listFiles()!!.filter { it.name.startsWith("index-") && it.name.endsWith(".js") }
+        assertEquals(1, js.size)
+        assertTrue(js[0].readText().contains(".commands()"))
+    }
+
     @Test fun theBlockToOpenIsGivenOnce() {
         val h = host()
         assertEquals("", h.takeTarget())

@@ -15,14 +15,14 @@ differ:**
 3. The tab takes the place of «Сервіс › Діагностика» (no fifth section).
 4. One scan after install is fine. What a session reads from a block
    (identification, faults) is kept in `car.json`, not lost.
+5. The Mégane II base goes into this public repo, beside the DDT subset. No
+   private assets repo; split it off only if compliance ever asks.
 6. **For 2.0.2 the tab reads, and clears faults; nothing else** (the owner,
    2026-12-15 late). Commands (actuator tests, resets of adaptations,
    configuration, the VIN write) are not in the tab at all: no menu item, no
    button. Their code stays in RenScan; one switch brings them back
-   (pyren-web `src/diag/offer.ts`, `HOST_COMMANDS`). «Стерти несправності»
+   (`RenScanHost.COMMANDS` in the app; the page asks it, `MODiag.commands`). «Стерти несправності»
    stays, after «Дозволити», standing.
-5. The Mégane II base goes into this public repo, beside the DDT subset. No
-   private assets repo; split it off only if compliance ever asks.
 
 The owner's decision: RenScan (`../pyren-web`, pyren rewritten in TypeScript,
 with its database) goes into Companion as the tab «Діагностика», and pyren's
@@ -436,8 +436,8 @@ Overview's faults line and its tap to the block. The emulator has no cloud
 token, and that line stands above it; the line's logic and the block handed to
 the page are unit-tested only.
 
-**No commands in the tab (2.0.2).** pyren-web `tests/offer.test.ts`: the
-switch is off, command-only screens are not listed, a reading screen loses its
+**No commands in the tab (2.0.2).** `RenScanHostTest`: the app's switch is off and the shipped page asks it.
+pyren-web `tests/offer.test.ts`: without the host's yes command-only screens are not listed, a reading screen loses its
 command rows, outside a host nothing changes. On the real base, the page as
 Companion hosts it was walked in headless Chrome: 17 blocks of a demo scan,
 160 lists two levels deep: no actuator-test, VIN, reset or configuration item,

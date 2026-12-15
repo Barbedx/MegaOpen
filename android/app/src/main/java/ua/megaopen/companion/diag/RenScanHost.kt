@@ -102,6 +102,14 @@ class RenScanHost(
     fun log(line: String) = say("renscan: $line")
 
     companion object {
+        /**
+         * Are commands offered in the tab (actuator tests, resets of adaptations, configuration,
+         * the VIN write)? Off: the tab reads, and clears faults, and has no menu item and no button
+         * for the rest (the owner, 2026-12-15, for 2.0.2). The page's code for them stays; this is
+         * the one switch (the page asks it: MODiag.commands, pyren-web src/diag/offer.ts).
+         */
+        const val COMMANDS = false
+
         /** The bridge's contract number; the page refuses another one. */
         const val VERSION = 1
         const val OBD = "/api/obd"
