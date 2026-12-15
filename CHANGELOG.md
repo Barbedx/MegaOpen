@@ -13,7 +13,8 @@ From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image
 - **The engine's fault codes at a Check Injection were not read**: the stop-frame `17 FF 00` went out the instant the engine started and was never asked again. ISO-TP frames are now padded to 8 bytes (the S3000 answers no short frame), and a failed read goes again 5 s later, then every 60 s while the lamp stays on.
 - **Climate on the glass showed `--`** between the app's reads: the app's values stay while the app is on the link (10 min at most), 30 s once it is gone.
 - **Box pages switched with a flicker**: `box_trip` and `box_drive` are drawn like the other boxes; a screen chosen with the knob shows at once (it waited up to 250 ms).
-- **The log filled with `nobody ACKs` while the key was out**: said once, with a count when the panel answers again.
+- **With the key out (the panel unpowered) the panel link transmitted into the empty bus every 30 s** and logged `nobody ACKs` each time: AffaDisplay v2.2.1's gate no longer takes an empty probe for a listener (it stays shut, its retry doubling to 30 s), and the board says a silent panel bus once, with a count when it answers again.
+- Companion: the car keeps the board's last values (night, lamps, doors, speed) for up to 10 s while the board is late; late answers are logged.
 - The boot line's `crashes=` counts since the running image (`abnormal=` is the lifetime count).
 
 ### Added
