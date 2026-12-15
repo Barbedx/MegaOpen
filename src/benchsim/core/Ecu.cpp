@@ -32,8 +32,9 @@ namespace Bsim
 
     IsoTpServer::In IsoTpServer::onFrame(const Msg& m, uint32_t now)
     {
-        if (m.id != _rx || m.len < 1) return In::None;
+        if (!takes(m.id) || m.len < 1) return In::None;
         const uint8_t pci = m.d[0] >> 4;
+        if (m.id != _rx && pci != 0) return In::None;   // functional: single frames only
         if (pci == 0) {
             const uint8_t n = m.d[0] & 0x0F;
             if (n < 1 || n > 7 || n + 1 > m.len) return In::Bad;
@@ -168,6 +169,61 @@ namespace Bsim
 
         bool has(const char* s, const char* part) { return strstr(s, part) != nullptr; }
 
+        // J1979 (EOBD) from the engine ECU: the reply, 0 for none (an unsupported
+        // PID is not answered, physical or functional, as ISO 15765-4 asks).
+        uint16_t obd(const uint8_t* q, uint8_t n, const CarSim& car, uint8_t* r, uint16_t cap)
+        {
+            using namespace Vehicle;
+            const uint8_t sid = q[0];
+            uint16_t k = 0;
+            r[k++] = (uint8_t)(sid + 0x40);
+            if (sid == 0x03 || sid == 0x07) {
+                // Stored (03) and pending (07): Check Injection's P0300, P0301.
+                if (!car.checkInj()) { r[k++] = 0; return k; }
+                const uint8_t d[] = {2, 0x03, 0x00, 0x03, 0x01};
+                memcpy(r + k, d, sizeof(d));
+                return (uint16_t)(k + sizeof(d));
+            }
+            if (sid == 0x09) {
+                if (n < 2) return 0;
+                if (q[1] == 0x00) { const uint8_t d[] = {0x00, 0x40, 0x00, 0x00, 0x00}; memcpy(r + k, d, 5); return 6; }   // PID 02
+                if (q[1] != 0x02) return 0;
+                r[k++] = 0x02;
+                r[k++] = 1;                                    // one data item
+                memcpy(r + k, Ecu::VIN, 17);
+                return (uint16_t)(k + 17);
+            }
+            // Mode 01: up to six PIDs a request, each answered in turn.
+            const uint16_t head = k;
+            for (uint8_t i = 1; i < n && i <= 6 && k + 5 <= cap; ++i) {
+                const uint8_t pid = q[i];
+                const int32_t rpm = car.sig(SIG_RPM), kmh = car.sig(SIG_SPEED) / 100;
+                switch (pid) {
+                    case 0x00: {   // 01 05 0C 0D 0F 11 1C
+                        r[k++] = pid; r[k++] = 0x88; r[k++] = 0x1A; r[k++] = 0x80; r[k++] = 0x10;
+                        break;
+                    }
+                    case 0x01:     // MIL and the stored count; spark ignition, misfire / fuel / components supported
+                        r[k++] = pid;
+                        r[k++] = car.checkInj() ? 0x82 : 0x00;
+                        r[k++] = 0x07; r[k++] = 0x65; r[k++] = 0x00;
+                        break;
+                    case 0x05: r[k++] = pid; r[k++] = (uint8_t)(car.sig(SIG_ENG_TEMP) + 40); break;
+                    case 0x0C: {
+                        const uint32_t v = (uint32_t)(rpm < 0 ? 0 : rpm) * 4;
+                        r[k++] = pid; r[k++] = (uint8_t)(v >> 8); r[k++] = (uint8_t)v;
+                        break;
+                    }
+                    case 0x0D: r[k++] = pid; r[k++] = (uint8_t)(kmh < 0 ? 0 : kmh > 255 ? 255 : kmh); break;
+                    case 0x0F: r[k++] = pid; r[k++] = (uint8_t)(car.sig(SIG_INTAKE_TEMP) + 40); break;
+                    case 0x11: r[k++] = pid; r[k++] = (uint8_t)lround(car.sig(SIG_THROTTLE) / 10.0 * 255 / 100); break;
+                    case 0x1C: r[k++] = pid; r[k++] = 0x06; break;   // EOBD (Europe)
+                    default: break;                                    // not supported: left out
+                }
+            }
+            return k == head ? 0 : k;
+        }
+
         uint16_t engRead(const S3k::Req& q, const CarSim& car, uint8_t* r, uint16_t cap)
         {
             const uint16_t n = q.minBytes < cap ? q.minBytes : cap;
@@ -262,6 +318,7 @@ namespace Bsim
                 memcpy(r, d, sizeof(d));
                 return sizeof(d);
             }
+            if (sid == 0x01 || sid == 0x03 || sid == 0x07 || sid == 0x09) return obd(q, n, car, r, cap);
             if (sid == 0x21 && n >= 2) {
                 const S3k::Req* rq = S3k::find(q[1]);
                 if (!rq) return neg(0x12);
@@ -339,7 +396,7 @@ namespace Bsim
 
     bool Ecu::onFrame(const Msg& m, uint32_t now, const CarSim& car, Port& out, Log& log)
     {
-        if (m.id != _tp.rxId()) return false;
+        if (!_tp.takes(m.id)) return false;
         const IsoTpServer::In in = _tp.onFrame(m, now);
         if (in == IsoTpServer::In::FlowControl) {
             sayf(log, "FC %s %02X %02X %02X", name(), _tp.lastFc[0], _tp.lastFc[1], _tp.lastFc[2]);

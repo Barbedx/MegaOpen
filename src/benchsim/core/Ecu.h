@@ -6,7 +6,11 @@
 //                         session, as the car's), 21 80 / C0 / C2 / A0
 //   uch   0x745 -> 0x765  10 C0 / 10 81, 21 14 (indicator faults), 21 15
 //   eng   0x7E0 -> 0x7E8  17 FF 00 (the fault codes) and every 21 xx of
-//                         S3000.h (the bench copy), in the default session
+//                         S3000.h (the bench copy), in the default session;
+//                         J1979 (EOBD) also on the functional 0x7DF: mode 01
+//                         PIDs 00 01 05 0C 0D 0F 11 1C, 03 / 07 (P0300 P0301
+//                         under Check Injection), 09 00 / 02 (the VIN); an
+//                         unsupported PID gets no answer, as ISO 15765-4 asks
 // Real ISO-TP: a reply over 7 bytes goes as a first frame, then waits for the
 // tester's flow control (BS, STmin honoured; FS wait / overflow too) before
 // its consecutive frames. Per ECU a mode: ok, pending (`7F sid 78` first, the
@@ -24,6 +28,10 @@ namespace Bsim
     public:
         static constexpr uint32_t FC_TIMEOUT_MS = 1000;
         IsoTpServer(uint32_t rx, uint32_t tx) : _rx(rx), _tx(tx) {}
+        // Single-frame requests on this id too (J1979's functional 0x7DF);
+        // the flow control of a long reply still comes to rx.
+        void setFunctional(uint32_t id) { _func = id; }
+        bool takes(uint32_t id) const { return id == _rx || (_func && id == _func); }
 
         enum class In : uint8_t { None, Request, FlowControl, Bad };
         // A frame from the bus; Request: req()/reqLen() hold a whole single-frame request.
@@ -46,7 +54,7 @@ namespace Bsim
         enum class St : uint8_t { Idle, WaitFc, Sending };
         void sendCf(uint32_t now, Port& out);
 
-        uint32_t _rx, _tx;
+        uint32_t _rx, _tx, _func = 0;
         St       _st = St::Idle;
         uint8_t  _buf[256];
         uint16_t _n = 0, _pos = 0;
@@ -62,7 +70,12 @@ namespace Bsim
         static constexpr uint32_t PENDING_MS = 1500;      // `7F sid 78`, then the reply
         static constexpr uint32_t SESSION_MS = 5000;      // 10 C0 lapses without a request
 
-        Ecu(Kind k, uint32_t rx, uint32_t tx) : _kind(k), _tp(rx, tx) {}
+        static constexpr uint32_t OBD_FUNCTIONAL = 0x7DF;
+        static constexpr char     VIN[] = "VF1BENCHSIM000001";   // 17 characters, mode 09 PID 02
+        Ecu(Kind k, uint32_t rx, uint32_t tx) : _kind(k), _tp(rx, tx)
+        {
+            if (k == Kind::Eng) _tp.setFunctional(OBD_FUNCTIONAL);
+        }
         const char* name() const;
         Kind        kind() const { return _kind; }
         void        setMode(EcuMode m) { _mode = m; }

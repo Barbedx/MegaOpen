@@ -579,6 +579,43 @@ void test_car_controls_drive_the_decoded_frames()
 // 2.0.0 bench: the glass said `Set 27.5C`, the emulator's page 20 - the page
 // showed its sliders' first values, not the ECU's. The ECU now says what it
 // answers (`clim`, the poll's "clim"), the same as its 21 90 reply decodes.
+// 2.0.0 bench: ELM `0100` through the board went out as `7DF 02 01 00` and
+// ended NO DATA - the engine model answered only its KWP reads. J1979 on the
+// functional id (and on 0x7E0), the flow control of a long reply to 0x7E0.
+void test_engine_answers_j1979()
+{
+    Rig r;
+    Bus p;
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x01, 0x00}) == St::Ok);
+    const uint8_t sup[] = {0x41, 0x00, 0x88, 0x1A, 0x80, 0x10};
+    TEST_ASSERT_EQUAL_UINT16(sizeof(sup), r.tp.replyLen());
+    TEST_ASSERT_EQUAL_MEMORY(sup, r.tp.reply(), sizeof(sup));
+
+    r.hub.command("set rpm 2000", 0, r.toDut, p, r.log);
+    TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x01, 0x0C, 0x05}) == St::Ok);   // two PIDs, physical
+    TEST_ASSERT_EQUAL_UINT16(6, r.tp.replyLen());
+    TEST_ASSERT_EQUAL_HEX8(0x41, r.tp.reply()[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x0C, r.tp.reply()[1]);
+    TEST_ASSERT_EQUAL_UINT16(8000, (uint16_t)(r.tp.reply()[2] << 8 | r.tp.reply()[3]));   // 2000 rpm x 4
+    TEST_ASSERT_EQUAL_HEX8(0x05, r.tp.reply()[4]);
+
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x03}) == St::Ok);
+    TEST_ASSERT_EQUAL_UINT16(2, r.tp.replyLen());                        // 43 00: none stored
+    r.hub.command("checkinj on", 0, r.toDut, p, r.log);
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x03}) == St::Ok);
+    const uint8_t dtc[] = {0x43, 2, 0x03, 0x00, 0x03, 0x01};             // P0300 P0301
+    TEST_ASSERT_EQUAL_MEMORY(dtc, r.tp.reply(), sizeof(dtc));
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x01, 0x01}) == St::Ok);
+    TEST_ASSERT_EQUAL_HEX8(0x82, r.tp.reply()[2]);                       // MIL, 2 codes
+
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x09, 0x02}) == St::Ok);            // 20 bytes: first frame + FC to 0x7E0
+    TEST_ASSERT_EQUAL_UINT16(20, r.tp.replyLen());
+    TEST_ASSERT_EQUAL_MEMORY("VF1BENCHSIM000001", r.tp.reply() + 3, 17);
+
+    // An unsupported PID: no answer (ISO 15765-4), so the tester times out.
+    TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x01, 0x42}, 300) != St::Ok);
+}
+
 void test_climate_panel_state_is_reported()
 {
     Rig r;
@@ -720,6 +757,7 @@ int main(int, char**)
     RUN_TEST(test_car_controls_drive_the_decoded_frames);
     RUN_TEST(test_climate_panel_state_in_2190);
     RUN_TEST(test_climate_panel_state_is_reported);
+    RUN_TEST(test_engine_answers_j1979);
     RUN_TEST(test_wiring_verdicts);
     RUN_TEST(test_commands_and_replay);
     return UNITY_END();
