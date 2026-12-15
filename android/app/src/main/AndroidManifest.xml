@@ -37,6 +37,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
 
+    <!-- Service › Мікрофон і голос lists the voice packages by name (voice/VoiceSnapshot.kt); Android 11+ hides the rest without this. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <!-- The player's name for now playing: players publish a media browser or take media buttons. -->
     <queries>
         <!-- The head unit's canbus service (car/SyuCanbus.kt): FYT units, DUDU. -->

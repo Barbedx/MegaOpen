@@ -17,6 +17,7 @@ import ua.megaopen.companion.ui.service.pages.MonitoringPage
 import ua.megaopen.companion.ui.service.pages.MediaPage
 import ua.megaopen.companion.ui.service.pages.SnapshotPage
 import ua.megaopen.companion.ui.service.pages.TestAlertsPage
+import ua.megaopen.companion.ui.service.pages.VoicePage
 import ua.megaopen.companion.ui.shell.Dest
 import ua.megaopen.companion.ui.shell.ListDetail
 import ua.megaopen.companion.ui.shell.ListEntry
@@ -50,6 +51,7 @@ fun ServiceScreen(graph: AppGraph, page: ServicePage?) {
             ServicePage.TestAlerts -> TestAlertsPage(graph)
             ServicePage.Manual -> ManualPage(graph)
             ServicePage.Snapshot -> SnapshotPage(graph)
+            ServicePage.Voice -> VoicePage(graph)
             ServicePage.GfxTest -> GfxTestPage(graph)
         }
     }
@@ -67,5 +69,6 @@ fun title(p: ServicePage): Int = when (p) {
     ServicePage.TestAlerts -> R.string.page_test_alerts
     ServicePage.Manual -> R.string.page_manual
     ServicePage.Snapshot -> R.string.page_snapshot
+    ServicePage.Voice -> R.string.page_voice
     ServicePage.GfxTest -> R.string.gfxtest_page
 }

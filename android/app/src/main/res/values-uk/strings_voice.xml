@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_voice">Мікрофон і голос</string>
+
+    <!-- Мікрофон -->
+    <string name="vd_mic">Мікрофон</string>
+    <string name="vd_mic_hint">Які входи бачить Android, який із них реально бере запис, хто ще пише, а також рівень, шум і спектр. Під час тесту скажи фразу. Прожени з закритим дахом, потім відкритим, двигун вимкнений, потім увімкнений.</string>
+    <string name="vd_inputs">Входи зараз</string>
+    <string name="vd_rescan">Входи і стан аудіо</string>
+    <string name="vd_rescan_note">Оновити список і додати його у звіт.</string>
+    <string name="vd_rec">Запис 5 с (MIC)</string>
+    <string name="vd_rec_note">Рівень, шумовий поверх, спектр, який вхід задіяно, WAV для прослуховування.</string>
+    <string name="vd_all_sources">Усі джерела звуку по 2 с</string>
+    <string name="vd_all_sources_note">MIC, VOICE_RECOGNITION, VOICE_COMMUNICATION, CAMCORDER, UNPROCESSED: різні джерела іноді йдуть різним трактом.</string>
+    <string name="vd_each_input">Кожен вхід по 2 с</string>
+    <string name="vd_each_input_note">Просить кожен вхід зі списку й каже, чи система справді на нього перемкнулась (перевірка зовнішнього мікрофона).</string>
+    <string name="vd_play">Програти останній запис</string>
+    <string name="vd_play_note">Послухати, що почула магнітола.</string>
+    <string name="vd_go">Пуск</string>
+    <string name="vd_busy">Триває: %1$s</string>
+    <string name="vd_last">Останній тест</string>
+
+    <!-- Асистент -->
+    <string name="vd_assist">Голосовий асистент</string>
+    <string name="vd_assist_note">Одне натискання: сервіси Google, голосові пакети (TXZ, Syu, Маруся, eCar, ...), асистент і розпізнавач за замовчуванням, хто відповідає на RecognizerIntent, мови, рушії озвучення та українські / польські голоси, голосові налаштування магнітоли.</string>
+    <string name="vd_snapshot">Знімок: що доступно</string>
+
+    <!-- Звіт -->
+    <string name="vd_report">Звіт</string>
+    <string name="vd_report_empty">Поки нічого: запусти тест вище.</string>
+    <string name="vd_report_file">Файл: %1$s</string>
+    <string name="vd_report_note">Звіт іде і в лог плати (разом із ним — на GitHub).</string>
+    <string name="vd_copy">Скопіювати звіт</string>
+    <string name="vd_copied">Скопійовано</string>
+    <string name="vd_clear">Очистити звіт</string>
+</resources>

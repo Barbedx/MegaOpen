@@ -70,6 +70,8 @@ class AppGraph(app: Application) {
     /** The music's beat to the board's street screen (Visualizer), run by the service. */
     val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
     val snapshot = SettingsSnapshot(app, boardLog, settings)
+    /** Service › «Мікрофон і голос»: the microphone tests and the voice-assistant snapshot. */
+    val voiceDiag = ua.megaopen.companion.voice.VoiceDiag(app, boardLog, scope)
     val brightness = MsBrightness(app, boardLog)
     /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */
     val syu = SyuCanbus(app)
