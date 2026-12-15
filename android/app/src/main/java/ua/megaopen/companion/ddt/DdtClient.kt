@@ -56,9 +56,6 @@ class DdtClient(
         return Got.Ok(Reply(r.resp, DdtDecode.decode(r.resp, req), dtcs), rd.session)
     }
 
-    /** The codes: the file's `17 FF 00` (its items name them), or a bare one when the file has none. */
-    suspend fun codes(ecu: Ddt.Ecu): Got<Reply> = read(ecu, ecu.dtcRequest ?: Ddt.Request(DTC, DTC, false, emptyList()))
-
     sealed interface Take {
         /** Saved in the app's watch; [watchOn]: its switch was already on. */
         data class Ok(val row: WatchRow.Row, val watchOn: Boolean) : Take

@@ -64,13 +64,12 @@ fun DiagnosticsPage(graph: AppGraph) {
     var busy by remember { mutableStateOf(false) }
     // the last refusal or failure, as a message; obd_off adds the adapter's button
     var fail by remember { mutableStateOf<ObdReq.Result?>(null) }
-    var codes by remember { mutableStateOf<DdtClient.Got.Ok<DdtClient.Reply>?>(null) }
     val replies = remember { mutableStateMapOf<String, DdtClient.Got.Ok<DdtClient.Reply>>() }
     var watchMsg by remember { mutableStateOf<String?>(null) }
     var offerWatch by remember { mutableStateOf(false) }
 
     LaunchedEffect(slot) {
-        loading = true; ecu = null; ident = null; fail = null; codes = null; replies.clear()
+        loading = true; ecu = null; ident = null; fail = null; replies.clear()
         ecu = withContext(Dispatchers.IO) { runCatching { client.fallback(slot) }.getOrNull() }
         loading = false
     }
@@ -139,7 +138,7 @@ fun DiagnosticsPage(graph: AppGraph) {
                     when (val g = io { client.identify(s) }) {
                         is DdtClient.Got.Ok -> {
                             ident = g.v
-                            if (g.v.ecu != null && g.v.ecu.head.file != ecu?.head?.file) { codes = null; replies.clear() }
+                            if (g.v.ecu != null && g.v.ecu.head.file != ecu?.head?.file) { replies.clear() }
                             ecu = g.v.ecu
                             null
                         }
@@ -170,29 +169,6 @@ fun DiagnosticsPage(graph: AppGraph) {
         }
 
         if (e == null) return@ServicePageColumn
-
-        Group(stringResource(R.string.ddt_codes)) {
-            ActionRow(stringResource(R.string.ddt_codes), stringResource(R.string.ddt_codes_read), stringResource(R.string.ddt_codes_note),
-                enabled = !busy && board != null) {
-                ask {
-                    when (val g = io { client.codes(e) }) {
-                        is DdtClient.Got.Ok -> { codes = g; null }
-                        is DdtClient.Got.Fail -> g.r
-                    }
-                }
-            }
-            codes?.let { c ->
-                if (c.session) Line(stringResource(R.string.ddt_session_sent))
-                Line(stringResource(R.string.ddt_raw, DdtDecode.hex(c.v.resp)))
-                val list = c.v.dtcs.orEmpty()
-                if (list.isEmpty()) Line(stringResource(R.string.ddt_codes_none), main = true, color = Palette.Ok)
-                for (d in list) {
-                    Line(d.codeText + (d.name?.let { " · $it" } ?: ""), main = true, color = Palette.Warn)
-                    val details = d.details.filter { !it.missing }.joinToString(" · ") { v -> "${v.item.name}: ${valueText(v)}" }
-                    Line(if (details.isEmpty()) d.raw else "$details · ${d.raw}")
-                }
-            }
-        }
 
         Group(stringResource(R.string.ddt_reads)) {
             val reads = e.reads

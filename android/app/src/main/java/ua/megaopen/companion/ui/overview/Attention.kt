@@ -15,7 +15,7 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(val kind: Kind, val dest: Dest) {
     /** By importance: the first that holds wins. */
-    enum class Kind { NoCloudToken, NoBoard, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
+    enum class Kind { NoCloudToken, NoBoard, NoOverlay, NoMediaAccess, NoMic, JournalPending, CarNotScanned, UpdateReady }
 }
 
 /**
@@ -28,6 +28,8 @@ data class Attention(val kind: Kind, val dest: Dest) {
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
  *  - [Attention.Kind.NoMic]: no microphone while music [playing] (the beat) → settings/permissions;
  *  - [Attention.Kind.JournalPending]: the car journal found a refuel, a top-up or a service to confirm → service/journal;
+ *  - [Attention.Kind.CarNotScanned]: the board is up and «Діагностика» has not scanned the car yet, so the
+ *    poller reads no block's fault codes (renscan-in-companion.md §3) → service/diagnostics;
  *  - [Attention.Kind.UpdateReady]: an update to install → settings/updates.
  * A kind in [Permissions.Status.unavailable] is never raised.
  *
@@ -41,6 +43,7 @@ fun attention(
     playing: Boolean,
     journalPending: Boolean = false,
     cloudToken: Boolean = true,
+    carScanned: Boolean = true,
 ): Attention? {
     fun missing(k: Permissions.Kind) = !perms.has(k) && k !in perms.unavailable
     val link = Dest.Service(ServicePage.Link)
@@ -53,6 +56,7 @@ fun attention(
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
         missing(Permissions.Kind.Mic) && playing -> Attention(Attention.Kind.NoMic, permissions)
         journalPending -> Attention(Attention.Kind.JournalPending, Dest.Service(ServicePage.Journal))
+        !carScanned -> Attention(Attention.Kind.CarNotScanned, Dest.Service(ServicePage.Diagnostics))
         update.ready -> Attention(Attention.Kind.UpdateReady, Dest.Settings(SettingsPage.Updates))
         else -> null
     }

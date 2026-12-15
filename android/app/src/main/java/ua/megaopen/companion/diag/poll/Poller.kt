@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.canview.Sources
 import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagPort
 import ua.megaopen.companion.link.Frames
 import ua.megaopen.companion.link.LinkSession
@@ -31,10 +32,11 @@ class Poller(
     private val file: File,
     engineReads: () -> List<Ddt.Request>,
     watchRows: () -> List<WatchRow.Row>,
-    /** The engine file's `17 FF 00` (its codes' names), null: codes by number only. */
-    engineDtcReq: () -> Ddt.Request? = { null },
-    /** The engine's fault texts when the file has none (pyren's, [EngineDtcNames]). */
-    engineDtcNames: EngineDtcNames = EngineDtcNames(emptyMap()),
+    /**
+     * The car's blocks by request id as its scan found them (diag/CarFile): which blocks are
+     * polled, their faults request and the codes' names. null: the car is not scanned, no block is.
+     */
+    private val carBlocks: () -> Map<Int, CarFile.Block>? = { null },
     /** The car stands (a fresh speed under 1 km/h): the only time a client opens a session. */
     standing: () -> Boolean = { false },
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
@@ -48,12 +50,17 @@ class Poller(
     val engine = EngineWatchClient(engineReads)
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
-    val engineCodes = BlockClient(Blocks.ENGINE, engineDtcReq, engineDtcNames::name)
+    val engineCodes = block(Blocks.ENGINE)
     private val sched = PollScheduler(
-        listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map { BlockClient(it) } + watch,
+        listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
     )
     val book = SigBook()
+
+    private fun block(def: Blocks.Def) = BlockClient(def) { carBlocks()?.get(def.tx) }
+
+    /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
+    val scanned: Boolean get() = carBlocks() != null
 
     init {
         sched.clients.forEach { it.standing = standing }
@@ -107,7 +114,8 @@ class Poller(
     }
 
     private fun publish(now: Long) {
-        _sources.value = sched.clients.map { it.view(now) }
+        // A block the car does not have (or has no codes to ask) is not a source.
+        _sources.value = sched.clients.filter { it !is BlockClient || it.present }.map { it.view(now) }
     }
 
     /** Poll while [sessions] has one up; cancel to stop. */
@@ -119,6 +127,7 @@ class Poller(
             apply(now)
             publish(now)
             if (s == null) return@collectLatest
+            if (!scanned) say("poll: the car is not scanned: no block's codes are read (Діагностика, Сканувати авто)")
             book.resend()
             coroutineScope {
                 launch { pushLoop(s) }

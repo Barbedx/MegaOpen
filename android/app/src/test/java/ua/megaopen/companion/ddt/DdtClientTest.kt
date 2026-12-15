@@ -94,13 +94,6 @@ class DdtClientTest {
         assertEquals(1L, got.v.values.first { it.item.name == "PP_1 lampe HS à gauche" }.raw)
     }
 
-    @Test fun codesWithNames() = runBlocking {
-        val e = client(Fake({ ok("57029101219106 40".replace(" ", "")) }))
-        val ecu = DdtAsset.ecu(climate.file)
-        val got = e.codes(ecu) as DdtClient.Got.Ok
-        assertEquals(listOf("Capteur température intérieure", "Moteur de recyclage"), got.v.dtcs!!.map { it.name })
-    }
-
     @Test fun takeAppendsToTheAppsWatch() {
         watch.save(JSONObject("""{"rows":[
             {"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,"len":8,"signed":false,"mul":643,"div":200,"add":800,

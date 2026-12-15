@@ -4,6 +4,7 @@ import ua.megaopen.companion.canview.Sources
 import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 import java.text.Normalizer
@@ -453,9 +454,8 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
  */
 class BlockClient(
     val def: Blocks.Def,
-    private val dtcReq: () -> Ddt.Request? = { null },
-    /** A code's text when the ECU file names none (the engine: [EngineDtcNames]). */
-    private val names: (Int) -> String? = { null },
+    /** This block as the car's scan found it (diag/CarFile); null: the car has none, or is not scanned. */
+    private val block: () -> CarFile.Block? = { null },
 ) : PollClient(PollConfig.block(def.key), def.tx) {
     private var identDone = false
     private var nextAt = 0L
@@ -467,16 +467,19 @@ class BlockClient(
     /** The pass's `10 C0` was answered. */
     private var opened = false
 
-    /** The codes of the last `17 FF 00` reply. */
-    var codes: List<DdtDecode.Dtc> = emptyList()
+    /** The codes of the last faults reply, four hex digits each. */
+    var codes: List<String> = emptyList()
         private set
+
+    /** The car has this block and it has a list of codes to ask: only then is it polled. */
+    val present: Boolean get() = block()?.dtcReq?.isNotEmpty() == true
 
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
     override val dtc get() = count
 
     private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
-    private val codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
+    private var codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
     private val open = DiagReq(def.tx, bytes(0x10, 0xC0))
 
     override fun reset(now: Long) {
@@ -486,6 +489,9 @@ class BlockClient(
 
     override fun due(now: Long): DiagReq? {
         if (!on || stopped || now < nextAt) return null
+        // The faults request is the car file's (17 FF 00, or 19 02 AF for a UDS block).
+        val want = block()?.dtcReq?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it) } ?: return null
+        if (!want.contentEquals(codesReq.bytes)) codesReq = DiagReq(def.tx, want)
         if (ses && !opened) return if (standing()) open else null
         return if (identDone) codesReq else ident
     }
@@ -513,19 +519,23 @@ class BlockClient(
             return
         }
         opened = false
-        val b = replyTo(r, 0x17)
-        val n = b?.let { CarReads.dtcCount(it) }
-        if (b != null && n != null) {
+        val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
+        val list = b?.let { CarReads.dtcCodes(it) }
+        if (b != null && list != null) {
+            val n = CarReads.dtcCount(b) ?: list.size
             ok(now); count = n; sig.put(def.signal, n)
-            codes = DdtDecode.dtcs(b, dtcReq()) ?: emptyList()
+            codes = list
             nextAt = now + intervalMs
         } else {
             lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped"
         }
     }
 
-    /** The codes as the log says them: `0235 DF004 <text>, 2502`; "" none. */
-    fun codesText(): String = codes.joinToString(", ") { d -> d.codeText + ((d.name ?: names(d.code))?.let { " $it" } ?: "") }
+    /** The codes as the log says them, named by the car file: `0235 DF004 <text>, 2502`; "" none. */
+    fun codesText(): String {
+        val names = block()?.names ?: emptyMap()
+        return codes.joinToString(", ") { c -> c + (names[c]?.let { " $it" } ?: "") }
+    }
 
     companion object {
         /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */

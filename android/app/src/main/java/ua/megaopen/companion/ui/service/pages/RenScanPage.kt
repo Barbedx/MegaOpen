@@ -9,11 +9,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,9 @@ import ua.megaopen.companion.diag.RenScanHost
 fun RenScanPage(graph: AppGraph) {
     val io = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    // How deep the page is in its own screens (1: its home): Android's Back leads back inside it first.
+    var depth by remember { mutableIntStateOf(1) }
+    BackHandler(enabled = depth > 1) { web?.evaluateJavascript("window.__moBack && window.__moBack()", null) }
     DisposableEffect(Unit) {
         onDispose {
             graph.renscan.scan(false)   // a scan the page did not end does not hold the polls
@@ -57,7 +62,7 @@ fun RenScanPage(graph: AppGraph) {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            addJavascriptInterface(Bridge(graph.renscan, io) { code -> post { evaluateJavascript(code, null) } }, "MODiag")
+            addJavascriptInterface(Bridge(graph.renscan, io, { n -> post { depth = n } }) { code -> post { evaluateJavascript(code, null) } }, "MODiag")
             webViewClient = Assets(c)
             loadUrl("http://$HOST/")
             web = this
@@ -95,7 +100,10 @@ private class Assets(private val ctx: Context) : WebViewClient() {
 }
 
 /** `window.MODiag` (the contract: pyren-web `src/transport/companionBridge.ts`). Called on WebView's own thread. */
-private class Bridge(private val host: RenScanHost, private val io: CoroutineScope, private val js: (String) -> Unit) {
+private class Bridge(
+    private val host: RenScanHost, private val io: CoroutineScope,
+    private val onDepth: (Int) -> Unit, private val js: (String) -> Unit,
+) {
     private fun answer(id: Int, o: JSONObject) = js("window.__moDiag($id,${JSONObject.quote(o.toString())})")
 
     @JavascriptInterface fun version(): Int = RenScanHost.VERSION
@@ -115,6 +123,7 @@ private class Bridge(private val host: RenScanHost, private val io: CoroutineSco
     @JavascriptInterface fun kick() = host.kick()
     @JavascriptInterface fun loadCar(): String = host.loadCar()
     @JavascriptInterface fun saveCar(json: String) = host.saveCar(json)
+    @JavascriptInterface fun nav(depth: Int) = onDepth(depth)
     @JavascriptInterface
     fun log(line: String) {
         // Debug builds: the page's log in logcat too (tag MoRenScan), as the bench's MoBench.

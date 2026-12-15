@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (night) — the bench while checking RenScan in Companion.**
+  - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
+    --headless` (swiftshader) three times out of three about 20 s after the
+    app starts, with a window twice in five runs. No crash record
+    (`D:/mo-build/avd/mo_bench-emulator.log` ends mid-line, nothing in
+    Windows' application log), 10 GB of RAM free. Not this branch's page: it
+    happened before the tab was opened.
+  - `adb shell input tap` does not press a button inside a WebView page; a
+    120 ms `input touchscreen swipe x y x y 120` does. Worth a line in
+    `bench-avd.md`.
+  - One board on the bench: it is BenchSim or MegaOpen, never both, so every
+    check written as "the app on mo-8428 with BenchSim" (benchsim.md,
+    bench-avd.md, the stage table of renscan-in-companion.md) cannot be run.
+  - pyren's base says this car's UCH (10019) has no `17 FF 00` list
+    (FAILFLAG), while `Blocks.ALL` polled `dtc_uch` with it in a session
+    (#419). Which is right is the car's to say; the poller now follows the base.
+
 - **2026-12-15 — seen while designing RenScan in Companion
   (`docs/design/renscan-in-companion.md`); read-only, nothing run on a board.**
   - The app has no order between its diagnostic users: `MoDiagPort` is one

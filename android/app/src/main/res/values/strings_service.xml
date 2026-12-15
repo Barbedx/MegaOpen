@@ -101,10 +101,6 @@
     <string name="ddt_identify">Identify</string>
     <string name="ddt_identify_note">Sends 21 80 and picks the DDT file by the reply</string>
     <string name="ddt_busy">Asking…</string>
-    <string name="ddt_codes">Fault codes</string>
-    <string name="ddt_codes_read">Read</string>
-    <string name="ddt_codes_note">Sends 17 FF 00</string>
-    <string name="ddt_codes_none">No fault codes stored.</string>
     <string name="ddt_reads">Read requests</string>
     <string name="ddt_reads_none">The file has no read requests.</string>
     <string name="ddt_read">Read</string>

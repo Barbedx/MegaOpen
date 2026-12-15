@@ -39,6 +39,7 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.NoMediaAccess -> R.string.att_no_media
     Attention.Kind.NoMic -> R.string.att_no_mic
     Attention.Kind.JournalPending -> R.string.att_journal
+    Attention.Kind.CarNotScanned -> R.string.att_not_scanned
     Attention.Kind.UpdateReady -> R.string.att_update
 }
 

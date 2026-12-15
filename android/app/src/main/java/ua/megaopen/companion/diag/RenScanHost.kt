@@ -1,6 +1,8 @@
 package ua.megaopen.companion.diag
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
 
@@ -19,6 +21,10 @@ class RenScanHost(
     private val say: (String) -> Unit = {},
 ) {
     @Volatile private var obd: JSONObject? = null
+
+    private val _scanned = MutableStateFlow(CarFile.parse(loadCar()) != null)
+    /** The car is scanned (its file holds a car): the poller reads its blocks, Overview stops asking for a scan. */
+    val scanned: StateFlow<Boolean> = _scanned
 
     /** One request of the page: `tx` and the bytes in hex. The reply as the page takes it. */
     suspend fun request(tx: String, hex: String, timeoutMs: Int): JSONObject {
@@ -84,6 +90,7 @@ class RenScanHost(
             tmp.writeText(json)
             if (!tmp.renameTo(carFile)) { carFile.delete(); tmp.renameTo(carFile) }
         }.onFailure { say("renscan: the car not saved: ${it.message}") }
+        _scanned.value = CarFile.parse(json) != null
     }
 
     fun log(line: String) = say("renscan: $line")

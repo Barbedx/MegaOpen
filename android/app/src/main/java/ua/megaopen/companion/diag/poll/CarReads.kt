@@ -49,6 +49,24 @@ object CarReads {
         return (u(r, 2) shl 8 or u(r, 3)) to (u(r, 4) shl 8 or u(r, 5))
     }
 
+    /**
+     * The codes of a faults reply, four hex digits each: `57 N` then N x (code, status) for
+     * `17 FF 00` (pyren's STD_A); `59 02 mask` then (code, type, status) each for `19 02 AF`
+     * (STD_B, UDS). null: not such a reply.
+     */
+    fun dtcCodes(r: ByteArray): List<String>? {
+        val (at, size) = when {
+            r.size >= 2 && u(r, 0) == 0x57 -> 2 to 3
+            r.size >= 3 && u(r, 0) == 0x59 -> 3 to 4
+            else -> return null
+        }
+        val n = if (u(r, 0) == 0x57) u(r, 1) else (r.size - at) / size
+        return (0 until n).mapNotNull { i ->
+            val p = at + size * i
+            if (p + size > r.size) null else "%02X%02X".format(u(r, p), u(r, p + 1))
+        }
+    }
+
     /** `57 N ...`: the code count N, or null (not a `17 FF 00` reply). */
     fun dtcCount(r: ByteArray): Int? = if (r.size >= 2 && u(r, 0) == 0x57) u(r, 1) else null
 }

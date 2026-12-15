@@ -27,6 +27,15 @@ class AttentionTest {
 
     @Test fun nothingWrong() = assertNull(kind())
 
+    /** The board is up and the car was never scanned: the poller reads no block, the line leads to «Діагностика». */
+    @Test fun theCarNotScanned() {
+        val a = attention(up, all, s, idle, false, carScanned = false)
+        assertEquals(Attention.Kind.CarNotScanned, a?.kind)
+        assertEquals(Dest.Service(ServicePage.Diagnostics), a?.dest)
+        assertEquals(Attention.Kind.NoBoard, attention(State.Waiting, all, s, idle, false, carScanned = false)?.kind)
+        assertEquals(Attention.Kind.JournalPending, attention(up, all, s, idle, false, journalPending = true, carScanned = false)?.kind)
+    }
+
     @Test fun board() {
         assertNull(kind(State.Starting))
         assertEquals(Attention.Kind.NoBoard, kind(State.Waiting))

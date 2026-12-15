@@ -1,8 +1,10 @@
 # RenScan in Companion: the «Діагностика» tab
 
-Status: 2026-12-15. Design accepted (form #382); stages 0-2 are written (this
-branch, and `feat/companion` in `../pyren-web`), unit-tested and built as
-CI does; not yet run on the bench or in the car (§6). Stage 3 waits for #419.
+Status: 2026-12-15. Design accepted (form #382); stages 0-3 are written (this
+branch on rc/2.0.2, and `feat/companion` in `../pyren-web`), unit-tested,
+built as CI does and run in the emulator with no board; never run against a
+car's ECUs (§6): the bench has one board, so "MegaOpen + BenchSim" cannot be
+set up there, and the first real check is the car.
 
 **The owner's answers (form #382), which override the text below where they
 differ:**
@@ -170,6 +172,37 @@ by its identification, reads the code count. Its result is the car. `car.json`:
 Kotlin never parses pyren's data, and never identifies an ECU. That is the
 whole "no duplication" rule.
 
+### 3.1b As built (stage 3)
+
+- `car.json` is RenScan's saved cars as they are (the newest first), not a
+  second format. Each scanned block carries `poll`: its faults request
+  (`17FF00`, `1902AF`, or `""` when pyren gives the block no list of
+  codes: its FAILFLAG kind, the UCH on this car), the language, and each
+  code's name as the dealer's number and text (`DF004 ...`). RenScan fills it
+  after a scan and again after a change of language (`fillPoll`), so the
+  log's names follow the language on the screen.
+- Kotlin: `diag/CarFile.kt` reads it (`CarBlocks`: again whenever the file
+  changes). `BlockClient` asks a block only when the car file has it with a
+  request, sends that request, counts and names the codes from it
+  (`CarReads.dtcCodes`: 3 bytes a code after `57 N`, 4 after `59 02 mask`).
+  #419's behaviour on the wire (the session after `7F xx 80` only for the
+  UCH and only standing, the engine never stopped by silence) is untouched.
+- `Blocks.ALL` stays, as what it really is: the board's signal names by
+  request id (`dtc_abs`, `eng_dtc_n`). Which of them exist on the car is the
+  car file's word. A block the scan found that has no signal on the board
+  (the climate, K-line blocks) is not polled.
+- Gone: `EngineDtcNames` with `assets/diag/s3000_dtc.json` and
+  `tools/gen_engine_dtc.ts` (#419's stand-in "until RenScan gives car.json"),
+  the DDT fault names in the poller, «Коди помилок» on the DDT page and
+  `DdtClient.codes`.
+- No scan: no block is polled, the engine's codes included; the log says so
+  once a session and Overview's line says «Авто не скановано: відкрийте
+  Діагностику» (`Attention.Kind.CarNotScanned`, under the board, permission
+  and journal lines). The board's own stop-frame does not depend on it.
+- **A change in what is read:** the UCH's code count (`dtc_uch`, off by
+  default) is no longer polled, because pyren's base says the UCH has no
+  `17 FF 00` list (its faults are flags, which the tab shows).
+
 ### 3.2 What goes, what stays
 
 | goes (stage 3) | replaced by |
@@ -332,6 +365,19 @@ debug build prints the page's log to logcat, tag `MoRenScan`. `adb shell
 input tap` does not press the page's buttons; a 120 ms press does. The
 headless emulator (`avd_bench.py --headless`) exits about 20 s after the app
 starts, with or without this tab; with a window it runs.
+
+**Stage 3 and three fixes, 2026-12-15 night.** Unit tests: `CarFileTest`
+and the block tests of `PollClientsTest` run on a car file that RenScan's own
+code made from the Mégane II base (`src/test/resources/car-x84.json`: engine
+10088, ABS, UCH, one K-line block), and the engine's own `17 FF 00` reply
+from the car's log (2026-06-14, six codes) comes out named by it. That is the
+only "replay" there is without a board; a recorded trip holds no diagnostic
+replies. In the emulator with `tools/fake_board.py`: after a change of
+language `car.json` holds `poll` for the 17 blocks with Ukrainian names;
+the status says «MegaOpen» only with the link up («немає плати» without);
+the page's settings no longer offer to pick or delete the base; Android's
+Back leads back inside the tab (`MODiag.nav`, `__moBack`). The emulator
+itself exited twice more for no reason this branch gives (no crash record).
 
 **Still not checked, and why** (the lines below this one were written before
 the emulator run): against a board. In the bench window the only board on the

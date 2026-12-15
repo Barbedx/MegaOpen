@@ -96,10 +96,6 @@
     <string name="ddt_identify">Ідентифікувати</string>
     <string name="ddt_identify_note">Надсилає 21 80 і вибирає файл DDT за відповіддю</string>
     <string name="ddt_busy">Питаю…</string>
-    <string name="ddt_codes">Коди помилок</string>
-    <string name="ddt_codes_read">Прочитати</string>
-    <string name="ddt_codes_note">Надсилає 17 FF 00</string>
-    <string name="ddt_codes_none">Збережених кодів немає.</string>
     <string name="ddt_reads">Запити читання</string>
     <string name="ddt_reads_none">У файлі немає запитів читання.</string>
     <string name="ddt_read">Прочитати</string>

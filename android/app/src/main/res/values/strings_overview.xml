@@ -14,6 +14,7 @@
     <string name="att_no_media">No media access</string>
     <string name="att_no_mic">No microphone for the beat</string>
     <string name="att_update">An update is ready</string>
+    <string name="att_not_scanned">The car is not scanned: open Diagnostics</string>
     <string name="att_no_token">Cloud: no token, logs are not sent</string>
 
     <!-- the blocks -->

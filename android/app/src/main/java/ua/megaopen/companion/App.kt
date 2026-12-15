@@ -142,10 +142,10 @@ class AppGraph(app: Application) {
         moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }
     }, boardLog::say, arbiter)
     /** «Діагностика» (diag/RenScanHost): what RenScan's page gets from the app; the car it scanned in car.json. */
-    val renscan by lazy {
-        ua.megaopen.companion.diag.RenScanHost(arbiter, boardCall, { moUp.value != null },
-            java.io.File(app.filesDir, "car.json"), obd::kick, boardLog::say)
-    }
+    val renscan = ua.megaopen.companion.diag.RenScanHost(arbiter, boardCall, { moUp.value != null },
+        java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME), obd::kick, boardLog::say)
+    /** The car as RenScan scanned it (diag/CarFile): the poller's blocks, their faults requests, the codes' names. */
+    val carBlocks = ua.megaopen.companion.diag.CarBlocks(java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME))
     /** «Параметри DDT» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
     val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(diagPort) }
     /** The DDT database's X84 subset (assets/ddt), read when the «Параметри DDT» page asks. */
@@ -163,11 +163,9 @@ class AppGraph(app: Application) {
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
             engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say,
-            engineDtcReq = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest },
+            carBlocks = carBlocks::get,
             standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
-            engineDtcNames = ua.megaopen.companion.diag.poll.EngineDtcNames.parse(
-                runCatching { app.assets.open(ua.megaopen.companion.diag.poll.EngineDtcNames.ASSET).bufferedReader().readText() }.getOrNull()),
             skip = arbiter::skip)
     }
     val speaker by lazy { Speaker(app) }
@@ -181,8 +179,12 @@ class AppGraph(app: Application) {
         combine(connection.state, permissions.status, settings.values, update.state,
             combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } },
                 cloud.state.map { it.config.hasToken }) { a, b, t -> Triple(a, b, t) },
-        ) { st, p, s, u, (playing, pending, token) ->
-            attention(st, p, s, u, playing, pending, token)
+            renscan.scanned,
+        ) { v ->
+            @Suppress("UNCHECKED_CAST") val t = v[4] as Triple<Boolean, Boolean, Boolean>
+            attention(v[0] as ua.megaopen.companion.board.BoardConnection.State, v[1] as ua.megaopen.companion.perm.Permissions.Status,
+                v[2] as ua.megaopen.companion.settings.Settings.Values, v[3] as ua.megaopen.companion.update.UpdateState,
+                t.first, t.second, t.third, v[5] as Boolean)
         }
             .distinctUntilChanged()
             .debounce { a -> if (a?.kind == Attention.Kind.NoBoard) BOARD_GRACE_MS else 0L }
