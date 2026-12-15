@@ -53,6 +53,30 @@ class BoardFlashTest {
         assertTrue(b.chunks > (image.size + Mo.OTA_CHUNK_MAX - 1) / Mo.OTA_CHUNK_MAX)
     }
 
+    @Test fun chunksReachTheBoardInOrderWhateverEachWriteTakes() = runTest {
+        // 2026-12-15, AVD + bridge: the chunks, each sent from its own coroutine, reached the
+        // recovery out of order (3060 before 2040); every restart reordered again and the
+        // window gave up at "chunk: 33 resends". Writes that take varying times must not matter.
+        val b = board(Mo.IMAGE_RECOVERY).apply { writeJitter = true }
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
+        assertArrayEquals(image, b.written)
+        val pieces = (image.size + Mo.OTA_CHUNK_MAX - 1) / Mo.OTA_CHUNK_MAX
+        assertEquals((0 until pieces).map { it * Mo.OTA_CHUNK_MAX }, b.arrivals)
+        assertEquals(0, b.outOfOrder)
+        assertEquals(Mo.OTA_WINDOW, b.maxInFlight)          // the window is still used
+    }
+
+    @Test fun aLostChunkRestartsInOrderFromWhatTheBoardHas() = runTest {
+        val b = board(Mo.IMAGE_RECOVERY).apply { writeJitter = true; lose += 7 * Mo.OTA_CHUNK_MAX }
+        assertEquals(BoardFlash.Result.Ok, BoardFlash.flash(b, image, "2.0.0"))
+        assertArrayEquals(image, b.written)
+        // after the lost piece: the rest of that window (refused, stale), then 7 again and on, in order
+        val again = b.arrivals.lastIndexOf(7 * Mo.OTA_CHUNK_MAX)
+        assertTrue(again > 7)
+        val tail = b.arrivals.drop(again)
+        assertEquals(tail.indices.map { (7 + it) * Mo.OTA_CHUNK_MAX }, tail)
+    }
+
     @Test fun anOpenTransferIsAbortedAndBegunAgain() = runTest {
         val b = board(Mo.IMAGE_RECOVERY)
         b.result(Frames.OTA_BEGIN, Mo.otaBegin(10, ByteArray(32)), 1000)      // an earlier try left it open
@@ -115,6 +139,7 @@ class BoardFlashTest {
         val gone = object : BoardFlash.Port {
             override fun current(): Pair<Any, Mo.Hello>? = null
             override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result = throw IOException("no link")
+            override suspend fun post(type: Int, payload: ByteArray, timeoutMs: Long): BoardFlash.Sent = throw IOException("no link")
         }
         try {
             BoardFlash.flash(gone, image, "2.0.0")

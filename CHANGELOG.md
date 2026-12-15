@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 The board is a USB gateway now; the app does the rest. One-time step: flash the `-factory.bin` over USB (the NVS settings are kept); after that the board is updated only from Companion.
 
+Coming from a 1.23.x Companion: if a board address is typed in its connection settings, clear it before pressing «Update» (the old app keeps asking that address for the board, fails, and never offers the new APK), or install `megaopen-companion-2.0.0.apk` by hand.
+
 ### Changed
 - **The board is a USB gateway** to the head unit's Companion. It keeps what must work without the app: the panel (AFFA3, its screens and menu), the canbox UART to the HU, the knobs and the rings, CAN A and the firewall in front of every transmit. The poller, the rules, the journal, the logs and GitHub live in the app.
 - **No WiFi, web page, Bluetooth, TLS or flash file system in the main image.** Settings, screens and the UART fields are built into the firmware (a change is a build and a flash); the small settings stay in NVS.
@@ -42,6 +44,8 @@ The board is a USB gateway now; the app does the rest. One-time step: flash the 
 - **The engine stop-frame goes first on CAN A**: it no longer waits behind the app's poll and its 10 s hold on 0x7E0 (a Check Injection under a 1 s engine watch got no `17 FF 00`); a read waiting out its minute is dropped when its flag goes off, so it no longer takes a blackbox slot and delays the next real rise.
 - **ipc0 stack overflow at boot** (mo-4580, 1.23.4 coredumps and 2.0.0-rc1): the GPIO interrupt is allocated without IDF's ISR service, which ran on the 1 kB ipc task.
 - Live values stamped just after the reader's clock read as stale (age 4294967293 ms).
+- **Companion's board update through the recovery**: the image's chunks are written strictly in order (one writer; only the waits for their answers overlap). They were sent from parallel coroutines and reached the board out of order, which refused them until the update stopped at "chunk: 33 resends".
+- Companion's CAN record no longer uses an Android 8 call on Android 7 head units.
 
 ### Removed
 - WiFi (station and AP) and the web UI with its editors, mDNS, Bluetooth (BLE, AMS, ANCS, BLE keys), NetJob, LogPush, Cloud, CfgSync, GhOta, TLS, ElegantOTA, littlefs (the flash log, the CAN recorder, the car file, the screen file), the board's own TCP 35000 server, CarDiag's polls with their NVS keys (migration v15), autobaud.

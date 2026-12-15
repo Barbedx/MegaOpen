@@ -70,20 +70,72 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
 
     private fun r(type: Int, code: Int, arg: Long = 0) = Mo.Result(type, code, arg)
 
+    /**
+     * Each write takes its own time before its bytes reach the board (as `LinkSession`'s writes
+     * from the IO threads do): 0..4 ms, varying from one request to the next. Requests written
+     * concurrently then arrive in another order than they were asked in.
+     */
+    var writeJitter = false
+    private var writes = 0
+    /** The chunk offsets in the order they reached the board. */
+    val arrivals = ArrayList<Int>()
+    /** Chunks refused `ota_offset` because another one arrived first. */
+    var outOfOrder = 0
+
+    private suspend fun write() {
+        val n = writes++
+        if (writeJitter) delay(longArrayOf(4, 0, 3, 1, 2)[n % 5])
+    }
+
+    private fun arrive(type: Int, payload: ByteArray): Boolean {
+        if (type != Frames.OTA_CHUNK) return false
+        val off = (0 until 4).fold(0) { a, i -> a or ((payload[i].toInt() and 0xFF) shl (8 * i)) }
+        arrivals += off
+        return lose.remove(off)
+    }
+
     override suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result {
         if (token == null) throw java.io.IOException("no link")
         asked += type
         inFlight++
         maxInFlight = maxOf(maxInFlight, inFlight)
         try {
-            delay(5)          // the link, both ways
-            return answer(type, payload, timeoutMs)
+            write()
+            if (arrive(type, payload)) { chunks++; delay(timeoutMs); throw Mo.TimedOut() }
+            val r = answer(type, payload)
+            delay(5)          // the answer back
+            return r
         } finally {
             inFlight--
         }
     }
 
-    private suspend fun answer(type: Int, p: ByteArray, timeoutMs: Long): Mo.Result {
+    override suspend fun post(type: Int, payload: ByteArray, timeoutMs: Long): BoardFlash.Sent {
+        if (token == null) throw java.io.IOException("no link")
+        asked += type
+        inFlight++
+        maxInFlight = maxOf(maxInFlight, inFlight)
+        write()                // written when post returns: in the order posted
+        val lost = arrive(type, payload)
+        if (lost) chunks++
+        val r = if (lost) null else answer(type, payload)
+        var counted = true
+        fun done() { if (counted) { counted = false; inFlight-- } }
+        return object : BoardFlash.Sent {
+            override suspend fun result(): Mo.Result {
+                try {
+                    if (r == null) { delay(timeoutMs); throw Mo.TimedOut() }
+                    delay(5)
+                    return r
+                } finally {
+                    done()
+                }
+            }
+            override fun cancel() = done()
+        }
+    }
+
+    private fun answer(type: Int, p: ByteArray): Mo.Result {
         val recovery = image == Mo.IMAGE_RECOVERY
         when (type) {
             Frames.REBOOT -> {
@@ -121,10 +173,9 @@ class FakeMoBoard(private val scope: CoroutineScope, var fw: String, var image: 
             Frames.OTA_CHUNK -> {
                 chunks++
                 val off = u32(0).toInt()
-                if (lose.remove(off)) { delay(timeoutMs); throw Mo.TimedOut() }
                 refuse.remove(off)?.let { return r(type, it) }
                 if (!open) return r(type, Mo.STATE)
-                if (off != got.size()) return r(type, Mo.OTA_OFFSET, got.size().toLong())
+                if (off != got.size()) { outOfOrder++; return r(type, Mo.OTA_OFFSET, got.size().toLong()) }
                 if (off + p.size - 4 > size) return r(type, Mo.OTA_SIZE, slot.toLong())
                 got.write(p, 4, p.size - 4)
                 r(type, Mo.OK, got.size().toLong())

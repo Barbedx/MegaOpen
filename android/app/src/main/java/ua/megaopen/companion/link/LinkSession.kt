@@ -88,6 +88,10 @@ abstract class Link {
     suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean) =
         (session?.takeIf { it.up } ?: throw IOException("no link")).call(type, payload, timeoutMs, take)
 
+    /** [LinkSession.begin] on the session that is up: written when it returns, in the caller's order. */
+    suspend fun begin(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean): LinkSession.Pending =
+        (session?.takeIf { it.up } ?: throw IOException("no link")).begin(type, payload, timeoutMs, take)
+
     suspend fun request(method: String, path: String, headers: Map<String, String> = emptyMap(),
                         body: ByteArray? = null, timeoutMs: Long = Frames.Times.REQUEST_MS): HttpWire.Response =
         (session?.takeIf { it.up } ?: throw IOException("no link")).request(method, path, headers, body, timeoutMs)
@@ -396,19 +400,47 @@ class LinkSession(
      * after [timeoutMs] without the end, IOException on no link, a failed write or the session's end;
      * an exception from [take] ends the call with it.
      */
-    suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean) {
+    suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean) =
+        begin(type, payload, timeoutMs, take).await()
+
+    /**
+     * [call] in two halves: the frame is WRITTEN when this returns (so requests begun one after
+     * the other from one coroutine reach the board in that order, which concurrent [call]s do
+     * not promise: each writes from its own IO thread), and [Pending.await] waits for the end,
+     * [timeoutMs] counted from the write. A [Pending] not awaited must be [Pending.cancel]led.
+     */
+    suspend fun begin(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean): Pending {
         if (!up) throw IOException("no link")
         val chan = nextChan.updateAndGet { it % 65535 + 1 }
         val c = Call(take)
         calls[chan] = c
         try {
             if (!withContext(Dispatchers.IO) { send(type, Frames.FIN, chan, payload) }) throw IOException("write")
-            withTimeout(timeoutMs) { c.done.await() }
-        } catch (e: TimeoutCancellationException) {
-            throw Mo.TimedOut()
-        } finally {
+        } catch (e: Throwable) {
             calls.remove(chan)
+            throw e
         }
+        return Waiting(chan, c, System.nanoTime() / 1_000_000 + timeoutMs)
+    }
+
+    /** A request [begin] has written; its end is [await]ed (or it is [cancel]led). */
+    interface Pending {
+        suspend fun await()
+        fun cancel()
+    }
+
+    private inner class Waiting(private val chan: Int, private val c: Call, private val deadlineMs: Long) : Pending {
+        override suspend fun await() {
+            try {
+                withTimeout(maxOf(1L, deadlineMs - System.nanoTime() / 1_000_000)) { c.done.await() }
+            } catch (e: TimeoutCancellationException) {
+                throw Mo.TimedOut()
+            } finally {
+                calls.remove(chan)
+            }
+        }
+
+        override fun cancel() { calls.remove(chan) }
     }
 
     /**

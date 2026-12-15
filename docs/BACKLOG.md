@@ -31,12 +31,22 @@ where.
   transfer left ota_0 invalid (`main:false`, by design); `usb_link.py ota`
   (one writer, in order) wrote the same board in 8.2 s. Where:
   android/.../update/BoardFlash.kt (send), link/LinkSession.kt (call).
+  **FIXED 2026-12-15 (owner's ask):** `Port.post` / `LinkSession.begin` write
+  the chunk before returning; one coroutine posts them in offset order, only
+  the RESULT waits overlap. BoardFlashTest `chunksReachTheBoardInOrder...`
+  and `aLostChunkRestartsInOrder...` (a fake whose writes take 0-4 ms) fail
+  on the old send. Other `call` users checked: each sends from one coroutine
+  in sequence (SIG_SET push loop, LEDS from one collector, ring/BB pulls, ELM
+  open -> ELM_IN posts from the socket reader -> close), so no change there.
 - **2026-12-15 (2.0.0 release build): `lintRelease` fails, 3 errors**
   (release.yml runs it; the local release did not): MicDiag.kt:120
   MissingPermission (checked at :114, lint does not see it); canview/
   CaptureView.kt:85 `ThreadLocal.withInitial` needs API 26, minSdk is 24 (a
   crash on Android 7 head units); AndroidManifest.xml:41 QUERY_ALL_PACKAGES.
   Report: D:/mo-build/gradle/out-wt-fw/_app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt.
+  **FIXED 2026-12-15:** CaptureView's ThreadLocal subclass (API 24), MicDiag
+  checks RECORD_AUDIO in record() itself, QUERY_ALL_PACKAGES kept (owner: the
+  voice snapshot lists every voice package) with tools:ignore and the reason.
 - **2026-12-15 (2.0.0 release check A): a 1.23.x app with a typed board
   address never offers the 2.0 APK.** v1.23.4/1.23.7 BoardConnection keeps a
   `WifiBoard` for a typed `host` even when it does not answer; UpdateRunner.check()
@@ -46,6 +56,7 @@ where.
   no `/api/status`), the plan is app-only and the APK installs (same key,
   versionCode 20000 > 12307). Workaround for such a head unit: clear the
   address, or install the APK by hand. Where: v1.23.x android/.../board/BoardConnection.kt, update/UpdateRunner.kt.
+  2.0.0's CHANGELOG / release notes say it (the old apps are released, not changed).
 - **2026-12-15 (bench-can2): the climate box shows `Set 27.5C` while the
   emulator's setpoint is 20.** Glass `CLIMATE 12C / Cabin now 23.5C / Set
   27.5C Fan ...` (D:/mo-build/bench-can2/item2-glass-box-climate-crop.png);

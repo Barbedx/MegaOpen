@@ -111,7 +111,9 @@ class MicDiag(private val ctx: Context) {
     fun record(label: String, source: Int, seconds: Double, prefer: AudioDeviceInfo? = null, dir: File? = null, name: String = ""): Run {
         val src = sourceName(source)
         val pref = prefer?.let { "#${it.id} ${typeName(it.type)}" }.orEmpty()
-        if (!hasPermission()) return Run(label, src, error = "RECORD_AUDIO not granted", preferred = pref)
+        // The check itself, not hasPermission(): lint (MissingPermission) sees only a check in this function.
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            return Run(label, src, error = "RECORD_AUDIO not granted", preferred = pref)
         var rate = 16000
         var min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) { rate = 44100; min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) }

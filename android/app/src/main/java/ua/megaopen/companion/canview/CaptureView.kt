@@ -82,4 +82,7 @@ private fun GapRow(g: CanGaps.Gap) {
     }
 }
 
-private val TIME = ThreadLocal.withInitial { SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT) }
+// Not ThreadLocal.withInitial: that is API 26, the app runs from 24 (Android 7 head units).
+private val TIME = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue() = SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT)
+}

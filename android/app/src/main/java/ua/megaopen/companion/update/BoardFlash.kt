@@ -1,9 +1,5 @@
 package ua.megaopen.companion.update
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import ua.megaopen.companion.link.Frames
@@ -50,11 +46,26 @@ object BoardFlash {
         /** One request and its RESULT ([Mo.TimedOut] when none came; IOException: no link, the session ended). */
         suspend fun result(type: Int, payload: ByteArray, timeoutMs: Long): Mo.Result
         /**
+         * One request WRITTEN by the time this returns (so requests posted one after the other
+         * reach the board in that order), its RESULT waited for by [Sent.result]. The chunks go
+         * this way: concurrent [result]s may reach the board in any order (2026-12-15: the
+         * recovery refused them `ota_offset` until the window gave up).
+         */
+        suspend fun post(type: Int, payload: ByteArray, timeoutMs: Long): Sent
+        /**
          * A main image that answered HELLO but speaks another protocol (its session closed at
          * once, [ua.megaopen.companion.link.Link.foreign]): a token and its HELLO; null when none.
          * The new main of a release that bumped the protocol is one: the flash took, the app is next.
          */
         fun foreign(): Pair<Any, Mo.Hello>? = null
+    }
+
+    /** A request [Port.post] has written. */
+    interface Sent {
+        /** Its RESULT ([Mo.TimedOut] when none came in its time, counted from the write). */
+        suspend fun result(): Mo.Result
+        /** Not waited for any more (the flash failed). */
+        fun cancel()
     }
 
     object Times {
@@ -120,27 +131,24 @@ object BoardFlash {
         return if (same) Result.Ok else Result.OtherVersion(m.tag.ifEmpty { m.fw })
     }
 
-    /** The chunks, [Mo.OTA_WINDOW] in flight, until the board has all of [data]. */
-    private suspend fun send(port: Port, data: ByteArray, pct: (Int) -> Unit) = coroutineScope {
+    /**
+     * The chunks, [Mo.OTA_WINDOW] in flight, until the board has all of [data]. One coroutine
+     * writes them, in offset order ([Port.post]); only the waits for their RESULTs overlap.
+     */
+    private suspend fun send(port: Port, data: ByteArray, pct: (Int) -> Unit) {
         val w = OtaWindow(data.size)
-        val out = ArrayDeque<Pair<OtaWindow.Piece, Deferred<Mo.Result?>>>()
+        val out = ArrayDeque<Pair<OtaWindow.Piece, Sent>>()
         var shown = -1
         try {
             while (!w.done) {
                 while (w.canSend()) {
                     val p = w.take()
-                    // no RESULT in time is an answer too (null): the board may have missed the piece
-                    out.addLast(p to async {
-                        try {
-                            port.result(Frames.OTA_CHUNK, Mo.otaChunk(p.offset, data, p.offset, p.n), Times.CHUNK_MS)
-                        } catch (e: Mo.TimedOut) {
-                            null
-                        }
-                    })
+                    out.addLast(p to port.post(Frames.OTA_CHUNK, Mo.otaChunk(p.offset, data, p.offset, p.n), Times.CHUNK_MS))
                 }
                 if (out.isEmpty()) throw IOException("the board wrote ${w.written} of ${data.size} B")
-                val (p, d) = out.removeFirst()
-                val r = d.await()
+                val (p, sent) = out.removeFirst()
+                // no RESULT in time is an answer too (null): the board may have missed the piece
+                val r = try { sent.result() } catch (e: Mo.TimedOut) { null }
                 when (val v = if (r != null) w.onResult(p, r) else w.onLost(p)) {
                     is OtaWindow.Verdict.Go -> {}
                     is OtaWindow.Verdict.Fail -> throw Refused(Frames.OTA_CHUNK, r?.code ?: -1, v.why)
@@ -148,9 +156,8 @@ object BoardFlash {
                 val now = (w.written * 100L / data.size).toInt()
                 if (now != shown) { shown = now; pct(now) }
             }
-        } catch (e: Exception) {
-            if (e !is CancellationException) out.forEach { it.second.cancel() }
-            throw e
+        } finally {
+            out.forEach { it.second.cancel() }
         }
     }
 
@@ -182,6 +189,23 @@ object BoardFlash {
                 true
             }
             return got ?: throw IOException("no RESULT")
+        }
+
+        override suspend fun post(type: Int, payload: ByteArray, timeoutMs: Long): Sent {
+            val (link, _) = up() ?: throw IOException("no link")
+            var got: Mo.Result? = null
+            val w = link.begin(type, payload, timeoutMs) { f ->
+                if (f.type != Frames.RESULT) return@begin false
+                got = Mo.result(f.payload) ?: throw IOException("short RESULT")
+                true
+            }
+            return object : Sent {
+                override suspend fun result(): Mo.Result {
+                    w.await()
+                    return got ?: throw IOException("no RESULT")
+                }
+                override fun cancel() = w.cancel()
+            }
         }
     }
 }
