@@ -17,18 +17,26 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-15 (2.0.0-rc1 on mo-4580): the rc main's first boot after the
-  OTA panicked once (boot 1979).** OTA through the recovery from `12cf6b6`;
-  boot 1979 died about 0.6 s in (last words end at `[rule] 3 rule(s)
-  running`; logbus was printing `[cfg] NVS: 423 entries`), boot 1980 came up
-  with `reset=panic crashes=1`. The coredump (rc ELF): `DoubleException` on
-  `ipc0`, its stack 912 used / 96 free of 1 kB, PC in the coredump writer
-  (`core_dump_elf.c:567`); other tasks idle. Not seen again: the second OTA
-  from recovery (boot 1982) and the esptool reset (1983, up 18 min) were
-  clean. Kept: `D:/mo-build/2.0-rc1-check/boot1979-{coredump.bin,coredump.txt,lastwords.txt}`.
-  Suspect something ran an IPC call with a deep stack on CPU0 at boot; not
-  diagnosed.
-- **2026-12-15 (rc1 bench run, side findings).** (1) `tools/usb_link.py`
+- **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
+  link never ends.** `usb_link.py get`-style request of it on the rc main
+  (boot 1987, ~110 lines in the ring): the chunked reply stops after 5213
+  bytes and nothing more comes in 10-20 s (`no end of response`); /api/status
+  and /api/coredump over the same link end fine. Suspect `ChunkOut` /
+  `logLines` (src/net/WebUi.cpp:62) with the link's HTTP bridge, not read
+  further. The log ring over RING_PULL works (used for the OTA cycles).
+- **2026-12-15 (GpioIrq, 41d31e2): the MCP2518FD's interrupt through the new
+  GPIO path is not yet seen with traffic.** The bench's CAN emulator was
+  offline: no frame, so no INT edge in the five OTA cycles. The car task
+  still drains on INT's level every wake (20 ms), so a dead edge would show as
+  `intKicks` climbing in `[can2]` / `/api/status`, not as lost frames. Check
+  on the car or a live bench: `intKicks` stays near 0 with traffic.
+- **2026-12-15: ipc0 keeps 204-268 bytes free with the GPIO fix (ipc1 280).**
+  What is left on it is IDF's own (the flash-op block function, and an
+  interrupt frame on top). Fine today; any future `esp_ipc_call` of ours, or a
+  library's, gets those bytes only (CONFIG_ESP_IPC_TASK_STACK_SIZE is 1024 in
+  the prebuilt SDK).
+- **2026-12-15 (rc1 bench run, side findings).** (1), (3), (8): Done (see
+  there). (1) `tools/usb_link.py`
   `hello()` dies on the old main's garbage name: `json.loads` is strict, the
   bytes held control characters (722ec31 made them UTF-8-safe, not
   control-safe), and `print` fails on a cp1252 console; `reconnect()` after
@@ -2515,6 +2523,36 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **The rc main's first boot after an OTA panicked: ipc0 overflowed**
+  (finding 2026-12-15, boot 1979; `41d31e2`). Root cause: the car task's
+  first `attachInterrupt` (ACAN2517FD::begin, from Mcp2518Source::begin)
+  installs IDF 4.4's GPIO ISR service through `esp_ipc_call_blocking`
+  (gpio.c:541): `esp_intr_alloc` and its poisoned heap allocation run on
+  ipc0's 1 kB stack (CONFIG_ESP_IPC_TASK_STACK_SIZE 1024, baked into the
+  prebuilt SDK: espressif32@6.13.0 / Arduino 2.0.17 has no custom_sdkconfig,
+  raising it means rebuilding the framework's libraries), and an interrupt
+  frame landing there runs it past the end. The coredump writer then ran on
+  the same stack (the DoubleException, the second fault). Same signature in
+  13 of mo-4580's 1.23.4 dumps (`dist/diag/mo-4580-2026-12-14-crash/`,
+  DebugException = the stack-end watchpoint, ipc0 at priority 4 = the car
+  task's, the car task in `gpio_install_isr_service`). Measured with a probe
+  build: ipc0 156-236 B free after that install, 204-268 B with the fix.
+  Fix: `src/board/GpioIrq.cpp` replaces the core's weak attachInterrupt
+  family with one GPIO interrupt allocated on the caller's own stack (no
+  IPC); `gpio_install_isr_service` is no longer linked; check_rules fails on
+  IDF's GPIO ISR service in src/. Board: five OTA + first-boot cycles of the
+  fix build and five of the rc build, crashes 0 (see the 2.0 rc entry).
+- **`usb_link.py` died on an old main's HELLO, the re-enumeration after OTA
+  and its own exit** (finding 2026-12-15 (1); `f9f3fdd`): lenient JSON,
+  retries on USBError while the board comes back, the reader stopped before
+  libusb frees the device (that was an access violation / exit 127 on every
+  run), a cp1252-safe stdout; `crash [prefix]` saves last words + coredump.
+- **The app's polls were refused with the OBD adapter off** (finding
+  2026-12-15 (3); `b851fe7`, `64900a9`): decision 9b, the read tier on a pair
+  goes for DIAG_REQ whatever the switch; ELM, 0x7DF and the modify tier stay
+  behind it. The app shows `refused` and the code on the client in
+  «Моніторинг».
 
 - **HELLO_ACK's `name` was garbage** (finding 2026-12-15; `722ec31`,
   feat/bench-avd): `main.cpp` setup() built the name in `char name[40]` on
