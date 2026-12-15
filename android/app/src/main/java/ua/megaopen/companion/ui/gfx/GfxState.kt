@@ -79,9 +79,8 @@ fun rememberGfxTables(): GfxTables? {
 fun rememberGfxNow(graph: AppGraph): GfxNow? {
     val t = rememberGfxTables() ?: return null
     val s by graph.settings.values.collectAsStateWithLifecycle()
-    val frame by graph.car.frames.collectAsStateWithLifecycle()
     val thermal by rememberThermal()
-    val night = frame?.state?.lamps?.let { it.dipped || it.position } ?: false
+    val night by graph.gfx.night.collectAsStateWithLifecycle()
     val cls = s.gfxClass?.cls ?: GpuClass.UNKNOWN
     val c = s.gfx
     val full by graph.gfx.now(Surface.FULL).collectAsStateWithLifecycle()

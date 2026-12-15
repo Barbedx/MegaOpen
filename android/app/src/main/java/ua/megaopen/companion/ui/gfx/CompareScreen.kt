@@ -102,8 +102,7 @@ private fun ColumnScope.CompareBody(graph: AppGraph, stored: GfxConfig, look: Ca
     val ctx = LocalContext.current
     val cls = gfx.deviceClass.collectAsStateWithLifecycle().value?.cls ?: GpuClass.UNKNOWN
     val thermal by gfx.thermal.collectAsStateWithLifecycle()
-    val frame by graph.car.frames.collectAsStateWithLifecycle()
-    val night = frame?.state?.lamps?.let { it.dipped || it.position } ?: false
+    val night by gfx.night.collectAsStateWithLifecycle()
 
     var a by remember { mutableStateOf(CompareChoice.of(stored)) }
     var b by remember { mutableStateOf(CompareChoice.next(a, gfx.scenes, night)) }

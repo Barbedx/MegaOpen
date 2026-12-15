@@ -72,6 +72,54 @@ class CarFrameTest {
         assertEquals(null, CarFeed.boardOn(null, "drive_no_lights"))
     }
 
+    @Test fun theNightSceneKeepsItsLastValueWhileTheBoardIsLate() {
+        // boot 2151 (2026-12-15): a late answer made a "none" frame with no values, read as "lamps off",
+        // and the «Як надворі» scene went day for a moment. Such a frame says nothing (null): GfxController keeps the last value.
+        val lit = CarFeed.Frame(CarFrame.state(mapOf(Sig.LIGHT_DIP to 1.0), false, false), mapOf(Sig.LIGHT_DIP to 1.0), "board")
+        assertEquals(true, CarFeed.night(lit))
+        assertEquals(true, CarFeed.night(CarFeed.Frame(CarFrame.state(mapOf(Sig.LIGHT_POS to 1.0), false, false), mapOf(Sig.LIGHT_POS to 1.0), "board")))
+        assertEquals(false, CarFeed.night(CarFeed.Frame(CarFrame.state(emptyMap(), false, false), mapOf(Sig.SPEED to 50.0), "board")))
+        val late = CarFeed.Frame(CarFrame.state(emptyMap(), false, false), emptyMap(), "none")   // gone: no data
+        assertEquals(null, CarFeed.night(late))
+        assertEquals(null, CarFeed.night(null))
+        // the car by hand and the demo speak for themselves
+        assertEquals(true, CarFeed.night(CarFeed.byHand(late, lit.state)))
+        assertEquals(false, CarFeed.night(late.copy(source = "demo")))
+        // the sequence the scene sees: lit, late, late, lit -> never day in between
+        var night = false
+        val seen = listOf(lit, late, late, lit).map { f -> CarFeed.night(f)?.let { night = it }; night }
+        assertEquals(listOf(true, true, true, true), seen)
+    }
+
+    @Test fun aLateBoardIsHeldAndOnlyAGoneOneDropsToTheDefaults() {
+        val t = 100_000L
+        val link = CarFeed.Link(up = true, lastMs = t)
+        assertEquals("board", CarFeed.hold(link, t + CarFeed.FRESH_MS))
+        assertEquals("held", CarFeed.hold(link, t + CarFeed.FRESH_MS + 1))      // late: the last values stay
+        assertEquals("held", CarFeed.hold(link, t + CarFeed.HOLD_MS))
+        assertEquals("none", CarFeed.hold(link, t + CarFeed.HOLD_MS + 1))       // gone: the defaults
+        assertEquals("none", CarFeed.hold(CarFeed.Link(up = false, lastMs = t), t + 100))   // no board at once
+        assertEquals("none", CarFeed.hold(CarFeed.Link(up = true, lastMs = 0), t))          // no answer yet
+        // a held frame is not "now": the reminders and the tyre check still read only "board"
+        val held = CarFeed.Frame(CarState(), mapOf("drive_no_lights" to 1.0), "held")
+        assertEquals(null, CarFeed.boardOn(held, "drive_no_lights"))
+        // but it does say the lamps: the scene and the model keep them
+        assertEquals(true, CarFeed.night(CarFeed.Frame(CarFrame.state(mapOf(Sig.LIGHT_DIP to 1.0), false, false), mapOf(Sig.LIGHT_DIP to 1.0), "held")))
+    }
+
+    @Test fun lateAnswersAreLoggedAtMostOnceInTenSeconds() {
+        val l = LateLog(everyMs = 10_000)
+        assertEquals(null, l.answer(1_400, 300, 1_000))               // on time: nothing
+        assertEquals(null, l.answer(2_000, 300, 0))                   // the first answer: nothing
+        l.failed()
+        assertEquals("car feed: late answer, 3100 ms since the last (this one took 2000 ms, 1 failed between)",
+            l.answer(5_100, 2_000, 2_000))
+        assertEquals(null, l.answer(7_200, 1_800, 5_100))             // late again, within 10 s: counted
+        assertEquals(null, l.answer(9_900, 1_900, 7_200))
+        assertEquals("car feed: late answer, 1600 ms since the last (this one took 1500 ms, 0 failed between); 2 more late since the last line, the worst 2700 ms",
+            l.answer(16_000, 1_500, 14_400))
+    }
+
     @Test fun theSameAnswerTwiceIsOneFrame() {
         // StateFlow passes a value only when it is not equal to the last: a parked car, no new frames.
         val a = JSONObject("""{"t":1,"v":{"speed":[0,10],"door_fl":[1,20]}}""")

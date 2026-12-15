@@ -17,6 +17,24 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (fix/companion-light-hold): a late board answer still drops the car model to
+  defaults for a moment.** FIXED on the same branch at the owner's word (orchestrator,
+  2026-12-15): frames "held" up to `CarFeed.HOLD_MS` 10 s with the last values, the defaults only
+  with no board or no answer for 10 s; late answers logged (`car feed: late answer …`, `LateLog`).
+  The entry as written: `CarFeed.run` shows the board's values only while the last answer is
+  at most `FRESH_MS` 1.5 s old, but a live request may take `LIVE_TIMEOUT_MS` 2 s and a failed
+  one waits 1 s more; in that gap each frame is source "none" with empty values, so the model's
+  lamps (and the dipped beams on the road), doors, speed and roof read "off / closed / 0" until
+  the next answer. The scene's night (the «Як надворі» lighting, the owner's flicker) now keeps
+  its last value (`CarFeed.night`); the rest does not. Evidence: the code
+  (`android/.../car/CarFeed.kt` `run`, `FRESH_MS`, `LIVE_TIMEOUT_MS`); boot 2151 shows a steady
+  USB link (`[link] fails=0`), so the gaps are on the app's side (the request's own time), not
+  measured: the app does not log a late answer.
+- **2026-12-15 (fix/companion-light-hold): the DUDU switches its own night mode.** Boot 2151's
+  `[app] settings set secure ui_night_mode` 1 -> 2 / 2 -> 1 six times (659, 1080, 1366, 4030,
+  4224, 5145 s), each with `screen_brightness` 255 <-> 237 and, at the drive's ends, `car_mode`:
+  the head unit's own day/night (from its canbox lamps), seen by SettingsSnapshot, not written by
+  the app. Minutes apart, so not the owner's one-second flicker; noted so it is not taken for it.
 - **2026-12-15 (fix/car-2.0.1-findings): the screen editor still draws gen:tiles one
   reading a row.** The board draws 4+ tiles two a row in a 3x5 font since this branch
   (TilePane::draw, the owner's ask). test_tilepane's "four"/"six" goldens and 9 test_screens
@@ -3320,3 +3338,6 @@ starts after them. Newest at the bottom.
   for 7E0-7EF only. Not read: the ring segments' other ids, `mo-8428`, the
   Companion's own log (none in the repo). Next review: `mo-4580` after
   `boot-02151` / `bb/000008`.
+- **2026-12-15** (fix/companion-light-hold, the scene's flicker). Board `mo-4580` `boot-02151`
+  (fw 2.0.1, poweron, ~86 min): `log-000000..000021.txt` read for `[link]`, `[app]` settings
+  and gfx/lamp lines; the `can-000157..` captures not read. Next review: `mo-4580` after boot 2151.
