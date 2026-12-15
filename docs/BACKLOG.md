@@ -58,11 +58,25 @@ where.
   `manualsend` requests dropped by `tools/gen_ddt_subset.py`?), so the
   engine's codes have no names, on «Діагностика» either. Where:
   `tools/gen_ddt_subset.py`, `Ddt.Ecu.dtcRequest`.
+  **Bridged on fix/companion-block-poll (until RenScan's car.json):**
+  `assets/diag/s3000_dtc.json`, 57 codes of pyren's ECU 10088 (RU), made by
+  `tools/gen_engine_dtc.ts`; `blk_engine` names its codes by it
+  (PollClientsTest `theEngineCodesOfThisCarByPyrensNames`, this engine's own
+  `17 FF 00` from `dt4all log`: 0638 DF079, 2502 (not in pyren), 0235 DF004,
+  0243 DF054 x3).
 - **2026-12-15: Companion acked CAN segments 0..226 of boot 2151 but only
   157..226 reached GitHub** (`[rings] can 149..212 ... acked=211`; the
   repo's history adds no `can-00000x..156`), so the drive's start
   (17:49-18:54 UTC) with the engine watch's traffic is gone. Where: the
   app's ring upload (fix/companion-own-logs may touch it).
+  **Cause and fix (fix/companion-block-poll):** BoardLogs pulls the CAN
+  ring when the app's own record wants it and acks it, but queues it for
+  the cloud only while «Хмара» › CAN is on; it came on at 19:55 local
+  (`[app] cloud: app settings sent to GitHub ... new` at 3971814 ms, the
+  first `can-000157.bin` pushed 19:55:58). Now, once the cloud's CAN is on,
+  the segments of the boot the app's record keeps and the Outbox never got
+  go too, once (`cansent:<device>` note; BoardLogsTest
+  `theCloudsCanSwitchedOnLateGetsTheBootsStart`).
 - **2026-12-15: the pushed ring segments' headers carry a stale segLen.**
   `mo-4580/boot-02151/can-000157.bin`: 65515 bytes, header segLen 13001
   (records 2553 of 13145); `tools/can_dump.py` then reads the rest as a
@@ -70,6 +84,14 @@ where.
   69 of 70 files; `can-000216.bin` is right. Read here by setting segLen to
   the file size. Where: the board's ring writer (`src/capture/*`) or the
   app's segment upload; `tools/can_dump.py` `read_segment`.
+  **Cause and fix (fix/companion-block-poll):** the board patches the
+  newest segment's header as it grows (CapFormat.h, segLen "kept current");
+  the app appends what it pulls to a part file, so the header of the first
+  pull stays. A closed CAN segment whose first bytes came before it closed
+  has its 80-byte header pulled again (BoardLogsTest
+  `aCanSegmentPulledWhileItGrewGetsItsClosedHeader`). `tools/can_dump.py`
+  reads a stale segLen as the span to the next MOCAP2 or the end (selftest;
+  boot 2151's 70 files: 688089 frames, as with the hand-set segLen).
 - **2026-12-15: "boost" in the app is fed only by CarDemo.** `Sig.BOOST`
   is in no board table (`Sig.NOT_BOARD`) and no app code sets it, so the
   overview's boost tile is "--" in the car. The value is the S3000's
@@ -79,6 +101,14 @@ where.
   Where: `car/Sig.kt`, `diag/poll/Clients.kt` `EngineWatchClient`,
   `src/vehicle/Signals.cpp`.
 
+  **Fixed on fix/companion-block-poll:** the engine watch sets `boost`
+  (bar x100) from every `21 A0`: «Pression de suralimentation» less
+  1047 - «Dépression altimétrique» (this car's own reply, dt4all
+  2026-06-14: 998 - 999 mbar -> 0.00 bar); the board has the signal
+  (`SIG_BOOST`, user slots 53 -> 52), the app's tile reads it from the
+  feed. The watch reads `21 A0/A1/A2` every turn (one other read in four),
+  150 ms floor by default, 50 ms and the three alone from the ignition to
+  60 s after the start (rpm > 400), 2 s back-off there.
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat

@@ -64,7 +64,8 @@ class BoardLogsTest {
                     if (s == null || seg < oldest) out += result(type, Mo.GONE)
                     else {
                         val closed = seg < newest || newestClosed
-                        val rest = s.copyOfRange(off, s.size)
+                        val max = u32(12).toInt()
+                        val rest = s.copyOfRange(off, if (max == 0) s.size else minOf(s.size, off + max))
                         // in two frames
                         val half = rest.size / 2
                         for ((i, part) in listOf(rest.copyOfRange(0, half), rest.copyOfRange(half, rest.size)).withIndex())
@@ -177,6 +178,71 @@ class BoardLogsTest {
         assertEquals(listOf("gap 1..3", "seg mo-8428 5 3 s3", "seg mo-8428 5 4 s4"), got)
         assertTrue("ring 0 3" in b.acks && "ring 0 4" in b.acks)
         assertFalse(File(root, "can/mo-8428/boot-00005/can-000003.bin").exists())     // the cloud's CAN is off
+    }
+
+    /** A CAN segment as the board holds it: an 80-byte MOCAP2 header whose segLen (68) is its size now. */
+    private fun canSeg(body: String): ByteArray {
+        val b = "MOCAP2".toByteArray() + ByteArray(74) + body.toByteArray()
+        val n = b.size
+        for (i in 0 until 4) b[68 + i] = (n shr (8 * i)).toByte()
+        return b
+    }
+
+    private fun segLen(b: ByteArray) = (0 until 4).fold(0) { a, i -> a or ((b[68 + i].toInt() and 0xFF) shl (8 * i)) }
+
+    /**
+     * mo-4580 boot 2151: 69 of 70 pushed CAN segments said segLen 13001 of 65515 bytes. The newest
+     * segment's first bytes came while it grew; once closed, its header is taken again.
+     */
+    @Test fun aCanSegmentPulledWhileItGrewGetsItsClosedHeader() = runTest {
+        val store = MapStore(tok = "t", dev = "mo-8428").also { it.on += Cloud.Cat.Can }
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val outbox = Outbox(root, backgroundScope, cloud, {})
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, outbox, {})
+        store.notes["ring:mo-8428:${Mo.RING_CAN}"] = "5:4:0"
+        val b = Board(4, mutableMapOf(4L to canSeg("old"), 5L to canSeg("first")))
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        b.segs[5] = canSeg("first, then more").also { b.segs[6] = canSeg("next") }
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        val f = File(root, "can/mo-8428/boot-00005/can-000005.bin")
+        assertTrue(f.exists())
+        val got = f.readBytes()
+        assertEquals(got.size, segLen(got))
+        assertEquals("first, then more", String(got, 80, got.size - 80))
+    }
+
+    /**
+     * mo-4580 boot 2151: the app took CAN segments 0..156 for its own record while the cloud's CAN
+     * was off (acked), then the cloud came on and only 157..226 reached GitHub. Now what the record
+     * still keeps of the boot goes once the cloud's CAN is on, once.
+     */
+    @Test fun theCloudsCanSwitchedOnLateGetsTheBootsStart() = runTest {
+        val store = MapStore(tok = "t", dev = "mo-8428").also { it.on -= Cloud.Cat.Can }
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val local = LinkedHashMap<Long, ByteArray>()
+        val said = ArrayList<String>()
+        val sink = object : BoardLogs.CanSink {
+            override fun wanted() = true
+            override suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray) { local[seg] = bytes }
+            override suspend fun gap(device: String, h: Mo.Hello, g: RingPlan.Gap) {}
+            override suspend fun kept(device: String, boot: Long): Map<Long, suspend () -> ByteArray?> =
+                local.mapValues { (_, v) -> suspend { v } }
+        }
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, Outbox(root, backgroundScope, cloud, {}), { said += it }, sink)
+        store.notes["ring:mo-8428:${Mo.RING_CAN}"] = "5:0:0"
+        val b = Board(0, mutableMapOf(0L to canSeg("s0"), 1L to canSeg("s1"), 2L to canSeg("grow")))
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals(setOf(0L, 1L), local.keys)
+        assertFalse(File(root, "can/mo-8428/boot-00005/can-000000.bin").exists())   // the cloud's CAN off
+        cloud.setOn(Cloud.Cat.Can, true)
+        b.segs[3] = canSeg("s3")
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        for (s in 0..2) assertTrue("seg $s", File(root, "can/mo-8428/boot-00005/can-00000$s.bin").exists())
+        assertEquals(1, said.count { "before the cloud's CAN was on" in it })
+        logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        assertEquals(1, said.count { "before the cloud's CAN was on" in it })            // once
     }
 
     /** The part file, not the note, says where a segment resumes: no doubled bytes, no tail-only copy. */

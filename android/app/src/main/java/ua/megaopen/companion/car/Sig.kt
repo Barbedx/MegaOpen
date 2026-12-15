@@ -49,7 +49,7 @@ object Sig {
     const val SERVICE_KM = "service_km"
     const val ODO_CLUSTER = "odo_cluster"
     const val ODOMETER = "odometer"
-    /** Not a board signal: a user signal of that name in the car file, if the owner makes one (none by default). */
+    /** The boost over the atmosphere, bar: the app's engine watch reads it (`21 A0`) and sets the board's `boost`. */
     const val BOOST = "boost"
     /** The app's own: the four wheels' spread ([withDerived] in Measures.kt), never asked of the board. */
     const val WHEEL_SPREAD = "wheel_spread"
@@ -65,8 +65,8 @@ object Sig {
         FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER,
     ) + WHEELS + BOOST
 
-    /** Names in [FEED] that are not in the board's table by design ([BOOST]): SigTest lets them through. */
-    val NOT_BOARD = setOf(BOOST)
+    /** Names in [FEED] that are not in the board's table by design (none now): SigTest lets them through. */
+    val NOT_BOARD = emptySet<String>()
 
     /**
      * `roof_pos` as the car view takes it: where the roof is going. 0 up (closed) and 2 closing: up;

@@ -46,6 +46,8 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray)
         /** A hole in what the app took of the ring. */
         suspend fun gap(device: String, h: Mo.Hello, g: RingPlan.Gap)
+        /** The segments of [boot] it still keeps, by number: what the cloud gets when its CAN is switched on later. */
+        suspend fun kept(device: String, boot: Long): Map<Long, suspend () -> ByteArray?> = emptyMap()
     }
 
     /** The board said no to a pull or an ack. */
@@ -94,6 +96,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             if (bb) blackbox(port, device)
             if ("ring" in h.caps) {
                 ring(port, device, h, Mo.RING_LOG, now)
+                if (cloudCan()) backfill(device, h)
                 if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
             }
             if (!loop) return
@@ -133,12 +136,14 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             val off = withContext(Dispatchers.IO) { if (part.exists()) part.length() else 0L }
             val got = ByteArrayOutputStream()
             var closed = false
+            var firstClosed: Boolean? = null
             val r = try {
                 pull(port, Frames.RING_PULL, Mo.ringPull(ring, seg, off)) { f ->
                     val d = Mo.ringData(f.payload) ?: throw IOException("short RING_DATA")
                     if (d.seg != seg || d.offset != off + got.size()) throw IOException("RING_DATA out of order")
                     got.write(d.bytes)
                     closed = d.closed
+                    if (firstClosed == null) firstClosed = d.closed
                 }
             } catch (e: Refused) {
                 if (e.code != Mo.GONE && e.code != Mo.RANGE) throw e
@@ -154,8 +159,15 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 if (off == 0L) part.writeBytes(r) else part.appendBytes(r)
             }
             if (closed) {
+                // A CAN segment's header (segLen, records) is patched by the board as the segment grows:
+                // a copy whose first bytes came while it grew holds a stale one (mo-4580 boot 2151:
+                // 69 of 70 pushed segments said 13001 of 65515 bytes). Taken again once it is closed.
+                if (ring == Mo.RING_CAN && !(off == 0L && firstClosed == true)) header(port, ring, seg, part)
                 val all = withContext(Dispatchers.IO) { part.readBytes() }
-                if (ring == Mo.RING_LOG || cloudCan()) outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                if (ring == Mo.RING_LOG || cloudCan()) {
+                    outbox.add(cat(ring), device, RingPlan.name(ring, h.boot, seg), body(ring, all))
+                    if (ring == Mo.RING_CAN) cloud.setNote(sentKey(device), "${h.boot}:$seg")
+                }
                 if (ring == Mo.RING_CAN && can?.wanted() == true) can.segment(device, h, seg, all)
                 ack(port, Frames.RING_ACK, Mo.ringAck(ring, seg))
                 c = RingPlan.Cursor(h.boot, seg + 1, 0)
@@ -178,6 +190,38 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
     }
 
     private fun cloudCan() = Cloud.Cat.Can in cloud.config.on
+
+    /** The last CAN segment put in the Outbox, "boot:seg". */
+    private fun sentKey(device: String) = "cansent:$device"
+
+    /** The closed segment's header ([RingPlan.CAN_HEADER] bytes) again, over the part file's first bytes. */
+    private suspend fun header(port: Call, ring: Int, seg: Long, part: File) {
+        val head = try {
+            pull(port, Frames.RING_PULL, Mo.ringPull(ring, seg, 0, RingPlan.CAN_HEADER.toLong())) {}
+        } catch (e: Refused) {
+            say("board logs: CAN segment $seg's header not taken again (${Mo.codeName(e.code)}): kept as it came")
+            return
+        }
+        if (head.size < RingPlan.CAN_HEADER) return
+        withContext(Dispatchers.IO) {
+            java.io.RandomAccessFile(part, "rw").use { it.seek(0); it.write(head, 0, RingPlan.CAN_HEADER) }
+        }
+    }
+
+    /**
+     * The cloud's CAN switched on after the app took segments for its own record only (mo-4580,
+     * boot 2151: 0..156 acked, 157..226 on GitHub): what the record still keeps of this boot and
+     * the Outbox never got goes now, so the start of the drive is not lost.
+     */
+    private suspend fun backfill(device: String, h: Mo.Hello) {
+        val sink = can ?: return
+        val sent = RingPlan.sentUpTo(cloud.note(sentKey(device)), h.boot)
+        val kept = sink.kept(device, h.boot).filterKeys { it > sent }
+        if (kept.isEmpty()) return
+        for ((seg, read) in kept.toSortedMap()) read()?.let { outbox.add(Cloud.Cat.Can, device, RingPlan.name(Mo.RING_CAN, h.boot, seg), it) }
+        cloud.setNote(sentKey(device), "${h.boot}:${kept.keys.max()}")
+        say("board logs: ${kept.size} CAN segment(s) of boot ${h.boot} the app kept before the cloud's CAN was on: to GitHub now")
+    }
 
     /** A hole: a note to the cloud (the CAN one when the cloud takes CAN), and to the app's CAN record. */
     private suspend fun gapNote(device: String, h: Mo.Hello, ring: Int, g: RingPlan.Gap): String {

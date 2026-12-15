@@ -160,11 +160,11 @@ class PollClientsTest {
 
     private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
 
-    @Test fun engineWatchReadsA0A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
+    @Test fun engineWatchReadsA0A1A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
         val asked = ArrayList<String>()
         var t = 0L
-        while (asked.size < 9) {
+        while (asked.size < 12) {
             val q = c.due(t)
             if (q == null) { t += 100; continue }
             asked += q.hex
@@ -173,12 +173,13 @@ class PollClientsTest {
             assertNull(c.due(t + 999))                               // the interval is a floor from the reply
             t += 1000
         }
-        assertEquals(listOf("21A0", "21A2"), asked.subList(0, 2))
-        assertEquals(listOf("21A0", "21A2"), asked.subList(3, 5))
-        assertEquals(listOf("21A0", "21A2"), asked.subList(6, 8))
-        val rest = listOf(asked[2], asked[5], asked[8])
+        val head = listOf("21A0", "21A1", "21A2")
+        assertEquals(head, asked.subList(0, 3))
+        assertEquals(head, asked.subList(4, 7))
+        assertEquals(head, asked.subList(8, 11))
+        val rest = listOf(asked[3], asked[7], asked[11])
         assertEquals(3, rest.toSet().size)
-        assertTrue(rest.none { it == "21A0" || it == "21A2" })
+        assertTrue(rest.none { it in head })
         assertTrue(c.live.isNotEmpty())
         assertEquals(40L, c.view(t).replyMs)
     }
@@ -209,7 +210,7 @@ class PollClientsTest {
         assertEquals(50L, v.replyMs)
         // one request per 200 ms (50 reply + 150 floor) = 5 a second
         assertEquals(5.0, v.reqPerS!!, 0.3)
-        assertEquals(1000L, PollConfig().interval(PollConfig.ENGINE_WATCH))
+        assertEquals(150L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default, as often as it goes
     }
 
     @Test fun engineBatteryByItsDdtName() {
@@ -222,6 +223,70 @@ class PollClientsTest {
         step(c, 0) { DiagReply.Ok(reply, 0x7E8) }
         assertEquals(want, sig["eng_batt"])
         assertTrue(want in 1..2000)
+    }
+
+    /**
+     * The boost from `21 A0`: this car's own reply (`../MeganeCAN/notes/dt4all log`, 2026-06-14,
+     * warm idle): boost 998 mbar, atmosphere 1047 - 3.7 x 13 = 999 mbar -> 0.00 bar. Then the same
+     * reply with 1600 mbar of boost -> 0.60 bar. The engine watch sets the board's `boost`.
+     */
+    @Test fun boostOverTheAtmosphereFromThisCarsOwn21A0() {
+        val a0 = DdtAsset.req(engine, "21A0")
+        val idle = DdtAsset.bytes("61A0B3BE650D7A0D02EB02F00000003C705F00031C0000000000")
+        assertEquals(0, EngineWatchClient.boost(a0, idle))
+        val loaded = idle.copyOf().also { it[15] = 0x65; it[16] = 0x26 }   // (1600 - 103) / 0.0578125 = 0x6526
+        assertEquals(60, EngineWatchClient.boost(a0, loaded))
+        val c = EngineWatchClient { listOf(a0) }.also { it.configure(true, 1000L, 0, sink) }
+        step(c, 0) { DiagReply.Ok(loaded, 0x7E8) }
+        assertEquals(60, sig["boost"])
+    }
+
+    /**
+     * The start window (owner 2026-12-15: every value, as often as it goes, around the start): from
+     * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` alone on a 50 ms floor;
+     * after it A0, A1, A2 and one of the rest on the interval (150 ms). With the ECU answering in
+     * 40 ms: 11 reads a second (each of the three ~3.7/s) in the window, ~5.3 after (~1.3/s each).
+     */
+    @Test fun theStartWindowReadsTheThreeAsOftenAsItGoes() {
+        var rpm: Double? = 0.0
+        val c = EngineWatchClient { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, sink) }
+        fun second(from: Long): List<String> {
+            val asked = ArrayList<String>()
+            var t = from
+            while (t < from + 1000) {
+                val q = c.due(t)
+                if (q == null) { t += 5; continue }
+                t += 40                                                   // the ECU's reply
+                c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+                asked += q.hex
+            }
+            return asked
+        }
+        val ign = second(0)                                               // ignition on, engine off
+        assertTrue("$ign", ign.size >= 10)
+        assertEquals(setOf("21A0", "21A1", "21A2"), ign.toSet())
+        rpm = 800.0
+        val run = second(1_000)                                           // started: still the window
+        assertTrue("$run", run.size >= 10)
+        assertEquals(setOf("21A0", "21A1", "21A2"), run.toSet())
+        val after = second(62_000)                                        // 61 s after the start
+        assertTrue("$after", after.size in 4..6)
+        assertTrue("$after", after.any { it !in EngineWatchClient.HEAD })
+        rpm = null                                                        // no feed: the interval
+        assertTrue(second(70_000).size in 4..6)
+    }
+
+    @Test fun inTheStartWindowASilentEngineIsAskedAgainIn2s() {
+        val c = EngineWatchClient { engine.reads }.also { it.rpm = { 0.0 }; it.configure(true, 150L, 0, sink) }
+        var t = 0L
+        repeat(3) { step(c, t) { DiagReply.Timeout }; t += 1000 }
+        assertEquals("backoff", c.state)
+        assertNull(c.due(t - 1000 + 1_900))
+        assertEquals(0x7E0, c.due(t - 1000 + 2_000)!!.tx)
+        val d = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }   // no rpm: 30 s
+        t = 0
+        repeat(3) { step(d, t) { DiagReply.Timeout }; t += 1000 }
+        assertNull(d.due(t - 1000 + 29_000))
     }
 
     @Test fun aRefusedEngineReadLeavesTheRotation() {
@@ -315,6 +380,22 @@ class PollClientsTest {
         assertEquals(2, sig["eng_dtc_n"])
         assertEquals("0235, 0300", c.codesText())
         assertEquals("live", c.state)
+    }
+
+    /**
+     * This engine's own `17 FF 00` reply (`../MeganeCAN/notes/dt4all log`, line 12, 2026-06-14):
+     * six entries, named from pyren's S3000 10088 (assets/diag/s3000_dtc.json); 2502 is not in it.
+     */
+    @Test fun theEngineCodesOfThisCarByPyrensNames() {
+        val names = EngineDtcNames.parse(java.io.File("src/main/assets/" + EngineDtcNames.ASSET).readText())
+        assertEquals("DF004 ЦЕПЬ ДАТЧИКА ДАВЛЕНИЯ ТУРБОНАДДУВА", names.name(0x0235))
+        val c = BlockClient(Blocks.ENGINE, names = names::name).also { it.configure(true, 30_000L, 0, sink) }
+        step(c, 0) { ok("57060638DE25022E0235C50243DF0243610243 62".replace(" ", "")) }
+        assertEquals(6, sig["eng_dtc_n"])
+        val t = c.codesText()
+        assertTrue(t, t.startsWith("0638 DF079 "))
+        assertTrue(t, ", 2502, 0235 DF004 " in t)
+        assertTrue(t, "0243 DF054 " in t)
     }
 
     @Test fun theEngineIsNeverPutInASessionByItsCodes() {

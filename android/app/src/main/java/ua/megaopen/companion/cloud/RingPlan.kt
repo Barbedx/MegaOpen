@@ -55,6 +55,15 @@ object RingPlan {
 
     fun bootDir(boot: Long) = "boot-%05d".format(boot)
 
+    /** A CAN segment's v2 header (MOCAP2): its segLen and records are patched while it grows. */
+    const val CAN_HEADER = 80
+
+    /** The last CAN segment of [boot] the Outbox got, from the note "boot:seg"; -1 none (another boot, no note). */
+    fun sentUpTo(note: String, boot: Long): Long {
+        val p = note.split(':')
+        return if (p.size == 2 && p[0].toLongOrNull() == boot) p[1].toLongOrNull() ?: -1 else -1
+    }
+
     /** The log segment's 16-byte header (`MOLG`, seq, boot, t0Ms) is the board's; the repository gets the lines. */
     const val LOG_HEADER = 16
 

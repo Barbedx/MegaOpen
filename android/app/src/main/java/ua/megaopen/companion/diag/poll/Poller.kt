@@ -33,8 +33,12 @@ class Poller(
     watchRows: () -> List<WatchRow.Row>,
     /** The engine file's `17 FF 00` (its codes' names), null: codes by number only. */
     engineDtcReq: () -> Ddt.Request? = { null },
+    /** The engine's fault texts when the file has none (pyren's, [EngineDtcNames]). */
+    engineDtcNames: EngineDtcNames = EngineDtcNames(emptyMap()),
     /** The car stands (a fresh speed under 1 km/h): the only time a client opens a session. */
     standing: () -> Boolean = { false },
+    /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
+    rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -42,13 +46,16 @@ class Poller(
     val engine = EngineWatchClient(engineReads)
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
-    val engineCodes = BlockClient(Blocks.ENGINE, engineDtcReq)
+    val engineCodes = BlockClient(Blocks.ENGINE, engineDtcReq, engineDtcNames::name)
     private val sched = PollScheduler(
         listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map { BlockClient(it) } + watch,
     )
     val book = SigBook()
 
-    init { sched.clients.forEach { it.standing = standing } }
+    init {
+        sched.clients.forEach { it.standing = standing }
+        engine.rpm = rpm
+    }
 
     private val _config = MutableStateFlow(PollConfig())
     val config: StateFlow<PollConfig> = _config

@@ -273,11 +273,13 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
 }
 
 /**
- * The engine watch (S3000, 0x7E0, default session): one read every interval/3, `21 A0`, `21 A2`,
- * then the next of the file's other `21 xx` reads in turn; each reply decoded by DDT into [live],
- * the battery (`21 A0` «Tension batterie mesurée») -> `eng_batt` (V x100). A refused read leaves
- * the rotation; three silences in a row: 30 s back-off. [reads] the S3000 file's reads (the DDT
- * store, opened on the first pass).
+ * The engine watch (S3000, 0x7E0, default session): `21 A0`, `21 A1`, `21 A2` each turn, then the
+ * next of the file's other `21 xx` reads, one request out, the interval a floor from the reply;
+ * in the start window ([starting]) a 50 ms floor and the three alone. Each reply decoded by DDT
+ * into [live], the battery -> `eng_batt` (V x100), the boost -> `boost` (bar x100). The frames
+ * are in the board's CAN ring and blackbox like every request (the owner reads the start from
+ * them). A refused read leaves the rotation; three silences in a row: 30 s back-off (2 s in the
+ * start window). [reads] the S3000 file's reads (the DDT store, opened on the first pass).
  */
 class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient(PollConfig.ENGINE_WATCH, TX) {
     private var turn = 0
@@ -304,7 +306,30 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
     /** Every read's last decoded values by item name. */
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
-    override val signals = listOf("eng_batt")
+    /**
+     * The engine's speed now (the board's `rpm`, fresh), null: not known (no bus, no feed). The
+     * poller sets it. From the ignition (rpm 0) to [START_WINDOW_MS] after the engine runs
+     * (rpm > [RUNNING_RPM]) the watch is in its start window: a [START_MS] floor, `21 A0/A1/A2`
+     * only, a [START_BACKOFF_MS] back-off (owner 2026-12-15: every value, as often as it goes,
+     * around the start, for the Check Injection that comes at the start).
+     */
+    var rpm: () -> Double? = { null }
+    private var runningSince: Long? = null
+    private var rpmKnown = false
+
+    /** In the start window at [now] (and its clock moved on). */
+    fun starting(now: Long): Boolean {
+        val r = rpm()
+        if (r == null) { rpmKnown = false; return false }
+        if (!rpmKnown) { rpmKnown = true; runningSince = null }
+        if (r <= RUNNING_RPM) runningSince = null else if (runningSince == null) runningSince = now
+        val since = runningSince
+        return since == null || now - since < START_WINDOW_MS
+    }
+
+    private fun pace(now: Long): Long = if (starting(now)) minOf(intervalMs, START_MS) else intervalMs
+
+    override val signals = listOf("eng_batt", "boost")
 
     override fun reset(now: Long) {
         turn = 0; nextAt = now; backoffUntil = 0; misses = 0; dropped.clear(); outstanding = false; out = null
@@ -313,15 +338,15 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
     override fun notAnswered(now: Long) { outstanding = false }
 
     private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
-        .sortedBy { when (it.bytes) { "21A0" -> 0; "21A2" -> 1; else -> 2 } }.also { order = it }
+        .sortedBy { HEAD.indexOf(it.bytes).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
-    /** The request this turn: A0, A2, then one of the rest, round robin. */
-    private fun pick(): Ddt.Request? {
+    /** The request this turn: A0, A1, A2, then one of the rest, round robin; in the start window [HEAD] only. */
+    private fun pick(start: Boolean): Ddt.Request? {
         val all = order().filter { it.bytes !in dropped }
         if (all.isEmpty()) return null
-        val head = all.filter { it.bytes == "21A0" || it.bytes == "21A2" }
+        val head = all.filter { it.bytes in HEAD }
         val rest = all - head.toSet()
-        val cycle = head.size + if (rest.isEmpty()) 0 else 1
+        val cycle = head.size + if (rest.isEmpty() || (start && head.isNotEmpty())) 0 else 1
         val k = turn % cycle
         return if (k < head.size) head[k] else rest[(turn / cycle) % rest.size]
     }
@@ -331,8 +356,11 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
      * a slow ECU slows it, never a backlog. A request given is out until its reply ([done]).
      */
     override fun due(now: Long): DiagReq? {
-        if (!on || outstanding || now < backoffUntil || now < nextAt) return null
-        val q = pick() ?: return null
+        if (!on || outstanding || now < nextAt) return null
+        val start = starting(now)
+        // the back-off from its start (backoffUntil - BACKOFF_MS): 2 s in the start window, 30 s else
+        if (now < backoffUntil - if (start) BACKOFF_MS - START_BACKOFF_MS else 0L) return null
+        val q = pick(start) ?: return null
         val req = DiagReq(TX, ua.megaopen.companion.diag.ObdReq.hexBytes(q.bytes) ?: return null)
         out = q
         outstanding = true
@@ -345,14 +373,17 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
         val q = out ?: return
         outstanding = false
         lastReplyMs = now - askedAt
-        nextAt = now + intervalMs
+        nextAt = now + pace(now)
         val pid = q.bytes.substring(2).toInt(16)
         val b = replyTo(r, 0x21, pid)
         when {
             b != null -> {
                 ok(now); misses = 0
                 for (v in DdtDecode.decode(b, q)) live[v.item.name] = v
-                if (q.bytes == "21A0") battery(q, b)?.let { sig.put("eng_batt", it) }
+                if (q.bytes == "21A0") {
+                    battery(q, b)?.let { sig.put("eng_batt", it) }
+                    boost(q, b)?.let { sig.put("boost", it) }
+                }
             }
             r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); dropped += q.bytes }
             else -> {
@@ -366,6 +397,34 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
     companion object {
         const val TX = 0x7E0
         const val BATTERY = "tension batterie mesuree"
+        /** The start window's floor from a reply to the next request, ms. */
+        const val START_MS = 50L
+        const val START_WINDOW_MS = 60_000L
+        const val START_BACKOFF_MS = 2_000L
+        const val RUNNING_RPM = 400.0
+        /** Read every turn: the general frame (battery, pressures, boost), the injection, the throttle. */
+        val HEAD = listOf("21A0", "21A1", "21A2")
+        const val BOOST = "pression de suralimentation"
+        const val ALTITUDE = "depression altimetrique"
+        /** The atmosphere at sea level the S3000 counts «Dépression altimétrique» from, mbar (Car Scanner's PR035: 1047 - 3.7 F). */
+        const val SEA_MBAR = 1047.0
+
+        /**
+         * The boost over the atmosphere of a `61 A0` reply in bar x100 (the board's `boost`), or
+         * null: «Pression de suralimentation» (bytes 16-17, mbar absolute) less 1047 - «Dépression
+         * altimétrique» (byte 8). Car Scanner's PR041 / PR035, the same fields.
+         */
+        fun boost(q: Ddt.Request, reply: ByteArray): Int? {
+            val p = mbar(q, reply, BOOST) ?: return null
+            val d = mbar(q, reply, ALTITUDE) ?: return null
+            return Math.round((p - (SEA_MBAR - d)) / 10.0).toInt()
+        }
+
+        private fun mbar(q: Ddt.Request, reply: ByteArray, name: String): Double? {
+            val item = q.items.firstOrNull { fold(it.name) == name } ?: return null
+            val raw = DdtDecode.raw(reply, item) ?: return null
+            return DdtDecode.number(raw, item.data)
+        }
 
         /** «Tension batterie mesurée» of a `61 A0` reply in V x100, or null. */
         fun battery(q: Ddt.Request, reply: ByteArray): Int? {
@@ -392,7 +451,12 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
  * `10 C0` or `17 FF 00` stops it until switched on again; a refused `21 80` is skipped. Three
  * silences in a row stop it too, except [Blocks.Def.keep] (the engine): it asks each interval.
  */
-class BlockClient(val def: Blocks.Def, private val dtcReq: () -> Ddt.Request? = { null }) : PollClient(PollConfig.block(def.key), def.tx) {
+class BlockClient(
+    val def: Blocks.Def,
+    private val dtcReq: () -> Ddt.Request? = { null },
+    /** A code's text when the ECU file names none (the engine: [EngineDtcNames]). */
+    private val names: (Int) -> String? = { null },
+) : PollClient(PollConfig.block(def.key), def.tx) {
     private var identDone = false
     private var nextAt = 0L
     private var misses = 0
@@ -460,8 +524,8 @@ class BlockClient(val def: Blocks.Def, private val dtcReq: () -> Ddt.Request? = 
         }
     }
 
-    /** The codes as the log says them: `0235 <name>, 9101`; "" none. */
-    fun codesText(): String = codes.joinToString(", ") { d -> d.codeText + (d.name?.let { " $it" } ?: "") }
+    /** The codes as the log says them: `0235 DF004 <text>, 2502`; "" none. */
+    fun codesText(): String = codes.joinToString(", ") { d -> d.codeText + ((d.name ?: names(d.code))?.let { " $it" } ?: "") }
 
     companion object {
         /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */
@@ -521,3 +585,4 @@ class DdtWatchClient(private val rows: () -> List<WatchRow.Row>) : PollClient(Po
         const val MIN_MS = 500L
     }
 }
+

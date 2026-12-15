@@ -5,7 +5,7 @@ import org.json.JSONObject
 /**
  * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. Defaults
- * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (1 s) on, and
+ * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (150 ms) on, and
  * the engine's codes (30 s); everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
  *
  * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
@@ -62,7 +62,7 @@ data class PollConfig(
         fun pace(id: String): Pace? = when {
             id == CLIMATE -> Pace(2_000, 60_000, 5_000)
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
-            id == ENGINE_WATCH -> Pace(150, 60_000, 1_000)
+            id == ENGINE_WATCH -> Pace(150, 60_000, 150)   // as often as it goes (owner 2026-12-15)
             id == ENGINE_CODES -> Pace(10_000, 3_600_000, 30_000)
             id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
             else -> null

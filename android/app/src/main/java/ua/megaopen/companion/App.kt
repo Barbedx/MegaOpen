@@ -153,7 +153,10 @@ class AppGraph(app: Application) {
         ua.megaopen.companion.diag.poll.Poller(diagPort, java.io.File(app.filesDir, "poll.json"),
             engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say,
             engineDtcReq = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest },
-            standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false })
+            standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
+            rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
+            engineDtcNames = ua.megaopen.companion.diag.poll.EngineDtcNames.parse(
+                runCatching { app.assets.open(ua.megaopen.companion.diag.poll.EngineDtcNames.ASSET).bufferedReader().readText() }.getOrNull()))
     }
     val speaker by lazy { Speaker(app) }
 

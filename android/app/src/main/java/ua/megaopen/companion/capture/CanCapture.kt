@@ -99,6 +99,15 @@ class CanCapture(private val dir: File, private val say: (String) -> Unit, priva
 
     override fun wanted(): Boolean = _switches.value.ring
 
+    override suspend fun kept(device: String, boot: Long): Map<Long, suspend () -> ByteArray?> = withContext(Dispatchers.IO) {
+        val d = File(dir, "$device/${RingPlan.bootDir(boot)}")
+        (d.listFiles() ?: emptyArray()).mapNotNull { f ->
+            KEPT.matchEntire(f.name)?.let { m ->
+                m.groupValues[1].toLong() to suspend { withContext(Dispatchers.IO) { runCatching { f.readBytes() }.getOrNull() } }
+            }
+        }.toMap()
+    }
+
     override suspend fun segment(device: String, h: Mo.Hello, seg: Long, bytes: ByteArray) {
         val now = System.currentTimeMillis()
         seen(device, h, now)
@@ -302,6 +311,7 @@ class CanCapture(private val dir: File, private val say: (String) -> Unit, priva
     }
 
     companion object {
+        private val KEPT = Regex("""can-(\d{6})\.cap2""")
         /** The app's CAN files at most: ~5 h of the ring's change-only record, or ~9 h of live stream. */
         const val CAP_BYTES = 512L * 1024 * 1024
     }
