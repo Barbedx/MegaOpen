@@ -75,6 +75,7 @@ namespace Knobs
         mem("strip");
 
         _src.begin(emitThunk, this);
+        _src.setNote(noteThunk, this);
         _src.configure(_cfg);
         _lights.configure(_cfg);
         mem("lights");
@@ -99,6 +100,29 @@ namespace Knobs
     {
         Service* s = static_cast<Service*>(self);
         if (!s->_post || !s->_post(e, pair, s->_postCtx)) ++s->_dropped;
+    }
+
+    void Service::noteThunk(const KnobRec& r, void* self)
+    {
+        Service* s = static_cast<Service*>(self);
+        portENTER_CRITICAL(&s->_mux);
+        s->_kev.add(r);
+        portEXIT_CRITICAL(&s->_mux);
+    }
+
+    uint8_t Service::takeEvents(KnobRec* out)
+    {
+        portENTER_CRITICAL(&_mux);
+        const uint8_t n = _kev.take(out);
+        portEXIT_CRITICAL(&_mux);
+        return n;
+    }
+
+    void Service::leds(const LedCmd& c)
+    {
+        portENTER_CRITICAL(&_mux);
+        _ledBox[_ledN < LED_BOX ? _ledN++ : LED_BOX - 1] = c;
+        portEXIT_CRITICAL(&_mux);
     }
 
     Config Service::config()
@@ -293,6 +317,12 @@ namespace Knobs
         uint32_t frameAt = 0, shownAt = 0;
         bool     everShown = false, wasAsleep = false;
         uint8_t  sentMax = 0;
+        // The [knobs] line: every STAT_MS, only when a knob did something.
+        // Totals since boot, as /api/health `knobs` has them; "lost" = events
+        // the keys queue refused. Without it a "the knob does nothing" left no
+        // trace (#292: the menu's steps could not be told from the panel's).
+        constexpr uint32_t STAT_MS = 10000;
+        uint32_t statAt = 0, statSum = 0;
 
         TickType_t last = xTaskGetTickCount();
         for (;;) {
@@ -310,6 +340,18 @@ namespace Knobs
                 _src.configure(c);
                 _lights.configure(c);
                 everShown = false;          // a new order or count wants a frame
+            }
+
+            // The app's LEDS, in the order they came.
+            if (_ledN) {
+                LedCmd box[LED_BOX];
+                uint8_t n;
+                portENTER_CRITICAL(&_mux);
+                n = _ledN;
+                for (uint8_t i = 0; i < n; ++i) box[i] = _ledBox[i];
+                _ledN = 0;
+                portEXIT_CRITICAL(&_mux);
+                for (uint8_t i = 0; i < n; ++i) _lights.setOverride(box[i], now);
             }
 
             // One read of all six lines per tick (one I2C byte on an expander).
@@ -379,6 +421,22 @@ namespace Knobs
                     } else {
                         everShown = false;
                     }
+                }
+            }
+
+            if ((uint32_t)(now - statAt) >= STAT_MS) {
+                statAt = now;
+                const Live l = live();
+                const uint32_t sum = l.encDetents + l.encErrors + l.clicks + l.holds + l.enc2Detents +
+                                     l.enc2Errors + l.clicks2 + l.holds2 + l.dropped + l.expErrors;
+                if (sum != statSum) {
+                    statSum = sum;
+                    LOGI("knobs", "right %+ld (detents %lu, line errors %lu, clicks %lu, holds %lu) "
+                                  "left %+ld (detents %lu, line errors %lu, clicks %lu) lost %lu i2c errors %lu",
+                         (long)l.pos[ENC_RIGHT], (unsigned long)l.encDetents, (unsigned long)l.encErrors,
+                         (unsigned long)l.clicks, (unsigned long)l.holds, (long)l.pos[ENC_LEFT],
+                         (unsigned long)l.enc2Detents, (unsigned long)l.enc2Errors, (unsigned long)l.clicks2,
+                         (unsigned long)l.dropped, (unsigned long)l.expErrors);
                 }
             }
 

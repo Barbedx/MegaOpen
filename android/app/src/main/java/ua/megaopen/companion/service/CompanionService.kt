@@ -20,10 +20,18 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.App
 import ua.megaopen.companion.R
+import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.alerts.Phrases
+import ua.megaopen.companion.itpms.ItpmsMonitor
+import ua.megaopen.companion.itpms.ItpmsStore
+import ua.megaopen.companion.alerts.TyreAlerts
 import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.MainActivity
 
@@ -50,8 +58,7 @@ class CompanionService : LifecycleService() {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
         }
-        ServiceCompat.startForeground(this, NOTE_ID, note(getString(R.string.state_starting)),
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
+        foreground(getString(R.string.state_starting))
         ContextCompat.registerReceiver(this, detach, IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
             ContextCompat.RECEIVER_EXPORTED)
 
@@ -59,18 +66,73 @@ class CompanionService : LifecycleService() {
         graph.usbSeen.start()
         graph.media.refresh()
         graph.mediaSender.start()
+        graph.beatSender.start()
         graph.snapshot.start()
         // The board's word for the screen (the dash dimmer, «Екран магнітоли за підсвіткою»).
         lifecycleScope.launch { graph.connection.bright.collect { graph.brightness.set(it) } }
-        reminders = Reminders(this, lifecycleScope, graph.settings, graph.connection) { text -> speak(text) }
+        reminders = Reminders(this, lifecycleScope, graph.settings, { text -> speak(text) },
+            local = { a -> TyreAlerts.holds(a, graph.tyres.value) }, frame = { graph.car.frames.value })
+        lifecycleScope.launch { graph.connection.alerts.collect { a -> announce(a) } }
+        // The knob rings take the alert's colour (LEDS); the knobs' events run for the app's own actions.
+        lifecycleScope.launch { graph.connection.alerts.collect { a -> graph.knobs.ring(a, graph.moUp.value?.session) } }
+        lifecycleScope.launch { graph.knobs.runKnobs() }
+        // The car: one stream for the app (CarFeed), run while the service lives.
+        lifecycleScope.launch { graph.car.run() }
+        // Routes shared from the phone (ntfy): listened to here only, the foreground service DUDU leaves alive.
+        lifecycleScope.launch { graph.route.run() }
+        // «OBD-міст»: the ELM server on 127.0.0.1:35000 while the setting is on; closed with the service.
+        lifecycleScope.launch { graph.obd.run(graph.settings.values.map { s -> s.loaded && s.obdOn }) }
+        // The poller (diag/poll): climate, indicators, engine watch, the blocks, the DDT watch, while a board is up.
+        lifecycleScope.launch { graph.poller.run(graph.moUp.map { it?.session }) }
+        // The graphs' samples on their own clock (a frame comes only on a change), one history for the app.
         lifecycleScope.launch {
-            graph.connection.alerts.collect { a ->
-                val s = graph.settings.values.value
-                // Shown whether it is said or not: a gear is a window, not a phrase.
-                if (s.window) Phrases.show(a, s)?.let { window.show(it) }
-                val text = Phrases.say(a, s) ?: return@collect
-                speak(text)
-                reminders?.onAlert(a, text)
+            while (true) {
+                graph.car.frames.value?.let { graph.history.add(it.values) }
+                delay(CarHistory.PERIOD_MS)
+            }
+        }
+        // The door window and the tyre check, on each of its frames.
+        lifecycleScope.launch {
+            val itpms = ItpmsMonitor(itpmsStore.load(), graph.settings.values.value.itpms)
+            this@CompanionService.itpms = itpms
+            graph.tyres.value = itpms.view()
+            var last = System.nanoTime()
+            graph.journal.onFound = { e -> window.show(getString(R.string.journal_found_window, getString(ua.megaopen.companion.ui.service.pages.kindName(e.kind)))) }
+            graph.car.frames.filterNotNull().collect { f ->
+                graph.journal.onFrame(f)
+                // the tyre check on the real data only (the board's wheels), never the demo;
+                // dt runs from the last board frame, so a long gap is the car having been off
+                if (f.source == "board") {
+                    val now = System.nanoTime()
+                    val st = graph.settings.values.value
+                    if (itpms.config != st.itpms) itpms.config = st.itpms
+                    val out = itpms.update(f.values, (now - last) / 1e9)
+                    if (out.windowClosed) {
+                        graph.tyres.value = out.view
+                        itpmsStore.save(itpms.saved)
+                    }
+                    for (e in out.events) announce(TyreAlerts.alert(e))
+                    last = now
+                }
+                val mode = graph.settings.values.value.car.doorWhen
+                val shownCar = graph.presence.any
+                if (mode == "off") doors.remove()
+                else {
+                    doors.prewarm()
+                    // the demo's and the car screen's controls' doors are not the car's: no popup for them
+                    val real = f.source != "demo" && !f.byHand
+                    if (real && DoorWindow.wanted(mode, shownCar, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
+                }
+                // Why it would not come up, said once per change into the board's log (the owner:
+                // "the overlay does not always start"): the record that leaves the car.
+                val why = DoorWindow.whyNot(mode, AlertWindow.allowed(this@CompanionService),
+                    f.source != "demo" && !f.byHand, shownCar, f.state.speedKmh)
+                if (why != doorWhy) {
+                    doorWhy = why
+                    val line = "door window: " + (why?.let { "not shown: $it" } ?: "ready")
+                    android.util.Log.i("MegaOpen", line)
+                    graph.boardLog.say(line)
+                }
             }
         }
         lifecycleScope.launch {
@@ -81,7 +143,21 @@ class CompanionService : LifecycleService() {
     }
 
     private var reminders: Reminders? = null
+    private val itpmsStore by lazy { ItpmsStore(getSharedPreferences("itpms", MODE_PRIVATE)) }
+    private var itpms: ItpmsMonitor? = null
+
+    /** An alert, the board's or the tyre check's: the window, the voice, the notification and the repeat. Main thread. */
+    private fun announce(a: Alert) {
+        val s = graph.settings.values.value
+        // Shown whether it is said or not: a gear is a window, not a phrase.
+        if (s.window) Phrases.show(a, s)?.let { window.show(it) }
+        val text = Phrases.say(a, s) ?: return
+        speak(text)
+        reminders?.onAlert(a, text)
+    }
+    private var doorWhy: String? = "start"
     private val window by lazy { AlertWindow(this) }
+    private val doors by lazy { DoorWindow(this) { graph.settings.values.value.car } }
 
     // Said only with the voice on; the notification goes either way.
     private fun speak(text: String) {
@@ -93,14 +169,23 @@ class CompanionService : LifecycleService() {
 
     // Started again (the board plugged in opened the app): look for it now.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TYRE_CHANGED) {
+            // «Changed the tyre» on a tyre alert: the new normal is learned now
+            itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
+        }
+        if (intent?.action == ACTION_MIC) foreground(stateText(this, graph.connection.state.value))
         graph.connection.poke()
-        return super.onStartCommand(intent, flags, startId)
+        super.onStartCommand(intent, flags, startId)
+        // Brought back after the process dies: the door window and the alerts run with it.
+        return START_STICKY
     }
 
     override fun onDestroy() {
         reminders?.stop()
         window.remove()
+        doors.remove()
         graph.mediaSender.stop()
+        graph.beatSender.stop()
         graph.snapshot.stop()
         graph.brightness.stop()
         try { unregisterReceiver(detach) } catch (_: Exception) {}
@@ -122,10 +207,38 @@ class CompanionService : LifecycleService() {
     }
 
     companion object {
+        const val ACTION_TYRE_CHANGED = "ua.megaopen.companion.TYRE_CHANGED"
         private const val CHANNEL = "board"
         private const val NOTE_ID = 1
 
+        /** RECORD_AUDIO was just granted: the service takes the microphone type too (the beat). */
+        const val ACTION_MIC = "ua.megaopen.companion.MIC"
+
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
-        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, CompanionService::class.java))
+        fun mic(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java).setAction(ACTION_MIC))
+    }
+
+    /**
+     * Foreground as a connected device, and as the microphone when RECORD_AUDIO is
+     * granted: Android 11+ gives a background app's Visualizer only silence
+     * otherwise (1.20.4 on the car: the Home check heard the music, the
+     * service sent no beat). Android 14 refuses the microphone type from the
+     * background (a boot start): then the connected device alone, until [mic].
+     */
+    private fun foreground(text: String) {
+        val dev = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        val micOk = Build.VERSION.SDK_INT >= 30 &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val note = note(text)
+        if (micOk) {
+            try {
+                ServiceCompat.startForeground(this, NOTE_ID, note, dev or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                return
+            } catch (e: Exception) {
+                graph.boardLog.say("beat: no microphone service type: ${e.javaClass.simpleName}")
+            }
+        }
+        ServiceCompat.startForeground(this, NOTE_ID, note, dev)
     }
 }

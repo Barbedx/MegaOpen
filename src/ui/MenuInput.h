@@ -10,7 +10,8 @@
 //   menu closed   Action::Menu opens it (the right knob's hold by default).
 //                 Everything else passes.
 //   menu open     Menu closes it. The scroll keys move (EncCw/EncCcw: the
-//                 knob and the wheel; SrcNext/SrcPrev: the stalk), Ok and Load
+//                 knob and the wheel; PageNext/PagePrev: the knob turned held;
+//                 SrcNext/SrcPrev: the stalk), Ok and Load
 //                 select. Volume, mute, phone and the rest pass, so the
 //                 volume popup still comes up over the menu.
 //   panel off     A press of either knob (anything from the knobs but a turn)

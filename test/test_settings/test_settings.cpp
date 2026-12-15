@@ -8,6 +8,7 @@
 #include "proto/canbox/Protocol.h"
 #include "proto/canbox/Rav4Emitter.h"
 #include "utils/Log.h"
+#include "utils/Fixed.h"
 
 // The registry is what the settings form and the panel menu both draw, so a
 // wrong row here is a wrong value in two places. These tests hold the table to
@@ -30,11 +31,10 @@ namespace
     struct Fixture {
         Settings            s;
         Knobs::Config       k;
-        Capture::Settings   c;
         Canbox::HuConfig    hu;              // every message on, the protocol's tuning
         Canbox::Tuning&     t   = hu.tuningAs<Canbox::Tuning>();
         bool*               msg = hu.msgOn;
-        Model               m{&s, &k, &c, hu.tuning, hu.msgOn};
+        Model               m{&s, &k, hu.tuning, hu.msgOn};
         Fixture()
         {
             Canbox::activeProtocol().initConfig(hu);
@@ -231,14 +231,24 @@ void test_pane_auto_is_its_own_row()
     TEST_ASSERT_EQUAL_STRING("off", f.s.mediaPane.c_str());
 }
 
+// The splash's length is 1..20 s (off is splashMode since v9); where it
+// shows is splashMode: off, music, always.
 void test_splash_under_a_second_becomes_one()
 {
     Fixture f;
     const SEntry* e = Registry::find("trackSplashMs");
-    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 300));
-    TEST_ASSERT_EQUAL(1000, f.s.trackSplashMs);
-    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 0));
-    TEST_ASSERT_EQUAL(0, f.s.trackSplashMs);
+    TEST_ASSERT_FALSE(Registry::set(f.m, *e, 0));
+    TEST_ASSERT_FALSE(Registry::set(f.m, *e, 300));
+    TEST_ASSERT_TRUE(Registry::set(f.m, *e, 5000));
+    TEST_ASSERT_EQUAL(5000, f.s.trackSplashMs);
+    const SEntry* m = Registry::find("splashMode");
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_EQUAL_STRING("display.popups", m->parent);
+    TEST_ASSERT_EQUAL_STRING("display.popups", e->parent);
+    TEST_ASSERT_EQUAL_STRING("music", Registry::enumId(*m, Registry::get(f.m, *m)));   // the default
+    TEST_ASSERT_TRUE(Registry::set(f.m, *m, Registry::enumIndex(*m, "always")));
+    TEST_ASSERT_EQUAL((uint8_t)SplashMode::Always, f.s.splashMode);
+    TEST_ASSERT_EQUAL(0, Registry::enumIndex(*m, "off"));
 }
 
 void test_color_preset_paints_the_zone_and_custom_keeps_it()
@@ -274,8 +284,6 @@ void test_refusals_write_nothing()
     TEST_ASSERT_FALSE(Registry::set(f.m, *cyc, 601, &ap));
     TEST_ASSERT_EQUAL(30, f.s.paneCycleS);
 
-    const SEntry* det = Registry::find("can2Detected");
-    TEST_ASSERT_FALSE(Registry::set(f.m, *det, 1, &ap));
     TEST_ASSERT_FALSE(Registry::set(f.m, *Registry::find("display"), 0, &ap));
     TEST_ASSERT_EQUAL(0, ap);
 }
@@ -350,7 +358,7 @@ void test_apply_bits_only_on_change()
     TEST_ASSERT_EQUAL(0, ap);
     TEST_ASSERT_TRUE(Registry::set(f.m, *kp, 0, &ap));
     TEST_ASSERT_EQUAL(AP_UI, ap);
-    TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("bleMode"), 0, &ap));
+    TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("displayType"), 1, &ap));
     TEST_ASSERT_EQUAL(AP_UI | AP_REBOOT, ap);
     TEST_ASSERT_TRUE(Registry::set(f.m, *Registry::find("ledEnabled"), 1, &ap));
     TEST_ASSERT_EQUAL(AP_UI | AP_REBOOT | AP_KNOBS, ap);
@@ -445,9 +453,9 @@ void test_tables_refuse_the_scalar_calls()
 void test_decimal_text_both_ways()
 {
     char b[16];
-    TEST_ASSERT_EQUAL_STRING("13.68", Registry::decText(b, sizeof(b), 1368, 2));
-    TEST_ASSERT_EQUAL_STRING("-0.05", Registry::decText(b, sizeof(b), -5, 2));
-    TEST_ASSERT_EQUAL_STRING("42", Registry::decText(b, sizeof(b), 42, 0));
+    TEST_ASSERT_EQUAL_STRING("13.68", Fixed::text(b, sizeof(b), 1368, 2));
+    TEST_ASSERT_EQUAL_STRING("-0.05", Fixed::text(b, sizeof(b), -5, 2));
+    TEST_ASSERT_EQUAL_STRING("42", Fixed::text(b, sizeof(b), 42, 0));
     int32_t v = 0;
     TEST_ASSERT_TRUE(Registry::decParse(13.68, 2, v));
     TEST_ASSERT_EQUAL_INT32(1368, v);
@@ -592,7 +600,7 @@ void test_unit_rows_store_the_wire_codes()
 
 // Settings fields with no registry entry, on purpose: strings the panel
 // cannot edit, which keep their own web handling.
-static const char* const kNotInRegistry[] = {"ssid", "pass", "mdnsName", "apName", "apPass"};
+static const char* const kNotInRegistry[] = {"mdnsName", "apName", "apPass"};
 
 // A new field in Cfg::Settings changes its size and lands here: give it a
 // registry entry (or add it to kNotInRegistry with the reason), then update
@@ -600,16 +608,16 @@ static const char* const kNotInRegistry[] = {"ssid", "pass", "mdnsName", "apName
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(604, sizeof(Settings),
+    TEST_ASSERT_EQUAL_MESSAGE(480, sizeof(Settings),   // 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
     for (size_t i = 0; i < Registry::count(); ++i) {
         const SEntry& e = Registry::at(i);
-        if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_CAP | AP_HU))) ++n;
+        if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_HU))) ++n;
     }
-    // 63 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the tyres three, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(63, n);   // + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, + tyreThr/tyreBarF/tyreBarR, + huBright*
+    // 62 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
+    TEST_ASSERT_EQUAL(55, n);   // 2.0: - bleMode/wifiAuto/logFlash/logPush/can2Bitrate/can2Detected; + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
     (void)kNotInRegistry;
 }
 
@@ -662,6 +670,79 @@ void test_a_settings_file_round_trips()
     TEST_ASSERT_EQUAL_STRING("file-test-1", t);
 }
 
+// A file exported before settings schema v8 (the file's own schema is still 1)
+// carries mediaScreen / carScreen: they become screenMode by v8's rule, as
+// NVS does (test_migrations), and are not counted as unknown keys.
+void test_an_old_settings_file_maps_the_screen_switches()
+{
+    struct Case { const char* json; ScreenMode want; };
+    const Case cases[] = {
+        {R"({"mediaScreen":true,"carScreen":false})", ScreenMode::Music},
+        {R"({"mediaScreen":true,"carScreen":true})",  ScreenMode::Car},
+        {R"({"mediaScreen":false,"carScreen":true})", ScreenMode::Car},     // the car screen won
+        {R"({"mediaScreen":false,"carScreen":false})", ScreenMode::Clock},
+        {R"({"mediaScreen":false})",                  ScreenMode::Clock},   // one key: the other's default
+        {R"({"carScreen":true})",                     ScreenMode::Car},
+        // A file that names screenMode is read as it says.
+        {R"({"mediaScreen":true,"carScreen":true,"screenMode":"clock"})", ScreenMode::Clock},
+    };
+    for (const Case& k : cases) {
+        Fixture f;
+        f.s.screenMode = (uint8_t)ScreenMode::CarIcon;   // neither case's answer
+        JsonDocument d;
+        TEST_ASSERT_FALSE(deserializeJson(d, k.json));
+        static SettingsJson::Read r;
+        r = SettingsJson::Read{};
+        SettingsJson::Errors err;
+        SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, true);
+        TEST_ASSERT_FALSE_MESSAGE(err.any(), k.json);
+        TEST_ASSERT_EQUAL_MESSAGE(0, r.unknown, k.json);
+        SettingsJson::apply(f.m, r, nullptr);
+        TEST_ASSERT_EQUAL_MESSAGE((uint8_t)k.want, f.s.screenMode, k.json);
+    }
+    // Not from a form (POST /api/settings): the old keys are just unknown there.
+    Fixture f;
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, R"({"carScreen":true})"));
+    static SettingsJson::Read r;
+    r = SettingsJson::Read{};
+    SettingsJson::Errors err;
+    SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, false);
+    TEST_ASSERT_EQUAL(1, r.unknown);
+    TEST_ASSERT_EQUAL(0, r.n);
+}
+
+// A file from before settings schema v9 has the splash's length (0 = off) and
+// no splashMode: v9's rule from the length and the file's layout, as NVS does.
+void test_an_old_settings_file_maps_the_splash()
+{
+    struct Case { const char* json; SplashMode want; uint16_t ms; };
+    const Case cases[] = {
+        {R"({"trackSplashMs":0,"mediaLayout":"info"})",          SplashMode::Off,    7000},  // the 0 is not a length
+        {R"({"trackSplashMs":3000,"mediaLayout":"info"})",       SplashMode::Always, 3000},
+        {R"({"trackSplashMs":3000,"mediaLayout":"fullscreen"})", SplashMode::Music,  3000},
+        {R"({"trackSplashMs":3000,"splashMode":"off"})",         SplashMode::Off,    3000},  // today's file
+    };
+    for (const Case& k : cases) {
+        Fixture f;
+        f.s.splashMode = (uint8_t)SplashMode::Music;
+        f.s.trackSplashMs = 7000;
+        if (k.want == SplashMode::Music) f.s.splashMode = (uint8_t)SplashMode::Always;   // must move
+        JsonDocument d;
+        TEST_ASSERT_FALSE(deserializeJson(d, k.json));
+        static SettingsJson::Read r;
+        r = SettingsJson::Read{};
+        SettingsJson::Errors err;
+        SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, true);
+        char why[200];
+        err.join(why, sizeof(why));
+        TEST_ASSERT_FALSE_MESSAGE(err.any(), why);
+        SettingsJson::apply(f.m, r, nullptr);
+        TEST_ASSERT_EQUAL_MESSAGE((uint8_t)k.want, f.s.splashMode, k.json);
+        TEST_ASSERT_EQUAL_MESSAGE(k.ms, f.s.trackSplashMs, k.json);
+    }
+}
+
 // A file carries no read-only or RAM-only entries, and reading one skips the
 // RAM-only ones (a hand-edited file may still name logLevel).
 void test_a_settings_file_leaves_out_what_is_not_a_setting()
@@ -670,7 +751,6 @@ void test_a_settings_file_leaves_out_what_is_not_a_setting()
     JsonDocument d;
     SettingsJson::write(f.m, d.to<JsonObject>(), true);
     TEST_ASSERT_TRUE(d["logLevel"].is<const char*>());            // saved since 1.6.2: in the file
-    TEST_ASSERT_TRUE(d["can2Detected"].isNull());
     TEST_ASSERT_TRUE(d["uartBaud"].is<const char*>());
     JsonDocument in;
     in["logLevel"] = "TRC";
@@ -691,21 +771,19 @@ void test_every_refusal_is_listed()
     in["pulseMs"]      = "fast";     // not a number
     in["mediaStyle"]   = "nope";     // unknown row
     in["uartEnabled"]  = 3;          // not a bool
-    in["can2Detected"] = "500k";     // read-only
     in["debounceMs"]   = 20;         // fine
     in["apPass"]       = "secret12"; // not the registry's: counted, not refused
     static SettingsJson::Read r;
     r = SettingsJson::Read{};
     SettingsJson::Errors err;
     SettingsJson::read(f.m, in.as<JsonObjectConst>(), r, err, false);
-    TEST_ASSERT_EQUAL_UINT8(4, err.n);
+    TEST_ASSERT_EQUAL_UINT8(3, err.n);
     TEST_ASSERT_EQUAL_UINT8(1, r.unknown);
     char why[512];
     err.join(why, sizeof(why));
     TEST_ASSERT_NOT_NULL(strstr(why, "pulseMs: number"));
     TEST_ASSERT_NOT_NULL(strstr(why, "mediaStyle: enum"));
     TEST_ASSERT_NOT_NULL(strstr(why, "uartEnabled: bool"));
-    TEST_ASSERT_NOT_NULL(strstr(why, "can2Detected: ro"));
 }
 
 // The file names its format and schema; anything else is refused before a
@@ -780,7 +858,7 @@ void test_a_file_skips_what_this_board_does_not_have()
     SettingsJson::write(a.m, d.to<JsonObject>(), true);
     TEST_ASSERT_FALSE(d["ledR.anim"].isNull());
     Fixture b;
-    Model noKnobs{&b.s, nullptr, &b.c, b.hu.tuning, b.msg};
+    Model noKnobs{&b.s, nullptr, b.hu.tuning, b.msg};
     static SettingsJson::Read r;
     r = SettingsJson::Read{};
     SettingsJson::Errors err;
@@ -894,6 +972,8 @@ int main(int, char**)
     RUN_TEST(test_unknown_stored_id_reads_as_row_zero);
     RUN_TEST(test_uart_baud_is_one_of_the_canbox_rates);
     RUN_TEST(test_a_settings_file_round_trips);
+    RUN_TEST(test_an_old_settings_file_maps_the_screen_switches);
+    RUN_TEST(test_an_old_settings_file_maps_the_splash);
     RUN_TEST(test_a_settings_file_leaves_out_what_is_not_a_setting);
     RUN_TEST(test_every_refusal_is_listed);
     RUN_TEST(test_a_file_from_another_schema_is_refused);

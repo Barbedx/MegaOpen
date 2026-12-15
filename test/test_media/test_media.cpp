@@ -752,6 +752,29 @@ void test_the_clock_accepts_both_spellings_and_rejects_junk()
     s.setClock(nullptr); TEST_ASSERT_EQUAL_STRING("", s.clock());
 }
 
+// One clock per view (#330): hidden, the rows draw no time, the time is kept
+// (clock()), and a new minute while hidden stays hidden until shown again.
+void test_the_clock_hides_and_comes_back()
+{
+    MediaScreen s;
+    s.setStyle(MediaScreen::Style::Classic);
+    s.setTitle("Song");
+    s.setClock("1234");
+    char a[MediaScreen::ROW_MAX], b[MediaScreen::ROW_MAX], c[MediaScreen::ROW_MAX];
+    s.compose(0, a, b, c);
+    TEST_ASSERT_NOT_NULL(strstr(a, "12:34"));
+    s.setClockHidden(true);
+    s.compose(0, a, b, c);
+    TEST_ASSERT_NULL(strstr(a, "12:34"));
+    TEST_ASSERT_EQUAL_STRING("12:34", s.clock());
+    s.setClock("1235");
+    s.compose(0, a, b, c);
+    TEST_ASSERT_NULL(strstr(a, "12:35"));
+    s.setClockHidden(false);
+    s.compose(0, a, b, c);
+    TEST_ASSERT_NOT_NULL(strstr(a, "12:35"));
+}
+
 // The clock costs eight columns off the front of the row. At the default bar
 // width of 10 there is no longer room for it, and the bar used to be all-or-
 // nothing — so it silently disappeared the moment the phone first reported the
@@ -1214,6 +1237,7 @@ int main(int, char**)
     RUN_TEST(test_without_transport_the_text_rows_still_marquee);
     RUN_TEST(test_turning_transport_off_makes_the_screen_dirty);
     RUN_TEST(test_the_clock_accepts_both_spellings_and_rejects_junk);
+    RUN_TEST(test_the_clock_hides_and_comes_back);
     RUN_TEST(test_the_bar_shrinks_to_fit_rather_than_disappearing);
     RUN_TEST(test_a_bar_with_no_room_is_still_dropped_entirely);
     RUN_TEST(test_the_clock_alone_makes_it_dirty);

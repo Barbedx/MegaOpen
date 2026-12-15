@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Сервіс › Журнал авто (journal/): заправки, масло, ТО. -->
+<resources>
+    <string name="page_journal">Журнал авто</string>
+    <string name="att_journal">Підтвердіть запис у журналі авто</string>
+    <string name="journal_found_window">%1$s? Підтвердіть у журналі</string>
+    <string name="journal_note">Заправки, доливання масла й ТО. Апка сама помічає, коли після стоянки виросло паливо чи рівень масла або скинули лічильник до ТО, і просить підтвердити. Підтверджені записи йдуть на GitHub через плату, у теку journal/.</string>
+    <string name="journal_cloud_ok">Хмара: усе надіслано</string>
+    <string name="journal_confirm">Підтвердити</string>
+    <string name="journal_add">Додати вручну</string>
+    <string name="journal_list">Журнал</string>
+    <string name="journal_empty">Записів ще немає</string>
+    <string name="journal_kind_refuel">Заправка</string>
+    <string name="journal_kind_oil">Доливання масла</string>
+    <string name="journal_kind_service">ТО</string>
+    <string name="journal_add_refuel">Заправка</string>
+    <string name="journal_add_oil">Долив масло</string>
+    <string name="journal_add_service">ТО</string>
+    <string name="journal_noise">Двигун стояв менше 2 хв: можливо, це коливання покажчика</string>
+    <string name="journal_oil_unverified">Рівень масла з шини ще не звірено зі щитком: перевірте</string>
+    <string name="journal_accept">Прийняти</string>
+    <string name="journal_not">Ні, не було</string>
+    <string name="journal_real_refuel">Це справжня заправка</string>
+    <string name="journal_yes_refuel">Підтвердити заправку</string>
+    <string name="journal_yes_oil">Так, доливав</string>
+    <string name="journal_yes_service">Так, ТО зроблено</string>
+    <string name="journal_save">Зберегти</string>
+    <string name="journal_cancel">Скасувати</string>
+    <string name="journal_delete">Видалити</string>
+    <string name="journal_edit">Змінити</string>
+    <string name="journal_unsent">ще не в хмарі</string>
+    <string name="journal_litres">Літри</string>
+    <string name="journal_price">Ціна, грн/л</string>
+    <string name="journal_oil_ml">Скільки, мл</string>
+    <string name="journal_odo">Пробіг, км</string>
+    <string name="journal_note_field">Примітка</string>
+    <string name="journal_total">Разом: %1$s грн</string>
+    <string name="journal_fact_fuel">Паливо: %1$s → %2$s л</string>
+    <string name="journal_fact_range">Запас ходу: %1$s → %2$s км</string>
+    <string name="journal_fact_oil">Рівень масла (щиток, 0–15): %1$s → %2$s</string>
+    <string name="journal_fact_service">До ТО: %1$s → %2$s км</string>
+    <string name="journal_fact_parked">двигун стояв %1$s</string>
+    <string name="journal_fact_odo">%1$d км</string>
+    <string name="journal_sum_litres">%1$s л</string>
+    <string name="journal_sum_total">%1$s грн</string>
+    <string name="journal_sum_ml">%1$d мл</string>
+    <string name="journal_dur_s">%1$d с</string>
+    <string name="journal_dur_min">%1$d хв</string>
+    <string name="journal_dur_h">%1$d год %2$d хв</string>
+</resources>

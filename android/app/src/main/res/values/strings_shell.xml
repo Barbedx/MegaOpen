@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shell's words (ui/shell, ui/overview/BlockSets, perm/Permissions): package P01. -->
+<resources>
+    <!-- the four sections -->
+    <string name="sec_overview">Overview</string>
+    <string name="sec_car">Car</string>
+    <string name="sec_settings">Settings</string>
+    <string name="sec_service">Service</string>
+
+    <!-- Settings' pages -->
+    <string name="page_connection">Connection</string>
+    <string name="page_alerts">Alerts and voice</string>
+    <string name="page_tyres">Tyres</string>
+    <string name="page_car_look">Car: look</string>
+    <string name="page_car_behaviour">Car: behaviour</string>
+    <string name="page_overview_sets">Overview</string>
+    <string name="page_updates">Updates</string>
+    <string name="page_permissions">Permissions</string>
+    <string name="page_board">Board</string>
+
+    <!-- Service's pages -->
+    <string name="page_link">Link</string>
+    <string name="page_media">Media</string>
+    <string name="page_beat">Beat</string>
+    <string name="page_can">CAN</string>
+    <string name="page_monitoring">Monitoring</string>
+    <string name="page_diagnostics">Diagnostics</string>
+    <string name="page_test_alerts">Test alerts</string>
+    <string name="page_manual">Car by hand</string>
+    <string name="page_snapshot">Settings snapshot</string>
+
+    <string name="shell_not_moved">Not moved here yet</string>
+    <string name="shell_back">Back</string>
+
+    <!-- the overview's block sets -->
+    <string name="set_trip">Trip</string>
+    <string name="set_tyres">Tyres</string>
+    <string name="set_engine">Engine</string>
+    <string name="set_dynamics">Dynamics</string>
+
+    <!-- the permissions -->
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_why">The connection\'s notification and the alerts</string>
+    <string name="perm_media">Media access</string>
+    <string name="perm_media_why">What plays, to the board\'s panel</string>
+    <string name="perm_overlay">Over other apps</string>
+    <string name="perm_overlay_why">The door window and the alert window</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_mic_why">The music\'s beat on the board</string>
+    <string name="perm_install">Install updates</string>
+    <string name="perm_install_why">The app updates itself from GitHub</string>
+    <string name="perm_bluetooth">Bluetooth</string>
+    <string name="perm_bluetooth_why">Finding the board on Bluetooth</string>
+</resources>

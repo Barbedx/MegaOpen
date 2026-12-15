@@ -38,15 +38,29 @@ namespace Knobs
         e.tMs      = nowMs;
         e.srcId    = SRC_ID;
         e.codeHint = b.code;
-        _emit(e, !Keys::isEncoder(b.action), _ctx);
+        _emit(e, !Keys::isEncoder(b.action) && !Keys::isPage(b.action), _ctx);
     }
 
     int8_t Source::sampleEncoder(uint8_t k, bool a, bool b, uint32_t nowMs)
     {
         if (k >= ENCODERS || !_c.enc[k].enabled) return 0;
         const int8_t d = _quad[k].update(a, b, nowMs);
-        if (d > 0)      fire(_c.enc[k].cw, nowMs);
-        else if (d < 0) fire(_c.enc[k].ccw, nowMs);
+        if (!d) return 0;
+        // Turned with its button held: a page key, and the press is spent (no
+        // click, no hold on release); the turn is not the knob's binding, so
+        // it never reaches the head unit. The knob rides in codeHint (#371:
+        // the left one steps the display, the right one its picture).
+        Button& s = _btn[k];
+        if (s.seeded && s.stable && !s.holdFired) {
+            s.turned = true;
+            const Keys::Action pa = d > 0 ? Keys::Action::PageNext : Keys::Action::PagePrev;
+            note(k, KnobRec::Turn, d, pa, nowMs);
+            fire(Binding{pa, k}, nowMs);
+            return d;
+        }
+        const Binding& tb = d > 0 ? _c.enc[k].cw : _c.enc[k].ccw;
+        note(k, KnobRec::Turn, d, tb.action, nowMs);
+        fire(tb, nowMs);
         return d;
     }
 
@@ -70,26 +84,29 @@ namespace Knobs
         bool pressed = false;
         if (s.cand != s.stable && (uint32_t)(nowMs - s.sinceMs) >= DEBOUNCE_MS) {
             s.stable = s.cand;
+            if (!s.stable) note(k, KnobRec::Release, 0, Keys::Action::None, nowMs);
             if (s.stable) {
                 pressed = true;
+                note(k, KnobRec::Press, 0, Keys::Action::None, nowMs);
                 s.downMs = nowMs;
                 s.holdFired = false;
-                // No hold bound: click on the way down. Otherwise wait for release.
-                if (e.hold.action == Keys::Action::None) {
-                    s.holdFired = true;
+                s.turned = false;
+                // Decided on the release: a turn while held makes it a page key.
+            } else if (!s.holdFired && !s.turned) {
+                // Held past holdMs with a hold bound = the hold (the right
+                // knob's menu), else a click. With no hold the click is still
+                // on the release (#371, 2026-12-13: it was on the way down,
+                // which left nothing for a held turn of the left knob).
+                if (e.hold.action != Keys::Action::None && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
+                    ++s.holds;
+                    note(k, KnobRec::Hold, 0, e.hold.action, nowMs);
+                    fire(e.hold, nowMs);
+                } else {
                     ++s.clicks;
+                    note(k, KnobRec::Click, 0, e.click.action, nowMs);
                     fire(e.click, nowMs);
                 }
-            } else if (!s.holdFired) {
-                ++s.clicks;
-                fire(e.click, nowMs);
             }
-        }
-
-        if (s.stable && !s.holdFired && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
-            s.holdFired = true;
-            ++s.holds;
-            fire(e.hold, nowMs);
         }
         return pressed;
     }

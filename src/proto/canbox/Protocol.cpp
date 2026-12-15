@@ -35,16 +35,6 @@ namespace Canbox
         return "?";
     }
 
-    const char* fmtFixed(char* b, unsigned cap, int32_t v, uint8_t dec)
-    {
-        if (!dec) { snprintf(b, cap, "%ld", (long)v); return b; }
-        int32_t p = 1;
-        for (uint8_t i = 0; i < dec; ++i) p *= 10;
-        const int64_t a = v < 0 ? -(int64_t)v : v;
-        snprintf(b, cap, "%s%ld.%0*ld", v < 0 ? "-" : "", (long)(a / p), (int)dec, (long)(a % p));
-        return b;
-    }
-
     bool toFixed(double v, uint8_t dec, int32_t& out)
     {
         for (uint8_t i = 0; i < dec; ++i) v *= 10;

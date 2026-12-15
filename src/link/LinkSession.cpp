@@ -6,8 +6,20 @@
 #include <fcntl.h>
 #include "lwip/sockets.h"
 #include "../Version.h"
+#include "../boot/BootLogic.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../app/CarTask.h"
+#include "../app/Rings.h"
+#include "../app/Blackbox.h"
+#if FEATURE_DIAG
+#include "../app/CarDiag.h"
+#include "../app/ObdElm.h"
+#endif
+#include <esp_timer.h>
 #include "../app/HuBright.h"
+#include "../media/AppBeat.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 #include "../utils/WallClock.h"
@@ -22,6 +34,9 @@ namespace Link
     bool Session::busy() const
     {
         for (const auto& c : _ch) if (c.fd >= 0) return true;
+#if FEATURE_RINGS
+        if (_pull.on || _lwOn || App::Rings::liveOn()) return true;
+#endif
         return !txIdle();
     }
 
@@ -89,18 +104,14 @@ namespace Link
             ++_st.txFrames;
             _st.txBytes += n;
             if (type == EVENT) ++_st.events;
-            // The request's last frame is out: now the app's answer.
-            if ((type == NET_REQ || type == NET_BODY) && (flags & FIN) && chan == _netId && _netSt == NetSt::Send)
-                _netSt = NetSt::Head;
             return;
         }
         if (at) ++_st.cut; else ++_st.dropped;
         switch (type) {
             // Cut or not sent: the app hears 91 (if the link is back), never silence.
-            case HTTP_RESP: if (!(flags & FIN)) fail(chan, "send"); break;
-            case NET_REQ:
-            case NET_BODY:  if (chan == _netId && _netSt == NetSt::Send) netFail("send"); break;
-            case NET_ACK:   _netAcked = 0; break;   // the credit said again next pass
+            case HTTP_RESP:
+                if (!(flags & FIN) && chanOf(chan) < CHANS && _ch[chanOf(chan)].id == reqOf(chan)) fail(chanOf(chan), "send");
+                break;
             case HELLO_ACK:
                 ++_st.helloAckFails;
                 LOGW("link", "%s: HELLO_ACK not sent (%s, wait %lu ms)", tag(), at ? "cut" : "dropped",
@@ -110,18 +121,388 @@ namespace Link
         }
     }
 
-    // The next data frame: the channels' answers, the alerts and the net
-    // request take turns, so none waits out a long one of another.
+    // The next data frame (mo-protocol-2.0.md §16): the last words (control,
+    // right after HELLO_ACK), the live CAN batch, then the channels' answers
+    // and the alerts in turns, so neither waits out a long one of the other;
+    // ring data only when none of these has anything, paced.
+    namespace
+    {
+        KnobTakeFn s_knobTake = nullptr;
+        LedsFn     s_leds = nullptr;
+    }
+    void setKnobHooks(KnobTakeFn take, LedsFn leds) { s_knobTake = take; s_leds = leds; }
+
+    // SIG_SET: every entry on its own; the taken ones go to the car task.
+    void Session::sigSet(const Frame& f)
+    {
+        SigEntry e[SIG_SET_MAX];
+        const SigSetParse r = parseSigSet(f.payload, f.len, e);
+        if (r.code == Result::Bad) return result(f.type, f.chan, Result::Bad);
+        uint32_t mask = r.mask;
+        bool full = false;
+        for (uint8_t i = 0; i < r.n; ++i) {
+            if (!e[i].taken) continue;
+            const bool ok = e[i].clear ? App::Car::appClear(e[i].sig) : App::Car::appSet(e[i].sig, e[i].value);
+            if (!ok) { mask |= 1u << i; full = true; }
+        }
+        Result code = r.code;
+        if (code == Result::Ok && full) code = Result::Busy;
+        result(f.type, f.chan, code, mask);
+    }
+
+    void Session::ledsFrame(const Frame& f)
+    {
+        if (!s_leds) return result(f.type, f.chan, Result::NoCap);
+        Knobs::LedCmd c;
+        if (!Knobs::parseLeds(f.payload, f.len, c)) return result(f.type, f.chan, Result::Bad);
+        s_leds(c);
+        result(f.type, f.chan, Result::Ok);
+    }
+
+    bool Session::knobOne()
+    {
+        if (!_hello || !s_knobTake) return false;
+        Knobs::KnobRec r[Knobs::KNOB_MAX];
+        const uint8_t n = s_knobTake(r);
+        if (!n) return false;
+        for (uint8_t i = 0; i < n; ++i) Knobs::knobRecPayload(r[i], _body + i * Knobs::KNOB_REC_LEN);
+        return fill(_data, KNOB, FIN, 0, _body, (size_t)n * Knobs::KNOB_REC_LEN);
+    }
+
     bool Session::nextData(uint32_t now)
     {
-        for (uint8_t k = 0; k < 3; ++k) {
-            const uint8_t p = (uint8_t)((_rr + k) % 3);
-            if (p == 0 ? pumpOne(now) : p == 1 ? eventOne(now) : netOne()) {
-                _rr = (uint8_t)((p + 1) % 3);
+        if (lastWordsOne() || diagOne() || knobOne() || elmOne() || liveOne()) return true;
+        for (uint8_t k = 0; k < 2; ++k) {
+            const uint8_t p = (uint8_t)((_rr + k) % 2);
+            if (p == 0 ? pumpOne(now) : eventOne(now)) {
+                _rr = (uint8_t)((p + 1) % 2);
                 return true;
             }
         }
+        return ringOne(now);
+    }
+
+    // ---- protocol 3: last words, live CAN, rings ------------------------------
+    bool Session::lastWordsOne()
+    {
+        if (!_lwOn) return false;
+        const char* lw = nullptr;
+        const size_t n = App::Rings::lastWords(lw);
+        if (!lw || _lwAt >= n) { _lwOn = false; return false; }
+        const size_t k = n - _lwAt < MAX_PAYLOAD ? n - _lwAt : MAX_PAYLOAD;
+        const bool last = _lwAt + k >= n;
+        if (!fill(_data, LAST_WORDS, last ? FIN : 0, _lwIdx, (const uint8_t*)lw + _lwAt, k)) return false;
+        _lwAt += (uint32_t)k;
+        ++_lwIdx;
+        if (last) _lwOn = false;
+        return true;
+    }
+
+    bool Session::liveOne()
+    {
+#if FEATURE_RINGS
+        if (!_hello) return false;
+        const size_t n = App::Rings::liveTake((uint64_t)esp_timer_get_time(), _body);
+        if (!n) return false;
+        return fill(_data, CAN_FRAMES, FIN, _liveSeq++, _body, n);
+#else
         return false;
+#endif
+    }
+
+    bool Session::ringOne(uint32_t now)
+    {
+#if FEATURE_RINGS
+        if (!_pull.on || !_hello || !_pacer.may(now)) return false;
+        if (_pull.bb) return bbOne(now);
+        const uint32_t want = _pull.left < RING_DATA_MAX ? _pull.left : (uint32_t)RING_DATA_MAX;
+        uint32_t n = 0;
+        bool closed = false;
+        const ::Rings::Res r = App::Rings::read(_pull.ring, _pull.seg, _pull.off, _body + RING_DATA_HEAD, want, n, closed);
+        if (r != ::Rings::Res::Ok) {
+            // Overwritten mid-pull: what was sent stays, the rest is gone.
+            _pull.on = false;
+            result(RING_PULL, _pull.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+            return false;
+        }
+        // The end: the segment's (closed), the newest one's for now, or maxBytes.
+        const bool fin = n < want || n == _pull.left;
+        ringDataHead(_pull.ring, closed ? RING_CLOSED : 0, _pull.seg, _pull.off, _body);
+        if (!fill(_data, RING_DATA, fin ? FIN : 0, _pull.chan, _body, RING_DATA_HEAD + n)) return false;
+        _pacer.spent(now, (uint32_t)(RING_DATA_HEAD + n));
+        _pull.off += n;
+        _pull.left -= n;
+        if (fin) _pull.on = false;
+        return true;
+#else
+        (void)now;
+        return false;
+#endif
+    }
+
+    void Session::canStart(const Frame& f)
+    {
+#if FEATURE_RINGS
+        LiveCfg c;
+        if (!parseCanStart(f.payload, f.len, c)) return result(f.type, f.chan, Result::Bad);
+        App::Rings::liveStart(c);
+        _liveSeq = 0;
+        LOGI("link", "%s: live CAN on (buses %u, tx %u, %u ms)", tag(), (unsigned)c.buses, (unsigned)(c.flags & 1),
+             (unsigned)c.batchMs);
+        result(f.type, f.chan, Result::Ok);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringStat(const Frame& f)
+    {
+#if FEATURE_RINGS
+        RingInfo i;
+        if (f.len < 1 || !App::Rings::info(f.payload[0], i)) return result(f.type, f.chan, Result::Bad);
+        uint8_t p[RING_INFO_LEN];
+        ringInfoPayload(i, p);
+        control(RING_INFO, FIN, f.chan, p, sizeof(p));
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringPull(const Frame& f)
+    {
+#if FEATURE_RINGS
+        RingPull rp;
+        if (!parseRingPull(f.payload, f.len, rp)) return result(f.type, f.chan, Result::Bad);
+        // A new pull (either ring) ends the current one; its frames stop without FIN.
+        _pull.on = false;
+        uint32_t n = 0;
+        bool closed = false;
+        const ::Rings::Res r = App::Rings::read(rp.ring, rp.seg, rp.offset, _body, 0, n, closed);
+        if (r != ::Rings::Res::Ok)
+            return result(f.type, f.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+        _pull.bb = false;
+        _pull.ring = rp.ring;
+        _pull.chan = f.chan;
+        _pull.seg = rp.seg;
+        _pull.off = rp.offset;
+        _pull.left = rp.maxBytes ? rp.maxBytes : UINT32_MAX;
+        _pull.on = true;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::ringAck(const Frame& f)
+    {
+#if FEATURE_RINGS
+        uint8_t ring;
+        uint32_t seg;
+        if (!parseRingAck(f.payload, f.len, ring, seg)) return result(f.type, f.chan, Result::Bad);
+        const ::Rings::Res r = App::Rings::ack(ring, seg);
+        result(f.type, f.chan, r == ::Rings::Res::Ok ? Result::Ok : Result::Range);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    // ---- protocol 3: the blackbox (§9) -----------------------------------------------
+    void Session::bbList(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        BbEntry e[App::Blackbox::SLOTS];
+        const uint8_t n = App::Blackbox::list(e, App::Blackbox::SLOTS);
+        uint8_t p[BB_INFO_HEAD + App::Blackbox::SLOTS * BB_ENTRY_LEN];
+        bbInfoHead(n, p);
+        for (uint8_t i = 0; i < n; ++i) bbEntryPayload(e[i], p + BB_INFO_HEAD + i * BB_ENTRY_LEN);
+        control(BB_INFO, FIN, f.chan, p, BB_INFO_HEAD + (size_t)n * BB_ENTRY_LEN);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::bbPull(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        BbPull bp;
+        if (!parseBbPull(f.payload, f.len, bp)) return result(f.type, f.chan, Result::Bad);
+        // One pull for the rings and the blackbox: a new one ends the current one.
+        _pull.on = false;
+        uint32_t n = 0, total = 0;
+        const ::Rings::Res r = App::Blackbox::read(bp.slot, bp.seq, bp.offset, _body, 0, n, total);
+        if (r != ::Rings::Res::Ok)
+            return result(f.type, f.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+        _pull.bb = true;
+        _pull.ring = bp.slot;
+        _pull.seg = bp.seq;
+        _pull.chan = f.chan;
+        _pull.off = bp.offset;
+        _pull.left = bp.maxBytes ? bp.maxBytes : UINT32_MAX;
+        _pull.on = true;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    bool Session::bbOne(uint32_t now)
+    {
+#if FEATURE_BLACKBOX
+        const uint32_t want = _pull.left < BB_DATA_MAX ? _pull.left : (uint32_t)BB_DATA_MAX;
+        uint32_t n = 0, total = 0;
+        const ::Rings::Res r = App::Blackbox::read(_pull.ring, _pull.seg, _pull.off, _body + BB_DATA_HEAD, want, n, total);
+        if (r != ::Rings::Res::Ok) {
+            // Acked and erased under the pull: what was sent stays, the rest is gone.
+            _pull.on = false;
+            result(BB_PULL, _pull.chan, r == ::Rings::Res::Gone ? Result::Gone : Result::Range);
+            return false;
+        }
+        // The slot's end, or maxBytes.
+        const bool fin = _pull.off + n >= total || n == _pull.left;
+        bbDataHead(_pull.ring, _pull.off, _body);
+        if (!fill(_data, BB_DATA, fin ? FIN : 0, _pull.chan, _body, BB_DATA_HEAD + n)) return false;
+        _pacer.spent(now, (uint32_t)(BB_DATA_HEAD + n));
+        _pull.off += n;
+        _pull.left -= n;
+        if (fin) _pull.on = false;
+        return true;
+#else
+        (void)now;
+        return false;
+#endif
+    }
+
+    void Session::bbAck(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        if (!App::Blackbox::on()) return result(f.type, f.chan, Result::NoCap);
+        uint8_t slot;
+        uint32_t seq;
+        if (!parseBbAck(f.payload, f.len, slot, seq)) return result(f.type, f.chan, Result::Bad);
+        result(f.type, f.chan, App::Blackbox::ack(slot, seq) ? Result::Ok : Result::Gone);
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    void Session::bbSave(const Frame& f)
+    {
+#if FEATURE_BLACKBOX
+        uint32_t seq = 0;
+        switch (App::Blackbox::save(::Rings::Bb::Event::App, seq)) {
+            case App::Blackbox::Save::Ok:     return result(f.type, f.chan, Result::Ok, seq);
+            case App::Blackbox::Save::NoSlot: return result(f.type, f.chan, Result::NoSlot);
+            case App::Blackbox::Save::Busy:   return result(f.type, f.chan, Result::Busy);
+            case App::Blackbox::Save::Off:    break;
+        }
+#endif
+        result(f.type, f.chan, Result::NoCap);
+    }
+
+    // ---- protocol 3: the diagnostic request, the ELM channel ---------------------
+    void Session::diagRefuse(uint16_t chan, uint8_t code)
+    {
+        uint8_t p[DIAG_RESP_HEAD];
+        bool last;
+        diagRespFrame(3 /* refused */, code, 0, 0, 0, nullptr, p, last);
+        control(DIAG_RESP, FIN, chan, p, sizeof(p));
+    }
+
+    void Session::diagReq(const Frame& f)
+    {
+#if FEATURE_DIAG
+        DiagReq q;
+        if (!parseDiagReq(f.payload, f.len, q)) return result(f.type, f.chan, Result::Bad);
+        // One of ours in flight: the next one is refused, never queued.
+        if (_diag.on) return diagRefuse(f.chan, (uint8_t)Diag::Refusal::Busy);
+        const Diag::Refusal r = App::CarDiag::submit(App::CarDiag::Who::Link, q.tx, q.rx, q.req, q.n, q.timeoutMs);
+        if (r != Diag::Refusal::None) return diagRefuse(f.chan, (uint8_t)r);
+        _diag.on = true;
+        _diag.chan = f.chan;
+        _diag.off = 0;
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    bool Session::diagOne()
+    {
+#if FEATURE_DIAG
+        if (!_diag.on) return false;
+        Diag::DiagResult res;
+        const uint8_t* rep = nullptr;
+        if (!App::CarDiag::poll(App::CarDiag::Who::Link, res, rep)) return false;
+        bool last = false;
+        const size_t n = diagRespFrame((uint8_t)res.st, res.code, res.len, _diag.off, res.respId, rep, _body, last);
+        if (!fill(_data, DIAG_RESP, last ? FIN : 0, _diag.chan, _body, n)) return false;
+        _diag.off = (uint16_t)(_diag.off + (n - DIAG_RESP_HEAD));
+        if (last) {
+            App::CarDiag::release(App::CarDiag::Who::Link);
+            _diag.on = false;
+        }
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    bool Session::elmOne()
+    {
+#if FEATURE_DIAG
+        if (!_hello || !App::ObdElm::isOpen()) return false;
+        const size_t n = App::ObdElm::output(_body, MAX_PAYLOAD);
+        if (!n) return false;
+        return fill(_data, ELM_OUT, elmPrompt(_body, n) ? FIN : 0, 0, _body, n);
+#else
+        return false;
+#endif
+    }
+
+    void Session::elmFrame(const Frame& f)
+    {
+#if FEATURE_DIAG
+        switch (f.type) {
+            case ELM_OPEN:
+                if (!App::ObdElm::open()) return result(f.type, f.chan, Result::NoCap);
+                return result(f.type, f.chan, Result::Ok);
+            case ELM_IN:
+                if (!App::ObdElm::isOpen()) return result(f.type, f.chan, Result::State);
+                App::ObdElm::input(f.payload, f.len);
+                return;
+            case ELM_CLOSE:
+                App::ObdElm::close();
+                return result(f.type, f.chan, Result::Ok);
+            default: return;
+        }
+#else
+        result(f.type, f.chan, Result::NoCap);
+#endif
+    }
+
+    // Per session (§2): a new HELLO or the link down ends the live stream and
+    // the pull; acks stay.
+    void Session::dropSession()
+    {
+#if FEATURE_RINGS
+        App::Rings::liveStop();
+#endif
+        _pull.on = false;
+        _lwOn = false;
+        _lwAt = 0;
+        _lwIdx = 0;
+#if FEATURE_DIAG
+        // A request in flight finishes on the bus; its reply is dropped.
+        if (_diag.on) App::CarDiag::release(App::CarDiag::Who::Link);
+        App::ObdElm::close();
+#endif
+        _diag.on = false;
+        // The rings are the board's again, and the knob events of a gone app go.
+        if (s_leds) {
+            Knobs::LedCmd off;
+            off.knobs = 3;
+            s_leds(off);
+        }
+        if (s_knobTake) { Knobs::KnobRec r[Knobs::KNOB_MAX]; while (s_knobTake(r)) {} }
     }
 
     // Control first, at frame boundaries; then data. As much as the pipe
@@ -168,7 +549,7 @@ namespace Link
     {
         closeChan(c);
         ++_st.fails;
-        controlText(HTTP_FAIL, c, why);
+        controlText(HTTP_FAIL, tagOf(c), why);
     }
 
     void Session::closeAll()
@@ -258,8 +639,9 @@ namespace Link
 
     void Session::onRequest(const Frame& f)
     {
-        const uint16_t c = f.chan;
-        if (c >= CHANS) { controlText(HTTP_FAIL, c, "busy"); ++_st.fails; return; }
+        const uint16_t c = chanOf(f.chan);
+        if (c >= CHANS) { controlText(HTTP_FAIL, f.chan, "busy"); ++_st.fails; return; }
+        _ch[c].id = reqOf(f.chan);
         if (_ch[c].fd < 0 && !openChan(c)) { fail(c, "connect"); return; }
         Chan& ch = _ch[c];
         if (ch.reqAt) {
@@ -288,7 +670,7 @@ namespace Link
             if (r >= 0) {
                 if (r) ch.lastMs = now;
                 else closeChan(c);
-                fill(_data, HTTP_RESP, r ? 0 : FIN, c, _body, (size_t)r);
+                fill(_data, HTTP_RESP, r ? 0 : FIN, tagOf(c), _body, (size_t)r);
                 _pumpC = (uint8_t)((c + 1) % CHANS);
                 return true;
             }
@@ -299,105 +681,114 @@ namespace Link
         return false;
     }
 
-    // ---- the app's internet -----------------------------------------------
-    void Session::netFail(const char* why)
-    {
-        snprintf(_netWhy, sizeof(_netWhy), "%s", why);
-        _netSt = NetSt::Fail;
-    }
-
-    // applink, every pass: the credit back, a cancel (control frames).
-    void Session::netService()
-    {
-        if (_netCancel && control(NET_CANCEL, FIN, _netCancelId, nullptr, 0)) _netCancel = false;
-        if (_netSt == NetSt::Body) {
-            const uint32_t taken = _netTaken;
-            if (taken - _netAcked >= NET_ACK_STEP) {
-                const uint8_t p[4] = {(uint8_t)taken, (uint8_t)(taken >> 8), (uint8_t)(taken >> 16), (uint8_t)(taken >> 24)};
-                if (control(NET_ACK, FIN, _netId, p, 4)) _netAcked = taken;
-            }
-        }
-    }
-
-    // The request, one data frame at a time: NET_REQ, then the body.
-    bool Session::netOne()
-    {
-        if (_netSt != NetSt::Send) return false;
-        if (!_netReqOut) {
-            _netReqOut = true;
-            return fill(_data, NET_REQ, _netBodyLen ? 0 : FIN, _netId, (const uint8_t*)_netReq, _netReqLen);
-        }
-        if (_netAt >= _netBodyLen) return false;
-        const size_t n = _netBodyLen - _netAt < MAX_PAYLOAD ? _netBodyLen - _netAt : MAX_PAYLOAD;
-        const bool ok = fill(_data, NET_BODY, _netAt + n >= _netBodyLen ? FIN : 0, _netId, _netBody + _netAt, n);
-        _netAt += n;
-        return ok;
-    }
-
-    void Session::onNet(const Frame& f)
-    {
-        if (f.chan != _netId) return;     // a transfer given up on
-        if (f.type == NET_FAIL) {
-            if (_netSt == NetSt::Head || _netSt == NetSt::Body) {
-                char w[sizeof(_netWhy)];
-                const size_t n = f.len < sizeof(w) - 1 ? f.len : sizeof(w) - 1;
-                memcpy(w, f.payload, n);
-                w[n] = 0;
-                netFail(w);
-            }
-            return;
-        }
-        if (f.type == NET_HEAD) {
-            if (_netSt != NetSt::Head) return;
-            JsonDocument d;
-            if (deserializeJson(d, f.payload, f.len)) { netFail("head"); return; }
-            _netHead.status = d["status"] | 0;
-            _netHead.len = d["len"] | (int64_t)-1;
-            snprintf(_netHead.url, sizeof(_netHead.url), "%s", d["url"] | "");
-            _netSt = NetSt::Body;
-            return;
-        }
-        if (f.type == NET_DATA) {
-            if (_netSt != NetSt::Body) return;
-            if (f.len && xStreamBufferSend(_netSb, f.payload, f.len, 0) < f.len) {
-                netFail("window");     // the app sent past its credit
-                return;
-            }
-            if (f.flags & FIN) _netEof = true;
-        }
-    }
-
     // ---- control ------------------------------------------------------------
     void Session::hello(const Frame& f)
     {
         {
             JsonDocument a;
-            _appNet = !deserializeJson(a, f.payload, f.len) && (a["net"] | 0) != 0;
-            if (a["time"].is<int64_t>()) WallClock::fromApp(a["time"].as<int64_t>(), tag());
+            if (!deserializeJson(a, f.payload, f.len) && a["time"].is<int64_t>())
+                WallClock::fromApp(a["time"].as<int64_t>(), tag());
         }
-        if (_netSt != NetSt::Idle) netFail("new_app");
         JsonDocument d;
-        d["proto"] = 1;
+        d["proto"] = PROTO;
         d["fw"] = MEGAOPEN_VERSION;
+        // An rc carries its final's version: only the tag tells rc1 from rc2 ("" for a local build).
+        d["tag"] = MegaOpen::releaseTag();
         d["build"] = MegaOpen::buildId();
-        d["name"] = _name;
+        d["name"] = _name.c_str();
         d["chans"] = CHANS;
         d["upMs"] = millis();
         d["via"] = tag();
-        char out[256];
+        // Protocol 3's boot keys (mo-protocol-2.0.md §3), the ones this image has.
+        d["boot"] = MegaOpen::bootNo();
+        d["image"] = "main";
+#if FEATURE_RECOVERY
+        d["reset"] = Boot::resetName(Boot::CrashGuard::resetReason());
+        d["crashes"] = Boot::CrashGuard::count();
+#else
+        d["reset"] = Boot::resetName((int)esp_reset_reason());
+        d["crashes"] = 0;
+#endif
+        {
+            JsonArray caps = d["caps"].to<JsonArray>();
+            caps.add("http");
+#if FEATURE_RINGS
+            caps.add("can");
+            caps.add("ring");
+            JsonArray rings = d["rings"].to<JsonArray>();
+            static const char* const NAMES[2] = {"can", "log"};
+            for (uint8_t id = 0; id < 2; ++id) {
+                RingInfo i;
+                if (!App::Rings::info(id, i)) continue;
+                JsonObject o = rings.add<JsonObject>();
+                o["id"] = id;
+                o["name"] = NAMES[id];
+                o["seg"] = App::Rings::segBytes(id);
+                o["size"] = App::Rings::ringBytes(id);
+                o["small"] = id == 0 && App::Rings::small();
+                o["oldest"] = i.oldest;
+                o["newest"] = i.newest;
+                o["lost"] = i.lost;
+                o["lostFrames"] = i.lostFrames;
+            }
+#endif
+#if FEATURE_BLACKBOX
+            if (App::Blackbox::on()) {
+                caps.add("bb");
+                BbEntry e[App::Blackbox::SLOTS];
+                const uint8_t n = App::Blackbox::list(e, App::Blackbox::SLOTS);
+                uint8_t dumped = 0;
+                for (uint8_t i = 0; i < n; ++i)
+                    if (e[i].state == (uint8_t)::Rings::Bb::State::Dumped) ++dumped;
+                JsonObject bb = d["bb"].to<JsonObject>();
+                bb["slots"] = App::Blackbox::SLOTS;
+                bb["dumped"] = dumped;
+            }
+#endif
+#if FEATURE_DIAG
+            caps.add("diag");
+            caps.add("elm");
+#endif
+            caps.add("sig");   // SIG_SET goes to the car task in every main image
+            if (s_knobTake) caps.add("knob");
+            if (s_leds) caps.add("leds");
+        }
+#if FEATURE_DIAG
+        {
+            // The engine's stop-frame (decision 9): the last one this boot, its
+            // reply kept for the blackbox (mo-protocol-2.0.md §3 "stop").
+            App::CarDiag::StopView v;
+            App::CarDiag::stopView(v);
+            JsonObject o = d["stop"].to<JsonObject>();
+            o["on"] = v.on;
+            o["n"] = v.reads;
+            o["ev"] = v.event;
+            o["upMs"] = v.upMs;
+            o["st"] = v.st;
+            o["len"] = v.len;
+            o["dtc"] = v.dtcN;
+        }
+#endif
+        const char* lw = nullptr;
+        const size_t lwN = App::Rings::lastWords(lw);
+        d["lw"] = lw ? lwN : 0;
+        // Applink's stack is small; the reply is up to a frame.
+        static char out[MAX_PAYLOAD];
         const size_t n = serializeJson(d, out, sizeof(out));
-        // Alerts from now on; what came before the app was listening is not said.
-        static App::Car::AlertEntry none[1];
-        App::Car::alertsSince(0, none, 0, _evSeq);
-        _evMore = false;
+        // The alerts of the last half minute again (the app drops the ones it
+        // said, by number): one that rose while the link was down is heard.
+        _evSeq = App::Car::alertsReplayFrom(App::Car::ALERT_REPLAY_MS);
+        _evMore = true;
         _brSent = -1;     // a new app: the screen level again
         closeAll();     // a new HELLO is a new app: its old requests are gone
+        dropSession();
+        _lwOn = lw && lwN;   // the last words again, right after HELLO_ACK
         // ... and the old app's data frame, unless half of it is out already.
         if (_data.n && !(_cur == &_data && _data.at)) {
             if (_cur == &_data) _cur = nullptr;
             _data.n = 0;
         }
-        if (!_hello) LOGI("link", "%s: the app said HELLO (net %s)", tag(), _appNet ? "offered" : "no");
+        if (!_hello) LOGI("link", "%s: the app said HELLO", tag());
         _hello = true;
         ++_st.hellos;
         // The car (boot 291, 2026-11-22): HELLO in every 5 s, the app never
@@ -409,6 +800,29 @@ namespace Link
         }
     }
 
+    void Session::result(uint8_t type, uint16_t chan, Result code, uint32_t arg)
+    {
+        uint8_t p[RESULT_LEN];
+        resultPayload(type, code, arg, p);
+        control(RESULT, FIN, chan, p, sizeof(p));
+    }
+
+    // REBOOT (mo-protocol-2.0.md §4): normal, or recovery (manual); start-main
+    // is the recovery image's.
+    void Session::reboot(const Frame& f)
+    {
+        if (f.len < 1) return result(f.type, f.chan, Result::Bad);
+        const uint8_t to = f.payload[0];
+        const bool here = to == (uint8_t)RebootTo::Normal ||
+                          (FEATURE_RECOVERY && to == (uint8_t)RebootTo::Recovery);
+        if (to > (uint8_t)RebootTo::StartMain) return result(f.type, f.chan, Result::Bad);
+        if (!here) return result(f.type, f.chan, Result::State);
+        result(f.type, f.chan, Result::Ok);
+        LOGW("link", "%s: the app asked for a restart%s", tag(), to ? " into recovery" : "");
+        _rebootTo = to;
+        _rebootAt = millis() + REBOOT_AFTER_MS;
+    }
+
     void Session::onFrame(const Frame& f)
     {
         ++_st.rxFrames;
@@ -418,10 +832,35 @@ namespace Link
             case HELLO:      hello(f); break;
             case PING:       control(PONG, FIN, f.chan, f.payload, f.len); break;
             case HTTP_REQ:   onRequest(f); break;
-            case HTTP_CLOSE: closeChan(f.chan); break;
-            case NET_HEAD:
-            case NET_DATA:
-            case NET_FAIL:   onNet(f); break;
+            case HTTP_CLOSE:     // of the request it names: a stale one leaves the next alone
+                if (chanOf(f.chan) < CHANS && _ch[chanOf(f.chan)].id == reqOf(f.chan)) closeChan(chanOf(f.chan));
+                break;
+            case BEAT:       AppBeat::feed(f.payload, f.len, millis()); break;
+            case REBOOT:     reboot(f); break;
+            // The main image never writes itself (§5): the app restarts into recovery first.
+            case OTA_BEGIN: case OTA_CHUNK: case OTA_END: case OTA_ABORT:
+                result(f.type, f.chan, Result::NoCap);
+                break;
+            case CAN_START:  canStart(f); break;
+            case CAN_STOP:
+#if FEATURE_RINGS
+                App::Rings::liveStop();
+                result(f.type, f.chan, Result::Ok);
+#else
+                result(f.type, f.chan, Result::NoCap);
+#endif
+                break;
+            case RING_STAT:  ringStat(f); break;
+            case RING_PULL:  ringPull(f); break;
+            case RING_ACK:   ringAck(f); break;
+            case BB_LIST:    bbList(f); break;
+            case BB_PULL:    bbPull(f); break;
+            case BB_ACK:     bbAck(f); break;
+            case BB_SAVE:    bbSave(f); break;
+            case DIAG_REQ:   diagReq(f); break;
+            case SIG_SET:    sigSet(f); break;
+            case LEDS:       ledsFrame(f); break;
+            case ELM_OPEN: case ELM_IN: case ELM_CLOSE: elmFrame(f); break;
             default: break;        // an app newer than us: ignored
         }
     }
@@ -456,12 +895,11 @@ namespace Link
         if (!n) return false;
         _evSeq = e.seq;
         JsonDocument d;
-        d["t"] = "alert";
-        d["seq"] = e.seq;
-        d["sig"] = e.rule;
-        d["value"] = e.value;
-        d["text"] = e.text;
-        char out[192];
+        JsonObject o = d.to<JsonObject>();
+        o["t"] = "alert";
+        o["upMs"] = now;                 // a reboot numbers the alerts from 1 again
+        App::Car::alertJson(o, e, now);
+        char out[320];
         const size_t len = serializeJson(d, out, sizeof(out));
         return fill(_data, EVENT, FIN, 0, (const uint8_t*)out, len);
     }
@@ -469,6 +907,7 @@ namespace Link
     void Session::down()
     {
         closeAll();
+        dropSession();
         _parser.reset();
         _cur = nullptr;
         _data.n = 0;
@@ -476,9 +915,7 @@ namespace Link
         _kickAgain = false;
         if (_hello) LOGI("link", "%s: the app is gone", tag());
         _hello = false;
-        _appNet = false;
         _anyRx = false;
-        if (_netSt != NetSt::Idle) netFail("unplugged");
     }
 
     void Session::service(uint32_t now)
@@ -497,13 +934,15 @@ namespace Link
                 _st.rxBytes += r;
                 _parser.feed(_rx, r, frameCb, this);
             }
-            netService();
             txService();
             _kickAgain = _pipe.kick();
-        } else if (_netSt == NetSt::Send || _netSt == NetSt::Head) {
-            // netOpen() checked the link, the link went, then it set Send:
-            // down() saw Idle and failed nothing, and Send has no timeout.
-            netFail("unplugged");
+        }
+        // REBOOT answered: done whether or not the link stayed up for it.
+        if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
+#if FEATURE_RECOVERY
+            if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
+#endif
+            esp_restart();
         }
         uint8_t open = 0;
         for (const auto& c : _ch) open += c.fd >= 0;
@@ -518,96 +957,6 @@ namespace Link
         out = _st;
         out.alive = alive();
         out.lastRxAgoMs = _anyRx ? millis() - _lastRx : UINT32_MAX;
-    }
-
-    // ---- the app's internet (any task but applink) --------------------------
-    bool Session::netOpen(const char* method, const char* url, const char* const* headers,
-                          const uint8_t* body, size_t len, uint32_t timeoutMs, NetHead& head,
-                          const char*& why, void (*wake)())
-    {
-        if (!netAvailable()) { why = "no_app"; return false; }
-        if (_netSt != NetSt::Idle) { why = "busy"; return false; }
-        if (!_netSb) {
-            // The body's buffer in PSRAM: as much as the app may send unasked.
-            uint8_t* store = (uint8_t*)PsHeap::malloc(NET_WINDOW + 1);
-            if (!store) { why = "no_memory"; return false; }
-            // The size is the store's: a static stream buffer holds one byte
-            // less than its size, and at NET_WINDOW a full window failed
-            // "window" (car boot 294: every release check, IncompleteInput).
-            _netSb = xStreamBufferCreateStatic(NET_WINDOW + 1, 1, store, &_netSbStruct);
-        }
-        {
-            JsonDocument d;
-            d["m"] = method;
-            d["url"] = url;
-            JsonObject h = d["h"].to<JsonObject>();
-            for (const char* const* p = headers; p && p[0] && p[1]; p += 2) h[p[0]] = p[1];
-            d["len"] = len;
-            const size_t n = measureJson(d);
-            if (n >= sizeof(_netReq)) { why = "too_long"; return false; }
-            _netReqLen = serializeJson(d, _netReq, sizeof(_netReq));
-        }
-        // The new number first: a late frame of the last transfer is refused
-        // from here on, before its buffer is reused.
-        _netId = (uint16_t)(_netId + 1) ? (uint16_t)(_netId + 1) : 1;
-        xStreamBufferReset(_netSb);
-        _netEof = false;
-        _netTaken = 0;
-        _netAcked = 0;
-        _netWhy[0] = 0;
-        _netBody = body;
-        _netBodyLen = len;
-        _netAt = 0;
-        _netReqOut = false;
-        _netSt = NetSt::Send;
-        if (wake) wake();
-        const uint32_t t0 = millis();
-        while (_netSt == NetSt::Send || _netSt == NetSt::Head) {
-            // Never back out while the body is being sent: it is the caller's.
-            if (_netSt == NetSt::Head && millis() - t0 > timeoutMs) {
-                _netCancelId = _netId;
-                _netCancel = true;
-                _netSt = NetSt::Idle;
-                why = "timeout";
-                return false;
-            }
-            vTaskDelay(pdMS_TO_TICKS(5));
-        }
-        if (_netSt == NetSt::Fail) {
-            static char w[sizeof(_netWhy)];   // one requester at a time (NetJob)
-            memcpy(w, _netWhy, sizeof(w));
-            why = w;
-            _netSt = NetSt::Idle;
-            return false;
-        }
-        head = _netHead;
-        return true;
-    }
-
-    int Session::netRead(uint8_t* buf, size_t n, uint32_t timeoutMs, void (*wake)())
-    {
-        const uint32_t t0 = millis();
-        for (;;) {
-            if (_netSt != NetSt::Body) return -1;
-            const size_t r = xStreamBufferReceive(_netSb, buf, n, pdMS_TO_TICKS(50));
-            if (r) {
-                _netTaken += r;
-                if (wake) wake();   // the credit goes back sooner
-                return (int)r;
-            }
-            if (_netEof && xStreamBufferIsEmpty(_netSb)) return 0;
-            if (millis() - t0 > timeoutMs) return -1;
-        }
-    }
-
-    void Session::netClose(void (*wake)())
-    {
-        if (_netSt == NetSt::Body && !(_netEof && xStreamBufferIsEmpty(_netSb))) {
-            _netCancelId = _netId;
-            _netCancel = true;
-        }
-        _netSt = NetSt::Idle;
-        if (wake) wake();
     }
 }
 #endif

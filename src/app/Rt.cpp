@@ -29,8 +29,8 @@ namespace App
         }
         Tasks::setHandle(id, h);
 #if FEATURE_TASK_WDT
-        // Fed by Tasks::beat on every pass. Off by default: 1.12 only logs
-        // (Supervisor.h); env:t2can_wdt builds this path.
+        // Fed by Tasks::beat on every pass. On in the car builds
+        // ([t2can_common]); off, a late task is only logged (Supervisor.h).
         const uint32_t lim = Plan::lateLimitMs(s.name);
         if (s.wdt || (lim && lim <= Plan::WDT_LATE_LIMIT_MAX)) {
             const esp_err_t e = esp_task_wdt_add(h);

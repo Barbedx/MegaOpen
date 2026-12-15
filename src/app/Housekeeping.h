@@ -28,13 +28,6 @@ namespace App
             void (*web)(uint32_t nowMs) = nullptr;
             // Every pass: the WiFi state machine.
             void (*wifi)(uint32_t nowMs) = nullptr;
-            // WiFi has been usable at least once since boot (STA joined, or our
-            // own AP up): the next OTA can arrive.
-            bool (*wifiSeen)() = nullptr;
-            // The web server has taken a connection on its port at least once
-            // since boot: an image whose server never came up must not be
-            // confirmed, the next OTA arrives through it.
-            bool (*webUp)() = nullptr;
             // Every 10 s, after [win] and [task]: the heartbeat lines that have
             // no other owner.
             void (*beat)(uint32_t nowMs) = nullptr;
@@ -59,17 +52,15 @@ namespace App
 
         TaskHandle_t task();
 
-        // The [stk] guard, any task's number: `W [stk] low task=<n> free=<b>
+        // The stack guard, any task's number: `W [stk] low task=<n> free=<b>
         // limit=<b>` once per episode (free under Plan::STACK_LOW), quiet
         // again once it is back above. [task] runs it for every registered
-        // task; main.cpp's [stk] for the rest.
+        // task; guardCoreStacks and NetHooks' httpd check for the rest.
         void stackGuard(const char* task, uint32_t freeBytes);
 
-        // The [stk] line's tail for the tasks that are the core's, not ours
-        // (nimble_host, arduino_usb_eve, arduino_events, usbd, wifi, tiT):
-        // " <name>=<bytes never touched>", or "=-" when the task does not
-        // exist in this build. Looks each up by name (the stack guard runs on
-        // each too). The length written.
-        int coreStacks(char* out, size_t n);
+        // The stack guard on the core's tasks, not ours (nimble_host,
+        // arduino_usb_eve, arduino_events, usbd, wifi, tiT), each looked up by
+        // name; one missing from this build is skipped.
+        void guardCoreStacks();
     }
 }

@@ -65,36 +65,28 @@ web/
     40-home.js … 90-service.js   one file per screen
     99-main.js      router, poll loop, theme, language switch
   i18n/
-    uk.json         every word the page shows, key -> text (the default)
-    en.json         the same keys in English
+    en.json         every word the page shows, key -> text
   sim/
     mock.js         the simulated board: state and routes
                     used by the simulator only, never shipped to the board
 tools/gen_pages.py  inlines web/index.html + app.css + js/* into PAGE_APP (gzip),
                     keeps the build-time feature gating
 tools/build_sim.py  the same app plus sim/mock.js, as one HTML file (the artifact)
-tools/check_i18n.py the dictionaries agree, and every key the code names exists
+tools/check_i18n.py every key the code and the firmware name exists
 ```
 
-## Languages
+## Words
 
-The page speaks Ukrainian (default) and English; the switch in the header
-(EN / UA) is per browser (`localStorage` `mo-lang`, or `?lang=en` in the
-address) and reloads the page.
+The page is English only (2026-12-14; the Ukrainian dictionary was twice the
+bytes).
 
-- Every word is in `web/i18n/<lang>.json`, flat `"area.name": "text"` keys:
+- Every word is in `web/i18n/en.json`, flat `"area.name": "text"` keys:
   `nav.*` tabs, `m.*` header and restart bar, `c.*` shared words, `s.<state>`
-  and `w.<code>` for `/api/health`, then one prefix per screen (`h.*` Огляд).
+  and `w.<code>` for `/api/health`, then one prefix per screen (`h.*`).
   `{0}`, `{1}` are arguments.
-- `t(key, ...args)` (`00-util.js`) looks the key up in the chosen language,
-  then in Ukrainian, then returns the key itself. Never at script load: the
-  English file arrives later (`i18nLoad()` in `start()`), so a screen's
-  `title` is a key and the router translates it.
+- `t(key, ...args)` (`00-util.js`) returns the key itself when there is none.
 - Static text in `index.html` is `data-i18n="key"` / `data-i18n-aria="key"`,
-  filled by `i18nLoad()`.
-- The board's page inlines only `uk.json`; `en.json` is a separate gzipped
-  file at `GET /i18n/en.json`, fetched by an English viewer only. The
-  simulator inlines both.
+  filled by `i18nApply()`.
 - The catalog's names are words too, `k.*`, put in by `i18nCat()` (`20-kit.js`)
   once, right after `/api/catalog`, so the screens read `name`, `label`,
   `group` and `unit` as before. The key comes from the id: `k.set.<setting>`
@@ -146,7 +138,7 @@ These are the changes only. Everything not named stays as it is.
   - `dropped` counts lines the full ring refused since boot; the page marks each increase. `boot` changes every boot (`esp_random()`); when it changes, the page restarts at `since=0` with no marker. A `since` past the newest line reads from the start as well.
   - The ring is the LogBus's own (`LogRing.h`): sent lines stay in it until a new line needs the room. No second buffer.
 - `POST /api/reboot` replaces the reboots that happen as a side effect of `/api/settings`, `/api/wifi` and `/api/display`. Those now save and answer `{ok:true,pendingReboot:true}`, or `{ok:true}` when nothing that is read only at boot changed. `/api/reboot` answers `{ok:true}`, then restarts (reply, 300 ms, restart: the one helper `/api/factory` and `/api/can/role` use as well).
-  - Boot-only: `bleMode`, `canRxPin`/`canTxPin`, `canRole`, `mdnsOn`, `apPass`; the WiFi networks; `displayType` and `panelRole` (registry entries since 1.9; `POST /api/display` is gone).
+  - Boot-only: `bleMode`, `canRxPin`/`canTxPin`, `canRole`, `apPass`; the WiFi networks; `displayType` and `panelRole` (registry entries since 1.9; `POST /api/display` is gone).
   - `GET /api/settings` shows the saved values. WifiManager keeps boot copies of the first network, the AP password and whether BT is up, so those never reach the running WiFi before the reboot. The second network is the exception, on purpose: `setNet2` stages it and WifiManager takes it at its next AP retry, so `ssid2`/`pass2` alone answer no `pendingReboot`.
 - `GET/POST /api/map` and `POST /api/map/test` replace:
   - `/api/signals` (GET and POST)
@@ -298,7 +290,7 @@ These fields are added; no route is added for them:
 - `GET /api/health`:
   - every chain carries a stable `code` and no prose: the page has the words (`w.<code>`, see Languages);
   - a `hu` chain: `state`, `code` and `rxFrames`. It is `ok` while the head unit sent a frame within `HuMediaSource::linkTimeoutMs()` (15 s). Builds without the panel have no `HuMediaSource`: after the first frame they report `idle` with `hu_seen` (a frame since boot, recency unknown), never `ok`.
-  - The codes: `panel_off`, `panel_unregistered`, `panel_ok`; `media_off`, `media_no_panel`, `media_no_phone`, `media_no_track`, `media_ok`; `clock_off`, `clock_phone`, `clock_hu`, `clock_waiting`, `clock_no_source`; `keys_ok`, `keys_none`; `ancs_ok`, `ancs_no_phone`, `ancs_waiting`, `ancs_off`; `hu_off`, `hu_silent`, `hu_quiet`, `hu_ok`, `hu_seen`; `phone_ok`, `phone_ble_off`, `phone_advertising`.
+  - The codes: `panel_off`, `panel_unregistered`, `panel_ok`; `media_off`, `media_no_panel`, `media_no_source`, `media_no_track`, `media_ok`; `clock_off`, `clock_phone`, `clock_hu`, `clock_waiting`, `clock_no_source`; `keys_ok`, `keys_none`; `ancs_ok`, `ancs_no_phone`, `ancs_waiting`, `ancs_off`; `hu_off`, `hu_silent`, `hu_quiet`, `hu_ok`, `hu_seen`; `phone_ok`, `phone_ble_off`, `phone_advertising`.
 - `POST /api/macros` errors are `text/plain` `"<index>: <code>"` (`3: macro_incomplete`). The page marks the row whose number leads the message.
 
 ### Open contract items, each tagged with the slice that settles it

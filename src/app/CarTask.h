@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "../bus/IVehicleSource.h"
@@ -8,7 +9,6 @@
 #include "../vehicle/DecodeTable.h"
 #include "../vehicle/Rules.h"
 #include "../vehicle/Formulas.h"
-#include "../vehicle/Itpms.h"
 #include "../utils/Staged.h"
 
 // The car task (docs/design/event-tasks.md, Step 5). Priority 4 on core 0 for
@@ -92,9 +92,6 @@ namespace App
         // published go to NVS here, never on the car task.
         void store();
 
-        // ---- any task: the reminders' speeds (Settings › Reminders), km/h ------
-        // Two bytes the car task reads on its next frame; 0 = that one off.
-        void setReminderSpeeds(uint8_t lightsKmh, uint8_t brakeKmh);
         // Settings › Gears: km/h per 1000 rpm x10, 1st..6th; applied at the
         // next frame. Any task.
         void setGears(const uint16_t ratio[6]);
@@ -102,23 +99,15 @@ namespace App
         // lowest first; how many. Any task.
         uint8_t gearPeaks(uint16_t* ratio, uint32_t* secs, uint8_t max);
 
-        // ---- the tyre check (Vehicle::Itpms) ---------------------------------------
-        // Settings > Tyres: the warning's threshold (% x100, 0 = none) and the
-        // pressures the head unit shows (bar x10, 0 = nothing sent). Any task;
-        // read at the next frame.
-        void setTyres(uint8_t thr, uint8_t barFront, uint8_t barRear);
-        // What the page shows, about 4 times a second. Any task.
-        Vehicle::Itpms::View tyres();
-        // A new calibration from the next sample on (tyres pumped or changed).
-        void tyresCalibrate();
-        // The map's left and right wheel rows changed places (POST /api/tyres):
-        // the calibration follows them.
-        void tyresSwapped();
-
         // ---- any task: State's pins, applied by the car task ------------------
         // Zero wait; a full queue drops the edit and counts it.
         void pin(uint8_t sig, int32_t value);
         void unpin(uint8_t sig);
+        // The app's signal values over MO (SIG_SET, mo-protocol-2.0.md §13):
+        // origin "app", shown like a bus value, "--" 30 s after the last set.
+        // A fresh bus value and a pin win. Zero wait; false = the queue was full.
+        bool appSet(uint8_t sig, int32_t value);
+        bool appClear(uint8_t sig);
         // /api/map/test: pin `value` for `forMs`, then give the signal back to
         // its binding (CAN, or its constant). RAM only.
         void test(uint8_t sig, int32_t value, uint32_t forMs);
@@ -171,6 +160,16 @@ namespace App
         // Entries newer than `since` into out (oldest first, at most cap); how
         // many. `last` = the newest number (0 before any alert).
         uint8_t alertsSince(uint32_t since, AlertEntry* out, uint8_t cap, uint32_t& last);
+        // The mark to ask alertsSince from so the alerts shown in the last
+        // `maxAgeMs` come again: an app (re)connecting hears what rose while
+        // it was away; it drops the ones it has said by their number.
+        uint32_t alertsReplayFrom(uint32_t maxAgeMs);
+        // One alert as every way to the apps sends it (GET /api/alerts, the
+        // link's EVENT): seq, agoMs, sig (the rule's name), rule (-1 = a
+        // test), value, text.
+        void alertJson(JsonObject o, const AlertEntry& e, uint32_t now);
+        // How long an alert is worth saying late (the apps' window too).
+        static constexpr uint32_t ALERT_REPLAY_MS = 30000;
         // A test entry, as if a rule had fired (POST /api/alerts/test): the
         // apps' voice is checked at the bench. Not shown on the panel.
         void injectAlert(const char* rule, int32_t value, const char* text);

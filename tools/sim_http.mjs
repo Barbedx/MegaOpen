@@ -9,7 +9,7 @@
 // The page is opened once in headless Chrome; every request becomes
 // SIM.call(method, path, params, headers) in it, the same call the page makes,
 // and its answer (or its error status and body) goes back as JSON or
-// text/plain. GET /i18n/en.json is the file the board serves. What only the
+// text/plain. What only the
 // firmware does is not here: the Host check, CORS, /update, the log ring's
 // size, the gzip encoding. Ctrl+C stops it. Node 22+ (WebSocket, fetch).
 import { spawn } from 'node:child_process';
@@ -79,8 +79,6 @@ createServer((req, res) => {
       res.writeHead(st, { 'Content-Type': json ? 'application/json' : 'text/plain' });
       res.end(json ? JSON.stringify(b === undefined ? { ok: true } : b) : b);
     };
-    if (req.method === 'GET' && req.url === '/i18n/en.json')
-      return send(200, JSON.parse(readFileSync(join(ROOT, 'web', 'i18n', 'en.json'), 'utf8')));
     const params = paramsOf(req, body);
     if (params && params.__bad !== undefined) return send(400, 'bad_json');
     const hdr = req.headers['x-megaopen'] ? { 'X-MegaOpen': req.headers['x-megaopen'] } : {};

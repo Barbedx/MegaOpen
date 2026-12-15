@@ -90,8 +90,33 @@ namespace Vehicle
         // and the car task's new set cannot fire another row.
         uint16_t gen = 0;
         // The three alerts 1.6 shipped: the cluster's low-fuel lamp, driving
-        // without lights, driving with the handbrake up. Names the apps know.
+        // without lights, driving with the handbrake up (names the apps know),
+        // and a door or the boot open (2.0, DOOR_OPEN_WHEN).
         void factory();
+
+        // The low-fuel lamp as the owner asked (2026-12-11): it flickers in a
+        // low tank (the fuel sloshes in turns), so the rule takes the lamp
+        // averaged over a minute, on once it has stayed near 1 for two
+        // minutes, off only when it is back near 0 (a refill), and says it
+        // once per 30 min at most. Up to 1.12.16 the factory row was
+        // `rises(fuel_low)`, pause 300 s (CarFile::upgrade, version 3).
+        static constexpr const char* FUEL_LOW_WHEN =
+            "rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2))";
+        static constexpr uint16_t FUEL_LOW_PAUSE_S = 1800;
+
+        // A door or the boot open while the car is in use (the owner,
+        // 2026-12-15): the engine running (400 rpm, Derived::MIN_RPM) or
+        // moving (5 km/h). An edge: one popup when the first door opens (or
+        // the engine starts / the car moves off with one open), none while it
+        // stays open or another one opens, armed again once all are closed.
+        // Parked with the engine off (getting in and out) says nothing. The
+        // pause keeps a door that bounces on its latch to one popup.
+        static constexpr const char* DOOR_OPEN = "door_open";
+        static constexpr const char* DOOR_OPEN_WHEN =
+            "rises((door_fl || door_fr || door_rl || door_rr || boot) && (rpm > 400 || speed >= 5))";
+        static constexpr uint16_t DOOR_OPEN_PAUSE_S = 10;
+        static constexpr const char* DOOR_OPEN_TEXT = "Door open!";
+        static RuleRow doorOpen();
     };
 
     // What is wrong with one row: its index and the e.<code> (rule_name,

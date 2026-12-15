@@ -1,9 +1,10 @@
 # Two tags, one set of bytes.
 #
 #   vX.Y.Z-rcN  builds every board env and publishes a PRE-RELEASE:
-#                 megaopen-<env>-X.Y.Z.bin           the app, for OTA (/update)
-#                 megaopen-<env>-X.Y.Z-factory.bin   bootloader + partitions +
-#                                                    boot_app0 + app, USB at 0x0
+#                 megaopen-<env>-X.Y.Z.bin           the main image, for an update
+#                                                    through the recovery image
+#                 megaopen-<env>-X.Y.Z-factory-*     the first USB flash, in parts
+#                                                    that leave nvs alone (tools/factory_bin.py)
 #                 megaopen-companion-X.Y.Z.apk       the head unit's app (android/)
 #                 SHA256SUMS
 #   vX.Y.Z      on the SAME commit does not rebuild: it takes the assets of the
@@ -27,7 +28,9 @@ permissions:
 
 env:
   PLATFORMIO_VERSION: "6.1.19"
-  ENVS: "t2can t2can_usbhid direct"
+  # Only the image the car runs (owner, 2026-12-13); t2can_usbhid and direct stay
+  # in the repo and in CI's compile checks, but are not released.
+  ENVS: "t2can"
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -104,13 +107,21 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "dist/megaopen-companion-$VER.apk"
       - name: Build
         if: env.RC == '1'
+        env:
+          # tools/version.py bakes it in: the rc knows it is this rc (GhOta).
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           pip install "platformio==${PLATFORMIO_VERSION}"
           mkdir -p dist
           for e in $ENVS; do
             pio run -e "$e" -t factory
             cp ".pio/build/$e/firmware.bin"         "dist/megaopen-$e-$VER.bin"
-            cp ".pio/build/$e/firmware-factory.bin" "dist/megaopen-$e-$VER-factory.bin"
+            # The first USB flash (tools/factory_bin.py): two parts that leave
+            # nvs alone (-factory-boot.bin at 0x0, -factory-apps.bin at 0xe000,
+            # -factory.json says so), or the old one file for 0x0.
+            for f in ".pio/build/$e"/firmware-factory*; do
+              cp "$f" "dist/megaopen-$e-$VER-${f##*/firmware-}"
+            done
             # The ELF, for a board's `[crash]` line (addr2line), copied now: a
             # later env's build does not keep this one's.
             mkdir -p elf && cp ".pio/build/$e/firmware.elf" "elf/megaopen-$e-$VER.elf"
@@ -143,8 +154,8 @@ jobs:
             echo
             echo "Built from ${GITHUB_SHA:0:7} with [AffaDisplay@${lib:0:7}](https://github.com/Barbedx/AffaDisplay/commit/$lib)."
             echo
-            echo "First flash over USB: the web installer, https://barbedx.github.io/MegaOpen/ (keeps the settings), or \`esptool write-flash 0x0 megaopen-<env>-$VER-factory.bin\` (wipes them)."
-            echo "Later updates: \`megaopen-<env>-$VER.bin\` from the board's /update page."
+            echo "First flash over USB (keeps the settings): \`esptool write-flash 0x0 megaopen-t2can-$VER-factory-boot.bin 0xe000 megaopen-t2can-$VER-factory-apps.bin\` (megaopen-t2can-$VER-factory.json lists them)."
+            echo "Later updates: \`megaopen-<env>-$VER.bin\` through the recovery image (Companion over USB, or its WiFi page)."
             echo "The head unit's app: install \`megaopen-companion-$VER.apk\` (Android 7+, no root)."
           } > release.md
           cat release.md

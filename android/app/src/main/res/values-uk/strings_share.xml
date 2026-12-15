@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Налаштування › «Маршрут з телефону» (route/ShareRoute, docs/design/share-route.md). -->
+<resources>
+    <string name="sr_page">Маршрут з телефону</string>
+    <string name="sr_on">Відкривати маршрути з телефону</string>
+    <string name="sr_on_note">Посилання, яким поділилися на iPhone (Google Maps, Waze, Карти Apple, координати), приходить через ntfy.sh і відкривається в навігації тут, без дотику</string>
+    <string name="sr_overlay_missing">Без дозволу «поверх інших апок» Android може не дати карті відкритися самій</string>
+    <string name="sr_link">ntfy.sh</string>
+    <string name="sr_link_off">Не слухає</string>
+    <string name="sr_link_connecting">З\'єднання…</string>
+    <string name="sr_link_listening">Слухає</string>
+    <string name="sr_link_waiting">Зв\'язок втрачено, знову за %1$d с (%2$s)</string>
+    <string name="sr_topic">Тема</string>
+    <string name="sr_topic_note">Адреса, на яку шле телефон. Хто її знає, може надіслати магнітолі маршрут: нікому її не давайте. Після нової треба змінити й команду на iPhone.</string>
+    <string name="sr_copy_url">Копіювати адресу</string>
+    <string name="sr_new_topic">Згенерувати нову</string>
+    <string name="sr_app">Навігація</string>
+    <string name="sr_app_label">Відкривати маршрути в</string>
+    <string name="sr_app_auto">Авто: Waze, інакше Google Maps, інакше будь-яка карта</string>
+    <string name="sr_app_google">Google Maps</string>
+    <string name="sr_app_waze">Waze</string>
+    <string name="sr_app_geo">Будь-яка карта (посилання geo:)</string>
+    <string name="sr_installed">встановлено</string>
+    <string name="sr_not_installed">не встановлено</string>
+    <string name="sr_last">Останній маршрут</string>
+    <string name="sr_last_none">Ще нічого не надходило</string>
+    <string name="sr_out_opened">Відкрито: %1$s</string>
+    <string name="sr_out_no_app">Жодна навігація його не взяла</string>
+    <string name="sr_out_unknown">Не зрозуміло: %1$s</string>
+    <string name="sr_shortcut">Команда на iPhone</string>
+    <string name="sr_step1">На iPhone відкрийте «Команди», натисніть «+» і назвіть команду «В машину».</string>
+    <string name="sr_step2">Натисніть ⓘ (Подробиці) і ввімкніть «Показувати в меню “Поширити”». У рядку «Отримувати … з меню “Поширити”» лишіть тільки «URL-адреси» і «Текст».</string>
+    <string name="sr_step3">Додайте дію «Отримати вміст URL-адреси». URL: %1$s</string>
+    <string name="sr_step4">Натисніть «Показати більше»: Метод POST; Тіло запиту «Файл», файлом виберіть «Вхід команди».</string>
+    <string name="sr_step5">Необов\'язково, у «Заголовках»: Title = MegaOpen, Tags = round_pushpin. Тіло лишається саме посиланням.</string>
+    <string name="sr_step6">Готово. У Google Maps, Waze чи Картах Apple: «Поширити» › «В машину». Магнітола відкриє маршрут сама.</string>
+    <string name="sr_copy_steps">Копіювати кроки</string>
+    <string name="sr_shortcut_note">Магнітола слухає, поки працює служба апки. Маршрут, старший за 5 хвилин, не відкривається.</string>
+</resources>

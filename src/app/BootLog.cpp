@@ -1,4 +1,5 @@
 #include "BootLog.h"
+#include "WdtTrace.h"
 #include "../Features.h"
 #include "../Version.h"
 #include "../board/BoardProfile.h"
@@ -8,10 +9,6 @@
 #include <esp_heap_caps.h>
 #include <esp_core_dump.h>
 #include <esp_flash.h>
-#if FEATURE_LOGFS
-#include "../utils/LogFile.h"
-#include <LittleFS.h>
-#endif
 
 namespace App
 {
@@ -31,40 +28,16 @@ namespace App
         {
             // The last crash, from the coredump partition (the prebuilt SDK writes an ELF
             // coredump there on every panic): which task, where, why, and the backtrace,
-            // as one warning line, so the flash log and the log push carry it home. Then
-            // the image is erased: the next crash writes a new one, and this line is never
-            // repeated for an old one. Decode with the ELF of that build (`elf=`):
+            // as one warning line, so the log ring and the last words carry it. Decode
+            // with the ELF of that build (`elf=`):
             //   xtensa-esp32s3-elf-addr2line -pfiaC -e firmware.elf <pc> <bt...>
-            // The whole image is kept too, as /crash/<boot>.cdmp on littlefs, for the log
-            // push to send home (boot-<boot>/coredump.bin, the boot that crashed): every
-            // task's stack, which the summary's corrupted backtrace cannot give.
-            //   esp-coredump info_corefile -t raw -c coredump.bin firmware.elf
-            static void keepCrash(uint32_t boot)
+            // The image itself stays on flash for the app to take over the link
+            // (GET /api/coredump, every task's stack) and erase (POST
+            // /api/coredump/erase); the line is said only on the boot right after
+            // the crash, not again for an image the app has not taken yet.
+            static void logCrash(bool crashed)
             {
-#if FEATURE_LOGFS
-                size_t addr = 0, size = 0;
-                if (!LogFile::fsMounted() || esp_core_dump_image_get(&addr, &size) != ESP_OK || !size || size > 64 * 1024) return;
-                auto* buf = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                if (!buf) return;
-                if (esp_flash_read(esp_flash_default_chip, buf, addr, size) == ESP_OK) {
-                    if (!LittleFS.exists("/crash")) LittleFS.mkdir("/crash");
-                    char path[24];
-                    snprintf(path, sizeof(path), "/crash/%05u.cdmp", (unsigned)boot);
-                    File f = LittleFS.open(path, "w");
-                    const size_t put = f ? f.write(buf, size) : 0;
-                    if (f) f.close();
-                    LOGI("crash", "coredump kept: %s, %u bytes%s", path, (unsigned)size, put == size ? "" : " (write failed)");
-                }
-                heap_caps_free(buf);
-#else
-                (void)boot;
-#endif
-            }
-
-            static void logCrash(uint32_t boot)
-            {
-                if (esp_core_dump_image_check() != ESP_OK) return;
-                keepCrash(boot);
+                if (!crashed || esp_core_dump_image_check() != ESP_OK) return;
                 auto* s = (esp_core_dump_summary_t*)heap_caps_malloc(sizeof(esp_core_dump_summary_t),
                                                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
                 if (!s) return;
@@ -83,7 +56,6 @@ namespace App
                     LOGW("crash", "a coredump is on flash but its summary did not read");
                 }
                 heap_caps_free(s);
-                esp_core_dump_image_erase();
             }
         }
 
@@ -123,7 +95,8 @@ namespace App
             LOGI("boot", "build=%s fw=" MEGAOPEN_VERSION " board=%s reason=%s boots=%u crashes=%u psram=%u",
                  MegaOpen::buildId(), Board::NAME, why, (unsigned)boots, (unsigned)crashes,
                  (unsigned)ESP.getPsramSize());
-            logCrash(boots - 1);
+            logCrash(r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT);
+            App::WdtTrace::begin(r == ESP_RST_TASK_WDT);
         }
     }
 }

@@ -13,7 +13,7 @@ on different cars."
 | CAN row → signal | `DecodeTable` (NVS `decode`, 96 rows + 16 constants), factory rows in `decode_defaults.inc` | yes, «Мапа › Сигнали» | data |
 | signal → head-unit field | `Canbox::FieldMap` (`/cfg/car.json` `hu`, 32 rules: own / other signal ×÷+ / constant / off) | yes, «Мапа › Поля ГУ» | data |
 | alert popup | `AlertRules` (NVS `alerts`, 16 rows: ONE signal, above/below/rises/falls/changes, pause) | yes, «Мапа › Сповіщення» | data, but one condition only |
-| reminders "driving without lights", "handbrake while driving" | `Derived.cpp`: C++ sets `drive_no_lights`, `drive_handbrake`; two speeds in Settings › Reminders | only the speed | **hardcoded** |
+| reminders "driving without lights", "handbrake while driving" | `Derived.cpp`: C++ sets `drive_no_lights`, `drive_handbrake`; two speeds in Settings › Reminders | only the speed | **hardcoded** (DONE in audit step 6b: two factory formula rows, `FormulaSet::noLights` / `handbrake`, with `latch()` for the speed band; Settings › Reminders gone, its speeds migrated into the rows) |
 | gear, consumption, range, avg speed, `fuel_pct` | `Derived.cpp` | gear table only | C++ math (integration, matching): stays C++ |
 
 The signals are a compile-time enum (`Vehicle::Sig`, ~170) mixing car signals,
@@ -51,6 +51,13 @@ Two primitives, both pure data, both edited on «Мапа»:
                       ELSE (condition gone)  set drive_no_lights = 0
    «Ручник»           WHEN handbrake = 1 AND speed > 5  FOR 2 s   DO popup
    «Мало пального»    WHEN fuel_low rises                         DO popup   pause 300 s
+                      (1.12.17: rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2)),
+                       pause 1800 s: the lamp flickers in a low tank)
+   «Відчинені двері»  WHEN rises((door_fl || door_fr || door_rl || door_rr || boot)
+                                && (rpm > 400 || speed >= 5))     DO popup "Door open!"  pause 10 s
+                      (2.0, factory row `door_open`, RuleSet::doorOpen: once per open while the
+                       engine runs or the car moves; quiet parked with the engine off; car file v4
+                       adds it to a saved rule set)
    ```
 
    - **Condition**: `signal  op  value`, op = `>  <  =  ≠  rises  falls  changes
@@ -122,6 +129,11 @@ file); the enum index stays an in-RAM detail. No more index migrations.
    alerts and HU bindings.
 4. **Reminders as rules.** `drive_no_lights` / `drive_handbrake` become user
    signals written by two factory rules; their C++ and Settings › Reminders go.
+   DONE (audit step 6b): they are factory FORMULA rows (the popups were already
+   the factory rules); the band is `latch(speed >= 10, speed < 5)`, the
+   handbrake's intent (#317) is `held(..., 0.4)`. Settings schema v7 carries
+   the two speeds into the car file's rows (car file version 2,
+   `CarFile::upgrade`).
 5. **The editor**: «Мапа › Правила» (today's «Сповіщення» tab, renamed): a rule
    is a card — name, WHEN rows (signal ▾ op ▾ value), FOR, DO rows, pause, on;
    «Додати заводські правила». Live state on each card (holds / waiting n s /
@@ -214,7 +226,7 @@ at build time; here it is an on-device expression language:
   a rule condition a boolean one (`speed > 10 && !lights_dipped`), an HU field
   binding one (it replaces ×÷+);
 - state through functions, not loops: `min max abs clamp if delta rate
-  integral avg(x, n s) held(c, n s) lookup`;
+  integral avg(x, n s) held(c, n s) latch(set, reset) lookup`;
 - factory formulas ship as rows like everything else.
 - **Decided (owner, 2026-10-28): what reads as one formula moves.** `fuel_pct`,
   the range and the average speed become factory formulas in `Derived`'s

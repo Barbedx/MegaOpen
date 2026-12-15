@@ -1,6 +1,7 @@
 #include "PanelMenu.h"
 #if FEATURE_DISPLAY_CAN
 #include <atomic>
+#include <initializer_list>
 #include <stdio.h>
 #include <string.h>
 #include "../cfg/Config.h"
@@ -8,9 +9,11 @@
 #include "../display/PanelOps.h"
 #include "../ui/MenuEngine.h"
 #include "../ui/MenuInput.h"
+#include "../ui/MenuSender.h"
 #include "../ui/SignalText.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
+#include "ScreenStore.h"
 
 namespace App
 {
@@ -44,12 +47,12 @@ namespace App
                 static_assert((N & (N - 1)) == 0, "a power of two");
                 uint8_t              buf[N];
                 std::atomic<uint8_t> head{0}, tail{0};
-                uint32_t             drops = 0;     // the writer's count
+                std::atomic<uint32_t> drops{0};     // the writer's count, read by the reader
 
                 bool push(uint8_t v)
                 {
                     const uint8_t h = head.load(std::memory_order_relaxed);
-                    if ((uint8_t)(h - tail.load(std::memory_order_acquire)) >= N) { ++drops; return false; }
+                    if ((uint8_t)(h - tail.load(std::memory_order_acquire)) >= N) { drops.fetch_add(1, std::memory_order_relaxed); return false; }
                     buf[h & (N - 1)] = v;
                     head.store((uint8_t)(h + 1), std::memory_order_release);
                     return true;
@@ -66,7 +69,28 @@ namespace App
 
             // keys task -> ui task: what the keys asked for.
             enum : uint8_t { K_OPEN = 1, K_NEXT, K_PREV, K_SELECT, K_CLOSE, K_POWER_ON };
+            // Or'ed into a command that came from a front-panel knob
+            // (Knobs::Source::SRC_ID); the rest came from the panel's keys or
+            // the web. The log says which (#292: "I turn the encoder" with
+            // nothing in the log to show it was the encoder).
+            constexpr uint8_t K_FROM_KNOB = 0x80;
+            constexpr uint8_t KNOB_SRC    = 4;
             Ring<16> s_keys;
+            // The menu's own steps since it opened (ui task): from the knobs,
+            // from the rest; and the ring's drops when it opened.
+            uint32_t s_stepsKnob = 0, s_stepsOther = 0, s_dropsAtOpen = 0, s_dropsSeen = 0;
+
+            // keys task: a command for the ui task, which is woken for it (it
+            // would otherwise take it on its next 50 ms pass or the panel's next
+            // answer, and a turn of the knob reached the glass in jumps of
+            // two or three rows, #292). False: the ring was full.
+            bool post(uint8_t k, const Keys::Event& e)
+            {
+                if (e.srcId == KNOB_SRC) k |= K_FROM_KNOB;
+                const bool ok = s_keys.push(k);
+                if (s_d.wakeUi) s_d.wakeUi();
+                return ok;
+            }
 
             // ui task -> net_svc: committed values, as (registry index, value).
             struct Commit { uint8_t index; int32_t value; };
@@ -104,13 +128,10 @@ namespace App
             uint32_t        s_retryAtMs = 0;  // a refused render, tried again
             uint32_t        s_refreshAtMs = 0;
             uint32_t        s_lastKeyMs = 0;  // the menu closes IDLE_MS after it
-            // What the glass shows: the screen (s_sentOk: it is current) and
-            // the highlighted row (-1: none; a new screen drops it). A move
-            // inside the window changes only the highlight and sends only
-            // that, as MeganeCAN did; a scroll sends the screen, then the row.
-            MenuUi::Engine::Screen s_sent;
-            bool            s_sentOk = false;
-            int8_t          s_hlSent = -1;
+            // What the glass shows, and the one op in flight (MenuSender.h, #292):
+            // nothing new goes out until the last op's verdict, then the cursor
+            // as it is now.
+            MenuUi::Sender  s_tx;
 
             constexpr uint32_t REFRESH_MS = 1000;   // live values, at most this often
             constexpr uint32_t RETRY_MS   = 100;
@@ -119,7 +140,7 @@ namespace App
             // without a key (an edit in progress is dropped).
             constexpr uint32_t IDLE_MS    = 45000;
 
-            // ---- the car's signals, for "Car data" -----------------------------------
+            // ---- the car's signals, for "Live data" -----------------------------------
             const char* groupTag(void*, uint8_t g) { return Vehicle::groupTag(g); }
 
             uint8_t groups(void*) { return Vehicle::GRP_COUNT; }
@@ -147,6 +168,11 @@ namespace App
                 char body[40];
                 s_d.address(out, cap, body, sizeof(body));
             }
+            // «Join WiFi» / "Joining WiFi..": the glue's word for the row.
+            void joinRow(void*, char* out, size_t cap)
+            {
+                snprintf(out, cap, "%s", s_d.wifiJoinText());
+            }
             MenuUi::AddressView s_addrView;
 
             // True: s_snap now matches the stored settings.
@@ -172,45 +198,46 @@ namespace App
                 return up && down ? C::kScrollBoth : up ? C::kScrollUp : down ? C::kScrollDown : C::kScrollNone;
             }
 
-            bool sameScreen(const MenuUi::Engine::Screen& a, const MenuUi::Engine::Screen& b)
-            {
-                return !strcmp(a.header, b.header) && !strcmp(a.row[0], b.row[0]) &&
-                       !strcmp(a.row[1], b.row[1]) && a.more_up == b.more_up && a.more_down == b.more_down;
-            }
-
-            // The screen if its text changed, then the highlight if its row
-            // did (or the screen was just sent: a new screen drops it). The
-            // two go through the panel's queue in that order (PanelOps:
-            // Highlight is FIFO, never coalesced ahead of a newer screen).
+            // One op a pass at most, and none while the last waits for its
+            // verdict (s_tx): the screen if its text changed, else the
+            // highlight if its row did. A screen drops the highlight, so its
+            // highlight follows once the screen is answered: never a screen
+            // overtaking highlights still queued (the library coalesces a
+            // screen at the old one's place, #292).
             void render(uint32_t now)
             {
+                s_tx.setRowEdit(s_snap.menuRowEdit);
                 MenuUi::Engine::Screen s;
                 s_menu.screen(s);
+                const MenuUi::Sender::Op op = s_tx.next(s, now);
+                if (op == MenuUi::Sender::Op::None) {
+                    if (!s_tx.busy(now)) s_dirty = false;      // the glass has it
+                    return;
+                }
                 MegaOpen::PanelOps::Req r;
                 // The ui task holds the glass while the menu is open (isOpen()
                 // is in its glassHeld()); a deliberate render would only start
                 // a hold timer that means nothing here.
                 r.deliberate = false;
                 r.quiet = true;
-                if (!s_sentOk || !sameScreen(s, s_sent)) {
+                if (op == MenuUi::Sender::Op::Screen) {
                     r.op = MegaOpen::PanelOps::Op::Menu;
                     snprintf(r.a, sizeof(r.a), "%s", s.header);
                     snprintf(r.b, sizeof(r.b), "%s", s.row[0]);
                     snprintf(r.c, sizeof(r.c), "%s", s.row[1]);
                     r.u16 = scrollByte(s.more_up, s.more_down);
-                    if (!s_d.ops->submit(r)) { s_retryAtMs = now + RETRY_MS; return; }
-                    s_sent = s;
-                    s_sentOk = true;
-                    s_hlSent = -1;
-                }
-                if (s_hlSent != (int8_t)s.sel) {
+                } else if (op == MenuUi::Sender::Op::Row) {
+                    r.op = MegaOpen::PanelOps::Op::MenuRow;
+                    snprintf(r.a, sizeof(r.a), "%s", s.row[s.sel ? 1 : 0]);
+                    r.u16 = s.sel;
+                } else {
                     r.op = MegaOpen::PanelOps::Op::Highlight;
                     r.a[0] = r.b[0] = r.c[0] = 0;
                     r.u16 = s.sel;
-                    if (!s_d.ops->submit(r)) { s_retryAtMs = now + RETRY_MS; return; }
-                    s_hlSent = (int8_t)s.sel;
                 }
-                s_dirty = false;
+                const affa::Submitted res = s_d.ops->submit(r);
+                if (!res) { s_retryAtMs = now + RETRY_MS; return; }
+                s_tx.sent(op, s, res.ticket, now);
             }
 
             void commit(uint8_t index, int32_t value)
@@ -231,11 +258,15 @@ namespace App
                 s_menu.close();
                 moveMode(Mode::Open, Mode::Closed);
                 s_d.ops->postClear();
-                LOGI("menu", "closed%s", why);
+                const uint32_t lost = s_keys.drops.load(std::memory_order_relaxed) - s_dropsAtOpen;
+                LOGI("menu", "closed%s; steps: knob %lu, panel/web %lu, lost %lu", why,
+                     (unsigned long)s_stepsKnob, (unsigned long)s_stepsOther, (unsigned long)lost);
             }
 
             void onCommand(uint8_t k, uint32_t now)
             {
+                const bool knob = k & K_FROM_KNOB;
+                k &= (uint8_t)~K_FROM_KNOB;
                 s_lastKeyMs = now;
                 if (k == K_POWER_ON) {
                     s_menu.close();
@@ -250,13 +281,16 @@ namespace App
                     refreshSnap();
                     refreshKnobs();
                     s_menu.open();
-                    s_sentOk = false;            // the glass shows something else
+                    s_tx.invalidate();           // the glass shows something else
                     s_dirty = true;
                     s_refreshAtMs = now + REFRESH_MS;
-                    LOGI("menu", "open");
+                    s_stepsKnob = s_stepsOther = 0;
+                    s_dropsAtOpen = s_dropsSeen = s_keys.drops.load(std::memory_order_relaxed);
+                    LOGI("menu", "open (%s)", knob ? "knob" : "panel/web");
                     return;
                 }
                 if (!s_menu.isOpen()) return;
+                ++(knob ? s_stepsKnob : s_stepsOther);
 
                 MenuUi::Cmd c = MenuUi::Cmd::Close;
                 switch (k) {
@@ -272,10 +306,19 @@ namespace App
                 {
                     char row[MenuUi::COLS + 1] = "";
                     if (s_menu.isOpen()) s_menu.item(s_menu.cursor(), row, sizeof(row));
-                    LOGI("menu", "%s -> %u/%u top %u depth %u%s \"%s\"",
+                    // A check box reads as [x] / [ ] in the log, not as its glyph bytes.
+                    for (const char* box : {MenuUi::BOX_ON, MenuUi::BOX_OFF})
+                        if (!strncmp(row, box, sizeof(MenuUi::BOX_ON) - 1)) {
+                            const size_t n = sizeof(MenuUi::BOX_ON) - 1;
+                            memmove(row + 3, row + n, strlen(row + n) + 1);
+                            memcpy(row, box == MenuUi::BOX_ON ? "[x]" : "[ ]", 3);
+                        }
+                    LOGI("menu", "%s %s -> %u/%u top %u depth %u%s%s \"%s\"",
                          k == K_NEXT ? "next" : k == K_PREV ? "prev" : k == K_SELECT ? "select" : "close",
+                         knob ? "knob" : "panel/web",
                          (unsigned)s_menu.cursor() + 1, (unsigned)s_menu.count(), (unsigned)s_menu.top(),
-                         (unsigned)s_menu.depth(), s_menu.editing() ? " edit" : "", row);
+                         (unsigned)s_menu.depth(), s_menu.editing() ? " edit" : "",
+                         out == MenuUi::Out::None ? " (no move)" : "", row);
                 }
                 switch (out) {
                     case MenuUi::Out::None:
@@ -300,18 +343,34 @@ namespace App
                         if (s_d.showAddress) s_d.showAddress();
                         break;
                     case MenuUi::Out::WifiJoin:
-                        // The menu stays: the address row above shows the join
-                        // within a few seconds (it is refreshed every second).
+                        // The menu stays: the Network header (the address) shows
+                        // the join within a few seconds (refreshed every second).
                         if (s_d.wifiJoin) s_d.wifiJoin();
+                        // The row itself answers ("Joining WiFi.."), at once
+                        // and then on each refresh: a press with nothing on the
+                        // glass was pressed three times more (#292).
+                        s_dirty = true;
                         LOGI("menu", "wifi: join now");
+                        break;
+                    case MenuUi::Out::TestScreen:
+                        closeMenu(" (test screen)");
+                        if (!App::Screens::toggleTest()) LOGW("menu", "test screen: the screens are busy");
                         break;
                     case MenuUi::Out::Restart:
                         closeMenu(" (restart)");
                         if (s_d.restart) s_d.restart();
                         break;
+                    case MenuUi::Out::Recovery:
+                        closeMenu(" (recovery)");
+                        if (s_d.recovery) s_d.recovery();
+                        break;
+                    case MenuUi::Out::SaveCan:
+                        closeMenu(" (save CAN)");
+                        if (s_d.saveCan) s_d.saveCan();
+                        break;
                     case MenuUi::Out::PowerOff:
-                        // Only from Open: a hold that closed the menu in the
-                        // meantime wins, and the panel stays on.
+                        // «Screen off»: the glass only. Only from Open: a hold
+                        // that closed the menu meanwhile wins, the panel stays on.
                         if (moveMode(Mode::Open, Mode::PanelOff)) {
                             s_d.ops->postPower(false);
                             LOGI("menu", "panel off: a knob press switches it on");
@@ -341,7 +400,10 @@ namespace App
             }
             if (d.address) s_addrView.row = addrRow;
             if (d.wifiJoin) s_addrView.join = [](void*) { s_d.wifiJoin(); };
+            if (d.wifiJoin && d.wifiJoinText) s_addrView.joinRow = joinRow;
             s_menu.begin(&s_model, d.car ? &s_carView : nullptr, d.address ? &s_addrView : nullptr);
+            s_menu.offerRecovery(d.recovery != nullptr);
+            s_menu.offerSaveCan(d.saveCan != nullptr);
         }
 
         bool filter(const Keys::Event& e)
@@ -356,28 +418,37 @@ namespace App
                     // A full ring undoes the move: Open with no menu behind it
                     // would freeze the glass, Closed with the panel dark
                     // would leave nothing to wake it.
-                    if (moveMode(Mode::Closed, Mode::Open) && !s_keys.push(K_OPEN))
+                    if (moveMode(Mode::Closed, Mode::Open) && !post(K_OPEN, e))
                         moveMode(Mode::Open, Mode::Closed);
                     return true;
                 case Verdict::Do::PowerOn:
-                    if (moveMode(Mode::PanelOff, Mode::Closed) && !s_keys.push(K_POWER_ON))
+                    if (moveMode(Mode::PanelOff, Mode::Closed) && !post(K_POWER_ON, e))
                         moveMode(Mode::Closed, Mode::PanelOff);
                     return true;
                 case Verdict::Do::Command:
                     switch (v.cmd) {
-                        case MenuUi::Cmd::Next:   s_keys.push(K_NEXT); break;
-                        case MenuUi::Cmd::Prev:   s_keys.push(K_PREV); break;
-                        case MenuUi::Cmd::Select: s_keys.push(K_SELECT); break;
+                        case MenuUi::Cmd::Next:   post(K_NEXT, e); break;
+                        case MenuUi::Cmd::Prev:   post(K_PREV, e); break;
+                        case MenuUi::Cmd::Select: post(K_SELECT, e); break;
                         case MenuUi::Cmd::Close:
                             // A full ring undoes the move, as Open does: Closed
                             // with the engine still open kept the menu on the glass.
-                            if (moveMode(Mode::Open, Mode::Closed) && !s_keys.push(K_CLOSE))
+                            if (moveMode(Mode::Open, Mode::Closed) && !post(K_CLOSE, e))
                                 moveMode(Mode::Closed, Mode::Open);
                             break;
                     }
                     return true;
             }
             return false;
+        }
+
+        bool onCompletion(uint16_t ticket, bool ok)
+        {
+            // Every verdict passes here first; only the menu's op in flight is
+            // ours (closed or not: a verdict after closing just frees it).
+            if (!s_tx.done(ticket, ok)) return false;
+            s_dirty = true;     // the next op, the cursor as it is now
+            return true;
         }
 
         bool isOpen()   { return mode() == Mode::Open; }
@@ -392,6 +463,13 @@ namespace App
         {
             uint8_t k;
             while (s_keys.pop(k)) onCommand(k, now);
+            // A full ring dropped steps (the writer counts them): said once per
+            // burst, the total again in the closing line.
+            const uint32_t drops = s_keys.drops.load(std::memory_order_relaxed);
+            if (drops != s_dropsSeen) {
+                LOGW("menu", "key ring full: %lu step(s) lost", (unsigned long)(drops - s_dropsSeen));
+                s_dropsSeen = drops;
+            }
             if (!s_menu.isOpen()) { s_popupWas = popupUp; return; }
             if ((uint32_t)(now - s_lastKeyMs) >= IDLE_MS) { closeMenu(" (idle 45 s)"); return; }
 
@@ -413,17 +491,44 @@ namespace App
                 if (!s_menu.editing()) s_menu.refresh();
                 MenuUi::Engine::Screen s;
                 s_menu.screen(s);
-                if (!s_sentOk || !sameScreen(s, s_sent) || s_hlSent != (int8_t)s.sel) s_dirty = true;
+                if (s_tx.next(s, now) != MenuUi::Sender::Op::None) s_dirty = true;
             }
             // The popup covered the list; draw it again, whole, once it is gone.
-            if (s_popupWas && !popupUp) { s_sentOk = false; s_dirty = true; }
+            if (s_popupWas && !popupUp) { s_tx.invalidate(); s_dirty = true; }
             s_popupWas = popupUp;
 
-            if (s_dirty && ready && !popupUp && (int32_t)(now - s_retryAtMs) >= 0) render(now);
+            if ((s_dirty || s_tx.busy(now)) && ready && !popupUp && (int32_t)(now - s_retryAtMs) >= 0) render(now);
+        }
+
+        // Another task's setting (the knob's screen step, from the ui task): the
+        // latest wins, applied on net_svc like a menu commit, so the page and the
+        // menu read the same stored value.
+        static std::atomic<const Cfg::SEntry*> s_reqEntry{nullptr};
+        static std::atomic<int32_t> s_reqValue{0};
+
+        void requestSet(const char* id, int32_t value)
+        {
+            const Cfg::SEntry* e = Cfg::Registry::find(id);
+            if (!e) return;
+            s_reqValue.store(value, std::memory_order_relaxed);
+            s_reqEntry.store(e, std::memory_order_release);
         }
 
         void applyPending()
         {
+            if (s_reqEntry.load(std::memory_order_acquire) && s_d.cfg->tryLock()) {
+                struct Held { Cfg::Config* c; ~Held() { c->unlock(); } } held{s_d.cfg};
+                const Cfg::SEntry* e = s_reqEntry.exchange(nullptr, std::memory_order_acq_rel);
+                const int32_t v = s_reqValue.load(std::memory_order_relaxed);
+                Cfg::Model m{&s_d.cfg->s(), nullptr};
+                uint8_t ap = 0;
+                if (e && Cfg::Registry::set(m, *e, v, &ap)) {
+                    if ((ap & Cfg::AP_UI) && s_d.stageUi) s_d.stageUi(s_d.cfg->s());
+                    if ((ap & Cfg::AP_MEDIA) && s_d.stageMedia) s_d.stageMedia(s_d.cfg->s());
+                    s_d.cfg->save();
+                    s_applied.store(true, std::memory_order_release);
+                }
+            }
             for (;;) {
                 const uint8_t t = s_cTail.load(std::memory_order_relaxed);
                 if (t == s_cHead.load(std::memory_order_acquire)) return;

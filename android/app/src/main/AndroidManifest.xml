@@ -8,12 +8,17 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The Visualizer test («Музика з планшета»): hearing the output mix. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- mDNS, and a precondition of the connectedDevice foreground service. -->
+    <!-- A precondition of the connectedDevice foreground service. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- The beat (media/BeatSender.kt): a background Visualizer hears only silence without it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- An alert (a gear) as a window over the map or the player (service/AlertWindow.kt). -->
@@ -32,8 +37,16 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
 
+    <!-- Service › Мікрофон і голос lists the voice packages by name (voice/VoiceSnapshot.kt); Android 11+ hides the rest without this.
+         Kept on purpose (owner, 2026-12-15): the voice-assistant snapshot must see every installed voice package,
+         which no <queries> list can name ahead; a sideloaded app, so Play's rule on this permission does not apply. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
     <!-- The player's name for now playing: players publish a media browser or take media buttons. -->
     <queries>
+        <!-- The head unit's canbus service (car/SyuCanbus.kt): FYT units, DUDU. -->
+        <package android:name="com.syu.ms" />
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />
         </intent>
@@ -72,10 +85,28 @@
                 android:resource="@xml/usb_device_filter" />
         </activity>
 
+        <!-- The 3D car (car/CarActivity.kt): its own task and launcher icon, so the
+             head unit's picture-in-picture takes the car alone. -->
+        <activity
+            android:name=".car.CarActivity"
+            android:exported="true"
+            android:label="@string/car_label"
+            android:taskAffinity="${applicationId}.car"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:allowEmbedded="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".service.CompanionService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|microphone" />
 
         <!-- Now playing (media/MediaWatch.kt): reading the media sessions needs
              the notification access the user gives this listener. -->
@@ -112,5 +143,15 @@
         <package android:name="com.syu.ms" />
         <package android:name="com.syu.canbus" />
         <package android:name="com.syu.fourcamera2" />
+    </queries>
+
+    <!-- «Маршрут з телефону» (route/ShareRoute.kt): which navigation apps are there, and who takes a geo: link. -->
+    <queries>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.waze" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
     </queries>
 </manifest>

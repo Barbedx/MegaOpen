@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Service section's words (ui/service/pages): package P05. -->
+<resources>
+    <string name="svc_perm_missing">Not granted: this page needs it</string>
+    <string name="svc_perm_open">Permissions</string>
+    <string name="svc_no_board">No board: the buttons wait for one.</string>
+
+    <!-- Link -->
+    <string name="svc_link_now">Now</string>
+    <string name="svc_fw_none">Firmware: not known (no board)</string>
+    <string name="svc_link_usb">USB</string>
+    <string name="svc_link_ble">Bluetooth</string>
+    <string name="svc_link_wifi">WiFi</string>
+    <string name="svc_way_off">Not used (Settings › Connection)</string>
+    <string name="svc_wifi_idle">Not tried now</string>
+    <string name="svc_link_app">This app</string>
+    <string name="svc_slot_none">The menu has not said its window yet</string>
+
+    <!-- Media -->
+    <string name="svc_media_board">The board\'s answer</string>
+    <string name="svc_media_cover">The cover as the board gets it (48×48)</string>
+    <string name="svc_media_adb">adb</string>
+    <string name="svc_media_adb_note">The lines that give the access over adb</string>
+
+    <!-- Beat -->
+    <string name="svc_beat_result">Result</string>
+
+    <!-- Snapshot -->
+    <string name="svc_snapshot_send">Send</string>
+
+    <!-- Car by hand -->
+    <string name="svc_manual_note">Touch a control to take the car over by hand. Leaving this page gives it back to the board.</string>
+    <string name="svc_manual_source">Frame: %1$s</string>
+    <string name="svc_manual_fps">3D: %1$d fps</string>
+    <string name="svc_manual_forced_demo">The demo is on for this run (the debug extra demo): «Car data» shows the demo.</string>
+    <string name="svc_manual_drive">Driving</string>
+    <string name="svc_manual_doors">Doors</string>
+    <string name="svc_manual_lights">Lights</string>
+    <!-- Monitoring (can-architecture.md §2.5): /api/sources -->
+    <string name="mon_note">What the app asks the car\'s ECUs for through the board. Reads only; one request at a time.</string>
+    <string name="mon_loading">Starting…</string>
+    <string name="mon_refused">Not taken: %1$s</string>
+    <string name="mon_src_blk_abs">ABS / ESP</string>
+    <string name="mon_src_blk_dae">Power steering</string>
+    <string name="mon_src_blk_cluster">Instrument cluster</string>
+    <string name="mon_src_blk_uch">UCH: fault codes</string>
+    <string name="mon_src_blk_roof">Roof (UCT)</string>
+    <string name="mon_src_blk_upc">Fuse box (UPC)</string>
+    <string name="mon_src_blk_escl">Steering lock</string>
+    <string name="mon_src_blk_airbag">Airbag</string>
+    <string name="mon_src_blk_fpa">Parking brake</string>
+    <string name="mon_src_blk_gearbox">Automatic gearbox</string>
+    <string name="mon_src_blk_lpg">LPG</string>
+    <string name="mon_dtc">fault codes: %1$d</string>
+    <string name="mon_warn_cluster_reboot">Polling the cluster can make it reboot (needles and screen go dark for a moment). Switch it on only when you need it.</string>
+    <string name="mon_on">On</string>
+    <string name="mon_passive">Passive: always on, only listens</string>
+    <string name="mon_interval">Poll every</string>
+    <string name="mon_ms">%1$d ms</string>
+    <string name="mon_minutes">%1$d min</string>
+    <string name="mon_rate">%1$.1f req/s</string>
+    <string name="mon_reply_ms">reply %1$d ms</string>
+    <string name="mon_seconds">%1$d s</string>
+    <string name="mon_ecu">ECU %1$s</string>
+    <string name="mon_fps">%1$d frames/s</string>
+    <string name="mon_ago_s">%1$d s ago</string>
+    <string name="mon_ago_min">%1$d min ago</string>
+    <string name="mon_ago_h">%1$d h ago</string>
+    <string name="mon_src_broadcast">Car bus (broadcast)</string>
+    <string name="mon_src_climate">Climate</string>
+    <string name="mon_src_indicators">Indicators (UCH)</string>
+    <string name="mon_src_engine_stop">Engine: at stop</string>
+    <string name="mon_src_engine_watch">Engine: live</string>
+    <string name="mon_src_ddt_watch">DDT watch (read only)</string>
+    <string name="mon_st_off">off</string>
+    <string name="mon_st_idle">idle</string>
+    <string name="mon_st_waiting">waiting</string>
+    <string name="mon_st_quiet">quiet</string>
+    <string name="mon_st_backoff">backing off</string>
+    <string name="mon_st_stopped">stopped</string>
+    <string name="mon_st_fault">fault</string>
+    <string name="mon_st_refused">refused</string>
+    <string name="mon_st_sweep">sweep</string>
+    <string name="mon_st_pass">passed</string>
+    <string name="mon_st_live">live</string>
+    <string name="mon_st_obd">adapter</string>
+
+    <!-- «Діагностика» (can-architecture §2.5, step 10b): the DDT database's reads, codes and the watch -->
+    <string name="ddt_note">Reads any parameter of an ECU by the DDT database: identify the ECU, read a request once, read its fault codes, take an item into the board\'s watch. Reads only; the board checks every request.</string>
+    <string name="ddt_ecu">ECU</string>
+    <string name="ddt_slot_engine">Engine 0x7E0</string>
+    <string name="ddt_slot_climate">Climate 0x744</string>
+    <string name="ddt_slot_uch">UCH 0x745</string>
+    <string name="ddt_slot_esp">ESP 0x740</string>
+    <string name="ddt_slot_airbag">Airbag 0x752</string>
+    <string name="ddt_slot_cluster">Cluster 0x743</string>
+    <string name="ddt_loading">Opening the database…</string>
+    <string name="ddt_no_file">The database has no file %1$s.</string>
+    <string name="ddt_file_none">Not identified yet: the file named for this car, %1$s.</string>
+    <string name="ddt_file_exact">Identified: %1$s.</string>
+    <string name="ddt_file_close">Closest file: %1$s (same software, another version).</string>
+    <string name="ddt_file_default">No file matches this ECU\'s identification: the file named for this car, %1$s.</string>
+    <string name="ddt_ident_ids">Identification: diag %1$s, supplier %2$s, software %3$s, version %4$s.</string>
+    <string name="ddt_identify">Identify</string>
+    <string name="ddt_identify_note">Sends 21 80 and picks the DDT file by the reply</string>
+    <string name="ddt_busy">Asking…</string>
+    <string name="ddt_codes">Fault codes</string>
+    <string name="ddt_codes_read">Read</string>
+    <string name="ddt_codes_note">Sends 17 FF 00</string>
+    <string name="ddt_codes_none">No fault codes stored.</string>
+    <string name="ddt_reads">Read requests</string>
+    <string name="ddt_reads_none">The file has no read requests.</string>
+    <string name="ddt_read">Read</string>
+    <string name="ddt_hide">Hide</string>
+    <string name="ddt_session">session</string>
+    <string name="ddt_session_sent">10 C0 sent first.</string>
+    <string name="ddt_raw">Reply: %1$s</string>
+    <string name="ddt_item_raw">raw %1$s</string>
+    <string name="ddt_item_missing">not in the reply</string>
+    <string name="ddt_watch">Watch</string>
+    <string name="ddt_f_obd_off">The board\'s OBD adapter is off.</string>
+    <string name="ddt_adapter_on">Turn on</string>
+    <string name="ddt_f_busy">The board is busy with another request: try again.</string>
+    <string name="ddt_f_quiet">The car\'s CAN is quiet (ignition off?).</string>
+    <string name="ddt_f_refused">The board refused: %1$s</string>
+    <string name="ddt_f_negative">The ECU refused: NRC %1$s</string>
+    <string name="ddt_f_no_answer">The ECU did not answer.</string>
+    <string name="ddt_f_bad">The reply could not be read.</string>
+    <string name="ddt_f_lost">No answer from the board (%1$s).</string>
+    <string name="ddt_w_text">Text cannot be watched: only numbers.</string>
+    <string name="ddt_w_wide">Wider than 32 bits: the board cannot cut it.</string>
+    <string name="ddt_w_little">A little-endian item over several bytes: the board cannot cut it.</string>
+    <string name="ddt_w_request">The request is longer than 7 bytes.</string>
+    <string name="ddt_w_scale">Not a linear scale the board can keep in whole numbers.</string>
+    <string name="ddt_w_full">The watch has 6 rows already: remove one on the board first.</string>
+    <string name="ddt_w_taken">No free name for it.</string>
+    <string name="ddt_w_already">Already watched.</string>
+    <string name="ddt_w_refused">The board did not take the row: %1$s</string>
+    <string name="ddt_w_ok">Watched as %1$s.</string>
+    <string name="ddt_w_off">The DDT watch is off: the row waits for it.</string>
+    <string name="ddt_w_on">Turn on</string>
+    <string name="ddt_w_on_ok">The DDT watch is on.</string>
+</resources>

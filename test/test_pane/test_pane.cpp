@@ -6,6 +6,9 @@
 #include <initializer_list>
 #include "display/MediaPane.h"
 #include "display/PaneImages.h"
+#include "display/CarIcon.h"
+#include <stdio.h>
+#include <stdlib.h>
 
 using MegaOpen::MediaPane;
 
@@ -158,11 +161,12 @@ static void test_only_media_tape_and_cover_claim_to_use_media()
 {
     // The page says "оздоблення" on the strength of this. A scene that wrongly
     // claimed real data would be inviting somebody to read a level off a random
-    // walk. Tape's packs are the real position; the Cover is the track's own.
+    // walk. Tape's packs are the real position; the Cover is the track's own;
+    // TryzubClock shows the track's position while there is one.
     for (uint8_t i = 0; i < MediaPane::SCENE_COUNT; ++i) {
         const auto s = (MediaPane::Scene)i;
         TEST_ASSERT_EQUAL_MESSAGE(s == MediaPane::Scene::Media || s == MediaPane::Scene::Tape ||
-                                      s == MediaPane::Scene::Cover,
+                                      s == MediaPane::Scene::Cover || s == MediaPane::Scene::TryzubClock,
                                   MediaPane::usesMedia(s),
                                   "usesMedia disagrees with the real scenes");
     }
@@ -379,7 +383,9 @@ static void test_the_carousel_visits_every_scene_but_off_and_custom_and_wraps()
 {
     // Each stop once, never Off, GMeter, the pictures or Custom, and back to
     // the start — the ui task trusts this for the ring and only supplies the clock.
-    constexpr uint8_t STOPS = (uint8_t)MediaPane::Scene::GMeter - 1;   // everything before GMeter but Off
+    // Everything before GMeter but Off and the clock face (#330: the rows
+    // beside the pane carry the time).
+    constexpr uint8_t STOPS = (uint8_t)MediaPane::Scene::GMeter - 2;
     bool seen[MediaPane::SCENE_COUNT] = {false};
     MediaPane::Scene s = MediaPane::Scene::Media;
     for (uint8_t i = 0; i < STOPS; ++i) {
@@ -395,7 +401,8 @@ static void test_the_carousel_visits_every_scene_but_off_and_custom_and_wraps()
     }
     TEST_ASSERT_EQUAL_UINT8((uint8_t)MediaPane::Scene::Media, (uint8_t)s);
     for (uint8_t i = 1; i < (uint8_t)MediaPane::Scene::GMeter; ++i)
-        TEST_ASSERT_TRUE_MESSAGE(seen[i], "a scene was never visited");
+        if (i != (uint8_t)MediaPane::Scene::Clock) TEST_ASSERT_TRUE_MESSAGE(seen[i], "a scene was never visited");
+    TEST_ASSERT_FALSE(seen[(uint8_t)MediaPane::Scene::Clock]);
     TEST_ASSERT_EQUAL_UINT8((uint8_t)MediaPane::Scene::Media,
                             (uint8_t)MediaPane::carouselNext(MediaPane::Scene::GMeter));
     TEST_ASSERT_FALSE(seen[(uint8_t)MediaPane::Scene::Off]);
@@ -961,9 +968,363 @@ static void test_the_clock_ring_is_closed_rather_than_dashed()
     }
 }
 
+// ---- the car screen's picture (CarIcon, ScreenMode::CarIcon) -----------------------
+
+namespace
+{
+    bool pixel(const uint8_t* b, int x, int y) { return b[y * 6 + x / 8] & (0x80 >> (x % 8)); }
+
+    int inked(const uint8_t* b)
+    {
+        int n = 0;
+        for (int i = 0; i < MediaPane::BYTES; ++i) n += __builtin_popcount(b[i]);
+        return n;
+    }
+
+    // MO_ICON_ASCII=1 prints each picture, to look at off the glass.
+    void show(const char* what, const uint8_t* b)
+    {
+        if (!getenv("MO_ICON_ASCII")) return;
+        printf("%s\n", what);
+        for (int y = 0; y < 48; ++y) {
+            for (int x = 0; x < 48; ++x) putchar(pixel(b, x, y) ? '#' : '.');
+            putchar('\n');
+        }
+    }
+}
+
+// The first row's unit picks the picture.
+void test_car_icon_by_unit()
+{
+    using MegaOpen::CarIcon::Icon;
+    using MegaOpen::CarIcon::forUnit;
+    TEST_ASSERT_TRUE(forUnit("V") == Icon::Battery);
+    TEST_ASSERT_TRUE(forUnit("C") == Icon::Thermometer);
+    TEST_ASSERT_TRUE(forUnit("km/h") == Icon::Clock);
+    TEST_ASSERT_TRUE(forUnit("") == Icon::Clock);
+    TEST_ASSERT_TRUE(forUnit(nullptr) == Icon::Clock);
+}
+
+// Three different pictures, each drawn inside the pane with some margin, the
+// same bytes every time (a still picture goes on the wire once); the clock
+// follows the time it is given.
+void test_car_icons_are_distinct_still_pictures()
+{
+    using MegaOpen::CarIcon::Icon;
+    using MegaOpen::CarIcon::draw;
+    uint8_t bat[MediaPane::BYTES], th[MediaPane::BYTES], clk[MediaPane::BYTES], again[MediaPane::BYTES];
+    draw(Icon::Battery, 0, bat);
+    draw(Icon::Thermometer, 0, th);
+    draw(Icon::Clock, 10 * 3600 + 56 * 60, clk);
+    show("battery", bat);
+    show("thermometer", th);
+    show("clock 10:56", clk);
+    for (const uint8_t* b : {bat, th, clk}) {
+        TEST_ASSERT_TRUE(inked(b) > 100);           // a picture, not a dot
+        TEST_ASSERT_TRUE(inked(b) < 48 * 48 / 2);   // not a block
+    }
+    TEST_ASSERT_TRUE(memcmp(bat, th, sizeof(bat)) != 0);
+    TEST_ASSERT_TRUE(memcmp(bat, clk, sizeof(bat)) != 0);
+    TEST_ASSERT_TRUE(memcmp(th, clk, sizeof(th)) != 0);
+    draw(Icon::Battery, 12345, again);                // the time means nothing to it
+    TEST_ASSERT_EQUAL_MEMORY(bat, again, sizeof(bat));
+    draw(Icon::Clock, 10 * 3600 + 57 * 60, again);
+    TEST_ASSERT_TRUE(memcmp(clk, again, sizeof(clk)) != 0);
+    // The battery and the thermometer leave the outer columns and rows clear.
+    for (const uint8_t* b : {bat, th})
+        for (int i = 0; i < 48; ++i) {
+            TEST_ASSERT_FALSE(pixel(b, 0, i));
+            TEST_ASSERT_FALSE(pixel(b, 47, i));
+            TEST_ASSERT_FALSE(pixel(b, i, 0));
+            TEST_ASSERT_FALSE(pixel(b, i, 47));
+        }
+}
+
+// ---- the picture's text (PaneText, AffaDisplay 2.0's nav screen) ------------
+#include "display/PaneText.h"
+namespace PT = MegaOpen::PaneText;
+
+void test_pane_text_track_joins_what_is_set()
+{
+    char o[64];
+    PT::track("Queen", "Bohemian Rhapsody", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("Queen - Bohemian Rhapsody", o);
+    PT::track("", "Song", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("Song", o);
+    PT::track("Artist", "---", o, sizeof(o));       // the head unit's placeholder
+    TEST_ASSERT_EQUAL_STRING("Artist", o);
+    PT::track(nullptr, "---", o, sizeof(o));
+    TEST_ASSERT_EQUAL_STRING("", o);
+}
+
+// Pages of at most 15, cut at a space, a word longer than a page cut hard,
+// and they wrap around.
+void test_pane_text_pages_break_at_words()
+{
+    char o[PT::LINE + 1];
+    const char* s = "Queen - Bohemian Rhapsody";
+    TEST_ASSERT_EQUAL_UINT8(3, PT::pages(s));       // "Bohemian Rhapsody" is 17
+    PT::page(s, 0, o);
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::page(s, 1, o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian", o);
+    PT::page(s, 2, o);
+    TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
+    PT::page(s, 3, o);                              // wraps
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::page("short", 7, o);                        // one page, any k
+    TEST_ASSERT_EQUAL_STRING("short", o);
+    TEST_ASSERT_EQUAL_UINT8(0, PT::pages(""));
+    PT::page("", 0, o);
+    TEST_ASSERT_EQUAL_STRING("", o);
+    PT::page("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, o);   // no space: cut at 15
+    TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLMNO", o);
+    PT::page("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 1, o);
+    TEST_ASSERT_EQUAL_STRING("PQRSTUVWXYZ", o);
+    // Every page fits the field.
+    const char* longer = "The Rolling Stones - Paint It Black (Remastered 2009)";
+    for (uint8_t k = 0; k < PT::pages(longer); ++k) {
+        PT::page(longer, k, o);
+        TEST_ASSERT_TRUE(strlen(o) <= PT::LINE);
+        TEST_ASSERT_TRUE(strlen(o) > 0);
+    }
+    PT::pageAt(s, 0, o);
+    TEST_ASSERT_EQUAL_STRING("Queen -", o);
+    PT::pageAt(s, PT::PAGE_MS, o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian", o);
+    PT::pageAt(s, 2 * PT::PAGE_MS + 1, o);
+    TEST_ASSERT_EQUAL_STRING("Rhapsody", o);
+}
+
+// Two rows in one street: row 1 padded to 15 so the panel's wrap starts row 2.
+void test_pane_text_two_rows_wrap_at_fifteen()
+{
+    char o[2 * PT::ROW + 1];
+    PT::twoRows("Bohemian", "Queen", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian       Queen", o);
+    PT::twoRows("Bohemian Rhapsody Live", "Queen and friends forever", o);
+    TEST_ASSERT_EQUAL_STRING("Bohemian RhapsoQueen and frien", o);
+    PT::twoRows("Title", "", o);
+    TEST_ASSERT_EQUAL_STRING("Title", o);
+    PT::twoRows("", "Artist", o);
+    TEST_ASSERT_EQUAL_STRING("               Artist", o);
+    TEST_ASSERT_TRUE(strlen(o) <= 2 * PT::ROW);
+}
+
+// A picture with the line: the street first, then the picture, as the OEM.
+void test_pane_text_street_goes_before_the_picture()
+{
+    PT::Frame f[2];
+    TEST_ASSERT_EQUAL_UINT8(2, PT::pictureOrder(true, f));
+    TEST_ASSERT_EQUAL(PT::Frame::Street, f[0]);
+    TEST_ASSERT_EQUAL(PT::Frame::Picture, f[1]);
+    TEST_ASSERT_EQUAL_UINT8(1, PT::pictureOrder(false, f));
+    TEST_ASSERT_EQUAL(PT::Frame::Picture, f[0]);
+}
+
+// The long street: one page up to LINE_LONG, broken at a word past it.
+void test_pane_text_long_line_is_one_page()
+{
+    char o[PT::LINE_LONG + 1];
+    const char* s = "Queen - Bohemian Rhapsody";
+    TEST_ASSERT_EQUAL_UINT8(1, PT::pages(s, PT::LINE_LONG));
+    PT::pageAt(s, 5 * PT::PAGE_MS, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_STRING(s, o);
+    char big[100];
+    memset(big, 'A', 70); big[70] = 0; big[30] = ' ';
+    TEST_ASSERT_EQUAL_UINT8(2, PT::pages(big, PT::LINE_LONG));
+    PT::page(big, 0, o, PT::LINE_LONG);
+    TEST_ASSERT_EQUAL_UINT32(30, strlen(o));
+}
+
+void test_pane_text_position_fits_five()
+{
+    char o[PT::VALUE + 1];
+    PT::position(83, o);
+    TEST_ASSERT_EQUAL_STRING("1:23", o);
+    PT::position(754, o);
+    TEST_ASSERT_EQUAL_STRING("12:34", o);
+    PT::position(100000, o);
+    TEST_ASSERT_EQUAL_STRING("99:59", o);
+}
+
+// TryzubClock: with a track position, the time under the tryzub moves with it;
+// with none, the clock (owner, 2026-12-12: "00:00" read as a stopped track).
+void test_tryzub_clock_shows_the_track_position()
+{
+    MediaPane p;
+    p.setScene(MediaPane::Scene::TryzubClock);
+    uint8_t a[MediaPane::BYTES], b[MediaPane::BYTES], c[MediaPane::BYTES];
+    p.setHasTransport(true); p.setPlaying(true);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(62, 200); p.compose(b);
+    TEST_ASSERT_TRUE(memcmp(a, b, sizeof(a)) != 0);           // a second on, a new picture
+    p.setPlaying(false); p.compose(c);
+    TEST_ASSERT_TRUE(memcmp(b, c, sizeof(b)) != 0);           // pause draws its bars
+    p.setHasTransport(false); p.setClockSecs(0);
+    p.setProgress(61, 200); p.compose(a);
+    p.setProgress(99, 200); p.compose(b);
+    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a));               // the clock: the position ignored
+}
+
+// ---- the box screens' pages (BoxPages) ----------------------------------------------
+#include "display/BoxPages.h"
+#include "vehicle/Signals.h"
+namespace BP = MegaOpen::BoxPages;
+struct FakeBoxCar {
+    bool    has[Vehicle::SIG_COUNT] = {};
+    int32_t v[Vehicle::SIG_COUNT] = {};
+    static bool    h(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->has[s]; }
+    static int32_t g(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->v[s]; }
+    static bool    f(void* c, uint8_t s) { return static_cast<FakeBoxCar*>(c)->has[s]; }
+    BP::Car view() { BP::Car c; c.has = h; c.get = g; c.fresh = f; c.ctx = this; return c; }
+};
+
+// No car data: only now-playing, and the knob stays on it.
+void test_box_pages_without_a_car_are_media_alone()
+{
+    FakeBoxCar fc;
+    const BP::Car car = fc.view();
+    TEST_ASSERT_TRUE(BP::shown(BP::Page::Media, &car));
+    for (uint8_t i = 1; i < BP::COUNT; ++i) TEST_ASSERT_FALSE(BP::shown((BP::Page)i, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::step(BP::Page::Media, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::step(BP::Page::Media, -1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::firstCar(&car));
+    TEST_ASSERT_EQUAL(BP::Page::Media, BP::firstCar(nullptr));
+}
+
+// A page is offered while one of its signals has a value; paging skips the rest and wraps.
+void test_box_pages_step_over_the_shown_ones()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_ENG_TEMP] = true;  fc.v[Vehicle::SIG_ENG_TEMP] = 92;
+    fc.has[Vehicle::SIG_OUT_TEMP] = true;  fc.v[Vehicle::SIG_OUT_TEMP] = 7;
+    const BP::Car car = fc.view();
+    TEST_ASSERT_EQUAL(BP::Page::Engine, BP::firstCar(&car));
+    TEST_ASSERT_EQUAL(BP::Page::Engine,  BP::step(BP::Page::Media, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Engine, 1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Media,   BP::step(BP::Page::Climate, 1, &car));   // wraps
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Media, -1, &car));
+    TEST_ASSERT_EQUAL(BP::Page::Climate, BP::step(BP::Page::Trip, 1, &car));   // from a page not shown
+}
+
+// The CLIMATE page shows the cabin, not the setpoint (CAN architecture §2.6).
+void test_box_climate_page_is_the_cabin_not_the_setpoint()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_CLIM_SET] = true;  fc.v[Vehicle::SIG_CLIM_SET] = 215;
+    const BP::Car only = fc.view();
+    TEST_ASSERT_FALSE(BP::shown(BP::Page::Climate, &only));   // a setpoint alone shows no CLIMATE page
+    fc.has[Vehicle::SIG_CABIN_TEMP] = true; fc.v[Vehicle::SIG_CABIN_TEMP] = 180;
+    const BP::Car both = fc.view();
+    TEST_ASSERT_TRUE(BP::shown(BP::Page::Climate, &both));
+}
+
+// A car page: its title, then "Label   value" on 17; a row with no value is empty.
+void test_box_pages_car_rows_fit_the_box()
+{
+    FakeBoxCar fc;
+    fc.has[Vehicle::SIG_ENG_TEMP] = true;  fc.v[Vehicle::SIG_ENG_TEMP] = 92;
+    BP::Rows r;
+    BP::carRows(BP::Page::Engine, fc.view(), r);
+    TEST_ASSERT_EQUAL_STRING("ENGINE", r[0]);
+    TEST_ASSERT_TRUE(strlen(r[1]) <= BP::TEXT);   // clear of the picture's frame line
+    TEST_ASSERT_NOT_NULL(strstr(r[1], "92"));
+    TEST_ASSERT_EQUAL_STRING("", r[2]);                      // no battery value
+    for (uint8_t p = 1; p < BP::COUNT; ++p) {
+        TEST_ASSERT_TRUE(strlen(BP::title((BP::Page)p)) > 0);
+        TEST_ASSERT_TRUE(strlen(BP::title((BP::Page)p)) <= BP::COLS);
+    }
+}
+
+// Now-playing: title, artist, album or else the position; long ones in pages of 17.
+void test_box_pages_media_rows()
+{
+    BP::Rows r;
+    BP::mediaRows("Bohemian Rhapsody", "Queen", "", "1:23 / 5:55", 0, r);
+    TEST_ASSERT_EQUAL_STRING("Bohemian", r[0]);       // 17 is past the 15 cells left of the frame line
+    TEST_ASSERT_EQUAL_STRING("Queen", r[1]);
+    TEST_ASSERT_EQUAL_STRING("1:23 / 5:55", r[2]);
+    BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", 0, r);
+    TEST_ASSERT_EQUAL_STRING("Paint It Black", r[0]);
+    TEST_ASSERT_EQUAL_STRING("Aftermath", r[2]);
+    BP::mediaRows("Paint It Black (Remastered)", "The Rolling Stones", "Aftermath", "", MegaOpen::PaneText::PAGE_MS, r);
+    TEST_ASSERT_EQUAL_STRING("(Remastered)", r[0]);
+    for (auto& row : r) TEST_ASSERT_TRUE(strlen(row) <= BP::TEXT);
+    BP::mediaRows("---", "", nullptr, nullptr, 0, r);          // the head unit's placeholder
+    TEST_ASSERT_EQUAL_STRING("", r[0]);
+}
+
+
+// ---- the street screen's beat (BeatPane, AppBeat) -----------------------
+#include "display/BeatPane.h"
+#include "media/AppBeat.h"
+
+static int litCount(const uint8_t* b)
+{
+    int n = 0;
+    for (int i = 0; i < MegaOpen::MediaPane::BYTES; ++i)
+        for (uint8_t m = b[i]; m; m &= (uint8_t)(m - 1)) ++n;
+    return n;
+}
+
+static void test_beat_pane_bars_follow_the_bands()
+{
+    using MegaOpen::BeatPane;
+    using MegaOpen::MediaPane;
+    BeatPane p;
+    uint8_t img[MediaPane::BYTES];
+    const uint8_t silent[8] = {0};
+    p.feed(silent, 0);
+    p.compose(img);
+    TEST_ASSERT_EQUAL(0, litCount(img));
+    const uint8_t loud[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+    p.feed(loud, 255);
+    p.compose(img);
+    // Full bars: 8 x 5 columns x 40 rows, the level strip 48 x 3.
+    TEST_ASSERT_EQUAL(8 * 5 * BeatPane::BAR_MAX + 48 * 3, litCount(img));
+    // Quiet again: the bars drop at once, the peaks fall PEAK_FALL a picture.
+    p.feed(silent, 0);
+    p.compose(img);
+    TEST_ASSERT_EQUAL(8 * 5, litCount(img));
+    const int row = MediaPane::H - 1 - (BeatPane::BAR_MAX - BeatPane::PEAK_FALL) - 1;
+    TEST_ASSERT_TRUE(img[row * MediaPane::STRIDE] & 0x80);
+}
+
+static void test_app_beat_keeps_the_loudest_and_goes_stale()
+{
+    uint8_t b[AppBeat::BANDS], lv = 0;
+    TEST_ASSERT_FALSE(AppBeat::take(b, lv, 100));               // none yet
+    const uint8_t a[AppBeat::PAYLOAD] = {10, 1, 200, 3, 4, 5, 6, 7, 8};
+    const uint8_t c[AppBeat::PAYLOAD] = {90, 9, 100, 3, 4, 5, 6, 7, 80};
+    TEST_ASSERT_FALSE(AppBeat::feed(a, AppBeat::PAYLOAD - 1, 1000));   // short
+    TEST_ASSERT_TRUE(AppBeat::feed(a, sizeof(a), 1000));
+    TEST_ASSERT_TRUE(AppBeat::feed(c, sizeof(c), 1050));
+    TEST_ASSERT_TRUE(AppBeat::take(b, lv, 1100));
+    TEST_ASSERT_EQUAL(90, lv);
+    TEST_ASSERT_EQUAL(9, b[0]);
+    TEST_ASSERT_EQUAL(200, b[1]);
+    TEST_ASSERT_EQUAL(80, b[7]);
+    // Nothing new since: the same again, not zeros.
+    TEST_ASSERT_TRUE(AppBeat::take(b, lv, 1150));
+    TEST_ASSERT_EQUAL(200, b[1]);
+    TEST_ASSERT_FALSE(AppBeat::take(b, lv, 1050 + AppBeat::FRESH_MS + 1));
+}
+
+static void test_street_keeps_only_moving_textless_scenes()
+{
+    using S = MegaOpen::MediaPane::Scene;
+    for (S s : {S::Vu, S::Wave, S::Stars, S::Rings, S::Tunnel})
+        TEST_ASSERT_TRUE(MegaOpen::MediaPane::movesWithoutText(s));
+    // Still, or writing times / a clock: the VU instead (1.20.4's still tryzub, "0:59" twice).
+    for (S s : {S::Off, S::Tryzub, S::TryzubClock, S::Renault, S::Custom, S::Clock, S::Media, S::Cover, S::GMeter})
+        TEST_ASSERT_FALSE(MegaOpen::MediaPane::movesWithoutText(s));
+}
 int main(int, char**)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_car_icon_by_unit);
+    RUN_TEST(test_car_icons_are_distinct_still_pictures);
     RUN_TEST(test_a_two_digit_remaining_time_is_not_truncated);
     RUN_TEST(test_two_long_times_drop_the_second_rather_than_overlapping);
     RUN_TEST(test_an_absurd_progress_ratio_does_not_iterate_millions_of_pixels);
@@ -1004,5 +1365,20 @@ int main(int, char**)
     RUN_TEST(test_an_unverified_gmeter_moves_with_a_dotted_ring);
     RUN_TEST(test_accel_long_converts_to_milli_g);
     RUN_TEST(test_the_cover_scene_shows_the_cover_or_media);
+    RUN_TEST(test_pane_text_track_joins_what_is_set);
+    RUN_TEST(test_pane_text_pages_break_at_words);
+    RUN_TEST(test_pane_text_position_fits_five);
+    RUN_TEST(test_pane_text_long_line_is_one_page);
+    RUN_TEST(test_pane_text_street_goes_before_the_picture);
+    RUN_TEST(test_pane_text_two_rows_wrap_at_fifteen);
+    RUN_TEST(test_tryzub_clock_shows_the_track_position);
+    RUN_TEST(test_box_pages_without_a_car_are_media_alone);
+    RUN_TEST(test_box_pages_step_over_the_shown_ones);
+    RUN_TEST(test_box_climate_page_is_the_cabin_not_the_setpoint);
+    RUN_TEST(test_box_pages_car_rows_fit_the_box);
+    RUN_TEST(test_box_pages_media_rows);
+    RUN_TEST(test_beat_pane_bars_follow_the_bands);
+    RUN_TEST(test_app_beat_keeps_the_loudest_and_goes_stale);
+    RUN_TEST(test_street_keeps_only_moving_textless_scenes);
     return UNITY_END();
 }

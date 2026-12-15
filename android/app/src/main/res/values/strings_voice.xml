@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_voice">Microphone and voice</string>
+
+    <!-- Microphone -->
+    <string name="vd_mic">Microphone</string>
+    <string name="vd_mic_hint">Which inputs Android lists, which one a recording really takes, who else records, and the level, noise and spectrum. Say a phrase while a test runs. Run it with the roof closed, then open, engine off, then on.</string>
+    <string name="vd_inputs">Inputs now</string>
+    <string name="vd_rescan">Inputs and audio facts</string>
+    <string name="vd_rescan_note">Refresh the list and add it to the report.</string>
+    <string name="vd_rec">Record 5 s (MIC)</string>
+    <string name="vd_rec_note">Level, noise floor, spectrum, the routed input, a WAV to play back.</string>
+    <string name="vd_all_sources">All audio sources, 2 s each</string>
+    <string name="vd_all_sources_note">MIC, VOICE_RECOGNITION, VOICE_COMMUNICATION, CAMCORDER, UNPROCESSED: different sources sometimes take different paths.</string>
+    <string name="vd_each_input">Try every input, 2 s each</string>
+    <string name="vd_each_input_note">Asks for each listed input and says whether the system really switched to it (the external microphone check).</string>
+    <string name="vd_play">Play the last clip</string>
+    <string name="vd_play_note">Listen to what the head unit heard.</string>
+    <string name="vd_go">Start</string>
+    <string name="vd_busy">Running: %1$s</string>
+    <string name="vd_last">Last test</string>
+
+    <!-- Assistant -->
+    <string name="vd_assist">Voice assistant</string>
+    <string name="vd_assist_note">One press: Google services, voice packages (TXZ, Syu, Marusya, eCar, ...), the default assistant and recognizer, who answers RecognizerIntent, the languages, text-to-speech engines and Ukrainian / Polish voices, the head unit\'s voice settings.</string>
+    <string name="vd_snapshot">Snapshot of what is available</string>
+
+    <!-- Report -->
+    <string name="vd_report">Report</string>
+    <string name="vd_report_empty">Nothing yet: run a test above.</string>
+    <string name="vd_report_file">File: %1$s</string>
+    <string name="vd_report_note">The report is also in the board\'s log (it goes to GitHub with it).</string>
+    <string name="vd_copy">Copy the report</string>
+    <string name="vd_copied">Copied</string>
+    <string name="vd_clear">Clear the report</string>
+</resources>

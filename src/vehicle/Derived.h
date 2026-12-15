@@ -20,9 +20,6 @@
 //               is at the old step's edge, and the km odo_cluster counts from
 //               there come off it. Until a step is seen: the step.
 //
-// The tyre check from the wheel speeds is its own class (Itpms.h); inputs()
-// lists its signals too, so the page and verified() treat them as computed.
-//
 // Nothing here goes to the head unit: these are new signals, not range,
 // fuel_inst or fuel_avg (the Raise ones). What reads as one formula left for
 // the factory's formulas (Formulas.h: fuel_pct, range_calc); what stays is
@@ -40,10 +37,6 @@ namespace Vehicle
         static constexpr int32_t  MIN_RPM    = 400;
         static constexpr uint32_t AVG_MIN_KM = 50;      // km x10 = 5 km
         static constexpr uint64_t AVG_SPEED_MIN_MM = 1000000;   // 1 km before an average speed
-        // km/h: where drive_no_lights and drive_handbrake start, by default
-        // (Settings › Reminders). Each stops below half its speed, so a car
-        // crawling round the threshold does not flicker.
-        static constexpr uint8_t  LIGHTS_KMH = 10, BRAKE_KMH = 5;
         static constexpr uint8_t  BAND_PCT   = 12;      // a gear matches within ±12 %
         static constexpr int32_t  SERVICE_STEP = 150;   // km a 0x715 service step (decode_defaults.inc)
 
@@ -82,13 +75,6 @@ namespace Vehicle
         // The gear for a ratio (km/h per 1000 rpm x10), 0 when none is close.
         static int8_t gearFor(const Gears& g, int32_t ratio);
 
-        // The reminders' speeds, km/h; 0 switches that reminder off.
-        void setReminderSpeeds(uint8_t lightsKmh, uint8_t brakeKmh)
-        {
-            _lightsOn = lightsKmh ? (int32_t)lightsKmh * 100 : INT32_MAX;
-            _brakeOn  = brakeKmh ? (int32_t)brakeKmh * 100 : INT32_MAX;
-        }
-
         // A derived signal the owner bound to a CAN row or a constant on the
         // head-unit map: the binding feeds it, the computation stands down
         // (or both would write it in turn). The car task sets these from the
@@ -102,12 +88,10 @@ namespace Vehicle
         uint8_t  _bound[(SIG_COUNT + 7) / 8] = {};
         void gear(State& s, uint32_t now);
         void fuel(State& s, uint32_t now);
-        void safety(State& s, uint32_t now);
         void svc(State& s, uint32_t now);
 
         Gears    _g;
         int8_t   _gearKept = 0;          // the last forward gear matched
-        int32_t  _lightsOn = LIGHTS_KMH * 100, _brakeOn = BRAKE_KMH * 100;   // km/h x100
         uint32_t _speedTs = 0, _rpmTs = 0, _cntTs = 0, _svcTs = 0, _odoTs = 0;
         Service  _svc;
         int32_t  _svcPrev = INT32_MIN;   // the last step seen this boot
@@ -120,6 +104,5 @@ namespace Vehicle
         uint64_t _winMm = 0;
         uint64_t _totCounts = 0, _totMm = 0;
         uint64_t _totMs = 0;       // engine-on time since boot (counter frames flowing)
-        bool     _movingLights = false, _movingBrake = false;
     };
 }

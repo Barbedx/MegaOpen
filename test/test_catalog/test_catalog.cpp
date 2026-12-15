@@ -81,7 +81,8 @@ struct Reader {
         else if (!strncmp(p, "null", 4))    { p += 4; }
         else if (*p == '-' || (*p >= '0' && *p <= '9')) {
             char* end; v->t = V::Num; v->n = strtod(p, &end);
-            if (end == p) fail(); p = end;
+            if (end == p) fail();
+            p = end;
         } else fail();
         return v;
     }
@@ -123,8 +124,8 @@ static void test_parses()
 
 static void test_required_keys()
 {
-    for (const char* k : {"layouts", "styles", "scenes", "panels", "bleModes", "classes",
-                          "dests", "actions", "panelKeys", "huKeys", "console", "raise", "logTags", "sigGroups"})
+    for (const char* k : {"layouts", "styles", "scenes", "panels", "classes",
+                          "dests", "actions", "panelKeys", "huKeys", "raise", "logTags", "sigGroups"})
         list(k);
     // The head-unit protocol and the group of its own settings (raise.*).
     for (const char* k : {"proto", "protoSet"}) {
@@ -134,7 +135,7 @@ static void test_required_keys()
     }
     const V* e = cat().get("enums");
     TEST_ASSERT_NOT_NULL(e);
-    for (const char* k : {"arrows", "icons", "src", "fmt", "mediaSrc", "canRates", "capModes", "capSpill",
+    for (const char* k : {"arrows", "icons", "src", "fmt", "mediaSrc",
                           "mapSrc", "ruleTriggers", "ruleEffects",
                           "ledOrder", "ledIdle", "ledReact", "logLevels"}) {
         const V* l = e->get(k);
@@ -171,9 +172,9 @@ static void unique(const char* listKey, const char* idKey)
 static void test_ids_unique()
 {
     unique("layouts", "id");   unique("styles", "id");   unique("scenes", "id");
-    unique("panels", "id");    unique("bleModes", "id"); unique("classes", "bit");
+    unique("panels", "id");    unique("classes", "bit");
     unique("dests", "id");     unique("actions", "id");  unique("panelKeys", "id");
-    unique("huKeys", "code");  unique("console", "cmd");   unique("raise", "id");
+    unique("huKeys", "code");  unique("raise", "id");
     unique("sigGroups", "id");
     for (const auto& kv : cat().get("enums")->o) {
         std::set<std::string> seen;
@@ -198,7 +199,6 @@ static void fieldsResolve(const V& fields, const char* where)
 static void test_fields_name_existing_lists()
 {
     for (const auto& l : list("layouts").a) fieldsResolve(*l->get("params"), "layout params");
-    for (const auto& c : list("console").a) fieldsResolve(*c->get("fields"), "console fields");
 }
 
 static void test_layout_panels_exist()
@@ -223,12 +223,13 @@ static void test_wire_hold_only_on_the_detents()
     }
 }
 
-// CarminatConstants.h ScrollIndicator; 0x0C (MeganeCAN's) is never on the wire.
+// CarminatConstants.h ScrollIndicator; 0x0C (MeganeCAN's) is never on the wire, nor
+// 0x00: "no arrows" is the firmware's 0x0F (FUN_090fb424, docs/oem-audit.md row 8).
 static void test_arrows_are_the_wire_values()
 {
     std::set<int> v;
     for (const auto& a : cat().get("enums")->get("arrows")->a) v.insert((int)a->get("v")->n);
-    TEST_ASSERT_TRUE((v == std::set<int>{0x00, 0x07, 0x0B, 0x03}));
+    TEST_ASSERT_TRUE((v == std::set<int>{0x0F, 0x07, 0x0B, 0x03}));
 }
 
 // The RAV4 card renders these fields of every row (web/js/70-car.js).
@@ -257,17 +258,11 @@ static void test_raise_rows_are_complete()
 
 static void test_fixed_ids_the_page_uses()
 {
-    // The plan's fixed literals: scene "custom" last, bleMode "off", action None.
+    // The plan's fixed literals: scene "custom" last, action None.
     TEST_ASSERT_EQUAL_STRING("custom", list("scenes").a.back()->get("id")->s.c_str());
-    bool off = false;
-    for (const auto& m : list("bleModes").a) off |= m->get("id")->s == "off";
-    TEST_ASSERT_TRUE(off);
     const V& none = *list("actions").a.front();
     TEST_ASSERT_EQUAL_STRING("None", none.get("id")->s.c_str());
     TEST_ASSERT_EQUAL(V::Null, none.get("class")->t);
-    TEST_ASSERT_TRUE(Catalog::bleModeKnown("both"));
-    TEST_ASSERT_FALSE(Catalog::bleModeKnown("ancs"));
-    TEST_ASSERT_FALSE(Catalog::bleModeKnown(nullptr));
 }
 
 // `settings`: the registry as the page draws it. Ids unique, every parent a
@@ -309,7 +304,7 @@ static void test_settings_list()
     }
     // The keys the pages already post to /api/settings are registry ids.
     for (const char* k : {"uartEnabled", "pulseMs", "keyPopupMs", "mediaSource", "ancsPopup",
-                          "bleMode", "raise.titleCmd", "huTitleFirst", "huProtocol"})
+                          "raise.titleCmd", "huTitleFirst", "huProtocol"})
         TEST_ASSERT_TRUE_MESSAGE(ids.count(k), k);
 }
 
@@ -332,7 +327,6 @@ static void test_features()
     }
     auto on = [&](const char* id) { const V* v = f->get(id); return v && v->b; };
     TEST_ASSERT_EQUAL(on("display"), !list("layouts").a.empty());
-    TEST_ASSERT_EQUAL(on("display"), !list("console").a.empty());
     TEST_ASSERT_EQUAL(on("display"), !list("panels").a.empty());
     bool usb = false;
     for (const auto& d : list("dests").a) {

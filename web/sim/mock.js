@@ -36,9 +36,9 @@ function envCatalog(c0,F){const c=JSON.parse(JSON.stringify(c0));c.features=F?{.
  const built={uart:F.uart,ams:F.ble,hid:F.ble,res:F.res,usb:F.usb};c.dests=c.dests.filter(d=>d.id!=='usb').map(d=>({...d,built:!!built[d.id]}));
  if(F.usb)c.dests.push({id:'usb',name:'USB',built:true});return c}
 /* маршрути, що є лише з функцією (як #if у WebUi*.cpp); решта — в кожній збірці */
-const GATES=[[/^\/api\/(display|affamap|media)(\/|$)/,F=>F.display],[/^\/api\/ble(\/|$)/,F=>F.display&&F.ble],[/^\/api\/notifications$/,F=>F.ancs],
+const GATES=[[/^\/api\/(display|affamap|media|screens)(\/|$)/,F=>F.display],[/^\/api\/ble(\/|$)/,F=>F.display&&F.ble],[/^\/api\/notifications$/,F=>F.ancs],
  [/^\/api\/can2$/,F=>F.can2],[/^\/api\/can(\/|$)/,F=>F.vehicle],[/^\/api\/cap(\/|$)/,F=>F.capture],[/^\/api\/knobs(\/|$)/,F=>F.knobs],
- [/^\/api\/keymap(\/|$)/,F=>F.matrix],[/^\/api\/res(\/|$)/,F=>F.res],[/^\/api\/logs\/(file|format)$/,F=>F.logfs],[/^\/api\/fw(\/|$)/,F=>F.ghota],[/^\/api\/logpush$/,F=>F.logpush],[/^\/api\/diag$/,F=>F.diag]];
+ [/^\/api\/keymap(\/|$)/,F=>F.matrix],[/^\/api\/res(\/|$)/,F=>F.res],[/^\/api\/logs\/(file|format)$/,F=>F.logfs],[/^\/api\/fw(\/|$)/,F=>F.ghota],[/^\/api\/cloud(\/|$)/,F=>F.logpush],[/^\/api\/diag$/,F=>F.diag]];
 const routeBuilt=p=>{const g=GATES.find(([re])=>re.test(p));return !g||!!g[1](CATALOG.features)};
 const C=CATALOG,LVL=C.enums.logLevels.map(e=>e.name),DESTS=C.dests.map(d=>d.id),DNAME=Object.fromEntries(C.dests.map(d=>[d.id,d.name]));
 const lay=id=>C.layouts.find(l=>l.id===id)||C.layouts.find(l=>l.id==='fullscreen');
@@ -60,6 +60,7 @@ const defRules=()=>[
  {name:'fuel_low',on:true,when:'rises(fuel_low)',pause:300,do:[{effect:'popup',arg:''}]},
  {name:'drive_no_lights',on:true,when:'rises(drive_no_lights)',pause:60,do:[{effect:'popup',arg:'Lights off!'}]},
  {name:'drive_handbrake',on:true,when:'rises(drive_handbrake)',pause:30,do:[{effect:'popup',arg:'Handbrake on!'}]},
+ {name:'door_open',on:true,when:'rises((door_fl || door_fr || door_rl || door_rr || boot) && (rpm > 400 || speed >= 5))',pause:10,do:[{effect:'popup',arg:'Door open!'}]},
  {name:'VOL+ & VOL-',on:false,gesture:{trigger:'combo',keys:['VolUp','VolDown'],taps:3,windowMs:600,swallow:true},when:'',pause:0,do:[{effect:'key',codeHex:'07'}]}];
 const bind=a=>({action:a,code:0});
 const encDef=(on,a)=>({enabled:on,inverted:false,ppd:4,holdMs:600,cw:bind(a[0]),ccw:bind(a[1]),click:bind(a[2]),hold:bind(a[3])});
@@ -68,7 +69,7 @@ const zone=(react)=>({count:5,react,anim:'breathe',leds:Array(8).fill('#00a0ff')
 const defKnobs=()=>({enc:encDef(true,['EncCw','EncCcw','Ok','SrcNext']),enc2:encDef(false,['VolUp','VolDown','Mute','None']),
  led:{enabled:false,order:'grb',brightness:128,holdMs:1500,levelSteps:30,animPeriod:60,rightFirst:false,ringReverse:false,zoneLeds:8,zones:[zone('level'),zone('flash')],
   feet:{count:0,max:144,anim:'static',brightness:96,color:'#ffffff'},maxMilliamps:400}});
-const defSet=()=>({pulseMs:120,uartEnabled:true,uartBaud:'38400',ssid:'HomeWiFi',bleMode:'ams',autoTime:true,ancsPopup:true,mdnsOn:true,wifiAuto:false,remindLightsKmh:10,remindBrakeKmh:5,logTags:'',logWeb:'TRC',logFlash:'DBG',logPush:'TRC',logSerial:'INF',mediaLayout:'info',mediaSource:'auto',
+const defSet=()=>({pulseMs:120,uartEnabled:true,uartBaud:'38400',ssid:'HomeWiFi',bleMode:'ams',autoTime:true,ancsPopup:true,wifiAuto:false,logTags:'',logWeb:'TRC',logFlash:'DBG',logPush:'TRC',logSerial:'INF',mediaLayout:'info',mediaSource:'auto',
  huTitleFirst:true,keyPopup:true,keyPopupMs:1200});
 /* Canbox::Tuning */
 const defTun=()=>({doorsLen:2,steerInvert:0,steerDiv:10,steerClamp:540,fuelUnit:2,tripUnit:2,tripFields:1,histLen:13,radarInvert:0,version:'raise-rav4-1.2   ',titleCmd:0,artistCmd:0});
@@ -89,6 +90,8 @@ const S={
  ble:{bonded:true,connected:true,address:'00:11:22:33:44:55'},
  disp:{type:'carminat',registered:true,phase:'Ready',sessionsLost:1,lastLoss:'AckTimeout',resyncAt:0},
  clk:{src:'',at:''},
+ /* App::Screens: файл редактора (як прийшов) і вибраний профіль */
+ scr:{active:'',text:'',profiles:[]},
  med:{auto:true,style:'classic',scroll:0,scrollMsTitle:700,scrollMsArtist:1400,splashMs:4000,pane:'media',paneAuto:true,paneSpeed:2,paneCycleS:8,ti:0,elapsed:63,playing:true,inj:null,custom:null},
  tracks:[['Нічний Київ','Океан Ельзи',241],['Плине кача','ДахаБраха',214],['Обійми','Океан Ельзи',258]],
  huTrack:['Радіо Рокс','Kozak System — Горить'],
@@ -194,7 +197,7 @@ function destState(){const o={
 const strip=o=>{const x={...o};if(x.live)delete x.code;delete x.press;x.state=!o.live?'off':o.mask?'ok':'muted';return x};
 /* НОВЕ (зріз 4): кожен ланцюг має стабільний code; W — ті самі коди, що в WebUi.cpp (англійське why лише для читача; прошивка його не шле) */
 const W={panel:[['panel_unregistered','registration lost — panel is not completing the handshake'],['panel_ok','']],
- media:[['media_off','media screen is switched off (mediaScreen)'],['media_no_panel','panel is not registered — nothing can be drawn'],['media_no_phone','no phone connected'],['media_no_track','phone connected but has reported no track yet'],['media_ok','']],
+ media:[['media_off','media screen is switched off (screenMode clock)'],['media_no_panel','panel is not registered — nothing can be drawn'],['media_no_source','the track source says nothing (app, head unit or phone)'],['media_no_track','phone connected but has reported no track yet'],['media_ok','']],
  clock:[['clock_off','autoTime is off'],['clock_phone','from the phone (CTS)'],['clock_hu','from the head unit (0x9D)'],['clock_waiting','phone connected, no time received yet'],['clock_no_source','no phone, and no clock from the head unit']],
  keys:[['keys_ok',''],['keys_none','no key event since boot']],ancs:[['ancs_ok',''],['ancs_no_phone','no phone connected'],['ancs_waiting','connected, nothing pushed yet']],
  hu:[['hu_off','uartEnabled is off'],['hu_silent','no frame from the head unit since boot'],['hu_quiet','head unit has gone quiet (link timeout)'],['hu_ok',''],['hu_seen','frames since boot; this build cannot tell how recent']],
@@ -249,7 +252,7 @@ g('/api/settings',()=>{for(const f of C.settings||[])if(f.type!=='group'&&f.type
 /* НОВЕ (план, зріз 4): перезапуск не побічний ефект, а pendingReboot; apPass */
 po('/api/settings',q=>{const s=S.set,ap=q.apPass===undefined?'':String(q.apPass);
  if(ap&&(ap.length<8||ap.length>63))return fail(400,'apPass: pass_len');
- let rb=typeof q.mdnsOn==='boolean'&&q.mdnsOn!==s.mdnsOn;
+ let rb=false;
  /* таблиці реєстру (WebUi.cpp): рядок = клітинки в порядку колонок; рядок чи клітинка, яких не прислали
     (або null), лишаються як були; ті самі тексти помилок */
  let MG=null;if(q.huMessages!==undefined){if(!Array.isArray(q.huMessages)||q.huMessages.length>S.msgs.length)return fail(400,'huMessages: rows_max '+S.msgs.length);
@@ -301,8 +304,12 @@ for(const k of ['text','clock','power','menu','highlight','popup','confirm','msg
  if(k==='clock'&&/^\d{4}$/.test(q.time)&&+q.time.slice(0,2)<24&&+q.time.slice(2)<60)clockFrom('manual',q.time.slice(0,2)+':'+q.time.slice(2));
  emit(2,'PNL',k+' '+JSON.stringify(q));return queued()});
 for(const k of ['release','notify','clear'])po('/api/display/'+k,()=>ok);
-/* вердикти пошуку екрана навігації (WebUi.cpp /api/display/sweep): рядок у лог */
-po('/api/display/sweep',q=>{if(!q.step)return fail(400,'param step');emit(2,'PNL','sweep '+q.step+' = '+q.verdict+(q.note?' '+q.note:''));return ok});
+/* сесія проб дисплея (WebUiDisplay.cpp /api/display/probe): arm, мітки в лог, кадри шини панелі після since */
+S.probe=S.probe||{until:0,seq:0};
+po('/api/display/probe',q=>{const P=S.probe,now=Date.now();if(q.arm!==undefined)P.until=now+Math.min(1800,+q.arm||0)*1000;
+ if(q.mark)emit(2,'PNL','probe '+String(q.mark).slice(0,60));const left=Math.max(0,P.until-now),f=[];
+ if(left&&q.mark&&/ send$/.test(q.mark)){P.seq++;f.push([P.seq,now%1e7,'R',0x551,'30 01 00 A3 A3 A3 A3 A3']);P.seq++;f.push([P.seq,now%1e7+2,'R',0x551,'74 A3 A3 A3 A3 A3 A3 A3'])}
+ return {on:left>0,left,seq:P.seq,lost:0,f}});
 /* НОВЕ: last у /api/affamap, як publishKeyLast у main.cpp: key — рядок таблиці (і порожній), action — id дії;
    рядок без дії (None) не відображено, свій код без дії теж; dests — маска і живий приймач, ГУ ще й має код */
 function pressKey(wire,hold){const r=S.affa.find(x=>x.wire===wire&&x.hold===!!hold),key=r?r.key:'';
@@ -318,6 +325,21 @@ po('/api/display/key',q=>{if(q.code===undefined)return fail(400,'param code');co
  if(B(q.wire)&&B(q.hold)&&(WHEEL.find(k=>parseInt(k.wire,16)===code)||{}).wireHold===false)return fail(400,'held_no_wire');
  if(B(q.wire)){if(!S.disp.registered)return fail(409,'panel_down');emit(2,'PNL','TX key frame 0x'+code.toString(16)+(B(q.hold)?' hold':'')+' (KeySource::Wire)');return queued()}
  pressKey(code,B(q.hold));return queued()});
+/* WebUiScreens.cpp: екрани з редактора (docs/screen-profile.md, схема 1). Перевірка — лише
+   основа (id, mode); слова помилок — у формі Screen::check ("profiles/0/mode: unknown"), до 16 */
+const SCR_MODES=['text','street','info','box','full','msgbox','menu','list','speller','code','clock'];
+g('/api/screens',q=>{const x=S.scr;if(q.file==='1'||q.file==='true')return x.text?{bytes:x.text.length}:fail(404,'no_file');
+ return {active:x.active,ready:true,...(x.text?{bytes:x.text.length}:{}),profiles:x.profiles}});
+po('/api/screens',q=>{const x=S.scr;
+ if(q.active!==undefined){if(q.active==='')x.active='';else if(!x.text)return fail(404,'no_file');else if(!x.profiles.some(o=>o.id===q.active))return fail(404,'no_profile');else x.active=q.active;
+  emit(2,'PNL','[ui] screen profile '+(x.active||'off'));return {ok:true}}
+ const b=q.body||'';if(!b)return fail(400,'param body');if(b.length>96*1024)return fail(400,'too_big');
+ let d;try{d=JSON.parse(b)}catch(e){return fail(400,'bad_json')}
+ const er=[];if(d.schema!==1)er.push('schema: not 1');const ps=Array.isArray(d.profiles)?d.profiles:(er.push('profiles: missing'),[]);
+ ps.forEach((o,i)=>{if(!o||typeof o.id!=='string'||!o.id)er.push('profiles/'+i+'/id: missing');if(!o||!SCR_MODES.includes(o.mode))er.push('profiles/'+i+'/mode: unknown')});
+ if(er.length)return {__status:400,body:{error:'schema',count:er.length,errors:er.slice(0,16)}};
+ x.text=b;x.profiles=ps.map(o=>({id:o.id,name:o.name||'',mode:o.mode}));if(!x.profiles.some(o=>o.id===x.active))x.active='';
+ return {ok:true,count:ps.length}});
 po('/api/display/resync',()=>{S.disp.registered=false;S.disp.resyncAt=now()+3000;S.disp.phase='Handshake';emit(2,'PNL','resync requested');return {ok:true,note:'handshake restarting; watch registered'}});
 g('/api/ble',()=>({mode:S.set.bleMode==='off'?'ams':S.set.bleMode,connected:S.ble.connected,status:S.ble.connected?'connected':'advertising',bonded:S.ble.bonded,address:S.ble.connected?S.ble.address:'',
  ams:{active:amsOn(),connected:S.ble.connected,secured:S.ble.connected,address:S.ble.connected?S.ble.address:'',svc:{ams:true,ancs:true,cts:true}},hid:{active:hidOn(),connected:false,address:''}}));
@@ -556,24 +578,76 @@ po('/api/fw/channel',q=>{if(typeof q.pre!=='boolean')return fail(400,'param pre'
 po('/api/fw/check',()=>{const v=ghView();if(S.wifi.mode!=='sta')return fail(409,'fw_ap');
  if(v.phase==='written')return fail(409,'fw_written');if(v.phase==='checking'||v.phase==='downloading')return fail(409,'fw_running');Object.assign(S.gh,{phase:'checking',at:now(),err:undefined,heapStart:S.heap,heapMin:S.heap});return ok});
 po('/api/fw/install',()=>{const v=ghView();if(v.phase!=='available')return fail(409,'fw_no_newer');Object.assign(S.gh,{phase:'downloading',at:now()+3000,got:0});return ok});
-/* LogPush (src/net/LogPush.cpp): на STA з токеном — файл на хвилину; токен назад не віддається */
-const lpView=()=>{const v=S.lp||(S.lp={on:true,tok:false,repo:'Barbedx/megaopen-logs',files:0,sent:0,at:now(),can:false,canMB:200,canToday:0});
- const live=v.on&&v.tok&&S.wifi.mode==='sta';if(live&&now()-v.at>60000){v.files++;v.sent+=Math.round(rnd(6000,14000));v.at=now()}
- return {state:!v.on||!v.tok?'off':'waiting',on:v.on,hasToken:v.tok,repo:v.repo,device:'mo-4580',status:v.files?201:0,files:v.files,sent:v.sent,lost:0,
-  queued:Math.round(Math.min(now()-v.at,600000)/60000*9000),spool:1048576,okAgoMs:v.files?now()-v.at:0,nextInMs:live?Math.max(0,60000-(now()-v.at)):0,heapMin:S.heap,
-  can:v.can,canMB:v.canMB,canToday:v.canToday,canFile:0,canBudget:v.canToday>=v.canMB*1048576}};
-g('/api/logpush',lpView);
-/* CfgSync (src/net/CfgSync.cpp): копія конфігу авто в тому ж репозиторії */
-const syView=()=>{const v=S.sy||(S.sy={on:true,auto:false,verdict:'unknown',local:'',remote:'',at:0,pushes:0,pulls:0});lpView();
- return {on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:v.verdict,base:v.remote,local:v.local,remote:v.remote,status:v.at?200:0,
-  checkedAgoMs:v.at?now()-v.at+1:0,pushes:v.pushes,pulls:v.pulls,path:S.lp.repo+'/mo-4580/config/car.json',
-  settings:{on:v.on,auto:v.auto,ready:S.lp.tok,busy:false,verdict:'same',base:'',local:'',remote:'',status:0,checkedAgoMs:0,pushes:0,pulls:0,path:S.lp.repo+'/mo-4580/config/settings.json'}}};
-g('/api/cfgsync',syView);
-po('/api/cfgsync',q=>{syView();const v=S.sy;if(typeof q.on==='boolean')v.on=q.on;if(typeof q.auto==='boolean')v.auto=q.auto;
- if(q.do){if(!S.lp.tok)return fail(400,'sync_no_token');if(!v.on)return fail(400,'sync_off');if(!/^(check|pull|push)$/.test(q.do))return fail(400,'do: param');
-  v.at=now();v.local=v.local||'3b18e512dba79e4c8300dd08aeb37f8e728b8dad';
-  if(q.do==='check'&&!v.remote)v.verdict='push';else{v.remote=v.local;v.verdict='same';if(q.do==='pull')v.pulls++;else v.pushes++}}
+/* ---- Хмара (src/net/Cloud.*, WebUiCloud.cpp; docs/design/cloud-sync.md §2.2, §2.6) ----
+   П'ять станів — КОПІЇ test/fixtures/cloud/{ok,no_token,refused,conflict,offline}.json і devices.json
+   (симулятор — один HTML без файлів поруч; спільні приклади для плати й апки лежать там, правити їх — там і тут).
+   Вибір стану: ?cloud=<стан> в адресі або «Хмара» в панелі СИМ. Далі живе: вимикачі, назва, дії, ліміт */
+const CL_REPO='owner/megaopen-logs',SHA_S='3b18e512dba79e4c8300dd08aeb37f8e728b8dad',SHA_C='e9a2c5a1f3b04d7e8c6b2a1f0e9d8c7b6a5f4e3d',SHA_A='0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5';
+const clConn=(state,via,o)=>({state,via,repo:CL_REPO,device:'mo-4580',name:'Mégane CC',hasToken:true,err:'',lastStatus:200,busy:false,...o});
+const clCfg=(id,on,state,okAgoS,acts,sha,o)=>({id,on,dir:'both',state,okAgoS,err:'',acts,path:'mo-4580/config/'+id+'.json',sha,trial:false,...o});
+const clLogs=(on,state,okAgoS,acts,queuedB,lostB,files,err='')=>({id:'logs',on,dir:'up',state,okAgoS,err,acts,queuedB,lostB,files});
+const clCan=(on,state,okAgoS,todayB,budget,err='')=>({id:'can',on,dir:'up',state,okAgoS,err,acts:[],limitMB:200,todayB,budget});
+const CLOUD_FX={
+ ok:{conn:clConn('ok','app'),cats:[clCfg('settings',true,'same',120,['check'],SHA_S),clCfg('car',true,'ahead',60,['check','pull','push'],SHA_C,{autoPull:false}),
+  clCfg('app',true,'same',300,['check'],SHA_A),clLogs(true,'waiting',40,['push'],5120,0,12),clCan(false,'off',null,0,false)]},
+ no_token:{conn:clConn('no_token','wifi',{repo:'Barbedx/megaopen-logs',name:'mo-4580',hasToken:false,lastStatus:0}),cats:[clCfg('settings',true,'unknown',null,[],''),
+  clCfg('car',true,'unknown',null,[],'',{autoPull:false}),clCfg('app',false,'off',null,[],''),clLogs(false,'off',null,[],2048,0,0),clCan(false,'off',null,0,false)]},
+ refused:{conn:clConn('refused','wifi',{err:'push_token',lastStatus:401}),cats:[clCfg('settings',true,'unknown',null,['check'],SHA_S,{err:'sync_http'}),
+  clCfg('car',true,'unknown',null,['check'],SHA_C,{err:'sync_http',autoPull:false}),clCfg('app',false,'off',null,[],''),
+  clLogs(true,'stopped',null,['push'],81920,0,0,'push_token'),clCan(true,'stopped',null,0,false,'push_token')]},
+ conflict:{conn:clConn('ok','wifi',{busy:true}),cats:[clCfg('settings',true,'behind',15,['check','pull','push'],SHA_S,{trial:true}),
+  clCfg('car',true,'conflict',15,['check','pull','push'],SHA_C,{autoPull:true}),clCfg('app',true,'sending',900,[],SHA_A),
+  clLogs(true,'sending',70,['push'],40960,0,31),clCan(true,'waiting',70,209715200,true)]},
+ offline:{conn:clConn('offline','none',{err:'push_net',lastStatus:0}),cats:[clCfg('settings',true,'same',5400,['check'],SHA_S),
+  clCfg('car',true,'same',5400,['check'],SHA_C,{autoPull:false}),clCfg('app',true,'unknown',null,['check'],SHA_A),
+  clLogs(true,'waiting',5400,['push'],1048576,65536,3,'push_net'),clCan(false,'off',null,0,false)]}};
+const CL_DEV=[{id:'mo-4580',name:'Mégane CC',env:'t2can',fw:'1.21.0',boots:412,seen:'2026-12-13T09:41:00Z',self:true},
+ {id:'mo-9A21',name:'Clio друга',env:'t2can',fw:'1.21.0',boots:37,seen:'2026-12-10T18:02:00Z',self:false},
+ {id:'mo-1B2C',name:'mo-1B2C',env:'',fw:'',boots:0,seen:'',self:false}];
+const clStart=()=>{let s=null;try{s=new URLSearchParams(location.search).get('cloud')}catch(x){}return CLOUD_FX[s]?s:'ok'};
+/* стан: копія приклада і мить, від якої ростуть okAgoS */
+const clSet=n=>{S.cl={fx:n,v:JSON.parse(JSON.stringify(CLOUD_FX[n])),at:now()};S.clDev=null};
+const clCur=()=>{if(!S.cl)clSet(clStart());return S.cl};
+const clView=()=>{const c=clCur(),dt=Math.floor((now()-c.at)/1000),v=JSON.parse(JSON.stringify(c.v));
+ for(const x of v.cats)if(x.okAgoS!=null)x.okAgoS+=dt;return v};
+const clCat=id=>clCur().v.cats.find(x=>x.id===id);
+/* дія відбулась: усі okAgoS від цієї миті */
+const clTouch=()=>{const c=clCur(),dt=Math.floor((now()-c.at)/1000);for(const x of c.v.cats)if(x.okAgoS!=null)x.okAgoS+=dt;c.at=now()};
+g('/api/cloud',clView);
+/* POST /api/cloud: {repo?, token?, name?, cats?:{id:{on?, autoPull? (car), limitMB? (can)}}}; помилка — 400 і код */
+po('/api/cloud',q=>{if(!q||typeof q!=='object'||Array.isArray(q))return fail(400,'cl_body');const c=clCur(),n=c.v.conn;
+ if(q.token&&!/^[A-Za-z0-9_]{20,255}$/.test(q.token))return fail(400,'push_token_bad');
+ if(q.repo!==undefined&&!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(q.repo))return fail(400,'push_repo_bad');
+ if(q.name!==undefined&&(typeof q.name!=='string'||[...q.name].length>24||/[\x00-\x1f\x7f]/.test(q.name)))return fail(400,'cl_name');
+ const cats=q.cats||{},F={on:'boolean',autoPull:'boolean',limitMB:'number'};
+ for(const[id,o]of Object.entries(cats)){const x=clCat(id);if(!x||!o||typeof o!=='object')return fail(400,'cl_cat');
+  for(const[f,val]of Object.entries(o)){if(!(f in F)||!(f in x)&&f!=='on'||typeof val!==F[f])return fail(400,'cl_cat');if(f==='limitMB'&&!(val>=1&&val<=5000))return fail(400,'push_can_mb')}}
+ clTouch();
+ if(q.repo!==undefined)n.repo=q.repo;if(q.name!==undefined)n.name=q.name.trim()||n.device;
+ if(q.token){n.hasToken=true;if(n.state==='no_token'||n.state==='refused'){n.state='ok';n.err='';n.lastStatus=200}}
+ for(const[id,o]of Object.entries(cats)){const x=clCat(id);Object.assign(x,o);
+  if(o.on===false){x.state='off';x.acts=[];x.okAgoS=null}
+  else if(o.on===true&&x.state==='off'){x.state=x.dir==='up'?'waiting':'unknown';x.acts=x.id==='logs'?['push']:x.dir==='both'?['check']:[]}
+  if('todayB' in x)x.budget=x.todayB>=x.limitMB*1048576}
  return ok});
+/* POST /api/cloud/act: {what:"sync"} або {cat, what}; кнопки — лише з acts[], інше — cl_what */
+po('/api/cloud/act',q=>{const c=clCur(),n=c.v.conn;
+ if(q.what==='sync'&&q.cat===undefined){if(!n.hasToken)return fail(400,'sync_no_token');clTouch();
+  for(const x of c.v.cats)if(x.on&&x.dir==='both'&&n.state==='ok'){x.state='same';x.acts=['check'];x.okAgoS=0;x.err=''}return ok}
+ const x=clCat(q.cat);if(!x)return fail(400,'cl_cat');if(!(x.acts||[]).includes(q.what))return fail(400,'cl_what');
+ if(!n.hasToken)return fail(400,'sync_no_token');clTouch();
+ if(n.state!=='ok'){x.err=n.err||'sync_net';return ok}
+ if(x.id==='logs'){x.queuedB=0;x.files++;x.okAgoS=0;x.err='';return ok}
+ if(q.what==='check'){if(x.state==='unknown'||x.state==='same'){x.state='same';x.acts=['check']}x.okAgoS=0;return ok}
+ x.state='same';x.acts=['check'];x.trial=false;x.okAgoS=0;x.err='';emit(2,'NET','[sync] '+x.id+' '+(q.what==='pull'?'taken from GitHub':'uploaded'));return ok});
+/* GET /api/cloud/devices[?refresh=1]: refresh одразу відповідає loading, за ~1.5 с — ok. Без токена чи мережі — err */
+g('/api/cloud/devices',q=>{const c=clCur(),n=c.v.conn;let d=S.clDev;
+ if(q.refresh==='1'){d=S.clDev={state:'loading',err:'',at:now()};return {state:'loading',err:'',agoS:null,list:[]}}
+ if(!d)return {state:'idle',err:'',agoS:null,list:[]};
+ if(d.state==='loading'&&now()-d.at>1500){d.state=n.state==='ok'?'ok':'err';d.err=n.state==='ok'?'':n.err||'sync_no_token';d.at=now()}
+ if(d.state==='loading')return {state:'loading',err:'',agoS:null,list:[]};
+ const list=d.state==='ok'?CL_DEV.map(x=>x.self?{...x,name:n.name}:{...x}):[];
+ return {state:d.state,err:d.err,agoS:Math.floor((now()-d.at)/1000),list}});
 /* /api/hu/fields (src/net/WebUiMap.cpp): поля ГУ, їхні правила (S.fm) і значення, що йде */
 /* поля, що спершу вимкнені (Rav4Emitter::defaults) */
 const FM_DEF={eng_temp:1,prnd:1,fuel_pct:1},fmDef=id=>FM_DEF[id]?{from:'off',src:'',mul:1,div:1,add:0}:null;
@@ -594,30 +668,32 @@ g('/api/logs/tags',()=>({tags:['boot','wifi','hu','key','car','push','ota'].map(
 /* /api/gears (src/net/WebUiMap.cpp): живі значення передачі, таблиця, піки навчання */
 g('/api/gears',()=>{const v=S.car&&S.car.speed!==undefined?S.car.speed:4250,r=2100,k=Math.round(v/r*100);
  return {speed:v,rpm:r,ratio:k,gear:k>230?4:3,clutch:0,neutral:0,table:[80,147,207,275,359,431],peaks:[[147,40],[207,95]]}});
-/* /api/tyres (src/net/WebUiMap.cpp, Vehicle::Itpms): колеса наживо, блок росте, калібрування за хвилину */
-const tyView=()=>{const y=S.ty||(S.ty={cal:true,calAt:0,swap:false,bound:true});const v=S.car&&S.car.speed!==undefined?S.car.speed:7100,k=v*2.03;
- const calib=y.calAt&&now()-y.calAt<60000,w=[1.0005,1.0018,0.9995,0.9982].map(x=>Math.round(k*x));if(y.swap)[w[0],w[1],w[2],w[3]]=[w[1],w[0],w[3],w[2]];
- if(y.calAt&&!calib){y.cal=true;y.calAt=0}
- return {state:calib?2:!y.cal?1:4,low:0,why:v<4000?1:0,have:y.cal&&!calib,dev:[1,-2,2,-1],diag:0,blockPct:Math.floor(now()/300)%100,calPct:calib?Math.floor((now()-y.calAt)/600):0,blocks:12,
-  calibrated:y.cal,cal:[5,18,-5,-18],wheels:w,steer:28,speed:v,bound:y.bound,calS:60,blockS:30,thr:S.set.tyreThr??15,barF:S.set.tyreBarF??22,barR:S.set.tyreBarR??20}};
+/* /api/tyres (src/net/WebUiMap.cpp): колеса наживо і прив'язка в мапі */
+const tyView=()=>{const y=S.ty||(S.ty={bound:false});const v=S.car&&S.car.speed!==undefined?S.car.speed:7100,k=v*2.03;
+ return {wheels:y.bound?[1.0005,1.0018,0.9995,0.9982].map(x=>Math.round(k*x)):[null,null,null,null],steer:28,speed:v,bound:y.bound}};
 g('/api/tyres',tyView);
-po('/api/tyres',b=>{const y=(tyView(),S.ty);if(b.calibrate){y.calAt=now();y.cal=false}if(b.swap)y.swap=!y.swap;if(b.bind)y.bound=true;return b.test?{ok:true,bytes:'2E 25 06 C4 16 16 0A 14 FF 44'}:{ok:true}});
-/* CarDiag (src/app/CarDiag.cpp): 21 C1 клімату; проба — одна відповідь, опитування — салон повільно гріється */
+po('/api/tyres',b=>{const y=(tyView(),S.ty);if(b.bind)y.bound=true;return {ok:true}});
+/* CarDiag (src/app/CarDiag.cpp): 21 C1 клімату, поворотники UCH, ремені 0x651; проба — одна відповідь, опитування — салон повільно гріється */
 const dgView=()=>{const v=S.dg||(S.dg={on:false,session:false,interval:5,ok:0,sent:0,last:'',at:0,cabin:9.5,set:20,blower:0,dist:0,recirc:0,ac:0,clear:0});
  if(v.on&&now()-v.at>v.interval*1000){v.at=now();v.sent++;v.ok++;v.last='ok';v.cabin=Math.min(24,v.cabin+0.5)}
  const b=Math.round((v.cabin+40)*2);return {on:v.on,session:v.session,inSession:v.on&&v.session,interval:v.interval,state:v.on?'idle':'off',last:v.last,nrc:0,
   reply:v.last?'61 C1 01 31 02 82 03 64 '+b.toString(16).toUpperCase().padStart(2,'0')+' 14 00 B0':'',lastAgoMs:v.at?now()-v.at:0,ok:v.ok,timeouts:0,negatives:0,bad:0,sent:v.sent,tx:v.on,
-  ...(v.last?{cabin:v.cabin,sun:60}:{})}};
+  ...(v.last?{cabin:v.cabin,sun:60}:{}),
+  uch:{on:!!v.uch,state:v.uch?'idle':'off',last:v.uAt?'ok':'',nrc:0,agoMs:v.uAt?now()-v.uAt:0,ok:v.uAt?1:0,fail:0,
+   ...(v.uAt?{r14:'61 14 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00',right:{open:false,lamp:false,openMem:false},left:{open:false,lamp:true,openMem:true},
+    r15:'61 15 00 2E 01 9A 02 10 00 1C 02 9F 00 00 00 00',curL:46,curR:410,vbat:13.12}:{})},
+  eng:{on:v.eng!==false,state:v.eng!==false?'idle':'off',why:v.eAt?'probe':'boot',agoMs:v.eAt?now()-v.eAt:40000,passes:1,noAnswer:0,flag181:false,flag551:false,run:2,vbat:13.86,dtc:[{code:'P0638',name:'throttle actuator control',status:0x40}],watch:{on:!!v.engw,state:v.engw?'idle':'off',ok:v.engw?42:0,timeouts:0},...(v.engw?{live:{A0:{name:'Trame 01 : Parametres generaux',agoMs:300,fields:[['Tension batterie mesuree','13.86','V'],['Temperature eau mesuree','84.4','C'],['Regime moteur','812','rpm']]},A2:{name:'Trame 03 : Papillon / pedale',agoMs:640,fields:[['Position pedale mesuree','0.0','%'],['Valeur apprise du limp home position papillon piste 1','10.2','%']]}}}:{})},
+  belt:{raw:0x54,drv:0,seat:1,pass:1,agoMs:80}}};
 g('/api/diag',dgView);
+/* OBD-адаптер (CarDiag::obdView, /api/obd): вимикач, дозвіл запису на 10 хв, лічильники */
+const obView=()=>{const o=S.ob||(S.ob={on:false,armAt:0,ok:0});const left=o.armAt?Math.max(0,600-Math.round((now()-o.armAt)/1000)):0;
+ return {on:o.on,armed:left>0,armLeftS:left,standing:true,state:o.on?'idle':'off',ok:o.ok,neg:0,timeouts:0,refused:0,bad:0,ids:['740/760','743/763','744/764','745/765','7E0/7E8']}};
+g('/api/obd',obView);
+po('/api/obd',q=>{obView();const o=S.ob;if(typeof q.on==='boolean'){o.on=q.on;if(!q.on)o.armAt=0}if(typeof q.arm==='boolean'){if(q.arm&&!o.on)return fail(403,'obd_off');o.armAt=q.arm?now():0}return ok});
+po('/api/obd/req',q=>{obView();const o=S.ob;if(!o.on)return fail(403,'obd_off');o.ok++;return {st:'ok',ms:18,rx:'7E8',resp:'61'+String(q.req||'').slice(2,4)+'00'}});
 po('/api/diag',q=>{dgView();const v=S.dg;if(q.interval!==undefined&&!(q.interval>=2&&q.interval<=60))return fail(400,'param interval');
- if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
+ if(typeof q.on==='boolean')v.on=q.on;if(typeof q.session==='boolean')v.session=q.session;if(typeof q.uch==='boolean')v.uch=q.uch;if(typeof q.eng==='boolean')v.eng=q.eng;if(typeof q.engWatch==='boolean')v.engw=q.engWatch;if(q.engProbe){v.eAt=now();emit(2,'CAN','[diag] engine DTC (probe): none')}if(q.uchProbe){v.uAt=now();emit(2,'CAN','[diag] uch 21 14: b6=10 b22=08; right(DF012) ok, left(DF013) LAMP OUT')}if(q.interval!==undefined)v.interval=q.interval;if(q.probe){v.at=now();v.sent++;v.ok++;v.last='ok';emit(2,'CAN','[diag] climate 21C1: cabin '+v.cabin+' C')}
  if(q.sweep){v.at=now();v.sent+=6;v.last='ok';emit(2,'CAN','[diag] sweep done; bus now 808 fps, 61 ids (before 61, lowest during 61)')}return ok});
-po('/api/logpush',q=>{lpView();const v=S.lp;
- if(q.token&&!/^[A-Za-z0-9_]{20,255}$/.test(q.token))return fail(400,'push_token_bad');
- if(q.repo!==undefined&&!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(q.repo))return fail(400,'push_repo_bad');
- const mb=q.canMB!==undefined?+q.canMB:undefined;if(mb!==undefined&&!(mb>=1&&mb<=5000))return fail(400,'push_can_mb');
- if(typeof q.can==='boolean')v.can=q.can;if(mb!==undefined)v.canMB=mb;
- if(typeof q.on==='boolean')v.on=q.on;if(q.token)v.tok=true;if(q.repo!==undefined)v.repo=q.repo;if(q.now)v.at=now()-60001;return ok});
 po('/ota/upload',q=>{if(!q.size)return fail(400,'param file');S.build='ota '+new Date().toISOString().slice(0,16);setTimeout(doBoot,200);return 'OK'});
 function uart(dir,b){const p=b.split(' ');S.hu.count++;S.uartRing.push({dir,cmd:p[1]||'00',len:Math.max(0,p.length-4),total:p.length,at:now(),data:p.slice(3,-1).join(''),ascii:'',u16:false});if(S.uartRing.length>40)S.uartRing.shift()}
 
@@ -645,7 +721,7 @@ for(let i=0;i<20;i++)emit(i%5?2:1,['KEY','BLE','PNL','CAN','CAP','HU','SYS'][i%7
 /* ---- виклик: затримка як у мережі, помилки на замовлення, журнал API ---- */
 const JR=[];
 SIM._call=async function(m,path,params,hdr){
- const [p,qs]=path.split('?');const q=Object.assign(Object.fromEntries(new URLSearchParams(qs||'')),params||{});
+ const [p,qs]=path.split('?');const q=Object.assign(Object.fromEntries(new URLSearchParams(qs||'')),typeof params==='string'?{body:params}:params||{});
  const t0=now();await sleep(p==='/api/wifi/scan'?1800:p==='/ota/upload'?400:60+Math.random()*160);
  if(SIM.offline){JR.unshift({m,p:path,st:0,ms:now()-t0});jrDraw();throw new Error('немає зв’язку з платою')}
  let st=200,body;const fn=R[m+' '+p];
@@ -682,6 +758,7 @@ $('#app').insertAdjacentHTML('afterend',`<aside id="side">
   <div class="row"><div class="l"><b>CAN A</b></div><div class="c"><button class="btn sm" id="simCan" type="button">Мовчить / живе</button></div></div>
   <div class="row"><div class="l"><b>WiFi</b></div><div class="c"><button class="btn sm" id="simAp" type="button">Мережу втрачено → AP</button></div></div>
   <div class="row"><div class="l"><b>Наступний POST</b></div><div class="c"><div class="seg" id="simErr"><button type="button" data-e="0" class="on">200</button><button type="button" data-e="409">409</button><button type="button" data-e="503">503</button></div></div></div>
+  <div class="row"><div class="l"><b>Хмара</b><small>стан з test/fixtures/cloud (?cloud=…)</small></div><div class="c"><select class="in" id="simCl"></select></div></div>
   <div class="row"><div class="l"><b>Плата недоступна</b></div><div class="c"><input type="checkbox" class="sw" id="simOff"></div></div>
  </section>
  <section class="card"><h2><span>Журнал API</span><label class="ck" style="min-height:0;font-size:12px"><input type="checkbox" id="jrPost" checked> лише POST</label></h2><div id="jr"></div></section>
@@ -700,6 +777,8 @@ $('#simLose').onclick=()=>{S.disp.registered=false;S.disp.resyncAt=0;S.disp.sess
 $('#simCan').onclick=()=>{S.can2.quiet=!S.can2.quiet};
 $('#simAp').onclick=()=>{const w=S.wifi;if(w.mode==='sta'){w.mode='ap';w.ip='192.168.4.1'}else{w.mode='sta';w.ssid='HomeWiFi';w.ip='192.168.1.50';w.rssi=-58}};
 $('#simOff').onchange=e=>{SIM.offline=e.target.checked};
+$('#simCl').innerHTML=Object.keys(CLOUD_FX).map(n=>`<option${n===clCur().fx?' selected':''}>${n}</option>`).join('');
+$('#simCl').onchange=e=>{clSet(e.target.value);route()};
 $('#simBtn').onclick=()=>$('#side').classList.toggle('open');$('#simClose').onclick=()=>$('#side').classList.remove('open');
 jrDraw();
 }

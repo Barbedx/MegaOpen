@@ -1,0 +1,65 @@
+{
+  "kind": "megaopen-screen-profiles",
+  "schema": 1,
+  "affaDisplay": "v2.2.0",
+  "profiles": [
+    {
+      "id": "music",
+      "name": "Music: 8 cells beside the picture",
+      "mode": "text",
+      "lines": [
+        { "text": "{media.title}", "anim": "left", "stepMs": 700, "leadMs": 1200 }
+      ],
+      "picture": { "layers": [{ "src": "scene:spectrum" }], "caption": "{media.pos}" },
+      "options": { "icons": [], "source": "none", "format": 96 }
+    },
+    {
+      "id": "car",
+      "name": "Car: three rows, full width",
+      "mode": "full",
+      "lines": [
+        { "text": "{eng_temp:row}" },
+        { "text": "{batt_v:row}" },
+        { "text": "{fuel_level:row}" }
+      ]
+    },
+    {
+      "id": "street",
+      "name": "Street: title, artist, the beat picture",
+      "mode": "street",
+      "lines": [
+        { "text": "{media.title}", "anim": "left", "stepMs": 700 },
+        { "text": "{media.artist}", "anim": "left", "stepMs": 1400 }
+      ],
+      "picture": { "layers": [{ "src": "scene:beat" }], "caption": "{media.pos}", "layout": "guidance" },
+      "options": { "prefix": "" },
+      "timing": { "textMs": 500, "pictureMs": 125 }
+    },
+    {
+      "id": "box_engine",
+      "name": "Box: ENGINE",
+      "mode": "box",
+      "lines": [
+        { "text": "ENGINE" },
+        { "text": "{eng_temp:row}" },
+        { "text": "{batt_v:row}" }
+      ],
+      "picture": { "layers": [{ "src": "icon:thermometer" }] },
+      "options": { "header": "picture" }
+    },
+    {
+      "id": "offroad",
+      "name": "Own: OEM off-road picture, two layers",
+      "mode": "street",
+      "lines": [
+        { "text": "{speed:num} km/h" },
+        { "text": "LOW FUEL", "blink": true, "blinkMs": 500 }
+      ],
+      "picture": {
+        "layers": [{ "src": "oem:block:96" }, { "src": "oem:block:100", "blend": "or" }],
+        "caption": "{fuel_level:5}"
+      },
+      "popup": { "text": "Coolant {eng_temp}", "ms": 3000 }
+    }
+  ]
+}

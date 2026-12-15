@@ -1,4 +1,5 @@
 #include "Catalog.h"
+#include "../utils/Fixed.h"
 #include <stdio.h>
 #include <string.h>
 #include "../Features.h"
@@ -12,9 +13,6 @@
 #include "../cfg/SettingsRegistry.h"
 #include "../vehicle/Signals.h"
 #include "../media/MediaRouter.h"
-#include "../capture/CapFormat.h"
-#include "../capture/CanRecorder.h"
-#include "../bus/Autobaud.h"
 #include "../proto/canbox/Protocol.h"
 #include "../vehicle/DecodeTable.h"
 #include "../sinks/ResistiveMap.h"
@@ -28,26 +26,6 @@
 namespace Catalog
 {
     // ---- the lists with no other owner ----------------------------------------
-
-    // Config.h bleMode; `ams`: AMS, ANCS and CTS run in this mode.
-    struct BleMode { const char* id; const char* name; bool ams; };
-    static const BleMode kBleModes[] = {
-        {"off",      nullptr,                        false},
-        {"ams",      nullptr, true},
-        {"keyboard", nullptr,                       false},
-        {"both",     nullptr,              true},
-        {"app",      nullptr,                       false},   // the app link alone (it runs in every mode but off)
-    };
-
-    bool bleModeKnown(const char* id)
-    {
-        if (id) for (const auto& m : kBleModes) if (!strcmp(id, m.id)) return true;
-        return false;
-    }
-
-    uint8_t bleModeCount() { return sizeof(kBleModes) / sizeof(kBleModes[0]); }
-    const char* bleModeId(uint8_t i)   { return kBleModes[i < bleModeCount() ? i : 0].id; }
-    const char* bleModeName(uint8_t i) { return kBleModes[i < bleModeCount() ? i : 0].name; }
 
 #if FEATURE_DISPLAY_CAN
     // The ids AffaPort::createDisplay() builds and NVS displayType stores.
@@ -90,51 +68,6 @@ namespace Catalog
         return false;
     }
 
-    // The service console: one row per /api/display/<cmd> route in WebUi.cpp
-    // (tools/check_nav.py checks each cmd has one). Fields are its parameters.
-    struct Command { const char* cmd; const char* name; const UiField* fields; uint8_t nFields; };
-    static const UiField kText[]      = {uiText("text", nullptr, 14)};
-    static const UiField kMenu[]      = {uiText("header", nullptr, 26), uiText("row0", nullptr, 26),
-                                         uiText("row1", nullptr, 26), uiEnum("scroll", nullptr, "arrows")};
-    static const UiField kHighlight[] = {uiNum("row", nullptr, 0, 1)};
-    static const UiField kInfo[]      = {uiText("l1", nullptr, 8), uiText("l2", nullptr, 8),
-                                         uiText("l3", nullptr, 8)};
-    static const UiField kFull[]      = {uiText("l1", nullptr, 26), uiText("l2", nullptr, 26),
-                                         uiText("l3", nullptr, 26)};
-    static const UiField kPopup[]     = {uiText("text", nullptr, 16), uiEnum("icon", nullptr, "icons"),
-                                         uiNum("ms", nullptr, 0, 60000)};
-    static const UiField kStyled[]    = {uiText("text", nullptr, 14), uiEnum("icon", nullptr, "icons"),
-                                         uiEnum("src", nullptr, "src"), uiEnum("fmt", nullptr, "fmt")};
-    static const UiField kRaw[]       = {uiText("id", nullptr, 3), uiText("data", nullptr, 960)};
-    static const UiField kConfirm[]   = {uiText("caption", nullptr, 6), uiText("row0", nullptr, 26),
-                                         uiText("row1", nullptr, 26)};
-    static const UiField kMsgbox[]    = {uiText("row0", nullptr, 26), uiText("row1", nullptr, 26),
-                                         uiText("labels", nullptr, 13),
-                                         uiNum("buttons", nullptr, 0, 2), uiNum("selected", nullptr, 0, 1)};
-    static const UiField kSelect[]    = {uiNum("index", nullptr, 0, 1)};
-    static const UiField kNotify[]    = {uiText("title", nullptr, 26), uiText("body", nullptr, 52)};
-    static const UiField kClock[]     = {uiText("time", nullptr, 4)};
-    static const UiField kRelease[]   = {uiNum("ms", nullptr, 0, 60000)};
-    #define FLDS(a) a, (uint8_t)(sizeof(a) / sizeof(a[0]))
-    static const Command kConsole[] = {
-        {"text",         nullptr,                   FLDS(kText)},
-        {"menu",         nullptr,                    FLDS(kMenu)},
-        {"highlight",    nullptr,     FLDS(kHighlight)},
-        {"info",         nullptr,                FLDS(kInfo)},
-        {"fullscreen",   nullptr,            FLDS(kFull)},
-        {"popup",        nullptr,                   FLDS(kPopup)},
-        {"styled",       nullptr,       FLDS(kStyled)},
-        {"raw",          nullptr,       FLDS(kRaw)},
-        {"confirm",      nullptr,                  FLDS(kConfirm)},
-        {"msgbox",       nullptr,        FLDS(kMsgbox)},
-        {"selectbutton", nullptr, FLDS(kSelect)},
-        {"notify",       nullptr,              FLDS(kNotify)},
-        {"clock",        nullptr,                FLDS(kClock)},
-        {"release",      nullptr,   FLDS(kRelease)},
-        {"clear",        nullptr,   nullptr, 0},
-        {"abort",        nullptr,          nullptr, 0},
-    };
-    #undef FLDS
 #else
     uint8_t panelCount() { return 0; }
     const char* panelId(uint8_t)   { return ""; }
@@ -146,24 +79,20 @@ namespace Catalog
     // affamap; ble (with display) = /api/ble; ancs = /api/notifications;
     // vehicle = /api/can*; can2 = /api/can2; capture = /api/cap*;
     // knobs = /api/knobs*; matrix = /api/keymap*; res = /api/res*; logfs =
-    // /api/logs/file; ghota = /api/fw*; logpush = /api/logpush; usb and uart = routing destinations.
+    // /api/logs/file; ghota = /api/fw*; logpush = /api/cloud* («Хмара»: the
+    // log, the CAN recording and the config files on GitHub; the id is kept so
+    // the page's has('logpush') holds); usb and uart = routing destinations.
     // Macros, routing, the map and the Raise console are in every image.
     #define FEATURE_ROW(id, m) {id, #m, (m) != 0}
     const Feature FEATURES[] = {
         FEATURE_ROW("display", FEATURE_DISPLAY_CAN),
-        FEATURE_ROW("ble",     FEATURE_BLE),
-        FEATURE_ROW("ancs",    FEATURE_ANCS),
         FEATURE_ROW("vehicle", FEATURE_VEHICLE_CAN),
         FEATURE_ROW("can2",    FEATURE_CAN2),
-        FEATURE_ROW("capture", FEATURE_CAPTURE),
         FEATURE_ROW("knobs",   FEATURE_KNOBS),
         FEATURE_ROW("matrix",  FEATURE_MATRIX),
         FEATURE_ROW("res",     FEATURE_RESISTIVE_KEYS),
-        FEATURE_ROW("logfs",   FEATURE_LOGFS),
         FEATURE_ROW("usb",     FEATURE_USB_HID),
         FEATURE_ROW("uart",    FEATURE_CANBOX_UART),
-        FEATURE_ROW("ghota",   FEATURE_GH_OTA),
-        FEATURE_ROW("logpush", FEATURE_LOG_PUSH),
         FEATURE_ROW("diag",    FEATURE_DIAG),
     };
     #undef FEATURE_ROW
@@ -379,24 +308,7 @@ namespace Catalog
                 j.obj().ks("v", r.id).kso("name", r.name).kb("pick", r.pick).kb("ams", r.ams).endObj();
             j.endArr();
 
-            // 0 = autobaud; then the rates it probes, slowest first.
-            uint32_t rates[Bus::Autobaud::N_RATES];
-            for (uint8_t i = 0; i < Bus::Autobaud::N_RATES; ++i) rates[i] = Bus::Autobaud::rateAt(i);
-            for (uint8_t i = 1; i < Bus::Autobaud::N_RATES; ++i)
-                for (uint8_t k = i; k > 0 && rates[k] < rates[k - 1]; --k) {
-                    const uint32_t t = rates[k]; rates[k] = rates[k - 1]; rates[k - 1] = t;
-                }
-            j.k("canRates").arr().obj().kn("v", 0).kso("name", nullptr).endObj();
-            for (uint32_t r : rates) {
-                char b[8];
-                if (r % 1000000 == 0) snprintf(b, sizeof(b), "%luM", (unsigned long)(r / 1000000));
-                else snprintf(b, sizeof(b), "%luk", (unsigned long)(r / 1000));
-                j.obj().kn("v", (long)r).kso("name", b).endObj();
-            }
-            j.endArr();
 
-            names(j, "capModes", CapFormat::MODE_NAMES);
-            names(j, "capSpill", Capture::SPILL_NAMES);
 
             // The KEY1/KEY2 ladder's spin modes, by the number /api/res uses.
             j.k("resSpin").arr();
@@ -439,8 +351,8 @@ namespace Catalog
             // `classes`: the class bits the sink has commands for.
             j.k("dests").arr();
             j.obj().ks("id", DEST_IDS[DEST_UART]).kso("name", nullptr).kb("built", FEATURE_CANBOX_UART).kn("classes", DEST_CLASSES[DEST_UART]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_AMS]).kso("name", "iPhone").kb("built", FEATURE_BLE).kn("classes", DEST_CLASSES[DEST_AMS]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_HID]).kso("name", "HID").kb("built", FEATURE_BLE).kn("classes", DEST_CLASSES[DEST_HID]).endObj();
+            j.obj().ks("id", DEST_IDS[DEST_AMS]).kso("name", "iPhone").kb("built", false).kn("classes", DEST_CLASSES[DEST_AMS]).endObj();
+            j.obj().ks("id", DEST_IDS[DEST_HID]).kso("name", "HID").kb("built", false).kn("classes", DEST_CLASSES[DEST_HID]).endObj();
             j.obj().ks("id", DEST_IDS[DEST_RES]).kso("name", nullptr).kb("built", FEATURE_RESISTIVE_KEYS).kn("classes", DEST_CLASSES[DEST_RES]).endObj();
 #if FEATURE_USB_HID
             j.obj().ks("id", DEST_IDS[DEST_USB]).kso("name", "USB").kb("built", true).kn("classes", DEST_CLASSES[DEST_USB]).endObj();
@@ -514,22 +426,8 @@ namespace Catalog
 #endif
         j.endArr();
 
-        j.k("bleModes").arr();
-        for (const auto& m : kBleModes) j.obj().ks("id", m.id).kso("name", m.name).kb("ams", m.ams).endObj();
-        j.endArr();
-
         settings(j);
         keys(j);
-
-        j.k("console").arr();
-#if FEATURE_DISPLAY_CAN
-        for (const auto& c : kConsole) {
-            j.obj().ks("cmd", c.cmd).kso("name", c.name);
-            fields(j, "fields", c.fields, c.nFields);
-            j.endObj();
-        }
-#endif
-        j.endArr();
 
         // Every field the active head-unit protocol carries (Protocol.h): min
         // and max with the decimal point placed, as the page types and shows
@@ -551,8 +449,8 @@ namespace Catalog
             char lo[16], hi[16];
             j.obj().ks("id", t.id).ks("group", t.group).kso("name", t.name).ks("unit", t.unit)
                 .ks("cmd", t.cmd).ks("kind", t.boolean ? "b" : "n")
-                .k("min").lit(Canbox::fmtFixed(lo, sizeof(lo), t.min, t.dec))
-                .k("max").lit(Canbox::fmtFixed(hi, sizeof(hi), t.max, t.dec))
+                .k("min").lit(Fixed::text(lo, sizeof(lo), t.min, t.dec))
+                .k("max").lit(Fixed::text(hi, sizeof(hi), t.max, t.dec))
                 .kn("dec", t.dec);
             j.endObj();
         }

@@ -1,0 +1,11 @@
+{
+  "state": "ok", "err": "", "agoS": 5,
+  "list": [
+    { "id": "mo-4580", "name": "Mégane CC", "env": "t2can", "fw": "1.21.0", "boots": 412,
+      "seen": "2026-12-13T09:41:00Z", "self": true },
+    { "id": "mo-9A21", "name": "Clio друга", "env": "t2can", "fw": "1.21.0", "boots": 37,
+      "seen": "2026-12-10T18:02:00Z", "self": false },
+    { "id": "mo-1B2C", "name": "mo-1B2C", "env": "", "fw": "", "boots": 0,
+      "seen": "", "self": false }
+  ]
+}

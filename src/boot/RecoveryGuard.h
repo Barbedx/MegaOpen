@@ -1,0 +1,113 @@
+#pragma once
+#include <stdint.h>
+
+// The recovery image's own watchdogs (docs/design/megaopen-2.0.md §14, 1b).
+// Pure: the numbers and the liveness rule; src/recovery/RecoveryWatch.cpp
+// sends the probes, feeds the task watchdog and restarts.
+//
+// A hang in the recovery image becomes a restart into the recovery image:
+// a stuck task under the task WDT panics (reset `task_wdt`, sorted Crash),
+// a task that stops answering its probe is restarted with esp_restart()
+// (`sw`, Soft). Neither leaves recovery: onRecoveryStart (BootLogic.h)
+// returns to main only for a Manual entry at a power-on or brown-out, and the
+// NVS mark (`why`) is not touched. Main's crash counter never sees them: it
+// lives in main's RTC record, which the recovery image does not read or
+// write, and the way back to main is esp_restart() (Soft, which clears it).
+namespace Boot
+{
+    namespace RecoveryGuard
+    {
+        // The task WDT (the loop task, IDLE0, IDLE1): panic after this.
+        static constexpr uint32_t TWDT_S = 5;
+        // The loop gives IDLE1 a tick this often: a transfer can keep it
+        // notified for the whole image, and IDLE1 is under the WDT.
+        static constexpr uint32_t YIELD_MS = 500;
+
+        // A probe goes to a task this often (one outstanding at a time).
+        static constexpr uint32_t PROBE_MS = 1000;
+        // TinyUSB's task (`usbd`) runs a deferred call within milliseconds;
+        // the longest it may wait is a flash erase on the other core.
+        static constexpr uint32_t USB_STALE_MS = 5000;
+        // The httpd task: one request at a time, a send may wait 5 s for a
+        // slow client; a page upload excuses it while its transfer is open
+        // (the session's own TIMEOUT_MS bounds that), then the handler's
+        // recv timeout (10 s) ends it.
+        static constexpr uint32_t WEB_STALE_MS = 30000;
+        // A lost probe (a loopback datagram) is sent again after this.
+        static constexpr uint32_t WEB_RESEND_MS = 5000;
+        // The AP is checked this often; lost twice in a row: restart.
+        static constexpr uint32_t AP_CHECK_MS = 5000;
+        static constexpr uint8_t  AP_LOST_LIMIT = 2;
+
+        // One task's liveness by probe and answer. The task counts its
+        // answers (a word it alone writes); the loop passes the count in.
+        class Liveness {
+        public:
+            enum class Do : uint8_t { Nothing, Probe, Stale };
+
+            Liveness(uint32_t staleMs, uint32_t resendMs) : _stale(staleMs), _resend(resendMs) {}
+
+            void begin(uint32_t now, uint32_t answers)
+            {
+                _answers = answers;
+                _aliveAt = now;
+                _sentAt = now;
+                _out = false;
+            }
+
+            // `busy`: the task is away on a job that has its own timeout (an
+            // open page upload); it counts as alive meanwhile.
+            Do pass(uint32_t now, uint32_t answers, bool busy)
+            {
+                if (answers != _answers) {
+                    _answers = answers;
+                    _aliveAt = now;
+                    _out = false;
+                }
+                if (busy) _aliveAt = now;
+                // Signed: `now` may be a few ms older than the last answer.
+                if ((int32_t)(now - _aliveAt) >= (int32_t)_stale) return Do::Stale;
+                const int32_t since = (int32_t)(now - _sentAt);
+                if (!_out ? since >= (int32_t)PROBE_MS : (_resend && since >= (int32_t)_resend)) {
+                    _sentAt = now;
+                    _out = true;
+                    return Do::Probe;
+                }
+                return Do::Nothing;
+            }
+
+            uint32_t silentMs(uint32_t now) const { return now - _aliveAt; }
+
+        private:
+            uint32_t _stale, _resend;
+            uint32_t _answers = 0;
+            uint32_t _aliveAt = 0, _sentAt = 0;
+            bool     _out = false;
+        };
+
+        // A liveness restart waits while a transfer is open: it is progressing
+        // (or the session's timeout closes it within TIMEOUT_MS), and killing it
+        // would leave a half-written slot for nothing.
+        inline bool restartNow(bool stale, bool transferOpen) { return stale && !transferOpen; }
+
+        // The AP: lost when the WiFi driver says it is not in AP mode or does
+        // not answer. Only an AP that came up at start is watched (a board
+        // whose AP never starts would otherwise restart forever and lose its
+        // USB path too).
+        class ApWatch {
+        public:
+            void begin(bool upAtStart) { _watch = upAtStart; _lost = 0; }
+            // True: restart.
+            bool check(bool up)
+            {
+                if (!_watch) return false;
+                _lost = up ? 0 : (uint8_t)(_lost + 1);
+                return _lost >= AP_LOST_LIMIT;
+            }
+
+        private:
+            bool    _watch = false;
+            uint8_t _lost = 0;
+        };
+    }
+}

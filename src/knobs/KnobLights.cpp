@@ -157,6 +157,8 @@ namespace Knobs
 
     Rgb Lights::target(uint8_t zone, uint8_t i, uint32_t nowMs) const
     {
+        Rgb app;
+        if (_ovr.color(zone, i, nowMs, app)) return app;
         const Zone& zc = _c.zone[zone];
         const ZoneState& s = _z[zone];
         const Rgb rest = resting(zone, i, nowMs);

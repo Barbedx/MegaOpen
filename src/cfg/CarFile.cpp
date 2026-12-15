@@ -1,5 +1,6 @@
 #include "CarFile.h"
 #include "../utils/Hex.h"
+#include "../diag/ObdGate.h"
 #include <initializer_list>
 #include <stdio.h>
 #include <string.h>
@@ -22,13 +23,36 @@ namespace CarFile
         const char* copied(const char* s) { return s; }
     }
 
-    void putDecode(JsonObject car, const Vehicle::DecodeTable& t)
+    namespace
     {
-        JsonObject d = car["decode"].to<JsonObject>();
-        JsonArray rows = d["rows"].to<JsonArray>();
-        char b[256];
-        for (uint16_t i = 0; i < t.row.size(); ++i) {
-            const Vehicle::DecodeRow& r = t.row[i];
+        bool sameRow(const Vehicle::DecodeRow& a, const Vehicle::DecodeRow& b)
+        {
+            return a.canId == b.canId && a.startByte == b.startByte && a.numBytes == b.numBytes &&
+                   a.shift == b.shift && a.mask == b.mask && a.mul == b.mul && a.div == b.div &&
+                   a.add == b.add && a.sig == b.sig && a.flags == b.flags && a.holdMs == b.holdMs;
+        }
+
+        // Does `t` bind `sig` exactly as `f` does: the same rows (any order) and the same constant.
+        bool sameBinding(const Vehicle::DecodeTable& t, const Vehicle::DecodeTable& f, uint8_t sig)
+        {
+            uint16_t nt = 0, nf = 0;
+            for (uint16_t i = 0; i < t.row.size(); ++i) if (t.row[i].sig == sig) ++nt;
+            for (uint16_t i = 0; i < f.row.size(); ++i) if (f.row[i].sig == sig) ++nf;
+            if (nt != nf) return false;
+            for (uint16_t i = 0; i < t.row.size(); ++i) {
+                if (t.row[i].sig != sig) continue;
+                bool found = false;
+                for (uint16_t j = 0; j < f.row.size() && !found; ++j) found = sameRow(t.row[i], f.row[j]);
+                if (!found) return false;
+            }
+            const int kt = t.constOf(sig), kf = f.constOf(sig);
+            if ((kt < 0) != (kf < 0)) return false;
+            return kt < 0 || t.k[kt].value == f.k[kf].value;
+        }
+
+        void putRow(JsonArray rows, const Vehicle::DecodeRow& r)
+        {
+            char b[256];
             JsonObject o = rows.add<JsonObject>();
             o["sig"] = nameOf(r.sig);
             Vehicle::DecodeJson::canJson(b, sizeof(b), r);
@@ -43,20 +67,50 @@ namespace CarFile
             if ((c["len"] | 1) == 1) c.remove("len");
             o["can"] = c;
         }
+    }
+
+    void putDecode(JsonObject car, const Vehicle::DecodeTable& t)
+    {
+        // Only what differs from the factory, signal by signal: its rows, its
+        // constant, or "off" (the factory binds it, the owner does not). A
+        // signal the file does not name takes the factory's binding, so a row
+        // a newer firmware adds is live without a "back to factory".
+        Vehicle::DecodeTable f;
+        f.factory();
+        JsonObject d = car["decode"].to<JsonObject>();
+        JsonArray rows = d["rows"].to<JsonArray>();
         JsonArray ks = d["consts"].to<JsonArray>();
-        for (uint16_t i = 0; i < t.k.size(); ++i) {
-            JsonObject o = ks.add<JsonObject>();
-            o["sig"]   = nameOf(t.k[i].sig);
-            o["value"] = t.k[i].value;
+        JsonArray off = d["off"].to<JsonArray>();
+        for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) {
+            if (sameBinding(t, f, s)) continue;
+            bool any = false;
+            for (uint16_t i = 0; i < t.row.size(); ++i) if (t.row[i].sig == s) { putRow(rows, t.row[i]); any = true; }
+            const int k = t.constOf(s);
+            if (k >= 0) {
+                JsonObject o = ks.add<JsonObject>();
+                o["sig"]   = nameOf(s);
+                o["value"] = t.k[k].value;
+                any = true;
+            }
+            if (!any) off.add(nameOf(s));
         }
     }
 
     const char* getDecode(JsonObjectConst car, Vehicle::DecodeTable& t, uint16_t& skipped)
     {
-        t = Vehicle::DecodeTable{};
+        t.factory();
         skipped = 0;
         JsonObjectConst d = car["decode"].as<JsonObjectConst>();
         if (d.isNull()) return "decode: missing";
+        // The owner's signals: each loses the factory's binding once, then
+        // takes the file's rows (several rows of one signal add up).
+        bool cleared[Vehicle::SIG_COUNT] = {};
+        auto clear = [&](uint8_t sig) { if (!cleared[sig]) { t.unbind(sig); cleared[sig] = true; } };
+        for (JsonVariantConst v : d["off"].as<JsonArrayConst>()) {
+            const uint8_t sig = sigOf(v);
+            if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
+            clear(sig);
+        }
         for (JsonObjectConst o : d["rows"].as<JsonArrayConst>()) {
             const uint8_t sig = sigOf(o["sig"]);
             if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
@@ -66,6 +120,7 @@ namespace CarFile
                 return why;
             }
             r.sig = sig;
+            clear(sig);
             // Appended unsorted, sorted once at the end.
             if (t.row.size() >= Vehicle::DecodeTable::MAX_ROWS || !t.row.push(r)) {
                 t = Vehicle::DecodeTable{};
@@ -76,6 +131,7 @@ namespace CarFile
             const uint8_t sig = sigOf(o["sig"]);
             if (sig >= Vehicle::SIG_COUNT) { ++skipped; continue; }
             if (!o["value"].is<int32_t>()) { t = Vehicle::DecodeTable{}; return "decode.consts.value: param"; }
+            clear(sig);
             if (!t.addConst(sig, o["value"].as<int32_t>())) { t = Vehicle::DecodeTable{}; return Vehicle::DecodeTable::WHY_CONSTS; }
         }
         t.sortRows();
@@ -116,6 +172,57 @@ namespace CarFile
     {
         JsonArray a = car["formulas"].to<JsonArray>();
         for (uint16_t i = 0; i < set.rows.size(); ++i) formulaRowTo(a.add<JsonObject>(), set.rows[i]);
+    }
+
+    // Version 1 -> 2: the driving reminders' rows into `formulas` (upgrade()).
+    void upgradeTo2(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
+
+    bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh)
+    {
+        const int v = car["v"] | 0;
+        if (v >= VERSION) return false;
+        if (v < 2) upgradeTo2(car, lightsKmh, brakeKmh);
+        if (v < 3 && car["rules"].is<JsonArray>()) {
+            const JsonArray rulesArr = car["rules"].as<JsonArray>();
+            for (JsonObject o : rulesArr) {
+                if (strcmp(o["name"] | "", "fuel_low") || strcmp(o["when"] | "", "rises(fuel_low)")) continue;
+                o["when"] = Vehicle::RuleSet::FUEL_LOW_WHEN;
+                if ((o["pause"] | 0) == 300) o["pause"] = Vehicle::RuleSet::FUEL_LOW_PAUSE_S;
+            }
+        }
+        // 4: a saved rule set gains the factory's door rule (none = the factory
+        // set, which has it); one already named so is the owner's and stays.
+        if (v < 4 && car["rules"].is<JsonArray>()) {
+            JsonArray a = car["rules"].as<JsonArray>();
+            bool there = false;
+            for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", Vehicle::RuleSet::DOOR_OPEN);
+            if (!there && a.size() < Vehicle::RuleSet::MAX_ROWS) ruleRowTo(a.add<JsonObject>(), Vehicle::RuleSet::doorOpen());
+        }
+        car["v"] = VERSION;
+        return true;
+    }
+
+    void upgradeTo2(JsonObject car, int16_t lightsKmh, int16_t brakeKmh)
+    {
+        using Vehicle::FormulaSet;
+        const uint8_t l = lightsKmh < 0 ? FormulaSet::LIGHTS_KMH : (uint8_t)lightsKmh;
+        const uint8_t b = brakeKmh < 0 ? FormulaSet::BRAKE_KMH : (uint8_t)brakeKmh;
+        const Vehicle::FormulaRow rows[2] = {FormulaSet::noLights(l), FormulaSet::handbrake(b)};
+        if (car["formulas"].is<JsonArray>()) {
+            JsonArray a = car["formulas"].as<JsonArray>();
+            for (const Vehicle::FormulaRow& r : rows) {
+                bool there = false;
+                for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", r.name);
+                if (!there) formulaRowTo(a.add<JsonObject>(), r);
+            }
+        } else if (l != FormulaSet::LIGHTS_KMH || b != FormulaSet::BRAKE_KMH) {
+            FormulaSet set;
+            set.factory();
+            for (uint16_t i = 0; i < set.rows.size(); ++i)
+                for (const Vehicle::FormulaRow& r : rows)
+                    if (!strcmp(set.rows[i].name, r.name)) set.rows[i] = r;
+            putFormulas(car, set);
+        }
     }
 
     const char* getFormulas(JsonObjectConst car, Vehicle::FormulaSet& set)
@@ -355,6 +462,98 @@ namespace CarFile
             }
             if (clear) continue;
             if (!m.set(r)) { m.clearAll(); return "rows_max 29"; }
+        }
+        return nullptr;
+    }
+}
+
+namespace CarFile
+{
+    void watchRowTo(JsonObject o, const Diag::Ddt::Row& r)
+    {
+        char tx[8], req[16];
+        snprintf(tx, sizeof(tx), "%03X", (unsigned)r.tx);
+        static const char H[] = "0123456789ABCDEF";
+        size_t k = 0;
+        for (uint8_t i = 0; i < r.n && k + 2 < sizeof(req); ++i) { req[k++] = H[r.req[i] >> 4]; req[k++] = H[r.req[i] & 15]; }
+        req[k] = 0;
+        o["tx"] = tx;
+        o["req"] = req;
+        o["ms"] = r.intervalMs;
+        o["byte"] = r.ex.byte;
+        o["bit"] = r.ex.bit;
+        o["len"] = r.ex.len;
+        o["signed"] = r.ex.sign;
+        o["mul"] = r.ex.mul;
+        o["div"] = r.ex.div;
+        o["add"] = r.ex.add;
+        o["name"] = r.name;
+        o["unit"] = r.unit;
+        o["dec"] = r.decimals;
+    }
+
+    const char* watchRowFrom(JsonObjectConst o, Diag::Ddt::Row& r)
+    {
+        r = Diag::Ddt::Row();
+        const char* tx = o["tx"] | "";
+        const char* req = o["req"] | "";
+        char* end = nullptr;
+        r.tx = strtoul(tx, &end, 16);
+        if (!tx[0] || strlen(tx) > 3 || !end || *end) return "watch: tx";
+        const size_t hn = strlen(req);
+        if (!hn || hn % 2 || hn / 2 > sizeof(r.req)) return "watch: req";
+        for (size_t i = 0; i < hn / 2; ++i) {
+            const int a = Hex::nibble(req[2 * i]), b = Hex::nibble(req[2 * i + 1]);
+            if (a < 0 || b < 0) return "watch: req";
+            r.req[i] = (uint8_t)(a << 4 | b);
+        }
+        r.n = (uint8_t)(hn / 2);
+        // The watch reads only: the adapter's read tier, never armed (Diag::Obd::check).
+        if (Diag::Obd::check(r.tx, r.req, r.n, false, false) != Diag::Obd::Verdict::Ok) return "watch: not_read";
+        r.intervalMs = o["ms"] | 1000;
+        const int byte = o["byte"] | 1, bit = o["bit"] | 0, len = o["len"] | 8;
+        if (byte < 1 || byte > 255 || bit < 0 || bit > 7 || len < 1 || len > 32) return "watch: bits";
+        r.ex.byte = (uint8_t)byte;
+        r.ex.bit = (uint8_t)bit;
+        r.ex.len = (uint8_t)len;
+        r.ex.sign = o["signed"] | false;
+        r.ex.mul = o["mul"] | 1;
+        r.ex.div = o["div"] | 1;
+        r.ex.add = o["add"] | 0;
+        if (!r.ex.div) return "watch: div";
+        const char* name = o["name"] | "";
+        const size_t nn = strlen(name);
+        if (!nn || nn > Diag::Ddt::NAME_LEN) return "watch: name";
+        for (size_t i = 0; i < nn; ++i) {
+            const char ch = name[i];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) return "watch: name";
+        }
+        // A built-in's name stays the built-in's.
+        const uint8_t s = Vehicle::sigByName(name);
+        if (s < Vehicle::SIG_DDT_0 || (s > Vehicle::SIG_DDT_LAST && s < Vehicle::SIG_COUNT)) return "watch: name";
+        strcpy(r.name, name);
+        strncpy(r.unit, o["unit"] | "", sizeof(r.unit) - 1);
+        const int dec = o["dec"] | 0;
+        r.decimals = (uint8_t)(dec < 0 ? 0 : dec > 3 ? 3 : dec);
+        return nullptr;
+    }
+
+    void putWatch(JsonObject car, const Diag::Ddt::RowSet& set)
+    {
+        JsonArray a = car["watch"].to<JsonArray>();
+        for (uint8_t i = 0; i < set.n; ++i) watchRowTo(a.add<JsonObject>(), set.rows[i]);
+    }
+
+    const char* getWatch(JsonObjectConst car, Diag::Ddt::RowSet& set)
+    {
+        set.n = 0;
+        if (!car["watch"].is<JsonArrayConst>()) return "watch: missing";
+        for (JsonObjectConst o : car["watch"].as<JsonArrayConst>()) {
+            if (set.n >= Diag::Ddt::ROWS) { set.n = 0; return "watch: rows"; }
+            if (const char* why = watchRowFrom(o, set.rows[set.n])) { set.n = 0; return why; }
+            for (uint8_t k = 0; k < set.n; ++k)
+                if (!strcmp(set.rows[k].name, set.rows[set.n].name)) { set.n = 0; return "watch: name"; }
+            ++set.n;
         }
         return nullptr;
     }

@@ -1,10 +1,12 @@
 #include <unity.h>
 #include <string.h>
 #include <vector>
-#include "diag/ClimDiag.h"
+#include "diag/EngStop.h"
+#include "diag/Scheduler.h"
 
-// The one transmit on the car bus (src/diag/ClimDiag.h): what goes out, what
-// a reply must look like, and that nothing else ever leaves.
+// The board's own transmit on the car bus in 2.0 (src/diag/EngStop.h): the
+// engine stop-frame `17 FF 00` and its trigger; what goes out, what a reply
+// must look like, and that nothing else ever leaves by the board's own will.
 
 using namespace Diag;
 
@@ -19,9 +21,41 @@ namespace
         g_sent.push_back(Sent{id, std::vector<uint8_t>(d, d + len)});
         return true;
     }
-    const uint8_t REQ[] = {0x21, 0xC1};
+    const uint8_t REQ[] = {0x17, 0xFF, 0x00};
 
-    void rx(Exchange& e, std::initializer_list<uint8_t> b, uint32_t now, uint32_t id = CLIM_RESP)
+    // The stop-frame's Port on a scheduler of its own (src/diag/Scheduler.h),
+    // in Exchange's call shape: a live bus, the request sent at once, the
+    // reply's frames routed.
+    bool txOk(bool, uint32_t, void*) { return true; }
+    class Exchange {
+    public:
+        using Status = Port::Status;
+        Exchange(SendFn send, void* ctx, uint32_t req = ENG_REQ, uint32_t resp = ENG_RESP)
+            : _s(send, txOk, ctx), _p(req, resp, _room, REPLY_MAX, REPLY_TIMEOUT_MS) { _s.add(_p); }
+        bool start(const uint8_t* r, uint8_t n, uint32_t now)
+        {
+            alive(now);
+            if (!_p.start(r, n, now)) return false;
+            run(now);
+            return _p.status() != Status::SendFailed;
+        }
+        void onFrame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t now) { _s.frame(id, d, len, now); run(now); }
+        void tick(uint32_t now) { alive(now); run(now); }
+        void clear() { _p.clear(); }
+        Status         status() const { return _p.status(); }
+        uint8_t        nrc() const { return _p.nrc(); }
+        const uint8_t* reply() const { return _p.reply(); }
+        uint8_t        replyLen() const { return (uint8_t)_p.replyLen(); }
+    private:
+        void alive(uint32_t now) { static const uint8_t z[2] = {0, 0}; _s.frame(0x354, z, 2, now); }
+        void run(uint32_t now) { _s.tick(now, false, false, _tx); _tx = _s.transmitting(); }
+        Scheduler _s;
+        uint8_t   _room[REPLY_MAX] = {};
+        Port      _p;
+        bool      _tx = false;
+    };
+
+    void rx(Exchange& e, std::initializer_list<uint8_t> b, uint32_t now, uint32_t id = ENG_RESP)
     {
         std::vector<uint8_t> v(b);
         e.onFrame(id, v.data(), (uint8_t)v.size(), now);
@@ -31,167 +65,278 @@ namespace
 void setUp() { g_sent.clear(); g_sendOk = true; }
 void tearDown() {}
 
-void test_only_the_sweeps_four_requests_are_allowed_and_nothing_else_leaves()
+void test_the_board_asks_only_17_ff_00_of_the_engine()
 {
-    Exchange e(fakeSend, nullptr);
-    const uint8_t clear[] = {0x14, 0xFF, 0x00}, other[] = {0x21, 0xC3}, prog[] = {0x10, 0x85},
-                  write[] = {0x3B, 0x01}, reset[] = {0x11, 0x01}, tp00[] = {0x3E, 0x00};
-    TEST_ASSERT_FALSE(e.start(clear, 3, 0));
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Refused);
-    TEST_ASSERT_FALSE(e.start(other, 2, 0));
-    TEST_ASSERT_FALSE(e.start(prog, 2, 0));
-    TEST_ASSERT_FALSE(e.start(write, 2, 0));
-    TEST_ASSERT_FALSE(e.start(reset, 2, 0));
-    TEST_ASSERT_FALSE(e.start(tp00, 2, 0));
-    TEST_ASSERT_FALSE(e.start(nullptr, 0, 0));
-    TEST_ASSERT_EQUAL(0, (int)g_sent.size());
-    const uint8_t ok[][2] = {{0x21, 0xC1}, {0x21, 0x80}, {0x21, 0xC0}, {0x21, 0xC2}, {0x21, 0x90},
-                             {0x21, 0xA0}, {0x10, 0xC0}, {0x3E, 0x01}, {0x10, 0x81}};
-    for (const auto& r : ok) TEST_ASSERT_TRUE(Diag::allowed(r, 2));
-    const uint8_t no[][2] = {{0x3B, 0x90}, {0x30, 0x01}, {0x31, 0x01}, {0x21, 0x81}, {0x10, 0x00}};
-    for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(r, 2));
+    const uint8_t dtc[] = {0x17, 0xFF, 0x00};
+    TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, dtc, 3));
+    // the 1.x reads are the app's now: no 21 xx, no session, no tester, nothing that writes
+    for (int p = 0; p < 256; ++p) { const uint8_t r[] = {0x21, (uint8_t)p}; TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2)); }
+    const uint8_t no[][2] = {{0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01}, {0x22, 0xA0}, {0x14, 0xFF}, {0x3B, 0x01},
+                             {0x31, 0x01}, {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}, {0x1A, 0x80}};
+    for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2));
+    const uint8_t clear[] = {0x14, 0xFF, 0x00}, dtcOther[] = {0x17, 0xFF, 0x01}, dtc4[] = {0x17, 0xFF, 0x00, 0x00};
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, clear, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, dtcOther, 3));
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, dtc4, 4));
+    TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, nullptr, 3));
+    // no other ECU, not the functional address
+    for (uint32_t id : {0x744u, 0x745u, 0x740u, 0x7E1u, 0x7DFu, 0x7E8u}) TEST_ASSERT_FALSE(Diag::allowed(id, dtc, 3));
 }
 
-void test_decode_2190_setpoint_blower_distribution()
+void test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode()
 {
-    // byte 3: recirc 1 (0b001), setpoint x=14 -> 22.0 C; byte 4: dist 5, blower 4 (= 3);
-    // byte 5: voir clair on, AC on.
-    const uint8_t r[] = {0x61, 0x90, (uint8_t)(1 << 5 | 14), 0x54, 0x12, 0, 0};
-    Clim2190 v;
-    TEST_ASSERT_TRUE(decode2190(r, sizeof(r), v));
-    TEST_ASSERT_EQUAL(1, v.recirc);
-    TEST_ASSERT_EQUAL(220, v.setX10);
-    TEST_ASSERT_EQUAL(5, v.dist);
-    TEST_ASSERT_EQUAL(4, v.blower);
-    TEST_ASSERT_EQUAL(2, v.ac);
-    TEST_ASSERT_EQUAL(1, v.clear);
-    // The car's own reply (2026-10-28, in the 10 C0 session): AUTO, 20.0 C.
-    const uint8_t car[] = {0x61, 0x90, 0x0A, 0x00, 0x00, 0x00, 0xF0, 0x00, 0x00, 0x38, 0x33, 0x2B};
-    TEST_ASSERT_TRUE(decode2190(car, sizeof(car), v));
-    TEST_ASSERT_EQUAL(200, v.setX10);
-    TEST_ASSERT_EQUAL(0, v.blower);
-    TEST_ASSERT_EQUAL(0, v.dist);
-    TEST_ASSERT_EQUAL(0, v.recirc);
-    TEST_ASSERT_EQUAL(0, v.ac);
-    TEST_ASSERT_EQUAL(0, v.clear);
-    const uint8_t c1[] = {0x61, 0xC1, 0, 0, 0};
-    TEST_ASSERT_FALSE(decode2190(c1, sizeof(c1), v));
-}
-
-void test_a_session_reply_50_c0_is_ok()
-{
-    Exchange e(fakeSend, nullptr);
-    const uint8_t s[] = {0x10, 0xC0};
-    TEST_ASSERT_TRUE(e.start(s, 2, 0));
-    rx(e, {0x02, 0x50, 0xC0}, 10);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
-}
-
-void test_the_request_is_02_21_c1_to_0x744_unpadded()
-{
-    Exchange e(fakeSend, nullptr);
-    TEST_ASSERT_TRUE(e.start(REQ, 2, 100));
-    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[0].id);
-    const uint8_t want[] = {0x02, 0x21, 0xC1};
-    TEST_ASSERT_EQUAL(3, (int)g_sent[0].d.size());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_sent[0].d.data(), 3);
-    TEST_ASSERT_FALSE(e.start(REQ, 2, 101));              // one at a time
-    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
-}
-
-void test_a_multi_frame_reply_gets_one_flow_control_and_decodes()
-{
-    Exchange e(fakeSend, nullptr);
-    e.start(REQ, 2, 0);
-    // 61 C1, id 01, outside 49 (9 C), UCH 02, water 130 (90 C), ECM 03,
-    // evap 100 (10.0 C), cabin 84 (2.0 C), sun 20 (60 W/m2), 00, batt 176.
-    rx(e, {0x10, 0x0C, 0x61, 0xC1, 0x01, 49, 0x02, 130}, 10);
+    Exchange e(fakeSend, nullptr, ENG_REQ, ENG_RESP);
+    const uint8_t req[] = {0x17, 0xFF, 0x00};
+    TEST_ASSERT_TRUE(e.start(req, 3, 0));
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[0].id);
+    const uint8_t sf[] = {0x03, 0x17, 0xFF, 0x00};
+    TEST_ASSERT_EQUAL(4, (int)g_sent[0].d.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, g_sent[0].d.data(), 4);
+    // two codes: P0638 present+stored (0x61), P0335 stored (0x40) -> 8 bytes, multi-frame
+    rx(e, {0x10, 8, 0x57, 0x02, 0x06, 0x38, 0x61, 0x03}, 10, 0x765);      // not the engine's id
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    rx(e, {0x10, 8, 0x57, 0x02, 0x06, 0x38, 0x61, 0x03}, 10, ENG_RESP);
     TEST_ASSERT_EQUAL(2, (int)g_sent.size());
+    TEST_ASSERT_EQUAL_HEX32(0x7E0, g_sent[1].id);                         // flow control to the engine
     const uint8_t fc[] = {0x30, 0x00, 0x00};
-    TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[1].id);
-    TEST_ASSERT_EQUAL(3, (int)g_sent[1].d.size());
     TEST_ASSERT_EQUAL_HEX8_ARRAY(fc, g_sent[1].d.data(), 3);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
-    rx(e, {0x21, 0x03, 100, 84, 20, 0x00, 176, 0xAA}, 20);   // past the length: ignored
+    rx(e, {0x21, 0x35, 0x40}, 20, ENG_RESP);
     TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
-    TEST_ASSERT_EQUAL(12, e.replyLen());
-    TEST_ASSERT_EQUAL(2, (int)g_sent.size());               // no second flow control
-    ClimValues v;
-    TEST_ASSERT_TRUE(decode21C1(e.reply(), e.replyLen(), v));
-    TEST_ASSERT_EQUAL_INT16(20, v.cabinX10);
-    TEST_ASSERT_EQUAL_INT16(100, v.evapX10);
-    TEST_ASSERT_EQUAL_INT16(9, v.outsideC);
-    TEST_ASSERT_EQUAL_INT16(90, v.coolantC);
-    TEST_ASSERT_EQUAL_UINT16(60, v.sunWm2);
-    TEST_ASSERT_EQUAL_UINT16(1373, v.battX100);              // 176 x 0.078 = 13.73 V
+    EngDtc d[ENG_DTC_MAX];
+    uint8_t k = 0;
+    TEST_ASSERT_TRUE(decodeEngDtc(e.reply(), e.replyLen(), d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(2, k);
+    TEST_ASSERT_EQUAL_HEX16(0x0638, d[0].code);
+    TEST_ASSERT_EQUAL_HEX8(0x61, d[0].status);
+    TEST_ASSERT_EQUAL_HEX16(0x0335, d[1].code);
+    TEST_ASSERT_EQUAL_STRING("throttle actuator control", engDtcName(0x0638));
+    TEST_ASSERT_EQUAL_STRING("crankshaft (tooth) sensor", engDtcName(0x0335));
+    TEST_ASSERT_EQUAL_STRING("alternator", engDtcName(0x2502));
+    TEST_ASSERT_EQUAL_STRING("", engDtcName(0x9999));
+    // none; one cut short; not a 57
+    const uint8_t none[] = {0x57, 0x00};
+    TEST_ASSERT_TRUE(decodeEngDtc(none, 2, d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(0, k);
+    const uint8_t cut[] = {0x57, 0x02, 0x01, 0x05, 0x20, 0x01};
+    TEST_ASSERT_FALSE(decodeEngDtc(cut, sizeof(cut), d, ENG_DTC_MAX, k));
+    TEST_ASSERT_EQUAL(1, k);
+    TEST_ASSERT_EQUAL_HEX16(0x0105, d[0].code);
+    const uint8_t neg[] = {0x7F, 0x17, 0x12};
+    TEST_ASSERT_FALSE(decodeEngDtc(neg, sizeof(neg), d, ENG_DTC_MAX, k));
 }
 
-void test_other_ids_and_frames_before_the_request_are_ignored()
+namespace
 {
-    Exchange e(fakeSend, nullptr);
-    rx(e, {0x03, 0x61, 0xC1, 0x00}, 0);                      // nothing asked
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Idle);
-    e.start(REQ, 2, 0);
-    rx(e, {0x10, 0x0C, 0x61, 0xC1, 1, 2, 3, 4}, 5, 0x763);   // another ECU
-    TEST_ASSERT_EQUAL(1, (int)g_sent.size());                // no flow control for it
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    using Diag::Eng::Event;
+    using Diag::Eng::Trigger;
+    void f551(Trigger& t, uint8_t run, uint8_t b3, uint32_t now)
+    {
+        const uint8_t d[8] = {0x80, 0, 0, b3, 0, run, 0, 0};
+        t.frame(0x551, d, 8, now);
+    }
+    Trigger::Change f181(Trigger& t, uint16_t rpm, bool flag, uint32_t now)
+    {
+        const uint16_t r = (uint16_t)(rpm * 8);
+        const uint8_t d[8] = {(uint8_t)(r >> 8), (uint8_t)r, 0, 0, 0, (uint8_t)(flag ? 0x80 : 0), 0, 0};
+        return t.frame(0x181, d, 8, now);
+    }
 }
 
-void test_a_negative_reply_and_response_pending()
+void test_trigger_reads_on_a_rising_flag_with_the_engine_running()
 {
-    Exchange e(fakeSend, nullptr);
-    e.start(REQ, 2, 0);
-    rx(e, {0x03, 0x7F, 0x21, 0x78}, 500);                    // pending: wait on, longer
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
-    e.tick(500 + REPLY_TIMEOUT_MS + 100);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
-    rx(e, {0x03, 0x7F, 0x21, 0x12}, 2000);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Negative);
-    TEST_ASSERT_EQUAL_HEX8(0x12, e.nrc());
+    Trigger t;
+    f551(t, 0, 0, 0);                                         // off
+    TEST_ASSERT_TRUE(f181(t, 0, true, 10).rose181);           // a flag with the engine off: no read
+    TEST_ASSERT_TRUE(t.due(10) == Event::None);
+    f181(t, 0, false, 20);
+    f551(t, 3, 0, 30);                                        // cranking
+    f551(t, 2, 0, 40);                                        // running
+    TEST_ASSERT_EQUAL(2, t.run());
+    TEST_ASSERT_TRUE(t.due(40) == Event::None);
+    f181(t, 800, true, 50);
+    TEST_ASSERT_TRUE(t.due(50) == Event::Flag181);
+    f181(t, 800, true, 60);                                   // still on: one event
+    t.taken(60);
+    TEST_ASSERT_TRUE(t.due(61) == Event::None);
+    TEST_ASSERT_EQUAL(1, t.reads());
+    // 0x551 b3 bit 2 counts only running; it waits out the gap after the last read.
+    f551(t, 2, 0x04, 70);
+    TEST_ASSERT_TRUE(t.flag551());
+    TEST_ASSERT_TRUE(t.due(70) == Event::None);
+    TEST_ASSERT_TRUE(t.due(60 + Diag::Eng::GAP_MS) == Event::Flag551);
+    t.taken(60 + Diag::Eng::GAP_MS);
+    TEST_ASSERT_EQUAL(2, t.reads());
+    TEST_ASSERT_EQUAL_STRING("flag 551", Diag::Eng::eventName(Event::Flag551));
+    TEST_ASSERT_EQUAL_STRING("flag 181", Diag::Eng::eventName(Event::Flag181));
 }
 
-void test_timeout_bad_sequence_and_a_refusing_controller()
+// Check Injection raises both flags: 0x181 is read at once; 0x551's read
+// waits out the gap and is dropped when its flag goes off first.
+void test_trigger_a_waiting_read_whose_flag_went_off_is_dropped()
+{
+    Trigger t;
+    f551(t, 2, 0, 0);
+    f181(t, 800, true, 10);
+    TEST_ASSERT_TRUE(t.due(10) == Event::Flag181);
+    t.taken(10);
+    f551(t, 2, 0x04, 100);                                    // the second flag, inside the gap
+    TEST_ASSERT_TRUE(t.due(100) == Event::None);
+    f181(t, 800, false, 2000);
+    f551(t, 2, 0x00, 2000);                                   // both off
+    TEST_ASSERT_TRUE(t.due(10 + Diag::Eng::GAP_MS) == Event::None);   // no late 57 00
+    TEST_ASSERT_EQUAL(1, t.reads());
+    // a fall of the other flag leaves a waiting read alone
+    f551(t, 2, 0x04, 3000);
+    f181(t, 800, true, 3001);
+    TEST_ASSERT_FALSE(f181(t, 800, false, 3002).gone);
+    TEST_ASSERT_TRUE(t.due(10 + Diag::Eng::GAP_MS) == Event::Flag551);
+}
+
+void test_trigger_551_bit_with_the_engine_off_is_no_flag_and_rpm_stands_in()
+{
+    Trigger t;
+    f551(t, 0, 0x04, 0);                                      // the bit, engine off: not the flag
+    TEST_ASSERT_FALSE(t.flag551());
+    TEST_ASSERT_TRUE(t.due(0) == Event::None);
+    Trigger u;                                                // 0x551 not heard yet: the rpm says running
+    f181(u, 750, true, 0);
+    TEST_ASSERT_TRUE(u.due(0) == Event::Flag181);
+    Trigger w;
+    f181(w, 0, true, 0);
+    TEST_ASSERT_TRUE(w.due(0) == Event::None);
+}
+
+void test_trigger_at_most_max_reads_a_boot_and_drop()
+{
+    Trigger t;
+    f551(t, 2, 0, 0);
+    uint32_t now = 1;
+    for (uint8_t i = 0; i < Diag::Eng::MAX; ++i) {
+        f181(t, 800, true, now);
+        TEST_ASSERT_TRUE(t.due(now) == Event::Flag181);
+        t.taken(now);
+        f181(t, 800, false, now + 1);
+        now += Diag::Eng::GAP_MS;
+    }
+    TEST_ASSERT_TRUE(f181(t, 800, true, now).dropped);
+    TEST_ASSERT_TRUE(t.due(now) == Event::None);
+    // drop(): a waiting event goes unread (switched off, a quiet bus).
+    Trigger d;
+    f551(d, 2, 0, 0);
+    f181(d, 800, true, 1);
+    d.drop();
+    TEST_ASSERT_TRUE(d.due(1) == Event::None);
+    TEST_ASSERT_EQUAL(0, d.reads());
+}
+
+// ---- the stop-frame's ISO-TP, as the one IsoTp gives it (pinned 2026-12-14
+// for the 1.x reads, kept for the one read the board still makes).
+
+void test_pin_a_reply_over_the_room_is_bad_and_gets_no_flow_control()
 {
     Exchange e(fakeSend, nullptr);
-    e.start(REQ, 2, 0);
-    e.tick(REPLY_TIMEOUT_MS - 1);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
-    e.tick(REPLY_TIMEOUT_MS);
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Timeout);
-
-    e.clear();
-    e.start(REQ, 2, 0);
-    rx(e, {0x10, 0x0C, 0x61, 0xC1, 1, 2, 3, 4}, 1);
-    rx(e, {0x22, 5, 6, 7, 8, 9, 10, 11}, 2);                 // seq 2, wanted 1
+    e.start(REQ, 3, 0);
+    rx(e, {0x10, (uint8_t)(REPLY_MAX + 1), 0x57, 0x2A, 0, 0, 0, 0}, 1);
     TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
-
-    g_sendOk = false;
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
     e.clear();
-    TEST_ASSERT_FALSE(e.start(REQ, 2, 0));
-    TEST_ASSERT_TRUE(e.status() == Exchange::Status::SendFailed);
+    e.start(REQ, 3, 2);
+    rx(e, {0x10, REPLY_MAX, 0x57, 0x2A, 0, 0, 0, 0}, 3);     // the room exactly: taken
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    TEST_ASSERT_EQUAL(3, (int)g_sent.size());
 }
 
-void test_decode_wants_61_c1()
+void test_pin_wrong_sid_and_foreign_negative_are_bad()
 {
-    ClimValues v;
-    const uint8_t wrong[] = {0x61, 0xC2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    const uint8_t shortr[] = {0x61, 0xC1, 0, 0};
-    TEST_ASSERT_FALSE(decode21C1(wrong, sizeof(wrong), v));
-    TEST_ASSERT_FALSE(decode21C1(shortr, sizeof(shortr), v));
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 3, 0);
+    rx(e, {0x03, 0x58, 0x00, 0x00}, 1);                      // not 57
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 3, 2);
+    rx(e, {0x03, 0x7F, 0x10, 0x12}, 3);                      // a 7F to another service
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 3, 4);
+    rx(e, {0x02, 0x7F, 0x17}, 5);                            // a 7F too short for an NRC
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+}
+
+void test_pin_single_frame_lengths_and_an_ecu_flow_control()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 3, 0);
+    rx(e, {0x30, 0x00, 0x00}, 1);                            // an FC from the ECU: not ours to read
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    rx(e, {0x00, 0x57}, 2);                                  // SF of length 0
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 3, 3);
+    rx(e, {0x05, 0x57, 0x00}, 4);                            // says 5, carries 2
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Bad);
+    e.clear();
+    e.start(REQ, 3, 5);
+    rx(e, {0x02, 0x57, 0x00, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA}, 6);   // padded: the length rules
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Ok);
+    TEST_ASSERT_EQUAL(2, e.replyLen());
+}
+
+void test_pin_pending_waits_5_s_from_its_frame_then_times_out()
+{
+    Exchange e(fakeSend, nullptr);
+    e.start(REQ, 3, 0);
+    rx(e, {0x03, 0x7F, 0x17, 0x78}, 100);
+    e.tick(100 + IsoTp::PENDING_MS - 1);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+    e.tick(100 + IsoTp::PENDING_MS);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Timeout);
+    // After the timeout the next request has the 1 s limit again.
+    e.clear();
+    e.start(REQ, 3, 10000);
+    e.tick(10000 + REPLY_TIMEOUT_MS);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Timeout);
+}
+
+void test_pin_refused_sends_nothing_and_a_result_needs_no_clear()
+{
+    Exchange e(fakeSend, nullptr);
+    const uint8_t w[] = {0x14, 0xFF, 0x00};                  // a clear: never the board's
+    TEST_ASSERT_FALSE(e.start(w, 3, 0));
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Refused);
+    TEST_ASSERT_EQUAL(0, (int)g_sent.size());
+    TEST_ASSERT_TRUE(e.start(REQ, 3, 1));                    // a result is not Waiting: start again
+    rx(e, {0x02, 0x57, 0x00}, 2);
+    TEST_ASSERT_TRUE(e.start(REQ, 3, 3));
+    TEST_ASSERT_EQUAL(0, e.replyLen());                      // the old reply is gone
+    e.tick(3);
+    TEST_ASSERT_TRUE(e.status() == Exchange::Status::Waiting);
+}
+
+void test_pin_it_reads_only_its_reply_id_and_flows_to_its_own()
+{
+    Exchange g(fakeSend, nullptr);
+    TEST_ASSERT_TRUE(g.start(REQ, 3, 0));
+    rx(g, {0x10, 0x0B, 0x57, 0x03, 0, 0, 0, 0}, 1, 0x765);   // the UCH's id
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+    rx(g, {0x10, 0x0B, 0x57, 0x03, 0, 0, 0, 0}, 1, ENG_RESP);
+    TEST_ASSERT_EQUAL_HEX32(ENG_REQ, g_sent.back().id);
+    TEST_ASSERT_EQUAL(3, (int)g_sent.back().d.size());
 }
 
 int main(int, char**)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_only_the_sweeps_four_requests_are_allowed_and_nothing_else_leaves);
-    RUN_TEST(test_a_session_reply_50_c0_is_ok);
-    RUN_TEST(test_decode_2190_setpoint_blower_distribution);
-    RUN_TEST(test_the_request_is_02_21_c1_to_0x744_unpadded);
-    RUN_TEST(test_a_multi_frame_reply_gets_one_flow_control_and_decodes);
-    RUN_TEST(test_other_ids_and_frames_before_the_request_are_ignored);
-    RUN_TEST(test_a_negative_reply_and_response_pending);
-    RUN_TEST(test_timeout_bad_sequence_and_a_refusing_controller);
-    RUN_TEST(test_decode_wants_61_c1);
+    RUN_TEST(test_the_board_asks_only_17_ff_00_of_the_engine);
+    RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
+    RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
+    RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);
+    RUN_TEST(test_trigger_551_bit_with_the_engine_off_is_no_flag_and_rpm_stands_in);
+    RUN_TEST(test_trigger_at_most_max_reads_a_boot_and_drop);
+    RUN_TEST(test_pin_a_reply_over_the_room_is_bad_and_gets_no_flow_control);
+    RUN_TEST(test_pin_wrong_sid_and_foreign_negative_are_bad);
+    RUN_TEST(test_pin_single_frame_lengths_and_an_ecu_flow_control);
+    RUN_TEST(test_pin_pending_waits_5_s_from_its_frame_then_times_out);
+    RUN_TEST(test_pin_refused_sends_nothing_and_a_result_needs_no_clear);
+    RUN_TEST(test_pin_it_reads_only_its_reply_id_and_flows_to_its_own);
     return UNITY_END();
 }

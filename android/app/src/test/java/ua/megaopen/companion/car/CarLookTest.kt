@@ -1,0 +1,48 @@
+package ua.megaopen.companion.car
+
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import ua.megaopen.carview.Finish
+import ua.megaopen.carview.LampTint
+
+class CarLookTest {
+    /**
+     * The old SharedPreferences "car_view", as CarPrefs wrote it, comes back whole from the DataStore;
+     * its "quality" is no setting any more (graphics: Settings.gfx, Auto when unset; not migrated).
+     */
+    @Test fun theOldFileMigrates() {
+        val old = mapOf<String, Any?>(
+            "paint" to 123, "finish" to "PEARL", "rims" to 456, "head" to "COLD", "position" to "WARM",
+            "quality" to "HIGH", "autoPip" to false, "demo" to true, "engine" to "filament",
+            "body" to "cc", "doorSize" to 70, "doorOpacity" to 60, "doorCarOnly" to true,
+        )
+        val p = mutablePreferencesOf()
+        CarLook.fromOld(old, p)
+        assertEquals(
+            CarLook(paint = 123, finish = Finish.PEARL, rims = 456, head = LampTint.COLD, position = LampTint.WARM,
+                autoPip = false, demo = true,
+                body = "cc", doorSize = 70, doorOpacity = 60, doorCarOnly = true),
+            CarLook.read(p),
+        )
+    }
+
+    @Test fun writeReadRoundTrip() {
+        val l = CarLook(paint = 7, finish = Finish.MATTE, body = "sedan", dev = true, doorWhen = "auto", doorSize = 85, doorCarOnly = true, pageOpacity = 55)
+        val p = mutablePreferencesOf()
+        CarLook.write(l, p)
+        assertEquals(l, CarLook.read(p))
+    }
+
+    @Test fun thePlateIsKeptOnceSet() {
+        val p = mutablePreferencesOf()
+        CarLook.write(CarLook(), p)
+        assertEquals(null, CarLook.read(p).plate)                       // unset: the build's owner.json decides
+        CarLook.write(CarLook(plate = ua.megaopen.carview.Plate("AA 1234 BB", "UA")), p)
+        assertEquals(ua.megaopen.carview.Plate("AA 1234 BB", "UA"), CarLook.read(p).plate)
+    }
+
+    @Test fun nothingStoredIsTheDefaults() {
+        assertEquals(CarLook(), CarLook.read(mutablePreferencesOf()))
+    }
+}

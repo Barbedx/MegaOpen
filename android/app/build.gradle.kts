@@ -26,13 +26,15 @@ val usbPid = 0x80C3
 // over tools/gen_pages.py), in the app's assets under page/. The app shows its own
 // copy when the board runs the same firmware or has no page (FEATURE_WEB_PAGE=0).
 val pageDir = layout.buildDirectory.dir("generated/page")
-val python = providers.environmentVariable("MO_PYTHON").getOrElse("python3")
+// MO_PYTHON, else the launcher: `py -3` on Windows (its python3 is often the Store stub), python3 elsewhere.
+val python: List<String> = providers.environmentVariable("MO_PYTHON").orNull?.let { listOf(it) }
+    ?: if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
 val exportPage by tasks.registering(Exec::class) {
     val repo = rootProject.projectDir.parentFile
     inputs.dir(File(repo, "web"))
     inputs.files(File(repo, "tools/gen_pages.py"), File(repo, "tools/export_page.py"), File(repo, "src/Version.h"))
     outputs.dir(pageDir)
-    commandLine(python, File(repo, "tools/export_page.py").path, pageDir.get().dir("page").asFile.path)
+    commandLine(python + listOf(File(repo, "tools/export_page.py").path, pageDir.get().dir("page").asFile.path))
 }
 tasks.named("preBuild") { dependsOn(exportPage) }
 
@@ -72,7 +74,16 @@ android {
         }
     }
     buildTypes {
+        // A test build installs beside the released app (signed with another key).
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            // + x86_64: the PC emulator
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
         release {
+            // Head units are ARM; Filament (:carview) ships native code for every ABI otherwise.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (ks != null) "release" else "debug")
         }
@@ -93,6 +104,16 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
+// The unit tests see the assets as the APK packs them, from the build's merge step, not
+// src/main/assets (the merge unpacks a `.gz` asset and drops the extension): DdtPackagedTest
+// fails when the file the app opens is not in the package.
+tasks.withType<Test>().configureEach {
+    val variant = name.removePrefix("test").removeSuffix("UnitTest")   // Debug, Release
+    val merged = tasks.named<com.android.build.gradle.tasks.MergeSourceSetFolders>("merge${variant}Assets").flatMap { it.outputDir }
+    inputs.dir(merged)
+    doFirst { systemProperty("mo.packagedAssets", merged.get().asFile.path) }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(composeBom)
@@ -107,6 +128,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation(project(":carview"))   // the 3D car (Filament)
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

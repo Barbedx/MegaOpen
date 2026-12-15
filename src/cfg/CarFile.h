@@ -7,6 +7,7 @@
 #include "../proto/canbox/Protocol.h"
 #include "../vehicle/Formulas.h"
 #include "../vehicle/Rules.h"
+#include "../diag/DdtWatch.h"
 
 // The car's configuration as one JSON document (docs/design/rules.md, slice 1):
 // what /cfg/car.json in LittleFS holds (CarStore) and what a settings file
@@ -33,12 +34,31 @@
 // Portable: env:native tests it (test_carfile).
 namespace CarFile
 {
-    constexpr int VERSION = 1;
+    // 2 (audit step 6b): the formulas hold the driving reminders.
+    // 3 (1.12.17): the low-fuel rule waits for a steady lamp (RuleSet::FUEL_LOW_WHEN).
+    // 4 (2.0): a saved rule set gains the door rule (RuleSet::doorOpen).
+    constexpr int VERSION = 4;
+
+    // ---- an older file brought up to VERSION -----------------------------------
+    // Before 2, the driving reminders were C++ (Derived) with their speeds in
+    // NVS; a saved `formulas` set lacks their rows. Adds the missing ones from
+    // these speeds (km/h, 0 = off, -1 = the factory's): into `formulas` when
+    // the file has it; with none (the factory set), only for a speed that is
+    // not the factory's, as the whole factory set. Before 3, the low-fuel rule
+    // as the factory wrote it (`rises(fuel_low)`) takes RuleSet::FUEL_LOW_WHEN
+    // and, with the factory's 300 s, FUEL_LOW_PAUSE_S; a rule the owner changed
+    // is left alone. Before 4, a saved `rules` set without a row named
+    // door_open gains RuleSet::doorOpen(). Sets "v". True: changed.
+    bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
 
     // ---- the decode table ---------------------------------------------------
+    // The file keeps the owner's differences from the factory, by signal:
+    // `rows` and `consts` replace the factory's binding of their signals,
+    // `off` drops it; a signal not named takes the factory's.
     void putDecode(JsonObject car, const Vehicle::DecodeTable& t);
-    // `car["decode"]` into `t` (emptied first). nullptr = read, with `skipped`
-    // rows or constants whose signal is unknown; else why, `t` empty.
+    // `car["decode"]` over the factory table into `t`. nullptr = read, with
+    // `skipped` names this firmware does not know; "decode: missing" = no
+    // section (`t` the factory's); else why, `t` empty.
     const char* getDecode(JsonObjectConst car, Vehicle::DecodeTable& t, uint16_t& skipped);
 
     // ---- a protocol's field map -------------------------------------------------
@@ -65,6 +85,16 @@ namespace CarFile
     // Keys::EFFECTS[].field names: action | codeHex | codeHex+data | arg}.
     void        ruleRowTo(JsonObject o, const Vehicle::RuleRow& r);
     const char* ruleRowFrom(JsonObjectConst o, Vehicle::RuleRow& r);
+
+    // ---- the DDT watch (Diag::Ddt, CAN architecture step 9) -----------------------
+    // `car["watch"]`: [{"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,
+    // "len":16,"signed":false,"mul":1,"div":100,"add":0,"name":"ddt_batt",
+    // "unit":"V","dec":2}], at most Diag::Ddt::ROWS.
+    void        putWatch(JsonObject car, const Diag::Ddt::RowSet& set);
+    // nullptr = read; "watch: missing" = none; else why, the set empty.
+    const char* getWatch(JsonObjectConst car, Diag::Ddt::RowSet& set);
+    void        watchRowTo(JsonObject o, const Diag::Ddt::Row& r);
+    const char* watchRowFrom(JsonObjectConst o, Diag::Ddt::Row& r);
 
     // ---- one field rule, as /api/hu/fields and the file write it ----------------
     // {"from":"own"|"sig"|"k"|"off","src","mul","div","add"}; the length written.

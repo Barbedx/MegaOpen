@@ -126,7 +126,7 @@ namespace Vehicle
                     v = _st[i].held;      // between two blinks: still on
                 }
             }
-            s.set(r.sig, v, nowMs);
+            s.set(r.sig, v, nowMs, Origin::frame(f.id, f.extended));
         }
         if (matched) ++_hits;
         else         ++_unknown;

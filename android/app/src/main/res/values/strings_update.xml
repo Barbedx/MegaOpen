@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Updates (ui/settings/pages/UpdatesPage, update/UpdateRunner): package P03. -->
+<resources>
+    <string name="update_app">App %1$s</string>
+    <string name="update_board">Board %1$s (%2$s)</string>
+    <string name="update_board_none">Board: not connected</string>
+    <string name="update_pre">Test versions (rc)</string>
+    <string name="update_pre_note">Release candidates too, before they are final</string>
+    <string name="update_check">Check</string>
+    <string name="update_go">Update</string>
+    <string name="update_idle">Not checked yet</string>
+    <string name="update_checking">Checking GitHub and the board…</string>
+    <string name="update_up_to_date">Up to date: %1$s</string>
+    <string name="update_board_current">The board has %1$s: up to date</string>
+    <string name="update_board_unchecked">No board connected: its firmware was not checked</string>
+    <string name="update_available">New: %1$s</string>
+    <string name="update_will_app">App: %1$s</string>
+    <string name="update_will_board">Board: %1$s → %2$s</string>
+    <string name="update_need_install">Allow installing updates first: the app cannot update itself without it, so nothing was started (the board neither)</string>
+    <string name="update_to_permissions">Permissions</string>
+    <string name="update_keep_on">Keep the ignition on; leaving this page does not stop the update</string>
+    <string name="update_done">Done: %1$s</string>
+    <string name="update_confirm">Confirm the install in the system window</string>
+    <string name="update_failed">Not updated: %1$s</string>
+    <string name="update_failed_at">Stopped at «%1$s»: %2$s</string>
+    <string name="update_no_board">no board connected</string>
+    <string name="update_late">The board has not come back on %1$s, so the app was not updated. It may still: check again in a minute</string>
+    <string name="update_step_board_download">Board: download</string>
+    <string name="update_step_board_recovery">Board: restart into recovery</string>
+    <string name="update_step_board_write">Board: writing</string>
+    <string name="update_step_board_reboot">Board: check and restart</string>
+    <string name="update_step_board_confirm">Board: the new version answers</string>
+    <string name="update_step_app_download">App: download</string>
+    <string name="update_step_app_install">App: install (the system asks)</string>
+    <string name="update_step_done">done</string>
+    <string name="update_step_now">now</string>
+    <string name="update_step_next">next</string>
+    <string name="update_not_taken_recovery">The board took %1$s but it did not start: the board stays in recovery. Press Update again</string>
+    <string name="update_not_taken_other">The board came back on %2$s, not %1$s. Press Update again</string>
+    <string name="update_recovery_manual">The board is in recovery (restarted into it by hand)</string>
+    <string name="update_recovery_crashes">The board is in recovery: its main image crashed three times at start</string>
+    <string name="update_recovery_no_main">No valid main image: update the board</string>
+    <string name="update_start_main">Start the main image</string>
+    <string name="update_start_main_failed">The board did not start the main image: %1$s</string>
+</resources>

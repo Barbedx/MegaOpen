@@ -15,16 +15,61 @@ No root, no hard-coded addresses, every word in resources (uk, en), tests in CI.
 | package | what | depends on |
 | --- | --- | --- |
 | `link` | frames (`Frames.kt`, the board's `LinkFrame`), HTTP on the wire (`HttpWire.kt`), the session (`LinkSession.kt`: HELLO, ping, channels, events, the board's internet) over a `Pipe`; the transports: `UsbLink.kt` (device, permission, bulk endpoints), `BleLink.kt` (GATT, pairing, reconnect, the picker's scan), `BleBoard.kt` (the UUIDs, the name match, the backoff) | Android USB, Bluetooth |
-| `board` | `Board`: one interface over every way in (`LinkBoard` on USB or Bluetooth, `WifiBoard`), `Discovery` (mDNS, the hotspot's /24), `BoardConnection` (which one now, its state as a `StateFlow`) | `link` |
+| `board` | `Board`: one interface over every way in (`LinkBoard` on USB or Bluetooth, `WifiBoard`), `Discovery` (a scan of the device's /24s and the AP address), `BoardConnection` (which one now, its state as a `StateFlow`) | `link` |
 | `media` | `MediaWatch` (the head unit's media sessions, through `MediaListener`'s notification access), `Cover` (48×48 one-bit cover, pure), `NowPlaying` (the post's JSON, pure), `MediaSender` (to the board) | `board` |
 | `alerts` | the alert model, the factory alerts and their phrases, what to say for an alert | — |
 | `voice` | `Speaker`: TextToSpeech, language, volume, audio focus (the music ducks) | — |
-| `update` | `Releases` (GitHub's list, the version order, an rc channel), `Installer` (download, SHA256SUMS, PackageInstaller) | — |
-| `settings` | `Settings`: every setting as a typed `Flow`, in DataStore | — |
-| `service` | `CompanionService`: the foreground service (type `connectedDevice`) that owns the connection and the voice; boot and install receivers | all above |
-| `ui` | Compose screens: Home, Voice, Board (the board's page in a WebView), Updates, Diagnostics | `service` state |
+| `update` | `Releases` (GitHub's list, the version order, an rc channel), `Updater` (download, SHA256SUMS, PackageInstaller), `BoardFlash` (the board's OTA over the link or its address, done only once the board confirms), `UpdateRunner` (one press, board then app, in the app's scope) and its `UpdateState` | `board` |
+| `settings` | `Settings`: every setting as a typed `Flow`, in DataStore (the car's look `CarLook` is part of it, keys `car_*`) | — |
+| `perm` | `Permissions`: every runtime permission the app asks for, its state and why; `PermissionRequest` | — |
+| `car` | `CarFeed` (the board's frames, the demo, the hand), `Measures` + `CarHistory` (the overview's values and their last 15 s), `CarPresence` (where the car is on screen), `LinkBadge`, `CarLook`; `car/stage`: `CarStage` (one activity's 3D scene, module `:carview`), `CarStageView`, `CarHud`, `LookApplier`; `CarActivity` (the car alone: PiP, the launcher's slot) | `board`, `:carview` |
+| `itpms`, `alerts`, `voice` | the app's tyre check, the alerts, the voice | `car` |
+| `service` | `CompanionService`: the foreground service (type `connectedDevice`) that owns the connection, the voice, the tyre check, the door window and the alert window; boot and install receivers | all above |
+| `ui` | the shell and its four sections (below); `BoardScreen` (the board's page in a WebView) | `AppGraph` flows |
 
 `AppGraph` (in `App.kt`) builds the singletons once; nothing else creates them.
+A screen reads `StateFlow`s and calls `AppGraph`/`Settings` methods; it keeps no
+copy of a setting and starts no network work in its own scope (a
+`rememberCoroutineScope` dies with the screen): long work runs in
+`AppGraph.scope` (the update) or the service.
+
+## Screens
+
+The design: `docs/design/companion-architecture.md` (the structure),
+`companion-mockups.md` (the layouts), `companion-plan.md` (how it was built,
+packages P01–P08, branch `feat/companion-v2`).
+
+`MainActivity` hosts `ui/shell/AppShell`: a rail on the left in landscape, a
+bar at the bottom in portrait, and four sections. An address (`Dest`:
+`overview`, `car`, `settings/<page>`, `service/<page>`) leads anywhere: the
+overview's attention line, the car's ⚙, the notification, adb
+(`am start … --es dest settings/updates`).
+
+| section | package | what |
+| --- | --- | --- |
+| «Огляд» | `ui/overview` | the car with the deck of block sets beside it (landscape) or the cards over it, translucent (portrait, `car.pageOpacity`, «Прозорість карток»); the attention line (`Attention`: the most urgent thing and where to fix it); the track |
+| «Машинка» | `ui/carpane` | the car full size with its HUD (speed, link badge, chips) |
+| «Налаштування» | `ui/settings` | a list of pages: Підключення, Попередження й голос, Шини, Машинка: вигляд / поведінка, Огляд (the block sets and their order), Оновлення, Дозволи, Плата |
+| «Сервіс» | `ui/service` | a list of pages: Зв'язок, Медіа, Ритм, CAN, Тест попереджень, Машинка вручну (developer mode; it shows the scene's fps), Знімок налаштувань |
+
+Settings and Service are list + page: side by side in landscape, one after
+the other in portrait. Shared rows and sizes: `ui/Rows.kt`, `ui/Dimens.kt`,
+`ui/Palette.kt`.
+
+**One stage.** MainActivity has one 3D scene (`CarStage`), built once; the
+shell moves it where `StageSlot` says (beside the overview's cards, under them,
+full size in «Машинка», beside Settings › Машинка: вигляд, over Service ›
+Машинка вручну) and pauses it on every other page, so moving between pages
+never rebuilds it (the log line `stage <name>: startScene #n`). The screens
+reach it through `LocalCarStage`. `CarActivity` keeps its own stage for PiP and
+the launcher's slot; the door window is the service's.
+
+**The update survives navigation.** Settings › Оновлення only shows
+`UpdateRunner`'s state; the runner lives in `AppGraph.scope`, so leaving the
+page or the app stops nothing and coming back shows the step it is at. It
+updates the board first and installs the app only after the board has
+confirmed its new image (`/api/status`: the release's tag and no OTA trial
+left); a rollback stops it with the board's reason.
 
 ## Configuration
 
@@ -36,7 +81,7 @@ A fork changes them there, in one place. The version is `MEGAOPEN_VERSION`
 
 ## The ways to the board
 
-More › «Підключення» picks them: Авто (USB, then Bluetooth, then WiFi), Лише
+Settings › «Підключення» picks them: Авто (USB, then Bluetooth, then WiFi), Лише
 USB, Лише Bluetooth, Лише WiFi. `BoardConnection` walks them in that order
 each round; a better way coming up cuts a pause short.
 
@@ -60,8 +105,8 @@ must be any mode but «Вимкнено».
 
 Reconnects: the first try a direct connection (15 s), then Android's
 background connection (autoConnect) for a 30 s window; between tries a pause
-of 2 s doubling to 30 s, back to 2 s after a connection that came up. Home and
-Diagnostics show each allowed way's state and the seconds to its next try;
+of 2 s doubling to 30 s, back to 2 s after a connection that came up. Service ›
+«Зв'язок» shows each allowed way's state and the seconds to its next try;
 WiFi's search and its lost board too.
 
 ## Now playing
@@ -69,8 +114,8 @@ WiFi's search and its lost board too.
 `MediaWatch` follows Android's active media sessions (Spotify, YouTube Music,
 radio apps, the head unit's player if it publishes one). Android lets an app
 read them while it holds a notification listener the user switched on:
-`MediaListener` exists for that and reads no notification. Home › «Медіа» says
-whether the access is given and opens the system screen for it.
+`MediaListener` exists for that and reads no notification. Service › «Медіа» says
+whether the access is given; Settings › «Дозволи» opens the system screen for it.
 
 The session that plays wins, else the one that played last. `MediaSender`
 posts `/api/app/media` on a change (300 ms quiet first; a position the player
@@ -114,5 +159,5 @@ parser (Content-Length, chunked, gzip, cut), the session over a fake board
 whose bytes come back cut anywhere (HELLO, requests, events, ping), the BLE
 name match and backoff, the cover (white, black, a gradient, a checker, the
 crop, the stretch, the bit layout and hash), the media post's JSON and
-position, the version order, the phrases.
+position, the version order, the phrases; the shell's addresses and the stage's place (`DestTest`, `StageSlotTest`, `OverviewLayoutTest`), the overview's block sets, deck and attention line, the update (`UpdateRunnerTest`, `BoardFlashOtaTest`), the car's look, measures and presence, the tyre check.
 CI runs `gradle test lint assembleRelease`; lint errors fail the build.

@@ -17,21 +17,67 @@ namespace Link
     enum Type : uint8_t {
         HELLO      = 0x01,
         PING       = 0x02,
+        REBOOT     = 0x03,   // u8 to: 0 normal, 1 recovery, 2 start-main (mo-protocol-2.0.md §4)
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
-        NET_HEAD   = 0x40,   // the app's internet: the answer's status, length, URL
-        NET_DATA   = 0x41,   //   its body, FIN at the end
-        NET_FAIL   = 0x42,   //   or why there is none
+        BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
+        // 0x40-0x42 and 0xC0-0xC3: the board's NET proxy (the app's internet),
+        // retired in 2.0 (no GitHub client on the board). Never reused; a
+        // frame of them is ignored as unknown.
+        OTA_BEGIN  = 0x50,   // recovery only (mo-protocol-2.0.md §6): u32 size, sha256[32]
+        OTA_CHUNK  = 0x51,   //   u32 offset, 1..1020 data bytes
+        OTA_END    = 0x52,   //   check, boot main
+        OTA_ABORT  = 0x53,
+        CAN_START  = 0x60,   // main (§7): u8 buses, u8 flags, u16 batchMs
+        CAN_STOP   = 0x61,
+        RING_STAT  = 0x62,   // main (§8): u8 ring -> RING_INFO
+        RING_PULL  = 0x63,   //   u8 ring, 0, u16 0, u32 seg, u32 offset, u32 maxBytes -> RING_DATA...
+        RING_ACK   = 0x64,   //   u8 ring, 0, u16 0, u32 seg -> RESULT
+        BB_LIST    = 0x65,   // main (§9): -> BB_INFO
+        BB_PULL    = 0x66,   //   u8 slot, 0, u16 0, u32 seq, u32 offset, u32 maxBytes -> BB_DATA...
+        BB_ACK     = 0x67,   //   u8 slot, 0, u16 0, u32 seq -> RESULT
+        BB_SAVE    = 0x68,   //   -> RESULT (arg = the event's seq)
+        DIAG_REQ   = 0x70,   // main (§10): u32 tx, u32 rx, u16 timeoutMs, u16 n, request -> DIAG_RESP...
+        ELM_OPEN   = 0x71,   // main (§11): the ELM session (as ATZ) -> RESULT
+        ELM_IN     = 0x72,   //   the client's bytes, any split
+        ELM_CLOSE  = 0x73,   //   -> RESULT
+        SIG_SET    = 0x74,   // main (§13): entries of name, op, i32 -> RESULT
+        LEDS       = 0x76,   // main (§14): knobs, mode, u16 ms, n, colours -> RESULT
         HELLO_ACK  = 0x81,
         PONG       = 0x82,
+        LAST_WORDS = 0x84,   // the previous run's log tail, after HELLO_ACK
+        RESULT     = 0x8F,   // the generic reply / refusal (Result below)
         HTTP_RESP  = 0x90,
         HTTP_FAIL  = 0x91,
         EVENT      = 0xA0,
-        NET_REQ    = 0xC0,   // the board's request: JSON head, FIN when no body
-        NET_BODY   = 0xC1,   //   its body, FIN on the last frame
-        NET_ACK    = 0xC2,   //   bytes taken so far (u32): the app's credit
-        NET_CANCEL = 0xC3,   //   stop sending
+        CAN_FRAMES = 0xE0,   // the live stream's batches (MoData.h liveBatch)
+        RING_INFO  = 0xE2,
+        RING_DATA  = 0xE3,
+        BB_INFO    = 0xE5,
+        BB_DATA    = 0xE6,
+        DIAG_RESP  = 0xF0,   // MoData.h diagRespFrame
+        KNOB       = 0xF5,   // §14: 8-byte records, Knobs::KnobRec
+        ELM_OUT    = 0xF2,   // the ELM's text; FIN with the prompt
     };
+
+    // RESULT's code (mo-protocol-2.0.md §15).
+    enum class Result : uint8_t {
+        Ok = 0, Bad = 1, Busy = 2, NoCap = 3, Range = 4, Gone = 5, State = 6,
+        OtaOffset = 7, OtaSize = 8, OtaSha = 9, OtaImage = 10, OtaShort = 11,
+        Flash = 12, SigUnknown = 13, NoMain = 14, NoSlot = 15,
+    };
+    constexpr size_t RESULT_LEN = 8;
+    // RESULT's payload: the request's type, the code, 2 zero bytes, u32 arg.
+    void resultPayload(uint8_t reqType, Result code, uint32_t arg, uint8_t out[RESULT_LEN]);
+
+    // REBOOT's targets.
+    enum class RebootTo : uint8_t { Normal = 0, Recovery = 1, StartMain = 2 };
+
+    // Little-endian reads for the payloads.
+    inline uint32_t u32le(const uint8_t* p)
+    {
+        return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    }
 
     // CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), as Kotlin computes it.
     uint16_t crc16(const uint8_t* d, size_t n, uint16_t crc = 0xFFFF);
@@ -49,6 +95,24 @@ namespace Link
     // the parsers. The filler bytes a frame of `n` needs, board to app only.
     constexpr size_t USB_PACKET = 64;
     constexpr size_t usbFiller(size_t n) { return n && n % USB_PACKET == 0 ? 1 : 0; }
+
+    // The board's name for HELLO_ACK, owned: a copy, never the caller's
+    // pointer (2.0-rc: setup() built the name in a stack buffer and the
+    // session kept the pointer, so HELLO_ACK sent whatever later reused that
+    // stack). Cut to fit, always terminated.
+    class BoardName {
+    public:
+        static constexpr size_t CAP = 40;   // "MegaOpen-XXXX", an apName up to 34
+        void set(const char* s)
+        {
+            size_t n = 0;
+            if (s) while (n < CAP - 1 && s[n]) { _s[n] = s[n]; ++n; }
+            _s[n] = 0;
+        }
+        const char* c_str() const { return _s; }
+    private:
+        char _s[CAP] = {};
+    };
 
     struct Frame {
         uint8_t        type;

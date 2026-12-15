@@ -1,8 +1,10 @@
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include <string>
 #include <vector>
 #include "link/LinkFrame.h"
+#include "link/UsbFifo.h"
 
 // The USB link's frames (docs/design/usb-link.md): what the app and the board
 // both have to agree on byte for byte.
@@ -175,6 +177,46 @@ void test_hello_ack_never_ends_on_a_packet()
     TEST_ASSERT_TRUE(sawBoundary);   // the case the filler is for did come up
 }
 
+void test_board_name_is_a_copy()
+{
+    // setup() builds the name in a stack buffer and returns: the session's
+    // HELLO_ACK name must not follow what later reuses that stack.
+    BoardName n;
+    {
+        char buf[40];
+        snprintf(buf, sizeof(buf), "%s-%04X", "MegaOpen", 0x4580);
+        n.set(buf);
+        memset(buf, 0xA5, sizeof(buf));   // the stack reused
+    }
+    TEST_ASSERT_EQUAL_STRING("MegaOpen-4580", n.c_str());
+    // Too long: cut, terminated; null: empty.
+    const std::string longName(100, 'Q');
+    n.set(longName.c_str());
+    TEST_ASSERT_EQUAL_UINT32(BoardName::CAP - 1, strlen(n.c_str()));
+    n.set(nullptr);
+    TEST_ASSERT_EQUAL_STRING("", n.c_str());
+}
+
+// mo-4580, 2.0.0 main, read at mount (the `[usb] IN FIFOs` line): GRXFSIZ 52
+// words; DIEPTXF1 set by the driver, DIEPTXF2 (the CDC console's EP 0x84
+// sends from FIFO 2) left at its power-on 0x01000300: 256 words from word
+// 0x300, past the 256-word RAM; while the console was read the link's IN
+// died and OUT/SETUP broke.
+void test_usb_in_fifos_as_the_board_had_them_overlap()
+{
+    const uint32_t rx = 0x44 - UsbFifo::EP0_WORDS;   // FIFO 1 starts right after FIFO 0
+    const uint32_t board[4] = {0x002F0044, 0x01000300, 0x01000400, 0x002F0073};
+    TEST_ASSERT_FALSE(UsbFifo::clear(board, rx, 2));   // outside the FIFO RAM
+    TEST_ASSERT_FALSE(UsbFifo::clear(board, rx, 3));
+    uint32_t fixed[4];
+    for (uint8_t f = 1; f <= 4; ++f) fixed[f - 1] = UsbFifo::want(rx, f);
+    const uint32_t after[4] = {0x002F0044, 0x002F0073, 0x002F00A2, 0x002F00D1};   // the board's line after the fix
+    TEST_ASSERT_EQUAL_HEX32_ARRAY(after, fixed, 4);
+    for (uint8_t f = 1; f <= 4; ++f) TEST_ASSERT_TRUE(UsbFifo::clear(fixed, rx, f));
+    TEST_ASSERT_EQUAL_HEX32(board[0], fixed[0]);   // FIFO 1 was right: kept
+    TEST_ASSERT_EQUAL_HEX32(0u, UsbFifo::want(250, 1));   // no room: nothing written
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -189,5 +231,7 @@ int main(int, char**)
     RUN_TEST(test_long_frame_in_pieces_is_not_cut);
     RUN_TEST(test_usb_filler_on_packet_boundaries);
     RUN_TEST(test_hello_ack_never_ends_on_a_packet);
+    RUN_TEST(test_board_name_is_a_copy);
+    RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
     return UNITY_END();
 }

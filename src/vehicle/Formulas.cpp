@@ -1,5 +1,6 @@
 #include "Formulas.h"
 #include <new>
+#include <stdio.h>
 #include <string.h>
 #include "ExprState.h"
 
@@ -60,6 +61,50 @@ namespace Vehicle
         }
     }
 
+    namespace
+    {
+        // km/h and its half as the language's numbers ("5", "2.5").
+        void speeds(uint8_t kmh, char* on, char* off)
+        {
+            snprintf(on, 8, "%u", (unsigned)kmh);
+            snprintf(off, 8, "%u%s", (unsigned)(kmh / 2), kmh & 1 ? ".5" : "");
+        }
+    }
+
+    FormulaRow FormulaSet::noLights(uint8_t lightsKmh)
+    {
+        const uint8_t k = lightsKmh ? lightsKmh : LIGHTS_KMH;
+        char on[8], off[8], src[Expr::Program::MAX_SRC + 1];
+        speeds(k, on, off);
+        // Moving, no beam on: a light that is not known is not on; with
+        // neither known, no.
+        snprintf(src, sizeof(src),
+                 "latch(speed >= %s, !has(speed) || speed < %s) && (has(light_dip) || has(light_main))"
+                 " && !if(has(light_dip), light_dip, 0) && !if(has(light_main), light_main, 0)", on, off);
+        FormulaRow r;
+        put(r, "drive_no_lights", src);
+        r.on = lightsKmh != 0;
+        return r;
+    }
+
+    FormulaRow FormulaSet::handbrake(uint8_t brakeKmh)
+    {
+        const uint8_t k = brakeKmh ? brakeKmh : BRAKE_KMH;
+        char on[8], off[8], src[Expr::Program::MAX_SRC + 1];
+        speeds(k, on, off);
+        // Moving with it up; or, under that speed with the engine running
+        // (400 rpm, Derived::MIN_RPM), a gear going in for 0.4 s: reverse
+        // (either bit) or out of neutral with the clutch down (task #317).
+        snprintf(src, sizeof(src),
+                 "if(has(handbrake), handbrake, 0) && (latch(speed >= %s, !has(speed) || speed < %s)"
+                 " || held((!has(speed) || speed < %s) && rpm > 400"
+                 " && (reverse == 1 || reverse_upc == 1 || (neutral == 0 && clutch == 1)), 0.4))", on, off, on);
+        FormulaRow r;
+        put(r, "drive_handbrake", src);
+        r.on = brakeKmh != 0;
+        return r;
+    }
+
     void FormulaSet::factory()
     {
         rows.clear();
@@ -98,6 +143,9 @@ namespace Vehicle
         rows.push(r);
         put(r, "ac_defog",      "clim_clear");
         rows.push(r);
+        // The driving reminders (the rules' popups fire on them: RuleSet::factory).
+        rows.push(noLights(LIGHTS_KMH));
+        rows.push(handbrake(BRAKE_KMH));
     }
 
     bool Formulas::check(const FormulaSet& set, FormulaProblem& p)
@@ -204,12 +252,32 @@ namespace Vehicle
             int32_t raw;
             if (Expr::toRaw(v, meta(l.target).decimals, raw)) {
                 raw = State::clamp(l.target, raw);
-                st.set(l.target, raw, now);
+                st.set(l.target, raw, now, Origin::of(Origin::Formula));
                 if (!st.pinned(l.target) && (!had || raw != was)) changed.set(l.target);
             } else if (had && !st.pinned(l.target)) {
                 st.clear(l.target);
                 changed.set(l.target);
             }
+        }
+        // A row runs only when an input's VALUE changes, so with steady inputs
+        // its target's timestamp would age and the panel would call a current
+        // value stale ("--" after 5 s, SignalText.h). On the tick, each target
+        // takes the stamp of its oldest input (as fresh as its weakest).
+        if (!tick) return;
+        for (uint16_t k = 0; k < _live.size(); ++k) {
+            const Live& l = *_row[_live[k]];
+            if (_bound.has(l.target) || !st.stamp(l.target)) continue;
+            const Expr::SigSet& in = l.prog.inputs();
+            uint32_t oldest = 0;
+            bool any = false;
+            for (uint16_t s = 0; s < SIG_COUNT; ++s) {
+                if (!in.has((uint8_t)s)) continue;
+                const uint32_t ts = st.pinned((uint8_t)s) ? now : st.stamp((uint8_t)s);
+                if (!ts) continue;                       // no value: it does not date the result
+                if (!any || (int32_t)(ts - oldest) < 0) oldest = ts;
+                any = true;
+            }
+            if (any) st.restamp(l.target, oldest);
         }
     }
 

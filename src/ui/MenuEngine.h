@@ -4,21 +4,29 @@
 #include "../cfg/SettingsRegistry.h"
 
 // The panel menu: a tree drawn from the settings registry, the car's live
-// signals and two actions, walked with four commands. It decides what the
+// signals and a few actions, walked with four commands. It decides what the
 // two rows say; it never renders, never stores, never sees a key event.
 //
 //   MENU
-//   ├─ < Exit     closes the menu (the cursor opens on the row below it)
-//   ├─ the registry's top-level F_MENU groups (Display, Lights), each a
-//   │  list of its available children; a child group opens another level
-//   ├─ Car data   one row per signal group the car has data for, then the
-//   │             signals of that group, read-only
-//   └─ Power off
+//   ├─ < Exit        closes the menu (the cursor opens on the row below it)
+//   ├─ the registry's top-level F_MENU groups but Service (Display, Sources,
+//   │  Lights), each a list of its available children; a child group opens
+//   │  another level (Display › Picture, Music, Car, Popups); Display ›
+//   │  Screen is the one screen list (docs/design/screens.md)
+//   ├─ Live data     one row per signal group the car has data for, then the
+//   │                signals of that group, read-only
+//   ├─ Network       header: the address; Show address (the full-size
+//   │                notice), Join WiFi (the glue's text while it joins)
+//   ├─ Screen off    the panel's glass only; a knob press lights it again
+//   └─ Service       the registry's Service group, Test: text offset (a test
+//                    screen on the glass, again = off), then Reboot board,
+//                    which asks first: "< No" (the cursor) / "Yes, reboot"
 //
 // Every level below the root starts with "< Back". Next/Prev move the cursor
-// (wrapping); Select opens, toggles a Bool, or starts editing an Int/Enum,
-// whose value is then shown [in brackets] and stepped by Next/Prev until a
-// second Select commits it. Close shuts the menu from any depth.
+// and stop at the ends (no wrap, #292); Select opens, toggles a Bool, or starts
+// editing an Int/Enum, whose value is then shown [in brackets] and stepped by
+// Next/Prev (an Enum wraps) until a second Select commits it. Close shuts the
+// menu from any depth. The owner's menu audit (2026-12-11) set the names.
 //
 // A commit is reported, not applied: the caller hands the entry and value to
 // whoever owns the settings, and the next render reads the stored value.
@@ -34,6 +42,15 @@ namespace MenuUi
     // AffaDisplay 1.4.0+ says the same (kMenuRowCols, menuRowChars).
     inline constexpr uint8_t ROW_COLS = 20;
 
+    // The OEM toggle list's check boxes, two cells at the start of a Bool row:
+    // panel glyphs (U+F7B8 U+F7B9 on, U+F7A7 U+F7A8 off) that the library's
+    // transliteration turns into the raw bytes B8 B9 / A7 A8 in any row.
+    // AffaDisplay 2.0's carminat::kGlyphBoxOn/Off (PanelOps.cpp checks they
+    // agree); never seen on glass yet.
+    inline constexpr char BOX_ON[]  = "\xEF\x9E\xB8\xEF\x9E\xB9";
+    inline constexpr char BOX_OFF[] = "\xEF\x9E\xA7\xEF\x9E\xA8";
+    inline constexpr uint8_t BOX_CELLS = 2;
+
     // What the menu knows of the car, from the glue. Signals are ids the
     // glue understands; the menu only lists and prints them.
     struct CarView {
@@ -46,13 +63,19 @@ namespace MenuUi
         void*       ctx = nullptr;
     };
 
-    // The board's address, from the glue: one row at the root ("IP 192.168.1.15",
-    // "AP MegaOpen-4580"), ASCII, at most ROW_COLS. Null: no row.
+    // The board's address and WiFi, from the glue: the Network level. Both
+    // null: no Network row at the root.
     struct AddressView {
+        // The address ("IP 192.168.1.15", "AP MegaOpen-4580"), ASCII, at most
+        // ROW_COLS: the Network level's header. Null: no «Show address» row
+        // and the header reads «Network».
         void  (*row)(void* ctx, char* out, size_t cap) = nullptr;
-        // Null: no «WiFi: connect» row. Set: the row below the address, and
-        // Select asks the glue to scan and join the saved networks now.
+        // Null: no «Join WiFi» row. Set: Select asks the glue to scan and join
+        // the saved networks now.
         void  (*join)(void* ctx) = nullptr;
+        // Null: the row reads «Join WiFi». Set: its text, so a join under way
+        // shows on the row the cursor is on ("Joining WiFi..").
+        void  (*joinRow)(void* ctx, char* out, size_t cap) = nullptr;
         void* ctx = nullptr;
     };
 
@@ -63,10 +86,13 @@ namespace MenuUi
         Redraw,     // the rows changed
         Commit,     // a value to store: commitEntry() / commitValue(); redraw too
         Closed,     // the menu shut
-        PowerOff,   // "Power off" chosen; the menu shut
-        Address,    // the address row chosen; the menu shut (the glue shows it full size)
-        WifiJoin,   // «WiFi: connect» chosen; the menu stays open (the address row follows)
-        Restart,    // "Restart" chosen; the menu shut (the glue reboots the board)
+        PowerOff,   // «Screen off» chosen; the menu shut (the glue darkens the glass)
+        Address,    // «Show address» chosen; the menu shut (the glue shows it full size)
+        WifiJoin,   // «Join WiFi» chosen; the menu stays open (the header follows)
+        Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
+        TestScreen, // «Test: text offset» chosen; the menu shut (the glue toggles it)
+        Recovery,   // «Yes, recovery» chosen; the menu shut (the glue restarts into the recovery image)
+        SaveCan,    // «Save CAN» chosen; the menu shut (the glue starts a blackbox event)
     };
 
     class Engine {
@@ -77,6 +103,12 @@ namespace MenuUi
         // first (a Bool pressed twice toggles twice). The owner re-reads its
         // copy once its commits are through.
         void begin(Cfg::Model* m, const CarView* car = nullptr, const AddressView* addr = nullptr);
+        // «Recovery mode» under «Reboot board» (docs/design/megaopen-2.0.md
+        // §14, decision 3): only where the image has a recovery image to go to.
+        void offerRecovery(bool on) { _recovery = on; }
+        // «Save CAN» beside «Reboot board» (decision 6a): only where the image
+        // has the blackbox.
+        void offerSaveCan(bool on) { _saveCan = on; }
 
         // Opens at the root, cursor on the first row after "< Exit".
         void open();
@@ -122,7 +154,12 @@ namespace MenuUi
         static constexpr uint8_t MAX_DEPTH = 4;
 
     private:
-        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal, Address, WifiJoin, PowerOff, Restart };
+        // Network, RebootAsk and RecoveryAsk open a level (Network's rows;
+        // «< No» / «Yes, reboot» / «Yes, recovery»); Restart and Recovery are
+        // those «Yes».
+        enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
+                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen,
+                                    RecoveryAsk, Recovery, SaveCan };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
 
@@ -136,6 +173,8 @@ namespace MenuUi
         Cfg::Model*       _m = nullptr;
         const CarView*    _car = nullptr;
         const AddressView* _addr = nullptr;
+        bool               _recovery = false;
+        bool               _saveCan = false;
         bool    _open = false;
         bool    _editing = false;
         int32_t _editValue = 0;

@@ -1,6 +1,5 @@
 package ua.megaopen.companion.board
 
-import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +38,13 @@ import ua.megaopen.companion.settings.Settings
  * the next try is; the links' own states say more ([UsbLink.state],
  * [BleLink.state]).
  *
- * Alerts the board raised before we were listening are not said: the first
- * answer after a (re)connect only sets the mark. The board numbers its alerts
- * from 1 after each boot; `upMs` going down, or `last` below the mark, is a
- * reboot, and the mark starts again from 0.
+ * Alerts come in one shape every way (src/app/CarTask.h `alertJson`); one
+ * [AlertMark] says which are new, so an alert that rose while the link was
+ * down is said once it is back (the board sends the last half minute again),
+ * and none is said twice.
  */
-class BoardConnection(ctx: Context, private val scope: CoroutineScope, private val settings: Settings,
-                      private val usb: UsbLink, private val ble: BleLink) {
+class BoardConnection(private val scope: CoroutineScope, private val settings: StateFlow<Settings.Values>,
+                      val usb: UsbLink, val ble: BleLink) {
     sealed interface State {
         data object Starting : State
         /** Looking for the board on WiFi. */
@@ -74,7 +73,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     val boardName: StateFlow<String> = _boardName
     private val kicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    private val discovery = Discovery(ctx)
+    private val discovery = Discovery()
     private var job: Job? = null
 
     fun start() {
@@ -83,7 +82,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
             launch {
                 merge(usb.events, ble.events).collect { j ->
                     when (j.optString("t")) {
-                        "alert" -> _alerts.emit(alertOf(j, 0))
+                        "alert" -> offer(j, j.optLong("upMs"))
                         "bright" -> j.optInt("v", -1).takeIf { it in 0..100 }?.let { _bright.emit(it) }
                     }
                 }
@@ -103,27 +102,30 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     /** Something changed outside (the board plugged in): look again now, not after the pause. */
     fun poke() { kicks.tryEmit(Unit) }
 
-    private fun alertOf(j: JSONObject, ago: Long) =
-        Alert(j.optLong("seq"), j.optString("sig"), j.optLong("value"), j.optString("text"), ago)
+    private val mark = AlertMark(STALE_MS)
+
+    private suspend fun offer(j: JSONObject, upMs: Long) {
+        val ago = j.optLong("agoMs")
+        if (mark.take(j.optLong("seq"), ago, upMs))
+            _alerts.emit(Alert(j.optLong("seq"), j.optString("sig"), j.optLong("value"), j.optString("text"), ago))
+    }
 
     private suspend fun loop() {
         var host: String? = null
-        var since = -1L
-        var lastUp = 0L
         var fails = 0
         var fw = ""
         var usbTries = 0
+        var markHost: String? = null
         while (scope.isActive) {
-            val s = settings.values.value
+            val s = settings.value
             val mode = s.connMode
             // ---- USB first
             if (mode.usb) {
-                val plugged = usb.device() != null
+                val plugged = usb.plugged()
                 if (usb.up || (plugged && usb.connect())) {
                     usbTries = 0
                     ble.stop()          // one link at a time: the board counts each as an app
                     onLink(usb, Board.Via.Usb)
-                    since = -1          // back on WiFi later: from the board's mark then
                     delay(1_000)
                     continue
                 }
@@ -143,7 +145,6 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
                 ble.use(s.bleAddress, s.bleName)
                 if (ble.up) {
                     onLink(ble, Board.Via.Ble)
-                    since = -1
                     delay(1_000)
                     continue
                 }
@@ -158,12 +159,12 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
             }
             // ---- WiFi
             val typed = s.host
-            if (typed.isNotEmpty() && typed != host) { host = typed; since = -1 }
+            if (typed.isNotEmpty() && typed != host) host = typed
             if (host == null) {
                 _board.value = null
                 _state.value = State.Searching
                 when (val f = findOrTyped()) {
-                    is Find.Host -> { host = f.host; since = -1 }
+                    is Find.Host -> host = f.host
                     Find.Interrupted -> continue
                     Find.None -> {
                         _state.value = State.NotFound(SystemClock.elapsedRealtime() + SEARCH_PAUSE_MS)
@@ -173,6 +174,8 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
                 }
             }
             val h = host ?: continue
+            if (markHost != null && h != markHost) mark.forget()   // another board: its numbers are its own
+            markHost = h
             val b = (_board.value as? WifiBoard)?.takeIf { it.host == h } ?: WifiBoard(h).also {
                 _board.value = it
                 fw = it.probe(3_000).orEmpty()
@@ -181,23 +184,12 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
             }
             try {
                 // t: this device's clock, the board's only source of the date (its logs, its CAN files).
-                var r = b.json("/api/alerts?since=${if (since < 0) 0 else since}&t=${System.currentTimeMillis()}")
+                var r = b.json("/api/alerts?since=${mark.seq}&t=${System.currentTimeMillis()}")
                 fails = 0
-                if (since < 0) {
-                    since = r.optLong("last")
-                } else {
-                    if (r.optLong("upMs") < lastUp || r.optLong("last") < since) {
-                        since = 0
-                        r = b.json("/api/alerts?since=0")
-                    }
-                    val list = r.optJSONArray("alerts")
-                    for (i in 0 until (list?.length() ?: 0)) {
-                        val o = list!!.getJSONObject(i)
-                        if (o.optLong("seq") > since && o.optLong("agoMs") < STALE_MS) _alerts.emit(alertOf(o, o.optLong("agoMs")))
-                    }
-                    since = maxOf(since, r.optLong("last"))
-                }
-                lastUp = r.optLong("upMs")
+                // A reboot: its numbers start from 1 again, ask for all it has.
+                if (r.optLong("upMs") < mark.up || r.optLong("last") < mark.seq) r = b.json("/api/alerts?since=0")
+                val list = r.optJSONArray("alerts")
+                for (i in 0 until (list?.length() ?: 0)) offer(list!!.getJSONObject(i), r.optLong("upMs"))
                 _state.value = State.Wifi(h, fw)
                 delay(POLL_MS)
             } catch (e: CancellationException) {
@@ -206,7 +198,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
                 fails++
                 _state.value = State.Lost(h, SystemClock.elapsedRealtime() + LOST_PAUSE_MS)
                 // A found address may have moved (the hotspot's DHCP): look again.
-                if (fails >= 3 && settings.values.value.host.isEmpty()) {
+                if (fails >= 3 && settings.value.host.isEmpty()) {
                     host = null
                     fails = 0
                 }
@@ -234,7 +226,7 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
 
     // The search, an address typed in, or a better way coming up: whichever first.
     private suspend fun findOrTyped(): Find = coroutineScope {
-        val typed = async { Find.Host(settings.values.first { it.host.isNotEmpty() }.host) }
+        val typed = async { Find.Host(settings.first { it.host.isNotEmpty() }.host) }
         val found = async { discovery.find()?.let { Find.Host(it) } ?: Find.None }
         val other = async { interruptions(null).first(); Find.Interrupted }
         select { typed.onAwait { it }; found.onAwait { it }; other.onAwait { it } }
@@ -249,8 +241,8 @@ class BoardConnection(ctx: Context, private val scope: CoroutineScope, private v
     }
 
     private fun interruptions(current: String?) = merge(
-        settings.values.filter { it.host.isNotEmpty() && it.host != current }.map { },
-        settings.values.map { Triple(it.connMode, it.bleAddress, it.host) }.distinctUntilChanged().drop(1).map { },
+        settings.filter { it.host.isNotEmpty() && it.host != current }.map { },
+        settings.map { Triple(it.connMode, it.bleAddress, it.host) }.distinctUntilChanged().drop(1).map { },
         ble.state.filter { it is BleLink.State.Up }.map { },
         kicks,
     )

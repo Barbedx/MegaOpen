@@ -42,14 +42,23 @@ namespace App
             void (*stageUi)(const Cfg::Settings& s) = nullptr;
             void (*stageMedia)(const Cfg::Settings& s) = nullptr;
             // The board's address, null: no row in the menu. head = the row
-            // ("IP 192.168.1.15"), body = the second line (the mDNS name or
-            // 192.168.4.1). ui task. showAddress: the notice, full size.
+            // ("IP 192.168.1.15"), body = the second line (192.168.4.1 on
+            // the AP, the boot number). ui task. showAddress: the notice, full size.
             void (*address)(char* head, size_t hn, char* body, size_t bn) = nullptr;
             void (*showAddress)() = nullptr;
-            // «WiFi: connect» (WifiManager::joinNow), null: no row. Any task.
+            // «Join WiFi» (WifiManager::joinNow), null: no row. Any task.
             void (*wifiJoin)() = nullptr;
+            // The «Join WiFi» row's text ("Joining WiFi.." while a join
+            // is asked for or under way), null: always «Join WiFi». Ui task.
+            const char* (*wifiJoinText)() = nullptr;
+            // Wakes the ui task for a key just posted (App::Ui::wake). Keys task.
+            void (*wakeUi)() = nullptr;
             // "Restart": reboots the board (it does not return). ui task.
             void (*restart)() = nullptr;
+            // «Recovery mode»: restart into the recovery image; null: not offered.
+            void (*recovery)() = nullptr;
+            // «Save CAN»: a blackbox event (App::Blackbox); null: not offered. ui task.
+            void (*saveCan)() = nullptr;
         };
 
         // setup(), before the keys and ui tasks start.
@@ -70,6 +79,13 @@ namespace App
         // `ready`: the panel is synced and transmitting. `popupUp`: a popup is
         // on the glass; the menu is redrawn when it goes.
         void service(uint32_t nowMs, bool ready, bool popupUp);
+        // A panel verdict (UiTask's completion queue). true: it was the
+        // menu's op in flight, nobody else's (MenuSender.h, #292).
+        bool onCompletion(uint16_t ticket, bool ok);
+
+        // Any task: store a setting by registry id as a menu commit would (the
+        // knob's screen step, Cfg::nextScreen). The latest wins.
+        void requestSet(const char* id, int32_t value);
 
         // ---- net_svc -----------------------------------------------------------
         void applyPending();

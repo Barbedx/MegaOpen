@@ -10,6 +10,10 @@ namespace MenuUi
     {
         constexpr uint8_t ROOT = 0xFF;
         constexpr uint8_t TEXT = ROW_COLS;      // the whole row: the cursor is the panel's highlight
+        // The registry group that goes last at the root and ends with «Reboot board».
+        constexpr const char* SERVICE = "service";
+
+        bool isService(uint8_t regIndex) { return !strcmp(Registry::at(regIndex).id, SERVICE); }
 
         // `left` from column 0, `right` flush with the end; `right` wins the
         // space when both do not fit.
@@ -80,26 +84,49 @@ namespace MenuUi
 
         switch (lv.kind) {
             case Kind::Group: {
-                const char* parent = lv.ref == ROOT ? nullptr : Registry::at(lv.ref).id;
+                const bool root = lv.ref == ROOT;
+                const char* parent = root ? nullptr : Registry::at(lv.ref).id;
+                int service = -1;
                 for (size_t i = 0; i < Registry::count() && i < ROOT; ++i) {
                     const SEntry& e = Registry::at(i);
                     if (!(e.flags & F_MENU)) continue;
                     if (parent ? (!e.parent || strcmp(e.parent, parent)) : e.parent != nullptr) continue;
                     if (e.type == SType::Group) {
-                        if (groupHasItems((uint8_t)i)) add(Kind::Group, (uint8_t)i);
+                        // Service goes last, and always has «Reboot board».
+                        if (root && isService((uint8_t)i)) service = (int)i;
+                        else if (groupHasItems((uint8_t)i)) add(Kind::Group, (uint8_t)i);
                     } else if (_m && Registry::available(*_m, e)) {
                         add(Kind::Setting, (uint8_t)i);
                     }
                 }
-                if (lv.ref == ROOT) {
+                if (root) {
                     if (_car && _car->groups) add(Kind::CarRoot, 0);
-                    if (_addr && _addr->row) add(Kind::Address, 0);
-                    if (_addr && _addr->join) add(Kind::WifiJoin, 0);
+                    if (_addr && (_addr->row || _addr->join)) add(Kind::Network, 0);
                     add(Kind::PowerOff, 0);
-                    add(Kind::Restart, 0);
+                    if (service >= 0) add(Kind::Group, (uint8_t)service);
+                    else {                                   // no Service group: the rows alone
+                        if (_saveCan) add(Kind::SaveCan, 0);
+                        add(Kind::RebootAsk, 0);
+                        if (_recovery) add(Kind::RecoveryAsk, 0);
+                    }
+                } else if (isService(lv.ref)) {
+                    add(Kind::TestScreen, 0);
+                    if (_saveCan) add(Kind::SaveCan, 0);
+                    add(Kind::RebootAsk, 0);
+                    if (_recovery) add(Kind::RecoveryAsk, 0);
                 }
                 break;
             }
+            case Kind::Network:
+                if (_addr->row) add(Kind::Address, 0);
+                if (_addr->join) add(Kind::WifiJoin, 0);
+                break;
+            case Kind::RebootAsk:
+                add(Kind::Restart, 0);                       // below «< No», where the cursor opens
+                break;
+            case Kind::RecoveryAsk:
+                add(Kind::Recovery, 0);
+                break;
             case Kind::CarRoot: {
                 uint8_t sig[1];
                 const uint8_t n = _car->groups(_car->ctx);
@@ -172,7 +199,7 @@ namespace MenuUi
         if (_editing) {
             const SEntry& e = Registry::at(_items[_cursor].ref);
             if (c == Cmd::Next || c == Cmd::Prev) {
-                const int32_t v = Registry::stepped(e, _editValue, c == Cmd::Next ? +1 : -1);
+                const int32_t v = Registry::menuStepped(e, _editValue, c == Cmd::Next ? +1 : -1);
                 if (v == _editValue) return Out::None;
                 _editValue = v;
                 // A live entry is stored at every step (the lights follow the
@@ -194,8 +221,17 @@ namespace MenuUi
         }
 
         if (!_n) return Out::None;
-        if (c == Cmd::Next) { _cursor = (uint8_t)((_cursor + 1) % _n); follow(); return Out::Redraw; }
-        if (c == Cmd::Prev) { _cursor = (uint8_t)(_cursor ? _cursor - 1 : _n - 1); follow(); return Out::Redraw; }
+        // The ends stop the cursor, as the Carminat's own menus do (MeganeCAN's
+        // MenuModel: "no wrap"). A wrap let a fast turn lap the list and land
+        // anywhere (#292: 35 steps in 1.7 s, three laps of nine rows).
+        if (c == Cmd::Next) {
+            if (_cursor + 1 >= _n) return Out::None;
+            ++_cursor; follow(); return Out::Redraw;
+        }
+        if (c == Cmd::Prev) {
+            if (!_cursor) return Out::None;
+            --_cursor; follow(); return Out::Redraw;
+        }
 
         const Item it = _items[_cursor];
         switch (it.kind) {
@@ -205,13 +241,20 @@ namespace MenuUi
             case Kind::CarRoot:  enter(Kind::CarRoot, 0); return Out::Redraw;
             case Kind::CarGroup: enter(Kind::CarGroup, it.ref); return Out::Redraw;
             case Kind::Signal:   return Out::None;
+            case Kind::Network:  enter(Kind::Network, 0); return Out::Redraw;
             case Kind::Address:  close(); return Out::Address;
             case Kind::WifiJoin: return Out::WifiJoin;
             case Kind::PowerOff: close(); return Out::PowerOff;
+            case Kind::RebootAsk: enter(Kind::RebootAsk, 0); return Out::Redraw;
             case Kind::Restart:  close(); return Out::Restart;
+            case Kind::RecoveryAsk: enter(Kind::RecoveryAsk, 0); return Out::Redraw;
+            case Kind::Recovery: close(); return Out::Recovery;
+            case Kind::SaveCan:  close(); return Out::SaveCan;
+            case Kind::TestScreen: close(); return Out::TestScreen;
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
-                if (e.flags & F_RO) return Out::None;
+                // Read-only, or about a pane the layout covers (shown "hidden").
+                if ((e.flags & F_RO) || Registry::inactive(*_m, e)) return Out::None;
                 const int32_t v = Registry::get(*_m, e);
                 if (e.type == SType::Bool) {
                     _commitEntry = &e;
@@ -234,20 +277,31 @@ namespace MenuUi
         if (i >= _n) return;
         const Item& it = _items[i];
         switch (it.kind) {
-            case Kind::Back:     lay(out, cap, "< Back", nullptr); break;
+            case Kind::Back:
+                // The question's way out says what it does.
+                lay(out, cap, _stack[_depth].kind == Kind::RebootAsk || _stack[_depth].kind == Kind::RecoveryAsk
+                                  ? "< No" : "< Back", nullptr);
+                break;
             case Kind::Exit:     lay(out, cap, "< Exit", nullptr); break;
             case Kind::Group:    lay(out, cap, Registry::at(it.ref).tag, ">"); break;
-            case Kind::CarRoot:  lay(out, cap, "Car data", ">"); break;
+            case Kind::CarRoot:  lay(out, cap, "Live data", ">"); break;
             case Kind::CarGroup: lay(out, cap, _car->groupTag(_car->ctx, it.ref), ">"); break;
-            case Kind::PowerOff: lay(out, cap, "Power off", nullptr); break;
-            case Kind::Restart:  lay(out, cap, "Restart", nullptr); break;
-            case Kind::WifiJoin: lay(out, cap, "WiFi: connect", nullptr); break;
-            case Kind::Address: {
-                char row[COLS + 1];
-                _addr->row(_addr->ctx, row, sizeof(row));
+            case Kind::Network:  lay(out, cap, "Network", ">"); break;
+            // The glass only, and how it comes back (the board runs on).
+            case Kind::PowerOff: lay(out, cap, "Screen off", "(knob on)"); break;
+            case Kind::RebootAsk: lay(out, cap, "Reboot board", ">"); break;
+            case Kind::Restart:  lay(out, cap, "Yes, reboot", nullptr); break;
+            case Kind::RecoveryAsk: lay(out, cap, "Recovery mode", ">"); break;
+            case Kind::Recovery: lay(out, cap, "Yes, recovery", nullptr); break;
+            case Kind::SaveCan:  lay(out, cap, "Save CAN", nullptr); break;
+            case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
+            case Kind::WifiJoin: {
+                char row[COLS + 1] = "Join WiFi";
+                if (_addr->joinRow) _addr->joinRow(_addr->ctx, row, sizeof(row));
                 lay(out, cap, row, nullptr);
                 break;
             }
+            case Kind::Address:  lay(out, cap, "Show address", nullptr); break;
             case Kind::Signal: {
                 char row[COLS + 1];
                 _car->row(_car->ctx, it.ref, row, sizeof(row));
@@ -256,11 +310,21 @@ namespace MenuUi
             }
             case Kind::Setting: {
                 const SEntry& e = Registry::at(it.ref);
+                // A Bool as the OEM toggle list draws one: its check box, then
+                // the name (BOX_CELLS on the glass, more bytes on the way).
+                if (e.type == SType::Bool && Registry::available(*_m, e) && !Registry::inactive(*_m, e)) {
+                    char name[TEXT + 1];
+                    lay(name, sizeof(name), e.tag, nullptr, TEXT - BOX_CELLS - 1);
+                    snprintf(out, cap, "%s %s", Registry::get(*_m, e) ? BOX_ON : BOX_OFF, name);
+                    break;
+                }
                 char v[COLS + 1];
                 if (_editing && i == _cursor) {
                     char raw[COLS - 1];
                     Registry::formatValue(e, _editValue, raw, sizeof(raw));
                     snprintf(v, sizeof(v), "[%s]", raw);
+                } else if (Registry::inactive(*_m, e)) {
+                    snprintf(v, sizeof(v), "hidden");      // the layout covers the pane
                 } else {
                     Registry::format(*_m, e, v, sizeof(v));
                 }
@@ -274,9 +338,17 @@ namespace MenuUi
     {
         const Level& lv = _stack[_depth];
         const char* t = "MENU";
+        char addr[COLS + 1];
         if (lv.kind == Kind::Group && lv.ref != ROOT) t = Registry::at(lv.ref).tag;
-        else if (lv.kind == Kind::CarRoot)            t = "Car data";
+        else if (lv.kind == Kind::CarRoot)            t = "Live data";
         else if (lv.kind == Kind::CarGroup)           t = _car->groupTag(_car->ctx, lv.ref);
+        else if (lv.kind == Kind::RebootAsk)          t = "Reboot board?";
+        else if (lv.kind == Kind::RecoveryAsk)        t = "Recovery mode?";
+        else if (lv.kind == Kind::Network) {
+            // The address itself, refreshed with the rows: a join shows here.
+            t = "Network";
+            if (_addr->row) { _addr->row(_addr->ctx, addr, sizeof(addr)); t = addr; }
+        }
         // No "2/6" counter: the header would change on every step, and a
         // step inside the window must stay a highlight, not a whole new
         // screen (which blinks). The scroll arrows say where the window is.

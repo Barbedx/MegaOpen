@@ -288,45 +288,74 @@ namespace Vehicle
         SIG_WIFI_RSSI,         // dBm; no value while not on a network
         SIG_HU_QUIET,          // s since the head unit's last frame; no value before the first
 
-        // ---- the wheels (0x284 front, 0x285 rear; decode_defaults.inc) and the
-        // tyre check computed from them (Vehicle::Itpms). The wheels are the
-        // ABS's raw counts, about 203 a km/h: only their ratios are used.
+        // ---- the wheels (0x284 front, 0x285 rear; decode_defaults.inc): the
+        // ABS's raw counts, about 203 a km/h. Passed on as they are: the tyre
+        // check is the Companion app's (ItpmsAuto), from their ratios.
         SIG_WHEEL_FL,
         SIG_WHEEL_FR,
         SIG_WHEEL_RL,
         SIG_WHEEL_RR,
-        // How much faster than at its calibration each wheel turns against the
-        // mean of the four, % x100, signed: a tyre that lost pressure is
-        // smaller and turns faster.
-        SIG_TYRE_FL,
-        SIG_TYRE_FR,
-        SIG_TYRE_RL,
-        SIG_TYRE_RR,
-        SIG_TYRE_STATE,        // Itpms::St: 0 no wheel data, 1 not calibrated, 2 calibrating,
-                               // 3 waiting for a straight road, 4 ok, 5 a tyre is low
-        SIG_TYRE_LOW,          // 0 none, 1 FL, 2 FR, 3 RL, 4 RR
         // 0x1F9 byte 0 bit 4, from Racelogic's Megane II file: in the car's
         // captures it rises only at 0 rpm (7 times in 5 sessions, 2026-11-30).
         SIG_STARTER,           // the starter is cranking
+        // 0x35D b4.3/5 x100 W, UCH_SystemControl.PTC: the power the UCH commands
+        // for the cabin's PTC heater (ТЕН); 31 (3100 W) is the matrix's invalid.
+        // Steps 300 / 600 / 1000 W on cold starts only (docs/BACKLOG.md, 2026-12-11).
+        SIG_HEATER_W,
+        // Diagnostic reads as signals (CAN architecture step 7; owner
+        // 2026-12-14: named like the others, not sent to the head unit by
+        // default). The UCH (0x745, 21 14 / 21 15): the indicators' faults,
+        // bit 0 open or short to earth, bit 1 lamp out (DF013 left, DF012
+        // right), and their currents as the UCH counts them (raw, no unit in
+        // DDT). The engine (0x7E0): the fault codes in its last 17 FF 00, and
+        // the battery it measures (21 A0).
+        SIG_IND_FAULT_L,
+        SIG_IND_FAULT_R,
+        SIG_IND_CUR_L,
+        SIG_IND_CUR_R,
+        SIG_ENG_DTC_N,
+        SIG_ENG_BATT,          // V x100
+        // The other blocks' fault-code counts (owner 2026-12-14; since 2.0
+        // the app polls them and sets these). Eleven ids taken from the user
+        // slots (64 -> 53).
+        SIG_DTC_ABS,
+        SIG_DTC_DAE,
+        SIG_DTC_CLUSTER,
+        SIG_DTC_UCH,
+        SIG_DTC_ROOF,
+        SIG_DTC_UPC,
+        SIG_DTC_ESCL,
+        SIG_DTC_AIRBAG,
+        SIG_DTC_FPA,
+        SIG_DTC_GEARBOX,
+        SIG_DTC_LPG,
+        // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
+        // their own (owner 2026-12-14), named at run time by the car file's
+        // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
+        // ids a byte has left beside the 53 user slots.
+        SIG_DDT_0,
+        SIG_DDT_LAST = SIG_DDT_0 + 5,
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
         // not exist: its name is "" and no list shows it. Last: everything
         // saved names a signal by NAME, so their ids may move.
         SIG_USER_0,
-        SIG_USER_LAST = SIG_USER_0 + 63,
+        SIG_USER_LAST = SIG_USER_0 + 52,
 
         SIG_COUNT
     };
     constexpr uint8_t USER_SIGNALS = SIG_USER_LAST - SIG_USER_0 + 1;
     static_assert(SIG_COUNT <= 255, "a signal id is a byte, and 255 is no signal");
     constexpr bool isUser(uint8_t s) { return s >= SIG_USER_0 && s < SIG_COUNT; }
-    // Read from an ECU by a diagnostic request (App::CarDiag), not decoded
-    // from a broadcast frame: the live row's source 'r', verified as read.
+    // The signals a diagnostic read makes (App::CarDiag), for the catalog
+    // (test_decode's decode.json). At run time the origin State recorded
+    // decides (Vehicle::Origin::Diag): the live row's 'r', the HU's freshness.
     constexpr bool fromBoard(uint8_t s) { return s >= SIG_BOARD_HEAP && s <= SIG_HU_QUIET; }
     constexpr bool fromDiag(uint8_t s)
     {
-        return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR);
+        return s == SIG_CABIN_TEMP || s == SIG_CLIM_SUN || (s >= SIG_CLIM_SET && s <= SIG_CLIM_CLEAR) ||
+               (s >= SIG_IND_FAULT_L && s <= SIG_DTC_LPG);
     }
 
 
@@ -356,6 +385,8 @@ namespace Vehicle
     // them). Readers on any task see the old set or the new one, never half
     // of one (two tables, the live one swapped). One writer: the car task.
     void setUserSignals(const UserDef* defs);
+    // A DDT watch slot's name (i < 6); "" frees it.
+    void setDdtSignal(uint8_t i, const char* name, const char* unit, uint8_t decimals);
 
     // Is this signal's value trustworthy: bound to CAN by rows that are all
     // measured (no DF_HYPOTHESIS), and not pinned. The car task owns the
@@ -363,4 +394,9 @@ namespace Vehicle
     // (setVerified); anyone may read it, from any task. False until then.
     bool verified(uint8_t s);
     void setVerified(uint8_t s, bool v);
+
+    // The climate read's interval in ms (CarDiag; 0 while it is off), so a
+    // reader can tell a diag value gone stale (Canbox::FieldView). Any task.
+    void     setDiagPeriodMs(uint32_t ms);
+    uint32_t diagPeriodMs();
 }

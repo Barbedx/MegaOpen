@@ -34,7 +34,7 @@ const arr = name => {
   const m = new RegExp(name + '\\[\\][^{]*\\{([^}]*)\\}').exec(cpp);
   return Buffer.from(m[1].match(/0x[0-9a-f]{2}/g).map(x => parseInt(x, 16)));
 };
-const PAGE = arr('PAGE_APP_GZ'), EN = arr('PAGE_I18N_EN_GZ');
+const PAGE = arr('PAGE_APP_GZ');
 
 // ---- the mock behind the board -------------------------------------------------
 const SIM_PORT = 18000 + (process.pid % 1000), PORT = SIM_PORT + 1000;
@@ -58,7 +58,6 @@ async function board(raw) {
   const body = raw.subarray(he + 4);
   seen.push({ req: method + ' ' + path, host: h.host, gate: h['x-megaopen'], len: body.length, type: h['content-type'] || '' });
   if (method === 'GET' && path === '/') return rawResponse(200, 'text/html', PAGE, true);
-  if (method === 'GET' && path === '/i18n/en.json') return rawResponse(200, 'application/json', EN, true);
   const r = await fetch(`http://127.0.0.1:${SIM_PORT}${path}`, {
     method, body: method === 'GET' ? undefined : body,
     headers: { 'content-type': h['content-type'] || 'text/plain', 'x-megaopen': h['x-megaopen'] || '' },
@@ -226,11 +225,7 @@ try {
   ok(await until(`/^Збережено: boot-0\.log/.test(document.getElementById('toast').textContent)`), 'download over the link: ' + await ev(`document.getElementById('toast').textContent`));
   ok(seen.some(s => s.req === 'GET /api/logs/file?n=0'), 'download asked the board');
 
-  await ev(inFrame(`window.__old = 1; document.getElementById('langBtn').click()`));
-  ok(await until(inFrame(`!window.__old && document.documentElement.lang === 'en' && typeof CAT !== 'undefined' && !!CAT`), 15000), 'language switch: reloaded through the shell, English');
-  ok(seen.some(s => s.req === 'GET /i18n/en.json'), 'en.json fetched over the link (gzipped)');
   ok(await ev(`document.querySelectorAll('#bar').length === 1 && document.querySelectorAll('#box iframe').length === 1 && !${FR}.contentDocument.getElementById('intro')`), 'no shell inside the shell');
-  ok(await ev(`document.getElementById('lang').textContent === 'UK'`), 'the shell follows the language');
 
   const opens = await ev(`__fake.opens`);
   await ev(`__fake.unplug()`);

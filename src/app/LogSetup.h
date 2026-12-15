@@ -2,25 +2,16 @@
 #include <Arduino.h>
 #include "../cfg/Settings.h"
 
-// The log's wiring at boot (docs/design/logging.md): the LogBus sinks (USB
-// serial, the flash log, the log push), the flush before a software reboot,
-// the IDF's esp_log tap and the saved levels. setup() calls these in this order.
+// The log's wiring at boot (docs/design/logging.md): the LogBus sink (USB
+// serial; the app reads the ring over the link), the IDF's esp_log tap and the
+// saved levels. setup() calls these in this order. No flash log since 2.0.
 namespace App
 {
     namespace LogSetup
     {
-        // First thing: the serial sink, and the flash log when it mounts.
+        // First thing: the serial sink.
         void sinks();
-        // The flash log mounted (FEATURE_LOGFS); false without one.
-        bool flashOn();
-#if FEATURE_LOG_PUSH
-        // The push's spool and sink; `snapshot` is the status object it sends
-        // every LogPush::SNAP_MS.
-        void push(size_t (*snapshot)(char* out, size_t cap));
-#endif
-        // After LogBus::startTask: the flush before every software reboot.
-        void onShutdown();
-        // The [log] lines after the boot line: where the ring is, the flash log.
+        // The [log] line after the boot line: where the ring is.
         void report(bool ringGrown);
         // IDF/library lines into the LogBus as "[idf] ...".
         void tapIdf();

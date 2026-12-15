@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Cloud (ui/settings/pages/CloudPage, cloud/Cloud): GitHub from the app only (megaopen-2.0.md §0, §14). -->
+<resources>
+    <string name="cl_page">Cloud</string>
+    <string name="cl_intro">This app keeps the GitHub token and sends the board\'s logs, its blackbox, the journal and the app\'s settings to the repository. The board has no internet of its own.</string>
+    <string name="cl_sync_now">Send now</string>
+
+    <!-- the connection -->
+    <string name="cl_conn">Connection</string>
+    <string name="cl_conn_ready">Ready, nothing sent yet</string>
+    <string name="cl_last_ok">Working, the last file %1$s ago</string>
+    <string name="cl_ago">%1$s ago</string>
+    <string name="cl_never">nothing sent yet</string>
+    <string name="cl_repo">Repository</string>
+    <string name="cl_repo_hint">owner/name</string>
+    <string name="cl_token">Token</string>
+    <string name="cl_token_new">New token</string>
+    <string name="cl_token_set">saved in this app, encrypted</string>
+    <string name="cl_token_none">not set</string>
+    <string name="cl_token_change">change</string>
+    <string name="cl_token_hint">A fine-grained token: Contents read and write, this repository only</string>
+
+    <!-- the board's folder -->
+    <string name="cl_folder">The board\'s folder</string>
+    <string name="cl_folder_is">%1$s/%2$s: the board last met; a new board gets its own folder</string>
+    <string name="cl_folder_none">No board met yet: files wait until one is connected</string>
+
+    <!-- what goes -->
+    <string name="cl_what">What goes to GitHub</string>
+    <string name="cl_cat_logs">Board logs and last words</string>
+    <string name="cl_cat_can">Board CAN ring</string>
+    <string name="cl_cat_bb">Blackbox (faults, «Save CAN»)</string>
+    <string name="cl_cat_journal">Car journal</string>
+    <string name="cl_cat_gfx">Graphics test</string>
+    <string name="cl_cat_settings">App settings (app.json)</string>
+    <string name="cl_can_note">about 6 kB/s while the car runs</string>
+    <string name="cl_sent">%1$d sent, the last %2$s ago</string>
+    <string name="cl_waiting">waiting: %1$d files, %2$s</string>
+    <string name="cl_queue_line">Cloud: %1$d file(s) waiting, %2$s</string>
+    <string name="cl_queue_sending">sending</string>
+    <string name="cl_lost">%1$s dropped for room before they were sent</string>
+
+    <!-- why a file waits -->
+    <string name="cl_why_no_device">no board met yet</string>
+    <string name="cl_why_off">switched off</string>
+    <string name="cl_why_no_token">no token: put one here</string>
+    <string name="cl_why_no_repo">repository not found, or the token has no access to it</string>
+    <string name="cl_why_refused">GitHub refused the token: wrong, expired, without Contents: write, or the rate limit</string>
+    <string name="cl_why_offline">no internet: the files wait</string>
+    <string name="cl_why_error">GitHub answered with an error</string>
+
+    <string name="cl_save">Save</string>
+    <string name="cl_cancel">Cancel</string>
+    <string name="cl_u_s">%1$d s</string>
+    <string name="cl_u_min">%1$d min</string>
+    <string name="cl_u_h">%1$d h</string>
+    <string name="cl_u_d">%1$d d</string>
+    <string name="cl_u_b">%1$d B</string>
+    <string name="cl_u_kb">%1$d kB</string>
+    <string name="cl_u_mb">%1$s MB</string>
+</resources>

@@ -8,8 +8,6 @@
 #include "../display/MediaPane.h"
 #include "../media/MediaRouter.h"
 #endif
-#include "../bus/Autobaud.h"
-#include "../capture/CapFormat.h"
 #include "../display/PanelRole.h"
 #include "../utils/Log.h"
 #include "../utils/LogTags.h"
@@ -39,6 +37,13 @@ namespace Cfg
             [](uint8_t i) { return MediaScreen::styleName((MediaScreen::Style)i); },
             [](uint8_t i) { return MediaScreen::styleTitle((MediaScreen::Style)i); },
             "style",
+            // The panel menu: the few that read well on the glass (#330); the
+            // page offers all of them.
+            [](uint8_t i) {
+                using S = MediaScreen::Style;
+                const S s = (S)i;
+                return s == S::Classic || s == S::Minimal || s == S::BigTitle || s == S::Plain || s == S::Tape;
+            },
         };
 
         // mediaPane: the scenes, then "auto" (the carousel) as the last row,
@@ -108,9 +113,50 @@ namespace Cfg
             [](uint8_t) -> const char* { return nullptr; },
             "carPreset",
         };
+
+        // Cfg::ScreenMode, row = value; the ids are what the panel menu shows.
+        const SEnum kScreenModes = {
+            [] { return (uint8_t)ScreenMode::_Count; },
+            [](uint8_t i) { return screenModeId(i); },      // Settings.h: the one list
+            [](uint8_t) -> const char* { return nullptr; },
+            "screenMode",
+        };
+
+        // Cfg::SplashMode, row = value.
+        const SEnum kSplashModes = {
+            [] { return (uint8_t)SplashMode::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "music", "always"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)SplashMode::_Count, "one id a mode");
+                return i < (uint8_t)SplashMode::_Count ? kId[i] : "music";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "splashMode",
+        };
+
+        // Cfg::PaneLine / Cfg::PaneValue, row = value.
+        const SEnum kPaneLines = {
+            [] { return (uint8_t)PaneLine::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "track", "car"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)PaneLine::_Count, "one id a line");
+                return i < (uint8_t)PaneLine::_Count ? kId[i] : "off";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "paneLine",
+        };
+        const SEnum kPaneValues = {
+            [] { return (uint8_t)PaneValue::_Count; },
+            [](uint8_t i) -> const char* {
+                static const char* const kId[] = {"off", "clock", "position", "car"};
+                static_assert(sizeof(kId) / sizeof(kId[0]) == (size_t)PaneValue::_Count, "one id a value");
+                return i < (uint8_t)PaneValue::_Count ? kId[i] : "off";
+            },
+            [](uint8_t) -> const char* { return nullptr; },
+            "paneValue",
+        };
 #endif
 
-        const SEnum kBleModes = { Catalog::bleModeCount, Catalog::bleModeId, Catalog::bleModeName, "ble" };
         // Every head-unit protocol in this image (Canbox::Protocols), by id.
         const SEnum kHuProtocols = {
             [] { return Canbox::Protocols::count(); },
@@ -134,42 +180,6 @@ namespace Cfg
             return m.s && MegaOpen::PanelRoles::parse(m.s->panelRole.c_str(), r) &&
                    r == MegaOpen::PanelRole::Extension;
         }
-
-        // can2Bitrate: 0 = find it, then the rates Autobaud probes, ascending.
-        uint32_t rateRow(uint8_t i)
-        {
-            if (!i) return 0;
-            uint32_t r[Bus::Autobaud::N_RATES];
-            for (uint8_t k = 0; k < Bus::Autobaud::N_RATES; ++k) r[k] = Bus::Autobaud::rateAt(k);
-            for (uint8_t a = 1; a < Bus::Autobaud::N_RATES; ++a)
-                for (uint8_t b = a; b > 0 && r[b] < r[b - 1]; --b) { const uint32_t t = r[b]; r[b] = r[b - 1]; r[b - 1] = t; }
-            return i <= Bus::Autobaud::N_RATES ? r[i - 1] : 0;
-        }
-        const char* rateId(uint8_t i)
-        {
-            static const char* const kIds[] = {"auto", "125k", "250k", "500k", "1M"};
-            const uint32_t r = rateRow(i);
-            switch (r) {
-                case 0:       return kIds[0];
-                case 125000:  return kIds[1];
-                case 250000:  return kIds[2];
-                case 500000:  return kIds[3];
-                case 1000000: return kIds[4];
-                default:      return "?";
-            }
-        }
-        uint8_t rateIndex(uint32_t bps)
-        {
-            for (uint8_t i = 0; i <= Bus::Autobaud::N_RATES; ++i) if (rateRow(i) == bps) return i;
-            return 0;
-        }
-
-        const SEnum kRates = {
-            [] { return (uint8_t)(Bus::Autobaud::N_RATES + 1); },
-            rateId,
-            [](uint8_t i) -> const char* { return i ? rateId(i) : nullptr; },
-            "rate",
-        };
 
         // uartBaud: the rates canbox dialects use; Raise/RAV4 is 38400. A
         // stored rate not in the list reads as no row (BAUDS, out of range:
@@ -238,8 +248,6 @@ namespace Cfg
                [](uint8_t i) { return T[i].name; }, DOM }
         const SEnum kReact = UI_NAMES_ENUM(Knobs::REACT_NAMES, "ledReact");
         const SEnum kAnim  = UI_NAMES_ENUM(Knobs::ANIM_NAMES, "ledIdle");
-        const SEnum kCapModes = UI_NAMES_ENUM(CapFormat::MODE_NAMES, "capModes");
-        const SEnum kCapSpill = UI_NAMES_ENUM(Capture::SPILL_NAMES, "capSpill");
 
         // Log levels: row i = LogLevel i, the id is also the name.
         const SEnum kLogLevels = {
@@ -318,58 +326,78 @@ namespace Cfg
 #define S_PUT(stmt) [](Model& m, int32_t v) { Settings& s = *m.s; (void)v; stmt; }
 #define K_GET(expr) [](const Model& m) -> int32_t { const Knobs::Config& k = *m.k; return (int32_t)(expr); }
 #define K_PUT(stmt) [](Model& m, int32_t v) { Knobs::Config& k = *m.k; (void)v; stmt; }
-#define C_GET(expr) [](const Model& m) -> int32_t { const Capture::Settings& c = *m.c; return (int32_t)(expr); }
-#define C_PUT(stmt) [](Model& m, int32_t v) { Capture::Settings& c = *m.c; (void)v; stmt; }
 
         const SEntry kTable[] = {
 #if FEATURE_DISPLAY_CAN    // the screen: nothing to set on a build without the panel
             // ---- the screen ------------------------------------------------
+            // The panel menu shows this tree as it stands (MenuEngine): Display
+            // › Screen (the one choice of what the glass shows) and its three
+            // groups, then Sources. The owner's menu audit, 2026-12-11.
             G("display", "Display", nullptr, WM),
-            {"mediaScreen", "Audio screen", "display", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.mediaScreen), S_PUT(s.mediaScreen = v != 0)},
-            // Display › Car screen: on/off, the preset, the custom rows.
-            G("display.car", "Car screen", "display", WM),
-            {"carScreen", "Show", "display.car", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.carScreen), S_PUT(s.carScreen = v != 0)},
-            {"carPreset", "Preset", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kCarPresets, S_GET(s.carPreset), S_PUT(s.carPreset = (uint8_t)v)},
-            {"carSig1", "Car row 1", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[0])), S_PUT(s.carSig[0] = sigOfRow(v))},
-            {"carSig2", "Car row 2", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[1])), S_PUT(s.carSig[1] = sigOfRow(v))},
-            {"carSig3", "Car row 3", "display.car", SType::Enum, WM, AP_UI,
-             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[2])), S_PUT(s.carSig[2] = sigOfRow(v))},
-            {"mediaLayout", "Layout", "display", SType::Enum, WM, AP_UI,
+            {"screenMode", "Screen", "display", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kScreenModes, S_GET(s.screenMode), S_PUT(s.screenMode = (uint8_t)v)},
+            // The panel menu reads it from its own copy; nothing to apply.
+            {"menuRowEdit", "Row rewrite", "display", SType::Bool, W, AP_NONE,
+             0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
+            // Display › Picture: the screens with the 48x48 picture (owner,
+            // 2026-12-12: every one of them on the glass too, not the web only).
+            // The box screens (BoxPages), the two-row street (B3 52), the line
+            // beside the picture and its own text (Cfg::PaneLine, PaneValue).
+            G("display.pic", "Picture", "display", WM),
+            {"boxPicOnly", "Anim pic only", "display.pic", SType::Bool, WM, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.boxPicOnly), S_PUT(s.boxPicOnly = v != 0)},
+            {"paneLine", "Picture line", "display.pic", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kPaneLines, S_GET(s.paneLine), S_PUT(s.paneLine = (uint8_t)v)},
+            {"paneValue", "Picture text", "display.pic", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kPaneValues, S_GET(s.paneValue), S_PUT(s.paneValue = (uint8_t)v)},
+            // Display › Music: how now-playing looks.
+            G("display.music", "Music", "display", WM),
+            {"mediaLayout", "Layout", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kLayouts, S_GET(rowOf(kLayouts, s.mediaLayout)),
              S_PUT(s.mediaLayout = kLayouts.id((uint8_t)v))},
-            {"mediaStyle", "Text style", "display", SType::Enum, WM, AP_UI,
+            {"mediaStyle", "Text style", "display.music", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kStyles, S_GET(rowOf(kStyles, s.mediaStyle)),
              S_PUT(s.mediaStyle = kStyles.id((uint8_t)v))},
-            {"mediaPane", "Scene", "display", SType::Enum, WM, AP_UI,
+            {"mediaPane", "Scene", "display.music", SType::Enum, WM | F_PANE, AP_UI,
              0, 0, 0, nullptr, &kPanes, S_GET(rowOf(kPanes, s.mediaPane)),
              S_PUT(s.mediaPane = kPanes.id((uint8_t)v))},
             // 5..600 s per stop (the /api/media rule).
-            {"paneCycleS", "Carousel", "display", SType::Int, WM, AP_UI,
+            {"paneCycleS", "Carousel", "display.music", SType::Int, WM | F_PANE, AP_UI,
              5, 600, 5, "s", nullptr, S_GET(s.paneCycleS), S_PUT(s.paneCycleS = (uint16_t)v)},
             // 1..6: past that it stops reading as motion at two images a second.
-            {"paneSpeed", "Scene speed", "display", SType::Int, WM, AP_UI,
+            {"paneSpeed", "Scene speed", "display.music", SType::Int, WM | F_PANE, AP_UI,
              1, 6, 1, nullptr, nullptr, S_GET(s.paneSpeed), S_PUT(s.paneSpeed = (uint8_t)v)},
-            // 0 = off, else 1..20 s; a value under a second becomes one.
-            {"trackSplashMs", "Track splash", "display", SType::Int, WM, AP_UI,
-             0, 20000, 1000, "ms", nullptr, S_GET(s.trackSplashMs),
-             S_PUT(s.trackSplashMs = (uint16_t)(v <= 0 ? 0 : (v < 1000 ? 1000 : v)))},
-            {"autoTime", "Phone clock", "display", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.autoTime), S_PUT(s.autoTime = v != 0)},
-            {"keyPopup", "Key popup", "display", SType::Bool, WM, AP_UI,
+            // Display › Car: the car screen's rows, the preset or the own three.
+            G("display.car", "Car", "display", WM),
+            {"carPreset", "Preset", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kCarPresets, S_GET(s.carPreset), S_PUT(s.carPreset = (uint8_t)v)},
+            {"carSig1", "Row 1", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[0])), S_PUT(s.carSig[0] = sigOfRow(v))},
+            {"carSig2", "Row 2", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[1])), S_PUT(s.carSig[1] = sigOfRow(v))},
+            {"carSig3", "Row 3", "display.car", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSignals, S_GET(sigRowOf(s.carSig[2])), S_PUT(s.carSig[2] = sigOfRow(v))},
+            // Display › Popups: what comes over the screen for a moment.
+            G("display.popups", "Popups", "display", WM),
+            {"keyPopup", "Key popup", "display.popups", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.keyPopup), S_PUT(s.keyPopup = v != 0)},
             // Shorter than a glance, or longer than a screen, is refused.
-            {"keyPopupMs", "Popup time", "display", SType::Int, WM, AP_UI,
+            {"keyPopupMs", "Popup time", "display.popups", SType::Int, WM, AP_UI,
              300, 10000, 100, "ms", nullptr, S_GET(s.keyPopupMs), S_PUT(s.keyPopupMs = (uint16_t)v)},
-            {"ancsPopup", "Notifications", "display", SType::Bool, WM, AP_UI,
+            {"ancsPopup", "Notifications", "display.popups", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.ancsPopup), S_PUT(s.ancsPopup = v != 0)},
-            {"mediaSource", "Track source", "display", SType::Enum, WM, AP_MEDIA,
+            // The track splash: where (Cfg::SplashMode), and how long, 1..20 s.
+            {"splashMode", "Track splash", "display.popups", SType::Enum, WM, AP_UI,
+             0, 0, 0, nullptr, &kSplashModes, S_GET(s.splashMode), S_PUT(s.splashMode = (uint8_t)v)},
+            {"trackSplashMs", "Splash time", "display.popups", SType::Int, WM, AP_UI,
+             1000, 20000, 1000, "ms", nullptr, S_GET(s.trackSplashMs), S_PUT(s.trackSplashMs = (uint16_t)v)},
+            // ---- where the track and the time come from -------------------
+            G("sources", "Sources", nullptr, WM),
+            {"mediaSource", "Track source", "sources", SType::Enum, WM, AP_MEDIA,
              0, 0, 0, nullptr, &kSources, S_GET(rowOf(kSources, s.mediaSource)),
              S_PUT(s.mediaSource = kSources.id((uint8_t)v))},
+            {"autoTime", "Clock by phone", "sources", SType::Bool, WM, AP_UI,
+             0, 1, 0, nullptr, nullptr, S_GET(s.autoTime), S_PUT(s.autoTime = v != 0)},
 #endif
 
             // ---- the knob lights -------------------------------------------
@@ -471,45 +499,22 @@ namespace Cfg
 
             // ---- read at boot ----------------------------------------------
             G("system", "System", nullptr, W),
-            {"bleMode", "Bluetooth", "system", SType::Enum, W, AP_REBOOT,
-             0, 0, 0, nullptr, &kBleModes, S_GET(rowOf(kBleModes, s.bleMode)),
-             S_PUT(s.bleMode = kBleModes.id((uint8_t)v))},
             {"displayType", "Panel", "system", SType::Enum, W, AP_REBOOT,
              0, 0, 0, nullptr, &kPanels, S_GET(rowOf(kPanels, s.displayType)),
              S_PUT(s.displayType = kPanels.id((uint8_t)v))},
             {"panelRole", "Role", "system", SType::Enum, W, AP_REBOOT,
              0, 0, 0, nullptr, &kPanelRoles, S_GET(rowOf(kPanelRoles, s.panelRole)),
              S_PUT(s.panelRole = kPanelRoles.id((uint8_t)v))},
-            {"mdnsOn", "mDNS", "system", SType::Bool, W, AP_REBOOT,
-             0, 1, 0, nullptr, nullptr, S_GET(s.mdnsOn), S_PUT(s.mdnsOn = v != 0)},
-            // Live: WifiManager reads it every pass (net_svc).
-            {"wifiAuto", "No WiFi on USB", "system", SType::Bool, W, AP_NONE,
-             0, 1, 0, nullptr, nullptr, S_GET(s.wifiAuto), S_PUT(s.wifiAuto = v != 0)},
             // The extension role only (`when`); live: the panel task reads it
             // on the next pass after a save (App::StockRadio).
             {"radioCode", "Radio code", "system", SType::Str, W, AP_NONE,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kRadioCode, extendsRadio},
-            {"can2Bitrate", "CAN A rate", "system", SType::Enum, W, AP_REBOOT,
-             0, 0, 0, nullptr, &kRates, S_GET(rateIndex(s.can2Bitrate)),
-             S_PUT(s.can2Bitrate = rateRow((uint8_t)v))},
-            // Written by net_svc when the search locks on; shown only.
-            {"can2Detected", "CAN A found", "system", SType::Enum, W | F_RO, AP_NONE,
-             0, 0, 0, nullptr, &kRates, S_GET(rateIndex(s.can2Detected)),
-             S_PUT(s.can2Detected = rateRow((uint8_t)v))},
 
             // ---- service: RAM only ------------------------------------------
             // TRC costs the CAN path real time, so the level is never saved:
             // every boot starts at INF.
-            // The driving reminders (src/vehicle/Derived.h): live, the car task
-            // takes them within a heartbeat (hkBeat). 0 switches one off.
-            G("remind", "Reminders", nullptr, W),
-            {"remindLightsKmh", "No lights km/h", "remind", SType::Int, W, AP_NONE,
-             0, 60, 1, "km/h", nullptr, S_GET(s.remindLightsKmh), S_PUT(s.remindLightsKmh = (uint8_t)v)},
-            {"remindBrakeKmh", "Handbrake km/h", "remind", SType::Int, W, AP_NONE,
-             0, 60, 1, "km/h", nullptr, S_GET(s.remindBrakeKmh), S_PUT(s.remindBrakeKmh = (uint8_t)v)},
-
             // The gear table (src/vehicle/Derived.h): km/h per 1000 rpm x10,
-            // live, the car task reads it like the reminders' speeds.
+            // live, the car task takes it within a heartbeat (hkBeat).
             G("gears", "Gears", nullptr, W),
             {"gear1", "1st", "gears", SType::Int, W, AP_NONE,
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[0]), S_PUT(s.gearRatio[0] = (uint16_t)v)},
@@ -523,16 +528,6 @@ namespace Cfg
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[4]), S_PUT(s.gearRatio[4] = (uint16_t)v)},
             {"gear6", "6th", "gears", SType::Int, W, AP_NONE,
              0, 999, 1, nullptr, nullptr, S_GET(s.gearRatio[5]), S_PUT(s.gearRatio[5] = (uint16_t)v)},
-            // The tyre check (src/vehicle/Itpms.h): live, the car task reads the
-            // three like the reminders' speeds. The calibration itself is not a
-            // setting (the car page's card, POST /api/tyres).
-            G("tyres", "Tyres", nullptr, W),
-            {"tyreThr", "Warn from", "tyres", SType::Int, W, AP_NONE,
-             0, 100, 1, "0.01 %", nullptr, S_GET(s.tyreThr), S_PUT(s.tyreThr = (uint8_t)v)},
-            {"tyreBarF", "Front, bar x10", "tyres", SType::Int, W, AP_NONE,
-             0, 45, 1, nullptr, nullptr, S_GET(s.tyreBarF), S_PUT(s.tyreBarF = (uint8_t)v)},
-            {"tyreBarR", "Rear, bar x10", "tyres", SType::Int, W, AP_NONE,
-             0, 45, 1, nullptr, nullptr, S_GET(s.tyreBarR), S_PUT(s.tyreBarR = (uint8_t)v)},
             G("service", "Service", nullptr, WM),
             // The log (docs/design/logging.md): saved, applied at once.
             {"logLevel", "Log level", "service", SType::Enum, WM, AP_NONE,
@@ -543,12 +538,6 @@ namespace Cfg
             {"logWeb", "Log to page", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogLevels, S_GET(s.logWeb),
              [](Model& m, int32_t v) { m.s->logWeb = (uint8_t)v; Log::setSinkLevel(Log::SINK_WEB, (LogLevel)v); }},
-            {"logFlash", "Log to flash", "service", SType::Enum, W, AP_NONE,
-             0, 3, 0, nullptr, &kLogLevels, S_GET(s.logFlash),
-             [](Model& m, int32_t v) { m.s->logFlash = (uint8_t)v; Log::setSinkLevel(Log::SINK_FLASH, (LogLevel)v); }},
-            {"logPush", "Log to GitHub", "service", SType::Enum, W, AP_NONE,
-             0, 0, 0, nullptr, &kLogLevels, S_GET(s.logPush),
-             [](Model& m, int32_t v) { m.s->logPush = (uint8_t)v; Log::setSinkLevel(Log::SINK_PUSH, (LogLevel)v); }},
             {"logStatus", "Status every", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogStatus, S_GET(s.logStatus),
              [](Model& m, int32_t v) {
@@ -563,28 +552,6 @@ namespace Cfg
             {"devMode", "Dev mode", "service", SType::Bool, W | F_VOLATILE, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.devMode), S_PUT(s.devMode = v != 0)},
 
-            // ---- the CAN capture recorder (its own NVS namespace) -------------
-            // Ranges are Capture::setSettings()'s clamps.
-            G("cap", "Capture", nullptr, W),
-            {"cap.autostart", "Autostart", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.autostart), C_PUT(c.autostart = v != 0)},
-            {"cap.mode", "Mode", "cap", SType::Enum, W, AP_CAP,
-             0, 0, 0, nullptr, &kCapModes, C_GET(c.mode), C_PUT(c.mode = (uint8_t)v)},
-            {"cap.ring", "Ring", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.ring), C_PUT(c.ring = v != 0)},
-            {"cap.fill", "Fill", "cap", SType::Int, W, AP_CAP,
-             10, 95, 5, "%", nullptr, C_GET(c.fillPct), C_PUT(c.fillPct = (uint8_t)v)},
-            {"cap.fileMB", "File size", "cap", SType::Int, W, AP_CAP,
-             1, 8, 1, "MB", nullptr, C_GET(c.fileMB), C_PUT(c.fileMB = (uint8_t)v)},
-            {"cap.autoProtect", "Mark protects", "cap", SType::Bool, W, AP_CAP,
-             0, 1, 0, nullptr, nullptr, C_GET(c.autoProtect), C_PUT(c.autoProtect = v != 0)},
-            // The RAM ring of segments (read at boot; PSRAM may give less) and
-            // when a segment nobody sent may go to flash (docs/design/stabilisation-1-12.md S4).
-            {"cap.ramMB", "RAM ring", "cap", SType::Int, W, AP_CAP,
-             1, 8, 1, "MB", nullptr, C_GET(c.ramMB), C_PUT(c.ramMB = (uint8_t)v)},
-            {"cap.spill", "Flash writes", "cap", SType::Enum, W, AP_CAP,
-             0, 0, 0, nullptr, &kCapSpill, C_GET(c.spill), C_PUT(c.spill = (uint8_t)v)},
-
             // ---- which Raise messages go to the head unit: RAM only ---------
             // A bench switch (every boot sends them all); drawn by the service
             // page next to each message's live bytes (/api/messages).
@@ -595,8 +562,6 @@ namespace Cfg
 #undef S_PUT
 #undef K_GET
 #undef K_PUT
-#undef C_GET
-#undef C_PUT
 
         constexpr size_t N = sizeof(kTable) / sizeof(kTable[0]);
     }
@@ -629,7 +594,6 @@ namespace Cfg
         {
             if (e.type == SType::Group) return true;
             if (e.when && !e.when(m)) return false;
-            if (e.apply & AP_CAP) return m.c != nullptr;
             if (e.apply & AP_HU)  return m.hu != nullptr && m.msg != nullptr;
             return (e.apply & AP_KNOBS) ? m.k != nullptr : m.s != nullptr;
         }
@@ -689,6 +653,26 @@ namespace Cfg
             if (v > hi) v = lo;
             if (v < lo) v = hi;
             return v;
+        }
+
+        int32_t menuStepped(const SEntry& e, int32_t v, int8_t dir)
+        {
+            int32_t n = stepped(e, v, dir);
+            if (e.type != SType::Enum || !e.en || !e.en->inMenu) return n;
+            // At most one lap: a list with no menu row stays where it is.
+            for (int32_t k = 0; k <= maxOf(e) && !e.en->inMenu((uint8_t)n); ++k) n = stepped(e, n, dir);
+            return e.en->inMenu((uint8_t)n) ? n : v;
+        }
+
+        bool inactive(const Model& m, const SEntry& e)
+        {
+#if FEATURE_DISPLAY_CAN
+            if (!(e.flags & F_PANE) || !m.s) return false;
+            return !MediaScreen::sharesWithPane(MediaScreen::layoutFromName(m.s->mediaLayout.c_str()));
+#else
+            (void)m; (void)e;
+            return false;
+#endif
         }
 
         int enumIndex(const SEntry& e, const char* id)
@@ -806,17 +790,6 @@ namespace Cfg
             getText(m, e, now, sizeof(now));
             if (apply && strcmp(was, now)) *apply |= e.apply;
             return true;
-        }
-
-        const char* decText(char* out, size_t cap, int32_t v, uint8_t d)
-        {
-            if (!d) { snprintf(out, cap, "%ld", (long)v); return out; }
-            int32_t p = 1;
-            for (uint8_t i = 0; i < d; ++i) p *= 10;
-            const uint32_t a = v < 0 ? (uint32_t)-(int64_t)v : (uint32_t)v;
-            snprintf(out, cap, "%s%lu.%0*lu", v < 0 ? "-" : "", (unsigned long)(a / p), (int)d,
-                     (unsigned long)(a % p));
-            return out;
         }
 
         bool decParse(double x, uint8_t d, int32_t& out)

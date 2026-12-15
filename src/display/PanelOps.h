@@ -44,15 +44,46 @@ namespace MegaOpen
             // Clear hands the glass back to the media screen: it is counted
             // (clears()) and the ui task acts on the count.
             Resync, Clear,
-            // The 48x48 pane from r.img; the library copies it at the call.
-            NavBitmap,
+            // The 48x48 pane from r.img, copied by the library at the call
+            // (showNavPicture). Its header carries the picture's own text: r.a
+            // (up to NAV_TEXT chars, "" none) and, with r.flag, the number r.u16.
+            // r.p[0]: the header's layout byte (carminat::kNavLayout*), 0 = guidance.
+            NavPicture,
+            // That text and number alone, no bitmap (updateNavPicture, `29 0B`).
+            NavText,
+            // The text beside the picture (showNavStreet, `B3 52`): r.a, up to
+            // NAV_STREET panel characters, "" the empty field. r.flag: the
+            // OEM's ">" in front (then one fewer). A longer text by r.img (a
+            // NUL-ended string, copied at the call), its limit r.u16 (up to
+            // carminat::kNavStreetMax, 63; 0 = the Becker cut).
+            // r.p[0] as NavPicture's (the second byte is 0x40 | layout).
+            NavStreet,
+            // Three rows beside the 48x48 picture, the OEM way, with the picture
+            // (showTextBesidePicture: the `21 05` box's picture variant, then
+            // the picture, layout plain): r.a/r.b/r.c, cut to PICTURE_ROW; r.img
+            // the picture, copied at the call; r.flag centres the rows.
+            PictureText,
+            // One menu row rewritten in place and highlighted (setMenuRow,
+            // `29 01`): r.u16 the row (0 top, 1 bottom), r.a its text, panel
+            // bytes as given (up to MENU_ROW chars).
+            MenuRow,
             // Any message on a registered function id (r.u16: 0x151 the text,
             // 0x1F1 the nav pane), r.len bytes from r.img, as given: the service
             // console's sweep tool (docs/nav-text.md). Copied at the call.
             Raw,
+            // One call of a screen profile (display/ScreenProfile.h): r.img is
+            // the Screen::Call, its texts and bitmap; the library copies them
+            // at the call. The ui task's (UiProfile.cpp).
+            Screen,
         };
 
         static constexpr uint8_t STR_MAX = 33;   // 32 chars + NUL
+        // The library's fields (AffaDisplay 2.0): the picture's text, the
+        // line beside it, a menu row.
+        static constexpr uint8_t NAV_TEXT   = affa::carminat::kNavTextChars;     // 5
+        static constexpr uint8_t NAV_STREET = affa::carminat::kNavStreetChars;   // 15
+        static constexpr uint8_t MENU_ROW   = affa::carminat::kRowTextChars;     // 26
+        static constexpr uint8_t PICTURE_ROW = affa::carminat::kPictureTextCols; // 17
 
         struct Req {
             Op       op = Op::Text;
@@ -78,7 +109,7 @@ namespace MegaOpen
             // The caller reports the verdict itself (the ui task): a refusal
             // is not logged here.
             bool     quiet = false;
-            // NavBitmap: MediaPane::BYTES of image. Raw: `len` bytes of message.
+            // NavPicture: MediaPane::BYTES of image. Raw: `len` bytes of message.
             const uint8_t* img = nullptr;
             uint16_t       len = 0;
         };

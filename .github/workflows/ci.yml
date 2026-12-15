@@ -49,12 +49,45 @@ jobs:
         run: python tools/check_rules.py
       - name: check_i18n
         run: python tools/check_i18n.py --strict
-      # catalog.json, features.json and decode.json for check_nav and build_sim.
+      # catalog.json, features.json and decode.json for build_sim.
       - uses: actions/upload-artifact@v7
         with:
           name: native-build
           path: build/
           if-no-files-found: error
+
+  # Static analysis of src/ (not libraries). Warnings are already errors in the
+  # compiler (platformio.ini build_src_flags); these two add what gcc does not.
+  # Written without a local run (neither tool is on the dev PC): the first CI
+  # run may need a suppression below, each with its reason.
+  static:
+    name: cppcheck + clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: install the tools
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+      # Suppressed: missingInclude* (the Arduino/IDF headers are not here),
+      # unusedFunction (a whole-program guess; the compiler checks the file
+      # level), and the style class (not enabled).
+      - name: cppcheck
+        run: |
+          cppcheck --enable=warning,performance,portability --inconclusive=no \
+            --error-exitcode=1 --inline-suppr --quiet \
+            --suppress=missingInclude --suppress=missingIncludeSystem \
+            --suppress=unusedFunction --suppress=noExplicitConstructor \
+            -I src -D NATIVE=1 -D MEGAOPEN_NATIVE=1 \
+            src/rings src/boot src/diag src/vehicle src/link src/proto src/cfg src/keys src/input
+      # The pure-logic directories only (they compile on the host with no
+      # board headers); a narrow set that finds real bugs and little else.
+      - name: clang-tidy
+        run: |
+          files=$(ls src/rings/*.cpp src/boot/BootLogic*.cpp src/boot/OtaSession.cpp src/boot/RecoveryProto.cpp \
+                     src/diag/IsoTp.cpp src/diag/ObdGate.cpp src/diag/Scheduler.cpp src/diag/ReqSlot.cpp \
+                     src/link/LinkFrame.cpp 2>/dev/null)
+          clang-tidy --quiet --warnings-as-errors='*' \
+            --checks='-*,bugprone-use-after-move,bugprone-infinite-loop,bugprone-undefined-memory-manipulation,bugprone-sizeof-expression,clang-analyzer-core.*' \
+            $files -- -std=gnu++17 -D NATIVE=1 -D MEGAOPEN_NATIVE=1 -I src
 
   firmware:
     name: build ${{ matrix.env }}
@@ -63,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [t2can, t2can_usbhid, t2can_wdt, direct]
+        env: [t2can, t2can_usbhid, recovery, direct]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -87,11 +120,11 @@ jobs:
       # it changed in git would also stamp the image "-dirty".
       - name: the build left the tree clean
         run: git diff --exit-code --stat
-      - name: check_nav
-        run: python tools/check_nav.py ${{ matrix.env }}
       - name: check_pages
         run: python tools/check_pages.py
+      # The recovery image has no web page, so no feature list for the simulator.
       - uses: actions/upload-artifact@v7
+        if: matrix.env != 'recovery'
         with:
           name: features-${{ matrix.env }}
           path: build/features/${{ matrix.env }}.json
@@ -186,6 +219,8 @@ jobs:
     name: companion app (APK)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # No paid car models here: the CC's licence (TurboSquid Standard) forbids an open format (.glb)
+    # in anything distributed, and this APK is downloadable. Local builds only (carview/build.gradle.kts).
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5

@@ -56,6 +56,30 @@ void test_the_factory_formulas_replace_derived()
     TEST_ASSERT_FALSE(f.inputsOf(SIG_SPEED, in));
 }
 
+// The cabin and the setpoint are two signals and two reads (CAN architecture
+// §2.6): the head unit's climate temperature is the setpoint, never the cabin.
+void test_cabin_and_setpoint_never_stand_in_for_each_other()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    State s;
+    s.set(SIG_CABIN_TEMP, 180, 10);     // the cabin, 18.0 C: no setpoint read yet
+    pass(f, s, 10);
+    TEST_ASSERT_FALSE(s.has(SIG_AC_TEMP_DRV));
+    TEST_ASSERT_FALSE(s.has(SIG_AC_TEMP_PASS));
+    s.set(SIG_CLIM_SET, 215, 20);
+    pass(f, s, 20);
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_DRV));
+    s.set(SIG_CABIN_TEMP, 250, 30);     // the cabin moves, the setpoint does not
+    pass(f, s, 30);
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_DRV));
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_AC_TEMP_PASS));
+    TEST_ASSERT_EQUAL_INT32(250, s.get(SIG_CABIN_TEMP));
+}
+
 // The factory's climate rows: the panel's state (clim_*, the ECU's codes)
 // becomes the head unit's fields; nothing while that read is off.
 void test_the_factory_climate_rows_fill_the_panel_fields()
@@ -242,15 +266,174 @@ void test_check_says_which_row()
     TEST_ASSERT_FALSE(s.has(sigByName("first")));
 }
 
+// The driving reminders as factory rows (were Derived::safety up to 1.12.16).
+// The same cases as the C++ had: each speed band with its half, and the
+// handbrake on the intent (task #317).
+namespace
+{
+    struct Drive {
+        Formulas f;
+        State s;
+        uint32_t t = 1000;
+        explicit Drive(uint8_t lights = FormulaSet::LIGHTS_KMH, uint8_t brake = FormulaSet::BRAKE_KMH)
+        {
+            FormulaSet set;
+            set.rows.push(FormulaSet::noLights(lights));
+            set.rows.push(FormulaSet::handbrake(brake));
+            FormulaProblem p;
+            TEST_ASSERT_TRUE_MESSAGE(f.apply(set, p), p.e.code ? p.e.code : "apply");
+        }
+        // ms later, at this speed (km/h x100) and rpm; the formulas on each 100 ms tick.
+        void at(uint32_t ms, int32_t kmh100 = 0, int32_t rpm = 800)
+        {
+            const uint32_t end = t + ms;
+            s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, rpm, t);
+            do { t = t + 100 < end ? t + 100 : end; pass(f, s, t, true); } while (t < end);
+        }
+        int32_t lights() { return s.has(SIG_DRIVE_NO_LIGHTS) ? s.get(SIG_DRIVE_NO_LIGHTS) : -1; }
+        int32_t brake()  { return s.has(SIG_DRIVE_HANDBRAKE) ? s.get(SIG_DRIVE_HANDBRAKE) : -1; }
+    };
+}
+
+void test_the_reminders_are_factory_rows()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    TEST_ASSERT_TRUE(f.targets().has(SIG_DRIVE_NO_LIGHTS) && f.targets().has(SIG_DRIVE_HANDBRAKE));
+    TEST_ASSERT_TRUE(FormulaSet::noLights(0).on == false && FormulaSet::handbrake(7).on);
+    TEST_ASSERT_NOT_NULL(strstr(FormulaSet::handbrake(7).src, "speed >= 7, !has(speed) || speed < 3.5"));
+}
+
+void test_driving_without_lights_or_with_the_handbrake()
+{
+    Drive d;
+    d.s.set(SIG_LIGHT_DIPPED, 0, d.t); d.s.set(SIG_LIGHT_MAIN, 0, d.t); d.s.set(SIG_HANDBRAKE, 1, d.t);
+    d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_CLUTCH, 0, d.t);
+    d.at(50, 0, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(50, 600, 2000);                                        // 6 km/h: the handbrake band only
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(50, 1200, 2000);                                       // 12 km/h, no beams
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 700, 2000);                                        // under 10, above 5: still on
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.s.set(SIG_LIGHT_DIPPED, 1, d.t); d.at(50, 700, 2000);     // dipped on: off
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    d.s.set(SIG_HANDBRAKE, 0, d.t); d.at(50, 700, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+}
+
+// Settings › Reminders' speeds are the rows' now: 20 for the lights, the
+// handbrake row off.
+void test_reminder_speeds_are_the_rows()
+{
+    Drive d(20, 0);
+    d.s.set(SIG_LIGHT_DIPPED, 0, d.t); d.s.set(SIG_LIGHT_MAIN, 0, d.t); d.s.set(SIG_HANDBRAKE, 1, d.t);
+    d.at(50, 1200, 2000);                                       // 12 km/h: under 20
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+    TEST_ASSERT_EQUAL_INT32(-1, d.brake());                     // its row is off: no value at all
+    d.at(50, 2100, 2000);
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 1100, 2000);                                       // above half (10): still on
+    TEST_ASSERT_EQUAL_INT32(1, d.lights());
+    d.at(50, 900, 2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.lights());
+}
+
+// Task #317: the handbrake warning on the intent, before the car moves.
+void test_handbrake_warns_when_a_gear_goes_in()
+{
+    Drive d;
+    d.s.set(SIG_HANDBRAKE, 1, d.t); d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_CLUTCH, 0, d.t);
+    d.s.set(SIG_REVERSE, 0, d.t); d.s.set(SIG_REVERSE_UPC, 0, d.t);
+    d.at(50);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());                      // neutral at the lights
+    d.s.set(SIG_NEUTRAL, 0, d.t); d.at(50);                     // not neutral, clutch up: a long idle reads so
+    d.at(2000);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_CLUTCH, 1, d.t); d.at(100);                     // clutch down, a gear in: not yet 400 ms
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(400);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.s.set(SIG_CLUTCH, 0, d.t); d.at(50);                      // off at once
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_NEUTRAL, 1, d.t); d.s.set(SIG_REVERSE_UPC, 1, d.t);   // reverse: either bit, any clutch
+    d.at(100);
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(400);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(50, 100, 300);                                         // engine under 400 rpm (stalling): off
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(300);                                                  // and back: the clock restarts
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.at(200);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.s.set(SIG_HANDBRAKE, 0, d.t); d.at(50);                   // handbrake down: off
+    TEST_ASSERT_EQUAL_INT32(0, d.brake());
+    d.s.set(SIG_HANDBRAKE, 1, d.t); d.at(500); d.at(500);
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    d.at(500, 900);                                             // rolling at 9 km/h: the band holds it on
+    TEST_ASSERT_EQUAL_INT32(1, d.brake());
+    Drive off(10, 0);                                           // the reminder switched off: no intent either
+    off.s.set(SIG_HANDBRAKE, 1, off.t); off.s.set(SIG_REVERSE, 1, off.t);
+    off.at(1000);
+    TEST_ASSERT_EQUAL_INT32(-1, off.brake());
+}
+
+// Steady inputs keep coming (the same value each frame): the target is as fresh
+// as they are, so the panel does not show "--" on a current range (1.12.18).
+void test_a_target_is_as_fresh_as_its_inputs()
+{
+    FormulaSet set;
+    set.factory();
+    Formulas f;
+    FormulaProblem p;
+    TEST_ASSERT_TRUE(f.apply(set, p));
+    State s;
+    s.set(SIG_FUEL_LEVEL, 40, 1000);
+    s.set(SIG_CONS_AVG, 144, 1000);
+    pass(f, s, 1000, true);
+    TEST_ASSERT_TRUE(s.has(SIG_RANGE_CALC));
+    TEST_ASSERT_EQUAL_UINT32(1000, s.stamp(SIG_RANGE_CALC));
+    Expr::SigSet first;
+    s.takeChanged(first);                                       // the targets' own first values
+    // 9 s on, the same values again: no change, yet the stamp follows.
+    s.set(SIG_FUEL_LEVEL, 40, 10000);
+    s.set(SIG_CONS_AVG, 144, 9500);
+    Expr::SigSet ch;
+    s.takeChanged(ch);
+    TEST_ASSERT_FALSE(ch.has(SIG_FUEL_LEVEL));
+    f.step(s, ch, 10000, true);
+    TEST_ASSERT_EQUAL_UINT32(9500, s.stamp(SIG_RANGE_CALC));   // the older of the two
+    TEST_ASSERT_FALSE(ch.has(SIG_RANGE_CALC));                  // not a change: no rule fires
+    TEST_ASSERT_TRUE(s.fresh(SIG_RANGE_CALC, 10000, 5000));
+    // Off the tick: nothing moves.
+    s.set(SIG_FUEL_LEVEL, 40, 12000);
+    s.set(SIG_CONS_AVG, 144, 12000);
+    pass(f, s, 12000, false);
+    TEST_ASSERT_EQUAL_UINT32(9500, s.stamp(SIG_RANGE_CALC));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_factory_formulas_replace_derived);
+    RUN_TEST(test_cabin_and_setpoint_never_stand_in_for_each_other);
     RUN_TEST(test_the_factory_climate_rows_fill_the_panel_fields);
+    RUN_TEST(test_the_reminders_are_factory_rows);
+    RUN_TEST(test_driving_without_lights_or_with_the_handbrake);
+    RUN_TEST(test_reminder_speeds_are_the_rows);
+    RUN_TEST(test_handbrake_warns_when_a_gear_goes_in);
     RUN_TEST(test_a_user_signal_is_a_signal);
     RUN_TEST(test_a_name_keeps_its_slot);
     RUN_TEST(test_a_bound_target_stands_down);
     RUN_TEST(test_a_timed_formula_runs_on_the_tick);
+    RUN_TEST(test_a_target_is_as_fresh_as_its_inputs);
     RUN_TEST(test_check_says_which_row);
     return UNITY_END();
 }

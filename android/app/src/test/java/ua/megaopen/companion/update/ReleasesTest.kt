@@ -66,28 +66,36 @@ class ReleasesTest {
         return JSONObject().put("tag_name", tag).put("prerelease", pre).put("assets", assets)
     }
 
-    @Test fun theBoardsImageIsItsBuildsOtaFile() {
-        val list = JSONArray()
-            .put(fwRel("v1.12.6-rc1", true, "megaopen-t2can-1.12.6.bin", "megaopen-t2can-1.12.6-factory.bin",
-                "megaopen-t2can_usbhid-1.12.6.bin", "SHA256SUMS"))
-            .put(fwRel("v1.11.0", false, "megaopen-t2can-1.11.0.bin", "SHA256SUMS"))
-            .put(fwRel("v1.12.9", false, "megaopen-companion-1.12.9.apk"))
-        val rc = Releases.newestFirmware(list, "t2can", pre = true)!!
-        assertEquals("v1.12.6-rc1", rc.tag)
-        assertEquals("1.12.6", rc.version)
-        assertEquals("megaopen-t2can-1.12.6.bin", rc.name)
-        assertEquals("https://github.com/x/v1.12.6-rc1/SHA256SUMS", rc.sumsUrl)
-        assertEquals("v1.11.0", Releases.newestFirmware(list, "t2can", pre = false)!!.tag)
-        assertEquals("megaopen-t2can_usbhid-1.12.6.bin", Releases.newestFirmware(list, "t2can_usbhid", pre = true)!!.name)
-        assertNull(Releases.newestFirmware(list, "direct", pre = true))
-        assertNull(Releases.newestFirmware(list, "", pre = true))
+    @Test fun theBoardsFirmwareComparesByItsFullTag() {
+        fun fw(tag: String) = Releases.Firmware(tag, tag.removePrefix("v").substringBefore("-rc"), "u", "n", "s")
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16-rc3"), "v1.12.16-rc2"))
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16"), "v1.12.16-rc2"))
+        assertFalse(Releases.isNewerFirmware(fw("v1.12.16-rc2"), "v1.12.16-rc2"))
+        assertFalse(Releases.isNewerFirmware(fw("v1.12.16-rc3"), "v1.12.16"))
+        assertTrue(Releases.isNewerFirmware(fw("v1.12.16-rc3"), ""))          // a build with no tag: offered
     }
 
-    @Test fun theUploadIsOneFilePart() {
-        val body = String(BoardFlash.multipart("B", "fw.bin", byteArrayOf(65, 66)), Charsets.ISO_8859_1)
-        assertEquals("--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fw.bin\"\r\n" +
-            "Content-Type: application/octet-stream\r\n\r\nAB\r\n--B--\r\n", body)
-        assertEquals("b86fc6b051f63d73de262d4c34e3a0a9", BoardFlash.md5(byteArrayOf(65, 66)))
+    @Test fun onePressTakesAppAndBoardFromOneRelease() {
+        val list = JSONArray()
+            .put(fwRel("v1.12.6-rc1", true, "megaopen-companion-1.12.6.apk", "megaopen-t2can-1.12.6.bin",
+                "megaopen-t2can-1.12.6-factory.bin", "megaopen-t2can_usbhid-1.12.6.bin", "SHA256SUMS"))
+            .put(fwRel("v1.11.0", false, "megaopen-companion-1.11.0.apk", "megaopen-t2can-1.11.0.bin", "SHA256SUMS"))
+            .put(fwRel("v1.12.9", true, "megaopen-t2can-1.12.9.bin"))               // no APK: not a release for us
+        val old = Releases.mine("1.10.0", "")
+        val rc = Releases.plan(list, pre = true, appMine = old, env = "t2can", boardTag = "v1.11.0")!!
+        assertEquals("v1.12.6-rc1", rc.tag)
+        assertEquals("v1.12.6-rc1", rc.app!!.tag)
+        assertEquals("megaopen-t2can-1.12.6.bin", rc.board!!.name)
+        assertEquals("1.12.6", rc.board!!.version)
+        assertEquals("https://github.com/x/v1.12.6-rc1/SHA256SUMS", rc.board!!.sumsUrl)
+        val fin = Releases.plan(list, pre = false, appMine = old, env = "t2can", boardTag = "v1.11.0")!!
+        assertEquals("v1.11.0", fin.tag)
+        assertNull(fin.board)                                                    // the board is on it already
+        assertEquals("megaopen-t2can_usbhid-1.12.6.bin",
+            Releases.plan(list, true, old, "t2can_usbhid", "v1.11.0")!!.board!!.name)
+        assertNull(Releases.plan(list, true, old, "direct", "v1.11.0")!!.board)   // no image for that build
+        val noBoard = Releases.plan(list, true, Releases.mine("1.12.6", "v1.12.6-rc1"), "", null)!!
+        assertTrue(noBoard.nothing)
     }
 
     @Test fun theAppsLineNamesAMissingOne() {

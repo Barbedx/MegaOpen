@@ -13,9 +13,9 @@ truncates to 8 characters", "Column widths are guesses elsewhere").
 
 ## Run
 
-**Сервіс → Заміри скла → Почати.** Each **Далі** puts the next test on the
-glass and holds it there. Photograph the whole glass, square on, then press
-**Далі**. **Скинути** (or the last **Далі**) hands the glass back.
+The page's sweep card is gone (2026-12-14): send each step from a PC with
+`POST /api/display/raw` or `/text` (docs/affa3-protocol.md has the bytes) and
+photograph the whole glass, square on.
 
 The rulers: a digit or letter every 10th position is its tens count, so
 `123456789A123456789B12` is 22 long, and the last character you can read

@@ -6,6 +6,9 @@
 #include "esp32-hal-tinyusb.h"
 #include "USB.h"
 #include "soc/usb_dwc_struct.h"
+#include "soc/usb_reg.h"
+#include "soc/usb_struct.h"
+#include "UsbFifo.h"
 #include "device/usbd_pvt.h"
 #include "../utils/LogBus.h"
 
@@ -41,6 +44,55 @@ namespace UsbPipe
         // The TX FIFO is one packet: all room means empty.
         constexpr uint32_t FIFO = CFG_TUD_VENDOR_TX_BUFSIZE;
         static_assert(FIFO == Link::USB_PACKET, "the filler assumes a one-packet FIFO");
+
+        // ---- the IN FIFOs ---------------------------------------------------
+        // Arduino 2.0.17's TinyUSB port (esp32-arduino-lib-builder
+        // release/v4.4, components/arduino_tinyusb/src/dcd_esp32sx.c,
+        // dcd_edpt_open) gives IN endpoints FIFO numbers in the order they
+        // open (get_free_fifo) and programs DIEPCTLn.TXFNUM with that number,
+        // but writes the FIFO's start and size to DIEPTXF[epnum - 1]. Here the
+        // link is EP 0x81 (FIFO 1, right) and the console's CDC data IN is EP
+        // 0x84: it sends from FIFO 2, whose DIEPTXF2 nobody writes, so FIFO 2
+        // keeps its power-on start and size, inside other FIFOs' RAM (the
+        // values: the `[usb] IN FIFOs` line). While a host reads the CDC
+        // console its log lines land in that RAM: the link's IN stopped for
+        // good (every HELLO_ACK `dropped` until a reset; bench 2026-12-15,
+        // mo-4580, only with COM4 open; 20 of 20 with the fix). The value
+        // left there is past the 256-word FIFO RAM (UsbFifo.h).
+        // Fixed on every configuration, before the host can open the console
+        // (TinyUSB's mount event; begin() and watch() for a mount before the
+        // handler was there): DIEPTXF[f - 1] for each FIFO f, by the driver's
+        // own layout. Idempotent: a FIFO already right is not touched.
+        using UsbFifo::TX_FIFOS;
+        std::atomic<uint32_t> s_fifoFixes{0};
+        uint32_t s_fifoSaid = 0;
+        uint32_t s_fifoBefore[TX_FIFOS], s_fifoAfter[TX_FIFOS];   // written before s_fifoFixes, read after
+
+        void fixTxFifos()
+        {
+            const uint32_t rx = USB0.grxfsiz & 0xFFFF;
+            if (!UsbFifo::want(rx, 1)) return;
+            for (uint8_t f = 1; f <= TX_FIFOS; ++f) {
+                const uint32_t want = UsbFifo::want(rx, f);
+                s_fifoBefore[f - 1] = USB0.dieptxf[f - 1];
+                if (s_fifoBefore[f - 1] != want) {
+                    USB0.dieptxf[f - 1] = want;
+                    // Flushed once moved, unless an endpoint on it is sending.
+                    bool busy = false;
+                    for (uint8_t e = 1; e < USB_IN_EP_NUM; ++e) {
+                        const uint32_t c = USB0.in_ep_reg[e].diepctl;
+                        if (((c >> USB_D_TXFNUM1_S) & USB_D_TXFNUM1_V) == f && (c & USB_D_EPENA1_M)) busy = true;
+                    }
+                    if (!busy) {
+                        USB0.grstctl = (uint32_t)f << USB_TXFNUM_S | USB_TXFFLSH_M;
+                        for (int i = 0; i < 1000 && (USB0.grstctl & USB_TXFFLSH_M); ++i) {}
+                    }
+                }
+                s_fifoAfter[f - 1] = USB0.dieptxf[f - 1];
+            }
+            s_fifoFixes.fetch_add(1, std::memory_order_release);
+        }
+        bool s_fifoMounted = false;   // watch(): the mount the fix was checked for
 
         void (*s_wake)() = nullptr;
         // OUT packets TinyUSB has put in the FIFO (tud_vendor_rx_cb, its task).
@@ -152,13 +204,14 @@ namespace UsbPipe
         // 2026-11-22, task arduino_usb_eve). watch() says it, on applink.
         USB.onEvent([](void*, esp_event_base_t, int32_t id, void*) {
             switch (id) {
-                case ARDUINO_USB_STARTED_EVENT: ++s_bus.mounts;   break;
+                case ARDUINO_USB_STARTED_EVENT: fixTxFifos(); ++s_bus.mounts; break;
                 case ARDUINO_USB_STOPPED_EVENT: ++s_bus.unmounts; break;
                 case ARDUINO_USB_SUSPEND_EVENT: ++s_bus.suspends; break;
                 case ARDUINO_USB_RESUME_EVENT:  ++s_bus.resumes;  break;
                 default: break;
             }
         });
+        if (tud_mounted()) { fixTxFifos(); s_fifoMounted = true; }
         return s_pipe;
     }
 
@@ -178,6 +231,18 @@ namespace UsbPipe
         if (un != s_saidUnmounts) { LOGI("usb", "host: bus reset or unplugged (x%lu)", (unsigned long)(un - s_saidUnmounts)); s_saidUnmounts = un; }
         if (su != s_saidSuspends) { LOGI("usb", "host: bus suspended (x%lu)", (unsigned long)(su - s_saidSuspends)); s_saidSuspends = su; }
         if (re != s_saidResumes)  { LOGI("usb", "host: bus resumed (x%lu)", (unsigned long)(re - s_saidResumes)); s_saidResumes = re; }
+        const bool cfg = tud_mounted();
+        if (cfg && !s_fifoMounted) fixTxFifos();
+        s_fifoMounted = cfg;
+        const uint32_t fx = s_fifoFixes.load(std::memory_order_acquire);
+        if (fx != s_fifoSaid) {
+            s_fifoSaid = fx;
+            s_bus.fifoFixes = fx;
+            LOGI("usb", "IN FIFOs 1-4 (DIEPTXF, depth<<16|start): %08lX %08lX %08lX %08lX -> %08lX %08lX %08lX %08lX",
+                 (unsigned long)s_fifoBefore[0], (unsigned long)s_fifoBefore[1], (unsigned long)s_fifoBefore[2],
+                 (unsigned long)s_fifoBefore[3], (unsigned long)s_fifoAfter[0], (unsigned long)s_fifoAfter[1],
+                 (unsigned long)s_fifoAfter[2], (unsigned long)s_fifoAfter[3]);
+        }
         const uint32_t sof = USB_DWC.dsts_reg.soffn;
         if (sof != s_sof) { s_sof = sof; s_sofAt = now; s_sofSeen = true; }
         const bool on = s_sofSeen && now - s_sofAt < BUS_IDLE_MS;

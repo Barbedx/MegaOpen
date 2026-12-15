@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MegaOpenCompanion"
-include(":app")
+include(":app", ":carview")

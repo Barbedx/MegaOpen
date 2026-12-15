@@ -1,6 +1,8 @@
 #include "PanelOps.h"
 #include <string.h>
 #include "MediaScreen.h"
+#include "PaneText.h"
+#include "ScreenProfile.h"
 #include "../ui/MenuEngine.h"
 #include "../utils/LogBus.h"
 
@@ -16,6 +18,19 @@ static_assert(MegaOpen::MediaScreen::COLS_DEFAULT == affa::carminat::kFullscreen
               "fullscreen width != the library's");
 static_assert(MegaOpen::MediaScreen::COLS_INFO == affa::carminat::kInfoCells,
               "info row width != the library's");
+static_assert(MegaOpen::MediaScreen::COLS_PICTURE == affa::carminat::kPictureTextCols,
+              "rows beside the picture != the library's");
+static_assert(MegaOpen::PaneText::LINE_LONG == affa::carminat::kNavStreetMax &&
+              MegaOpen::PaneText::LINE == affa::carminat::kNavStreetChars,
+              "the line beside the picture != the library's street");
+// The menu's check boxes are the library's panel glyphs, byte for byte.
+static constexpr bool sameText(const char* a, const char* b)
+{
+    return *a == *b && (!*a || sameText(a + 1, b + 1));
+}
+static_assert(sameText(MenuUi::BOX_ON, affa::carminat::kGlyphBoxOn) &&
+              sameText(MenuUi::BOX_OFF, affa::carminat::kGlyphBoxOff),
+              "menu check boxes != the library's glyphs");
 
 namespace MegaOpen
 {
@@ -49,8 +64,13 @@ namespace MegaOpen
             case Op::Abort:          return "abort";
             case Op::Resync:         return "resync";
             case Op::Clear:          return "clear";
-            case Op::NavBitmap:      return "pane";
+            case Op::NavPicture:     return "pane";
+            case Op::NavText:        return "pane/text";
+            case Op::NavStreet:      return "pane/street";
+            case Op::MenuRow:        return "menu/row";
+            case Op::PictureText:    return "pane/rows";
             case Op::Raw:            return "raw";
+            case Op::Screen:         return "screen";
         }
         return "?";
     }
@@ -62,11 +82,13 @@ namespace MegaOpen
             case Op::TextStyled:
             case Op::Menu:
             case Op::Highlight:
+            case Op::MenuRow:
             case Op::Fullscreen:
             case Op::ConfirmBox:
             case Op::MessageBox:
             case Op::SelectButton:
             case Op::InfoPopup:
+            case Op::PictureText:
             case Op::Raw:
                 return true;
             default:
@@ -325,16 +347,57 @@ namespace MegaOpen
             // (the 302-byte nav screen) through the long-payload pool. Both copy
             // the bytes at the call; an id that is not a registered function
             // comes back UnknownFunc.
+            case Op::Screen:
+                if (!_carminat || !r.img) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                res = Screen::apply(*_carminat, *reinterpret_cast<const Screen::Call*>(r.img));
+                break;
             case Op::Raw:
                 if (!r.img || !r.len) { res = affa::Submitted::refused(affa::Result::BadArgument); break; }
                 res = r.len <= AFFA_MAX_PAYLOAD ? d.enqueue(r.u16, r.img, (uint8_t)r.len)
                                                 : d.enqueueExternal(r.u16, r.img, r.len);
                 break;
-            // The pane: copied into the library's pool at the call.
-            case Op::NavBitmap:
-                res = (_carminat && r.img)
-                          ? _carminat->showNavBitmap(r.img)
-                          : affa::Submitted::refused(affa::Result::NotSupported);
+            // The pane: copied into the library's pool at the call. Picture
+            // only (mode 0) when r.a is empty and there is no number.
+            case Op::NavPicture:
+            case Op::NavText: {
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                affa::carminat::NavPicture pic;
+                pic.text   = r.a[0] ? r.a : nullptr;
+                pic.number = r.flag ? (int16_t)r.u16 : (int16_t)-1;
+                if (r.p[0]) pic.layout = r.p[0];
+                if (r.op == Op::NavText)  res = _carminat->updateNavPicture(pic);
+                else if (r.img)           res = _carminat->showNavPicture(pic, r.img);
+                else                      res = affa::Submitted::refused(affa::Result::BadArgument);
+                break;
+            }
+            // The rows cut to the box's width: a longer one is refused whole.
+            case Op::PictureText: {
+                if (!_carminat || !r.img) { res = affa::Submitted::refused(_carminat ? affa::Result::BadArgument
+                                                                                     : affa::Result::NotSupported); break; }
+                char l[3][PICTURE_ROW + 1];
+                const char* src[3] = {r.a, r.b, r.c};
+                for (uint8_t i = 0; i < 3; ++i) snprintf(l[i], sizeof(l[i]), "%s", src[i]);
+                res = _carminat->showTextBesidePicture(l[0], l[1], l[2], r.img, r.flag);
+                break;
+            }
+            // The text in r.img when longer than r.a; r.u16 its limit (0: the
+            // Becker cut, 15, or 14 after the ">" of r.flag).
+            case Op::NavStreet: {
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                namespace C = affa::carminat;
+                const char* street = r.img ? reinterpret_cast<const char*>(r.img) : r.a;
+                const uint8_t maxChars = r.u16 ? (uint8_t)r.u16 : r.flag ? C::kNavStreetMarked : C::kNavStreetChars;
+                res = _carminat->showNavStreet(street, r.flag ? C::kNavStreetCurrent : nullptr,
+                                               r.p[0] ? r.p[0] : C::kNavLayoutGuidance, maxChars);
+                break;
+            }
+            // FIFO like Highlight (the library does not coalesce it), so a row
+            // posted after its screen lands after it. Tags as showMenu's rows.
+            case Op::MenuRow:
+                if (!_carminat) { res = affa::Submitted::refused(affa::Result::NotSupported); break; }
+                if (r.u16 > 1)  { res = affa::Submitted::refused(affa::Result::BadArgument); break; }
+                res = _carminat->setMenuRow(r.u16 ? affa::carminat::kRowTagBottom
+                                                  : affa::carminat::kRowTagTop, r.a);
                 break;
             case Op::Key:
                 // Local by default: in the radio role we receive key frames,

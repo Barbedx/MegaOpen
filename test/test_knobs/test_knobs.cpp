@@ -1,10 +1,13 @@
 #include <unity.h>
+#include <initializer_list>
 #include <string.h>
 #include "input/QuadDecoder.h"
 #include "input/PotStepper.h"
 #include "knobs/KnobConfig.h"
 #include "knobs/KnobSource.h"
 #include "knobs/KnobLights.h"
+#include "knobs/KnobEvents.h"
+#include "knobs/LedOverride.h"
 
 using namespace Knobs;
 
@@ -417,8 +420,10 @@ static void hold(Source& s, bool down, uint32_t& now, uint32_t ms)
     for (uint32_t i = 0; i < ms; ++i) s.sampleButton(0, down, ++now);
 }
 
-void test_button_without_hold_clicks_on_the_way_down()
+void test_button_without_hold_clicks_on_the_release()
 {
+    // #371: a press may still become a held turn, so even a knob with no hold
+    // waits for the release; held long, it is still the click.
     Tape t; Source s; s.begin(Tape::emit, &t);
     Config c = liveConfig();
     c.enc[0].hold = Binding{};                        // the default is Menu now
@@ -426,10 +431,10 @@ void test_button_without_hold_clicks_on_the_way_down()
     uint32_t now = 0;
     hold(s, false, now, 5);
     hold(s, true, now, 25);                           // past the 20 ms debounce
-    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // already out, finger still down
+    TEST_ASSERT_EQUAL_UINT8(0, t.n);                  // nothing while the finger is down
     hold(s, true, now, 2000);
     hold(s, false, now, 50);
-    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // and the release adds nothing
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
     TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Mute);
 }
 
@@ -449,10 +454,211 @@ void test_button_with_hold_waits_and_picks_one()
     TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Mute);
 
     hold(s, true, now, 700);                          // a long one
-    TEST_ASSERT_EQUAL_UINT8(2, t.n);
-    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Voice);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // nothing while held (a turn may follow)
     hold(s, false, now, 30);
-    TEST_ASSERT_EQUAL_UINT8(2, t.n);                  // NOT a click as well
+    TEST_ASSERT_EQUAL_UINT8(2, t.n);                  // the hold on the release
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Voice);   // NOT a click as well
+}
+
+// ---- press and turn: the box screens' pages (a knob with a hold) -------------------
+// The right knob: turn = its binding (EncCw), short press = click (Ok), held past
+// holdMs and let go without a turn = the hold (Menu), held and turned = PageNext /
+// PagePrev and nothing on the release.
+static Config pageConfig()
+{
+    Config c;
+    c.enc[0].enabled = true;
+    c.enc[0].cw    = Binding{Keys::Action::EncCw, 0};
+    c.enc[0].ccw   = Binding{Keys::Action::EncCcw, 0};
+    c.enc[0].click = Binding{Keys::Action::Ok, 0};
+    c.enc[0].hold  = Binding{Keys::Action::Menu, 0};
+    c.enc[0].holdMs = 600;
+    return c;
+}
+static void turn(Source& s, uint32_t& now, bool cw)
+{
+    for (uint8_t i = 0; i < 4; ++i) {
+        const uint8_t j = cw ? i : (uint8_t)((6 - i) % 4);   // back through the same states
+        s.sampleEncoder(0, CW_A[j], CW_B[j], ++now);
+        s.sampleButton(0, s.buttonDown(0), now);
+    }
+}
+
+void test_knob_turn_without_press_is_its_binding()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(pageConfig());
+    uint32_t now = 0;
+    s.sampleEncoder(0, false, false, now);
+    hold(s, false, now, 5);
+    turn(s, now, true);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::EncCw);
+}
+
+void test_knob_press_without_turn_clicks_or_opens_the_menu_on_release()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(pageConfig());
+    uint32_t now = 0;
+    s.sampleEncoder(0, false, false, now);
+    hold(s, false, now, 5);
+    hold(s, true, now, 200);
+    hold(s, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Ok);
+    hold(s, true, now, 1500);                         // a long hold: still nothing...
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    hold(s, false, now, 30);                          // ...the menu on the release
+    TEST_ASSERT_EQUAL_UINT8(2, t.n);
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Menu);
+}
+
+void test_knob_press_and_turn_pages_and_spends_the_press()
+{
+    for (uint32_t before : {50u, 1500u}) {            // turned soon, or after a long hold
+        Tape t; Source s; s.begin(Tape::emit, &t);
+        s.configure(pageConfig());
+        uint32_t now = 0;
+        s.sampleEncoder(0, false, false, now);
+        hold(s, false, now, 5);
+        hold(s, true, now, before);
+        turn(s, now, true);
+        turn(s, now, true);
+        turn(s, now, false);
+        TEST_ASSERT_EQUAL_UINT8(3, t.n);
+        TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PageNext);
+        TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::PageNext);
+        TEST_ASSERT_TRUE(t.items[2].e.action == Keys::Action::PagePrev);
+        TEST_ASSERT_FALSE(t.items[0].pair);           // a turn: no release
+        hold(s, false, now, 30);
+        TEST_ASSERT_EQUAL_UINT8(3, t.n);              // no click, no menu
+        turn(s, now, true);                           // let go: a turn is a turn again
+        TEST_ASSERT_TRUE(t.items[3].e.action == Keys::Action::EncCw);
+    }
+}
+
+void test_knob_without_a_hold_pages_too()
+{
+    // #371: a held turn is a page key on any knob, bound hold or not; the
+    // press is spent, the binding (the head unit's) never sees the turn.
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    Config c = pageConfig();
+    c.enc[0].hold = Binding{};
+    s.configure(c);
+    uint32_t now = 0;
+    s.sampleEncoder(0, false, false, now);
+    hold(s, false, now, 5);
+    hold(s, true, now, 30);
+    turn(s, now, true);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PageNext);
+    hold(s, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // no click after it
+}
+
+// ---- #371: both knobs, the board's own bindings -------------------------------
+static void holdK(Source& s, uint8_t k, bool down, uint32_t& now, uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; ++i) s.sampleButton(k, down, ++now);
+}
+static void turnK(Source& s, uint8_t k, uint32_t& now, bool cw)
+{
+    for (uint8_t i = 0; i < 4; ++i) {
+        const uint8_t j = cw ? i : (uint8_t)((6 - i) % 4);
+        s.sampleEncoder(k, CW_A[j], CW_B[j], ++now);
+        s.sampleButton(k, s.buttonDown(k), now);
+    }
+}
+static Config bothKnobs()
+{
+    Config c;   // the defaults: right Ok / Menu on hold, left volume / Mute
+    c.enc[ENC_RIGHT].enabled = true;
+    c.enc[ENC_LEFT].enabled = true;
+    return c;
+}
+static uint8_t count(const Tape& t, Keys::Action a)
+{
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < t.n; ++i) n += t.items[i].e.action == a;
+    return n;
+}
+
+void test_left_held_and_turned_steps_the_display_not_the_volume()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_LEFT, false, false, now);
+    holdK(s, ENC_LEFT, false, now, 5);
+    holdK(s, ENC_LEFT, true, now, 100);
+    turnK(s, ENC_LEFT, now, true);
+    turnK(s, ENC_LEFT, now, true);
+    turnK(s, ENC_LEFT, now, false);
+    holdK(s, ENC_LEFT, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(3, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PageNext);
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::PageNext);
+    TEST_ASSERT_TRUE(t.items[2].e.action == Keys::Action::PagePrev);
+    for (uint8_t i = 0; i < 3; ++i) TEST_ASSERT_EQUAL_UINT8(ENC_LEFT, t.items[i].e.codeHint);
+    TEST_ASSERT_EQUAL_UINT8(0, count(t, Keys::Action::VolUp) + count(t, Keys::Action::VolDown) + count(t, Keys::Action::Mute));
+    // let go: the volume again, and a click is Mute (on the release)
+    turnK(s, ENC_LEFT, now, true);
+    TEST_ASSERT_TRUE(t.items[3].e.action == Keys::Action::VolUp);
+    holdK(s, ENC_LEFT, true, now, 50);
+    TEST_ASSERT_EQUAL_UINT8(4, t.n);
+    holdK(s, ENC_LEFT, false, now, 30);
+    TEST_ASSERT_TRUE(t.items[4].e.action == Keys::Action::Mute);
+}
+
+void test_right_held_and_turned_steps_the_picture_and_opens_no_menu()
+{
+    for (uint32_t before : {50u, 1500u}) {            // turned soon, or past the menu's hold time
+        Tape t; Source s; s.begin(Tape::emit, &t);
+        s.configure(bothKnobs());
+        uint32_t now = 0;
+        s.sampleEncoder(ENC_RIGHT, false, false, now);
+        holdK(s, ENC_RIGHT, false, now, 5);
+        holdK(s, ENC_RIGHT, true, now, before);
+        turnK(s, ENC_RIGHT, now, false);
+        holdK(s, ENC_RIGHT, false, now, 30);
+        TEST_ASSERT_EQUAL_UINT8(1, t.n);
+        TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::PagePrev);
+        TEST_ASSERT_EQUAL_UINT8(ENC_RIGHT, t.items[0].e.codeHint);
+        TEST_ASSERT_EQUAL_UINT8(0, count(t, Keys::Action::Menu) + count(t, Keys::Action::EncCcw) + count(t, Keys::Action::Ok));
+    }
+}
+
+void test_right_held_still_opens_the_menu_as_before()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_RIGHT, false, false, now);
+    holdK(s, ENC_RIGHT, false, now, 5);
+    holdK(s, ENC_RIGHT, true, now, 1000);
+    TEST_ASSERT_EQUAL_UINT8(0, t.n);                  // on the release, as before
+    holdK(s, ENC_RIGHT, false, now, 30);
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::Menu);
+    holdK(s, ENC_RIGHT, true, now, 100);              // a short one is Ok
+    holdK(s, ENC_RIGHT, false, now, 30);
+    TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Ok);
+}
+
+void test_one_knob_held_does_not_page_the_other()
+{
+    Tape t; Source s; s.begin(Tape::emit, &t);
+    s.configure(bothKnobs());
+    uint32_t now = 0;
+    s.sampleEncoder(ENC_LEFT, false, false, now);
+    s.sampleEncoder(ENC_RIGHT, false, false, now);
+    holdK(s, ENC_LEFT, false, now, 5);
+    holdK(s, ENC_RIGHT, false, now, 5);
+    holdK(s, ENC_RIGHT, true, now, 100);              // the right one held...
+    turnK(s, ENC_LEFT, now, true);                    // ...the left one turned: volume
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    TEST_ASSERT_TRUE(t.items[0].e.action == Keys::Action::VolUp);
 }
 
 void test_button_held_through_boot_is_not_a_press()
@@ -941,6 +1147,7 @@ void test_the_two_encoders_are_independent()
     TEST_ASSERT_EQUAL_UINT32(0, s.encoder(0).detents());              // the right did not move
     for (uint8_t i = 0; i < 5;  ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }  // seed: released
     for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, true, ++now);  s.sampleButton(0, false, now); }
+    for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }   // the click on the release (#371)
     TEST_ASSERT_EQUAL_UINT8(2, t.n);
     TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Radio);
     TEST_ASSERT_EQUAL_UINT32(1, s.clicks(1));
@@ -1085,6 +1292,144 @@ void test_sanitize_reports_what_it_clamped()
     TEST_ASSERT_EQUAL_HEX16(0, c.sanitize());
 }
 
+
+// ---- the app over MO (mo-protocol-2.0.md §14) -----------------------------------
+struct Notes {
+    KnobRec r[16]; uint8_t n = 0;
+    static void note(const KnobRec& x, void* self) { Notes* t = static_cast<Notes*>(self); if (t->n < 16) t->r[t->n++] = x; }
+};
+
+void test_source_tells_the_app_turn_press_release_click()
+{
+    Tape t; Notes nt; Source s; s.begin(Tape::emit, &t); s.setNote(Notes::note, &nt);
+    s.configure(liveConfig());
+    uint32_t now = 0;
+    s.sampleEncoder(0, false, false, now);
+    for (uint8_t i = 0; i < 4; ++i) s.sampleEncoder(0, CW_A[i], CW_B[i], ++now);
+    TEST_ASSERT_EQUAL_UINT8(1, nt.n);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Turn, nt.r[0].kind);
+    TEST_ASSERT_EQUAL_INT8(1, nt.r[0].detents);
+    TEST_ASSERT_EQUAL_UINT8(0, nt.r[0].knob);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)Keys::Action::VolUp, nt.r[0].action);   // the board acts too
+    TEST_ASSERT_EQUAL_UINT8(1, t.n);
+    s.sampleButton(0, false, ++now);                  // the first sample only seeds
+    for (uint8_t i = 0; i < 40; ++i) s.sampleButton(0, true, ++now);
+    for (uint8_t i = 0; i < 40; ++i) s.sampleButton(0, false, ++now);
+    TEST_ASSERT_EQUAL_UINT8(4, nt.n);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Press, nt.r[1].kind);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Release, nt.r[2].kind);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Click, nt.r[3].kind);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)Keys::Action::Mute, nt.r[3].action);
+}
+
+void test_knob_turns_within_20_ms_merge()
+{
+    EventLog l;
+    KnobRec a; a.kind = KnobRec::Turn; a.detents = 1; a.knob = 0; a.tMs = 100;
+    l.add(a); a.tMs = 115; l.add(a); a.tMs = 130; l.add(a);        // each within 20 ms of the last
+    TEST_ASSERT_EQUAL_UINT8(1, l.size());
+    a.tMs = 200; l.add(a);                                         // a pause: a new record
+    a.knob = 1; a.tMs = 205; l.add(a);                             // the other knob: its own
+    a.kind = KnobRec::Click; l.add(a);
+    TEST_ASSERT_EQUAL_UINT8(4, l.size());
+    KnobRec o[KNOB_MAX];
+    TEST_ASSERT_EQUAL_UINT8(4, l.take(o));
+    TEST_ASSERT_EQUAL_INT8(3, o[0].detents);
+    TEST_ASSERT_EQUAL_UINT32(130, o[0].tMs);
+    TEST_ASSERT_EQUAL_UINT8(KnobRec::Click, o[3].kind);
+    TEST_ASSERT_EQUAL_UINT8(0, l.take(o));
+    uint8_t b[KNOB_REC_LEN];
+    o[0].tMs = 0x01020304; knobRecPayload(o[0], b);
+    TEST_ASSERT_EQUAL_HEX8(0x04, b[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b[7]);
+}
+
+static LedCmd leds(uint8_t knobs, uint8_t mode, uint16_t ms, uint8_t r)
+{
+    LedCmd c; c.knobs = knobs; c.mode = mode; c.durationMs = ms; c.n = 1; c.c[0] = Rgb{r, 0, 0};
+    return c;
+}
+
+void test_leds_recolour_for_a_duration_then_the_board_returns()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(1, LedCmd::Solid, 1000, 200), 5000);              // right only
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 3, 5000, out));
+    TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    TEST_ASSERT_FALSE(o.color(ZONE_LEFT, 3, 5000, out));
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 0, 5999, out));
+    TEST_ASSERT_FALSE(o.color(ZONE_RIGHT, 0, 6000, out));        // back to the board's own
+    TEST_ASSERT_FALSE(o.active(ZONE_RIGHT, 6000));
+}
+
+void test_leds_new_command_replaces_and_off_hands_back()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(3, LedCmd::Solid, 5000, 10), 0);
+    o.set(leds(2, LedCmd::Solid, 5000, 99), 100);                // the left ring only
+    o.color(ZONE_RIGHT, 0, 200, out); TEST_ASSERT_EQUAL_UINT8(10, out.r);
+    o.color(ZONE_LEFT, 0, 200, out);  TEST_ASSERT_EQUAL_UINT8(99, out.r);
+    o.set(leds(1, LedCmd::Off, 0, 0), 300);
+    TEST_ASSERT_FALSE(o.active(ZONE_RIGHT, 300));
+    TEST_ASSERT_TRUE(o.active(ZONE_LEFT, 300));
+    o.clear();                                                   // the link went down
+    TEST_ASSERT_FALSE(o.active(ZONE_LEFT, 300));
+}
+
+void test_leds_blink_pulse_per_led()
+{
+    LedOverride o; Rgb out;
+    o.set(leds(1, LedCmd::Blink, 5000, 200), 0);
+    o.color(ZONE_RIGHT, 0, 100, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);   // 2 Hz: on 250 ms
+    o.color(ZONE_RIGHT, 0, 300, out);  TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    o.color(ZONE_RIGHT, 0, 600, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    o.set(leds(1, LedCmd::Pulse, 5000, 200), 0);
+    o.color(ZONE_RIGHT, 0, 0, out);    TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    o.color(ZONE_RIGHT, 0, 250, out);  TEST_ASSERT_EQUAL_UINT8(200, out.r);
+    o.color(ZONE_RIGHT, 0, 500, out);  TEST_ASSERT_EQUAL_UINT8(0, out.r);
+    LedCmd p = leds(1, LedCmd::PerLed, 1000, 0); p.n = 2; p.c[0] = Rgb{1, 2, 3}; p.c[1] = Rgb{4, 5, 6};
+    o.set(p, 0);
+    o.color(ZONE_RIGHT, 1, 10, out);   TEST_ASSERT_EQUAL_UINT8(4, out.r);
+    TEST_ASSERT_TRUE(o.color(ZONE_RIGHT, 5, 10, out));                          // the rest of the ring off
+    TEST_ASSERT_EQUAL_UINT8(0, out.b);
+}
+
+void test_leds_parse()
+{
+    const uint8_t ok[] = {3, LedCmd::Solid, 0xE8, 0x03, 1, 10, 20, 30};          // 1000 ms
+    LedCmd c;
+    TEST_ASSERT_TRUE(parseLeds(ok, sizeof(ok), c));
+    TEST_ASSERT_EQUAL_UINT16(1000, c.durationMs);
+    TEST_ASSERT_EQUAL_UINT8(20, c.c[0].g);
+    const uint8_t off[] = {1, LedCmd::Off, 0, 0, 0};
+    TEST_ASSERT_TRUE(parseLeds(off, sizeof(off), c));
+    const uint8_t shortMs[] = {3, LedCmd::Solid, 50, 0, 1, 1, 2, 3};
+    TEST_ASSERT_FALSE(parseLeds(shortMs, sizeof(shortMs), c));                   // < 100 ms
+    const uint8_t wrongN[] = {3, LedCmd::Solid, 0xE8, 0x03, 2, 1, 2, 3, 4, 5, 6};
+    TEST_ASSERT_FALSE(parseLeds(wrongN, sizeof(wrongN), c));
+    const uint8_t trunc[] = {3, LedCmd::Solid, 0xE8, 0x03, 1, 1, 2};
+    TEST_ASSERT_FALSE(parseLeds(trunc, sizeof(trunc), c));
+    const uint8_t noKnob[] = {0, LedCmd::Off, 0, 0, 0};
+    TEST_ASSERT_FALSE(parseLeds(noKnob, sizeof(noKnob), c));
+}
+
+void test_lights_show_the_app_colour_over_their_own()
+{
+    Lights l; l.configure(litConfig());                // both rings rest white, 2 LEDs each: right ring = pixels 6..11 if left first
+    LedCmd o = leds(1, LedCmd::Solid, 1000, 12); o.c[0] = Rgb{0, 0, 0};
+    uint32_t now = 0;
+    run(l, now, 400);
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[0]);
+    l.setOverride(o, now);                             // the right ring dark for 1 s
+    run(l, now, 600);
+    TEST_ASSERT_TRUE(l.overridden(ZONE_RIGHT, now));
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[0]);       // the left ring is the board's own
+    TEST_ASSERT_EQUAL_UINT8(0, l.pixels()[6]);         // the right one is the app's
+    run(l, now, 1500);
+    TEST_ASSERT_FALSE(l.overridden(ZONE_RIGHT, now));  // the board's own state is back
+    TEST_ASSERT_EQUAL_UINT8(255, l.pixels()[6]);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1116,8 +1461,16 @@ int main(int, char**)
     RUN_TEST(test_source_disabled_emits_nothing);
     RUN_TEST(test_source_detent_is_a_press_release_pair);
     RUN_TEST(test_source_wheel_actions_are_not_paired);
-    RUN_TEST(test_button_without_hold_clicks_on_the_way_down);
+    RUN_TEST(test_button_without_hold_clicks_on_the_release);
     RUN_TEST(test_button_with_hold_waits_and_picks_one);
+    RUN_TEST(test_knob_turn_without_press_is_its_binding);
+    RUN_TEST(test_knob_press_without_turn_clicks_or_opens_the_menu_on_release);
+    RUN_TEST(test_knob_press_and_turn_pages_and_spends_the_press);
+    RUN_TEST(test_knob_without_a_hold_pages_too);
+    RUN_TEST(test_left_held_and_turned_steps_the_display_not_the_volume);
+    RUN_TEST(test_right_held_and_turned_steps_the_picture_and_opens_no_menu);
+    RUN_TEST(test_right_held_still_opens_the_menu_as_before);
+    RUN_TEST(test_one_knob_held_does_not_page_the_other);
     RUN_TEST(test_button_held_through_boot_is_not_a_press);
     RUN_TEST(test_reseed_after_an_outage_is_not_a_press_or_a_turn);
     RUN_TEST(test_button_bounce_is_one_click);
@@ -1150,5 +1503,12 @@ int main(int, char**)
     RUN_TEST(test_wire_bytes_for_rgbw_take_white_out_of_the_mix);
     RUN_TEST(test_rgbw_is_a_strip_type_by_name_and_in_the_blob);
     RUN_TEST(test_sanitize_reports_what_it_clamped);
+    RUN_TEST(test_source_tells_the_app_turn_press_release_click);
+    RUN_TEST(test_knob_turns_within_20_ms_merge);
+    RUN_TEST(test_leds_recolour_for_a_duration_then_the_board_returns);
+    RUN_TEST(test_leds_new_command_replaces_and_off_hands_back);
+    RUN_TEST(test_leds_blink_pulse_per_led);
+    RUN_TEST(test_leds_parse);
+    RUN_TEST(test_lights_show_the_app_colour_over_their_own);
     return UNITY_END();
 }

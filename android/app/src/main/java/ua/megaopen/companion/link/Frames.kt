@@ -15,6 +15,8 @@ object Frames {
     const val PING = 0x02
     const val HTTP_REQ = 0x10
     const val HTTP_CLOSE = 0x11
+    /** The music's level and 8 bands, a byte each (the board's media/AppBeat.h); no answer. */
+    const val BEAT = 0x20
     const val NET_HEAD = 0x40
     const val NET_DATA = 0x41
     const val NET_FAIL = 0x42
@@ -28,11 +30,73 @@ object Frames {
     const val NET_ACK = 0xC2
     const val NET_CANCEL = 0xC3
 
+    // Protocol 3 (docs/design/mo-protocol-2.0.md §2, the type table; [Mo] encodes and decodes them).
+    const val REBOOT = 0x03
+    const val LAST_WORDS = 0x84
+    const val RESULT = 0x8F
+    const val OTA_BEGIN = 0x50
+    const val OTA_CHUNK = 0x51
+    const val OTA_END = 0x52
+    const val OTA_ABORT = 0x53
+    const val CAN_START = 0x60
+    const val CAN_STOP = 0x61
+    const val CAN_FRAMES = 0xE0
+    const val RING_STAT = 0x62
+    const val RING_INFO = 0xE2
+    const val RING_PULL = 0x63
+    const val RING_DATA = 0xE3
+    const val RING_ACK = 0x64
+    const val BB_LIST = 0x65
+    const val BB_INFO = 0xE5
+    const val BB_PULL = 0x66
+    const val BB_DATA = 0xE6
+    const val BB_ACK = 0x67
+    const val BB_SAVE = 0x68
+    const val DIAG_REQ = 0x70
+    const val DIAG_RESP = 0xF0
+    const val ELM_OPEN = 0x71
+    const val ELM_IN = 0x72
+    const val ELM_OUT = 0xF2
+    const val ELM_CLOSE = 0x73
+    const val SIG_SET = 0x74
+    const val KNOB = 0xF5
+    const val LEDS = 0x76
+
+    /** The protocol this app speaks (src/link/LinkSession.h PROTO); a main image saying another is closed. */
+    const val PROTO = 3
+
     /**
-     * Bytes the app may send ahead of the board's NET_ACK: one less than the board's
-     * NET_WINDOW (16384). Boards up to 1.12.0 hold 16383 and fail the transfer on the last byte.
+     * The recovery image's protocol (src/recovery/RecoveryLink.cpp PROTO). The recovery image is
+     * frozen (megaopen-2.0.md §14 decision 1: only a USB flash changes it), so this never
+     * follows [PROTO]: the app keeps speaking its subset (HELLO, PING, REBOOT, OTA_*, RESULT)
+     * whatever the main image's protocol becomes, or a PROTO bump would strand a board in
+     * recovery that no newer app could talk to.
      */
-    const val NET_WINDOW = 16383
+    const val RECOVERY_PROTO = 3
+
+    /** An HTTP frame's `chan`: the channel in the low 4 bits, the request's number above (the board echoes it). */
+    fun httpChan(n: Int, id: Int) = n or (id shl 4)
+
+    /** Bytes the app may send ahead of the board's NET_ACK: the board's NET_WINDOW (src/link/LinkSession.h). */
+    const val NET_WINDOW = 16384
+
+    /**
+     * The link's times, in one place (the board's are in src/link/LinkSession.h:
+     * its idle close 15 s, its "app alive" 3 s).
+     */
+    object Times {
+        /** The board's HELLO after ours: USB answers at once; BLE after its own setup. */
+        const val HELLO_USB_MS = 3_000L
+        const val HELLO_BLE_MS = 5_000L
+        /** A PING this often; the board's PONG (any frame) keeps the session. */
+        const val PING_MS = 1_000L
+        /** No frame from the board this long: the link is dead under a live pipe, the session ends. */
+        const val DEAD_MS = 5_000L
+        /** Our idle close of a channel, before the board's at 15 s (a request then never meets its timeout). */
+        const val IDLE_MS = 10_000L
+        /** A request's answer, by default (an OTA upload passes its own). */
+        const val REQUEST_MS = 20_000L
+    }
 
     /** CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), the board's crc16(). */
     fun crc16(d: ByteArray, from: Int, n: Int): Int {

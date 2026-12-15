@@ -1,0 +1,476 @@
+package ua.megaopen.companion.diag.poll
+
+import ua.megaopen.companion.canview.Sources
+import ua.megaopen.companion.ddt.Ddt
+import ua.megaopen.companion.ddt.DdtDecode
+import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.DiagReq
+import java.text.Normalizer
+
+/**
+ * One source of the app's poller (what the board's CarDiag did before 2.0): a small state machine
+ * the [PollScheduler] asks for its next request ([due], which changes nothing) and tells the
+ * reply ([done]). Each keeps its own pace, gaps and back-off; the scheduler keeps one request in
+ * flight. Pure: PollClientsTest.
+ */
+abstract class PollClient(val id: String, val ecu: Int?) {
+    var on = false
+        private set
+    var intervalMs = 1000L
+        protected set
+    /** The state word of «Моніторинг» (canview/Sources: off, idle, waiting, live, backoff, stopped, refused). */
+    var state = "off"
+        protected set
+    /** The last positive reply's time, null before one. */
+    var lastOkAt: Long? = null
+        protected set
+    /** The last refusal or NRC, for the log and the view ("" none). */
+    var lastWhy = ""
+        protected set
+    /** The board signals it writes. */
+    abstract val signals: List<String>
+    open val warn: String? get() = null
+    open val dtc: Int? get() = null
+
+    /** The request due at [now], or null. The scheduler sends what it gets (the engine watch counts it out). */
+    abstract fun due(now: Long): DiagReq?
+
+    /** The request [due] gave got no reply of its own (the queue was held on a refusal or a lost link): it comes again. */
+    open fun notAnswered(now: Long) {}
+
+    /** The reply to the request [due] gave ([req] is that object). */
+    abstract fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink)
+
+    /** A new link session: the ECU's session is gone, an identification is asked again. */
+    abstract fun reset(now: Long)
+
+    /** Switched on or off, its interval (ms; null: it has none). Off clears its signals. */
+    fun configure(on: Boolean, intervalMs: Long?, now: Long, sig: SigSink) {
+        intervalMs?.let { this.intervalMs = it }
+        if (on == this.on) return
+        this.on = on
+        held = false
+        if (on) { state = "idle"; lastWhy = ""; reset(now) }
+        else { state = "off"; signals.forEach { sig.put(it, null) } }
+    }
+
+    fun view(now: Long): Sources.Source {
+        val p = PollConfig.pace(id)
+        return Sources.Source(
+            id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
+            intervalMs = if (p != null) intervalMs else null, intervals = p?.offered ?: emptyList(),
+            warn = warn, dtc = dtc, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
+            why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
+            reqPerS = rate(now), replyMs = replyMs,
+        )
+    }
+
+    /** Requests a second over the last [RATE_WINDOW_MS] (the engine watch shows it), null for the others. */
+    protected open fun rate(now: Long): Double? = null
+    /** The last reply's time from its request, ms; null when not kept. */
+    protected open val replyMs: Long? get() = null
+
+    protected fun ok(now: Long) { lastOkAt = now; state = "live"; lastWhy = "" }
+
+    /** The board refused this client's request and the queue is held ([PollScheduler]): «Моніторинг» says so and why. */
+    fun refused(why: String) { if (on) { state = "refused"; lastWhy = why; held = true } }
+
+    /** A reply of the board's reaches this client again: the queue's refusal is over (its own word follows). */
+    fun answered() { if (held) { held = false; if (state == "refused") { state = "idle"; lastWhy = "" } } }
+
+    private var held = false
+
+    protected fun why(r: DiagReply): String = when (r) {
+        is DiagReply.Negative -> "7F %02X".format(r.nrc)
+        is DiagReply.Refused -> r.name
+        DiagReply.Timeout -> "timeout"
+        DiagReply.Bad -> "bad"
+        is DiagReply.Lost -> r.why
+        is DiagReply.Ok -> ""
+    }
+
+    companion object {
+        const val MISSES_MAX = 3
+        const val BACKOFF_MS = 30_000L
+        const val RATE_WINDOW_MS = 5_000L
+
+        fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
+
+        fun replyTo(r: DiagReply, sid: Int, pid: Int = -1): ByteArray? {
+            val b = (r as? DiagReply.Ok)?.bytes ?: return null
+            if (b.isEmpty() || b[0].toInt() and 0xFF != sid + 0x40) return null
+            if (pid >= 0 && (b.size < 2 || b[1].toInt() and 0xFF != pid)) return null
+            return b
+        }
+    }
+}
+
+/**
+ * The climate ECU (0x744): `21 C1` each interval -> `cabin_temp`, `clim_sun`; with [session]
+ * the panel's `21 90` in a `10 C0` session (tester present `3E 01` every 2 s between passes, as
+ * the board did) -> `clim_set` and the panel's state. A refused `10 C0` leaves the setpoint out
+ * until the next link session; `7F 21 80` reopens the session on the next pass. Three silent
+ * passes in a row: 30 s back-off.
+ */
+class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
+    var session = true
+    private var step = 0
+    private var nextAt = 0L
+    private var backoffUntil = 0L
+    private var misses = 0
+    private var inSes = false
+    private var sesRefused = false
+    private var tpAt = 0L
+
+    override val signals = listOf("cabin_temp", "clim_sun", "clim_set", "clim_blower", "clim_dist", "clim_recirc", "clim_ac_req", "clim_clear")
+
+    override fun reset(now: Long) {
+        step = 0; nextAt = now; backoffUntil = 0; misses = 0; inSes = false; sesRefused = false
+    }
+
+    private val wantSes get() = session && !sesRefused
+
+    override fun due(now: Long): DiagReq? {
+        if ((!on || !session) && inSes) return CLOSE   // back to the default session
+        if (!on) return null
+        if (now < backoffUntil) return null
+        if (step == 1) return if (inSes) R90 else OPEN
+        if (now >= nextAt) return C1
+        if (inSes && now - tpAt >= TP_MS) return TP
+        return null
+    }
+
+    override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
+        when (req) {
+            C1 -> {
+                val c = replyTo(r, 0x21, 0xC1)?.let { CarReads.clim21C1(it) }
+                if (c != null) {
+                    ok(now); misses = 0
+                    sig.put("cabin_temp", c.cabinX10); sig.put("clim_sun", c.sunWm2)
+                } else miss(r)
+                if (on && wantSes && r !is DiagReply.Timeout) step = 1 else endPass(now)
+            }
+            OPEN -> if (replyTo(r, 0x10) != null) { inSes = true; tpAt = now } else {
+                if (r !is DiagReply.Timeout) sesRefused = true
+                lastWhy = why(r)
+                endPass(now)
+            }
+            R90 -> {
+                val p = replyTo(r, 0x21, 0x90)?.let { CarReads.clim2190(it) }
+                if (p != null) {
+                    sig.put("clim_set", p.setX10); sig.put("clim_blower", p.blower); sig.put("clim_dist", p.dist)
+                    sig.put("clim_recirc", p.recirc); sig.put("clim_ac_req", p.ac); sig.put("clim_clear", p.clear)
+                    tpAt = now
+                } else {
+                    if (r is DiagReply.Negative && r.nrc == 0x80) inSes = false
+                    lastWhy = why(r)
+                }
+                endPass(now)
+            }
+            TP -> if (replyTo(r, 0x3E) != null) tpAt = now else inSes = false
+            CLOSE -> inSes = false
+        }
+    }
+
+    private fun miss(r: DiagReply) {
+        lastWhy = why(r)
+        if (r is DiagReply.Timeout) misses++ else if (r is DiagReply.Refused) state = "refused"
+    }
+
+    private fun endPass(now: Long) {
+        step = 0
+        nextAt = now + intervalMs
+        if (misses >= MISSES_MAX) { misses = 0; backoffUntil = now + BACKOFF_MS; state = "backoff"; inSes = false }
+    }
+
+    companion object {
+        const val TX = 0x744
+        const val TP_MS = 2000L
+        val C1 = DiagReq(TX, bytes(0x21, 0xC1))
+        val R90 = DiagReq(TX, bytes(0x21, 0x90))
+        val OPEN = DiagReq(TX, bytes(0x10, 0xC0))
+        val TP = DiagReq(TX, bytes(0x3E, 0x01))
+        val CLOSE = DiagReq(TX, bytes(0x10, 0x81))
+    }
+}
+
+/**
+ * The UCH's indicator faults (0x745, DF012/DF013): each interval `10 C0`, `21 14` ->
+ * `ind_fault_l/r`, `21 15` -> `ind_cur_l/r`, `10 81`. A refused `21 14` stops it until switched
+ * on again; three silent passes: 30 s back-off.
+ */
+class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
+    private var step = 0
+    private var nextAt = 0L
+    private var backoffUntil = 0L
+    private var misses = 0
+    private var stopped = false
+
+    override val signals = listOf("ind_fault_l", "ind_fault_r", "ind_cur_l", "ind_cur_r")
+
+    override fun reset(now: Long) { step = 0; nextAt = now; backoffUntil = 0; misses = 0; stopped = false }
+
+    override fun due(now: Long): DiagReq? {
+        if (!on || stopped || now < backoffUntil) return null
+        return when (step) {
+            0 -> if (now >= nextAt) OPEN else null
+            1 -> R14
+            2 -> R15
+            else -> CLOSE
+        }
+    }
+
+    override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
+        when (req) {
+            OPEN -> if (replyTo(r, 0x10) != null) step = 1 else {
+                lastWhy = why(r)
+                if (r is DiagReply.Timeout) misses++
+                endPass(now)
+            }
+            R14 -> {
+                val ind = replyTo(r, 0x21, 0x14)?.let { CarReads.uch2114(it) }
+                if (ind != null) {
+                    ok(now); misses = 0
+                    sig.put("ind_fault_l", ind.left); sig.put("ind_fault_r", ind.right)
+                    step = 2
+                } else if (r is DiagReply.Negative || r is DiagReply.Refused) {
+                    lastWhy = why(r); stopped = true; state = "stopped"; step = 0
+                } else {
+                    lastWhy = why(r); if (r is DiagReply.Timeout) misses++
+                    step = 3
+                }
+            }
+            R15 -> {
+                CarReads.uch2115(replyTo(r, 0x21, 0x15) ?: ByteArray(0))?.let { (l, rr) ->
+                    sig.put("ind_cur_l", l); sig.put("ind_cur_r", rr)
+                }
+                step = 3
+            }
+            CLOSE -> endPass(now)
+        }
+    }
+
+    private fun endPass(now: Long) {
+        step = 0
+        nextAt = now + intervalMs
+        if (misses >= MISSES_MAX) { misses = 0; backoffUntil = now + BACKOFF_MS; state = "backoff" }
+    }
+
+    companion object {
+        const val TX = 0x745
+        val OPEN = DiagReq(TX, bytes(0x10, 0xC0))
+        val R14 = DiagReq(TX, bytes(0x21, 0x14))
+        val R15 = DiagReq(TX, bytes(0x21, 0x15))
+        val CLOSE = DiagReq(TX, bytes(0x10, 0x81))
+    }
+}
+
+/**
+ * The engine watch (S3000, 0x7E0, default session): one read every interval/3, `21 A0`, `21 A2`,
+ * then the next of the file's other `21 xx` reads in turn; each reply decoded by DDT into [live],
+ * the battery (`21 A0` «Tension batterie mesurée») -> `eng_batt` (V x100). A refused read leaves
+ * the rotation; three silences in a row: 30 s back-off. [reads] the S3000 file's reads (the DDT
+ * store, opened on the first pass).
+ */
+class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient(PollConfig.ENGINE_WATCH, TX) {
+    private var turn = 0
+    private var nextAt = 0L
+    private var backoffUntil = 0L
+    private var misses = 0
+    private val dropped = HashSet<String>()
+    private var order: List<Ddt.Request>? = null
+    private var out: Ddt.Request? = null
+    /** A request given and not yet answered (or timed out): nothing more until it is. */
+    private var outstanding = false
+    private var askedAt = 0L
+    private var lastReplyMs: Long? = null
+    private val sentAt = ArrayDeque<Long>()
+
+    override val replyMs: Long? get() = lastReplyMs
+
+    override fun rate(now: Long): Double? {
+        if (!on) return null
+        while (sentAt.isNotEmpty() && now - sentAt.first() > RATE_WINDOW_MS) sentAt.removeFirst()
+        return sentAt.size * 1000.0 / RATE_WINDOW_MS
+    }
+
+    /** Every read's last decoded values by item name. */
+    val live = LinkedHashMap<String, DdtDecode.Value>()
+
+    override val signals = listOf("eng_batt")
+
+    override fun reset(now: Long) {
+        turn = 0; nextAt = now; backoffUntil = 0; misses = 0; dropped.clear(); outstanding = false; out = null
+    }
+
+    override fun notAnswered(now: Long) { outstanding = false }
+
+    private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
+        .sortedBy { when (it.bytes) { "21A0" -> 0; "21A2" -> 1; else -> 2 } }.also { order = it }
+
+    /** The request this turn: A0, A2, then one of the rest, round robin. */
+    private fun pick(): Ddt.Request? {
+        val all = order().filter { it.bytes !in dropped }
+        if (all.isEmpty()) return null
+        val head = all.filter { it.bytes == "21A0" || it.bytes == "21A2" }
+        val rest = all - head.toSet()
+        val cycle = head.size + if (rest.isEmpty()) 0 else 1
+        val k = turn % cycle
+        return if (k < head.size) head[k] else rest[(turn / cycle) % rest.size]
+    }
+
+    /**
+     * One read per [intervalMs], the interval a floor from a reply to the next request: at 150 ms
+     * a slow ECU slows it, never a backlog. A request given is out until its reply ([done]).
+     */
+    override fun due(now: Long): DiagReq? {
+        if (!on || outstanding || now < backoffUntil || now < nextAt) return null
+        val q = pick() ?: return null
+        val req = DiagReq(TX, ua.megaopen.companion.diag.ObdReq.hexBytes(q.bytes) ?: return null)
+        out = q
+        outstanding = true
+        askedAt = now
+        sentAt.addLast(now)
+        return req
+    }
+
+    override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
+        val q = out ?: return
+        outstanding = false
+        lastReplyMs = now - askedAt
+        nextAt = now + intervalMs
+        val pid = q.bytes.substring(2).toInt(16)
+        val b = replyTo(r, 0x21, pid)
+        when {
+            b != null -> {
+                ok(now); misses = 0
+                for (v in DdtDecode.decode(b, q)) live[v.item.name] = v
+                if (q.bytes == "21A0") battery(q, b)?.let { sig.put("eng_batt", it) }
+            }
+            r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); dropped += q.bytes }
+            else -> {
+                lastWhy = why(r)
+                if (r is DiagReply.Timeout && ++misses >= MISSES_MAX) { misses = 0; backoffUntil = now + BACKOFF_MS; state = "backoff" }
+            }
+        }
+        turn++
+    }
+
+    companion object {
+        const val TX = 0x7E0
+        const val BATTERY = "tension batterie mesuree"
+
+        /** «Tension batterie mesurée» of a `61 A0` reply in V x100, or null. */
+        fun battery(q: Ddt.Request, reply: ByteArray): Int? {
+            val item = q.items.firstOrNull { fold(it.name) == BATTERY } ?: return null
+            val raw = DdtDecode.raw(reply, item) ?: return null
+            return Math.round(DdtDecode.number(raw, item.data) * 100).toInt()
+        }
+
+        fun fold(s: String): String =
+            Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+    }
+}
+
+/**
+ * One of the other blocks ([Blocks.Def]): `21 80` once a link session, then `17 FF 00` each
+ * interval -> `dtc_<key>`. Three silences in a row or a refused `17 FF 00` stop it until switched
+ * on again; a refused `21 80` is skipped.
+ */
+class BlockClient(val def: Blocks.Def) : PollClient(PollConfig.block(def.key), def.tx) {
+    private var identDone = false
+    private var nextAt = 0L
+    private var misses = 0
+    private var stopped = false
+    private var count: Int? = null
+
+    override val signals = listOf(def.signal)
+    override val warn get() = def.warn
+    override val dtc get() = count
+
+    private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
+    private val codes = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
+
+    override fun reset(now: Long) { identDone = false; nextAt = now; misses = 0; stopped = false; count = null }
+
+    override fun due(now: Long): DiagReq? {
+        if (!on || stopped || now < nextAt) return null
+        return if (identDone) codes else ident
+    }
+
+    override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
+        if (r is DiagReply.Timeout) {
+            lastWhy = why(r)
+            if (++misses >= MISSES_MAX) { stopped = true; state = "stopped" }
+            nextAt = now + intervalMs
+            return
+        }
+        misses = 0
+        if (req === ident) {
+            identDone = true
+            if (replyTo(r, 0x21, 0x80) != null) ok(now) else lastWhy = why(r)
+            return
+        }
+        val n = replyTo(r, 0x17)?.let { CarReads.dtcCount(it) }
+        if (n != null) {
+            ok(now); count = n; sig.put(def.signal, n)
+            nextAt = now + intervalMs
+        } else {
+            lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped"
+        }
+    }
+}
+
+/**
+ * The DDT watch (can-architecture §2.5, in the app now): each row of [rows] read at its own
+ * pace (>= 500 ms), the value cut out of the reply as the board's DdtWatch did and set as the
+ * row's signal. A refused or 3x unanswered row is parked until the watch is switched on again.
+ */
+class DdtWatchClient(private val rows: () -> List<WatchRow.Row>) : PollClient(PollConfig.DDT_WATCH, null) {
+    private class S(var nextAt: Long = 0, var misses: Int = 0, var parked: Boolean = false, var value: Int? = null)
+
+    private val st = HashMap<String, S>()
+    private var out: WatchRow.Row? = null
+
+    override val signals: List<String> get() = rows().map { it.name }
+
+    /** A row's state: "parked", "live" (a value), "idle". */
+    fun rowState(name: String): String = st[name]?.let { if (it.parked) "parked" else if (it.value != null) "live" else "idle" } ?: "idle"
+    fun rowValue(name: String): Int? = st[name]?.value
+
+    override fun reset(now: Long) { st.clear() }
+
+    override fun due(now: Long): DiagReq? {
+        if (!on) return null
+        var best: WatchRow.Row? = null
+        var bestAt = Long.MAX_VALUE
+        for (row in rows()) {
+            val s = st.getOrPut(row.name) { S(now) }
+            if (!s.parked && s.nextAt <= now && s.nextAt < bestAt) { best = row; bestAt = s.nextAt }
+        }
+        val row = best ?: return null
+        val tx = row.tx.toIntOrNull(16) ?: return null
+        val b = ua.megaopen.companion.diag.ObdReq.hexBytes(row.req) ?: return null
+        out = row
+        return DiagReq(tx, b)
+    }
+
+    override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
+        val row = out ?: return
+        val s = st.getOrPut(row.name) { S() }
+        s.nextAt = now + maxOf(row.ms.toLong(), MIN_MS)
+        val b = (r as? DiagReply.Ok)?.bytes
+        val v = b?.let { WatchRow.cut(it, row) }
+        when {
+            v != null -> { s.misses = 0; s.value = v; ok(now); sig.put(row.name, v) }
+            r is DiagReply.Timeout -> { lastWhy = why(r); if (++s.misses >= MISSES_MAX) s.parked = true }
+            else -> { lastWhy = why(r); s.parked = true }
+        }
+        if (rows().isNotEmpty() && rows().all { st[it.name]?.parked == true }) state = "stopped"
+    }
+
+    companion object {
+        const val MIN_MS = 500L
+    }
+}

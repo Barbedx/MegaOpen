@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchSim</title>
+<style>
+:root{--bg:#111418;--card:#1b2027;--line:#2c333d;--fg:#e4e8ee;--dim:#8a94a3;--acc:#ff6a2b;--ok:#3fbf6f;--bad:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.35 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#0c0f12;border-bottom:1px solid var(--line);padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+header b{color:var(--acc)}
+.st{color:var(--dim);font-size:12px}
+.st i{font-style:normal;color:var(--fg)}
+main{display:grid;gap:10px;padding:10px;grid-template-columns:1fr}
+@media(min-width:980px){main{grid-template-columns:minmax(560px,1.2fr) 1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+#glassBox{background:#000;border-radius:6px;padding:6px;overflow:hidden}
+canvas{display:block;width:100%;image-rendering:pixelated}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+button,select,input{font:inherit;color:var(--fg);background:#252c35;border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active,button.held{background:var(--acc);color:#000}
+button.on{background:#3a2a20;border-color:var(--acc);color:var(--acc)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px 10px}
+.row{display:flex;align-items:center;gap:6px}
+label.sl{display:grid;grid-template-columns:76px 1fr 54px;align-items:center;gap:6px;font-size:13px}
+label.sl output{text-align:right;color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{padding:0;width:100%}
+.tg{display:flex;flex-wrap:wrap;gap:4px}
+.tg button{flex:1 1 auto;min-width:64px}
+details{margin-top:6px}
+summary{cursor:pointer;color:var(--dim);font-size:12px}
+pre{margin:0;white-space:pre-wrap;word-break:break-all;font:11px/1.3 ui-monospace,monospace}
+#log{height:340px;overflow:auto;background:#0b0d10;border-radius:6px;padding:6px}
+#log .REQ,#log .FC{color:#7fb8ff}#log .RSP{color:#7fe0a0}#log .NEG,#log .ISOTP,#log .SILENT,#log .W,#log .ERR{color:#ff8a8a}
+#log .PANEL{color:#ffb36b}#log .KEY{color:#ffd86b}#log .WIRING{color:#d59bff}#log .HB,#log .STATS{color:#8a94a3}
+.sub{margin:10px 0 4px;color:var(--dim);font-size:12px}
+small{color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <b>BenchSim</b>
+  <span class="st" id="st">connecting…</span>
+</header>
+<main>
+<div>
+  <section>
+    <h2>Panel glass <span class="seg"><button id="theme">night</button><button id="rot">raw</button></span></h2>
+    <div id="glassBox"><canvas id="glass" width="260" height="60"></canvas></div>
+    <div class="keys" id="keys"></div>
+    <small>Tap = click, hold ≥ 0.6 s = long press (hold bits). The wheel has no hold.</small>
+    <details id="rawBox"><summary>screen description</summary><pre id="raw"></pre></details>
+  </section>
+  <section>
+    <h2>Log <span class="row"><input id="filt" placeholder="filter (REQ|PANEL…)" size="14"><button id="clr">clear</button></span></h2>
+    <div id="log"></div>
+    <div class="seg" style="margin-top:6px"><button data-cmd="stats">stats</button><button data-cmd="wiring">re-probe wiring</button><button data-cmd="selftest">selftest</button><button data-cmd="status">status</button></div>
+  </section>
+</div>
+<div>
+  <section>
+    <h2>Car <span class="seg" id="modes"></span></h2>
+    <div class="sub">Ignition and engine</div>
+    <div class="row seg"><span>Key</span><span class="tg" id="key"></span><button id="engine">engine</button><button id="checkinj">Check Injection</button></div>
+    <div class="row seg" style="margin-top:6px"><span>Gear</span><span class="tg" id="gear"></span></div>
+    <div id="sliders1"></div>
+    <div class="sub">Body</div><div class="tg" id="body"></div>
+    <div class="sub">Lights</div><div class="tg" id="lights"></div>
+    <div class="sub">Temperatures, fuel, battery</div><div id="sliders2"></div>
+    <div class="row" style="margin-top:6px"><span>Odometer</span><input id="odo" type="number" min="0" max="999999" style="width:120px"><button id="odoSet">set</button></div>
+  </section>
+  <section>
+    <h2>ECUs</h2>
+    <div class="grid" id="ecus"></div>
+    <div class="row" style="margin-top:6px"><span>UCH faults</span><select id="uch"><option>none</option><option>left</option><option>right</option><option>both</option></select></div>
+    <div class="sub">Climate panel (0x744: 21 90 in the 10 C0 session, cabin in 21 C1)</div>
+    <div id="clim"></div>
+    <div class="row seg"><span>AC</span><span class="tg" id="ac"></span></div>
+    <div class="row seg" style="margin-top:4px"><span>Recirc</span><span class="tg" id="recirc"></span></div>
+    <div class="row" style="margin-top:4px"><span>Distribution</span><select id="dist"><option value="0">auto</option><option value="1">face</option><option value="2">feet/face</option><option value="3">all</option><option value="4">feet/screen</option><option value="5">screen</option></select></div>
+  </section>
+  <section>
+    <h2>Replay</h2>
+    <div class="row"><input type="file" id="rpFile" accept=".log,.txt,.candump"><select id="rpSpeed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select><button id="rpGo">play</button><button id="rpStop">stop</button></div>
+    <small>candump text ("(ts) can0 181#00..." or "181#00..."), streamed in batches. A MegaOpen capture (.bin) or a long one: <code>tools/benchsim.py replay</code> over USB.</small>
+    <div class="st" id="rpSt"></div>
+  </section>
+</div>
+</main>
+<script src="affa3.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const cmd = c => fetch('/cmd?c=' + encodeURIComponent(c)).then(r => r.text()).then(t => { t.split('\n').filter(Boolean).forEach(addLog); return t; }).catch(() => {});
+let theme = 'day', showRaw = false;
+$('theme').onclick = () => { theme = theme === 'day' ? 'night' : 'day'; $('theme').textContent = theme === 'day' ? 'night' : 'day'; draw(); };
+$('rot').onclick = () => { showRaw = !showRaw; $('rawBox').open = showRaw; };
+
+/* ---- the glass ---- */
+let screen = { layout: 'text77', text: '' };
+const hexBytes = h => { const b = new Uint8Array(h.length / 2); for (let i = 0; i < b.length; i++) b[i] = parseInt(h.substr(i * 2, 2), 16); return b; };
+function prep(s) { if (!s) return s; if (s.pic) s.picture = hexBytes(s.pic); if (s.under) prep(s.under); return s; }
+function draw() {
+  const c = $('glass'), w = $('glassBox').clientWidth - 12, s = Math.max(2, Math.min(6, Math.floor(w / AFFA3.W)));
+  let fb;
+  try { fb = screen.layout === 'off' ? { w: AFFA3.W, h: AFFA3.H, px: new Uint8Array(AFFA3.W * AFFA3.H) } : AFFA3.render(prep(JSON.parse(JSON.stringify(screen)))); }
+  catch (e) { fb = AFFA3.render({ layout: 'text77', text: 'LAYOUT?' }); }
+  AFFA3.paint(c, fb, { scale: s, theme });
+  $('raw').textContent = JSON.stringify(screen, (k, v) => k === 'pic' ? v.slice(0, 24) + '…' : v);
+}
+addEventListener('resize', draw);
+
+/* ---- the panel's keys: tap = click, hold = long press ---- */
+const KEYS = [['srcprev', 'SRC −'], ['srcnext', 'SRC +'], ['voldown', 'VOL −'], ['volup', 'VOL +'], ['pause', 'Pause'], ['load', 'Load'], ['rollup', 'Wheel ↑'], ['rolldown', 'Wheel ↓']];
+KEYS.forEach(([k, label]) => {
+  const b = document.createElement('button'); b.textContent = label; let t = null, long = false;
+  const down = e => { e.preventDefault(); long = false; b.classList.add('held'); t = setTimeout(() => { long = true; if (!k.startsWith('roll')) cmd('key ' + k + ' hold'); }, 600); };
+  const up = e => { e.preventDefault(); b.classList.remove('held'); if (t) { clearTimeout(t); t = null; if (!long) cmd('key ' + k); } };
+  b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointerleave', () => { if (t) { clearTimeout(t); t = null; } b.classList.remove('held'); });
+  $('keys').appendChild(b);
+});
+
+/* ---- the car ---- */
+let car = {}, touched = {};
+const touch = n => { touched[n] = Date.now(); };
+const fresh = n => touched[n] && Date.now() - touched[n] < 2500;
+const set = (n, v) => { touch(n); cmd('set ' + n + ' ' + v); };
+['drive', 'manual', 'replay', 'silent'].forEach(m => { const b = document.createElement('button'); b.textContent = m; b.dataset.mode = m; b.onclick = () => cmd('mode ' + m); $('modes').appendChild(b); });
+function toggles(box, list) {
+  list.forEach(([n, label]) => { const b = document.createElement('button'); b.textContent = label; b.dataset.ctl = n; b.onclick = () => set(n, b.classList.contains('on') ? 0 : 1); $(box).appendChild(b); });
+}
+toggles('body', [['door_fl', 'Door FL'], ['door_fr', 'Door FR'], ['door_rl', 'Door RL'], ['door_rr', 'Door RR'], ['boot', 'Boot'], ['locked', 'Locked'], ['handbrake', 'Handbrake'], ['brake', 'Brake pedal'], ['clutch', 'Clutch'], ['belt_drv', 'Belt driver'], ['belt_pass', 'Belt passenger'], ['pass_present', 'Passenger'], ['airbag_fault', 'Airbag fault']]);
+toggles('lights', [['pos', 'Sidelights'], ['dipped', 'Dipped'], ['main', 'Main beam'], ['fog_front', 'Fog front'], ['fog_rear', 'Fog rear'], ['ind_left', '◀ Left'], ['ind_right', 'Right ▶'], ['hazard', 'Hazard'], ['rear_defrost', 'Rear defrost'], ['ac_request', 'AC request']]);
+function sliders(box, list) {
+  list.forEach(([n, label, lo, hi, step]) => {
+    const l = document.createElement('label'); l.className = 'sl';
+    l.innerHTML = `<span>${label}</span><input type="range" min="${lo}" max="${hi}" step="${step}" data-ctl="${n}"><output></output>`;
+    const r = l.querySelector('input'), o = l.querySelector('output'); let tm = null;
+    r.oninput = () => { o.textContent = r.value; touch(n); clearTimeout(tm); tm = setTimeout(() => set(n, r.value), 120); };
+    $(box).appendChild(l);
+  });
+}
+sliders('sliders1', [['speed', 'Speed km/h', 0, 220, 1], ['rpm', 'RPM', 0, 7000, 50], ['throttle', 'Pedal %', 0, 100, 1], ['steering', 'Steer °', -60, 60, 1]]);
+sliders('sliders2', [['coolant', 'Coolant °C', -40, 130, 1], ['outside', 'Outside °C', -30, 50, 1], ['intake', 'Intake °C', -30, 90, 1], ['fuel', 'Fuel l', 0, 60, 1], ['batt', 'Battery V', 9, 15, 0.1], ['backlight', 'Dash light', 0, 255, 1], ['wipers', 'Wipers', 0, 7, 1], ['oil_level', 'Oil level', 0, 15, 1]]);
+[['0', 'off'], ['1', 'acc'], ['2', 'on']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.dataset.key = v; b.onclick = () => set('key', v); $('key').appendChild(b); });
+'PRND'.split('').forEach(g => { const b = document.createElement('button'); b.textContent = g; b.dataset.gear = g; b.onclick = () => set('gear', g); $('gear').appendChild(b); });
+$('engine').onclick = () => set('engine', $('engine').classList.contains('on') ? 0 : 1);
+$('checkinj').onclick = () => cmd('checkinj ' + ($('checkinj').classList.contains('on') ? 'off' : 'on')).then(() => { touch('checkinj'); $('checkinj').classList.toggle('on'); });
+$('odoSet').onclick = () => set('odo', $('odo').value);
+function showCar(c) {
+  car = c;
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === c.mode));
+  document.querySelectorAll('[data-ctl]').forEach(e => {
+    const n = e.dataset.ctl, v = c.ctl[n]; if (v === undefined || fresh(n)) return;
+    if (e.tagName === 'BUTTON') e.classList.toggle('on', !!v);
+    else { e.value = v; e.nextElementSibling.textContent = v; }
+  });
+  if (!fresh('key')) document.querySelectorAll('[data-key]').forEach(b => b.classList.toggle('on', +b.dataset.key === c.ctl.key));
+  if (!fresh('gear')) document.querySelectorAll('[data-gear]').forEach(b => b.classList.toggle('on', b.dataset.gear === c.ctl.gear));
+  if (!fresh('engine')) $('engine').classList.toggle('on', !!c.ctl.engine);
+  if (!fresh('checkinj')) $('checkinj').classList.toggle('on', !!c.checkinj);
+  if (!fresh('odo') && document.activeElement !== $('odo')) $('odo').value = c.ctl.odo;
+}
+
+/* ---- ECUs and the climate panel ---- */
+['clim', 'uch', 'eng'].forEach(e => {
+  const l = document.createElement('label'); l.className = 'row';
+  l.innerHTML = `<span style="width:40px">${e}</span><select>${['ok', 'pending', 'timeout', 'negative'].map(m => `<option>${m}</option>`).join('')}</select>`;
+  l.querySelector('select').onchange = ev => cmd('ecu ' + e + ' ' + ev.target.value);
+  $('ecus').appendChild(l);
+});
+$('uch').onchange = () => cmd('uch fault ' + $('uch').value);
+// The emulator's own state comes with each poll (showClim): a reloaded page
+// shows what the ECU answers, never the sliders' first values.
+const climSl = {};
+const climOut = (n, v) => n === 'blower' && v == 0 ? 'auto' : v;
+[['set', 'Setpoint °C', 15, 30.5, 0.5], ['blower', 'Blower', 0, 9, 1], ['cabin', 'Cabin °C', -10, 45, 0.5]].forEach(([n, label, lo, hi, st]) => {
+  const l = document.createElement('label'); l.className = 'sl';
+  l.innerHTML = `<span>${label}</span><input type="range" min="${lo}" max="${hi}" step="${st}"><output>…</output>`;
+  const r = l.querySelector('input'), o = l.querySelector('output'); let tm = null;
+  climSl[n] = [r, o];
+  r.oninput = () => { o.textContent = climOut(n, r.value); touch('clim_' + n); clearTimeout(tm); tm = setTimeout(() => cmd('clim ' + n + ' ' + r.value), 150); };
+  $('clim').appendChild(l);
+});
+['auto', 'off', 'on'].forEach(v => ['ac', 'recirc'].forEach(f => { const b = document.createElement('button'); b.textContent = v; b.onclick = () => { touch('clim_' + f); cmd('clim ' + f + ' ' + v); $(f).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; $(f).appendChild(b); }));
+$('dist').onchange = () => { touch('clim_dist'); cmd('clim dist ' + $('dist').value); };
+function showClim(c) {
+  if (!c) return;
+  Object.entries(climSl).forEach(([n, [r, o]]) => { if (fresh('clim_' + n) || document.activeElement === r) return; r.value = c[n]; o.textContent = climOut(n, c[n]); });
+  ['ac', 'recirc'].forEach(f => { if (!fresh('clim_' + f)) $(f).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.textContent === c[f])); });
+  if (!fresh('clim_dist') && document.activeElement !== $('dist')) $('dist').value = c.dist;
+}
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
+
+/* ---- the log ---- */
+const logEl = $('log'); let lines = [];
+function addLog(t) {
+  const d = document.createElement('div'), tag = t.split(' ')[0]; d.className = tag; d.textContent = t;
+  const f = $('filt').value.trim(); if (f && !new RegExp(f, 'i').test(t)) d.hidden = true;
+  const atEnd = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 20;
+  logEl.appendChild(d); while (logEl.childNodes.length > 600) logEl.removeChild(logEl.firstChild);
+  if (atEnd) logEl.scrollTop = logEl.scrollHeight;
+}
+$('filt').oninput = () => { let re = null; try { re = new RegExp($('filt').value.trim() || '.', 'i'); } catch (e) { return; } logEl.childNodes.forEach(d => d.hidden = !re.test(d.textContent)); };
+$('clr').onclick = () => { logEl.textContent = ''; };
+
+/* ---- one poll: status, car, glass when it changed, new log lines ---- */
+let gseq = -1, lseq = 0, fails = 0;
+async function poll() {
+  try {
+    const r = await fetch(`/api/poll?g=${gseq}&l=${lseq}`, { cache: 'no-store' });
+    const j = await r.json(); fails = 0;
+    const s = j.st;
+    $('st').innerHTML = `<i>${s.name}</i> up ${Math.round(s.up / 1000)}s · wiring <i>${s.wiring}${s.certain ? '' : '?'}</i> (car ${s.car}, panel ${s.panelCtl}) · panel <i>${s.panel}</i> · car tx <i>${s.ctx}</i> rx ${s.crx} tec ${s.ctec} · panel tx ${s.ptx} rx <i>${s.prx}</i> · reqs clim ${s.rq[0]} uch ${s.rq[1]} eng ${s.rq[2]}`;
+    showCar(j.car);
+    showClim(j.clim);
+    if (j.glass) { screen = j.glass; gseq = j.gseq; draw(); }
+    (j.log || []).forEach(([n, t]) => { lseq = Math.max(lseq, n); addLog(t); });
+  } catch (e) { if (++fails > 2) $('st').textContent = 'no answer from the board…'; }
+  setTimeout(poll, 600);
+}
+
+/* ---- replay of candump text, in batches ---- */
+let rpOn = false;
+$('rpStop').onclick = () => { rpOn = false; };
+$('rpGo').onclick = async () => {
+  const f = $('rpFile').files[0]; if (!f) return;
+  const re = /(?:\((\d+\.\d+)\)\s+\S+\s+)?([0-9A-Fa-f]{1,3})#([0-9A-Fa-f]*)/, fr = []; let t = 0;
+  for (const ln of (await f.text()).split('\n')) { const m = re.exec(ln); if (!m) continue; t = m[1] ? +m[1] : t + 0.001; fr.push([t, 'f ' + m[2] + ' ' + m[3]]); }
+  if (!fr.length) { $('rpSt').textContent = 'no frames'; return; }
+  rpOn = true; await cmd('mode replay');
+  const sp = +$('rpSpeed').value, t0 = fr[0][0], w0 = performance.now(); let i = 0;
+  while (rpOn && i < fr.length) {
+    const now = (performance.now() - w0) / 1000 * sp + t0, batch = [];
+    while (i < fr.length && fr[i][0] <= now && batch.length < 200) batch.push(fr[i++][1]);
+    if (batch.length) await fetch('/api/frames', { method: 'POST', body: batch.join('\n') }).catch(() => {});
+    $('rpSt').textContent = `${i} / ${fr.length} frames`;
+    await new Promise(r => setTimeout(r, 40));
+  }
+  rpOn = false;
+};
+
+draw(); poll();
+</script>
+</body>
+</html>

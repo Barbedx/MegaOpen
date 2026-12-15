@@ -27,6 +27,1446 @@ where.
   Cluster: one typed forum log is the only source. Evidence, the full list and
   the 8000 verification plan: `docs/oem-audit.md`. Nothing fixed.
 
+- **2026-12-15 (fix/2.0.1): running MegaOpen 2.0 on the emulator board took
+  BenchSim off the network.** 2.0's migration drops `ssid`/`pass` from the
+  `megaopen` namespace, the only place BenchSim read its home WiFi from
+  (mo-8428: `ip=0.0.0.0` after the recovery test). **FIXED (same branch):**
+  BenchSim's serial `wifi SSID PASS` keeps them in its own `benchsim` namespace
+  (read first); `wifi` alone says the station's state.
+- **2026-12-15 (fix/2.0.1 bench, mo-4580): after old recovery -> new main,
+  Windows marked the port `Unknown USB Device (Device Descriptor Request
+  Failed)`** (stress4 round 1, COM4 open through the restart): the main image
+  ran (the emulator saw the panel registered, `Door open!` drawn) but never
+  re-enumerated; pnputil restart needs admin, so a replug. One in ~40 such
+  restarts today. Not read further. Where: the main image's USB start
+  (esp32-hal-tinyusb tinyusb_init), the host.
+- **2026-12-15 (fix/2.0.1): the CDC notification endpoint 0x85 gets a fake FIFO 5,
+  and dcd_esp32sx writes its DIEPTXF[4], past the four the S3 has (0x114).**
+  Harmless while nothing sends on 0x85 (TinyUSB 0.16's CDC never does); a
+  notification would go to a FIFO that does not exist. Where: the core's
+  dcd_esp32sx.c dcd_edpt_open (`epnum == 5`).
+- **2026-12-15 (fix/2.0.1): `usb_link.py` crashed (0xC0000374 / 0xC0000005)
+  after `no HELLO reply`.** hello() called sys.exit with the reader thread in a
+  libusb read, the case close() exists for. Fixed in the same branch: close()
+  first.
+- **2026-12-15 (2.0.0 release, mo-4580): `usb_link.py ota` hit `[Errno 32]
+  Pipe error` a third time** (main rc1 -> REBOOT recovery -> first chunks). This
+  time the recovery's own watchdog (dd5ebcf) restarted it within ~30 s (boot
+  2047, `main:false`, its USB back), and a second `ota` wrote cf60531 in 8.2 s.
+  The app's path (AVD + bridge, the board already in recovery) did not hit it in
+  two runs. Still unread: the host side right after the recovery enumerates.
+  Where: tools/usb_link.py (ota), src/link/UsbPipe.cpp.
+- **2026-12-15 (2.0.0 release check B): Companion cannot flash the board
+  through the recovery: its OTA_CHUNKs leave out of order.** AVD mo_bench +
+  link_bridge, mo-4580 in recovery (dd5ebcf), app 1fbfdcd debug on the rc
+  channel, v2.0.0-rc1's t2can bin: three tries, each `Stopped at «Board:
+  writing»: chunk: 33 resends` at ~20-30 %. A sniffing copy of the bridge
+  (D:/mo-build/rel200/sniff.log) shows the app writing `CHUNK chan=8 off=3060`
+  before `chan=7 off=2040`; the board answers `ota_offset` and every restart
+  reorders again. Cause: `BoardFlash.send` starts each chunk in its own
+  `async`, whose `port.result` -> `LinkSession.call` sends from
+  `withContext(Dispatchers.IO)`: the writeLock serialises the writes, not
+  their order. The same code runs on the head unit over USB. The dead
+  transfer left ota_0 invalid (`main:false`, by design); `usb_link.py ota`
+  (one writer, in order) wrote the same board in 8.2 s. Where:
+  android/.../update/BoardFlash.kt (send), link/LinkSession.kt (call).
+  **FIXED 2026-12-15 (owner's ask):** `Port.post` / `LinkSession.begin` write
+  the chunk before returning; one coroutine posts them in offset order, only
+  the RESULT waits overlap. BoardFlashTest `chunksReachTheBoardInOrder...`
+  and `aLostChunkRestartsInOrder...` (a fake whose writes take 0-4 ms) fail
+  on the old send. Other `call` users checked: each sends from one coroutine
+  in sequence (SIG_SET push loop, LEDS from one collector, ring/BB pulls, ELM
+  open -> ELM_IN posts from the socket reader -> close), so no change there.
+- **2026-12-15 (2.0.0 release build): `lintRelease` fails, 3 errors**
+  (release.yml runs it; the local release did not): MicDiag.kt:120
+  MissingPermission (checked at :114, lint does not see it); canview/
+  CaptureView.kt:85 `ThreadLocal.withInitial` needs API 26, minSdk is 24 (a
+  crash on Android 7 head units); AndroidManifest.xml:41 QUERY_ALL_PACKAGES.
+  Report: D:/mo-build/gradle/out-wt-fw/_app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt.
+  **FIXED 2026-12-15:** CaptureView's ThreadLocal subclass (API 24), MicDiag
+  checks RECORD_AUDIO in record() itself, QUERY_ALL_PACKAGES kept (owner: the
+  voice snapshot lists every voice package) with tools:ignore and the reason.
+- **2026-12-15 (2.0.0 release check A): a 1.23.x app with a typed board
+  address never offers the 2.0 APK.** v1.23.4/1.23.7 BoardConnection keeps a
+  `WifiBoard` for a typed `host` even when it does not answer; UpdateRunner.check()
+  then calls `boardIs` (`/api/fw`) first, which throws, and the state is
+  Failed before the plan is read. With Auto and no typed address the board is
+  null (USB closes on `proto` 3 != 2, 2.0 has no WiFi, the recovery's httpd has
+  no `/api/status`), the plan is app-only and the APK installs (same key,
+  versionCode 20000 > 12307). Workaround for such a head unit: clear the
+  address, or install the APK by hand. Where: v1.23.x android/.../board/BoardConnection.kt, update/UpdateRunner.kt.
+  2.0.0's CHANGELOG / release notes say it (the old apps are released, not changed).
+- **2026-12-15 (bench-can2): the climate box shows `Set 27.5C` while the
+  emulator's setpoint is 20.** Glass `CLIMATE 12C / Cabin now 23.5C / Set
+  27.5C Fan ...` (D:/mo-build/bench-can2/item2-glass-box-climate-crop.png);
+  benchsim's `21 90` reply was `61 90 19 06 00 00 00 00`. Either benchsim's
+  encoding of the setpoint or the decode of `clim_set` is off; not read
+  further. Where: benchsim `Ecu.cpp` (0x90), the app's climate client
+  (diag/poll/Clients.kt) / ClimDiag's 21 90 decode.
+  **FIXED 2026-12-15 (fix/2.0.1, 1934633b): not a decode bug.** `61 90 19` is
+  27.5 °C by the car's own encoding (`61 90 0A` = 20.0, 2026-10-28); benchsim
+  encoded what it held and the app / glass decoded it right. The emulator's page
+  drew its sliders at fixed first values (20 / 21.5) and never read the ECU
+  back, so an earlier change showed as 20. The poll carries the panel now
+  (`Ecu::climJson`), the page shows it, `clim` prints it; live on mo-8428:
+  `CLIM {"set":20.0,...}`. test_climate_panel_state_is_reported.
+- **2026-12-15 (bench-can2): benchsim answers no J1979 request.** ELM `0100`
+  through mo-4580 reaches the wire (`CTRACE 7DF 02 01 00`) and ends `NO DATA`
+  (obd timeouts +1 each); the S3000 model answers only its `21 xx`. Where:
+  benchsim `src/benchsim/core/Ecu.cpp`; evidence item1-emu-trace.txt.
+  **FIXED 2026-12-15 (fix/2.0.1, 188d1b72):** the engine takes single frames on
+  0x7DF as well as 0x7E0 and answers modes 01 (00 01 05 0C 0D 0F 11 1C), 03 / 07
+  (P0300 P0301 under checkinj) and 09 (00, 02 = VIN `VF1BENCHSIM000001`, multi-
+  frame, flow control to 0x7E0); an unsupported PID is not answered.
+  test_engine_answers_j1979 fails on the old code.
+- **2026-12-15 (bench-can2): the door popup is timed, not held.** `door_open`
+  shows ~5 s (the notification's time) and goes while the door is still open;
+  Companion's door window stays until it closes. If the glass should hold it
+  while open, the rule's popup needs a held notice. Where: App::Car popups ->
+  App::Ui::queueNotification.
+- **2026-12-15 (bench-can2): the panel menu cannot be opened on the bench.**
+  Its only opener is `Action::Menu`, the right knob's hold (KnobConfig); no
+  panel key maps to it (AffaMap), no route injects it, the link's KNOB frame
+  is board->app only; mo-4580 has no knob expander (health `knobs_no_expander`).
+  Needed: a PCF8574 (or mo-8428 as an I2C target at 0x20, P2 low >= 600 ms)
+  on the DUT's QWIIC 2. «Recovery mode» in the menu is not verified on the bench.
+- **2026-12-15 (full CAN bench, Companion in the AVD): Diagnostics › Fault codes
+  shows `0300` / `0301`, not `P0300 misfire...`.** The board's log names them
+  (`engDtcName`); the app prints the raw number under the reply. Where:
+  the app's Diagnostics page (diag UI), `Diag::engDtcName`'s list.
+- **2026-12-15 (full CAN bench, AVD): Google Maps opened by itself** while the
+  app logged `route: not understood (not a link)` / `the message was: triggered`
+  (ntfy topic, 13:23-13:29); not read further. Where: Companion's route
+  listener (share-route).
+
+- **2026-12-15 (full CAN bench): no door popup on the glass by default.** The
+  owner expected one; the factory rules are fuel_low, drive_no_lights and
+  drive_handbrake (src/vehicle/Rules.cpp:132-135), no door rule, and no release
+  had one (git grep 1.23.3). Companion's door window does show (AVD, door FL
+  open over the home screen, gone when closed). A door rule (`rises(door_fl
+  || ...)` -> Popup) would be the board's side, if wanted. **DONE 2026-12-15
+  (owner's ask):** factory rule `door_open` (RuleSet::doorOpen, "Door open!",
+  once per open while the engine runs or the car moves, pause 10 s), car file
+  v4 adds it to a saved rule set; test_rules, test_carfile.
+- **2026-12-15 (full CAN bench, mo-4580 + benchsim mo-8428): `usb_link.py ota`
+  wedged the 2.0.0 recovery again.** Same as the entry below: main 867ff06 ->
+  REBOOT recovery -> chunks; the host's bulk OUT write failed `[Errno 32] Pipe
+  error`; from then 303A:80C3 stays enumerated but every control request
+  fails (no string descriptors, COM4 "not functioning", a libusb reset changes
+  nothing); its AP `MegaOpen-4580` is up. Needs a power cycle (or the AP's
+  `/ota`). The recovery at b906172 (its own watchdogs) is not on this board
+  yet. Second time in a day on this PC: the host side of `ota` (tools/usb_link.py)
+  should be read too, not only the recovery.
+- **2026-12-15 (full CAN bench): no way to open the panel menu on a board
+  without the knob expander.** The panel menu opens on `Action::Menu` only,
+  which only the right knob's hold makes (src/knobs/KnobConfig.cpp:23). The
+  panel's own keys map through `AffaMap` (src/keys/AffaMap.cpp:49-66, no Menu
+  row), whose web editor is gone (`KeyPath::affaCfg()` has no caller); no
+  route posts a key. On the bench (knobs_no_expander) «Recovery mode» in the
+  menu cannot be reached; only a gesture rule with the Menu action (the car
+  file) would do it.
+- **2026-12-15 (full CAN bench): the ELM session answers `CAN ERROR` for the
+  adapter being off.** `ATZ` -> `ELM327 v1.5`, then `0100` and `21A0` (ATSH7E0)
+  -> `CAN ERROR` with `diag/obd` off (src/app/ObdElm.cpp:71 maps obd_off with
+  quiet/fault/tx to BusError). A client (and its user) reads a wiring fault;
+  `?` or an `NO DATA` with a log line would say less wrong. DIAG_REQ reads go
+  with the adapter off (9b), the ELM's do not: the same read differs by path.
+- **2026-12-15 (full CAN bench): after two acks the blackbox has no empty slot
+  for ~17 min each.** BB_ACK of slots 0 and 1 (185 kB and 203 kB of data):
+  `[bb] slot0=erasing/1 slot1=taken/2`, `erased` +60 a minute (~1 sector/s of
+  the whole 4 MB slot, 1024 sectors), so a Check Injection in that time has no
+  slot. Erasing only the sectors the dump wrote (dataLen + header) would free
+  a slot in seconds. Where: src/rings/Blackbox.*.
+  **FIXED 2026-12-15 (fix/2.0.1, 8137b104):** an ack (and a taken header read at
+  start) erases only the sectors header + dataLen cover; a dump starts only in
+  a whole-erased slot, so the rest is 0xFF. Garbage, a partial and a failed dump
+  are still erased whole. test_bb_ack_erases_only_the_dumps_sectors fails on
+  the old code (258048 for 8192: the slot's last sector first).
+- **2026-12-15 (full CAN bench): MCP2518FD BDIAG1 carries RX error flags in
+  listen-only on a clean bench.** `[can2] bdiag1=0x003A....` (NBIT1, NFORM,
+  NSTUFF, NCRC) with fps 558, rec 0, hwOvf 0 before the first normal-mode
+  switch; after the restart for a diagnostic read `0x0000xxxx`. Sticky from
+  the hours of the crossed wiring, or the benchsim's TWAI in NO_ACK? Read
+  them again on a fresh boot.
+
+- **2026-12-15 (recovery watchdogs): a panic in the recovery image writes its
+  coredump where main's lives.** The prebuilt SDK writes an ELF coredump to
+  the `coredump` partition on every panic, in either image; the recovery's
+  task WDT now panics on a hang (§14 1b), so after it the main image's next
+  boot (src/app/BootLog.cpp) reports that dump as main's last crash and the
+  app decodes it against main's ELF: wrong task names, wrong backtrace, and
+  main's own earlier dump is gone. Not changed (the SDK's config is baked in).
+  Where: src/app/BootLog.cpp (could check the dump's ELF sha against its own),
+  src/recovery/RecoveryWatch.cpp.
+- **2026-12-15: the cause of the recovery's USB-OTA wedge is still open**
+  (the finding on bench/canprobe 25e8767; watchdogs added, see Done). Ruled
+  out by the prebuilt sdkconfig (Arduino 2.0.17's: interrupt WDT on both
+  CPUs, task WDT panic on IDLE0, 5 s): a frozen CPU, interrupts off, core 0
+  starved, a stuck flash op (the loop writes on core 1, ipc0 spins on core 0
+  and would starve IDLE0). Left, unproven: (1) `usbd` (priority 24,
+  unpinned) blocked in `arduino_usb_event_post(..., portMAX_DELAY)` with
+  Arduino's 5-deep USB event queue full; USBCDC's `_onUnplugged` posts into
+  that queue from its own task (a self-deadlock once it is full; needs the
+  CDC port open, DTR); (2) the DWC2 OUT endpoint touched from two cores at
+  once: UsbPipe's `kick()` zero-length read and flush run on the loop task
+  (core 1) while `usbd` and the USB ISR (core 0) work the same endpoint, the
+  race UsbPipe.cpp already documents; libusb on Windows says `Pipe error`
+  for ERROR_GEN_FAILURE, i.e. the device stopped answering, not a STALL we
+  sent. The AP going away is explained by neither. Next time: the new
+  `[wdt]` line and HELLO `reset` say which watchdog fired; a CDC console on
+  COM4 open during the OTA would keep the last lines.
+  Where: src/link/UsbPipe.cpp, src/recovery/RecoveryLink.cpp, the core's
+  cores/esp32/USB.cpp / USBCDC.cpp.
+  **2026-12-15 (fix/2.0.1): one USB defect found and fixed, the incidents'
+  own trigger still unproven.** Arduino 2.0.17's dcd_esp32sx.c (dcd_edpt_open)
+  gives IN endpoints FIFO numbers in open order but writes DIEPTXF[epnum - 1]:
+  the CDC console's EP 0x84 sends from FIFO 2, whose register keeps its power-
+  on 0x01000300 (read on mo-4580: `[usb] IN FIFOs ... 002F0044 01000300
+  01000400 002F0073`), 256 words from word 0x300 of a 256-word RAM. With COM4
+  open (DTR, the board writing its log there) the link's IN died for good in
+  main and in the recovery (every HELLO_ACK dropped; old build failed on the
+  2nd and 8th reboot+HELLO, once 8 HELLOs into a fresh recovery). ba2284fd
+  sets DIEPTXF1-4 on every mount: 20 of 20 reboot+HELLO with COM4 open. But
+  the release session's COM4 had DTR off (rel200/com4.py), so the console
+  wrote nothing then and this defect cannot have been the trigger there. The
+  third incident's ~30 s fits the httpd probe (30 s), not usbd (5 s): USB and
+  WiFi went together, as in the first (the AP gone). d4e49a7f keeps the
+  watchdog's reason over the restart (`[wdt] the last restart`, HELLO `wdt`):
+  the next hang names its probe. The recovery changes reach a board only by
+  the USB factory flash. Bench 2026-12-15 on the 2.0.1 factory image (fbc87272):
+  mo-8428 (temporarily MegaOpen) 20/20 recovery<->main restarts with COM7 open,
+  3/3 OTAs killed at 30 % then a full OTA, an abandoned OTA restarted by the
+  timeout with HELLO `wdt: 'ota: no data for 30 s at up 33 s, 293760 of
+  954928 B written'`; mo-4580 factory-flashed to 2.0.1 (NVS kept, boots went
+  on from 2119), 20/20 reboot+HELLO with COM4 open, left in recovery.
+- **2026-12-15 (CAN wire probe, bench): an interrupted USB OTA wedged
+  mo-4580's recovery image.** `usb_link.py ota` of a 965 kB main image
+  (bench/canprobe, env:t2can_canprobe) into the 2.0.0 recovery: at 30 % the
+  host's bulk OUT write failed `[Errno 32] Pipe error`
+  (`UsbPipe`/`RecoveryLink` side not read). From then on the device stays
+  enumerated (303A:80C3, sn 80456B2CDAF8) but every control request STALLs
+  (GET_STATUS, GET_DESCRIPTOR: pipe error; COM4 "device not functioning"; a
+  libusb port reset changes nothing), and its AP `MegaOpen-4580`, seen in the
+  scan right after, was gone a minute later and stayed gone for 15+ min: no
+  WDT reset either. ota_0 was rewritten up to ~30 %: after a power cycle the
+  board needs an image through the recovery. Where: src/recovery/RecoveryLink.cpp,
+  src/link/UsbPipe.cpp, src/boot/OtaSession.cpp (no watchdog on a dead link?).
+- **2026-12-15 (CAN wire probe): the 1.23.7 cantest's BDIAG1 decode was
+  wrong.** D:/mo-build/cantest.patch printed NBIT0/NBIT1/NACK... from BDIAG1
+  bits 0-7; in the MCP2518FD those are EFMSGCNT, the flags are bits 16-23
+  (NBIT0ERR 16, NBIT1ERR 17, NACKERR 18, NFORMERR 19, NSTUFERR 20, NCRCERR 21,
+  TXBOERR 23). Its "NBIT0" verdicts (ct1/ct2) say nothing; src/canprobe/CanProbe.cpp
+  reads the right bits. Also: the vendor's std schematic render
+  (D:/mo-build/t2can-sch/std.pdf, hi-1.png) draws an MCP2515 with a 16 MHz
+  crystal on CAN A, while the emulator (mo-8428) answers as an MCP2517/18FD at
+  40.002 MHz (DEVID reads 0, CiNBTCFG 011E0707): that render is not these boards'.
+- **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
+  link never ends.** `usb_link.py get`-style request of it on the rc main
+  (boot 1987, ~110 lines in the ring): the chunked reply stops after 5213
+  bytes and nothing more comes in 10-20 s (`no end of response`); /api/status
+  and /api/coredump over the same link end fine. Suspect `ChunkOut` /
+  `logLines` (src/net/WebUi.cpp:62) with the link's HTTP bridge, not read
+  further. The log ring over RING_PULL works (used for the OTA cycles).
+- **2026-12-15 (GpioIrq, 41d31e2): the MCP2518FD's interrupt through the new
+  GPIO path is not yet seen with traffic.** The bench's CAN emulator was
+  offline: no frame, so no INT edge in the five OTA cycles. The car task
+  still drains on INT's level every wake (20 ms), so a dead edge would show as
+  `intKicks` climbing in `[can2]` / `/api/status`, not as lost frames. Check
+  on the car or a live bench: `intKicks` stays near 0 with traffic.
+- **2026-12-15: ipc0 keeps 204-268 bytes free with the GPIO fix (ipc1 280).**
+  What is left on it is IDF's own (the flash-op block function, and an
+  interrupt frame on top). Fine today; any future `esp_ipc_call` of ours, or a
+  library's, gets those bytes only (CONFIG_ESP_IPC_TASK_STACK_SIZE is 1024 in
+  the prebuilt SDK).
+- **2026-12-15 (rc1 bench run, side findings).** (1), (3), (8): Done (see
+  there). (1) `tools/usb_link.py`
+  `hello()` dies on the old main's garbage name: `json.loads` is strict, the
+  bytes held control characters (722ec31 made them UTF-8-safe, not
+  control-safe), and `print` fails on a cp1252 console; `reconnect()` after
+  OTA_END raised a `USBError` while the board re-enumerated (twice) instead of
+  retrying. (2) A refused OTA_END (`ota_image`, the recovery's own .bin)
+  leaves `main: false`: the slot was already overwritten, the board stays in
+  recovery until a good OTA. (3) With the board's OBD adapter off (`/api/obd`
+  `refused 64`) the app's Monitoring shows the engine watch as `idle`: the
+  scheduler holds on `OBD_OFF` and the client never sees the refusal; the
+  app's `poll: engine_watch idle` repeats in the board log. (4) The headless
+  AVD (`-gpu swiftshader_indirect`) died (exit 139) about 30 s after the
+  app's 3D scene started; with a window it ran 15 min. Stopping
+  `avd_bench.py`'s shell also took the emulator down despite the detach
+  flags. (5) CLAUDE.md's symptom table points at `/api/sources`: 404 on the
+  2.0 main. (6) The app's Board page shows `catalog: 404 · Not found on the
+  board` under Theme. (7) `esptool read_flash` with `default_reset` on
+  COM4 left the board in download mode on another COM (PID 1001); the read
+  needed `--before no_reset` there. (8) mo-4580's recovery is
+  `642434e-dirty` and reports fw `1.23.7`, not the rc's recovery build.
+
+- **2026-12-15 (bench, mo-4580 USB-only): both of mo-4580's CAN
+  transceivers work; the fault is between the boards, most likely CANH/CANL
+  swapped.** A boot-time self-test image (uncommitted, `env:t2can_cantest`,
+  kept as `D:/mo-build/cantest.patch`) OTA'd through recovery, then 2.0 main
+  `12cf6b6` put back (HELLO image=main). CAN B (TWAI): RX idle high, driven
+  (pull-down does not move it), 0 lows in 300k samples; TX GPIO7 low -> RX
+  low 128/128 samples, high -> 0/128 (echo through the TD501MCAN); NO_ACK
+  self-rx 10/10, no error; normal mode one-shot x20: all ECC `0xD9` (ACK
+  slot, TX), TEC 8..128 then flat: ACK errors only. CAN A (MCP2518FD,
+  normal, one-shot): BDIAG1 `0x00040000` = NACKERR only, no NBIT0/NBIT1, TEC 8.
+  Both ports heard 0 frames and 0 RX errors in 3 s each, but benchsim mo-8428
+  had dropped off the network by then (TCP timeouts from ~02:45, then ARP
+  "host unreachable", not on 192.168.100.0/24): reverse tests not run.
+  Inference: the product run's TEC 240 / bus-off on mo-4580's B (and benchsim's
+  MCP TEC 248) need bit errors, i.e. a node's own dominant read back recessive
+  while the far node also drives; with a correct pair the far frames would be
+  received, with an open pair there are no bit errors: only reversed polarity
+  (H on L) gives bit errors with zero reception, and 60 Ω measures the same
+  either way. Where: the bench wiring (terminal pin 2 CANH, pin 3 CANL on
+  both boards, vendor schematic P1/P2); benchsim needs a power cycle.
+
+- **2026-12-15 (mo-4580 on USB, 2.0 main `f8acf96`): HELLO_ACK's `name`
+  is garbage, sometimes not UTF-8.** `Link::Session::begin` keeps the
+  pointer (`_name = name`, `src/link/LinkSession.h:97`) and `setup()` passes
+  its own stack buffer (`char name[40]`, `src/main.cpp` before
+  `AppLink::begin`), gone when `setup()` returns. Seen: `"name":""`, then
+  `"name":"MegaOpen\x9dc\\+\xc6"` (boot 1968), and `usb_link.py ota` ended in a
+  `UnicodeDecodeError` on the main image's HELLO after a good OTA. The app
+  parses the same JSON. Where: `src/link/LinkSession.h`, `src/main.cpp`.
+- **2026-12-15 (mo-4580): panics leave no new coredump.** Three diagnostic
+  2.0 images panicked three times each (boots 1951-1963, `reason=panic`);
+  the coredump partition (0xFF0000) still held an older image's dump (elf
+  `4f714a19…`), and BootLog's `[crash]` line reported that stale dump as the
+  last crash on every boot. Not explained: maybe the dump of ~16 tasks after
+  the USB link is up no longer fits 64 kB, maybe the panic path fails. The
+  panic text reached RTC only through a `--wrap=panic_print_*` diagnostic.
+  Where: `src/app/BootLog.cpp` (`[crash]` names the partition's dump, not
+  this image's), the partition table (`coredump`, 64 kB).
+- **2026-12-15 (bench): the benchsim (mo-8428, 192.168.100.110) and
+  mo-4580 hear nothing of each other on either bus.** benchsim: car (mcp)
+  tx 5.37 M, rx 0, tec 128-232; panel (twai) tx 37, rx 0, tec 128; WIRING
+  `straight`, `certain:false`. mo-4580 (2.0 `f8acf96`): `[can2]` frames=0,
+  health `panel` rxFrames 0 / `panel_unregistered`, its TWAI bus-off
+  (txerr 128, buserr 140) and `[AFFA] link down … recovered` every ~40 s;
+  the MO live stream (CAN_START, both buses, 5 s) gave 5 empty batches. So
+  no pair is connected (crossed A<->B would still show frames on the other
+  side). Where: the bench harness, not the firmware.
+- **2026-12-14 (review fixes, feat/2.0-impl): two blackbox points left
+  open after the fixes.** (1) The erase stall that made the erase-ahead wait
+  for a quiet CAN A (`Rings::Bb::Slots::eraseNow`) is inferred from the IDF
+  config (no `CONFIG_SPI_FLASH_AUTO_SUSPEND`), not measured: check `[can2]`
+  overflows during an erase on the bench with a busy bus before tuning it.
+  (2) The NVS `bb/clean` bits that let a blank slot header count as erased
+  survive a flash of a 1.x image over the 2.0 table (its littlefs lies over
+  the blackbox partition) followed by 2.0 again without an NVS wipe: then only
+  the header sector's all-0xFF check stands between old littlefs data and a
+  dump. Where: `src/app/Blackbox.cpp` (`begin`, `sectorBlank`, `keepClean`).
+  The recovery image now refuses 1.x images (`src/boot/ImageMark.h`), so the
+  path needs a USB flash of 1.x.
+
+- **2026-12-14 (car board mo-4580, full flash dump before the 2.0 flash):
+  the boot loop on the board was 1.23.4, not 1.23.5, and it was memory
+  corruption, not a task WDT from capwr's /cap scan.** Evidence, all from
+  `dist/diag/mo-4580-2026-12-14-full.bin` (16 MiB, read twice, sha256
+  `b44db3b4…94f24fc` both times): both app slots hold the exact
+  `v1.23.4` release image (`d026255`), otadata seq 27 (app0); no `fw=1.23.5`
+  line anywhere in the flash log; NVS `sys` boots=1916 crashes=1609. The
+  coredump partition was empty (BootLog copies it to `/crash/<boot>.cdmp` and
+  erases it), so the dumps were carved out of littlefs
+  (`dist/diag/mo-4580-2026-12-14-crash/`, 28 whole ones, `lfs_ctz_carve.py`;
+  pio's mklittlefs 0.2.3 cannot read this disk, "Corrupted dir pair at 1 0",
+  the fs is lfs disk version 2.1) and decoded with the 1.23.4 ELF
+  (`D:/mo-build/dist-1.23.4/elf/`). Two signatures, ~half each: (a)
+  LoadProhibited in `vListInsert(xDelayedTaskList1)` on a "Corrupted TCB",
+  the TCB at 0x3fcb62d0 (`knobs`) or 0x3fcb9738 (`hu`), about 0.5-1 s after
+  `[cap] ready` (which itself came 7.5 s into setup with 121 files); (b)
+  DebugException (the end-of-stack watchpoint) in `ipc0`, stack 912 used /
+  108 free, backtrace ends in 0xa5a5a599: ipc0's stack overflowed. The one
+  task WDT (boot 371 -> 372, `task_wdt_isr`, httpd current) was after 1159 s
+  of uptime, not in setup. So the "capwr starves IDLE0" cause is NOT what
+  this board's flash shows; a stray write over the knobs/hu TCBs and an ipc0
+  overflow are. Where: 1.23.4 `src/knobs/KnobService.cpp`, `src/app/HuTask.*`
+  (their TCBs), whatever runs `esp_ipc_call` on core 0 at ~9 s (2.0 does not
+  run this code; recorded for the 1.23 line). Odometers in NVS before the
+  flash: `odo` kmC=263462, svO=263323, svB=26400, svS=26250, svK=1 (no
+  `km` key).
+  2026-12-15: ROOT CAUSE found on the 2.0 line (Done: «Screen::load built a
+  53 kB Profile on net_svc's stack»): 1.22.0..1.23.x have the same
+  `p = Profile();` in `Screen::load` (since `708b2dd`) and net_svc is in
+  `Screen::load` in these dumps; the TCB overwrites fit its memset. The 1.23
+  line is not fixed: a 1.23.x board with screenMode street (or any profile
+  redrawn at boot) loops the same way.
+- **2026-12-14 (merge of feat/2.0-app): the main image's HELLO_ACK named
+  fewer caps than it serves, and the app gates on them.** The board's `caps`
+  were `http can ring diag elm`, with no `bb` object, while §3 says "main: all
+  but ota"; the app pulls the blackbox only when `"bb" in caps`
+  (`android/.../cloud/BoardLogs.kt:80`), so it would never have pulled or
+  acked an event and both slots would have stayed full. Fixed in the merge's
+  check commit (`src/link/LinkSession.cpp` hello: `bb` + `{"slots","dumped"}`
+  when the blackbox is on, `sig`, `knob` and `leds` when hooked); the JSON
+  keys are not in the shared vectors (they are text, not a layout). Where:
+  bench, read one HELLO_ACK.
+- **2026-12-14: LEDS refuses bytes after its layout's end; the contract says
+  they are ignored.** `Knobs::parseLeds` checks `len != 5 + 3n`
+  (`src/knobs/LedOverride.h:35`), §2 of `mo-protocol-2.0.md` says "Bytes after
+  the layout's end are ignored (none are sent)". Harmless today (the app sends
+  none); one of the two should change. Where: `LedOverride.h`, the contract §2.
+- **2026-12-14: four page strings no page uses.** `py -3 tools/check_i18n.py`
+  warns `unused key ca.obdDisarm`, `ca.obd.off`, `ca.obd.idle`, `ca.obd.busy`
+  (left by the OBD routes' move to DIAG_REQ). Where: `web/i18n/*.json`.
+- **2026-12-14: env:t2can_wdt removed, env:recovery added to CI.** t2can_wdt
+  was t2can under another name (the task WDT is on in `[t2can_common]`);
+  recovery was built by nothing in CI, only by `-t factory` and the release.
+  CI's firmware matrix is now `t2can t2can_usbhid recovery direct`; recovery
+  uploads no feature list (no page). Where: `.github/workflows/ci.yml`,
+  `platformio.ini`.
+- **2026-12-14 (F7-hardening): the 2.0 hardening switches and what they left.**
+  (1) `-Wno-format-truncation` and `-Wno-missing-field-initializers` are off in
+  `build_src_flags`: ~25 `snprintf`s into fixed buffers (MediaScreen, UiTask,
+  PanelOps, Fixed.h) truncate by design, and `SEntry`/`Raise112` rows lean on
+  member defaults; a real pass would size the buffers and list every field.
+  (2) The task WDT is now on in every car build (`FEATURE_TASK_WDT=1` in
+  `[t2can_common]`), covering keys, hu, knobs, car, ui, the loop (limits in
+  `TaskPlan.h`) and both IDLE tasks; applink, ble_svc, net_svc, blackbox and
+  netjob are not subscribed (long blocking calls), so a hang there is still
+  only a `[sup]` line. `env:t2can_wdt` is now identical to `t2can` and could go
+  with its CI row. (3) The new CI `static` job (cppcheck, clang-tidy) was
+  written without running either tool (not on the dev PC): the first CI run may
+  need a suppression. Where: `platformio.ini`, `src/app/Supervisor.cpp`,
+  `.github/workflows/ci.yml`. Also: `build_src_flags` reaches `test/` too under
+  `test_build_src`, so four test files were fixed for it.
+
+- **2026-12-14 (F6-appsig): app signals are not on the car side of «Сигнали».**
+  `Vehicle::fromCar('a')` is false (source letter `a`, `WebUiMap.cpp putLive`),
+  so a signal the app set (cabin temperature from the head unit's own sensor,
+  say) lands on the head unit's side of the map page and `72-map.js` paints it
+  `board`. Whether the car side should take it is the owner's call. Where:
+  `src/vehicle/Signals.h` fromCar, `web/js/72-map.js` lvCls.
+
+- **2026-12-14 (F6-appsig): KNOB events skip the pot.** With the left knob in
+  pot mode (`PotMode::Steps`/`Brightness`) its zones are key events but not
+  KNOB records (only the two encoders' turn/press/release/click/hold are
+  told). Where: `Knobs::Source::samplePot`, mo-protocol-2.0.md §14.
+
+- **2026-12-14 (F6-appsig): a SIG_SET that loses to the bus answers `ok`.**
+  The car task refuses an entry for a signal with a fresh bus value or a pin
+  after the RESULT has gone; the app is not told. The queue is 32 deep
+  (`busy` when full). Where: `App::Car::appSet`, `State::appMaySet`.
+
+- **2026-12-14 (F5-blackbox): the blackbox's flash pacing is not measured.**
+  A dump is one 256-byte page program every 3 ms for ~50 s (4 MB), each
+  stalling both cores' cache ~1 ms; the erase-ahead one 4 kB sector (~45 ms
+  stall) a second for ~17 min after an ack. Whether AFFA3, the UART acks and
+  CAN A's FIFO keep up under that was not tried on a board: watch `[key]`
+  p99, `[hu]` desync, `[can2]` overflows and `[stall]` during a «Save CAN»
+  and after a BB_ACK. Where: `src/app/Blackbox.h` (`PAGE_GAP_MS`,
+  `ERASE_GAP_MS`), `src/app/TaskPlan.h` (`BB_*`).
+- **2026-12-14 (F5-blackbox): an engine flag makes a blackbox event even with
+  the stop-frame switched off** (`diag/eng` off, a quiet bus, a bus fault:
+  the event goes without the reply). Decision 6a lists the flags as events on
+  their own, so it was built that way; the owner may want the switch to cover
+  both. Where: `src/app/CarDiag.cpp` (`engLoop`, `blackbox()`).
+- **2026-12-14 (F5-blackbox): two CRC-32 implementations.** `Rings::Bb::crc32`
+  (incremental, the blackbox) and `AppMediaSource::crc32` (the cover art) are
+  the same IEEE CRC. Where: `src/rings/Blackbox.cpp`,
+  `src/media/AppMediaSource.cpp:4`.
+- **2026-12-14 (F5-blackbox): the app has no blackbox side yet.** BB_LIST /
+  BB_PULL / BB_ACK / BB_SAVE (protocol §9, §17 item 5) are on the board only;
+  until Companion pulls and acks, both slots fill on the first two events and
+  every later one is `no_slot`. Where: `android/`.
+- **2026-12-14 (F4-isotp): Companion and the page still call the routes F4
+  removed.** `/api/obd/req`, `/api/obd/elm`, `/api/sources`, `/api/watch` and
+  `/api/diag`'s poll fields (climate, UCH, watch, sweep) are gone from the
+  board; Companion's `diag/ElmBridge.kt`, `diag/ObdReq.kt`, `ddt/DdtClient.kt`,
+  `canview/Sources.kt`, `MonitoringPage.kt` and `web/sim/mock.js` still use
+  them. They move to DIAG_REQ / the ELM channel (protocol §17 items 6-7) and
+  the app's own pollers. Where: `android/app/src/main/java/ua/megaopen/companion/`.
+- **2026-12-14 (F4-isotp): the climate / UCH / engine signals have no writer
+  on the board until SIG_SET.** `SIG_CABIN_TEMP`, `SIG_CLIM_*`, `SIG_IND_*`,
+  `SIG_ENG_BATT`, `SIG_DTC_*` were the board's polls; the box page CLIMATE
+  (`src/display/BoxPages.cpp:25`) and the HU's climate fields show nothing
+  until the app pushes them (decision 5, protocol §13). `SIG_ENG_DTC_N` is
+  still set by the stop-frame. Where: `src/vehicle/Signals.h`.
+- **2026-12-14 (F4-isotp): dead after F4.** `Vehicle::setDiagPeriodMs` has no
+  caller (FieldView's diag-origin stale limit is STALE_MS again; decision 6's
+  30 s for app values belongs to SIG_SET); `src/diag/DdtWatch.*`, the car
+  file's `watch` rows (`CarFile::watchRowTo/getWatch`), `CarDefaults::watch`
+  and `SIG_DDT_*` have no board consumer (the DDT watch is the app's); the
+  scheduler's `trial` gate is always false (`obd_trial` reserved);
+  `tools/gen_ddt_subset.py` names the deleted `tools/gen_s3000.py`. Where:
+  `src/vehicle/Signals.cpp`, `src/cfg/CarFile.cpp`, `src/diag/Scheduler.h`.
+- **2026-12-14 (F4-isotp): the stop-frame reads less than 1.x did.** Decision
+  9's text: the trigger is a flag rising *with the engine running*, so a 0x181
+  rise with the engine known off is not read (1.x read any 0x181 rise); the
+  boot-time pass and the 18 `21 xx` reads after `17 FF 00` are gone (the
+  app's, when it is there). If the owner wants the boot read back, it is one
+  more `Eng::Event`. Where: `src/diag/EngStop.cpp` `Trigger::frame`.
+- **2026-12-14 (F4-isotp): DIAG_RESP and ELM_OUT ride the data frame, not
+  the control queue.** §16 lists them as control; the session sends them
+  first among the data (before live CAN), so a half-written HTTP_RESP or ring
+  frame goes out before them (one frame, ~1 ms on USB). The control queue
+  (4 slots) holds the one-frame refusals. Where: `src/link/LinkSession.cpp`
+  `nextData`, `diagOne`, `elmOne`.
+- **2026-12-14 (F4-isotp): the ELM task stays once started; ATRV reads the
+  bus.** The task (4 kB internal stack) is created on the first ELM_OPEN and
+  never ends; ATRV prints `SIG_BATT_V` (the bus's) since the engine's 21 A0
+  and the UCH's 21 15 are not read any more. Where: `src/app/ObdElm.cpp`.
+- **2026-12-14 (F3-rings): LAST_WORDS only from the main image.** The
+  contract (`mo-protocol-2.0.md` §3) says both images send it; the recovery
+  image cannot read the main image's RTC variables (its own may lie over
+  them, `CrashGuard.cpp`), so it says `lw 0`. Reading them needs one fixed
+  RTC address both images agree on (a linker section). Where:
+  `src/recovery/RecoveryLink.cpp`, `src/app/Rings.cpp` (`s_rtc`).
+- **2026-12-14 (F3-rings): the last words miss what LogBus had not drained.**
+  The RTC tail is a LogBus sink (the LogBus task, priority 1): lines still in
+  the LogBus queue at a panic never reach it. Writing the tail in
+  `LogBus::line` itself would catch them, at a cost on every logging task.
+  Where: `src/app/Rings.cpp` `logSink`, `src/utils/LogBus.cpp`.
+- **2026-12-14 (F3-rings): the log ring's line text is not pinned by the
+  contract.** §8 says "log lines as `/api/logs` prints them"; `/api/logs` prints
+  JSON. The board writes `<uptime ms> <line>\n` (the line as LogBus has it,
+  `W [tag] msg`). The contract should say so, in one commit with the app.
+  Where: `src/rings/CanLog.cpp` `TextLog::line`, `docs/design/mo-protocol-2.0.md` §8.
+- **2026-12-14 (F3-rings): HELLO_ACK `caps` lists what is served, not "all
+  but ota".** Today `http`, `can`, `ring`; `bb`, `diag`, `elm`, `sig`, `knob`,
+  `leds` come with their steps. The app must read `caps`, never assume.
+  Where: `src/link/LinkSession.cpp` `hello`.
+- **2026-12-14 (F3-rings): the CAN ring's v2 records carry no TX flag.** The
+  board's own CAN A frames (CarDiag) and the panel frames the board sends are
+  in the ring like received ones; only the live stream flags them (§7). The
+  ring's reader tells them by id (0x7E0, 0x744 ... are the board's). Where:
+  `src/app/Rings.cpp` `frame`, `src/capture/CapFormat.h`.
+- **2026-12-14 (F3-rings): the CAN ring's STATS records are written inside
+  its spinlock.** Once a second, one record per id seen (~100 on CAN A plus the
+  panel's): an estimated 50-100 µs with interrupts off on the car task's core.
+  Unmeasured; measure on the bench (`[stall]`, the panel's TWAI overruns)
+  before the car. Where: `src/app/Rings.cpp` `tick`, `src/rings/CanLog.cpp`.
+- **2026-12-14 (F3-rings): the coredump is over HTTP, not an MO type.**
+  `GET /api/coredump` (raw image, 404 none) and `POST /api/coredump/erase`
+  through HTTP over the link; the contract has no coredump message and §12
+  keeps HTTP for now. The boot no longer erases it; its summary line is said
+  only on the boot right after the crash. The app's side (take, store, send
+  home, erase) is open. Where: `src/net/WebUi.cpp` `routesCrash`,
+  `src/app/BootLog.cpp`.
+- **2026-12-14 (F2-strip): `env:direct` has no way in any more.** The DevKit
+  has no USB OTG (no MO link) and the main image no WiFi, so the direct build
+  still compiles (CI) but has no OTA and no reachable web server: it is
+  flashed over its serial port only, against CLAUDE.md's "every image keeps
+  OTA". The owner decides: a WiFi recovery image for the DevKit, or direct
+  parked. Where: `platformio.ini` `[env:direct]`, `.github/workflows/ci.yml`.
+- **2026-12-14 (F2-strip): the app still calls board routes that are gone.**
+  Companion uses `/api/cloud*` (`cloud/AppSync.kt`, `CloudClient.kt`,
+  `car/gfx/GfxUpload.kt`), `/api/fw` (`update/Updater.kt`), `/api/releases`,
+  and its bundled page (`ui/BoardScreen.kt`) reads `/api/catalog`, `/api/display*`,
+  `/api/knobs`, `/api/rules`, `/api/screens`, `/api/config`, `/api/wifi` ...:
+  all answer 404 now. The app side of decision 3/4 (GitHub from Android, the
+  page's screens) is its own step. Where: `android/app/src/main/java/ua/megaopen/companion/`.
+- **2026-12-14 (F2-strip): `tools/car_report.sh` and `tools/rc_smoke.sh` speak
+  HTTP to a board IP**; the main image has none. They need the USB link
+  (`tools/usb_link.py`) as their transport. Where: `tools/car_report.sh`,
+  `tools/rc_smoke.sh`.
+- **2026-12-14 (F2-strip): dead code left by the strip, kept to keep the step
+  small.** The panel menu's network rows (`PanelMenu::Deps::address`,
+  `showAddress`, `wifiJoin`, `wifiJoinText`; `MenuUi::AddressView` and its
+  tests) are never set; the probe trace ring (`display/ProbeTrace.h`,
+  `LoopTask.cpp` probeTap) fed `/api/display/probe`, gone; the AMS/HID key
+  destinations (`KeyDests` DEST_AMS/DEST_HID, settings `routeAms`/`routeHid`,
+  `ancsPopup`) have no sink; `SIG_WIFI_RSSI` is never set; `Migrations::Carry`
+  (v7's reminder speeds for the car file) has no reader; `Housekeeping`'s
+  `beatSlow` hook and `CTX_JOIN`/`CTX_JOB` bits have no user; `Catalog` still
+  builds the page's lists for a page the board no longer serves. Comments
+  still name the removed modules (CarStore, LogPush, WifiManager, LogFile,
+  NetJob, LittleFS ...) in `BootLog.cpp`, `CarDiag.h`, `CarTask.h`,
+  `Housekeeping.h`, `HuTask.h`, `LogSetup.cpp`, `PanelMenu.h`, `CapFormat.h`,
+  `CarFile.*`, `Text.h`, `DdtWatch.h`, `LedStrip.cpp`, `RequestGate.h`,
+  `HeapSentinel.h`, `Version.h`. Where: as named.
+- **2026-12-14 (F2-strip): `/api/watch` POST now applies for the run only**
+  (no car file to save to). The DDT watch moves to the app
+  (decision 4), so this is the intended end, but until then a reboot brings the
+  built-in rows back. Where: `src/net/WebUiMap.cpp`.
+- **2026-12-14 (F2-strip): `httpd` cannot bind to 127.0.0.1 alone in IDF 4.4**
+  (`httpd_config_t` has no address; it binds `INADDR_ANY`). With no WiFi the
+  loopback netif is lwIP's only interface, so the effect is the same; a radio
+  added back to the main image would expose every route. `check_rules.py`
+  now fails on a WiFi/BT header outside `src/recovery/`. Where:
+  `src/net/WebUi.cpp` (`listen(80)`), `tools/check_rules.py` («no radio»).
+
+- **2026-12-14: the MO contract has no `why` for a recovery start with no
+  mark.** The bootloader starts `factory` by itself when ota_0 holds no valid
+  image or otadata is blank (a USB flash of the recovery image alone); the
+  recovery image then has no NVS `boot/why`. It stays (like `crashes`) and
+  says `crashes`, the closer of the two words. Where:
+  `docs/design/mo-protocol-2.0.md` §3, `src/boot/BootLogic.h` (`whyName`).
+- **2026-12-14: the main image's pages still offer a firmware upload.** With
+  `FEATURE_RECOVERY` the t2can image has no `/ota/start` / `/ota/upload`
+  (ElegantOTA out) and no GitHub update, but the web app's board page
+  (`web/js`), the rescue page (`src/net/RescuePage.h`) and Companion's HTTP
+  update path still call them; `GhOta.*`, `WebUiGhOta.cpp` and `App::OtaMode`
+  are compiled out of t2can and live on only for env:direct. Where: those
+  files; the app's update goes to MO `REBOOT 1` + OTA (contract §17.2).
+- **2026-12-14: NVS keys of the removed OTA trial stay on boards.** Namespace
+  `ota` (`rbSeen`, `rbBuilt`, `rbWhy`, written by the deleted `OtaTrial.cpp`)
+  and the bench's `motest/grown` are never read or removed now. A
+  `Migrations` step (or a decision that other namespaces are not its
+  business) is open. Where: `src/cfg/Migrations.*`.
+- **2026-12-14: the CAN scheduler's `trial` gate is dead.** `CarDiag` passes
+  `trial = false` to `Scheduler::tick` since step 0, and the OTA trial is
+  gone; `obd_trial` (code table, `WebUiMap.cpp`, i18n) can no longer occur.
+  Where: `src/diag/Scheduler.*`, `src/app/CarDiag.cpp:234`, `src/net/WebUiMap.cpp`.
+- **2026-12-14: decision 2's "every task under the task WDT" is not done.**
+  t2can builds with `FEATURE_TASK_WDT=0`, so a hung task is not a reset and
+  the crash guard never counts it; only IDLE starvation (IDF default) and
+  panics do. Where: `platformio.ini`, `src/Features.h`, `src/app/TaskPlan.h`.
+- **2026-12-14: the web installer takes one `-factory.bin` for 0x0.**
+  `tools/stage_installer.py` splits that file around nvs; 2.0's
+  `tools/factory_bin.py` writes two parts (`-factory-boot.bin` at 0x0,
+  `-factory-apps.bin` at 0xe000, a JSON) and no single file, so the next
+  release's Pages run finds no factory image for t2can. Where:
+  `tools/stage_installer.py`, `installer/`, `.github/workflows/pages.yml`.
+- **2026-12-14: the main image's HELLO_ACK is half protocol 3.** It adds
+  `boot`, `reset`, `image`, `crashes`, `lw: 0` and serves `REBOOT`, but
+  `Link::PROTO` is still 2 and `caps`, `rings`, `bb`, LAST_WORDS are not
+  there; the recovery image says `proto: 3`. Where: `src/link/LinkSession.*`.
+- **2026-12-14: the app's HELLO aborts the recovery page's upload.** Both
+  writers share one `Boot::OtaSession`, and a new HELLO closes a transfer
+  (contract §2), so Companion connecting mid-upload ends a phone's WiFi
+  upload with `state`. By the contract, but worth a word on the page.
+  Where: `src/boot/RecoveryProto.cpp`, `src/recovery/RecoveryWeb.cpp`.
+- **2026-12-14: megaopen-2.0.md §3 still describes A/B slots, the OTA trial
+  and safe mode.** §14 decisions 1-3 replace them (the code now follows §14);
+  the intro (line 7, `OtaTrial.h`) and §3's table read as current. Where:
+  `docs/design/megaopen-2.0.md`.
+- **2026-12-14: the recovery image and the 2.0 table are not on a board yet.**
+  env:recovery and t2can build, `test_boot` passes, `-t factory` writes the
+  parts; nothing was flashed (F1-recovery). The first flash wipes littlefs
+  (the car file, screens, /log). Where: bench, then the car.
+
+- **2026-12-14: the knob rings keep an alert's colour for a fixed time, not
+  until it is answered.** `RingLook` (app `board/`) sends LEDS with a duration
+  (4..10 s) and the board returns the rings by itself; an alert that lasts
+  longer (a tyre falling for minutes) is shown once, not held. A held look needs
+  the app to resend before the duration ends, and an "alert cleared" event it
+  does not get today. Where: `android/.../board/RingLook.kt`, `KnobLink.kt`.
+- **2026-12-14: the board status card is link-only and edits two settings.**
+  HELLO_ACK exists only on USB/BLE, so a WiFi board has no card; it edits
+  `ledEnabled` and `ledBrightness` through `/api/settings` (the contract keeps
+  settings on HTTP, section 12). `panelRole` (reboot) and the adapter's switch
+  stay on the board's page below the card. Where: `ui/BoardStatusCard.kt`,
+  `board/BoardSettings.kt`.
+- **2026-12-14: the app's gradle build needs `MO_PYTHON` on this PC.** `python3`
+  is the Store alias; `app/build.gradle.kts` `exportPage` reads `MO_PYTHON`
+  (set it to the real `python.exe`). The CLAUDE.md build recipe does not say so.
+
+- **2026-12-14: the app's poller is refused while the board's adapter is
+  off.** In 2.0 every DIAG_REQ passes `Diag::Obd::check` and `diag/obd`
+  (§10 of `mo-protocol-2.0.md`, `obd_off`), and the adapter is off by default
+  (CLAUDE.md); the board's own CarDiag reads never needed it. So the climate
+  and the engine watch, on by default, read nothing until the owner switches
+  the adapter on; the app's poller holds 10 s on `obd_off` and shows
+  "--". Decide: the read tier of the app's poller passes without the switch,
+  or the switch is the poller's. Where: `android/.../diag/poll/PollScheduler.kt`
+  `holdFor`, `src/diag/ObdGate.*`.
+- **2026-12-14: the climate's session requests from the app may not pass the
+  gate.** The app's climate sends `10 C0`, `3E 01` and `10 81` to 0x744 (as
+  CarDiag did with `diag/ses`, on by default) through DIAG_REQ; whether
+  ObdGate's tiers take a session open / tester present from the app in the
+  read tier (not armed) is not stated in the contract. A refused `10 C0`
+  leaves `clim_set` out for the link session. Where:
+  `android/.../diag/poll/Clients.kt` `ClimateClient`, `src/diag/ObdGate.*`.
+- **2026-12-14: the DDT watch's signals have no name on the board.** The
+  watch rows now live in the app (`filesDir/ddt-watch.json`), and their values
+  go out as SIG_SET with the row's name (`ddt_*`). The board named its
+  `SIG_DDT_0..5` from its own rows (`setDdtSignal`); with no rows on the
+  board, those names are unknown and SIG_SET answers `sig_unknown` (the app
+  keeps the refusal and shows it). §13 says "a user slot's name" but no
+  message names a slot. Where: `android/.../diag/poll/Poller.kt` `pushLoop`,
+  `src/vehicle/Signals.cpp` SIG_DDT_*.
+- **2026-12-14: the blocks' start gate is not in the app.** The board's
+  blocks were never asked "while the starter turns nor in the first 3 s of a
+  start" (can-architecture §2.5); the app's BlockClient has no starter signal
+  and asks on its interval. Either the board's gate holds every DIAG_REQ then
+  (it says `obd_busy`, the app retries) or the app needs `starter`. Where:
+  `android/.../diag/poll/Clients.kt` `BlockClient`.
+- **2026-12-14: the board on feat/2.0-app still polls.** The firmware on
+  this branch keeps CarDiag's climate, UCH, engine watch, blocks and DDT watch
+  (and `/api/sources`, `/api/watch`); with the app's poller (A3) both read the
+  same ECUs until the board's side drops them. Where: `src/app/CarDiag.*`.
+- **2026-12-14: settings the 2.0 app no longer has.** The climate's session
+  switch (`climSession` in `poll.json`, default on) has no row on
+  «Моніторинг»; the board's passive "broadcast" row (fps) is gone from that
+  page; the DataStore key `obdBridgeAny` stays on devices that had it (the app
+  has no settings-migration step for its own preferences). Where:
+  `android/.../ui/service/pages/MonitoringPage.kt`, `settings/Settings.kt`.
+- **2026-12-14: the capture format has no TX bit, so the app's live file
+  asks for no TX frames.** CAN_FRAMES flags each record TX / RTR (§7 of
+  `mo-protocol-2.0.md`), but neither v1 nor v2 of `src/capture/CapFormat.h` has
+  a field for it, and the app writes its live stream as v1 (so `can_dump.py`
+  reads it). `CanCapture.live` therefore sends CAN_START without
+  `CAN_WITH_TX`: the board's own diagnostic requests are not in the app's live
+  file (the ring may hold them, unflagged). Where: `src/capture/CapFormat.h`
+  KINDS, `android/.../capture/CanCapture.kt` `live`.
+- **2026-12-14: the newest ring segment's partial pull is orphaned when the
+  board restarts.** `BoardLogs.ring` keeps the newest, still growing segment in
+  `filesDir/rings/<device>/boot-N/{log,can}-S.*` until it closes; a new boot
+  moves the cursor on and nothing hands that part over or deletes it. The log
+  ring's part went to the Outbox at most every 5 min; the CAN ring's never
+  reaches the app's record (`CanCapture` takes closed segments only), so up to
+  60 s / 64 kB the app *had* is shown as lost in the power-loss gap and the
+  file stays forever. Where: `android/.../cloud/BoardLogs.kt` `ring`, `RingPlan.resume`.
+- **2026-12-14: the car journal still reads the car over `/api/map`.** The
+  Detector runs on `CarFeed` frames (HTTP over the link to the board's
+  `/api/map?live=1`), not on the CAN the app now records; 2.0 moves the decode
+  map to the app (`megaopen-2.0.md` §1), after which the journal has to be fed
+  from the app's own decode. Where: `android/.../journal/CarJournal.kt` `onFrame`,
+  `car/CarFeed.kt`.
+- **2026-12-14: protocol 3 has no coredump transfer.** `megaopen-2.0.md` §1
+  ("coredump partition: streamed / pulled by the app") and §14 decision 4
+  ("logs, coredump to GitHub: app") want the app to push coredumps, but
+  `mo-protocol-2.0.md` has only LAST_WORDS (the RTC log tail); no type reads the
+  coredump partition, and the board's HTTP route for it went with littlefs. The
+  app (feat/2.0-app) pushes last words, rings and blackbox dumps, no coredump.
+  Where: `docs/design/mo-protocol-2.0.md` §2 type table, `android/.../cloud/BoardLogs.kt`.
+- **2026-12-14: the contract calls `BoardFlash.kt` "ROM flashing".**
+  `mo-protocol-2.0.md` §17.2: "`BoardFlash.kt` (ROM flashing) stays as the
+  floor". It never was: it was the HTTP `/ota` upload, and on feat/2.0-app it is
+  now the MO OTA through recovery. The app has no esptool/ROM flasher (variant
+  B of `megaopen-2.0.md` §3). The earlier entry below about its START_MS comment
+  is moot there (the file was rewritten). Where: `docs/design/mo-protocol-2.0.md` §17.
+- **2026-12-14: HELLO_ACK names no build env, and the board's folder hangs on
+  its name.** The app picks the release image for `t2can` by a constant
+  (`Updater.ENV`) since protocol 3's HELLO_ACK has `fw build name` but no env
+  (`/api/fw` was the source); and the GitHub folder `mo-XXXX` is derived from
+  HELLO `name` "MegaOpen-XXXX" (the AP name setting + MAC suffix), which the
+  contract does not fix. A renamed `apName` would give no folder. Where:
+  `mo-protocol-2.0.md` §3, `android/.../update/Updater.kt`, `cloud/Cloud.kt` `deviceOf`.
+- **2026-12-14: the app still offers `net` and runs the NET proxy.** Decision 0
+  says no NET proxy over the link; the contract keeps the NET types "until the
+  board's GitHub client is removed". feat/2.0-app keeps `"net":1` in its HELLO
+  and `LinkSession.netRun`; both go with the firmware's GhOta/LogPush/CfgSync.
+  Where: `android/.../link/LinkSession.kt`.
+- **2026-12-14: an update through recovery may meet Android's USB permission
+  dialog.** `REBOOT 1` re-enumerates the board; `UsbLink.connect` asks
+  permission per plug unless «Always» was ticked, so on a head unit the wait for
+  the recovery HELLO (60 s) can end in a dialog nobody answers. Not seen yet,
+  a suspicion. Where: `android/.../link/UsbLink.kt` `connect`, `update/BoardFlash.kt`.
+- **2026-12-14: the Android build's `exportPage` needs `MO_PYTHON` on this PC,
+  and the shared init script shares one build dir between worktrees.**
+  `python3` is not on PATH (exit 9009) unless `MO_PYTHON=py`; and
+  `D:/mo-build/gradle/init-d.gradle` points every worktree at
+  `D:/mo-build/gradle/out/`, so parallel worktree builds overwrite each other
+  (feat/2.0-app used its own `init-wt-app.gradle`). Where: `android/app/build.gradle.kts:29`.
+- **2026-12-14: on the bench, mo-4580 says nothing, on USB or on CAN.**
+  COM4 (USB serial 80456B2CDAF8 = mo-4580) enumerates as MegaOpen's TinyUSB
+  device, but its link gives no HELLO reply (`usb_link.Link().hello()`, ~21:50),
+  it is not on the home WiFi (192.168.100.0/24 scanned), and on the wire the
+  bench emulator (env:benchsim on mo-8428) shares with it nothing came in 75 s:
+  no 0x3AF answer to the panel's `61 11 01`, no 0x7E0 after the Check
+  Injection flags. The emulator also found its own CAN A and CAN B on one wire
+  (`WIRING verdict=joined`, each port ACKs and hears the other's probe), so the
+  owner's "CAN A connected with CAN B" may be that. Not touched further.
+  Where: the bench; docs/design/benchsim.md.
+- **2026-12-14: on a bench where the car bus and the panel bus are one wire,
+  0x551 means two things.** The car's engine frame 0x551 (coolant, run state)
+  is also the AFFA ACK id of 0x151 (0x151 | 0x400): AffaDisplay's ACK matcher
+  (`handleAckFrame`, any id with 0x400) would read the car's frames as the
+  panel's answers to our renders. Harmless in the car (two buses); it only
+  bites when both are tied together.
+  Where: `.pio/libdeps/*/AffaDisplay/src/core/AffaTx.cpp`, the bench wiring.
+- **2026-12-14: a USB-Serial-JTAG `Serial.println` blocks while the PC has the
+  port closed**, `setTxTimeoutMs(0)` notwithstanding (arduino-esp32 2.0.17's
+  HWCDC): measured in env:benchsim, its CAN task (which printed) stopped for
+  minutes and resumed the moment a terminal opened COM3. MegaOpen's images use
+  TinyUSB's CDC, not HWCDC, so they are not affected; an image that does (a
+  recovery or test image) must print from a task that may block.
+  Where: `framework-arduinoespressif32/cores/esp32/HWCDC.cpp`; `src/benchsim/main.cpp`.
+- **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
+  (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
+  404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`
+  is 404 too, while the Pages workflow runs "success" after every release
+  (runs 49312206772, 49337061139, 49342967101). So the first-flash path in the
+  release notes and `installer/` reaches nothing, and the WebUSB descriptor's
+  URL (`USB_WEBUSB_URL`) too. Seen while looking for a way to unbrick mo-4580
+  in the car. Where: repo Settings › Pages, `.github/workflows/pages.yml`.
+- **2026-12-14: Companion's BoardFlash comment still says "confirms as soon as
+  it has started (START_MS = 15 s)".** The board now confirms after a minute
+  (fix/bootloop-guard, `OtaVerdict::CONFIRM_MS`); the wait itself (8 s + 40 x
+  3 s) covers it. Where: `android/.../update/BoardFlash.kt:14-20`.
+- **2026-12-14: `/api/status` in safe mode reads WiFi before WiFi is up.**
+  `statusJson` calls `WiFi.RSSI()`, `WiFi.softAPIP()` with no WiFi mode set
+  for the first 10 s of safe mode (fix/bootloop-guard); harmless on the bench
+  if the IDF error lines stay quiet, but noted. Where: `src/net/WebUiStatus.cpp`.
+- **2026-12-14: the car journal cannot record the range or the place.**
+  `range` (`SIG_RANGE`) has no row in `src/vehicle/decode_defaults.inc`, so
+  `/api/live` gives it only when pinned; the factory formula `range_calc`
+  (`Formulas.cpp:116`) is a user signal `/api/live` does not serve. Companion
+  has no location permission (`AndroidManifest.xml`: the location pair only
+  up to SDK 30, for BLE), so a refuel has no place. Where:
+  `android/.../journal/Detector.kt` (`Sig.RANGE`), `CarJournal.kt`.
+- **2026-12-14: on the dev PC `python` is the Microsoft Store alias.**
+  `python tools/check_rules.py` prints "Python was not found" (exit 49); the
+  real one is `C:/Users/Andru/AppData/Local/Programs/Python/Python312/python.exe`
+  (`gr.sh` sets `MO_PYTHON` to it). A script that calls bare `python` fails
+  quietly here.
+
+- **2026-12-14: the `logbus` task ran low on stack once.** `W [stk] low
+  task=logbus free=752 limit=1024` at 11443 s on the bench on 1.23.1 (boot 122,
+  cloud off, no CAN frames); its usual free is 1.3-1.7 kB. Not traced to what
+  wrote that line. `src/utils/LogBus.h`, `TaskPlan.h`.
+- **2026-12-14: the bench's GitHub token is refused (401).** The same on 1.23.1
+  and 1.23.2; its last successful push was 2026-12-13 19:08Z on 1.22.0. Until the
+  owner stores a new token there, log push and sync cannot be tested on it.
+
+- **2026-12-14: left over from the web trim.** `PanelOps` still has
+  `postMenu`, `postHighlight`, `postMessageBox`, `postConfirmBox`,
+  `postSelectButton`, `postTextStyled`, `postAbort`, whose only callers were the
+  removed routes. `src/net/RescuePage.h` is still Ukrainian and English (not in
+  the t2can image).
+
+- **2026-12-14: the CAN architecture steps 2-9 cost ~4 kB of heap; 3.6 kB of it moved
+  to PSRAM.** The bench (mo-8428, no CAN frames), heap after ~3 min: 100.2 kB on
+  1.22.2 (4addbd3), 96.1 kB on e495ecc (static DRAM 41.4 % -> 43.0 %, 135676 ->
+  140836 B), 99.7 kB with the move (137236 B; `setup end` 109.8 -> 113.4 kB).
+  Moved (owner's go, 2026-12-14; nothing an ISR, DMA or the TWAI driver touches):
+  the reads' reply rooms and the DDT watch's rows, staged copy, view and room
+  (one PsHeap block in CarDiag), the DDT slots' names (taken at the first name),
+  State's origin table (taken at the first origin), RR::Channel's slots. Left in
+  DRAM: RR's semaphores (the tick interrupt walks their waiting lists, also while
+  the flash cache is off), the scheduler and the IsoTp (small, the car task's hot
+  path). The ~0.5 kB left: the scheduler, the ports and the queues.
+- **2026-12-14: the DDT watch cuts toward zero, the page rounds.** The board's
+  `Diag::Ddt::cut` (`src/diag/DdtWatch.cpp`) does `v * mul / div + add` in
+  integers, so a watched value is truncated: the S3000's battery `0x8E` is
+  12.565 V, the watch says 12.56 while Companion's «Діагностика» shows 12.57
+  (`WatchRowTest.s3000BatteryAndCoolantScale`). Off by one in the last decimal.
+- **2026-12-14: `deny_sds` read as "needs 10 C0" is DDT4all's convention, not
+  checked on the car.** `tools/gen_ddt_subset.py` marks a request `ses` when the
+  DDT file's `deny_sds` has `nosds`; 47 of the UCH file's 49 reads carry it,
+  including `21 14`, which the firmware reads after its own `10 C0`
+  (`src/diag/ClimDiag.cpp`). The climate's `21 80` is denied in every session
+  but the default one: identifying an ECU left in `10 C0` may fail.
+- **2026-12-14: the S3000 reply in the 10b brief decodes to 12.57 V / 88.75 °C,
+  not "~13.7 V / ~79 °C".** `61A08ECE5E…` through the DDT file's own scaling
+  (same as `src/diag/S3000Table.inc`); MAP 1000 mb and 0 rpm say engine off, so
+  12.57 V is plausible. The brief's numbers came from somewhere else.
+- **2026-12-13: the OBD job handoff is its own, not `RR::Channel`.** The `s_job`
+  atomics and two semaphores in `src/app/CarDiag.cpp` do what
+  `src/app/RequestReply.*` does (the design: "like RequestReply"). Not a drop-in:
+  an abandoned job must keep its request buffer until the car task is done.
+- **2026-12-13: an OBD request holds the whole web server.** `obdCall` blocks
+  the one httpd task until the ECU answers (`/api/obd/req`, `/api/obd/elm`,
+  `src/net/WebUiMap.cpp`): a silent ECU costs its timeout, a pending one up to
+  ~10 s, and no other request is served meanwhile.
+- **2026-12-13 — a boot number reused on the same device name lands in an
+  old folder, and the push takes GitHub's 422 as "sent".** The bench
+  mo-8428's `sys/boots` started again (now 99..102) while megaopen-logs still
+  holds `mo-8428/boot-00071..00208` from October. On 1.22.0 (2d12647):
+  `flash-00..07.log` of boots 93..99 got 422 and were counted as sent
+  (`src/net/LogPush.cpp:561,698,752,802` "422: sent before, the reply was
+  lost"), so those flash logs never went up; the live parts walked
+  `boot-00099/0000..0073.log` one 422 at a time, ~7 s each (`failed()`,
+  `++*part` at `:299`), so this boot's log would have waited ~35 min behind
+  283 old parts, and each 422 doubles `s_backoff` (`:300`). Happens only
+  after a lost NVS (factory reset, a new board under an old name); the car's
+  mo-4580 is unaffected. Evidence: `dist/reports/logs-path/gateway.txt`.
+- **2026-12-13 — `tools/usb_link.py gateway` exits when the board
+  re-enumerates** (a reboot or OTA: `USBError [Errno 5]` in `_read`, then the
+  main loop's PING fails). The bench stand-in for Companion has to be
+  restarted by hand after every reboot; Companion reconnects.
+- **2026-12-13 — Check Injection with limp mode after a short cold trip: what
+  the car bus shows (mo-4580, sessions `cap/4767` and `cap/4831`, all 37
+  sessions 22.11–13.12 compared).** Boot 368 (18:35 UTC) started with the
+  fault; the trip before (boot 367, 17:31–17:38 engine time, coolant 6 → 63 °C)
+  had the only stall in all the captures (17:34:30, 0x551 b5 02 → 01 for 3.5 s,
+  rpm 861 → 0 in 0.2 s while creeping; the owner: a hill start). Three signs
+  seen ONLY in 4831: (a) `0x181` byte 5 bit 7 set in every frame (elsewhere
+  always 0, except one frame in 4447 at 2026-12-12 15:27:03, likely noise):
+  undecoded, looks like the ECU's limp/torque-limit flag; (b) `0x181` byte 2
+  (torque/throttle demand) capped near 88–92 with the pedal (byte 3) up to
+  `0xFC`, where other drives reach 170–189: the speed limit the owner feels;
+  (c) `0x551` byte 3 = `84` (running + bit 2): bit 2 otherwise only with the
+  engine stopped (1311, 1695, 2527, 4767); here it rose at the engine stop of
+  17:38:25 and stayed through the next run until 18:40:44. Normal start
+  sequence of b3: 60 → E0 → 80. `0x551` byte 5 & 3 reads 0 off / 1 stopping
+  (a stall holds it) / 2 running / 3 cranking: from the captures, no matrix.
+  No rpm dropout in any session (≥250 rpm in one 10 ms frame above 700 rpm:
+  one, 1361 → 959 in 2719), so nothing on the bus points at the crank sensor;
+  its sync at the start is not in any capture (below). Not decoded as signals:
+  both flags, the b5 engine state. The engine stop-frame read
+  (`feat/engine-diag`, `diag/eng`) logs them and reads the DTCs; the first
+  car report with `[diag] engine DTC` settles the cause. Report:
+  `dist/diag/2026-12-13-check-injection.md` (main checkout).
+- **2026-12-13 — PsychicHttp cuts every request body at its first NUL.**
+  `PsychicRequest::loadBody` (`.pio/libdeps/*/PsychicHttp/src/PsychicRequest.cpp:157`)
+  reads `content_len` bytes and then does `_body = String(buf)`, so a binary
+  body ends at its first zero byte and `body().length()` lies. No route can
+  take a binary file; `PUT /api/cloud/upload` takes base64 for that reason
+  (`src/net/Cloud.h` `UP_*`). Fix in the library (keep the length:
+  `concat(buf, n)`) or keep base64 for every binary body.
+- **2026-12-13 — the «Тест графіки» upload queue on the board is RAM only.**
+  `PUT /api/cloud/upload` answers 202 once the file is in `LogPush`'s queue
+  (`s_up`, PSRAM, `src/net/LogPush.cpp`); the app drops its copy then. A
+  reboot or OTA before the push loses it. Accepted for 1.21.0 (a graphics
+  report can be run again); a flash spool, or an answer only once the file is
+  on GitHub, would close it.
+
+- **2026-12-13 — Seen while writing the «Екрани з редактора» card (branch `feat/screens-web`).**
+  (1) `tools/check_rules.py` fails on the base (708b2dd, #371): 2 problems,
+  `src/app/KeyPath.cpp:351` `App::Ui::stepDisplay` and `:352`
+  `App::Ui::stepPicture` ("gestureFilter: the render state is App::Ui's: only
+  its asking calls"). (2) `tools/check_i18n.py` with `build/catalog.json`
+  present fails: "catalog: no words for k.arrows.15 (uk.json)". (3) The error
+  code `file_failed` is shared: `e.file_failed` says "not saved to the car
+  file", but `/api/screens` (ScreenStore save/select) answers it for the screens
+  file; the card shows its own words (`sc.scrFileFailed`), other routes reusing
+  the code would show the car-file text. Same for `bad_json` ("запит не
+  прочитано") on an uploaded file: the card says `bd.notJson`. (4) `call()` in
+  web/js/10-api.js had no way to send a raw body; it now takes a string as the
+  body as is (`application/json`), used only by `/api/screens`.
+
+- **2026-12-13 — Screen profiles on the board (branch `feat/screen-profiles-fw`).**
+  (1) The box row is 15 cells in schema 1 (docs/screen-profile.md), the OEM
+  box shows 16 (the 16th touches the vertical line, 2026-12-12). Kept at 15 as
+  the contract says; a wider row is a schema change. (2) The editor's preview of
+  `icon:fuel` and `icon:gauge` is a few pixels off the board's: web/preview/affa3.js
+  ports MediaPane's line (Bresenham, not MediaPane::line's DDA) and circle
+  (floating sine, not the integer isin) by itself. test_screens names the two
+  (`editorDrawsOtherwise`) and fails the day they agree. (3) A moving layer
+  (`scene:*`, `icon:clock`) is the editor's own animation in the preview and
+  MediaPane/BeatPane on the board: the frames match only for still pictures,
+  by design. (4) `ROUTE_MAX` went 112 -> 128: `/api/screens` (GET, POST) and the merge of feat/companion-v2;
+  123 `route("` calls exist in src/net, some behind feature flags. Whether the
+  t2can image already lost a route (`_routesLost`, logged by WebUi::begin) is not
+  checked on a board. (5) The left knob's click (Mute) is now on the release,
+  not the press (#371: a press may still become a held turn): a few hundred ms
+  later than before. (6) The previewer draws #369's stills (`bmp:cow_ufo`,
+  `sunflower`, `night_road`, `tryzub_heart`, src/display/PaneArt.h) as empty
+  pictures (feat/screen-editor d509964): the board draws them; test_screens
+  names them with (2). (7) `scene:scope` in a profile is #369's oscilloscope
+  (MusicViz); MediaPane's Lissajous scene is `scene:lissajous` in a profile only,
+  its stored name (the pane setting) stays `scope`: two names for one scene.
+  (8) «0:00/3:45»: the position in the caption, "/3:45" drawn into the picture
+  (`scene:pos_tail`, CaptionTail::tail) on cells read off the owner's photo
+  (2026-12-13: a big cell 9 columns, ':' a whole cell, digits from the
+  picture's row 34, the fifth cell at its column 1), not swept on glass: a
+  column or two either way. A five-character position (10:00 and up) puts its
+  fifth character where the photo shows none: not seen. The previewer does not
+  know `scene:pos_tail` (draws it empty). The calibration screens calib_caption*
+  are out of the built-in file (CaptionTail::calib stays, unused).
+- **2026-12-12 — Companion build: «e: Daemon compilation failed: null» on every
+  clean build (release/1.20 b99059c too).** The Kotlin daemon throws
+  (`GradleKotlinCompilerWork.compileWithDaemon`) and Gradle falls back to an
+  in-process compile, so the build passes, twice per build (app + test sources).
+  Seen in the P01 baseline log of the untouched branch, so not P01's. Where:
+  `D:/mo-build/companion/gr.sh` runs (`-I init-d.gradle`, build dir on D:),
+  maybe the daemon and the D: build dir / TMP. Costs time, hides real `e:` lines.
+- **2026-12-13 — Left over from the OEM-bytes pass (branch `fix/affa3-oem-bytes`).**
+  (1) The `74` popup (key popup, `/api/display/popup`) has no OEM frame to
+  check against: the nav image builds no radio frame, the 24 captures hold no
+  volume change; its bytes come from a MeganeCAN log of our own transmitter.
+  A capture of the OEM radio's volume popup over the nav menu would settle them.
+  (2) The two-row panel menu always sends the screen with `[2] = 7E` and moves the
+  bar with `07 29 01 7F`; the OEM resends the whole screen with `[2] = 7F`, `[8] = 07`,
+  `[35] = 00` when the selection reaches the bottom row (`MENU SAVED DEST
+  MEMORIES … .csv` L30), then the highlight. Bytes are OEM, the sequence is ours
+  (`src/app/PanelMenu.cpp`, `src/ui/MenuEngine.*`). (3) Not in the pass, still off
+  the OEM: `KeySource::Wire` transmits `1C1 03 89 ..` (audit section 2 row 11, no
+  OEM capture or image), the selectable `kLegacyHello` (row 4), and the probe /
+  nav-sweep cards (audit section 4).
+
+- **2026-12-13 — DDT's UCH `21 14` byte 22 names the indicator sides the other way from byte 6.**
+  `megane2-kb/diag/ddt/md/UCH_84P2_85_V9_3.md:497-500` (byte 6, LE bits:
+  6.3 left CO/CC, 6.4 left lamp, 6.6 right CO/CC, 6.7 right lamp) agrees with
+  pyren (`megane2-faults.md` UCH 10019: `_PPRIGHTOPENLOAD=2114:b6.1` = 0x40,
+  `_PPLEFTOPENLOAD=b6.4` = 0x08). Byte 22 (`:559-562`) says 22.3 (0x08) right
+  and 22.6 (0x40) left, while pyren says `_MPRIGHTOPENLOAD=2114:b22.1` (0x40)
+  and `_MPLEFTOPENLOAD=b22.4` (0x08), the same layout as byte 6. The firmware
+  follows pyren (`Diag::decode2114`); a pulled bulb on one side settles it
+  (`[diag] uch 21 14: ... b22=`). Also unknown: whether 0x651 b2's passenger
+  fields read 10/11 (invalid) on this car, which would leave `pass_present` /
+  `belt_pass` empty on «Сигнали» (DF_STATE2 skips them): `[diag] belts`.
+
+- **2026-12-13 — The probe page still writes its own marks through the library's `setText`.**
+  «PROBE ON» and «Pnn END» go out via `/api/display/text` (`web/js/89-probe.js`), i.e.
+  the library's 77 text, which the audit (docs/oem-audit.md §2 #10, master 99a4bfe) says
+  NUL-pads to 14 cells; every OEM 77 carries 8 space-padded cells. Not a probe step, so
+  left on by fix/probe-oem-only. Also: the WIP extras on `wip/probe-extra` (L, wide
+  pictures, 21 03) were not audited there, since they are not on release/1.20.
+
+- **2026-12-12 — Task watchdog in `applink` inside lwip `recv` (car, boot 365 → 366, 1.20.4).**
+  Coredump: `task_wdt_isr` while `applink` was in `Link::Session::pumpOne`
+  (`src/link/LinkSession.cpp:291`, `recv(fd 51, 1024, MSG_DONTWAIT)`) ←
+  `nextData` ← `txService` ← `AppLink::run`. The app was Companion 1.20.1
+  (no BEAT frames), so not the beat. `crashes=77` on that board: look whether
+  this frame recurs in older coredumps. Where: `src/link/LinkSession.cpp`, `src/link/AppLink.cpp`.
+  2026-12-12 later: `crashes=77` is the board's lifetime counter (it read 40 at boot 136, 1.5.2).
+  The car's logs (megaopen-logs, mo-4580): 12 task_wdt + 11 panic boots since boot 136; the
+  recent ones 357/359/360 (1.20.0, the SPI lock, mitigated in 1.20.1) and 366 (this one).
+  Boot 365's last 10 s: WiFi `STA disconnected reason=201` 5 s before the reset, CAN A
+  capture at ~807 fps (car 12 ms, capwr 33 ms, net_svc 55 ms busy a window, all on core 0),
+  applink (prio 2, core 0) the task running at the ISR. The IDF names the starved task only
+  on the console, so which one missed its feed is not known: the coredump shows IDLE0 had run.
+  1.20.6: `src/app/WdtTrace.*` logs `W [wdt]` on the boot after one (cores' idle ages, running tasks, every task's passes); moving the car task to core 1 waits for that evidence (orchestrator, 2026-12-12).
+- **2026-12-12 — The street screen's car data repeats the panel's own outside temperature.** FIXED for 1.20.6 (`MenuUi::withoutPanelCells`).
+  Glass photo of 1.20.4 (street, no music): row 2 «Outside -3C» while the panel's own
+  cell under it shows -3°C. The rows are the car screen's (Display › Car), chosen for the
+  full-width car screen where the panel's cell is not shown. Maybe skip `out_temp` on the
+  street screen and take the next row. Where: `src/app/UiTask.cpp` (street idle rows).
+- **2026-12-12 — Filament 1.74's JNI refuses a cubemap mip past level 0.**
+  `Texture.setImage(engine, level, x, y, z, w, h, depth, pbd)` sizes the buffer in
+  `getTextureDataSize` with `height >> level`, though `h` is already the mip's height:
+  a whole 256 x 256 x 6 level 1 came out as 786432 bytes, "buffer overflow ... smaller
+  than specified region {{0,0,0},{256,256,6}}" (filament-android
+  `src/main/cpp/Texture.cpp`, v1.74.0). `carview/Env.kt` uploads one row of the six
+  faces per call around it (1 >> level stays 1). If Filament is bumped, check whether
+  the whole-level call works again and drop the row loop.
+
+- **2026-12-12 — 1.20.1 duplicated the screen choice (owner).** The box screens
+  and the two-row street were switches on the side (`boxScreens`,
+  `paneLongStreet`), and `boxScreens` overrode `screenMode` and every layout: the
+  page offered «2 rows+clock», the glass showed boxes. 1.20.2 makes them values of
+  `Cfg::ScreenMode` (docs/design/screens.md), the knob steps that list, schema v11
+  carries boards over. Done on fix/screens-one-choice.
+- **2026-12-12 — the car task stuck on SPI, found from the coredump of boot 356
+  (rc2 1d6321c, decoded with a rebuilt ELF, app SHA re-stamped):** the task
+  watchdog fired with `car` in `Mcp2518Source::service` (src/bus/Mcp2518Source.cpp:173)
+  → `ACAN2517FD::errorCounters` → `SPIClass::beginTransaction`, waiting for the
+  SPI lock; the library's ACAN2517Handler idle on its semaphore; another task was
+  logging `page upload over: core 0 idle watchdog back on` — an OTA upload had
+  just ended (boot 357 shows a second upload 287 s → 375 s, then nothing). Who held
+  the SPI lock is not in the dump (statics are not dumped). 1.20.1 stops the car
+  task for the whole update (App::OtaMode) and keeps the climate read off until a
+  new image is confirmed; the hold of the SPI lock itself is still unexplained:
+  if `[car]`/task_wdt shows up outside an update, look here first.
+- **2026-12-12 — the pane's rate in the comments is stale: "~2 images/s
+  (measured 21-24 per 10 s)"** (src/cfg/Settings.h paneSpeed, UiTask "the wire
+  delivers ~2 images/s", MediaPane.h "3-5 fps at best"). The car's logs on the
+  T-2CAN say ~8 per second: mo-4580 boot 303 (1.12.9) `panes=494` at 72 s and
+  `1013` at 132 s, 0 failed (8.6/s); boots 294-327 all 7.9-8.6/s. The 2/s was the
+  DevKit bench. The box screens (rc3) cap at 1/s on that wrong figure
+  (UiTask BOX_MIN_MS) and resend the whole `21 05` box with each picture.
+- **2026-12-12 — rc2's "screen jumps from small text to big" (owner), read
+  from mo-4580 boots 354/355:** settings `screenMode auto`, `mediaLayout text`,
+  `mediaPane tryzubclock`, `splashMode music`, `mediaSource app`. The log has no
+  line for a track splash nor for a source change, so the jump is not proven;
+  the likeliest: the track splash (a 4 s full-width title over the narrow Text
+  layout on each new track) and, in Auto, the car screen (full width) taking over
+  3 s after a pause. 1.20-rc3 logs both (`[ui] splash:`, `[media] source:`), no
+  splash over the box screens. The "00:00" under the tryzub was TryzubClock's
+  clock with no time source, not the track (fixed: it shows the position). Next
+  car log: check those two lines against the moment of a jump.
+- **2026-12-12 — glass, v1.20.0-rc2 (owner): `B3 52` up to 63 characters is
+  wrapped by the panel BY CHARACTERS, 15 cells a row**, probes S6/S7:
+  "3REPUBLIQUE PLA" / "CE DE LA", ">LITOMSKA, ULIC" / "A 12345"; the prefix
+  takes its cells in row 1; the clock and temperature frames stay, the picture
+  on the right. This is the screen the owner wanted: «картинка + текст» is now
+  built on it (row 1 padded to 15, PaneText::twoRows; paneLongStreet on).
+- **2026-12-12 — glass, v1.20.0-rc2 (owner): the `21 05` box in its picture
+  variant ([3]=50, [4]=90) WORKS**, probes P1 and P2: two or three rows centred
+  on the left, the first drawn as a title with a line under it, a vertical
+  line, the picture (type 10) on the right. But the box takes the whole glass:
+  the panel's own clock and temperature frames are not shown in it, which is
+  not what the owner wanted (his OEM photo has two rows beside the arrow AND
+  the clock/temperature, likely the `B3 52` street screen; S6/S7 pending).
+  So `pictureText` stays off by default. web/js/89-probe.js P1/P2;
+  src/app/UiTask.cpp picMode.
+- **2026-12-12 — the AFFA3 probes of 1.20-rc2: what is deliberately NOT from
+  the OEM firmware** (Opus check of the bytes, owner's ask). The frames' layout
+  is the firmware's (FUN_090f76d8, FUN_090f72ae, FUN_090f87a4); these contents
+  are ours: S6's prefix "3" (an OEM radio's photo, not the Becker SH1, which
+  only sends ">"); X4's "300m" (the firmware formats distances as KM/MI only);
+  the bitmap in P1/P2 (the OEM takes a built-in picture from its table at
+  0x090f71ec; we send the navi-start arrow, its "OFF ROAD" rows cleared); S7's
+  21-character street (the firmware cuts at 14 after ">"). A verdict on glass
+  for these says what the panel does with such bytes, not what the OEM sends.
+  web/js/89-probe.js (P1/P2, S6/S7, X4).
+- **2026-12-12 — the web glass preview draws the Info layout 8 wide while
+  `pictureText` (on by default) puts 17 on the glass:** `/api/catalog`
+  layouts[].cols comes from `MediaScreen::colsFor(layout, false)` (the catalog
+  has no settings), src/net/Catalog.cpp:315. The panel itself is right.
+- **2026-12-12 — `check_i18n --strict` fails on release/1.12.18 (752cbd4)
+  before any change:** `src/net/WebUiMap.cpp replies with code bad_request,
+  which uk.json has no e.bad_request for`. CI runs it strict (ci.yml:51).
+  Seen while integrating AffaDisplay 2.0 on feat/affadisplay-2; not touched.
+- **2026-12-12 — MediaPane.h says the library borrows the pane's bytes
+  ("does not copy them ... the double buffer in main.cpp")**, while PanelOps.h
+  and UiTask say the library copies them at the call, and main.cpp has no
+  double buffer. One of the two is stale (src/display/MediaPane.h:20-22).
+- **2026-12-12 — second architecture audit (three Fable 5.2 agents, read only,
+  v1.12.17-rc3 b09e93f): the plan for 1.12.18.** Phase A (bugs) is on
+  release/1.12.18: formula targets aged into "--" on the panel; the verified
+  bits flickered false for formula targets; the road style was not applied at
+  start; the parked door window's Filament loop ran all drive; the odometers
+  were dropped for good by a bus silence. The rest, open, by phase:
+  (B, data) `CarFeed` shows a hung or stale board map as live and lets the
+  canbox's whole-km/h echo override the board (`car/CarFeed.kt:60,187-204`,
+  `SyuCanbus.kt:69-73`); the live poll is all 242 signals at 2.5 Hz parsed on
+  main (`WebUiMap.cpp:100-109`); the HU emitter sends any value that `has()`,
+  however old (`proto/canbox/FieldView.h:22-29`); alerts arrive two ways and a
+  rise during a reconnect is never spoken (`link/LinkSession.cpp:389-466`,
+  `board/BoardConnection.kt:184-200`).
+  (C, cleanup) dead: `/api/tyres`, the app's `tyre_*` fallback, 9.3 MB of
+  unreferenced `carview/web/*.glb`, `[stk]`, `CompanionService.stop`; test hooks
+  in production (`CarActivity` intents, demo frames in the door window, the
+  page's PC panel); `Sig.kt` hand-kept (5 names) against `Signals.cpp`; five
+  fixed-point formatters, six State serializers; tyre levels lost on restart
+  (`itpms/ItpmsAuto.kt:52-62`).
+  (D, structure) two car-view engines copied "line for line" and already
+  diverged (low beam with main, home camera, tall-slot zoom, orbit); link has
+  no request id and no proto check (`android/.../link/LinkSession.kt:206-315`);
+  the car file has three apply paths and "factory" means two things
+  (`cfg/CarStore.cpp:173-233`); one setting lives in four places (`Settings.h`,
+  `Config.cpp` load/save, `SettingsRegistry.cpp`); update logic written three
+  times with two rc flags (`net/GhRelease.h`, `update/Releases.kt`).
+  Also: `heater-fw` (heater_w from 0x35D) never reached a release, so the app's
+  heater chip has no signal; `boost` is not a board signal either.
+  Owner decisions pending (orchestrator's form): engines, source priority,
+  live data shape, who flashes the board, minimum board, heater, hypothesis rows;
+  editors stay on the board's page (decided).
+
+- **2026-12-12 — the track splash covered the car screen, by the music's layout (#330).**
+  `UiTask.cpp` «the track splash» gated on `g_mediaAuto` and the music layout being a
+  narrow one: `g_mediaAuto` is on for Car too, so with an `info`/`text` music layout every
+  new track put the 4 s splash over the car rows, and with `fullscreen` never; after it the
+  car screen came back only on its next change or its 10 s refresh (`s_carSent` unchanged).
+  The owner: a feature, with a setting. Now Display › Popups › Track splash
+  (off / music / always, `Cfg::splashShows`), settings schema v9 keeps each board as it was,
+  and the car screen repaints when the splash ends (feat/screens-330).
+- **2026-12-12 — correction to the entry below.** It said «Layout» has 15 layouts: there
+  are 4 layouts (text, info, menu, fullscreen); the 15 are the text **styles**, and the
+  doubled names (`clock`, `vu`, `tape`) are between «Text style» and «Scene». #330 takes
+  the clock face out of the carousel and hides the rows' clock while the pane shows one;
+  the panel menu offers five styles. Left: under the `text` layout the panel draws its own
+  clock, so a Clock scene picked by hand still shows two.
+
+- **2026-12-12 — `tools/check_i18n.py` fails on release/1.12.17 as it is.**
+  `ERROR: src/net/WebUiMap.cpp: replies with code bad_request, which uk.json
+  has no e.bad_request for` (seen on `b09e93f`, before any change of
+  feat/affa3-probe). Where: `src/net/WebUiMap.cpp`, `web/i18n/*.json`.
+- **2026-12-12 — the OEM panel reports its clock on `0x1C1` and nothing reads
+  it.** After the two boot closes the panel sends `1C1 05 63 "HHMM"` (values
+  match the capture times) and `02 64 0F` after power-on; AffaDisplay only
+  ACKs them. Could seed the clock when no other source has one. Hypothesis
+  from captures, not tested. Where: AffaDisplay `CarminatDisplay` RX path;
+  `docs/affa3-protocol.md` §1.3.
+- **2026-12-11 — the panel menu audit (owner): the menu's header comment did not say what the code did.**
+  `src/ui/MenuEngine.h` said Next/Prev move the cursor "(wrapping)" while `Engine::key`
+  stops at the ends since #292 (9d8f633, `test_cursor_stops_at_the_ends`), and its tree
+  listed only «Power off» (no address, «WiFi: connect» or «Restart» rows). Rewritten with
+  the new tree on fix/menu. Left from the same audit, not done: Display › Music's «Layout»
+  (15 layouts) and «Scene» (20 scenes) both offer `clock`, `vu` and `tape`
+  (`MediaScreen.cpp` layout list, `MediaPane.h` Scene), two names for one look each.
+  «Car+icon» (feat/car-icon) is written but never on glass: unchecked are the switch
+  from the car fullscreen to the info screen (a fullscreen left up swallows later text,
+  Settings.h `mediaLayout`), which side of the glass the pane is on (the owner asked for
+  the picture on the right; the panel decides), and how the 8-column rows read
+  ("ba 12.4V": `signalRow` keeps the value and cuts the name). The clock picture has a
+  second hand, so it is a new image every second, as the Clock scene is.
+
+- **2026-12-11 — rc3 in the car: the roof fold started only at "stowed"; the DUDU slot showed the menu.**
+  Roof: `Sig.roofUp` dropped `roof_pos` 2/3 (closing/opening) as "unknown", so the view waited
+  for 1; now 3 folds and 2 raises at once (fix/roof-slot). `roof_pos` itself is still a
+  hypothesis: the car may only say 0/1 ("stowed" bit); the CAN viewer is looking for the
+  real start-of-fold bit (to add as its own step). Slot: MainActivity's redirect only knew
+  multi-window/PiP, and it opened the car in a NEW task (full screen, out of the slot). Now:
+  embedded = another display, multi-window, PiP or a window under 60 % of the screen; the
+  car in the same task; Settings toggle `car_slotCar` (default on); the figures go to the
+  board's log as `[app] slot: referrer=... display=... window=... screen=...` to confirm
+  on the DUDU (not seen there yet).
+- **2026-12-11 — The door window was built on the main thread (ANR): FIXED in pip-pages, see below; on Android 12+ it is capped at 80 % opacity.** (1) Fixed: the window is built once, kept parked (1 x 1 px, alpha 0) and only resized and faded when a door opens; a changed look is rebuilt while no popup is up; the first build is 4 s after the service starts (`DoorWindow.prewarm`). Before: `DoorWindow.make()` created a
+  Android 12+ it is capped at 80 % opacity.** (1) `DoorWindow.make()` creates a
+  Filament engine and loads a 3.8 MB model inside the frames' collector (main
+  thread). On emulator-5574 (software GL) pressing BACK on the car screen just
+  as the window was built gave "MegaOpen Companion isn't responding"
+  (`Input dispatching timed out`, 5 s). A slow head unit may do the same. Fix
+  direction: build the engine off the main thread or keep one view alive.
+  (2) logcat: `has a system alert window (type = 2038) with FLAG_NOT_TOUCHABLE
+  and LayoutParams.alpha = 1.00 > 0.80, setting alpha to 0.80`: from Android 12
+  the system clamps such a window to 80 %, so the opacity setting's 100 % is
+  80 % there (a DUDU on Android 9/10 is not affected). Where:
+  `service/DoorWindow.kt` `make()`, the layout params.
+- **2026-12-11 — Reverse gear (R) in the Companion rests on unmeasured rows.**
+  The owner asked for R in PiP and on the car (#315). `CarFrame.reverse` takes
+  `reverse` (`0x60D` b7.2/2, `DF_STATE2`), `reverse_upc` (`0x215`) or the
+  derived `gear` = -1. The owner calls `reverse` a hypothesis, but its row in
+  `src/vehicle/decode_defaults.inc:74` carries no `DF_HYPOTHESIS` flag (the
+  `/api/map` ✓ state would say "measured"); not measured on the car per the
+  owner. Where: `decode_defaults.inc:31,74`, `android/.../car/CarFeed.kt`
+  (`CarFrame.reverse`). Check on the car: R chip while reversing, and mark the
+  rows `DF_HYPOTHESIS` until then.
+- **2026-12-11 — audit step 7 ("one alert text") closed without a change.**
+  The glass and the voice need two texts: the panel shows ASCII only
+  (`affa::toAscii`, `src/display/TextFold.h`), so the rule's popup is "Lights
+  off!", while the voice speaks in the app's voice language (Companion
+  `Phrases`, keyed by `voiceLang`, editable per alert). Not a duplicate.
+  Where: `src/vehicle/Rules.cpp` `reminderText`, `android/.../alerts/Alerts.kt`.
+- **2026-12-11 — Companion used `light_dipped`; the board's signal is
+  `light_dip`.** Worse than the CAN view's cell: `CarFrame` put the canbox's
+  dipped beam under `light_dipped` and read the model's dipped lamp from it, so
+  the board's `light_dip` never lit the model. Seen while writing the
+  reminder formulas (audit 6b: `expr_name`). FIXED on `audit/fix-light-dip`
+  (`Sig.LIGHT_DIP`).
+- **2026-12-11 — a settings file exported before car file version 2 does not
+  get the reminder rows when imported.** `CarFile::upgrade` runs on the
+  board's own `/cfg/car.json` at boot; `/api/config` and the GitHub copy
+  (CfgSync) go through `WebUi::mapFromFile`, which takes `formulas` as it is.
+  Where: `src/net/WebUiMap.cpp` `mapFromFile`, `src/cfg/CarStore.cpp` `begin`.
+
+- **2026-12-11 — #317 the handbrake warning on the intent (done on `handbrake-intent`, not in a build).**
+  Owner: shifting with the handbrake still up should be shouted at at once,
+  not at 5 km/h. In 18 captures (mo-4580) `0x215` neutral and the two reverse
+  bits (`0x215` b2.0/2, `0x60D` b7.2/2) agree; neutral reads 0 for minutes at an idle
+  with the clutch up (0607 872-1211 s, 1311 968-1468 s: 1372 s over 10 sessions
+  against 59 s of real shifts), so "not neutral" alone would nag. Rule in
+  `Derived::safety`: handbrake up, rpm > 400, under the reminder speed, and
+  reverse, or neutral 0 with the clutch pressed, held 400 ms, off at once;
+  the speed band stays as the fallback; the reminder speed 0 switches both off.
+  Repeat 30 s is the alert's (`Rules.cpp`). All the inputs are `DF_HYPOTHESIS`
+  rows: car-test row 18. Not done: a gear lever position does not exist in CAN.
+- **2026-12-11 — architecture audit (read only, release/1.12.16 2e7f66b).**
+  The owner chose all ten steps of the plan; each is its own branch
+  (`audit/N-*`). What was seen:
+  (a) The two driving reminders are C++ (`Derived::safety`,
+  `src/vehicle/Derived.cpp:187-199`, speeds via `setReminderSpeeds` from both
+  `main.cpp:414` and net_svc's beat `app/NetHooks.cpp:267`), not rule rows as
+  `docs/design/rules.md` plans; the lights text lives three times
+  (`Rules.cpp:44` "Lights off!", Companion `alert_lights`, `Alerts.kt:30`
+  «Увімкніть фари»). Steps 6-7, after #317.
+  (b) Companion polls the board in 4-5 loops: `CarFeed` `/api/map?live=1`
+  every 400 ms, `CanPoller` the same every 1 s plus `/api/can/ids`,
+  `/api/messages`, `/api/canbox/last`; `Reminders.still()` `/api/signal`;
+  `BoardConnection` `/api/alerts`. Step 3.
+  (c) Signal names and meanings scattered in Kotlin: `wheel_fl..rr` six
+  times, `roof_pos` read twice (`CarFrame.roofUp`, `CanData.CanRoof`), the
+  heater's 0..3000 W twice (`CarStatus.kt:73`, `CanData.kt:129`). Step 4.
+  (d) Status colours outside the theme: 81C784/FFD54F/E57373 in `CanScreen`,
+  `CarStatus`, `LinkBadge`; D7DBE1 five times; nine font sizes 10-14 sp;
+  `CarSettingsSheet.kt:94-109` its own label/switch rows instead of
+  `Kit.SwitchRow`. Step 5.
+  (e) Firmware glue: 21 `attach*` raw pointers in `net/WebUi.h`, ~21
+  includes per route file; `CarTask.cpp` 987 lines (rules, popups, odometer,
+  formulas, tests), `UiTask.cpp` 1423; `env:t2can_usbhid` copies t2can's
+  `build_flags` instead of extending them. Steps 2, 8-10.
+  Checked and NOT a problem (the audit's first draft said otherwise): the
+  voice phrases in `Alerts.kt`/`TyreAlerts.kt` are by design in code, keyed by
+  `voiceLang` (not the UI locale), user-editable and unit-tested pure;
+  `car_label` and `media_listener` are used by the manifest. The CAN tab's
+  heater cell said "ТЕН 600 W" among English cells: now "PTC 600 W" (step 1).
+
+- **2026-12-11 — the door window opens over the car screen itself.** With a
+  door open and the car screen in front, `DoorWindow` puts its own 3D car in
+  the middle, over the full-screen one: two cars, the window's covering the
+  controls bar. Evidence: emulator-5574, the car screen with `--es test
+  "doors=FL+BOOT"` (side-panel branch, the panel off on the car screen; the
+  door window's logic is unchanged from car-link-badge). Where:
+  `service/CompanionService.kt` (the frames' collector calls `doors.update`
+  without looking at `graph.carScreen`).
+- **2026-12-11 — #292's root cause is f079b6f (2026-11-24, the panel's
+  highlight): a menu screen coalesces in place, its highlights queue FIFO
+  behind it.** Since f079b6f a step inside the window sends only a Highlight,
+  enqueued plain FIFO (`PanelOps::render`, `d.enqueue`), while a scroll sends
+  `showMenu`, which the library puts in `RenderSlot::Menu` and coalesces at
+  the OLD job's place (`CarminatDisplay.cpp:242`). A fast turn queues
+  [screen1][hl][hl]; the next scroll's screen2 replaces screen1 in front, so
+  the glass shows screen2 and then the stale highlights of screen1's window
+  (the row jumps), and every highlight is an acknowledged frame, so the
+  queue drains late ("nothing, then suddenly again"). This is the mirror of
+  the reordering f079b6f fixed. fix/menu-292 (wake the ui task per key, stop
+  at the ends) treats the symptom; waking more often submits more
+  highlights and can lengthen that queue. The fix: one menu op in flight,
+  the next render only after its completion ticket, always the latest
+  cursor (the ui task already tracks tickets, UiWaits). Not done; not seen
+  on glass yet, read from the code. Where: `src/app/PanelMenu.cpp`
+  `render()`, `src/display/PanelOps.cpp` Highlight.
+- **2026-12-11 — boost over K-line? the friend's diesel sketch reads OBD
+  PID 0x0B the same way.** `OBD_DZIAŁA_PRAWIE_NEW.ino` (owner's Downloads):
+  ESP32, OBD2_KLine library, ISO 14230 fast init, header `C0 33 F1`, OBD
+  mode 01 PIDs 0D speed, 05 coolant, 0B MAP (kPa, shown /100 as bar), 0C rpm:
+  a diagnostic poll over K-line, no broadcast frame. On our car the engine's
+  Renault reads work on CAN (`ATSH 7E0`, `21A0`, the 2026-06-14 DDT4all log);
+  the standard OBD probe `7DF 02 01 00` seen on CAN in session 0607 got no
+  answer with the engine idling (788 rpm), so the legal OBD may be on K-line
+  (pin 7) here: not checked. K-line would give PID 0x0B, the MAP after the
+  throttle, not the boost sensor; the T-2CAN has no K-line transceiver.
+  What the captures cover: CAN A only (the car bus, 500k: ECM, ABS, UCH,
+  cluster, UPC, clim all on it); `can2` in the dumps is the head unit's UART.
+  Loaded driving is in them: full pedal (252/255) and torque up to 74 % in
+  sessions 1183 and 2335, 15 and 20 s at >= 50 % torque above 2500 rpm, so
+  boost was built while recording; every varying byte of every frame is a
+  field of the X84 matrix. What would make "not broadcast" proof: one
+  capture with a boost reading beside it (Car Scanner or the experiment
+  branch below) and `tools/can_corr.py corr`.
+- **2026-12-11 — boost IS there: the engine ECU's diagnostic read `21A0`
+  (7E0/7E8), as Car Scanner shows it; it is in no broadcast frame.** (Corrects
+  this session's first entry, "not on the car's bus", which the owner rightly
+  refused.) Car Scanner's own profile for the car
+  (`../MeganeCAN/notes/PR_7E0_7E8_10088_ru.csv`): «PR_ДАВЛЕНИЕ НАДДУВА» (PR041)
+  = request `21A0`, header `7E0`, `0.0578125*(N*256+O)+103` mbar, 120..2200;
+  «PR_ДАВЛЕНИЕ ВПУСКА» (PR032) `0.0578*(D*256+E)+103`; «PR_АТМОСФЕРНОЕ
+  ДАВЛЕНИЕ» `1047-3.7*F`; wastegate duty (PR846) `100*R/256` %. Car Scanner's
+  A is the byte after `61 A0`, so N,O = DDT `21A0` bytes 16-17 «Pression de
+  suralimentation», D,E = bytes 6-7 «Pression collecteur»: the same fields.
+  Decoded from `../MeganeCAN/notes/dt4all log` (2026-06-14, warm idle):
+  `61 A0 B3 BE 65 0D 7A 0D .. 3C 70 5F 00 03` = 13.75 V, 78.8 °C, MAP 302 mbar,
+  atmosphere 999 mbar, boost 998 mbar (atmospheric at idle: the sensor sits
+  before the throttle), wastegate 1.2 %. The old tool's sequence: `ATSH 7E0`,
+  `10 C0`, `3E` keep-alive, `21A0` (a 26-byte multi-frame reply). Not in
+  the broadcast: `0x061` «Pression collecteur» is the LPG frame, absent from
+  all 13 captures; a wider search (every id, every byte and 16-bit word
+  against torque gated by rpm, `tools/can_scan.py corr` and a word scan) finds
+  only the documented torque / pedal fields. The captures hold no 7E0/7E8
+  traffic (no Car Scanner session was recorded alongside). For the board to
+  show it: the owner's OK to add `0x7E0` to CarDiag's allowlist (`10 C0`,
+  `3E 01`, `21 A0`, `10 81`; reads only) and a boost poll beside the climate
+  one, flow control in answer to the reply; CLAUDE.md's CAN A rule and
+  `tools/check_rules.py` change with it. Until then the broadcast stand-ins:
+  `0x181` b3 effective torque, `0x161` b3 max torque.
+- **2026-12-11 — the PTC heater (ТЕН): warm-up fields that switch off with
+  the coolant, four sessions.** `tools/can_scan.py warmup`: while the coolant
+  is cold, `0x1F9` b2.3/5 «Puissance mécanique maximale autorisée» = 1300 W
+  and `0x35D` b1.2/1 «Demande de ralenti accéléré (UCH)» = 1; `0x35D` b4.3/5
+  «Puissance électrique commandée (UCH)» steps 300 / 600 / 1000 W for part of
+  that window; all three drop (1F9 b1.6/2 «coupure consommateurs» -> 2) at a
+  coolant of 64-66 °C (0607, 2079) or 55-57 °C (2527, flapping once). 0607:
+  8 °C -> 300 W at 51-63 °C; 1503: 7 °C -> 600 then 1000 W from 17 °C;
+  2079: 56 °C -> 300/600 W; 2527 (28 °C) none. The same field name is the
+  climate ECU's `21C2` byte 5 (x100 W), and 300/600/1000 look like the
+  stages of a «CTP 1000W» (`21C0` byte 6). Against it: the board's sweep
+  (boot 195, 2026-10-28) read `21C0 -> 61 C0 08 00 00 00 00`, Type CTP 0
+  «pas de CTP», but its next byte says «no evaporator probe» while `0x374`
+  broadcasts a moving evaporator temperature, so this ECU file's config bytes
+  are not trusted yet. The alternator's `0x215` DF 100 % / rotor 12.04 A is
+  its unregulated value (also with the engine stopped), not the heater.
+  Confidence: `0x35D` b4 as the heater's commanded power, medium. To
+  confirm: a cold morning, blower on, heat full; the opt-in diag session
+  reading `21C2` (byte 5) beside `0x35D` b4; blower off should take it to 0;
+  a clamp on the PTC feed. Where: `docs/megane-can-ids.md` has none of these.
+- **2026-12-11 — something on the car's bus sent OBD functional requests.**
+  Session 0607 (2026-11-29): `7DF 02 01 00` and `18DB33F1 02 01 00` (mode 01
+  PID 00, 11- then 29-bit), twice, a typical OBD app's probe; no `7E8` answer.
+  Not the board (CarDiag sends only to 0x744). An ELM327 or the head unit's
+  OBD app? Nothing to fix; worth knowing before trusting a capture as "the
+  car alone".
+- **2026-12-11 — the panel menu jumps under a fast turn (#292; owner: "скаче,
+  потім не робить нічого, і раптом знову").** mo-4580 boot 338 (2026-12-09,
+  `flash-00.log` 955-1009 s): 35 steps in 1.7 s (958.034-959.713), the 9-row
+  list lapped three times through the wrap `Restart -> < Exit`; steps land
+  two or three in one ms (`958.562/958.563/958.563 prev`), else ~33 ms apart.
+  Cause in the code: `PanelMenu::filter` pushes into `s_keys` and wakes no one
+  (`src/app/PanelMenu.cpp:368`); the ui task runs on a panel completion or
+  every `WAIT_MS` = 50 ms (`src/app/UiTask.cpp:51`, `:1176`), so the cursor
+  moves on the glass in jumps of 2-3 rows. Then «WiFi: connect» selected at
+  960.359 with nothing on the glass to say so; pressed three more times
+  (963.643 / .846 / .998, `join now: already joining`), 45 s without a key,
+  `closed (idle 45 s)` at 1009.048. No freeze: `loopGapMax=12616 us`,
+  `[ui] timeouts=0 uiqDrops=0`, `[panel] failed=0`, no reset in that boot.
+  Not in the log: whether the steps came from the encoder or the panel keys
+  (menu keys are swallowed before `onKeyEvent`, so `encSteps` / `[key]` never
+  count them; the health `knobs` counters were snapshotted only at 1 and 11
+  min). `s_keys.push` ignores a full ring (16) silently. Plan (not started):
+  wake the ui task on a menu key; stop at the list's ends instead of wrapping;
+  a visible answer to «WiFi: connect»; log the knob's detents / line errors
+  and a full `s_keys`; check `ppd` against clicks on `/api/knobs/live`.
+- **2026-12-11 — the car's tyre check gets no wheels: the saved map still has
+  no `0x284` / `0x285` rows.** Every boot 316-340 logs `[tyre] no wheel data`
+  and never another `[tyre]` line, with `[can2] fps=811` (bus alive);
+  `mo-4580/config/car.json` (pushed 2026-12-02) has no wheel rows. So the
+  board's `Itpms` never ran in the car, and Companion's `ItpmsAuto`
+  (`CompanionService.kt`, fed from `/api/map?live=1`) would get no `wheel_*`
+  either. The fix is the owner's button «Додати колеса в мапу» (entry
+  2026-11-30 (e)). Where: `src/vehicle/Itpms.*`, the car file.
+- **2026-12-11 — `ItpmsAuto` learns a puncture as the new normal.** Replayed
+  offline on the car's captures (sessions 0607-2527, a Python port of
+  `ItpmsAuto.kt` at 828674d, wheels from `0x284`/`0x285`), with one wheel made
+  faster by hand after 80 km: +0.5 % → yellow, +1.2 % → orange, but +6 % (a
+  flat) → `RELEARN` after 3 km and all four OK. One wheel off by x moves the
+  other three by about -x/4 against the mean of four, so past ~4.8 % three
+  wheels exceed `RELEARN_PCT` = 1.2 and the "tyres swapped" rule fires. Where:
+  `android/.../car/ItpmsAuto.kt` `closeWindow`.
+- **2026-12-11 — `ItpmsAuto` thresholds: no false alarm seen, but they react
+  late, and 30 km of learning is ~75 km of this owner's driving.** Same
+  replay: 7 steady 2 km windows in 34.5 km of capture; window ratios move
+  ±0.03 % (FL 1.00189-1.00251); no wheel above 0.045 % from its normal
+  without injection. Yellow (0.35 % against the mean) needs the wheel ~0.47 %
+  faster (+0.35 % injected: max 0.307, no warning); by the firmware's own
+  guess (0.15 % = a quarter of the pressure, `Itpms.h`, unmeasured) that is far
+  past a quarter. The noise would allow ~0.15 %. Where: `ItpmsAuto.kt`
+  constants.
+- **2026-12-11 — the board's last crash: `task=logbus` on 4294987
+  (2026-12-03).** Boot 330 `reason=task_wdt`, `[crash] task=logbus
+  pc=0x403781be cause=29 ... bt(corrupted)`, coredump pushed as
+  `mo-4580/boot-00329/coredump.bin`; none since on c6c89de (`crashes=73`
+  through boot 340). Not decoded. Where: the coredump against 4294987's ELF.
+- **2026-12-11 — smaller things in the car's logs (boots 316-340).** (a) The
+  climate read: `[diag] climate 21C1 refused: 7F 21 80 (not in this session);
+  polling stopped` in boots 332-340, timeouts in 332-336. (b) `[page] home:
+  Cannot read properties of undefined (reading 'filter')` (boot 338, 248 s).
+  (c) On 1.12.12 (boots 318, 322) the heap ran out under TLS: `esp-aes:
+  Failed to allocate memory`, `[mem] low min=1652` during a page upload; not
+  seen on 1.12.15. (d) `[push] no answer (ESP_FAIL)` ×10 with retries, none
+  lost. Where: `src/app/CarDiag.*`, `web/js/`, `src/net/LogPush.*`.
+- **2026-12-11 — one car view, two engines (branch car-one): what is left.**
+  Both engines draw `carview/models.json` (bodies, hinges, roof fold, lamps,
+  light) and the same .glb files; CarView loads the page `carview/view`, which
+  now has the road (lane dashes, edges, the city), the bend with the steering,
+  the chase camera while driving and the narrow-window field of view; the
+  scene's numbers are models.json `scene`, held equal to Motion by SceneTest.
+  Left: (1) BoardLauncher's page `carview/web/` and `web/megane*.glb` (~15 MB)
+  are loaded by nothing: delete after the owner's OK; (2) the page has no
+  mirror floor (Filament's reflection) and none of the tall-slot zoom /
+  dusk backdrop / car-only popup that pip-pages adds to CarScene; (3)
+  CarScene's own numbers (door rate, lights, beams, chase eye/target) are in
+  models.json but CarScene still has them in code, checked by hand only
+  (CarScene is being changed by pip-pages and the audit); (4) WebView costs
+  ~170 MB more (its renderer process) on the emulator; DUDU numbers to measure.
+- **2026-12-11 — own binary format for the paid CC (owner: later).** For now
+  the paid model is only for the owner's own builds (private megaopen-assets
+  beside the repo or MEGAOPEN_ASSETS). A proprietary format for Filament
+  (keys in the private repo) is the way to ship it; ~3-3.5 days.
+- **2026-12-11 — the paid CC's licence (TurboSquid Standard, b).** No open
+  format (.glb, glTF, OBJ, an open-standard encrypted archive) and no WebGL
+  other than Unity/Unreal/Lumberyard/Stingray exports in anything
+  distributed. So: the CI step that fetched megaopen-assets is gone (CI is
+  out of minutes anyway); `cc` is `filamentOnly` in models.json (CarModel.load
+  with webView, CarView refuses the file, the page shows it only on
+  127.0.0.1 for the owner's own viewer). Open, awaiting the owner: a
+  proprietary binary format for Filament (keys in the private repo), ~3-3.5
+  days; until then the paid model is in local builds only.
+- **2026-12-11 — the bought CC model may not go into this public repo.**
+  `megane_cc.glb` (Swan3DStudios, paid) is gitignored and built locally by
+  `tools/blender_rig_cc.py`; no licence file came in the archives, and a public
+  repo or a public APK asset is redistribution. Until the owner settles it
+  (which shop, its licence; a private assets repo or a CI secret), only local
+  builds have it; others fall back to `MEGANE_CC_OPEN` (`CarModel.cc`).
+- **2026-12-11 — CC model on the emulator (branch cc-bought): rough edges.**
+  One thin bar stays above the rear seats with the roof stowed (a leftover
+  piece of `Side_window_frames` or `Interior_base`); the rear fog barely
+  shows (the driver's tail lamp a bit brighter); the headlamp beams on the
+  road are not seen at the default camera; which headlamp reflector is
+  dipped vs main is a guess (`blender_rig_cc.py` LAMPS); the fold order and
+  angles (`CarModel.MEGANE_CC.roof`) are not from the real car (owner's video
+  to compare). Clips: `Downloads/megaopen-can/model-*.mp4|gif`.
+- **2026-12-11 — Companion: no clear "the board is connected and talking"
+  anywhere (owner).** The car screen says only the data source («канбокс»,
+  «плата», «немає даних»); Home shows the link state in a list item, PiP and
+  the door window show nothing. Wanted: one always-visible link badge (USB /
+  BLE / WiFi / none, last frame age) on the car screen, in PiP and on Home.
+  Where: `ui/HomeScreen.kt`, `car/CarActivity.kt`, `board/BoardConnection.kt`.
+- **2026-12-10 — handbrake and lights-off warnings wait for speed (owner:
+  wrong).** `Derived::safety()` raises `SIG_DRIVE_HANDBRAKE` and
+  `SIG_DRIVE_NO_LIGHTS` only above a speed band; a car with the handbrake up
+  barely moves, and the lights warning comes late. Owner wants the intent to
+  drive instead: gear engaged / clutch released / throttle, engine running;
+  lights at once. Where: `src/vehicle/Derived.cpp:194`. Plan:
+  `docs/design/pip-dashboard.md` § Signal fixes.
+- **2026-12-10 — no heater (ТЕН/PTC) signal; no boost signal.** Owner does
+  not know if or when the PTC heater runs (guess: engine on + blower on +
+  coolant under a threshold). Boost has no source at all. Both wanted on the
+  PiP dashboard. Where: `src/vehicle/Signals.h` (neither exists).
+  Plan: `docs/design/pip-dashboard.md`.
+- **2026-12-11 — the PTC heater (ТЕН) is on this car: `0x35D` b4.3/5 x100 W, factory row `heater_w` (DF_HYPOTHESIS).**
+  DDT (`ddt-db`): UCH `21 C1` byte 5 «PTCPowerDriven» x100 W is "identique CAN UCH_SystemControl.PTC"; the climate ECU's
+  `21 C2` byte 5 «Puissance électrique commandée» is the same field (5 bits, x100 W); `0x35D` already carries the UCH's
+  A/C and rear-defrost requests, so it is UCH_SystemControl. Captures (mo-4580, 8 sessions): 300 / 600 / 1000 W in 3-6 s
+  steps, 100-210 s after the engine started in the cold, off at 38-70 C of coolant (once flapping at 38/40 C, 1311); two
+  warm restarts (61 C, 74 C) also stepped. The climate sweep's `61 C0 08 00 00 00 00` («Type CTP» 0) is wrong or
+  uncoded: its evaporator-probe byte is 0 too, while the probe reads. Unconfirmed: the sign of the stages against
+  `21 C2` (car-test row 17). Where: `src/vehicle/decode_defaults.inc`, `Signals.h` `SIG_HEATER_W`.
 - **2026-12-02 — one unexplained crash on the first boot after an OTA of the
   settings-sync build (bench mo-8428, not reproduced).** The first OTA of the
   test build (c6c89de + CFGSYNC_BASE stand-in, 1.12.14 stamp) panicked inside
@@ -53,7 +1493,7 @@ where.
   7135 B`, `decode map: file, 63 rows`; `mo-4580/config/car.json` on
   `megaopen-logs` is 16338 B. Either the file was shrunk by a later save and
   the push never followed (the car had no internet), or the two differ in
-  wording. Not checked: `/api/cfgsync` on the board. Where: `src/net/CfgSync.cpp`,
+  wording. Not checked: the sync's state on the board (`/api/cloud` now). Where: `src/net/CfgSync.cpp`,
   `src/cfg/CarStore.cpp`.
 - **2026-12-02 — settings.json sync: a hand-made file before the board's first
   push is a conflict, not a pull.** No `base` sha is stored, so `decide()`
@@ -414,7 +1854,7 @@ where.
   owner's photos.** (1) No log has reached megaopen-logs since 19:47 (the
   last 1.11.0 boot); the owner updated at about 19:58, the page works, he
   was on WiFi and on USB since. Not known why: nothing to read. First look:
-  `GET /api/logpush` (`state`, `err`) on the car. (2) DUDU's status bar
+  the log push's state and error on the car (`GET /api/cloud` now, `conn`). (2) DUDU's status bar
   shows «67%» beside the range where `fuel_pct` is 51.7 % (31 L, the
   cluster's needle at a half), and it grows while driving: 67, 70, 75, 76;
   on 2026-11-22 it stood at 95 after a drive. So it is not the tank. The
@@ -627,7 +2067,7 @@ where.
   - *Saving any rule re-fires every level rule that holds*, pause ignored
     (`apply()` resets `seen`/`fires` for all rows), key and frame actions
     included. `src/vehicle/Rules.cpp`.
-  - *`POST /api/logpush` rewinds the CAN push* to what NVS holds (`load()` on
+  - *The log push's settings POST rewinds the CAN push* to what NVS holds (`load()` on
     httpd over the job's RAM progress). `src/net/LogPush.cpp`.
   - *Whole replies as `String` on httpd*, worst `mapToFile` for `/api/config`
     (four parts, tens of kB each, beside a streaming `Writer`).
@@ -773,6 +2213,182 @@ where.
   schema step for it was dropped with the old migrate(): a board that still
   stores it reads as Carminat (the registry's first row). Both known boards
   store `carminat`.
+- **2026-12-12 — P03: BoardFlash tells no phase.** `flash` is one call
+  (start, upload, wait); UpdateRunner learns the send / write / reboot /
+  confirm steps by wrapping the Board and watching its requests
+  (`UpdateRunner.Watched`). An `onPhase` callback in BoardFlash would be the
+  plain way. `update/BoardFlash.kt`, `update/UpdateRunner.kt`.
+- **P04: 2026-12-12 — `ChoiceRow` in `ui/Rows.kt` cannot go without a
+  label.** A row of chips with no title (the repeat chips under each phrase)
+  draws an empty Text line, so AlertsVoicePage has its own FlowRow of chips.
+- **P02: 2026-12-12 — the shell's stage contract and FilamentCarView disagree
+  on "stop drawing".** `AppShell` composes `stage` only while the slot is not
+  None, but `FilamentCarView` destroys its engine on every detach
+  (`carview/FilamentCarView.kt` `onDetachedFromWindow` → `stopScene`), so a car
+  drawn inside `stage` would rebuild on every pass through a None page
+  (Settings list → car look). MainActivity works around it: the view lives
+  under the shell (`StageLayer`), follows the stage box, and is moved off
+  screen and paused on None. A `paused`-only contract (stage always composed,
+  told its slot) would let the view live inside the shell.
+- **P02: 2026-12-12 — `LinkSessionTest.aSilentBoardEndsTheSession` failed once
+  under load** (several Gradle builds at once): `expected:<[no answer from the
+  board]> but was:<[]>` at `LinkSessionTest.kt:159`; it is timing-bound
+  (`Frames.Times`). `android/app/src/test/.../link/LinkSessionTest.kt`.
+  2026-12-13 (orchestrator): failed again on an idle machine (feat/companion-v2
+  ca37634). Cause: a race in the test, not load. `LinkSession.close` sets
+  `done` first (`LinkSession.kt:160`) and calls `ended(why)` last (:167); the
+  test waits on `s.closed` and then reads `why`, which can still be empty. Fix
+  in the test: wait until `why` is set (or `closed` and `why` both).
+  FIXED 2026-12-13 (owner's OK): the test waits for the why, then checks closed.
+- **G0: 2026-12-13 — the app has no way to drop a DataStore key.** The only
+  migration is `CarLook.migration` (SharedPreferences "car_view" → DataStore,
+  2026-12-11; `settings/Settings.kt` `produceMigrations`). Graphics G0 removed
+  `car_quality` unmigrated (owner: no compatibility layers), so the old value
+  stays on every head unit's disk, read by nothing; so will every key dropped
+  later. Harmless today; a `DataMigration` that removes a list of dead keys
+  would be the app's counterpart of the firmware's `src/cfg/Migrations.*`.
+- **G0: 2026-12-13 — `CarStage.kt:28` still says "colour and quality live".**
+  The look no longer carries the graphics (G0: `LookApplier.Part.Gfx`, params
+  per surface); left for G3, which rewrites `CarStage*.kt`, to avoid a merge
+  conflict. `android/app/.../car/stage/CarStage.kt`.
+  (Fixed by G3, 4fab0ec.)
+- **G4: 2026-12-13 — the `dest` deep link to a settings page opened the
+  Overview at 1280×720 landscape** on emulator-5574 (it worked at 1280×800).
+  Seen by G4 while taking shots; not reproduced or traced. Shell: `ui/shell/AppShell.kt`
+  links / `MainActivity` `--es dest`.
+- **G1: 2026-12-13 — the car stays blank on a cold start of CarActivity on
+  the emulator, on G0's APK as well.** `am force-stop` + `am start -n
+  …car.CarActivity` on emulator-5574: the engine, env and shadow lines are
+  logged, but no frame reaches the screen (no backdrop, only the overlays);
+  a recreation of the activity (a config change) draws it. G0's APK
+  (`out/gfx-g0`) cold-started 3 times: blank 3 times. Not seen on a device
+  yet; the skip/`SETTLE_FRAMES` comments in `carview/FilamentCarView.kt` are
+  about the same family. Worth a look on the DUDU before G7.
+- **G1: 2026-12-13 — an APK went onto the shared emulator while another
+  package held `emulator.lock`.** G1's shot loop photographed another
+  package's app (`dumpsys package ua.megaopen.companion.dev`:
+  `lastUpdateTime` 12:53, versionCode 12100, during G1's session). Check
+  `lastUpdateTime` before trusting shots; `D:/mo-build/companion/COMMON.md`.
+- **S1: 2026-12-13 — three copies of "one GitHub request, over WiFi or the
+  app".** `LogPush.cpp` (`putLink`/`putWifi`), `CfgSync.cpp`
+  (`requestLink`/`requestWifi`) and now `Cloud.cpp` (`getLink`/`getWifi`, the
+  devices' list) each carry the esp_http_client and `AppLink::netOpen` pair
+  with the same headers, roots and buffer sizes. One helper in `src/net/`
+  would hold them.
+- **S3: 2026-12-13 — the simulator's five cloud states are a copy of
+  `test/fixtures/cloud/*.json`, not the files.** `web/sim/mock.js`
+  (`CLOUD_FX`, `CL_DEV`) rebuilds them by hand, because the simulator is one
+  HTML file and `tools/build_sim.py` embeds only the catalog and the decode
+  map. A fixture change does not reach the simulator. Fix: build_sim.py
+  embeds the directory as `window.SIM_CLOUD` (as `SIM_CATALOG`), mock.js
+  reads that; not done here (build_sim.py is outside S3's files).
+- **S6: 2026-12-13 — `tools/car_report.sh` leaves out the health chain
+  `app`.** Its summary loops `panel media clock keys ancs hu knobs lights
+  phone`; CLAUDE.md's `/api/health` list has `app` (Companion: USB, BLE or
+  none) too, so a car report says nothing of the Companion link unless
+  health.json is read by hand. `tools/car_report.sh` (`for c in …`).
+- **S6: 2026-12-13 — the old route names stay in two files outside S6's.**
+  `src/net/WebUiCloud.cpp:10` (a comment: "It replaced" the two routes) and
+  `docs/design/cloud-sync.md` (§1, §2.2, the S1/S6 rows) name the log push's
+  and the config sync's old routes, so S6's done-when grep outside
+  CHANGELOG.md is not empty. Both say what was replaced; reword or accept as
+  history.
+- **S6: 2026-12-13 — `megaopen-logs` root: one file that is not a board
+  folder, and a second board.** `gh api repos/Barbedx/megaopen-logs/contents`:
+  `README.md` (59 B, "MegaOpen board logs (pushed by the device)"), `mo-4580`
+  (the car: 170 boot folders, `cap`, `config`), `mo-8428` (129 boot folders,
+  no `config`, last commit 2026-11-06: the bench board, likely). Neither has
+  `device.json` yet (they write it after the update). The README is
+  harmless (`Cloud` lists `mo-*` folders only); `mo-8428` will show in the
+  devices' list as its id.
+- **S5: 2026-12-13 — `cats.app.sha` does not follow a `PUT` of the app file.**
+  `Cloud.cpp` reports `CfgSync::View.local`, which `CfgSync.cpp` sets only in
+  `publish()` during a sync check; `appPut()` → `changed(File::App)` only
+  marks a check due, and `tick()` runs it only with a token, online and
+  `onApp` on (off by default). So with the switch off (or offline) the sha
+  stays at the last check (or "") after the app sends a new file. The app's
+  AppSync takes it as a hint only (a mismatch means "GET the file"), so
+  nothing breaks, but `/api/cloud` shows a stale sha.
+- **G2: 2026-12-13 — the design names filament-utils' GPU filter, which cannot make 512.**
+  `companion-graphics.md` §2.3/§7 G2 say `IBLPrefilterContext` (filament-utils);
+  its Java API (1.74) has only `run(Texture)`, and the native default output is
+  256 px (`libs/iblprefilter/src/IBLPrefilterContext.cpp`: `width(256)`,
+  `max(256, 1 << (levels-1))`). G2 uses core Filament's
+  `Texture.generatePrefilterMipmap` (CPU, Filament's job threads) instead; no
+  filament-utils dependency. The doc's §2.3/§6/§7 wording is left as is.
+- **G2: 2026-12-13 — scenes.json is read by two caches.** `FilamentCarView`
+  (G1's) keeps `sceneTable` for the first scene, `SceneRig.scenes` the same
+  file for scene changes (`CarScene.apply`). One should go when G1 and G2 are
+  merged (FilamentCarView could call `SceneRig.scenes`).
+- **G2: 2026-12-13 — a gradient backdrop has no second colour in the schema.**
+  `SceneDef.Background` has `color` and `tall` only; G2 reads a gradient as
+  `color` straight up → `tall` at the horizon (a tall slot lifts the top). An
+  explicit `horizon` key in `Scenes.kt` (G0's) would say it plainly.
+- **G3: 2026-12-13 — the parked door window's Filament engine keeps a core busy.**
+  Emulator, the car page in demo: `top -H` showed two `FEngine::loop` threads at
+  ~105 % each (the main stage and the door window, which is parked: 1 x 1 px,
+  `paused`, no frames posted), and the car drew 1-2 fps
+  (`gfx level=0/8 fps=1/30`). Not judged on a real unit; it may be the
+  emulator's GL translator draining queued work. If the DUDU shows it too, the
+  parked window should destroy its swap chain or its engine. `service/DoorWindow.kt`
+  (`park`, `PARK_AFTER_MS`), `carview/FilamentCarView.kt` (`paused`).
+- **JOIN: 2026-12-13 — the app reads gfx.json and scenes.json twice.**
+  `ui/gfx/GfxState.kt` `GfxTables` (G4) keeps its own `Presets`/`Scenes`, and
+  `car/gfx/GfxController` (G3) loads the same two files (`presets`, `scenes`);
+  carview has a third copy of scenes.json in `SceneRig.scenes`. The pages could
+  take `graph.gfx.presets`/`.scenes` and drop `GfxTables`. Not changed at the join.
+- **JOIN: 2026-12-13 — at a few fps the governor never gets a p90.**
+  The GPU times come one fence at a time (`FilamentCarView`: a new fence only
+  once the last one is read, so at most every other frame), and `FrameWindow`
+  wants `MIN_FRAMES` 8 in `windowS` 2 s. Emulator, car page and graphics page:
+  1-5 fps, `gfx level=0/8 … p90=-` in every line, so no step down ever (the
+  status line shows the last frame's ms instead). A unit that slow is the one
+  that needs Auto most. `carview/FilamentCarView.kt` (`fence`, `pollFence`),
+  `carview/gfx/Governor.kt` (`FrameWindow.MIN_FRAMES`), gfx.json `windowS`.
+  FIXED 2026-12-13 (fd3e1cc): with 2-7 measured frames in the window
+  the governor goes by the fastest of them (`FrameWindow.judged`, used by
+  `GfxTuner.frame`): over only when every frame was slow, so a spike and a
+  scene asleep between quick frames stay forgiven; hold, 20 s up, the pin and
+  heat unchanged. Tests: `GovernorTest.twoFpsStepsDownAndKeepsStepping`,
+  `GfxTunerTest.twoFpsStepsDownAndComesBack`.
+- **S4: 2026-12-13 — the same `dest` miss also at 720×1280 and 800×1280.**
+  `am start -S … --es dest settings/cloud` logged `dest: settings/cloud ->
+  settings/cloud` and showed the Overview; one later start (not `-S`) at 800×1280
+  went straight to the page. The emulator was starved (host CPU 100 %), so it may
+  be about timing. Same place as G4's entry.
+- **S4: 2026-12-13 — CompanionService can miss Android's 10 s `startForeground`
+  deadline and the app crashes.** logcat on emulator-5574, starved (graphics HALs
+  and systemui at 392 % sys): `FATAL EXCEPTION: main … ForegroundServiceDidNotStartInTimeException:
+  Context.startForegroundService() did not then call Service.startForeground()`
+  (14:17:39, pid 3307). `CompanionService.start/mic` (`startForegroundService`,
+  :205-206) → `startForeground` (:224, :230). A slow head unit at boot could hit the
+  same thing. Not traced: it is not known what runs before :224 in `onStartCommand`.
+- **G5: 2026-12-13 — the car view's loop blocks the main thread while the GPU
+  compiles.** After 10 frames Filament skips (`beginFrame` false),
+  `FilamentCarView`'s loop calls `engine.flushAndWait()` on the main thread. On
+  the emulator, opening «Порівняння» (three views, new material variants) the
+  backend thread sat in `glLinkProgram` for minutes and the main thread waited in
+  `Engine.nFlushAndWait` from `FilamentCarView$frame$1.doFrame` the whole time
+  (`debuggerd -j`, 14:51 → 15:03: no app log line, then the pictures came). On a
+  weak unit a first visit with new variants could freeze the UI the same way.
+  `carview/FilamentCarView.kt` (the `skipped >= 10` branch).
+- **S2b: 2026-12-13 — ArduinoJson 7.4 keeps a `const char[N]` by pointer
+  (as a literal), so `doc["k"] = constStruct.charArray` dangles once the struct
+  dies before serialisation.** Bench 1.21.0 (3ea5fd7): GET /api/cloud answered
+  `cats[].sha` with stack garbage; fixed in `src/net/CloudModel.h` (`str()`),
+  test `test_build_copies_every_string`. Not swept: other JSON writers in `src/`
+  that assign a char-array member through a const struct/reference
+  (`ArduinoJson/Strings/Adapters/RamString.hpp`: `StringAdapter<const char (&)[N]>`
+  sets `isStatic`). A `(const char*)` makes it copy.
+  Swept 2026-12-13 (orchestrator, read-only audit): no other dangerous site in
+  `src/`. Only a CONST `char[N]` is kept by pointer (a non-const array and a
+  mixed-size ternary are copied). Left: `src/app/CarRules.cpp:175,178`
+  (`o["sig"] = e.rule; o["text"] = e.text;` through `const AlertEntry&`) is safe
+  today because both callers (`LinkSession.cpp:458`, `WebUiMap.cpp:940`)
+  serialise in the same scope, and becomes the same bug for a caller that does
+  not. `WebUiMedia.cpp:226-228`'s comment says `pn["bits"]` is kept by pointer;
+  the cast makes it copy. `CarFile.cpp:22 copied()` and `CloudModel.h:58 str()`
+  are the same helper twice.
 
 ## Open
 
@@ -1002,7 +2618,7 @@ after another, each researched, planned, then implemented.
   (fine-grained, Contents read/write on that one repo) is in NVS `logpush`,
   never sent back. One job at a time with GhOta, on the network worker
   (`src/net/NetJob.*`: both move mbedTLS to PSRAM, a global). Плата → «Логи в GitHub»;
-  `src/net/LogPush.*`, routes `/api/logpush` (`WebUiLogPush.cpp`), `[push]`
+  `src/net/LogPush.*`, its route (`WebUiLogPush.cpp`; `/api/cloud` since 1.21), `[push]`
   lines. `FEATURE_LOG_PUSH` on the T-2CAN envs. Open: a token per board does
   not scale to other people's boards (owner's plan); that needs an ingest
   service that issues per-board keys. The previous boot's flash log is not
@@ -1030,6 +2646,104 @@ after another, each researched, planned, then implemented.
   brought it back. Fifteen runs after, burst and edge sizes included, never
   did it again. If it comes back: the `[usb]` lines, `/api/status` `usb`, and
   whether `tud_vendor_n_available` stays 0 (the OUT endpoint not re-armed).
+
+- **gs_usb (candleLight) for CAN, after 2.0 (owner, 2026-12-14).** 2.0
+  carries CAN frames on the MO link (`docs/design/megaopen-2.0.md` §14,
+  decision 8). Later: a second USB interface speaking gs_usb, so a Linux PC
+  sees the board as `can0` with no driver and the app's driver also works
+  with off-the-shelf adapters (CANable); the board's tx firewall stays.
+  ~32 h board + app.
+
+### Companion: PiP dashboard (owner 2026-12-10)
+
+Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
+
+- **PoC first.** The 3D car page from BoardLauncher (its author's
+  permission, 2026-12-10; `android/app/src/main/assets/car/`, see its
+  `AUTHORS.md`) in a Companion screen that can go to PiP. Answers: smooth,
+  fast, good-looking on the DUDU7? Measure FPS, first frame, memory, heat.
+  BUILT 2026-12-10 on Filament instead of the WebView: module
+  `android/carview`, Companion `car/` (CarActivity with PiP, CarFeed from
+  the canbox via com.syu.ms + the board, settings). Left: the car test
+  (checklist in the plan), lighting tuning, the boost graph (no source).
+- **Renderer: three.js (WebView) or Filament.** The author reports the page
+  hangs on weak head units. First: the model to 50-70k tris, fewer
+  materials, the page's `HU.setGraphics` (fps, scale, reflection) lower;
+  Filament (native, the same .glb) if still slow, 3-5 evenings.
+- **Lights on the model**: dipped, main, indicators, hazards (both
+  indicators), front/rear fog, position, brake — from CAN (the board's
+  signals). Check `steer` units and the indicator latch on the car.
+- **Doors and boot** open/close on the model (`door_*`, `boot`).
+- **Roof** (CC): the board decodes `roof_pos` from `0x684` b1.0/3 (0 closed, 1 stowed,
+  2 closing, 3 opening; DF_HYPOTHESIS: **not measured in the car yet**, test sheet step 7
+  in `docs/car-test-can-signals.md`; the canbox has no roof, so it needs the board).
+  The CC body (Settings › Body) now follows it: closed → the sedan model, stowed → the CC
+  model, with a dip to black between (a fade, not a fold; moving/no signal keeps the model).
+  To do: (1) measure `roof_pos` on the car (values, and whether `0x684` is the CC's roof at
+  all; the old note said "not on CAN, from the ESP32 LINK"); (2) the real fold: the roof
+  as its own node(s) in the .glb (two panels fold into a V into the boot; one piece cannot
+  fit the 1 m deck) with `CarState.roof` 0..1 instead of the two models.
+- **Road marks** at the sides move with the speed and bend with the steering.
+- **Speed** in figures, **boost** as a graph. Boost has no source yet: a
+  MAP sensor on the board's ADC or the ESP32 LINK (owner to choose).
+- **Touch**: the car turns with a finger (orbit, zoom, reset).
+- **Status icons beside the car**: lights, handbrake, heater (ТЕН), tyres.
+- **Settings screen** for the mode (what shows, colours, graphics level,
+  graph span, PiP size).
+- **Mégane II CC phase 1 model** (next after Filament): full parity, roof
+  folded and up, animated; Claude finds the references. Before it, other
+  ready models (a hatch, a Mégane III) selectable for an experiment.
+- **Number plates** with the owner's text on the model.
+- **Filament driving scene**: done 2026-12-10 (skyline, lanes, edges, chase
+  camera; no traffic by the owner's call). Steering sign to check in the car.
+- **3D model**: PoC on the author's Grand Tour (estate); later the CC body
+  (draw in Blender over the hatch, adapt, or buy the Swan3DStudios CC).
+- **Data without the board**: the head unit's own canbox (Raise via
+  `com.syu.ms`) as the first source, the board/LINK only for what the
+  canbox lacks; so other Mégane owners can use it with no board. Research
+  how an app reads `com.syu.ms` without root (`dudu7-lab`).
+- **BoardLauncher with the author**: the launcher mode stays (for other
+  Mégane owners); take canbox data when a canbox is there, work with no
+  board at all. Needs the launcher's source from its author.
+- **iTPMS review**: what it can tell, wheel slip from the wheel-speed
+  spread, tyre pressure estimate; show it on the dashboard
+  (`src/vehicle/Itpms.*`).
+  STARTED 2026-12-11 in the app (owner: no calibrate button, learn by itself,
+  spare the board): `car/ItpmsAuto.kt` + tests, run by CompanionService from
+  the board's raw `wheel_*`: steady straight windows of 2 km, normal learnt over
+  30 km (median), yellow at +0.35 % for 3 windows, orange at +0.7 %, relearn when
+  two wheels jump; saved in SharedPreferences `itpms`. Shown in the car screen's
+  telemetry panel. Left: thresholds checked on real drives (the logs), the
+  board's own Itpms (manual calibration) retired or kept as a fallback, an
+  alert (voice/window) when a wheel turns orange. Needs the board: the canbox
+  has no wheel speeds (Raise RAV4 0x25 only carries the TPMS screen out).
+- **Telemetry panel** (2026-12-11): small graphs (speed, rpm, throttle,
+  boost, coolant, battery, lateral g) and the wheels; boost has no source yet.
+- **Door window over every app** (2026-12-11, `service/DoorWindow.kt`):
+  checked in BlueStacks; left to check in the car.
+- **Door window and the bonnet** (2026-12-11): reacts to the four doors and
+  the boot (`Door.BOOT`, view from behind). NOT the bonnet: `Door` has no
+  HOOD, the model has no hood node (3D work, #288-#290) and the car has no
+  source (`bonnet` signal exists, no factory row; bind by hand if a contact
+  exists, `docs/hu-decoder.md` §2a). Needs: the contact on CAN or a wire, a
+  hood hinge in the glb, `Door.HOOD` + `CarFeed` + a "front" view.
+- **Telemetry graphs without a source** (2026-12-11). Have and drawn: speed,
+  rpm, throttle, coolant, battery, lateral g, yaw rate (ESP, 0x2A0), wheel
+  spread (ABS wheel speeds 0x284/0x285, the iTPMS's input). Missing:
+  **boost / MAP** (no CAN frame decoded, `boost` has no board signal: needs a
+  MAP sensor on an ADC or the ECU's frame found in a capture); **ABS / ESP
+  intervention flag** (no bit decoded in 0x284/0x285/0x2A0: needs a capture
+  of an ABS stop on a gravel / wet road to find it); per-wheel iTPMS deviation
+  graph (the numbers are on the panel, the history is not kept: `ItpmsAuto`).
+- **Test bench**: BlueStacks (Android 9, 1920x1080, adb 127.0.0.1:5555) runs
+  one app + one PiP only; the launcher + 3 PiP layout needs the Android 14
+  emulator (freeform) or the DUDU.
+- **Handbrake / lights warnings**: on the intent to drive (gear, clutch,
+  throttle, engine running), not on speed; lights at once. See Findings
+  2026-12-10.
+- **Heater (ТЕН) signal**: does the car have one, when on/off (guess: engine
+  on + blower on + coolant under N °C). CAN frame or the climate diag read;
+  else a derived "probably on". See Findings 2026-12-10.
 
 ### Build / code health
 
@@ -1076,6 +2790,184 @@ after another, each researched, planned, then implemented.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **2026-12-15 (full CAN bench): a stop-frame waiting out the minute was read
+  after its flag had gone** (57 00 into a blackbox slot, the next real rise
+  waiting another minute for it; checkinj on -> no 17 FF 00 in 15 s). bd921dd:
+  dropped when its flag falls (test_diag). Bench after it: checkinj on ->
+  17 FF 00 in 15-69 ms at engine 150/250/500 ms.
+- **2026-12-15: the 1.23.7 cantest's BDIAG1 decode** (bits 0-7 read as
+  NBIT0.., they are EFMSGCNT). dd5ebcf: `CanWire::bdiag1Text`, flags from bit
+  16, used by the probe, test_canwire with the bench's readings.
+- **2026-12-15 (full CAN bench): the engine stop-frame starved by the app's
+  engine poll.** Check Injection with Companion's engine watch on (every 1 s):
+  `[diag] engine stop-frame (flag 181, 3 of 8)` logged, then no `17 FF 00` on
+  the bus for 45 s+: the app's port came first and its hold on 0x7E0 (10 s
+  after each request) never ran out. Fixed: the stop-frame is `urgent` (the
+  hold does not stop it) and first in CarDiag's order (test_scheduler
+  `test_the_stop_frame_goes_first_through_an_app_polling_the_engine`).
+- **2026-12-15 (full CAN bench): negative signal ages.** `/api/map?live=1`
+  ages 4294967293 for values the car task stamped after the reader's `now`;
+  the glass's `ageMs <= STALE_MS` read them as stale. `State::since` clamps
+  at 0 (test_vehicle `test_a_value_stamped_after_the_readers_now_is_fresh`).
+- **2026-12-15 (owner): Companion's engine watch from 150 ms.** Intervals in
+  ms (`PollConfig.intervalMs`, the file's `intervalMs`; the seconds' file is
+  read once and written back), chips 150/250/500 ms + seconds, the interval a
+  floor from a reply to the next request, never two out; «Моніторинг» shows
+  req/s and the last reply's ms (PollConfigTest, PollClientsTest,
+  PollSchedulerTest `aClimateReadLandsOnItsPaceBesideA150MsEngineWatch`).
+- **The recovery image hung for good after a broken USB OTA** (finding
+  2026-12-15, bench/canprobe 25e8767; cause still open, see Findings). The
+  hang now becomes a restart into recovery (docs/design/megaopen-2.0.md §14
+  1b): task WDT 5 s with panic on the loop task, IDLE0 and IDLE1; liveness
+  probes through `usbd`'s queue and httpd's work queue; the AP checked; the
+  OTA session's 30 s idle timeout also restarts the image; an unfinished
+  transfer erases ota_0's first sector (`main` false across the reset). All
+  of it lands in recovery again with its `why`; main's crash counter never
+  sees it. `src/boot/RecoveryGuard.h` (tested in `test_boot`),
+  `src/recovery/RecoveryWatch.cpp`, `OtaFlash.cpp`, `RecoveryLink.cpp`.
+  Built (env:recovery, env:t2can), host-tested; not yet on a board.
+- **The rc main's first boot after an OTA panicked: ipc0 overflowed**
+  (finding 2026-12-15, boot 1979; `41d31e2`). Root cause: the car task's
+  first `attachInterrupt` (ACAN2517FD::begin, from Mcp2518Source::begin)
+  installs IDF 4.4's GPIO ISR service through `esp_ipc_call_blocking`
+  (gpio.c:541): `esp_intr_alloc` and its poisoned heap allocation run on
+  ipc0's 1 kB stack (CONFIG_ESP_IPC_TASK_STACK_SIZE 1024, baked into the
+  prebuilt SDK: espressif32@6.13.0 / Arduino 2.0.17 has no custom_sdkconfig,
+  raising it means rebuilding the framework's libraries), and an interrupt
+  frame landing there runs it past the end. The coredump writer then ran on
+  the same stack (the DoubleException, the second fault). Same signature in
+  13 of mo-4580's 1.23.4 dumps (`dist/diag/mo-4580-2026-12-14-crash/`,
+  DebugException = the stack-end watchpoint, ipc0 at priority 4 = the car
+  task's, the car task in `gpio_install_isr_service`). Measured with a probe
+  build: ipc0 156-236 B free after that install, 204-268 B with the fix.
+  Fix: `src/board/GpioIrq.cpp` replaces the core's weak attachInterrupt
+  family with one GPIO interrupt allocated on the caller's own stack (no
+  IPC); `gpio_install_isr_service` is no longer linked; check_rules fails on
+  IDF's GPIO ISR service in src/. Board (mo-4580, OTA through the recovery,
+  first boot read over the link): five cycles of the fix build (boots
+  1995-2003) and five of the rebuilt rc main `867ff06` (boots 2006-2014),
+  reset `sw`, crashes 0 every time; ipc0 204-268 B free after the car's begin.
+- **mo-4580's recovery was `642434e-dirty` / fw 1.23.7** (finding
+  2026-12-15 (8)): the rc recovery (`867ff06`, fw 2.0.0) written at 0x10000
+  with esptool (MAC checked, hash verified, nothing else written); its HELLO
+  says 2.0.0. NVS read back after: kmC 263462, svO 263323, svB 26400, svS
+  26250, svK 1, as before.
+- **`usb_link.py` died on an old main's HELLO, the re-enumeration after OTA
+  and its own exit** (finding 2026-12-15 (1); `f9f3fdd`): lenient JSON,
+  retries on USBError while the board comes back, the reader stopped before
+  libusb frees the device (that was an access violation / exit 127 on every
+  run), a cp1252-safe stdout; `crash [prefix]` saves last words + coredump.
+- **The app's polls were refused with the OBD adapter off** (finding
+  2026-12-15 (3); `b851fe7`, `64900a9`): decision 9b, the read tier on a pair
+  goes for DIAG_REQ whatever the switch; ELM, 0x7DF and the modify tier stay
+  behind it. The app shows `refused` and the code on the client in
+  «Моніторинг».
+
+- **HELLO_ACK's `name` was garbage** (finding 2026-12-15; `722ec31`,
+  feat/bench-avd): `main.cpp` setup() built the name in `char name[40]` on
+  its stack and `Link::Session::begin` kept the pointer, so HELLO_ACK sent
+  whatever later reused that stack. The session now owns a copy
+  (`Link::BoardName`, 40 B; `test_board_name_is_a_copy`). Audited: the other
+  stored `const char*` (task names, the recovery's `Facts::ssid`) are
+  literals or static storage. `tools/usb_link.py` and the app
+  (`Mo.helloJson`, `MoTest.aHelloWithABadNameStillReads`) read a name that
+  is no UTF-8 with replacement characters instead of failing.
+
+- **The app crashed on its first poll: `ddt/x84.json.gz` not in the APK**
+  (finding 2026-12-14; `05f9c0e`, feat/bench-avd): the build unpacks a `.gz`
+  asset and drops the extension. The asset is `ddt/x84.json.gzip` end to end
+  (`tools/gen_ddt_subset.py`, `Ddt.ASSET`); the unit tests get the build's
+  merged assets (`mo.packagedAssets`) and `DdtPackagedTest` fails when the
+  package lacks the file the app opens. AVD + fake board: the engine watch's
+  `21 A0` goes out every 10 s, no crash.
+- **A pipe dying during the HELLO wait stopped the connection loop for good**
+  (finding 2026-12-14; `05f9c0e`): `LinkSession.close` now fails the wait with
+  an IOException and `open()` returns null, so only that attempt ends (USB,
+  and `BleLink.once` the same). `BoardConnectionTest` runs the real loop over
+  the bench's socket: a pipe cut after HELLO, and the link closed during the
+  wait, both come up on the next try; both fail on the code before.
+- **The 2.0 main image's boot loop on mo-4580 (and 1.23.4's): `Screen::load`
+  built a 53 kB `Profile` on net_svc's stack** (finding 2026-12-14; `f8acf96`).
+  The board's screenMode is street, so at boot net_svc loads the built-in
+  "street" profile (ScreenStore refresh); `p = Profile();` made a 53,540-byte
+  temporary on a 6 kB stack and its memset ran from 0x3fcaa1c8 up over the
+  knobs/hu/ui stacks and TCBs and the panel's CarminatDisplay (the zeroed
+  vtable in `Panel::pump`). The bench never loads a profile at boot. Proof:
+  the panic text kept in the RTC last words by a diagnostic image, "Stack
+  canary watchpoint triggered (net_svc)", PC in ROM memset, A2=0x3fcaa1c8,
+  A3=0, A4=0xd124, caller `Screen::load` (ScreenProfile.cpp:568); a store
+  watchpoint on the vtable never fired (the zeroing came from the memset in
+  net_svc's overflowed frame on core 0) and the end-of-stack watchpoint
+  fires only when the memset reaches it, after the damage. Fixed: built in
+  place (frame 672 B); `test_loading_a_profile_fits_net_svcs_stack` measures
+  load()'s stack, 56,208 B before. The knobs blob lead was not it: 116 B is
+  `Knobs::Config::BLOB_SIZE`, and `Preferences::getBytes` refuses a longer
+  blob. On the board after the fix: main up 296 s and 216 s, the street
+  profile drawn at 0.9 s, `crashes` unchanged. Also: the recovery image no
+  longer overwrites the main image's last words (its RTC no-init now
+  reserves them at 0x50000000; before, the IDF's `s_rtc_last_ticks` sat on
+  their header), so a main boot after recovery sends them (seen: `lw` 4029);
+  recovery's own `lw` stays 0 (it sends none).
+
+- **No capture of an engine start at power-on** (finding 2026-12-13; 1.23.5):
+  `Capture::begin()` no longer reads /cap in `setup()`; capwr does it first,
+  while frames queue in the RAM ring from the car's first one. Bench
+  (mo-8428, 1.23.4): `[can2] MCP2518FD listen-only` at 4.14 s with 67 files
+  (scan 2.4 s); the car's 122 files took 6.9 s (9.2 s). Measured on 1.23.5:
+  see its CHANGELOG entry and the release note.
+
+- **The OBD adapter's own ISO-TP beside `Diag::Exchange`** (2026-12-13): both
+  are wrappers over `Diag::IsoTp` now (`cb0e9e1`, before 1.22.2). Not yet seen
+  against a real ECU since.
+
+- **Cloud: `LogPush::View::name` holds a whole name** (2026-12-13, S2
+  c096101): `NAME_BYTES + 1` (24 UTF-8 characters, up to 96 bytes), not
+  `NAME_CHARS + 1`. Closes the S2 finding «S-NAME's `View::name[25]`».
+- **Cloud: `Cloud::NAME_MAX` renamed `NAME_CHARS`** (2026-12-13, S2 c096101):
+  it met `<limits.h>`'s `NAME_MAX` macro after `Arduino.h`; the include-order
+  workaround in `WebUiCloud.cpp`/`Cloud.cpp` went at the S1 merge. Closes the
+  S1 finding.
+- **Cloud: only the file being sent says busy** (2026-12-13, S2 9bb44a4):
+  `CfgSync::view` compares `s_running` with the file
+  (`src/net/CfgSync.cpp`), so `/api/cloud` no longer shows all three
+  «sending» while one runs. Closes the S1 finding.
+- **Cloud: `e.sync_no_token` points at «Хмара»** (2026-12-13, S3 1f7ce8a):
+  en/uk name the card «Хмара» on «Плата», not «Логи в GitHub». Closes the S1
+  finding.
+- **Companion: the old screens are gone** (2026-12-13, P07 on
+  `feat/companion-v2`): HomeScreen, MoreScreen (with its second copy of the
+  update, `UpdatesSection`, and the `upd_*` strings), VoiceScreen,
+  ItpmsSettings, CarSettingsSheet, Telemetry, CarControls deleted; `showFps`
+  and the `car_doorWindow` read dropped; 67 unused strings removed (lint
+  `UnusedResources` 0). Closes the P03 finding «MoreScreen.UpdatesSection is a
+  second copy of the update».
+- **Companion: CarLook's KDocs** (2026-12-13, P07): `doorOpacity` has its own
+  comment again (it sat on `doorCarOnly`), `pageOpacity` says the overview's
+  cards over the car in portrait («Прозорість карток»); the old
+  `car_page_opacity` string is gone. Closes the two P04 findings.
+- **Companion: comments pointing at deleted files** (2026-12-13, P07):
+  `Sig.WHEEL_SPREAD` names `withDerived` in `Measures.kt`; the "copied from"
+  notes say "the old …" for the screens that are gone.
+- **Companion: the app waits for the board's confirm** (2026-12-12, P03 on
+  `feat/companion-v2`): `BoardFlash.flash` is Ok only once `/api/status` has
+  the release's tag and `ota.trial` false (`BoardFlash.confirmed`), so the app
+  never installs itself while the board's image can still roll back
+  (`UpdateRunner` Step.BoardConfirm; BoardFlashOtaTest, UpdateRunnerTest).
+- **Companion: the car code tidied** (owner's «бардак», 2026-12-11; done on
+  `feat/companion-v2`, P01–P07): one `CarFeed` in `AppGraph` (the service and
+  every screen share it), the look in DataStore `Settings` (`CarLook`, no
+  `CarPrefs`), the scene in `car/stage` (`CarStage`, `CarHud`,
+  `LookApplier`), `CarActivity` down to PiP and the launcher's slot (211
+  lines), the settings in Settings › Машинка: вигляд / поведінка, the hand in
+  Service › Машинка вручну; no `carOverride` hook, no `car_test_*` strings.
+
+- **Companion: door window closes** (2026-12-11, `service/DoorWindow.kt`
+  `ShutTimer`): the 2 s close timer starts once, on open → shut, not on every
+  frame (`ShutTimerTest`); BlueStacks: gone within 4 s of «Car data».
+- **Companion: board link badge** (2026-12-11, `car/LinkBadge.kt`): way (USB /
+  BLE / WiFi / no board) + age of the last answer, green ≤ 3 s, yellow, red
+  at 60 s or no board; on the car screen, in PiP and on Home (`LinkBadgeTest`).
 
 - **Nothing older firmware stored is kept or read** (1.9.0): schema v4 turns
   `funcReg` into `panelRole` and removes it, the car screen's index keys,
@@ -1197,3 +3089,24 @@ after another, each researched, planned, then implemented.
 - **The Text-layout marquee wrote into an open popup's frame** (seen on camera):
   the Text layout no longer repaints while a popup is up.
 - **Track splash** uses the OEM fullscreen geometry: three full rows.
+
+## Log reviews
+
+Which board logs (`Barbedx/megaopen-logs`) have been read, so the next review
+starts after them. Newest at the bottom.
+
+- **2026-12-11** (repo at `d0257f5`, last push 2026-12-09 17:03). Board
+  `mo-4580` (the car), uploads 2026-12-01 .. 2026-12-09: `boot-00316`,
+  `00318`, `00320`, `00322`, `00323`, `00325`, `00327`, `00329`
+  (`coredump.bin`, not decoded), `00330`, `00331`, `00332`, `00334`,
+  `00336`, `00338`, `00339`, `00340` (all `NNNN.log`, `flash-NN.log`,
+  `status-NNNN.json`); `config/car.json`, `config/settings.json`; captures
+  `cap/0607`, `0991`, `1183` (2026-11-29), `1311`, `1503`, `1631`, `1695`,
+  `1759` (12-01/02), `2079`, `2143`, `2271` (12-03), `2335`, `2527` (12-07/09,
+  up to `r2576.bin`). For the menu only: `[menu]` lines of every older boot.
+  Not read: `mo-8428` (bench, last push 2026-11-07). Next review: `mo-4580`
+  from `boot-00341` and captures after `r2576`. Findings: the 2026-12-11
+  entries above (#292 menu, tyre check, crash, smaller things).
+- **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
+  .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
+  (2026-10-28). Nothing newer than `d0257f5` was in the repo.

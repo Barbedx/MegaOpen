@@ -5,6 +5,8 @@
 #include "KnobConfig.h"
 #include "KnobSource.h"
 #include "KnobLights.h"
+#include "KnobEvents.h"
+#include "LedOverride.h"
 #include "LedStrip.h"
 #include "../keys/KeyAction.h"
 
@@ -65,6 +67,14 @@ namespace Knobs
         using SleepFn = bool (*)();
         void setSleepSource(SleepFn f) { _sleep = f; }
 
+        // ---- the app over MO (mo-protocol-2.0.md §14), any task, zero wait ----
+        // The knob events since the last take (at most KNOB_MAX, oldest first).
+        uint8_t takeEvents(KnobRec* out);
+        // LEDS: the app's colours for a duration; mode Off hands the rings back
+        // (also what the link going down sends). Four wait for the knob task;
+        // a fifth replaces the fourth (the newest is never lost).
+        void leds(const LedCmd& c);
+
         Config config();
         void   setConfig(const Config& c);
         Live   live();
@@ -110,9 +120,15 @@ namespace Knobs
         int               _regId = -1;      // App::Tasks entry; written before the task starts
     public:
         // Knob task stack high-water mark (the [stk] line, app/NetHooks).
-        uint32_t stackFree() const { return _task ? (uint32_t)uxTaskGetStackHighWaterMark(_task) : 0u; }
     private:
         uint32_t          _dropped = 0;
+
+        static void noteThunk(const KnobRec& r, void* self);
+        portMUX_TYPE      _mux = portMUX_INITIALIZER_UNLOCKED;
+        EventLog          _kev;                 // under _mux
+        static constexpr uint8_t LED_BOX = 4;
+        LedCmd            _ledBox[LED_BOX];     // under _mux
+        uint8_t           _ledN = 0;
 
         Source   _src;
         Lights   _lights;

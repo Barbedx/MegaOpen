@@ -1,0 +1,271 @@
+package ua.megaopen.companion.diag.poll
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.megaopen.companion.ddt.DdtAsset
+import ua.megaopen.companion.ddt.DdtDecode
+import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.DiagReq
+
+/** The poller's sources: what each asks, in what order and at what pace, and what it puts. */
+class PollClientsTest {
+    private val sig = LinkedHashMap<String, Int?>()
+    private val sink = SigSink { n, v -> sig[n] = v }
+
+    private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
+
+    /** Ask [c] at [now] and answer with [r]; the request asked. */
+    private fun step(c: PollClient, now: Long, r: (DiagReq) -> DiagReply): DiagReq? {
+        val q = c.due(now) ?: return null
+        c.done(q, r(q), now, sink)
+        return q
+    }
+
+    // ---- the climate ------------------------------------------------------------------------
+
+    private val c1 = "61C1" + "00".repeat(6) + "8C" + "64" + "00"    // cabin byte 9 = 0x8C: 30.0 °C; sun 0x64*3
+    private val p90 = "6190" + "0A" + "00" + "00"                    // AUTO, 20.0 °C
+
+    private fun climateEcu(q: DiagReq): DiagReply = when (q) {
+        ClimateClient.C1 -> ok(c1)
+        ClimateClient.OPEN -> ok("50C0")
+        ClimateClient.R90 -> ok(p90)
+        ClimateClient.TP -> ok("7E01")
+        else -> ok("5081")
+    }
+
+    @Test fun climateReadsTheCabinThenThePanelInItsSession() {
+        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
+        assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
+        assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
+        assertEquals(300, sig["cabin_temp"])
+        assertEquals(300, sig["clim_sun"])
+        assertEquals(200, sig["clim_set"])
+        assertEquals(0, sig["clim_blower"])
+        // between passes: the tester present every 2 s, nothing else
+        assertNull(c.due(2000))
+        assertSame(ClimateClient.TP, step(c, 2020, ::climateEcu))
+        assertNull(c.due(4000))
+        // the next pass at 5 s: the session is open, no 10 C0
+        assertSame(ClimateClient.C1, step(c, 5020, ::climateEcu))
+        assertSame(ClimateClient.R90, step(c, 5030, ::climateEcu))
+        assertEquals("live", c.state)
+    }
+
+    @Test fun climateWithoutTheSessionReadsTheCabinOnly() {
+        val c = ClimateClient().also { it.session = false; it.configure(true, 5000L, 0, sink) }
+        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
+        assertNull(c.due(4999))
+        assertSame(ClimateClient.C1, step(c, 5000, ::climateEcu))
+        assertNull(sig["clim_set"])
+    }
+
+    @Test fun climateReopensTheSessionAfterNotInSession() {
+        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        step(c, 0, ::climateEcu); step(c, 10, ::climateEcu)
+        assertSame(ClimateClient.R90, step(c, 20) { DiagReply.Negative(0x80) })
+        assertSame(ClimateClient.C1, step(c, 5020, ::climateEcu))
+        assertSame(ClimateClient.OPEN, step(c, 5030, ::climateEcu))
+    }
+
+    @Test fun aRefusedSessionLeavesThePanelOut() {
+        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        step(c, 0, ::climateEcu)
+        assertSame(ClimateClient.OPEN, step(c, 10) { DiagReply.Negative(0x12) })
+        assertSame(ClimateClient.C1, step(c, 5010, ::climateEcu))
+        assertNull(c.due(5020))
+    }
+
+    @Test fun climateBacksOffAfterThreeSilences() {
+        val c = ClimateClient().also { it.session = false; it.configure(true, 2000L, 0, sink) }
+        var t = 0L
+        repeat(3) { assertSame(ClimateClient.C1, step(c, t) { DiagReply.Timeout }); t += 2000 }
+        assertEquals("backoff", c.state)
+        assertNull(c.due(t))
+        assertSame(ClimateClient.C1, c.due(4000 + PollClient.BACKOFF_MS))
+    }
+
+    @Test fun climateOffClosesItsSessionAndClearsItsSignals() {
+        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        step(c, 0, ::climateEcu); step(c, 10, ::climateEcu); step(c, 20, ::climateEcu)
+        c.configure(false, 5000L, 30, sink)
+        assertTrue(sig.filterKeys { it in c.signals }.values.all { it == null })
+        assertSame(ClimateClient.CLOSE, step(c, 40, ::climateEcu))
+        assertNull(c.due(50))
+    }
+
+    // ---- the indicators -----------------------------------------------------------------------
+
+    @Test fun indicatorsPassAndTheirSignals() {
+        val c = IndicatorsClient().also { it.configure(true, 30000L, 0, sink) }
+        val r14 = ByteArray(22).also { it[0] = 0x61; it[1] = 0x14; it[5] = (0x40 or 0x10).toByte() }
+        val ecu = { q: DiagReq ->
+            when (q) {
+                IndicatorsClient.R14 -> DiagReply.Ok(r14, 0)
+                IndicatorsClient.R15 -> ok("6115012C0190")
+                else -> ok("50C0")
+            }
+        }
+        val seq = (0..3).map { step(c, it * 10L, ecu) }
+        assertEquals(listOf(IndicatorsClient.OPEN, IndicatorsClient.R14, IndicatorsClient.R15, IndicatorsClient.CLOSE), seq)
+        assertEquals(2, sig["ind_fault_l"])   // left lamp out
+        assertEquals(1, sig["ind_fault_r"])   // right open
+        assertEquals(300, sig["ind_cur_l"])
+        assertEquals(400, sig["ind_cur_r"])
+        assertNull(c.due(29_000))
+        assertSame(IndicatorsClient.OPEN, c.due(30_030))
+    }
+
+    @Test fun aRefusedFaultReadStopsTheIndicators() {
+        val c = IndicatorsClient().also { it.configure(true, 30000L, 0, sink) }
+        step(c, 0) { ok("50C0") }
+        step(c, 10) { DiagReply.Negative(0x11) }
+        assertEquals("stopped", c.state)
+        assertNull(c.due(1_000_000))
+        c.configure(false, 30000L, 0, sink); c.configure(true, 30000L, 0, sink)
+        assertSame(IndicatorsClient.OPEN, c.due(0))
+    }
+
+    // ---- the engine watch ---------------------------------------------------------------------
+
+    private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
+
+    @Test fun engineWatchReadsA0A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
+        val asked = ArrayList<String>()
+        var t = 0L
+        while (asked.size < 9) {
+            val q = c.due(t)
+            if (q == null) { t += 100; continue }
+            asked += q.hex
+            t += 40                                                  // the reply 40 ms later
+            c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+            assertNull(c.due(t + 999))                               // the interval is a floor from the reply
+            t += 1000
+        }
+        assertEquals(listOf("21A0", "21A2"), asked.subList(0, 2))
+        assertEquals(listOf("21A0", "21A2"), asked.subList(3, 5))
+        assertEquals(listOf("21A0", "21A2"), asked.subList(6, 8))
+        val rest = listOf(asked[2], asked[5], asked[8])
+        assertEquals(3, rest.toSet().size)
+        assertTrue(rest.none { it == "21A0" || it == "21A2" })
+        assertTrue(c.live.isNotEmpty())
+        assertEquals(40L, c.view(t).replyMs)
+    }
+
+    @Test fun engineWatchNeverAsksWhileOneIsOut() {
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val q = c.due(0)!!
+        // no reply yet: nothing more, however long (the board's timeout answers it)
+        for (t in listOf(150L, 1_000L, 10_000L)) assertNull(c.due(t))
+        c.done(q, DiagReply.Timeout, 10_000, sink)
+        assertNull(c.due(10_149))
+        assertTrue(c.due(10_150) != null)
+        // a queue held on a refusal gives it back: it comes again
+        c.notAnswered(10_200)
+        assertTrue(c.due(10_200) != null)
+    }
+
+    @Test fun engineWatchAt150MsShowsItsRate() {
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        var t = 0L
+        while (t < 10_000) {
+            val q = c.due(t)
+            if (q == null) { t += 10; continue }
+            t += 50
+            c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+        }
+        val v = c.view(t)
+        assertEquals(50L, v.replyMs)
+        // one request per 200 ms (50 reply + 150 floor) = 5 a second
+        assertEquals(5.0, v.reqPerS!!, 0.3)
+        assertEquals(1000L, PollConfig().interval(PollConfig.ENGINE_WATCH))
+    }
+
+    @Test fun engineBatteryByItsDdtName() {
+        val a0 = DdtAsset.req(engine, "21A0")
+        val reply = byteArrayOf(0x61, 0xA0.toByte()) + ByteArray(40).also { it[0] = 0xC8.toByte() }
+        val item = a0.items.first { EngineWatchClient.fold(it.name) == EngineWatchClient.BATTERY }
+        val want = Math.round(DdtDecode.number(DdtDecode.raw(reply, item)!!, item.data) * 100).toInt()
+        assertEquals(want, EngineWatchClient.battery(a0, reply))
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
+        step(c, 0) { DiagReply.Ok(reply, 0x7E8) }
+        assertEquals(want, sig["eng_batt"])
+        assertTrue(want in 1..2000)
+    }
+
+    @Test fun aRefusedEngineReadLeavesTheRotation() {
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
+        assertEquals("21A0", step(c, 0) { DiagReply.Negative(0x12) }!!.hex)
+        repeat(6) { i -> assertTrue(step(c, 1000L * (i + 1)) { q -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0) }!!.hex != "21A0") }
+    }
+
+    // ---- a block --------------------------------------------------------------------------------
+
+    @Test fun aBlockAsksItsIdentOnceThenItsCodesEachInterval() {
+        val def = Blocks.ALL.first { it.key == "abs" }
+        val c = BlockClient(def).also { it.configure(true, 60000L, 0, sink) }
+        assertEquals("2180", step(c, 0) { ok("6180" + "00".repeat(20)) }!!.hex)
+        assertEquals("17FF00", step(c, 10) { ok("5702012340") }!!.hex)
+        assertEquals(2, sig["dtc_abs"])
+        assertEquals(2, c.view(10).dtc)
+        assertNull(c.due(59_000))
+        assertEquals("17FF00", c.due(60_010)!!.hex)
+        assertEquals(0x740, c.due(60_010)!!.tx)
+    }
+
+    @Test fun aBlockStopsOnARefusedCodeReadOrThreeSilences() {
+        val c = BlockClient(Blocks.ALL.first { it.key == "roof" }).also { it.configure(true, 10000L, 0, sink) }
+        step(c, 0) { DiagReply.Negative(0x11) }           // 21 80 refused: skipped
+        step(c, 0) { DiagReply.Negative(0x11) }           // 17 FF 00 refused: stopped
+        assertEquals("stopped", c.state)
+        assertNull(c.due(1_000_000))
+        val d = BlockClient(Blocks.ALL.first { it.key == "upc" }).also { it.configure(true, 10000L, 0, sink) }
+        var t = 0L
+        repeat(3) { step(d, t) { DiagReply.Timeout }; t += 10_000 }
+        assertEquals("stopped", d.state)
+        assertNull(d.due(t + 100_000))
+    }
+
+    // ---- the DDT watch --------------------------------------------------------------------------
+
+    private fun row(name: String, ms: Int) = WatchRow.Row("744", "21C1", ms, 9, 0, 8, false, 5, 1, -400, name, "C", 1)
+
+    @Test fun watchRowsEachAtTheirPaceAndTheirValues() {
+        val rows = listOf(row("ddt_a", 1000), row("ddt_b", 3000))
+        val c = DdtWatchClient { rows }.also { it.configure(true, null, 0, sink) }
+        var asked = 0
+        var t = 0L
+        while (t <= 6000) {
+            c.due(t)?.let { q -> c.done(q, ok("61C1" + "00".repeat(6) + "8C00"), t, sink); asked++ }
+            t += 100
+        }
+        assertEquals(300, sig["ddt_a"])
+        assertEquals(300, sig["ddt_b"])
+        // a: 0..6 s every second; b: every 3 s
+        assertEquals(9, asked)
+    }
+
+    @Test fun aRefusedRowIsParked() {
+        val rows = listOf(row("ddt_a", 1000))
+        val c = DdtWatchClient { rows }.also { it.configure(true, null, 0, sink) }
+        step(c, 0) { DiagReply.Refused(7, "obd_addr") }
+        assertEquals("parked", c.rowState("ddt_a"))
+        assertNull(c.due(10_000))
+        assertEquals("stopped", c.state)
+    }
+
+    @Test fun watchCutIsTheBoardsCut() {
+        // byte 9, 8 bits, x0.5 - 40 as x10: 0x8C -> 300
+        assertEquals(300, WatchRow.cut(DdtDecode.parseHex("61C10000000000008C")!!, row("x", 1000)))
+        // signed 12 bits across two bytes, MSB-first from bit 4 of byte 3
+        val r = WatchRow.Row("7E0", "21A0", 1000, 3, 4, 12, true, 1, 1, 0, "y", "", 0)
+        assertEquals(-1, WatchRow.cut(DdtDecode.parseHex("61A00FFF")!!, r))
+        assertNull(WatchRow.cut(DdtDecode.parseHex("61A00F")!!, r))
+    }
+}

@@ -18,6 +18,7 @@ Runs as a PlatformIO `extra_scripts = pre:` hook (after gen_pages.py), and
 standalone (`python tools/version.py`) to print what it would stamp.
 """
 import os
+import re
 import subprocess
 import time
 
@@ -66,6 +67,11 @@ else:
         defines.append(("MEGAOPEN_BUILD", env.StringifyMacro(BUILD)))
         # The env name picks this image's asset in a GitHub release (src/net/GhOta.cpp).
         defines.append(("MEGAOPEN_ENV", env.StringifyMacro(env["PIOENV"])))
+        # The release workflow's tag (vX.Y.Z or vX.Y.Z-rcN): the image knows
+        # which rc it is (src/Version.h releaseTag). Anything else: none.
+        tag = os.environ.get("RELEASE_TAG", "")
+        if re.fullmatch(r"v\d+\.\d+\.\d+(-rc\d+)?", tag):
+            defines.append(("MEGAOPEN_TAG", env.StringifyMacro(tag)))
         return env.Object(node, CPPDEFINES=defines)
 
     ENV.AddBuildMiddleware(stamp)

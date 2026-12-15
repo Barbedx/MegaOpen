@@ -1,4 +1,5 @@
 #include "UiTask.h"
+#include "UiTaskOwn.h"
 #if FEATURE_DISPLAY_CAN
 #include "PanelOwner.h"
 #include "PanelMenu.h"
@@ -6,6 +7,9 @@
 #include "Rt.h"
 #include "../cfg/Config.h"
 #include "../diag/CanBench.h"
+#include "ScreenStore.h"
+#include "../display/BeatPane.h"
+#include "../display/CarIcon.h"
 #include "../display/PanelOps.h"
 #include "../display/PopupGate.h"
 #include "../display/TextFold.h"
@@ -13,6 +17,7 @@
 #include "../media/MediaRouter.h"
 #include "../media/HuMediaSource.h"
 #include "../media/AppMediaSource.h"
+#include "../media/AppBeat.h"
 #include "../utils/LogBus.h"
 #include "../ui/SignalText.h"
 #include "../vehicle/VehicleState.h"
@@ -42,408 +47,227 @@ namespace App
 {
     namespace Ui
     {
-        namespace
+        namespace Own
         {
-            using MegaOpen::PanelOps;
-            using UiWaits::Ticket;
-            using UiWaits::NO_TICKET;
-
-            constexpr uint32_t WAIT_MS   = 50;      // the pass rate with nothing to answer
-            constexpr uint8_t  UIQ_DEPTH = 16;
-            constexpr uint32_t LOG_MS    = 10000;   // the [ui] line
-
-            Deps s_d;
-            int  s_id = -1;
-
-            // ---- the UiQ: verdicts from the panel task --------------------------
-            StaticQueue_t          s_qBuf;
-            uint8_t                s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];
-            QueueHandle_t          s_q = nullptr;
-            std::atomic<uint32_t>  s_qDrops{0};
-
-            // What each render was for, and the ones still owed.
-            enum Tag : uint8_t { T_CLOCK = 1, T_PANE, T_ROWS, T_SPLASH, T_NOTIFY, T_PROBE, T_HIDE };
-            UiWaits::Waits    s_waits;
-            uint32_t          s_completions = 0, s_stray = 0;
-
-            // ---- the now-playing screen. Off until asked ----------------------
-            MegaOpen::MediaScreen g_media3;
-            bool                  g_mediaAuto = false;
-
-            // ---- the car screen: three signals, instead of now-playing --------
-            bool     g_carScreen = false;
-            uint8_t  g_carSig[3] = {Vehicle::SIG_COUNT, Vehicle::SIG_COUNT, Vehicle::SIG_COUNT};
+            // The state UiTaskOwn.h declares: defined here, once.
             uint8_t  g_carPreset = 0;   // Cfg::CarPreset
-            char     s_carSent[3][MegaOpen::PanelOps::STR_MAX] = {};
-            uint32_t s_carPaintMs = 0, s_carFullMs = 0;
-
-            // Scroll indicator beside the rows. Default none: now-playing is not a list.
             uint8_t g_mediaScroll = 0x00;   // carminat::kScrollNone
-
-            // "Newer data exists"; set by either source, cleared on this task
-            // before it reads under the source's own lock, so a racing set is
-            // seen on the next pass.
-            volatile bool g_mediaPending = false;
-            uint32_t      s_mediaLockMisses = 0;
-
-            // The rows render still owed an answer, and the paint floor's clock.
-            Ticket   g_rowsReq = NO_TICKET;
-            uint32_t s_lastPaintMs = 0;
-
-            // ---- the 48x48 pane, the graphic half of the same screen ----------
-            // A layer on 0x1F1 owning half the glass. Only setText and
-            // showInfoMenu leave it visible (Layout::Info, Layout::Text); menu
-            // and fullscreen cover it. See MediaPane.h.
-            MegaOpen::MediaPane g_pane;
-
-            // The next image is composed into s_paneNext; s_paneSent holds the
-            // last one taken by the library (which copies it): the sameness
-            // reference.
-            uint8_t  s_paneNext[MegaOpen::MediaPane::BYTES];
-            uint8_t  s_paneSent[MegaOpen::MediaPane::BYTES];
-            // In flight, or NO_TICKET. One pane at a time: rate-limits to the wire.
-            Ticket   g_paneReq = NO_TICKET;
-            uint32_t g_panesSent = 0, g_panesFailed = 0;
-            // Send the next composition even if byte-identical to the last posted one.
-            bool g_paneResend = false;
-            // Animation steps per delivered image — see Cfg::Settings::paneSpeed.
-            uint8_t g_paneSpeed = 1;
-            // Carousel. g_paneAuto comes from the settings; the deadline is this
-            // task's alone. 0 = not armed.
-            bool     g_paneAuto     = false;
-            uint16_t g_paneCycleS   = 30;
-            uint32_t g_paneCycleAtMs = 0;
-
-            // ---- the track splash ---------------------------------------------
-            // On a title change in the pane layouts (8 columns), a fullscreen
-            // title/artist/album takes the glass for g_splashMs. AMS sends
-            // attributes tens of ms apart, so the splash is owed for
-            // SPLASH_SETTLE_MS before it is composed.
             uint16_t g_splashMs      = 4000;     // 0 = off; from NVS, editable
             uint32_t g_splashDueMs   = 0;        // non-zero: owed at this time
             uint32_t g_splashUntilMs = 0;        // non-zero: on the glass until then
-            Ticket   s_splashReq     = NO_TICKET;
-            constexpr uint32_t SPLASH_SETTLE_MS = 300;   // AMS sends title, artist, album ~10-70 ms apart
-            inline bool splashUp(uint32_t now)
-            {
-                return g_splashUntilMs && (int32_t)(now - g_splashUntilMs) < 0;
-            }
-
-            // A phone notification, drawn as a fullscreen (the popup's frame gets
-            // overwritten by the Text marquee). Rides g_splashUntilMs. Written on
-            // the NimBLE task, drawn on this one: rows cross under g_notifyMux;
-            // g_notifySeq detects newer rows.
-            constexpr uint32_t NOTIFY_MS = 6000;
-            portMUX_TYPE g_notifyMux = portMUX_INITIALIZER_UNLOCKED;
-            bool     g_notifyDue = false;
-            uint32_t g_notifySeq = 0;
             bool     g_notifyPolite = false;   // the owed one waits out glassHeld()
-            char     g_notifyRows[3][MegaOpen::MediaScreen::ROW_MAX] = {};
-            Ticket   s_notifyReq = NO_TICKET;
-
-            // ---- who owns the glass right now ----------------------------------
-            // Held when the library accepts a deliberate screen (the count in
-            // PanelOps moves); the automatic repaints (media rows, pane,
-            // splash) stand down until it expires. A deadline, not a flag, so
-            // the media screen comes back on its own. g_glassHoldMs 0 = hold
-            // indefinitely. Repaints carry s_holdSeq, the count acted on:
-            // PanelOps refuses one decided before a newer deliberate screen.
-            uint32_t g_glassHeldUntilMs = 0;
-            uint32_t g_glassHoldMs = 10000;
-            uint16_t s_holdSeq = 0;
-            // True while a posted screen owns the glass. False on a fresh boot.
-            // The panel menu holds it while open, and nothing repaints a panel
-            // switched off from the menu.
-            inline bool glassHeld(uint32_t now)
-            {
-                if (PanelMenu::isOpen() || PanelMenu::panelOff()) return true;
-                if (!g_glassHeldUntilMs) return false;
-                if (!g_glassHoldMs) return true;            // held until explicitly released
-                return (int32_t)(now - g_glassHeldUntilMs) < 0;
-            }
-
-            // Push the clock to the panel (NVS, runtime-editable). Sources: the
-            // phone, and the head unit's 0x9D (see postHuClock).
-            bool g_autoTime = true;
-
-            // ---- the clock, as a tracked one-shot -------------------------------
-            // Latest HH:MM from the phone; pending until confirmed drawn.
-            char     g_clockHhmm[5] = {0};
-            bool     g_clockPending = false;
-            Ticket   g_clockReq     = NO_TICKET;
-            // Who set it last, and to what (GET /api/media clockSrc, clockAt).
-            ClockSrc g_clockSrc = ClockSrc::None;
-            uint16_t g_clockAt  = 0;
-            uint32_t g_clockSetMs = 0;
-            void clockFrom(ClockSrc src, uint16_t hm)
-            {
-                g_clockSrc = src;
-                g_clockAt = hm;
-                g_clockSetMs = millis();
-            }
-            // Earliest retry time; with the single request, stops a failing
-            // render owning the bus.
-            uint32_t g_clockNextMs  = 0;
-
-            // ---- the popup, as a deadline ---------------------------------------
-            // millis() to take the popup down, or 0. This task's alone: the keys
-            // task, macros and the web ask for it through g_armPopupReq.
-            uint32_t g_popupUntilMs = 0;
-            Ticket   s_hideReq = NO_TICKET;
-
-            // ---- requests from other tasks --------------------------------------
-            // One-shot slots, latest wins (app/OneShot.h). Taken at the top of
-            // every pass; nothing else writes the state behind them.
             OneShot<uint32_t> g_armPopupReq;      // take the popup down this many ms from now
             OneShot<uint8_t>  g_releaseGlassReq;  // hand the glass back to the repaints
             OneShot<uint8_t>  g_sceneReq;         // a macro's pane scene (MediaPane::Scene)
             OneShot<uint16_t> g_clockReqSlot;     // the head unit's 0x9D: hours << 8 | minutes
             OneShot<uint16_t> g_manualClockSlot;  // /api/display/clock, already posted
             OneShot<uint8_t>  g_splashNowReq;     // the media page's "splash now"
-
-            // ---- the key popup ---------------------------------------------------
-            // Shows what was pressed and what the head unit was told.
-            // Runtime-switchable. Shares g_popupUntilMs: the panel has one popup
-            // layer, so one deadline.
-            bool     g_keyPopup   = true;
-            uint16_t g_keyPopupMs = 2000;
-            std::atomic<uint32_t> g_keyPopups{0};
-
-            // ---- resyncs ---------------------------------------------------------
-            // PEER_ALIVE is not a health flag: set by the panel's ~1 Hz `69` ping
-            // and cleared on the next heartbeat (sync 0x0A and 0x08 are both
-            // healthy). What counts is losing FUNCSREG, when the peer deadline
-            // expires and the queue is cancelled.
             uint32_t g_resyncs = 0;         // times registration was lost since boot
-            uint32_t g_lastResyncMs = 0;
+            bool                  g_mediaAuto = false;
+            bool     g_carScreen = false;
+            uint8_t  g_screenMode = (uint8_t)Cfg::ScreenMode::BoxMedia;
+            bool     g_carIcon = false;
+            bool     g_screenAuto = false;
+            bool     g_carShown = false;
+            uint8_t  g_splashMode = (uint8_t)Cfg::SplashMode::Music;
+            uint32_t g_trackMs = 0;
+            bool g_paneResend = false;
+            bool     g_paneAuto     = false;
+            bool     g_notifyDue = false;
+            bool g_autoTime = true;
+            bool     g_clockPending = false;
+            bool     g_keyPopup   = true;
             bool     g_wasRegistered = false;
-            // The last resync, asked or automatic: 30 s between automatic ones.
-            uint32_t s_lastAutoMs = 0;
-            // Resyncs this task asked for and has not yet seen counted: they
-            // are not then logged a second time as "requested".
-            uint32_t s_ownResyncs = 0;
-
-            // ---- the panel's counts, as last acted on ----------------------------
-            uint32_t s_syncSeen = 0, s_clearsSeen = 0, s_resyncsSeen = 0;
-
-            // ---- the render circuit breaker --------------------------------------
-            // Consecutive delivery failures (PanelStatus::failStreak). A
-            // three-row screen is 14 frames; repainting into failures drove the
-            // controller to BUS_OFF on the bench. Past the threshold the repaint
-            // backs off to one attempt every few seconds until something completes.
-            constexpr uint16_t kFailStreakTrip = 5;
-
-            // ---- the bring-up self-test: text only once the panel has answered ---
-            uint32_t s_nextTryMs = 8000;
-            uint8_t  s_tries = 0;
             bool     s_ok = false;
             bool     s_wasListenOnly = true;
             bool     s_wasSynced = false;
-            Ticket   s_probeReq = NO_TICKET;
-
-            // Something was rendered this pass: the published busy() cannot know yet.
             bool s_postedThisPass = false;
-
-            // ---- what the web reads ------------------------------------------------
+            Deps s_d;
+            int  s_id = -1;
+            StaticQueue_t          s_qBuf;
+            uint8_t                s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];
+            QueueHandle_t          s_q = nullptr;
+            std::atomic<bool>      s_wakeQueued{false};
+            std::atomic<uint32_t>  s_qDrops{0};
+            UiWaits::Waits    s_waits;
+            uint32_t          s_completions = 0, s_stray = 0;
+            MegaOpen::MediaScreen g_media3;
+            uint8_t  g_carSig[3] = {Vehicle::SIG_COUNT, Vehicle::SIG_COUNT, Vehicle::SIG_COUNT};
+            char     s_carSent[3][MegaOpen::PanelOps::STR_MAX] = {};
+            uint32_t s_carPaintMs = 0, s_carFullMs = 0;
+            volatile bool g_mediaPending = false;
+            uint32_t      s_mediaLockMisses = 0;
+            Ticket   g_rowsReq = NO_TICKET;
+            uint32_t s_lastPaintMs = 0;
+            MegaOpen::MediaPane g_pane;
+            uint8_t  s_paneNext[MegaOpen::MediaPane::BYTES];
+            uint8_t  s_paneSent[MegaOpen::MediaPane::BYTES];
+            Ticket   g_paneReq = NO_TICKET;
+            uint32_t g_panesSent = 0, g_panesFailed = 0;
+            uint8_t g_paneSpeed = 1;
+            uint8_t  g_paneLine = (uint8_t)Cfg::PaneLine::Track, g_paneValue = (uint8_t)Cfg::PaneValue::Clock;
+            bool     g_boxPicOnly = true;
+            std::atomic<int8_t> s_pageSteps{0};
+            std::atomic<int8_t> s_picSteps{0};
+            MegaOpen::BoxPages::Page s_boxPage = MegaOpen::BoxPages::Page::Media;
+            uint32_t s_boxMs = 0;
+            char     s_picRows[3][MegaOpen::PanelOps::STR_MAX] = {};
+            bool     s_picDirty = false;
+            char     s_paneTextSent[MegaOpen::PaneText::VALUE + 1] = {0};
+            bool     s_paneTextKnown = false;
+            uint32_t s_paneTextMs = 0;
+            char     s_streetSent[MegaOpen::PaneText::LINE_LONG + 1] = {0};
+            bool     s_streetKnown = false;
+            bool     s_streetIdle = false;     // the street screen shows car data: nothing plays (autoShowsCar)
+            uint32_t s_streetMs = 0;
+            char     s_lineSrc[MegaOpen::MediaScreen::ROW_MAX * 3] = {0};
+            uint32_t s_lineSinceMs = 0;
+            uint16_t g_paneCycleS   = 30;
+            uint32_t g_paneCycleAtMs = 0;
+            Ticket   s_splashReq     = NO_TICKET;
+            portMUX_TYPE g_notifyMux = portMUX_INITIALIZER_UNLOCKED;
+            uint32_t g_notifySeq = 0;
+            char     g_notifyRows[3][MegaOpen::MediaScreen::ROW_MAX] = {};
+            Ticket   s_notifyReq = NO_TICKET;
+            uint32_t g_glassHeldUntilMs = 0;
+            uint32_t g_glassHoldMs = 10000;
+            uint16_t s_holdSeq = 0;
+            char     g_clockHhmm[5] = {0};
+            Ticket   g_clockReq     = NO_TICKET;
+            ClockSrc g_clockSrc = ClockSrc::None;
+            uint16_t g_clockAt  = 0;
+            uint32_t g_clockSetMs = 0;
+            uint32_t g_clockNextMs  = 0;
+            uint32_t g_popupUntilMs = 0;
+            Ticket   s_hideReq = NO_TICKET;
+            uint16_t g_keyPopupMs = 2000;
+            std::atomic<uint32_t> g_keyPopups{0};
+            uint32_t g_lastResyncMs = 0;
+            uint32_t s_lastAutoMs = 0;
+            uint32_t s_ownResyncs = 0;
+            uint32_t s_syncSeen = 0, s_clearsSeen = 0, s_resyncsSeen = 0;
+            uint32_t s_nextTryMs = 8000;
+            uint8_t  s_tries = 0;
+            Ticket   s_probeReq = NO_TICKET;
             Staged<MediaSettings>          s_settings;
             Staged<PaneBits>               s_paneBits;
             uint16_t                       s_sceneSeqSeen = 0, s_pokeSeqSeen = 0;
             Snapshot<UiStatus>             s_status;
             Mirror<MegaOpen::MediaScreen>  s_mediaMirror;
             Mirror<MegaOpen::MediaPane>    s_paneMirror;
-
-            // The [ui] line's window.
             uint32_t s_busyWinUs = 0;
 
-            // `s` over two rows of `cols`, broken at spaces; what does not fit
-            // ends the second row with "..". Rows must hold cols + 1.
-            void wrapTwoEllipsis(const char* s, uint8_t cols, char* a, char* b)
+            // ---- the box screens' view of the car (BoxPages::Car) ---------------------
+            uint32_t s_boxNowMs = 0;
+            MegaOpen::BoxPages::Car boxCar(uint32_t now)
             {
-                auto take = [](const char*& p, uint8_t cols, char* out) {
-                    while (*p == ' ') ++p;
-                    size_t len = strlen(p);
-                    size_t n = len <= cols ? len : cols;
-                    if (len > cols) {                       // break at the last space that fits
-                        size_t k = cols;
-                        while (k > 0 && p[k] != ' ') --k;
-                        if (k > 0) n = k;
-                    }
-                    memcpy(out, p, n);
-                    out[n] = '\0';
-                    p += n;
+                s_boxNowMs = now;
+                MegaOpen::BoxPages::Car c;
+                c.ctx = const_cast<Vehicle::State*>(s_d.car);
+                c.has = [](void* x, uint8_t sg) {
+                    const auto* v = static_cast<const Vehicle::State*>(x);
+                    return v && v->has(sg);
                 };
-                const char* p = s;
-                take(p, cols, a);
-                take(p, cols, b);
-                while (*p == ' ') ++p;
-                if (*p) {                                   // more left: mark the cut
-                    size_t n = strlen(b);
-                    if (n + 2 > cols) n = cols - 2;
-                    while (n > 0 && b[n - 1] == ' ') --n;
-                    b[n] = '.'; b[n + 1] = '.'; b[n + 2] = '\0';
-                }
-            }
-
-            // ---- rendering -------------------------------------------------------
-            void answer(Tag tag, Ticket t, affa::Result res, bool synth, uint32_t now);
-
-            // Every render this task makes. Taken, its ticket is waited on and
-            // the panel's verdict comes back as a Completion; refused at the
-            // call, the refusal is answered now. NO_TICKET either way when
-            // nothing is owed; `taken` says which.
-            Ticket submitTracked(PanelOps::Req& r, Tag tag, uint32_t now, bool* taken = nullptr)
-            {
-                r.quiet = true;
-                const affa::Submitted s = s_d.ops->submit(r);
-                if (taken) *taken = s.ok();
-                if (!s) {
-                    answer(tag, NO_TICKET, s.result, true, now);
-                    return NO_TICKET;
-                }
-                s_postedThisPass = true;
-                // A full table cannot time the render out, so it is not waited on.
-                if (!s_waits.add(s.ticket, tag, now)) return NO_TICKET;
-                return s.ticket;
-            }
-
-            // Three rows as a fullscreen. The library's showFullscreenText
-            // sends the OEM geometry on a Carminat (0x69 / 0x49, rows read
-            // from byte 32, ~22 columns) since AffaDisplay v1.1.0.
-            void fullscreenReq(PanelOps::Req& r, const char* l1, const char* l2, const char* l3)
-            {
-                auto put = [](char* dst, const char* s) {
-                    snprintf(dst, PanelOps::STR_MAX, "%s", s ? s : "");
+                c.get = [](void* x, uint8_t sg) { return static_cast<const Vehicle::State*>(x)->get(sg); };
+                c.fresh = [](void* x, uint8_t sg) {
+                    const auto* v = static_cast<const Vehicle::State*>(x);
+                    return v->has(sg) && v->ageMs(sg, s_boxNowMs) <= MenuUi::STALE_MS;
                 };
-                r.op = PanelOps::Op::Fullscreen;
-                put(r.a, l1); put(r.b, l2); put(r.c, l3);
-                r.deliberate = false;
+                return c;
             }
 
-            // MediaInfo -> the three rows. Not BLE-gated: the head unit is also
-            // a source.
-            void fillMediaScreen(const MediaInfo& m, uint32_t nowMs, bool linkUp)
+            // ---- the screen (Cfg::ScreenMode, the one list) ----------------------------
+            // A new screen on the glass: every layer draws again.
+            bool s_hideOnChange = false;   // the old screen's full-width box still to take down
+            void screenChanged()
             {
-                // Fold to ASCII before MediaScreen, which measures the marquee in
-                // bytes (UTF-8 Cyrillic would scroll at half speed and split
-                // mid-sequence). normalizeTitle also strips the Apple Music video
-                // tag ("• Є відео"). Static: this task alone calls it, and its
-                // stack is sized without them (TaskPlan.h, UI_STACK).
-                static char t[MegaOpen::MediaScreen::ROW_MAX * 2];
-                static char a[MegaOpen::MediaScreen::ROW_MAX * 2];
+                s_hideOnChange = true;
+                g_paneResend = true;
+                s_picDirty = true;
+                s_carSent[0][0] = 0;
+                s_streetKnown = false;
+                g_media3.invalidate();
+            }
 
-                // The head unit reports no play state or position (Raise protocol).
-                g_media3.setHasTransport(s_d.router->activeSource() != s_d.hu);
-
-                if (!linkUp) {
-                    // Show the missing source rather than leaving a stale track up.
-                    affa::toAscii(s_d.router->statusText(), t, sizeof(t));
-                    const IMediaSource* const as = s_d.router->activeSource();
-                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO PHONE";
-                    g_media3.setTitle(t[0] ? t : none);
-                    g_media3.setArtist("");
-                    g_media3.setAlbum("");
-                    g_media3.setState(MegaOpen::MediaScreen::State::Paused);
-                    g_media3.setProgress(0, 0);
+            // The knob's step (held and turned): the next screen of the same list
+            // the page and the panel menu choose from (Cfg::nextScreen), at once on
+            // the glass, and stored as the setting itself (PanelMenu::requestSet),
+            // so the page and the menu show it too.
+            void stepScreen(int8_t dir, uint32_t now)
+            {
+                struct Ctx { MegaOpen::BoxPages::Car car; } ctx{boxCar(now)};
+                auto offered = [](uint8_t s, void* p) {
+                    if (!Cfg::isBox(s)) return true;
+                    const auto& car = static_cast<Ctx*>(p)->car;
+                    return MegaOpen::BoxPages::shown((MegaOpen::BoxPages::Page)Cfg::boxPage(s), &car);
+                };
+                // The displays (#371): the firmware's screens, then the editor's
+                // profiles (ScreenStore), round. A profile is asked for here and
+                // made on net_svc; the ui task draws it once it is staged.
+                static App::Screens::Id ids[App::Screens::LIST_MAX];
+                App::Screens::Id wanted = "";
+                uint8_t n = 0;
+                if (!App::Screens::list(ids, n, wanted)) return;   // the file is being written: dropped
+                // The menu's test screen is not on the list: a step leaves it.
+                if (!strcmp(wanted, App::Screens::TEST_ID)) {
+                    App::Screens::requestSelect("");
+                    LOGI("ui", "screen: the test screen off (knob)");
                     return;
                 }
-
-                // AMS puts the video tag on the artist too.
-                static char pre[MegaOpen::MediaScreen::ROW_MAX * 4];
-                MegaOpen::preFold(m.title.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, t, sizeof(t));
-                MegaOpen::preFold(m.artist.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, a, sizeof(a));
-
-                // Empty title is normal for a freshly paired phone (nothing played yet).
-                g_media3.setTitle(t[0] ? t : "---");
-                g_media3.setArtist(a);
-                // Only the `flow` style draws it. Reuses `a`: setArtist() already copied.
-                MegaOpen::preFold(m.album.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, a, sizeof(a));
-                g_media3.setAlbum(a);
-
-                switch (m.playbackState) {
-                    case MediaInfo::PlaybackState::Playing:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Playing); break;
-                    case MediaInfo::PlaybackState::Rewinding:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Rewinding); break;
-                    case MediaInfo::PlaybackState::FastForwarding:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Forwarding); break;
-                    default:
-                        g_media3.setState(MegaOpen::MediaScreen::State::Paused); break;
-                }
-                g_media3.setProgress((uint16_t)m.elapsedAt(nowMs), (uint16_t)m.duration);
-            }
-
-            // The only place MediaScreen is written from the sources. Refills when:
-            //   1. the track changed (g_mediaPending);
-            //   2. once a second, the position (AMS only reports changes;
-            //      elapsedAt() extrapolates; a bar cell is ~18 s of a 3-minute track);
-            //   3. the router's active source or its liveness changed.
-            void serviceMediaScreen(uint32_t now)
-            {
-                // The head-unit sources expire on silence, so they need the time.
-                s_d.hu->setNow(now);
-                if (s_d.app) s_d.app->setNow(now);
-
-                static MediaInfo     s_shown;
-                static uint32_t      s_mediaMs = 0;
-                static IMediaSource* s_wasSrc = nullptr;
-                static int8_t        s_wasLive = -1;      // -1: not yet decided either way
-
-                IMediaSource* const src = s_d.router->activeSource();
-                const bool live = s_d.router->active();
-
-                // The cover on the pane (Scene::Cover): the app's, while the app is the
-                // source on the glass; fetched once per track (its hash moves).
-                if (s_d.app) {
-                    static uint32_t s_coverHash = 0;
-                    const uint32_t want = (src == s_d.app && live) ? s_d.app->artHash() : 0;
-                    if (want != s_coverHash) {
-                        static uint8_t s_cover[MegaOpen::MediaPane::BYTES];
-                        if (!want)                       { g_pane.setCover(nullptr);  s_coverHash = 0; }
-                        else if (s_d.app->art(s_cover))  { g_pane.setCover(s_cover);  s_coverHash = want; }
-                    }
-                }
-
-                if (g_mediaPending || src != s_wasSrc || s_wasLive != (int8_t)live) {
-                    // The copy is taken under the source's mutex, which the AMS
-                    // writer (NimBLE) or a web reader may hold: at most 5 ms, and
-                    // only this task waits for it now, at priority 2. A miss
-                    // consumes nothing, so the refill happens on a later pass.
-                    MediaInfo fresh;
-                    if (live && !s_d.router->trySnapshot(fresh, 5)) {
-                        ++s_mediaLockMisses;
+                int8_t at = -1;
+                for (uint8_t i = 0; i < n && wanted[0]; ++i) if (!strcmp(ids[i], wanted)) at = (int8_t)i;
+                uint8_t m;
+                if (at >= 0) {
+                    const int8_t next = (int8_t)(at + dir);
+                    if (next >= 0 && next < n) {
+                        App::Screens::requestSelect(ids[next]);
+                        LOGI("ui", "screen: profile %s (knob)", ids[next]);
                         return;
                     }
-                    g_mediaPending = false;
-                    s_wasSrc  = src;
-                    s_wasLive = (int8_t)live;
-                    s_shown = live ? fresh : MediaInfo{};
-                    fillMediaScreen(s_shown, now, live);
-                    s_mediaMs = now;
-
-                    // A new (normalised) title owes a splash; only while live.
-                    static char s_lastTitle[MegaOpen::MediaScreen::ROW_MAX * 2] = {0};
-                    if (live && strcmp(s_lastTitle, g_media3.title()) != 0) {
-                        snprintf(s_lastTitle, sizeof(s_lastTitle), "%s", g_media3.title());
-                        g_media3.restartMarquee(now);
-                        if (g_splashMs && strcmp(s_lastTitle, "---") != 0)
-                            g_splashDueMs = now + SPLASH_SETTLE_MS;
+                    // Past the profiles: the firmware's first (or last) screen.
+                    App::Screens::requestSelect("");
+                    m = Cfg::nextScreen(dir > 0 ? (uint8_t)((uint8_t)Cfg::ScreenMode::_Count - 1) : 0, dir, offered, &ctx);
+                    if (m == g_screenMode) { LOGI("ui", "screen: %s (knob)", Cfg::screenModeId(m)); return; }
+                } else {
+                    m = Cfg::nextScreen(g_screenMode, dir, offered, &ctx);
+                    // Round past the end of the firmware's screens: the profiles.
+                    if (n && (dir > 0 ? m <= g_screenMode : m >= g_screenMode)) {
+                        App::Screens::requestSelect(ids[dir > 0 ? 0 : n - 1]);
+                        LOGI("ui", "screen: profile %s (knob)", ids[dir > 0 ? 0 : n - 1]);
+                        return;
                     }
-
-                    // Single-line fallback when the three-row screen is off. Posted
-                    // with deliberate=false, or it would arm the glass hold and
-                    // starve the pane.
-                    if (!g_mediaAuto && live && s_d.ops->postText(g_media3.title(), /*deliberate=*/false))
-                        s_postedThisPass = true;
-                } else if (live && (uint32_t)(now - s_mediaMs) >= 1000) {
-                    s_mediaMs = now;
-                    // Only where there is a position (not the head unit).
-                    if (g_media3.hasTransport())
-                        g_media3.setProgress((uint16_t)s_shown.elapsedAt(now),
-                                             (uint16_t)s_shown.duration);
                 }
+                if (m == g_screenMode) return;
+                g_screenMode = m;
+                g_mediaAuto  = Cfg::showsMedia(m);
+                g_carScreen  = Cfg::showsCar(m);
+                g_carIcon    = m == (uint8_t)Cfg::ScreenMode::CarIcon;
+                g_screenAuto = m == (uint8_t)Cfg::ScreenMode::Auto;
+                screenChanged();
+                PanelMenu::requestSet("screenMode", m);
+                LOGI("ui", "screen: %s (knob)", Cfg::screenModeId(m));
+            }
+
+            // The right knob held and turned (#371): the display's next picture. A
+            // profile steps its set (schema 2 `pictures`); the firmware's
+            // screens step the pane's scene, as the carousel does.
+            void stepPicture(int8_t dir)
+            {
+                if (profilePicture(dir)) return;
+                using MegaOpen::MediaPane;
+                MediaPane::Scene s = g_pane.scene();
+                if (dir > 0) s = MediaPane::carouselNext(s);
+                else {
+                    // the stop whose next is this one
+                    MediaPane::Scene p = MediaPane::carouselNext(s);
+                    for (uint8_t i = 0; i < MediaPane::SCENE_COUNT && MediaPane::carouselNext(p) != s; ++i)
+                        p = MediaPane::carouselNext(p);
+                    s = p;
+                }
+                g_pane.setScene(s);
+                g_pane.ensureSeeded();
+                g_paneResend = true;
+                LOGI("ui", "picture: %s (knob)", MediaPane::sceneName(s));
             }
 
             // ---- the web's settings and pokes, applied here --------------------------
@@ -467,10 +291,28 @@ namespace App
                 g_paneAuto   = m.paneAuto;
                 g_paneCycleS = m.paneCycleS ? m.paneCycleS : 30;
                 g_paneSpeed  = m.paneSpeed ? m.paneSpeed : 1;
+                // Another choice of text: sent again (the picture's with the next check).
+                if (m.paneLine != g_paneLine) s_streetKnown = false;
+                // On or off changes the picture's layout byte: the picture again.
+                if ((m.paneLine != (uint8_t)Cfg::PaneLine::Off) != (g_paneLine != (uint8_t)Cfg::PaneLine::Off))
+                    g_paneResend = true;
+                if (m.paneValue != g_paneValue) s_paneTextKnown = false;
+                // Another screen (Cfg::ScreenMode): everything draws again.
+                if (m.screenMode != g_screenMode) screenChanged();
+                g_screenMode = m.screenMode;
+                if (m.boxPicOnly != g_boxPicOnly) s_picDirty = true;   // the box at once, the new way
+                g_boxPicOnly = m.boxPicOnly;
+                g_paneLine   = m.paneLine;
+                g_paneValue  = m.paneValue;
                 g_splashMs   = m.splashMs;
+                g_splashMode = m.splashMode;
                 g_autoTime   = m.autoTime;
-                if (m.carScreen != g_carScreen) { s_carSent[0][0] = 0; g_media3.invalidate(); }
+                // Another primitive for the rows, another picture in the pane.
+                if (m.carIcon != g_carIcon) { s_carSent[0][0] = 0; g_paneResend = true; }
+                // Whether a car screen is shown follows in the pass («which screen»).
                 g_carScreen  = m.carScreen;
+                g_carIcon    = m.carIcon;
+                g_screenAuto = m.screenAuto;
                 memcpy(g_carSig, m.carSig, sizeof(g_carSig));
                 g_carPreset  = m.carPreset;
 
@@ -536,135 +378,6 @@ namespace App
                              (unsigned)(hm >> 8), (unsigned)(hm & 0xFF));
                     g_media3.setClock(g_clockHhmm);
                     clockFrom(ClockSrc::Manual, hm);
-                }
-            }
-
-            // ---- what the panel task did since the last pass ----------------------
-            // Counts, not events, so nothing is lost however long this task was
-            // away; each one stands for a callback the old inline policy got.
-            void watchPanel(const MegaOpen::PanelStatus& ps, uint32_t now)
-            {
-                // Sync changed (either edge): re-owe the clock, and resend the
-                // pane: the panel forgets every layer on a new session, and the
-                // pane only sends on change. The waits are dropped.
-                if (ps.syncChanges != s_syncSeen) {
-                    s_syncSeen = ps.syncChanges;
-                    if (g_clockHhmm[0]) g_clockPending = true;
-                    if (g_clockReq) { s_waits.forget(g_clockReq); g_clockReq = NO_TICKET; }
-                    g_paneResend = true;
-                    if (g_paneReq) { s_waits.forget(g_paneReq); g_paneReq = NO_TICKET; }
-                    // And the rows: they are credited at post time, so a new
-                    // session would otherwise keep a blank glass until they change.
-                    g_media3.invalidate();
-                }
-
-                // A person's screen was accepted: hold the glass from now.
-                const uint16_t deliberate = s_d.ops->deliberateSeq();
-                if (deliberate != s_holdSeq) {
-                    s_holdSeq = deliberate;
-                    g_glassHeldUntilMs = now + g_glassHoldMs;
-                    if (!g_glassHeldUntilMs) g_glassHeldUntilMs = 1;
-                }
-
-                // Clear: ends a splash or notification, takes a popup down, drops
-                // the glass hold and forces the text and the pane to be sent again.
-                const uint32_t clears = s_d.ops->clears();
-                if (clears != s_clearsSeen) {
-                    s_clearsSeen = clears;
-                    g_glassHeldUntilMs = 0;
-                    if (g_splashUntilMs) g_splashUntilMs = now;
-                    g_popupUntilMs = now ? now : 1;
-                    g_media3.invalidate();
-                    g_paneResend = true;
-                }
-
-                // The handshake was re-run: re-owe the clock, and hold the 30 s
-                // automatic resync off for a full period.
-                const uint32_t resyncs = s_d.ops->resyncs();
-                if (resyncs != s_resyncsSeen) {
-                    const uint32_t n = resyncs - s_resyncsSeen;
-                    s_resyncsSeen = resyncs;
-                    s_lastAutoMs = now;
-                    if (g_clockHhmm[0]) g_clockPending = true;
-                    const uint32_t own = n < s_ownResyncs ? n : s_ownResyncs;
-                    s_ownResyncs -= own;
-                    if (n > own) LOGI("disp", "resync: FSMs reset, queue cleared (requested)");
-                }
-
-                const bool listenOnly = Diag::CanBench::listenOnly();
-                // Re-arm the bring-up probe when listen-only is switched off.
-                if (s_wasListenOnly && !listenOnly) {
-                    s_tries = 0; s_ok = false; s_nextTryMs = now + 500;
-                    LOGI("disp", "transmit enabled — retrying registration");
-                }
-                s_wasListenOnly = listenOnly;
-
-                if (ps.synced != s_wasSynced) {
-                    s_wasSynced = ps.synced;
-                    LOGI("disp", "sync %s", s_wasSynced ? "ESTABLISHED" : "lost");
-                    if (s_wasSynced) { s_tries = 0; s_ok = false; s_nextTryMs = now + 200; }
-                }
-
-                // ---- the opening phase, logged on change ---------------------------
-                // Says what the opening is waiting for, e.g. stuck at Announced (panel
-                // never heard us) vs AwaitPeerChannel (panel never opened its 1C1).
-                {
-                    static uint8_t s_phase = 0;
-                    static bool s_phaseSeen = false;
-                    if (!s_phaseSeen || ps.phase != s_phase) {
-                        LOGI("disp", "phase %s -> %s",
-                                       s_phaseSeen ? affa::phaseName((affa::Phase)s_phase) : "(boot)",
-                                       affa::phaseName((affa::Phase)ps.phase));
-                        s_phase = ps.phase;
-                        s_phaseSeen = true;
-                    }
-                }
-
-                // Why the last session ended.
-                {
-                    static uint32_t s_lostSeen = 0;
-                    if (ps.sessionsLost != s_lostSeen) {
-                        s_lostSeen = ps.sessionsLost;
-                        LOGI("disp", "session lost (#%u): %s", (unsigned)ps.sessionsLost,
-                                       affa::lossReasonName((affa::LossReason)ps.lastLoss));
-                    }
-                }
-
-                // ---- registration: watch it, and get it back -------------------------
-                // Losing FUNCSREG: the panel forgot us and the queue was cancelled.
-                if (ps.registered != g_wasRegistered) {
-                    g_wasRegistered = ps.registered;
-                    if (!ps.registered) {
-                        ++g_resyncs;
-                        g_lastResyncMs = now;
-                        LOGI("disp", "REGISTRATION LOST (#%u) — re-arming", (unsigned)g_resyncs);
-                        // Re-owe the clock (the library restores power itself).
-                        if (g_clockHhmm[0]) g_clockPending = true;
-                        // The queue was cancelled: the credited rows never landed.
-                        g_media3.invalidate();
-                    } else {
-                        LOGI("disp", "registered again after %u ms",
-                                       (unsigned)(now - g_lastResyncMs));
-                    }
-                }
-
-                // Resync after 30 s unregistered: begin() resets the FSMs, re-arms the
-                // peer deadline and cancels the queue. 30 s, because normal recovery
-                // (`61 11` + lazy 0x70 probes) takes a few seconds. From here
-                // the library posts begin() to the panel task.
-                {
-                    const bool stuck = !ps.registered && g_lastResyncMs &&
-                                       (uint32_t)(now - g_lastResyncMs) > 30000 &&
-                                       (uint32_t)(now - s_lastAutoMs) > 30000;
-                    if (stuck) {
-                        s_lastAutoMs = now;
-                        if (s_d.ops->postResync()) {
-                            ++s_ownResyncs;
-                            s_postedThisPass = true;
-                        }
-                        if (g_clockHhmm[0]) g_clockPending = true;
-                        LOGI("disp", "resync: FSMs reset, queue cleared (unregistered 30 s)");
-                    }
                 }
             }
 
@@ -766,11 +479,32 @@ namespace App
 
             void onCompletion(const UiWaits::Completion& c, uint32_t now)
             {
+                // wake()'s: no answer, only a pass now.
+                if (c.ticket == UiWaits::NO_TICKET) { s_wakeQueued.store(false, std::memory_order_release); return; }
                 ++s_completions;
+                // The panel menu's own op (one in flight, MenuSender.h).
+                if (PanelMenu::onCompletion(c.ticket, c.result == 0)) return;
                 uint8_t tag;
                 // Given up, replaced, or not this task's (the web, a key popup).
                 if (!s_waits.take(c.ticket, tag)) { ++s_stray; return; }
                 answer((Tag)tag, c.ticket, (affa::Result)c.result, false, now);
+            }
+
+            // ---- take the popup back down ---------------------------------------
+            // The panel never removes a popup itself. Not gated on busy(): hidePopup
+            // is one frame on its own RenderSlot.
+            void takeDownPopup(const MegaOpen::PanelStatus& ps, uint32_t now, bool listenOnly)
+            {
+                if (g_popupUntilMs && (int32_t)(now - g_popupUntilMs) >= 0 &&
+                    !s_hideReq && ps.registered && !listenOnly) {
+                    // Off the deadline first; a refusal re-arms it 500 ms out (answer()).
+                    g_popupUntilMs = 0;
+                    PanelOps::Req r;
+                    r.op = PanelOps::Op::HidePopup;
+                    r.deliberate = false;
+                    // A refusal re-arms the take-down (answer()).
+                    s_hideReq = submitTracked(r, T_HIDE, now);
+                }
             }
 
             // ---- the policy: what to say, and when ---------------------------------
@@ -782,6 +516,14 @@ namespace App
                 auto busy = [&]() {
                     return ps.busy || s_postedThisPass;
                 };
+
+                // Another screen: the old one's full-width box (the `21 05` box of a
+                // box screen, a fullscreen) comes down first, or it swallows the new
+                // screen's text (WIRE-SPEC 8.6): hidePopup() is the same three bytes
+                // as hideFullscreenText(). Then the new screen draws (screenChanged).
+                if (s_hideOnChange && ps.registered && !listenOnly) {
+                    if (s_d.ops->postHidePopup()) s_hideOnChange = false;
+                }
 
                 // ---- the clock ------------------------------------------------------
                 // As the first render after a resync it carries the lazy 0x70 probes,
@@ -832,10 +574,159 @@ namespace App
                     }
                 }
 
+                // ---- the knobs held and turned (#371) --------------------------------
+                // The left one: the display (the firmware's screens, then the
+                // editor's profiles: stepScreen); the right one: the display's
+                // picture (stepPicture). Before the profile, which ends the pass.
+                {
+                    const int8_t steps = s_pageSteps.exchange(0, std::memory_order_relaxed);
+                    for (int8_t i = 0; i != steps; i += steps > 0 ? 1 : -1) stepScreen(steps > 0 ? 1 : -1, now);
+                    const int8_t pics = s_picSteps.exchange(0, std::memory_order_relaxed);
+                    for (int8_t i = 0; i != pics; i += pics > 0 ? 1 : -1) stepPicture(pics > 0 ? 1 : -1);
+                }
+
+                // ---- a screen profile (docs/screen-profile.md, UiProfile.cpp) -------
+                // The screen editor's screen, chosen on the page, in place of the
+                // firmware's own: nothing below draws while one is on (the splash,
+                // now-playing, the car screen, the pane), only the popup comes down.
+                if (profileScreen(ps, now, listenOnly, busy())) {
+                    takeDownPopup(ps, now, listenOnly);
+                    return;
+                }
+
+                // ---- which screen: the car's or now-playing -------------------------
+                // Car and Car+icon always; Auto (#330) while nothing plays (a title
+                // with no transport, the head unit's, counts as playing), never
+                // within AUTO_TRACK_MS of a new track. A change repaints both.
+                {
+                    static uint32_t s_playingMs = 0;
+                    const char* t = g_media3.title();
+                    const bool playing = g_media3.hasTransport()
+                                             ? g_media3.state() == MegaOpen::MediaScreen::State::Playing
+                                             : (t[0] && strcmp(t, "---") != 0);
+                    if (playing) s_playingMs = now;
+                    // The street screen's car data (rows and picture) by the same rule.
+                    const bool idle = Cfg::autoShowsCar(now - s_playingMs, now - g_trackMs);
+                    if (idle != s_streetIdle) {
+                        s_streetIdle = idle;
+                        if (g_screenMode == (uint8_t)Cfg::ScreenMode::Street) {
+                            g_paneResend = true;
+                            LOGI("ui", "street: %s", idle ? "car data" : "music");
+                        }
+                    }
+                    const bool car = g_carScreen ||
+                                     (g_screenAuto && Cfg::autoShowsCar(now - s_playingMs, now - g_trackMs));
+                    if (car != g_carShown) {
+                        g_carShown = car;
+                        s_carSent[0][0] = 0;
+                        g_media3.invalidate();
+                        g_paneResend = true;
+                        LOGI("ui", "screen: %s%s", car ? "car" : "music", g_screenAuto ? " (auto)" : "");
+                    }
+                }
+
+                // ---- the picture's own text (Cfg::PaneValue) ------------------------
+                // Where a picture is on the glass: Car+icon's, or a scene in the
+                // pane beside now-playing's narrow rows. The 5-character field on
+                // it: the time, unless a clock is drawn already (a clock face, the
+                // panel's own beside the Text layout), or the track's position.
+                using MegaOpen::MediaPane;
+                const MediaPane::Scene paneScene = g_pane.scene();
+                const MegaOpen::CarIcon::Icon carIcon = MegaOpen::CarIcon::forUnit(
+                    g_carPreset != (uint8_t)Cfg::CarPreset::Trip && g_carSig[0] < Vehicle::SIG_COUNT
+                        ? Vehicle::meta(g_carSig[0]).unit : nullptr);
+                // A box screen (Box*): the OEM's `21 05` box with the picture (rc2
+                // P1/P2), now-playing or a car page (display/BoxPages.h). The picture
+                // block sends it; the rows, the car screen, the street line and the
+                // text on the picture stay off.
+                const bool picMode = Cfg::isBox(g_screenMode) && ps.carminat && g_mediaAuto;
+                s_boxPage = (MegaOpen::BoxPages::Page)Cfg::boxPage(g_screenMode);
+                // The street screen (Street): two rows of now-playing beside the
+                // picture in the OEM's guidance street line, which the panel wraps 15
+                // a row, its clock and temperature cells under them (rc2 S6/S7); our
+                // text in the right cell (Cfg::PaneValue). The info rows are not sent.
+                const bool streetMode = g_screenMode == (uint8_t)Cfg::ScreenMode::Street && ps.carminat;
+                static bool s_streetModeWas = false;
+                if (streetMode != s_streetModeWas) { g_paneResend = true; s_streetKnown = false; }
+                s_streetModeWas = streetMode;
+                const bool paneShown =
+                    streetMode ||
+                    (ps.carminat && (g_carShown ? g_carIcon
+                                                : g_mediaAuto && g_pane.on() &&
+                                                      MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())));
+                // TryzubClock draws the track's position while there is one, the clock otherwise.
+                const bool trackTime = g_media3.hasTransport() && g_media3.duration();
+                const bool faceClock = g_carShown ? carIcon == MegaOpen::CarIcon::Icon::Clock
+                                                  : (paneScene == MediaPane::Scene::Clock ||
+                                                     (paneScene == MediaPane::Scene::TryzubClock && !trackTime));
+                // Shown again (a layout beside it, a car screen with it): the
+                // picture once more, which carries its text; the line follows it.
+                static bool s_paneShownWas = false;
+                if (paneShown && !s_paneShownWas) g_paneResend = true;
+                s_paneShownWas = paneShown;
+                // The header's layout byte: the OEM's guidance (0x12) when a line
+                // goes beside the picture, as on its route screen; plain (0x10, the
+                // OEM's picture beside a list) otherwise.
+                const uint8_t navLayout = streetMode || g_paneLine != (uint8_t)Cfg::PaneLine::Off
+                                              ? affa::carminat::kNavLayoutGuidance
+                                              : affa::carminat::kNavLayoutPlain;
+                static bool s_picModeWas = false;
+                if (picMode != s_picModeWas) { g_paneResend = true; s_picDirty = true; }
+                s_picModeWas = picMode;
+                // The street screen's car rows: the outside temperature left out, the
+                // panel shows it in its own cell under them (MenuUi::withoutPanelCells).
+                uint8_t streetSig[3];
+                MenuUi::withoutPanelCells(g_carSig, 3, streetSig);
+                char paneValue[MegaOpen::PaneText::VALUE + 1] = {0};
+                if (picMode) {
+                    // no text on the picture
+                } else if (streetMode && s_streetIdle) {
+                    // The street screen's car data: the third row's value (the
+                    // rows hold the first two).
+                    const uint8_t sg = streetSig[2];
+                    if (s_d.car && g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT &&
+                        s_d.car->has(sg))
+                        MenuUi::signalValue(paneValue, sizeof(paneValue), Vehicle::meta(sg), s_d.car->get(sg),
+                                            s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS, true);
+                } else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Clock && !faceClock &&
+                    !streetMode && !(!g_carShown && MegaOpen::MediaScreen::panelClock(g_media3.layout())))
+                    snprintf(paneValue, sizeof(paneValue), "%s", g_media3.clock());
+                // A car value (the car screen's first row), five cells: "92C", "12.43".
+                else if (paneShown && g_paneValue == (uint8_t)Cfg::PaneValue::Car && s_d.car &&
+                         g_carSig[0] < Vehicle::SIG_COUNT && s_d.car->has(g_carSig[0])) {
+                    const uint8_t sg = g_carSig[0];
+                    MenuUi::signalValue(paneValue, sizeof(paneValue), Vehicle::meta(sg), s_d.car->get(sg),
+                                        s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS, true);
+                }
+                // The position: asked for, or the clock asked for where the panel
+                // draws its own (Text) or a face shows it: then the track's time.
+                else if (paneShown && g_paneValue != (uint8_t)Cfg::PaneValue::Off && !g_carShown &&
+                         g_media3.hasTransport() && g_media3.title()[0])
+                    MegaOpen::PaneText::position(g_media3.elapsed(), paneValue);
+
+                // One clock per view (#330): while the pane beside now-playing's
+                // rows shows a clock face, or the time on the picture, the rows
+                // drop theirs.
+                {
+                    const bool paneClock =
+                        !g_carShown && ps.carminat &&
+                        MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) &&
+                        (paneScene == MediaPane::Scene::Clock ||
+                         (paneScene == MediaPane::Scene::TryzubClock && !trackTime) ||
+                         (paneValue[0] && !strcmp(paneValue, g_media3.clock())));
+                    if (paneClock != g_media3.clockHidden()) {
+                        g_media3.setClockHidden(paneClock);
+                        g_media3.invalidate();
+                    }
+                }
+
                 // ---- the track splash: same gates as the screen; owed until accepted --
+                // Where it shows is Display › Popups › Track splash (Cfg::splashShows).
                 if (g_splashDueMs && (int32_t)(now - g_splashDueMs) >= 0) {
-                    if (!g_splashMs || !g_mediaAuto ||
-                        !MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())) {
+                    if (!g_splashMs ||
+                        // Not over the box screens: their rows hold the whole title already.
+                        !Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown && !picMode,
+                                          MegaOpen::MediaScreen::sharesWithPane(g_media3.layout()) && !picMode)) {
                         g_splashDueMs = 0;                      // nothing to interrupt
                     } else if (!s_splashReq && ps.synced && !listenOnly && !busy() &&
                                !glassHeld(now) && !splashUp(now) &&   // not over a notification
@@ -851,6 +742,7 @@ namespace App
                         const Ticket id = submitTracked(r, T_SPLASH, now);
                         if (id) {
                             s_splashReq     = id;
+                            LOGI("ui", "splash: %s", g_media3.title());
                             g_splashDueMs   = 0;
                             g_splashUntilMs = now + g_splashMs;
                             if (!g_splashUntilMs) g_splashUntilMs = 1;      // 0 means "none"
@@ -862,6 +754,7 @@ namespace App
                     g_splashUntilMs = 0;
                     g_media3.invalidate();
                     g_paneResend = true;
+                    s_carSent[0][0] = 0;        // the car screen too: it repaints only on a change
                     // Media screen off: nothing repaints over the fullscreen, so hide it.
                     if (!g_mediaAuto) g_popupUntilMs = now ? now : 1;
                 }
@@ -876,7 +769,7 @@ namespace App
                 // registration is lazy and rides on a render, so gating on it deadlocks.
                 // The marquee position derives from the clock, so skipped ticks cost nothing.
                 // The car screen, when on, takes its place (below).
-                if (g_mediaAuto && !g_carScreen && ps.synced && !listenOnly && !busy() &&
+                if (g_mediaAuto && !g_carShown && ps.synced && !listenOnly && !busy() &&
                     !glassHeld(now) && !splashUp(now) && !MegaOpen::popupHolds(g_popupUntilMs, now)) {
                     static constexpr uint32_t MIN_PAINT_MS = 200;
                     static constexpr uint32_t TRIPPED_PAINT_MS = 4000;
@@ -888,6 +781,12 @@ namespace App
                         // messages, one per row. Text is one 8-char row (compose() did that).
                         PanelOps::Req r;
                         g_media3.compose(now, r.a, r.b, r.c);
+                        if (picMode || streetMode) {
+                            // The box screens and the street mode draw now-playing
+                            // themselves (below): nothing from here.
+                            s_lastPaintMs = now;
+                            g_media3.markRendered(now);
+                        } else {
                         switch (g_media3.layout()) {
                             case MegaOpen::MediaScreen::Layout::Fullscreen:
                                 r.op = PanelOps::Op::Fullscreen; break;
@@ -913,30 +812,37 @@ namespace App
                         // Credited when taken; a refusal (answered at the call)
                         // left it dirty, a failed delivery makes it dirty again.
                         if (taken) g_media3.markRendered(now);
+                        }
                     }
                 }
 
                 // ---- the car screen -------------------------------------------------
-                // Three signals as a fullscreen (src/ui/SignalText.h), in place of
+                // Three signals as a fullscreen (src/ui/SignalText.h), or beside the
+                // pane's picture (Car+icon: the info screen, 8 columns), in place of
                 // now-playing. Same gates; a 1 s floor (the values do not move faster
                 // on this glass), sent when a row changed, and every 10 s regardless,
                 // which also covers a session the panel lost. Not over a live popup
                 // (a volume key's): its fullscreen would cover it.
-                if (g_carScreen && s_d.car && ps.synced && !listenOnly && !busy() &&
+                if (g_carShown && !picMode && s_d.car && ps.synced && !listenOnly && !busy() &&
                     !glassHeld(now) && !splashUp(now) && failStreak < kFailStreakTrip &&
                     !MegaOpen::popupHolds(g_popupUntilMs, now) &&
                     (uint32_t)(now - s_carPaintMs) >= 1000) {
                     s_carPaintMs = now;
                     PanelOps::Req r;
-                    r.op = PanelOps::Op::Fullscreen;
+                    // Car+icon: the three rows beside the pane (the info screen,
+                    // 8 columns), the pane a picture (below). Else a fullscreen.
+                    r.op = g_carIcon ? PanelOps::Op::InfoPopup : PanelOps::Op::Fullscreen;
+                    const uint8_t cols = g_carIcon ? MegaOpen::MediaScreen::COLS_INFO : MegaOpen::FS_COLS;
                     char* rows[3] = {r.a, r.b, r.c};
+                    // No "?" for an unverified decode on this screen (#330: the driver
+                    // cannot act on it; Live data and the page keep it).
                     auto val = [&](uint8_t sg) {
                         return MenuUi::TripVal{s_d.car->get(sg),
                                                s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
-                                               Vehicle::verified(sg), s_d.car->has(sg)};
+                                               true, s_d.car->has(sg)};
                     };
                     if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip)
-                        MenuUi::tripRows(rows, PanelOps::STR_MAX, MegaOpen::FS_COLS,
+                        MenuUi::tripRows(rows, PanelOps::STR_MAX, cols,
                                          val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
                                          val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
                     else for (uint8_t i = 0; i < 3; ++i) {
@@ -946,8 +852,15 @@ namespace App
                         if (sg >= Vehicle::SIG_COUNT) { rows[i][0] = ' '; rows[i][1] = 0; continue; }
                         const bool fresh = s_d.car->has(sg) &&
                                            s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS;
-                        MenuUi::signalRow(rows[i], PanelOps::STR_MAX, MegaOpen::FS_COLS,
-                                          Vehicle::meta(sg), s_d.car->get(sg), fresh, Vehicle::verified(sg));
+                        const Vehicle::Meta& mt = Vehicle::meta(sg);
+                        // Car+icon: the row beside a battery or a thermometer is the value
+                        // alone, the picture says what it is (not beside the clock). In 8
+                        // columns only: 17 hold the name too.
+                        if (g_carIcon && i == 0 &&
+                            MegaOpen::CarIcon::forUnit(mt.unit) != MegaOpen::CarIcon::Icon::Clock)
+                            MenuUi::signalValue(rows[i], PanelOps::STR_MAX, mt, s_d.car->get(sg), fresh, true);
+                        else
+                            MenuUi::signalRow(rows[i], PanelOps::STR_MAX, cols, mt, s_d.car->get(sg), fresh, true);
                     }
                     const bool changed = strcmp(r.a, s_carSent[0]) || strcmp(r.b, s_carSent[1]) ||
                                          strcmp(r.c, s_carSent[2]);
@@ -964,6 +877,110 @@ namespace App
                         }
                     }
                 }
+
+                // ---- the line beside the picture (Cfg::PaneLine) --------------------
+                // The track in pages, or the car screen's first row; long street:
+                // the whole line in one frame (the panel wraps it), else the Becker
+                // cut, 15 a page. Worked out here: a picture takes it ahead of itself.
+                // The street mode: two rows (the title and the artist; two car values),
+                // each in pages of 15 at words, row 1 padded to 15 so the panel's own
+                // wrap (by characters, 15 a row: rc2 S6/S7) starts row 2.
+                const bool lineOn = !picMode && (streetMode ||
+                                                 (paneShown && g_paneLine != (uint8_t)Cfg::PaneLine::Off));
+                const uint8_t lineW = streetMode ? MegaOpen::PaneText::LINE_LONG : MegaOpen::PaneText::LINE;
+                char line[MegaOpen::PaneText::LINE_LONG + 1] = {0};
+                if (lineOn && streetMode && s_streetIdle) {
+                    // Nothing plays: the car screen's first two rows (Display › Car), 15 each.
+                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
+                    char r1[R + 1] = "", r2[R + 1] = "";
+                    if (s_d.car) {
+                        auto val = [&](uint8_t sg) {
+                            return MenuUi::TripVal{s_d.car->get(sg),
+                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
+                                                   true, s_d.car->has(sg)};
+                        };
+                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
+                            char r3[R + 1];
+                            char* rows[3] = {r1, r2, r3};
+                            MenuUi::tripRows(rows, R + 1, R, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
+                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
+                        } else {
+                            char* rows[2] = {r1, r2};
+                            for (uint8_t i = 0; i < 2; ++i) {
+                                const uint8_t sg = streetSig[i];
+                                if (sg < Vehicle::SIG_COUNT)
+                                    MenuUi::signalRow(rows[i], R + 1, R, Vehicle::meta(sg), s_d.car->get(sg),
+                                                      val(sg).fresh, true);
+                            }
+                        }
+                    }
+                    MegaOpen::PaneText::twoRows(r1, r2, line);
+                } else if (lineOn && streetMode) {
+                    const char* t = g_media3.title();
+                    const char* a = g_media3.artist();
+                    // Row 2 takes turns: the artist, then the album (when there is one).
+                    if (g_media3.album()[0] &&
+                        ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2)
+                        a = g_media3.album();
+                    if (!strcmp(t, "---")) t = "";     // the head unit's placeholder
+                    char src[sizeof(s_lineSrc)];
+                    snprintf(src, sizeof(src), "%s\n%s", t, a);
+                    if (strcmp(src, s_lineSrc) != 0) {
+                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
+                        s_lineSinceMs = now;
+                    }
+                    constexpr uint8_t R = MegaOpen::PaneText::ROW;
+                    char r1[R + 1], r2[R + 1];
+                    MegaOpen::PaneText::pageAt(t, now - s_lineSinceMs, r1, R);
+                    MegaOpen::PaneText::pageAt(a, now - s_lineSinceMs, r2, R);
+                    MegaOpen::PaneText::twoRows(r1, r2, line);
+                } else if (lineOn) {
+                    char src[sizeof(s_lineSrc)] = {0};
+                    if (g_paneLine == (uint8_t)Cfg::PaneLine::Track) {
+                        MegaOpen::PaneText::track(g_media3.artist(), g_media3.title(), src, sizeof(src));
+                    } else if (g_paneLine == (uint8_t)Cfg::PaneLine::Car && s_d.car) {
+                        constexpr uint8_t W = MegaOpen::PaneText::LINE;
+                        auto val = [&](uint8_t sg) {
+                            return MenuUi::TripVal{s_d.car->get(sg),
+                                                   s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
+                                                   true, s_d.car->has(sg)};
+                        };
+                        if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip) {
+                            char t1[W + 1], t2[W + 1];
+                            char* rows[3] = {src, t1, t2};
+                            MenuUi::tripRows(rows, W + 1, W, val(Vehicle::SIG_CONS_INST), val(Vehicle::SIG_CONS_AVG),
+                                             val(Vehicle::SIG_RANGE_CALC), val(Vehicle::SIG_TRIP_KM));
+                        } else if (g_carSig[0] < Vehicle::SIG_COUNT) {
+                            const uint8_t sg = g_carSig[0];
+                            MenuUi::signalRow(src, W + 1, W, Vehicle::meta(sg), s_d.car->get(sg),
+                                              val(sg).fresh, true);
+                        }
+                    }
+                    if (strcmp(src, s_lineSrc) != 0) {
+                        memcpy(s_lineSrc, src, sizeof(s_lineSrc));
+                        s_lineSinceMs = now;
+                    }
+                    MegaOpen::PaneText::pageAt(s_lineSrc, now - s_lineSinceMs, line, lineW);
+                }
+                // `B3 52` with the line; the panel's answer is not watched.
+                auto sendStreet = [&]() {
+                    PanelOps::Req r;
+                    r.op = PanelOps::Op::NavStreet;
+                    r.p[0] = navLayout;
+                    // Longer than r.a: the text by pointer (copied at the call).
+                    r.img = reinterpret_cast<const uint8_t*>(line);
+                    r.u16 = lineW;
+                    r.deliberate = false;
+                    r.yields = true;
+                    r.epoch  = s_holdSeq;
+                    r.quiet  = true;
+                    s_streetMs = now;
+                    s_streetKnown = false;
+                    if (s_d.ops->submit(r)) {
+                        memcpy(s_streetSent, line, sizeof(s_streetSent));
+                        s_streetKnown = true;
+                    }
+                };
 
                 // ---- the graphic layer ----------------------------------------------
                 // After the text block, so text wins ties for the idle wire (a pane is 44
@@ -983,10 +1000,13 @@ namespace App
                     s_lastKeyMs = now;
                 }
                 const bool keyQuiet = !s_lastKeyMs || (uint32_t)(now - s_lastKeyMs) >= KEY_QUIET_MS;
-                // Not under the car screen: its fullscreen covers the layer.
-                if (ps.carminat && ps.synced && !listenOnly && keyQuiet && !g_carScreen &&
+                // Not under the car screen: its fullscreen covers the layer. Car+icon
+                // is the exception: its rows sit beside the pane, which shows CarIcon.
+                if (ps.carminat && ps.synced && !listenOnly && keyQuiet && (!g_carShown || g_carIcon || picMode) &&
                     failStreak < kFailStreakTrip && !glassHeld(now) && !splashUp(now) &&
-                    g_paneReq == NO_TICKET && !busy()) {
+                    g_paneReq == NO_TICKET && !busy() &&
+                    // The box with the rows would cover a live popup, as the rows do.
+                    !(picMode && MegaOpen::popupHolds(g_popupUntilMs, now))) {
 
                     // Fed from the text screen, not the router, so the layers agree.
                     g_pane.setHasTransport(g_media3.hasTransport());
@@ -1009,16 +1029,25 @@ namespace App
                     // The clock face needs seconds. Timeout 0: the default getLocalTime()
                     // blocks up to 5 s. With no phone time, the head unit's minute
                     // plus the time since it came (the face counts from :00).
-                    if (g_pane.scene() == MegaOpen::MediaPane::Scene::Clock) {
+                    // False: no time known (the face keeps the last one it was given).
+                    auto daySecs = [&](uint32_t& secs) {
                         struct tm tmNow;
                         const uint32_t sinceSet = now - g_clockSetMs;
-                        if (getLocalTime(&tmNow, 0))
-                            g_pane.setClockSecs((uint32_t)tmNow.tm_hour * 3600u +
-                                                (uint32_t)tmNow.tm_min * 60u +
-                                                (uint32_t)tmNow.tm_sec);
-                        else if (g_clockSrc == ClockSrc::Hu && sinceSet <= HU_CLOCK_FRESH_MS)
-                            g_pane.setClockSecs((uint32_t)(g_clockAt >> 8) * 3600u +
-                                                (uint32_t)(g_clockAt & 0xFF) * 60u + sinceSet / 1000u);
+                        if (getLocalTime(&tmNow, 0)) {
+                            secs = (uint32_t)tmNow.tm_hour * 3600u + (uint32_t)tmNow.tm_min * 60u +
+                                   (uint32_t)tmNow.tm_sec;
+                            return true;
+                        }
+                        if (g_clockSrc == ClockSrc::Hu && sinceSet <= HU_CLOCK_FRESH_MS) {
+                            secs = (uint32_t)(g_clockAt >> 8) * 3600u + (uint32_t)(g_clockAt & 0xFF) * 60u +
+                                   sinceSet / 1000u;
+                            return true;
+                        }
+                        return false;
+                    };
+                    if (g_pane.scene() == MegaOpen::MediaPane::Scene::Clock) {
+                        uint32_t secs;
+                        if (daySecs(secs)) g_pane.setClockSecs(secs);
                     }
 
                     // The G-meter: 0x2A0's two accelerations. Moving while both are
@@ -1044,14 +1073,129 @@ namespace App
                     // Several steps per image: the wire delivers ~2 images/s.
                     for (uint8_t i = 0; i < (g_paneSpeed ? g_paneSpeed : 1); ++i) g_pane.step();
                     g_pane.compose(s_paneNext);
+                    // The street screen: nothing plays, the first car row's picture;
+                    // music Companion hears (AppBeat), the bars in time with it;
+                    // else the scene chosen when it moves and writes no text, or the VU.
+                    if (streetMode) {
+                        uint8_t bands[AppBeat::BANDS], level = 0;
+                        const bool beat = !s_streetIdle && AppBeat::take(bands, level, now);
+                        static bool s_beatWas = false;
+                        if (beat != s_beatWas) {
+                            s_beatWas = beat;
+                            LOGI("ui", "street: beat %s (%lu frames)", beat ? "on" : "off",
+                                 (unsigned long)AppBeat::count());
+                        }
+                        if (s_streetIdle) {
+                            const uint8_t sg = streetSig[0];
+                            const bool one = g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT;
+                            static uint32_t s_idleSecs = 0;
+                            daySecs(s_idleSecs);
+                            MegaOpen::CarIcon::draw(MegaOpen::CarIcon::forUnit(one ? Vehicle::meta(sg).unit : nullptr),
+                                                    s_idleSecs, s_paneNext);
+                        } else if (beat) {
+                            static MegaOpen::BeatPane s_beat;
+                            s_beat.feed(bands, level);
+                            s_beat.compose(s_paneNext);
+                        } else if (!MediaPane::movesWithoutText(g_pane.scene())) {
+                            // No beat, and the scene chosen is still or writes times
+                            // (the car, 1.20.4: a still tryzub, "0:59" twice with
+                            // TryzubClock): the VU while playing, so the screen
+                            // still looks like music; the pause sign when paused.
+                            if (g_media3.state() == MegaOpen::MediaScreen::State::Playing) {
+                                static MediaPane s_vu;
+                                s_vu.setScene(MediaPane::Scene::Vu);
+                                for (uint8_t i = 0; i < (g_paneSpeed ? g_paneSpeed : 1); ++i) s_vu.step();
+                                s_vu.compose(s_paneNext);
+                            } else {
+                                MegaOpen::CarIcon::draw(MegaOpen::CarIcon::Icon::Pause, 0, s_paneNext);
+                            }
+                        }
+                    }
+
+                    // Car+icon: the first row's picture instead of the music's scene
+                    // (which keeps running unseen, so it goes on where it was). The
+                    // trip preset and a row with no unit have the clock.
+                    if (g_carIcon && !picMode) {
+                        using MegaOpen::CarIcon::forUnit;
+                        const uint8_t sg = g_carSig[0];
+                        const bool one = g_carPreset != (uint8_t)Cfg::CarPreset::Trip && sg < Vehicle::SIG_COUNT;
+                        static uint32_t s_iconSecs = 0;
+                        daySecs(s_iconSecs);
+                        MegaOpen::CarIcon::draw(forUnit(one ? Vehicle::meta(sg).unit : nullptr), s_iconSecs,
+                                                s_paneNext);
+                    }
+
+                    // The box screens: the page's picture and rows. A new page (or a
+                    // resend) at once. Then, by Cfg::Settings::boxPicOnly:
+                    //   B (on): the box again only when its text changed, a value at
+                    //     most every BOX_TEXT_MS (the box is a whole new screen, no
+                    //     partial update in `21 05`); the moving picture alone as
+                    //     `21 0B` (type 10), as fast as the wire takes it (~8/s on
+                    //     the car, 1.12.9's logs). Whether the panel keeps the box
+                    //     under a picture alone: probe P3.
+                    //   A (off): box and picture together on any change, at most
+                    //     every BOX_A_MS.
+                    static constexpr uint32_t BOX_TEXT_MS = 500, BOX_A_MS = 150;
+                    char boxRows[3][MegaOpen::BoxPages::COLS + 1] = {};
+                    bool boxDue = false, picDue = false;
+                    if (picMode) {
+                        using namespace MegaOpen::BoxPages;
+                        using MegaOpen::CarIcon::Icon;
+                        if (s_boxPage == Page::Media) {
+                            // The scene the owner chose, or what the player does.
+                            if (!g_pane.on())
+                                MegaOpen::CarIcon::draw(g_media3.state() == MegaOpen::MediaScreen::State::Playing
+                                                            ? Icon::Play : Icon::Pause, 0, s_paneNext);
+                            char pos[16] = "";
+                            if (g_media3.hasTransport() && g_media3.duration()) {
+                                char e[MegaOpen::PaneText::VALUE + 1], d[MegaOpen::PaneText::VALUE + 1];
+                                MegaOpen::PaneText::position(g_media3.elapsed(), e);
+                                MegaOpen::PaneText::position(g_media3.duration(), d);
+                                snprintf(pos, sizeof(pos), "%s / %s", e, d);
+                            }
+                            mediaRows(g_media3.title(), g_media3.artist(), g_media3.album(), pos,
+                                      now - g_trackMs, boxRows);
+                        } else {
+                            MegaOpen::CarIcon::draw(icon(s_boxPage), 0, s_paneNext);
+                            carRows(s_boxPage, boxCar(now), boxRows);
+                        }
+                        const bool picChanged = memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0;
+                        bool textChanged = false;
+                        for (uint8_t i = 0; i < 3; ++i) textChanged = textChanged || strcmp(boxRows[i], s_picRows[i]) != 0;
+                        const uint32_t since = now - s_boxMs;
+                        if (g_boxPicOnly) {
+                            boxDue = g_paneResend || s_picDirty || (textChanged && since >= BOX_TEXT_MS);
+                            picDue = !boxDue && picChanged;
+                        } else {
+                            boxDue = g_paneResend || s_picDirty || ((textChanged || picChanged) && since >= BOX_A_MS);
+                        }
+                    }
 
                     // The pane's dirty(): compare with the last image taken. The
                     // reference is last taken, not last delivered, so g_paneResend
                     // (non-Ok verdict, lost session) forces a send.
-                    if (g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0) {
+                    if (picMode ? boxDue || picDue
+                                : g_paneResend || memcmp(s_paneNext, s_paneSent, sizeof(s_paneSent)) != 0) {
+                        // The OEM's order: the street, then the picture (PaneText::pictureOrder).
+                        MegaOpen::PaneText::Frame order[2];
+                        const uint8_t nOrder = MegaOpen::PaneText::pictureOrder(lineOn, order);
+                        if (nOrder == 2 && order[0] == MegaOpen::PaneText::Frame::Street) sendStreet();
                         PanelOps::Req r;
-                        r.op = PanelOps::Op::NavBitmap;
+                        r.op = boxDue ? PanelOps::Op::PictureText : PanelOps::Op::NavPicture;
                         r.img = s_paneNext;       // copied by the library at the call
+                        if (picDue) {
+                            // B: the picture alone under the box, as the box sends it (type 10, no text).
+                        } else if (picMode) {
+                            // Centred, as the OEM firmware centres them (FUN_090f764c).
+                            snprintf(r.a, sizeof(r.a), "%s", boxRows[0]);
+                            snprintf(r.b, sizeof(r.b), "%s", boxRows[1]);
+                            snprintf(r.c, sizeof(r.c), "%s", boxRows[2]);
+                            r.flag = true;
+                        } else {
+                            // The picture's own text rides in its header.
+                            snprintf(r.a, sizeof(r.a), "%s", paneValue);
+                        }
+                        r.p[0] = picDue ? affa::carminat::kNavLayoutPlain : navLayout;
                         r.deliberate = false;
                         r.yields = true;
                         r.epoch  = s_holdSeq;
@@ -1059,24 +1203,55 @@ namespace App
                         g_paneReq = submitTracked(r, T_PANE, now, &taken);
                         if (taken) {
                             g_paneResend = false;
+                            if (boxDue) {
+                                s_picDirty = false;
+                                s_boxMs = now;
+                                for (uint8_t i = 0; i < 3; ++i) snprintf(s_picRows[i], sizeof(s_picRows[i]), "%s", boxRows[i]);
+                            }
                             memcpy(s_paneSent, s_paneNext, sizeof(s_paneSent));
+                            memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
+                            s_paneTextKnown = true;
+                            s_paneTextMs = now;
+                            // The street went just ahead of it (or there is none).
                         }
                     }
                 }
 
-                // ---- take the popup back down ---------------------------------------
-                // The panel never removes a popup itself. Not gated on busy(): hidePopup
-                // is one frame on its own RenderSlot.
-                if (g_popupUntilMs && (int32_t)(now - g_popupUntilMs) >= 0 &&
-                    !s_hideReq && ps.registered && !listenOnly) {
-                    // Off the deadline first; a refusal re-arms it 500 ms out (answer()).
-                    g_popupUntilMs = 0;
+                // ---- the picture's text alone, and the line beside it ---------------
+                // AffaDisplay 2.0 (the OEM nav screen, not yet seen on glass):
+                // `29 0B` changes the field on the picture without its 44 frames,
+                // `B3 52` puts up to 15 characters beside it (Cfg::PaneLine). Same
+                // gates as the picture, after its verdict, never under a popup (what
+                // they do to one is not known). One a pass; each when it changed,
+                // at most every 500 ms, and every 10 s regardless (the panel's
+                // answer is not watched: a lost one is mended by then).
+                if (paneShown && !picMode && ps.synced && !listenOnly && keyQuiet && failStreak < kFailStreakTrip &&
+                    !glassHeld(now) && !splashUp(now) && !MegaOpen::popupHolds(g_popupUntilMs, now) &&
+                    !g_paneResend && s_paneTextKnown && g_paneReq == NO_TICKET && !busy()) {
+                    static constexpr uint32_t TEXT_FLOOR_MS = 500, TEXT_REFRESH_MS = 10000;
+                    auto owed = [&](bool known, bool same, uint32_t lastMs) {
+                        const uint32_t since = now - lastMs;
+                        return since >= TEXT_FLOOR_MS && (!known || !same || since >= TEXT_REFRESH_MS);
+                    };
                     PanelOps::Req r;
-                    r.op = PanelOps::Op::HidePopup;
                     r.deliberate = false;
-                    // A refusal re-arms the take-down (answer()).
-                    s_hideReq = submitTracked(r, T_HIDE, now);
+                    r.yields = true;
+                    r.epoch  = s_holdSeq;
+                    r.quiet  = true;
+
+                    if (owed(s_paneTextKnown, !strcmp(paneValue, s_paneTextSent), s_paneTextMs)) {
+                        r.op = PanelOps::Op::NavText;
+                        snprintf(r.a, sizeof(r.a), "%s", paneValue);
+                        s_paneTextMs = now;
+                        if (s_d.ops->submit(r)) memcpy(s_paneTextSent, paneValue, sizeof(s_paneTextSent));
+                        s_postedThisPass = true;
+                    } else if (owed(s_streetKnown, !strcmp(line, s_streetSent), s_streetMs)) {
+                        sendStreet();
+                        s_postedThisPass = true;
+                    }
                 }
+
+                takeDownPopup(ps, now, listenOnly);
 
                 // The bring-up probe runs only with the media screen off, and
                 // never over the panel menu.
@@ -1213,6 +1388,8 @@ namespace App
             }
         }
 
+        using namespace Own;
+
         void begin(Cfg::Config& cfg, const Deps& d)
         {
             s_d = d;
@@ -1220,8 +1397,12 @@ namespace App
 
             const Cfg::Settings& s = cfg.s();
             g_autoTime  = s.autoTime;
-            g_mediaAuto = s.mediaScreen;
-            g_carScreen = s.carScreen;
+            g_mediaAuto = Cfg::showsMedia(s.screenMode);
+            g_carScreen = Cfg::showsCar(s.screenMode);
+            g_screenMode = s.screenMode;
+            g_carIcon   = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
+            g_screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
+            g_splashMode = s.splashMode;
             memcpy(g_carSig, s.carSig, sizeof(g_carSig));
             g_carPreset = s.carPreset;
             g_media3.setLayout(MegaOpen::MediaScreen::layoutFromName(s.mediaLayout.c_str()));
@@ -1229,6 +1410,9 @@ namespace App
             g_media3.setCols(MegaOpen::MediaScreen::colsFor(g_media3.layout()));
             g_media3.setStyle(MegaOpen::MediaScreen::styleFromName(s.mediaStyle.c_str()));
             g_paneSpeed = s.paneSpeed ? s.paneSpeed : 1;
+            g_boxPicOnly = s.boxPicOnly;
+            g_paneLine  = s.paneLine;
+            g_paneValue = s.paneValue;
             g_splashMs  = s.trackSplashMs;
             // The pane, seeded here rather than on the first render. "auto" is
             // the carousel, not a scene (sceneFromName would read it as Off); it
@@ -1262,9 +1446,16 @@ namespace App
             m.paneScene      = g_pane.scene();
             m.paneCycleS     = g_paneCycleS;
             m.paneSpeed      = g_paneSpeed;
+            m.boxPicOnly    = g_boxPicOnly;
+            m.paneLine       = g_paneLine;
+            m.paneValue      = g_paneValue;
             m.splashMs       = g_splashMs;
             m.autoTime       = g_autoTime;
             m.carScreen      = g_carScreen;
+            m.screenMode     = g_screenMode;
+            m.carIcon        = g_carIcon;
+            m.screenAuto     = g_screenAuto;
+            m.splashMode     = g_splashMode;
             memcpy(m.carSig, g_carSig, sizeof(m.carSig));
             m.carPreset      = g_carPreset;
             s_settings.init(m);
@@ -1293,9 +1484,28 @@ namespace App
                 s_qDrops.fetch_add(1, std::memory_order_relaxed);
         }
 
+        bool watches(const uint32_t (&ch)[8])
+        {
+            if (!g_carShown) return false;
+            auto has = [&](uint8_t s) { return s < Vehicle::SIG_COUNT && ((ch[s >> 5] >> (s & 31)) & 1u); };
+            if (g_carPreset == (uint8_t)Cfg::CarPreset::Trip)
+                return has(Vehicle::SIG_CONS_INST) || has(Vehicle::SIG_CONS_AVG) || has(Vehicle::SIG_RANGE_CALC) ||
+                       has(Vehicle::SIG_TRIP_KM);
+            return has(g_carSig[0]) || has(g_carSig[1]) || has(g_carSig[2]);
+        }
+
+        void wake()
+        {
+            if (!s_q || s_wakeQueued.exchange(true, std::memory_order_acq_rel)) return;
+            const UiWaits::Completion c{};
+            if (xQueueSend(s_q, &c, 0) != pdTRUE) s_wakeQueued.store(false, std::memory_order_release);
+        }
+
         void armPopup(uint32_t ms)        { g_armPopupReq.post(ms); }
         void releaseGlass()               { g_releaseGlassReq.post(1); }
         void requestScene(uint8_t scene)  { g_sceneReq.post(scene); }
+        void stepDisplay(int8_t dir)      { s_pageSteps.fetch_add(dir, std::memory_order_relaxed); }
+        void stepPicture(int8_t dir)      { s_picSteps.fetch_add(dir, std::memory_order_relaxed); }
         void postHuClock(uint16_t hm)     { g_clockReqSlot.post(hm); }
         void noteManualClock(uint16_t hm) { g_manualClockSlot.post(hm); }
 
@@ -1343,7 +1553,10 @@ namespace App
         bool keyPopupWanted(bool trackKey)
         {
             if (!g_keyPopup) return false;
-            return !(trackKey && g_splashMs && g_mediaAuto);
+            // A track key's popup gives way to the splash the new track brings.
+            return !(trackKey && g_splashMs &&
+                     Cfg::splashShows(g_splashMode, g_mediaAuto, g_carShown,
+                                      MegaOpen::MediaScreen::sharesWithPane(g_media3.layout())));
         }
 
         uint16_t keyPopupMs() { return g_keyPopupMs; }
@@ -1381,9 +1594,10 @@ namespace App
             const MediaPane::Scene scene = paneAuto ? MediaPane::Scene::Off
                                                     : MediaPane::sceneFromName(s.mediaPane.c_str());
             const bool ok = s_settings.edit([&](MediaSettings& m) {
-                m.mediaAuto = s.mediaScreen;
+                m.mediaAuto = Cfg::showsMedia(s.screenMode);
                 // Width follows the layout, as POST /api/media does.
                 if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
+                m.boxPicOnly = s.boxPicOnly;
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());
                 // A pane choice is applied once (sceneSeq); restaging an
                 // unchanged one would restart the carousel.
@@ -1394,9 +1608,15 @@ namespace App
                 }
                 m.paneCycleS = s.paneCycleS;
                 m.paneSpeed  = s.paneSpeed;
+                m.paneLine   = s.paneLine;
+                m.paneValue  = s.paneValue;
                 m.splashMs   = s.trackSplashMs;
                 m.autoTime   = s.autoTime;
-                m.carScreen  = s.carScreen;
+                m.carScreen  = Cfg::showsCar(s.screenMode);
+                m.screenMode = s.screenMode;
+                m.carIcon    = s.screenMode == (uint8_t)Cfg::ScreenMode::CarIcon;
+                m.screenAuto = s.screenMode == (uint8_t)Cfg::ScreenMode::Auto;
+                m.splashMode = s.splashMode;
                 memcpy(m.carSig, s.carSig, sizeof(m.carSig));
                 m.carPreset  = s.carPreset;
             });

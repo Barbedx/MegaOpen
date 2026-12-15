@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Service › Car journal (journal/): refuels, oil, service. -->
+<resources>
+    <string name="page_journal">Car journal</string>
+    <string name="att_journal">Confirm an entry in the car journal</string>
+    <string name="journal_found_window">%1$s? Confirm it in the journal</string>
+    <string name="journal_note">Refuels, oil top-ups and services. The app notices when the fuel or the oil level rose over a stop, or the service counter was reset, and asks you to confirm. Confirmed entries go to GitHub through the board, in journal/.</string>
+    <string name="journal_cloud_ok">Cloud: everything sent</string>
+    <string name="journal_confirm">To confirm</string>
+    <string name="journal_add">Add by hand</string>
+    <string name="journal_list">Journal</string>
+    <string name="journal_empty">No entries yet</string>
+    <string name="journal_kind_refuel">Refuel</string>
+    <string name="journal_kind_oil">Oil top-up</string>
+    <string name="journal_kind_service">Service</string>
+    <string name="journal_add_refuel">Refuel</string>
+    <string name="journal_add_oil">Topped up oil</string>
+    <string name="journal_add_service">Service</string>
+    <string name="journal_noise">The engine stood less than 2 min: this may be the gauge swinging</string>
+    <string name="journal_oil_unverified">The oil level on the bus is not checked against the cluster yet: check it</string>
+    <string name="journal_accept">Accept</string>
+    <string name="journal_not">No, it was not</string>
+    <string name="journal_real_refuel">It is a real refuel</string>
+    <string name="journal_yes_refuel">Confirm the refuel</string>
+    <string name="journal_yes_oil">Yes, topped up</string>
+    <string name="journal_yes_service">Yes, serviced</string>
+    <string name="journal_save">Save</string>
+    <string name="journal_cancel">Cancel</string>
+    <string name="journal_delete">Delete</string>
+    <string name="journal_edit">Edit</string>
+    <string name="journal_unsent">not in the cloud yet</string>
+    <string name="journal_litres">Litres</string>
+    <string name="journal_price">Price per litre</string>
+    <string name="journal_oil_ml">How much, ml</string>
+    <string name="journal_odo">Odometer, km</string>
+    <string name="journal_note_field">Note</string>
+    <string name="journal_total">Total: %1$s</string>
+    <string name="journal_fact_fuel">Fuel: %1$s → %2$s L</string>
+    <string name="journal_fact_range">Range: %1$s → %2$s km</string>
+    <string name="journal_fact_oil">Oil level (cluster, 0–15): %1$s → %2$s</string>
+    <string name="journal_fact_service">To service: %1$s → %2$s km</string>
+    <string name="journal_fact_parked">the engine stood %1$s</string>
+    <string name="journal_fact_odo">%1$d km</string>
+    <string name="journal_sum_litres">%1$s L</string>
+    <string name="journal_sum_total">%1$s total</string>
+    <string name="journal_sum_ml">%1$d ml</string>
+    <string name="journal_dur_s">%1$d s</string>
+    <string name="journal_dur_min">%1$d min</string>
+    <string name="journal_dur_h">%1$d h %2$d min</string>
+</resources>

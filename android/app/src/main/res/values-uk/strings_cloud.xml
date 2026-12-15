@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Налаштування › Хмара (ui/settings/pages/CloudPage, cloud/Cloud): GitHub лише з апки (megaopen-2.0.md §0, §14). -->
+<resources>
+    <string name="cl_page">Хмара</string>
+    <string name="cl_intro">Ця апка тримає токен GitHub і надсилає в репозиторій логи плати, її чорну скриньку, журнал і налаштування апки. Своєї мережі в плати немає.</string>
+    <string name="cl_sync_now">Надіслати зараз</string>
+
+    <!-- підключення -->
+    <string name="cl_conn">Підключення</string>
+    <string name="cl_conn_ready">Готово, ще нічого не надіслано</string>
+    <string name="cl_last_ok">Працює, останній файл %1$s тому</string>
+    <string name="cl_ago">%1$s тому</string>
+    <string name="cl_never">ще нічого не надіслано</string>
+    <string name="cl_repo">Репозиторій</string>
+    <string name="cl_repo_hint">власник/назва</string>
+    <string name="cl_token">Токен</string>
+    <string name="cl_token_new">Новий токен</string>
+    <string name="cl_token_set">збережено в цій апці, зашифровано</string>
+    <string name="cl_token_none">не задано</string>
+    <string name="cl_token_change">змінити</string>
+    <string name="cl_token_hint">Fine-grained токен: Contents читання і запис, лише цей репозиторій</string>
+
+    <!-- тека плати -->
+    <string name="cl_folder">Тека плати</string>
+    <string name="cl_folder_is">%1$s/%2$s: остання підключена плата; нова плата отримає свою теку</string>
+    <string name="cl_folder_none">Ще жодної плати: файли чекають, доки її підключать</string>
+
+    <!-- що надсилати -->
+    <string name="cl_what">Що йде в GitHub</string>
+    <string name="cl_cat_logs">Логи плати й останні слова</string>
+    <string name="cl_cat_can">CAN-кільце плати</string>
+    <string name="cl_cat_bb">Чорна скринька (несправності, «Зберегти CAN»)</string>
+    <string name="cl_cat_journal">Журнал авто</string>
+    <string name="cl_cat_gfx">Тест графіки</string>
+    <string name="cl_cat_settings">Налаштування апки (app.json)</string>
+    <string name="cl_can_note">близько 6 кБ/с, поки авто працює</string>
+    <string name="cl_sent">надіслано %1$d, останній %2$s тому</string>
+    <string name="cl_waiting">чекають: %1$d файлів, %2$s</string>
+    <string name="cl_queue_line">Хмара: чекають файлів: %1$d, %2$s</string>
+    <string name="cl_queue_sending">надсилаються</string>
+    <string name="cl_lost">%1$s відкинуто через брак місця, не надіслано</string>
+
+    <!-- чому файл чекає -->
+    <string name="cl_why_no_device">ще жодної плати</string>
+    <string name="cl_why_off">вимкнено</string>
+    <string name="cl_why_no_token">немає токена: вкажіть його тут</string>
+    <string name="cl_why_no_repo">репозиторій не знайдено, або токен не має до нього доступу</string>
+    <string name="cl_why_refused">GitHub відмовив: токен неправильний, прострочений, без Contents: write, або ліміт запитів</string>
+    <string name="cl_why_offline">немає інтернету: файли чекають</string>
+    <string name="cl_why_error">GitHub відповів помилкою</string>
+
+    <string name="cl_save">Зберегти</string>
+    <string name="cl_cancel">Скасувати</string>
+    <string name="cl_u_s">%1$d с</string>
+    <string name="cl_u_min">%1$d хв</string>
+    <string name="cl_u_h">%1$d год</string>
+    <string name="cl_u_d">%1$d дн</string>
+    <string name="cl_u_b">%1$d Б</string>
+    <string name="cl_u_kb">%1$d кБ</string>
+    <string name="cl_u_mb">%1$s МБ</string>
+</resources>

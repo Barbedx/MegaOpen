@@ -74,11 +74,18 @@ namespace App
             uint16_t sceneSeq = 0;
             uint16_t paneCycleS = 30;
             uint8_t  paneSpeed = 1;
+            uint8_t  paneLine = 0;          // Cfg::PaneLine
+            uint8_t  paneValue = 0;         // Cfg::PaneValue
+            bool     boxPicOnly = true;     // Cfg::Settings::boxPicOnly
             uint16_t splashMs = 4000;       // 0 = no track splash
             bool     autoTime = true;       // push the clock to the panel
             // The car screen instead of now-playing: three Vehicle::Sig ids,
             // SIG_COUNT = an empty row (Cfg::Settings::carSig).
             bool     carScreen = false;
+            uint8_t  screenMode = 0;         // Cfg::ScreenMode, the one list (docs/design/screens.md)
+            bool     carIcon = false;        // ScreenMode::CarIcon: beside a picture
+            bool     screenAuto = false;     // ScreenMode::Auto
+            uint8_t  splashMode = 1;         // Cfg::SplashMode
             uint8_t  carSig[3] = {0, 0, 0};
             uint8_t  carPreset = 0;         // MenuUi::CarPreset
             MediaPoke poke;
@@ -136,11 +143,21 @@ namespace App
         // A ticket's verdict. Zero wait; a full UiQ drops and counts, and the
         // ui's 21 s timeout recovers whatever was waiting on it.
         void postCompletion(const UiWaits::Completion& c);
+        // A pass now rather than within 50 ms: the panel menu's key (any task).
+        void wake();
+        // The car task, after a pass's changes: does the glass show one of
+        // these now (the car screen's signals)? Then it wakes the ui task.
+        bool watches(const uint32_t (&changed)[8]);
 
         // ---- any task: asks ------------------------------------------------------
         void armPopup(uint32_t ms);        // take the popup down this many ms from now
         void releaseGlass();               // hand the glass back to the repaints
         void requestScene(uint8_t scene);  // a macro's pane scene (MediaPane::Scene)
+        // The knobs held and turned (#371): the left one the display (the
+        // firmware's screens, then the editor's profiles), the right one the
+        // display's picture. +1 on, -1 back.
+        void stepDisplay(int8_t dir);
+        void stepPicture(int8_t dir);
         void postHuClock(uint16_t hm);     // the head unit's 0x9D: hours << 8 | minutes
         // /api/display/clock already posted this time to the panel: record it
         // as the clock and its source, without drawing it again.

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Налаштування › Оновлення (ui/settings/pages/UpdatesPage, update/UpdateRunner): пакет P03. -->
+<resources>
+    <string name="update_app">Апка %1$s</string>
+    <string name="update_board">Плата %1$s (%2$s)</string>
+    <string name="update_board_none">Плата: не підключена</string>
+    <string name="update_pre">Тестові випуски (rc)</string>
+    <string name="update_pre_note">Ще й кандидати в реліз, до фінальної версії</string>
+    <string name="update_check">Перевірити</string>
+    <string name="update_go">Оновити</string>
+    <string name="update_idle">Ще не перевірено</string>
+    <string name="update_checking">Перевіряю GitHub і плату…</string>
+    <string name="update_up_to_date">Найновіша: %1$s</string>
+    <string name="update_board_current">На платі %1$s: найновіша</string>
+    <string name="update_board_unchecked">Плата не підключена: її прошивку не перевірено</string>
+    <string name="update_available">Є %1$s</string>
+    <string name="update_will_app">Апка: %1$s</string>
+    <string name="update_will_board">Плата: %1$s → %2$s</string>
+    <string name="update_need_install">Спершу дозвольте встановлення оновлень: без нього апка не оновить себе, тому нічого не почато (плату теж)</string>
+    <string name="update_to_permissions">Дозволи</string>
+    <string name="update_keep_on">Не вимикайте запалювання; якщо піти з цієї сторінки, оновлення не зупиниться</string>
+    <string name="update_done">Готово: %1$s</string>
+    <string name="update_confirm">Підтвердіть встановлення в системному вікні</string>
+    <string name="update_failed">Не оновлено: %1$s</string>
+    <string name="update_failed_at">Зупинилось на «%1$s»: %2$s</string>
+    <string name="update_no_board">плата не підключена</string>
+    <string name="update_late">Плата не повернулася з %1$s, тому апку не оновлено. Вона ще може: перевірте за хвилину</string>
+    <string name="update_step_board_download">Плата: завантаження</string>
+    <string name="update_step_board_recovery">Плата: перезапуск у recovery</string>
+    <string name="update_step_board_write">Плата: запис</string>
+    <string name="update_step_board_reboot">Плата: перевірка й перезапуск</string>
+    <string name="update_step_board_confirm">Плата: відповідає нова версія</string>
+    <string name="update_step_app_download">Апка: завантаження</string>
+    <string name="update_step_app_install">Апка: встановлення (система спитає)</string>
+    <string name="update_step_done">готово</string>
+    <string name="update_step_now">зараз</string>
+    <string name="update_step_next">далі</string>
+    <string name="update_not_taken_recovery">Плата прийняла %1$s, але образ не стартував: плата лишається в recovery. Натисніть «Оновити» ще раз</string>
+    <string name="update_not_taken_other">Плата повернулася з %2$s, а не %1$s. Натисніть «Оновити» ще раз</string>
+    <string name="update_recovery_manual">Плата в recovery (перезапущена в нього вручну)</string>
+    <string name="update_recovery_crashes">Плата в recovery: основний образ тричі впав на старті</string>
+    <string name="update_recovery_no_main">Немає робочого основного образу: оновіть плату</string>
+    <string name="update_start_main">Запустити основний образ</string>
+    <string name="update_start_main_failed">Плата не запустила основний образ: %1$s</string>
+</resources>

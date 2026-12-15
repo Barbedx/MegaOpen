@@ -3,23 +3,41 @@ package ua.megaopen.companion
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.board.BoardLog
 import ua.megaopen.companion.board.DeviceInfo
+import ua.megaopen.companion.car.CarFeed
+import ua.megaopen.companion.car.CarHistory
+import ua.megaopen.companion.car.CarPresence
+import ua.megaopen.companion.car.SyuCanbus
+import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.diag.SettingsSnapshot
 import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
 import ua.megaopen.companion.link.UsbSeen
+import ua.megaopen.companion.media.BeatSender
 import ua.megaopen.companion.media.MediaSender
 import ua.megaopen.companion.media.MediaWatch
+import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.screen.MsBrightness
 import ua.megaopen.companion.settings.Settings
+import ua.megaopen.companion.ui.overview.Attention
+import ua.megaopen.companion.ui.overview.BOARD_GRACE_MS
+import ua.megaopen.companion.ui.overview.attention
+import ua.megaopen.companion.update.UpdateRunner
 import ua.megaopen.companion.update.Updater
 import ua.megaopen.companion.voice.Speaker
 
@@ -33,26 +51,132 @@ class App : Application() {
     }
 }
 
-/** The app's singletons, built once (docs/design/companion-app.md); nothing else creates them. */
+/**
+ * The app's singletons, built once (docs/design/companion-app.md); nothing else creates them.
+ * Screens read the flows here and call `settings.set…`; they keep no copies
+ * (docs/design/companion-architecture.md §4.1).
+ */
 class AppGraph(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(app, scope)
-    val usb = UsbLink(app, scope)
+    /** The board on USB; in a debug build also the bench's TCP bridge (link/Bench, docs/design/bench-avd.md). */
+    val usb = UsbLink(app, scope).also { it.bench = ua.megaopen.companion.link.Bench.load(app) }
     val ble = BleLink(app, scope)
     val usbSeen = UsbSeen(app, scope)
-    val connection = BoardConnection(app, scope, settings, usb, ble)
+    val connection = BoardConnection(scope, settings.values, usb, ble)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
     val boardLog = BoardLog(scope, connection)
-    val snapshot = SettingsSnapshot(app, boardLog)
+    /** The music's beat to the board's street screen (Visualizer), run by the service. */
+    val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
+    val snapshot = SettingsSnapshot(app, boardLog, settings)
+    /** Service › «Мікрофон і голос»: the microphone tests and the voice-assistant snapshot. */
+    val voiceDiag = ua.megaopen.companion.voice.VoiceDiag(app, boardLog, scope)
     val brightness = MsBrightness(app, boardLog)
+    /** The head unit's own canbus service (com.syu.ms): the CAN view shows what it parsed beside what the board sent. */
+    val syu = SyuCanbus(app)
+
+    /**
+     * Made-up driving for this process only, whatever the setting says: MainActivity's debug
+     * extra `demo` (debug builds only), so the blocks and the car move without a board.
+     */
+    val demo = MutableStateFlow(false)
+    /** The car, one stream for the app: run by the service, read by the scenes, the blocks and the door window. */
+    val car = CarFeed(connection.board) { settings.values.value.car.demo || demo.value }
+    /** The last 15 s of every measure (car/Measures), for the graphs: the service adds a sample every 100 ms. */
+    val history = CarHistory()
+    /** The app's own tyre check (itpms/), run by the service, shown by the tyres block. */
+    val tyres = MutableStateFlow<ua.megaopen.companion.itpms.ItpmsAuto.View?>(null)
+    /** Who shows the car now (MainActivity's scene, CarActivity): the door window's «Auto» stays away while any does. */
+    val presence = CarPresence()
+    /**
+     * The graphics of every live car view (config, device class, governors, thermal) and what each
+     * surface draws now ([GfxController.now]); built on first use (the first car view or graphics page).
+     */
+    val gfx: GfxController by lazy { GfxController(app, this) }
+    /** Every permission's state and how to ask for it; MainActivity refreshes it in onResume. */
+    val permissions = Permissions(app)
     val updater = Updater(app)
+    /** The update off the screen: survives leaving the Updates page. */
+    val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
+    /** «Хмара»: the GitHub token, the repository, the switches; every file to GitHub goes through it (cloud/Cloud). */
+    val cloud = ua.megaopen.companion.cloud.Cloud(app)
+    /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
+    val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
+        .also { it.start() }
+    /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
+    val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
+    /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
+    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture)
+        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)); capture.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
+    /** The app file to GitHub and back (cloud/AppSync). */
+    val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
+    /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
+    val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(scope, outbox, cloud, boardLog::say)
+    /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the Outbox. */
+    val journal = ua.megaopen.companion.journal.CarJournal(app, scope, outbox, cloud, boardLog::say).also { it.start() }
+    /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
+    val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
+    /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over whichever link. */
+    val boardCall = ua.megaopen.companion.diag.BoardCall { method, path, body ->
+        val b = connection.board.value ?: throw java.io.IOException("no link")
+        b.request(method, path,
+            if (body != null) mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json") else mapOf("X-MegaOpen" to "1"),
+            body?.toByteArray(), 5_000L)
+    }
+    /** The session that is up (USB first), protocol 3: the diagnostic port, the ELM pipe and the poller ride it. */
+    val moUp: StateFlow<ua.megaopen.companion.link.MoUp?> =
+        combine(usb.mo, ble.mo) { u, b -> u ?: b }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The knobs and rings over the MO link (board/KnobLink): the app's own knob actions, the rings for alerts. */
+    val knobs = ua.megaopen.companion.board.KnobLink(moUp.map { it?.session }, boardLog::say)
+    /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
+    val diagPort = ua.megaopen.companion.diag.MoDiagPort { moUp.value?.session }
+    /** «OBD-міст» (diag/ElmPipe): the head unit's ELM apps to the board's ELM channel, run by the service. */
+    val obd = ua.megaopen.companion.diag.ElmPipe({
+        moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }
+    }, boardLog::say)
+    /** «Діагностика» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
+    val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(diagPort) }
+    /** The DDT database's X84 subset (assets/ddt), read when the «Діагностика» page asks. */
+    val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
+    /** The «Діагностика» page's board work: identify, read, codes, the watch. */
+    val ddtClient by lazy {
+        ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt, watchStore, object : ua.megaopen.companion.ddt.DdtClient.WatchSwitch {
+            override val on get() = poller.config.value.isOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH)
+            override fun setOn() = poller.set(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH, true, null)
+        })
+    }
+    /** The DDT watch's rows, the app's own (ddt/WatchStore). */
+    val watchStore = ua.megaopen.companion.ddt.WatchStore(java.io.File(app.filesDir, "ddt-watch.json"))
+    /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
+    val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
+        ua.megaopen.companion.diag.poll.Poller(diagPort, java.io.File(app.filesDir, "poll.json"),
+            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say)
+    }
     val speaker by lazy { Speaker(app) }
+
+    /**
+     * The overview's action line: the most important problem, or null ([attention]). A board
+     * problem shows only once it has lasted [BOARD_GRACE_MS] (connecting is not a problem).
+     */
+    @OptIn(FlowPreview::class)
+    val attention: StateFlow<Attention?> =
+        combine(connection.state, permissions.status, settings.values, update.state,
+            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } }) { a, b -> a to b },
+        ) { st, p, s, u, (playing, pending) ->
+            attention(st, p, s, u, playing, pending)
+        }
+            .distinctUntilChanged()
+            .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _lastSaid = MutableStateFlow("")
     /** What the voice said last, for the home screen. */
     val lastSaid: StateFlow<String> = _lastSaid
     fun said(text: String) { _lastSaid.value = text }
+
+    /** How the menu was last opened (MainActivity: slot or full screen, the window's figures), said to each board. */
+    @Volatile var slotLine: String = ""
 
     init {
         // Each new way in to the board: what this head unit is, and what changed
@@ -60,6 +184,7 @@ class AppGraph(app: Application) {
         scope.launch {
             connection.board.filterNotNull().collect {
                 DeviceInfo.lines(app).forEach(boardLog::say)
+                slotLine.takeIf { it.isNotEmpty() }?.let(boardLog::say)
                 withContext(Dispatchers.IO) { snapshot.onConnect() }
             }
         }

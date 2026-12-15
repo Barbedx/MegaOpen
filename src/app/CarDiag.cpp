@@ -1,10 +1,17 @@
+#include "Rings.h"
 #include "CarDiag.h"
+#include "Blackbox.h"
 #if FEATURE_DIAG
 #include <Arduino.h>
 #include <Preferences.h>
 #include <atomic>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "esp_heap_caps.h"
 #include "../bus/Mcp2518Source.h"
-#include "../diag/ClimDiag.h"
+#include "../diag/ObdGate.h"
+#include "../diag/Scheduler.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/VehicleState.h"
 
@@ -14,341 +21,263 @@ namespace App
     {
         namespace
         {
-            constexpr uint32_t SUMMARY_MS = 60000;   // the [diag] line while polling
-            // The pass: 21 C1, then 21 90 right after it (chained), each interval.
-            const uint8_t REQ_C1[] = {0x21, 0xC1}, REQ_90[] = {0x21, 0x90};
-
+            // ---- the one transmit path to CAN A (check_rules TX_CALLERS) ----
             bool sendFrame(uint32_t id, const uint8_t* d, uint8_t len, void*)
             {
-                return ::Mcp2518Source::instance().send(id, d, len);
+                const bool ok = ::Mcp2518Source::instance().send(id, d, len);
+                // Into the rings and the live stream, flagged TX: what the board said to the car.
+                if (ok) App::Rings::frame(App::Rings::BUS_CAR, id, false, d, len, true);
+                return ok;
             }
+            bool sendTx(bool on, uint32_t now, void*) { return ::Mcp2518Source::instance().setTransmit(on, now); }
+
+            Diag::Scheduler s_sched(sendFrame, sendTx, nullptr);
+            Diag::Port      s_app;                   // the app's: first
+            uint8_t         s_engRoom[Diag::REPLY_MAX];
+            Diag::Port      s_eng(Diag::ENG_REQ, Diag::ENG_RESP, s_engRoom, sizeof(s_engRoom), Diag::REPLY_TIMEOUT_MS);
+            enum : uint8_t { LEASE_APP = 0, LEASE_ENG };
+            constexpr uint32_t LEASE_MS = 200;       // renewed every loop while it holds
 
             Vehicle::State* s_state = nullptr;
-            Diag::Exchange  s_ex(sendFrame, nullptr);
-
-            // The switches: any task writes, the car task reads.
-            std::atomic<bool>     s_on{false};
-            std::atomic<uint8_t>  s_interval{INTERVAL_DEFAULT_S};
-            std::atomic<uint32_t> s_gen{0};          // bumped by set(): clears a stop
-            std::atomic<bool>     s_probe{false};
-            std::atomic<bool>     s_sweepReq{false};
-
-            // ---- the sweep (the car task's) ----
-            struct Step { uint8_t req[2]; const char* what; };
-            // Every read DDT lists, without a session, then in 10 C0 with a
-            // tester present every two reads (the session would lapse), then
-            // back to the default session, always.
-            const Step SWEEP[] = {
-                {{0x21, 0x80}, "21 80, no session"},
-                {{0x21, 0xC0}, "21 C0, no session"},
-                {{0x21, 0xC1}, "21 C1, no session"},
-                {{0x21, 0xC2}, "21 C2, no session"},
-                {{0x21, 0x90}, "21 90 (the panel's state), no session"},
-                {{0x21, 0xA0}, "21 A0, no session"},
-                {{0x10, 0xC0}, "10 C0, open the extended session"},
-                {{0x21, 0x80}, "21 80 in the session"},
-                {{0x21, 0xC0}, "21 C0 in the session"},
-                {{0x3E, 0x01}, "3E 01, tester present"},
-                {{0x21, 0xC1}, "21 C1 in the session"},
-                {{0x21, 0xC2}, "21 C2 in the session"},
-                {{0x3E, 0x01}, "3E 01, tester present"},
-                {{0x21, 0x90}, "21 90 in the session"},
-                {{0x21, 0xA0}, "21 A0 in the session"},
-                {{0x10, 0x81}, "10 81, back to the default session"},
-            };
-            constexpr uint8_t  SWEEP_N = sizeof(SWEEP) / sizeof(SWEEP[0]);
-            constexpr uint32_t SWEEP_GAP_MS = 1000;   // between steps: the session holds ~5 s
-
-            // ---- the session for the polling read (diag.session) ----
-            enum class Pend : uint8_t { Read, Session, Tester, End };
-            constexpr uint32_t TESTER_MS = 2000;
-            std::atomic<bool> s_session{false};
-            Pend     s_pend = Pend::Read;
-            bool     s_inSes = false, s_sesRefused = false;
-            uint32_t s_tpAt = 0;
-            int8_t   s_sweep = -1;           // the step waiting or next; -1 none
-            bool     s_sweepSent = false;     // that step's request is out
-            uint32_t s_sweepAt = 0;
-            uint16_t s_sweepIds0 = 0, s_sweepIdsMin = 0;
-
-            // The bus a second at a time, for the sweep's lines: frames and
-            // distinct standard ids. A cluster that reboots drops its ids.
-            uint8_t  s_idBits[256] = {};
-            uint32_t s_winFrames = 0, s_winStart = 0;
-            uint16_t s_busIds = 0, s_busFps = 0;
-
-            // The car task's own.
-            uint32_t s_seenGen = 0;
-            uint32_t s_lastFrameMs = 0;
+            const Vehicle::Origin ENG_ORIGIN = Vehicle::Origin::diag(Diag::ENG_REQ);
             bool     s_anyFrame = false;
-            uint32_t s_nextAt = 0, s_summaryAt = 0, s_resultAt = 0;
-            bool     s_stopped = false, s_probing = false, s_backoff = false;
-            uint8_t  s_timeoutsInRow = 0;
-            bool     s_was90 = false;        // the read out is 21 90
-            bool     s_chain90 = false;      // 21 C1 answered: 21 90 next, now
-            bool     s_no90 = false;         // 21 90 refused this run: dropped from the pass
-            uint32_t s_summary90At = 0;
+            uint32_t s_lastFrameMs = 0;
 
+            // ---- the switches: any task writes, the car task reads ----
+            std::atomic<bool>     s_engOn{true};
+            std::atomic<uint32_t> s_eGen{0};         // bumped by setEng(true): clears a latched fault
+            uint32_t              s_eSeenGen = 0;
+            std::atomic<bool>     s_obdOn{false};
+            std::atomic<uint32_t> s_armUntil{0};     // millis(); 0 not armed
+
+            // ---- the app's one request ----
+            SemaphoreHandle_t s_lock = nullptr;      // around s_slot
+            Diag::ReqSlot     s_slot;
+            Diag::AppServe    s_serve;               // the car task's
+            std::atomic<uint32_t> s_obdLastMs{0}, s_obdLastTx{0};
+
+            // ---- the views, under s_mux ----
             portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-            View s_v;                                // under s_mux
+            ObdView      s_ov;
+            StopView     s_sv;
+            uint8_t      s_stopBuf[Diag::REPLY_MAX];
 
-            void hex(char* out, size_t cap, const uint8_t* b, uint8_t n)
+            // ---- the stop-frame (the car task's) ----
+            Diag::Eng::Trigger s_trig;
+            bool               s_eWaiting = false;
+            Diag::Eng::Event   s_eEvent = Diag::Eng::Event::None;
+
+            struct Lock {
+                Lock() { if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY); }
+                ~Lock() { if (s_lock) xSemaphoreGive(s_lock); }
+            };
+
+            bool standing()
+            {
+                if (!s_state || !s_anyFrame) return false;
+                const uint8_t k = s_state->origin(Vehicle::SIG_SPEED).kind;
+                const bool fromCar = k == Vehicle::Origin::Frame || k == Vehicle::Origin::Diag;
+                return Diag::Obd::standing(s_state->pinned(Vehicle::SIG_SPEED), fromCar, s_state->stamp(Vehicle::SIG_SPEED),
+                                           s_state->decoded(Vehicle::SIG_SPEED), s_lastFrameMs, millis());
+            }
+            bool armedNow()
+            {
+                const uint32_t u = s_armUntil.load();
+                return u && (int32_t)(u - millis()) > 0;
+            }
+            bool quiet(uint32_t now) { return !s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS; }
+
+            const char* runName(uint8_t r)
+            {
+                switch (r) { case 0: return "off"; case 1: return "stopping"; case 2: return "running"; case 3: return "cranking"; }
+                return "?";
+            }
+
+            void hex(char* out, size_t cap, const uint8_t* b, uint16_t n)
             {
                 size_t k = 0;
                 out[0] = 0;
-                for (uint8_t i = 0; i < n && k + 4 < cap; ++i) k += snprintf(out + k, cap - k, "%s%02X", i ? " " : "", b[i]);
+                for (uint16_t i = 0; i < n && k + 4 < cap; ++i) k += snprintf(out + k, cap - k, "%s%02X", i ? " " : "", b[i]);
             }
 
-            // The panel's state, to the view and the clim_* signals.
-            void apply2190(const Diag::Clim2190& d, uint32_t now)
+            void count(const Diag::DiagResult& r)
             {
                 portENTER_CRITICAL(&s_mux);
-                s_v.have90 = true;
-                s_v.setX10 = d.setX10; s_v.blower = d.blower; s_v.dist = d.dist;
-                s_v.recirc = d.recirc; s_v.ac = d.ac; s_v.clear = d.clear;
-                portEXIT_CRITICAL(&s_mux);
-                if (!s_state) return;
-                s_state->set(Vehicle::SIG_CLIM_SET, d.setX10, now);
-                s_state->set(Vehicle::SIG_CLIM_BLOWER, d.blower, now);
-                s_state->set(Vehicle::SIG_CLIM_DIST, d.dist, now);
-                s_state->set(Vehicle::SIG_CLIM_RECIRC, d.recirc, now);
-                s_state->set(Vehicle::SIG_CLIM_AC_REQ, d.ac, now);
-                s_state->set(Vehicle::SIG_CLIM_CLEAR, d.clear, now);
-            }
-
-            void result(uint32_t now)
-            {
-                using S = Diag::Exchange::Status;
-                const S st = s_ex.status();
-                if (s_pend != Pend::Read) {
-                    const Pend what = s_pend;
-                    s_pend = Pend::Read;
-                    char why[24];
-                    if (st == S::Negative) snprintf(why, sizeof(why), "7F %02X %02X", s_ex.reply()[1], s_ex.nrc());
-                    else snprintf(why, sizeof(why), "%s", Diag::Exchange::statusId(st));
-                    if (what == Pend::Session) {
-                        if (st == S::Ok) {
-                            s_inSes = true;
-                            s_tpAt = now;
-                            LOGI("diag", "session 10 C0: open (50 C0); tester present every 2 s");
-                        } else {
-                            s_sesRefused = true;
-                            LOGW("diag", "session 10 C0: %s; polling goes on without it", why);
-                        }
-                    } else if (what == Pend::Tester) {
-                        if (st == S::Ok) s_tpAt = now;
-                        else {
-                            s_inSes = false;
-                            LOGW("diag", "tester present 3E 01: %s; the session is gone, opened again "
-                                           "before the next read", why);
-                        }
-                    } else {
-                        LOGI("diag", "session closed (10 81): %s", why);
-                    }
-                    s_ex.clear();
-                    return;
+                switch (r.st) {
+                    case Diag::DiagSt::Ok:       ++s_ov.ok; break;
+                    case Diag::DiagSt::Negative: ++s_ov.neg; break;
+                    case Diag::DiagSt::Timeout:  ++s_ov.timeouts; break;
+                    case Diag::DiagSt::Refused:  ++s_ov.refused; break;
+                    case Diag::DiagSt::Bad:      ++s_ov.bad; break;
                 }
-                const bool was90 = s_was90;
-                s_was90 = false;
-                Diag::ClimValues cv;
-                Diag::Clim2190 d90;
-                const bool good = st == S::Ok && (was90 ? Diag::decode2190(s_ex.reply(), s_ex.replyLen(), d90)
-                                                        : Diag::decode21C1(s_ex.reply(), s_ex.replyLen(), cv));
-                char b[3 * 24 + 1];
-                hex(b, sizeof(b), s_ex.reply(), s_ex.replyLen() < 24 ? s_ex.replyLen() : 24);
-
-                portENTER_CRITICAL(&s_mux);
-                s_v.last = Diag::Exchange::statusId(st);
-                s_v.nrc = s_ex.nrc();
-                s_v.replyLen = s_ex.replyLen() < sizeof(s_v.reply) ? s_ex.replyLen() : sizeof(s_v.reply);
-                memcpy(s_v.reply, s_ex.reply(), s_v.replyLen);
-                if (good && !was90) { ++s_v.ok; s_v.cabinX10 = cv.cabinX10; s_v.sunWm2 = cv.sunWm2; s_v.haveValues = true; }
-                else if (good) ++s_v.ok;
-                else if (st == S::Timeout) ++s_v.timeouts;
-                else if (st == S::Negative) ++s_v.negatives;
-                else ++s_v.bad;
-                portEXIT_CRITICAL(&s_mux);
-                s_resultAt = now;
-
-                if (good) {
-                    s_timeoutsInRow = 0;
-                    s_backoff = false;
-                    if (was90) apply2190(d90, now);
-                    else if (s_state) {
-                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now);
-                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now);
-                    }
-                } else if (st == S::Timeout) {
-                    if (++s_timeoutsInRow >= 3) {
-                        s_nextAt = now + BACKOFF_MS;
-                        s_timeoutsInRow = 0;
-                        s_backoff = true;
-                        LOGI("diag", "climate: no answer 3 times, next try in %u s",
-                                       (unsigned)(BACKOFF_MS / 1000));
-                    }
-                } else if (st == S::Negative) {
-                    // The ECU said no: asking again changes nothing. 21 90 alone
-                    // leaves the pass; 21 C1 refused stops the polling.
-                    if (was90) s_no90 = true;
-                    else       s_stopped = true;
-                }
-                // 21 C1 answered: 21 90 follows at once, unless it was refused
-                // this run. After 21 90 (or without it) the pass is over.
-                s_chain90 = !was90 && st == S::Ok && !s_no90;
-
-                // A probe, and the first result of a polling run or any
-                // failure, says everything; a good poll only once a minute.
-                uint32_t& at = was90 ? s_summary90At : s_summaryAt;
-                if (s_probing || !good || at == 0 || (uint32_t)(now - at) >= SUMMARY_MS) {
-                    const char* what = was90 ? "21 90" : "21C1";
-                    if (good && was90)
-                        LOGI("diag", "climate 2190: setpoint %u.%u C, blower %u, distribution %u, recirc %u, "
-                                       "A/C %u, clear %u (DDT codes); reply %s", (unsigned)(d90.setX10 / 10),
-                                       (unsigned)(d90.setX10 % 10), (unsigned)d90.blower, (unsigned)d90.dist,
-                                       (unsigned)d90.recirc, (unsigned)d90.ac, (unsigned)d90.clear, b);
-                    else if (good)
-                        LOGI("diag", "climate 21C1: cabin %d.%d C, evaporator %d.%d C, sun %u W/m2, "
-                                       "outside %d C, coolant %d C, battery %u.%02u V; reply %s",
-                                       cv.cabinX10 / 10, abs(cv.cabinX10 % 10), cv.evapX10 / 10, abs(cv.evapX10 % 10),
-                                       (unsigned)cv.sunWm2, cv.outsideC, cv.coolantC, (unsigned)(cv.battX100 / 100),
-                                       (unsigned)(cv.battX100 % 100), b);
-                    else if (st == S::Negative)
-                        LOGW("diag", "climate %s refused: 7F 21 %02X%s; %s", what, s_ex.nrc(),
-                                       s_ex.nrc() == 0x80 || s_ex.nrc() == 0x7F ? " (not in this session)" : "",
-                                       was90 ? "the panel's state is not read this run" : "polling stopped");
-                    else
-                        LOGW("diag", "climate %s: %s%s%s", what, Diag::Exchange::statusId(st),
-                                       s_ex.replyLen() ? "; reply " : "", s_ex.replyLen() ? b : "");
-                    if (!s_probing) at = now;
-                }
-                if (!s_chain90) s_probing = false;
-                s_ex.clear();
-            }
-
-            void publish(uint32_t now, const char* state)
-            {
-                const bool tx = ::Mcp2518Source::instance().transmitting();
-                portENTER_CRITICAL(&s_mux);
-                s_v.on = s_on.load(std::memory_order_relaxed);
-                s_v.session = s_session.load(std::memory_order_relaxed);
-                s_v.inSession = s_inSes;
-                s_v.intervalS = s_interval.load(std::memory_order_relaxed);
-                s_v.state = state;
-                s_v.tx = tx;
-                s_v.lastAgoMs = s_resultAt ? now - s_resultAt : 0;
                 portEXIT_CRITICAL(&s_mux);
             }
 
-            // The sweep, while one runs: true when it owns this pass.
-            bool sweepLoop(uint32_t now, ::Mcp2518Source& bus)
+            // The app's request: its result back to the slot, the next one onto the port.
+            void appLoop(uint32_t now)
             {
-                using S = Diag::Exchange::Status;
-                if (s_sweep < 0) {
-                    if (!s_sweepReq.load()) return false;
-                    if (s_ex.status() == S::Waiting) return false;      // a poll first
-                    s_sweepReq.store(false);
-                    if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
-                        LOGW("diag", "sweep: the car bus is quiet (ignition off?), nothing sent");
-                        return false;
-                    }
-                    if (!bus.transmitting() && !bus.setTransmit(true, now)) {
-                        LOGW("diag", "sweep: the controller would not transmit (rate not locked), nothing sent");
-                        return false;
-                    }
-                    s_ex.clear();
-                    s_pend = Pend::Read;
-                    s_sweep = 0;
-                    s_sweepSent = false;
-                    s_sweepAt = now + SWEEP_GAP_MS;
-                    s_sweepIds0 = s_busIds;
-                    s_sweepIdsMin = s_busIds;
-                    LOGI("diag", "sweep: %u steps to 0x744; bus before: %u fps, %u ids", (unsigned)SWEEP_N,
-                                   (unsigned)s_busFps, (unsigned)s_busIds);
-                    publish(now, "sweep");
-                    return true;
+                Diag::DiagResult r;
+                Diag::ReqSlot::Job j;
+                bool done, refusedNow, started;
+                {
+                    Lock l;
+                    done = s_serve.finish(s_slot, s_app, now, r);
                 }
-                const Step& st = SWEEP[s_sweep];
-                if (!s_sweepSent) {
-                    if ((int32_t)(now - s_sweepAt) < 0) return true;
-                    if (bus.txFault()) {
-                        LOGW("diag", "sweep: bus fault before step %d, stopped (bus %u fps, %u ids)",
-                                       s_sweep + 1, (unsigned)s_busFps, (unsigned)s_busIds);
-                        s_sweep = -1;
-                        return true;
-                    }
-                    LOGI("diag", "sweep %d/%u: %s; bus %u fps, %u ids", s_sweep + 1, (unsigned)SWEEP_N, st.what,
-                                   (unsigned)s_busFps, (unsigned)s_busIds);
-                    s_ex.start(st.req, 2, now);
-                    s_sweepSent = true;
-                    portENTER_CRITICAL(&s_mux);
-                    ++s_v.sent;
-                    portEXIT_CRITICAL(&s_mux);
-                    return true;
+                if (done) {
+                    count(r);
+                    LOGD("obd", "%03X: status %u code %02X, %u bytes, %u ms", (unsigned)s_obdLastTx.load(), (unsigned)r.st,
+                         (unsigned)r.code, (unsigned)r.len, (unsigned)r.ms);
                 }
-                if (s_ex.status() == S::Waiting) return true;
-                char b[3 * 24 + 1];
-                hex(b, sizeof(b), s_ex.reply(), s_ex.replyLen() < 24 ? s_ex.replyLen() : 24);
-                const S r = s_ex.status();
-                if (r == S::Negative)
-                    LOGW("diag", "sweep %d/%u: %02X %02X -> 7F %02X %02X (refused)", s_sweep + 1,
-                                   (unsigned)SWEEP_N, st.req[0], st.req[1], st.req[0], s_ex.nrc());
-                else
-                    if (r == S::Ok) LOGI("diag", "sweep %d/%u: %02X %02X -> %s%s%s", s_sweep + 1,
-                                   (unsigned)SWEEP_N, st.req[0], st.req[1], Diag::Exchange::statusId(r),
-                                   s_ex.replyLen() ? ", reply " : "", s_ex.replyLen() ? b : "");
-                else            LOGW("diag", "sweep %d/%u: %02X %02X -> %s%s%s", s_sweep + 1,
-                                   (unsigned)SWEEP_N, st.req[0], st.req[1], Diag::Exchange::statusId(r),
-                                   s_ex.replyLen() ? ", reply " : "", s_ex.replyLen() ? b : "");
-                Diag::Clim2190 d90;
-                if (r == S::Ok && Diag::decode2190(s_ex.reply(), s_ex.replyLen(), d90)) {
-                    LOGI("diag", "sweep: 2190 setpoint %u.%u C, blower %u, distribution %u, recirc %u, "
-                                   "A/C %u, clear %u (DDT codes, Clim_X84_SERIE)", (unsigned)(d90.setX10 / 10),
-                                   (unsigned)(d90.setX10 % 10), (unsigned)d90.blower, (unsigned)d90.dist,
-                                   (unsigned)d90.recirc, (unsigned)d90.ac, (unsigned)d90.clear);
-                    apply2190(d90, now);
+                {
+                    Lock l;
+                    const Diag::AppServe::Step st = s_serve.next(s_slot, s_app, now, s_obdOn.load(std::memory_order_relaxed),
+                                                                 armedNow(), standing(), r, j);
+                    refusedNow = st == Diag::AppServe::Step::Refused;
+                    started = st == Diag::AppServe::Step::Started;
                 }
-                Diag::ClimValues cv;
-                if (r == S::Ok && Diag::decode21C1(s_ex.reply(), s_ex.replyLen(), cv)) {
-                    LOGI("diag", "sweep: cabin %d.%d C, sun %u W/m2", cv.cabinX10 / 10, abs(cv.cabinX10 % 10),
-                                   (unsigned)cv.sunWm2);
-                    if (s_state) {
-                        s_state->set(Vehicle::SIG_CABIN_TEMP, cv.cabinX10, now);
-                        s_state->set(Vehicle::SIG_CLIM_SUN, cv.sunWm2, now);
-                    }
+                if (refusedNow) { count(r); return; }
+                if (!started) return;
+                s_obdLastMs.store(now ? now : 1);
+                s_obdLastTx.store(j.tx);
+                s_sched.lease(LEASE_APP, now + OBD_TX_HOLD_MS);
+                if (Diag::Obd::tierOf(j.req, j.n) == Diag::Obd::Tier::Modify) {
+                    char b[3 * 24 + 1];
+                    hex(b, sizeof(b), j.req, j.n < 24 ? j.n : 24);
+                    LOGW("obd", "%03X <- %s%s (armed: clear / write / actuator)", (unsigned)j.tx, b, j.n > 24 ? " ..." : "");
                 }
+            }
+
+            // An engine flag's blackbox event: the CAN ring with the
+            // stop-frame's reply (none when it was not read).
+            void blackbox(Diag::Eng::Event ev, const uint8_t* reply, uint16_t n)
+            {
+                uint32_t seq = 0;
+                const ::Rings::Bb::Event e =
+                    ev == Diag::Eng::Event::Flag181 ? ::Rings::Bb::Event::Eng181 : ::Rings::Bb::Event::Eng551;
+                if (App::Blackbox::save(e, seq, reply, n) == App::Blackbox::Save::Ok)
+                    LOGI("diag", "engine stop-frame (%s): blackbox event seq %lu, reply %u bytes", Diag::Eng::eventName(ev),
+                         (unsigned long)seq, (unsigned)n);
+            }
+
+            void stopPublish(const char* state)
+            {
                 portENTER_CRITICAL(&s_mux);
-                s_v.last = Diag::Exchange::statusId(r);
-                s_v.nrc = s_ex.nrc();
-                s_v.replyLen = s_ex.replyLen() < sizeof(s_v.reply) ? s_ex.replyLen() : sizeof(s_v.reply);
-                memcpy(s_v.reply, s_ex.reply(), s_v.replyLen);
+                s_sv.on = s_engOn.load(std::memory_order_relaxed);
+                s_sv.state = state;
+                s_sv.reads = s_trig.reads();
+                s_sv.run = s_trig.run();
+                s_sv.flag181 = s_trig.flag181();
+                s_sv.flag551 = s_trig.flag551();
                 portEXIT_CRITICAL(&s_mux);
-                s_resultAt = now;
-                s_ex.clear();
-                ++s_sweep;
-                s_sweepSent = false;
-                s_sweepAt = now + SWEEP_GAP_MS;
-                if (s_sweep >= SWEEP_N) {
-                    LOGI("diag", "sweep done; bus now %u fps, %u ids (before %u, lowest during %u)",
-                                   (unsigned)s_busFps, (unsigned)s_busIds, (unsigned)s_sweepIds0,
-                                   (unsigned)s_sweepIdsMin);
-                    s_sweep = -1;
-                    s_inSes = false;            // the sweep ended with 10 81
-                    s_nextAt = now + SWEEP_GAP_MS;
+            }
+
+            // The stop-frame's reply: kept for the blackbox, the codes to the log.
+            void stopResult(uint32_t now)
+            {
+                using S = Diag::Port::Status;
+                const S st = s_eng.status();
+                const uint16_t n = s_eng.replyLen();
+                const uint8_t* r = s_eng.reply();
+                const uint16_t keep = st == S::Ok || st == S::Negative ? (n < sizeof(s_stopBuf) ? n : sizeof(s_stopBuf)) : 0;
+                Diag::EngDtc d[Diag::ENG_DTC_MAX];
+                uint8_t k = 0;
+                const bool whole = st == S::Ok && Diag::decodeEngDtc(r, (uint8_t)keep, d, Diag::ENG_DTC_MAX, k);
+                portENTER_CRITICAL(&s_mux);
+                memcpy(s_stopBuf, r, keep);
+                s_sv.len = keep;
+                s_sv.st = Diag::Port::statusId(st);
+                s_sv.dtcN = st == S::Ok ? (int8_t)k : -1;
+                for (uint8_t i = 0; i < STOP_DTC_VIEW; ++i) {
+                    s_sv.dtc[i] = i < k ? d[i].code : 0;
+                    s_sv.dtcSt[i] = i < k ? d[i].status : 0;
                 }
-                return true;
+                portEXIT_CRITICAL(&s_mux);
+                static char b[3 * Diag::REPLY_MAX + 1];
+                hex(b, sizeof(b), r, keep);
+                const char* why = Diag::Eng::eventName(s_eEvent);
+                if (st == S::Ok) {
+                    static char list[400];
+                    size_t m = 0;
+                    list[0] = 0;
+                    for (uint8_t i = 0; i < k && m + 64 < sizeof(list); ++i) {
+                        const char* nm = Diag::engDtcName(d[i].code);
+                        m += snprintf(list + m, sizeof(list) - m, "%sP%04X%s%s (%sstatus %02X)", i ? ", " : "", d[i].code,
+                                      nm[0] ? " " : "", nm,
+                                      (d[i].status & 0x20) ? "present, " : (d[i].status & 0x40) ? "stored, " : "", d[i].status);
+                    }
+                    if (k) LOGW("diag", "engine DTC (%s): %u code(s)%s: %s; reply %s", why, (unsigned)(whole ? r[1] : k),
+                                whole ? "" : " (reply cut)", list, b);
+                    else   LOGI("diag", "engine DTC (%s): none; reply %s", why, b);
+                    if (s_state) s_state->set(Vehicle::SIG_ENG_DTC_N, whole ? r[1] : k, now, ENG_ORIGIN);
+                } else {
+                    LOGW("diag", "engine 17 FF 00 (%s): %s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "", keep ? b : "");
+                }
+                // The blackbox event (decision 6a) with this reply first; it
+                // also stays in HELLO's "stop" and /api/diag until the next read.
+                blackbox(s_eEvent, s_stopBuf, keep);
+                s_eng.clear();
+            }
+
+            void engLoop(uint32_t now, ::Mcp2518Source& bus)
+            {
+                using S = Diag::Port::Status;
+                const uint32_t gen = s_eGen.load(std::memory_order_acquire);
+                if (gen != s_eSeenGen) { s_eSeenGen = gen; bus.clearTxFault(); }
+                if (s_eWaiting) {
+                    if (s_eng.status() == S::Waiting) return stopPublish("waiting");
+                    s_eWaiting = false;
+                    stopResult(now);
+                }
+                const Diag::Eng::Event ev = s_trig.due(now);
+                if (!s_engOn.load(std::memory_order_relaxed)) {
+                    // The flag still keeps the CAN ring, without the read.
+                    if (ev != Diag::Eng::Event::None) blackbox(ev, nullptr, 0);
+                    s_trig.drop();
+                    return stopPublish("off");
+                }
+                if (ev == Diag::Eng::Event::None) return stopPublish(bus.txFault() ? "fault" : "idle");
+                if (bus.txFault() || quiet(now)) {
+                    LOGW("diag", "engine stop-frame (%s) not read: %s", Diag::Eng::eventName(ev), bus.txFault() ? "bus fault" : "quiet bus");
+                    blackbox(ev, nullptr, 0);
+                    s_trig.drop();
+                    return stopPublish(bus.txFault() ? "fault" : "idle");
+                }
+                static const uint8_t REQ[] = {0x17, 0xFF, 0x00};
+                s_trig.taken(now);
+                s_eEvent = ev;
+                portENTER_CRITICAL(&s_mux);
+                s_sv.event = (uint8_t)ev;
+                s_sv.upMs = now;
+                portEXIT_CRITICAL(&s_mux);
+                if (!s_eng.start(REQ, sizeof(REQ), now)) {
+                    LOGW("diag", "engine stop-frame (%s): not queued (%s)", Diag::Eng::eventName(ev), Diag::Port::statusId(s_eng.status()));
+                    s_eng.clear();
+                    blackbox(ev, nullptr, 0);
+                    return stopPublish("idle");
+                }
+                s_eWaiting = true;
+                LOGW("diag", "engine stop-frame (%s, %u of %u this boot): 17 FF 00 to 0x7E0; engine %s, rpm %u, 0x551 b3=%02X",
+                     Diag::Eng::eventName(ev), (unsigned)s_trig.reads(), (unsigned)Diag::Eng::MAX, runName(s_trig.run()),
+                     (unsigned)s_trig.rpm(), s_trig.b3());
+                stopPublish("waiting");
             }
 
             void load()
             {
                 Preferences p;
                 p.begin("diag", true);
-                const bool on = p.getBool("on", false);
-                uint8_t iv = p.getUChar("iv", INTERVAL_DEFAULT_S);
-                s_session.store(p.getBool("ses", false));
+                s_engOn.store(p.getBool("eng", true));
+                s_obdOn.store(p.getBool("obd", false));
                 p.end();
-                if (iv < INTERVAL_MIN_S || iv > INTERVAL_MAX_S) iv = INTERVAL_DEFAULT_S;
-                s_on.store(on);
-                s_interval.store(iv);
+            }
+
+            const char* save(const char* key, bool on)
+            {
+                Preferences p;
+                if (!p.begin("diag", false)) return "nvs";
+                p.putBool(key, on);
+                p.end();
+                return nullptr;
             }
         }
 
@@ -356,165 +285,166 @@ namespace App
         {
             s_state = state;
             load();
-            LOGI("diag", "climate read %s, every %u s%s", s_on.load() ? "ON" : "off",
-                           (unsigned)s_interval.load(), s_session.load() ? ", in a 10 C0 session" : "");
+            s_lock = xSemaphoreCreateMutex();
+            // A request and a reply of ISO-TP's largest, in PSRAM.
+            uint8_t* req = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            uint8_t* rep = (uint8_t*)heap_caps_malloc(Diag::Obd::MSG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (req && rep && s_lock) s_slot.begin(req, rep, Diag::Obd::MSG_MAX);
+            else LOGW("obd", "no memory for the app's request: refused obd_mem");
+            // Priority: the stop-frame, then the app. It is one read a fault
+            // (8 a boot at most) and must land while the fault is there; behind
+            // the app it waited for a gap and for the app's hold on 0x7E0,
+            // which an engine poll never lets run out (the bench, 2026-12-15).
+            s_eng.urgent();
+            s_sched.add(s_eng);
+            s_sched.add(s_app);
+            LOGI("obd", "OBD adapter %s", s_obdOn.load() ? "ON" : "off");
+            LOGI("diag", "engine stop-frame (0x7E0: 17 FF 00 on the fault flags) %s", s_engOn.load() ? "ON" : "off");
         }
 
         void frame(const Frame& f, uint32_t nowMs)
         {
             s_lastFrameMs = nowMs;
             s_anyFrame = true;
-            ++s_winFrames;
-            if (!f.extended && f.id < 2048) s_idBits[f.id >> 3] |= (uint8_t)(1u << (f.id & 7));
-            if (!f.extended && f.id == Diag::CLIM_RESP) s_ex.onFrame(f.id, f.data, f.len, nowMs);
+            if (f.extended) return;
+            s_sched.frame(f.id, f.data, f.len, nowMs);
+            const Diag::Eng::Trigger::Change c = s_trig.frame(f.id, f.data, f.len, nowMs);
+            if (c.first)
+                LOGI("diag", "engine at the first frame: %s (0x551 b5=%02X), b3=%02X", runName(c.to), f.data[5], f.data[3]);
+            if (c.run)
+                LOGI("diag", "engine %s -> %s (0x551 b5=%02X), rpm %u, b3=%02X", runName(c.from), runName(c.to), f.data[5],
+                     (unsigned)s_trig.rpm(), f.data[3]);
+            if (c.rose181) LOGW("diag", "engine flag ON: 0x181 b5 bit7 (limp mode?), rpm %u, engine %s", (unsigned)s_trig.rpm(), runName(s_trig.run()));
+            if (c.fell181) LOGI("diag", "engine flag off: 0x181 b5 bit7, rpm %u", (unsigned)s_trig.rpm());
+            if (c.rose551) LOGW("diag", "engine flag ON: 0x551 b3 bit2 with the engine running (fault lamp?)");
+            if (c.fell551) LOGI("diag", "engine flag off: 0x551 b3 bit2");
+            if (c.dropped) LOGW("diag", "engine flag: %u stop-frames this boot already, no read", (unsigned)Diag::Eng::MAX);
+            if (c.gone) LOGI("diag", "engine stop-frame: the flag went off while the read waited out the minute; not read");
         }
 
         void loop(uint32_t now)
         {
             ::Mcp2518Source& bus = ::Mcp2518Source::instance();
-            if ((uint32_t)(now - s_winStart) >= 1000) {
-                uint16_t ids = 0;
-                for (uint8_t b : s_idBits) ids = (uint16_t)(ids + __builtin_popcount(b));
-                s_busIds = ids;
-                s_busFps = (uint16_t)(s_winFrames * 1000u / (uint32_t)(now - s_winStart ? now - s_winStart : 1));
-                memset(s_idBits, 0, sizeof(s_idBits));
-                s_winFrames = 0;
-                s_winStart = now;
-                if (s_sweep >= 0 && ids < s_sweepIdsMin) s_sweepIdsMin = ids;
-            }
-            s_ex.tick(now);
-            using S = Diag::Exchange::Status;
-            if (sweepLoop(now, bus)) return;
-            if (s_ex.status() != S::Idle && s_ex.status() != S::Waiting) result(now);
+            // The scheduler first (the replies that came finish), the clients,
+            // then the scheduler again (what they queued goes out now).
+            s_sched.tick(now, false, bus.txFault(), bus.transmitting());
+            appLoop(now);
+            engLoop(now, bus);
+            s_sched.lease(LEASE_ENG, s_eWaiting ? now + LEASE_MS : 0);
+            s_sched.tick(now, false, bus.txFault(), bus.transmitting());
+        }
 
-            const uint32_t gen = s_gen.load(std::memory_order_acquire);
-            if (gen != s_seenGen) {           // set(): a fresh start
-                s_seenGen = gen;
-                s_stopped = false;
-                s_sesRefused = false;
-                s_no90 = false;
-                s_chain90 = false;
-                s_was90 = false;
-                s_summary90At = 0;
-                s_timeoutsInRow = 0;
-                s_backoff = false;
-                s_summaryAt = 0;
-                s_nextAt = now;
-                bus.clearTxFault();
-            }
-            const bool on = s_on.load(std::memory_order_relaxed);
-            const bool probe = s_probe.load(std::memory_order_relaxed);
-            const bool waiting = s_ex.status() == S::Waiting;
+        const char* setEng(bool on)
+        {
+            if (const char* e = save("eng", on)) return e;
+            s_engOn.store(on);
+            if (on) s_eGen.fetch_add(1, std::memory_order_release);
+            LOGI("diag", "engine stop-frame: %s", on ? "ON" : "off");
+            return nullptr;
+        }
+        bool engOn() { return s_engOn.load(std::memory_order_relaxed); }
 
-            if (!on && !probe && !waiting && !s_chain90) {   // a probe's pass finishes first
-                if (s_inSes && bus.transmitting() && s_anyFrame && (uint32_t)(now - s_lastFrameMs) < BUS_QUIET_MS) {
-                    static const uint8_t END[] = {0x10, 0x81};
-                    s_inSes = false;
-                    s_pend = Pend::End;
-                    s_ex.start(END, sizeof(END), now);
-                    return publish(now, "off");
-                }
-                s_inSes = false;
-                if (bus.transmitting()) bus.setTransmit(false, now);
-                return publish(now, "off");
-            }
-            if (bus.txFault()) {
-                s_probe.store(false);
-                return publish(now, "fault");
-            }
-            if (!s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS) {
-                // The car is off: our frame would get no ACK. A probe asked now is
-                // dropped, not kept for whenever the bus wakes.
-                s_probe.store(false);
-                if (!waiting && bus.transmitting()) bus.setTransmit(false, now);
-                return publish(now, "quiet");
-            }
-            if (waiting) return publish(now, "waiting");
+        const char* setObd(bool on)
+        {
+            if (const char* e = save("obd", on)) return e;
+            s_obdOn.store(on);
+            if (!on) s_armUntil.store(0);
+            LOGI("obd", "OBD adapter: %s", on ? "ON" : "off");
+            return nullptr;
+        }
+        bool obdOn() { return s_obdOn.load(std::memory_order_relaxed); }
 
-            // diag.session: open 10 C0 before the read, keep it with 3E 01.
-            if (on && !probe && !s_stopped && s_session.load(std::memory_order_relaxed) && !s_sesRefused &&
-                (!s_inSes ? (int32_t)(now - s_nextAt) >= 0 : (uint32_t)(now - s_tpAt) >= TESTER_MS)) {
-                if (!bus.transmitting() && !bus.setTransmit(true, now)) {
-                    s_nextAt = now + 5000;
-                    return publish(now, "refused");
-                }
-                static const uint8_t OPEN[] = {0x10, 0xC0}, TP[] = {0x3E, 0x01};
-                s_pend = s_inSes ? Pend::Tester : Pend::Session;
-                if (s_inSes) s_tpAt = now;
-                s_ex.start(s_inSes ? TP : OPEN, 2, now);
-                return publish(now, "waiting");
+        const char* obdArm(bool on)
+        {
+            if (!on) {
+                if (s_armUntil.exchange(0)) LOGI("obd", "clear / write disarmed");
+                return nullptr;
             }
-            if (!s_session.load(std::memory_order_relaxed)) s_inSes = false;
-            const bool due = probe || s_chain90 || (on && !s_stopped && (int32_t)(now - s_nextAt) >= 0);
-            if (!due) {
-                // A probe done with polling off: back to listen-only.
-                if (!on && bus.transmitting()) bus.setTransmit(false, now);
-                return publish(now, s_stopped ? "stopped" : s_backoff ? "backoff" : "idle");
+            if (!s_obdOn.load()) return "obd_off";
+            if (!standing()) return "obd_moving";
+            const uint32_t u = millis() + OBD_ARM_MS;
+            s_armUntil.store(u ? u : 1);
+            LOGW("obd", "clear / write ARMED for %u min (standing)", (unsigned)(OBD_ARM_MS / 60000));
+            return nullptr;
+        }
+
+        Diag::Refusal submit(Who who, uint32_t tx, uint32_t rx, const uint8_t* req, uint16_t n, uint32_t timeoutMs)
+        {
+            Diag::Refusal r;
+            // An ELM session is the adapter's alone; the app's DIAG_REQ goes on
+            // to the car task, which lets its reads through with the adapter
+            // off (Diag::AppServe::next, decision 9b).
+            if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
+            else {
+                Lock l;
+                r = s_slot.submit(who, tx, rx, req, n, timeoutMs);
             }
-            if (!bus.transmitting() && !bus.setTransmit(true, now)) {
-                s_probe.store(false);
-                s_nextAt = now + 5000;
-                return publish(now, "refused");   // the rate is not locked yet
-            }
-            if (probe) s_probing = true;
-            s_probe.store(false);
-            s_pend = Pend::Read;
-            s_was90 = s_chain90;
-            s_chain90 = false;
-            if (s_ex.start(s_was90 ? REQ_90 : REQ_C1, 2, now)) {
+            if (r != Diag::Refusal::None) {
                 portENTER_CRITICAL(&s_mux);
-                ++s_v.sent;
+                ++s_ov.refused;
                 portEXIT_CRITICAL(&s_mux);
             }
-            if (!s_was90 && (int32_t)(s_nextAt - now) <= 0)
-                s_nextAt = now + (uint32_t)s_interval.load(std::memory_order_relaxed) * 1000u;
-            publish(now, "waiting");
+            return r;
         }
 
-        const char* set(bool on, uint8_t intervalS)
+        bool poll(Who who, Diag::DiagResult& res, const uint8_t*& reply)
         {
-            if (intervalS < INTERVAL_MIN_S || intervalS > INTERVAL_MAX_S) return "param interval";
-            Preferences p;
-            if (!p.begin("diag", false)) return "nvs";
-            p.putBool("on", on);
-            p.putUChar("iv", intervalS);
-            p.end();
-            s_interval.store(intervalS);
-            s_on.store(on);
-            s_gen.fetch_add(1, std::memory_order_release);
-            LOGI("diag", "climate read %s, every %u s", on ? "ON" : "off", (unsigned)intervalS);
-            return nullptr;
+            Lock l;
+            if (!s_slot.done(who)) return false;
+            res = s_slot.result();
+            reply = s_slot.reply();
+            return true;
         }
 
-        const char* setSession(bool on)
+        void release(Who who)
         {
-            Preferences p;
-            if (!p.begin("diag", false)) return "nvs";
-            p.putBool("ses", on);
-            p.end();
-            s_session.store(on);
-            s_gen.fetch_add(1, std::memory_order_release);
-            LOGI("diag", "polling in a 10 C0 session: %s", on ? "ON" : "off");
-            return nullptr;
+            Lock l;
+            s_slot.release(who);
         }
 
-        void sweep()
+        uint16_t battX100()
         {
-            s_gen.fetch_add(1, std::memory_order_release);
-            s_sweepReq.store(true);
+            if (!s_state || !s_state->has(Vehicle::SIG_BATT_V)) return 0;
+            const int32_t v = s_state->get(Vehicle::SIG_BATT_V);
+            return v > 0 && v < 6000 ? (uint16_t)v : 0;
         }
 
-        void probe()
-        {
-            s_gen.fetch_add(1, std::memory_order_release);
-            s_probe.store(true);
-        }
-
-        void view(View& out)
+        void obdView(ObdView& out)
         {
             portENTER_CRITICAL(&s_mux);
-            out = s_v;
+            out = s_ov;
             portEXIT_CRITICAL(&s_mux);
+            out.on = s_obdOn.load();
+            const uint32_t u = s_armUntil.load(), now = millis();
+            out.armed = u && (int32_t)(u - now) > 0;
+            out.armLeftS = out.armed ? (u - now + 999) / 1000 : 0;
+            out.standing = s_state && s_state->has(Vehicle::SIG_SPEED) ? (standing() ? 1 : 0) : -1;
+            Diag::ReqSlot::State st;
+            {
+                Lock l;
+                st = s_slot.state();
+            }
+            out.state = st != Diag::ReqSlot::State::Free ? "busy" : !out.on ? "off" : "idle";
+            out.lastTx = s_obdLastTx.load();
+            const uint32_t at = s_obdLastMs.load();
+            out.lastAgoMs = at ? now - at : 0;
+        }
+
+        void stopView(StopView& out)
+        {
+            portENTER_CRITICAL(&s_mux);
+            out = s_sv;
+            portEXIT_CRITICAL(&s_mux);
+            out.on = s_engOn.load(std::memory_order_relaxed);
+        }
+
+        uint16_t stopReply(uint8_t* out, uint16_t cap)
+        {
+            portENTER_CRITICAL(&s_mux);
+            const uint16_t n = s_sv.len < cap ? s_sv.len : cap;
+            if (out && n) memcpy(out, s_stopBuf, n);
+            portEXIT_CRITICAL(&s_mux);
+            return out ? n : 0;
         }
     }
 }

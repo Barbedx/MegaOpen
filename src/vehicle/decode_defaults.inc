@@ -40,6 +40,7 @@
 { 0x35D,   0, 1,  0, 0x1u,        1, 1,      0, SIG_AC_REQUEST, 0,                           0 },  // b1.7/1
 { 0x35D,   0, 1,  1, 0x3u,        1, 1,      0, SIG_REAR_DEFROST_REQ, 0,                     0 },  // b1.5/2
 { 0x35D,   2, 1,  5, 0x7u,        1, 1,      0, SIG_WIPERS,     0,                           0 },  // b3.0/3
+{ 0x35D,   3, 1,  0, 0x1Fu,     100, 1,      0, SIG_HEATER_W,   DF_HYPOTHESIS,               0 },  // b4.3/5 x100 W: the UCH's PTC power (31 = invalid)
 { 0x35D,   4, 1,  6, 0x1u,        1, 1,      0, SIG_ROLLING,    DF_HYPOTHESIS,               0 },  // b5.1/1
 { 0x35D,   5, 1,  0, 0xFFu,    1000, 1,      0, SIG_SUN_LUX,    DF_HYPOTHESIS,               0 },  // 1000 lux/LSB
 { 0x374,   0, 1,  0, 0xFFu,       1, 1,    -40, SIG_CLIM_AIR_SET, DF_HYPOTHESIS,             0 },  // blown air, raw - 40

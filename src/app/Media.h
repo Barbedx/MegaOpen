@@ -1,6 +1,6 @@
 #pragma once
 #include "../Features.h"
-#if FEATURE_DISPLAY_CAN || FEATURE_BLE
+#if FEATURE_DISPLAY_CAN
 #include "../cfg/Settings.h"
 #include "../media/MediaRouter.h"
 #include "../media/HuMediaSource.h"

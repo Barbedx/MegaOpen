@@ -7,17 +7,15 @@
 #include "TaskPlan.h"
 #include "TaskRegistry.h"
 #include "../board/BoardProfile.h"
-#include "../cfg/CarStore.h"
+#include "../cfg/CarDefaults.h"
 #include "../input/MatrixScanner.h"
+#include "../knobs/KnobConfig.h"
 #include "../sinks/UartTx.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 #include "../vehicle/Rules.h"
 #if FEATURE_USB_HID
 #include "../sinks/UsbKeySink.h"
-#endif
-#if FEATURE_BLE
-#include "Media.h"
 #endif
 #if FEATURE_DISPLAY_CAN
 #include "Media.h"
@@ -179,18 +177,6 @@ namespace App
 
 #endif
 
-#if FEATURE_BLE
-            // On the keys task they only post; ble_svc performs (sinks/BleKeyProxy.h).
-            static Sinks::BleKeyProxy g_amsKeys(Sinks::BleCmd::Target::Ams);
-            static Sinks::BleKeyProxy g_hidKeys(Sinks::BleCmd::Target::Hid);
-
-            // Whether each BLE key sink is in the dispatch chain; set in setup().
-            static bool g_amsSinkLive = false;
-            static bool g_hidSinkLive = false;
-            // Volume falls back to AMS (keysVolumeFallback). Written by the keys task,
-            // read by the web.
-            static std::atomic<bool> g_volToAms{false};
-#endif
 
 #if FEATURE_DISPLAY_CAN
             // On the keys task, inside the mapping and ahead of the sinks it describes:
@@ -214,10 +200,6 @@ namespace App
                     Keys::DestState d[Keys::DEST_COUNT];
                     // Live only while the head unit is heard, as in /api/health keys.dest.
                     d[Keys::DEST_UART] = {g_keySink.classes(), uartSends && App::Media::hu().heard(millis()), false};
-#if FEATURE_BLE
-                    d[Keys::DEST_AMS] = {g_amsKeys.classes(), g_amsSinkLive, true};
-                    d[Keys::DEST_HID] = {g_hidKeys.classes(), g_hidSinkLive, true};
-#endif
 #if FEATURE_RESISTIVE_KEYS
                     Keys::Event ev;
                     ev.action   = r.action;
@@ -343,6 +325,14 @@ namespace App
             {
 #if FEATURE_DISPLAY_CAN
                 if (App::PanelMenu::filter(e)) return true;
+                // A knob turned held (#371), never the head unit's: the left one
+                // steps the display, the right one its picture (the knob in codeHint).
+                if (Keys::isPage(e.action)) {
+                    const int8_t dir = e.action == Keys::Action::PageNext ? 1 : -1;
+                    if (e.codeHint == Knobs::ENC_LEFT) App::Ui::stepDisplay(dir);
+                    else                              App::Ui::stepPicture(dir);
+                    return true;
+                }
 #endif
                 return g_gestures.observe(e);
             }
@@ -373,7 +363,7 @@ namespace App
             // ---- scan task --------------------------------------------------------------
             // 1 kHz. Sweeps the matrix and posts its edges to the KeyBus; the keys task
             // dispatches them, so a press waits for neither loop() nor a sink here.
-            static void matrixEmit(const Keys::Event& e, void*)
+            [[maybe_unused]] static void matrixEmit(const Keys::Event& e, void*)
             {
                 App::KeyBus::postEvent(e);
             }
@@ -401,10 +391,6 @@ namespace App
                 g_keySink.setEnabled(r.uartOn);
                 g_keySink.setClasses(r.uartCls);
                 g_keySink.setPulseMs(r.pulseMs);
-#if FEATURE_BLE
-                // While volume falls back to the phone it is the phone's alone.
-                if (g_volToAms.load()) g_keySink.setClasses((uint8_t)(r.uartCls & ~Keys::CLASS_VOLUME));
-#endif
 #if FEATURE_RESISTIVE_KEYS
                 // Only on a change: switching the ladder off also opens every rung.
                 if (g_resSink.enabled() != r.resOn) g_resSink.setEnabled(r.resOn);
@@ -415,50 +401,15 @@ namespace App
                     g_resSink.allOff();
                 }
 #endif
-#if FEATURE_BLE
-                g_amsKeys.setClasses(r.amsCls | (g_volToAms.load() ? Keys::CLASS_VOLUME : 0));
-                g_hidKeys.setClasses(r.hidCls);
-#endif
 #if FEATURE_USB_HID
                 g_usbKeys.setClasses(r.usbCls);
 #endif
             }
 
-#if FEATURE_BLE
-            // Volume nothing live would take goes to the phone, and only to it
-            // (Keys::applyVolumeFallback; not in the first minute after boot): the
-            // UART dest is live only while the head unit is heard, so a phone-only car,
-            // or a head unit that went quiet, does not leave the volume keys dead. Every
-            // keys pass (at most 100 ms apart); logged once per change, not per press.
-            static void keysVolumeFallback()
-            {
-                const App::KeysTask::Routing& r = g_routingCfg.live();
-                Keys::DestState d[Keys::DEST_COUNT];
-                d[Keys::DEST_UART] = {r.uartCls, r.uartOn && App::Media::hu().heard(millis()), false};
-                d[Keys::DEST_AMS]  = {r.amsCls, g_amsSinkLive, true};
-                d[Keys::DEST_HID]  = {r.hidCls, g_hidSinkLive, true};
-#if FEATURE_RESISTIVE_KEYS
-                d[Keys::DEST_RES]  = {r.resCls, r.resOn, false};
-#endif
-#if FEATURE_USB_HID
-                d[Keys::DEST_USB]  = {r.usbCls, true, true};
-#endif
-                const bool on = Keys::applyVolumeFallback(d, millis());
-                if (on == g_volToAms.load()) return;
-                g_volToAms.store(on);
-                g_amsKeys.setClasses(d[Keys::DEST_AMS].mask);
-                g_keySink.setClasses(d[Keys::DEST_UART].mask);
-                if (on) LOGI("key", "vol -> ams (%s)", r.uartOn ? "hu silent" : "uart off");
-                else    LOGI("key", "vol -> routing (ams no longer the fallback)");
-            }
-#endif
 
             static void keysApply()
             {
                 if (g_routingCfg.applyIfDirty()) keysApplyRouting(g_routingCfg.live());
-#if FEATURE_BLE
-                keysVolumeFallback();
-#endif
                 if (g_gestureCfg.applyIfDirty())   g_gestures.setTable(g_gestureCfg.live());
 #if FEATURE_DISPLAY_CAN
                 if (g_affaCfg.applyIfDirty())    g_affaMap = g_affaCfg.live();
@@ -641,12 +592,11 @@ namespace App
 #endif
 
             // The gesture filter sees every event before any sink; only it may stop
-            // one. Its table is the gesture rules of the car file (Rules::gestures);
-            // httpd rebuilds it on POST /api/rules.
+            // one. Its table is the built-in rules' gestures (Rules::gestures).
             {
                 Keys::GestureTable t;
                 Vehicle::RuleSet rs;
-                CarStore::loadRules(rs);
+                CarDefaults::rules(rs);
                 const uint8_t n = Vehicle::Rules::gestures(rs, t, Keys::GestureTable::COUNT);
                 g_gestures.setTable(t);
                 g_gestureCfg.init(t);
@@ -701,18 +651,6 @@ namespace App
         Staged<Sinks::ResistiveMap>& resMapCfg()    { return g_resMapCfg; }
         OneShot<uint8_t>&            resAllOffReq() { return g_resAllOffReq; }
         OneShot<KeysTask::ResLearn>& resLearnReq()  { return g_resLearnReq; }
-#endif
-#if FEATURE_BLE
-        Sinks::BleKeyProxy& amsKeys() { return g_amsKeys; }
-        Sinks::BleKeyProxy& hidKeys() { return g_hidKeys; }
-        void setBleSinks(bool amsLive, bool hidLive)
-        {
-            g_amsSinkLive = amsLive;
-            g_hidSinkLive = hidLive;
-        }
-        bool amsSinkLive() { return g_amsSinkLive; }
-        bool hidSinkLive() { return g_hidSinkLive; }
-        bool volToAms()    { return g_volToAms.load(); }
 #endif
 #if FEATURE_DISPLAY_CAN
         Keys::AffaMap&                affaMap()  { return g_affaMap; }

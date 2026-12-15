@@ -9,9 +9,9 @@ labels below are written as the app shows them. Flashing and wiring:
 1. Join the board's WiFi `MegaOpen-XXXX` (`XXXX` from the board's MAC
    address), password `megaopen`.
 2. Open `http://192.168.4.1`. On **Плата → WiFi** add your home network.
-3. At home the board is at `http://megaopen.local` (or the IP your router
-   gives it). Android before 12 does not resolve `.local`: use the IP. A router's own
-   name for the board (`megaopen.fritz.box`) is refused: use the IP or `.local`.
+3. At home the board is at the IP your router gives it (the panel menu's
+   **Network** row shows it). A router's own name for the board
+   (`megaopen.fritz.box`) is refused: use the IP.
 4. **Change the AP password on Плата now.** Until you do, anyone in WiFi range
    of the car can join with the public default (`megaopen`) and flash the
    board. It is also the OTA password; there is no other lock
@@ -39,15 +39,23 @@ Settings and car data on the car's own display.
 | leave a group | `< Back` |
 | close | `< Exit` (the top row), hold the right knob again, or wait 45 s |
 
-The root rows are **Display**, **Lights**, **Service**, **Car data**, the
-board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot)
-and **Power off**. Pressing the address shows it full size with the
-`megaopen.local` name and the boot number (`boot 204`: the number the
-board's log goes by, say it when reporting), the same as when WiFi connects. A yes/no setting toggles on a press; a number or a list opens
+The root rows:
+
+| row | what |
+| --- | --- |
+| **Display** | **Screen**: what the display shows, one choice: `music`, `car` (three rows of car data), `caricon` (the three rows, 8 characters wide, beside a picture of the first row: a battery for volts, a thermometer for degrees, else a clock; beside the battery or the thermometer the row is the value alone), `clock` (nothing of ours), `auto` (music while something plays, car data 3 s after it stops, 5 s of music on a new track). Then **Music** (layout, style: five here, all fifteen on the web; scene, carousel and scene speed read `hidden` while the layout covers the picture), **Car** (preset, rows 1-3), **Popups** (key popup, its time, notifications, **Track splash** `off` / `music` / `always` (also over car data) and its time) |
+| **Sources** | track source, clock by phone |
+| **Lights** | the knob rings |
+| **Live data** | the car's signals, read-only |
+| **Network** | the header is the board's address (`IP 192.168.x.y`, or `AP MegaOpen-XXXX` on its own hotspot). **Show address** shows it full size with the boot number (`boot 204`: the number the board's log goes by, say it when reporting), the same as when WiFi connects. **Join WiFi** looks for the saved networks now |
+| **Screen off (knob on)** | the display only; the board runs on |
+| **Service** | log level; **Reboot board** restarts the MegaOpen board (not the display) and asks first: `< No` / `Yes, reboot` |
+
+A yes/no setting toggles on a press; a number or a list opens
 in `[brackets]`: turn to change, press to keep. Changes are saved at once and
 are the same values as on the web.
 
-**Power off** switches the display off. Press either knob to switch it back
+**Screen off** switches the display off. Press either knob to switch it back
 on; turning a knob still changes the volume. Volume keys work while the menu
 is open; track keys move the menu instead.
 
@@ -307,9 +315,10 @@ words beside it are the page's (`w.<code>` in `web/i18n/uk.json`, English in
 | `panel_beside_radio` | штатна магнітола веде шину, MegaOpen малює поверх неї | the extension role, and the stock radio is there | nothing: this is the extension setup |
 | `panel_no_radio` | роль «Доповнення магнітоли», а синхронізації штатної магнітоли нема — … | the extension role, but no stock radio syncs: nothing of ours shows | with no stock radio fitted, set the role to **Емулятор магнітоли**; else check the radio's power and CAN B |
 | `panel_cluster_only` | на цій шині лише щиток приладів, панелі AFFA нема | only an instrument cluster answers on this bus, no AFFA display | CAN B is wired to the wrong bus |
-| `media_off` | екран музики вимкнено | now playing switched off | **Екран → Показувати музику** |
+| `media_off` | екран музики вимкнено | now playing switched off | **Екран → Показувати** (меню щитка: Display › Screen) |
 | `media_no_panel` | панель не зареєстрована, нема де малювати | nothing can be drawn | see `panel_unregistered` |
-| `media_no_phone`, `ancs_no_phone` | телефон не підключено / телефон не підключено | no iPhone connected | pair from the iPhone's Bluetooth settings |
+| `media_no_source` | джерело треку мовчить | the chosen track source (app, head unit, iPhone) says nothing | check the source on Екран; the app: Companion running and linked; the iPhone: pair it |
+| `ancs_no_phone` | телефон не підключено | no iPhone connected | pair from the iPhone's Bluetooth settings |
 | `clock_no_source` | нема ні телефона, ні часу від магнітоли | no iPhone, and no clock from the head unit for 2.5 min | pair the iPhone, or check the head unit's UART (health `hu`) |
 | `media_no_track` | телефон підключено, трека ще нема | iPhone connected, nothing playing yet | start playback |
 | `clock_waiting`, `ancs_waiting` | телефон підключено, часу ще не надіслав / підключено, сповіщень ще не було | connected, nothing received yet | wait; notifications need permission on the iPhone |
@@ -334,5 +343,3 @@ keeps the switch until its next reboot).
 
 ## Coming next
 
-* **The board's IP on the display** when it joins a WiFi network, for phones
-  that cannot open `megaopen.local`.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CAN › Record (canview/CaptureView, capture/CanCapture): the app's CAN record (mo-protocol-2.0.md §7-8). -->
+<resources>
+    <string name="cap_tab">Record</string>
+    <string name="cap_ring">Archive (the board\'s CAN ring)</string>
+    <string name="cap_ring_hint">Changes only, taken from the board after every connection: nothing lost while the app was away, as long as the board had power</string>
+    <string name="cap_live">Live stream</string>
+    <string name="cap_live_hint">Every CAN A frame while the app is connected (~15 kB/s)</string>
+    <string name="cap_streaming">live: %1$d batches, %2$d frames, %3$d dropped by the board, %4$d batches missed</string>
+    <string name="cap_not_streaming">live: waiting for the board</string>
+    <string name="cap_kept">%1$d segments taken, %2$d MB kept</string>
+    <string name="cap_gaps">Gaps: %1$d</string>
+    <string name="cap_gaps_clear">Clear</string>
+    <string name="cap_gaps_none">No gaps</string>
+    <string name="cap_gap_power">The board lost power: %1$d s not received (boot %2$d)</string>
+    <string name="cap_gap_restart">The board restarted (%1$s): %2$d s not received (boot %3$d)</string>
+    <string name="cap_gap_overwritten">%1$d segments overwritten before the app took them (boot %2$d)</string>
+    <string name="cap_gap_dropped">The board lost %1$d frames (boot %2$d)</string>
+    <string name="cap_gap_live">Live stream: %1$d frames dropped, %2$d batches missed</string>
+</resources>

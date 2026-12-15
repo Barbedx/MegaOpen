@@ -19,6 +19,7 @@ namespace UsbPipe
         uint32_t sofAgoMs = 0;        // UINT32_MAX: never
         uint32_t busUps = 0;          // the bus went from idle to SOFs
         uint32_t mounts = 0, unmounts = 0, suspends = 0, resumes = 0;
+        uint32_t fifoFixes = 0;       // configurations whose IN FIFO registers were set right (UsbPipe.cpp)
     };
 }
 

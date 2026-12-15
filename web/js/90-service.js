@@ -1,6 +1,4 @@
 /* ---------- Сервіс ---------- */
-/* поле консолі з каталогу — той самий рендер, що й параметри розкладки (fieldCtrl) */
-const cField=f=>`<label>${fieldLabel(f)}${fieldCtrl(f,'#'+f.n)}</label>`;
 /* межі числа з реєстру налаштувань (CAT.settings): ті самі, що перевіряє прошивка */
 const regOf=id=>(CAT.settings||[]).find(x=>x.id===id)||{};
 const regRange=id=>{const f=regOf(id);return f.type==='int'?`min="${f.min}" max="${f.max}"${f.step?` step="${f.step}"`:''}`:''};
@@ -11,17 +9,12 @@ SCR.service={title:'nav.service',async render(m){
  /* режим розробника живе в браузері; плата знає його лише до перезапуску (devMode) */
  if(DEV&&!se.devMode)API.post('/api/settings',{devMode:true}).catch(()=>{});
  const MS=msgs.messages||[];this.n=0;this.paused=false;this.lines=[];this.tagF='all';this.since=0;this.busy=false;this.boot=undefined;this.drop=undefined;
- const PK=CAT.panelKeys.filter(k=>k.src==='wheel'),con=()=>CAT.console.find(c=>c.cmd===$('#cK').value)||{name:'',fields:[]};
+ const PK=CAT.panelKeys.filter(k=>k.src==='wheel');
  m.innerHTML=
  card(t('sv.log'),`<div class="pad"><div class="seg wrap" id="lgTag" data-v="all">${['all',...CAT.logTags].map(g=>`<button type="button" class="${g==='all'?'on':''}" data-val="${esc(g)}">${g==='all'?t('sv.all'):esc(g)}</button>`).join('')}</div></div>`+
   row(t('sv.level'),sel('/api/settings|logLevel',regOpts('logLevel'),se.logLevel,'data-str'),t('bd.volatile'))+
   `<div class="fr"><button class="btn" type="button" id="lgP">${t('sv.pause')}</button><button class="btn" type="button" id="lgC">${t('sv.clear')}</button><button class="btn" type="button" id="lgD">${t('bd.download')}</button></div><div class="log" id="lg"></div>`,'','full')+
- (D?card(t('sv.console'),row(t('sv.power'),`<button class="btn sm" type="button" data-pw="1">${t('sv.on')}</button><button class="btn sm" type="button" data-pw="0">${t('sv.off')}</button>`)+
-  '<div class="fr">'+`<select class="in" id="cK" style="flex:1">${CAT.console.map(c=>`<option value="${esc(c.cmd)}">${esc(c.name)}</option>`).join('')}</select>`+`</div><div class="pad"><div class="mg" id="cF"></div></div><div class="fr"><button class="btn pri" type="button" id="cGo">${t('sv.send')}</button></div>`+
-  '<div class="kv" id="caps"></div>','cCon','custom')+
- nsCard()+
- card(t('sv.sweep'),row('','',t('sv.sweepH'))+`<div class="fr"><button class="btn pri" type="button" id="swGo">${t('sv.start')}</button><button class="btn" type="button" id="swEnd">${t('sv.reset')}</button></div><div class="pad"><b class="mono" id="swN">—</b> <span id="swW" class="muted"></span></div>`,'','custom')+
- card(t('sv.wire'),row('','',t('sv.wireH'))+
+ (D? card(t('sv.wire'),row('','',t('sv.wireH'))+
   `<div class="fr">${sel('wK',PK.map(a=>[a.wire,a.name]),PK.length?PK[0].wire:'','data-nosave data-str id="wK"')}<button class="btn" type="button" data-wire="0">${t('sv.click')}</button><button class="btn" type="button" data-wire="1">${t('sv.hold')}</button></div>`,'','custom')+
  card(t('sv.test'),row('','',t('sv.testH'))+`<div class="fr"><input class="in" id="iT" placeholder="${esc(t('sv.title'))}" value="Test"><input class="in" id="iA" placeholder="${esc(t('sv.artist'))}" value="MegaOpen"></div><div class="fr"><input class="in" type="number" id="iE" value="30" style="width:80px" aria-label="${esc(t('sv.elapsed'))}"><input class="in" type="number" id="iD" value="200" style="width:80px" aria-label="${esc(t('sv.duration'))}"><button class="btn pri" type="button" id="iGo">${t('sv.show')}</button><button class="btn" type="button" id="spGo">${t('sv.splash')}</button></div>`,'','custom')+
  card(t('sv.hu'),row('','',t('sv.huH'))+`<div class="kv"><div><small>${t('sv.huT')}</small><b id="huT"></b></div><div><small>${t('sv.huA')}</small><b id="huA"></b></div><div><small>${t('sv.huN')}</small><b id="huN"></b></div><div><small>${t('sv.huS')}</small><b id="huS"></b></div></div>`+
@@ -52,29 +45,12 @@ SCR.service={title:'nav.service',async render(m){
  $('#lgP').onclick=e=>{this.paused=!this.paused;e.target.textContent=this.paused?t('sv.resume'):t('sv.pause');if(!this.paused)draw()};
  $('#lgC').onclick=()=>{this.lines=[];draw()};
  $('#lgD').onclick=e=>sv(svOf(e.target),'ok',saveText('log.txt',this.lines.map(lnTxt).join('\n'))+t('sv.lines',this.lines.length));
- // консоль
- if(D){const cF=()=>{$('#cF').innerHTML=con().fields.map(cField).join('')||`<span class="muted">${esc(t('sv.noParams'))}</span>`};cF();$('#cK').onchange=cF;
- $('#cGo').onclick=e=>{const c=con(),q=new URLSearchParams();c.fields.forEach(({n})=>{const v=val($(`#cF [data-f="${n}"]`));if(v!==undefined&&v!=='')q.set(n,v)});run(e.target,()=>API.post('/api/display/'+c.cmd+'?'+q),t('sv.queued',c.name))};
- /* заміри скла: лінійки по одній на крок, docs/glass-sweeps.md */
- const RD='123456789A123456789B123456789C',RW='WWWWWWWWW1WWWWWWWWW2WWWWWWWWW3',RL='abcdefghi1abcdefghi2abcdefghi3',SW=[
-  ['fullscreen',{l1:RD},t('sv.sw.1')],
-  ['fullscreen',{l1:RW},t('sv.sw.2')],
-  ['fullscreen',{l1:RL},t('sv.sw.3')],
-  ['fullscreen',{l1:RD.slice(0,22),l2:RD.slice(0,22),l3:RD.slice(0,22)},t('sv.sw.4')],
-  ['menu',{header:RD,row0:RD,row1:RW},t('sv.sw.5')],
-  ['info',{l1:'12345678',l2:'WWWWWWWW',l3:'abcdefgh'},t('sv.sw.6')],
- ];
- let swI=-1;const swStep=async b=>{swI++;if(swI>=SW.length){swI=-1;$('#swN').textContent=t('sv.done');$('#swW').textContent='';b.textContent=t('sv.start');await API.post('/api/display/clear');return {note:t('sv.end')}}
-  const[c,q,w]=SW[swI];$('#swN').textContent=(swI+1)+'/'+SW.length;$('#swW').textContent=w;b.textContent=t('sv.next');await API.post('/api/display/'+c+'?'+new URLSearchParams(q));return {note:t('sv.step',swI+1)}};
- $('#swGo').onclick=e=>run(e.target,()=>swStep(e.target));
- $('#swEnd').onclick=e=>{swI=-1;$('#swN').textContent='—';$('#swW').textContent='';$('#swGo').textContent=t('sv.start');run(e.target,()=>API.post('/api/display/clear'),t('sv.back'))};
- $$('[data-pw]',m).forEach(b=>b.onclick=()=>run(b,()=>API.post('/api/display/power?on='+b.dataset.pw)));
- $$('[data-wire]',m).forEach(b=>b.onclick=()=>run(b,()=>API.post('/api/display/key?wire=1&code='+$('#wK').value+'&hold='+b.dataset.wire)));
+ // коліщатко, тестовий трек, ГУ
+ if(D){ $$('[data-wire]',m).forEach(b=>b.onclick=()=>run(b,()=>API.post('/api/display/key?wire=1&code='+$('#wK').value+'&hold='+b.dataset.wire)));
  /* утримання коліщатка не має форми на шині: каталог каже wireHold:false */
  const wH=()=>{$('[data-wire="1"]',m).disabled=(PK.find(k=>k.wire===$('#wK').value)||{}).wireHold===false};$('#wK').addEventListener('change',wH);wH();
  $('#iGo').onclick=e=>run(e.target,()=>API.post('/api/media',{title:$('#iT').value,artist:$('#iA').value,elapsed:+$('#iE').value,duration:+$('#iD').value}));
  $('#spGo').onclick=e=>run(e.target,()=>API.post('/api/media',{splashNow:true}));
- nsBind(m);
  $('#huF').onclick=e=>ask(e.target,t('sv.forgetAsk'),()=>run(e.target,()=>API.post('/api/settings',{huForget:true}),t('sv.forgotten')))}
  /* таблиця реєстру huMessages: рядок i = повідомлення i, [увімк]; лише в RAM, тож шлемо всі рядки */
  $('#msgs').addEventListener('change',e=>{if(e.target.dataset.en===undefined)return;
@@ -86,9 +62,8 @@ SCR.service={title:'nav.service',async render(m){
  if(V){$('#eccGo').onclick=e=>run(e.target,async()=>{const r=await API.get('/api/can/ecc');const p=$('#ecc');p.hidden=false;p.textContent=(r.seen||[]).map(x=>t('sv.eccRow',x.count,x.type,x.dir,x.where,h2(x.raw))).join('\n')||t('sv.eccNone');return {note:t('sv.samples')}});}
  if(CP)$('#capFmt').onclick=e=>ask(e.target,t('sv.capFmtAsk'),()=>run(e.target,()=>API.post('/api/cap/format?confirm=cap'),t('sv.erased')),'cap');
  await this.tick();
-},async tick(){this.n++;const D=has('display');const[di,me,can]=await Promise.all([getIf(D,'/api/display'),getIf(D,'/api/media'),getIf(has('vehicle'),'/api/can')]);if(!$('#lg'))return;
- if(di){$('#caps').innerHTML=[[t('sv.phase'),di.phase],[t('sv.lostN'),di.sessionsLost],[t('sv.lastLoss'),di.lastLoss],[t('sv.supports'),Object.keys(di.supports||{}).filter(k=>di.supports[k]).join(' ')]].map(([a,b])=>`<div><small>${a}</small><b>${esc(b)}</b></div>`).join('');
- const hx=n=>n?'0x'+h2(n):DASH,src=enumOf('mediaSrc',me.sourceActive);$('#huT').textContent=hx(me.huTitleCmd||me.huLearnedTitle);$('#huA').textContent=hx(me.huArtistCmd||me.huLearnedArtist);$('#huN').textContent=fmtN(me.huFrames||0);$('#huS').textContent=src?src.name:me.sourceActive||DASH}
+},async tick(){this.n++;const D=has('display');const[me,can]=await Promise.all([getIf(D,'/api/media'),getIf(has('vehicle'),'/api/can')]);if(!$('#lg'))return;
+ if(me){const hx=n=>n?'0x'+h2(n):DASH,src=enumOf('mediaSrc',me.sourceActive);$('#huT').textContent=hx(me.huTitleCmd||me.huLearnedTitle);$('#huA').textContent=hx(me.huArtistCmd||me.huLearnedArtist);$('#huN').textContent=fmtN(me.huFrames||0);$('#huS').textContent=src?src.name:me.sourceActive||DASH}
  if(can){$('#cb').innerHTML=[[t('sv.canState'),can.state],[t('sv.canErr'),can.rxErr+' / '+can.txErr],[t('sv.canBus'),can.busErr],[t('sv.canRx'),fmtN(can.twaiRx)],[t('sv.canTx'),fmtN(can.twaiTxOk)+' / '+can.twaiTxFail],[t('sv.canPins'),can.rxPin+' / '+can.txPin]].map(([a,b])=>`<div><small>${a}</small><b>${esc(b)}</b></div>`).join('');}
  if($('#ringD').open&&this.n%2===0){const r=await API.get('/api/canbox/last');$('#ring').textContent=(r.frames||[]).map(x=>t('sv.ageS',(x.ageMs/1000).toFixed(1))+'  '+x.dir+' '+x.cmd+' '+x.data+(x.ascii?'  '+x.ascii:'')).join('\n')||t('sv.empty')}
 }};

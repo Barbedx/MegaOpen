@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include "Settings.h"
 #include "../knobs/KnobConfig.h"
-#include "../capture/CanRecorder.h"
 
 // Every setting the user can change, described once: the web form and the
 // panel menu are both drawn from this table, so they cannot disagree on a
@@ -15,7 +14,7 @@
 //
 // Values travel as int32_t. A Bool is 0/1; an Enum is its row index, whatever
 // the field stores (a String id or an enum class), so the menu can step it.
-// Strings the panel cannot edit (SSID, passwords, mDNS name) are not here.
+// Strings the panel cannot edit (SSID, passwords, the board's name) are not here.
 //
 // A Table is a grid of such cells (the panel alerts: 16 rules x 5), read and
 // written a cell at a time; the table's own put() is the check, so a cell
@@ -25,7 +24,7 @@
 namespace Cfg
 {
     // What a registry entry reads and writes. `k` is null on a board without
-    // knobs, `c` without the capture recorder, `a` where the caller has no
+    // knobs, `a` where the caller has no
     // alert rules at hand, `hu`/`msg` (the head-unit protocol's tuning,
     // Canbox::HuConfig::tuning, which only its own rows read, and its message
     // switches, together) without the emitter; their entries then report
@@ -33,7 +32,6 @@ namespace Cfg
     struct Model {
         Settings*            s = nullptr;
         Knobs::Config*       k = nullptr;
-        Capture::Settings*   c = nullptr;
         void*                hu = nullptr;
         bool*                msg = nullptr;
     };
@@ -48,6 +46,8 @@ namespace Cfg
         F_VOLATILE = 0x08, // RAM only: applied at once, never saved, gone at a reboot
         F_LIVE     = 0x10, // the panel menu applies every step while editing, not on the press
                            // that keeps it: a value you watch change (the knob lights)
+        F_PANE     = 0x20, // about the 48x48 pane: the panel menu shows it inactive while
+                           // now-playing's layout covers the pane (Registry::inactive)
     };
 
     // Who must hear about a change. The registry only edits the model; the
@@ -59,7 +59,6 @@ namespace Cfg
         AP_KEYS   = 0x02,  // keys task: timing, pulse, links, routing
         AP_KNOBS  = 0x04,  // knob service: lights, encoders (knobs blob)
         AP_MEDIA  = 0x08,  // media router / HU text learner
-        AP_CAP    = 0x20,  // capture recorder (own NVS namespace "cap")
         AP_HU     = 0x40,  // hu task: the emitter's tuning and message switches
         AP_REBOOT = 0x80,  // read once at boot: saved, applied by a reboot
     };
@@ -75,6 +74,9 @@ namespace Cfg
         // every setting that lists the same things (four lists of signals,
         // one word each). nullptr: "k.set.<setting id>.<id>".
         const char* dom = nullptr;
+        // The rows the panel menu steps through (the web offers all); nullptr:
+        // all. A stored row outside them still shows, the next step leaves it.
+        bool (*inMenu)(uint8_t i) = nullptr;
     };
 
     // A Table's column: Bool, Int or Enum. An Enum cell is its row index in
@@ -136,7 +138,7 @@ namespace Cfg
         inline constexpr uint8_t TAG_MAX = 14;
         // The most entries one POST /api/settings may change: room for every
         // entry (test_settings holds count() to it), and a 400 past it.
-        inline constexpr size_t MAX_CHANGES = 112;
+        inline constexpr size_t MAX_CHANGES = 120;
 
         size_t        count();
         const SEntry& at(size_t i);
@@ -162,6 +164,12 @@ namespace Cfg
         // One step of the menu's edit: Int by step, Enum to the next row,
         // Bool flips; wraps for Enum/Bool, stops at the ends for Int.
         int32_t stepped(const SEntry& e, int32_t v, int8_t dir);
+        // stepped() for the panel menu: an Enum skips the rows outside
+        // SEnum::inMenu (the web steps through them all).
+        int32_t menuStepped(const SEntry& e, int32_t v, int8_t dir);
+        // An F_PANE entry while now-playing's layout covers the pane (a
+        // full-width layout): the menu shows it, inactive.
+        bool    inactive(const Model& m, const SEntry& e);
 
         // Enum: row index for an id, -1 if unknown. And back.
         int         enumIndex(const SEntry& e, const char* id);
@@ -194,9 +202,8 @@ namespace Cfg
         bool    validText(const SEntry& e, const char* v);
         bool    setText(Model& m, const SEntry& e, const char* v, uint8_t* apply = nullptr);
 
-        // A scaled integer with its decimal point placed (1368, 2 -> "13.68"),
-        // and a page's number back to one (false: not finite, or too big).
-        const char* decText(char* out, size_t cap, int32_t v, uint8_t decimals);
+        // A page's number to a scaled integer (false: not finite, or too big);
+        // the other way is Fixed::text.
         bool        decParse(double x, uint8_t decimals, int32_t& out);
     }
 }

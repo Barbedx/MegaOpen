@@ -14,7 +14,7 @@ const LV_SRC={c:'ok',k:'warn',p:'warn',d:'ok',f:'ok',r:'ok',h:'ok',o:'off'};
 /* клас джерела (docs/design/rules.md, крок 1): CAN, перевірений чи ні; розрахунок плати; сама плата (залізо: пам'ять, WiFi); свої; стала (або закріплено); нема */
 const LV_CLS=['all','canOk','canHyp','board','hw','user','const','none'];
 /* формула: свій сигнал (група GRP_USER, meta[4] === 12) — «Свої», вбудований — «Плата» */
-const lvCls=(src,ok,m)=>src==='c'?(ok?'canOk':'canHyp'):src==='f'?(m&&m[4]===12?'user':'board'):src==='d'||src==='r'?'board':src==='h'?'hw':src==='k'||src==='p'?'const':'none';
+const lvCls=(src,ok,m)=>src==='c'?(ok?'canOk':'canHyp'):src==='f'?(m&&m[4]===12?'user':'board'):src==='d'||src==='r'||src==='a'?'board':src==='h'?'hw':src==='k'||src==='p'?'const':'none';
 /* meta: [name, unit, decimals, yes/no, group, min, max, label]; sigs: [value, ageMs, src, verified, confirm, car]
    car: 1 — бік авто (CAN-рядок, розрахунок, формула), 0 — лише ГУ (стала, закріплено, нічого): рахує прошивка (Vehicle::fromCar).
    confirm: 1 — гіпотеза на CAN, можна «✓ підтвердити»; 2 — підтверджено тут, можна «↺ скасувати».
@@ -40,14 +40,14 @@ const mapRow=r=>`<tr data-id="${r.id}" data-g="${esc(r.group)}"${r.def?' data-de
 const srcList=(M,live)=>M.map((m,i)=>{const x=((live||{}).sigs||[])[i]||[];return m[0]?{id:m[0],cls:lvCls(x[2]||'o',x[3],m),v:x[0],m}:null}).filter(Boolean);
 const srcOpts=(L,cls)=>L.filter(s=>s.cls===cls).map(s=>[s.id,lvName(s.m)+' · '+s.id+(s.v==null?'':' = '+lvVal(s.m,s.v))]);
 const srcClsOpts=L=>LV_CLS.filter(c=>c!=='all'&&L.some(s=>s.cls===c)).map(c=>[c,t('lv.cls.'+c)+' · '+L.filter(s=>s.cls===c).length]);
-/* редактор «Звідки» поля ГУ; посилання [data-goto] — до сигналу на вкладці «Сигнали», з відкритою прив'язкою */
+/* редактор «Звідки» поля ГУ; посилання [data-goto] — до сигналу на вкладці «Сигнали», */
 const mapEd=(r,sigs,live)=>{const ru=r.rule||{from:'auto',src:'',mul:1,div:1,add:0},L=srcList(sigs||[],live),cur=L.find(s=>s.id===ru.src),cc=cur?cur.cls:((srcClsOpts(L)[0]||[])[0]||'none'),cs=ru.src||((srcOpts(L,cc)[0]||[])[0]||'');return `<tr class="mapEd" data-for="${r.id}"><td colspan="4">${sheetHead(r.name||r.id)}<div class="mg">
  <label>${t('ca.from')}${sel('#from',[['auto',r.def?t('ca.fromDefL',ruleLbl(r.def)):t('ca.fromOwn')],...(r.def?[['own',t('ca.fromOwnL')]]:[]),['sig',t('ca.fromSig')],['k',t('ca.fromK')],['off',t('ca.fromOff')]],ru.from,'data-str')}</label>
  <label data-fr="sig">${t('ca.fromCls')}${sel('#fcls',srcClsOpts(L),cc,'data-str')}</label>
  <label data-fr="sig">${t('ca.fromSigPick')}${sel('#fsrc',srcOpts(L,cc),cs,'data-str')}<a href="#" data-goto="${esc(cs)}" data-gosrc>${esc(lvName((sigs||[]).find(m=>m[0]===cs)||[cs]))}</a></label>
  <label data-fr="sig">×${num('#fmul',ru.mul,'step="1"')}</label><label data-fr="sig">÷${num('#fdiv',ru.div,'step="1" min="1"')}</label><label data-fr="sig">+${num('#fadd',ru.from==='sig'?ru.add:0,'step="1"')}</label>
  <label data-fr="k">${t('ca.value')}${num('#fk',ru.from==='k'?ru.add:0,'step="1"')}</label>
- <span data-fr="auto" class="mw">${esc(t('ca.ownIs',bindLbl(r)))} <a href="#" data-goto="${r.id}">${t('ca.ownEdit')}</a></span></div>
+ <span data-fr="auto" class="mw">${esc(t('ca.ownIs',bindLbl(r)))}</span></div>
  <div class="mf" style="margin-top:8px"><button class="btn sm pri" type="button" data-save>${t('ca.save')}</button><button class="btn sm" type="button" data-close>✕</button></div></td></tr>`};
 /* рядок на 2 с підсвічено (.hl), прокручено до середини */
 const hlRow=tr=>{if(!tr)return;tr.scrollIntoView({block:'center'});tr.classList.add('hl');setTimeout(()=>tr.classList.remove('hl'),2000)};
@@ -104,7 +104,7 @@ SCR.map={title:'map.title',hidden:true,async render(m){
   row(t('lv.auto'),sw('#lvAuto',true,'data-nosave'),t('lv.autoSub'))+
   row(t('lv.only'),sw('#lvOnly',true,'data-nosave'))+
   row(t('lv.alerts'),`<span id="lvAl" class="muted">${DASH}</span>`,t('lv.alertsSub'))+
-  `<datalist id="idl"></datalist><div class="tw"><table><thead><tr><th>${t('lv.thSig')}</th><th>${t('lv.thNow')}</th><th>${t('lv.thAge')}</th><th>${t('lv.thSrc')}</th><th title="${esc(t('lv.checkedT'))}">✓</th><th></th></tr></thead><tbody id="lvT"></tbody></table></div>`+
+  `<div class="tw"><table><thead><tr><th>${t('lv.thSig')}</th><th>${t('lv.thNow')}</th><th>${t('lv.thAge')}</th><th>${t('lv.thSrc')}</th><th title="${esc(t('lv.checkedT'))}">✓</th><th></th></tr></thead><tbody id="lvT"></tbody></table></div>`+
   `<div class="fr"><button class="btn" type="button" id="lvReset">${t('ca.factory')}</button></div>`,'lvCard','custom full')+
  card(t('ca.rav4'),row('','',t('ca.h'))+
   row(t('ca.proto'),`<b>${esc(tHas('k.proto.'+CAT.proto)?t('k.proto.'+CAT.proto):CAT.proto||'')}</b>`,t('ca.protoSub'))+
@@ -115,7 +115,7 @@ SCR.map={title:'map.title',hidden:true,async render(m){
   `<div class="tw"><table class="mapt"><thead><tr><th>${t('ca.thField')}</th><th>${t('ca.thNow')}</th><th>${t('ca.thFrom')}</th><th>${t('ca.thTest')}</th></tr></thead><tbody id="map">${this.withRules(raiseRows(mp)).map(mapRow).join('')}</tbody></table></div>`,'cMap','custom full')+
  card(t('ru.card'),row('','',t('ru.h'))+`<div id="ruT"></div>`+
   `<div class="fr"><button class="btn" type="button" id="ruAddS">${t('ru.addSig')}</button><button class="btn" type="button" id="ruAddG">${t('ru.addGesture')}</button><button class="btn pri" type="button" id="ruSave">${t('ru.save')}</button><button class="btn" type="button" id="ruFac">${t('ru.factory')}</button></div>`,'ruCard','custom full');
- this.go(this.tb);this.draw(r);this.drawFormulas();this.drawRules();BIND.wire($('#lvT'));
+ this.go(this.tb);this.draw(r);this.drawFormulas();this.drawRules();
  // Формули
  $('#fmAdd').onclick=()=>{this.F=this.readFormulas();this.F.push({name:'',f:'',unit:'',dec:0,bool:false,on:true,v:null});this.drawFormulas();const n=$$('#fmT [data-f="name"]').pop();if(n)n.focus()};
  $('#fmT').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;this.F=this.readFormulas();this.F.splice(+d.dataset.del,1);this.drawFormulas()});
@@ -136,9 +136,6 @@ SCR.map={title:'map.title',hidden:true,async render(m){
    ask(c,lvName(mm)+'. '+(on?t('lv.confOn'):t('lv.confOff')),()=>run(c,()=>API.post('/api/map',{confirm:{sig:mm[0],on}}),on?t('lv.confirmed'):t('lv.hypothesis')).then(async()=>this.draw(await API.get('/api/map?live=1'))));return}
   /* «→ поле ГУ»: те поле на вкладці «Поля ГУ» */
   const fk=e.target.closest('[data-fld]');if(fk){e.preventDefault();this.goField(fk.dataset.fld);return}
-  const bb=e.target.closest('button');const be=bb&&bb.closest('tr.bindEd');
-  if(be){BIND.click(bb,be,async()=>this.draw(await API.get('/api/map?live=1')));return}
-  const bd=e.target.closest('[data-bind]');if(bd){this.bind(+bd.dataset.bind,this.M[+bd.dataset.bind][0]);return}
   /* 🔔: правило на цей сигнал — так/ні на появу, число на перевищення теперішнього значення */
   const b=e.target.closest('[data-add]');if(!b)return;const mm=this.M[+b.dataset.add],cur=(((this.last||{}).sigs||[])[+b.dataset.add]||[])[0];
   this.R=this.readRules();this.R.push({name:mm[0],on:true,when:mm[3]?`rises(${mm[0]})`:`${mm[0]} > ${cur==null?0:cur}`,pause:60,do:[{effect:'popup',arg:''}]});
@@ -211,12 +208,12 @@ go(tb){this.tb=tb;put($('[data-f="mTab"]'),tb);for(const[k,id]of Object.entries(
 goField(id){this.go('fields');const tr=$(`#map tr[data-id="${id}"]`);if(!tr)return;if(tr.hidden){put($('#mGrp'),'all');this.group('all')}hlRow(tr)},
 /* сигнал: вкладка «Сигнали», «Лише з даними» вимкнено, його прив'язка відкрита */
 async goSig(id){const i=this.M.findIndex(x=>x[0]===id);if(i<0)return;this.go('sig');$('[data-f="lvOnly"]').checked=false;put($('[data-f="lvSide"]'),'all');put($('[data-f="lvGrp"]'),'all');
- $$('#lvT tr.bindEd,#lvT .ask').forEach(x=>x.remove());this.draw(this.last);await this.bind(i,id);const ed=$('#lvT tr.bindEd');if(ed)ed.scrollIntoView({block:'center'})},
+ $$('#lvT .ask').forEach(x=>x.remove());this.draw(this.last);const b=$(`#lvT [data-add="${i}"]`);hlRow(b&&b.closest('tr'))},
 group(g){this.grp=g;$$('#map tr[data-id]').forEach(tr=>{const hide=g!=='all'&&tr.dataset.g!==g;tr.hidden=hide;const ed=$(`#map tr[data-for="${tr.dataset.id}"]`);if(ed)ed.hidden=hide})},
 /* /api/hu/fields: правила полів (this.fl за id) і поля на кожен сигнал (this.fs: сигнал → [поле]) */
 setFl(hf){const rows=(hf&&hf.rows)||[];this.fl=Object.fromEntries(rows.map(x=>[x.id,x]));this.fs={};
  for(const f of rows){const s=fieldSig(f);if(s)(this.fs[s]=this.fs[s]||[]).push(f.id)}},
-draw(r){if(r)this.last=r;const tb=$('#lvT');if(!tb||!r||!r.sigs||$('.ask',tb)||$('.bindEd',tb))return;const only=$('[data-f="lvOnly"]').checked;let h='',g=-1;
+draw(r){if(r)this.last=r;const tb=$('#lvT');if(!tb||!r||!r.sigs||$('.ask',tb))return;const only=$('[data-f="lvOnly"]').checked;let h='',g=-1;
  const cs=$('[data-f="lvCls"]'),cl=cs?cs.dataset.v:'all',n={},ss=$('[data-f="lvSide"]'),side=ss?ss.dataset.v:'car',gs=$('[data-f="lvGrp"]'),ng={};
  /* вільний слот свого сигналу (ім'я "") не існує: його не видно й не лічать */
  const live=this.M.map((m,i)=>i).filter(i=>this.M[i][0]);
@@ -235,7 +232,7 @@ draw(r){if(r)this.last=r;const tb=$('#lvT');if(!tb||!r||!r.sigs||$('.ask',tb)||$
     cf===2?` <button class="btn sm" type="button" data-conf="${i}" data-on="0" title="${esc(t('lv.undoT'))}">${t('lv.undo')}</button>`:'');
   if(m[4]!==g){g=m[4];h+=`<tr><th colspan="6">${esc(grpName(g))}</th></tr>`}
   const stale=src==='c'&&age!=null&&age>3000,sk=LV_SRC[src]?src:'o',hyp=src==='c'&&!ok;
-  h+=`<tr${stale?' class="muted"':''}><td>${esc(lvName(m))} <small class="mono muted">${esc(m[0])}</small>${fs?`<small class="muted fmk">${t('map.toFld')} ${fs.map(f=>`<a href="#" data-fld="${f}">${esc(nameOf(CAT.raise,f))}</a>`).join(', ')}</small>`:''}</td><td class="num">${esc(lvVal(m,v))}</td><td class="num">${lvAge(age)}</td><td><button class="srcb" type="button" data-bind="${i}" title="${esc(t('lv.bindT'))}">${chipH(hyp?'warn':LV_SRC[sk],hyp?t('lv.cls.canHyp'):t('lv.src.'+sk))}</button></td><td style="white-space:nowrap">${vh}</td><td><button class="btn sm" type="button" data-add="${i}" title="${esc(t('lv.alertT'))}">🔔</button></td></tr>`}
+  h+=`<tr${stale?' class="muted"':''}><td>${esc(lvName(m))} <small class="mono muted">${esc(m[0])}</small>${fs?`<small class="muted fmk">${t('map.toFld')} ${fs.map(f=>`<a href="#" data-fld="${f}">${esc(nameOf(CAT.raise,f))}</a>`).join(', ')}</small>`:''}</td><td class="num">${esc(lvVal(m,v))}</td><td class="num">${lvAge(age)}</td><td>${chipH(hyp?'warn':LV_SRC[sk],hyp?t('lv.cls.canHyp'):t('lv.src.'+sk))}</td><td style="white-space:nowrap">${vh}</td><td><button class="btn sm" type="button" data-add="${i}" title="${esc(t('lv.alertT'))}">🔔</button></td></tr>`}
  tb.innerHTML=h||`<tr><td colspan="6" class="muted">${esc(t('lv.noValues'))}</td></tr>`;
  if(r.ruleStats)$('#lvAl').textContent=r.ruleStats.fired+' / '+r.ruleStats.shown+' / '+r.ruleStats.dropped},
 /* правила: картки з this.R (рядки /api/rules); поля читаються назад так, як прошивка їх приймає */
@@ -265,13 +262,6 @@ async checkFormula(el){const out=$('[data-chk]',el.closest('td,label'));if(!out)
  try{const r=await API.post('/api/expr',{f});if(el.value.trim()!==f)return;
   out.textContent=r.ok?'= '+(r.v==null?t('fm.noValue'):r.v):'✗ '+t('e.'+r.code)+' · '+t('fm.at',r.pos+1)}
  catch(e){out.textContent='✗ '+errT(e)}},
-/* прив'язка одного сигналу: рядок під ним, з GET /api/map?sig= */
-async bind(i,id){const open=$(`#lvT tr.bindEd[data-for="${id}"]`);if(open){open.remove();return}
- const r=((await API.get('/api/map?sig='+encodeURIComponent(id))).rows||[])[0];
- /* після запиту: таблиця могла перемалюватися (тік кожні 2 с) — рядок шукаємо знову */
- const b=$(`#lvT [data-bind="${i}"]`),tr=b&&b.closest('tr');if(!r||!tr)return;
- $$('#lvT tr.bindEd').forEach(x=>x.remove());delete BIND.learn[id];
- tr.insertAdjacentHTML('afterend',bindEd(r,6));BIND.vis($(`#lvT tr.bindEd[data-for="${id}"]`));if(has('vehicle'))BIND.ids()},
 edVis(ed){const fr=val($('[data-f="from"]',ed))||'auto';
  const own=fr==='own'||fr==='auto'&&!$(`#map tr[data-id="${ed.dataset.for}"]`).dataset.def;
  $$('[data-fr]',ed).forEach(l=>l.hidden=l.dataset.fr==='auto'?!own:l.dataset.fr!==fr)},

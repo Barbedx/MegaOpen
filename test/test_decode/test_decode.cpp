@@ -134,7 +134,7 @@ void test_x84_rows_match_the_matrix_positions()
         {SIG_REVERSE_UPC, 0x215, 2, 0, 2},   {SIG_ACCEL_LONG, 0x2A0, 1, 0, 8},
         {SIG_AC_REQUEST, 0x35D, 1, 7, 1},    {SIG_REAR_DEFROST_REQ, 0x35D, 1, 5, 2},
         {SIG_WIPERS, 0x35D, 3, 0, 3},        {SIG_ROLLING, 0x35D, 5, 1, 1},
-        {SIG_SUN_LUX, 0x35D, 6, 0, 8},       {SIG_CLIM_AIR_SET, 0x374, 1, 0, 8},
+        {SIG_HEATER_W, 0x35D, 4, 3, 5},     {SIG_SUN_LUX, 0x35D, 6, 0, 8},       {SIG_CLIM_AIR_SET, 0x374, 1, 0, 8},
         {SIG_CLIM_FAN_STATE, 0x374, 2, 1, 2}, {SIG_CLIM_AC_SEL, 0x374, 2, 3, 1},
         {SIG_CLIM_EVAP, 0x374, 3, 0, 8},     {SIG_ENG_TEMP, 0x551, 1, 0, 8},
         {SIG_FUEL_COUNTER, 0x551, 2, 0, 8},  {SIG_FUEL_LOW, 0x5C5, 1, 2, 1},
@@ -189,6 +189,29 @@ void test_x0r_sample_gives_fuel_odometer_and_handbrake()
     TEST_ASSERT_EQUAL_INT32(5, s.get(SIG_FUEL_LEVEL));        // b7 is not litres
     dec.apply(frame(0x5C5, {0x08, 0, 0, 0, 0, 0, 0, 0}), s, 30);
     TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_HANDBRAKE));         // bit3 alone: off
+}
+
+// The wheels, as the Companion app's tyre check (ItpmsAuto) reads them: the
+// factory rows turn 0x284 / 0x285 into wheel_fl .. wheel_rr, raw (0 decimals),
+// bytes 0-1 / 2-3 big-endian, FR / FL in front, RR / RL behind. Session 0607's
+// straight: 14443 / 14506 / 14387 / 14425.
+void test_wheels_reach_the_signals_the_app_reads()
+{
+    CanDecode dec;
+    TEST_ASSERT_TRUE(dec.loadDefaults());
+    State s;
+    dec.apply(frame(0x284, {0x38, 0x6B, 0x38, 0xAA, 0x1B, 0xC6, 0x01, 0x00}), s, 10);   // FR 14443, FL 14506
+    dec.apply(frame(0x285, {0x38, 0x59, 0x38, 0x33, 0, 0, 0x01, 0x00}), s, 10);         // RR 14425, RL 14387
+    TEST_ASSERT_EQUAL_INT32(14506, s.get(SIG_WHEEL_FL));
+    TEST_ASSERT_EQUAL_INT32(14443, s.get(SIG_WHEEL_FR));
+    TEST_ASSERT_EQUAL_INT32(14387, s.get(SIG_WHEEL_RL));
+    TEST_ASSERT_EQUAL_INT32(14425, s.get(SIG_WHEEL_RR));
+    const char* const names[] = {"wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"};
+    const uint8_t sigs[] = {SIG_WHEEL_FL, SIG_WHEEL_FR, SIG_WHEEL_RL, SIG_WHEEL_RR};
+    for (uint8_t i = 0; i < 4; ++i) {
+        TEST_ASSERT_EQUAL_STRING(names[i], meta(sigs[i]).name);
+        TEST_ASSERT_EQUAL_UINT8(0, meta(sigs[i]).decimals);
+    }
 }
 
 void test_cluster_backup_battery_and_pedals()
@@ -271,6 +294,9 @@ void test_belts_lock_roof_climate_and_dynamics()
     TEST_ASSERT_EQUAL_INT32(3, s.get(SIG_WIPERS));
     TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_ROLLING));
     TEST_ASSERT_EQUAL_INT32(20000, s.get(SIG_SUN_LUX));
+    // 0x35D byte 4 low 5 bits x100 W: the PTC stage 6 = 600 W; the top 3 bits are not ours.
+    dec.apply(frame(0x35D, {0, 0, 0, 0xE6, 0, 0, 0, 0}), s, 10);
+    TEST_ASSERT_EQUAL_INT32(600, s.get(SIG_HEATER_W));
     // 0x2A0 at rest: 200 = 0 m/s2, 0x7FFF = 0 g and 0 deg/s; then -1 m/s2.
     dec.apply(frame(0x2A0, {200, 0x7F, 0xFF, 0x7F, 0xFF}), s, 10);
     TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_ACCEL_LONG));
@@ -553,7 +579,7 @@ void test_the_factory_table_loads_with_its_constants()
 {
     static DecodeTable a;
     a.factory();
-    TEST_ASSERT_EQUAL_UINT8(68, a.row.size());
+    TEST_ASSERT_EQUAL_UINT8(69, a.row.size());
     writeForTheSimulator(a);
     TEST_ASSERT_TRUE(a.bindConst(SIG_KEY_ON, 1));
     TEST_ASSERT_TRUE(a.bindConst(SIG_OUT_TEMP, -12));
@@ -872,28 +898,6 @@ void test_derived_signals_name_their_inputs()
 
 
 
-// Settings › Reminders: the speeds move, and 0 switches one off.
-void test_reminder_speeds_are_settable()
-{
-    Derived d;
-    State s;
-    uint32_t t = 100;
-    d.setReminderSpeeds(20, 0);
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t); s.set(SIG_HANDBRAKE, 1, t);
-    at(1200);                                                   // 12 km/h: under 20
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));     // off at any speed
-    at(2100);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(1100);                                                   // above half (10): still on
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(900);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(6000);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-}
-
 // A computed field the owner bound on the head-unit map: the computation
 // stands down, the binding's value stays.
 void test_a_bound_derived_signal_is_left_to_its_binding()
@@ -901,17 +905,16 @@ void test_a_bound_derived_signal_is_left_to_its_binding()
     Derived d;
     State s;
     uint32_t t = 100;
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t);
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    d.setBound(SIG_DRIVE_NO_LIGHTS, true);
-    s.set(SIG_DRIVE_NO_LIGHTS, 0, t);           // what the binding says
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
+    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 1850, t); d.update(s, t); };
+    at(5000);                                   // 50 km/h at 1850 rpm: 4th
+    TEST_ASSERT_EQUAL_INT32(4, s.get(SIG_GEAR));
+    d.setBound(SIG_GEAR, true);
+    s.set(SIG_GEAR, 2, t);                      // what the binding says
+    at(5000);
+    TEST_ASSERT_EQUAL_INT32(2, s.get(SIG_GEAR));
     d.clearBound();
-    at(3000);
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
+    at(5000);
+    TEST_ASSERT_EQUAL_INT32(4, s.get(SIG_GEAR));
 }
 
 // km to the service (Derived::svc): the 150-km step until it goes down, then
@@ -946,30 +949,6 @@ void test_service_counts_down_from_the_step_edge()
     TEST_ASSERT_EQUAL_INT32(30000, s2.get(SIG_SERVICE_CALC));
 }
 
-// The safety pair (Derived::safety): moving with no beam on, or with the
-// handbrake up, each with its own speed band; and the text the panel shows.
-void test_driving_without_lights_or_with_the_handbrake()
-{
-    Derived d;
-    State s;
-    uint32_t t = 100;
-    auto at = [&](int32_t kmh100) { t += 50; s.set(SIG_SPEED, kmh100, t); s.set(SIG_RPM, 2000, t); d.update(s, t); };
-    s.set(SIG_LIGHT_DIPPED, 0, t); s.set(SIG_LIGHT_MAIN, 0, t); s.set(SIG_HANDBRAKE, 1, t);
-    at(0);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-    at(600);                                                    // 6 km/h: the handbrake band only
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_HANDBRAKE));
-    at(1200);                                                   // 12 km/h, no beams
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    at(700);                                                    // under 10, above 5: still on
-    TEST_ASSERT_EQUAL_INT32(1, s.get(SIG_DRIVE_NO_LIGHTS));
-    s.set(SIG_LIGHT_DIPPED, 1, t); at(700);                     // dipped on: off
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_NO_LIGHTS));
-    s.set(SIG_HANDBRAKE, 0, t); at(700);
-    TEST_ASSERT_EQUAL_INT32(0, s.get(SIG_DRIVE_HANDBRAKE));
-}
 
 
 
@@ -1036,8 +1015,6 @@ int main(int, char**)
 
 {
     UNITY_BEGIN();
-    RUN_TEST(test_driving_without_lights_or_with_the_handbrake);
-    RUN_TEST(test_reminder_speeds_are_settable);
     RUN_TEST(test_a_bound_derived_signal_is_left_to_its_binding);
     RUN_TEST(test_service_counts_down_from_the_step_edge);
     RUN_TEST(test_state2_invalid_leaves_the_signal_and_is_counted);
@@ -1062,6 +1039,7 @@ int main(int, char**)
     RUN_TEST(test_compiled_defaults_load_and_are_sorted);
     RUN_TEST(test_x84_rows_match_the_matrix_positions);
     RUN_TEST(test_x0r_sample_gives_fuel_odometer_and_handbrake);
+    RUN_TEST(test_wheels_reach_the_signals_the_app_reads);
     RUN_TEST(test_cluster_backup_battery_and_pedals);
     RUN_TEST(test_belts_lock_roof_climate_and_dynamics);
     RUN_TEST(test_measured_means_every_row_and_not_a_hypothesis);

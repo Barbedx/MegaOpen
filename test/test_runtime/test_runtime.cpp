@@ -513,6 +513,94 @@ static void test_staged_read_sees_the_newest_edit_in_place()
     TEST_ASSERT_EQUAL(1, s.live());          // not applied yet
 }
 
+// ---- RR: a request's own buffer, counted (CAN architecture step 3) ----------------
+
+static RR::Args withBuf(RR::Payload* b) { RR::Args a = args(1, 0); a.buf = b; return a; }
+
+// The waiter gives up while the owner writes: the buffer lives until the owner drops it.
+void test_rr_payload_outlives_a_waiter_that_gave_up()
+{
+    RR::Table t;
+    RR::Payload* b = RR::Payload::make(16);
+    TEST_ASSERT_NOT_NULL(b);
+    RR::Ticket tk;
+    TEST_ASSERT_TRUE(t.acquire(withBuf(b), tk, 0));
+    RR::Args got;
+    TEST_ASSERT_TRUE(t.take(tk, got));
+    TEST_ASSERT_EQUAL(2, b->refs());                          // the slot's and the owner's
+    TEST_ASSERT_TRUE(t.abandon(tk));
+    RR::Result r;
+    TEST_ASSERT_FALSE(t.complete(tk, r, 5));                  // nobody to answer: the slot drops its ref
+    TEST_ASSERT_EQUAL(1, b->refs());
+    got.buf->data()[0] = 7;                                   // still the owner's to write
+    got.buf->unref();                                         // the last one: freed
+}
+
+void test_rr_poll_pending_answer_gone_and_keep()
+{
+    RR::Table t;
+    RR::Payload* b = RR::Payload::make(8);
+    RR::Ticket tk;
+    t.acquire(withBuf(b), tk, 0);
+    RR::Result out;
+    TEST_ASSERT_TRUE(t.poll(tk, out) == RR::Table::Poll::Pending);
+    RR::Args got;
+    t.take(tk, got);
+    got.buf->data()[0] = 0x61;
+    RR::Result r; r.status = 0; r.u[2] = 1;
+    TEST_ASSERT_TRUE(t.complete(tk, r, 3));
+    got.buf->unref();
+    RR::Payload* kept = nullptr;
+    TEST_ASSERT_TRUE(t.poll(tk, out, &kept) == RR::Table::Poll::Answer);
+    TEST_ASSERT_EQUAL_UINT32(1, out.u[2]);
+    TEST_ASSERT_NOT_NULL(kept);
+    TEST_ASSERT_EQUAL(1, kept->refs());
+    TEST_ASSERT_EQUAL_HEX8(0x61, kept->data()[0]);
+    kept->unref();
+    TEST_ASSERT_TRUE(t.poll(tk, out) == RR::Table::Poll::Gone);
+    TEST_ASSERT_TRUE(t.state(tk.idx) == RR::State::Free);
+}
+
+// A result nobody collects, a request nobody takes: freed after maxAge.
+void test_rr_reclaim_frees_stale_slots_only()
+{
+    RR::Table t;
+    RR::Ticket a, b;
+    t.acquire(withBuf(RR::Payload::make(4)), a, 100);
+    t.acquire(args(1, 0), b, 20000);
+    RR::Args got;
+    t.take(a, got);
+    RR::Result r;
+    t.complete(a, r, 200);
+    got.buf->unref();
+    t.reclaim(200 + RR::RECLAIM_MS - 1, RR::RECLAIM_MS);
+    TEST_ASSERT_TRUE(t.state(a.idx) == RR::State::Done);
+    t.reclaim(200 + RR::RECLAIM_MS, RR::RECLAIM_MS);
+    TEST_ASSERT_TRUE(t.state(a.idx) == RR::State::Free);     // its buffer freed with it
+    TEST_ASSERT_TRUE(t.state(b.idx) == RR::State::Pending);  // younger: kept
+    RR::Result out;
+    TEST_ASSERT_TRUE(t.poll(a, out) == RR::Table::Poll::Gone);
+}
+
+// An abandoned slot reused: its buffer reference drops, the owner's stays.
+void test_rr_reusing_an_abandoned_slot_drops_its_buffer()
+{
+    RR::Table t;
+    RR::Ticket tk[RR::SLOTS];
+    RR::Payload* b = RR::Payload::make(4);
+    t.acquire(withBuf(b), tk[0], 0);
+    for (uint8_t i = 1; i < RR::SLOTS; ++i) t.acquire(args(1, i), tk[i], 0);
+    RR::Args got;
+    t.take(tk[0], got);                                       // the owner: 2 refs
+    t.abandon(tk[0]);
+    RR::Ticket fresh;
+    TEST_ASSERT_TRUE(t.acquire(args(2, 0), fresh, 1));
+    TEST_ASSERT_EQUAL(1, b->refs());                          // only the owner's
+    RR::Result r;
+    TEST_ASSERT_FALSE(t.complete(tk[0], r, 2));               // stale generation
+    got.buf->unref();
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -543,6 +631,10 @@ int main(int, char**)
     RUN_TEST(test_rr_a_stray_wake_does_not_lose_the_slot);
     RUN_TEST(test_rr_a_stray_wake_then_the_answer_is_collected);
     RUN_TEST(test_rr_settle_takes_an_answer_that_beat_the_timeout);
+    RUN_TEST(test_rr_payload_outlives_a_waiter_that_gave_up);
+    RUN_TEST(test_rr_poll_pending_answer_gone_and_keep);
+    RUN_TEST(test_rr_reclaim_frees_stale_slots_only);
+    RUN_TEST(test_rr_reusing_an_abandoned_slot_drops_its_buffer);
     RUN_TEST(test_a_critical_task_that_beat_recently_is_alive);
     RUN_TEST(test_the_first_late_critical_task_is_named);
     RUN_TEST(test_the_age_limit_is_inclusive);

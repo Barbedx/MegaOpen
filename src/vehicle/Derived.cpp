@@ -9,11 +9,7 @@ namespace Vehicle
         const uint8_t kRatio[] = {SIG_SPEED, SIG_RPM};
         const uint8_t kRate[]  = {SIG_FUEL_COUNTER};
         const uint8_t kCons[]  = {SIG_FUEL_COUNTER, SIG_SPEED};
-        const uint8_t kNoLights[]  = {SIG_SPEED, SIG_LIGHT_DIPPED, SIG_LIGHT_MAIN};
-        const uint8_t kHandbrake[] = {SIG_SPEED, SIG_HANDBRAKE};
         const uint8_t kService[] = {SIG_SERVICE_KM, SIG_ODO_CLUSTER};
-        // Vehicle::Itpms: the tyre check and what it sends to the head unit.
-        const uint8_t kTyres[] = {SIG_WHEEL_FL, SIG_WHEEL_FR, SIG_WHEEL_RL, SIG_WHEEL_RR, SIG_STEERING};
 
         template <size_t N>
         uint8_t give(const uint8_t (&a)[N], const uint8_t*& list) { list = a; return (uint8_t)N; }
@@ -21,7 +17,7 @@ namespace Vehicle
         void store(State& s, uint8_t sig, int64_t v, uint32_t now)
         {
             if (v > INT32_MAX) v = INT32_MAX;
-            s.set(sig, State::clamp(sig, (int32_t)v), now);
+            s.set(sig, State::clamp(sig, (int32_t)v), now, Origin::of(Origin::Derived));
         }
     }
 
@@ -37,15 +33,7 @@ namespace Vehicle
             case SIG_TRIP_KM:
             case SIG_AVG_SPEED:
             case SIG_TRIP_ELAPSED: return give(kCons, list);
-            case SIG_DRIVE_NO_LIGHTS: return give(kNoLights, list);
-            case SIG_DRIVE_HANDBRAKE: return give(kHandbrake, list);
             case SIG_SERVICE_CALC: return give(kService, list);
-            case SIG_TYRE_FL: case SIG_TYRE_FR: case SIG_TYRE_RL: case SIG_TYRE_RR:
-            case SIG_TYRE_STATE: case SIG_TYRE_LOW:
-            case SIG_TPMS_PRESENT: case SIG_TPMS_ALARM: case SIG_TPMS_SHOW_SPARE:
-            case SIG_TPMS_DIAGRAM: case SIG_TPMS_UNIT:
-            case SIG_TPMS_FL: case SIG_TPMS_FR: case SIG_TPMS_RL: case SIG_TPMS_RR:
-                                   return give(kTyres, list);
             default:             list = nullptr; return 0;
         }
     }
@@ -83,7 +71,6 @@ namespace Vehicle
             _speedTs = s.stamp(SIG_SPEED);
             _rpmTs   = s.stamp(SIG_RPM);
             gear(s, now);
-            safety(s, now);
         }
         if (s.stamp(SIG_FUEL_COUNTER) != _cntTs) {
             _cntTs = s.stamp(SIG_FUEL_COUNTER);
@@ -186,25 +173,5 @@ namespace Vehicle
         if (km10 < AVG_MIN_KM || !_totMm) return;
         const int64_t avg = (int64_t)(_totCounts * 80000 / _totMm);
         put(s, SIG_CONS_AVG, avg, now);
-    }
-}
-
-namespace Vehicle
-{
-    // Moving with no headlights, or with the handbrake up: each a yes/no with
-    // its own speed band (on at or above, off below the lower edge), so a car
-    // crawling round the threshold does not flicker. No speed, no light or no
-    // handbrake value: no.
-    void Derived::safety(State& s, uint32_t now)
-    {
-        const int32_t v = s.has(SIG_SPEED) ? s.get(SIG_SPEED) : 0;   // km/h x100
-        _movingLights = _lightsOn != INT32_MAX && v >= (_movingLights ? _lightsOn / 2 : _lightsOn);
-        _movingBrake  = _brakeOn != INT32_MAX && v >= (_movingBrake ? _brakeOn / 2 : _brakeOn);
-        const bool beams = (s.has(SIG_LIGHT_DIPPED) && s.get(SIG_LIGHT_DIPPED)) ||
-                           (s.has(SIG_LIGHT_MAIN) && s.get(SIG_LIGHT_MAIN));
-        const bool knownLights = s.has(SIG_LIGHT_DIPPED) || s.has(SIG_LIGHT_MAIN);
-        put(s, SIG_DRIVE_NO_LIGHTS, _movingLights && knownLights && !beams ? 1 : 0, now);
-        put(s, SIG_DRIVE_HANDBRAKE,
-            _movingBrake && s.has(SIG_HANDBRAKE) && s.get(SIG_HANDBRAKE) ? 1 : 0, now);
     }
 }

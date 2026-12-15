@@ -5,8 +5,393 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-## [1.12.15] - 2026-12-01
+## [2.0.1] - 2026-12-15
 
+Fixes for what the 2.0.0 bench found. The main image comes through the app as usual; the recovery image's two changes reach a board only with the `-factory.bin` over USB (the recovery is never updated by OTA).
+
+### Fixed
+- **USB link dead until a reset while the board's console was read.** Arduino 2.0.17's USB driver left the CDC console's transmit FIFO at its power-on place, outside the FIFO RAM; with the console port open (DTR) the link's replies stopped for good (every `HELLO_ACK` dropped). The board now sets all four IN FIFOs itself on every connection and logs them once (`[usb] IN FIFOs ...`). Main image and recovery.
+- **Check Injection events lost for ~17 min after the app took a blackbox dump.** An ack erased the whole 4 MB slot, one sector a second; now only the sectors the dump wrote (a 200 kB dump: about 50 s).
+
+### Added
+- **The recovery keeps why its watchdog restarted it** (which probe, after how long, the transfer open or not) over the restart: `[wdt] the last restart: ...` at the next start, `wdt` in its HELLO and on its page.
+- **Bench emulator (BenchSim):** the engine answers J1979 (`0100` and friends on 0x7DF / 0x7E0: modes 01, 03, 07, 09 with the VIN), so the ELM test runs end to end; the page shows the climate panel's real state (it showed fixed 20 °C / 21.5 °C, so `Set 27.5C` on the glass looked wrong while it was right) and `clim` prints it.
+
+## [2.0.0] - 2026-12-15
+
+The board is a USB gateway now; the app does the rest. One-time step: flash the `-factory.bin` over USB (the NVS settings are kept); after that the board is updated only from Companion.
+
+Coming from a 1.23.x Companion: if a board address is typed in its connection settings, clear it before pressing «Update» (the old app keeps asking that address for the board, fails, and never offers the new APK), or install `megaopen-companion-2.0.0.apk` by hand.
+
+### Changed
+- **The board is a USB gateway** to the head unit's Companion. It keeps what must work without the app: the panel (AFFA3, its screens and menu), the canbox UART to the HU, the knobs and the rings, CAN A and the firewall in front of every transmit. The poller, the rules, the journal, the logs and GitHub live in the app.
+- **No WiFi, web page, Bluetooth, TLS or flash file system in the main image.** Settings, screens and the UART fields are built into the firmware (a change is a build and a flash); the small settings stay in NVS.
+- **Updates only through the app** (Companion, the board's card): the app downloads the release from GitHub (the token lives in the app) and writes the board over USB. There is no rollback to a previous slot.
+- **GitHub from the app only**: board logs, the coredump, CAN captures, the car file, the journal and releases.
+- **CAN A is fixed at 500 kbit/s** (autobaud is gone); the board transmits only on a bus it hears and with no latched fault.
+- **The poller and the ELM port are in the app**: climate, UCH, engine and DDT polls (one request in flight, through the firewall) and `127.0.0.1:35000` for pyren / RenScan / Car Scanner on the HU. ISO-TP stays on the board. The engine stop-frame on a Check Injection stays on the board, with or without the app.
+- **App values on the glass**: what the app reads (cabin temperature, DDT values, engine codes) goes into the board's state as signals and shows on the panel's screens for 30 s after its last update.
+- **Knobs**: the board always does what the knob does (volume, track, menu, keys on the UART); every event also goes to the app, which may recolour the rings for a while.
+- **Task watchdog on** in the car build (all hardware tasks and both IDLE tasks); our sources build with `-Wall -Wextra -Werror`.
+- **A shared route opens in Waze first** (its `https://waze.com/ul` link), Google Maps when Waze is missing, then `geo:`.
+- **iTPMS learns more gently**: 30–140 km/h, steering under 25°, 5 km in 1 km windows (was 10 km); a stored 10 km is moved to 5 once.
+- **The engine watch from 150 ms**: Monitoring offers 150 / 250 / 500 ms besides 1–60 s (intervals in ms; an old file in seconds is read once and rewritten).
+- **The app's polls go with the OBD adapter off** (reads to the X84 pairs); the switch keeps the ELM sessions, functional 0x7DF and the modify tier.
+
+### Added
+- **Recovery image** (frozen, about 0.5 MB, in the factory slot): the USB link to the app and a WiFi AP `MegaOpen-XXXX` (password `megaopen`) with one upload page and «start the main image». No CAN, panel, knobs or UART there. It is never updated by OTA.
+- **Three-crash guard**: three panic / task-WDT resets within 60 s of boot start the recovery image, and it stays until a new image is written or «start the main image» is pressed. Power-on and brown-out (cranking) neither count nor clear the counter.
+- **«Recovery mode» in the panel menu**: works with no HU and no app; a manual entry returns to the main image on the next power-on.
+- **PSRAM rings**: CAN 4 MB (change-only, about 10 min) and the log 512 kB hold data while the app is away; the app pulls them in pieces and acks; a hole is marked with its time. The last words before a reset (4 kB in RTC RAM) come with the first HELLO.
+- **Blackbox**: on an engine fault flag, «Save CAN» or the app's command the ring is copied into a 4 MB flash slot (page programs only, erased ahead, nothing scanned at start); the app pulls it.
+- **Live CAN in the app**, its own CAN record and the board's status card (build, boot, reset reason, last words, restart buttons).
+- **A factory door rule** (`door_open`): a popup "Door open!" once per open while the engine runs or the car moves (pause 10 s); car file v4 adds it to a saved rule set.
+- **Recovery watchdogs**: the recovery image has its own task watchdog (its loop, both IDLE tasks) and probes for the USB stack, the web server and the AP; a hang restarts the recovery (it stays in recovery, with its reason), and an unfinished transfer erases ota_0's first sector so a half-written image never boots.
+- **Companion › Service › Microphone and voice**: inputs, the routed device, who records, level / noise / spectrum, a WAV clip, a one-press voice-assistant snapshot.
+- **Bench tools** (never in a car image): the CAN wire probe (`env:t2can_canprobe`, `tools/canprobe/`) and the bench emulator for a second T-2CAN (`env:benchsim`, `docs/design/benchsim.md`), which plays the car and the panel toward the board under test.
+
+### Fixed
+- **Boot loop with the street screen** (mo-4580, since 1.22.0): `Screen::load` put a 53 kB temporary profile on `net_svc`'s 6 kB stack and zeroed the heap under it. The profile is built in place now. The 1.23 line still has the bug.
+- `HELLO_ACK` name: the session owns a copy (the ACK sent a reused stack buffer).
+- **The engine stop-frame goes first on CAN A**: it no longer waits behind the app's poll and its 10 s hold on 0x7E0 (a Check Injection under a 1 s engine watch got no `17 FF 00`); a read waiting out its minute is dropped when its flag goes off, so it no longer takes a blackbox slot and delays the next real rise.
+- **ipc0 stack overflow at boot** (mo-4580, 1.23.4 coredumps and 2.0.0-rc1): the GPIO interrupt is allocated without IDF's ISR service, which ran on the 1 kB ipc task.
+- Live values stamped just after the reader's clock read as stale (age 4294967293 ms).
+- **Companion's board update through the recovery**: the image's chunks are written strictly in order (one writer; only the waits for their answers overlap). They were sent from parallel coroutines and reached the board out of order, which refused them until the update stopped at "chunk: 33 resends".
+- Companion's CAN record no longer uses an Android 8 call on Android 7 head units.
+
+### Removed
+- WiFi (station and AP) and the web UI with its editors, mDNS, Bluetooth (BLE, AMS, ANCS, BLE keys), NetJob, LogPush, Cloud, CfgSync, GhOta, TLS, ElegantOTA, littlefs (the flash log, the CAN recorder, the car file, the screen file), the board's own TCP 35000 server, CarDiag's polls with their NVS keys (migration v15), autobaud.
+
+## [1.23.7] - 2026-12-14
+
+### Changed
+- **On by default** (owner, 2026-12-14): the climate read with its 10 C0 session (`diag` on, `diag/ses` on; this car's climate answers nothing without the session) and «Двигун: наживо», the engine watch (`diag/engw`). Every other block stays off. A board that already has its switches saved keeps them.
+
+### Added
+- **The other blocks in «Моніторинг»** (owner, 2026-12-14): ABS/ESP, power steering, the instrument cluster (with the warning that polling can reboot it), UCH codes, the roof, the fuse box (UPC), the steering lock, the airbag, the parking brake, the automatic gearbox and LPG, each with its switch (all off) and its pace (10–3600 s, 60 by default). A block that is on is asked its identification (`21 80`) once a boot and its fault codes (`17 FF 00`) every interval, one request at a time after the climate's, never while the starter turns or in the first 3 s of a start; reads only, no session, no clear. The count goes into the signal `dtc_<key>` (State, so the dashboard, the glass and the rules see it), the codes and raw replies into `[diag] block` lines (the log, megaopen-logs). Three unanswered requests in a row or a refused `17 FF 00` stop a block until it is switched on again. Eleven signal ids come from the user slots: 53 formulas' signals now, not 64. `src/diag/Blocks.*`.
+- **Each block its own pace** in Companion › Сервіс › «Моніторинг»: the indicators (UCH) every 5–600 s (`diag/uiv`, 30 by default) and the engine watch's cycle 1–60 s (`diag/ewiv`: A0 every N s, a read every N/3 s; 1 by default), beside the climate's 2–60 s. `GET /api/sources` gives each row's `interval`, `intervalMin`, `intervalMax` (and `warn`, a warning key the app shows beside the switch); `POST /api/sources {id, intervalS}` sets it.
+
+## [1.23.6] - 2026-12-14
+
+### Fixed
+- **Companion's «Update» flashed the board on every press and never reached the app.** The images 1.23.0–1.23.5 carried no release tag (the local release script did not set `RELEASE_TAG`), so a board updated by the app reported `tag: ""`: the app never saw the new tag confirmed (it waited two minutes, then "late") and, with the board's tag unknown, offered the board's image again on the next press, with the app's own step behind it. The app now takes the board's release from `tag`, or from `fw` when the tag is empty, and the release script sets `RELEASE_TAG`. To get the app from 1.23.4 or older to this one, install its APK once by hand; later presses update both.
+
+## [1.23.5] - 2026-12-14
+
+### Fixed
+- **The car bus is heard from about 1.5 s after power, not 9 s**: the CAN recorder read its ~120 files on flash in `setup()` (about 60 ms each, 7 s in the car) before the car bus started, so the crank and the first seconds of every start were in neither the log nor the CAN recording. capwr now reads them in the background; frames queue in the 1 MB RAM queue (~25 s of the car's bus) from the first one and are written once the files are read. Until then deleting, protecting or reading a recording answers "failed" (a second or seven). `src/capture/CanRecorder.cpp`; the `[cap] flash read in N ms, M frame(s) queued meanwhile` line says how long it took and how much waited.
+
+## [1.23.4] - 2026-12-14
+
+### Added
+- **Car journal** (Companion › Сервіс › «Журнал авто»): refuels, oil top-ups and services. The app compares the tank (`fuel_level`), the cluster's oil level (`oil_level`) and the km to the service (`service_km`) before the engine stopped and 20 s after it started, and shows a card to confirm: what changed, how long the engine stood, the odometer; a refuel takes the litres and the price a litre, a top-up the millilitres. A jump after less than 2 min standing is marked as maybe the gauge's own. Entries can also be added by hand, edited and deleted. The overview's action line points to a card waiting.
+- **The journal on GitHub**: each confirmed entry goes through the board as one new file, `<device>/journal/<yyyy-MM>/<yyyyMMdd-HHmmss>_<kind>_r<rev>.json`; an edit is the next `r<rev>`, nothing is rewritten. Without a board, or with «Логи плати» off, they wait in the app. The board's `PUT /api/cloud/upload` takes `journal/<month>/<name>.json` beside `gfx/`.
+
+## [1.23.3] - 2026-12-14
+
+### Removed
+- **mDNS** (`megaopen.local`, the `mDNS` setting): about 6 kB of internal RAM back. Reach the board by its IP (the panel menu's Network row, the router, `192.168.4.1` on its own AP) or over USB; Companion on WiFi finds it by scanning the network.
+
+## [1.23.2] - 2026-12-14
+
+### Changed
+- **More internal RAM free** on the T-2CAN: the GitHub worker's 12 kB stack goes back 15 s after the last trip (it was kept until a reboot); the unused USB mass-storage and DFU classes are out of the image (8 kB); `/api/live` and `/api/alerts` work in PSRAM (5.5 kB).
+
+### Fixed
+- `tools/usb_link.py`: several requests in one run timed out or got the previous request's answer; it now numbers its requests (protocol 2).
+
+## [1.23.1] - 2026-12-14
+
+### Changed
+- **The board's page is English only**; the Ukrainian dictionary and `GET /i18n/en.json` are gone. The t2can image is 53 kB smaller.
+
+### Removed
+- From the page: «Display console», the glass sweeps, the display probe card (`/api/display/probe` stays, for the CAN log), the signal binding editor (a binding changes through the config file, `/api/config`), and, in an image with neither the key matrix nor the ladder, the direct-wiring screen.
+- `POST /api/display/{power,menu,highlight,popup,notify,confirm,msgbox,selectbutton,styled,info,fullscreen,abort}`; `text`, `raw`, `clock`, `release`, `clear`, `key`, `resync` and `probe` stay.
+
+### Added
+- **«Test: text offset»** (panel menu › Service): a test screen on the glass, the street screen with two full 15-cell rows beside a picture whose 2 px bar is 0, 1, 2 or 4 px in from its left edge (the right knob held and turned steps them); chosen again it goes, a left-knob step leaves it.
+
+## [1.23.0] - 2026-12-14
+
+A new CAN architecture (one request queue for the bus, one value registry, a web server that never waits on the bus), and in Companion «Моніторинг» and «Діагностика» by the DDT database.
+
+### Changed
+- **One scheduler for CAN A** (`docs/design/can-architecture.md`, steps 2–9). Every request that leaves the board goes through `Diag::Scheduler` (`src/diag/Scheduler.*`): one on the bus at a time, by priority (the app, the engine, the UCH, the climate, the DDT watch; the sweep alone), the one ISO-TP (`Diag::IsoTp`), the token bucket over all our frames, the gates (an image's trial, a bus fault, a quiet bus, a controller that will not transmit), and normal mode as leases instead of five `setTransmit` decisions; an ECU the app talks to is held for 10 s. `Diag::Exchange` and `Obd::Transfer` are gone; the climate, UCH and engine reads keep their requests, order and log lines.
+- **`/api/obd/req` and `/api/obd/elm` never hold the web server** (step 5): POST answers `202 {id}`, `GET ?id=N` answers `202 {state:wait}` until the result (handed out once; `404 obd_gone` after, or 30 s uncollected). The ELM task runs the HTTP sessions too. Companion's bridge and RenScan poll; older builds of both lose `/api/obd/*` (same release line).
+- **Where a value came from** (step 6): each signal records its origin (a frame's id, a diagnostic read's ECU, a formula, Derived, the board, NVS); `/api/map?live=1` rows carry it as a 7th element (`"A 0x354"`, `"A diag 0x744"`).
+
+### Added
+- **Diagnostic reads as signals** (step 7): `ind_fault_l`/`ind_fault_r` (bit 0 open, bit 1 lamp out), `ind_cur_l`/`ind_cur_r` (the UCH's raw counts), `eng_dtc_n`, `eng_batt` (V x100); not sent to the head unit by default. The car screen repaints as soon as a signal it shows changes (within its 1 s floor).
+- **The sources of CAN A** (step 8): `GET /api/sources` (broadcast, climate, indicators, engine stop-frame, engine watch, DDT watch: ECU, state, age, signals), `POST /api/sources {id, on, intervalS}` through the switches they always had; Companion › Service › «Моніторинг» shows and switches them.
+- **The DDT watch** (step 9): up to 6 parameters from the DDT database polled by the board into signals of their own (`SIG_DDT_0..5`, named by the rows), from the car file's new `watch` section (`GET/POST /api/watch`; CfgSync carries it); reads only, never armed, its own switch (`diag/ddtw`, `/api/sources` `ddt_watch`), which does not open TCP 35000; a refused or thrice-unanswered row parks.
+- Companion: **Service › «Діагностика»** by the DDT database (the Mégane II files, read services only): the car's six ECUs, identification (`21 80`), each file's read requests decoded, fault codes (`17 FF 00`), and «Взяти в спостереження» to add a value to the DDT watch.
+
+## [1.22.2] - 2026-12-13
+
+### Added
+- **The board as an OBD adapter, step 1** (owner, 2026-12-13, form #325; Авто › «OBD-адаптер», `diag/obd`, off by default; `docs/design/obd-adapter.md`). An app sends one diagnostic request, `POST /api/obd/req {tx, req}`, and the board does ISO-TP both ways (up to 4095 bytes; replies longer than 64 bytes, multi-frame requests paced by the ECU's flow control) and puts it in the same queue as the climate, indicator and engine reads: one request on the bus at a time, and an ECU the app talks to is left alone by the polls for 10 s (no read, no session of ours, no `10 81` closing the app's). The gate (`src/diag/ObdGate.*`) lets out only the Mégane II pair table (0x740–0x7E2, from the DDT files) and functional 0x7DF for modes 01/03/07/09; reads whenever the adapter is on; clear, write, actuators, reset and security access only after «Дозволити запис» (10 min, standing, `POST /api/obd {arm}`), each one logged `W [obd]`; ECU flashing (34–37), programming sessions, 28, 85 and `11 40` never. At most 100 frames a second of ours. While the adapter is on, the board's WiFi stays on even with Companion on USB. `GET /api/obd`: switch, arm, counters, pair table. RenScan's «MegaOpen board» transport uses it.
+- **The OBD adapter as an ELM327** (step 2): pyren, RenScan and Car Scanner connect to the board as to a WiFi ELM327, TCP 35000 on the board's AP (192.168.4.1) or its station IP, while the adapter is on; Companion's bridge reaches the same ELM through `POST /api/obd/elm {sid, cmd}`. The ELM (`src/diag/ElmEngine.*`) speaks both framings: CAF1 (the ELM does ISO-TP, `0:`/`1:` lines) and CAF0 (raw frames, pyren's way); a multi-frame request from the app is collected and goes to the gate whole, so the tiers check the full request. A refused request reads as the ECU's `7F <sid> 22`, an id outside the table as `NO DATA`, a silent bus as `CAN ERROR`; K-line and 29-bit answer `?`. One session at a time (TCP or one bridge client): the other way in gets `BUS BUSY` / 409 until the first is idle 30 s; a second TCP client waits until the first disconnects. The reply ends as soon as the ISO-TP message is complete, no ELM timeout wait.
+- Companion: **OBD bridge**, an ELM327 on 127.0.0.1:35000 for the head unit's own apps; each command line goes to the board's `POST /api/obd/elm`, one client and one command at a time. Settings › Connection, off by default.
+
+### Changed
+- **One ISO-TP core** (`src/diag/IsoTp.*`): the climate, indicator and engine reads (`Diag::Exchange`) and the OBD adapter (`Obd::Transfer`) are thin wrappers over it, each with its own allowlist; nothing changes on the bus (`docs/design/can-architecture.md`, step 1).
+
+## [1.22.1] - 2026-12-13
+
+### Added
+- **The engine's stop-frame** (owner, 2026-12-13, after a Check Injection with limp mode; Авто › «Стоп-кадр двигуна», `diag/eng`, on by default). The board reads the engine ECU (S3000, 0x7E0 → 0x7E8), reads only and in the default session: `17 FF 00` (fault codes, with DDT's names) and every read DDT lists for this ECU, the identification `21 80/81/82` and the 15 trames `21 A0…D1`, 442 values written to the log by DDT's names (`src/diag/S3000.*`, a table generated from the DDT file by `tools/gen_s3000.py`). Once per boot, and at once when the ECU raises its limp flags on the bus (`0x181` byte 5 bit 7, `0x551` byte 3 bit 2 with the engine running), at most once a minute and 8 times a boot; 200 ms between requests, never while another read owns the bus. The engine's start (crank time, rpm over the first 3 s), stop, stall and both flags are logged from the bus with no request. `[diag] engine` lines; `GET /api/diag` `eng`.
+- **The engine watch** (`diag/engw`, off by default): the same reads in a loop, one every 333 ms (21 A0, 21 A2, then the next of the rest), so A0 and A2 refresh about once a second and the rest every ~15 s; no session, no tester present. The controller stays in normal mode while it runs. Pauses for the climate, the indicators, the sweep and an OTA trial; three unanswered reads in a row stop it. Raw replies in `[diag] engw`, A0/A2 by name every 10 s, the codes when they change; `GET /api/diag?live=1` gives every read's last reply by name, and «Авто» shows A0 and A2 live.
+
+## [1.22.0] - 2026-12-13
+
+Companion v2 (four sections, one shared car stage), «Хмара» (one place for everything on GitHub, the app's settings through the board), graphics settings (presets, Auto, lighting scenes, compare), «Маршрут з телефону» (a route shared on the iPhone opens on the head unit).
+
+### Added
+- **Screen profiles from the screen editor on the glass** (`docs/screen-profile.md`, schema 1). The board stores the editor's file (`POST /api/screens`, `/cfg/screens.json`; a file outside the schema is refused with the editor's own words, the field named) and draws the profile chosen (`POST /api/screens?active=<id>`, empty = the firmware's screens) in place of its own: text, street, info, box, full, message box, menu, list, speller, code and clock screens, car values and now-playing in placeholders (`{eng_temp:row}`, `{batt_v:5}`, `{media.title}`, `{clock}`), lines that scroll left, right or back and forth and blink, the picture from OEM pictures, our icons and scenes in layers, a popup. The same profile on the same values gives the editor's bytes exactly (`test_screens`: 160 profiles the editor produced). `src/display/ScreenProfile.*`, `src/app/ScreenStore.*`, `UiProfile.cpp`.
+- **The track's time as «1:26/3:45»** on the street screens (`street`, `street_progress`): the position in the picture's caption, the length drawn into the picture right after it, on the caption's cells (`scene:pos_tail`).
+- **The knobs held and turned** (#371): the left one held and turned steps the display (the firmware's screens, then the stored profiles), the right one the display's picture (the pane's scene); the right one held still opens the menu. A held turn never reaches the head unit.
+- **«Хмара»: one section for everything the board keeps on GitHub** (`docs/design/cloud-sync.md`). `GET /api/cloud` is one answer for the web page and the app: the connection (state, the way out: WiFi, the app or none, the repository, whether a token is stored, never the token itself, the board's folder and name) and five categories, each with its own switch and state: the board's settings, the car config, the app's settings, the logs, the CAN recording. `POST /api/cloud` sets the repository, token, name and any category's switch (`autoPull` for the car config, `limitMB` for CAN); `POST /api/cloud/act` runs a check, pull or push for one file, or `sync` for everything switched on. The examples in `test/fixtures/cloud/*.json` are the contract, read by the board's tests and the app's. `src/net/Cloud.*`, `CloudModel.h`, `WebUiCloud.cpp`.
+- **A switch per synced file**: the board's settings, the car config and the new app file each go on or off alone (they shared one switch). The app's file: `GET|PUT /api/cloud/file/app` keeps Companion's settings as `<device>/config/app.json` beside the board's; the board checks only that it is one JSON object of at most 16 kB and does not read it.
+- **The board has a name** (up to 24 characters, set in «Хмара»; none = its folder `mo-XXXX`) and writes `<device>/device.json` (`{name, env, fw, boots, seen}`) once a boot and after a rename. `GET /api/cloud/devices[?refresh=1]` lists the boards in the repository (its `mo-*` folders and their `device.json`, 8 at most), for show only: a board writes into its own folder alone.
+- The web page: one card «Хмара» on «Плата» (`cCloud`) with the connection, this device, the devices in the repository and the five categories; «Авто» keeps the CAN recording's chip, which leads there.
+- The home settings editor (`installer/settings.html`) lists the devices in the repository by name (their `device.json`), instead of a field for the folder's id.
+- `tools/car_report.sh` saves `/api/cloud` as `cloud.json` and puts the connection's state, way, folder and name in `summary.txt`.
+- Companion: **«Хмара» page** (Налаштування › Хмара), the same contents as the board page's card; and **the app's settings as `config/app.json` through the board** (`cloud/AppSync`): a change reaches the board in about a minute, a newer GitHub copy is taken; device keys (board address, Bluetooth board, update tags, graphics class, the route topic) stay on the device. The app never writes to GitHub itself.
+- Companion: **graphics settings** (Налаштування › Графіка, `docs/design/companion-graphics.md`): engine GLES or Vulkan, presets Низька / Середня / Висока / Ультра and **Авто** (a governor on the GPU frame time and the heat, one level at a time), «Ручні параметри» (scale with FSR, anti-aliasing incl. TAA and adaptive, shadows, AO, reflections, bloom, tone, exposure), **lighting scenes** Студія, День, Сутінки, Ніч, Гараж and «Як надворі» (Poly Haven CC0 panoramas filtered on the device), a scene chip and **«Порівняти»** (A/B with one model in memory, a grid of pictures) in «Машинка»; Сервіс › «Тест графіки» runs every preset × scene and writes a report. Picking a preset drops the manual values. The old quality setting is not carried over: graphics start on Авто.
+- Companion: **«Маршрут з телефону»** (Налаштування, `docs/design/share-route.md`): a link shared on the iPhone (Google Maps incl. `maps.app.goo.gl`, Waze, Apple Maps, `geo:`, coordinates) goes through an ntfy topic and opens by itself in the chosen navigation app; the page shows the iPhone Shortcut with the topic filled in.
+
+### Changed
+- **Bluetooth is off on the T-2CAN** (owner): Companion runs over USB; off frees internal memory. iPhone now-playing (AMS), its clock and notifications, and the BLE link are gone with it.
+- The knobs: a click (the left one's Mute, the right one's Ok) goes on the release, not the press: a press can still become a held turn.
+- **Settings schema v12** (NVS `cfgsync`): the shared switch `on` (both config files) becomes `onCar`, `onSet` and `onApp`, each taking the old value, so what was synced still is; `on` is removed. A board that never stored it gets the new defaults (settings and car on, the app file off).
+- **Companion: a new structure** (`docs/design/companion-architecture.md`). Four sections on a rail (landscape) or a bar (portrait): «Огляд» (the 3D car with block sets beside it, or the cards over it in portrait with their own opacity «Прозорість карток»; an attention line naming the most urgent thing and where to fix it; the track), «Машинка» (the car full size), «Налаштування» (every app setting, one page per topic: connection, alerts and voice, tyres, the car's look and behaviour, the overview's sets, updates, permissions, the board's page) and «Сервіс» (link, media, beat, CAN, alert test, the car by hand with the scene's fps in developer mode, the settings snapshot). One 3D scene moves between the pages without being rebuilt. Home, More, Voice, the car settings sheet and the car screen's pages are gone; any page opens from an address (`--es dest settings/updates`).
+- Companion: **the update survives navigation**: it runs in the app's scope, so leaving Settings › Оновлення or the app stops nothing, and coming back shows the step it is at.
+- Companion: the setting «Показувати fps» is gone (developer mode shows the fps); 1.20.2's door-window on/off switch is no longer read (1.20.3–1.20.6 turned it into the door window's mode on the next save of the car settings; an app that had it off and saved nothing since gets the default «Завжди»).
+
+### Removed
+- `/api/logpush` and `/api/cfgsync` (404 now; `/api/cloud` replaces both, no shims), and the board page's cards «Логи в GitHub» (`cPush`) and «Синхронізація» (`cSync`).
+
+### Fixed
+- Companion: **the app updates itself only after the board has confirmed its OTA**: it used to install as soon as the board reported the new tag, while the image was still on trial and could still roll back. Now it waits for the tag and no trial left; a rollback stops the update with the board's reason.
+- The board rebooted in a loop as soon as it pushed to GitHub over HTTPS: the `netjob` task's stack ran out in the TLS handshake (verifying GitHub's ECDSA certificate), because the log push's step functions were inlined into one 2.6 kB frame. They run in their own frames again (`src/net/LogPush.cpp`). That was not enough for the push over the board's own WiFi: one PUT used 7.1 kB of the 8 kB stack, and a later one ran past its end into the heap (a heap assert under `esp_http_client_cleanup`). The `netjob` stack is 12 kB now (`src/app/TaskPlan.h`). Through Companion the push uses ~4.3 kB.
+- `/api/cloud` carried garbage in `sha`, `err`, `repo`, `device` and the device list's fields: the JSON kept pointers into a snapshot gone before the reply was sent (ArduinoJson takes a `const char[N]` as a literal). Every string is copied now.
+
+## [1.20.9] - 2026-12-13
+
+### Changed
+- **The panel gets the OEM's bytes, and nothing else** (docs/oem-audit.md, section 2; AffaDisplay 2.2.0). The `74` popup and the street screen's two rows stay as they were: not in the captures is not a reason to switch them off. Two-row menu `[35]` 00 → 01, `[62]` 01 → 00, 13 frames (was 14); "no arrows" `00` → `0F`; boxes (notifications, rules, confirm) always three rows centred in 22, each ended by `0D` (were left-aligned, empty rows skipped, body space-filled); `setText` 8 space-padded cells, nothing past the declared length (were 14 NUL-padded); `selectMenuItem` `05 29 01 idx glyph thumb`. Each pinned against the OEM captures in the library's `test_oem_bytes`.
+
+## [1.20.8] - 2026-12-13
+
+### Added
+
+- Авто › «Діагностика клімату»: «Читати поворотники (UCH)», off by default (owner,
+  2026-12-13). Every 30 s `10 C0`, `21 14`, `21 15`, `10 81` to the UCH (0x745): the
+  indicator faults DF012 / DF013 (byte 6: right 0x40 open/short, 0x80 bulb; left 0x08,
+  0x10; byte 22 stored: right 0x40, left 0x08), the raw currents and the battery;
+  reads only, the UCH's allowlist in `src/diag/ClimDiag.*`. The raw replies in
+  `[diag] uch` lines. The belts' raw 2-bit fields from 0x651 byte 2 in the same card
+  and in `[diag] belts` (passive).
+
+### Changed
+
+- Сервіс › «Проби дисплея (AFFA3)»: only probes whose frames the OEM sent stay on (owner,
+  form #304). 30 of 42 are off, not deleted (`PB_OFF` in `web/js/89-probe.js`, the
+  reason on each row): 77 text longer than 8 cells, with 0D/10 or another loc (T2-T11),
+  other first bytes on 0x151 (C), 76 info rows with loc 40/20/21/24 (I), the street
+  past 14 characters or with a '3' prefix (S3, S6, S7), 29 0B / 21 0B mode 1 with a
+  number (X1, X3). Evidence: the 24 OEM captures and RENAULT_SH1_6.0.4.img
+  (FUN_090f72ae, FUN_090f878e, FUN_090f76d8).
+
+## [1.20.6] - 2026-12-12
+
+### Added
+- **The task watchdog's trace.** The IDF watches IDLE0 alone, so `reason=task_wdt` means core 0 ran tasks for 5 s without a break, and it names the starved task on the USB console only. The board now keeps its own: an idle hook on each core, and the watchdog's user hook (`esp_task_wdt_isr_user_handler`) writing into RTC memory the uptime, each core's idle age and running task, and every task's age, passes in the last second and longest pass. The next boot logs it as `W [wdt]` lines (flash log, log push). `src/app/WdtTrace.*`. For the car's boot 366 (BACKLOG «Findings»): the next one says which task held core 0.
+
+### Fixed
+- Companion: full screen in portrait lost the way to the menu (1.20.5 showed the car alone in any tall window): the car alone is for a small tall window only (PiP, the launcher's slot); full screen keeps the page's buttons, the car page has a Menu button, a tap on the car in the slot opens the menu (e2208d9).
+- Companion: the note under «Якість» no longer says Low draws a smaller picture (full size since 1.20.4); it names what Maximum does (ad15cd7).
+- The media screen's car data left out the outside temperature: the panel shows it in its own cell under the rows (the glass: «Outside -3C» above -3°C). The other rows move up (`MenuUi::withoutPanelCells`).
+
+## [1.20.5] - 2026-12-12
+
+### Added
+- Companion: a window taller than wide (PiP, the launcher's vertical slot, split screen) shows the 3D car alone: no pages, dots, speed, chips or buttons; a wide window keeps today's layout, a wide PiP the compact one.
+
+### Fixed
+- The value in the picture's right cell kept its unit only when it fitted: the battery read a bare «13.62» (the V cut off by the five cells). A value too long with its unit now loses decimals, rounded: «13.6V» (`MenuUi::signalValue`, everywhere it is short on room).
+- The media screen with no beat drew the chosen scene even when it was still or wrote times (the car: a still tryzub; TryzubClock's "0:59" beside the right cell's "0:59"): a scene that does not move, or draws a time or a clock, gives way to the VU while playing (the pause sign when paused).
+- Companion: the beat never reached the board from the service while the Home check heard the music: Android gives a background app's Visualizer only silence unless its foreground service is of the microphone type. The service now takes `connectedDevice|microphone` when RECORD_AUDIO is granted (and right after the Home check grants it); Android 14 refusing it from the background falls back to the old type and says so in the board's log.
+- Companion: the beat says why there is none into the board's log, on each change: `beat: sending via Usb`, `no RECORD_AUDIO`, `visualizer refused: …`, `only silence from the Visualizer`, `the board did not take it`.
+
+## [1.20.4] - 2026-12-12
+
+### Added
+- **The media screen** (`street`, «Медіа: 2 рядки + картинка в такт музиці; без музики — дані авто»): two rows (title, artist), the panel's own clock and outside temperature under them, the track's position in the right cell. **The picture moves in time with the music**: Companion hears the head unit's output (Android's Visualizer, RECORD_AUDIO) and sends the level and 8 bands ~15 a second over the link (new frame `BEAT` 0x20 on USB/BLE, `POST /api/app/beat` on WiFi); the board draws eight bars with falling peaks and the level strip, the picture alone as `21 0B`. No Visualizer, no permission or silence: the chosen scene or play/pause, a second after the last beat.
+- **No music, car data**: 3 s after the music stops (the Auto screen's rule), the media screen shows the car screen's first two rows (Display › Car), the first row's picture and the third row's value in the right cell; the music back, the media screen back. Log `[ui] street: car data / music`, `street: beat on/off`.
+- Companion: **HDR light on the car** (a photographed studio, Poly Haven Studio Small 08, CC0, cmgen-prefiltered KTX with its SH) instead of the ray-cast room; MSAA 4x + FXAA, nothing drawn below the screen's size; new quality «Максимальна (суперсемплінг)» (2x supersampling) in the car settings.
+
+## [1.20.3] - 2026-12-12
+
+### Changed
+- Box screens: rows are 15 cells (were 16): the preview agent saw the 16th touch the picture's frame line on the owner's photo.
+- Companion: the door window has three modes in the car settings: «Завжди» (default), «Авто: коли сторінку авто не видно», «Вимк». For «Авто» the car screen counts as on screen only while it is resumed, or in PiP and not stashed at the edge (`onPictureInPictureUiStateChanged`); onStart/onStop alone said "on screen" for a tucked-away PiP or a launcher slot on another page. 1.20.2's on/off switch is read once (off stays off).
+
+## [1.20.2] - 2026-12-12
+
+### Changed
+- **The screens are one list** (docs/design/screens.md, the owner's screens audit): what the panel shows is the one setting «Що показує щиток» (`screenMode`), the same on the page, in the panel menu (Display › Screen) and on the right knob. The box screens are screens of that list (`box`, `box_engine`, `box_trip`, `box_fuel`, `box_climate`, `box_drive`) and so is the new `street`; 1.20.1's side switches «Екрани-бокси» and «2 rows+clock», which overrode it, are gone (settings schema v11 carries a board's choice over: boxes on = the `box` screen, the street on = `street`).
+- **The right knob turned while held steps that list** (in its order, Clock and Auto left to the menu, a car page with no value skipped) and stores the choice, so the page and the menu show it. Auto no longer throws the knob's page back.
+
+### Added
+- **The `street` screen**: two rows of now-playing (title / artist, then the album) beside the picture, the panel's own clock and outside temperature cells under them, and our text in the right cell: the clock, the track's position or, new, a car value («Текст на картинці» = «Авто: значення рядка 1»). The picture is the chosen scene, or play/pause.
+
+### Fixed
+- Box screens: the values ran under the picture's frame line ("80C" read "80(", the V of "12.43V" hidden): rows are 16 cells now.
+- Switching screens: the old screen's full-width box is taken down first, so it no longer swallows or garbles the next screen.
+- Companion: the door window shows also while the car screen is up (it never came while the car sat in PiP); the board's log says why it is not up (off, no overlay permission, demo doors, moving), the car settings say plainly when the overlay permission is missing; the service is restarted when its process dies.
+- Companion: a Visualizer refusal is written into the board's log.
+
+## [1.20.1] - 2026-12-12
+
+### Fixed
+- **An update could die at its end and leave the board on the old firmware** (the car, rc2 → rc3, boots 356/357): the car task kept reading the car bus over SPI while the image was written, and as the upload ended (`page upload over: core 0 idle watchdog back on`) the task watchdog rebooted the board with the car task stuck in `SPIClass::beginTransaction` (coredump: `Mcp2518Source::service` → `errorCounters`). The app then said "the board has not come back".
+
+### Added
+- **The update mode**: from the first byte of an update (the page, the app over USB/BLE/WiFi, or the board's own GitHub download) the car task stops reading the car bus and the climate read, and the screens, the pane, the animations and the media stop; the glass shows only "Updating 37%", then "Update OK / Rebooting..." or "Update FAILED / <why>" (shown 10 s, then everything resumes). An upload that breaks off without an end counts as failed after 30 s.
+- On the first boot of a new image nothing goes on the car bus (the climate read) until the image is confirmed.
+- `/api/status` `ota`: the update's state and percent, whether the image is on trial, and the last update that did not stay with why (`hung`, `crashed`, `power_cut`, `low_voltage`, `no_start`, `reset`).
+- Companion: while the image goes to the board, the percent the board has written; when it went back, "The board went back to v…: v… did not stay, it hung at start / lost power in its first seconds …" instead of "has not come back".
+
+### Changed (after rc3)
+- The box screens move faster: B (default, «Анімувати лише картинку») sends the box again only when its text changes (a value at most every 500 ms) and the moving picture alone (`21 0B`, type 10), as fast as the wire takes it (~8 a second on the car: 1.12.9's logs; the 1-a-second cap rested on a stale bench figure and is gone); A (the switch off) sends both together, at most every 150 ms. Probe P3 shows whether the panel keeps the box under a picture alone.
+- Companion: «Перевірка Visualizer» on Огляд › «Музика з планшета»: does the head unit let the app hear the music (the bands move or only silence). Nothing goes to the board.
+
+### Added
+- **Box screens** (Екран › Картинка › «Екрани-бокси», panel menu Display › Picture › Box screens; on by default): now-playing and the car pages as the OEM's `21 05` box with the picture (seen on glass in rc2, probes P1/P2): a title with a line under it, two rows of 17, the 48x48 picture beside. Pages: now-playing (title / artist / album or the position; the picture the chosen scene, else play or pause), ENGINE (coolant, battery), TRIP (average consumption, range), FUEL (fuel left, consumption now), CLIMATE (outside, cabin), DRIVE (speed, rpm); a car page is offered while the car has one of its values. A page changes at once, values and a moving scene at most once a second (`21 05` has no partial update). Car or now-playing chosen by the screen mode as before.
+- **The right knob turned while held pages the box screens** (`PageNext`/`PagePrev`); held and let go without a turn opens the menu, now on the release (a turn may follow the hold); a short press is still OK. A turn while the menu is open scrolls it either way.
+- Display › Picture in the panel menu: the box screens, the two-row street screen («2 rows+clock»), the line beside the picture and its text, the same settings as on the page.
+
+### Changed
+- The two-row street screen (`B3 52`, the panel wraps it 15 a row and keeps its clock and temperature; rc2 S6/S7) is a separate choice, off by default, now also for the Text layout; row 2 takes turns between the artist and the album.
+- TryzubClock shows the track's position (moving), play or pause and the progress while a track has one, the clock otherwise; the text on the picture shows the position where the panel draws its own clock.
+- No track splash over the box screens (their rows hold the whole title).
+- `/api/health` media: `media_no_source` when the chosen source (app, head unit, iPhone) is silent; it said `media_no_phone` with the app playing.
+- The log says each change of the track source (`[media] source: app -> hu`) and each track splash (`[ui] splash:`).
+- Probes: another ▶ without a verdict is allowed, and no «Pnn RDY» on the glass before a probe.
+
+### Removed
+- rc2's «Текст біля картинки (OEM-бокс)» and «3-й рядок» (replaced by the box screens); settings schema v10 drops their keys and "longSt" (its meaning changed).
+
+### Changed
+- «Картинка + текст» (the Info layout and «Дані авто + картинка») is two rows beside the picture in the street line (`B3 52`): the title and the artist, or two car values, each in pages of 15 at words; row 1 is padded to 15 because the panel wraps the street by characters, 15 a row (seen on glass in rc2, probes S6/S7). The panel's clock and temperature stay. The info rows of 8 are not sent then. On by default («Картинка + текст: два рядки біля картинки», `paneLongStreet`); the `21 05` box (`pictureText`, it covers the whole glass) stays an option, off.
+- Сервіс › «Проби дисплея (AFFA3)»: another ▶ without a verdict is allowed: the last probe is logged as skipped, the new one goes at once.
+
+## [1.20.0] - 2026-12-12
+
+### Added in rc2 (AffaDisplay 2.1, #335; nothing of it seen on glass yet)
+- «Картинка + текст» (now-playing's Info layout, and «Дані авто + картинка») can draw its rows as the OEM firmware sends them outside route guidance (FUN_090f76d8): rows of 17 in the picture variant of the `21 05` box, then the picture with type 10 (`showTextBesidePicture`). Two rows by default (title and artist; two car values), the third slot empty. Екран › Картинка: «Текст біля картинки (OEM-бокс)» (`pictureText`) and «3-й рядок» (`pictureRow3`), both OFF until the probes P1/P2 show it on glass.
+- The line beside the picture whole: up to 63 characters in one `B3 52`, which the panel wraps at a word (an OEM radio's photo), instead of 15-character pages: «Довгий рядок біля картинки» (`paneLongStreet`), OFF until the probes S6/S7 show the wrap.
+- Сервіс › «Проби дисплея (AFFA3)»: P1/P2 (the box with 2 and 3 rows, then the picture type 10), S6/S7 (a long street with prefix "3" and ">"), X4 (the picture with "300m" in its header, mode 1). Only bytes the OEM firmware builds; the arrow without the capture's "OFF ROAD" pixels; each writes its bytes to the log.
+
+### Fixed in rc2
+- An update is confirmed as soon as the new image has started (setup done, every critical task running: seconds after boot); it is rolled back only when it did not start within 15 s or crashed before that. A later crash no longer throws the image away (on rc1 a reboot during the probes rolled the board back).
+- The guidance screen and the probes send the street before the picture, as the OEM firmware (FUN_090f76d8) and the navi start capture.
+- Every one-key setting held its own ~600-byte copy of the defaults in RAM (a `static const Settings` per field of Config's table, ~28 kB): one copy now. env:direct linked again (DRAM 37.9 % → 29.3 %).
+
+### Added (AffaDisplay 2.0, the OEM navigation screen; not yet seen on glass)
+- A line beside the picture (`B3 52`, 15 characters the panel wraps over two rows): Екран › Картинка › «Рядок біля картинки» (`paneLine`: off / track / car row 1; default track). Long text goes in 3 s pages. Wherever a picture is on the glass: a scene beside now-playing's narrow rows, and «Дані авто + картинка».
+- Text on the picture itself (its header, then `29 0B` alone, 2 frames instead of the picture's 44): «Текст на картинці» (`paneValue`: off / clock / track position; default clock, not while a clock is drawn already; the rows then drop their clock).
+- The panel menu draws a Bool as the OEM toggle list does: its check box (`kGlyphBoxOn/Off`), then the name, instead of "On/Off" at the end; the log writes [x] / [ ].
+- The panel menu rewrites a changed row in place (`29 01` with its text, `setMenuRow`) instead of the whole screen and its highlight; `menuRowEdit` (web, on by default) turns it off.
+
+### Changed
+- The car file's decode map keeps only the owner's differences from the factory, by signal (`rows`, `consts`, `off`); a signal it does not name takes the factory's binding, so a new factory row is live without «Заводські прив'язки». «Back to factory» for the rules drops the file's `rules`, as it does for the map and the formulas.
+- Settings: each NVS setting is one table line in `Config.cpp` (key and field), the default the field's own; the car file's parts saved, dropped and read one way.
+- AffaDisplay v1.4.1 → v2.0.0 (breaking): the pane goes out as `showNavPicture` with a header from the OEM firmware (layout guidance 0x12 with the line, plain 0x10 without) instead of 1.x's boot header (`00 25 "ABCDEF" 01`).
+
+### Removed
+- Service › AFFA3 probes: group B (text inside the `B3 52` field: the reverse showed the text goes after the 15-byte field; S1-S5 send it that way).
+
+## [1.12.18] - 2026-12-12
+
+### Changed (breaking: the app and the board of 1.12.18 go together)
+- Companion takes the car from the board alone: the head unit's canbox (com.syu.ms) is no longer a source (it only echoed what the board sends over the UART; the CAN screen still shows it beside the board's frames). The live feed asks only the signals it reads, by name (`GET /api/live?names=…`, `Sig.FEED`) instead of all 242 positionally every 400 ms; a request is given up after 2 s and a board answer older than 1.5 s is shown as no data, not as the last values. `/api/signal` is gone (the reminders read the feed).
+- Companion: every board signal name the app reads lives in `Sig.kt`; a test checks each against the board's table (`src/vehicle/Signals.cpp`).
+- Companion: one Update button takes the app and the board from one release: the board first (over the link, or its own address on a shared WiFi), then the APK once the board answers with the release's tag. Without the app the board still updates itself from GitHub.
+- Companion: the car view is drawn with Filament only; the WebView engine and the «Renderer» setting are gone. The three.js page with its test panel is the PC viewer now (`tools/ccview`).
+- Companion: the car screen's test bar, demo drive and fps counter only in the new «Developer mode» switch (off).
+- The head unit stream: a value the car stopped sending is not sent on (10 s after its last frame; a climate read three intervals + 2 s; pinned values and the odometers never go stale).
+- Alerts: one shape over USB, Bluetooth and WiFi; after a reconnect the board sends the last 30 s again and the app says each once.
+- Companion: the car feed passes a frame only on a change; the link badge has its own clock.
+- Link protocol 2: HTTP frames carry the app's request number (a late answer to an abandoned request is dropped); the app refuses a board on another protocol and ends a session with no frame for 5 s.
+- Companion: no old-board paths (the 16383-byte net window, the page chosen by firmware version).
+- The code: one fixed-point formatter (`utils/Fixed.h`); one value/age writer in WebUiMap (a pinned value's age is null everywhere).
+
+### Removed
+- The `[stk]` log line (`[task]` has the same; the low-stack warning stays).
+- Companion: the board tyre values (`tyre_*`, boards before 1.12.16) in the tyre panel; the app's own check is the only one.
+
+### Fixed
+- A formula's value (Trip › Range, own signals) read "--" on the panel while current: a formula runs only when an input's value changes, so with steady inputs its timestamp aged past 5 s. On each formula tick a target now takes the timestamp of its oldest input (`State::restamp`), without counting as a change.
+- The verified marks were rewritten false-then-true for every formula target on each map edit, pin or test; the head unit's task on the other core could read the false one (the 0x28 climate bytes). They are worked out first and each written once, only when it changes.
+- After the car bus went silent, the odometers stayed blank until the car sent them again (the next km): the last known ones (NVS) stand in again, as at start.
+- Companion: the road style chosen in the car view was applied only when changed, not when the screen opened.
+- Companion: the door window's car (Filament), parked at 1 x 1 px between doors, kept drawing on the main thread for the whole drive when the last state was moving; it stops while parked (`FilamentCarView.paused`), and a prewarmed one after its first frames.
+
+## [1.12.17] - 2026-12-11
+
+### Changed
+- The car screens (#330): the driver's words instead of signal ids («Coolant», «Battery», «Fuel», ...; at most 8 characters, also in the panel menu's Live data; a signal with none keeps its name); no «?» after an unverified value on the car screen (Live data and the page keep it); Car+icon's first row beside a battery or a thermometer is the value alone.
+- One clock per view: the pane's carousel no longer stops on the clock face, and the rows drop their clock while the pane shows one (Clock or the tryzub clock, picked by hand).
+- The panel menu: Display › Music › Text style steps through five styles (classic, minimal, bigtitle, plain, tape; the page keeps all fifteen); Scene, Carousel and Scene speed read «hidden» and do not edit while the layout covers the pane (fullscreen, menu); the Екран page says so on the picture card.
+- The panel menu (hold the right knob), after the owner's audit: `< Exit`, Display (Screen; Music: layout, style, scene, carousel, splash; Car: preset and rows; Popups: key popup, its time, notifications), Sources (track source, clock by phone), Lights, Live data (was «Car data»), Network (its header is the address; «Show address», «Join WiFi»), «Screen off (knob on)» (the glass only, was «Power off»), Service (log level, «Reboot board», which asks «< No» / «Yes, reboot»; was «Restart» at the root).
+- What the display shows is one choice, Display › Screen: music, car, car+icon, clock (nothing of ours). Car+icon sends the car rows as the info screen (three rows, 8 characters, beside the pane) and puts a picture of the first row in the pane: a battery for volts, a thermometer for degrees, else a clock face with the time (the trip preset too); the shapes are AffaDisplay's bench icons, drawn larger (`src/display/CarIcon.*`). It replaces the two switches «Audio screen» and «Car screen › Show», where the car screen won whatever the other said. Settings schema v8 carries them over (car on = car, else music on = music, both off = clock) and drops `mediaScr` / `carScr` from NVS; `/api/settings` has `screenMode` instead of `mediaScreen` / `carScreen`; a settings file exported before is read the same way (its two switches become `screenMode` by the same rule). `/api/media` `auto` still works: off = clock, on = music unless a car screen is chosen. The Екран page has one «Показувати» choice instead of two switches.
+- Companion's car view: the road while driving is a style, by default two faint still lines on our lane's side (the owner's pick, «C»); the others in the car view's settings.
+- Companion's car view: the CC's roof folds as soon as the board says it starts (`roof_pos` 3 opening, 2 closing), over 20 s (about the car's own fold, `models.json` `roofSeconds`); the head unit launcher's slot opens the car at once when the app runs embedded (another display, multi-window, PiP or a small window), switch «the slot opens the car» (on by default); the slot's figures go to the board's log.
+- The code, no behaviour change (architecture audit steps 8-10): the web takes its pointers and hooks as one `WebUi::Deps` (`g_web.attach`) instead of 21 `attach*` calls; the car task is split into `CarRules.cpp` (rules, popups, the alert ring), `CarKeep.cpp` (odometer and service edge) and `CarLearn.cpp` (the gear learner); the ui task into `UiMedia.cpp` (the now-playing rows) and `UiPanelWatch.cpp` (the panel's counts).
+
+### Fixed
+- The car screen stayed under a track splash's fullscreen until its next change or its 10 s refresh; it now repaints when the splash ends.
+- The low-fuel warning came often in a low tank: the cluster's lamp flickers as the fuel sloshes in turns, and the rule fired on each rise (`rises(fuel_low)`, at most every 5 min). It now waits for a steady lamp: the lamp averaged over a minute, on once it has stayed at 0.8 or more for two minutes, off again only below 0.2 (a refill), said at most once per 30 min (`RuleSet::FUEL_LOW_WHEN`, `latch()`/`held()`/`avg()`). A saved car file goes to version 3 once at boot: the factory's `fuel_low` row takes the new formula (and 1800 s for the factory's 300 s); a rule the owner changed is kept.
+- Companion: reversing looked like driving forwards in the car view; the road and the wheels now run backwards in reverse.
+- Companion: the car view's steering turned the wrong way (the board's angle is negative to the left, the view's positive).
+- The board said only its version (`1.12.16`), never which rc it runs, though the image knows its tag (since 1.12.16): `/api/status`, `/api/health` and `/api/fw` give `tag` (`v1.12.16-rc2`; the image's own, else the last GitHub install's of this version; "" when unknown), the Плата page and the footer show it, and Companion shows it and offers the board's image only when it is newer by the full tag (rc1 < rc2 < final). A board without `tag` (1.12.16 and older) is offered the image as before.
+
+### Added
+- Сервіс (developer mode) › «Проби дисплея (AFFA3)»: the hunt for a longer or two-row radio text beside the picture as buttons (docs/affa3-protocol.md §3.5): first the street beside the picture as the Carminat firmware sends it (the guidance picture, then `B3 52` + a 15-byte field with `3E 00` = ">" + the name + NUL; also with the owner's own text) and the picture's caption without the bitmap (`29 0B`), then the plain `77` text with other lengths, separators and `loc` bytes, its neighbouring commands, the OEM's `B3 52` field, the info rows without a highlight, the picture's two headers. A session holds the glass for the page and records the panel bus: every frame both ways into a ring the page shows and into the capture as bus 1 (`Capture::PANEL`, never change-filtered), for 20 minutes at most, renewed by each step; off, nothing is recorded. Each probe puts `Pnn RDY` and `Pnn END` on the glass around it, reads `registered` after it, and marks every step in the log (`[disp] probe …`) and the capture. One route, `POST /api/display/probe` (arm, mark, the frames after `since`).
+- Display › Screen › `auto` (#330): music while something plays, the car screen 3 s after it stops, 5 s of music on a new track (a head unit's title with no play state counts as playing).
+- Display › Popups › Track splash: `off`, `music` (over now-playing's narrow layouts only) or `always` (also over the car screens, any layout), and «Splash time» (1-20 s, moved from Music). Settings schema v9 keeps each board as it was: a 0 length = off, a narrow music layout (info, text, where the splash also covered the car screen) = always, else music. `/api/media` `splashMs` 0 still means off. A settings file from before is read the same way.
+
+### Removed
+- The «Пошук екрана навігації» card and `POST /api/display/sweep`: replaced by the probe page (its picture rows never reached the glass: the 302 bytes went without the first frame's PCI).
+
+## [1.12.16] - 2026-12-11
+
+### Added (rc3)
+- The handbrake warning on the intent (#317): handbrake up, engine running and a gear going in (reverse, or out of neutral with the clutch down) for 0.4 s warns before the car moves, as well as the speed band.
+- The formula language's `latch(set, reset)`: on from when `set` holds until `reset` holds (a hysteresis).
+- Companion's car view (#316/#321): one car model table for both engines (`carview/models.json`, `CarModel.load`); the CC with its roof folding in the view, doors, hood and side windows, lamps per node; number plates (Settings of the car view, CC); the road and a chase camera while driving. The bought CC model is not in the public APK (the free `cc_open` is shown instead).
+- Companion PiP and the launcher's slot (#315): always upright; swipe between the clean car, the tyres and the graphs (pages translucent over the car, own opacity); status chips as lamp symbols; an R chip in reverse; a tall slot frames the car closer. The door window is built once and kept parked (no ANR when a door opens), sizes 70/85/100 %, a «car only» switch.
+
+### Removed
+- The board's own tyre check (`src/vehicle/Itpms.*`): its calibration, its warning, its pressures to the head unit's tyre panel (`0x25`), the `tyre_*` signals, Settings › Tyres (`tyreThr`, `tyreBarF`, `tyreBarR`, dropped from NVS by settings schema v6) and the calibration in NVS (`odo` tyK, ty0..ty3, dropped once at boot). The tyre check is the Companion app's (`ItpmsAuto`), from the raw wheel speeds the board passes on (`wheel_fl` .. `wheel_rr` in `/api/map?live=1`, over USB, Bluetooth or WiFi). The car page keeps a «Колеса» card: the four raw counts live and «Додати колеса в мапу» (`POST /api/tyres {"bind":true}`).
+- Settings › Reminders (`remindLightsKmh`, `remindBrakeKmh`): settings schema v7 carries the two speeds into the car file's reminder rows (0 = the row off) and drops `rmLights` / `rmBrake` from NVS. A saved `/cfg/car.json` goes to version 2 once at boot: its `formulas` gain the two rows (a row of that name already there is kept). A settings file exported before this and imported later does not get them added.
+
+### Fixed
+- An rc put on by hand never saw the next rc (1.12.15-rc1 did not offer rc2): the image's version is the final's, and only a GitHub install wrote which rc it was. The release workflow now bakes the tag into the rc it builds (`RELEASE_TAG` -> `tools/version.py` -> `MegaOpen::releaseTag()`), and the update check uses it first (`GhRelease::runningTag`): 1.12.16-rc1 < rc2 < 1.12.16.
+- Companion: the dipped beam is the board's `light_dip` (was read as `light_dipped`): the board's value lights the model's dipped lamps and the CAN view's cell matches.
+
+### Changed
+- The panel menu (#292): one op on the panel at a time (`src/ui/MenuSender.*`): nothing new goes out until the last screen or highlight is answered, then the cursor as it is now, so a screen never overtakes highlights still queued (the library coalesces a menu screen at the old one's place; broken since the panel's highlight, f079b6f). Every step reaches the glass at once (the keys wake the ui task), the cursor stops at the first and last rows instead of wrapping (the Carminat's own menus), «WiFi: connect» reads "WiFi: joining.." (or "WiFi off: app on USB") on its own row. Log: each `[menu]` step says `knob` or `panel/web`, the closing line counts steps and lost ones, and `[knobs]` gives the knobs' totals every 10 s when they changed.
+- The driving reminders (`drive_no_lights`, `drive_handbrake`, with the handbrake's intent of #317) are two factory formula rows on «Мапа › Формули» instead of C++ in `Derived`: the speed band is the new `latch(set, reset)` (on at 10 / 5 km/h, off below half), the intent `held(..., 0.4)`. The owner edits them like any row; the rules' popups are unchanged.
+- Companion asks the board for its values once: the CAN view and the reminders read the car feed's last `/api/map?live=1` while it is fresh instead of polling it again.
+- The T-2CAN envs share one flag list in `platformio.ini` (`[t2can_common]`).
+
+
+
+## [1.12.15] - 2026-12-01
 
 ### Changed
 - The web page's editors no longer open inside their list: a rule, a head-unit field («Поля ГУ») and a signal's binding («Сигнали») open in a window over the page (from the bottom on a phone, in the middle on a wider screen such as the head unit's), with a dimmed page under it; a tap outside, ✕ or Esc closes it. The list stays one row a record. A closed rule's name reads as text and opens it; the rule's window has its own «Зберегти» (saves all rules and closes on success).

@@ -1,6 +1,8 @@
 #include "Housekeeping.h"
 #include "Rt.h"
-#include "OtaTrial.h"
+#if FEATURE_RECOVERY
+#include "../boot/CrashGuard.h"
+#endif
 #include "../utils/LogBus.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -128,34 +130,6 @@ namespace App
                 Tasks::newWindow();
             }
 
-            // OTA trial health: WiFi usable at least once since boot (the next
-            // OTA needs it), heap above the floor, and every critical task in
-            // the registry (the loop that owns the panel, keys, hu, knobs, scan
-            // and this task) came round within the last 2 s: an image whose
-            // keys or panel hang is not healthy however good its WiFi is.
-            // Peripherals never gate it — no panel, no car, no head unit is a
-            // parked car, not a bad build.
-            bool healthy(uint32_t now)
-            {
-                const char* late = nullptr;
-                const bool alive = Tasks::criticalAlive(now, 2000, &late);
-                // Said once per change, so a trial that will not confirm says why.
-                static bool s_wasAlive = true;
-                if (alive != s_wasAlive) {
-                    s_wasAlive = alive;
-                    if (!alive) LOGI("task", "%s has not run for over 2 s", late ? late : "?");
-                    else        LOGI("task", "every critical task is running again");
-                }
-                const bool wifi = s_h.wifiSeen ? s_h.wifiSeen() : true;
-                const bool web = s_h.webUp ? s_h.webUp() : true;
-                static bool s_webSaid = false;
-                if (!web && !s_webSaid && now > 30000) {
-                    s_webSaid = true;
-                    LOGW("ota", "the web server does not take a connection: the trial will not confirm");
-                }
-                return wifi && web && alive && ESP.getFreeHeap() > OtaTrial::HEALTH_HEAP_MIN;
-            }
-
             void run(void*)
             {
                 uint32_t beatAt = millis(), slowAt = 0;
@@ -165,7 +139,9 @@ namespace App
                     const uint32_t now = millis();
                     if (s_h.web)  s_h.web(now);
                     if (s_h.wifi) s_h.wifi(now);
-                    OtaTrial::tick(now, healthy(now));
+#if FEATURE_RECOVERY
+                    Boot::CrashGuard::tick(now);   // a minute up clears the crash count
+#endif
                     if (!s_sampler) sampleHeap(nullptr);   // no timer: at this pass's rate
 #if HEAP_SENTINEL
                     static uint32_t s_walkAt = 0;
@@ -240,8 +216,8 @@ namespace App
 
         void stackGuard(const char* task, uint32_t freeBytes)
         {
-            // One episode flag per name; net_svc only (the [task] and [stk]
-            // lines both run on it).
+            // One episode flag per name; net_svc only ([task] and the
+            // other guards all run on it).
             struct Seen { const char* name; bool low; };
             static Seen s_seen[Tasks::MAX + 8] = {};
             if (!task) return;
@@ -257,28 +233,19 @@ namespace App
             slot->low = low;
         }
 
-        int coreStacks(char* out, size_t n)
+        void guardCoreStacks()
         {
             // configMAX_TASK_NAME_LEN is 16: "arduino_usb_events" is
             // registered as its first 15 characters.
             static const char* const NAMES[] = {"nimble_host", "arduino_usb_eve", "arduino_events",
-                                                "usbd", "wifi", "tiT"};
-            int k = 0;
-            if (n) out[0] = 0;
+                                                "usbd", "wifi", "tiT",
+                                                "elm"};            // ours, but gone with the adapter off
             for (const char* name : NAMES) {
-                if (k >= (int)n) break;
                 // By name every time, never a kept handle: a task the core
                 // deletes (BLE or WiFi deinit) must not be read through one.
                 const TaskHandle_t h = xTaskGetHandle(name);
-                if (h) {
-                    const uint32_t f = (uint32_t)uxTaskGetStackHighWaterMark(h);
-                    stackGuard(name, f);
-                    k += snprintf(out + k, n - k, " %s=%u", name, (unsigned)f);
-                } else {
-                    k += snprintf(out + k, n - k, " %s=-", name);
-                }
+                if (h) stackGuard(name, (uint32_t)uxTaskGetStackHighWaterMark(h));
             }
-            return k < (int)n ? k : (int)n - 1;
         }
     }
 }

@@ -7,6 +7,7 @@
 #include "proto/canbox/Raise112.h"
 #include "proto/canbox/Protocol.h"
 #include <initializer_list>
+#include "utils/Fixed.h"
 
 using namespace Vehicle;
 using E = Canbox::Rav4Emitter;
@@ -23,7 +24,7 @@ static FieldRule from(uint8_t field, uint8_t src, int16_t mul = 1, int16_t div =
     return r;
 }
 static FieldRule own(uint8_t field) { return from(field, field); }
-static FieldRule konst(uint8_t field, int32_t v)
+[[maybe_unused]] static FieldRule konst(uint8_t field, int32_t v)
 {
     FieldRule r; r.field = field; r.kind = FK_CONST; r.add = v;
     return r;
@@ -90,6 +91,20 @@ void test_pin_beats_can_and_never_goes_stale()
     TEST_ASSERT_FALSE(s.fresh(SIG_OUT_TEMP, 9999999, 1000));
 }
 
+// A reader takes `now`, then the car task stamps a value: not stale.
+void test_a_value_stamped_after_the_readers_now_is_fresh()
+{
+    State s;
+    s.set(SIG_SPEED, 50, 10005);
+    TEST_ASSERT_EQUAL_UINT32(0, s.ageMs(SIG_SPEED, 10000));
+    TEST_ASSERT_TRUE(s.fresh(SIG_SPEED, 10000, 1000));
+    TEST_ASSERT_EQUAL_UINT32(5, s.ageMs(SIG_SPEED, 10010));
+    TEST_ASSERT_FALSE(s.fresh(SIG_SPEED, 12006, 1000));
+    // Across millis()'s wrap a later now is still a positive age.
+    s.set(SIG_SPEED, 51, 0xFFFFFFF0u);
+    TEST_ASSERT_EQUAL_UINT32(0x20, s.ageMs(SIG_SPEED, 0x10));
+}
+
 void test_pin_makes_an_unknown_signal_sendable()
 {
     State s;
@@ -113,6 +128,7 @@ void test_pin_is_clamped_to_the_signal_range()
 void test_every_signal_has_metadata()
 {
     for (uint8_t i = 0; i < SIG_USER_0; ++i) {
+        if (i >= SIG_DDT_0 && i <= SIG_DDT_LAST) continue;   // the DDT watch's slots: below
         const Meta& m = meta(i);
         TEST_ASSERT_NOT_NULL(m.name);
         TEST_ASSERT_TRUE(m.name[0] != '?' && m.name[0]);
@@ -120,6 +136,14 @@ void test_every_signal_has_metadata()
         TEST_ASSERT_TRUE(exists(i));
         TEST_ASSERT_EQUAL_UINT8(i, sigByName(m.name));   // names are unique
     }
+    // The DDT watch's slots (step 9): free until a watch row names one.
+    for (uint8_t i = SIG_DDT_0; i <= SIG_DDT_LAST; ++i) TEST_ASSERT_FALSE(exists(i));
+    setDdtSignal(1, "ddt_boost", "mbar", 0);
+    TEST_ASSERT_TRUE(exists(SIG_DDT_0 + 1));
+    TEST_ASSERT_EQUAL_UINT8(SIG_DDT_0 + 1, sigByName("ddt_boost"));
+    TEST_ASSERT_EQUAL_STRING("mbar", meta(SIG_DDT_0 + 1).unit);
+    setDdtSignal(1, "", "", 0);
+    TEST_ASSERT_FALSE(exists(SIG_DDT_0 + 1));
     // The user slots: free until a formula names one, and then like any other.
     for (uint8_t i = SIG_USER_0; i < SIG_COUNT; ++i) {
         TEST_ASSERT_EQUAL_STRING("", meta(i).name);
@@ -1110,10 +1134,13 @@ void test_raise_values_place_the_decimal_point()
 {
     namespace RT = Canbox::RaiseTargets;
     char b[16];
-    TEST_ASSERT_EQUAL_STRING("47.00", Canbox::fmtFixed(b, sizeof(b), 4700, 2));
-    TEST_ASSERT_EQUAL_STRING("-0.5", Canbox::fmtFixed(b, sizeof(b), -5, 1));
-    TEST_ASSERT_EQUAL_STRING("-40", Canbox::fmtFixed(b, sizeof(b), -40, 0));
-    TEST_ASSERT_EQUAL_STRING("655.35", Canbox::fmtFixed(b, sizeof(b), 65535, 2));
+    TEST_ASSERT_EQUAL_STRING("47.00", Fixed::text(b, sizeof(b), 4700, 2));
+    TEST_ASSERT_EQUAL_STRING("-0.5", Fixed::text(b, sizeof(b), -5, 1));
+    TEST_ASSERT_EQUAL_STRING("-40", Fixed::text(b, sizeof(b), -40, 0));
+    TEST_ASSERT_EQUAL_STRING("655.35", Fixed::text(b, sizeof(b), 65535, 2));
+    TEST_ASSERT_EQUAL_STRING("52.5", Fixed::text(b, sizeof(b), 52500, 3, true));
+    TEST_ASSERT_EQUAL_STRING("47", Fixed::text(b, sizeof(b), 4700, 2, true));
+    TEST_ASSERT_EQUAL_STRING("-2147483.648", Fixed::text(b, sizeof(b), INT32_MIN, 3));
     int32_t v = 0;
     TEST_ASSERT_TRUE(Canbox::toFixed(47.004, 2, v));
     TEST_ASSERT_EQUAL_INT32(4700, v);
@@ -1141,12 +1168,15 @@ static void expCapture(const uint8_t* f, uint8_t n, void*)
 void test_field_rules_fill_their_frames()
 {
     State s;
-    s.set(SIG_ENG_TEMP, 90, 1);
-    s.set(SIG_FUEL_PCT, 516, 1);                    // 31 L of 60 (Derived)
-    s.set(SIG_ODO_CLUSTER, 123456, 1);
-    s.set(SIG_CONS_INST, 72, 1);
-    s.set(SIG_CONS_AVG, 65, 1);
-    s.set(SIG_RANGE_CALC, 477, 1);
+    auto car = [&](uint32_t now) {                  // the car keeps sending them (FieldView ages them)
+        s.set(SIG_ENG_TEMP, 90, now);
+        s.set(SIG_FUEL_PCT, 516, now);              // 31 L of 60 (Derived)
+        s.set(SIG_ODO_CLUSTER, 123456, now);
+        s.set(SIG_CONS_INST, 72, now);
+        s.set(SIG_CONS_AVG, 65, now);
+        s.set(SIG_RANGE_CALC, 477, now);
+    };
+    car(1);
     E e;
     e.begin(expCapture, nullptr);
     TEST_ASSERT_EQUAL_UINT8(0, e.fieldMap().count());
@@ -1156,7 +1186,7 @@ void test_field_rules_fill_their_frames()
         memset(g_odo, 0, sizeof(g_odo));
         e.setFieldMap(m);
         base += 100000;
-        for (uint32_t t = 0; t < 12000; t += 100) e.tick(s, base + t);
+        for (uint32_t t = 0; t < 12000; t += 100) { car(base + t); e.tick(s, base + t); }
     };
     const FieldMap none, coolant = fields({own(SIG_ENG_TEMP)}), tank = fields({own(SIG_FUEL_PCT)});
     const FieldMap board = fields({from(SIG_RANGE, SIG_RANGE_CALC), from(SIG_FUEL_INST, SIG_CONS_INST),
@@ -1337,6 +1367,99 @@ void test_ac_form_needs_a_trusted_signal()
     TEST_ASSERT_TRUE(e.preview(E::MSG_CLIMATE, p, f, n));
 }
 
+// Step 7: the diagnostic reads' signals, by name like the others.
+void test_diag_signals_have_names()
+{
+    TEST_ASSERT_EQUAL_UINT8(SIG_IND_FAULT_L, sigByName("ind_fault_l"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_IND_CUR_R, sigByName("ind_cur_r"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_ENG_DTC_N, sigByName("eng_dtc_n"));
+    TEST_ASSERT_EQUAL_UINT8(SIG_ENG_BATT, sigByName("eng_batt"));
+    TEST_ASSERT_TRUE(fromDiag(SIG_ENG_BATT));
+    TEST_ASSERT_TRUE(SIG_ENG_BATT < SIG_USER_0);
+}
+
+// CAN architecture step 6: where a value came from, as the writer recorded it.
+void test_origin_is_what_the_writer_recorded()
+{
+    State s;
+    char b[24];
+    TEST_ASSERT_EQUAL_UINT8(Origin::None, s.origin(SIG_SPEED).kind);
+    TEST_ASSERT_EQUAL_STRING("", s.origin(SIG_SPEED).text(b, sizeof(b)));
+    s.set(SIG_SPEED, 5000, 10, Origin::frame(0x354));
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    TEST_ASSERT_EQUAL_STRING("A 0x354", s.origin(SIG_SPEED).text(b, sizeof(b)));
+    s.set(SIG_CABIN_TEMP, 215, 10, Origin::diag(0x744));
+    TEST_ASSERT_EQUAL_STRING("A diag 0x744", s.origin(SIG_CABIN_TEMP).text(b, sizeof(b)));
+    s.set(SIG_CABIN_TEMP, 220, 20);                          // no origin given: the recorded one stays
+    TEST_ASSERT_EQUAL_UINT8(Origin::Diag, s.origin(SIG_CABIN_TEMP).kind);
+    s.pin(SIG_SPEED, 0);                                     // a pin is pinned(), not an origin
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    s.busSilent(30);                                         // its zero keeps the frame's origin
+    TEST_ASSERT_EQUAL_UINT8(Origin::Frame, s.origin(SIG_SPEED).kind);
+    s.set(SIG_RANGE, 400, 40, Origin::of(Origin::Formula));
+    TEST_ASSERT_EQUAL_STRING("formula", s.origin(SIG_RANGE).text(b, sizeof(b)));
+    s.set(SIG_GEAR, 3, 40, Origin::of(Origin::Derived));
+    TEST_ASSERT_EQUAL_STRING("derived", s.origin(SIG_GEAR).text(b, sizeof(b)));
+    s.set(SIG_BOARD_HEAP, 99, 40, Origin::of(Origin::Board));
+    TEST_ASSERT_EQUAL_STRING("board", s.origin(SIG_BOARD_HEAP).text(b, sizeof(b)));
+    s.set(SIG_ODOMETER, 123456, 40, Origin::of(Origin::Keep));
+    TEST_ASSERT_EQUAL_STRING("keep", s.origin(SIG_ODOMETER).text(b, sizeof(b)));
+    s.set(SIG_SPEED, 1, 50, Origin::frame(0x18DAF110, true));
+    TEST_ASSERT_EQUAL_STRING("A ext", s.origin(SIG_SPEED).text(b, sizeof(b)));
+}
+
+
+// The app's signals (mo-protocol-2.0.md §13): origin "app", "--" 30 s after
+// the last set, a fresh bus value wins, a pin wins.
+void test_app_signal_goes_stale_after_30_s()
+{
+    State s;
+    char b[16];
+    TEST_ASSERT_TRUE(s.setApp(SIG_CABIN_TEMP, 215, 1000));
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_INT32(215, s.get(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(Origin::App, s.origin(SIG_CABIN_TEMP).kind);
+    TEST_ASSERT_EQUAL_STRING("app", s.origin(SIG_CABIN_TEMP).text(b, sizeof(b)));
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(1000 + State::APP_STALE_MS));        // exactly 30 s: still there
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(1, s.expireApp(1001 + State::APP_STALE_MS));
+    TEST_ASSERT_FALSE(s.has(SIG_CABIN_TEMP));
+}
+
+void test_app_signal_kept_fresh_by_a_new_set()
+{
+    State s;
+    s.setApp(SIG_CABIN_TEMP, 215, 1000);
+    s.setApp(SIG_CABIN_TEMP, 216, 25000);
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(40000));
+    TEST_ASSERT_EQUAL_INT32(216, s.get(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(1, s.expireApp(55001));
+}
+
+void test_app_signal_clear_and_the_bus_wins()
+{
+    State s;
+    s.setApp(SIG_CABIN_TEMP, 215, 1000);
+    TEST_ASSERT_TRUE(s.clearApp(SIG_CABIN_TEMP));
+    TEST_ASSERT_FALSE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_FALSE(s.clearApp(SIG_CABIN_TEMP));
+    // A fresh bus value stands; the app cannot clear it either.
+    s.set(SIG_SPEED, 5000, 2000, Origin::frame(0x354));
+    TEST_ASSERT_FALSE(s.setApp(SIG_SPEED, 100, 3000));
+    TEST_ASSERT_FALSE(s.clearApp(SIG_SPEED));
+    TEST_ASSERT_EQUAL_INT32(5000, s.get(SIG_SPEED));
+    // The bus value gone stale (30 s), the app's may take its place.
+    TEST_ASSERT_TRUE(s.setApp(SIG_SPEED, 100, 2000 + State::APP_STALE_MS + 1));
+    TEST_ASSERT_EQUAL_INT32(100, s.get(SIG_SPEED));
+    // A pin wins over all; the bus going silent leaves the app's value to its own clock.
+    s.pin(SIG_CABIN_TEMP, 50);
+    TEST_ASSERT_FALSE(s.setApp(SIG_CABIN_TEMP, 1, 5000));
+    s.unpin(SIG_CABIN_TEMP);
+    s.setApp(SIG_CABIN_TEMP, 215, 6000);
+    s.busSilent(7000);
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1353,6 +1476,7 @@ int main(int, char**)
     RUN_TEST(test_the_migration_marker_reads_as_rpm_times_four_in_the_old_layout);
     RUN_TEST(test_pin_beats_can_and_never_goes_stale);
     RUN_TEST(test_pin_makes_an_unknown_signal_sendable);
+    RUN_TEST(test_a_value_stamped_after_the_readers_now_is_fresh);
     RUN_TEST(test_pin_is_clamped_to_the_signal_range);
     RUN_TEST(test_every_signal_has_metadata);
 
@@ -1402,5 +1526,10 @@ int main(int, char**)
     RUN_TEST(test_the_version_string_follows_the_firmware_unless_the_owner_wrote_one);
     RUN_TEST(test_a_silent_bus_zeroes_speed_and_rpm_and_drops_the_rest);
     RUN_TEST(test_signal_groups_have_ids_and_the_side_is_computed);
+    RUN_TEST(test_origin_is_what_the_writer_recorded);
+    RUN_TEST(test_diag_signals_have_names);
+    RUN_TEST(test_app_signal_goes_stale_after_30_s);
+    RUN_TEST(test_app_signal_kept_fresh_by_a_new_set);
+    RUN_TEST(test_app_signal_clear_and_the_bus_wins);
     return UNITY_END();
 }
