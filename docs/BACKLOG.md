@@ -17,6 +17,28 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 — seen while designing RenScan in Companion
+  (`docs/design/renscan-in-companion.md`); read-only, nothing run on a board.**
+  - The app has no order between its diagnostic users: `MoDiagPort` is one
+    mutex with no priority, and the poller is not paused while an ELM client
+    is on 35000 (`diag/DiagPort.kt:44`, `diag/ElmPipe.kt`). The board's
+    per-ECU hold cannot help: in 2.0 both come to it as "the app".
+    `IndicatorsClient` sends `10 81` to the UCH every pass
+    (`diag/poll/Clients.kt:265`), which would end a tester's session there.
+    Not seen on a car.
+  - A poll may open `10 C0` in ABS / steering / airbag while the car moves:
+    #419's uncommitted `BlockClient` (D:\mo-wt\block-poll-fix) opens the
+    session after `7F xx 80`, with no speed gate in the app. The board's
+    standing check covers the modify tier only.
+  - Docs name a file that is not there: `diag/ElmBridge.kt` in
+    `megaopen-2.0.md` §1 and §10 and in CLAUDE.md's OBD row; the code is
+    `diag/ElmPipe.kt`.
+  - `../pyren-web`'s `BoardLink` (`src/diag/boardLink.ts`) posts to
+    `/api/obd/req`, a route 2.0 removed: RenScan's "MegaOpen board" adapter
+    cannot work with a 2.0 board.
+  - A doubt: `android/app/src/main/assets/ddt/x84.json.gzip` (a DDT2000
+    subset) is tracked in this public repo. Whether that data may be
+    published is the owner's to say.
 - **2026-12-15 (fix/companion-light-hold): a late board answer still drops the car model to
   defaults for a moment.** FIXED on the same branch at the owner's word (orchestrator,
   2026-12-15): frames "held" up to `CarFeed.HOLD_MS` 10 s with the last values, the defaults only
