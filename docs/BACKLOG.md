@@ -317,6 +317,21 @@ where.
   over 8 min, OUT accepted and no IN, with no watchdog restart, until a
   1200-baud touch. After the restart a plain `ota` from recovery passes (13.7 s).
   Without the power-on first, 20 reboots + HELLO and an OTA passed.
+  **2026-12-16 (fix/recovery-usb-hang, 431951a0): two fixes, one left open.**
+  Fixed and shown on mo-8428: the recovery restarts on a deaf link (a build
+  made deaf on purpose restarted 10 s later, `wdt: usb: link deaf, nothing
+  out for 10 s at up 17 s`); main restarts only once REBOOT's RESULT left
+  (a host that reads 1 s late: the old main lost it, the new one delivers it,
+  `restarting 1005 ms after the answer (it left)`). `usb_link.py ota` now
+  retries. Open: quick power-on + OTA from main passed 26 of 26, but 9 needed
+  the tool's retry (7 REBOOT RESULTs not received, 2 `Pipe error` on a chunk
+  OUT; D:/mo-build/fix201/ota-q20-*.log, ota-q6-*.log). Losses follow the
+  PC's load, not the board: all failures came with slow transfers (17-89 kB/s
+  against ~108), a full-CPU burn brought 2 of 5 back, a quiet PC ran 26 clean
+  rounds in a row. Unread: whether WinUSB drops data in a read the tool's
+  reader cancels on its 200 ms timeout (usb_link.py Link._read), and why
+  Windows answers a chunk OUT with ERROR_GEN_FAILURE and then marks the
+  device not functioning. Companion's BoardFlash has no retry yet.
 - **2026-12-15 (2.0.0 release check B): Companion cannot flash the board
   through the recovery: its OTA_CHUNKs leave out of order.** AVD mo_bench +
   link_bridge, mo-4580 in recovery (dd5ebcf), app 1fbfdcd debug on the rc
