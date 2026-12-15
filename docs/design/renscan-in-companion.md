@@ -1,0 +1,298 @@
+# RenScan in Companion: the «Діагностика» tab
+
+Status: design, 2026-12-15, form #381. No code changed. Based on master
+`a745dafd` and `../pyren-web` `d052529`.
+
+The owner's decision: RenScan (`../pyren-web`, pyren rewritten in TypeScript,
+with its database) goes into Companion as the tab «Діагностика», and pyren's
+database becomes the source of the block poll and the fault codes in Companion
+itself.
+
+## 0. In one page
+
+- **How**: RenScan runs unchanged in a WebView inside Companion, from the APK's
+  assets. It does not speak ELM there: a new `DiagLink` in RenScan hands a
+  whole request ("to 0x745: 21 14") to Companion over a JS bridge, Companion
+  sends it as `DIAG_REQ` (decision 9: ISO-TP on the board). No socket, no
+  second ISO-TP, no adapter switch.
+- **One model**: RenScan's TypeScript is the only code that reads pyren's
+  database. A scan in the tab writes `car.json` (this car's blocks, their
+  requests, their fault texts). The Kotlin poller reads only `car.json`.
+  `Blocks.ALL`, `DdtIdent` and the DDT fault names go.
+- **One tester at a time, and the poller steps aside per ECU**: a new
+  `DiagArbiter` in the app in front of `MoDiagPort`.
+- **Data**: a Mégane II subset of the database, about 3 MB, from the private
+  assets repo (it is Renault's data; MegaOpen is public).
+- **Work**: 6 stages, about 48 hours, each checked on the bench before the
+  next; the car last.
+
+## 1. What is there today (checked in the code)
+
+| thing | fact | where |
+| --- | --- | --- |
+| RenScan core | `src/db`, `src/diag`, `src/elm` import no Capacitor; run headless in vitest | `pyren-web/src` |
+| RenScan's link | `DiagLink` interface; `ElmLink` (ELM, `ATCAF0`, own ISO-TP) and `BoardLink` (whole requests over the board's HTTP `/api/obd/req`) | `src/diag/link.ts`, `boardLink.ts` |
+| `BoardLink` | dead in 2.0: the route `/api/obd/req` is gone from the board | `megaopen-2.0.md` §14 note F2 |
+| RenScan UI | plain DOM, 1350 lines, dark, strings in Ukrainian, built bundle 130 kB | `src/app` |
+| database | one pack `renscan.rsdb`, 57.5 MB, random access, gzip per entry, 24 languages, no Ukrainian | `src/db/pack.ts` |
+| Mégane II in it | 95 candidate ECUs (86 CAN 500k, 1 other CAN, 8 K-line), 1.98 MB gzipped + ~0.8 MB a language | measured on the pack |
+| Companion's port | `MoDiagPort.request(DiagReq): DiagReply`, one mutex, no priority | `diag/DiagPort.kt` |
+| Companion's poller | `PollScheduler` + clients; the block list is the constant `Blocks.ALL` (11 ids); a block gives only a code count | `diag/poll/` |
+| fault names today | DDT's `17 FF 00` enum (`DdtDecode.dtcs`), French, numbers without the letter (`0300`) | `ddt/`, BACKLOG «Fault codes shows 0300» |
+| the ELM port | `ElmPipe`, 127.0.0.1:35000, one client, a byte pipe; **the poller is not paused while a client is on** | `diag/ElmPipe.kt` |
+| the board | one request in flight for the app, DIAG and ELM together; the firewall and "armed + standing" are the board's | `mo-protocol-2.0.md` §10-11 |
+| a WebView in the app | exists: the board's page, assets served by `shouldInterceptRequest`, POSTs through `addJavascriptInterface("MOLink")` | `ui/BoardScreen.kt` |
+| «Діагностика» today | a page under «Сервіс», DDT reads, fault codes, watch rows, 282 lines | `ui/service/pages/DiagnosticsPage.kt` |
+
+Agent #419 (`fix/companion-block-poll`, uncommitted) is repairing the poll's
+behaviour on the wire: 8-byte padding in the board's ISO-TP, a `10 C0` session
+after `7F xx 80`, the engine's codes as a block. That work stays. This plan
+replaces only where the poll's data comes from (§3), after #419 is merged.
+
+## 2. How RenScan gets in
+
+| | A. WebView + request bridge | B. WebView + ELM on 35000 | C. Native rewrite |
+| --- | --- | --- | --- |
+| what | RenScan's bundle in assets; new `CompanionLink implements DiagLink` calls `window.MODiag`; Companion sends `DIAG_REQ` | RenScan's `ElmLink` through a socket shim to `ElmPipe` | port `db`, `diag` and the UI to Kotlin/Compose |
+| new code | ~150 lines TS, ~250 lines Kotlin | ~100 lines (a WebSocket shim; a WebView has no raw TCP) | ~4000 lines, plus the tests again |
+| ISO-TP | the board's, as decision 9 says | two: RenScan's on top of ElmEngine's raw mode; flow control crosses USB and the WebView | the board's |
+| the ELM slot | free for Car Scanner | taken: Car Scanner gets `BUS BUSY`; needs the adapter on | free |
+| arbitration | the app sees every request and its ECU | the app sees bytes | the app sees every request |
+| RenScan updates | new bundle, nothing else | same | every fix written twice |
+| look | a web page inside a Compose app; themed by tokens (§5) | same | native |
+
+**Recommendation: A.** It is the path `BoardLink` already took (whole requests,
+the board does the wire), with HTTP polling replaced by one bridge call. B
+keeps a second ISO-TP alive for no gain. C doubles a working product; a native
+look is not worth two codebases.
+
+### 2.1 The bridge
+
+`window.MODiag`, five calls, strings only (as `MOLink` in `BoardScreen.kt`):
+
+| call | does |
+| --- | --- |
+| `request(id, tx, hex, timeoutMs)` | queues a `DiagReq` at the arbiter as the tool; the reply comes back as `__moDiag(id, json)`: `ok` + hex, `negative` + nrc, `timeout`, `refused` + `obd_*` name, `lost` |
+| `status()` | link up, who holds the bus, speed, standing, armed and seconds left |
+| `arm()` | asks the board to arm the modify tier (today's setting, 10 min); the board still checks standing itself |
+| `saveCar(json)` | the scan's result, written to `filesDir/car.json` (§3) |
+| `log(line)` | into Companion's own log; RenScan's GitHub upload is off in this build |
+
+The WebView loads one fixed local origin, serves only the bundle and the
+database from assets, and refuses every other URL. No network.
+
+### 2.2 Changes in pyren-web
+
+- `src/diag/companionLink.ts`: `DiagLink` over `MODiag`. Takes `BoardLink`'s
+  behaviour and tests (retries on NRC 21/23, `78`, the 4 s session re-open,
+  the refusal codes, `1140` never sent, K-line and 29-bit refused).
+- `BoardLink`, `boardHttp.ts`, `board.test.ts` are deleted (their route is
+  gone; no shim).
+- A build mode `companion`: only this link, no connection screen, no ELM
+  terminal, no log upload, the database fetched from the bundle's origin.
+- `tools/subset.ts <pack> TCOM_086 --lang GB,RU`: writes a pack of the same
+  format with one model's entries (§3.3).
+- The Capacitor iPhone build stays as it is.
+
+### 2.3 How the bundle reaches the APK
+
+pyren-web publishes `renscan-companion-<version>.zip` as a release asset.
+Companion pins a version and its sha256 in one file (as AffaDisplay is pinned
+by tag); a Gradle task (beside `exportPage`) unpacks it into generated assets.
+Local work: `-PrenscanDist=../pyren-web/dist`. Companion's build needs no Node.
+
+## 3. pyren's database as the one source
+
+### 3.1 The model
+
+```
+renscan.rsdb (pyren's data)
+      |  read only by RenScan's TypeScript (the tab)
+      v
+   scan of the car  -->  car.json  -->  Kotlin: poller, «Моніторинг», Overview
+```
+
+A scan does what pyren does: asks every candidate, keeps one block per family
+by its identification, reads the code count. Its result is the car. `car.json`:
+
+```
+{ "schema": 1, "model": "MEGANE II", "db": "236", "lang": "GB", "scanned": "2026-12-20T10:12:00Z",
+  "blocks": [ { "key": "abs", "name": "ABS/ESP", "tx": "740", "rx": "760",
+                "session": "10C0",            // "" : default session
+                "dtcReq": "17FF00", "dtcFormat": "A",   // A: 3 bytes a code; B: 4 (UDS, 1902AF)
+                "dtc": { "5001": "Wheel speed sensor front left", ... } } ] }
+```
+
+- The poller's block clients are built from `blocks` instead of `Blocks.ALL`.
+  A block's signal stays `dtc_<key>`; `key` is the family's name from a fixed
+  short table in RenScan (abs, dae, cluster, uch, airbag, engine, ...), so the
+  board's signal names do not move.
+- The count and the codes come from one reply; the names from `dtc`. The
+  letter (P/C/B/U) is derived from the code's top two bits in one place.
+- Before the first scan there is no block poll. Overview says «Авто не
+  скановано» and leads to the tab. The board's own stop-frame (`17 FF 00` on
+  the engine's fault flags, decision 9) does not depend on any of this.
+- A new scan replaces the file. The file is part of the app file that syncs
+  to the cloud.
+
+Kotlin never parses pyren's data, and never identifies an ECU. That is the
+whole "no duplication" rule.
+
+### 3.2 What goes, what stays
+
+| goes (stage 3) | replaced by |
+| --- | --- |
+| `Blocks.ALL`, `Blocks.ENGINE` (constants) | `car.json` `blocks` |
+| `DdtIdent`, `DdtClient.identify/codes`, `DdtDecode.dtcs` | the scan; `car.json` `dtc` |
+| the fault and identification parts of `DiagnosticsPage` | the tab |
+
+Stays: #419's `BlockClient` behaviour (sessions, padding, the engine never
+stopped by silence), fed by `car.json`. Stays for now: DDT for raw parameter
+rows only (`EngineWatchClient`, the DDT watch, and the rest of the old page
+renamed «Параметри DDT»). The line between the two databases: pyren says which
+blocks the car has, their faults and the dealer's screens; DDT says nothing
+but the watch rows' bytes. Moving the watch to pyren's parameters is a later,
+separate decision.
+
+### 3.3 The file: format, size, update
+
+- Format: RenScan's own `RSDB0001` pack, unchanged. The reader exists.
+- Size: Mégane II only, two languages: about 3.6 MB (1.98 MB + 2 x 0.8 MB).
+  The whole base (57.5 MB) is not shipped.
+- Where: **not in this repo** (it is public, the data is Renault's). It lives
+  in the private `megaopen-assets` and enters the APK through the existing
+  `-PmegaopenAssets`. An APK built without it (CI) shows «Бази нема» and
+  RenScan's own «Вибрати файл».
+- Update: a new pyren data set is rare. `subset.ts` again, commit to
+  `megaopen-assets`, next APK. The tab shows the base's number; `car.json`
+  records it, so a scan made on an older base is visible.
+- Texts: the database has no Ukrainian. RenScan's language choice stays (GB,
+  RU, FR, ...); the tab's own words are Ukrainian.
+
+## 4. Who has the bus
+
+The board gives the app one request at a time and cannot tell the app's users
+apart, so the order is made in the app. One new class, `DiagArbiter`, in front
+of `MoDiagPort`; the poller, the tab and nothing else call it.
+
+| user | what it is | priority |
+| --- | --- | --- |
+| tester | the tab, or one ELM client on 35000 (Car Scanner, pyren) | first |
+| poller | Companion's background reads | in the gaps |
+
+Rules, all pure and unit-tested:
+
+1. **One tester.** The tab with a block open and an ELM client exclude each
+   other, first come first served. The ELM client gets `BUS BUSY` while the
+   tab works (as a second client does today). The tab, finding an ELM client,
+   says «Шину тримає зовнішня програма» with «Відключити її»: the person at
+   the screen decides.
+2. **The poller skips the tester's ECU.** A poll client whose ECU the tester
+   used in the last 10 s is not asked (the board's `APP_HOLD_MS`, same
+   number). The others go on: the cabin temperature stays on the HU while the
+   engine is read in the tab. The tab's ECU is in its request. The ELM
+   client's is its `ATSH` header, read from the piped line by one small pure
+   function (no header yet, or 7DF: 0x7E0).
+3. **A scan is exclusive.** While the tab scans the car the poller waits
+   (can-architecture's "sweep"). About a minute.
+4. **The tester's request goes first.** The poller's request in flight
+   finishes (at most its timeout), then the tester's whole queue.
+5. **Moving.** Reads are allowed at any speed, as the firewall allows them.
+   Not while the car moves: a scan; any poll that opens a session (`10 C0`) in
+   ABS, steering, airbag or the steering lock. Clear, write and commands:
+   armed and standing, checked by the board, which trusts only the car's own
+   speed. The app's gate is for behaviour, the board's for safety.
+6. **Nothing new on the board.** No protocol change, no firmware work.
+
+What this fixes that is open today: the indicators poll closes the UCH's
+session with `10 81` every pass, which would end a tester's session in the UCH;
+the 150 ms engine watch shares the engine ECU with Car Scanner.
+
+## 5. The tab on the head unit
+
+A fifth section «Діагностика» in the rail (the owner's word: a tab). It is
+RenScan's screens with Companion's colours and sizes: Companion passes its
+palette and dimensions as CSS variables at load, from `Palette.kt` and
+`Dimens.kt`, so there is one source.
+
+```
+Діагностика                         база 236 · скан 15.12 10:12   [Сканувати]
+------------------------------------------------------------------------------
+● Двигун (S3000)                                   2 несправності        >
+● ABS/ESP                                          0                     >
+● Клімат                                           0                     >
+○ Подушки                                          не відповідає         >
+```
+
+- **Home is the car**: one row a block, a state dot, the code count. Two taps
+  from the rail to a fault's text.
+- **A block**: Несправності (code, text, present or stored) · Параметри ·
+  Ідентифікація · Команди. «Стерти» and commands show the arm's state and ask
+  once, in plain words, what will be sent.
+- **Rows 64 dp, text 20 sp and up**, no text entry anywhere in the normal
+  path, one column of big rows, no tables.
+- **While moving** (speed from the car): the open screen keeps updating, the
+  fault list and live values stay readable; Scan, Clear, Commands and VIN are
+  greyed with «Зупиніться». No dialog appears by itself.
+- **States said once at the top**, never as a popup: no board, the bus held
+  by an external app, the base missing, the car not scanned.
+- **Overview links in**: its attention row "Двигун: 2 несправності" opens the
+  tab on that block.
+- The old «Сервіс › Діагностика» keeps only DDT parameters and watch rows.
+
+Not in the first version: scenarios other than VIN (RenScan does not have
+them), K-line blocks (the board has no K-line; 8 of the 95 candidates), the
+ELM terminal.
+
+## 6. Stages
+
+Each stage ends green on its check before the next starts. Bench: the AVD app
+on mo-8428 with BenchSim (`bench-avd.md`, `benchsim.md`): climate 0x744, UCH
+0x745, engine 0x7E0, `checkinj on` (P0300/P0301), per-ECU `timeout` /
+`negative` / `pending`.
+
+| # | what | check | hours |
+| --- | --- | --- | --- |
+| 0 | pyren-web: `CompanionLink`, the `companion` build, `subset.ts`; `BoardLink` out | vitest: `board.test`'s cases on the new link with a fake `MODiag`; in Chrome with a mock bridge a scan of a recorded dump lists the blocks; the subset pack opens and `db:check` passes on it | 7 |
+| 1 | Companion: the section, the WebView host, assets, the bridge straight to `MoDiagPort` | bench: scan finds the three BenchSim blocks; `checkinj on` shows two engine faults with their texts; a parameter screen updates; `ecu timeout` shows "не відповідає", not a hang | 10 |
+| 2 | `DiagArbiter`: one tester, the per-ECU skip, the exclusive scan, the moving gate; `ElmPipe` asks it | unit tests of every rule; bench: engine watch at 150 ms + the tab on the engine: «Моніторинг» shows the watch waiting and the climate live; a script as an ELM client on 35000 while the tab has a block open gets `BUS BUSY`, and the reverse; BenchSim replay of a recorded trip (speed > 0): Scan greyed, session polls of the safety blocks not sent (the board's log) | 9 |
+| 3 | `car.json`: `saveCar`, the poller built from it, the constants and the DDT fault path removed (after #419 is merged) | unit: a `car.json` made by pyren-web from the pack is read by Kotlin, codes of a canned `57 ...` and `59 02 ...` reply named; bench: after a scan, `poll: blk_engine codes 2: P0300 ...` in the log and the Overview row; no `car.json`: «Авто не скановано», no block request leaves | 9 |
+| 4 | the HU look: tokens, sizes, the moving state, the Overview link, the old page cut down | AVD at the DUDU7's resolution: screenshots of the five screens, every target >= 64 dp; replay with speed: the moving state on and off | 7 |
+| 5 | the car | standing: scan, the block list against pyren or Car Scanner the same day; one stored code cleared, armed; a 10 minute drive with the engine's parameters open; then Car Scanner on 35000 with the tab closed, the cabin temperature still on the HU | 3 + 3 for what it finds |
+
+About 48 hours. Stages 0-2 add files and touch `Dest.kt`, `AppShell.kt`,
+`App.kt` and `ElmPipe.kt` by a few lines each, so they can run beside the
+agents now in Companion; stage 3 is the only one that edits `diag/poll`, and
+waits for #419.
+
+BenchSim does not emulate the other blocks or multi-frame requests, and a
+replayed trip carries the bus's broadcast frames, not diagnostic replies. So
+the long block list, ISO-TP requests over 7 bytes and real session behaviour
+are first seen in stage 5.
+
+## 7. Risks
+
+| risk | how it shows | answer |
+| --- | --- | --- |
+| the DUDU7's WebView is old (`DecompressionStream`, modern JS) | a blank tab in stage 1 on the HU | read its version in stage 1 on the real unit; the fallback is a gzip in JS (~10 kB), only if needed |
+| Renault's data in a public APK or repo | — | the pack only in `megaopen-assets`; CI's APK has none |
+| a session opened in a safety block while driving | ABS or steering in its diagnostic session | rule 5; also holds for #419's new `10 C0` in `BlockClient` |
+| RenScan opens `10 C0` in the engine ECU, as pyren does | CLAUDE.md: a session for the engine "only with the owner's word" | question 1 below |
+| the read tier of the firewall does not cover something RenScan reads (`19 02 AF`, `22 xx xx`, `1A xx`) | `refused obd_sid` in stage 1 | list the SIDs RenScan sends from the database for Mégane II in stage 0 and compare with `ObdGate`; a gap is a board change, asked for separately |
+| the scan is the only way to get blocks | a new install shows nothing until a scan | Overview says so; the scan is one button and a minute |
+| two UIs in one app | the tab feels foreign | tokens from the app; if it still does after stage 4, only then weigh native screens for the two top screens |
+| the pinned bundle and the app drift | a bridge call that does not exist | the bridge has a version; RenScan shows «Оновіть Companion» on a mismatch, no fallback paths |
+| parallel work in Companion (logs, 1.x removal, #419) | merge conflicts | new files first; stage 3 after #419 |
+
+## 8. Questions for the owner
+
+1. The tab opens a diagnostic session in any block when the database says so,
+   the engine included, as pyren and CLIP do. Is that the owner's word for the
+   engine, for the tab only? (The background poll keeps the engine in the
+   default session.)
+2. Database texts: English (GB) and Russian in the APK, English by default?
+3. A fifth rail section, or the tab in place of «Сервіс › Діагностика»? The
+   plan assumes the fifth section.
+4. Before the first scan the app reads no codes from any block (the board's
+   stop-frame still works). Acceptable, or must the engine's codes work with
+   no scan (then one built-in block stays in the code)?
