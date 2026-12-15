@@ -17,6 +17,28 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (bench-can2): the climate box shows `Set 27.5C` while the
+  emulator's setpoint is 20.** Glass `CLIMATE 12C / Cabin now 23.5C / Set
+  27.5C Fan ...` (D:/mo-build/bench-can2/item2-glass-box-climate-crop.png);
+  benchsim's `21 90` reply was `61 90 19 06 00 00 00 00`. Either benchsim's
+  encoding of the setpoint or the decode of `clim_set` is off; not read
+  further. Where: benchsim `Ecu.cpp` (0x90), the app's climate client
+  (diag/poll/Clients.kt) / ClimDiag's 21 90 decode.
+- **2026-12-15 (bench-can2): benchsim answers no J1979 request.** ELM `0100`
+  through mo-4580 reaches the wire (`CTRACE 7DF 02 01 00`) and ends `NO DATA`
+  (obd timeouts +1 each); the S3000 model answers only its `21 xx`. Where:
+  benchsim `src/benchsim/core/Ecu.cpp`; evidence item1-emu-trace.txt.
+- **2026-12-15 (bench-can2): the door popup is timed, not held.** `door_open`
+  shows ~5 s (the notification's time) and goes while the door is still open;
+  Companion's door window stays until it closes. If the glass should hold it
+  while open, the rule's popup needs a held notice. Where: App::Car popups ->
+  App::Ui::queueNotification.
+- **2026-12-15 (bench-can2): the panel menu cannot be opened on the bench.**
+  Its only opener is `Action::Menu`, the right knob's hold (KnobConfig); no
+  panel key maps to it (AffaMap), no route injects it, the link's KNOB frame
+  is board->app only; mo-4580 has no knob expander (health `knobs_no_expander`).
+  Needed: a PCF8574 (or mo-8428 as an I2C target at 0x20, P2 low >= 600 ms)
+  on the DUT's QWIIC 2. «Recovery mode» in the menu is not verified on the bench.
 - **2026-12-15 (full CAN bench, Companion in the AVD): Diagnostics › Fault codes
   shows `0300` / `0301`, not `P0300 misfire...`.** The board's log names them
   (`engDtcName`); the app prints the raw number under the reply. Where:
