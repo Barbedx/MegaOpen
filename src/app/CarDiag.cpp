@@ -66,6 +66,8 @@ namespace App
             Diag::Eng::Trigger s_trig;
             bool               s_eWaiting = false;
             Diag::Eng::Event   s_eEvent = Diag::Eng::Event::None;
+            bool               s_eAgain = false;   // the next read is a retry (Trigger::retry)
+            bool               s_eIsRetry = false; // the read in flight is one
 
             struct Lock {
                 Lock() { if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY); }
@@ -210,11 +212,14 @@ namespace App
                     else   LOGI("diag", "engine DTC (%s): none; reply %s", why, b);
                     if (s_state) s_state->set(Vehicle::SIG_ENG_DTC_N, whole ? r[1] : k, now, ENG_ORIGIN);
                 } else {
-                    LOGW("diag", "engine 17 FF 00 (%s): %s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "", keep ? b : "");
+                    s_eAgain = s_trig.retry(s_eEvent);
+                    LOGW("diag", "engine 17 FF 00 (%s): %s%s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "",
+                         keep ? b : "", s_eAgain ? "; read again soon (5 s, then every 60 s) while the flag stays" : "");
                 }
                 // The blackbox event (decision 6a) with this reply first; it
                 // also stays in HELLO's "stop" and /api/diag until the next read.
-                blackbox(s_eEvent, s_stopBuf, keep);
+                // A retry that got nothing adds no second copy of the ring.
+                if (st == S::Ok || !s_eIsRetry) blackbox(s_eEvent, s_stopBuf, keep);
                 s_eng.clear();
             }
 
@@ -245,6 +250,8 @@ namespace App
                 static const uint8_t REQ[] = {0x17, 0xFF, 0x00};
                 s_trig.taken(now);
                 s_eEvent = ev;
+                s_eIsRetry = s_eAgain;
+                s_eAgain = false;
                 portENTER_CRITICAL(&s_mux);
                 s_sv.event = (uint8_t)ev;
                 s_sv.upMs = now;

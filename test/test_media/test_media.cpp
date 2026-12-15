@@ -1176,22 +1176,18 @@ void test_flow_is_one_of_the_styles_by_name()
 static void test_the_clock_chain_takes_the_head_unit_as_a_source()
 {
     using namespace App::Ui;
-    ClockHealth h = clockHealth(true, false, ClockSrc::Hu, 30000);
+    ClockHealth h = clockHealth(true, ClockSrc::Hu, 30000);
     TEST_ASSERT_EQUAL_STRING("ok", h.state);
     TEST_ASSERT_EQUAL_STRING("clock_hu", h.code);
     // One minute missed is still fine; three are a head unit that stopped.
-    TEST_ASSERT_EQUAL_STRING("clock_hu", clockHealth(true, false, ClockSrc::Hu, HU_CLOCK_FRESH_MS).code);
-    h = clockHealth(true, false, ClockSrc::Hu, HU_CLOCK_FRESH_MS + 1);
+    TEST_ASSERT_EQUAL_STRING("clock_hu", clockHealth(true, ClockSrc::Hu, HU_CLOCK_FRESH_MS).code);
+    h = clockHealth(true, ClockSrc::Hu, HU_CLOCK_FRESH_MS + 1);
     TEST_ASSERT_EQUAL_STRING("idle", h.state);
     TEST_ASSERT_EQUAL_STRING("clock_no_source", h.code);
-    // The phone while connected, the head unit with a phone that has sent nothing.
-    TEST_ASSERT_EQUAL_STRING("clock_phone", clockHealth(true, true, ClockSrc::Cts, 999999).code);
-    TEST_ASSERT_EQUAL_STRING("clock_hu", clockHealth(true, true, ClockSrc::Hu, 1000).code);
-    TEST_ASSERT_EQUAL_STRING("clock_waiting", clockHealth(true, true, ClockSrc::None, 0).code);
-    // The phone's last time does not count once it is gone.
-    TEST_ASSERT_EQUAL_STRING("clock_no_source", clockHealth(true, false, ClockSrc::Cts, 1000).code);
-    TEST_ASSERT_EQUAL_STRING("clock_no_source", clockHealth(true, false, ClockSrc::Manual, 1000).code);
-    h = clockHealth(false, true, ClockSrc::Hu, 0);
+    TEST_ASSERT_EQUAL_STRING("clock_hu", clockHealth(true, ClockSrc::Hu, 1000).code);
+    // A manual set is not a source (the phone's clock went with 2.0).
+    TEST_ASSERT_EQUAL_STRING("clock_no_source", clockHealth(true, ClockSrc::Manual, 1000).code);
+    h = clockHealth(false, ClockSrc::Hu, 0);
     TEST_ASSERT_EQUAL_STRING("off", h.state);
     TEST_ASSERT_EQUAL_STRING("clock_off", h.code);
 }

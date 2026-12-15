@@ -1,11 +1,14 @@
 #include "BootLog.h"
 #include "WdtTrace.h"
+#include "../boot/CrashTally.h"
 #include "../Features.h"
 #include "../Version.h"
 #include "../board/BoardProfile.h"
 #include "../utils/Log.h"
 #include <Preferences.h>
 #include <esp_system.h>
+#include <esp_ota_ops.h>
+#include <string.h>
 #include <esp_heap_caps.h>
 #include <esp_core_dump.h>
 #include <esp_flash.h>
@@ -83,18 +86,33 @@ namespace App
             const uint32_t boots = p.getUInt("boots", 0) + 1;
             p.putUInt("boots", boots);
             MegaOpen::setBootNo(boots);
-            // Abnormal resets counted separately: a number that should stay at zero.
-            const bool bad = r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT ||
-                             r == ESP_RST_WDT || r == ESP_RST_BROWNOUT;
-            uint32_t crashes = p.getUInt("crashes", 0);
-            if (bad) p.putUInt("crashes", ++crashes);
+            // Abnormal resets: since this image (a number that should stay at
+            // zero) and in all (the `crashes` key, every one since the board's
+            // first run). ::Boot::CrashTally.
+            using namespace ::Boot::CrashTally;
+            const Kind k = (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT)
+                               ? Kind::Crash : r == ESP_RST_BROWNOUT ? Kind::BrownOut : Kind::Clean;
+            Tally t;
+            t.image = p.getUInt("crImg", 0);
+            t.crashes = p.getUInt("crNow", 0);
+            t.brownouts = p.getUInt("boNow", 0);
+            t.all = p.getUInt("crashes", 0);
+            const Tally was = t;
+            uint32_t image = 0;
+            memcpy(&image, esp_ota_get_app_description()->app_elf_sha256, sizeof(image));
+            onBoot(t, image, k);
+            if (t.image != was.image) p.putUInt("crImg", t.image);
+            if (t.crashes != was.crashes) p.putUInt("crNow", t.crashes);
+            if (t.brownouts != was.brownouts) p.putUInt("boNow", t.brownouts);
+            if (t.all != was.all) p.putUInt("crashes", t.all);
             p.end();
             // key=value, one line, the build first: the flash log keeps a file per
             // boot, and this is the line that says which image wrote it and why the
             // board came up. psram=0 on a board that should have it is a wrong image.
-            LOGI("boot", "build=%s fw=" MEGAOPEN_VERSION " board=%s reason=%s boots=%u crashes=%u psram=%u",
-                 MegaOpen::buildId(), Board::NAME, why, (unsigned)boots, (unsigned)crashes,
-                 (unsigned)ESP.getPsramSize());
+            LOGI("boot", "build=%s fw=" MEGAOPEN_VERSION " board=%s reason=%s boots=%u crashes=%u brownouts=%u "
+                         "(since this image) abnormal=%u (in all) psram=%u",
+                 MegaOpen::buildId(), Board::NAME, why, (unsigned)boots, (unsigned)t.crashes, (unsigned)t.brownouts,
+                 (unsigned)t.all, (unsigned)ESP.getPsramSize());
             logCrash(r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT);
             App::WdtTrace::begin(r == ESP_RST_TASK_WDT);
         }

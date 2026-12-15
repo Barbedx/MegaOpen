@@ -183,7 +183,8 @@ namespace App
                     if (toBeat < wait) wait = toBeat;
                     if (toSlow < wait) wait = toSlow;
                     const TickType_t ticks = wait > 0 ? pdMS_TO_TICKS((uint32_t)wait) : 0;
-                    vTaskDelay(ticks ? ticks : 1);
+                    // A wake() (a screen asked for) ends the sleep early.
+                    ulTaskNotifyTake(pdTRUE, ticks ? ticks : 1);
                 }
             }
         }
@@ -213,6 +214,7 @@ namespace App
         }
 
         TaskHandle_t task() { return s_task; }
+        void wake() { if (s_task) xTaskNotifyGive(s_task); }
 
         void stackGuard(const char* task, uint32_t freeBytes)
         {

@@ -56,7 +56,7 @@ namespace MegaOpen
             // Pictures, picked on purpose like Custom, not carousel stops (a
             // stop must move): from AffaDisplay's bench console (PaneImages.h).
             Tryzub,    // the Ukrainian tryzub, still
-            TryzubClock, // a smaller tryzub with the time, HH:MM, under it; with a track, its position, play/pause and progress — REAL DATA
+            TryzubClock, // a smaller tryzub with the board voltage ("13.4V") under it; with a track, its position, play/pause and progress — REAL DATA
             Renault,   // the Renault losange, still
             Cover,     // the track's cover from the head unit's app (AppMediaSource); Media until there is one — REAL DATA
             Custom,    // the owner's own 48x48 picture (POST /api/media bits=), still
@@ -97,6 +97,9 @@ namespace MegaOpen
         // Seconds since midnight for the Clock scene: the header's HH:MM plus a
         // local second counter, not uptime.
         void setClockSecs(uint32_t s) { _clockSecs = s % 86400u; }
+        // The board voltage for TryzubClock with no track, V x10 ("13.4V");
+        // -1: never known ("--.-V"). The caller keeps the last known.
+        void setVoltsX10(int16_t v) { _voltsX10 = v; }
 
         // False when the source has no play state or position (the Raise UART
         // head unit has neither): the pane then drops times, bar and glyph and
@@ -182,6 +185,7 @@ namespace MegaOpen
         struct Glyph { uint8_t r[7]; };
         static const Glyph kDigits[10];
         static const Glyph kColon;
+        static const Glyph kDot, kDash, kVolt;   // TryzubClock's "13.4V"
 
         static void glyph(uint8_t* b, const Glyph& g, int x, int y);
 
@@ -274,6 +278,7 @@ namespace MegaOpen
         bool     _hasTransport = true;
         uint16_t _elapsed  = 0, _duration = 0;
         uint32_t _clockSecs = 0;
+        int16_t  _voltsX10 = -1;
 
     public:
         // Seeds the decorative scenes (wave at mid-height, stars spread in

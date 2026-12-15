@@ -66,8 +66,6 @@
  "w.media_no_track": "Phone connected, nothing playing yet",
  "w.clock_off": "Automatic time is off",
  "w.clock_hu": "Time from the head unit",
- "w.clock_phone": "Time from the phone",
- "w.clock_waiting": "Phone connected, no time from it yet",
  "w.clock_no_source": "No phone, and no time from the head unit",
  "w.keys_none": "No button pressed since start-up",
  "w.ancs_off": "This build has no notifications",

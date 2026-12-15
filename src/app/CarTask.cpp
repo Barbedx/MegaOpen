@@ -14,6 +14,7 @@
 #include <esp_heap_caps.h>
 #include "Rings.h"
 #include "HuLink.h"
+#include "../link/AppLink.h"
 #include <new>
 #include <atomic>
 #include <string.h>
@@ -346,7 +347,7 @@ namespace App
                 if (s_formulaSet.applyIfDirty()) applyFormulas();
                 if (s_ruleSet.applyIfDirty()) applyRules();
                 expireTests(now);
-                s_s.state->expireApp(now);
+                s_s.state->expireApp(now, AppLink::alive());   // the app on the link: its last values stay
                 popups(now);
             }
 

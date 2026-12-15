@@ -46,6 +46,17 @@ namespace App
             extern Deps s_d;
             extern int s_id;
 
+            // The board voltage for the media picture ("13.4V", MediaPane's
+            // TryzubClock): the last value the car gave, kept when the signal
+            // drops (a bus pause, the key out); -1 never seen. The ui task only.
+            inline int16_t battLastX10()
+            {
+                static int16_t last = -1;
+                if (s_d.car && s_d.car->has(Vehicle::SIG_BATT_V))
+                    last = (int16_t)((s_d.car->get(Vehicle::SIG_BATT_V) + 5) / 10);   // V x100 -> x10
+                return last;
+            }
+
             // ---- the UiQ: verdicts from the panel task --------------------------
             extern StaticQueue_t s_qBuf;
             extern uint8_t s_qStore[UIQ_DEPTH * sizeof(UiWaits::Completion)];

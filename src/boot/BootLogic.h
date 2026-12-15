@@ -23,6 +23,37 @@ namespace Boot
         Other,      // deep sleep, USB/JTAG resets, the rest
     };
 
+    // ---- quick power cycles: recovery with no app and no knob (decision 3) ---
+    // Owner, 2026-12-15 (form #379): QUICK_LIMIT power-ons of the main image
+    // in a row, each ending before QUICK_MS up, start the recovery image (its
+    // WiFi AP) as "Recovery mode" does (Why::Manual: the next power-on is main
+    // again). Only a power-on counts: a brown-out (cranking), a crash (the
+    // crash counter's) or a soft restart neither counts nor clears. The count
+    // lives in NVS ("boot"/"quick"): RTC RAM is gone after a power cut.
+    static constexpr uint8_t  QUICK_LIMIT = 3;
+    static constexpr uint32_t QUICK_MS    = 10000;
+
+    struct QuickVerdict {
+        uint8_t store = 0;       // the count to keep
+        bool    write = false;   // store differs from what NVS holds
+        bool    recovery = false;
+    };
+
+    inline QuickVerdict onPowerUp(uint8_t stored, Reset r)
+    {
+        QuickVerdict v;
+        v.store = stored;
+        if (r != Reset::PowerOn) return v;
+        const uint8_t n = (uint8_t)((stored < QUICK_LIMIT ? stored : QUICK_LIMIT - 1) + 1);
+        v.write = true;
+        v.recovery = n >= QUICK_LIMIT;
+        v.store = v.recovery ? 0 : n;   // cleared before it leaves: the next power-on starts at 0
+        return v;
+    }
+
+    // Up QUICK_MS: this run was not a quick one; a count left is cleared.
+    inline bool quickClear(uint8_t stored, uint32_t upMs) { return stored && upMs >= QUICK_MS; }
+
     // ---- the main image's crash counter (decision 2) -----------------------
     static constexpr uint32_t CRASH_MAGIC = 0x4D4F4352;   // "MOCR"
     static constexpr uint32_t STABLE_MS   = 60000;
@@ -117,6 +148,37 @@ namespace Boot
     {
         return stored == (uint8_t)Why::Manual ? Why::Manual
              : stored == (uint8_t)Why::Crashes ? Why::Crashes : Why::None;
+    }
+
+    // ---- the main image's start: both counters, one decision ----------------
+    // CrashGuard::begin() runs exactly this (the edge only reads and writes):
+    // the crash counter first (RTC); a crash loop leaves for recovery
+    // (Crashes) and the quick count is left as it is; else the quick power-on
+    // count (NVS), whose third leaves as "Recovery mode" (Manual).
+    struct BootPlan {
+        CrashVerdict crash;
+        QuickVerdict quick;
+        bool readQuick = false;   // the quick count was evaluated (NVS read)
+        bool leave = false;
+        Why  why = Why::None;     // the mark when leaving
+    };
+
+    inline BootPlan planBoot(CrashMem& m, Reset r, uint32_t image, uint8_t quickStored)
+    {
+        BootPlan p;
+        p.crash = onMainBoot(m, r, image);
+        if (p.crash.act == Act::Recovery) {
+            p.leave = true;
+            p.why = Why::Crashes;
+            return p;
+        }
+        p.readQuick = true;
+        p.quick = onPowerUp(quickStored, r);
+        if (p.quick.recovery) {
+            p.leave = true;
+            p.why = Why::Manual;
+        }
+        return p;
     }
 
     // HELLO_ACK's `why` (docs/design/mo-protocol-2.0.md §3) has two words;

@@ -553,6 +553,11 @@ static void test_every_decorative_scene_moves_when_stepped()
 }
 
 // ---- the pictures (PaneImages.h) ---------------------------------------
+static bool on(const uint8_t* b, int x, int y)
+{
+    return b[y * MediaPane::STRIDE + (x >> 3)] & (0x80 >> (x & 7));
+}
+
 static void test_pictures_draw_and_the_tryzub_clock_tells_the_time()
 {
     MediaPane p;
@@ -564,15 +569,27 @@ static void test_pictures_draw_and_the_tryzub_clock_tells_the_time()
     p.setScene(MediaPane::Scene::Renault);
     composeGuarded(p, a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(MegaOpen::PaneImages::kRenault, a, MediaPane::BYTES);
-    // The small tryzub on top, the time under it; another minute, another image.
+    // The small tryzub on top, the board voltage under it (the owner,
+    // 2026-12-15: "13.4V" in place of the clock); another value, another image.
     p.setScene(MediaPane::Scene::TryzubClock);
     p.setClockSecs(10 * 3600 + 23 * 60);
+    p.setVoltsX10(134);
     composeGuarded(p, a);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(MegaOpen::PaneImages::kTryzubSmall, a, sizeof(MegaOpen::PaneImages::kTryzubSmall));
     bool under = false;   // the digits, in rows 31..47
     for (size_t k = sizeof(MegaOpen::PaneImages::kTryzubSmall); k < MediaPane::BYTES; ++k) under |= a[k] != 0;
     TEST_ASSERT_TRUE(under);
-    p.setClockSecs(10 * 3600 + 24 * 60);
+    // "13.4V" is 26 columns, centred from column 11: the V's two strokes in
+    // its top row at 11+21 and 11+25, its point at the foot (row 43).
+    TEST_ASSERT_TRUE(on(a, 32, 37) && on(a, 36, 37) && on(a, 34, 43));
+    TEST_ASSERT_TRUE(on(a, 23, 43) && on(a, 24, 42));         // the dot, after "13": columns 23..24
+    p.setClockSecs(10 * 3600 + 24 * 60);                    // the time no longer shows here
+    composeGuarded(p, b);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(a, b, MediaPane::BYTES);
+    p.setVoltsX10(135);
+    composeGuarded(p, b);
+    TEST_ASSERT_TRUE(memcmp(a, b, MediaPane::BYTES) != 0);
+    p.setVoltsX10(-1);                                      // never known: dashes, not a number
     composeGuarded(p, b);
     TEST_ASSERT_TRUE(memcmp(a, b, MediaPane::BYTES) != 0);
     // Not carousel stops: a picture is picked on purpose.
@@ -584,10 +601,6 @@ static void test_pictures_draw_and_the_tryzub_clock_tells_the_time()
 }
 
 // ---- the G-meter (0x2A0) ------------------------------------------------
-static bool on(const uint8_t* b, int x, int y)
-{
-    return b[y * MediaPane::STRIDE + (x >> 3)] & (0x80 >> (x & 7));
-}
 
 static void test_a_stale_gmeter_is_a_still_dotted_ring()
 {

@@ -71,6 +71,7 @@ namespace Diag
             if (_pend != Event::None) return;            // the first rise is the one read
             if (_reads >= MAX) { c.dropped = true; return; }
             _pend = e;
+            _retries = 0;                                // a new rise: its first retry is a quick one again
         }
 
         // A read still waiting out GAP_MS whose flag goes off is dropped: the
@@ -78,6 +79,16 @@ namespace Diag
         // slot and the next GAP_MS (the bench, 2026-12-15: Check Injection
         // raised both flags; 0x181 was read at once, 0x551's read came 60 s
         // later with both flags long off, and the next real rise waited for it).
+        bool Trigger::retry(Event e)
+        {
+            if (_pend != Event::None || _reads >= MAX) return false;
+            const bool up = e == Event::Flag551 ? _f551 : e == Event::Flag181 ? _f181 : false;
+            if (!up) return false;
+            _pend = e;
+            _gap = _retries++ ? GAP_MS : RETRY_MS;
+            return true;
+        }
+
         void Trigger::fell(Event e, Change& c)
         {
             if (_pend != e) return;
@@ -118,7 +129,7 @@ namespace Diag
         Event Trigger::due(uint32_t nowMs) const
         {
             if (_pend == Event::None) return Event::None;
-            if (_reads && (uint32_t)(nowMs - _lastAt) < GAP_MS) return Event::None;
+            if (_reads && (uint32_t)(nowMs - _lastAt) < _gap) return Event::None;
             return _pend;
         }
 
@@ -126,6 +137,7 @@ namespace Diag
         {
             _pend = Event::None;
             _lastAt = nowMs;
+            _gap = GAP_MS;
             ++_reads;
         }
     }

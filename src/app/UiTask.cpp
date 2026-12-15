@@ -1049,6 +1049,7 @@ namespace App
                         uint32_t secs;
                         if (daySecs(secs)) g_pane.setClockSecs(secs);
                     }
+                    if (g_pane.scene() == MegaOpen::MediaPane::Scene::TryzubClock) g_pane.setVoltsX10(battLastX10());
 
                     // The G-meter: 0x2A0's two accelerations. Moving while both are
                     // fresh; the ring dotted until both decodes are verified (the
@@ -1269,38 +1270,6 @@ namespace App
                 }
             }
 
-            void servicePhoneClock(uint32_t now)
-            {
-                // Only reads BLE state: BleHub::Service() runs on ble_svc.
-                if (!s_d.amsActive || !s_d.amsActive()) return;
-                const bool connected = s_d.phoneConnected && s_d.phoneConnected();
-
-                // ---- the clock from the phone (BLE Current Time Service) ------------
-                // Re-sent every minute: the panel's own clock drifts (~17 min/hour on
-                // the bench). setTime coalesces on its own RenderSlot.
-                static uint32_t s_clockMs = 0;
-                static int      s_lastMin = -1;
-                if (!connected) { s_lastMin = -1; }
-                if (g_autoTime && connected && s_d.phoneTimeSet && s_d.phoneTimeSet() &&
-                    (s_clockMs == 0 || (uint32_t)(now - s_clockMs) >= 5000)) {
-                    s_clockMs = now;
-                    struct tm t;
-                    // Timeout 0, as for the pane's clock: the default waits up to 5 s.
-                    if (getLocalTime(&t, 0) && t.tm_min != s_lastMin) {
-                        s_lastMin = t.tm_min;
-                        // The policy draws it and retries until delivered.
-                        snprintf(g_clockHhmm, sizeof(g_clockHhmm), "%02d%02d",
-                                 t.tm_hour, t.tm_min);
-                        g_clockPending = true;
-
-                        // Also into the now-playing header (the panel's own clock box
-                        // is not drawn inside the media screen). Same string, so they agree.
-                        g_media3.setClock(g_clockHhmm);
-                        clockFrom(ClockSrc::Cts, (uint16_t)(t.tm_hour << 8 | t.tm_min));
-                        LOGI("clock", "from phone %02d:%02d", t.tm_hour, t.tm_min);
-                    }
-                }
-            }
 
             void publish()
             {
@@ -1373,7 +1342,6 @@ namespace App
                     // After the policy, which stood down for it (glassHeld).
                     PanelMenu::service(now, ps.synced && !Diag::CanBench::listenOnly(),
                                        g_popupUntilMs != 0);
-                    servicePhoneClock(now);
                     publish();
 
                     now = millis();
@@ -1513,7 +1481,6 @@ namespace App
         {
             switch (s) {
                 case ClockSrc::Hu:     return "hu";
-                case ClockSrc::Cts:    return "cts";
                 case ClockSrc::Manual: return "manual";
                 default:               return "";
             }

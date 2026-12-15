@@ -323,6 +323,77 @@ void test_pin_it_reads_only_its_reply_id_and_flows_to_its_own()
     TEST_ASSERT_EQUAL(3, (int)g_sent.back().d.size());
 }
 
+// The car, 2026-12-15, boot 2151 (blackbox dump 8, CAN A): the ignition at
+// 656.6 s, cranking at 656.8, running at 657.4 with 0x551 byte 3 = 0x64 (the
+// lamp bit 0x04 already up from the key); it stayed up the whole 7-min run.
+// The one read went at the crank -> run frame and timed out; nothing read the
+// codes again. Now a failed read waits GAP_MS and goes again while the flag stays.
+void test_trigger_retries_a_failed_read_while_the_flag_stays_car_2151()
+{
+    struct F { uint32_t t; uint16_t id; uint8_t d[8]; };
+    static const F car[] = {
+        {656645, 0x551, {0xFF, 0x00, 0xFF, 0x01, 0xFE, 0x00, 0x00}},
+        {656650, 0x181, {0x00, 0x00, 0x00, 0x10, 0x00, 0x01, 0x00, 0x00}},
+        {656669, 0x181, {0x00, 0x00, 0x32, 0x19, 0x32, 0x21, 0x32, 0x00}},
+        {656745, 0x551, {0xFF, 0x00, 0x68, 0x64, 0xFE, 0x00, 0x00}},
+        {656845, 0x551, {0xFF, 0x00, 0x68, 0x64, 0xFE, 0x03, 0x00}},
+        {657345, 0x551, {0x58, 0x03, 0x68, 0x64, 0xFE, 0x03, 0x00}},
+        {657445, 0x551, {0x58, 0x04, 0x68, 0x64, 0xFE, 0x02, 0x00}},
+        {657944, 0x551, {0x58, 0x0B, 0x68, 0xE4, 0xFE, 0x02, 0x00}},
+        {659643, 0x551, {0x58, 0x18, 0x66, 0x84, 0xFE, 0x02, 0x00}},
+    };
+    Trigger t;
+    uint32_t readAt = 0;
+    for (const F& f : car) {
+        const uint8_t len = f.id == 0x551 ? 7 : 8;
+        t.frame(f.id, f.d, len, f.t);
+        if (f.t < 657445) TEST_ASSERT_TRUE(t.due(f.t) == Event::None);   // the lamp at key-on, engine not running: no read
+        if (f.t == 657445) {
+            TEST_ASSERT_TRUE(t.due(f.t) == Event::Flag551);
+            t.taken(f.t);
+            readAt = f.t;
+        }
+    }
+    TEST_ASSERT_TRUE(t.flag551());
+    // The read timed out: again RETRY_MS after it (the engine runs by then), not before.
+    TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::RETRY_MS - 1) == Event::None);
+    TEST_ASSERT_TRUE(t.due(readAt + Diag::Eng::RETRY_MS) == Event::Flag551);
+    t.taken(readAt + Diag::Eng::RETRY_MS);
+    TEST_ASSERT_EQUAL_UINT8(2, t.reads());
+    // That one failed too: the next waits GAP_MS, while the flag stays.
+    const uint32_t second = readAt + Diag::Eng::RETRY_MS;
+    TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    TEST_ASSERT_TRUE(t.due(second + Diag::Eng::RETRY_MS) == Event::None);
+    const uint8_t on[7] = {0x58, 0x30, 0x66, 0x84, 0xFE, 0x02, 0x00};
+    t.frame(0x551, on, 7, second + 30000);                          // still up half a minute later
+    TEST_ASSERT_TRUE(t.due(second + Diag::Eng::GAP_MS) == Event::Flag551);
+    t.taken(second + Diag::Eng::GAP_MS);
+    TEST_ASSERT_EQUAL_UINT8(3, t.reads());
+
+    // A flag that went down before the retry's turn: no read (as a rise would).
+    TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    const uint8_t off[7] = {0x58, 0x40, 0x66, 0x80, 0xFE, 0x02, 0x00};   // 0x04 gone
+    t.frame(0x551, off, 7, readAt + 90000);
+    TEST_ASSERT_TRUE(t.due(readAt + 3 * Diag::Eng::GAP_MS) == Event::None);
+    TEST_ASSERT_FALSE(t.retry(Event::Flag551));                    // down: nothing to retry
+}
+
+void test_trigger_retry_respects_max_reads()
+{
+    Trigger t;
+    f551(t, Diag::Eng::RUN_RUNNING, 0x04, 0);
+    uint32_t now = 0;
+    for (uint8_t i = 0; i < Diag::Eng::MAX; ++i) {
+        TEST_ASSERT_TRUE_MESSAGE(t.due(now) == Event::Flag551, "a read due");
+        t.taken(now);
+        now += Diag::Eng::GAP_MS;
+        if (i + 1 < Diag::Eng::MAX) TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    }
+    TEST_ASSERT_FALSE(t.retry(Event::Flag551));                    // MAX done
+    TEST_ASSERT_TRUE(t.due(now) == Event::None);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -338,5 +409,7 @@ int main(int, char**)
     RUN_TEST(test_pin_pending_waits_5_s_from_its_frame_then_times_out);
     RUN_TEST(test_pin_refused_sends_nothing_and_a_result_needs_no_clear);
     RUN_TEST(test_pin_it_reads_only_its_reply_id_and_flows_to_its_own);
+    RUN_TEST(test_trigger_retries_a_failed_read_while_the_flag_stays_car_2151);
+    RUN_TEST(test_trigger_retry_respects_max_reads);
     return UNITY_END();
 }

@@ -1,4 +1,6 @@
 #include "ScreenStore.h"
+#include "../display/ScreenRedraws.h"
+#include "Housekeeping.h"
 #if FEATURE_DISPLAY_CAN
 #include <new>
 #include <string.h>
@@ -21,11 +23,9 @@ namespace App
             const char kTestOffset[] =
 #include "../display/ScreenTestOffset.inc"
                 ;
-            // Of the built-in file, the firmware's screens it redraws (#368's
-            // table, docs/screen-profile-2.md); its other firmware-screen ids
-            // (music, car ...) are references, and oem_* the OEM's, for the
-            // previewer.
-            const char* const kBuiltinRedraws[] = {"street", "box", "box_climate", "box_fuel", "box_engine"};
+            // The firmware's screens the built-in file redraws: ScreenRedraws.h.
+            // Its other firmware-screen ids (music, car ...) are references,
+            // and oem_* the OEM's, for the previewer.
 
             Staged<Active, true> g_staged;
             bool g_placed = false;
@@ -52,8 +52,7 @@ namespace App
             }
             bool builtinRedraws(const char* id)
             {
-                for (const char* r : kBuiltinRedraws) if (!strcmp(r, id)) return true;
-                return false;
+                return ScreenRedraws::has(id);
             }
 
             void listFrom(JsonVariantConst doc)
@@ -181,6 +180,7 @@ namespace App
             snprintf(g_req, sizeof(g_req), "%s", id ? id : "");
             g_reqSet = true;
             g_reqLock.unlock();
+            Housekeeping::wake();   // made on net_svc: now, not at its next pass
         }
 
         bool toggleTest()
@@ -199,6 +199,7 @@ namespace App
             snprintf(g_modeReq, sizeof(g_modeReq), "%s", id ? id : "");
             g_modeSet = true;
             g_reqLock.unlock();
+            Housekeeping::wake();
         }
 
         void applyPending()

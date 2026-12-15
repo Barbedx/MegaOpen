@@ -20,6 +20,8 @@
 #include "link/LoopbackLink.h"
 #include "display/ScreenProfile.h"
 #include "display/ScreenPictures.h"
+#include "display/ScreenRedraws.h"
+#include "cfg/Settings.h"
 #include "vectors.h"
 
 using namespace MegaOpen;
@@ -463,6 +465,31 @@ static void test_loading_a_profile_fits_net_svcs_stack()
     delete p;
 }
 
+// The car, 2026-12-15 (boot 2151): the knob onto box_drive left the profiles
+// ("profile: off") because the built-in file's box_drive (and box_trip) were
+// not on the redraw list. Every firmware screen the built-in file defines is
+// redrawn by it.
+void test_every_builtin_firmware_screen_is_redrawn()
+{
+    static const char kFile[] =
+#include "display/ScreenDefaults.inc"
+        ;
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(deserializeJson(doc, kFile) == DeserializationError::Ok);
+    int boxes = 0;
+    for (JsonObjectConst p : doc["profiles"].as<JsonArrayConst>()) {
+        const char* id = p["id"] | "";
+        for (uint8_t m = 0; m < (uint8_t)Cfg::ScreenMode::_Count; ++m) {
+            if (strcmp(id, Cfg::screenModeId(m)) || !(Cfg::isBox(m) || m == (uint8_t)Cfg::ScreenMode::Street)) continue;
+            TEST_ASSERT_TRUE_MESSAGE(ScreenRedraws::has(id), id);
+            ++boxes;
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(7, boxes);   // street, box, box_engine, box_trip, box_fuel, box_climate, box_drive
+    TEST_ASSERT_TRUE(ScreenRedraws::has("box_drive"));
+    TEST_ASSERT_FALSE(ScreenRedraws::has("music"));          // a reference, not redrawn
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -474,5 +501,6 @@ int main(int, char**)
     RUN_TEST(test_the_text_offset_screen);
     RUN_TEST(test_our_still_pictures_are_the_editors);
     RUN_TEST(test_every_profile_gives_the_editors_frames);
+    RUN_TEST(test_every_builtin_firmware_screen_is_redrawn);
     return UNITY_END();
 }

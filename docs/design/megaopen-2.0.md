@@ -31,7 +31,7 @@ The owner re-flashes the board over USB at home himself.
 | --- | --- | --- |
 | GitHub | only from Android: logs, CAN captures, the car file / settings, release downloads. The token lives in the app. The board has no TLS, no GitHub client, no NET proxy over the link | the board's Cloud / LogPush / CfgSync / GhOta (today the board holds the token and syncs) |
 | board updates | the app over USB (today's `BoardFlash.kt`, later the MO `ota` message) | GhOta on the board |
-| WiFi | AP only, only for OTA: (a) a knob's button held at power-up, or (b) no USB host answered within 60 s of boot. One OTA endpoint, no pages. Off as soon as a USB host says HELLO. No station mode | WiFi station, the web UI, safe-mode-only AP of §3 |
+| WiFi | **replaced by §14 decision 3** (no WiFi in the main image; the AP is the recovery image's, entered by the panel menu, the app, three crashes or three quick power cycles). Was: AP only, only for OTA: (a) a knob's button held at power-up, or (b) no USB host answered within 60 s of boot. One OTA endpoint, no pages. Off as soon as a USB host says HELLO. No station mode | WiFi station, the web UI, safe-mode-only AP of §3 |
 | the poller | configurable, in the app (scheduler + DDT watch of `can-architecture.md`), through gs_usb and the board's firewall | CarDiag's polls on the board |
 | UART | the board forms every frame as today, decoding the CAN rows its fields need; the field table is built into the image (§8) | — (as decided) |
 | knobs and rings | the board samples and decodes the encoders and drives the rings (the low-level brains: KnobSource, the strip, its patterns) and sends the events to the HU; what an event does and which pattern shows is the app's config. With no app: the default keys and volume on the UART (§7.2) | — |
@@ -47,7 +47,9 @@ reset puts the chip in ROM download mode before our code runs (useful, but
 it is variant B, not the AP). The trigger is a knob's push button (right
 knob), read in the first 100 ms of `app_main`.
 
-With no USB host for 60 s the AP comes up on its own, so in the car it will
+(**Replaced by §14 decision 3**: no AP in the main image; see there for the
+ways into the recovery image's AP. Kept as it was planned:) With no USB host
+for 60 s the AP comes up on its own, so in the car it will
 also rise when the HU takes long to boot or the app is not running; it goes
 down on the first HELLO. The AP keeps today's password and request gate.
 
@@ -162,7 +164,8 @@ when the image cannot run at all.
    the WiFi AP (`MegaOpen-XXXX`) with a single OTA endpoint (the request gate
    and `X-MegaOpen` header as today). No web pages. It stays until an image is
    written or the board is restarted. The normal image raises the same AP when
-   no USB host says HELLO within 60 s of boot (§0).
+   no USB host says HELLO within 60 s of boot (§0). (**Replaced by §14
+   decision 3**: the normal image has no AP.)
 
 What A does not cover: an image that dies before `app_main` (static
 constructors) or before the guard's counter, on a USB-flashed build (never on
@@ -262,7 +265,7 @@ home. Hours: one engineer, board + app, tests included.
 | 0 | **Boot-loop guard** (`fix/bootloop-guard` aa8cacc, session d20e5047) taken into 2.0 | a test image that WDTs at minute 2 lands on the other slot after 3 crashes; an OTA image that crashes before 60 s rolls back; the knob button at power-up gives the AP + OTA | 2 |
 | 1 | **GitHub from Android**: the token in the app; logs, coredump, car journal, captures, release download, the board's update over USB; Cloud, LogPush, CfgSync, GhOta, NetJob, TLS roots, the NET proxy leave the board | the app pushes a log and a coredump of the bench board and updates it over USB from a GitHub release; the image's map file has no mbedTLS / NetJob; a log line written while the app was off arrives once, after HELLO ; the log ring pulled with acks (§13) | 25 |
 | 2 | **UART config at build time** (§8): the JSON in the repo, `tools/gen_uartcfg.py` -> `.inc`, host-tested; the car file, decode / formula editors and littlefs `car.json` leave the board | host tests: the config's schema, limits and names; a recorded drive replayed into the emitter gives the same UART bytes as 1.23.4 | 8 |
-| 3 | **WiFi = AP for OTA only**: knob button at power-up or no USB HELLO for 60 s; one OTA endpoint; station mode and the pages go | OTA through the AP from a phone; no AP while the app is connected; AP off after 10 min alone | 12 |
+| 3 | **WiFi = AP for OTA only** (**replaced by §14 decision 3**: the AP lives in the recovery image only; this row is the plan as it was): knob button at power-up or no USB HELLO for 60 s; one OTA endpoint; station mode and the pages go | OTA through the AP from a phone; no AP while the app is connected; AP off after 10 min alone | 12 |
 | 4 | **CAN to the app**: gs_usb + the firewall (§2); the app records CAN and keeps the journal; the CAN backlog ring in PSRAM (§13); capwr and littlefs leave the board; the 2.0 partition table | `candump` on a PC through gs_usb; the app's capture of the bench bus matches the board's counters; refused tx come back with their codes (host tests for the firewall); 10 min of bench bus with the app killed arrive after HELLO with no gap and the loss counter 0 | 46 |
 | 5 | **The poller in the app** (configurable polls, DDT watch) + **the OBD path** (§10); CarDiag's polls leave the board | the app's polls and pyren on the HU against a bench ECU stand-in (a second board answering 0x744/0x7E0 as recorded), one request in flight | 30 |
 | 6 | **Thin panel** (§4): render ops over USB, fallback screen; screens, menu, rules and popups in the app | the bench panel registers and keeps registered with the app killed; the app's car screen, menu and a popup on the glass | 40 |
@@ -608,6 +611,13 @@ above disagree, this section wins.
    **"Recovery mode" in the panel menu (AFFA3)**: restarts into recovery, so
    it works with no HU and no app; it belongs to the board's own menu, which
    must exist without the app (decision 5).
+   **Three quick power cycles** (owner, 2026-12-15, form #379): three
+   power-ons of the main image in a row, each cut before 10 s up, start the
+   recovery image (its AP `MegaOpen-XXXX`, password `megaopen` unless
+   changed) as "Recovery mode" does: the way in with no HU, no app and no knob
+   board. Only a power-on counts (not a brown-out from cranking, a crash or a
+   soft restart); the count is in NVS (`boot`/`quick`), 10 s up clears it; the
+   crash counter (decision 2) is apart. `src/boot/BootLogic.h` `onPowerUp`.
    **Back from an accidental recovery**: the main image is untouched in its
    slot. Recovery remembers why it started: entered by hand (panel menu or
    app), the next power-on or "start the main image" returns to the main

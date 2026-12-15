@@ -69,12 +69,33 @@ void test_a_text_is_six_cells_and_goes_double_when_it_fits(void)
     TEST_ASSERT_EQUAL_UINT8(0, TilePane::textWidth("", 2));
     TEST_ASSERT_EQUAL_UINT8(0, TilePane::textWidth(nullptr, 1));
 
-    // "42L" on three rows is doubled: more lit pixels than the same on four rows.
-    const TilePane::Tile t[] = {{TilePane::Icon::None, "42L"}, {TilePane::Icon::None, ""}, {TilePane::Icon::None, ""}, {TilePane::Icon::None, ""}};
+    // "42L" on three rows is doubled: four times the pixels of the same text at scale 1.
+    const TilePane::Tile t[] = {{TilePane::Icon::None, "42L"}, {TilePane::Icon::None, ""}, {TilePane::Icon::None, ""}};
     uint8_t big[288], small[288];
     TilePane::draw(t, 3, big);
-    TilePane::draw(t, 4, small);
+    memset(small, 0, sizeof(small));
+    TilePane::text(small, "42L", 0, 0, 1);
     TEST_ASSERT_EQUAL_INT(4 * ones(small), ones(big));
+}
+
+// The owner, 2026-12-15: four or more readings go two a row in a 3x5 font (the
+// right tile from x 25); a value wider than its 14 columns loses its end.
+static bool lit(const uint8_t* b, int x, int y) { return b[y * 6 + (x >> 3)] & (0x80 >> (x & 7)); }
+void test_four_and_more_tiles_go_two_a_row(void)
+{
+    const TilePane::Tile t[] = {{TilePane::Icon::Temp, "1"}, {TilePane::Icon::Temp, "1"}, {TilePane::Icon::Temp, "1"}, {TilePane::Icon::Temp, "13.62"}};
+    uint8_t b[288];
+    TilePane::draw(t, 4, b);
+    // Two rows of 24 px: the icons at x 0 and x 25, centred (rows 8..15 and 32..39).
+    TEST_ASSERT_TRUE(lit(b, 3, 8) && lit(b, 28, 8) && lit(b, 3, 32) && lit(b, 28, 32));   // temp icon's top 0x10
+    // The values flush right: "1" (3 columns, its foot 0b111) ends at x 22 / 47, rows 9..13.
+    TEST_ASSERT_TRUE(lit(b, 22, 13) && lit(b, 20, 13) && !lit(b, 23, 13));
+    TEST_ASSERT_TRUE(lit(b, 47, 13) && lit(b, 45, 13));
+    // Nothing between the left value and the right icon (x 23, 24).
+    for (int y = 0; y < 48; ++y) TEST_ASSERT_FALSE(lit(b, 23, y) || lit(b, 24, y));
+    // "13.62" is 17 columns: drawn as "13.6", 13 columns ending at x 47.
+    TEST_ASSERT_TRUE(lit(b, 36, 33) && lit(b, 35, 37) && lit(b, 47, 33));   // the 1 from x 35 (its top in the middle), the 6 ends at 47
+    TEST_ASSERT_FALSE(lit(b, 34, 33) || lit(b, 34, 37));
 }
 
 void test_icon_names_are_the_profiles(void)
@@ -96,5 +117,6 @@ int main(int, char**)
     RUN_TEST(test_a_seventh_tile_is_not_drawn);
     RUN_TEST(test_a_text_is_six_cells_and_goes_double_when_it_fits);
     RUN_TEST(test_icon_names_are_the_profiles);
+    RUN_TEST(test_four_and_more_tiles_go_two_a_row);
     return UNITY_END();
 }

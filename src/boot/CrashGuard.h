@@ -9,7 +9,9 @@
 //             before a minute up. The third in a row: restart into recovery
 //             at once (Why::Crashes), before anything else can crash again.
 //   report()  says what begin() saw, once the log is up.
-//   tick()    net_svc, every pass: a minute up clears the count.
+//   tick()    net_svc, every pass: a minute up clears the count; QUICK_MS
+//             up clears the quick power-on count (BootLogic.h onPowerUp: the
+//             third power-on in a row under QUICK_MS goes to recovery).
 //   restartRecovery()  "Recovery mode" (the panel menu, MO REBOOT 1): the
 //             recovery image with Why::Manual; the next power-on is main again.
 //

@@ -239,9 +239,9 @@ void WebUi::healthJson(JsonObject d)
         // 3. The clock. Separate from media: the panel draws its clock even with
         //    the display off.
         {
-            //    Sources: the phone and the head unit's 0x9D (ClockHealth.h).
+            //    The source: the head unit's 0x9D (ClockHealth.h).
             const App::Ui::ClockHealth h =
-                App::Ui::clockHealth(haveMs && ms.autoTime, phone, us.clockSrc, millis() - us.clockSetMs);
+                App::Ui::clockHealth(haveMs && ms.autoTime, us.clockSrc, millis() - us.clockSetMs);
             JsonObject o = chain("clock", h.state, h.code);
             o["src"] = App::Ui::clockSrcName(us.clockSrc);
             if (haveMedia) o["hhmm"] = box->clock();

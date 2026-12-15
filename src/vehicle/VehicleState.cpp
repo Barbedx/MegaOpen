@@ -50,13 +50,14 @@ namespace Vehicle
         }
     }
 
-    uint8_t State::expireApp(uint32_t nowMs)
+    uint8_t State::expireApp(uint32_t nowMs, bool appLinked)
     {
         uint8_t n = 0;
         if (!_o) return 0;
+        const uint32_t keep = appLinked ? APP_HOLD_MS : APP_STALE_MS;
         for (uint8_t s = 0; s < SIG_COUNT; ++s) {
             if (_o->kind[s] != Origin::App || !_ts[s] || _pinned[s]) continue;
-            if ((uint32_t)(nowMs - _ts[s]) > APP_STALE_MS) { clear(s); ++n; }
+            if ((uint32_t)(nowMs - _ts[s]) > keep) { clear(s); ++n; }
         }
         return n;
     }

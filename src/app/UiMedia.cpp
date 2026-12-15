@@ -102,7 +102,7 @@ namespace App
                     // Show the missing source rather than leaving a stale track up.
                     affa::toAscii(s_d.router->statusText(), t, sizeof(t));
                     const IMediaSource* const as = s_d.router->activeSource();
-                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO PHONE";
+                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO SOURCE";   // no phone source since 2.0
                     g_media3.setTitle(t[0] ? t : none);
                     g_media3.setArtist("");
                     g_media3.setAlbum("");

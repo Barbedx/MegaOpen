@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "boot/CrashTally.h"
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -603,6 +604,206 @@ void test_ota_timeout_counts_from_the_last_chunk()
     TEST_ASSERT_FALSE(o.tick(t + 2 * OtaSession::TIMEOUT_MS));   // said once
 }
 
+// ---- quick power cycles (owner, form #379) -------------------------------------------
+
+void test_three_quick_power_ons_go_to_recovery()
+{
+    uint8_t n = 0;                                  // NVS empty
+    QuickVerdict v = onPowerUp(n, Reset::PowerOn);
+    TEST_ASSERT_TRUE(v.write); TEST_ASSERT_FALSE(v.recovery); TEST_ASSERT_EQUAL_UINT8(1, v.store); n = v.store;
+    v = onPowerUp(n, Reset::PowerOn);               // cut again under QUICK_MS
+    TEST_ASSERT_FALSE(v.recovery); TEST_ASSERT_EQUAL_UINT8(2, v.store); n = v.store;
+    v = onPowerUp(n, Reset::PowerOn);
+    TEST_ASSERT_TRUE(v.recovery);
+    TEST_ASSERT_TRUE(v.write); TEST_ASSERT_EQUAL_UINT8(0, v.store);   // cleared before it leaves
+    // Entered as "Recovery mode": the restart into it is soft (it stays, the AP
+    // up); the next power-on is the main image again.
+    TEST_ASSERT_FALSE(onRecoveryStart(Why::Manual, Reset::Soft, true).toMain);
+    TEST_ASSERT_TRUE(onRecoveryStart(Why::Manual, Reset::PowerOn, true).toMain);
+}
+
+void test_only_a_power_on_counts_toward_quick()
+{
+    // Cranking (brown-out), a crash (the crash counter's), a soft restart, the
+    // rest: neither count nor clear.
+    const Reset others[] = {Reset::BrownOut, Reset::Crash, Reset::Soft, Reset::Other};
+    for (Reset r : others) {
+        QuickVerdict v = onPowerUp(2, r);
+        TEST_ASSERT_FALSE(v.recovery);
+        TEST_ASSERT_FALSE(v.write);
+        TEST_ASSERT_EQUAL_UINT8(2, v.store);
+    }
+}
+
+void test_ten_seconds_up_clears_quick()
+{
+    TEST_ASSERT_FALSE(quickClear(2, QUICK_MS - 1));
+    TEST_ASSERT_TRUE(quickClear(2, QUICK_MS));
+    TEST_ASSERT_FALSE(quickClear(0, QUICK_MS));     // nothing to write
+    // Cleared after a long run: the next two quick power-ons do not reach it.
+    QuickVerdict v = onPowerUp(0, Reset::PowerOn);
+    v = onPowerUp(v.store, Reset::PowerOn);
+    TEST_ASSERT_FALSE(v.recovery);
+    // A count NVS holds past the limit (written by hand) still ends in one step.
+    TEST_ASSERT_TRUE(onPowerUp(200, Reset::PowerOn).recovery);
+}
+
+// ---- the two counters together, as the board runs them -------------------------------
+// A board on the host: RTC (CrashMem: garbage after a power cut), NVS (the
+// quick byte, the mark; a write may fail), which image starts, and the main
+// image's run as CrashGuard does it (planBoot at start, then tick: quickClear
+// at QUICK_MS, onStable at STABLE_MS). Each event ends the current run.
+namespace
+{
+    struct Board {
+        CrashMem rtc;
+        uint8_t  nvsQuick = 0;
+        Why      mark = Why::None;
+        bool     nvsFails = false;
+        bool     inRecovery = false;
+        uint8_t  runQuick = 0;      // this run's QuickVerdict.store
+        uint32_t recoveries = 0;
+        static constexpr uint32_t IMAGE = 0x1234;
+
+        Board() { memset(&rtc, 0xA5, sizeof(rtc)); }   // first power-up: garbage
+
+        void writeQuick(uint8_t n) { if (!nvsFails) nvsQuick = n; }
+
+        // The chip starts after reset r: the bootloader's image, then its start.
+        void start(Reset r)
+        {
+            if (r == Reset::PowerOn) memset(&rtc, 0x5A, sizeof(rtc));   // RTC lost
+            if (inRecovery) {
+                const RecoveryStart rs = onRecoveryStart(mark, r, true);
+                if (!rs.toMain) return;              // stays in recovery
+                mark = Why::None;                    // toMain: back to ota_0, a soft restart
+                inRecovery = false;
+                r = Reset::Soft;
+            }
+            const BootPlan p = planBoot(rtc, r, IMAGE, nvsQuick);
+            runQuick = p.quick.store;
+            if (p.quick.write) writeQuick(p.quick.store);
+            if (p.leave) {
+                mark = p.why;
+                onLeave(rtc);
+                inRecovery = true;
+                ++recoveries;
+                start(Reset::Soft);                  // the restart into recovery
+            }
+        }
+        // The main image has been up `ms` when this run ends.
+        void up(uint32_t ms)
+        {
+            if (inRecovery) return;
+            if (quickClear(runQuick, ms)) { writeQuick(0); runQuick = 0; }
+            if (ms >= STABLE_MS) onStable(rtc);
+        }
+        void powerCycle(uint32_t upMs) { up(upMs); start(Reset::PowerOn); }
+        void crash(uint32_t upMs) { up(upMs); start(Reset::Crash); }
+        void crank(uint32_t upMs) { up(upMs); start(Reset::BrownOut); }
+    };
+}
+
+void test_boot_counters_together_quick_power_cycles()
+{
+    Board b;
+    b.start(Reset::PowerOn);                        // 1
+    b.powerCycle(3000);                             // 2
+    TEST_ASSERT_FALSE(b.inRecovery);
+    TEST_ASSERT_EQUAL_UINT8(2, b.nvsQuick);
+    b.powerCycle(4000);                             // 3: recovery, as Recovery mode
+    TEST_ASSERT_TRUE(b.inRecovery);
+    TEST_ASSERT_TRUE(b.mark == Why::Manual);
+    TEST_ASSERT_EQUAL_UINT8(0, b.nvsQuick);         // cleared before it left
+    b.start(Reset::Soft);                           // a restart in recovery: stays
+    TEST_ASSERT_TRUE(b.inRecovery);
+    b.start(Reset::PowerOn);                        // the next power-on: main again
+    TEST_ASSERT_FALSE(b.inRecovery);
+    TEST_ASSERT_EQUAL_UINT8(0, b.nvsQuick);         // reached main by a soft restart: not counted
+    TEST_ASSERT_EQUAL_UINT32(1, b.recoveries);
+}
+
+void test_boot_counters_together_ten_seconds_and_cranking()
+{
+    Board b;
+    b.start(Reset::PowerOn);
+    b.powerCycle(2000);                             // 2
+    b.powerCycle(QUICK_MS);                         // the 2nd run lasted 10 s: cleared, this is 1
+    TEST_ASSERT_EQUAL_UINT8(1, b.nvsQuick);
+    b.crank(1000);                                  // brown-outs: neither count nor clear
+    b.crank(1000);
+    b.crank(1000);
+    TEST_ASSERT_EQUAL_UINT8(1, b.nvsQuick);
+    TEST_ASSERT_FALSE(b.inRecovery);
+    b.powerCycle(2000);                             // 2
+    TEST_ASSERT_FALSE(b.inRecovery);
+    b.up(QUICK_MS);                                 // a long run clears it
+    TEST_ASSERT_EQUAL_UINT8(0, b.nvsQuick);
+}
+
+void test_boot_counters_together_with_crashes()
+{
+    Board b;
+    b.start(Reset::PowerOn);                        // quick 1
+    b.crash(2000);                                  // crash 1: quick not counted
+    b.crash(2000);                                  // crash 2
+    TEST_ASSERT_EQUAL_UINT8(1, b.nvsQuick);
+    TEST_ASSERT_FALSE(b.inRecovery);
+    b.crash(2000);                                  // crash 3: the crash counter's recovery
+    TEST_ASSERT_TRUE(b.inRecovery);
+    TEST_ASSERT_TRUE(b.mark == Why::Crashes);       // stays, even after a power-on
+    b.start(Reset::PowerOn);
+    TEST_ASSERT_TRUE(b.inRecovery);
+    TEST_ASSERT_EQUAL_UINT8(1, b.nvsQuick);         // untouched by the crash loop
+
+    // A crash after the quick ones does not reach three either way: a power-on
+    // wipes RTC (crash count 0), a crash is not a power-on.
+    Board c;
+    c.start(Reset::PowerOn);                        // quick 1
+    c.powerCycle(1000);                             // quick 2
+    c.crash(1000);                                  // crash 1, quick stays 2
+    TEST_ASSERT_EQUAL_UINT8(2, c.nvsQuick);
+    TEST_ASSERT_FALSE(c.inRecovery);
+    c.powerCycle(1000);                             // quick 3: recovery (manual)
+    TEST_ASSERT_TRUE(c.inRecovery);
+    TEST_ASSERT_TRUE(c.mark == Why::Manual);
+}
+
+void test_boot_counters_together_nvs_write_fails()
+{
+    Board b;
+    b.nvsFails = true;                              // NVS full or broken: never counts up
+    for (int i = 0; i < 5; ++i) b.powerCycle(1000);
+    TEST_ASSERT_FALSE(b.inRecovery);
+    TEST_ASSERT_EQUAL_UINT8(0, b.nvsQuick);
+    // The crash counter does not need NVS: three fast crashes still go.
+    b.crash(1000); b.crash(1000); b.crash(1000);
+    TEST_ASSERT_TRUE(b.inRecovery);
+}
+
+// The car, 2026-12-15: `crashes=1630` on a healthy 2.0.1 was the lifetime count.
+// The boot line now says the crashes since this image; the lifetime stays as `all`.
+void test_crash_tally_counts_since_the_image()
+{
+    using namespace Boot::CrashTally;
+    Tally t;
+    t.image = 0x1111; t.crashes = 5; t.brownouts = 9; t.all = 1630;   // the board as it came from 1.23.x
+    onBoot(t, 0x2222, Kind::Clean);                                 // the new image's first boot
+    TEST_ASSERT_EQUAL_UINT32(0, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(0, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1630, t.all);
+    onBoot(t, 0x2222, Kind::BrownOut);                              // cranking
+    onBoot(t, 0x2222, Kind::Crash);
+    onBoot(t, 0x2222, Kind::Clean);
+    TEST_ASSERT_EQUAL_UINT32(1, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(1, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1632, t.all);
+    onBoot(t, 0x3333, Kind::Crash);                                 // an update, and it crashed at once
+    TEST_ASSERT_EQUAL_UINT32(1, t.crashes);
+    TEST_ASSERT_EQUAL_UINT32(0, t.brownouts);
+    TEST_ASSERT_EQUAL_UINT32(1633, t.all);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -614,6 +815,14 @@ int main(int, char**)
     RUN_TEST(test_a_new_image_starts_at_zero);
     RUN_TEST(test_reset_reasons_sort);
     RUN_TEST(test_manual_returns_to_main_at_the_next_power_on);
+    RUN_TEST(test_three_quick_power_ons_go_to_recovery);
+    RUN_TEST(test_only_a_power_on_counts_toward_quick);
+    RUN_TEST(test_ten_seconds_up_clears_quick);
+    RUN_TEST(test_boot_counters_together_quick_power_cycles);
+    RUN_TEST(test_boot_counters_together_ten_seconds_and_cranking);
+    RUN_TEST(test_boot_counters_together_with_crashes);
+    RUN_TEST(test_boot_counters_together_nvs_write_fails);
+    RUN_TEST(test_crash_tally_counts_since_the_image);
     RUN_TEST(test_crashes_and_no_mark_stay);
     RUN_TEST(test_ota_whole_transfer);
     RUN_TEST(test_ota_refusals);

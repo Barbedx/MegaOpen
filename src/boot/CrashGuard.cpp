@@ -44,6 +44,10 @@ namespace Boot
             }
 
             bool s_markFailed = false;
+            QuickVerdict s_q;
+            bool s_quickDone = false;    // cleared (or nothing to clear) this run
+            bool s_quickWriteFailed = false;
+            uint32_t s_quickUs = 0;      // the quick count's NVS read (+ write) at start
 
             // otadata to factory, the mark, the restart. False when the table
             // has no recovery image (an old table: keep running) or otadata
@@ -72,8 +76,18 @@ namespace Boot
             // Keeps the mark through --gc-sections (the linker script has no KEEP for it).
             __asm__ __volatile__("" ::"r"(mo_main_image_mark));
             s_reason = (int)esp_reset_reason();
-            s_v = onMainBoot(s_mem, sortReset(s_reason), imageId());
-            if (s_v.act == Act::Recovery) s_leaveFailed = !leave(Why::Crashes);
+            const Reset r = sortReset(s_reason);
+            // BootLogic.h planBoot: the crash loop first, then the quick
+            // power-on count (one NVS byte, read either way; written on a
+            // power-on).
+            const uint32_t t0 = micros();
+            const uint8_t stored = Mark::readQuick();
+            const BootPlan p = planBoot(s_mem, r, imageId(), stored);
+            s_v = p.crash;
+            s_q = p.quick;
+            if (s_q.write) s_quickWriteFailed = !Mark::writeQuick(s_q.store);
+            s_quickUs = micros() - t0;
+            if (p.leave) s_leaveFailed = !leave(p.why);
         }
 
         void report()
@@ -86,10 +100,25 @@ namespace Boot
                 LOGW("boot", "crash guard: %u fast crash(es) in a row (reset %s); at %u the board starts "
                              "the recovery image",
                      (unsigned)s_v.count, resetName(s_reason), (unsigned)CRASH_LIMIT);
+            if (s_quickWriteFailed)
+                LOGW("boot", "quick power-on count: the NVS write failed (boot/quick); this power-on is not counted");
+            LOGI("boot", "quick power-on count: NVS %lu us at start", (unsigned long)s_quickUs);
+            if (s_q.store)
+                LOGW("boot", "quick power-on %u of %u (each under %u s up): at %u the board starts the recovery image "
+                             "(WiFi AP); %u s up clears it",
+                     (unsigned)s_q.store, (unsigned)QUICK_LIMIT, (unsigned)(QUICK_MS / 1000), (unsigned)QUICK_LIMIT,
+                     (unsigned)(QUICK_MS / 1000));
         }
 
         void tick(uint32_t nowMs)
         {
+            if (!s_quickDone && nowMs >= QUICK_MS) {
+                s_quickDone = true;
+                if (quickClear(s_q.store, nowMs)) {
+                    if (Mark::writeQuick(0)) LOGI("boot", "quick power-on count cleared (up %us)", (unsigned)(nowMs / 1000));
+                    else LOGW("boot", "quick power-on count: clearing it in NVS failed (boot/quick stays %u)", (unsigned)s_q.store);
+                }
+            }
             if (s_stable || nowMs < STABLE_MS) return;
             s_stable = true;
             onStable(s_mem);

@@ -17,6 +17,24 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (fix/car-2.0.1-findings): the screen editor still draws gen:tiles one
+  reading a row.** The board draws 4+ tiles two a row in a 3x5 font since this branch
+  (TilePane::draw, the owner's ask). test_tilepane's "four"/"six" goldens and 9 test_screens
+  vectors (1F1 frames of the general and tiles-six profiles) are taken from the board, not the
+  editor. Next: web/preview/genpics.js (feat/screen-editor) the same layout, then
+  `node tools/gen_screens.mjs` and `node tools/screen_vectors.mjs` again, and both files are
+  generated again. Previews: dist/2.0.2-screens/general-tiles-before-after.png.
+- **2026-12-15 (car, boot 2151): AffaDisplay's TX gate takes a probe with nothing sent for a
+  listener.** With the key out (the panel unpowered) the gate reopens after 1 s, sees no
+  failure (no frame went out, TEC reset by abortTx) and resets its backoff to 1 s; the board's
+  next transmit, ~30 s later, runs ~2 s of retransmits before NO_RX_MS shuts it again. MegaOpen
+  now logs it once (LogQuiet); the gate needs `a probe with no frame sent is not evidence` in
+  the library (TxGate.cpp, the probing branch), then a tag and the pin. Where: AffaDisplay
+  src/link/TxGate.cpp.
+- **2026-12-15 (car, boot 2151): Companion opened its session 4 more times with USB up**
+  (hello=5 at 30, 57, 68, 86 min; at 57 the launcher embedded the app on display 6, at 68 and
+  86 DUDU's car_mode went 1 -> 0 with the engine stop). Harmless (no USB drop, 2 of 67
+  requests failed); the app's own log (#417) says why. Not read further.
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat

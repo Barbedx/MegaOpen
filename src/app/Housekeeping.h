@@ -51,6 +51,10 @@ namespace App
         void start(const Hooks& h);
 
         TaskHandle_t task();
+        // net_svc's next pass now, not after its NET_PASS_MS sleep: a screen
+        // the knob asked for is made there (ScreenStore applyPending). The
+        // car, boot 2151: 0.1-0.7 s from the knob to the glass. Any task.
+        void wake();
 
         // The stack guard, any task's number: `W [stk] low task=<n> free=<b>
         // limit=<b>` once per episode (free under Plan::STACK_LOW), quiet
