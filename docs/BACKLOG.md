@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (full CAN bench, Companion in the AVD): Diagnostics › Fault codes
+  shows `0300` / `0301`, not `P0300 misfire...`.** The board's log names them
+  (`engDtcName`); the app prints the raw number under the reply. Where:
+  the app's Diagnostics page (diag UI), `Diag::engDtcName`'s list.
+- **2026-12-15 (full CAN bench, AVD): Google Maps opened by itself** while the
+  app logged `route: not understood (not a link)` / `the message was: triggered`
+  (ntfy topic, 13:23-13:29); not read further. Where: Companion's route
+  listener (share-route).
+
 - **2026-12-15 (full CAN bench): no door popup on the glass by default.** The
   owner expected one; the factory rules are fuel_low, drive_no_lights and
   drive_handbrake (src/vehicle/Rules.cpp:132-135), no door rule, and no release
