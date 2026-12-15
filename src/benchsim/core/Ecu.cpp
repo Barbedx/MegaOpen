@@ -3,6 +3,7 @@
 #include "S3000.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace Bsim
@@ -191,6 +192,20 @@ namespace Bsim
             }
             return n;
         }
+    }
+
+    size_t Ecu::climJson(char* out, size_t cap) const
+    {
+        static const char* const AC[] = {"auto", "off", "on"};
+        static const char* const RC[] = {"auto", "on", "off"};   // recirc 1 = recycle (on), 2 = outside (off)
+        const ClimPanel& c = climPanel;
+        const unsigned cab = (unsigned)(c.cabinX10 < 0 ? -c.cabinX10 : c.cabinX10);
+        const int n = snprintf(out, cap,
+                               "{\"set\":%u.%u,\"blower\":%u,\"cabin\":%s%u.%u,\"ac\":\"%s\",\"recirc\":\"%s\",\"dist\":%u,\"clear\":%u}",
+                               (unsigned)(c.setX10 / 10), (unsigned)(c.setX10 % 10), (unsigned)c.blower,
+                               c.cabinX10 < 0 ? "-" : "", (unsigned)(cab / 10), (unsigned)(cab % 10),
+                               c.ac < 3 ? AC[c.ac] : "?", c.recirc < 3 ? RC[c.recirc] : "?", (unsigned)c.dist, (unsigned)c.clear);
+        return n > 0 ? (size_t)n : 0;
     }
 
     bool Ecu::setClim(const char* f, const char* v)

@@ -339,6 +339,9 @@ namespace
             o += b;
             g_hub.car.json(b, sizeof(b));
             o += b;
+            o += ",\"clim\":";
+            g_hub.clim.climJson(b, sizeof(b));
+            o += b;
             const uint32_t gs = g_hub.panel.glass.seq();
             o += ",\"gseq\":";
             o += String(gs);

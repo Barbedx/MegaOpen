@@ -158,6 +158,12 @@ namespace Bsim
             sayf(log, "OK set %s %s", argv[1], argv[2]);
             return Action::None;
         }
+        if (!strcmp(c, "clim") && argc == 1) {
+            char b[160];
+            clim.climJson(b, sizeof(b));
+            sayf(log, "CLIM %s", b);
+            return Action::None;
+        }
         if (!strcmp(c, "clim") && argc >= 3) {
             if (!clim.setClim(argv[1], argv[2])) {
                 sayf(log, "ERR clim set 15..30.5 | cabin C | blower 0..9 | dist 0..5 | ac|recirc auto|on|off | clear 0|1");

@@ -174,15 +174,26 @@ function showCar(c) {
   $('ecus').appendChild(l);
 });
 $('uch').onchange = () => cmd('uch fault ' + $('uch').value);
-[['set', 'Setpoint °C', 15, 30.5, 0.5, 20], ['blower', 'Blower', 0, 9, 1, 0], ['cabin', 'Cabin °C', -10, 45, 0.5, 21.5]].forEach(([n, label, lo, hi, st, v]) => {
+// The emulator's own state comes with each poll (showClim): a reloaded page
+// shows what the ECU answers, never the sliders' first values.
+const climSl = {};
+const climOut = (n, v) => n === 'blower' && v == 0 ? 'auto' : v;
+[['set', 'Setpoint °C', 15, 30.5, 0.5], ['blower', 'Blower', 0, 9, 1], ['cabin', 'Cabin °C', -10, 45, 0.5]].forEach(([n, label, lo, hi, st]) => {
   const l = document.createElement('label'); l.className = 'sl';
-  l.innerHTML = `<span>${label}</span><input type="range" min="${lo}" max="${hi}" step="${st}" value="${v}"><output>${n === 'blower' && !v ? 'auto' : v}</output>`;
+  l.innerHTML = `<span>${label}</span><input type="range" min="${lo}" max="${hi}" step="${st}"><output>…</output>`;
   const r = l.querySelector('input'), o = l.querySelector('output'); let tm = null;
-  r.oninput = () => { o.textContent = n === 'blower' && r.value == 0 ? 'auto' : r.value; clearTimeout(tm); tm = setTimeout(() => cmd('clim ' + n + ' ' + r.value), 150); };
+  climSl[n] = [r, o];
+  r.oninput = () => { o.textContent = climOut(n, r.value); touch('clim_' + n); clearTimeout(tm); tm = setTimeout(() => cmd('clim ' + n + ' ' + r.value), 150); };
   $('clim').appendChild(l);
 });
-['auto', 'off', 'on'].forEach(v => ['ac', 'recirc'].forEach(f => { const b = document.createElement('button'); b.textContent = v; b.onclick = () => { cmd('clim ' + f + ' ' + v); $(f).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; $(f).appendChild(b); }));
-$('dist').onchange = () => cmd('clim dist ' + $('dist').value);
+['auto', 'off', 'on'].forEach(v => ['ac', 'recirc'].forEach(f => { const b = document.createElement('button'); b.textContent = v; b.onclick = () => { touch('clim_' + f); cmd('clim ' + f + ' ' + v); $(f).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; $(f).appendChild(b); }));
+$('dist').onchange = () => { touch('clim_dist'); cmd('clim dist ' + $('dist').value); };
+function showClim(c) {
+  if (!c) return;
+  Object.entries(climSl).forEach(([n, [r, o]]) => { if (fresh('clim_' + n) || document.activeElement === r) return; r.value = c[n]; o.textContent = climOut(n, c[n]); });
+  ['ac', 'recirc'].forEach(f => { if (!fresh('clim_' + f)) $(f).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.textContent === c[f])); });
+  if (!fresh('clim_dist') && document.activeElement !== $('dist')) $('dist').value = c.dist;
+}
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
 
 /* ---- the log ---- */
@@ -206,6 +217,7 @@ async function poll() {
     const s = j.st;
     $('st').innerHTML = `<i>${s.name}</i> up ${Math.round(s.up / 1000)}s · wiring <i>${s.wiring}${s.certain ? '' : '?'}</i> (car ${s.car}, panel ${s.panelCtl}) · panel <i>${s.panel}</i> · car tx <i>${s.ctx}</i> rx ${s.crx} tec ${s.ctec} · panel tx ${s.ptx} rx <i>${s.prx}</i> · reqs clim ${s.rq[0]} uch ${s.rq[1]} eng ${s.rq[2]}`;
     showCar(j.car);
+    showClim(j.clim);
     if (j.glass) { screen = j.glass; gseq = j.gseq; draw(); }
     (j.log || []).forEach(([n, t]) => { lseq = Math.max(lseq, n); addLog(t); });
   } catch (e) { if (++fails > 2) $('st').textContent = 'no answer from the board…'; }

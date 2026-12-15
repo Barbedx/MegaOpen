@@ -576,6 +576,32 @@ void test_car_controls_drive_the_decoded_frames()
                              strstr(j, "\"key\":0") && strstr(j, "\"engine\":0"), j);
 }
 
+// 2.0.0 bench: the glass said `Set 27.5C`, the emulator's page 20 - the page
+// showed its sliders' first values, not the ECU's. The ECU now says what it
+// answers (`clim`, the poll's "clim"), the same as its 21 90 reply decodes.
+void test_climate_panel_state_is_reported()
+{
+    Rig r;
+    Bus p;
+    r.hub.command("clim set 27.5", 0, r.toDut, p, r.log);
+    r.hub.command("clim blower 6", 0, r.toDut, p, r.log);
+    r.hub.command("clim cabin -0.5", 0, r.toDut, p, r.log);
+    r.hub.command("clim recirc off", 0, r.toDut, p, r.log);
+    r.hub.command("clim", 0, r.toDut, p, r.log);
+    TEST_ASSERT_TRUE_MESSAGE(r.log.has("CLIM {\"set\":27.5,\"blower\":6,\"cabin\":-0.5,\"ac\":\"auto\",\"recirc\":\"off\",\"dist\":0,\"clear\":0}"),
+                             r.log.all().c_str());
+    char b[160];
+    TEST_ASSERT_TRUE(r.hub.clim.climJson(b, sizeof(b)) > 0);
+    TEST_ASSERT_EQUAL_STRING("{\"set\":27.5,\"blower\":6,\"cabin\":-0.5,\"ac\":\"auto\",\"recirc\":\"off\",\"dist\":0,\"clear\":0}", b);
+    // The reply says the same setpoint: 0x19 = (27.5 x 2) - 30.
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x10, 0xC0}) == St::Ok);
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x21, 0x90}) == St::Ok);
+    TEST_ASSERT_EQUAL_HEX8(0x40 | 0x19, r.tp.reply()[2]);
+    r.hub.command("clim set 20", 0, r.toDut, p, r.log);
+    TEST_ASSERT_TRUE(r.ask(0x744, 0x764, {0x21, 0x90}) == St::Ok);
+    TEST_ASSERT_EQUAL_HEX8(0x40 | 0x0A, r.tp.reply()[2]);   // the car's own `61 90 0A` = 20.0
+}
+
 void test_climate_panel_state_in_2190()
 {
     Rig r;
@@ -693,6 +719,7 @@ int main(int, char**)
     RUN_TEST(test_glass_radio_code_cursor);
     RUN_TEST(test_car_controls_drive_the_decoded_frames);
     RUN_TEST(test_climate_panel_state_in_2190);
+    RUN_TEST(test_climate_panel_state_is_reported);
     RUN_TEST(test_wiring_verdicts);
     RUN_TEST(test_commands_and_replay);
     return UNITY_END();

@@ -90,6 +90,9 @@ namespace Bsim
         // `set 21.5`, `blower 3`, `ac on|off|auto`, `recirc auto|on|off`, `dist 0..5`,
         // `clear 0|1`, `cabin 22.0`; false: bad field or value.
         bool setClim(const char* field, const char* value);
+        // The panel as it stands, for the page (`{"set":20.0,...}`) and the
+        // `clim` command: the page's sliders show this, not their defaults.
+        size_t climJson(char* out, size_t cap) const;
 
         // UCH faults: bit 0 left, bit 1 right (DF013 / DF012 open circuit, present).
         void     setUchFaults(uint8_t f) { _uchFaults = f; }
