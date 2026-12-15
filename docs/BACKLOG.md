@@ -24,6 +24,9 @@ where.
   editor. Next: web/preview/genpics.js (feat/screen-editor) the same layout, then
   `node tools/gen_screens.mjs` and `node tools/screen_vectors.mjs` again, and both files are
   generated again. Previews: dist/2.0.2-screens/general-tiles-before-after.png.
+  **FIXED 2026-12-15:** feat/screen-editor's genpics.js on fix/editor-tiles-two-a-row
+  (f6087550, local) draws them as the board does; test_tilepane's golden.h and the 257
+  test_screens vectors generated from it again (rc/2.0.2 e22dd9ba) and equal the board's.
 - **2026-12-15 (car, boot 2151): AffaDisplay's TX gate takes a probe with nothing sent for a
   listener.** With the key out (the panel unpowered) the gate reopens after 1 s, sees no
   failure (no frame went out, TEC reset by abortTx) and resets its backoff to 1 s; the board's
@@ -31,6 +34,10 @@ where.
   now logs it once (LogQuiet); the gate needs `a probe with no frame sent is not evidence` in
   the library (TxGate.cpp, the probing branch), then a tag and the pin. Where: AffaDisplay
   src/link/TxGate.cpp.
+  **FIXED in AffaDisplay 2.2.1 (fix/txgate-silent-probe d657e8a, local, not tagged):** a probe
+  with nothing sent shuts again with the backoff doubled, said at DBG. MegaOpen builds against
+  it (checked with a local pin, not committed). Left: push the branch, tag v2.2.1, then
+  `affa_lib = ...#v2.2.1` in platformio.ini.
 - **2026-12-15 (car, boot 2151): Companion opened its session 4 more times with USB up**
   (hello=5 at 30, 57, 68, 86 min; at 57 the launcher embedded the app on display 6, at 68 and
   86 DUDU's car_mode went 1 -> 0 with the engine stop). Harmless (no USB drop, 2 of 67
