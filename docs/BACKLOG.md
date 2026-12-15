@@ -17,6 +17,27 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (bench, mo-4580 USB-only): both of mo-4580's CAN
+  transceivers work; the fault is between the boards, most likely CANH/CANL
+  swapped.** A boot-time self-test image (uncommitted, `env:t2can_cantest`,
+  kept as `D:/mo-build/cantest.patch`) OTA'd through recovery, then 2.0 main
+  `12cf6b6` put back (HELLO image=main). CAN B (TWAI): RX idle high, driven
+  (pull-down does not move it), 0 lows in 300k samples; TX GPIO7 low -> RX
+  low 128/128 samples, high -> 0/128 (echo through the TD501MCAN); NO_ACK
+  self-rx 10/10, no error; normal mode one-shot x20: all ECC `0xD9` (ACK
+  slot, TX), TEC 8..128 then flat: ACK errors only. CAN A (MCP2518FD,
+  normal, one-shot): BDIAG1 `0x00040000` = NACKERR only, no NBIT0/NBIT1, TEC 8.
+  Both ports heard 0 frames and 0 RX errors in 3 s each, but benchsim mo-8428
+  had dropped off the network by then (TCP timeouts from ~02:45, then ARP
+  "host unreachable", not on 192.168.100.0/24): reverse tests not run.
+  Inference: the product run's TEC 240 / bus-off on mo-4580's B (and benchsim's
+  MCP TEC 248) need bit errors, i.e. a node's own dominant read back recessive
+  while the far node also drives; with a correct pair the far frames would be
+  received, with an open pair there are no bit errors: only reversed polarity
+  (H on L) gives bit errors with zero reception, and 60 Ω measures the same
+  either way. Where: the bench wiring (terminal pin 2 CANH, pin 3 CANL on
+  both boards, vendor schematic P1/P2); benchsim needs a power cycle.
+
 - **2026-12-15 (mo-4580 on USB, 2.0 main `f8acf96`): HELLO_ACK's `name`
   is garbage, sometimes not UTF-8.** `Link::Session::begin` keeps the
   pointer (`_name = name`, `src/link/LinkSession.h:97`) and `setup()` passes
