@@ -417,6 +417,19 @@ row before and after «Дозволити» (the clear button off, then on). Not
 at in the emulator or on the
 DUDU7 (the bench was held for the 2.0.2 release).
 
+**In the emulator's WebView, 2026-12-15 23:15** (the debug build, with
+`tools/fake_board.py`, which now answers `/api/obd`, the arm, and the
+engine's `17 FF 00` with two codes; `--moving` for a car that moves): the
+tab in the app's colours with 64-px rows, opening on the car's blocks; the
+block's menu by names; the VIN and a command screen with the arm's row, the
+button off; «Дозволити» armed through the real bridge («Запис дозволено ще 10
+хв», the button on); with the board saying "moving" the row turned to
+«зупиніться» by itself and Scan was greyed. «Моніторинг» showed "Engine:
+fault codes · live · 2": the poller on the car file, end to end. **Not seen:**
+Overview's faults line and its tap to the block. The emulator has no cloud
+token, and that line stands above it; the line's logic and the block handed to
+the page are unit-tested only.
+
 **Still not checked, and why** (the lines below this one were written before
 the emulator run): against a board. In the bench window the only board on the
 PC's USB was one in USB-serial mode (303A:1001); no MegaOpen board (303A:80C3)

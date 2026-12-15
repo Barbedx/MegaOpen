@@ -8,7 +8,8 @@ emulator without a board (docs/design/bench-avd.md).
 It speaks link protocol 3 (docs/design/mo-protocol-2.0.md) far enough for the
 app to bring its session up: HELLO -> HELLO_ACK (a main image, caps `http
 leds sig knob`) and LAST_WORDS, PING -> PONG, HTTP_REQ -> a small JSON reply
-(/api/status, else 404), LEDS / SIG_SET -> RESULT ok, any other request ->
+(/api/status, /api/obd with the arm, else 404), LEDS / SIG_SET -> RESULT ok, DIAG_REQ -> the
+engine (0x7E0) with two fault codes and nobody else, any other request ->
 RESULT no_cap. It adds the USB filler byte after a frame of 64*k bytes, as
 the board does, and drops the session after 3 s without a frame from the app
 after its HELLO (the board's "app gone"). Every frame in and out is logged.
@@ -27,6 +28,7 @@ LEDS, SIG_SET = 0x76, 0x74
 HELLO_ACK, PONG, LAST_WORDS, RESULT = 0x81, 0x82, 0x84, 0x8F
 HTTP_RESP, EVENT = 0x90, 0xA0
 FIN = 1
+DIAG_RESP = 0xF0
 OK, NO_CAP = 0, 3
 PROTO = 3
 NAMES = {HELLO: "HELLO", PING: "PING", REBOOT: "REBOOT", HTTP_REQ: "HTTP_REQ", HTTP_CLOSE: "HTTP_CLOSE",
@@ -65,6 +67,7 @@ class Session:
         self.http = {}
         self.seq = 0
         self.t0 = time.time()
+        self.armed_until = 0
 
     def send(self, t, chan=0, payload=b"", flags=FIN, quiet=False):
         with self.wlock:
@@ -90,16 +93,47 @@ class Session:
         head = data.split(b"\r\n", 1)[0].decode("latin-1")
         parts = head.split(" ")
         path = parts[1] if len(parts) > 1 else "/"
-        if path.startswith("/api/status"):
+        method = parts[0]
+        text = None
+        if path.startswith("/api/obd"):
+            # the adapter's state and the arm (WebUiMap.cpp): --moving refuses the arm as the board does
+            if method == "POST" and b'"arm":true' in data.replace(b" ", b""):
+                if self.args.moving:
+                    code, text = 403, "obd_moving"
+                else:
+                    self.armed_until = time.time() + 600
+            left = max(0, int(self.armed_until - time.time()))
+            if text is None:
+                code, body = 200, ({"ok": True} if method == "POST" else
+                                   {"on": True, "armed": left > 0, "armLeftS": left, "standing": not self.args.moving, "state": "idle"})
+        elif path.startswith("/api/status"):
             code, body = 200, {"fw": "2.0.0-fake", "boots": self.boot, "uptimeMs": int((time.time() - self.t0) * 1000),
                                "heap": 100000, "name": self.args.name, "fake": True}
         else:
             code, body = 404, {"err": "fake board: %s" % path}
-        b = json.dumps(body).encode()
-        resp = ("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n"
-                % (code, "OK" if code == 200 else "Not Found", len(b))).encode() + b
+        b = text.encode() if text is not None else json.dumps(body).encode()
+        resp = ("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n"
+                % (code, "OK" if code == 200 else "Refused", "text/plain" if text is not None else "application/json", len(b))).encode() + b
         for i in range(0, len(resp), 1024):
             self.send(HTTP_RESP, chan, resp[i:i + 1024], 0)   # keep-alive: no FIN, as the board's server
+
+    def diag_req(self, chan, p):
+        """DIAG_REQ (mo-protocol-2.0.md §10): the engine (0x7E0) answers its session, its ident and
+        `17 FF 00` with two codes (0235, 0300); any other ECU is silent (status 2, timeout)."""
+        tx, _rx, _timeout, n = struct.unpack("<IIHH", p[:12])
+        req = p[12:12 + n]
+        reply = None
+        if tx == 0x7E0:
+            if req == b"\x17\xFF\x00":
+                reply = bytes.fromhex("5702023520030060")
+            elif req[:1] == b"\x10":
+                reply = bytes([0x50]) + req[1:2]
+            elif req == b"\x21\x80":
+                reply = bytes.fromhex("6180") + bytes(22)
+        if reply is None:
+            self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 2, 0, 0, 0, 0, 0))
+        else:
+            self.send(DIAG_RESP, chan, struct.pack("<BBHHHI", 0, 0, len(reply), 0, 0, tx + 8) + reply)
 
     def frame(self, t, flags, chan, p):
         self.last = time.time()
@@ -118,6 +152,8 @@ class Session:
                 self.http_req(chan, bytes(self.http.pop(chan)))
         elif t in (HTTP_CLOSE, 0x20, 0x72):   # no reply: a socket closed, the beat, ELM text
             pass
+        elif t == 0x70:
+            self.diag_req(chan, p)
         elif t in (LEDS, SIG_SET):
             self.result(t, chan, OK)
         else:
@@ -190,6 +226,7 @@ def main():
     ap.add_argument("--port", type=int, default=7780)
     ap.add_argument("--name", default="MegaOpen-FAKE")
     ap.add_argument("--last-words", default="fake board: the run before ended cleanly")
+    ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
     args = ap.parse_args()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
