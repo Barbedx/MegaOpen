@@ -105,7 +105,7 @@ where.
   TXBOERR 23). Its "NBIT0" verdicts (ct1/ct2) say nothing; src/canprobe/CanProbe.cpp
   reads the right bits. Also: the vendor's std schematic render
   (D:/mo-build/t2can-sch/std.pdf, hi-1.png) draws an MCP2515 with a 16 MHz
-  crystal on CAN A, while both bench boards answer as an MCP2517/18FD at
+  crystal on CAN A, while the emulator (mo-8428) answers as an MCP2517/18FD at
   40.002 MHz (DEVID reads 0, CiNBTCFG 011E0707): that render is not these boards'.
 - **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
   link never ends.** `usb_link.py get`-style request of it on the rc main
