@@ -67,14 +67,17 @@ the topic must not start navigation.
 
 The setting «Відкривати маршрути в»: Auto, Google Maps, Waze, any map app (`geo:`).
 
-Order tried: the chosen app when installed; then Google Maps, then Waze, each
-only when installed (PackageManager; the manifest's `<queries>` names both);
-last a `geo:` intent. With «any map app» chosen: `geo:` alone.
+Order tried: the chosen app when installed; then **Waze, then Google Maps**
+(task #410, the owner 2026-12-15: Waze first; until then Google Maps came
+first), each only when installed (PackageManager; the manifest's `<queries>`
+names both); last a `geo:` intent. With «any map app» chosen: `geo:` alone. A
+named app passed over because it is missing is logged before the tries:
+`route: waze skipped (com.waze not installed)` (`NavLaunch.skipped`).
 
 | app | intent (ACTION_VIEW, NEW_TASK) |
 | --- | --- |
 | Google Maps | `google.navigation:q=lat,lng` or `q=<words>`, package `com.google.android.apps.maps` |
-| Waze | `waze://?ll=lat,lng&navigate=yes` or `waze://?q=<words>&navigate=yes`, package `com.waze` |
+| Waze | `https://waze.com/ul?ll=lat,lng&navigate=yes` or `https://waze.com/ul?q=<words>&navigate=yes` (Waze's official deep link, which the app claims), package `com.waze` |
 | any | `geo:lat,lng?q=lat,lng(<label>)` or `geo:0,0?q=<words>` |
 
 The named apps go by explicit package so com.syu's NaviFilter cannot step

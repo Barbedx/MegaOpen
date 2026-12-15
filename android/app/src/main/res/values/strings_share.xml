@@ -16,7 +16,7 @@
     <string name="sr_new_topic">Generate a new one</string>
     <string name="sr_app">Navigation</string>
     <string name="sr_app_label">Open routes in</string>
-    <string name="sr_app_auto">Auto: Google Maps, else Waze, else any map</string>
+    <string name="sr_app_auto">Auto: Waze, else Google Maps, else any map</string>
     <string name="sr_app_google">Google Maps</string>
     <string name="sr_app_waze">Waze</string>
     <string name="sr_app_geo">Any map app (geo: link)</string>

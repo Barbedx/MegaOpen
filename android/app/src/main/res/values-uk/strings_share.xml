@@ -16,7 +16,7 @@
     <string name="sr_new_topic">Згенерувати нову</string>
     <string name="sr_app">Навігація</string>
     <string name="sr_app_label">Відкривати маршрути в</string>
-    <string name="sr_app_auto">Авто: Google Maps, інакше Waze, інакше будь-яка карта</string>
+    <string name="sr_app_auto">Авто: Waze, інакше Google Maps, інакше будь-яка карта</string>
     <string name="sr_app_google">Google Maps</string>
     <string name="sr_app_waze">Waze</string>
     <string name="sr_app_geo">Будь-яка карта (посилання geo:)</string>

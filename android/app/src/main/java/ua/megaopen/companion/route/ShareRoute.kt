@@ -190,7 +190,9 @@ class ShareRoute(private val ctx: Context, private val settings: Settings, priva
          */
         fun open(ctx: Context, d: Destination, choice: NavApp): Pair<NavApp, String>? {
             val pm = ctx.packageManager
-            for (spec in NavLaunch.plan(choice, installed(ctx), d)) {
+            val have = installed(ctx)
+            for (a in NavLaunch.skipped(choice, have)) Log.i(TAG, "route: ${a.key} skipped (${a.pkg} not installed)")
+            for (spec in NavLaunch.plan(choice, have, d)) {
                 val i = Intent(Intent.ACTION_VIEW, Uri.parse(spec.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 spec.pkg?.let { i.setPackage(it) }
                 if (spec.pkg == null) {
