@@ -12,17 +12,21 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import ua.megaopen.companion.BuildConfig
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
@@ -45,9 +49,27 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
     private val _state = MutableStateFlow<State>(State.Unplugged)
     val state: StateFlow<State> = _state
 
-    private val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
+    // On first use: the bench (and its JVM test, BoardConnectionTest) never needs it.
+    private val um by lazy { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     private val openLock = Mutex()
     @Volatile private var asked: String? = null
+
+    /**
+     * The bench (debug builds only, docs/design/bench-avd.md): set, the board is
+     * the PC's tools/link_bridge.py on TCP instead of a USB device; everything
+     * above the [Pipe] stays as on the head unit. Never set in a release build.
+     */
+    @Volatile var bench: TcpPipe.Target? = null
+        set(v) {
+            val t = if (BuildConfig.DEBUG) v else null
+            if (t == field) return
+            field = t
+            // a session on the old way ends; none (the app's start): nothing to say
+            if (session?.closed == false) close(if (t == null) UNPLUGGED else BENCH)
+        }
+
+    /** The board is there to try: on USB, or the bench's bridge is set. */
+    fun plugged(): Boolean = bench != null || device() != null
 
     /** The board, if it is plugged in: our VID/PID and a vendor interface. */
     fun device(): UsbDevice? =
@@ -64,6 +86,7 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
      */
     suspend fun connect(): Boolean = openLock.withLock {
         session?.let { if (!it.closed) return@withLock it.up }
+        bench?.let { return@withLock connectBench(it) }
         val d = device() ?: run { _state.value = State.Unplugged; return@withLock false }
         if (!um.hasPermission(d)) {
             if (asked == d.deviceName) { _state.value = State.NoPermission; return@withLock false }
@@ -85,13 +108,31 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         true
     }
 
+    // The same session as on USB, its pipe a socket to the PC's bridge.
+    private suspend fun connectBench(t: TcpPipe.Target): Boolean {
+        _state.value = State.Connecting
+        val p = try {
+            withContext(Dispatchers.IO) { TcpPipe.connect(t) }
+        } catch (e: IOException) {
+            return fail("bench $t: ${e.message ?: e.javaClass.simpleName}")
+        }
+        val s = LinkSession(scope, p, _stats, _events, _mo, _foreign, ::ended)
+        session = s
+        val hello = s.open(Frames.Times.HELLO_USB_MS) ?: return false
+        Log.i(Bench.TAG, "HELLO $hello")
+        _state.value = State.Up(hello)
+        return true
+    }
+
     private fun fail(why: String): Boolean {
+        if (bench != null) Log.i(Bench.TAG, "failed: $why")
         _state.value = State.Failed(why)
         _stats.update { it.copy(lastError = why) }
         return false
     }
 
     private fun ended(why: String) {
+        if (BuildConfig.DEBUG && (bench != null || why == BENCH)) Log.i(Bench.TAG, "ended: $why")
         _state.value = when (why) {
             UNPLUGGED -> State.Unplugged
             OFF -> State.Off
@@ -163,5 +204,7 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         const val ACTION_PERMISSION = "ua.megaopen.companion.USB_PERMISSION"
         const val UNPLUGGED = "unplugged"
         const val OFF = "off"
+        /** The bench's target changed: the session on the old one ends. */
+        const val BENCH = "bench changed"
     }
 }

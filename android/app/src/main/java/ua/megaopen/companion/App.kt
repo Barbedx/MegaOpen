@@ -59,10 +59,11 @@ class App : Application() {
 class AppGraph(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(app, scope)
-    val usb = UsbLink(app, scope)
+    /** The board on USB; in a debug build also the bench's TCP bridge (link/Bench, docs/design/bench-avd.md). */
+    val usb = UsbLink(app, scope).also { it.bench = ua.megaopen.companion.link.Bench.load(app) }
     val ble = BleLink(app, scope)
     val usbSeen = UsbSeen(app, scope)
-    val connection = BoardConnection(app, scope, settings, usb, ble)
+    val connection = BoardConnection(scope, settings.values, usb, ble)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
     val boardLog = BoardLog(scope, connection)

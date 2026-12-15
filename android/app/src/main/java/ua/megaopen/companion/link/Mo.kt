@@ -326,6 +326,13 @@ object Mo {
     const val IMAGE_MAIN = "main"
     const val IMAGE_RECOVERY = "recovery"
 
+    /**
+     * HELLO_ACK's payload as JSON: UTF-8 with bad bytes replaced (a board's name is its own
+     * bytes; 2.0-rc1 sent stack garbage there), and an empty object for a payload that is no JSON.
+     */
+    fun helloJson(p: ByteArray): JSONObject =
+        try { JSONObject(String(p, Charsets.UTF_8)) } catch (e: Exception) { JSONObject() }
+
     fun hello(j: JSONObject): Hello {
         val caps = j.optJSONArray("caps")
         val rings = j.optJSONArray("rings")

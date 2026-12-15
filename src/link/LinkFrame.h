@@ -96,6 +96,24 @@ namespace Link
     constexpr size_t USB_PACKET = 64;
     constexpr size_t usbFiller(size_t n) { return n && n % USB_PACKET == 0 ? 1 : 0; }
 
+    // The board's name for HELLO_ACK, owned: a copy, never the caller's
+    // pointer (2.0-rc: setup() built the name in a stack buffer and the
+    // session kept the pointer, so HELLO_ACK sent whatever later reused that
+    // stack). Cut to fit, always terminated.
+    class BoardName {
+    public:
+        static constexpr size_t CAP = 40;   // "MegaOpen-XXXX", an apName up to 34
+        void set(const char* s)
+        {
+            size_t n = 0;
+            if (s) while (n < CAP - 1 && s[n]) { _s[n] = s[n]; ++n; }
+            _s[n] = 0;
+        }
+        const char* c_str() const { return _s; }
+    private:
+        char _s[CAP] = {};
+    };
+
     struct Frame {
         uint8_t        type;
         uint8_t        flags;

@@ -4,7 +4,9 @@
 docs/design/can-architecture.md §2.5 "Diagnostics by the database": the database
 lives in Companion only. This reads DDT4all's JSON files for the Mégane II
 (`../ddt-db/x84/*.json`, data, never code) and writes
-`android/app/src/main/assets/ddt/x84.json.gz`, one object:
+`android/app/src/main/assets/ddt/x84.json.gzip`, one object (`.gzip`, not
+`.gz`: the Android build unpacks a `.gz` asset and drops the extension, so the
+app's `Ddt.ASSET` would not be in the APK; DdtPackagedTest checks it):
 
     {"v": 1, "src": "ddt2000 x84", "ecus": [ECU, ...]}
 
@@ -38,7 +40,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'ddt', 'x84.json.gz')
+OUT = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'ddt', 'x84.json.gzip')
 READ_SIDS = {'21', '22', '17', '18', '1A', '12'}
 HEX = re.compile(r'^[0-9A-F]+$')
 

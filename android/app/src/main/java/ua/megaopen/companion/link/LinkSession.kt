@@ -173,7 +173,13 @@ class LinkSession(
             close("write")
             return null
         }
-        val j = withTimeoutOrNull(helloTimeoutMs) { h.await() } ?: run { close("no HELLO from the board"); return null }
+        // The session closed meanwhile (the pipe died, the link closed it) fails the wait with
+        // an IOException: this attempt ends, its caller (BoardConnection's loop) goes on.
+        val j = try {
+            withTimeoutOrNull(helloTimeoutMs) { h.await() }
+        } catch (e: IOException) {
+            return null
+        } ?: run { close("no HELLO from the board"); return null }
         // One protocol, no other: the app and the board update together (Settings › Update). The
         // recovery image is frozen: its own protocol, whatever the main's is.
         val p = j.optInt("proto")
@@ -210,7 +216,9 @@ class LinkSession(
         pipe.close()
         free.close()
         for (ch in chans) synchronized(ch) { ch.waiter?.completeExceptionally(IOException(why)); ch.waiter = null }
-        helloWait?.cancel()
+        // Not cancel(): a cancelled wait throws CancellationException out of open(), which ends
+        // the caller's coroutine (the connection loop stopped for good, BACKLOG 2026-12-14).
+        helloWait?.completeExceptionally(IOException(why))
         netJob?.wake { cancel = true }
         for (c in calls.values) c.done.completeExceptionally(IOException(why))
         calls.clear()
@@ -268,8 +276,7 @@ class LinkSession(
         stats.update { it.copy(rxFrames = it.rxFrames + 1) }
         when (f.type) {
             Frames.HELLO_ACK -> {
-                val j = try { JSONObject(String(f.payload)) } catch (e: Exception) { JSONObject() }
-                helloWait?.complete(j)
+                helloWait?.complete(Mo.helloJson(f.payload))
             }
             Frames.HTTP_RESP -> {
                 val ch = chans.getOrNull(f.chan and 0xF) ?: return

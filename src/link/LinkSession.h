@@ -94,7 +94,7 @@ namespace Link
         const char* tag() const { return _pipe.tag(); }
 
         // ---- the applink task --------------------------------------------
-        void begin(const char* name) { _name = name ? name : ""; }
+        void begin(const char* name) { _name.set(name); }   // copied: setup() passes a stack buffer
         void service(uint32_t now);
         bool busy() const;                      // a channel is open, a pull or the live stream runs: poll fast
         bool txBusy() const { return !txIdle() || _kickAgain; }   // a frame waits for room: poll every tick
@@ -166,7 +166,7 @@ namespace Link
         static void frameCb(const Frame& f, void* ctx) { static_cast<Session*>(ctx)->onFrame(f); }
 
         Pipe&        _pipe;
-        const char*  _name = "";
+        BoardName    _name;
         Parser       _parser;
         Chan         _ch[CHANS];
         uint8_t      _rx[RX_CHUNK];

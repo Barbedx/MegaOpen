@@ -129,4 +129,18 @@ class MoTest {
         assertFalse(rec.mainValid)
         assertEquals(emptyList<Mo.Ring>(), rec.rings)
     }
+
+    @Test fun aHelloWithABadNameStillReads() {
+        // The board's name as raw bytes that are no UTF-8 (2.0-rc1 sent stack garbage there).
+        val head = "{\"proto\":3,\"fw\":\"2.0.0\",\"tag\":\"v2.0.0-rc1\",\"name\":\"".toByteArray()
+        val tail = "\",\"image\":\"main\",\"boot\":7,\"caps\":[\"http\"]}".toByteArray()
+        val h = Mo.hello(Mo.helloJson(head + byteArrayOf(0xFF.toByte(), 0xC3.toByte(), 0x28, 0x80.toByte()) + tail))
+        assertEquals(3, h.proto)
+        assertEquals("v2.0.0-rc1", h.tag)
+        assertEquals(7L, h.boot)
+        assertTrue(h.name.contains('\uFFFD'))
+        assertEquals(setOf("http"), h.caps)
+        // No JSON at all: an empty hello, never a throw.
+        assertEquals(0, Mo.hello(Mo.helloJson(byteArrayOf(0x7B, 0xFF.toByte()))).proto)
+    }
 }

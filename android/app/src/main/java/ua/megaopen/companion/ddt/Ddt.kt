@@ -7,11 +7,15 @@ import java.util.zip.GZIPInputStream
 
 /**
  * The DDT2000 database's X84 subset (docs/design/can-architecture.md §2.5 "Diagnostics by the
- * database"), as `tools/gen_ddt_subset.py` writes it to `assets/ddt/x84.json.gz`: per ECU file its
+ * database"), as `tools/gen_ddt_subset.py` writes it to `assets/ddt/x84.json.gzip`: per ECU file its
  * ids, its read requests and their data items. Data only; the board never sees it.
  */
 object Ddt {
-    const val ASSET = "ddt/x84.json.gz"
+    /**
+     * The asset, gzipped. `.gzip`, never `.gz`: the build unpacks a `.gz` asset and stores it
+     * without the extension, and this name would not be in the APK (DdtPackagedTest).
+     */
+    const val ASSET = "ddt/x84.json.gzip"
 
     /** How a data item is shown: DDT's kinds. */
     enum class Kind { Number, Enum, Ascii, Hex, Binary }
