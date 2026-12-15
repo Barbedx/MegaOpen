@@ -26,13 +26,15 @@ val usbPid = 0x80C3
 // over tools/gen_pages.py), in the app's assets under page/. The app shows its own
 // copy when the board runs the same firmware or has no page (FEATURE_WEB_PAGE=0).
 val pageDir = layout.buildDirectory.dir("generated/page")
-val python = providers.environmentVariable("MO_PYTHON").getOrElse("python3")
+// MO_PYTHON, else the launcher: `py -3` on Windows (its python3 is often the Store stub), python3 elsewhere.
+val python: List<String> = providers.environmentVariable("MO_PYTHON").orNull?.let { listOf(it) }
+    ?: if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
 val exportPage by tasks.registering(Exec::class) {
     val repo = rootProject.projectDir.parentFile
     inputs.dir(File(repo, "web"))
     inputs.files(File(repo, "tools/gen_pages.py"), File(repo, "tools/export_page.py"), File(repo, "src/Version.h"))
     outputs.dir(pageDir)
-    commandLine(python, File(repo, "tools/export_page.py").path, pageDir.get().dir("page").asFile.path)
+    commandLine(python + listOf(File(repo, "tools/export_page.py").path, pageDir.get().dir("page").asFile.path))
 }
 tasks.named("preBuild") { dependsOn(exportPage) }
 
