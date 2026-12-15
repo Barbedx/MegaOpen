@@ -174,7 +174,9 @@ def _factory(target, source, env):
     if rc:
         print("factory: env:recovery did not build")
         return rc
-    recovery_bin = os.path.join(proj, ".pio", "build", "recovery", "firmware.bin")
+    # Next to this env's build dir: the same root, PLATFORMIO_BUILD_DIR or not
+    # (the subprocess inherits it; <project>/.pio was wrong under it).
+    recovery_bin = os.path.join(os.path.dirname(build), "recovery", "firmware.bin")
 
     manifest = {"chip": board.get("build.mcu"), "parts": []}
     written = []
