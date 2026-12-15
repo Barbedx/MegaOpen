@@ -33,6 +33,9 @@ map; this file is the "where do I look" index for a session in the car.
   (`www.andruxa@gmail.com`); check `git log -1 --format='%ae %ce'` before a push.
 - **Opening the USB serial port can reset the board.** Prefer the web log
   (`/api/logs`) over the COM port.
+- **Board vanished from USB / «Device Descriptor Request Failed» / error 43:**
+  `schtasks /run /tn MO-UsbHeal`, wait 5 s, read
+  `C:\ProgramData\mo-usb-heal\log.txt` (`tools/bench/README.md`). No admin needed.
 - **Every image keeps OTA.** Never flash a build without the web server/OTA.
 - `src/secrets.h` is gitignored (template: `src/secrets.example.h`). Never
   commit WiFi passwords.
