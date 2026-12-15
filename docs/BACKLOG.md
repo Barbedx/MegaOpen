@@ -17,6 +17,32 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (mo-4580 on USB, 2.0 main `f8acf96`): HELLO_ACK's `name`
+  is garbage, sometimes not UTF-8.** `Link::Session::begin` keeps the
+  pointer (`_name = name`, `src/link/LinkSession.h:97`) and `setup()` passes
+  its own stack buffer (`char name[40]`, `src/main.cpp` before
+  `AppLink::begin`), gone when `setup()` returns. Seen: `"name":""`, then
+  `"name":"MegaOpen\x9dc\\+\xc6"` (boot 1968), and `usb_link.py ota` ended in a
+  `UnicodeDecodeError` on the main image's HELLO after a good OTA. The app
+  parses the same JSON. Where: `src/link/LinkSession.h`, `src/main.cpp`.
+- **2026-12-15 (mo-4580): panics leave no new coredump.** Three diagnostic
+  2.0 images panicked three times each (boots 1951-1963, `reason=panic`);
+  the coredump partition (0xFF0000) still held an older image's dump (elf
+  `4f714a19…`), and BootLog's `[crash]` line reported that stale dump as the
+  last crash on every boot. Not explained: maybe the dump of ~16 tasks after
+  the USB link is up no longer fits 64 kB, maybe the panic path fails. The
+  panic text reached RTC only through a `--wrap=panic_print_*` diagnostic.
+  Where: `src/app/BootLog.cpp` (`[crash]` names the partition's dump, not
+  this image's), the partition table (`coredump`, 64 kB).
+- **2026-12-15 (bench): the benchsim (mo-8428, 192.168.100.110) and
+  mo-4580 hear nothing of each other on either bus.** benchsim: car (mcp)
+  tx 5.37 M, rx 0, tec 128-232; panel (twai) tx 37, rx 0, tec 128; WIRING
+  `straight`, `certain:false`. mo-4580 (2.0 `f8acf96`): `[can2]` frames=0,
+  health `panel` rxFrames 0 / `panel_unregistered`, its TWAI bus-off
+  (txerr 128, buserr 140) and `[AFFA] link down … recovered` every ~40 s;
+  the MO live stream (CAN_START, both buses, 5 s) gave 5 empty batches. So
+  no pair is connected (crossed A<->B would still show frames on the other
+  side). Where: the bench harness, not the firmware.
 - **2026-12-14 (review fixes, feat/2.0-impl): two blackbox points left
   open after the fixes.** (1) The erase stall that made the erase-ahead wait
   for a quiet CAN A (`Rings::Bb::Slots::eraseNow`) is inferred from the IDF
@@ -30,26 +56,6 @@ where.
   The recovery image now refuses 1.x images (`src/boot/ImageMark.h`), so the
   path needs a USB flash of 1.x.
 
-- **2026-12-14 (car board mo-4580, first 2.0 flash): the 2.0 main image
-  (`0c08c08`, and `2ee6a2d` the same) crashes in its first loop pass on this
-  board, every boot, so the guard leaves for recovery after three.** Coredump
-  (`dist/diag/mo-4580-2026-12-14-2.0-coredump.{bin,txt}`, decoded with
-  `D:/mo-build/2.0/megaopen-t2can.elf`): loopTask, LoadProhibited, excvaddr
-  0xc, `App::Panel::pump()` `src/app/PanelOwner.cpp:167` (`d.poll()`): the
-  CarminatDisplay object (heap, 0x3fcaae38, `new` in
-  `MegaOpen::createDisplay`) has its vtable pointer zeroed (a2=0x3fcaae38,
-  a8=0 before `l32i a8, a8, 12`). Nothing deletes it, so something wrote
-  over it (or freed it twice) between `createDisplay` and the first pump,
-  less than a second after boot. The same class as 1.23.4's loop on this
-  board (the entry below: knobs/hu TCBs overwritten), so suspect what this
-  board has and the bench has not: its NVS (migrated from cfgVer 13, a 116-
-  byte `knobs` blob, `dispType carminat`, `panelRole emulator`) and the
-  knob hardware (PCF8574 + LED rings); the knobs task is running in both
-  dumps (`KnobService.cpp:328`). Also: the recovery HELLO says `lw: 0`
-  after three crashes, so the main image's last words did not reach RTC
-  RAM or were not kept; and `fw` reads `1.23.7` in 2.0 builds. Where:
-  `src/app/PanelOwner.cpp`, `src/display/AffaPort.cpp`, `src/knobs/*`,
-  `src/cfg/Migrations.*`, `src/app/Rings.*`.
 - **2026-12-14 (car board mo-4580, full flash dump before the 2.0 flash):
   the boot loop on the board was 1.23.4, not 1.23.5, and it was memory
   corruption, not a task WDT from capwr's /cap scan.** Evidence, all from
@@ -76,6 +82,12 @@ where.
   run this code; recorded for the 1.23 line). Odometers in NVS before the
   flash: `odo` kmC=263462, svO=263323, svB=26400, svS=26250, svK=1 (no
   `km` key).
+  2026-12-15: ROOT CAUSE found on the 2.0 line (Done: «Screen::load built a
+  53 kB Profile on net_svc's stack»): 1.22.0..1.23.x have the same
+  `p = Profile();` in `Screen::load` (since `708b2dd`) and net_svc is in
+  `Screen::load` in these dumps; the TCB overwrites fit its memset. The 1.23
+  line is not fixed: a 1.23.x board with screenMode street (or any profile
+  redrawn at boot) loops the same way.
 - **2026-12-14 (merge of feat/2.0-app): the main image's HELLO_ACK named
   fewer caps than it serves, and the app gates on them.** The board's `caps`
   were `http can ring diag elm`, with no `bb` object, while §3 says "main: all
@@ -2450,6 +2462,29 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   hook, and an owner loop on `waitRx()` + `WakePacer` is the supported shape.
 
 ## Done
+
+- **The 2.0 main image's boot loop on mo-4580 (and 1.23.4's): `Screen::load`
+  built a 53 kB `Profile` on net_svc's stack** (finding 2026-12-14; `f8acf96`).
+  The board's screenMode is street, so at boot net_svc loads the built-in
+  "street" profile (ScreenStore refresh); `p = Profile();` made a 53,540-byte
+  temporary on a 6 kB stack and its memset ran from 0x3fcaa1c8 up over the
+  knobs/hu/ui stacks and TCBs and the panel's CarminatDisplay (the zeroed
+  vtable in `Panel::pump`). The bench never loads a profile at boot. Proof:
+  the panic text kept in the RTC last words by a diagnostic image, "Stack
+  canary watchpoint triggered (net_svc)", PC in ROM memset, A2=0x3fcaa1c8,
+  A3=0, A4=0xd124, caller `Screen::load` (ScreenProfile.cpp:568); a store
+  watchpoint on the vtable never fired (the zeroing came from the memset in
+  net_svc's overflowed frame on core 0) and the end-of-stack watchpoint
+  fires only when the memset reaches it, after the damage. Fixed: built in
+  place (frame 672 B); `test_loading_a_profile_fits_net_svcs_stack` measures
+  load()'s stack, 56,208 B before. The knobs blob lead was not it: 116 B is
+  `Knobs::Config::BLOB_SIZE`, and `Preferences::getBytes` refuses a longer
+  blob. On the board after the fix: main up 296 s and 216 s, the street
+  profile drawn at 0.9 s, `crashes` unchanged. Also: the recovery image no
+  longer overwrites the main image's last words (its RTC no-init now
+  reserves them at 0x50000000; before, the IDF's `s_rtc_last_ticks` sat on
+  their header), so a main boot after recovery sends them (seen: `lw` 4029);
+  recovery's own `lw` stays 0 (it sends none).
 
 - **No capture of an engine start at power-on** (finding 2026-12-13; 1.23.5):
   `Capture::begin()` no longer reads /cap in `setup()`; capwr does it first,
