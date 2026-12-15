@@ -68,6 +68,14 @@ class AttentionTest {
         assertNull(kind(u = UpdateState.Running("v1.20.7", emptyList(), ua.megaopen.companion.update.Step.BoardRecovery, 10)))
     }
 
+    @Test fun noCloudTokenIsSaidFirstAndLeadsToTheCloudPage() {
+        // owner 2026-12-15: with no token no log leaves the car; said before even «no board»
+        val a = attention(State.Searching, all, s, UpdateState.Available(plan, null), false, cloudToken = false)
+        assertEquals(Attention.Kind.NoCloudToken, a?.kind)
+        assertEquals(Dest.Settings(SettingsPage.Cloud), a?.dest)
+        assertEquals(Attention.Kind.NoBoard, attention(State.Searching, all, s, idle, false, cloudToken = true)?.kind)
+    }
+
     @Test fun importanceIsTheEnumsOrder() {
         val worst = attention(State.Searching, Permissions.Status(emptySet()), s, UpdateState.Available(plan, null), true)
         assertEquals(Attention.Kind.NoBoard, worst?.kind)

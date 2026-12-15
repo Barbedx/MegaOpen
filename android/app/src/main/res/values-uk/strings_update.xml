@@ -8,6 +8,9 @@
     <string name="update_pre_note">Ще й кандидати в реліз, до фінальної версії</string>
     <string name="update_check">Перевірити</string>
     <string name="update_go">Оновити</string>
+    <string name="update_offer_title">Є %1$s. Оновити?</string>
+    <string name="update_offer_board">Плата: %1$s</string>
+    <string name="update_later">Пізніше</string>
     <string name="update_idle">Ще не перевірено</string>
     <string name="update_checking">Перевіряю GitHub і плату…</string>
     <string name="update_up_to_date">Найновіша: %1$s</string>

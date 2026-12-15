@@ -15,11 +15,13 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(val kind: Kind, val dest: Dest) {
     /** By importance: the first that holds wins. */
-    enum class Kind { NoBoard, BoardLost, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
+    enum class Kind { NoCloudToken, NoBoard, BoardLost, NoOverlay, NoMediaAccess, NoMic, JournalPending, UpdateReady }
 }
 
 /**
  * The most important problem, or null. Pure (AttentionTest).
+ *  - [Attention.Kind.NoCloudToken]: «Хмара» has no GitHub token, so neither the board's nor the app's
+ *    logs leave the head unit (owner, 2026-12-15) → settings/cloud; first, as nothing else is seen without it;
  *  - [Attention.Kind.NoBoard]: searching, not found, or the one allowed way is not up
  *    (never while Starting) → settings/connection;
  *  - [Attention.Kind.BoardLost]: the WiFi board stopped answering → settings/connection;
@@ -40,11 +42,13 @@ fun attention(
     update: UpdateState,
     playing: Boolean,
     journalPending: Boolean = false,
+    cloudToken: Boolean = true,
 ): Attention? {
     fun missing(k: Permissions.Kind) = !perms.has(k) && k !in perms.unavailable
     val connection = Dest.Settings(SettingsPage.Connection)
     val permissions = Dest.Settings(SettingsPage.Permissions)
     return when {
+        !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Searching || state is BoardConnection.State.NotFound ||
             state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, connection)
         state is BoardConnection.State.Lost -> Attention(Attention.Kind.BoardLost, connection)

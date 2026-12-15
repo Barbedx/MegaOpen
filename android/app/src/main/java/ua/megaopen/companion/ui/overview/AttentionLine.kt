@@ -32,6 +32,7 @@ import ua.megaopen.companion.ui.shell.SettingsPage
 /** What the line says for [kind]. */
 @StringRes
 fun attentionText(kind: Attention.Kind): Int = when (kind) {
+    Attention.Kind.NoCloudToken -> R.string.att_no_token
     Attention.Kind.NoBoard -> R.string.att_no_board
     Attention.Kind.BoardLost -> R.string.att_board_lost
     Attention.Kind.NoOverlay -> R.string.att_no_overlay
@@ -47,6 +48,7 @@ fun destText(dest: Dest): Int = when ((dest as? Dest.Settings)?.page) {
     SettingsPage.Connection -> R.string.page_connection
     SettingsPage.Permissions -> R.string.page_permissions
     SettingsPage.Updates -> R.string.page_updates
+    SettingsPage.Cloud -> R.string.cl_page
     else -> R.string.sec_settings
 }
 

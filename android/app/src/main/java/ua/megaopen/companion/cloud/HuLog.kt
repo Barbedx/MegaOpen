@@ -21,16 +21,19 @@ import java.util.TimeZone
  * The app's own log, to GitHub with or without a board (owner, 2026-12-15: in the car the board
  * on USB showed nothing and the app had never sent a line, so nobody could see why). Every line
  * the app says ([ua.megaopen.companion.board.BoardLog.say] and the USB, link, network and cloud
- * events the graph feeds in) goes to `filesDir/hu-log/<run>/log-NNN.txt` first, then through the
+ * events [HuEvents] feeds in) goes to `filesDir/hu-log/<run>/log-NNN.txt` first, then through the
  * [Outbox] (category Logs, the same token and switch as the board's logs) to
  * `<repo>/<device>/<day>/<run>/log-NNN.txt`, [device] being this head unit's own folder
  * `hu-XXXXXX` ([deviceOf]), never a board's.
  *
- * A copy goes at [flushSoon] (the start, a USB event; a few seconds later, so the lines that
- * follow go with it), every [PERIOD_MS] while the log grew, and when a part reaches [PART_MAX].
- * With no network the copy waits in the Outbox's files; the lines after the last copy wait in
- * this run's files and are handed over at the next start, so a killed process loses none.
- * Tokens and passwords are cut out of every line ([scrub]).
+ * One piece, one file, one commit: a [flush] hands over only the lines since the last one, as
+ * the next numbered piece, and the next lines start a new one; nothing already sent is sent
+ * again. A flush comes every [PERIOD_MS] while lines came, and sooner ([flushSoon]) at the start,
+ * on a USB event and for a crash's lines (handed over at the next start), never twice within
+ * [MIN_GAP_MS]; a piece that reaches [PART_MAX] is handed over at once. With no network the
+ * pieces wait in the Outbox's files; the lines of a killed run wait in its folder here and are
+ * handed over at the next start. Tokens, passwords, SSIDs, addresses and host names are cut
+ * out of every line ([scrub]).
  */
 class HuLog(private val dir: File, private val outbox: Outbox, val device: String,
             private val now: () -> Long = System::currentTimeMillis) {
@@ -40,15 +43,15 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
     private val runAt = now()
     /** This run's folder: local and on GitHub (under the day). */
     val run: String = runName(runAt)
-    private var part = 0
+    /** The piece being written; every earlier one went to the Outbox. */
+    @Volatile private var part = 0
     private var size = 0L
-    /** The part's length at its last copy to the Outbox; -1: never copied. */
-    private var sent = -1L
+    private var flushedAt = Long.MIN_VALUE / 2
 
     /** Queue one line (any thread, never blocks). */
     fun line(text: String) { lines.trySend(text) }
 
-    /** A copy to GitHub in [afterMs] (later kicks within it go with the same copy). */
+    /** A flush in [afterMs] (later kicks within it go with the same piece). */
     fun flushSoon(afterMs: Long = SOON_MS) { kicks.trySend(afterMs) }
 
     fun start(scope: CoroutineScope) {
@@ -59,41 +62,42 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
         scope.launch {
             while (true) {
                 val after = withTimeoutOrNull(PERIOD_MS) { kicks.receive() }
-                if (after != null) delay(after)
+                if (after != null) {
+                    delay(after)
+                    val wait = flushedAt + MIN_GAP_MS - now()
+                    if (wait > 0) delay(wait)
+                }
                 flush()
             }
         }
     }
 
-    /** One line into this run's part, a new part past [PART_MAX] (the full one goes to the Outbox). */
+    /** One line into the piece; a piece at [PART_MAX] goes to the Outbox and the next one starts. */
     suspend fun write(text: String) = lock.withLock {
         val l = stamp(now()) + " " + scrub(text).replace('\n', ' ').take(LINE_MAX) + "\n"
         withContext(Dispatchers.IO) {
-            if (size >= PART_MAX) {
-                copy()
-                part++
-                size = 0
-                sent = -1
-            }
             val f = partFile(run, part)
             f.parentFile?.mkdirs()
             f.appendText(l)
             size += l.toByteArray().size
+            if (size >= PART_MAX) handOver()
         }
     }
 
-    /** This part to the Outbox now if it grew since its last copy. */
-    suspend fun flush() = lock.withLock { withContext(Dispatchers.IO) { copy() } }
+    /** The lines since the last flush to the Outbox, as the next piece; nothing when none came. */
+    suspend fun flush() = lock.withLock { withContext(Dispatchers.IO) { handOver() } }
 
-    private suspend fun copy() {
+    private suspend fun handOver() {
         val f = partFile(run, part)
-        if (!f.exists() || f.length() == sent) return
-        val b = f.readBytes()
-        outbox.add(Cloud.Cat.Logs, device, remote(run, runAt, part), b)
-        sent = b.size.toLong()
+        if (!f.exists() || f.length() == 0L) return
+        outbox.add(Cloud.Cat.Logs, device, remote(run, runAt, part), f.readBytes())
+        f.delete()
+        part++
+        size = 0
+        flushedAt = now()
     }
 
-    /** What the runs before this one left (killed between two copies): every part to the Outbox whole, then gone here. */
+    /** What the runs before this one left (killed between two flushes): each piece to the Outbox, then gone here. */
     suspend fun handOverOldRuns() {
         val old = withContext(Dispatchers.IO) { dir.listFiles()?.filter { it.isDirectory && it.name != run }.orEmpty() }
         for (r in old.sortedBy { it.name }) {
@@ -101,15 +105,15 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
             val parts = withContext(Dispatchers.IO) { r.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") }.orEmpty() }
             for (p in parts.sortedBy { it.name }) {
                 val n = p.name.removePrefix("log-").removeSuffix(".txt").toIntOrNull() ?: continue
-                outbox.add(Cloud.Cat.Logs, device, remote(r.name, at, n), withContext(Dispatchers.IO) { p.readBytes() })
+                if (p.length() > 0) outbox.add(Cloud.Cat.Logs, device, remote(r.name, at, n), withContext(Dispatchers.IO) { p.readBytes() })
             }
             withContext(Dispatchers.IO) { r.deleteRecursively() }
         }
     }
 
     /**
-     * The app is dying of [e]: written straight into this run's part, no queue, no lock (the
-     * process ends next). The next start hands it over with the rest ([handOverOldRuns]).
+     * The app is dying of [e]: written straight into this run's piece, no queue, no lock (the
+     * process ends next). The next start hands it over first thing ([handOverOldRuns]).
      */
     fun crash(thread: String, e: Throwable) {
         try {
@@ -123,10 +127,13 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
     private fun partFile(run: String, n: Int) = File(File(dir, run), partName(n))
 
     companion object {
-        /** A part is cut here: GitHub takes it whole on every copy. */
+        /** A piece is handed over here even before its flush. */
         const val PART_MAX = 256L * 1024
         const val LINE_MAX = 400
-        const val PERIOD_MS = 3 * 60_000L
+        /** The routine flush: at most four commits an hour while the app talks. */
+        const val PERIOD_MS = 15 * 60_000L
+        /** No two flushes closer than this, whatever kicks them (a USB port that flaps). */
+        const val MIN_GAP_MS = 60_000L
         const val SOON_MS = 8_000L
         private const val QUEUE = 2048
 
@@ -145,22 +152,50 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
 
         fun partName(n: Int) = "log-%03d.txt".format(n)
 
-        /** Where a part goes under the device's folder: `<day>/<run>/log-NNN.txt`. */
+        /** Where a piece goes under the device's folder: `<day>/<run>/log-NNN.txt`. */
         fun remote(run: String, runAt: Long, n: Int) = fmt("yyyy-MM-dd").format(Date(runAt)) + "/$run/" + partName(n)
 
         /** A line's time: the local date and time with its offset, to the millisecond. */
         fun stamp(ms: Long): String = fmt("yyyy-MM-dd HH:mm:ss.SSSZ").format(Date(ms))
+
+        /** Addresses kept as they are: loopback and the board's own AP (CLAUDE.md, not anyone's network). */
+        private val KEEP_IPS = setOf("127.0.0.1", "192.168.4.1", "0.0.0.0")
+        /** GitHub's own hosts say nothing about the owner. */
+        private val KEEP_HOSTS = setOf("api.github.com", "github.com", "objects.githubusercontent.com")
 
         private val SECRETS = listOf(
             Regex("""\bgh[pousr]_[A-Za-z0-9]{16,}"""),
             Regex("""\bgithub_pat_[A-Za-z0-9_]{16,}"""),
             Regex("""(?i)\b(bearer)(\s+)[^\s,;]+"""),
             Regex("""(?i)\b(token|authorization|pass|password|passwd|psk|secret|api_?key)(\s*[:=]\s*)[^\s,;]+"""),
+            Regex("""(?i)\b(b?ssid)(\s*[:=]?\s*)("[^"]*"|[^\s,;]+)"""),
         )
+        private val URL_HOST = Regex("""(?i)\b(https?|wss?|ftp)://([^/\s:?#]+)""")
+        private val HOST_PORT = Regex("""(?i)\b((?:[a-z0-9-]+\.)+[a-z]{2,}):(\d{1,5})\b""")
+        private val LOCAL_HOST = Regex("""(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|home|internal)\b""")
+        private val IPV4 = Regex("""(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])""")
+        private val IPV6 = Regex("""(?i)(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])""")
+        private val MAC = Regex("""(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b""")
+        private val EMAIL = Regex("""(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b""")
 
-        /** A line with anything that looks like a token or a password cut out. Pure. */
-        fun scrub(s: String): String = SECRETS.fold(s) { acc, r ->
-            r.replace(acc) { m -> if (m.groupValues.size > 2) m.groupValues[1] + m.groupValues[2] + "***" else "***" }
+        /**
+         * A line with anything that looks like a token, a password, a WiFi name, an address
+         * (IP, MAC, e-mail) or a host name cut out. Pure. Package names (`com.syu.ms`) stay:
+         * a host is masked where it reads as one (a URL, `host:port`, a local domain).
+         */
+        fun scrub(s: String): String {
+            var t = SECRETS.fold(s) { acc, r ->
+                r.replace(acc) { m -> if (m.groupValues.size > 2) m.groupValues[1] + m.groupValues[2] + "***" else "***" }
+            }
+            t = MAC.replace(t, "xx:xx:xx:xx:xx:xx")
+            t = EMAIL.replace(t, "***@***")
+            t = URL_HOST.replace(t) { m -> if (m.groupValues[2].lowercase() in KEEP_HOSTS) m.value else m.groupValues[1] + "://<host>" }
+            t = HOST_PORT.replace(t) { m -> if (m.groupValues[1].lowercase() in KEEP_HOSTS) m.value else "<host>:" + m.groupValues[2] }
+            t = LOCAL_HOST.replace(t, "<host>")
+            t = IPV4.replace(t) { m -> if (m.value in KEEP_IPS || m.groupValues.drop(1).any { it.toInt() > 255 }) m.value else "x.x.x.x" }
+            // an IPv6 address has "::" or a hex letter; a time (18:49:42) has neither
+            t = IPV6.replace(t) { m -> if ("::" in m.value || m.value.any { it in "abcdefABCDEF" }) "x::x" else m.value }
+            return t
         }
     }
 }

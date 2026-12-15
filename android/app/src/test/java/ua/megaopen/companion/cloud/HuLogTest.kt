@@ -44,19 +44,47 @@ class HuLogTest {
         assertEquals(null, cloud.gate(Cloud.Cat.Logs, "hu-abc123"))
     }
 
-    @Test fun aCopyGoesOnlyWhenTheLogGrew() = runTest {
+    @Test fun eachFlushSendsOnlyTheNewLinesAsTheNextPiece() = runTest {
         val cloud = Cloud(MapStore(tok = "t"), FakeGitHub())
         val out = tmp.newFolder("out")
         val log = HuLog(tmp.newFolder("hu"), Outbox(out, backgroundScope, cloud, {}), "hu-1") { t0 }
+        fun piece(n: Int) = File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, n))
         log.write("one")
         log.flush()
-        val f = File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, 0))
-        f.delete()                                   // sent
+        assertTrue(piece(0).readText().endsWith("one\n"))
         log.flush()
-        assertFalse(f.exists())                      // nothing new: no copy
+        assertFalse(piece(1).exists())               // nothing new: no piece, no commit
         log.write("two")
         log.flush()
-        assertTrue(f.readText().endsWith("two\n"))   // the whole part, again
+        val second = piece(1).readText()
+        assertTrue(second.endsWith("two\n"))
+        assertFalse(second, second.contains("one"))  // never sent again
+        assertEquals(1, second.lines().count { it.isNotEmpty() })
+    }
+
+    /** The whole way: HuLog → Outbox's own drain → GitHub's contents API, under hu-…, no board met. */
+    @Test fun endToEndThePiecesReachGitHubUnderTheHeadUnitsFolder() = runTest {
+        val gh = FakeGitHub()
+        val cloud = Cloud(MapStore(tok = "t"), gh)
+        val outbox = Outbox(tmp.newFolder("out"), backgroundScope, cloud, {})
+        outbox.start()
+        val log = HuLog(tmp.newFolder("hu"), outbox, "hu-abc123") { t0 }
+        log.write("companion started")
+        log.write("usb: came 303A:4002 \"MegaOpen\"")
+        log.flush()
+        log.write("usb link: failed: claim")
+        log.flush()
+        val p0 = "hu-abc123/" + HuLog.remote(log.run, t0, 0)
+        val p1 = "hu-abc123/" + HuLog.remote(log.run, t0, 1)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(10_000) { while (gh.files[p1] == null) kotlinx.coroutines.delay(20) }
+        }
+        assertEquals("", cloud.config.device)                          // no board was ever met
+        assertTrue(String(gh.files[p0]!!.bytes).contains("usb: came 303A:4002"))
+        assertEquals(1, String(gh.files[p1]!!.bytes).lines().count { it.isNotEmpty() })
+        // one PUT per piece: each flush is one commit, nothing rewritten
+        assertEquals(2, gh.calls.count { it.startsWith("PUT ") })
+        assertTrue(gh.calls.all { it.substringAfter(' ').startsWith("hu-abc123/") })
     }
 
     @Test fun aFullPartGoesWholeAndANewOneStarts() = runTest {
@@ -67,8 +95,10 @@ class HuLogTest {
         var n = 0
         while (!File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, 0)).exists()) { log.write(line); n++ }
         assertTrue(n > HuLog.PART_MAX / (HuLog.LINE_MAX + 64))
+        assertFalse(File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, 1)).exists())
+        log.write(line)
         log.flush()
-        assertTrue(File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, 1)).readText().contains("xxx"))
+        assertEquals(1, File(out, "logs/hu-1/" + HuLog.remote(log.run, t0, 1)).readText().lines().count { it.isNotEmpty() })
     }
 
     @Test fun whatAKilledRunLeftGoesAtTheNextStart() = runTest {
@@ -117,6 +147,27 @@ class HuLogTest {
         assertFalse(text, text.contains("megaopen123"))
         assertTrue(text, text.contains("pass=***"))
         assertEquals("Bearer *** refused", HuLog.scrub("Bearer abc.def refused"))
+    }
+
+    @Test fun wifiNamesAddressesAndHostsAreMasked() {
+        assertEquals("wifi ssid=*** up", HuLog.scrub("wifi ssid=HomeNet-5G up"))
+        assertEquals("SSID: *** joined", HuLog.scrub("SSID: \"My Flat\" joined"))
+        assertEquals("board: lost (x.x.x.x:80)", HuLog.scrub("board: lost (192.168.100.97:80)"))
+        assertEquals("on WiFi, x.x.x.x fw 2.0.1", HuLog.scrub("on WiFi, 10.0.0.5 fw 2.0.1"))
+        assertEquals("route from https://<host>/topic/abc", HuLog.scrub("route from https://ntfy.example.org/topic/abc"))
+        assertEquals("api at <host>:8443 down", HuLog.scrub("api at my-server.example.com:8443 down"))
+        assertEquals("board <host> found", HuLog.scrub("board megaopen.local found"))
+        assertEquals("ble xx:xx:xx:xx:xx:xx paired", HuLog.scrub("ble AC:67:B2:3C:54:0E paired"))
+        assertEquals("v6 x::x up", HuLog.scrub("v6 fe80::1c2b:3cff:fe4d:5e6f up"))
+        assertEquals("mail ***@*** set", HuLog.scrub("mail someone@example.com set"))
+        // what is no one's: the board's own AP, loopback, GitHub
+        assertEquals("AP 192.168.4.1, bench 127.0.0.1:18080, https://api.github.com/repos",
+            HuLog.scrub("AP 192.168.4.1, bench 127.0.0.1:18080, https://api.github.com/repos"))
+    }
+
+    @Test fun scrubLeavesTimesVersionsAndPackagesAlone() {
+        val s = "at 18:49:42 fw 2.0.1 build UE1A.230829.050, com.syu.ms 1.2 (12), usb 303A:4002, ua.megaopen.companion.dev"
+        assertEquals(s, HuLog.scrub(s))
     }
 
     @Test fun scrubLeavesOrdinaryWordsAlone() {

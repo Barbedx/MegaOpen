@@ -28,9 +28,14 @@ where.
   classes, permission), the USB link's steps (permission asked/answered, open,
   claim), the way to the board, each HELLO, the network and the cloud's waits
   go to `hu-XXXXXX/<day>/<run>/log-NNN.txt` through the same Outbox and token.
-  Still open: (1) nothing goes while «Хмара» has no token on the head unit (the
-  log says `NO TOKEN`, but only on the HU); (2) the app does not look for its
-  own update by itself: only «Оновлення» › check, which works without a board.
+  Each flush is one new piece (only the lines since the last), every 15 min
+  while lines come, sooner at the start and on USB events, never two within a
+  minute; SSIDs, IPs, hosts, MACs and e-mails are masked. No token: the
+  overview's line says «Хмара: нема токена, логи не йдуть» (first, before «no
+  board»). Same day, same branch: the app looks for its update by itself
+  (30 s after the start, then daily) and asks «Є vX.Y.Z. Оновити?». Still
+  open: the question shows in MainActivity only, not over CarActivity's full
+  screen; a debug build (`2.0.1-dev`) is offered the release of its own number.
 
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the

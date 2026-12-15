@@ -98,7 +98,7 @@ class AppGraph(app: Application) {
     val permissions = Permissions(app)
     val updater = Updater(app)
     /** The update off the screen: survives leaving the Updates page. */
-    val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
+    val update = UpdateRunner(app, scope, settings, connection, updater, permissions).also { it.startAuto(boardLog::say) }
     /** «Хмара»: the GitHub token, the repository, the switches; every file to GitHub goes through it (cloud/Cloud). */
     val cloud = ua.megaopen.companion.cloud.Cloud(app)
     /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
@@ -169,9 +169,10 @@ class AppGraph(app: Application) {
     @OptIn(FlowPreview::class)
     val attention: StateFlow<Attention?> =
         combine(connection.state, permissions.status, settings.values, update.state,
-            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } }) { a, b -> a to b },
-        ) { st, p, s, u, (playing, pending) ->
-            attention(st, p, s, u, playing, pending)
+            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } },
+                cloud.state.map { it.config.hasToken }) { a, b, t -> Triple(a, b, t) },
+        ) { st, p, s, u, (playing, pending, token) ->
+            attention(st, p, s, u, playing, pending, token)
         }
             .distinctUntilChanged()
             .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }

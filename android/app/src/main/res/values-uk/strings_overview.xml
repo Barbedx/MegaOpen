@@ -15,6 +15,7 @@
     <string name="att_no_media">Немає доступу до медіа</string>
     <string name="att_no_mic">Немає мікрофона для ритму</string>
     <string name="att_update">Є оновлення</string>
+    <string name="att_no_token">Хмара: нема токена, логи не йдуть</string>
 
     <!-- the blocks -->
     <string name="ov_learning">Вчу шини: %1$d %%</string>
