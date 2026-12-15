@@ -17,6 +17,35 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (2.0.0 release check B): Companion cannot flash the board
+  through the recovery: its OTA_CHUNKs leave out of order.** AVD mo_bench +
+  link_bridge, mo-4580 in recovery (dd5ebcf), app 1fbfdcd debug on the rc
+  channel, v2.0.0-rc1's t2can bin: three tries, each `Stopped at «Board:
+  writing»: chunk: 33 resends` at ~20-30 %. A sniffing copy of the bridge
+  (D:/mo-build/rel200/sniff.log) shows the app writing `CHUNK chan=8 off=3060`
+  before `chan=7 off=2040`; the board answers `ota_offset` and every restart
+  reorders again. Cause: `BoardFlash.send` starts each chunk in its own
+  `async`, whose `port.result` -> `LinkSession.call` sends from
+  `withContext(Dispatchers.IO)`: the writeLock serialises the writes, not
+  their order. The same code runs on the head unit over USB. The dead
+  transfer left ota_0 invalid (`main:false`, by design); `usb_link.py ota`
+  (one writer, in order) wrote the same board in 8.2 s. Where:
+  android/.../update/BoardFlash.kt (send), link/LinkSession.kt (call).
+- **2026-12-15 (2.0.0 release build): `lintRelease` fails, 3 errors**
+  (release.yml runs it; the local release did not): MicDiag.kt:120
+  MissingPermission (checked at :114, lint does not see it); canview/
+  CaptureView.kt:85 `ThreadLocal.withInitial` needs API 26, minSdk is 24 (a
+  crash on Android 7 head units); AndroidManifest.xml:41 QUERY_ALL_PACKAGES.
+  Report: D:/mo-build/gradle/out-wt-fw/_app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt.
+- **2026-12-15 (2.0.0 release check A): a 1.23.x app with a typed board
+  address never offers the 2.0 APK.** v1.23.4/1.23.7 BoardConnection keeps a
+  `WifiBoard` for a typed `host` even when it does not answer; UpdateRunner.check()
+  then calls `boardIs` (`/api/fw`) first, which throws, and the state is
+  Failed before the plan is read. With Auto and no typed address the board is
+  null (USB closes on `proto` 3 != 2, 2.0 has no WiFi, the recovery's httpd has
+  no `/api/status`), the plan is app-only and the APK installs (same key,
+  versionCode 20000 > 12307). Workaround for such a head unit: clear the
+  address, or install the APK by hand. Where: v1.23.x android/.../board/BoardConnection.kt, update/UpdateRunner.kt.
 - **2026-12-15 (bench-can2): the climate box shows `Set 27.5C` while the
   emulator's setpoint is 20.** Glass `CLIMATE 12C / Cabin now 23.5C / Set
   27.5C Fan ...` (D:/mo-build/bench-can2/item2-glass-box-climate-crop.png);
