@@ -10,8 +10,9 @@ import ua.megaopen.companion.link.Mo
  * scheduler), one request in flight, each client at its own pace. [next] gives the request to
  * send now (the highest client with one due) and holds the queue until [done]. A refusal that
  * says "not now" (the board busy, a quiet or faulted bus, the adapter off, the board's other
- * image) or a lost link holds the whole queue for a while and the client is not told: the same
- * request comes again. Any other reply goes to its client. Pure: PollSchedulerTest.
+ * image) or a lost link holds the whole queue for a while; the same request comes again. The
+ * client is not handed the reply, but one refused for more than "busy" shows `refused` and the
+ * code in «Моніторинг» until it is answered. Any other reply goes to its client. Pure: PollSchedulerTest.
  */
 class PollScheduler(val clients: List<PollClient>) {
     class Pick(val client: PollClient, val req: DiagReq)
@@ -44,8 +45,10 @@ class PollScheduler(val clients: List<PollClient>) {
         if (hold > 0) {
             holdUntil = now + hold
             held = when (r) { is DiagReply.Refused -> r.name; is DiagReply.Lost -> r.why; else -> "" }
+            if (r is DiagReply.Refused && r.code != Mo.OBD_BUSY) p.client.refused(r.name)
             return
         }
+        p.client.answered()
         p.client.done(p.req, r, now, sig)
     }
 

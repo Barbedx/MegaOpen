@@ -9,7 +9,7 @@
 // the bus and runs one of these at a time beside its own reads (one queue);
 // nothing here touches the hardware.
 //
-// The policy (owner, form #325):
+// The policy (owner, form #325; decision 9b of megaopen-2.0.md §14):
 //   * read tier, allowed whenever the adapter is switched on: `10 C0`,
 //     `10 81` (and UDS `10 01` / `10 03`), `3E`, `21`, `22`, `17`, `18`, `19`,
 //     `1A`, `12`, OBD-II modes 01 02 03 05 06 07 09 0A;
@@ -20,6 +20,10 @@
 //   * never: everything else, by name 34-37 (flashing), programming sessions
 //     (`10 02` / `10 85` / `10 86` / `10 FA` ...), `28`, `85`, `11 40`;
 //   * functional 0x7DF only for modes 01, 03, 07, 09.
+// The app's own polls (DIAG_REQ, decision 9: the app owns what and when, its
+// per-block switches the opt-ins) need no adapter switch for the read tier
+// on a physical pair (appRead()); everything else of theirs, and every ELM
+// session (an external app), only with the adapter on, as above.
 // Addresses: 11-bit physical pairs of the Mégane II (X84) only, from the DDT
 // files (`../ddt-db/x84`, send_id/recv_id); never 29-bit, never an id under
 // 0x700 (pyren's table has some: broadcast ids on this car).
@@ -58,6 +62,9 @@ namespace Diag
             Moving,   // the modify tier, armed, but the car is not standing
         };
         Verdict check(uint32_t tx, const uint8_t* req, uint16_t n, bool armed, bool standing);
+        // The app's DIAG_REQ that goes with the adapter switched off: the
+        // read tier, to a physical pair of the table (not 0x7DF).
+        bool appRead(uint32_t tx, const uint8_t* req, uint16_t n);
         // "obd_param", "obd_addr", ... ; "" for Ok.
         const char* code(Verdict v);
 

@@ -365,7 +365,10 @@ namespace App
         Diag::Refusal submit(Who who, uint32_t tx, uint32_t rx, const uint8_t* req, uint16_t n, uint32_t timeoutMs)
         {
             Diag::Refusal r;
-            if (!s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
+            // An ELM session is the adapter's alone; the app's DIAG_REQ goes on
+            // to the car task, which lets its reads through with the adapter
+            // off (Diag::AppServe::next, decision 9b).
+            if (who == Who::Elm && !s_obdOn.load(std::memory_order_relaxed)) r = Diag::Refusal::Off;
             else {
                 Lock l;
                 r = s_slot.submit(who, tx, rx, req, n, timeoutMs);
@@ -415,7 +418,7 @@ namespace App
                 Lock l;
                 st = s_slot.state();
             }
-            out.state = !out.on ? "off" : st != Diag::ReqSlot::State::Free ? "busy" : "idle";
+            out.state = st != Diag::ReqSlot::State::Free ? "busy" : !out.on ? "off" : "idle";
             out.lastTx = s_obdLastTx.load();
             const uint32_t at = s_obdLastMs.load();
             out.lastAgoMs = at ? now - at : 0;

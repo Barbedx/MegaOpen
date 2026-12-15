@@ -49,6 +49,7 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
     val facts = listOfNotNull(
         s.ecuText?.let { stringResource(R.string.mon_ecu, it) },
         stateWord(s.state),
+        s.why,
         s.agoMs?.let { age(it) },
         s.fps?.let { stringResource(R.string.mon_fps, it) },
         s.dtc?.let { stringResource(R.string.mon_dtc, it) },

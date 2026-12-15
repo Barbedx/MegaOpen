@@ -676,6 +676,17 @@ above disagree, this section wins.
    reads `17 FF 00` itself and stores the reply with the blackbox event
    (decision 6a), so a Check Injection is caught even with no app; the full
    parameter read is the app's, when it is there.
+   **9b (2026-12-15, after the rc1 bench run).** The adapter switch
+   (`diag/obd`, off by default) gated every DIAG_REQ, so the app's poller was
+   refused (`obd_off`) and nothing it owns reached the car. The app owns what
+   and when, so its switches are the opt-ins: a DIAG_REQ of the read tier to a
+   physical pair of the X84 table goes with the adapter off
+   (`Diag::Obd::appRead`, served by `Diag::AppServe`); the climate, UCH, block
+   and DDT-watch polls are off by default in the app, the engine on, as on
+   the board before. The adapter switch keeps the rest: ELM sessions (external
+   apps), functional 0x7DF, and the modify tier (still armed, 10 min, and
+   standing; arming needs the adapter on). The never tier is never, switch or
+   not.
 10. **The board decides what a knob does, always (owner chose "A").** The
    board's knob map (built-in config + the NVS settings, as today) acts the
    same with or without the app: volume, track, panel-menu navigation, keys

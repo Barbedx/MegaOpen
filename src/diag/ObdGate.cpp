@@ -76,6 +76,12 @@ namespace Diag
             }
         }
 
+        bool appRead(uint32_t tx, const uint8_t* req, uint16_t n)
+        {
+            if (!req || n == 0 || n > MSG_MAX || tx == FUNCTIONAL || !replyId(tx)) return false;
+            return tierOf(req, n) == Tier::Read;
+        }
+
         const char* code(Verdict v)
         {
             switch (v) {

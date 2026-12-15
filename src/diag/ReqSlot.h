@@ -91,9 +91,12 @@ namespace Diag
         enum class Step : uint8_t { None, Started, Refused };
         // The port finished: its result into the slot (out). true: one did.
         bool finish(ReqSlot& s, Port& p, uint32_t nowMs, DiagResult& out);
-        // The next job: off -> obd_off; the firewall (Obd::check, with the
-        // arm and the standing as they are now) -> its refusal; else queued
-        // on the port. job: what was taken (for the log).
+        // The next job. The adapter off (`on` false): the app's DIAG_REQ of
+        // the read tier on a pair still goes (Obd::appRead, decision 9b);
+        // any other -> obd_off (obd_never / obd_addr / obd_param for what no
+        // switch would let through); an ELM session's -> obd_off. Then the
+        // firewall (Obd::check, with the arm and the standing as they are
+        // now) -> its refusal; else queued on the port. job: what was taken.
         Step next(ReqSlot& s, Port& p, uint32_t nowMs, bool on, bool armed, bool standing,
                   DiagResult& refusedOut, ReqSlot::Job& job);
         bool running() const { return _running; }

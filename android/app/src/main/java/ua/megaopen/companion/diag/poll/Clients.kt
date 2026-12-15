@@ -47,6 +47,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         intervalS?.let { intervalMs = it * 1000L }
         if (on == this.on) return
         this.on = on
+        held = false
         if (on) { state = "idle"; lastWhy = ""; reset(now) }
         else { state = "off"; signals.forEach { sig.put(it, null) } }
     }
@@ -57,10 +58,19 @@ abstract class PollClient(val id: String, val ecu: Int?) {
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
             intervalS = if (p != null) (intervalMs / 1000).toInt() else null, intervalMin = p?.min, intervalMax = p?.max,
             warn = warn, dtc = dtc, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
+            why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
         )
     }
 
     protected fun ok(now: Long) { lastOkAt = now; state = "live"; lastWhy = "" }
+
+    /** The board refused this client's request and the queue is held ([PollScheduler]): «Моніторинг» says so and why. */
+    fun refused(why: String) { if (on) { state = "refused"; lastWhy = why; held = true } }
+
+    /** A reply of the board's reaches this client again: the queue's refusal is over (its own word follows). */
+    fun answered() { if (held) { held = false; if (state == "refused") { state = "idle"; lastWhy = "" } } }
+
+    private var held = false
 
     protected fun why(r: DiagReply): String = when (r) {
         is DiagReply.Negative -> "7F %02X".format(r.nrc)

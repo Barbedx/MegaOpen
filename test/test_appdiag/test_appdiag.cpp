@@ -151,9 +151,15 @@ void test_submit_checks_length_timeout_and_the_pair()
 
 void test_firewall_refusals_send_nothing()
 {
-    struct Case { std::vector<uint8_t> req; uint32_t tx; bool on, armed, standing; Refusal want; };
+    struct Case { std::vector<uint8_t> req; uint32_t tx; bool on, armed, standing; Refusal want; Who who = Who::Link; };
     const Case cases[] = {
-        {{0x21, 0xA0}, 0x7E0, false, false, false, Refusal::Off},
+        // The adapter off (decision 9b): the app's reads on a pair go (below);
+        // the rest needs the adapter, and an ELM session always does.
+        {{0x21, 0xA0}, 0x7E0, false, false, false, Refusal::Off, Who::Elm},
+        {{0x01, 0x0C}, 0x7DF, false, false, false, Refusal::Off},           // functional: the adapter's
+        {{0x14, 0xFF, 0x00}, 0x7E0, false, true, true, Refusal::Off},       // modify: the adapter's, armed
+        {{0x34, 0x00, 0x00}, 0x7E0, false, false, false, Refusal::Never},   // never stays never
+        {{0x21, 0xA0}, 0x7E3, false, false, false, Refusal::Addr},          // not a pair: no switch helps
         {{0x34, 0x00, 0x00}, 0x7E0, true, true, true, Refusal::Never},      // download: never, even armed
         {{0x10, 0x02}, 0x7E0, true, true, true, Refusal::Never},            // programming session
         {{0x11, 0x40}, 0x7E0, true, true, true, Refusal::Never},
@@ -171,10 +177,10 @@ void test_firewall_refusals_send_nothing()
         b.on = c.on;
         b.armed = c.armed;
         b.standing = c.standing;
-        TEST_ASSERT_EQUAL(Refusal::None, b.slot.submit(Who::Link, c.tx, 0, c.req.data(), (uint16_t)c.req.size(), 0));
+        TEST_ASSERT_EQUAL(Refusal::None, b.slot.submit(c.who, c.tx, 0, c.req.data(), (uint16_t)c.req.size(), 0));
         b.loop(1);
         TEST_ASSERT_EQUAL(0, (int)g_sent.size());
-        TEST_ASSERT_TRUE(b.slot.done(Who::Link));
+        TEST_ASSERT_TRUE(b.slot.done(c.who));
         TEST_ASSERT_EQUAL(DiagSt::Refused, b.slot.result().st);
         TEST_ASSERT_EQUAL_MESSAGE((int)c.want, b.slot.result().code, refusalName(c.want));
         TEST_ASSERT_EQUAL(1, (int)b.refusedN);
@@ -186,6 +192,40 @@ void test_firewall_refusals_send_nothing()
     b.submit({0x14, 0xFF, 0x00});
     b.loop(1);
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+}
+
+// Decision 9b: the app's polls (climate, UCH, the engine, the blocks, the
+// DDT watch) are DIAG_REQs of the read tier; the adapter switch is not theirs.
+void test_the_apps_reads_go_with_the_adapter_off()
+{
+    struct Case { std::vector<uint8_t> req; uint32_t tx; };
+    const Case cases[] = {
+        {{0x21, 0xC1}, 0x744},          // climate
+        {{0x10, 0xC0}, 0x744},          // its session
+        {{0x3E, 0x01}, 0x744},          // tester present
+        {{0x21, 0x14}, 0x745},          // UCH
+        {{0x17, 0xFF, 0x00}, 0x7E0},    // engine
+        {{0x22, 0xF1, 0x90}, 0x7E0},
+        {{0x10, 0x81}, 0x745},
+    };
+    for (const Case& c : cases) {
+        g_sent.clear();
+        Board b;
+        b.alive(0);
+        b.on = false;
+        TEST_ASSERT_EQUAL(Refusal::None, b.slot.submit(Who::Link, c.tx, 0, c.req.data(), (uint16_t)c.req.size(), 0));
+        b.loop(1);
+        TEST_ASSERT_EQUAL(0, (int)b.refusedN);
+        TEST_ASSERT_EQUAL(1, (int)g_sent.size());
+        TEST_ASSERT_EQUAL_HEX32(c.tx, g_sent[0].id);
+    }
+    // The pure rule.
+    const uint8_t rd[] = {0x21, 0xC1}, clr[] = {0x14, 0xFF, 0x00}, mode1[] = {0x01, 0x0C};
+    TEST_ASSERT_TRUE(Obd::appRead(0x744, rd, 2));
+    TEST_ASSERT_FALSE(Obd::appRead(0x744, clr, 3));
+    TEST_ASSERT_FALSE(Obd::appRead(Obd::FUNCTIONAL, mode1, 2));
+    TEST_ASSERT_FALSE(Obd::appRead(0x7E3, rd, 2));
+    TEST_ASSERT_FALSE(Obd::appRead(0x744, rd, 0));
 }
 
 void test_the_bus_gates_refuse_quiet_and_tx()
@@ -384,6 +424,7 @@ int main(int, char**)
     RUN_TEST(test_a_submitter_that_goes_drops_its_request_and_its_result);
     RUN_TEST(test_submit_checks_length_timeout_and_the_pair);
     RUN_TEST(test_firewall_refusals_send_nothing);
+    RUN_TEST(test_the_apps_reads_go_with_the_adapter_off);
     RUN_TEST(test_the_bus_gates_refuse_quiet_and_tx);
     RUN_TEST(test_negative_timeout_and_functional_replies);
     RUN_TEST(test_the_stop_frame_delays_the_app_never_refuses_it);

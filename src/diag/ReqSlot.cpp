@@ -146,8 +146,14 @@ namespace Diag
     {
         if (_running || !s.take(j)) return Step::None;
         Refusal r = Refusal::None;
-        if (!on) r = Refusal::Off;
-        else {
+        if (!on && !(j.who == ReqSlot::Who::Link && Obd::appRead(j.tx, j.req, j.n))) {
+            r = Refusal::Off;
+            if (j.who == ReqSlot::Who::Link) {
+                // Not "switch the adapter on" for what it would not let through either.
+                const Obd::Verdict v = Obd::check(j.tx, j.req, j.n, false, false);
+                if (v == Obd::Verdict::Never || v == Obd::Verdict::Addr || v == Obd::Verdict::Param) r = refusalOf(v);
+            }
+        } else {
             const Obd::Verdict v = p.startObd(j.tx, j.req, j.n, j.room, j.cap, now, j.timeoutMs, armed, standing);
             if (v != Obd::Verdict::Ok) { p.clear(); r = refusalOf(v); }
         }

@@ -76,6 +76,28 @@ class PollSchedulerTest {
         assertSame(p.req, s.next(PollScheduler.HOLD_BUSY_MS)!!.req)
     }
 
+    @Test fun aRefusalShowsOnItsClientUntilAnswered() {
+        val (a, b) = on(Every("a", 1000), Every("b", 1000)).map { it as Every }
+        val s = PollScheduler(listOf(a, b))
+        s.next(0)
+        s.done(DiagReply.Refused(Mo.OBD_OFF, "obd_off"), 0, sink)
+        assertTrue(a.got.isEmpty())
+        assertEquals("refused", a.state)
+        assertEquals("obd_off", a.view(0).why)
+        assertEquals("idle", b.state)
+        assertNull(b.view(0).why)
+        // answered: live again, no code
+        assertSame(a, s.next(PollScheduler.HOLD_OFF_MS)!!.client)
+        s.done(ok, PollScheduler.HOLD_OFF_MS, sink)
+        assertNull(a.view(PollScheduler.HOLD_OFF_MS).why)
+        // busy is a moment, not a refusal to show
+        val c = on(Every("c", 1000)).single() as Every
+        val s2 = PollScheduler(listOf(c))
+        s2.next(0)
+        s2.done(DiagReply.Refused(Mo.OBD_BUSY, "obd_busy"), 0, sink)
+        assertEquals("idle", c.state)
+    }
+
     @Test fun theAdapterOffOrNoLinkHoldLonger() {
         assertEquals(PollScheduler.HOLD_OFF_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.OBD_OFF, "obd_off")))
         assertEquals(PollScheduler.HOLD_BUS_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.OBD_QUIET, "obd_quiet")))

@@ -21,8 +21,11 @@ namespace Vehicle { class State; }
 //     by the firewall, Diag::Obd::check (the X84 pair table, 0x7DF modes
 //     01/03/07/09 only, the read tier; the modify tier only armed and
 //     standing; never 34-37, programming sessions, 28, 85, `11 40`), the arm
-//     and the standing read again at the send. Only while the adapter is on
-//     (NVS "diag/obd", off by default); else refused obd_off. An ECU the app
+//     and the standing read again at the send. The app's DIAG_REQ of the read
+//     tier on a pair goes whatever the adapter switch (decision 9b: its polls'
+//     opt-ins are the app's per-block switches); anything else, and every ELM
+//     session, only while the adapter is on (NVS "diag/obd", off by default);
+//     else refused obd_off. An ECU the app
 //     asked within OBD_HOLD_MS is left alone by our read; normal mode is kept
 //     OBD_TX_HOLD_MS after its last request.
 //   * the engine stop-frame (NVS "diag/eng", on by default): `17 FF 00` to

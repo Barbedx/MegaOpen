@@ -17,14 +17,20 @@ map; this file is the "where do I look" index for a session in the car.
   app's now; the board sends only through `src/app/CarDiag.*`, on the one
   scheduler (`src/diag/Scheduler.*`, one ISO-TP `src/diag/IsoTp.*`, one
   request in flight). Two clients:
-  **the app's requests** (owner, 2026-12-13, form #325; `diag/obd`, off by
-  default; `docs/design/obd-adapter.md`): DIAG_REQ and the ELM channel over
-  the MO link (`mo-protocol-2.0.md` §10, §11), one in flight
-  (`src/diag/ReqSlot.*`), each checked by `src/diag/ObdGate.*` before a frame
-  leaves: only the X84 pair table (11-bit, 0x740–0x7E2), functional 0x7DF
-  only for modes 01/03/07/09; reads whenever the adapter is on; clear / write
-  / actuators / reset / security access only armed (10 min) and standing;
-  never 34–37, programming sessions, 28, 85, `11 40`.
+  **the app's requests** (owner, 2026-12-13, form #325;
+  `docs/design/obd-adapter.md`): DIAG_REQ and the ELM channel over the MO
+  link (`mo-protocol-2.0.md` §10, §11), one in flight (`src/diag/ReqSlot.*`),
+  each checked by `src/diag/ObdGate.*` before a frame leaves: only the X84
+  pair table (11-bit, 0x740–0x7E2), functional 0x7DF only for modes
+  01/03/07/09; clear / write / actuators / reset / security access only armed
+  (10 min) and standing; never 34–37, programming sessions, 28, 85, `11 40`.
+  **The app's own polls** (DIAG_REQ: climate, UCH, the engine, the blocks,
+  the DDT watch; decision 9b) need no switch on the board for the read tier
+  on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
+  (the engine on, the others off by default). Everything else, functional
+  0x7DF, the modify tier (arming needs it) and every ELM session (an external
+  app: pyren, Car Scanner) only with **the OBD adapter switch** on
+  (`diag/obd`, off by default), else `obd_off`.
   **The engine stop-frame** (owner, 2026-12-13, after a Check Injection;
   `diag/eng`, **on** by default; `src/diag/EngStop.*`): `17 FF 00` to the
   S3000 (0x7E0 -> 0x7E8), nothing else, in the default session, when the

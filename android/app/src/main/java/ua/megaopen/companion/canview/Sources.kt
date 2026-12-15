@@ -44,6 +44,8 @@ object Sources {
         /** Frames a second, the broadcast only. */
         val fps: Int?,
         val signals: List<String>,
+        /** The board's refusal code while the app's poller is held on it (`obd_off`), null else. */
+        val why: String? = null,
     ) {
         /** A switch: every source but the passive broadcast. */
         val switchable get() = id != BROADCAST
