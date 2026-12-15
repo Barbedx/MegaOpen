@@ -73,6 +73,18 @@ namespace Diag
             _pend = e;
         }
 
+        // A read still waiting out GAP_MS whose flag goes off is dropped: the
+        // fault's moment is over, and a late `57 00` would only take a blackbox
+        // slot and the next GAP_MS (the bench, 2026-12-15: Check Injection
+        // raised both flags; 0x181 was read at once, 0x551's read came 60 s
+        // later with both flags long off, and the next real rise waited for it).
+        void Trigger::fell(Event e, Change& c)
+        {
+            if (_pend != e) return;
+            _pend = Event::None;
+            c.gone = true;
+        }
+
         Trigger::Change Trigger::frame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t)
         {
             Change c;
@@ -84,7 +96,7 @@ namespace Diag
                 if (fl != _f181) {
                     _f181 = fl;
                     if (fl) { c.rose181 = true; if (running) rise(Event::Flag181, c); }
-                    else c.fell181 = true;
+                    else { c.fell181 = true; fell(Event::Flag181, c); }
                 }
             } else if (id == 0x551 && len >= 6) {
                 const uint8_t run = d[5] & 3;
@@ -97,7 +109,7 @@ namespace Diag
                 if (fl != _f551) {
                     _f551 = fl;
                     if (fl) { c.rose551 = true; rise(Event::Flag551, c); }
-                    else c.fell551 = true;
+                    else { c.fell551 = true; fell(Event::Flag551, c); }
                 }
             }
             return c;

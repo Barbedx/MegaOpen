@@ -57,6 +57,7 @@ namespace Diag
                 uint8_t from = RUN_UNKNOWN, to = RUN_UNKNOWN;
                 bool rose181 = false, fell181 = false, rose551 = false, fell551 = false;
                 bool dropped = false;                // a rise with MAX reads done: no read
+                bool gone = false;                   // a waiting event's flag went off before its turn: no read
             };
             Change frame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs);
 
@@ -76,6 +77,7 @@ namespace Diag
 
         private:
             void rise(Event e, Change& c);
+            void fell(Event e, Change& c);
             uint8_t  _run = RUN_UNKNOWN, _b3 = 0, _reads = 0;
             bool     _f181 = false, _f551 = false;
             uint16_t _rpm = 0;

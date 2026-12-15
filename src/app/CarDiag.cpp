@@ -319,6 +319,7 @@ namespace App
             if (c.rose551) LOGW("diag", "engine flag ON: 0x551 b3 bit2 with the engine running (fault lamp?)");
             if (c.fell551) LOGI("diag", "engine flag off: 0x551 b3 bit2");
             if (c.dropped) LOGW("diag", "engine flag: %u stop-frames this boot already, no read", (unsigned)Diag::Eng::MAX);
+            if (c.gone) LOGI("diag", "engine stop-frame: the flag went off while the read waited out the minute; not read");
         }
 
         void loop(uint32_t now)

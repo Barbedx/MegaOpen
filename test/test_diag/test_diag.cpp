@@ -170,6 +170,28 @@ void test_trigger_reads_on_a_rising_flag_with_the_engine_running()
     TEST_ASSERT_EQUAL_STRING("flag 181", Diag::Eng::eventName(Event::Flag181));
 }
 
+// Check Injection raises both flags: 0x181 is read at once; 0x551's read
+// waits out the gap and is dropped when its flag goes off first.
+void test_trigger_a_waiting_read_whose_flag_went_off_is_dropped()
+{
+    Trigger t;
+    f551(t, 2, 0, 0);
+    f181(t, 800, true, 10);
+    TEST_ASSERT_TRUE(t.due(10) == Event::Flag181);
+    t.taken(10);
+    f551(t, 2, 0x04, 100);                                    // the second flag, inside the gap
+    TEST_ASSERT_TRUE(t.due(100) == Event::None);
+    f181(t, 800, false, 2000);
+    f551(t, 2, 0x00, 2000);                                   // both off
+    TEST_ASSERT_TRUE(t.due(10 + Diag::Eng::GAP_MS) == Event::None);   // no late 57 00
+    TEST_ASSERT_EQUAL(1, t.reads());
+    // a fall of the other flag leaves a waiting read alone
+    f551(t, 2, 0x04, 3000);
+    f181(t, 800, true, 3001);
+    TEST_ASSERT_FALSE(f181(t, 800, false, 3002).gone);
+    TEST_ASSERT_TRUE(t.due(10 + Diag::Eng::GAP_MS) == Event::Flag551);
+}
+
 void test_trigger_551_bit_with_the_engine_off_is_no_flag_and_rpm_stands_in()
 {
     Trigger t;
@@ -307,6 +329,7 @@ int main(int, char**)
     RUN_TEST(test_the_board_asks_only_17_ff_00_of_the_engine);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
+    RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);
     RUN_TEST(test_trigger_551_bit_with_the_engine_off_is_no_flag_and_rpm_stands_in);
     RUN_TEST(test_trigger_at_most_max_reads_a_boot_and_drop);
     RUN_TEST(test_pin_a_reply_over_the_room_is_bad_and_gets_no_flow_control);
