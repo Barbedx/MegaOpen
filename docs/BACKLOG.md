@@ -2541,8 +2541,15 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   Fix: `src/board/GpioIrq.cpp` replaces the core's weak attachInterrupt
   family with one GPIO interrupt allocated on the caller's own stack (no
   IPC); `gpio_install_isr_service` is no longer linked; check_rules fails on
-  IDF's GPIO ISR service in src/. Board: five OTA + first-boot cycles of the
-  fix build and five of the rc build, crashes 0 (see the 2.0 rc entry).
+  IDF's GPIO ISR service in src/. Board (mo-4580, OTA through the recovery,
+  first boot read over the link): five cycles of the fix build (boots
+  1995-2003) and five of the rebuilt rc main `867ff06` (boots 2006-2014),
+  reset `sw`, crashes 0 every time; ipc0 204-268 B free after the car's begin.
+- **mo-4580's recovery was `642434e-dirty` / fw 1.23.7** (finding
+  2026-12-15 (8)): the rc recovery (`867ff06`, fw 2.0.0) written at 0x10000
+  with esptool (MAC checked, hash verified, nothing else written); its HELLO
+  says 2.0.0. NVS read back after: kmC 263462, svO 263323, svB 26400, svS
+  26250, svK 1, as before.
 - **`usb_link.py` died on an old main's HELLO, the re-enumeration after OTA
   and its own exit** (finding 2026-12-15 (1); `f9f3fdd`): lenient JSON,
   retries on USBError while the board comes back, the reader stopped before
