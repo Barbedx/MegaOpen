@@ -5,6 +5,36 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-15
+
+The board is a USB gateway now; the app does the rest. One-time step: flash the `-factory.bin` over USB (the NVS settings are kept); after that the board is updated only from Companion.
+
+### Changed
+- **The board is a USB gateway** to the head unit's Companion. It keeps what must work without the app: the panel (AFFA3, its screens and menu), the canbox UART to the HU, the knobs and the rings, CAN A and the firewall in front of every transmit. The poller, the rules, the journal, the logs and GitHub live in the app.
+- **No WiFi, web page, Bluetooth, TLS or flash file system in the main image.** Settings, screens and the UART fields are built into the firmware (a change is a build and a flash); the small settings stay in NVS.
+- **Updates only through the app** (Companion, the board's card): the app downloads the release from GitHub (the token lives in the app) and writes the board over USB. There is no rollback to a previous slot.
+- **GitHub from the app only**: board logs, the coredump, CAN captures, the car file, the journal and releases.
+- **CAN A is fixed at 500 kbit/s** (autobaud is gone); the board transmits only on a bus it hears and with no latched fault.
+- **The poller and the ELM port are in the app**: climate, UCH, engine and DDT polls (one request in flight, through the firewall) and `127.0.0.1:35000` for pyren / RenScan / Car Scanner on the HU. ISO-TP stays on the board. The engine stop-frame on a Check Injection stays on the board, with or without the app.
+- **App values on the glass**: what the app reads (cabin temperature, DDT values, engine codes) goes into the board's state as signals and shows on the panel's screens for 30 s after its last update.
+- **Knobs**: the board always does what the knob does (volume, track, menu, keys on the UART); every event also goes to the app, which may recolour the rings for a while.
+- **Task watchdog on** in the car build (all hardware tasks and both IDLE tasks); our sources build with `-Wall -Wextra -Werror`.
+
+### Added
+- **Recovery image** (frozen, about 0.5 MB, in the factory slot): the USB link to the app and a WiFi AP `MegaOpen-XXXX` (password `megaopen`) with one upload page and «start the main image». No CAN, panel, knobs or UART there. It is never updated by OTA.
+- **Three-crash guard**: three panic / task-WDT resets within 60 s of boot start the recovery image, and it stays until a new image is written or «start the main image» is pressed. Power-on and brown-out (cranking) neither count nor clear the counter.
+- **«Recovery mode» in the panel menu**: works with no HU and no app; a manual entry returns to the main image on the next power-on.
+- **PSRAM rings**: CAN 4 MB (change-only, about 10 min) and the log 512 kB hold data while the app is away; the app pulls them in pieces and acks; a hole is marked with its time. The last words before a reset (4 kB in RTC RAM) come with the first HELLO.
+- **Blackbox**: on an engine fault flag, «Save CAN» or the app's command the ring is copied into a 4 MB flash slot (page programs only, erased ahead, nothing scanned at start); the app pulls it.
+- **Live CAN in the app**, its own CAN record and the board's status card (build, boot, reset reason, last words, restart buttons).
+
+### Fixed
+- **Boot loop with the street screen** (mo-4580, since 1.22.0): `Screen::load` put a 53 kB temporary profile on `net_svc`'s 6 kB stack and zeroed the heap under it. The profile is built in place now. The 1.23 line still has the bug.
+- `HELLO_ACK` name: the session owns a copy (the ACK sent a reused stack buffer).
+
+### Removed
+- WiFi (station and AP) and the web UI with its editors, mDNS, Bluetooth (BLE, AMS, ANCS, BLE keys), NetJob, LogPush, Cloud, CfgSync, GhOta, TLS, ElegantOTA, littlefs (the flash log, the CAN recorder, the car file, the screen file), the board's own TCP 35000 server, CarDiag's polls with their NVS keys (migration v15), autobaud.
+
 ## [1.23.7] - 2026-12-14
 
 ### Changed
