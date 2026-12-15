@@ -1,6 +1,7 @@
 package ua.megaopen.companion.settings
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -25,8 +26,19 @@ import ua.megaopen.companion.ui.overview.BlockSets
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
-    produceMigrations = { ctx -> listOf(CarLook.migration(ctx)) },
+    produceMigrations = { ctx -> listOf(CarLook.migration(ctx), itpmsMigration) },
 )
+
+/**
+ * The tyre config's format mark (key `itpmsCfgV`). The store cannot tell a default learnKm from a
+ * chosen one (a save writes all three values), so the 2.0 step moves the old default 10 to 5 once
+ * and writes the mark; a 10 set by hand after that stays. Absent mark = before 2.0.
+ */
+internal val itpmsMigration = object : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences) = (currentData[Settings.ITPMS_CFG_V] ?: 0) < Settings.ITPMS_CFG_NOW
+    override suspend fun migrate(currentData: Preferences): Preferences = currentData.toMutablePreferences().also { Settings.migrateItpms(it) }
+    override suspend fun cleanUp() {}
+}
 
 /** Every setting the owner makes in the app, one DataStore, read as a StateFlow. */
 class Settings(ctx: Context, scope: CoroutineScope) {
@@ -211,7 +223,17 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** The mark the tyre config is at: 2 = learnKm default 5 (was 10). */
+        const val ITPMS_CFG_NOW = 2
+        val ITPMS_CFG_V = intPreferencesKey("itpmsCfgV")
+
+        /** The one step to [ITPMS_CFG_NOW]: a stored learnKm of 10 (the old default) becomes 5; any other value stays. */
+        fun migrateItpms(p: MutablePreferences) {
+            if (p[ITPMS_LEARN_KM] == ItpmsConfig.OLD_DEFAULT_LEARN_KM) p[ITPMS_LEARN_KM] = ItpmsConfig.DEFAULT_LEARN_KM
+            p[ITPMS_CFG_V] = ITPMS_CFG_NOW
+        }
+
         val VOICE_ON = booleanPreferencesKey("voiceOn")
         val HOST = stringPreferencesKey("host")
         val CONN_MODE = stringPreferencesKey("connMode")

@@ -34,7 +34,7 @@ class ItpmsMonitorTest {
         val back = ItpmsAuto.decode(ItpmsAuto.encode(m.saved))
         assertEquals(listOf(ItpmsAuto.State.OK, ItpmsAuto.State.OK, ItpmsAuto.State.OK, ItpmsAuto.State.LOW), back.levels)
         val again = ItpmsMonitor(back)
-        assertEquals(ItpmsAuto.State.LOW, again.view().state[3])     // not OK for three windows
+        assertEquals(ItpmsAuto.State.LOW, again.view().state[3])     // not OK for six windows
         assertTrue(drive(again, 10.0, bias(3, 0.012)).flatMap { it.events }.isEmpty())
         // pumped up: back to OK, and a later drop is news again
         drive(again, 10.0, bias(3, 0.0))
@@ -58,7 +58,7 @@ class ItpmsMonitorTest {
     @Test fun windowClosedMarksWhenToSave() {
         val m = ItpmsMonitor(learned)
         val outs = drive(m, 5.0)
-        assertEquals(2, outs.count { it.windowClosed })         // 2 km windows: two in 5 km
+        assertEquals(5, outs.count { it.windowClosed })         // 1 km windows: five in 5 km
         assertFalse(outs.first().windowClosed)
     }
 

@@ -20,7 +20,7 @@ class ItpmsMonitor(saved: ItpmsAuto.Saved = ItpmsAuto.Saved(), config: ItpmsConf
     /** What one frame changed. */
     data class Output(
         val view: ItpmsAuto.View,
-        /** A 2 km window closed: the view changed and the learned data moved, save it. */
+        /** A 1 km window closed: the view changed and the learned data moved, save it. */
         val windowClosed: Boolean,
         /** Wheels that just went up a level (yellow, or yellow to orange), or a changed tyre. Going down is no event. */
         val events: List<Event>,

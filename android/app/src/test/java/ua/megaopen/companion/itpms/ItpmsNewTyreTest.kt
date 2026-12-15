@@ -24,9 +24,9 @@ class ItpmsNewTyreTest {
     /** The car stood [seconds] with no data (ignition off), then data again. */
     private fun park(m: ItpmsMonitor, seconds: Double = 600.0) { m.update(frame(DoubleArray(4)), seconds) }
 
-    /** Grows the wheel's bias from [from] to [to] over [km], a 2 km step at a time. */
+    /** Grows the wheel's bias from [from] to [to] over [km], a 1 km step at a time. */
     private fun ramp(m: ItpmsMonitor, wheel: Int, km: Int, from: Double, to: Double): List<ItpmsMonitor.Event> =
-        (0 until km / 2).flatMap { i -> drive(m, 2.0, bias(wheel, from + (to - from) * i / (km / 2 - 1))) }
+        (0 until km).flatMap { i -> drive(m, 1.0, bias(wheel, from + (to - from) * i / (km - 1))) }
 
     @Test fun aJumpAfterAStopThatStaysIsANewTyreLearnedQuietly() {
         val m = ItpmsMonitor(learned)

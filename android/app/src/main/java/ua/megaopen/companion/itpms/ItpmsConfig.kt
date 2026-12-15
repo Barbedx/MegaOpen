@@ -10,7 +10,7 @@ package ua.megaopen.companion.itpms
  * settings: they are what the check is made of.
  */
 data class ItpmsConfig(
-    /** A wheel this much (%) faster than its normal, 3 windows running: yellow, check it. */
+    /** A wheel this much (%) faster than its normal, 6 windows (6 km) running: yellow, check it. */
     val watchPct: Double = DEFAULT_WATCH_PCT,
     /** The same, orange: pressure is going down. */
     val lowPct: Double = DEFAULT_LOW_PCT,
@@ -34,9 +34,11 @@ data class ItpmsConfig(
     companion object {
         const val DEFAULT_WATCH_PCT = 0.35
         const val DEFAULT_LOW_PCT = 0.7
-        const val DEFAULT_LEARN_KM = 10
+        const val DEFAULT_LEARN_KM = 5
+        /** The default before 2.0 (the range started at 10): a stored or filed 10 is the old default and moves to 5, once. */
+        const val OLD_DEFAULT_LEARN_KM = 10
         const val STEP_PCT = 0.05
         val WATCH_RANGE = 0.1..3.0
-        val LEARN_RANGE = 10..100
+        val LEARN_RANGE = 5..100
     }
 }

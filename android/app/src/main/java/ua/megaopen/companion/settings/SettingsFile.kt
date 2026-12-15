@@ -17,7 +17,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * device's own values. Shape (version [VERSION]):
  *
  * ```
- * { "v": 1, "voiceOn", "connMode", "autostart", "voiceLang", "volume", "others", "pre",
+ * { "v": 2, "voiceOn", "connMode", "autostart", "voiceLang", "volume", "others", "pre",
  *   "notify", "window", "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
  *   "car": {paint, finish, rims, head, position, autoPip, demo, body, doorWhen, doorSize,
  *           doorCarOnly, doorOpacity, pageOpacity, plate: {text, country} | null, slotCar, road, dev},
@@ -31,7 +31,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * store reads back (no false "changed" after a file is taken).
  */
 object SettingsFile {
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** The device's own keys (Settings' DataStore names), never in the file. */
     val DEVICE_KEYS = setOf("host", "bleAddress", "bleName", "installedTag", "pendingTag", "gfx_class",
@@ -81,7 +81,7 @@ object SettingsFile {
     private class Bad(what: String) : Exception(what)
 
     private fun read(o: JSONObject, b: Settings.Values): Settings.Values {
-        if (o.has("v")) o.int("v", 0)
+        val ver = if (o.has("v")) o.int("v", 0) else 1
         val conn = o.str("connMode", b.connMode.key)
         val connMode = ConnMode.entries.firstOrNull { it.key == conn } ?: throw Bad("connMode")
         val off = o.arr("off")?.let { a -> (0 until a.length()).map { a.get(it) as? String ?: throw Bad("off") }.toSet() } ?: b.off
@@ -92,7 +92,10 @@ object SettingsFile {
         val car = o.obj("car")?.let { readCar(it, b.car) } ?: b.car
         val gfx = o.obj("gfx")?.let { GfxConfig.fromJson(it) } ?: b.gfx
         val itpms = o.obj("itpms")?.let {
-            ItpmsConfig(it.dbl("watchPct", b.itpms.watchPct), it.dbl("lowPct", b.itpms.lowPct), it.int("learnKm", b.itpms.learnKm)).sane()
+            ItpmsConfig(it.dbl("watchPct", b.itpms.watchPct), it.dbl("lowPct", b.itpms.lowPct), it.int("learnKm", b.itpms.learnKm).let { km ->
+                // a file from before 2.0 (v1) holds the old default 10: it moves to 5, as the store's step does
+                if (ver < 2 && km == ItpmsConfig.OLD_DEFAULT_LEARN_KM) ItpmsConfig.DEFAULT_LEARN_KM else km
+            }).sane()
         } ?: b.itpms
         val overview = o.arr("overview")?.let { a ->
             OverviewPrefs(BlockSets.parse(BlockSets.encode((0 until a.length()).map { a.get(it) as? String ?: throw Bad("overview") })))

@@ -9,7 +9,7 @@ class ItpmsConfigTest {
         val c = ItpmsConfig()
         assertEquals(0.35, c.watchPct, 0.0)
         assertEquals(0.7, c.lowPct, 0.0)
-        assertEquals(10_000.0, c.learnM, 0.0)
+        assertEquals(5_000.0, c.learnM, 0.0)
         assertEquals(c, c.sane())
     }
 
@@ -18,6 +18,12 @@ class ItpmsConfigTest {
         assertTrue(c.lowPct > c.watchPct)
         assertEquals(ItpmsConfig.LEARN_RANGE.first, c.learnKm)
         assertEquals(3.0, ItpmsConfig(watchPct = 99.0).sane().watchPct, 0.0)
+    }
+
+    @Test fun fiveKmIsAllowedAndTheOldDefaultIsRecognised() {
+        assertEquals(5, ItpmsConfig(learnKm = 5).sane().learnKm)
+        assertEquals(5, ItpmsConfig.DEFAULT_LEARN_KM)
+        assertEquals(10, ItpmsConfig.OLD_DEFAULT_LEARN_KM)
     }
 
     @Test fun steppingDoesNotDriftInFloats() {

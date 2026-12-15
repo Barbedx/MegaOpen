@@ -10,7 +10,7 @@ import kotlin.math.abs
  * passes the raw speeds, the work is here.
  *
  * A soft tyre has a smaller rolling radius, so it turns faster than the others.
- * Only steady straight driving counts (40-130 km/h, the wheel near centre, no
+ * Only steady straight driving counts (30-140 km/h, the wheel near centre, no
  * brake, moderate throttle: no slip, no cornering). Each wheel's speed over the
  * four's mean, summed over a window of [WINDOW_M] metres, gives a ratio; the
  * first [ItpmsConfig.learnKm] km of such windows give the normal (a median), then each
@@ -32,7 +32,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val lastDev: DoubleArray? = null,
         /** A wheel that jumped after a stop and is being watched for [CAND_WINDOWS] windows. */
         val cand: Candidate? = null,
-        /** Each wheel's level when saved: a LOW wheel stays LOW across a restart (it read OK for three windows and was announced again). */
+        /** Each wheel's level when saved: a LOW wheel stays LOW across a restart (it read OK for six windows and was announced again). */
         val levels: List<State>? = null,
     )
 
@@ -80,8 +80,8 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         if (speed < 1.0) { stoppedS += dtS; if (stoppedS >= STOP_S) parked = true } else stoppedS = 0.0
         saved = saved.copy(km = saved.km + speed / 3.6 * dtS / 1000)
         val w = Sig.WHEELS.map { v[it] ?: return false }
-        val steady = speed in 40.0..130.0 &&
-            abs(v[Sig.STEERING] ?: 0.0) < 15 &&
+        val steady = speed in 30.0..140.0 &&
+            abs(v[Sig.STEERING] ?: 0.0) < 25 &&
             (v[Sig.BRAKE] ?: 0.0) == 0.0 &&
             (v[Sig.THROTTLE] ?: 20.0) < 60
         val mean = w.sum() / 4
@@ -248,9 +248,10 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
     }
 
     companion object {
-        const val WINDOW_M = 2_000.0
+        const val WINDOW_M = 1_000.0
         const val RELEARN_PCT = 1.2
-        const val STREAK = 3
+        /** 6 windows of 1 km = 6 km running (it was 3 windows of 2 km). */
+        const val STREAK = 6
         /** One wheel off by x shows as 0.75 x against the mean of four. */
         const val DIAG_SHARE = 0.75
         const val ONE_WHEEL_TOL_PCT = 0.3
@@ -260,8 +261,8 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         const val STOP_S = 300.0
         /** A wheel's own share jumping this much (%) across a stop: maybe a tyre change. */
         const val NEW_TYRE_JUMP_PCT = 0.3
-        /** 25 windows = 50 km of steady driving. */
-        const val CAND_WINDOWS = 25
+        /** 50 windows = 50 km of steady driving. */
+        const val CAND_WINDOWS = 50
         /** Growth (%) of the wheel's share, first third of those windows to the last, under which the jump counts as stable (about 3x the noise). */
         const val TREND_PCT = 0.08
 
