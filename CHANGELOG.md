@@ -19,6 +19,10 @@ The board is a USB gateway now; the app does the rest. One-time step: flash the 
 - **App values on the glass**: what the app reads (cabin temperature, DDT values, engine codes) goes into the board's state as signals and shows on the panel's screens for 30 s after its last update.
 - **Knobs**: the board always does what the knob does (volume, track, menu, keys on the UART); every event also goes to the app, which may recolour the rings for a while.
 - **Task watchdog on** in the car build (all hardware tasks and both IDLE tasks); our sources build with `-Wall -Wextra -Werror`.
+- **A shared route opens in Waze first** (its `https://waze.com/ul` link), Google Maps when Waze is missing, then `geo:`.
+- **iTPMS learns more gently**: 30–140 km/h, steering under 25°, 5 km in 1 km windows (was 10 km); a stored 10 km is moved to 5 once.
+- **The engine watch from 150 ms**: Monitoring offers 150 / 250 / 500 ms besides 1–60 s (intervals in ms; an old file in seconds is read once and rewritten).
+- **The app's polls go with the OBD adapter off** (reads to the X84 pairs); the switch keeps the ELM sessions, functional 0x7DF and the modify tier.
 
 ### Added
 - **Recovery image** (frozen, about 0.5 MB, in the factory slot): the USB link to the app and a WiFi AP `MegaOpen-XXXX` (password `megaopen`) with one upload page and «start the main image». No CAN, panel, knobs or UART there. It is never updated by OTA.
@@ -27,10 +31,17 @@ The board is a USB gateway now; the app does the rest. One-time step: flash the 
 - **PSRAM rings**: CAN 4 MB (change-only, about 10 min) and the log 512 kB hold data while the app is away; the app pulls them in pieces and acks; a hole is marked with its time. The last words before a reset (4 kB in RTC RAM) come with the first HELLO.
 - **Blackbox**: on an engine fault flag, «Save CAN» or the app's command the ring is copied into a 4 MB flash slot (page programs only, erased ahead, nothing scanned at start); the app pulls it.
 - **Live CAN in the app**, its own CAN record and the board's status card (build, boot, reset reason, last words, restart buttons).
+- **A factory door rule** (`door_open`): a popup "Door open!" once per open while the engine runs or the car moves (pause 10 s); car file v4 adds it to a saved rule set.
+- **Recovery watchdogs**: the recovery image has its own task watchdog (its loop, both IDLE tasks) and probes for the USB stack, the web server and the AP; a hang restarts the recovery (it stays in recovery, with its reason), and an unfinished transfer erases ota_0's first sector so a half-written image never boots.
+- **Companion › Service › Microphone and voice**: inputs, the routed device, who records, level / noise / spectrum, a WAV clip, a one-press voice-assistant snapshot.
+- **Bench tools** (never in a car image): the CAN wire probe (`env:t2can_canprobe`, `tools/canprobe/`) and the bench emulator for a second T-2CAN (`env:benchsim`, `docs/design/benchsim.md`), which plays the car and the panel toward the board under test.
 
 ### Fixed
 - **Boot loop with the street screen** (mo-4580, since 1.22.0): `Screen::load` put a 53 kB temporary profile on `net_svc`'s 6 kB stack and zeroed the heap under it. The profile is built in place now. The 1.23 line still has the bug.
 - `HELLO_ACK` name: the session owns a copy (the ACK sent a reused stack buffer).
+- **The engine stop-frame goes first on CAN A**: it no longer waits behind the app's poll and its 10 s hold on 0x7E0 (a Check Injection under a 1 s engine watch got no `17 FF 00`); a read waiting out its minute is dropped when its flag goes off, so it no longer takes a blackbox slot and delays the next real rise.
+- **ipc0 stack overflow at boot** (mo-4580, 1.23.4 coredumps and 2.0.0-rc1): the GPIO interrupt is allocated without IDF's ISR service, which ran on the 1 kB ipc task.
+- Live values stamped just after the reader's clock read as stale (age 4294967293 ms).
 
 ### Removed
 - WiFi (station and AP) and the web UI with its editors, mDNS, Bluetooth (BLE, AMS, ANCS, BLE keys), NetJob, LogPush, Cloud, CfgSync, GhOta, TLS, ElegantOTA, littlefs (the flash log, the CAN recorder, the car file, the screen file), the board's own TCP 35000 server, CarDiag's polls with their NVS keys (migration v15), autobaud.
