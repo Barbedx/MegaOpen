@@ -256,7 +256,8 @@ void test_single_frame_both_ways()
     TEST_ASSERT_EQUAL(Verdict::Ok, t.start(0x745, r, 2, 0, 1000, false, false));
     TEST_ASSERT_EQUAL(1, g_sent.size());
     TEST_ASSERT_EQUAL_HEX32(0x745, g_sent[0].id);
-    TEST_ASSERT_EQUAL(3, g_sent[0].d.size());       // no padding
+    TEST_ASSERT_EQUAL(8, g_sent[0].d.size());       // padded to 8 with 00
+    TEST_ASSERT_EQUAL_HEX8(0x00, g_sent[0].d[7]);
     TEST_ASSERT_EQUAL_HEX8(0x02, g_sent[0].d[0]);
     rx(t, 0x764, {0x02, 0x50, 0xC0}, 5);            // another ECU's: ignored
     TEST_ASSERT_EQUAL(St::Waiting, t.status());

@@ -5,8 +5,8 @@ import org.json.JSONObject
 /**
  * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. Defaults
- * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (1 s) on,
- * everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
+ * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (150 ms) on, and
+ * the engine's codes (30 s); everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
  *
  * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
  * keeps them as `intervalMs`; a file of before (`interval`, seconds) is read once as seconds x 1000
@@ -51,8 +51,9 @@ data class PollConfig(
         const val DDT_WATCH = "ddt_watch"
         fun block(key: String) = "blk_$key"
 
-        val IDS: List<String> = listOf(CLIMATE, INDICATORS, ENGINE_WATCH, DDT_WATCH) + Blocks.ALL.map { block(it.key) }
-        private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH)
+        val ENGINE_CODES = block(Blocks.ENGINE.key)
+        val IDS: List<String> = listOf(CLIMATE, INDICATORS, ENGINE_WATCH, ENGINE_CODES, DDT_WATCH) + Blocks.ALL.map { block(it.key) }
+        private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH, ENGINE_CODES)
 
         /** The chips, ms: the engine watch's short ones, then the seconds. */
         val CHOICES: List<Long> = listOf(150L, 250L, 500L) +
@@ -61,7 +62,8 @@ data class PollConfig(
         fun pace(id: String): Pace? = when {
             id == CLIMATE -> Pace(2_000, 60_000, 5_000)
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
-            id == ENGINE_WATCH -> Pace(150, 60_000, 1_000)
+            id == ENGINE_WATCH -> Pace(150, 60_000, 150)   // as often as it goes (owner 2026-12-15)
+            id == ENGINE_CODES -> Pace(10_000, 3_600_000, 30_000)
             id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
             else -> null
         }
@@ -90,15 +92,35 @@ data class PollConfig(
  * ids; asked `21 80` once a session and `17 FF 00` each interval; the code count into `dtc_<key>`.
  */
 object Blocks {
-    data class Def(val key: String, val tx: Int, val rx: Int, val warn: String? = null) {
-        val signal get() = "dtc_$key"
+    /**
+     * [sig] the board signal of its code count (`dtc_<key>` when null); [ident] `21 80` first;
+     * [keep] never stopped by silence (the engine: it is silent while it starts).
+     */
+    data class Def(
+        val key: String, val tx: Int, val rx: Int, val warn: String? = null,
+        val sig: String? = null, val ident: Boolean = true, val keep: Boolean = false,
+        /**
+         * Its `10 C0` session when it answers "not in this session": the UCH only (RenScan
+         * architect, 2026-12-15: sessions in the engine, the climate and the UCH; the engine's
+         * codes take none without the owner's word, CLAUDE.md).
+         */
+        val session: Boolean = false,
+    ) {
+        val signal get() = sig ?: "dtc_$key"
     }
+
+    /**
+     * The engine's codes (S3000, 0x7E0): `17 FF 00` each interval -> `eng_dtc_n`, on by default
+     * (owner, 2026-12-15: a Check Injection must show as the engine's codes). The board's
+     * stop-frame reads them once on the fault flags; this reads them whatever the board saw.
+     */
+    val ENGINE = Def("engine", 0x7E0, 0x7E8, sig = "eng_dtc_n", ident = false, keep = true)
 
     val ALL = listOf(
         Def("abs", 0x740, 0x760),
         Def("dae", 0x742, 0x762),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
-        Def("uch", 0x745, 0x765),
+        Def("uch", 0x745, 0x765, session = true),
         Def("roof", 0x74B, 0x76B),
         Def("upc", 0x74D, 0x76D),
         Def("escl", 0x751, 0x771),

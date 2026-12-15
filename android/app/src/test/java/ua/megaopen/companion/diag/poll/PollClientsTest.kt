@@ -39,7 +39,7 @@ class PollClientsTest {
     }
 
     @Test fun climateReadsTheCabinThenThePanelInItsSession() {
-        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
         assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
         assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
@@ -66,7 +66,7 @@ class PollClientsTest {
     }
 
     @Test fun climateReopensTheSessionAfterNotInSession() {
-        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu)
         assertSame(ClimateClient.R90, step(c, 20) { DiagReply.Negative(0x80) })
         assertSame(ClimateClient.C1, step(c, 5020, ::climateEcu))
@@ -74,7 +74,7 @@ class PollClientsTest {
     }
 
     @Test fun aRefusedSessionLeavesThePanelOut() {
-        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu)
         assertSame(ClimateClient.OPEN, step(c, 10) { DiagReply.Negative(0x12) })
         assertSame(ClimateClient.C1, step(c, 5010, ::climateEcu))
@@ -91,7 +91,7 @@ class PollClientsTest {
     }
 
     @Test fun climateOffClosesItsSessionAndClearsItsSignals() {
-        val c = ClimateClient().also { it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu); step(c, 20, ::climateEcu)
         c.configure(false, 5000L, 30, sink)
         assertTrue(sig.filterKeys { it in c.signals }.values.all { it == null })
@@ -102,7 +102,7 @@ class PollClientsTest {
     // ---- the indicators -----------------------------------------------------------------------
 
     @Test fun indicatorsPassAndTheirSignals() {
-        val c = IndicatorsClient().also { it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
         val r14 = ByteArray(22).also { it[0] = 0x61; it[1] = 0x14; it[5] = (0x40 or 0x10).toByte() }
         val ecu = { q: DiagReq ->
             when (q) {
@@ -112,7 +112,8 @@ class PollClientsTest {
             }
         }
         val seq = (0..3).map { step(c, it * 10L, ecu) }
-        assertEquals(listOf(IndicatorsClient.OPEN, IndicatorsClient.R14, IndicatorsClient.R15, IndicatorsClient.CLOSE), seq)
+        // no 10 81 after the pass: the UCH's session lapses by itself
+        assertEquals(listOf(IndicatorsClient.OPEN, IndicatorsClient.R14, IndicatorsClient.R15, null), seq)
         assertEquals(2, sig["ind_fault_l"])   // left lamp out
         assertEquals(1, sig["ind_fault_r"])   // right open
         assertEquals(300, sig["ind_cur_l"])
@@ -121,8 +122,32 @@ class PollClientsTest {
         assertSame(IndicatorsClient.OPEN, c.due(30_030))
     }
 
+    @Test fun noSessionIsOpenedWhileTheCarMoves() {
+        var standing = false
+        val ind = IndicatorsClient().also { it.standing = { standing }; it.configure(true, 30000L, 0, sink) }
+        assertNull(ind.due(0))                                   // moving (or no speed): no 10 C0
+        standing = true
+        assertSame(IndicatorsClient.OPEN, ind.due(10))
+        // the climate: its session closes when the car moves off, the cabin read goes on
+        standing = true
+        val c = ClimateClient().also { it.standing = { standing }; it.configure(true, 5000L, 0, sink) }
+        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
+        assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
+        assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
+        standing = false
+        assertSame(ClimateClient.CLOSE, step(c, 30, ::climateEcu))
+        assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
+        assertNull(c.due(5040))                                  // no 10 C0 on the move
+        // the UCH block: its session only standing
+        val u = BlockClient(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { standing }; it.configure(true, 60000L, 0, sink) }
+        step(u, 0) { DiagReply.Negative(0x80) }                  // 21 80: not in this session
+        assertNull(u.due(10))
+        standing = true
+        assertEquals("10C0", u.due(20)!!.hex)
+    }
+
     @Test fun aRefusedFaultReadStopsTheIndicators() {
-        val c = IndicatorsClient().also { it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
         step(c, 0) { ok("50C0") }
         step(c, 10) { DiagReply.Negative(0x11) }
         assertEquals("stopped", c.state)
@@ -135,11 +160,11 @@ class PollClientsTest {
 
     private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
 
-    @Test fun engineWatchReadsA0A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
+    @Test fun engineWatchReadsA0A1A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
         val asked = ArrayList<String>()
         var t = 0L
-        while (asked.size < 9) {
+        while (asked.size < 12) {
             val q = c.due(t)
             if (q == null) { t += 100; continue }
             asked += q.hex
@@ -148,12 +173,13 @@ class PollClientsTest {
             assertNull(c.due(t + 999))                               // the interval is a floor from the reply
             t += 1000
         }
-        assertEquals(listOf("21A0", "21A2"), asked.subList(0, 2))
-        assertEquals(listOf("21A0", "21A2"), asked.subList(3, 5))
-        assertEquals(listOf("21A0", "21A2"), asked.subList(6, 8))
-        val rest = listOf(asked[2], asked[5], asked[8])
+        val head = listOf("21A0", "21A1", "21A2")
+        assertEquals(head, asked.subList(0, 3))
+        assertEquals(head, asked.subList(4, 7))
+        assertEquals(head, asked.subList(8, 11))
+        val rest = listOf(asked[3], asked[7], asked[11])
         assertEquals(3, rest.toSet().size)
-        assertTrue(rest.none { it == "21A0" || it == "21A2" })
+        assertTrue(rest.none { it in head })
         assertTrue(c.live.isNotEmpty())
         assertEquals(40L, c.view(t).replyMs)
     }
@@ -184,7 +210,7 @@ class PollClientsTest {
         assertEquals(50L, v.replyMs)
         // one request per 200 ms (50 reply + 150 floor) = 5 a second
         assertEquals(5.0, v.reqPerS!!, 0.3)
-        assertEquals(1000L, PollConfig().interval(PollConfig.ENGINE_WATCH))
+        assertEquals(150L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default, as often as it goes
     }
 
     @Test fun engineBatteryByItsDdtName() {
@@ -197,6 +223,70 @@ class PollClientsTest {
         step(c, 0) { DiagReply.Ok(reply, 0x7E8) }
         assertEquals(want, sig["eng_batt"])
         assertTrue(want in 1..2000)
+    }
+
+    /**
+     * The boost from `21 A0`: this car's own reply (`../MeganeCAN/notes/dt4all log`, 2026-06-14,
+     * warm idle): boost 998 mbar, atmosphere 1047 - 3.7 x 13 = 999 mbar -> 0.00 bar. Then the same
+     * reply with 1600 mbar of boost -> 0.60 bar. The engine watch sets the board's `boost`.
+     */
+    @Test fun boostOverTheAtmosphereFromThisCarsOwn21A0() {
+        val a0 = DdtAsset.req(engine, "21A0")
+        val idle = DdtAsset.bytes("61A0B3BE650D7A0D02EB02F00000003C705F00031C0000000000")
+        assertEquals(0, EngineWatchClient.boost(a0, idle))
+        val loaded = idle.copyOf().also { it[15] = 0x65; it[16] = 0x26 }   // (1600 - 103) / 0.0578125 = 0x6526
+        assertEquals(60, EngineWatchClient.boost(a0, loaded))
+        val c = EngineWatchClient { listOf(a0) }.also { it.configure(true, 1000L, 0, sink) }
+        step(c, 0) { DiagReply.Ok(loaded, 0x7E8) }
+        assertEquals(60, sig["boost"])
+    }
+
+    /**
+     * The start window (owner 2026-12-15: every value, as often as it goes, around the start): from
+     * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` alone on a 50 ms floor;
+     * after it A0, A1, A2 and one of the rest on the interval (150 ms). With the ECU answering in
+     * 40 ms: 11 reads a second (each of the three ~3.7/s) in the window, ~5.3 after (~1.3/s each).
+     */
+    @Test fun theStartWindowReadsTheThreeAsOftenAsItGoes() {
+        var rpm: Double? = 0.0
+        val c = EngineWatchClient { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, sink) }
+        fun second(from: Long): List<String> {
+            val asked = ArrayList<String>()
+            var t = from
+            while (t < from + 1000) {
+                val q = c.due(t)
+                if (q == null) { t += 5; continue }
+                t += 40                                                   // the ECU's reply
+                c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+                asked += q.hex
+            }
+            return asked
+        }
+        val ign = second(0)                                               // ignition on, engine off
+        assertTrue("$ign", ign.size >= 10)
+        assertEquals(setOf("21A0", "21A1", "21A2"), ign.toSet())
+        rpm = 800.0
+        val run = second(1_000)                                           // started: still the window
+        assertTrue("$run", run.size >= 10)
+        assertEquals(setOf("21A0", "21A1", "21A2"), run.toSet())
+        val after = second(62_000)                                        // 61 s after the start
+        assertTrue("$after", after.size in 4..6)
+        assertTrue("$after", after.any { it !in EngineWatchClient.HEAD })
+        rpm = null                                                        // no feed: the interval
+        assertTrue(second(70_000).size in 4..6)
+    }
+
+    @Test fun inTheStartWindowASilentEngineIsAskedAgainIn2s() {
+        val c = EngineWatchClient { engine.reads }.also { it.rpm = { 0.0 }; it.configure(true, 150L, 0, sink) }
+        var t = 0L
+        repeat(3) { step(c, t) { DiagReply.Timeout }; t += 1000 }
+        assertEquals("backoff", c.state)
+        assertNull(c.due(t - 1000 + 1_900))
+        assertEquals(0x7E0, c.due(t - 1000 + 2_000)!!.tx)
+        val d = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }   // no rpm: 30 s
+        t = 0
+        repeat(3) { step(d, t) { DiagReply.Timeout }; t += 1000 }
+        assertNull(d.due(t - 1000 + 29_000))
     }
 
     @Test fun aRefusedEngineReadLeavesTheRotation() {
@@ -230,6 +320,89 @@ class PollClientsTest {
         repeat(3) { step(d, t) { DiagReply.Timeout }; t += 10_000 }
         assertEquals("stopped", d.state)
         assertNull(d.due(t + 100_000))
+    }
+
+    /**
+     * mo-4580, 2026-12-15 18:20:21 UTC (boot 2151): the ABS answered `7F 80` (not in this session)
+     * to `21 80` and `17 FF 00`. The ABS gets no session (nor the steering, the airbag): it stops
+     * with that word for «Моніторинг», standing or not, and never asks `10 C0`.
+     */
+    @Test fun theAbsSaysNotInThisSessionAndGetsNone() {
+        val c = BlockClient(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
+        val asked = ArrayList<String>()
+        repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; DiagReply.Negative(0x80) } }
+        assertEquals(listOf("2180", "17FF00"), asked)
+        assertEquals("stopped", c.state)
+        assertEquals("7F 80", c.lastWhy)
+        for (k in listOf("abs", "dae", "airbag", "escl", "fpa", "gearbox", "cluster", "roof", "upc", "lpg"))
+            assertTrue(k, !Blocks.ALL.first { it.key == k }.session)
+        assertTrue(!Blocks.ENGINE.session)
+    }
+
+    /** The UCH as a block: `7F 80` -> `10 C0` (standing), the read again, no `10 81`. */
+    @Test fun theUchBlockReadsInItsSessionWithoutClosingIt() {
+        val c = BlockClient(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
+        var ses = false
+        val uch: (DiagReq) -> DiagReply = { q ->
+            when (q.hex) {
+                "10C0" -> { ses = true; ok("50C0") }
+                "2180" -> if (ses) ok("6180" + "00".repeat(20)) else DiagReply.Negative(0x80)
+                "17FF00" -> if (ses) ok("5701" + "503140") else DiagReply.Negative(0x80)
+                else -> DiagReply.Timeout
+            }
+        }
+        val asked = ArrayList<String>()
+        var t = 0L
+        repeat(5) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
+        assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
+        assertEquals(1, sig["dtc_uch"])
+        assertEquals("5031", c.codesText())
+        asked.clear(); ses = false; t = 60_100
+        repeat(3) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
+        assertEquals(listOf("10C0", "17FF00"), asked)
+    }
+
+    /**
+     * mo-4580, 2026-12-15 (boot 2151): Check Injection on; the board's stop-frame `17 FF 00` to
+     * 0x7E0 at 17:59:55.9 UTC got no reply, and no app read asked the engine's codes at all. The
+     * engine's codes are on by default, first in the queue, never stopped by a silent ECU.
+     */
+    @Test fun theEngineCodesAreOnByDefaultAndKeepAskingThroughSilence() {
+        assertTrue(PollConfig().isOn(PollConfig.ENGINE_CODES))
+        assertEquals(30_000L, PollConfig().interval(PollConfig.ENGINE_CODES))
+        val c = BlockClient(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
+        var t = 0L
+        repeat(6) { assertEquals("17FF00", step(c, t) { DiagReply.Timeout }!!.hex); t += 30_000 }
+        assertEquals("backoff", c.state)
+        assertEquals(0x7E0, c.due(t)!!.tx)
+        // then it answers: two codes (Renault KWP: code, status)
+        assertEquals("17FF00", step(c, t) { ok("5702" + "023520" + "030060") }!!.hex)
+        assertEquals(2, sig["eng_dtc_n"])
+        assertEquals("0235, 0300", c.codesText())
+        assertEquals("live", c.state)
+    }
+
+    /**
+     * This engine's own `17 FF 00` reply (`../MeganeCAN/notes/dt4all log`, line 12, 2026-06-14):
+     * six entries, named from pyren's S3000 10088 (assets/diag/s3000_dtc.json); 2502 is not in it.
+     */
+    @Test fun theEngineCodesOfThisCarByPyrensNames() {
+        val names = EngineDtcNames.parse(java.io.File("src/main/assets/" + EngineDtcNames.ASSET).readText())
+        assertEquals("DF004 ЦЕПЬ ДАТЧИКА ДАВЛЕНИЯ ТУРБОНАДДУВА", names.name(0x0235))
+        val c = BlockClient(Blocks.ENGINE, names = names::name).also { it.configure(true, 30_000L, 0, sink) }
+        step(c, 0) { ok("57060638DE25022E0235C50243DF0243610243 62".replace(" ", "")) }
+        assertEquals(6, sig["eng_dtc_n"])
+        val t = c.codesText()
+        assertTrue(t, t.startsWith("0638 DF079 "))
+        assertTrue(t, ", 2502, 0235 DF004 " in t)
+        assertTrue(t, "0243 DF054 " in t)
+    }
+
+    @Test fun theEngineIsNeverPutInASessionByItsCodes() {
+        val c = BlockClient(Blocks.ENGINE).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        assertEquals("17FF00", step(c, 0) { DiagReply.Negative(0x80) }!!.hex)
+        assertNull(c.due(1_000_000))
+        assertEquals("stopped", c.state)
     }
 
     // ---- the DDT watch --------------------------------------------------------------------------

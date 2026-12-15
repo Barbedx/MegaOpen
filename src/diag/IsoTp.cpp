@@ -12,7 +12,14 @@ namespace Diag
 
     bool IsoTp::sendRaw(uint32_t id, const uint8_t* f, uint8_t n)
     {
-        if (!_send || !_send(id, f, n, _ctx)) return false;
+        // Every frame out is 8 bytes, the rest 00 (ISO 15765-4; what an ELM327
+        // sends by default). mo-4580, 2026-12-15: the S3000 (0x7E0) answered
+        // none of the app's 3-byte `21 xx` nor the stop-frame's 4-byte
+        // `17 FF 00`, while every read it ever answered came from an ELM.
+        uint8_t pad[8] = {0};
+        if (n > 8) return false;
+        memcpy(pad, f, n);
+        if (!_send || !_send(id, pad, 8, _ctx)) return false;
         ++_sentFrames;
         return true;
     }

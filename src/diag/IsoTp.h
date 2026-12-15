@@ -7,7 +7,7 @@
 // consecutive frames paced by the ECU's flow control (block size, STmin);
 // the reply reassembled into the caller's room, with our flow control
 // `30 00 00` to its first frame; `7F xx 78` (response pending) waited out for
-// PENDING_MS; the bytes sent as given, no padding.
+// PENDING_MS; every frame padded to 8 bytes with 00 (ISO 15765-4).
 //
 // NO POLICY HERE. Whoever starts a request has checked it first: the board's
 // stop-frame and the app's requests, through Diag::Scheduler (src/diag/Scheduler.h):

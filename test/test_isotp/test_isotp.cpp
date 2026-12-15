@@ -36,15 +36,16 @@ void tearDown() {}
 
 // ---- the request ----------------------------------------------------------------
 
-void test_single_frame_unpadded_and_one_at_a_time()
+void test_single_frame_padded_to_8_and_one_at_a_time()
 {
     IsoTp t(fakeSend, nullptr, g_small, sizeof(g_small));
     TEST_ASSERT_TRUE(t.start(0x744, 0x764, R2, 2, 0, 1000));
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
     TEST_ASSERT_EQUAL_HEX32(0x744, g_sent[0].id);
-    const uint8_t want[] = {0x02, 0x21, 0xC1};
-    TEST_ASSERT_EQUAL(3, (int)g_sent[0].d.size());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_sent[0].d.data(), 3);
+    // 8 bytes, 00 after the request: the S3000 answered no 3-byte frame (mo-4580, 2026-12-15)
+    const uint8_t want[] = {0x02, 0x21, 0xC1, 0, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL(8, (int)g_sent[0].d.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_sent[0].d.data(), 8);
     TEST_ASSERT_FALSE(t.start(0x744, 0x764, R2, 2, 1, 1000));
     TEST_ASSERT_EQUAL(1, (int)g_sent.size());
     TEST_ASSERT_TRUE(t.status() == St::Waiting);
@@ -245,7 +246,7 @@ void test_refuse_clears_and_sends_nothing()
 int main(int, char**)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_single_frame_unpadded_and_one_at_a_time);
+    RUN_TEST(test_single_frame_padded_to_8_and_one_at_a_time);
     RUN_TEST(test_multi_frame_request_paced_by_flow_control);
     RUN_TEST(test_block_size_wait_and_overflow);
     RUN_TEST(test_a_full_queue_retries_the_consecutive_frame);

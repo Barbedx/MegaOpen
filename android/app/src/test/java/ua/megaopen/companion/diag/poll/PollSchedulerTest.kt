@@ -136,6 +136,32 @@ class PollSchedulerTest {
      * The real clients at the owner's shortest engine pace (150 ms): the climate still reads on
      * its own pace (every 5 s) and every request is answered before the next one goes.
      */
+    /** The engine watch's start window (50 ms, rpm 0): the climate's 21 C1 still lands every 5 s. */
+    @Test fun aClimateReadLandsOnItsPaceBesideTheStartWindow() {
+        val engine = EngineWatchClient { ua.megaopen.companion.ddt.DdtAsset.ecu("S3000_A791_Can_1_X84").reads }
+        engine.rpm = { 0.0 }
+        val climate = ClimateClient().also { it.session = false }
+        engine.configure(true, 150L, 0, sink)
+        climate.configure(true, 5_000L, 0, sink)
+        val s = PollScheduler(listOf(engine, IndicatorsClient(), climate))
+        val c1At = ArrayList<Long>()
+        var engines = 0
+        var t = 0L
+        while (t < 60_000) {
+            val p = s.next(t)
+            if (p == null) { t += 5; continue }
+            if (p.client === engine) engines++
+            if (p.req == ClimateClient.C1) c1At += t
+            t += 40
+            val r = if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
+                    else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()) + ByteArray(10), 0x764)
+            s.done(r, t, sink)
+        }
+        assertTrue("climate reads: $c1At", c1At.size >= 11)
+        for (k in 1 until c1At.size) assertTrue("gap ${c1At[k] - c1At[k - 1]}", c1At[k] - c1At[k - 1] <= 5_200)
+        assertTrue("engine reads $engines in 60 s", engines >= 600)
+    }
+
     @Test fun aClimateReadLandsOnItsPaceBesideA150MsEngineWatch() {
         val engine = EngineWatchClient { ua.megaopen.companion.ddt.DdtAsset.ecu("S3000_A791_Can_1_X84").reads }
         val climate = ClimateClient().also { it.session = false }

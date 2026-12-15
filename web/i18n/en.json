@@ -1404,6 +1404,7 @@
  "k.sig.dtc_gearbox": "Gearbox: number of fault codes",
  "k.sig.dtc_lpg": "LPG: number of fault codes",
  "k.sig.eng_batt": "Engine: battery voltage (ECU)",
+ "k.sig.boost": "Engine: boost over the atmosphere (ECU)",
  "lv.cls.const": "Constants",
  "lv.cls.none": "No source",
  "lv.alerts": "Rules",

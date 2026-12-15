@@ -222,6 +222,7 @@ namespace Vehicle
         {"ind_cur_r",       "",       0,   65535, 0, false, GRP_LIGHTS},
         {"eng_dtc_n",       "",       0,     255, 0, false, GRP_ENGINE},
         {"eng_batt",        "V",      0,    2000, 2, false, GRP_ENGINE},
+        {"boost",           "bar", -100,     300, 2, false, GRP_ENGINE},
         {"dtc_abs",       "",       0,     255, 0, false, GRP_SAFETY},
         {"dtc_dae",       "",       0,     255, 0, false, GRP_DRIVE},
         {"dtc_cluster",   "",       0,     255, 0, false, GRP_BODY},

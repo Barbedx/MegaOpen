@@ -31,16 +31,31 @@ class Poller(
     private val file: File,
     engineReads: () -> List<Ddt.Request>,
     watchRows: () -> List<WatchRow.Row>,
+    /** The engine file's `17 FF 00` (its codes' names), null: codes by number only. */
+    engineDtcReq: () -> Ddt.Request? = { null },
+    /** The engine's fault texts when the file has none (pyren's, [EngineDtcNames]). */
+    engineDtcNames: EngineDtcNames = EngineDtcNames(emptyMap()),
+    /** The car stands (a fresh speed under 1 km/h): the only time a client opens a session. */
+    standing: () -> Boolean = { false },
+    /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
+    rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val climate = ClimateClient()
     val engine = EngineWatchClient(engineReads)
     val watch = DdtWatchClient(watchRows)
+    /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
+    val engineCodes = BlockClient(Blocks.ENGINE, engineDtcReq, engineDtcNames::name)
     private val sched = PollScheduler(
-        listOf(engine, IndicatorsClient(), climate) + Blocks.ALL.map { BlockClient(it) } + watch,
+        listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map { BlockClient(it) } + watch,
     )
     val book = SigBook()
+
+    init {
+        sched.clients.forEach { it.standing = standing }
+        engine.rpm = rpm
+    }
 
     private val _config = MutableStateFlow(PollConfig())
     val config: StateFlow<PollConfig> = _config
@@ -112,6 +127,7 @@ class Poller(
     private suspend fun pollLoop() {
         var shownAt = 0L
         val stateOf = HashMap<String, String>()
+        val codesOf = HashMap<String, String>()
         while (true) {
             var now = clock()
             apply(now)
@@ -127,6 +143,10 @@ class Poller(
             sched.done(r, now, book)
             val c = p.client
             if (stateOf.put(c.id, c.state) != c.state && c.state != "live") say("poll: ${c.id} ${c.state} ${c.lastWhy}".trimEnd())
+            if (c is BlockClient && c.dtc != null) {
+                val t = c.codesText()
+                if (codesOf.put(c.id, t) != t) say("poll: ${c.id} codes ${c.dtc}" + if (t.isEmpty()) "" else ": $t")
+            }
             publish(now)
             shownAt = now
         }
