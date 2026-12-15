@@ -7,35 +7,41 @@ import org.json.JSONObject
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. Defaults
  * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (1 s) on,
  * everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
+ *
+ * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
+ * keeps them as `intervalMs`; a file of before (`interval`, seconds) is read once as seconds x 1000
+ * and the poller writes it back in the new form at once ([oldFormat]).
  */
 data class PollConfig(
     val on: Map<String, Boolean> = emptyMap(),
-    val intervalS: Map<String, Int> = emptyMap(),
+    val intervalMs: Map<String, Long> = emptyMap(),
     val climSession: Boolean = true,
 ) {
-    /** One source's range and default. */
-    data class Pace(val min: Int, val max: Int, val default: Int)
+    /** One source's range and default, ms; [choices]: the chips «Моніторинг» offers (in the range). */
+    data class Pace(val min: Long, val max: Long, val default: Long, val choices: List<Long> = CHOICES) {
+        val offered: List<Long> get() = choices.filter { it in min..max }
+    }
 
     fun isOn(id: String): Boolean = on[id] ?: (id in ON_BY_DEFAULT)
 
-    /** [id]'s interval in seconds, its default when not set or out of its range; null: no interval. */
-    fun interval(id: String): Int? {
+    /** [id]'s interval in ms, its default when not set or out of its range; null: no interval. */
+    fun interval(id: String): Long? {
         val p = pace(id) ?: return null
-        return intervalS[id]?.takeIf { it in p.min..p.max } ?: p.default
+        return intervalMs[id]?.takeIf { it in p.min..p.max } ?: p.default
     }
 
     /** [id] switched; an id the poller does not know: null. */
     fun withOn(id: String, v: Boolean): PollConfig? = if (id in IDS) copy(on = on + (id to v)) else null
 
-    /** [id]'s interval; null when [id] has no interval or [s] is out of its range. */
-    fun withInterval(id: String, s: Int): PollConfig? {
+    /** [id]'s interval, ms; null when [id] has no interval or [ms] is out of its range. */
+    fun withInterval(id: String, ms: Long): PollConfig? {
         val p = pace(id) ?: return null
-        return if (s in p.min..p.max) copy(intervalS = intervalS + (id to s)) else null
+        return if (ms in p.min..p.max) copy(intervalMs = intervalMs + (id to ms)) else null
     }
 
     fun json(): JSONObject = JSONObject()
         .put("on", JSONObject().also { o -> on.forEach { (k, v) -> o.put(k, v) } })
-        .put("interval", JSONObject().also { o -> intervalS.forEach { (k, v) -> o.put(k, v) } })
+        .put("intervalMs", JSONObject().also { o -> intervalMs.forEach { (k, v) -> o.put(k, v) } })
         .put("climSession", climSession)
 
     companion object {
@@ -48,11 +54,15 @@ data class PollConfig(
         val IDS: List<String> = listOf(CLIMATE, INDICATORS, ENGINE_WATCH, DDT_WATCH) + Blocks.ALL.map { block(it.key) }
         private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH)
 
+        /** The chips, ms: the engine watch's short ones, then the seconds. */
+        val CHOICES: List<Long> = listOf(150L, 250L, 500L) +
+            listOf(1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600).map { it * 1000L }
+
         fun pace(id: String): Pace? = when {
-            id == CLIMATE -> Pace(2, 60, 5)
-            id == INDICATORS -> Pace(5, 600, 30)
-            id == ENGINE_WATCH -> Pace(1, 60, 1)
-            id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10, 3600, 60)
+            id == CLIMATE -> Pace(2_000, 60_000, 5_000)
+            id == INDICATORS -> Pace(5_000, 600_000, 30_000)
+            id == ENGINE_WATCH -> Pace(150, 60_000, 1_000)
+            id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
             else -> null
         }
 
@@ -61,10 +71,17 @@ data class PollConfig(
             val j = runCatching { JSONObject(text ?: return PollConfig()) }.getOrNull() ?: return PollConfig()
             val on = HashMap<String, Boolean>()
             j.optJSONObject("on")?.let { o -> o.keys().forEach { k -> if (k in IDS) on[k] = o.optBoolean(k) } }
-            val iv = HashMap<String, Int>()
-            j.optJSONObject("interval")?.let { o -> o.keys().forEach { k -> if (pace(k) != null) iv[k] = o.optInt(k) } }
+            val iv = HashMap<String, Long>()
+            j.optJSONObject("intervalMs")?.let { o -> o.keys().forEach { k -> if (pace(k) != null) iv[k] = o.optLong(k) } }
+            // The file of before 2.0's ms: seconds under `interval`, read once (oldFormat).
+            if (!j.has("intervalMs"))
+                j.optJSONObject("interval")?.let { o -> o.keys().forEach { k -> if (pace(k) != null) iv[k] = o.optLong(k) * 1000L } }
             return PollConfig(on, iv, j.optBoolean("climSession", true))
         }
+
+        /** [text] is the file of before (seconds under `interval`): the poller rewrites it now. */
+        fun oldFormat(text: String?): Boolean =
+            runCatching { JSONObject(text ?: return false) }.getOrNull()?.let { it.has("interval") && !it.has("intervalMs") } ?: false
     }
 }
 

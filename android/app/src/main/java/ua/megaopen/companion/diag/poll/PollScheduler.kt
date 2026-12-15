@@ -46,6 +46,7 @@ class PollScheduler(val clients: List<PollClient>) {
             holdUntil = now + hold
             held = when (r) { is DiagReply.Refused -> r.name; is DiagReply.Lost -> r.why; else -> "" }
             if (r is DiagReply.Refused && r.code != Mo.OBD_BUSY) p.client.refused(r.name)
+            p.client.notAnswered(now)
             return
         }
         p.client.answered()

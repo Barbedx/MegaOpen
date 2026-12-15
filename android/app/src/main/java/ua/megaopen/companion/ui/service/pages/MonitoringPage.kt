@@ -29,7 +29,7 @@ fun MonitoringPage(graph: AppGraph) {
     val ctx = LocalContext.current
 
     fun change(old: Sources.Source, new: Sources.Source) {
-        val ok = graph.poller.set(old.id, new.on.takeIf { it != old.on }, new.intervalS.takeIf { it != old.intervalS })
+        val ok = graph.poller.set(old.id, new.on.takeIf { it != old.on }, new.intervalMs.takeIf { it != old.intervalMs })
         if (!ok) toast(ctx, ctx.getString(R.string.mon_refused, old.id))
     }
 
@@ -53,6 +53,8 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
         s.agoMs?.let { age(it) },
         s.fps?.let { stringResource(R.string.mon_fps, it) },
         s.dtc?.let { stringResource(R.string.mon_dtc, it) },
+        s.reqPerS?.let { stringResource(R.string.mon_rate, it) },
+        s.replyMs?.let { stringResource(R.string.mon_reply_ms, it) },
     ).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Line(facts, main = true, color = when (Sources.tone(s.state)) {
@@ -64,10 +66,9 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
         s.warn?.let { Line(warnText(it), color = Palette.Warn) }
         if (s.switchable) ToggleRow(stringResource(R.string.mon_on), s.on) { set(s.copy(on = it)) }
         else Line(stringResource(R.string.mon_passive))
-        s.intervalS?.let { cur ->
-            ChoiceRow(stringResource(R.string.mon_interval),
-                Sources.intervals(cur, s.intervalMin ?: Sources.INTERVAL_MIN, s.intervalMax ?: Sources.INTERVAL_MAX), cur,
-                { stringResource(R.string.mon_seconds, it) }) { set(s.copy(intervalS = it)) }
+        s.intervalMs?.let { cur ->
+            ChoiceRow(stringResource(R.string.mon_interval), Sources.intervals(cur, s.intervals), cur,
+                { interval(it) }) { set(s.copy(intervalMs = it)) }
         }
         if (s.signals.isNotEmpty()) Line(s.signals.joinToString(", "))
     }
@@ -119,6 +120,14 @@ private fun stateWord(state: String): String = when (state) {
     "live" -> stringResource(R.string.mon_st_live)
     "obd" -> stringResource(R.string.mon_st_obd)
     else -> state
+}
+
+/** "150 ms", "5 s", "2 min". */
+@Composable
+private fun interval(ms: Long): String = when {
+    ms < 1000 -> stringResource(R.string.mon_ms, ms.toInt())
+    ms >= 120_000 && ms % 60_000 == 0L -> stringResource(R.string.mon_minutes, (ms / 60_000).toInt())
+    else -> stringResource(R.string.mon_seconds, (ms / 1000).toInt())
 }
 
 /** "12 s ago", "3 min ago", "2 h ago". */

@@ -16,34 +16,58 @@ class PollConfigTest {
         assertFalse(c.isOn(PollConfig.DDT_WATCH))
         assertFalse(c.isOn("blk_cluster"))
         assertTrue(c.climSession)
-        assertEquals(5, c.interval(PollConfig.CLIMATE))
-        assertEquals(30, c.interval(PollConfig.INDICATORS))
-        assertEquals(1, c.interval(PollConfig.ENGINE_WATCH))
-        assertEquals(60, c.interval("blk_abs"))
+        assertEquals(5_000L, c.interval(PollConfig.CLIMATE))
+        assertEquals(30_000L, c.interval(PollConfig.INDICATORS))
+        assertEquals(1_000L, c.interval(PollConfig.ENGINE_WATCH))
+        assertEquals(60_000L, c.interval("blk_abs"))
         assertNull(c.interval(PollConfig.DDT_WATCH))
     }
 
     @Test fun rangesAndUnknownIds() {
         val c = PollConfig()
-        assertNull(c.withInterval(PollConfig.CLIMATE, 1))
-        assertNull(c.withInterval(PollConfig.CLIMATE, 61))
-        assertEquals(60, c.withInterval(PollConfig.CLIMATE, 60)!!.interval(PollConfig.CLIMATE))
-        assertNull(c.withInterval("blk_abs", 9))
+        assertNull(c.withInterval(PollConfig.CLIMATE, 1_000))
+        assertNull(c.withInterval(PollConfig.CLIMATE, 61_000))
+        assertEquals(60_000L, c.withInterval(PollConfig.CLIMATE, 60_000)!!.interval(PollConfig.CLIMATE))
+        assertNull(c.withInterval("blk_abs", 9_000))
         assertNull(c.withOn("blk_nope", true))
-        assertNull(c.withInterval(PollConfig.DDT_WATCH, 10))
+        assertNull(c.withInterval(PollConfig.DDT_WATCH, 10_000))
+        assertNull(c.withInterval(PollConfig.ENGINE_WATCH, 100))
+        assertEquals(150L, c.withInterval(PollConfig.ENGINE_WATCH, 150)!!.interval(PollConfig.ENGINE_WATCH))
+    }
+
+    @Test fun theEngineWatchOffersMillisecondsTheOthersSeconds() {
+        assertEquals(listOf(150L, 250L, 500L, 1_000L, 2_000L, 5_000L, 10_000L, 20_000L, 30_000L, 60_000L),
+            PollConfig.pace(PollConfig.ENGINE_WATCH)!!.offered)
+        assertEquals(listOf(2_000L, 5_000L, 10_000L, 20_000L, 30_000L, 60_000L), PollConfig.pace(PollConfig.CLIMATE)!!.offered)
+        assertTrue(PollConfig.pace("blk_abs")!!.offered.none { it < 10_000 })
+    }
+
+    @Test fun theSecondsFileIsReadOnceAsMilliseconds() {
+        val old = """{"on":{"climate":true},"interval":{"climate":10,"engine_watch":2,"blk_abs":600},"climSession":false}"""
+        assertTrue(PollConfig.oldFormat(old))
+        val c = PollConfig.parse(old)
+        assertEquals(10_000L, c.interval(PollConfig.CLIMATE))
+        assertEquals(2_000L, c.interval(PollConfig.ENGINE_WATCH))
+        assertEquals(600_000L, c.interval("blk_abs"))
+        assertFalse(c.climSession)
+        // written back: the new key only, and it reads the same
+        val text = c.json().toString()
+        assertFalse(PollConfig.oldFormat(text))
+        assertFalse(org.json.JSONObject(text).has("interval"))
+        assertEquals(c, PollConfig.parse(text))
     }
 
     @Test fun storedAndReadBack() {
         val c = PollConfig().withOn("blk_airbag", true)!!.withOn(PollConfig.CLIMATE, false)!!
-            .withInterval(PollConfig.INDICATORS, 120)!!.copy(climSession = false)
+            .withInterval(PollConfig.INDICATORS, 120_000)!!.copy(climSession = false)
         val back = PollConfig.parse(c.json().toString())
         assertEquals(c, back)
         assertEquals(PollConfig(), PollConfig.parse("not json"))
         assertEquals(PollConfig(), PollConfig.parse(null))
         // an id no longer known is dropped; an interval out of range reads as the default
-        val odd = PollConfig.parse("""{"on":{"blk_gone":true},"interval":{"climate":999}}""")
+        val odd = PollConfig.parse("""{"on":{"blk_gone":true},"intervalMs":{"climate":999999}}""")
         assertTrue(odd.on.isEmpty())
-        assertEquals(5, odd.interval(PollConfig.CLIMATE))
+        assertEquals(5_000L, odd.interval(PollConfig.CLIMATE))
     }
 
     @Test fun theRepliesAsTheBoardDecodedThem() {

@@ -56,6 +56,10 @@
     <string name="mon_on">On</string>
     <string name="mon_passive">Passive: always on, only listens</string>
     <string name="mon_interval">Poll every</string>
+    <string name="mon_ms">%1$d ms</string>
+    <string name="mon_minutes">%1$d min</string>
+    <string name="mon_rate">%1$.1f req/s</string>
+    <string name="mon_reply_ms">reply %1$d ms</string>
     <string name="mon_seconds">%1$d s</string>
     <string name="mon_ecu">ECU %1$s</string>
     <string name="mon_fps">%1$d frames/s</string>

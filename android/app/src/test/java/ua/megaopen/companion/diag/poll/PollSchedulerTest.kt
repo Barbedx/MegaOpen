@@ -131,4 +131,34 @@ class PollSchedulerTest {
         val s = PollScheduler(listOf(a))
         assertNull(s.next(0))
     }
+
+    /**
+     * The real clients at the owner's shortest engine pace (150 ms): the climate still reads on
+     * its own pace (every 5 s) and every request is answered before the next one goes.
+     */
+    @Test fun aClimateReadLandsOnItsPaceBesideA150MsEngineWatch() {
+        val engine = EngineWatchClient { ua.megaopen.companion.ddt.DdtAsset.ecu("S3000_A791_Can_1_X84").reads }
+        val climate = ClimateClient().also { it.session = false }
+        engine.configure(true, 150L, 0, sink)
+        climate.configure(true, 5_000L, 0, sink)
+        val s = PollScheduler(listOf(engine, IndicatorsClient(), climate))
+        val c1At = ArrayList<Long>()
+        var engines = 0
+        var t = 0L
+        while (t < 60_000) {
+            val p = s.next(t)
+            if (p == null) { t += 50; continue }                     // the poller's idle step
+            assertTrue(s.busy)
+            assertNull(s.next(t))                                    // nothing more while it is out
+            if (p.client === engine) engines++
+            if (p.req == ClimateClient.C1) c1At += t
+            t += 40                                                  // every ECU answers in 40 ms
+            val r = if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
+                    else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()) + ByteArray(10), 0x764)
+            s.done(r, t, sink)
+        }
+        assertTrue("climate reads: $c1At", c1At.size >= 11)
+        for (i in 1 until c1At.size) assertTrue("gap ${c1At[i] - c1At[i - 1]}", c1At[i] - c1At[i - 1] <= 5_000 + 300)
+        assertTrue("engine reads: $engines", engines > 200)
+    }
 }

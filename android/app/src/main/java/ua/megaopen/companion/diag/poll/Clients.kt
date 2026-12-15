@@ -33,8 +33,11 @@ abstract class PollClient(val id: String, val ecu: Int?) {
     open val warn: String? get() = null
     open val dtc: Int? get() = null
 
-    /** The request due at [now], or null. Asking changes nothing. */
+    /** The request due at [now], or null. The scheduler sends what it gets (the engine watch counts it out). */
     abstract fun due(now: Long): DiagReq?
+
+    /** The request [due] gave got no reply of its own (the queue was held on a refusal or a lost link): it comes again. */
+    open fun notAnswered(now: Long) {}
 
     /** The reply to the request [due] gave ([req] is that object). */
     abstract fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink)
@@ -42,9 +45,9 @@ abstract class PollClient(val id: String, val ecu: Int?) {
     /** A new link session: the ECU's session is gone, an identification is asked again. */
     abstract fun reset(now: Long)
 
-    /** Switched on or off, its interval (seconds; null: it has none). Off clears its signals. */
-    fun configure(on: Boolean, intervalS: Int?, now: Long, sig: SigSink) {
-        intervalS?.let { intervalMs = it * 1000L }
+    /** Switched on or off, its interval (ms; null: it has none). Off clears its signals. */
+    fun configure(on: Boolean, intervalMs: Long?, now: Long, sig: SigSink) {
+        intervalMs?.let { this.intervalMs = it }
         if (on == this.on) return
         this.on = on
         held = false
@@ -56,11 +59,17 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         val p = PollConfig.pace(id)
         return Sources.Source(
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
-            intervalS = if (p != null) (intervalMs / 1000).toInt() else null, intervalMin = p?.min, intervalMax = p?.max,
+            intervalMs = if (p != null) intervalMs else null, intervals = p?.offered ?: emptyList(),
             warn = warn, dtc = dtc, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
             why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
+            reqPerS = rate(now), replyMs = replyMs,
         )
     }
+
+    /** Requests a second over the last [RATE_WINDOW_MS] (the engine watch shows it), null for the others. */
+    protected open fun rate(now: Long): Double? = null
+    /** The last reply's time from its request, ms; null when not kept. */
+    protected open val replyMs: Long? get() = null
 
     protected fun ok(now: Long) { lastOkAt = now; state = "live"; lastWhy = "" }
 
@@ -84,6 +93,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
     companion object {
         const val MISSES_MAX = 3
         const val BACKOFF_MS = 30_000L
+        const val RATE_WINDOW_MS = 5_000L
 
         fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
 
@@ -271,13 +281,30 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
     private val dropped = HashSet<String>()
     private var order: List<Ddt.Request>? = null
     private var out: Ddt.Request? = null
+    /** A request given and not yet answered (or timed out): nothing more until it is. */
+    private var outstanding = false
+    private var askedAt = 0L
+    private var lastReplyMs: Long? = null
+    private val sentAt = ArrayDeque<Long>()
+
+    override val replyMs: Long? get() = lastReplyMs
+
+    override fun rate(now: Long): Double? {
+        if (!on) return null
+        while (sentAt.isNotEmpty() && now - sentAt.first() > RATE_WINDOW_MS) sentAt.removeFirst()
+        return sentAt.size * 1000.0 / RATE_WINDOW_MS
+    }
 
     /** Every read's last decoded values by item name. */
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     override val signals = listOf("eng_batt")
 
-    override fun reset(now: Long) { turn = 0; nextAt = now; backoffUntil = 0; misses = 0; dropped.clear() }
+    override fun reset(now: Long) {
+        turn = 0; nextAt = now; backoffUntil = 0; misses = 0; dropped.clear(); outstanding = false; out = null
+    }
+
+    override fun notAnswered(now: Long) { outstanding = false }
 
     private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
         .sortedBy { when (it.bytes) { "21A0" -> 0; "21A2" -> 1; else -> 2 } }.also { order = it }
@@ -293,16 +320,26 @@ class EngineWatchClient(private val reads: () -> List<Ddt.Request>) : PollClient
         return if (k < head.size) head[k] else rest[(turn / cycle) % rest.size]
     }
 
+    /**
+     * One read per [intervalMs], the interval a floor from a reply to the next request: at 150 ms
+     * a slow ECU slows it, never a backlog. A request given is out until its reply ([done]).
+     */
     override fun due(now: Long): DiagReq? {
-        if (!on || now < backoffUntil || now < nextAt) return null
+        if (!on || outstanding || now < backoffUntil || now < nextAt) return null
         val q = pick() ?: return null
+        val req = DiagReq(TX, ua.megaopen.companion.diag.ObdReq.hexBytes(q.bytes) ?: return null)
         out = q
-        return DiagReq(TX, ua.megaopen.companion.diag.ObdReq.hexBytes(q.bytes) ?: return null)
+        outstanding = true
+        askedAt = now
+        sentAt.addLast(now)
+        return req
     }
 
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
         val q = out ?: return
-        nextAt = now + intervalMs / 3
+        outstanding = false
+        lastReplyMs = now - askedAt
+        nextAt = now + intervalMs
         val pid = q.bytes.substring(2).toInt(16)
         val b = replyTo(r, 0x21, pid)
         when {

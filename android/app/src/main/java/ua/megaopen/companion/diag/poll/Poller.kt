@@ -42,18 +42,25 @@ class Poller(
     )
     val book = SigBook()
 
-    private val _config = MutableStateFlow(PollConfig.parse(runCatching { file.readText() }.getOrNull()))
+    private val _config = MutableStateFlow(PollConfig())
     val config: StateFlow<PollConfig> = _config
+
+    init {
+        val text = runCatching { file.readText() }.getOrNull()
+        _config.value = PollConfig.parse(text)
+        // The seconds' file, once: written back in ms (PollConfig.oldFormat).
+        if (PollConfig.oldFormat(text)) save(_config.value)
+    }
 
     private val _sources = MutableStateFlow<List<Sources.Source>>(emptyList())
     /** Each source's row for «Моніторинг», refreshed after every request and once a second. */
     val sources: StateFlow<List<Sources.Source>> = _sources
 
     /** Switch [id] / set its interval; false: the poller has no such id or the interval is out of range. */
-    fun set(id: String, on: Boolean?, intervalS: Int?): Boolean {
+    fun set(id: String, on: Boolean?, intervalMs: Long?): Boolean {
         var c = _config.value
         if (on != null) c = c.withOn(id, on) ?: return false
-        if (intervalS != null) c = c.withInterval(id, intervalS) ?: return false
+        if (intervalMs != null) c = c.withInterval(id, intervalMs) ?: return false
         save(c)
         return true
     }

@@ -51,6 +51,10 @@
     <string name="mon_on">Увімкнено</string>
     <string name="mon_passive">Пасивне: завжди увімкнене, лише слухає</string>
     <string name="mon_interval">Опитувати кожні</string>
+    <string name="mon_ms">%1$d мс</string>
+    <string name="mon_minutes">%1$d хв</string>
+    <string name="mon_rate">%1$.1f запитів/с</string>
+    <string name="mon_reply_ms">відповідь %1$d мс</string>
     <string name="mon_seconds">%1$d с</string>
     <string name="mon_ecu">Блок %1$s</string>
     <string name="mon_fps">%1$d кадрів/с</string>
