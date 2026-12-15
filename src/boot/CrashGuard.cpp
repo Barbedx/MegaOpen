@@ -44,6 +44,8 @@ namespace Boot
             }
 
             bool s_markFailed = false;
+            QuickVerdict s_q;
+            bool s_quickDone = false;    // cleared (or nothing to clear) this run
 
             // otadata to factory, the mark, the restart. False when the table
             // has no recovery image (an old table: keep running) or otadata
@@ -74,6 +76,11 @@ namespace Boot
             s_reason = (int)esp_reset_reason();
             s_v = onMainBoot(s_mem, sortReset(s_reason), imageId());
             if (s_v.act == Act::Recovery) s_leaveFailed = !leave(Why::Crashes);
+            // Quick power cycles (BootLogic.h onPowerUp): the third goes to
+            // recovery as "Recovery mode" does.
+            s_q = onPowerUp(Mark::readQuick(), sortReset(s_reason));
+            if (s_q.write) Mark::writeQuick(s_q.store);
+            if (s_q.recovery) s_leaveFailed = !leave(Why::Manual);
         }
 
         void report()
@@ -86,10 +93,20 @@ namespace Boot
                 LOGW("boot", "crash guard: %u fast crash(es) in a row (reset %s); at %u the board starts "
                              "the recovery image",
                      (unsigned)s_v.count, resetName(s_reason), (unsigned)CRASH_LIMIT);
+            if (s_q.store)
+                LOGW("boot", "quick power-on %u of %u (each under %u s up): at %u the board starts the recovery image "
+                             "(WiFi AP); %u s up clears it",
+                     (unsigned)s_q.store, (unsigned)QUICK_LIMIT, (unsigned)(QUICK_MS / 1000), (unsigned)QUICK_LIMIT,
+                     (unsigned)(QUICK_MS / 1000));
         }
 
         void tick(uint32_t nowMs)
         {
+            if (!s_quickDone && nowMs >= QUICK_MS) {
+                s_quickDone = true;
+                if (quickClear(s_q.store, nowMs) && Mark::writeQuick(0))
+                    LOGI("boot", "quick power-on count cleared (up %us)", (unsigned)(nowMs / 1000));
+            }
             if (s_stable || nowMs < STABLE_MS) return;
             s_stable = true;
             onStable(s_mem);

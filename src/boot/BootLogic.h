@@ -23,6 +23,37 @@ namespace Boot
         Other,      // deep sleep, USB/JTAG resets, the rest
     };
 
+    // ---- quick power cycles: recovery with no app and no knob (decision 3) ---
+    // Owner, 2026-12-15 (form #379): QUICK_LIMIT power-ons of the main image
+    // in a row, each ending before QUICK_MS up, start the recovery image (its
+    // WiFi AP) as "Recovery mode" does (Why::Manual: the next power-on is main
+    // again). Only a power-on counts: a brown-out (cranking), a crash (the
+    // crash counter's) or a soft restart neither counts nor clears. The count
+    // lives in NVS ("boot"/"quick"): RTC RAM is gone after a power cut.
+    static constexpr uint8_t  QUICK_LIMIT = 3;
+    static constexpr uint32_t QUICK_MS    = 10000;
+
+    struct QuickVerdict {
+        uint8_t store = 0;       // the count to keep
+        bool    write = false;   // store differs from what NVS holds
+        bool    recovery = false;
+    };
+
+    inline QuickVerdict onPowerUp(uint8_t stored, Reset r)
+    {
+        QuickVerdict v;
+        v.store = stored;
+        if (r != Reset::PowerOn) return v;
+        const uint8_t n = (uint8_t)((stored < QUICK_LIMIT ? stored : QUICK_LIMIT - 1) + 1);
+        v.write = true;
+        v.recovery = n >= QUICK_LIMIT;
+        v.store = v.recovery ? 0 : n;   // cleared before it leaves: the next power-on starts at 0
+        return v;
+    }
+
+    // Up QUICK_MS: this run was not a quick one; a count left is cleared.
+    inline bool quickClear(uint8_t stored, uint32_t upMs) { return stored && upMs >= QUICK_MS; }
+
     // ---- the main image's crash counter (decision 2) -----------------------
     static constexpr uint32_t CRASH_MAGIC = 0x4D4F4352;   // "MOCR"
     static constexpr uint32_t STABLE_MS   = 60000;

@@ -603,6 +603,50 @@ void test_ota_timeout_counts_from_the_last_chunk()
     TEST_ASSERT_FALSE(o.tick(t + 2 * OtaSession::TIMEOUT_MS));   // said once
 }
 
+// ---- quick power cycles (owner, form #379) -------------------------------------------
+
+void test_three_quick_power_ons_go_to_recovery()
+{
+    uint8_t n = 0;                                  // NVS empty
+    QuickVerdict v = onPowerUp(n, Reset::PowerOn);
+    TEST_ASSERT_TRUE(v.write); TEST_ASSERT_FALSE(v.recovery); TEST_ASSERT_EQUAL_UINT8(1, v.store); n = v.store;
+    v = onPowerUp(n, Reset::PowerOn);               // cut again under QUICK_MS
+    TEST_ASSERT_FALSE(v.recovery); TEST_ASSERT_EQUAL_UINT8(2, v.store); n = v.store;
+    v = onPowerUp(n, Reset::PowerOn);
+    TEST_ASSERT_TRUE(v.recovery);
+    TEST_ASSERT_TRUE(v.write); TEST_ASSERT_EQUAL_UINT8(0, v.store);   // cleared before it leaves
+    // Entered as "Recovery mode": the restart into it is soft (it stays, the AP
+    // up); the next power-on is the main image again.
+    TEST_ASSERT_FALSE(onRecoveryStart(Why::Manual, Reset::Soft, true).toMain);
+    TEST_ASSERT_TRUE(onRecoveryStart(Why::Manual, Reset::PowerOn, true).toMain);
+}
+
+void test_only_a_power_on_counts_toward_quick()
+{
+    // Cranking (brown-out), a crash (the crash counter's), a soft restart, the
+    // rest: neither count nor clear.
+    const Reset others[] = {Reset::BrownOut, Reset::Crash, Reset::Soft, Reset::Other};
+    for (Reset r : others) {
+        QuickVerdict v = onPowerUp(2, r);
+        TEST_ASSERT_FALSE(v.recovery);
+        TEST_ASSERT_FALSE(v.write);
+        TEST_ASSERT_EQUAL_UINT8(2, v.store);
+    }
+}
+
+void test_ten_seconds_up_clears_quick()
+{
+    TEST_ASSERT_FALSE(quickClear(2, QUICK_MS - 1));
+    TEST_ASSERT_TRUE(quickClear(2, QUICK_MS));
+    TEST_ASSERT_FALSE(quickClear(0, QUICK_MS));     // nothing to write
+    // Cleared after a long run: the next two quick power-ons do not reach it.
+    QuickVerdict v = onPowerUp(0, Reset::PowerOn);
+    v = onPowerUp(v.store, Reset::PowerOn);
+    TEST_ASSERT_FALSE(v.recovery);
+    // A count NVS holds past the limit (written by hand) still ends in one step.
+    TEST_ASSERT_TRUE(onPowerUp(200, Reset::PowerOn).recovery);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -614,6 +658,9 @@ int main(int, char**)
     RUN_TEST(test_a_new_image_starts_at_zero);
     RUN_TEST(test_reset_reasons_sort);
     RUN_TEST(test_manual_returns_to_main_at_the_next_power_on);
+    RUN_TEST(test_three_quick_power_ons_go_to_recovery);
+    RUN_TEST(test_only_a_power_on_counts_toward_quick);
+    RUN_TEST(test_ten_seconds_up_clears_quick);
     RUN_TEST(test_crashes_and_no_mark_stay);
     RUN_TEST(test_ota_whole_transfer);
     RUN_TEST(test_ota_refusals);

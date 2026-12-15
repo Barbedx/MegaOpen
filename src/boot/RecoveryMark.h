@@ -12,5 +12,10 @@ namespace Boot
         static constexpr const char* KEY = "why";
         Why  read();
         bool write(Why w);   // Why::None removes the key
+
+        // The quick power-on count (BootLogic.h onPowerUp), "boot"/"quick".
+        static constexpr const char* QUICK = "quick";
+        uint8_t readQuick();
+        bool    writeQuick(uint8_t n);   // 0 removes the key
     }
 }
