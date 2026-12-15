@@ -20,7 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 - `GET /api/settings/meta`: how to draw every setting (Companion), with the
-  settings' words in the app (Ukrainian and English).
+  settings' words in the app (Ukrainian and English), every signal of the
+  car rows' lists (and `boost`) included; `test_catalog` fails on a row with
+  no words.
 - Factory reset from the app (Settings › Board, after a confirmation): MO
   `FACTORY 04` wipes the stored settings and restarts the board.
 - `tools/usb_link.py save`: several GETs in one session;

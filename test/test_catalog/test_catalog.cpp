@@ -191,6 +191,48 @@ static void test_role_and_panels()
     TEST_ASSERT_TRUE(panel);
 }
 
+// Every enum row has words in the app, in both languages (Companion's
+// res/raw/board_words.json and res/raw-uk/): the row's own key, `k.<dom>.<v>`
+// or `k.set.<id>.<v>`, unless the board names it. A new signal or a new
+// choice fails here until the app has its words.
+static std::string fileText(const char* path)
+{
+    std::string t;
+    FILE* f = fopen(path, "rb");
+    if (!f) return t;
+    char b[4096];
+    size_t n;
+    while ((n = fread(b, 1, sizeof(b), f)) > 0) t.append(b, n);
+    fclose(f);
+    return t;
+}
+
+static void test_every_row_has_the_apps_words()
+{
+    // pio test runs from the project root.
+    const std::string en = fileText("android/app/src/main/res/raw/board_words.json");
+    const std::string uk = fileText("android/app/src/main/res/raw-uk/board_words.json");
+    TEST_ASSERT_FALSE_MESSAGE(en.empty(), "no android/app/src/main/res/raw/board_words.json");
+    TEST_ASSERT_FALSE_MESSAGE(uk.empty(), "no android/app/src/main/res/raw-uk/board_words.json");
+    for (const auto& e : list("settings").a) {
+        const std::string id = e->get("id")->s;
+        if (e->get("type")->s != "group" && e->get("type")->s != "table") {
+            const std::string k = "\"k.set." + id + "\"";
+            TEST_ASSERT_TRUE_MESSAGE(en.find(k) != std::string::npos, k.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(uk.find(k) != std::string::npos, k.c_str());
+        }
+        const V* rows = e->get("enum");
+        if (!rows) continue;
+        const V* dom = e->get("dom");
+        for (const auto& r : rows->a) {
+            if (r->get("name")) continue;
+            const std::string k = "\"" + (dom ? "k." + dom->s : "k.set." + id) + "." + r->get("v")->s + "\"";
+            TEST_ASSERT_TRUE_MESSAGE(en.find(k) != std::string::npos, k.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(uk.find(k) != std::string::npos, k.c_str());
+        }
+    }
+}
+
 int main(int, char**)
 {
     StrOut out;
@@ -207,6 +249,7 @@ int main(int, char**)
         RUN_TEST(test_no_ukrainian_in_the_list);
         RUN_TEST(test_settings_list);
         RUN_TEST(test_role_and_panels);
+        RUN_TEST(test_every_row_has_the_apps_words);
     }
     return UNITY_END();
 }
