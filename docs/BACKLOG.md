@@ -30,14 +30,14 @@ where.
 - **2026-12-15 (car, boot 2151): AffaDisplay's TX gate takes a probe with nothing sent for a
   listener.** With the key out (the panel unpowered) the gate reopens after 1 s, sees no
   failure (no frame went out, TEC reset by abortTx) and resets its backoff to 1 s; the board's
-  next transmit, ~30 s later, runs ~2 s of retransmits before NO_RX_MS shuts it again. MegaOpen
+  next transmit, 30.0 s later, runs unACKed until the gate's next 100 ms sample shuts it again
+  (boot 2151: only with the panel unpowered, 30.0 s apart; with the panel up no shut and
+  buserr +0; while the panel session still sent, the backoff doubled 1-16 s as designed). MegaOpen
   now logs it once (LogQuiet); the gate needs `a probe with no frame sent is not evidence` in
   the library (TxGate.cpp, the probing branch), then a tag and the pin. Where: AffaDisplay
   src/link/TxGate.cpp.
-  **FIXED in AffaDisplay 2.2.1 (fix/txgate-silent-probe d657e8a, local, not tagged):** a probe
-  with nothing sent shuts again with the backoff doubled, said at DBG. MegaOpen builds against
-  it (checked with a local pin, not committed). Left: push the branch, tag v2.2.1, then
-  `affa_lib = ...#v2.2.1` in platformio.ini.
+  **FIXED in AffaDisplay v2.2.1 (9645b5b, tagged and pushed 2026-12-15):** a probe with
+  nothing sent shuts again with the backoff doubled, said at DBG; MegaOpen pins v2.2.1.
 - **2026-12-15 (car, boot 2151): Companion opened its session 4 more times with USB up**
   (hello=5 at 30, 57, 68, 86 min; at 57 the launcher embedded the app on display 6, at 68 and
   86 DUDU's car_mode went 1 -> 0 with the engine stop). Harmless (no USB drop, 2 of 67
