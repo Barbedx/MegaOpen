@@ -370,7 +370,16 @@ namespace
     {
         String ssid, pass;
         Preferences p;
-        if (p.begin("megaopen", true)) {   // MegaOpen's settings, read only: flashing MegaOpen back finds them intact
+        // Its own (the `wifi` command), else MegaOpen 1.x's, read only:
+        // flashing MegaOpen back finds them intact. MegaOpen 2.0's migration
+        // drops `ssid`/`pass` (no WiFi there): a 2.0 run on this board left
+        // the emulator off the network (2026-12-15, mo-8428).
+        if (p.begin("benchsim", true)) {
+            ssid = p.getString("ssid", "");
+            pass = p.getString("pass", "");
+            p.end();
+        }
+        if (!ssid.length() && p.begin("megaopen", true)) {
             ssid = p.getString("ssid", "");
             pass = p.getString("pass", "");
             p.end();
@@ -599,11 +608,35 @@ namespace
         Bsim::sayf(g_log, "SELFTEST RESULT %s (%d failed)", fails ? "FAIL" : "PASS", fails);
     }
 
+    // `wifi SSID PASS`: the home WiFi, kept in this image's own NVS namespace
+    // and joined at once; `wifi`: the station's state. The password is never said.
+    void wifiCommand(const char* a)
+    {
+        while (*a == ' ') ++a;
+        if (!*a) {
+            Bsim::sayf(g_log, "WIFI STA %s ip=%s", WiFi.status() == WL_CONNECTED ? "connected" : "not connected",
+                       WiFi.localIP().toString().c_str());
+            return;
+        }
+        const char* sp = strchr(a, ' ');
+        if (!sp || sp == a || !sp[1]) { Bsim::sayf(g_log, "ERR wifi SSID PASS"); return; }
+        const String ssid(a, (unsigned)(sp - a)), pass(sp + 1);
+        Preferences p;
+        if (!p.begin("benchsim", false)) { Bsim::sayf(g_log, "ERR wifi: NVS"); return; }
+        p.putString("ssid", ssid);
+        p.putString("pass", pass);
+        p.end();
+        WiFi.disconnect();
+        WiFi.begin(ssid.c_str(), pass.c_str());
+        Bsim::sayf(g_log, "OK wifi %s stored, joining", ssid.c_str());
+    }
+
     void command(const char* line)
     {
         if (!strncmp(line, "status", 6)) { status(); return; }
         if (!strncmp(line, "selftest", 8)) { selftest(); return; }
         if (!strncmp(line, "wire", 4)) { wireCommand(line + 4); return; }
+        if (!strncmp(line, "wifi", 4) && (line[4] == 0 || line[4] == ' ')) { wifiCommand(line + 4); return; }
         if (g_hub.command(line, millis(), *g_car, *g_panel, g_log) == Bsim::Hub::Action::Wiring) runWiring();
     }
 

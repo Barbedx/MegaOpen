@@ -17,6 +17,12 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (fix/2.0.1): running MegaOpen 2.0 on the emulator board took
+  BenchSim off the network.** 2.0's migration drops `ssid`/`pass` from the
+  `megaopen` namespace, the only place BenchSim read its home WiFi from
+  (mo-8428: `ip=0.0.0.0` after the recovery test). **FIXED (same branch):**
+  BenchSim's serial `wifi SSID PASS` keeps them in its own `benchsim` namespace
+  (read first); `wifi` alone says the station's state.
 - **2026-12-15 (fix/2.0.1 bench, mo-4580): after old recovery -> new main,
   Windows marked the port `Unknown USB Device (Device Descriptor Request
   Failed)`** (stress4 round 1, COM4 open through the restart): the main image
@@ -217,7 +223,12 @@ where.
   WiFi went together, as in the first (the AP gone). d4e49a7f keeps the
   watchdog's reason over the restart (`[wdt] the last restart`, HELLO `wdt`):
   the next hang names its probe. The recovery changes reach a board only by
-  the USB factory flash; mo-4580 still runs the 2.0.0 recovery.
+  the USB factory flash. Bench 2026-12-15 on the 2.0.1 factory image (fbc87272):
+  mo-8428 (temporarily MegaOpen) 20/20 recovery<->main restarts with COM7 open,
+  3/3 OTAs killed at 30 % then a full OTA, an abandoned OTA restarted by the
+  timeout with HELLO `wdt: 'ota: no data for 30 s at up 33 s, 293760 of
+  954928 B written'`; mo-4580 factory-flashed to 2.0.1 (NVS kept, boots went
+  on from 2119), 20/20 reboot+HELLO with COM4 open, left in recovery.
 - **2026-12-15 (CAN wire probe, bench): an interrupted USB OTA wedged
   mo-4580's recovery image.** `usb_link.py ota` of a 965 kB main image
   (bench/canprobe, env:t2can_canprobe) into the 2.0.0 recovery: at 30 % the
