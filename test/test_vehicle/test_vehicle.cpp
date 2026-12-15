@@ -1426,6 +1426,35 @@ void test_app_signal_goes_stale_after_30_s()
     TEST_ASSERT_FALSE(s.has(SIG_CABIN_TEMP));
 }
 
+// The car, 2026-12-15 (boot 2151): Companion's climate reads came every ~5 s
+// (21 C1 replies at 565.6, 570.8, 575.9 ... s, blackbox dump 8), then its
+// poll backed off after timeouts (8.1, 18.2, 67.3, 85.9 min) with the app
+// still on USB, and the climate screen showed "--" in between. With the app
+// linked the last value stays (APP_HOLD_MS); the app gone, 30 s as before.
+void test_app_value_held_while_the_app_is_linked_car_2151()
+{
+    State s;
+    const uint32_t replies[] = {565576, 570767, 575937, 581107, 586302};   // ms, the car's 61 C1 replies
+    for (uint32_t t : replies) TEST_ASSERT_TRUE(s.setApp(SIG_CABIN_TEMP, 235, t));
+    const uint32_t last = replies[4];
+    // The poll backs off: no set for a minute, the app still on the link.
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(last + 60000, true));
+    TEST_ASSERT_TRUE(s.has(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_INT32(235, s.get(SIG_CABIN_TEMP));
+    TEST_ASSERT_EQUAL_UINT8(0, s.expireApp(last + State::APP_HOLD_MS, true));
+    TEST_ASSERT_EQUAL_UINT8(1, s.expireApp(last + State::APP_HOLD_MS + 1, true));   // a cap, not forever
+    // The app gone: 30 s.
+    State g;
+    g.setApp(SIG_CABIN_TEMP, 235, 1000);
+    TEST_ASSERT_EQUAL_UINT8(0, g.expireApp(1000 + State::APP_STALE_MS, false));
+    TEST_ASSERT_EQUAL_UINT8(1, g.expireApp(1001 + State::APP_STALE_MS, false));
+    // Linked for a while, then gone: the 30 s count from the last set.
+    State h;
+    h.setApp(SIG_CABIN_TEMP, 235, 1000);
+    TEST_ASSERT_EQUAL_UINT8(0, h.expireApp(1000 + 120000, true));
+    TEST_ASSERT_EQUAL_UINT8(1, h.expireApp(1000 + 120001, false));
+}
+
 void test_app_signal_kept_fresh_by_a_new_set()
 {
     State s;
@@ -1530,6 +1559,7 @@ int main(int, char**)
     RUN_TEST(test_diag_signals_have_names);
     RUN_TEST(test_app_signal_goes_stale_after_30_s);
     RUN_TEST(test_app_signal_kept_fresh_by_a_new_set);
+    RUN_TEST(test_app_value_held_while_the_app_is_linked_car_2151);
     RUN_TEST(test_app_signal_clear_and_the_bus_wins);
     return UNITY_END();
 }

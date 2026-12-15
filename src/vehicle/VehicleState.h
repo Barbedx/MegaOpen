@@ -67,6 +67,12 @@ namespace Vehicle
         // A value the app set (origin App) is shown only while it is kept
         // fresh: APP_STALE_MS after the last SIG_SET it is "--" again.
         static constexpr uint32_t APP_STALE_MS = 30000;
+        // While the app is still on the link its values are the last known,
+        // kept this long: its polls go quiet for a while (a backoff after
+        // timeouts, the climate ECU asleep with the key out) and the glass
+        // showed "--" between them (the car, 2026-12-15: the climate screen
+        // "often --"). The app gone: APP_STALE_MS as before.
+        static constexpr uint32_t APP_HOLD_MS = 600000;
         // Whether the app may set `s` now: not pinned, and no bus or
         // diagnostic value fresher than APP_STALE_MS stands there (those win).
         bool appMaySet(uint8_t s, uint32_t nowMs) const
@@ -89,8 +95,9 @@ namespace Vehicle
             clear(s);
             return true;
         }
-        // The app's signals not set again for APP_STALE_MS are cleared; how many.
-        uint8_t expireApp(uint32_t nowMs);
+        // The app's signals not set again for APP_STALE_MS (APP_HOLD_MS while
+        // `appLinked`) are cleared; how many.
+        uint8_t expireApp(uint32_t nowMs, bool appLinked = false);
 
         // The bus went silent: speed and rpm read 0 (the head unit and the
         // rules must not keep the last ones), every other decoded value is
