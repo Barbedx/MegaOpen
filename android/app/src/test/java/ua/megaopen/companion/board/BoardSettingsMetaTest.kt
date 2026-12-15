@@ -79,6 +79,9 @@ class BoardSettingsMetaTest {
         assertEquals(en.keys, uk.keys)
         assertEquals(emptyList<String>(), (en + uk).filterValues { it.isBlank() }.keys.toList())
         assertEquals("Роль на шині дисплея", uk["k.set.panelRole"])
+        // the car rows' signals (the board's table; test_catalog checks every row)
+        assertEquals("Швидкість", uk["k.sig.speed"])
+        assertEquals("Engine: boost over the atmosphere (ECU)", en["k.sig.boost"])
     }
 
     @Test fun anIntIsCheckedAgainstItsRange() {

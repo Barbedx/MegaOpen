@@ -30,7 +30,7 @@ where.
   (migration v16: `medSrc=ams` -> `hu`), `wifi_rssi`, the menu's Network
   level, the BLE/CAP log tag rows and the 1.x log texts. A second pass (same
   branch) moved the page's words for the settings into the app (uk + en,
-  `res/raw*/board_words.json`), dropped `Catalog::write` (only
+  `res/raw*/board_words.json`, the signals too; `test_catalog` checks every row has words), dropped `Catalog::write` (only
   `writeSettings` is left) and `GET /api/alerts`, added a factory reset (MO
   `FACTORY 04`, Settings › Board, with a confirmation), rewrote
   `docs/USER-GUIDE.md`, `docs/RELEASING.md` and `tools/car_report.sh` (over
@@ -39,9 +39,6 @@ where.
   - **Another agent's files (screens, day/night, the clock becomes the
     voltage):** `src/app/UiTask.cpp` `servicePhoneClock` and `ClockSrc::Cts`;
     `src/app/UiMedia.cpp:105` "NO PHONE" (now only for no source at all).
-  - 261 enum rows had no words on the page either (most are signals in the
-    car rows' list: `speed`, `rpm`, the Raise fields): the app shows the
-    board's id for them.
   - Internal names: `Housekeeping::Hooks::wifi` (runs AllocWatch), `web`
     ("ElegantOTA"), the "verdict"/"OTA trial" comments in `Housekeeping.h`,
     `KeysTask.cpp`, `UiTask.cpp`, `LoopTask.cpp`; the design notes under
