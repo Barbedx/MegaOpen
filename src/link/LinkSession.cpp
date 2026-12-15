@@ -516,7 +516,8 @@ namespace Link
         for (uint8_t k = 0; k < TX_FRAMES_PASS; ++k) {
             if (!_cur) {
                 if (_ctlN) _cur = &_ctl[_ctlHead];
-                else if (_data.n || nextData(now)) _cur = &_data;
+                // A restart answered: no new data, the RESULT goes out alone.
+                else if (_data.n || (_rebootTo == 0xFF && nextData(now))) _cur = &_data;
                 else return;
                 _txSince = millis();
                 _txRx = _st.rxFrames;
@@ -823,11 +824,11 @@ namespace Link
         result(f.type, f.chan, Result::Ok);
         LOGW("link", "%s: the app asked for a restart%s", tag(), to ? " into recovery" : "");
         _rebootTo = to;
-        _rebootAt = millis() + REBOOT_AFTER_MS;
+        _rebootAt = millis();
     }
 
     // FACTORY (§4b): the word, then RESULT ok; the settings go right before
-    // the restart, REBOOT_AFTER_MS later, so the RESULT leaves first.
+    // the restart, once the RESULT left (Link::rebootDue).
     void Session::factory(const Frame& f)
     {
         const size_t n = sizeof(FACTORY_WORD) - 1;
@@ -837,7 +838,7 @@ namespace Link
         LOGW("link", "%s: the app asked for a factory reset: the settings go, then a restart", tag());
         _wipe = true;
         _rebootTo = (uint8_t)RebootTo::Normal;
-        _rebootAt = millis() + REBOOT_AFTER_MS;
+        _rebootAt = millis();
     }
 
     void Session::onFrame(const Frame& f)
@@ -955,8 +956,9 @@ namespace Link
             txService();
             _kickAgain = _pipe.kick();
         }
-        // REBOOT answered: done whether or not the link stayed up for it.
-        if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
+        // REBOOT answered: done once the answer left, or REBOOT_MAX_MS
+        // after it whether or not the link stayed up for it.
+        if (_rebootTo != 0xFF && rebootDue(now, _rebootAt, !up || (txIdle() && _pipe.drained()))) {
             if (_wipe && s_factory) s_factory();
 #if FEATURE_RECOVERY
             if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();

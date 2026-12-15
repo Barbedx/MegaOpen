@@ -31,6 +31,8 @@ namespace UsbPipe
     Link::Pipe& begin(void (*wake)());
     // applink, every pass: the bus watch and its log lines.
     void watch(uint32_t now);
+    // OUT packets TinyUSB has taken for the link (its rx callback), since boot.
+    uint32_t rxPackets();
     void bus(BusStats& out);
 }
 #endif

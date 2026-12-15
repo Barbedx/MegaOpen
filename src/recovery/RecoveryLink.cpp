@@ -5,6 +5,7 @@
 #include <string.h>
 #include "Recovery.h"
 #include "../Version.h"
+#include "../boot/RecoveryGuard.h"
 #include "../boot/RecoveryProto.h"
 #include "../link/LinkFrame.h"
 #include "../link/UsbPipe.h"
@@ -65,6 +66,7 @@ namespace Rec
                     const size_t w = _pipe.write(t.b + _at, t.n - _at);
                     if (!w) return;
                     _at += w;
+                    _txBytes += (uint32_t)w;
                     if (_at < t.n) return;
                     _at = 0;
                     _head = (_head + 1) % SLOTS;
@@ -74,12 +76,16 @@ namespace Rec
 
             void clear() { _head = _count = 0; _at = 0; }
             uint32_t dropped() const { return _dropped; }
+            // An answer not yet out: queued, or still in the pipe's buffer.
+            bool pending() { return _count || !_pipe.drained(); }
+            uint32_t txBytes() const { return _txBytes; }
 
         private:
             Link::Pipe& _pipe;
             Tx       _q[SLOTS];
             size_t   _head = 0, _count = 0, _at = 0;
             uint32_t _dropped = 0;
+            uint32_t _txBytes = 0;
         };
 
         TaskHandle_t s_task = nullptr;
@@ -91,6 +97,8 @@ namespace Rec
         bool         s_again = false;
         bool         s_restartAsked = false;   // the proto ignores frames once it answered one
         uint8_t      s_rx[512];
+        uint32_t     s_rxBytes = 0;
+        Boot::RecoveryGuard::LinkWatch s_deaf;
 
         void wake()
         {
@@ -116,6 +124,7 @@ namespace Rec
         Locked l;
         static Boot::RecoveryProto proto(env, l.ota());
         s_proto = &proto;
+        s_deaf.begin(millis());
     }
 
     void linkPass(uint32_t now)
@@ -136,9 +145,26 @@ namespace Rec
         }
         if (up) {
             size_t r;
-            while ((r = s_pipe->read(s_rx, sizeof(s_rx))) > 0) s_parser.feed(s_rx, r, onFrame, nullptr);
+            while ((r = s_pipe->read(s_rx, sizeof(s_rx))) > 0) {
+                s_rxBytes += (uint32_t)r;
+                s_parser.feed(s_rx, r, onFrame, nullptr);
+            }
             s_env->pump();
             s_again = s_pipe->kick();
+        }
+        // A link that takes the host's frames and answers none (or whose
+        // frames never reach us) restarts the image (RecoveryGuard.h).
+        if (s_deaf.pass(now, up, UsbPipe::rxPackets(), s_rxBytes, up && s_env->pending(), s_env->txBytes()) &&
+            !restartPending()) {
+            Locked l;
+            if (Boot::RecoveryGuard::restartNow(true, l.ota().open())) {
+                const char* side = s_deaf.side(now);
+                LOGW("wdt", "usb link deaf (nothing %s for %lu s): restarting the recovery image", side,
+                     (unsigned long)(Boot::RecoveryGuard::LINK_DEAF_MS / 1000));
+                noteRestart("usb: link deaf, nothing %s for %lu s at up %lu s", side,
+                            (unsigned long)(Boot::RecoveryGuard::LINK_DEAF_MS / 1000), (unsigned long)(now / 1000));
+                restartSoon(Restart::Same);
+            }
         }
         {
             Locked l;

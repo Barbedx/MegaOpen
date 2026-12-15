@@ -541,6 +541,51 @@ void test_liveness_probes_and_goes_stale()
     TEST_ASSERT_TRUE(k.pass(4990, 0, false) == Do::Nothing);
 }
 
+// Boot 301 (mo-8428, 2026-12-15): the host's frames went in, nothing came
+// out, for 8 minutes, and no watchdog fired.
+void test_a_deaf_link_is_seen_both_ways()
+{
+    using namespace RecoveryGuard;
+    LinkWatch w;
+    w.begin(0);
+    TEST_ASSERT_FALSE(w.pass(0, true, 10, 100, false, 50));
+    TEST_ASSERT_FALSE(w.pass(1000, true, 10, 100, false, 50));
+    // A HELLO came in and was read; its answer waits, nothing leaves.
+    TEST_ASSERT_FALSE(w.pass(1000, true, 11, 180, true, 50));
+    TEST_ASSERT_FALSE(w.pass(1000 + LINK_DEAF_MS - 1, true, 14, 400, true, 50));
+    TEST_ASSERT_TRUE(w.pass(1000 + LINK_DEAF_MS, true, 15, 480, true, 50));
+    TEST_ASSERT_EQUAL_STRING("out", w.side(1000 + LINK_DEAF_MS));
+
+    // Packets taken by TinyUSB that never reach the reader.
+    LinkWatch r;
+    r.begin(0);
+    r.pass(0, true, 10, 100, false, 0);
+    TEST_ASSERT_FALSE(r.pass(500, true, 10, 100, false, 0));   // the loop passes every few ms
+    TEST_ASSERT_FALSE(r.pass(500, true, 12, 100, false, 0));
+    TEST_ASSERT_FALSE(r.pass(500 + LINK_DEAF_MS - 1, true, 13, 100, false, 0));
+    TEST_ASSERT_TRUE(r.pass(500 + LINK_DEAF_MS, true, 13, 100, false, 0));
+    TEST_ASSERT_EQUAL_STRING("in", r.side(500 + LINK_DEAF_MS));
+}
+
+void test_a_quiet_or_slow_link_is_not_deaf()
+{
+    using namespace RecoveryGuard;
+    LinkWatch w;
+    w.begin(0);
+    w.pass(0, true, 0, 0, false, 0);
+    // Nobody talks: nothing pending, no packets. Never deaf.
+    for (uint32_t t = 0; t < 10 * LINK_DEAF_MS; t += 1000) TEST_ASSERT_FALSE(w.pass(t, true, 0, 0, false, 0));
+    // A slow host: an answer always pending, but bytes keep leaving.
+    uint32_t tx = 0, t = 10 * LINK_DEAF_MS;
+    for (int i = 0; i < 100; ++i, t += LINK_DEAF_MS / 2, tx += 64) TEST_ASSERT_FALSE(w.pass(t, true, 5, 320, true, tx));
+    // The link down (unplugged, a bus reset): the clocks start again when it is back.
+    TEST_ASSERT_FALSE(w.pass(t, false, 9, 320, true, tx));
+    TEST_ASSERT_FALSE(w.pass(t + 3 * LINK_DEAF_MS, false, 9, 320, true, tx));
+    TEST_ASSERT_FALSE(w.pass(t + 3 * LINK_DEAF_MS + 1, true, 9, 320, true, tx));
+    TEST_ASSERT_FALSE(w.pass(t + 4 * LINK_DEAF_MS - 1, true, 9, 320, true, tx));
+    TEST_ASSERT_TRUE(w.pass(t + 4 * LINK_DEAF_MS, true, 9, 320, true, tx));
+}
+
 void test_liveness_resends_a_lost_probe_and_excuses_a_busy_task()
 {
     using namespace RecoveryGuard;
@@ -843,6 +888,8 @@ int main(int, char**)
     RUN_TEST(test_liveness_resends_a_lost_probe_and_excuses_a_busy_task);
     RUN_TEST(test_a_liveness_restart_waits_for_an_open_transfer);
     RUN_TEST(test_the_ap_watch);
+    RUN_TEST(test_a_deaf_link_is_seen_both_ways);
+    RUN_TEST(test_a_quiet_or_slow_link_is_not_deaf);
     RUN_TEST(test_ota_timeout_counts_from_the_last_chunk);
     return UNITY_END();
 }

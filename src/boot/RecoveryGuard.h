@@ -85,6 +85,51 @@ namespace Boot
             bool     _out = false;
         };
 
+        // The link to the host. 2026-12-15 (mo-8428, boot 301) the recovery
+        // took the host's frames (its bulk OUT ACKed them) and sent nothing
+        // back for 8 minutes; usbd answered its probes and no transfer was
+        // open, so nothing restarted it. Deaf, while the link is up: an
+        // answer waits to leave (queued, or in the IN FIFO) and no byte has
+        // gone into the pipe for LINK_DEAF_MS; or the host's packets come in
+        // (TinyUSB's rx callback) and none reaches the reader for that long.
+        static constexpr uint32_t LINK_DEAF_MS = 10000;
+
+        class LinkWatch {
+        public:
+            void begin(uint32_t now) { _txAt = _rxAt = now; _first = true; }
+
+            // `rxPackets`: OUT packets TinyUSB took; `rxBytes`: bytes the
+            // reader got; `pending`: an answer not yet out; `txBytes`: bytes
+            // written into the pipe. True: deaf.
+            bool pass(uint32_t now, bool up, uint32_t rxPackets, uint32_t rxBytes, bool pending, uint32_t txBytes)
+            {
+                if (!up || _first) {
+                    _first = false;
+                    _pkts = rxPackets;
+                    _rx = rxBytes;
+                    _tx = txBytes;
+                    _txAt = _rxAt = now;
+                    return false;
+                }
+                if (txBytes != _tx || !pending) { _tx = txBytes; _txAt = now; }
+                if (rxBytes != _rx) { _rx = rxBytes; _pkts = rxPackets; _rxAt = now; }
+                else if (rxPackets == _pkts) _rxAt = now;
+                return (int32_t)(now - _txAt) >= (int32_t)LINK_DEAF_MS ||
+                       (int32_t)(now - _rxAt) >= (int32_t)LINK_DEAF_MS;
+            }
+
+            // Which side: "out" (nothing leaves) or "in" (nothing arrives).
+            const char* side(uint32_t now) const
+            {
+                return (int32_t)(now - _txAt) >= (int32_t)LINK_DEAF_MS ? "out" : "in";
+            }
+
+        private:
+            uint32_t _pkts = 0, _rx = 0, _tx = 0;
+            uint32_t _txAt = 0, _rxAt = 0;
+            bool     _first = true;
+        };
+
         // A liveness restart waits while a transfer is open: it is progressing
         // (or the session's timeout closes it within TIMEOUT_MS), and killing it
         // would leave a half-written slot for nothing.

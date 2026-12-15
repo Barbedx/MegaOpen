@@ -77,6 +77,21 @@ namespace Link
     // REBOOT's targets.
     enum class RebootTo : uint8_t { Normal = 0, Recovery = 1, StartMain = 2 };
 
+    // REBOOT and FACTORY are answered first and done after: the restart waits
+    // until the RESULT has left (`sent`: the session has nothing more to
+    // send and the transport's buffer is empty), at least REBOOT_MIN_MS and
+    // at most REBOOT_MAX_MS after the answer. A fixed 200 ms restarted with
+    // the RESULT still queued behind a data frame: `usb_link.py ota` saw no
+    // RESULT in 5 s, the board went to recovery all the same (bench
+    // 2026-12-15, mo-8428, main up 42 s).
+    constexpr uint32_t REBOOT_MIN_MS = 200;
+    constexpr uint32_t REBOOT_MAX_MS = 2000;
+    inline bool rebootDue(uint32_t now, uint32_t answeredAt, bool sent)
+    {
+        const uint32_t w = now - answeredAt;
+        return w >= REBOOT_MAX_MS || (sent && w >= REBOOT_MIN_MS);
+    }
+
     // Little-endian reads for the payloads.
     inline uint32_t u32le(const uint8_t* p)
     {

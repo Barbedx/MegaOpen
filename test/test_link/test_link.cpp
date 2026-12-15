@@ -217,6 +217,23 @@ void test_usb_in_fifos_as_the_board_had_them_overlap()
     TEST_ASSERT_EQUAL_HEX32(0u, UsbFifo::want(250, 1));   // no room: nothing written
 }
 
+// Main restarted 200 ms after REBOOT's RESULT was queued, sent or not: the
+// tool saw no RESULT in 5 s (bench 2026-12-15, mo-8428, main up 42 s).
+void test_a_restart_waits_for_its_result()
+{
+    using namespace Link;
+    const uint32_t at = 5000;
+    TEST_ASSERT_FALSE(rebootDue(at + REBOOT_MIN_MS - 1, at, true));
+    TEST_ASSERT_TRUE(rebootDue(at + REBOOT_MIN_MS, at, true));
+    // Not out yet: waits past the old 200 ms, up to REBOOT_MAX_MS.
+    TEST_ASSERT_FALSE(rebootDue(at + 200, at, false));
+    TEST_ASSERT_FALSE(rebootDue(at + REBOOT_MAX_MS - 1, at, false));
+    TEST_ASSERT_TRUE(rebootDue(at + REBOOT_MAX_MS, at, false));
+    // Over the millis() wrap.
+    TEST_ASSERT_TRUE(rebootDue(100, 0xFFFFFF00u, true));
+    TEST_ASSERT_FALSE(rebootDue(100, 0xFFFFFF00u, false));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -233,5 +250,6 @@ int main(int, char**)
     RUN_TEST(test_hello_ack_never_ends_on_a_packet);
     RUN_TEST(test_board_name_is_a_copy);
     RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
+    RUN_TEST(test_a_restart_waits_for_its_result);
     return UNITY_END();
 }

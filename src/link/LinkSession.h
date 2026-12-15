@@ -73,6 +73,9 @@ namespace Link
         // transport needs to keep moving (USB: re-arm OUT, flush IN). True:
         // it did not take yet, call again next tick.
         virtual bool kick() { return false; }
+        // Everything written has left (USB: the IN FIFO is empty and the
+        // endpoint idle). A REBOOT waits for it (Link::rebootDue).
+        virtual bool drained() { return true; }
     };
 
     // The head unit's screen level for the app (src/app/HuBright.h): 0..100,
@@ -191,10 +194,10 @@ namespace Link
         bool         _up = false;
         bool         _kickAgain = false;  // the pipe's kick() did not take
         bool         _hello = false;
-        // REBOOT (mo-protocol-2.0.md §4): answered, then done this much later.
-        static constexpr uint32_t REBOOT_AFTER_MS = 200;
+        // REBOOT (mo-protocol-2.0.md §4): answered, then done once the
+        // answer left (Link::rebootDue).
         uint8_t      _rebootTo = 0xFF;   // Link::RebootTo, 0xFF none
-        uint32_t     _rebootAt = 0;
+        uint32_t     _rebootAt = 0;      // when it was answered
         bool         _wipe = false;      // FACTORY: wipe the settings before that restart
         void reboot(const Frame& f);
         void factory(const Frame& f);

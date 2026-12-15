@@ -185,6 +185,12 @@ namespace UsbPipe
                 const bool tail = tud_vendor_n_write_available(ITF) < FIFO;
                 return (empty && !usbd_edpt_busy(0, s_epOut)) || (tail && !usbd_edpt_busy(0, (uint8_t)(0x80 | s_epOut)));
             }
+            // Nothing in the FIFO and IN idle: the host took the last packet.
+            bool drained() override
+            {
+                if (!tud_vendor_n_mounted(ITF)) return true;
+                return tud_vendor_n_write_available(ITF) >= FIFO && !usbd_edpt_busy(0, (uint8_t)(0x80 | s_epOut));
+            }
         private:
             bool     _idle = false;      // OUT unarmed with an empty FIFO, last pass
             uint32_t _idleCbs = 0;       // s_rxCbs when that was first seen
@@ -270,6 +276,7 @@ namespace UsbPipe
 
     void wakeFromRx() { if (s_wake) s_wake(); }   // rx and tx callbacks alike
     void countRx() { s_rxCbs.fetch_add(1, std::memory_order_release); }
+    uint32_t rxPackets() { return s_rxCbs.load(std::memory_order_acquire); }
 }
 
 // The device descriptor, in place of the core's (a weak default there). With
