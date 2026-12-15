@@ -17,6 +17,47 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (full CAN bench, mo-4580 + benchsim mo-8428): `usb_link.py ota`
+  wedged the 2.0.0 recovery again.** Same as the entry below: main 867ff06 ->
+  REBOOT recovery -> chunks; the host's bulk OUT write failed `[Errno 32] Pipe
+  error`; from then 303A:80C3 stays enumerated but every control request
+  fails (no string descriptors, COM4 "not functioning", a libusb reset changes
+  nothing); its AP `MegaOpen-4580` is up. Needs a power cycle (or the AP's
+  `/ota`). The recovery at b906172 (its own watchdogs) is not on this board
+  yet. Second time in a day on this PC: the host side of `ota` (tools/usb_link.py)
+  should be read too, not only the recovery.
+- **2026-12-15 (full CAN bench): no way to open the panel menu on a board
+  without the knob expander.** The panel menu opens on `Action::Menu` only,
+  which only the right knob's hold makes (src/knobs/KnobConfig.cpp:23). The
+  panel's own keys map through `AffaMap` (src/keys/AffaMap.cpp:49-66, no Menu
+  row), whose web editor is gone (`KeyPath::affaCfg()` has no caller); no
+  route posts a key. On the bench (knobs_no_expander) «Recovery mode» in the
+  menu cannot be reached; only a gesture rule with the Menu action (the car
+  file) would do it.
+- **2026-12-15 (full CAN bench): the ELM session answers `CAN ERROR` for the
+  adapter being off.** `ATZ` -> `ELM327 v1.5`, then `0100` and `21A0` (ATSH7E0)
+  -> `CAN ERROR` with `diag/obd` off (src/app/ObdElm.cpp:71 maps obd_off with
+  quiet/fault/tx to BusError). A client (and its user) reads a wiring fault;
+  `?` or an `NO DATA` with a log line would say less wrong. DIAG_REQ reads go
+  with the adapter off (9b), the ELM's do not: the same read differs by path.
+- **2026-12-15 (full CAN bench): after two acks the blackbox has no empty slot
+  for ~17 min each.** BB_ACK of slots 0 and 1 (185 kB and 203 kB of data):
+  `[bb] slot0=erasing/1 slot1=taken/2`, `erased` +60 a minute (~1 sector/s of
+  the whole 4 MB slot, 1024 sectors), so a Check Injection in that time has no
+  slot. Erasing only the sectors the dump wrote (dataLen + header) would free
+  a slot in seconds. Where: src/rings/Blackbox.*.
+- **2026-12-15 (full CAN bench): a stop-frame deferred by the minute limit
+  fires after the flag is gone.** Check Injection on/off twice 13 s apart: the
+  second rise (0x551, 747 s) was read at 794.5 s, 60 s after the first read,
+  when both flags had been off for 46 s; the reply was `57 00` and it took a
+  blackbox slot (seq 2). Intended? Where: src/app/CarDiag.cpp (`engLoop`), src/diag/EngStop.*.
+- **2026-12-15 (full CAN bench): MCP2518FD BDIAG1 carries RX error flags in
+  listen-only on a clean bench.** `[can2] bdiag1=0x003A....` (NBIT1, NFORM,
+  NSTUFF, NCRC) with fps 558, rec 0, hwOvf 0 before the first normal-mode
+  switch; after the restart for a diagnostic read `0x0000xxxx`. Sticky from
+  the hours of the crossed wiring, or the benchsim's TWAI in NO_ACK? Read
+  them again on a fresh boot.
+
 - **2026-12-15 (recovery watchdogs): a panic in the recovery image writes its
   coredump where main's lives.** The prebuilt SDK writes an ELF coredump to
   the `coredump` partition on every panic, in either image; the recovery's
@@ -2552,6 +2593,23 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 
 ## Done
 
+- **2026-12-15 (full CAN bench): the engine stop-frame starved by the app's
+  engine poll.** Check Injection with Companion's engine watch on (every 1 s):
+  `[diag] engine stop-frame (flag 181, 3 of 8)` logged, then no `17 FF 00` on
+  the bus for 45 s+: the app's port came first and its hold on 0x7E0 (10 s
+  after each request) never ran out. Fixed: the stop-frame is `urgent` (the
+  hold does not stop it) and first in CarDiag's order (test_scheduler
+  `test_the_stop_frame_goes_first_through_an_app_polling_the_engine`).
+- **2026-12-15 (full CAN bench): negative signal ages.** `/api/map?live=1`
+  ages 4294967293 for values the car task stamped after the reader's `now`;
+  the glass's `ageMs <= STALE_MS` read them as stale. `State::since` clamps
+  at 0 (test_vehicle `test_a_value_stamped_after_the_readers_now_is_fresh`).
+- **2026-12-15 (owner): Companion's engine watch from 150 ms.** Intervals in
+  ms (`PollConfig.intervalMs`, the file's `intervalMs`; the seconds' file is
+  read once and written back), chips 150/250/500 ms + seconds, the interval a
+  floor from a reply to the next request, never two out; «Моніторинг» shows
+  req/s and the last reply's ms (PollConfigTest, PollClientsTest,
+  PollSchedulerTest `aClimateReadLandsOnItsPaceBesideA150MsEngineWatch`).
 - **The recovery image hung for good after a broken USB OTA** (finding
   2026-12-15, bench/canprobe 25e8767; cause still open, see Findings). The
   hang now becomes a restart into recovery (docs/design/megaopen-2.0.md §14
