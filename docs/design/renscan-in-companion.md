@@ -336,8 +336,13 @@ palette and dimensions as CSS variables at load, from `Palette.kt` and
 - Android's Back leads back inside the tab; the status in the header follows
   the board's link.
 
-Not done: no dialog-free arming (the arm still asks once, in a sheet), and
-the block's own menu keeps RenScan's two-letter codes (DE, SP, ...).
+- The board's arm is a row of the screen that clears, writes or commands:
+  what the board wants in words and «Дозволити»; armed, «Запис дозволено ще
+  N хв»; moving, «зупиніться». The buttons it guards are off until armed. No
+  question pops up for it (what is sent is still confirmed once, for a clear,
+  a command and the VIN).
+- The block's menu shows names only (Несправності, Параметри системи, ...);
+  pyren's screen codes (DE, SP, PRA) are left to the phone build.
 
 Not in the first version: scenarios other than VIN (RenScan does not have
 them), K-line blocks (the board has no K-line; 8 of the 95 candidates), the
@@ -407,7 +412,9 @@ faults and where the line leads; `RenScanHostTest`: the block to open is
 given once) and CI's gradle command green. The look was read from the page
 itself in desktop Chrome at the tab's size (864x636) with the app's colours
 fed through a stand-in bridge: the block list as the first screen, Scan
-greyed with its note while "moving". Not looked at in the emulator or on the
+greyed with its note while "moving", the block's menu by names, the arm's
+row before and after «Дозволити» (the clear button off, then on). Not looked
+at in the emulator or on the
 DUDU7 (the bench was held for the 2.0.2 release).
 
 **Still not checked, and why** (the lines below this one were written before
