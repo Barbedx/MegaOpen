@@ -1,10 +1,6 @@
-# The WebUSB page (web/usb/, docs/design/usb-link.md) on GitHub Pages, at
-# https://barbedx.github.io/MegaOpen/usb/ — the address the board's WebUSB
-# descriptor names (USB_WEBUSB_URL in platformio.ini). It is the shell only:
-# the board's own page comes over USB. A pull request runs the link's tests
-# and deploys nothing.
-#
-# The site root is the web installer (installer/, ESP Web Tools):
+# The web installer (installer/, ESP Web Tools) on GitHub Pages, at
+# https://barbedx.github.io/MegaOpen/ — also the address the board's WebUSB
+# descriptor names (USB_WEBUSB_URL in platformio.ini).
 # tools/stage_installer.py copies the Latest release's factory images (and the
 # newest pre-release's, when newer) into the site with a manifest each — the
 # bins live in the site because release downloads carry no CORS header. So it
@@ -19,15 +15,8 @@ on:
   push:
     branches: [master]
     paths:
-      - web/usb/**
-      - tools/test_webusb.mjs
       - installer/**
       - tools/stage_installer.py
-      - .github/workflows/pages.yml
-  pull_request:
-    paths:
-      - web/usb/**
-      - tools/test_webusb.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -39,25 +28,10 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: link tests
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - run: node tools/test_webusb.mjs
-
-  # Pages is the owner's switch (Settings › Pages › Source: GitHub Actions).
-  # While it is off the deploy is skipped, not failed; turned on, run this
-  # workflow once by hand.
   pages:
     name: pages on?
-    needs: test
     if: >-
-      github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+      github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     permissions:
       pages: read
@@ -96,7 +70,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python tools/stage_installer.py _site
-          mkdir -p _site/usb && cp web/usb/* _site/usb/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -158,13 +158,12 @@ private:
 void test_auto_puts_the_app_first()
 {
     AppMediaSource app;
-    Fake hu("hu"), ams("ams");
+    Fake hu("hu");
     MediaRouter r;
-    r.setSources(&ams, &hu);
+    r.setHu(&hu);
     r.setApp(&app);
     r.setMode(MediaRouter::Mode::Auto);
     hu.live = true;
-    ams.live = true;
     TEST_ASSERT_EQUAL_STRING("hu", r.sourceName());
     app.post(playing("Obijmy"), 1000);
     TEST_ASSERT_EQUAL_STRING("app", r.sourceName());

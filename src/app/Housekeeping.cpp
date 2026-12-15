@@ -74,14 +74,7 @@ namespace App
                 auto add = [&](const char* s) {
                     if (k < (int)n) k += snprintf(out + k, n - k, "%s%s", k ? "," : "", s);
                 };
-                if (c & CTX_JOB)  add("job");
                 if (c & CTX_HTTP) add("http");
-                if (c >> 8 & 0xFF) {
-                    char b[8];
-                    snprintf(b, sizeof(b), "ble%u", (unsigned)(c >> 8 & 0xFF));
-                    add(b);
-                }
-                if (c & CTX_JOIN) add("join");
                 if (!k) snprintf(out, n, "-");
             }
 

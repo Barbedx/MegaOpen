@@ -7,14 +7,14 @@ line could never say which flash it came from. This passes
 
 e.g. 61e6364-dirty@2026-10-09T14:03. "-dirty" means the working tree had
 uncommitted changes to tracked files. What a build writes is not tracked
-(src/net/gen/, build/), so a build cannot make its own stamp dirty.
+(build/), so a build cannot make its own stamp dirty.
 
 ONLY src/Version.cpp is compiled with the define, through a build middleware.
 On every TU it would rebuild the whole firmware and every library whenever the
 time moved, i.e. on every build; on one TU it costs one small compile and a
 relink. Everything else asks MegaOpen::buildId() for the string.
 
-Runs as a PlatformIO `extra_scripts = pre:` hook (after gen_pages.py), and
+Runs as a PlatformIO `extra_scripts = pre:` hook, and
 standalone (`python tools/version.py`) to print what it would stamp.
 """
 import os

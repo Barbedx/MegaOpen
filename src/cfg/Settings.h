@@ -144,9 +144,6 @@ namespace Cfg
         // emulator (no stock radio: the board is the radio) | extension (the
         // stock radio stays, the board draws over it). Read once at boot.
         Text<12> panelRole   = "emulator";
-        // The page's developer mode, told to the board: RAM only, never saved,
-        // off after every boot. Shows the page's developer tools.
-        bool     devMode     = false;
 
         // The head-unit protocol (Canbox::Protocols), by id. Read once at boot.
         Text<16> huProtocol = "raise112";
@@ -155,8 +152,9 @@ namespace Cfg
         // the radio asks; "" = off. The registry offers it in that role alone.
         Text<5>  radioCode = "";
 
-        // Push the phone's clock to the panel. The panel's own clock is not
-        // drawn inside the menu/media screen, so we compose one there.
+        // Set the panel's clock from the head unit's (0x9D, once a minute). The
+        // panel's own clock is not drawn inside the menu/media screen, so we
+        // compose one there.
         bool     autoTime = true;
 
         // What the panel shows (ScreenMode). Persisted.
@@ -210,10 +208,9 @@ namespace Cfg
         uint8_t  splashMode = (uint8_t)SplashMode::Music;
         uint16_t trackSplashMs = 4000;
 
-        // Now-playing source: "ams" (iPhone), "hu" (the head unit's text) or "auto"
-        // (head unit while live, else phone). "ams" by default: the head unit's
-        // text frame is undocumented and learned at runtime.
-        Text<16> mediaSource = "ams";
+        // Now-playing source: "hu" (the head unit's text), "app" (Companion) or
+        // "auto" (the app while it plays, else the head unit).
+        Text<16> mediaSource = "hu";
 
         // Which commands carry the text is the protocol's (raise.titleCmd).
         // "Title - Artist" order when one command carries both.
@@ -240,18 +237,10 @@ namespace Cfg
         uint8_t  huBrightMin  = 0;
         uint8_t  huBrightMax  = 100;
 
-        // iPhone notifications as a panel popup. Off by default: a popup covers
-        // now-playing. Notifications are captured in the web portal either way.
-        bool     ancsPopup = false;
-
         // ---- key routing ---------------------------------------------------
         // Class mask per destination (Keys::CLASS_*). A key may go to several;
-        // transport routed to both head unit and phone skips two tracks.
-        // Defaults: head unit takes everything, phone takes transport and calls,
-        // HID takes volume. UART overlapping AMS on transport is deliberate.
+        // Default: the head unit takes everything.
         uint8_t  routeUart = Keys::CLASS_ALL;
-        uint8_t  routeAms  = Keys::CLASS_TRANSPORT;
-        uint8_t  routeHid  = Keys::CLASS_VOLUME;
         // KEY1/KEY2: none by default, for safety. It puts a real voltage on a
         // wire into the head unit; an untaught rung is a phantom button press.
         uint8_t  routeRes  = Keys::CLASS_NONE;

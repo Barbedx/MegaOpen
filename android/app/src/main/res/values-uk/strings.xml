@@ -6,7 +6,6 @@
     <string name="state_starting">Запуск…</string>
     <string name="state_usb">По USB: %1$s</string>
 
-    <string name="tab_board">Плата</string>
 
     <string name="home_fw">Прошивка %1$s</string>
     <string name="home_test_note">Плата піднімає попередження, ніби це зробила машина (панель його не показує), а застосунок його каже.</string>
@@ -51,8 +50,6 @@
 
     <string name="board_none">Плати нема: підключіть її до USB головного пристрою (Сервіс › Зв\'язок показує, що бачить USB).</string>
     <string name="board_unreachable">Плата не відповіла: %1$s</string>
-    <string name="board_saved">Збережено: %1$s</string>
-    <string name="board_not_saved">Не збережено: %1$s</string>
 
     <string name="upd_not_installed">Не встановлено: %1$s</string>
 
@@ -288,7 +285,5 @@
     <string name="bs_restart_note">Зв’язок обірветься і відновиться сам.</string>
     <string name="bs_asked">%1$s: надіслано</string>
     <string name="bs_refused">%1$s: відмова (%2$s)</string>
-    <string name="bs_lights">Підсвітка ручок</string>
-    <string name="bs_brightness">Яскравість підсвітки</string>
     <string name="bs_setting_failed">Плата не прийняла: %1$s</string>
 </resources>

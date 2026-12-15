@@ -15,8 +15,8 @@
 // bytes) and check what the page relies on: the keys exist, ids are unique,
 // every field's `enum` names a list that is there.
 //
-// They also WRITE build/catalog.json: tools/build_sim.py embeds it, so the
-// simulator serves the firmware's catalog instead of a hand-kept copy.
+// writeSettings() (GET /api/settings/meta, Companion's board settings) is the
+// same settings list alone.
 
 void setUp() {}
 void tearDown() {}
@@ -303,7 +303,7 @@ static void test_settings_list()
         }
     }
     // The keys the pages already post to /api/settings are registry ids.
-    for (const char* k : {"uartEnabled", "pulseMs", "keyPopupMs", "mediaSource", "ancsPopup",
+    for (const char* k : {"uartEnabled", "pulseMs", "keyPopupMs", "mediaSource",
                           "raise.titleCmd", "huTitleFirst", "huProtocol"})
         TEST_ASSERT_TRUE_MESSAGE(ids.count(k), k);
 }
@@ -333,39 +333,28 @@ static void test_features()
         const std::string id = d->get("id")->s;
         const bool built = d->get("built")->b;
         if (id == "uart") TEST_ASSERT_EQUAL(on("uart"), built);
-        if (id == "ams" || id == "hid") TEST_ASSERT_EQUAL(on("ble"), built);
         if (id == "res") TEST_ASSERT_EQUAL(on("res"), built);
         if (id == "usb") usb = true;
     }
     TEST_ASSERT_EQUAL(on("usb"), usb);
 }
 
-// build/features.json: {id: "FEATURE_X"}. tools/build_sim.py reads each board
-// env's flags (build/features/<env>.json, from tools/gen_pages.py) through it,
-// so the simulator's envs use these ids without a second list.
-static void writeFeatureMacros(const std::filesystem::path& dir)
+// writeSettings: the settings list alone, the same rows as the catalog's.
+static void test_settings_alone()
 {
-    std::string s = "{";
-    for (size_t i = 0; i < Catalog::FEATURE_COUNT; ++i)
-        s += std::string(i ? "," : "") + "\"" + Catalog::FEATURES[i].id + "\":\"" + Catalog::FEATURES[i].macro + "\"";
-    s += "}\n";
-    FILE* f = fopen((dir / "features.json").string().c_str(), "wb");
-    TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot write build/features.json");
-    fwrite(s.data(), 1, s.size(), f);
-    fclose(f);
-}
-
-static void writeForTheSimulator()
-{
-    // pio test runs the program from the project root, so this is <repo>/build.
-    std::filesystem::path dir = std::filesystem::current_path() / "build";
-    std::filesystem::create_directories(dir);
-    FILE* f = fopen((dir / "catalog.json").string().c_str(), "wb");
-    TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot write build/catalog.json");
-    fwrite(g_json.data(), 1, g_json.size(), f);
-    fclose(f);
-    printf("catalog: %u bytes -> %s\n", (unsigned)g_json.size(), (dir / "catalog.json").string().c_str());
-    writeFeatureMacros(dir);
+    StrOut out;
+    Catalog::writeSettings(out);
+    Reader r{out.s.c_str()};
+    std::shared_ptr<V> v = r.val();
+    r.ws();
+    TEST_ASSERT_TRUE(r.ok && !*r.p && v);
+    TEST_ASSERT_EQUAL(1, (int)v->o.size());
+    const V* rows = v->get("settings");
+    TEST_ASSERT_NOT_NULL(rows);
+    TEST_ASSERT_EQUAL((int)list("settings").a.size(), (int)rows->a.size());
+    bool role = false;
+    for (const auto& e : rows->a) role = role || e->get("id")->s == "panelRole";
+    TEST_ASSERT_TRUE(role);
 }
 
 int main(int, char**)
@@ -392,7 +381,7 @@ int main(int, char**)
         RUN_TEST(test_no_ukrainian_in_the_catalog);
         RUN_TEST(test_settings_list);
         RUN_TEST(test_features);
-        RUN_TEST(writeForTheSimulator);
+        RUN_TEST(test_settings_alone);
     }
     return UNITY_END();
 }

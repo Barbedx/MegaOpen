@@ -65,14 +65,13 @@ namespace Cfg
 
     // An enum's rows: id is what is stored and sent (ASCII, so the panel can
     // show it); name only where the id is not a word (a baud rate), else
-    // nullptr: the page has the words (k.<dom>.<id>, web/i18n).
+    // nullptr: the id is the word (Companion shows it as is).
     struct SEnum {
         uint8_t     (*count)();
         const char* (*id)(uint8_t i);
         const char* (*name)(uint8_t i);
-        // The page's words for a row: "k.<dom>.<id>" in web/i18n, shared by
-        // every setting that lists the same things (four lists of signals,
-        // one word each). nullptr: "k.set.<setting id>.<id>".
+        // The list's name, shared by every setting that lists the same things
+        // (four lists of signals, one each); nullptr: the setting's own.
         const char* dom = nullptr;
         // The rows the panel menu steps through (the web offers all); nullptr:
         // all. A stored row outside them still shows, the next step leaves it.
@@ -83,7 +82,7 @@ namespace Cfg
     // `en`; an Int's min/max are what the page offers, the table's put() has
     // the last word.
     struct SColumn {
-        const char*  id;       // ASCII, the page's key; its words: k.set.<setting>.<id> (web/i18n)
+        const char*  id;       // ASCII, the column's key
         SType        type;
         int32_t      min, max;
         const SEnum* en;
@@ -112,7 +111,7 @@ namespace Cfg
     };
 
     struct SEntry {
-        const char*  id;       // stable API key (the /api/settings JSON key); its words: k.set.<id> (web/i18n)
+        const char*  id;       // stable API key (the /api/settings JSON key)
         const char*  tag;      // ASCII, <= TAG_MAX, the panel
         const char*  parent;   // a Group's id; nullptr = top level
         SType        type;

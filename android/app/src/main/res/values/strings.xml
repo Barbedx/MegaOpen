@@ -7,7 +7,6 @@
     <string name="state_starting">Starting…</string>
     <string name="state_usb">On USB: %1$s</string>
 
-    <string name="tab_board">Board</string>
 
     <!-- Home -->
     <string name="home_fw">Firmware %1$s</string>
@@ -53,11 +52,9 @@
     <string name="voice_others_note">Every popup of your own rules on the board (a gear too), with the board\'s text. Lights, handbrake and fuel are said without it</string>
     <string name="voice_phrase_note">An empty phrase says the default (grey). {v} is replaced by the value.</string>
 
-    <!-- The board's page -->
+    <!-- Settings › Board -->
     <string name="board_none">No board: plug it into the head unit\'s USB (Service › Link shows what the USB sees).</string>
     <string name="board_unreachable">The board did not answer: %1$s</string>
-    <string name="board_saved">Saved: %1$s</string>
-    <string name="board_not_saved">Not saved: %1$s</string>
 
     <!-- Updates -->
     <string name="upd_not_installed">Not installed: %1$s</string>
@@ -296,7 +293,5 @@
     <string name="bs_restart_note">The link drops and comes back by itself.</string>
     <string name="bs_asked">%1$s: asked</string>
     <string name="bs_refused">%1$s: refused (%2$s)</string>
-    <string name="bs_lights">Knob lights</string>
-    <string name="bs_brightness">Light brightness</string>
     <string name="bs_setting_failed">The board did not take it: %1$s</string>
 </resources>

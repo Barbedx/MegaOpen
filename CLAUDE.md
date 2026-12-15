@@ -90,10 +90,10 @@ gone from the board.
 0. After a drive, grab everything at once: `tools/car_report.sh http://<board>`
    (status, health, settings, map, the log; GETs only; over the USB link since
    2.0, see BACKLOG «Findings» 2026-12-14).
-1. `GET /api/health` — one object per chain with `state` and `code` (the words
-   live in `web/i18n/*.json` as `w.<code>`; error replies are codes too, `e.<code>`):
-   `panel`, `media`, `clock`, `keys` (+ `dest` masks), `ancs`, `hu`, `knobs`,
-   `lights`, `app` (Companion: USB or none), `phone` (always off). Start from the `code`.
+1. `GET /api/health` — one object per chain with `state` and `code` (Companion's
+   Settings › Board shows them with words, `ui/settings/pages/BoardPage.kt`; error
+   replies are codes too): `panel`, `media`, `clock`, `keys` (+ `dest` masks), `hu`,
+   `knobs`, `lights`, `app` (Companion: USB or none). Start from the `code`.
 2. `GET /api/status` — build hash, boot number (`boots`), uptime, heap;
    `usb` — the link in three layers (bus `sof`, `addressed`, `mounted`, the app).
 3. `GET /api/logs?since=0` — live log ring (RAM; no flash log since 2.0).
@@ -110,11 +110,10 @@ gone from the board.
 | `[ui]`, `[media]` | glass policy, now-playing source |
 | `[ota]` | trial / CONFIRMED / rolling back |
 | `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
-| `[link]` | Companion: BLE subscribe, HELLO, gone, `app via usb`, `ble` or `none` |
+| `[link]` | Companion: HELLO, gone, `app via usb` or `none` |
 | `[rings]` | the PSRAM rings: CAN and log segments oldest..newest, lost, acked, the CAN ring's mode, the live stream on/off |
 | `[bb]` | the blackbox: each slot's state/seq, dumps, failed, events with no empty slot, sectors erased |
 | `[app]` | what the head unit is, said by Companion on each connection: model, Android, the firmware build and its date, the launcher's and the canbox decoder's versions |
-| `[page]` | the web page's own errors, sent by the page: which screen, the text, the request that failed |
 | `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
 | `[mem]`, `[win]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps (`W [stk] low` when a stack runs short) |
 
@@ -145,7 +144,7 @@ Raise the log level for one session through `/api/settings` `{"logLevel":"DBG"}`
 | car CAN silent | `[can2]` `live`, `fps`, `bps=500000` | `src/bus/Mcp2518Source.*` (fixed 500k, listen-only; normal mode through `TxGate.h`), `src/app/CarTask.*` |
 | CAN silent on the bench (DUT against the benchsim emulator: no frames, `nobody ACKs`, TEC climbing) | run the wire probe first: `tools/canprobe/drive.py` (verdicts: ok / inverted signal / no edges; ids 5D1/5D2/5E1/5E2 say which port faces which) | `tools/canprobe/README.md`, `src/canprobe/*` (`env:t2can_canprobe`), the emulator's `wire` commands (`docs/design/benchsim.md`) |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
-| web page broken (the app's copy) | the app's WebView console | `web/js/*.js` (built by `tools/gen_pages.py` for the app; not in the image since 2.0), `src/net/WebUi*.cpp` (the routes left) |
+| Companion's Settings › Board wrong / empty | `GET /api/health`, `/api/settings`, `/api/settings/meta` | the app: `ui/settings/pages/BoardPage.kt`, `BoardSettingsRows.kt`, `board/BoardHealth.kt`, `BoardSettingsMeta.kt`; the board: `src/net/WebUi*.cpp` (the routes), `Catalog.cpp` (`writeSettings`). No web page since 2.0 (`web/` holds only the bench emulator's) |
 | boot loop / recovery image / update | `[boot]` (`crash guard`, `RECOVERY image ... why=`), `[ota]`; MO HELLO_ACK `image`, `why`, `crashes`; the recovery page `http://192.168.4.1/` (`/status`) | main: `src/boot/CrashGuard.*` (3 panic/WDT resets under 60 s: otadata to factory, NVS `boot/why`=crashes; power-on and brown-out neither count nor clear; «Recovery mode» in the panel menu, MO `REBOOT 1`, `/api/reboot?mode=recovery`: why=manual), `BootLogic.h` (the decisions, `test_boot`); recovery image: `src/recovery/*` (env:recovery: USB link, AP with one upload page, `OtaFlash` into ota_0), `src/boot/RecoveryProto.*`, `OtaSession.*`; table `partitions_16mb.csv`; `docs/design/mo-protocol-2.0.md` §4-§6 |
 | reboots / heap low | `[hb]`, `[mem]`, the coredump | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | Check Injection / limp mode, engine faults | `/api/diag` (`state`, `reads`, `event`, `st`, `dtc`, `reply`, `flag181`, `flag551`), HELLO `stop`; `[diag] engine` (flags, start/stop, the stop-frame and its codes) | `src/app/CarDiag.*` (`engLoop`, `stopResult`), `src/diag/EngStop.*` (`Eng::Trigger`, `decodeEngDtc`, `engDtcName`); the full read is the app's (DIAG_REQ) |
@@ -164,7 +163,7 @@ PlatformIO may not be on PATH: `~/.platformio/penv/Scripts/pio.exe`.
 | car build | `pio run -e t2can` → `.pio/build/t2can/firmware.bin` |
 | other envs | `recovery` (the recovery image, `factory` partition), `t2can_usbhid` (USB keyboard), `direct` (DevKit, no panel) |
 | host tests | `pio test -e native` |
-| repo checks | `python tools/check_rules.py` (runs `tools/check_partitions.py`: nvs stays at 0x9000+0x5000), `tools/build_sim.py`, `tools/check_pages.py` |
+| repo checks | `python tools/check_rules.py` (runs `tools/check_partitions.py`: nvs stays at 0x9000+0x5000) |
 | USB flash | `pio run -e t2can -t upload --upload-port COMx` |
 | first flash (keeps nvs) | `pio run -e t2can -t factory` (builds env:recovery too) → `esptool.py --chip esp32s3 write_flash 0x0 firmware-factory-boot.bin 0xe000 firmware-factory-apps.bin` (`firmware-factory.json`) |
 | update (2.0) | `python tools/usb_link.py ota .pio/build/t2can/firmware.bin` (REBOOT recovery, OTA over the MO link, back to main), or the recovery image's page on its AP. The main image never writes itself |

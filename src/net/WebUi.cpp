@@ -273,7 +273,7 @@ void WebUi::routes()
 #else
         const bool rec = false;
 #endif
-        LOGI("sys", "reboot requested from the web%s", rec ? " (recovery)" : "");
+        LOGI("sys", "reboot requested by the app%s", rec ? " (recovery)" : "");
         if (!rec) return replyAndRestart(r, "{\"ok\":true}");
 #if FEATURE_RECOVERY
         r->reply(200, "application/json", "{\"ok\":true}");

@@ -544,8 +544,6 @@ namespace App
                 r.pulseMs = cfg.s().pulseMs;
                 r.resOn   = cfg.s().resEnabled;
                 r.resCls  = cfg.s().routeRes;
-                r.amsCls  = cfg.s().routeAms;
-                r.hidCls  = cfg.s().routeHid;
                 r.usbCls  = cfg.s().routeUsb;
                 g_routingCfg.init(r);
             }

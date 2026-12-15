@@ -82,7 +82,7 @@ namespace Rec
 
         void apName(char* out, size_t cap, char* pass, size_t pcap)
         {
-            // The main image's AP name and password (Settings apName/apPass),
+            // The AP name and password the main image stores (Settings apName/apPass),
             // read only; the defaults when it never stored them.
             char name[33] = "MegaOpen";
             snprintf(pass, pcap, "%s", MO_AP_PASS);

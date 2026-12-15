@@ -162,19 +162,6 @@ namespace App
 
             MenuUi::CarView s_carView;
 
-            // "IP 192.168.1.15" / "AP MegaOpen-4580": the notice's first row.
-            void addrRow(void*, char* out, size_t cap)
-            {
-                char body[40];
-                s_d.address(out, cap, body, sizeof(body));
-            }
-            // «Join WiFi» / "Joining WiFi..": the glue's word for the row.
-            void joinRow(void*, char* out, size_t cap)
-            {
-                snprintf(out, cap, "%s", s_d.wifiJoinText());
-            }
-            MenuUi::AddressView s_addrView;
-
             // True: s_snap now matches the stored settings.
             bool refreshSnap()
             {
@@ -259,7 +246,7 @@ namespace App
                 moveMode(Mode::Open, Mode::Closed);
                 s_d.ops->postClear();
                 const uint32_t lost = s_keys.drops.load(std::memory_order_relaxed) - s_dropsAtOpen;
-                LOGI("menu", "closed%s; steps: knob %lu, panel/web %lu, lost %lu", why,
+                LOGI("menu", "closed%s; steps: knob %lu, panel %lu, lost %lu", why,
                      (unsigned long)s_stepsKnob, (unsigned long)s_stepsOther, (unsigned long)lost);
             }
 
@@ -286,7 +273,7 @@ namespace App
                     s_refreshAtMs = now + REFRESH_MS;
                     s_stepsKnob = s_stepsOther = 0;
                     s_dropsAtOpen = s_dropsSeen = s_keys.drops.load(std::memory_order_relaxed);
-                    LOGI("menu", "open (%s)", knob ? "knob" : "panel/web");
+                    LOGI("menu", "open (%s)", knob ? "knob" : "panel");
                     return;
                 }
                 if (!s_menu.isOpen()) return;
@@ -315,7 +302,7 @@ namespace App
                         }
                     LOGI("menu", "%s %s -> %u/%u top %u depth %u%s%s \"%s\"",
                          k == K_NEXT ? "next" : k == K_PREV ? "prev" : k == K_SELECT ? "select" : "close",
-                         knob ? "knob" : "panel/web",
+                         knob ? "knob" : "panel",
                          (unsigned)s_menu.cursor() + 1, (unsigned)s_menu.count(), (unsigned)s_menu.top(),
                          (unsigned)s_menu.depth(), s_menu.editing() ? " edit" : "",
                          out == MenuUi::Out::None ? " (no move)" : "", row);
@@ -335,22 +322,6 @@ namespace App
                     }
                     case MenuUi::Out::Closed:
                         closeMenu("");
-                        break;
-                    case MenuUi::Out::Address:
-                        // The menu hands the glass back; the notice waits for
-                        // that (it is polite) and then shows the address full size.
-                        closeMenu("");
-                        if (s_d.showAddress) s_d.showAddress();
-                        break;
-                    case MenuUi::Out::WifiJoin:
-                        // The menu stays: the Network header (the address) shows
-                        // the join within a few seconds (refreshed every second).
-                        if (s_d.wifiJoin) s_d.wifiJoin();
-                        // The row itself answers ("Joining WiFi.."), at once
-                        // and then on each refresh: a press with nothing on the
-                        // glass was pressed three times more (#292).
-                        s_dirty = true;
-                        LOGI("menu", "wifi: join now");
                         break;
                     case MenuUi::Out::TestScreen:
                         closeMenu(" (test screen)");
@@ -398,10 +369,7 @@ namespace App
                 s_carView.signals = signals;
                 s_carView.row = sigRow;
             }
-            if (d.address) s_addrView.row = addrRow;
-            if (d.wifiJoin) s_addrView.join = [](void*) { s_d.wifiJoin(); };
-            if (d.wifiJoin && d.wifiJoinText) s_addrView.joinRow = joinRow;
-            s_menu.begin(&s_model, d.car ? &s_carView : nullptr, d.address ? &s_addrView : nullptr);
+            s_menu.begin(&s_model, d.car ? &s_carView : nullptr);
             s_menu.offerRecovery(d.recovery != nullptr);
             s_menu.offerSaveCan(d.saveCan != nullptr);
         }

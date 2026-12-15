@@ -16,18 +16,16 @@ namespace Log {
     inline constexpr TagRow TAG_ROWS[] = {
         {"KEY", "kev key panelkey res knobs enc hid usb"},
         {"PNL", "disp panel affa ui clock"},
-        {"BLE", "ble bt ams cts ancs"},
         {"HU",  "hu hur media"},
         {"CAN", "can can2 twai car rule"},
-        {"CAP", "cap"},
         {"MAC", "macro"},
-        {"NET", "net wifi web page"},
+        {"NET", "net web"},
         {"SYS", ""},   // boot, hb, mem, task, stall, stk, log, cfg, idf, ...
     };
     inline constexpr uint8_t TAG_COUNT = sizeof(TAG_ROWS) / sizeof(TAG_ROWS[0]);
 
     // Where a line can go (docs/design/logging.md): each takes lines up to its
-    // own level, set by logWeb / logFlash / logPush / logSerial.
+    // own level, set by logWeb (the app's /api/logs) / logSerial.
     enum Sink : uint8_t { SINK_WEB = 0, SINK_SERIAL, SINK_COUNT };
 }
 

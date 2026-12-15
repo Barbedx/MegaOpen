@@ -1,9 +1,6 @@
 package ua.megaopen.companion.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,15 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
-import ua.megaopen.companion.board.Board
-import ua.megaopen.companion.board.BoardSettings
 import ua.megaopen.companion.board.BoardStatus
 import ua.megaopen.companion.link.Frames
 import ua.megaopen.companion.link.LinkSession
@@ -28,11 +22,11 @@ import ua.megaopen.companion.link.Mo
 
 /**
  * The board's status over the MO link (HELLO_ACK, docs/design/mo-protocol-2.0.md §3): which image
- * runs and why, the boot, the reset, the rings, the last words; the restart buttons (§4) and the
- * few settings (§12, HTTP). Shown only while a link session is up.
+ * runs and why, the boot, the reset, the rings, the last words; the restart buttons (§4).
+ * Shown only while a link session is up.
  */
 @Composable
-fun BoardStatusCard(graph: AppGraph, board: Board?) {
+fun BoardStatusCard(graph: AppGraph) {
     val up by graph.moUp.collectAsStateWithLifecycle()
     val u = up ?: return
     val h = u.hello
@@ -76,7 +70,6 @@ fun BoardStatusCard(graph: AppGraph, board: Board?) {
         ActionRow(stringResource(R.string.bs_restart), stringResource(R.string.bs_restart)) {
             reboot(ctx, scope, u.session, Mo.TO_NORMAL, R.string.bs_restart)
         }
-        if (!h.recovery && board != null) SettingsRows(ctx, board)
     }
 }
 
@@ -93,33 +86,5 @@ private fun reboot(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, s: Li
             ctx.getString(R.string.bs_asked, name)
         }
         toast(ctx, msg)
-    }
-}
-
-@Composable
-private fun SettingsRows(ctx: Context, board: Board) {
-    val scope = rememberCoroutineScope()
-    val api = remember(board) { BoardSettings(board) }
-    var lights by remember(board) { mutableStateOf<Boolean?>(null) }
-    var level by remember(board) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(api) {
-        try {
-            val v = api.read()
-            lights = v.lightsOn
-            level = v.brightness?.toFloat()
-        } catch (e: Exception) { /* the rows stay hidden */ }
-    }
-    fun apply(f: suspend () -> Unit) = scope.launch {
-        try { f() } catch (e: Exception) { toast(ctx, ctx.getString(R.string.bs_setting_failed, e.message ?: "")) }
-    }
-    lights?.let { on ->
-        SwitchRow(stringResource(R.string.bs_lights), on, { v -> lights = v; apply { api.setLights(v) } })
-    }
-    level?.let { l ->
-        Column(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.bs_brightness), style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
-            Slider(value = l, onValueChange = { level = it }, valueRange = 0f..255f,
-                onValueChangeFinished = { apply { api.setBrightness(level?.toInt() ?: 0) } })
-        }
     }
 }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Налаштування › Плата: частини плати (/api/health, src/net/WebUiStatus.cpp) -->
+    <string name="bh_title">Частини</string>
+    <string name="bh_panel">Дисплей</string>
+    <string name="bh_media">Що грає</string>
+    <string name="bh_clock">Годинник</string>
+    <string name="bh_keys">Кнопки</string>
+    <string name="bh_hu">Головний пристрій (UART)</string>
+    <string name="bh_knobs">Енкодери</string>
+    <string name="bh_lights">Підсвітка</string>
+    <string name="bh_app">Цей застосунок</string>
+    <string name="hc_ok">Працює</string>
+    <string name="hc_panel_off">У цій збірці немає дисплея</string>
+    <string name="hc_panel_unregistered">Реєстрацію втрачено: дисплей не завершує рукостискання</string>
+    <string name="hc_panel_foreign_master">На цій шині синхронізує інша магнітола, а плата емулює магнітолу: дві магнітоли б\'ються за дисплей. Якщо стоїть штатна магнітола, оберіть роль «Розширення магнітоли».</string>
+    <string name="hc_panel_cluster_only">На цій шині лише щиток приладів, дисплея AFFA немає</string>
+    <string name="hc_panel_beside_radio">Шиною керує штатна магнітола, MegaOpen малює поверх</string>
+    <string name="hc_panel_no_radio">Роль «Розширення магнітоли», але синхронізації від штатної магнітоли немає: нічого нашого не видно. Якщо штатної магнітоли немає, оберіть роль «Емулятор магнітоли».</string>
+    <string name="hc_media_off">Екран «Що грає» вимкнено</string>
+    <string name="hc_media_no_panel">Дисплей не зареєстровано: нема на чому малювати</string>
+    <string name="hc_media_no_source">Джерело треку мовчить (цей застосунок або головний пристрій)</string>
+    <string name="hc_media_no_track">Поки нічого не грає</string>
+    <string name="hc_clock_off">Автоматичний час вимкнено</string>
+    <string name="hc_clock_hu">Час від головного пристрою</string>
+    <string name="hc_clock_no_source">Головний пристрій не дає часу</string>
+    <string name="hc_keys_none">Від старту не натиснуто жодної кнопки</string>
+    <string name="hc_hu_off">UART головного пристрою вимкнено</string>
+    <string name="hc_hu_silent">Від старту нічого від головного пристрою</string>
+    <string name="hc_hu_quiet">Головний пристрій замовк</string>
+    <string name="hc_hu_seen">Головний пристрій надсилав кадри; ця збірка не знає, як давно</string>
+    <string name="hc_hu_dialect_vw">Головний пристрій працює з профілем canbox VW, а плата говорить як Toyota RAV4. Оберіть Toyota RAV4 у налаштуваннях авто головного пристрою.</string>
+    <string name="hc_knobs_no_expander">PCF8574 не знайдено: перевірте кабель QWIIC 2 і живлення адаптера</string>
+    <string name="hc_lights_off">Вимкнено (Налаштування плати › Lights)</string>
+    <string name="hc_lights_fail">Драйвер світлодіодів не стартував</string>
+    <string name="hc_app_usb">По USB</string>
+    <string name="hc_app_none">Не на USB</string>
+
+    <!-- Налаштування › Плата: усі налаштування плати (/api/settings/meta, /api/settings) -->
+    <string name="bset_title">Налаштування плати</string>
+    <string name="bset_reboot">Після перезапуску</string>
+    <string name="bset_refused">%1$s: плата не прийняла (%2$s)</string>
+    <string name="bset_change">Змінити</string>
+    <string name="bset_ap">Пароль точки доступу відновлення</string>
+    <string name="bset_ap_note">Власний WiFi образу відновлення (192.168.4.1), для оновлення з телефона. Назад не показується.</string>
+    <string name="bset_ap_len">Від 8 до 63 символів</string>
+    <string name="bset_range">Від %1$d до %2$d</string>
+    <string name="bset_len">Не більше %1$d символів</string>
+    <string name="bset_save">Зберегти</string>
+    <string name="bset_cancel">Скасувати</string>
+</resources>

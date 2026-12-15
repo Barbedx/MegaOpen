@@ -608,7 +608,7 @@ static const char* const kNotInRegistry[] = {"mdnsName", "apName", "apPass"};
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(480, sizeof(Settings),   // 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected
+    TEST_ASSERT_EQUAL_MESSAGE(472, sizeof(Settings),   // 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected; - devMode/ancsPopup/routeAms/routeHid
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
@@ -617,7 +617,7 @@ void test_settings_struct_unchanged()
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_HU))) ++n;
     }
     // 62 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(55, n);   // 2.0: - bleMode/wifiAuto/logFlash/logPush/can2Bitrate/can2Detected; + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
+    TEST_ASSERT_EQUAL(52, n);   // 2.0: - ancsPopup/routeAms/routeHid (no Bluetooth); - bleMode/wifiAuto/logFlash/logPush/can2Bitrate/can2Detected; + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
     (void)kNotInRegistry;
 }
 

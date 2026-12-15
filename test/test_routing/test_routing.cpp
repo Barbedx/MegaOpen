@@ -195,24 +195,22 @@ void test_dests_need_both_the_mask_and_a_live_sink()
 {
     DestState d[DEST_COUNT];
     d[DEST_UART] = {CLASS_ALL, true, false};
-    d[DEST_AMS]  = {CLASS_TRANSPORT, false, true};   // masked in, not in the chain
-    d[DEST_HID]  = {CLASS_VOLUME, true, true};       // live, other class
-    d[DEST_USB]  = {CLASS_TRANSPORT, true, true};
+    d[DEST_RES]  = {CLASS_TRANSPORT, false, false};  // masked in, not in the chain
+    d[DEST_USB]  = {CLASS_VOLUME, true, true};       // live, other class
+    TEST_ASSERT_EQUAL_HEX8(1u << DEST_UART, keyDests(CLASS_TRANSPORT, false, d));
     TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_USB),
-                           keyDests(CLASS_TRANSPORT, false, d));
-    TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_HID),
                            keyDests(CLASS_VOLUME, false, d));
 }
 
-// An asLong row's first edge is a Long, which the BLE and USB sinks ignore.
+// An asLong row's first edge is a Long, which the USB sink ignores.
 void test_a_long_reaches_only_the_sinks_that_take_one()
 {
     DestState d[DEST_COUNT];
     d[DEST_UART] = {CLASS_ALL, true, false};
-    d[DEST_AMS]  = {CLASS_ALL, true, true};
+    d[DEST_USB]  = {CLASS_ALL, true, true};
     d[DEST_RES]  = {CLASS_ALL, true, false};
     TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_RES), keyDests(CLASS_VOLUME, true, d));
-    TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_AMS) | (1u << DEST_RES),
+    TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_USB) | (1u << DEST_RES),
                            keyDests(CLASS_VOLUME, false, d));
 }
 
@@ -227,124 +225,11 @@ void test_usb_takes_only_transport_and_volume()
     TEST_ASSERT_EQUAL_HEX8(0, keyDests(CLASS_UI, false, d));
 }
 
-// AMS and HID have no phone or ui commands, and AMS no mute: a mask that
-// says otherwise routes nothing there.
-void test_ble_sinks_take_only_what_they_have_commands_for()
-{
-    DestState d[DEST_COUNT];
-    d[DEST_AMS] = {CLASS_ALL, true, true};
-    d[DEST_HID] = {CLASS_ALL, true, true};
-    const uint8_t both = (1u << DEST_AMS) | (1u << DEST_HID);
-    TEST_ASSERT_EQUAL_HEX8(both, keyDests(CLASS_TRANSPORT, false, d));
-    TEST_ASSERT_EQUAL_HEX8(both, keyDests(CLASS_VOLUME, false, d));
-    TEST_ASSERT_EQUAL_HEX8(0, keyDests(CLASS_PHONE, false, d));
-    TEST_ASSERT_EQUAL_HEX8(0, keyDests(CLASS_UI, false, d));
-    TEST_ASSERT_EQUAL_HEX8(both, keyDests(Action::VolUp, false, d));
-    TEST_ASSERT_EQUAL_HEX8(1u << DEST_HID, keyDests(Action::Mute, false, d));
-    TEST_ASSERT_EQUAL_HEX8(0, keyDests(Action::Voice, false, d));
-}
-
-// The volume fallback (Keys::volumeToAms), with the factory masks: UART all,
-// AMS transport, HID volume (not live under bleMode=ams).
-static void factory(DestState (&d)[DEST_COUNT], bool huHeard, bool amsLive)
-{
-    d[DEST_UART] = {CLASS_ALL, huHeard, false};
-    d[DEST_AMS]  = {CLASS_TRANSPORT, amsLive, true};
-    d[DEST_HID]  = {CLASS_VOLUME, false, true};
-}
-
-void test_a_silent_head_unit_sends_volume_to_the_phone()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, true);
-    TEST_ASSERT_TRUE(volumeToAms(d));
-    d[DEST_AMS].mask |= CLASS_VOLUME;     // what the keys task then applies
-    TEST_ASSERT_EQUAL_HEX8(1u << DEST_AMS, keyDests(Action::VolUp, false, d));
-    // Only volume falls back: a phone key still goes nowhere.
-    TEST_ASSERT_EQUAL_HEX8(0, keyDests(Action::Voice, false, d));
-}
-
-void test_a_heard_head_unit_keeps_the_volume()
-{
-    DestState d[DEST_COUNT];
-    factory(d, true, true);
-    TEST_ASSERT_FALSE(volumeToAms(d));
-    TEST_ASSERT_EQUAL_HEX8(1u << DEST_UART, keyDests(Action::VolUp, false, d));
-}
-
-void test_no_phone_no_fallback()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, false);
-    TEST_ASSERT_FALSE(volumeToAms(d));
-    TEST_ASSERT_EQUAL_HEX8(0, keyDests(Action::VolUp, false, d));
-}
-
-// Another live sink that takes volume (HID under bleMode=both, the ladder)
-// keeps it; one whose mask lacks volume does not.
-void test_any_live_volume_sink_blocks_the_fallback()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, true);
-    d[DEST_HID].live = true;
-    TEST_ASSERT_FALSE(volumeToAms(d));
-    d[DEST_HID].mask = CLASS_TRANSPORT;
-    TEST_ASSERT_TRUE(volumeToAms(d));
-    d[DEST_RES] = {CLASS_VOLUME, true, false};
-    TEST_ASSERT_FALSE(volumeToAms(d));
-}
-
-// The applied fallback is exclusive: on, the UART loses VOLUME as AMS gains
-// it, so the UART sink (which sends whether or not anyone listens) and the
-// phone never both step. Here the UART is counted live to show the mask.
-void test_the_applied_fallback_is_the_phones_alone()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, true);
-    TEST_ASSERT_TRUE(applyVolumeFallback(d, VOL_FALLBACK_AFTER_MS));
-    TEST_ASSERT_EQUAL_HEX8(0, d[DEST_UART].mask & CLASS_VOLUME);
-    TEST_ASSERT_EQUAL_HEX8(CLASS_VOLUME, d[DEST_AMS].mask & CLASS_VOLUME);
-    d[DEST_UART].live = true;
-    TEST_ASSERT_EQUAL_HEX8(1u << DEST_AMS, keyDests(Action::VolUp, false, d));
-    // Transport is untouched: still the UART's and the phone's.
-    TEST_ASSERT_EQUAL_HEX8((1u << DEST_UART) | (1u << DEST_AMS), keyDests(Action::SrcNext, false, d));
-}
-
-// Not in the first minute: an Android head unit boots silent for ~30 s.
-void test_no_fallback_in_the_first_minute()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, true);
-    TEST_ASSERT_FALSE(applyVolumeFallback(d, VOL_FALLBACK_AFTER_MS - 1));
-    TEST_ASSERT_EQUAL_HEX8(CLASS_VOLUME, d[DEST_UART].mask & CLASS_VOLUME);
-    TEST_ASSERT_EQUAL_HEX8(0, d[DEST_AMS].mask & CLASS_VOLUME);
-}
-
-// A heard head unit: the masks are left as the user set them, UART only.
-void test_a_heard_head_unit_leaves_the_masks_alone()
-{
-    DestState d[DEST_COUNT];
-    factory(d, true, true);
-    TEST_ASSERT_FALSE(applyVolumeFallback(d, 600000));
-    TEST_ASSERT_EQUAL_HEX8(1u << DEST_UART, keyDests(Action::VolUp, false, d));
-}
-
-// AMS already masked for volume: nothing to add.
-void test_ams_with_volume_needs_no_fallback()
-{
-    DestState d[DEST_COUNT];
-    factory(d, false, true);
-    d[DEST_AMS].mask = CLASS_TRANSPORT | CLASS_VOLUME;
-    TEST_ASSERT_FALSE(volumeToAms(d));
-}
-
-// An asLong row: BLE (AMS, HID) and USB refuse the Long, the UART takes it.
-void test_as_long_is_refused_by_ble_and_usb()
+// An asLong row: USB refuses the Long, the UART takes it.
+void test_as_long_is_refused_by_usb()
 {
     DestState d[DEST_COUNT];
     d[DEST_UART] = {CLASS_ALL, true, false};
-    d[DEST_AMS]  = {CLASS_ALL, true, true};
-    d[DEST_HID]  = {CLASS_ALL, true, true};
     d[DEST_USB]  = {CLASS_ALL, true, true};
     TEST_ASSERT_EQUAL_HEX8(1u << DEST_UART, keyDests(CLASS_TRANSPORT, true, d));
 }
@@ -361,8 +246,6 @@ void test_no_class_goes_nowhere()
 void test_dest_ids_are_the_catalogs()
 {
     TEST_ASSERT_EQUAL_STRING("uart", DEST_IDS[DEST_UART]);
-    TEST_ASSERT_EQUAL_STRING("ams",  DEST_IDS[DEST_AMS]);
-    TEST_ASSERT_EQUAL_STRING("hid",  DEST_IDS[DEST_HID]);
     TEST_ASSERT_EQUAL_STRING("res",  DEST_IDS[DEST_RES]);
     TEST_ASSERT_EQUAL_STRING("usb",  DEST_IDS[DEST_USB]);
 }
@@ -383,16 +266,7 @@ int main(int, char**)
     RUN_TEST(test_a_long_reaches_only_the_sinks_that_take_one);
     RUN_TEST(test_no_class_goes_nowhere);
     RUN_TEST(test_usb_takes_only_transport_and_volume);
-    RUN_TEST(test_ble_sinks_take_only_what_they_have_commands_for);
-    RUN_TEST(test_a_silent_head_unit_sends_volume_to_the_phone);
-    RUN_TEST(test_a_heard_head_unit_keeps_the_volume);
-    RUN_TEST(test_no_phone_no_fallback);
-    RUN_TEST(test_any_live_volume_sink_blocks_the_fallback);
-    RUN_TEST(test_ams_with_volume_needs_no_fallback);
-    RUN_TEST(test_the_applied_fallback_is_the_phones_alone);
-    RUN_TEST(test_no_fallback_in_the_first_minute);
-    RUN_TEST(test_a_heard_head_unit_leaves_the_masks_alone);
-    RUN_TEST(test_as_long_is_refused_by_ble_and_usb);
+    RUN_TEST(test_as_long_is_refused_by_usb);
     RUN_TEST(test_dest_ids_are_the_catalogs);
     return UNITY_END();
 }

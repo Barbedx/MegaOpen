@@ -59,7 +59,7 @@ namespace MenuUi
             {"ac_temp_drv", "Set L"},  {"ac_temp_pass", "Set R"},  {"ac_fan", "Fan"},
             {"sun_lux", "Sun"},        {"roof_pos", "Roof"},       {"wipers", "Wipers"},
             {"handbrake", "Handbrk"},  {"reverse", "Reverse"},     {"mil", "Engine!"},
-            {"board_heap", "Heap"},    {"board_uptime", "Uptime"}, {"wifi_rssi", "WiFi"},
+            {"board_heap", "Heap"},    {"board_uptime", "Uptime"},
         };
         if (!m.name) return "";
         for (const Row& r : kRows) if (!strcmp(r.name, m.name)) return r.label;

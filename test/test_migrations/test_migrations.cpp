@@ -325,6 +325,23 @@ void test_v15_drops_the_ecu_polls_switches()
     TEST_ASSERT_TRUE(again.removed.empty());
 }
 
+// v16: the iPhone's leftovers go; a track source of "ams" becomes "hu", any
+// other stays.
+void test_v16_drops_the_iphone_settings()
+{
+    Fake f;
+    f.kv = {{"cfgVer", "15"}, {"ancsPop", "1"}, {"rtAms", "3"}, {"rtHid", "4"}, {"medSrc", "ams"}, {"rtUart", "15"}};
+    TEST_ASSERT_EQUAL_UINT8(Migrations::CURRENT, run(f));
+    for (const char* k : {"ancsPop", "rtAms", "rtHid"}) TEST_ASSERT_FALSE_MESSAGE(f.has(k), k);
+    TEST_ASSERT_EQUAL_STRING("hu", f.kv["medSrc"].c_str());
+    TEST_ASSERT_TRUE(f.has("rtUart"));
+
+    Fake g;
+    g.kv = {{"cfgVer", "15"}, {"medSrc", "app"}};
+    run(g);
+    TEST_ASSERT_EQUAL_STRING("app", g.kv["medSrc"].c_str());
+}
+
 // The version write fails: the old version is reported, the steps run again
 // next boot and give the same result.
 void test_a_failed_version_write_repeats_safely()
@@ -367,6 +384,7 @@ int main(int, char**)
     RUN_TEST(test_v13_drops_the_mdns_switch);
     RUN_TEST(test_v14_drops_the_radio_and_flash_settings);
     RUN_TEST(test_v15_drops_the_ecu_polls_switches);
+    RUN_TEST(test_v16_drops_the_iphone_settings);
     RUN_TEST(test_a_current_board_runs_nothing);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();

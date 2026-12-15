@@ -285,7 +285,6 @@ namespace Vehicle
         SIG_BOARD_HEAP_MIN,    // its lowest since boot, kB
         SIG_BOARD_PSRAM,       // free PSRAM, kB
         SIG_BOARD_UPTIME,      // minutes since boot
-        SIG_WIFI_RSSI,         // dBm; no value while not on a network
         SIG_HU_QUIET,          // s since the head unit's last frame; no value before the first
 
         // ---- the wheels (0x284 front, 0x285 rear; decode_defaults.inc): the

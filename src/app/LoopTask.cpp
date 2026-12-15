@@ -580,7 +580,7 @@ namespace App
 
             // Every AFFA frame to USB serial, gated on log level TRC.
             g_twai.onRaw(affaTap, nullptr);
-            LOGI("affa", "frame trace follows the log level - raise it to TRC (logLevel: the Service page or the panel menu); it will slow the loop");
+            LOGI("affa", "frame trace follows the log level - raise it to TRC (logLevel: the app or the panel menu); it will slow the loop");
 
             // begin() transmits nothing; the first heartbeat leaves on the first poll().
             panel.begin();

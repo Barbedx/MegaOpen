@@ -15,8 +15,6 @@
 //   │  Screen is the one screen list (docs/design/screens.md)
 //   ├─ Live data     one row per signal group the car has data for, then the
 //   │                signals of that group, read-only
-//   ├─ Network       header: the address; Show address (the full-size
-//   │                notice), Join WiFi (the glue's text while it joins)
 //   ├─ Screen off    the panel's glass only; a knob press lights it again
 //   └─ Service       the registry's Service group, Test: text offset (a test
 //                    screen on the glass, again = off), then Reboot board,
@@ -63,22 +61,6 @@ namespace MenuUi
         void*       ctx = nullptr;
     };
 
-    // The board's address and WiFi, from the glue: the Network level. Both
-    // null: no Network row at the root.
-    struct AddressView {
-        // The address ("IP 192.168.1.15", "AP MegaOpen-4580"), ASCII, at most
-        // ROW_COLS: the Network level's header. Null: no «Show address» row
-        // and the header reads «Network».
-        void  (*row)(void* ctx, char* out, size_t cap) = nullptr;
-        // Null: no «Join WiFi» row. Set: Select asks the glue to scan and join
-        // the saved networks now.
-        void  (*join)(void* ctx) = nullptr;
-        // Null: the row reads «Join WiFi». Set: its text, so a join under way
-        // shows on the row the cursor is on ("Joining WiFi..").
-        void  (*joinRow)(void* ctx, char* out, size_t cap) = nullptr;
-        void* ctx = nullptr;
-    };
-
     enum class Cmd : uint8_t { Next, Prev, Select, Close };
 
     enum class Out : uint8_t {
@@ -87,8 +69,6 @@ namespace MenuUi
         Commit,     // a value to store: commitEntry() / commitValue(); redraw too
         Closed,     // the menu shut
         PowerOff,   // «Screen off» chosen; the menu shut (the glue darkens the glass)
-        Address,    // «Show address» chosen; the menu shut (the glue shows it full size)
-        WifiJoin,   // «Join WiFi» chosen; the menu stays open (the header follows)
         Restart,    // «Yes, reboot» chosen; the menu shut (the glue reboots the board)
         TestScreen, // «Test: text offset» chosen; the menu shut (the glue toggles it)
         Recovery,   // «Yes, recovery» chosen; the menu shut (the glue restarts into the recovery image)
@@ -102,7 +82,7 @@ namespace MenuUi
         // value, and a second press reads it, before the owner has stored the
         // first (a Bool pressed twice toggles twice). The owner re-reads its
         // copy once its commits are through.
-        void begin(Cfg::Model* m, const CarView* car = nullptr, const AddressView* addr = nullptr);
+        void begin(Cfg::Model* m, const CarView* car = nullptr);
         // «Recovery mode» under «Reboot board» (docs/design/megaopen-2.0.md
         // §14, decision 3): only where the image has a recovery image to go to.
         void offerRecovery(bool on) { _recovery = on; }
@@ -154,11 +134,10 @@ namespace MenuUi
         static constexpr uint8_t MAX_DEPTH = 4;
 
     private:
-        // Network, RebootAsk and RecoveryAsk open a level (Network's rows;
-        // «< No» / «Yes, reboot» / «Yes, recovery»); Restart and Recovery are
-        // those «Yes».
+        // RebootAsk and RecoveryAsk open a level («< No» / «Yes, reboot» /
+        // «Yes, recovery»); Restart and Recovery are those «Yes».
         enum class Kind : uint8_t { Back, Exit, Group, Setting, CarRoot, CarGroup, Signal,
-                                    Network, Address, WifiJoin, PowerOff, RebootAsk, Restart, TestScreen,
+                                    PowerOff, RebootAsk, Restart, TestScreen,
                                     RecoveryAsk, Recovery, SaveCan };
         struct Item { Kind kind; uint8_t ref; };   // ref: registry index, car group or signal
         struct Level { Kind kind; uint8_t ref; uint8_t cursor; uint8_t top; };
@@ -172,7 +151,6 @@ namespace MenuUi
 
         Cfg::Model*       _m = nullptr;
         const CarView*    _car = nullptr;
-        const AddressView* _addr = nullptr;
         bool               _recovery = false;
         bool               _saveCan = false;
         bool    _open = false;

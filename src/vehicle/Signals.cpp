@@ -208,7 +208,6 @@ namespace Vehicle
         {"board_heap_min",  "kB",     0,     512, 0, false, GRP_BOARD},
         {"board_psram",     "kB",     0,   16384, 0, false, GRP_BOARD},
         {"board_uptime",    "min",    0,   65535, 0, false, GRP_BOARD},
-        {"wifi_rssi",       "dBm", -127,       0, 0, false, GRP_BOARD},
         {"hu_quiet",        "s",      0,  999999, 0, false, GRP_BOARD},
         {"wheel_fl",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},
         {"wheel_fr",        "raw",    0,   65535, 0, false, GRP_DYNAMICS},

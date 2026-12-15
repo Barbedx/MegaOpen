@@ -47,7 +47,7 @@ class BoardLog(scope: CoroutineScope, private val connection: BoardConnection) {
         private const val GAP_MS = 400L     // the board takes one line every 300 ms
         private const val TAG = "BoardLog"
 
-        // A form, as the page posts to the board's plain routes (web/js/10-api.js formBody).
+        // A form, as the board's plain routes take it (application/x-www-form-urlencoded).
         fun form(msg: String): ByteArray = ("msg=" + java.net.URLEncoder.encode(msg, "UTF-8")).toByteArray(Charsets.US_ASCII)
     }
 }

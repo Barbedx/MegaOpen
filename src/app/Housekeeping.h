@@ -33,18 +33,14 @@ namespace App
             void (*beat)(uint32_t nowMs) = nullptr;
             // Once a minute, and on the first pass: the String-heavy [net] line.
             void (*beatSlow)(uint32_t nowMs) = nullptr;
-            // At each new [win] minimum: what was going on (the CTX_* bits,
-            // the BLE connections in bits 8-15), for `[win] ... at=<ms>
-            // ctx=job,http,ble1,join`. Plain reads of flags and counters only:
+            // At each new [win] minimum: what was going on (the CTX_* bits),
+            // for `[win] ... at=<ms> ctx=http`. Plain reads of flags and counters only:
             // it runs on the esp_timer task, in the heap sampler.
             uint32_t (*ctx)() = nullptr;
         };
         enum : uint32_t {
-            CTX_JOB  = 1u << 0,   // a NetJob job is running
             CTX_HTTP = 1u << 1,   // httpd is serving a request
-            CTX_JOIN = 1u << 2,   // WiFi is scanning or joining
         };
-        constexpr uint32_t ctxBle(uint32_t n) { return (n > 255 ? 255 : n) << 8; }
 
         // Creates net_svc. Critical: it serves the web, which is how the next
         // OTA arrives, and it now gives the verdict.

@@ -2,14 +2,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// GET /api/catalog (docs/design/web-ui.md, "/api/catalog shape"): every list the
-// page renders instead of hard-coding — layouts, styles, scenes, actions, key
-// codes, panel keys, console commands, enums. Each list is read from the table
-// that owns it (MediaScreen, MediaPane, KeyAction, AffaMap, the HU protocol, ...),
-// never copied here; the few with no other owner are declared in Catalog.cpp.
-//
-// Pure (no Arduino): env:native writes build/catalog.json from this same code,
-// and tools/build_sim.py serves that file as the simulator's catalog.
+// The catalog: every list the board's settings are drawn from — layouts,
+// styles, scenes, actions, key codes, panel keys, enums, the settings registry.
+// Each list is read from the table that owns it (MediaScreen, MediaPane,
+// KeyAction, AffaMap, the HU protocol, ...), never copied here; the few with no
+// other owner are declared in Catalog.cpp. Served since 2.0 only as its
+// settings list (writeSettings, GET /api/settings/meta, for Companion); the
+// whole document (write) was the web page's /api/catalog and is host-tested
+// only (test_catalog). Pure (no Arduino).
 namespace Catalog
 {
     // Where the JSON goes: the httpd chunk sender on the board, a std::string
@@ -20,12 +20,12 @@ namespace Catalog
 
     // The whole document. Depends on the build's FEATURE_* flags only.
     void write(Out& out);
+    // The settings list alone (`{"settings":[...]}`, as in [write]): GET /api/settings/meta,
+    // what Companion draws its board settings from.
+    void writeSettings(Out& out);
 
-    // `features`: which optional subsystems this image has, one bool each, so
-    // the page fetches only routes that exist and shows only cards that work.
-    // `macro` names the FEATURE_* switch it is, for tools/build_sim.py, which
-    // turns each board env's flags (build/features/<env>.json, written by
-    // tools/gen_pages.py during that env's build) into the simulator's env.
+    // `features`: which optional subsystems this image has, one bool each;
+    // `macro` names the FEATURE_* switch it is.
     struct Feature { const char* id; const char* macro; bool on; };
     extern const Feature FEATURES[];
     extern const size_t FEATURE_COUNT;

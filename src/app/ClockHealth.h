@@ -2,9 +2,8 @@
 #include <stdint.h>
 
 // Where the panel's clock comes from, and the health chain `clock` built on
-// it. Two automatic sources: the phone (CTS, while it is connected) and the
-// head unit's 0x9D (once a minute, unprompted; src/app/HuLink.cpp onHuClock). Either
-// one alone keeps the panel's clock right. Pure: native-tested (test_media).
+// it. The automatic source is the head unit's 0x9D (once a minute,
+// unprompted; src/app/HuLink.cpp onHuClock). Pure: native-tested (test_media).
 namespace App
 {
     namespace Ui
@@ -18,20 +17,17 @@ namespace App
 
         struct ClockHealth {
             const char* state;   // "off" | "idle" | "ok"
-            const char* code;    // stable; the page has the words for it
+            const char* code;    // stable; Companion has the words for it
         };
 
-        // want: autoTime is on. phone: the AMS/CTS link is up. src, sinceSetMs:
-        // who set the clock last and how long ago. The phone counts while it is
-        // connected (it sets the time every minute it changes); the head unit
-        // while its minutes keep coming. A manual set is neither.
-        inline ClockHealth clockHealth(bool want, bool phone, ClockSrc src, uint32_t sinceSetMs)
+        // want: autoTime is on. src, sinceSetMs: who set the clock last and how
+        // long ago. The head unit counts while its minutes keep coming; a
+        // manual set does not.
+        inline ClockHealth clockHealth(bool want, ClockSrc src, uint32_t sinceSetMs)
         {
             if (!want) return {"off", "clock_off"};
-            if (src == ClockSrc::Cts && phone) return {"ok", "clock_phone"};
             if (src == ClockSrc::Hu && sinceSetMs <= HU_CLOCK_FRESH_MS)
                 return {"ok", "clock_hu"};
-            if (phone) return {"idle", "clock_waiting"};
             return {"idle", "clock_no_source"};
         }
     }

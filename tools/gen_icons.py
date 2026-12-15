@@ -3,8 +3,6 @@
     python tools/gen_icons.py      # needs Pillow; run again after art/icon.webp changes
 
 Writes, and the outputs are committed (the builds need no Pillow):
-  web/icon.png                               the page's favicon, 48 px, 64 colours; tools/gen_pages.py
-                                             puts it into web/index.html's <!--ICON--> as a data URI
   android/.../mipmap-<dpi>/ic_launcher.png   MegaOpen Companion, Android 7 (no adaptive icons):
                                              the plate with its corners cut round
   android/.../drawable-nodpi/ic_launcher_fg.png    Android 8+: the glowing drawing alone,
@@ -66,11 +64,8 @@ def layer(drawing):
     return out
 
 
-def save(im, *path, colors=0):
-    """colors: a palette PNG that small (the favicon is in the firmware's page, base64)."""
+def save(im, *path):
     p = os.path.join(*path)
-    if colors:
-        im = im.quantize(colors, method=Image.Quantize.FASTOCTREE)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     im.save(p, optimize=True)
     print("gen_icons: %s, %d B" % (os.path.relpath(p, ROOT), os.path.getsize(p)))
@@ -78,7 +73,6 @@ def save(im, *path, colors=0):
 
 def main():
     im = Image.open(SRC).convert("RGB")
-    save(rounded(im, 48), ROOT, "web", "icon.png", colors=64)
     for dpi, px in DPI.items():
         save(rounded(im, px), RES, "mipmap-" + dpi, "ic_launcher.png")
     fg = layer(lifted(im.crop(DRAWING)))

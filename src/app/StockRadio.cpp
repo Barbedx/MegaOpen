@@ -59,7 +59,7 @@ namespace App
                         LOGI("code", "accepted: the prompt is gone");
                         break;
                     case RC::Event::Rejected:
-                        LOGW("code", "REJECTED: the radio asks again; check the code on the Плата page (not typed again for %u s)",
+                        LOGW("code", "REJECTED: the radio asks again; check radioCode in the app (Settings > Board) (not typed again for %u s)",
                              (unsigned)(RC::COOLDOWN_MS / 1000));
                         break;
                     case RC::Event::Skipped:

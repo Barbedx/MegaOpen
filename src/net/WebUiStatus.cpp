@@ -50,8 +50,6 @@ namespace
 // GET /api/status's object.
 void WebUi::statusJson(JsonObject d)
 {
-        // No WiFi in the main image (2.0): the radio is the recovery image's.
-        d["mode"]      = "off";
         d["uptimeMs"]  = millis();
         d["fw"]        = MEGAOPEN_VERSION;
         putTag(d);
@@ -146,8 +144,8 @@ void WebUi::healthJson(JsonObject d)
 
         // "ok" it works right now · "idle" wired up, nothing to do · "off"
         // deliberately switched off · "broken" should work and does not.
-        // `code` is stable and the only explanation sent: the page has the
-        // words for it in both languages (web/i18n/*.json, "w.<code>").
+        // `code` is stable and the only explanation sent: Companion has the
+        // words for it (Settings › Board, ui/settings/pages/BoardPage.kt).
         auto chain = [&](const char* id, const char* state, const char* code) {
             JsonObject o = chains.add<JsonObject>();
             o["id"] = id;
@@ -155,9 +153,6 @@ void WebUi::healthJson(JsonObject d)
             o["code"] = code;
             return o;
         };
-
-        const bool phone = false;   // no Bluetooth since 2.0: no phone link
-        (void)phone;
 
 #if FEATURE_DISPLAY_CAN
         // The panel task's copy: httpd never asks the library itself. The ui
@@ -210,14 +205,13 @@ void WebUi::healthJson(JsonObject d)
             o["txGated"] = ps.txGated;
         }
 
-        // 2. Phone metadata onto the glass; `why` names the first missing precondition.
+        // 2. Now playing onto the glass; the code names the first missing precondition.
         {
             const bool on    = haveMs && ms.mediaAuto;
             const bool reg   = ps.attached && ps.registered;
             const bool haveT = haveMedia && box->title()[0];
-            // The source the router picked (the app, the head unit or the phone)
-            // is heard from: not "no phone" while the app or the head unit talks.
-            const bool live  = _d.router ? _d.router->active() : phone;
+            // The source the router picked (the app or the head unit) is heard from.
+            const bool live  = _d.router && _d.router->active();
             static constexpr const char* W[] = {
                 "media_off",
                 "media_no_panel",
@@ -239,9 +233,9 @@ void WebUi::healthJson(JsonObject d)
         // 3. The clock. Separate from media: the panel draws its clock even with
         //    the display off.
         {
-            //    Sources: the phone and the head unit's 0x9D (ClockHealth.h).
+            //    The source: the head unit's 0x9D (ClockHealth.h).
             const App::Ui::ClockHealth h =
-                App::Ui::clockHealth(haveMs && ms.autoTime, phone, us.clockSrc, millis() - us.clockSetMs);
+                App::Ui::clockHealth(haveMs && ms.autoTime, us.clockSrc, millis() - us.clockSetMs);
             JsonObject o = chain("clock", h.state, h.code);
             o["src"] = App::Ui::clockSrcName(us.clockSrc);
             if (haveMedia) o["hhmm"] = box->clock();
@@ -256,11 +250,6 @@ void WebUi::healthJson(JsonObject d)
             if (_d.keyEvents) o["events"] = *_d.keyEvents;
             App::KeysTask::Routing k;
             if (_d.st.routing && _d.st.routing->peek(k)) putDests(o["dest"].to<JsonObject>(), k);
-        }
-
-        // 5. Notifications.
-        {
-            chain("ancs", "off", "ancs_off");
         }
 
         // 6. The head unit on the UART: alive while a frame came within
@@ -346,7 +335,4 @@ void WebUi::healthJson(JsonObject d)
             }
         }
 #endif
-
-        // 7. The phone link: none since 2.0 (no Bluetooth in the image).
-        chain("phone", "off", "phone_ble_off");
 }

@@ -30,7 +30,7 @@
 using namespace Keys;
 #include "WebUiKit.h"
 
-// ---- settings: the registry, the config file, the keypad map, WiFi ------------
+// ---- settings: the registry, the keypad map ------------------------------------
 
 // Every destination the catalog lists (Keys::DEST_IDS), from the staged
 // routing: its mask, whether it can take a key at all (`live`, and `code` when
@@ -54,8 +54,6 @@ void WebUi::putDests(JsonObject out, const App::KeysTask::Routing& k) const
 #endif
     dest(Keys::DEST_UART, k.uartCls, k.uartOn && heard,
          !k.uartOn ? "uart_off" : "hu_silent");
-    dest(Keys::DEST_AMS, 0, false, "not_built");
-    dest(Keys::DEST_HID, 0, false, "not_built");
 #if FEATURE_RESISTIVE_KEYS
     dest(Keys::DEST_RES, k.resCls, k.resOn, "res_off");   // KEY1/KEY2 ladder
 #else
@@ -210,15 +208,13 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
             if (_d.st.routing) {
                 const uint16_t pulse = s.pulseMs;
                 const bool on = s.uartEnabled, resOn = s.resEnabled;
-                const uint8_t u = s.routeUart, a = s.routeAms, h = s.routeHid, rs = s.routeRes,
-                              us = s.routeUsb;
+                const uint8_t u = s.routeUart, rs = s.routeRes, us = s.routeUsb;
                 if (!_d.st.routing->edit([&](App::KeysTask::Routing& k) {
                         k.pulseMs = pulse; k.uartOn = on; k.resOn = resOn;
-                        k.uartCls = u; k.amsCls = a; k.hidCls = h; k.resCls = rs; k.usbCls = us;
+                        k.uartCls = u; k.resCls = rs; k.usbCls = us;
                     }))
                     LOGW("cfg", "settings: the keys task's routing was busy, applied at the next change");
-                LOGI("key", "routing: uart=0x%02X ams=0x%02X hid=0x%02X res=0x%02X usb=0x%02X",
-                               u, a, h, rs, us);
+                LOGI("key", "routing: uart=0x%02X res=0x%02X usb=0x%02X", u, rs, us);
             }
 #if FEATURE_RESISTIVE_KEYS
             // A rung held under a mask just changed would never see its Release.
@@ -301,6 +297,14 @@ void WebUi::routesSettings()
         d["cfgVer"]         = _cfg->version();
         d["cfgVerWas"]      = _cfg->migratedFrom();
         return replyDoc(r, d);
+    });
+
+    // How to draw each setting (the registry's labels, types, ranges, enum
+    // rows): Companion's Settings › Board, which edits GET/POST /api/settings.
+    route("/api/settings/meta", HTTP_GET, [](PsychicRequest* r) {
+        ChunkOut out(r);
+        Catalog::writeSettings(out);
+        return out.finish();
     });
 
     route("/api/settings", HTTP_POST, [this](PsychicRequest* r) {

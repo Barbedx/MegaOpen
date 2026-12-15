@@ -75,14 +75,8 @@ namespace Catalog
 #endif
 
     // ---- what this image has (Catalog.h, Feature) --------------------------------
-    // The same switches the routes are gated by: display = /api/display, media,
-    // affamap; ble (with display) = /api/ble; ancs = /api/notifications;
-    // vehicle = /api/can*; can2 = /api/can2; capture = /api/cap*;
-    // knobs = /api/knobs*; matrix = /api/keymap*; res = /api/res*; logfs =
-    // /api/logs/file; ghota = /api/fw*; logpush = /api/cloud* («Хмара»: the
-    // log, the CAN recording and the config files on GitHub; the id is kept so
-    // the page's has('logpush') holds); usb and uart = routing destinations.
-    // Macros, routing, the map and the Raise console are in every image.
+    // The image's feature switches (src/Features.h); usb and uart are also
+    // routing destinations.
     #define FEATURE_ROW(id, m) {id, #m, (m) != 0}
     const Feature FEATURES[] = {
         FEATURE_ROW("display", FEATURE_DISPLAY_CAN),
@@ -305,7 +299,7 @@ namespace Catalog
 #endif
             j.k("mediaSrc").arr();
             for (const auto& r : MediaRouter::SOURCES)
-                j.obj().ks("v", r.id).kso("name", r.name).kb("pick", r.pick).kb("ams", r.ams).endObj();
+                j.obj().ks("v", r.id).kso("name", r.name).kb("pick", r.pick).endObj();
             j.endArr();
 
 
@@ -351,8 +345,6 @@ namespace Catalog
             // `classes`: the class bits the sink has commands for.
             j.k("dests").arr();
             j.obj().ks("id", DEST_IDS[DEST_UART]).kso("name", nullptr).kb("built", FEATURE_CANBOX_UART).kn("classes", DEST_CLASSES[DEST_UART]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_AMS]).kso("name", "iPhone").kb("built", false).kn("classes", DEST_CLASSES[DEST_AMS]).endObj();
-            j.obj().ks("id", DEST_IDS[DEST_HID]).kso("name", "HID").kb("built", false).kn("classes", DEST_CLASSES[DEST_HID]).endObj();
             j.obj().ks("id", DEST_IDS[DEST_RES]).kso("name", nullptr).kb("built", FEATURE_RESISTIVE_KEYS).kn("classes", DEST_CLASSES[DEST_RES]).endObj();
 #if FEATURE_USB_HID
             j.obj().ks("id", DEST_IDS[DEST_USB]).kso("name", "USB").kb("built", true).kn("classes", DEST_CLASSES[DEST_USB]).endObj();
@@ -400,6 +392,14 @@ namespace Catalog
             }
             j.endArr();
         }
+    }
+
+    void writeSettings(Out& out)
+    {
+        J j(out);
+        j.obj();
+        settings(j);
+        j.endObj();
     }
 
     void write(Out& out)

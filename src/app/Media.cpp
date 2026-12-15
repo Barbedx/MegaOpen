@@ -43,20 +43,10 @@ namespace App
             // Command bytes from NVS; 0 = learn which carries the title (HuMediaSource).
             s_hu.setTitleFirst(s.huTitleFirst);
             s_hu.setChangeCallback(onChange, nullptr);
-            // The AMS slot is filled by the BLE block below, if it starts.
-            s_router.setSources(nullptr, &s_hu);
+            s_router.setHu(&s_hu);
             s_app.setChangeCallback(onChange, nullptr);
             s_router.setApp(&s_app);
-            {
-                MediaRouter::Mode m = MediaRouter::modeFromStr(s.mediaSource.c_str());
-                // No radio in this image, and `ams` is the stored default: force `hu`.
-                if (m == MediaRouter::Mode::Ams) {
-                    LOGW("media", "source: NVS says 'ams', but this build has no radio "
-                                 "— forcing 'hu'");
-                    m = MediaRouter::Mode::Hu;
-                }
-                s_router.setMode(m);
-            }
+            s_router.setMode(MediaRouter::modeFromStr(s.mediaSource.c_str()));
         }
     }
 }

@@ -47,14 +47,6 @@ jobs:
         run: pio test -e native
       - name: check_rules
         run: python tools/check_rules.py
-      - name: check_i18n
-        run: python tools/check_i18n.py --strict
-      # catalog.json, features.json and decode.json for build_sim.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: native-build
-          path: build/
-          if-no-files-found: error
 
   # Static analysis of src/ (not libraries). Warnings are already errors in the
   # compiler (platformio.ini build_src_flags); these two add what gcc does not.
@@ -118,110 +110,12 @@ jobs:
           key: pio-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
           restore-keys: pio-${{ matrix.env }}-
       - run: pip install "platformio==${PLATFORMIO_VERSION}"
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-build
-          path: build/
       - name: pio run -e ${{ matrix.env }}
         run: pio run -e ${{ matrix.env }}
-      # A build writes only untracked files (src/net/gen/, build/): anything
-      # it changed in git would also stamp the image "-dirty".
+      # A build writes only untracked files (build/): anything it changed in
+      # git would also stamp the image "-dirty".
       - name: the build left the tree clean
         run: git diff --exit-code --stat
-      # Not for the recovery image: its env runs no gen_pages.py (no page).
-      - name: check_pages
-        if: matrix.env != 'recovery'
-        run: python tools/check_pages.py
-      # The recovery image has no web page, so no feature list for the simulator.
-      - uses: actions/upload-artifact@v7
-        if: matrix.env != 'recovery'
-        with:
-          name: features-${{ matrix.env }}
-          path: build/features/${{ matrix.env }}.json
-          if-no-files-found: error
-
-  sim:
-    name: UI simulator
-    needs: firmware
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-build
-          path: build/
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: features-*
-          path: build/features/
-          merge-multiple: true
-      - name: build_sim
-        run: python tools/build_sim.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ui-sim
-          path: build/ui-sim.html
-
-  # The web app at phone width (390/360 px, light and dark, every tab) in the
-  # runner's headless Chrome: fails on page overflow, text contrast under
-  # 4.5:1, a control's hit area under 40 px, and any console error (the mock
-  # logs a change sent without X-MegaOpen as one). tools/ui_audit.mjs; the
-  # failing pages' screenshots are kept as an artifact.
-  ui:
-    name: UI at phone width
-    needs: sim
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - uses: actions/download-artifact@v8
-        with:
-          name: ui-sim
-          path: build/
-      - name: Chrome
-        run: google-chrome --version
-      - name: ui_audit
-        env:
-          CHROME: google-chrome
-        run: node tools/ui_audit.mjs build/ui-sim.html build/ui-audit
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-audit
-          path: build/ui-audit/
-
-  # tools/rc_smoke.sh against the simulator's mock (tools/sim_http.mjs serves
-  # it over HTTP from headless Chrome): the replies the smoke test expects and
-  # the ones the mock gives must agree, so a renamed code or a dropped field
-  # fails here and not on the rc's board. --sim skips, by name, the checks only
-  # the firmware can pass; anything else fails the job.
-  smoke:
-    name: rc_smoke against the mock
-    needs: sim
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - uses: actions/download-artifact@v8
-        with:
-          name: ui-sim
-          path: build/
-      - name: rc_smoke --sim
-        env:
-          CHROME: google-chrome
-        run: |
-          node tools/sim_http.mjs build/ui-sim.html 8077 t2can &
-          for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8077/api/status > /dev/null && break; sleep 1; done
-          bash tools/rc_smoke.sh --sim http://127.0.0.1:8077
 
   # android/: the head unit's app (MegaOpen Companion). No wrapper jar in the repo: the
   # Gradle version is pinned here and in release.yml, the SDK is the runner's.

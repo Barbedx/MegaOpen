@@ -126,9 +126,6 @@ pio test -e native               # host tests
 * **Host tests** (`native`) use your own C++ compiler, not PlatformIO's:
   `gcc`/`g++` on the PATH (Windows: [w64devkit](https://github.com/skeeto/w64devkit)
   or MSYS2 MinGW; Linux: `build-essential`; macOS: the Xcode command line tools).
-* `src/net/gen/` (the gzipped web app, the app's copy: not in the 2.0 image) is
-  written by every build and is not in git; `tools/check_pages.py` needs a
-  build first.
 * `warning: refs/tags/v1.1.0 ... is not a commit!` while the AffaDisplay
   library downloads is git's note about an annotated tag; harmless.
 

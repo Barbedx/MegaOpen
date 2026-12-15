@@ -19,12 +19,12 @@ namespace App
                                                       s.prio, &h, core(s.core));
         if (ok != pdPASS) {
             // The entry stays, critical or not. A critical task that never
-            // starts never beats, so the OTA trial fails on purpose: an image
+            // starts never beats, and its age check says so later: an image
             // that runs out of heap for its knobs is not healthy. This line is
-            // the reason; the verdict line later only says the task is late.
+            // the reason; the later line only says the task is late.
             LOGI("task", "%s FAILED to start (stack %u, free heap %u)%s", s.name,
                            (unsigned)s.stack, (unsigned)ESP.getFreeHeap(),
-                           s.critical ? ": critical, so this image fails its OTA trial" : "");
+                           s.critical ? ": critical, the board is not healthy" : "");
             return nullptr;
         }
         Tasks::setHandle(id, h);

@@ -119,7 +119,7 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     /** «Маршрут з телефону» (docs/design/share-route.md): a route shared on the phone opens in the navigation app. */
     ShareRoute("share-route"),
     Permissions("permissions"),
-    /** The board's own web page. */
+    /** The board: its status, parts and settings (ui/settings/pages/BoardPage.kt). */
     Board("board"),
 }
 
