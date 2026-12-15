@@ -12,6 +12,7 @@
     python tools/usb_link.py cable [seconds]  # test a USB cable: echoes checked byte for byte, a verdict
     python tools/usb_link.py reboot [normal|recovery|main]   # MO REBOOT (protocol 3, mo-protocol-2.0.md §4)
     python tools/usb_link.py ota firmware.bin  # the main image through the recovery image (§5, §6)
+    python tools/usb_link.py crash [prefix]   # the last boot's last words and /api/coredump into files
 
 `ota` is what Companion does to update the board (MegaOpen 2.0): REBOOT
 recovery when the main image answers, wait for the recovery image's HELLO_ACK
@@ -180,9 +181,12 @@ class Link:
         # starts anywhere, so a new process does not take the last one's frames.
         self.reqn = random.randint(1, 4095)
         self.bad = 0
+        self.lastwords = bytearray()   # LAST_WORDS frames after HELLO_ACK
         self.net = net
         self.job = None
-        threading.Thread(target=self._read, daemon=True).start()
+        self.stopping = threading.Event()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
 
     def send(self, t, flags=FIN, chan=0, payload=b""):
         with self.wlock:
@@ -190,7 +194,7 @@ class Link:
 
     def _read(self):
         buf = b""
-        while True:
+        while not self.stopping.is_set():
             try:
                 buf += bytes(self.ep_in.read(16384, timeout=200))
             except usb.core.USBTimeoutError:
@@ -224,6 +228,8 @@ class Link:
             self.chans.setdefault(chan & 0x0F, queue.Queue()).put((chan, t, flags, p))
         elif t == EVENT:
             self.events.put(p)
+        elif t == LAST_WORDS:
+            self.lastwords.extend(p)
         elif t in (HELLO_ACK, PONG):
             self.ctl.put((t, p))
         elif t == RESULT and len(p) >= 8:
@@ -308,8 +314,9 @@ class Link:
             t, p = self.ctl.get(timeout=3)
         except queue.Empty:
             sys.exit("no HELLO reply")
-        # The board's name is its own bytes: a bad one must not stop the tool.
-        return json.loads(p.decode("utf-8", "replace"))
+        # The board's name is its own bytes: a bad one must not stop the tool
+        # (an old main's HELLO held control characters: strict=False).
+        return json.loads(p.decode("utf-8", "replace"), strict=False)
 
     def request(self, method, path, body=b"", ctype=None, chan=0, timeout_s=10):
         head = "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nX-MegaOpen: 1\r\n" % (method, path)
@@ -481,15 +488,25 @@ def reconnect(wait_s=30):
     end = time.time() + wait_s
     time.sleep(1.0)
     while time.time() < end:
+        # The board re-enumerates (once or twice after an OTA): a device that
+        # goes away under the open or the HELLO is retried, not fatal.
+        link = None
         try:
             link = Link()
             return link, link.hello()
-        except SystemExit:
+        except (SystemExit, usb.core.USBError, ValueError, NotImplementedError):
+            if link is not None:
+                close(link)
             time.sleep(0.5)
     sys.exit("the board did not come back on USB in %d s" % wait_s)
 
 
 def close(link):
+    """Stop the reader first: libusb freed under a read in flight corrupts the
+    heap (an access violation, exit 127, at the next device scan)."""
+    link.stopping.set()
+    if link.reader is not threading.current_thread():
+        link.reader.join(2)
     try:
         usb.util.dispose_resources(link.dev)
     except usb.core.USBError:
@@ -572,6 +589,12 @@ def ota(link, info, path):
 
 
 def main():
+    # A board's text on a cp1252 console must not end the run.
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.reconfigure(errors="backslashreplace")
+        except AttributeError:
+            pass
     cmd = sys.argv[1] if len(sys.argv) > 1 else "hello"
     if cmd == "cable":
         sys.exit(cable(int(sys.argv[2]) if len(sys.argv) > 2 else 30))
@@ -585,6 +608,17 @@ def main():
         if len(sys.argv) < 3:
             sys.exit("usage: usb_link.py ota firmware.bin")
         link = ota(link, info, sys.argv[2])
+    elif cmd == "crash":
+        # The last boot's last words (sent after HELLO_ACK) and the coredump,
+        # into <prefix>-lastwords.txt and <prefix>-coredump.bin.
+        out = sys.argv[2] if len(sys.argv) > 2 else "crash"
+        time.sleep(2)
+        open(out + "-lastwords.txt", "wb").write(bytes(link.lastwords))
+        print("last words: %d bytes" % len(link.lastwords))
+        status, hdr, body = split(link.request("GET", "/api/coredump", timeout_s=60))
+        print("coredump:", status, "%d bytes" % len(body))
+        if status.split()[1:2] == ["200"]:
+            open(out + "-coredump.bin", "wb").write(body)
     elif cmd == "get":
         status, hdr, body = split(link.request("GET", sys.argv[2]))
         print(status)
@@ -638,6 +672,7 @@ def main():
                 if fw.get("phase") not in ("checking", "downloading", "verifying"):
                     break
     print("bad frames:", link.bad)
+    close(link)
 
 
 if __name__ == "__main__":
