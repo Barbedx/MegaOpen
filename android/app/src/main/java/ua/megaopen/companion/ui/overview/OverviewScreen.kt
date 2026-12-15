@@ -42,7 +42,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
  * - Beside the scene (a rail, StageSlot.Side): the whole area, mockup 1: header, action line,
  *   the deck in a column (two columns when the window is low, DeckLayout), dots, the track row.
  * - Over the scene (a bar, [StageSlot.Under]; owner, 2026-12-12): one compact semi-transparent
- *   block at the top at its own height (the shell caps it at a third of the area): header, up to
+ *   block at the top at its own height (the shell caps it, StageSlot.UNDER_MAX): header, up to
  *   four small cards 2×2 without graphs, dots, then the action line if there is one, else the
  *   track chip. Its opacity is `car.pageOpacity`. Every touch on the block stays on it (the cards
  *   swipe sets, the car does not turn); below it, touches reach the scene.
@@ -53,48 +53,75 @@ import ua.megaopen.companion.ui.shell.StageSlot
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OverviewScreen(graph: AppGraph) {
+    if (LocalShell.current.stage == StageSlot.Under) { CompactOverview(graph); return }
     val nav = LocalNav.current
-    val shell = LocalShell.current
     val s by graph.settings.values.collectAsStateWithLifecycle()
-    val frame by graph.car.frames.collectAsStateWithLifecycle()
-    val tyres by graph.tyres.collectAsStateWithLifecycle()
-    val np by graph.media.now.collectAsStateWithLifecycle()
+    val live = rememberLive(graph)
     val attention by graph.attention.collectAsStateWithLifecycle()
     val update by graph.update.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-
-    val ids = s.overview.sets
-    val sets = remember(ids) { BlockSets.sets(ids).ifEmpty { BlockSets.sets(BlockSets.DEFAULT) } }
-    val values = remember(frame) { frame?.values?.let(::withDerived) }
-    val live = Live(values, frame?.state, tyres, np, graph.history)
-    val setVoice: (Boolean) -> Unit = { v -> scope.launch { graph.settings.setVoiceOn(v) } }
-    val openUpdates = { nav.go(Dest.Settings(SettingsPage.Updates)) }
-    val mark = UpdateMark.of(update)
-
+    val sets = rememberSets(s.overview.sets)
     // a new choice of sets starts the deck afresh (its page count changes)
-    key(ids) {
+    key(s.overview.sets) {
+        val pager = rememberPagerState { sets.size }
+        Wide(sets, pager, live, s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
+            { nav.go(Dest.Settings(SettingsPage.Updates)) }, attention, nav::go)
+    }
+}
+
+/**
+ * The compact block over the scene: the overview in portrait ([StageSlot.Under]) and the car in a
+ * small window (CarActivity in the launcher's slot), the same block in both (owner, 2026-12-15:
+ * a small screen is always this one dashboard, the sets swiped at the top). Header, up to four
+ * small cards 2×2 without graphs, the dots, then the action line if there is one, else the track
+ * chip. Its own height; the caller caps it ([StageSlot.UNDER_MAX]). Every touch on it stays on it
+ * (the cards swipe sets, the car under it does not turn). Addresses go through [LocalNav].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
+    val nav = LocalNav.current
+    val s by graph.settings.values.collectAsStateWithLifecycle()
+    val live = rememberLive(graph)
+    val attention by graph.attention.collectAsStateWithLifecycle()
+    val update by graph.update.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val sets = rememberSets(s.overview.sets)
+    key(s.overview.sets) {
         val pager = rememberPagerState { sets.size }
         val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
-        if (shell.stage == StageSlot.Under) {
-            val note = if (set.blocks.any { it is Block.Tyres }) learning(tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
-            Column(
-                Modifier.fillMaxWidth().padding(8.dp)
-                    .background(Palette.Page.copy(alpha = s.car.pageOpacity / 100f), RoundedCornerShape(Dimens.Corner))
-                    // the block keeps every touch on it: the scene under it never turns from here
-                    .pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Header(stringResource(set.title), s.voiceOn, setVoice, mark, openUpdates, target = 48.dp, note = note)
-                CompactDeck(sets, pager, live, Modifier.fillMaxWidth().weight(1f, fill = false))
-                Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
-                if (attention != null) AttentionLine(attention, nav::go, height = 48.dp)
-                else if (DeckLayout.trackRow(set)) TrackChip(np, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
-            }
-        } else {
-            Wide(sets, pager, live, s.voiceOn, setVoice, mark, openUpdates, attention, nav::go)
+        val note = if (set.blocks.any { it is Block.Tyres }) learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
+        Column(
+            modifier.fillMaxWidth().padding(8.dp)
+                .background(Palette.Page.copy(alpha = s.car.pageOpacity / 100f), RoundedCornerShape(Dimens.Corner))
+                // the block keeps every touch on it: the scene under it never turns from here
+                .pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Header(stringResource(set.title), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
+                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 48.dp, note = note)
+            CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
+            Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
+            if (attention != null) AttentionLine(attention, nav::go, height = 48.dp)
+            else if (DeckLayout.trackRow(set)) TrackChip(live.playing, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
         }
     }
+}
+
+/** The sets to show: `settings.overview.sets`, never empty. */
+@Composable
+private fun rememberSets(ids: List<String>): List<BlockSet> =
+    remember(ids) { BlockSets.sets(ids).ifEmpty { BlockSets.sets(BlockSets.DEFAULT) } }
+
+/** The car's live data for the blocks, once per frame. */
+@Composable
+private fun rememberLive(graph: AppGraph): Live {
+    val frame by graph.car.frames.collectAsStateWithLifecycle()
+    val tyres by graph.tyres.collectAsStateWithLifecycle()
+    val np by graph.media.now.collectAsStateWithLifecycle()
+    val values = remember(frame) { frame?.values?.let(::withDerived) }
+    return Live(values, frame?.state, tyres, np, graph.history)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -255,7 +255,7 @@
     <string name="car_tint_warm">Тепле</string>
     <string name="car_tint_cold">Холодне</string>
     <string name="car_auto_pip">Картинка в картинці, коли виходиш</string>
-    <string name="car_slot_car">Слот лаунчера відкриває машину (не меню)</string>
+    <string name="car_slot_car">Слот лаунчера: машина з показниками (не меню)</string>
     <string name="car_col_white">Білий</string>
     <string name="car_col_silver">Сріблястий</string>
     <string name="car_col_graphite">Графіт</string>

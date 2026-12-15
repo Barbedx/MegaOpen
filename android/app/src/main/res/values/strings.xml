@@ -264,7 +264,7 @@
     <string name="car_tint_warm">Warm</string>
     <string name="car_tint_cold">Cold</string>
     <string name="car_auto_pip">Picture in picture when leaving</string>
-    <string name="car_slot_car">The launcher slot opens the car (not the menu)</string>
+    <string name="car_slot_car">Launcher slot: the car with its readings (not the menu)</string>
     <string name="car_col_white">White</string>
     <string name="car_col_silver">Silver</string>
     <string name="car_col_graphite">Graphite</string>

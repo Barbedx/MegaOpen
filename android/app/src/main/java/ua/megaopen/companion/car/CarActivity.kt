@@ -18,13 +18,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,19 +54,28 @@ import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.CompanionTheme
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.MainActivity
+import ua.megaopen.companion.ui.overview.CompactOverview
+import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.LocalNav
+import ua.megaopen.companion.ui.shell.Nav
+import ua.megaopen.companion.ui.shell.StageSlot
 import ua.megaopen.companion.ui.slot
 
 /**
  * The 3D car in its own task (manifest), so the head unit's picture-in-picture and the
  * launcher's slot take only the car (architecture §3.6). Its own [CarStage].
- *  - A small window (PiP of any shape, the launcher's slot, a split screen): the car alone,
- *    nothing over it; a tap opens the app full screen.
+ *  - The launcher's slot or a split screen (a small window, ui/slot): the overview's compact
+ *    block over the car, the same in every small window (owner, 2026-12-15: the small screen is
+ *    one dashboard, the sets swiped at the top, no menu); an address from it and a tap on the car
+ *    open the app full screen.
+ *  - PiP of any shape: the car alone, nothing over it; a tap opens the app full screen.
  *  - Full screen: as the «Машинка» section (CarHud over the car) with the buttons App, PiP and
  *    reset the view.
  *  - [EXTRA_PIP]: go into PiP as soon as the scene is ready (the «Машинка» section's PiP button).
  *    «PiP on leaving» (CarLook.autoPip) stays.
  * Debug extras (debug builds only): `test` (a CarDemo.parse spec: the car by hand), `view`
- * ("<yaw>,<pitch>,<distance>"), `gfxLoad` (int, ms added to each frame's time: the governor
+ * ("<yaw>,<pitch>,<distance>"), `slot` (boolean: draw as in the launcher's slot, for the emulator,
+ * whose screen can be the slot's size but never embeds it), `gfxLoad` (int, ms added to each frame's time: the governor
  * steps down; 0 takes it off), and `body`, `doorSize`, `doorCarOnly`, `doorOpacity` (written to
  * the settings at start).
  * A small window draws under the small windows' graphics budget ([Surface.SMALL]).
@@ -75,6 +91,8 @@ class CarActivity : ComponentActivity() {
     private var pip by mutableStateOf(false)
     /** [EXTRA_PIP] asked and not done yet. */
     private var pipWanted = false
+    /** Debug extra `slot`: draw as in the launcher's slot. */
+    private var asSlot by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,6 +136,7 @@ class CarActivity : ComponentActivity() {
     // adb: --es test "<CarDemo.parse spec>" --es view "<yaw>,<pitch>,<distance>": a fixed scene to look at.
     private fun testIntent(i: Intent?) {
         if (!BuildConfig.DEBUG) return   // adb test hooks: debug builds only
+        if (i?.hasExtra("slot") == true) asSlot = i.getBooleanExtra("slot", false)
         // --ei gfxLoad N: N ms added to every frame's time of every car view (the governor's check); 0: off
         if (i?.hasExtra("gfxLoad") == true) graph.gfx.loadMs = i.getIntExtra("gfxLoad", 0)
         i?.getStringExtra("test")?.let { hand(CarDemo.parse(it)) }
@@ -158,12 +177,13 @@ class CarActivity : ComponentActivity() {
     }
 
     /**
-     * The app's menu (MainActivity, never redirected back to the car). [fullScreen]: from the car in
-     * a small window, in a task of its own on the main display, so it does not open inside the
-     * slot again.
+     * The app's menu (MainActivity), at [dest] if given. [fullScreen]: from the car in a small
+     * window, in a task of its own on the main display, so it does not open inside the slot (if
+     * the head unit puts it there anyway, MainActivity hands the slot back to the car).
      */
-    private fun openMenu(fullScreen: Boolean) {
-        val i = Intent(this, MainActivity::class.java).putExtra(MainActivity.MENU, true)
+    private fun openMenu(fullScreen: Boolean, dest: Dest? = null) {
+        val i = Intent(this, MainActivity::class.java)
+        dest?.let { i.putExtra(Dest.EXTRA, it.path) }
         // the page's button: MainActivity is singleTask, so it opens in its own task either way
         if (!fullScreen) { startActivity(i); return }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -202,18 +222,44 @@ class CarActivity : ComponentActivity() {
             // A small window (PiP, the launcher's slot, a split screen: ui/slot): the car alone,
             // nothing over it; a tap on it opens the app full screen. Measured live: resizing the
             // window switches at once (maxWidth/maxHeight are read for that).
-            val small = pip || (maxWidth.value > 0f && maxHeight.value > 0f && slot(this@CarActivity).first)
+            val small = pip || asSlot || (maxWidth.value > 0f && maxHeight.value > 0f && slot(this@CarActivity).first)
             SideEffect {
                 stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null)
                 stage.surface(if (small) Surface.SMALL else Surface.FULL)   // the small windows' graphics budget
             }
-            if (small) return@BoxWithConstraints
+            if (pip) return@BoxWithConstraints
+            if (small) {
+                SlotDashboard(frame, link, maxHeight)
+                return@BoxWithConstraints
+            }
             CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
             Column(Modifier.align(Alignment.TopEnd).padding(Dimens.Pad), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 StageButton(Icons.Filled.Apps, stringResource(R.string.car_menu)) { openMenu(fullScreen = false) }
                 if (Build.VERSION.SDK_INT >= 26) StageButton(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) { enterPip() }
                 StageButton(Icons.Filled.Refresh, stringResource(R.string.car_reset_view)) { stage.resetView() }
             }
+        }
+    }
+
+    /**
+     * The launcher's slot: the overview's compact block at the top (at most [StageSlot.UNDER_MAX] of
+     * the height, as MainActivity's overview in portrait) and the compact CarHud below it. The block's
+     * addresses open the app full screen there.
+     */
+    @Composable
+    private fun SlotDashboard(frame: CarFeed.Frame?, link: CarFeed.Link, height: Dp) {
+        val nav = remember {
+            object : Nav {
+                override val here: Dest = Dest.START
+                override fun go(dest: Dest) = openMenu(fullScreen = true, dest = dest)
+                override fun back() {}
+            }
+        }
+        var blockPx by remember { mutableIntStateOf(0) }
+        CarHud(frame, link, compact = true, modifier = Modifier.fillMaxSize(), top = with(LocalDensity.current) { blockPx.toDp() },
+            note = stageNote(stage, frame))
+        CompositionLocalProvider(LocalNav provides nav) {
+            CompactOverview(graph, Modifier.heightIn(max = height * StageSlot.UNDER_MAX).onSizeChanged { blockPx = it.height })
         }
     }
 }
