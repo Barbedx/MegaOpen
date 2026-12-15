@@ -46,6 +46,14 @@ namespace Rec
     static constexpr uint32_t RESTART_MS = 300;
     void restartSoon(Restart r);
     bool restartPending();
+    // A watchdog's restart of this image (RecoveryWatch.cpp, the OTA timeout
+    // in RecoveryLink.cpp): the reason kept in RTC RAM over the restart, said
+    // at the next start (`[wdt] the last restart: ...`) and in HELLO / the
+    // page (`wdt`). The recovery writes no log of its own: without this the
+    // reason was gone with the restart (the 2.0.0 USB OTA hangs). A task WDT
+    // panic leaves none (HELLO `reset` says task_wdt).
+    void noteRestart(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+    const char* lastRestart();   // "" none
 
     // The page's HELLO-like facts, as JSON.
     size_t statusJson(char* out, size_t cap);

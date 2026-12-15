@@ -8,6 +8,7 @@
 #include <esp_partition.h>
 #include <esp_system.h>
 #include <freertos/semphr.h>
+#include <stdarg.h>
 #include "Recovery.h"
 #include "OtaFlash.h"
 #include "../Version.h"
@@ -28,7 +29,21 @@ namespace Rec
         // lands there) does not overwrite their header: the main image boots
         // after an OTA from here with its crash's last words still valid and
         // sends them (LAST_WORDS). This image sends none (HELLO `lw` 0).
-        RTC_NOINIT_ATTR ::Rings::LastWords s_mainWords;
+        // After them, in the same object (so the order is fixed), the note of
+        // this image's last watchdog restart (noteRestart).
+        struct RestartNote {
+            static constexpr uint32_t MAGIC = 0x52574454;   // "RWDT"
+            uint32_t magic, check;
+            char     text[80];
+            uint32_t sum() const { uint32_t h = 2166136261u; for (char c : text) h = (h ^ (uint8_t)c) * 16777619u; return h; }
+        };
+        struct Rtc {
+            ::Rings::LastWords main;
+            RestartNote        note;
+        };
+        RTC_NOINIT_ATTR Rtc s_rtc;
+        ::Rings::LastWords& s_mainWords = s_rtc.main;
+        char s_lastRestart[sizeof(RestartNote::text)] = "";
         bool              s_mainChecked = false;   // the start's check
         OtaFlash*         s_flash = nullptr;
         Boot::OtaSession* s_ota = nullptr;
@@ -103,6 +118,20 @@ namespace Rec
 
     bool restartPending() { return s_restart >= 0; }
 
+    void noteRestart(const char* fmt, ...)
+    {
+        RestartNote& n = s_rtc.note;
+        memset(n.text, 0, sizeof(n.text));
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(n.text, sizeof(n.text), fmt, ap);
+        va_end(ap);
+        n.check = n.sum();
+        n.magic = RestartNote::MAGIC;
+    }
+
+    const char* lastRestart() { return s_lastRestart; }
+
     size_t statusJson(char* out, size_t cap)
     {
         uint32_t written = 0, size = 0;
@@ -115,9 +144,9 @@ namespace Rec
         }
         const int n = snprintf(out, cap,
             "{\"image\":\"recovery\",\"why\":\"%s\",\"main\":%s,\"fw\":\"" MEGAOPEN_VERSION "\",\"build\":\"%s\","
-            "\"boot\":%lu,\"reset\":\"%s\",\"ota\":{\"open\":%s,\"written\":%lu,\"size\":%lu}}",
+            "\"boot\":%lu,\"reset\":\"%s\",\"wdt\":\"%s\",\"ota\":{\"open\":%s,\"written\":%lu,\"size\":%lu}}",
             Boot::whyName(s_facts.why), mainValid() ? "true" : "false", MegaOpen::buildId(),
-            (unsigned long)s_facts.boot, Boot::resetName(s_facts.reset), open ? "true" : "false",
+            (unsigned long)s_facts.boot, Boot::resetName(s_facts.reset), s_lastRestart, open ? "true" : "false",
             (unsigned long)written, (unsigned long)size);
         return n < 0 ? 0 : ((size_t)n < cap ? (size_t)n : cap - 1);
     }
@@ -155,6 +184,18 @@ void setup()
     LOGW("boot", "RECOVERY image " MEGAOPEN_VERSION " (%s), why=%s reset=%s boots=%lu main=%s",
          MegaOpen::buildId(), Boot::whyName(st.why), Boot::resetName(s_facts.reset),
          (unsigned long)s_facts.boot, s_mainChecked ? "valid" : "none");
+    {
+        RestartNote& n = s_rtc.note;
+        // Only a recovery restart leaves it: main's own RTC data may lie here
+        // after a main boot, hence the sum. Read once, then gone.
+        if (n.magic == RestartNote::MAGIC && n.check == n.sum() && s_facts.reset != ESP_RST_POWERON) {
+            n.text[sizeof(n.text) - 1] = 0;
+            memcpy(s_lastRestart, n.text, sizeof(s_lastRestart));
+            for (char& c : s_lastRestart) if (c == '"' || c == '\\') c = '\'';
+            LOGW("wdt", "the last restart: %s", s_lastRestart);
+        }
+        n.magic = 0;
+    }
     LOGI("boot", "the main image's last words: %u B kept for its next boot",
          s_mainWords.valid() ? (unsigned)s_mainWords.used : 0u);
 

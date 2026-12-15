@@ -54,6 +54,8 @@ namespace Rec
             if (!restartNow(true, transferOpen) || restartPending()) return;
             LOGW("wdt", "%s answered no probe for %lu ms: restarting the recovery image", who,
                  (unsigned long)silentMs);
+            noteRestart("%s: no probe answer for %lu ms at up %lu s, transfer %s", who, (unsigned long)silentMs,
+                        (unsigned long)(millis() / 1000), transferOpen ? "open" : "closed");
             restartSoon(Restart::Same);
         }
     }
@@ -114,6 +116,7 @@ namespace Rec
             s_apAt = now;
             if (s_ap.check(apUp()) && restartNow(true, open) && !restartPending()) {
                 LOGW("wdt", "the AP is gone: restarting the recovery image");
+                noteRestart("ap: gone at up %lu s, transfer %s", (unsigned long)(now / 1000), open ? "open" : "closed");
                 restartSoon(Restart::Same);
             }
         }

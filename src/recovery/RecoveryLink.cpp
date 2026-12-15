@@ -46,10 +46,11 @@ namespace Rec
                 const int n = snprintf(out, cap,
                     "{\"proto\":%u,\"fw\":\"" MEGAOPEN_VERSION "\",\"build\":\"%s\",\"name\":\"%s\",\"chans\":0,"
                     "\"upMs\":%lu,\"via\":\"usb\",\"boot\":%lu,\"reset\":\"%s\",\"image\":\"recovery\","
-                    "\"why\":\"%s\",\"crashes\":%u,\"main\":%s,\"caps\":[\"ota\"],\"lw\":0}",
+                    "\"why\":\"%s\",\"crashes\":%u,\"main\":%s,\"wdt\":\"%s\",\"caps\":[\"ota\"],\"lw\":0}",
                     (unsigned)PROTO, MegaOpen::buildId(), f.ssid, (unsigned long)millis(), (unsigned long)f.boot,
                     Boot::resetName(f.reset), Boot::whyName(f.why),
-                    (unsigned)(f.why == Boot::Why::Crashes ? Boot::CRASH_LIMIT : 0), mainValid() ? "true" : "false");
+                    (unsigned)(f.why == Boot::Why::Crashes ? Boot::CRASH_LIMIT : 0), mainValid() ? "true" : "false",
+                    lastRestart());
                 return n < 0 ? 0 : ((size_t)n < cap ? (size_t)n : cap - 1);
             }
 
@@ -148,7 +149,12 @@ namespace Rec
             if (s_proto->tick(now)) {
                 LOGW("ota", "no OTA data for %lu s: the transfer is closed; restarting the recovery image",
                      (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000));
-                if (!restartPending()) restartSoon(Restart::Same);
+                if (!restartPending()) {
+                    noteRestart("ota: no data for %lu s at up %lu s, %lu of %lu B written",
+                                (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000), (unsigned long)(now / 1000),
+                                (unsigned long)l.ota().written(), (unsigned long)l.ota().size());
+                    restartSoon(Restart::Same);
+                }
             }
             const auto rs = s_proto->restart();
             if (rs != Boot::RecoveryProto::Restart::None && (int32_t)(now - s_proto->restartAt()) >= 0) {
