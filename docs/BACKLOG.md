@@ -17,6 +17,12 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (full CAN bench): no door popup on the glass by default.** The
+  owner expected one; the factory rules are fuel_low, drive_no_lights and
+  drive_handbrake (src/vehicle/Rules.cpp:132-135), no door rule, and no release
+  had one (git grep 1.23.3). Companion's door window does show (AVD, door FL
+  open over the home screen, gone when closed). A door rule (`rises(door_fl
+  || ...)` -> Popup) would be the board's side, if wanted.
 - **2026-12-15 (full CAN bench, mo-4580 + benchsim mo-8428): `usb_link.py ota`
   wedged the 2.0.0 recovery again.** Same as the entry below: main 867ff06 ->
   REBOOT recovery -> chunks; the host's bulk OUT write failed `[Errno 32] Pipe
@@ -46,11 +52,6 @@ where.
   the whole 4 MB slot, 1024 sectors), so a Check Injection in that time has no
   slot. Erasing only the sectors the dump wrote (dataLen + header) would free
   a slot in seconds. Where: src/rings/Blackbox.*.
-- **2026-12-15 (full CAN bench): a stop-frame deferred by the minute limit
-  fires after the flag is gone.** Check Injection on/off twice 13 s apart: the
-  second rise (0x551, 747 s) was read at 794.5 s, 60 s after the first read,
-  when both flags had been off for 46 s; the reply was `57 00` and it took a
-  blackbox slot (seq 2). Intended? Where: src/app/CarDiag.cpp (`engLoop`), src/diag/EngStop.*.
 - **2026-12-15 (full CAN bench): MCP2518FD BDIAG1 carries RX error flags in
   listen-only on a clean bench.** `[can2] bdiag1=0x003A....` (NBIT1, NFORM,
   NSTUFF, NCRC) with fps 558, rec 0, hwOvf 0 before the first normal-mode
@@ -98,15 +99,6 @@ where.
   WDT reset either. ota_0 was rewritten up to ~30 %: after a power cycle the
   board needs an image through the recovery. Where: src/recovery/RecoveryLink.cpp,
   src/link/UsbPipe.cpp, src/boot/OtaSession.cpp (no watchdog on a dead link?).
-- **2026-12-15 (CAN wire probe): the 1.23.7 cantest's BDIAG1 decode was
-  wrong.** D:/mo-build/cantest.patch printed NBIT0/NBIT1/NACK... from BDIAG1
-  bits 0-7; in the MCP2518FD those are EFMSGCNT, the flags are bits 16-23
-  (NBIT0ERR 16, NBIT1ERR 17, NACKERR 18, NFORMERR 19, NSTUFERR 20, NCRCERR 21,
-  TXBOERR 23). Its "NBIT0" verdicts (ct1/ct2) say nothing; src/canprobe/CanProbe.cpp
-  reads the right bits. Also: the vendor's std schematic render
-  (D:/mo-build/t2can-sch/std.pdf, hi-1.png) draws an MCP2515 with a 16 MHz
-  crystal on CAN A, while the emulator (mo-8428) answers as an MCP2517/18FD at
-  40.002 MHz (DEVID reads 0, CiNBTCFG 011E0707): that render is not these boards'.
 - **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
   link never ends.** `usb_link.py get`-style request of it on the rc main
   (boot 1987, ~110 lines in the ring): the chunked reply stops after 5213
@@ -2614,6 +2606,14 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 
 ## Done
 
+- **2026-12-15 (full CAN bench): a stop-frame waiting out the minute was read
+  after its flag had gone** (57 00 into a blackbox slot, the next real rise
+  waiting another minute for it; checkinj on -> no 17 FF 00 in 15 s). bd921dd:
+  dropped when its flag falls (test_diag). Bench after it: checkinj on ->
+  17 FF 00 in 15-69 ms at engine 150/250/500 ms.
+- **2026-12-15: the 1.23.7 cantest's BDIAG1 decode** (bits 0-7 read as
+  NBIT0.., they are EFMSGCNT). dd5ebcf: `CanWire::bdiag1Text`, flags from bit
+  16, used by the probe, test_canwire with the bench's readings.
 - **2026-12-15 (full CAN bench): the engine stop-frame starved by the app's
   engine poll.** Check Injection with Companion's engine watch on (every 1 s):
   `[diag] engine stop-frame (flag 181, 3 of 8)` logged, then no `17 FF 00` on
