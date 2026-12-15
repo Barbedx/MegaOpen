@@ -104,9 +104,10 @@ As built:
   over `MODiag`. `boardHttp.ts` and the dead `/api/obd/req` path are gone.
 - Texts: a pack with no `lang/` entries takes them from `lang/<L>.json`
   beside the page (`lang/index.json` lists them). A button in the header
-  steps through the languages; the open block's labels are read again and the
-  screen on show is redrawn. Menus already on the stack under it keep their
-  old words until they are opened again.
+  steps through the languages, and every screen changes at once, the ones
+  under the screen on show too: titles, menu labels and a read fault's texts
+  are read when a screen is drawn, and the open block's definition is updated
+  in place (), so whatever part of it a screen holds is new.
 - The saved cars go through `carStore`: the browser's storage, or the host's
   file. A scanned block keeps its identification answers; a fault read keeps
   the list and the time.
@@ -307,7 +308,8 @@ on mo-8428 with BenchSim (`bench-avd.md`, `benchsim.md`): climate 0x744, UCH
   assets. `RenScanHostTest`. The page with the shipped assets and a stand-in
   bridge in headless Chrome 158: the base opens, a demo scan lists 17 blocks
   and saves the car through the bridge, a block opens, the language button
-  changes the texts on the screen (EN, RU, UK).
+  changes the texts on the screen (EN, RU, UK), in a nested menu, the menu
+  under it and the block's title alike.
 - Stage 2: `diag/DiagArbiter.kt` (+ `ElmHeader`), hooks in `PollScheduler`,
   `Poller`, `ElmPipe`. `DiagArbiterTest` (every rule of §4),
   `PollSchedulerTest`, `ElmPipeTest`.
