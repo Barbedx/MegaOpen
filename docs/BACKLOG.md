@@ -32,7 +32,15 @@ where.
   switch (Android 13). (6) `config/settings.json` is the 1.23.4 board's
   (2026-12-14), stale under 2.0. (7) HELLO says `crashes=1630` at boot 2150.
   Where: `diag/SettingsSnapshot.kt`, `settings/Settings.kt`,
-  `cloud/AppSync.kt`.
+  `cloud/AppSync.kt`. Fixed the same day on `fix/companion-own-logs`
+  (orchestrator's order): (1) `app setting <key>: <was> -> <now> (<from>,
+  stored)` for every write (`page`, `github`, `update`, `measured`; a failed
+  write says `NOT stored`); (3) the snapshot hides `android_id`,
+  certificates, keys, SSIDs and the like as `<hidden #xxxx>`, where the rows
+  are read; (4) every `[app]` line starts with the head unit's `MM-dd
+  HH:mm:ss`. Not done: who changed a head unit setting (the app on screen
+  needs the usage-access permission); (6) no code reads `config/settings.json`
+  any more, deleting it from `megaopen-logs` is left to the owner.
 
 - **2026-12-15 — Companion's own log never left the head unit (fixed on
   `fix/companion-own-logs`, owner's order).** In the car mo-4580 (2.0.1) on

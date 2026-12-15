@@ -41,14 +41,26 @@ class BoardLog(scope: CoroutineScope, private val connection: BoardConnection) {
     /** Every line said, board or none: the app's own log (cloud/HuLog). */
     @Volatile var tee: (String) -> Unit = {}
 
-    /** Queue one line, cut to what the board keeps. */
-    fun say(line: String) {
-        tee(line)
-        queue.trySend(line.replace('\n', ' ').take(MAX))
+    /**
+     * Queue one line, cut to what the board keeps, the head unit's wall clock in front ([line]):
+     * the board's own stamp is its uptime only, so an `[app]` line could not be put on a day.
+     */
+    fun say(text: String) {
+        tee(text)
+        queue.trySend(line(text, System.currentTimeMillis()))
     }
 
     companion object {
         const val MAX = 200
+        /** The wall clock in front of each line: `MM-dd HH:mm:ss ` (local time). */
+        const val STAMP_LEN = 15
+        /** What is left of [MAX] for the text after the stamp. */
+        const val TEXT_MAX = MAX - STAMP_LEN
+
+        /** The line as the board gets it: the local time, then the text on one line, cut to [MAX]. Pure but for the zone. */
+        fun line(text: String, nowMs: Long): String =
+            java.text.SimpleDateFormat("MM-dd HH:mm:ss ", java.util.Locale.ROOT).format(java.util.Date(nowMs)) +
+                text.replace('\n', ' ').take(TEXT_MAX)
         private const val QUEUE = 256
         private const val GAP_MS = 400L     // the board takes one line every 300 ms
         private const val TAG = "BoardLog"
