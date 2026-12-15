@@ -13,6 +13,7 @@
 #include "../Version.h"
 #include "../boot/RecoveryMark.h"
 #include "../cfg/Secrets.h"
+#include "../rings/LastWords.h"
 #include "../utils/Log.h"
 #include "../utils/LogBus.h"
 
@@ -21,6 +22,13 @@ namespace Rec
     namespace
     {
         Facts             s_facts;
+        // The main image's last words (src/app/Rings.cpp s_rtc) sit at the
+        // start of RTC no-init RAM. Reserved here at the same place, so this
+        // image's own no-init (the IDF's s_rtc_last_ticks, which otherwise
+        // lands there) does not overwrite their header: the main image boots
+        // after an OTA from here with its crash's last words still valid and
+        // sends them (LAST_WORDS). This image sends none (HELLO `lw` 0).
+        RTC_NOINIT_ATTR ::Rings::LastWords s_mainWords;
         bool              s_mainChecked = false;   // the start's check
         OtaFlash*         s_flash = nullptr;
         Boot::OtaSession* s_ota = nullptr;
@@ -145,6 +153,8 @@ void setup()
     LOGW("boot", "RECOVERY image " MEGAOPEN_VERSION " (%s), why=%s reset=%s boots=%lu main=%s",
          MegaOpen::buildId(), Boot::whyName(st.why), Boot::resetName(s_facts.reset),
          (unsigned long)s_facts.boot, s_mainChecked ? "valid" : "none");
+    LOGI("boot", "the main image's last words: %u B kept for its next boot",
+         s_mainWords.valid() ? (unsigned)s_mainWords.used : 0u);
 
     linkBegin();
     WiFi.persistent(false);

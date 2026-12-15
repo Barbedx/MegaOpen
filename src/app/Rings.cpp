@@ -13,6 +13,9 @@
 #include "../utils/Log.h"
 #include "../utils/WallClock.h"
 
+// The linker's start of RTC no-init RAM (the IDF's sections.ld).
+extern "C" uint32_t _rtc_noinit_start;
+
 namespace App
 {
     namespace Rings
@@ -104,6 +107,14 @@ namespace App
             portEXIT_CRITICAL(&s_can.mux);
             LOGI("rings", "CAN %u kB%s, log %u kB, live %u, last words %u B", (unsigned)(s_can.bytes / 1024),
                  s_small ? " (small)" : "", (unsigned)(s_log.bytes / 1024), (unsigned)LIVE_RECS, (unsigned)s_lwN);
+            // The recovery image keeps them across its boot only at the start of
+            // RTC no-init RAM (src/recovery/RecoveryMain.cpp s_mainWords).
+            // Through a volatile: two distinct objects compare unequal to the
+            // compiler, whatever the linker made of them.
+            const volatile uintptr_t start = (uintptr_t)&::_rtc_noinit_start;
+            if ((uintptr_t)&s_rtc != start)
+                LOGW("rings", "last words at %p, not at the start of RTC no-init (0x%08x): a recovery boot overwrites them",
+                     (const void*)&s_rtc, (unsigned)start);
         }
 
         void logSink(const char* line, int len, uint32_t ms)
