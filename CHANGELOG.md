@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-15
+
+From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image and the app come through the app as usual; the recovery's new entry (three quick power cycles) reaches a board only with the `-factory` parts over USB.
+
+### Fixed
+- **The engine's fault codes at a Check Injection were not read**: the stop-frame `17 FF 00` went out the instant the engine started and was never asked again. ISO-TP frames are now padded to 8 bytes (the S3000 answers no short frame), and a failed read goes again 5 s later, then every 60 s while the lamp stays on.
+- **Climate on the glass showed `--`** between the app's reads: the app's values stay while the app is on the link (10 min at most), 30 s once it is gone.
+- **Box pages switched with a flicker**: `box_trip` and `box_drive` are drawn like the other boxes; a screen chosen with the knob shows at once (it waited up to 250 ms).
+- **The log filled with `nobody ACKs` while the key was out**: said once, with a count when the panel answers again.
+- The boot line's `crashes=` counts since the running image (`abnormal=` is the lifetime count).
+
+### Added
+- **Recovery without the app or a knob**: three power-ons in a row, each cut within 10 s, start the recovery image and its WiFi AP (`MegaOpen-XXXX`, `megaopen`); the next normal power-on is the main image again.
+- **The board voltage** under the tryzub on the media picture (`13.4V`, the last known) in place of the drawn clock.
+- **Two readings a row** on the general picture with four or six readings (a smaller font).
+- Companion: its own log to GitHub (masked, in new pieces), every settings change logged, the update offer over the car screen and as a notification.
+- Companion: the engine watch around the start, `boost` (bar), the engine codes' names; the blocks' codes polled with no session while moving.
+- Companion: the launcher's slot (DUDU) is always the dashboard; the tyres fit.
+
 ### Removed
 - Companion: the Bluetooth and WiFi ways to the board (the connection choice,
   the Bluetooth board, the board address), the board's internet through the
