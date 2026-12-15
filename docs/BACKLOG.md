@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 — Companion's own log never left the head unit (fixed on
+  `fix/companion-own-logs`, owner's order).** In the car mo-4580 (2.0.1) on
+  the DUDU7's USB showed nothing, and `Barbedx/megaopen-logs` had no file from
+  Companion, ever. Cause: every app file went to the folder of the board last
+  met (`Cloud.config.device`, set only by a HELLO); with no board ever met the
+  gate said `NoDevice` and the Outbox kept the file for good; the app's own
+  lines (`BoardLog.say`) went only to the board, dropped with none. Now
+  `cloud/HuLog` + `HuEvents`: every line said, USB comings and goings (VID:PID,
+  classes, permission), the USB link's steps (permission asked/answered, open,
+  claim), the way to the board, each HELLO, the network and the cloud's waits
+  go to `hu-XXXXXX/<day>/<run>/log-NNN.txt` through the same Outbox and token.
+  Still open: (1) nothing goes while «Хмара» has no token on the head unit (the
+  log says `NO TOKEN`, but only on the HU); (2) the app does not look for its
+  own update by itself: only «Оновлення» › check, which works without a board.
+
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat

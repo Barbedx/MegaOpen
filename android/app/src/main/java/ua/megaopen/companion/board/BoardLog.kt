@@ -38,8 +38,14 @@ class BoardLog(scope: CoroutineScope, private val connection: BoardConnection) {
         }
     }
 
+    /** Every line said, board or none: the app's own log (cloud/HuLog). */
+    @Volatile var tee: (String) -> Unit = {}
+
     /** Queue one line, cut to what the board keeps. */
-    fun say(line: String) { queue.trySend(line.replace('\n', ' ').take(MAX)) }
+    fun say(line: String) {
+        tee(line)
+        queue.trySend(line.replace('\n', ' ').take(MAX))
+    }
 
     companion object {
         const val MAX = 200

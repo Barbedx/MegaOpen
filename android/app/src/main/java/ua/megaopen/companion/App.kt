@@ -104,6 +104,13 @@ class AppGraph(app: Application) {
     /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
     val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
         .also { it.start() }
+    /**
+     * The app's own log to GitHub (cloud/HuLog), under this head unit's folder, board or none:
+     * every line [boardLog] is given, plus the USB, link, network and cloud events (HuEvents).
+     */
+    val huLog = ua.megaopen.companion.cloud.HuLog(java.io.File(app.filesDir, "hu-log"), outbox,
+        ua.megaopen.companion.cloud.HuEvents.device(app, cloud))
+        .also { l -> boardLog.tee = l::line; l.start(scope) }
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
@@ -179,6 +186,9 @@ class AppGraph(app: Application) {
     @Volatile var slotLine: String = ""
 
     init {
+        // The app's own log from the start, with or without the service: USB comings and goings too.
+        ua.megaopen.companion.cloud.HuEvents.start(app, scope, huLog, cloud, outbox, usbSeen, usb, connection, moUp)
+        usbSeen.start()
         // Each new way in to the board: what this head unit is, and what changed
         // in its settings since the last time, into the board's log.
         scope.launch {
