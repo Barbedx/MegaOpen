@@ -40,6 +40,11 @@
 #include "app/LoopTask.h"
 #include "app/RuleActions.h"
 #include "app/CarTask.h"
+#if MO_CANPROBE
+#include <SPI.h>
+#include "canprobe/CanProbe.h"
+#include "board/BoardProfile.h"
+#endif
 #include "app/CarDiag.h"
 #include "app/ObdElm.h"
 #include "app/NetHooks.h"
@@ -150,6 +155,17 @@ void setup()
     App::LogSetup::tapIdf();
     Log::setLevel(LogLevel::INF);
 
+#if MO_CANPROBE
+    // Bench test image only (env:t2can_canprobe, src/canprobe/CanProbe.h): ~35 s
+    // on both CAN ports before the app owns them. Transmits; never in a car.
+    {
+        static SPIClass probeSpi(HSPI);
+        probeSpi.begin(Board::PIN_CAN2_SCK, Board::PIN_CAN2_MISO, Board::PIN_CAN2_MOSI);
+        CanProbe::setSay([](const char* l) { LOGW("can2", "[probe] %s", l); });
+        CanProbe::dutSequence(probeSpi);
+        probeSpi.end();
+    }
+#endif
     g_cfg.begin();
 #if defined(MO_TEST_CRASH)
     App::TestCrash::arm();   // bench test image only (src/app/TestCrash.h)
