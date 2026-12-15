@@ -105,7 +105,12 @@ class IndicatorLatch(private val holdMs: Long = 800) {
  *
  * [demo]: while it says so, made-up driving (CarDemo) instead of the board.
  */
-class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Boolean = { false }) {
+class CarFeed(
+    private val board: StateFlow<Board?>,
+    private val demo: () -> Boolean = { false },
+    /** A line for the board's log (AppGraph.boardLog): the late answers ([LateLog]). */
+    private val say: (String) -> Unit = {},
+) {
     /**
      * The board and when it last answered: [up] false = no board;
      * [lastMs] (System.currentTimeMillis) 0 = no answer yet.
@@ -114,8 +119,9 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
 
     /**
      * [state]: what the car view shows; [values]: the signals as they came
-     * (never the hand's); [source]: "board", "demo" or "none" (no answer for
-     * [FRESH_MS]); [byHand]: [state] is the car screen's controls ([manual]).
+     * (never the hand's); [source]: "board" (an answer at most [FRESH_MS] old), "held" (the last
+     * answer kept while the board is late, up to [HOLD_MS], [hold]), "demo" or "none" (no board, or
+     * no answer for [HOLD_MS]: no data, the defaults); [byHand]: [state] is the car screen's controls ([manual]).
      * Compared by content: [frames] passes a frame only when something in it
      * changed, so a parked car costs the screens nothing.
      */
@@ -138,6 +144,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
     suspend fun run(periodMs: Long = 100, boardEveryMs: Long = 400) {
         val left = IndicatorLatch()
         val right = IndicatorLatch()
+        val late = LateLog()
         try {
             coroutineScope {
                 // The board on its own pace: a slow answer never holds the frames back.
@@ -146,6 +153,7 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                     while (true) {
                         val b = board.value
                         if ((b != null) != _links.value.up) _links.value = Link(b != null)
+                        val asked = System.currentTimeMillis()
                         val got = if (b == null) null else try {
                             val r = b.request("GET", path, timeoutMs = LIVE_TIMEOUT_MS)
                             if (r.code != 200) throw IOException("HTTP ${r.code}")
@@ -155,7 +163,12 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                         } catch (e: Exception) {
                             null
                         }
-                        if (got != null) { fromBoard = got; _links.value = Link(true, System.currentTimeMillis()) }
+                        if (got != null) {
+                            val now = System.currentTimeMillis()
+                            late.answer(now, now - asked, _links.value.lastMs)?.let(say)
+                            fromBoard = got
+                            _links.value = Link(true, now)
+                        } else if (b != null) late.failed()
                         delay(if (got == null) 1_000 else boardEveryMs)
                     }
                 }
@@ -166,13 +179,13 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
                         val t = (now - t0) / 1000.0
                         Frame(CarDemo.state(t), CarDemo.values(t), "demo")
                     } else {
-                        // the board's last answer, while it is fresh; older is no data, not the last values
-                        val last = _links.value.lastMs
-                        val fresh = last != 0L && now - last <= FRESH_MS
-                        val v = if (fresh) fromBoard else emptyMap()
+                        // the board's last answer, kept while the board is only late (owner, 2026-12-15:
+                        // "лишати останнє відоме"); the defaults only once it is gone ([hold])
+                        val src = hold(_links.value, now)
+                        val v = if (src == "none") emptyMap() else fromBoard
                         val l = left.update((v[Sig.IND_LEFT] ?: 0.0) != 0.0, now)
                         val r = right.update((v[Sig.IND_RIGHT] ?: 0.0) != 0.0, now)
-                        Frame(CarFrame.state(v, l, r), v, if (fresh) "board" else "none")
+                        Frame(CarFrame.state(v, l, r), v, src)
                     }
                     _frames.value = byHand(base, manual.value)
                     delay(periodMs)
@@ -188,16 +201,32 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
         /** The hand's state over the sources' while there is one. */
         fun byHand(f: Frame, hand: CarState?) = if (hand == null) f else f.copy(state = hand, byHand = true)
 
-        /** How old the board's last answer may be and still be shown: about three of the feed's rounds. */
+        /** How old the board's last answer may be and still count as now ("board"): about three of the feed's rounds. */
         const val FRESH_MS = 1_500L
+        /**
+         * How long the last answer is still shown ("held") while the board is late: a late answer
+         * (a request may take [LIVE_TIMEOUT_MS], a failed one waits 1 s more) never drops the car's
+         * lamps, doors and speed to the defaults for a moment (boot 2151, the scene blinked).
+         */
+        const val HOLD_MS = 10_000L
+
+        /** The frame's source for the board's [link] at [nowMs]: "board", "held" or "none" (no board, no answer yet or none for [HOLD_MS]). */
+        fun hold(link: Link, nowMs: Long): String {
+            if (!link.up || link.lastMs == 0L) return "none"
+            val age = nowMs - link.lastMs
+            return when {
+                age <= FRESH_MS -> "board"
+                age <= HOLD_MS -> "held"
+                else -> "none"
+            }
+        }
         /** A live request that takes longer is given up (the next round asks again). */
         const val LIVE_TIMEOUT_MS = 2_000L
 
         /**
          * Night for the «Як надворі» scene (position or dipped lamps on); null when [f] says nothing
-         * about the lamps: no frame, or a board answer older than [FRESH_MS] (source "none", its values
-         * empty). The scene keeps the last known value then: on a late answer the empty frame read as
-         * "lamps off" and the scene went day for a moment (owner, 2026-12-15, boot 2151: "мигає").
+         * about the lamps: no frame, or no data (source "none", its values empty). The scene keeps the
+         * last known value then (owner, 2026-12-15, boot 2151: the picture blinked to day).
          */
         fun night(f: Frame?): Boolean? =
             if (f == null || (f.source == "none" && !f.byHand)) null else f.state.lamps.let { it.dipped || it.position }
@@ -205,5 +234,33 @@ class CarFeed(private val board: StateFlow<Board?>, private val demo: () -> Bool
         /** Is [sig] on (has a value, not 0) in a board frame; null when [f] is not a fresh board frame (can't tell now). */
         fun boardOn(f: Frame?, sig: String): Boolean? =
             if (f == null || f.source != "board") null else (f.values[sig] ?: 0.0) != 0.0
+    }
+}
+
+/**
+ * The board's late answers for its log: an answer that came more than [CarFeed.FRESH_MS] after the
+ * one before (the car frames went "held" meanwhile), with its own time and the failed requests in
+ * between. At most one line per [everyMs]; the ones in between are counted into the next line.
+ * Pure (the times come in): CarFrameTest.
+ */
+class LateLog(private val everyMs: Long = 10_000L) {
+    private var lastLine = Long.MIN_VALUE / 2
+    private var failed = 0
+    private var skipped = 0
+    private var worstGap = 0L
+
+    /** A request failed (no answer, an error, a timeout). */
+    fun failed() { failed++ }
+
+    /** An answer at [nowMs] that took [tookMs]; [prevMs] the one before (0: none). The line to log, or null. */
+    fun answer(nowMs: Long, tookMs: Long, prevMs: Long): String? {
+        val gap = if (prevMs == 0L) 0L else nowMs - prevMs
+        if (gap <= CarFeed.FRESH_MS) { failed = 0; return null }
+        worstGap = maxOf(worstGap, gap)
+        if (nowMs - lastLine < everyMs) { skipped++; return null }
+        val line = "car feed: late answer, ${gap} ms since the last (this one took ${tookMs} ms, ${failed} failed between)" +
+            (if (skipped > 0) "; ${skipped} more late since the last line, the worst ${worstGap} ms" else "")
+        lastLine = nowMs; failed = 0; skipped = 0; worstGap = 0
+        return line
     }
 }

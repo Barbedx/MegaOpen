@@ -71,6 +71,7 @@ fun stageNote(stage: CarStage, frame: CarFeed.Frame?): String? {
     val src = when {
         frame?.byHand == true -> stringResource(R.string.car_src_manual)
         frame?.source == "board" -> stringResource(R.string.car_src_board)
+        frame?.source == "held" -> stringResource(R.string.car_src_held)
         frame?.source == "demo" -> stringResource(R.string.car_src_demo)
         else -> stringResource(R.string.car_src_none)
     }

@@ -136,6 +136,7 @@
     <string name="car_label">MegaOpen 3D</string>
     <string name="car_kmh">km/h</string>
     <string name="car_src_board">board</string>
+    <string name="car_src_held">board (late)</string>
     <string name="car_src_demo">demo</string>
     <string name="car_src_manual">by hand</string>
     <string name="car_t_fl">Front left</string>

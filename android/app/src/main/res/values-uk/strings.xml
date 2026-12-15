@@ -128,6 +128,7 @@
     <string name="car_label">MegaOpen 3D</string>
     <string name="car_kmh">км/год</string>
     <string name="car_src_board">плата</string>
+    <string name="car_src_held">плата (запізнюється)</string>
     <string name="car_src_demo">демо</string>
     <string name="car_src_manual">вручну</string>
     <string name="car_t_fl">Передні ліві</string>

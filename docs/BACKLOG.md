@@ -18,7 +18,10 @@ or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
 - **2026-12-15 (fix/companion-light-hold): a late board answer still drops the car model to
-  defaults for a moment.** `CarFeed.run` shows the board's values only while the last answer is
+  defaults for a moment.** FIXED on the same branch at the owner's word (orchestrator,
+  2026-12-15): frames "held" up to `CarFeed.HOLD_MS` 10 s with the last values, the defaults only
+  with no board or no answer for 10 s; late answers logged (`car feed: late answer …`, `LateLog`).
+  The entry as written: `CarFeed.run` shows the board's values only while the last answer is
   at most `FRESH_MS` 1.5 s old, but a live request may take `LIVE_TIMEOUT_MS` 2 s and a failed
   one waits 1 s more; in that gap each frame is source "none" with empty values, so the model's
   lamps (and the dipped beams on the road), doors, speed and roof read "off / closed / 0" until

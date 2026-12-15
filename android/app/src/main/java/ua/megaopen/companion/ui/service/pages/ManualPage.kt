@@ -72,6 +72,7 @@ fun ManualPage(graph: AppGraph) {
         Line(stringResource(R.string.svc_manual_source, when {
             manual != null -> stringResource(R.string.car_src_manual)
             frame?.source == "board" -> stringResource(R.string.car_src_board)
+            frame?.source == "held" -> stringResource(R.string.car_src_held)
             frame?.source == "demo" -> stringResource(R.string.car_src_demo)
             else -> stringResource(R.string.car_src_none)
         }), main = true)
