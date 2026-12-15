@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 — Settings in the logs cannot be reviewed well (log review of
+  `boot-02150/02151`).** (1) Companion never logs a change of its own settings
+  (key, old -> new, from the page or from GitHub): `config/app.json` is one
+  snapshot, so what the owner changed this evening cannot be told. (2) The
+  `settings set …` lines are the head unit's Android settings changing under
+  the app (DUDU's night mode: `car_mode`, `ui_night_mode`, `screen_brightness`
+  255<->237 together, 4 times; `volume_music_speaker` 39 times), not who
+  changed them; no `bright:` line, so Companion set no brightness. (3) «Знімок
+  налаштувань» dumps every row with `secure/android_id` and certificates into
+  the log (`boot-02151/log-000013.txt`, line at 3260129 ms). (4) `[app]` lines carry the
+  board's uptime only, no wall clock. (5)
+  `secure/reduce_bright_colors_activated` reads `(refused)` on each night
+  switch (Android 13). (6) `config/settings.json` is the 1.23.4 board's
+  (2026-12-14), stale under 2.0. (7) HELLO says `crashes=1630` at boot 2150.
+  Where: `diag/SettingsSnapshot.kt`, `settings/Settings.kt`,
+  `cloud/AppSync.kt`.
+
 - **2026-12-15 — Companion's own log never left the head unit (fixed on
   `fix/companion-own-logs`, owner's order).** In the car mo-4580 (2.0.1) on
   the DUDU7's USB showed nothing, and `Barbedx/megaopen-logs` had no file from
@@ -3132,3 +3149,12 @@ starts after them. Newest at the bottom.
 - **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
   .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
   (2026-10-28). Nothing newer than `d0257f5` was in the repo.
+- **2026-12-15 (Companion's settings lines)** (repo at `a48a929`, last push
+  2026-12-15 20:18). Board `mo-4580` (2.0.1, Companion 2.0.1 on the DUDU7):
+  `boot-02150` (`log-000000`, `log-end`), `boot-02151` (`log-000000` ..
+  `000021`), only the `[app]` lines (544); `config/app.json` (first upload,
+  19:55, `30cb534`), `config/settings.json` and `car.json` looked at for their
+  dates only. Everything arrived from 19:55 on: the token was entered then.
+  Not read: the board's own lines, `can-*.bin`, the blackbox dumps (seq 6, 7,
+  8), `hu-*` (none yet: the branch with the app's own log is not installed).
+  Next review: `boot-02151` after `log-000021`, `boot-02152` on.
