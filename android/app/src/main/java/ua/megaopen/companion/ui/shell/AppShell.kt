@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -87,6 +88,7 @@ fun AppShell(
     val navigator = remember(nav) { ShellNav(nav) }
     navigator.here = here
     LaunchedEffect(links) { links.collect { navigator.go(it) } }
+    UpdateOffer(graph) { navigator.go(Dest.Settings(SettingsPage.Updates)) }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val layout = OverviewLayout.of(maxWidth.value.toInt(), maxHeight.value.toInt())
@@ -246,4 +248,35 @@ private fun NavUi(layout: OverviewLayout, current: Section, go: (Section) -> Uni
             )
         }
     }
+}
+
+/**
+ * «Є 2.0.x. Оновити?» in the shell only (never over the car screen while driving: there the notification asks, UpdateNotice), when the app's own check found a release (UpdateRunner.offer,
+ * owner 2026-12-15: no button to press first). «Оновити» starts the same run as the Updates page
+ * and opens it, so its steps are seen; «Пізніше» asks again at the next own check.
+ */
+@Composable
+fun UpdateOffer(graph: AppGraph, open: () -> Unit) {
+    val plan by graph.update.offer.collectAsStateWithLifecycle()
+    val p = plan ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { graph.update.later() },
+        title = { Text(stringResource(ua.megaopen.companion.R.string.update_offer_title, p.tag)) },
+        text = {
+            Text(listOfNotNull(
+                p.app?.let { stringResource(ua.megaopen.companion.R.string.update_will_app, it.tag) },
+                p.board?.let { stringResource(ua.megaopen.companion.R.string.update_offer_board, it.tag) },
+            ).joinToString("\n"))
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { graph.update.take(); open() }) {
+                Text(stringResource(ua.megaopen.companion.R.string.update_go))
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { graph.update.later() }) {
+                Text(stringResource(ua.megaopen.companion.R.string.update_later))
+            }
+        },
+    )
 }

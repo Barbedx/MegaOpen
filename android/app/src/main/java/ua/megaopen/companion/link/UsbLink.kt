@@ -52,6 +52,8 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
     // On first use: the bench (and its JVM test, BoardConnectionTest) never needs it.
     private val um by lazy { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
     private val openLock = Mutex()
+    /** Where the steps [state] does not show are told (the app's own log, cloud/HuLog). */
+    @Volatile var say: (String) -> Unit = {}
     @Volatile private var asked: String? = null
 
     /**
@@ -91,12 +93,20 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         if (!um.hasPermission(d)) {
             if (asked == d.deviceName) { _state.value = State.NoPermission; return@withLock false }
             asked = d.deviceName
-            if (!askPermission(d)) { _state.value = State.NoPermission; return@withLock false }
+            say("usb: asking Android's permission for ${d.deviceName} %04X:%04X".format(d.vendorId, d.productId))
+            val yes = askPermission(d)
+            say("usb: permission for ${d.deviceName} " + if (yes) "granted" else "refused (or no answer in 60 s)")
+            if (!yes) { _state.value = State.NoPermission; return@withLock false }
         }
         _state.value = State.Connecting
         val f = vendorItf(d) ?: return@withLock fail("no vendor interface")
         val c = um.openDevice(d) ?: return@withLock fail("open")
-        if (!c.claimInterface(f, true)) { c.close(); return@withLock fail("claim") }
+        if (!c.claimInterface(f, true)) {
+            c.close()
+            // Android does not say who holds it: another app's claim, or a driver it would not detach
+            say("usb: claimInterface(${f.id}) refused on ${d.deviceName}: another app or a driver holds the vendor interface")
+            return@withLock fail("claim")
+        }
         val bulk = (0 until f.endpointCount).map { f.getEndpoint(it) }.filter { it.type == UsbConstants.USB_ENDPOINT_XFER_BULK }
         val i = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_IN }
         val o = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT }

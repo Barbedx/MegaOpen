@@ -4,6 +4,7 @@ import android.app.Application
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -128,6 +129,53 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
         }
     }
 
+    private val _offer = MutableStateFlow<Releases.Plan?>(null)
+    /**
+     * An update the runner's own check found ([startAuto]), to be asked about once on any screen
+     * («Є 2.0.x, оновити?»); [take] or [later] answers it. Null: nothing to ask.
+     */
+    val offer: StateFlow<Releases.Plan?> = _offer
+
+    /**
+     * The check of its own (owner, 2026-12-15: the app must find its update without a press and
+     * without a board): [AUTO_FIRST_MS] after the start (the network comes up), then every
+     * [AUTO_MS]; a check that failed (no network) again after [AUTO_RETRY_MS]. [say]: the app's log.
+     */
+    fun startAuto(say: (String) -> Unit = {}) {
+        scope.launch {
+            delay(AUTO_FIRST_MS)
+            while (true) delay(if (autoCheck(say)) AUTO_MS else AUTO_RETRY_MS)
+        }
+    }
+
+    /** One check of its own; false when it failed. Leaves alone what the owner is looking at (a run, its result). */
+    internal suspend fun autoCheck(say: (String) -> Unit = {}): Boolean {
+        val was = _state.value
+        if (busy || !(was is UpdateState.Idle || was is UpdateState.UpToDate || was is UpdateState.Failed || was is UpdateState.Available)) return true
+        check()
+        job?.join()
+        return when (val r = _state.value) {
+            is UpdateState.Available -> {
+                _offer.value = r.plan
+                say("update: ${r.plan.tag} found by the app's own check (app ${r.plan.app?.tag ?: "-"}, board ${r.plan.board?.tag ?: "-"}): asked")
+                true
+            }
+            is UpdateState.UpToDate -> { say("update: own check: up to date (${r.appTag.ifEmpty { "this build" }})"); true }
+            is UpdateState.Failed -> {
+                _state.value = was          // a check nobody asked for leaves no failure on the page
+                say("update: own check failed: ${r.message}")
+                false
+            }
+            else -> true
+        }
+    }
+
+    /** «Оновити» on the offer: the same run as the page's button. */
+    fun take() { _offer.value = null; start() }
+
+    /** «Пізніше»: asked again at the next own check (a day later). */
+    fun later() { _offer.value = null }
+
     /** Idle / UpToDate / Failed / NotTaken / Late / Done → Checking → UpToDate | Available | Failed. Ignored while Checking or Running. */
     fun check() {
         if (busy) return
@@ -228,6 +276,10 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
     companion object {
         /** [UpdateState.Failed.message] when the plan has a board image and no board is reached: the page says it in words. */
         const val NO_BOARD = "no board"
+        /** The own check: this long after the start, then once a day, a failed one again sooner. */
+        const val AUTO_FIRST_MS = 30_000L
+        const val AUTO_MS = 24 * 3_600_000L
+        const val AUTO_RETRY_MS = 30 * 60_000L
 
         private fun text(e: Exception) = e.message ?: e.javaClass.simpleName
     }

@@ -285,4 +285,73 @@ class UpdateRunnerTest {
         advanceUntilIdle()
         assertEquals(UpdateState.Failed(null, "GitHub said 403"), r.state.value)
     }
+
+    // ---- the own check (owner, 2026-12-15: no button, no board needed) ----
+
+    /** [plans] answered in turn (an exception thrown), each call counted. */
+    private inner class Checks(vararg val plans: Any?) : UpdateRunner.Ops by FakeOps(null, null) {
+        var n = 0
+        override suspend fun plan(pre: Boolean, appMine: List<Int>?, board: Updater.BoardIs?): Releases.Plan? {
+            val p = plans[minOf(n++, plans.size - 1)]
+            if (p is Exception) throw p
+            return p as Releases.Plan?
+        }
+    }
+
+    @Test fun theOwnCheckFindsTheUpdateWithNoBoardAndAsks() = runTest {
+        val ops = Checks(plan(board = false))
+        val appScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val r = UpdateRunner(appScope, ops)
+        val said = mutableListOf<String>()
+        r.startAuto { said += it }
+        advanceTimeBy(UpdateRunner.AUTO_FIRST_MS - 1)
+        runCurrent()
+        assertEquals(0, ops.n)                                   // not before the network had its time
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, ops.n)
+        assertEquals(new, r.offer.value?.tag)                    // asked: «Є v1.20.6. Оновити?»
+        assertTrue(r.state.value is UpdateState.Available)
+        assertTrue(said.single(), said.single().contains("$new found"))
+        r.later()
+        assertEquals(null, r.offer.value)
+        // a day later, asked again
+        advanceTimeBy(UpdateRunner.AUTO_MS)
+        runCurrent()
+        assertEquals(2, ops.n)
+        assertEquals(new, r.offer.value?.tag)
+        appScope.cancel()
+    }
+
+    @Test fun aFailedOwnCheckLeavesNoFailureAndTriesAgainSooner() = runTest {
+        val ops = Checks(IOException("no network"), Releases.Plan(new, null, null))
+        val appScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val r = UpdateRunner(appScope, ops)
+        r.startAuto()
+        advanceTimeBy(UpdateRunner.AUTO_FIRST_MS + 1)
+        runCurrent()
+        assertEquals(1, ops.n)
+        assertEquals(UpdateState.Idle, r.state.value)            // nobody asked: no failure on the page
+        assertEquals(null, r.offer.value)
+        advanceTimeBy(UpdateRunner.AUTO_RETRY_MS)
+        runCurrent()
+        assertEquals(2, ops.n)                                   // half an hour later, not a day
+        assertEquals(UpdateState.UpToDate(old, null), r.state.value)
+        appScope.cancel()
+    }
+
+    @Test fun theOwnCheckLeavesARunAndItsResultAlone() = runTest {
+        val ops = Checks(plan(board = false))
+        val appScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val r = UpdateRunner(appScope, ops)
+        r.check(); advanceTimeBy(1); runCurrent()
+        r.take()                                                 // «Оновити»: the page's own run
+        advanceTimeBy(1); runCurrent()
+        val after = r.state.value
+        assertFalse(after is UpdateState.Available)
+        val n = ops.n
+        r.autoCheck()
+        assertEquals(n, ops.n)                                   // a run's result is the owner's to read
+        appScope.cancel()
+    }
 }

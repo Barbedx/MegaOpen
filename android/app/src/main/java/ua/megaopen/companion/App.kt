@@ -66,7 +66,7 @@ class AppGraph(app: Application) {
     val connection = BoardConnection(scope, settings.values, usb, ble)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
-    val boardLog = BoardLog(scope, connection)
+    val boardLog = BoardLog(scope, connection).also { settings.log = it::say }
     /** The music's beat to the board's street screen (Visualizer), run by the service. */
     val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
     val snapshot = SettingsSnapshot(app, boardLog, settings)
@@ -98,12 +98,19 @@ class AppGraph(app: Application) {
     val permissions = Permissions(app)
     val updater = Updater(app)
     /** The update off the screen: survives leaving the Updates page. */
-    val update = UpdateRunner(app, scope, settings, connection, updater, permissions)
+    val update = UpdateRunner(app, scope, settings, connection, updater, permissions).also { it.startAuto(boardLog::say) }
     /** «Хмара»: the GitHub token, the repository, the switches; every file to GitHub goes through it (cloud/Cloud). */
     val cloud = ua.megaopen.companion.cloud.Cloud(app)
     /** Files on their way to GitHub, kept in the app first (cloud/Outbox). */
     val outbox = ua.megaopen.companion.cloud.Outbox(java.io.File(app.filesDir, "cloud-out"), scope, cloud, boardLog::say)
         .also { it.start() }
+    /**
+     * The app's own log to GitHub (cloud/HuLog), under this head unit's folder, board or none:
+     * every line [boardLog] is given, plus the USB, link, network and cloud events (HuEvents).
+     */
+    val huLog = ua.megaopen.companion.cloud.HuLog(java.io.File(app.filesDir, "hu-log"), outbox,
+        ua.megaopen.companion.cloud.HuEvents.device(app, cloud))
+        .also { l -> boardLog.tee = l::line; l.start(scope) }
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
@@ -162,9 +169,10 @@ class AppGraph(app: Application) {
     @OptIn(FlowPreview::class)
     val attention: StateFlow<Attention?> =
         combine(connection.state, permissions.status, settings.values, update.state,
-            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } }) { a, b -> a to b },
-        ) { st, p, s, u, (playing, pending) ->
-            attention(st, p, s, u, playing, pending)
+            combine(media.now.map { it?.playing == true }, journal.entries.map { l -> l.any { it.status == ua.megaopen.companion.journal.Status.Pending } },
+                cloud.state.map { it.config.hasToken }) { a, b, t -> Triple(a, b, t) },
+        ) { st, p, s, u, (playing, pending, token) ->
+            attention(st, p, s, u, playing, pending, token)
         }
             .distinctUntilChanged()
             .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }
@@ -179,6 +187,11 @@ class AppGraph(app: Application) {
     @Volatile var slotLine: String = ""
 
     init {
+        // The app's own log from the start, with or without the service: USB comings and goings too.
+        ua.megaopen.companion.cloud.HuEvents.start(app, scope, huLog, cloud, outbox, usbSeen, usb, connection, moUp)
+        usbSeen.start()
+        // the own update check's offer as a notification too: seen over the car screen and other apps
+        ua.megaopen.companion.update.UpdateNotice.start(app, scope, update.offer)
         // Each new way in to the board: what this head unit is, and what changed
         // in its settings since the last time, into the board's log.
         scope.launch {

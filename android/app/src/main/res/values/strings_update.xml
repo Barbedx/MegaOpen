@@ -8,6 +8,9 @@
     <string name="update_pre_note">Release candidates too, before they are final</string>
     <string name="update_check">Check</string>
     <string name="update_go">Update</string>
+    <string name="update_offer_title">%1$s is out. Update?</string>
+    <string name="update_offer_board">Board: %1$s</string>
+    <string name="update_later">Later</string>
     <string name="update_idle">Not checked yet</string>
     <string name="update_checking">Checking GitHub and the board…</string>
     <string name="update_up_to_date">Up to date: %1$s</string>

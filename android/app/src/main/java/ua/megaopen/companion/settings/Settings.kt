@@ -150,7 +150,27 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         )
     }
 
-    private suspend fun edit(f: (MutablePreferences) -> Unit) { store.edit { f(it) } }
+    /**
+     * Where each change is told (AppGraph: the board's log and the app's own, owner 2026-12-15:
+     * "what did he change, did it apply" could not be read from the logs): one line per key,
+     * `app setting <key>: <was> -> <now> (<from>, stored)`, or `NOT stored` with the error.
+     */
+    @Volatile var log: (String) -> Unit = {}
+
+    /** One write; [from] says who asked ([PAGE], [GITHUB], [UPDATE], [MEASURED]). */
+    private suspend fun edit(from: String = PAGE, f: (MutablePreferences) -> Unit) {
+        var before: Map<String, Any?> = emptyMap()
+        var after: Map<String, Any?> = emptyMap()
+        try {
+            store.edit { before = names(it); f(it); after = names(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("app setting NOT stored ($from): ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+            throw e
+        }
+        changes(before, after, from).forEach { log(it) }
+    }
 
     suspend fun setVoiceOn(v: Boolean) = edit { it[VOICE_ON] = v }
     suspend fun setHost(v: String) = edit { it[HOST] = v.trim() }
@@ -163,13 +183,13 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setPre(v: Boolean) = edit { it[PRE] = v }
     suspend fun setAlertOn(sig: String, on: Boolean) = edit { it[booleanPreferencesKey(OFF + sig)] = !on }
     suspend fun setPhrase(sig: String, v: String) = edit { it[stringPreferencesKey(SAY + sig)] = v.trim() }
-    suspend fun setPendingTag(v: String) = edit { it[PENDING] = v }
+    suspend fun setPendingTag(v: String) = edit(UPDATE) { it[PENDING] = v }
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
     suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
-    suspend fun setGfxClass(v: DeviceClass.Stored) = edit { it[GFX_CLASS] = v.encode() }
+    suspend fun setGfxClass(v: DeviceClass.Stored) = edit(MEASURED) { it[GFX_CLASS] = v.encode() }
     /** The whole tyre config at once (sane values only reach the store). */
     suspend fun setItpms(c: ItpmsConfig) = edit {
         val s = c.sane()
@@ -199,7 +219,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
      * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class, the shared route's) and
      * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
      */
-    suspend fun replace(v: Values) = edit { p ->
+    suspend fun replace(v: Values) = edit(GITHUB) { p ->
         p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
         p[VOICE_ON] = v.voiceOn; p[CONN_MODE] = v.connMode.key; p[AUTOSTART] = v.autostart
         p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
@@ -215,7 +235,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     }
 
     /** The install went through: the pending tag is this install's now. */
-    suspend fun settleTag() = edit {
+    suspend fun settleTag() = edit(UPDATE) {
         val t = it[PENDING] ?: ""
         if (t.isNotEmpty()) {
             it[TAG] = t
@@ -224,6 +244,32 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     }
 
     internal companion object {
+        /** Who asked for a write ([log]): the app's pages, GitHub's copy (AppSync), an update's tags, a measurement. */
+        const val PAGE = "page"
+        const val GITHUB = "github"
+        const val UPDATE = "update"
+        const val MEASURED = "measured"
+
+        /** Values that pair this device with something or point at the owner's network: said as changed, never shown. */
+        private val HIDDEN_KEYS = setOf("routeTopic", "host", "bleAddress")
+        private const val VALUE_MAX = 60
+
+        private fun names(p: Preferences): Map<String, Any?> = p.asMap().mapKeys { it.key.name }
+
+        /** One line per key that [after] holds differently from [before] (added, changed, removed), by key. Pure. */
+        fun changes(before: Map<String, Any?>, after: Map<String, Any?>, from: String): List<String> =
+            (before.keys + after.keys).sorted().mapNotNull { k ->
+                val a = before[k]
+                val b = after[k]
+                if (a == b) null else "app setting $k: ${show(k, a)} -> ${show(k, b)} ($from, stored)"
+            }
+
+        private fun show(k: String, v: Any?): String = when {
+            v == null -> "(none)"
+            k in HIDDEN_KEYS -> "(hidden)"
+            else -> v.toString().replace('\n', ' ').let { if (it.length > VALUE_MAX) it.take(VALUE_MAX) + "…" else it }
+        }
+
         /** The mark the tyre config is at: 2 = learnKm default 5 (was 10). */
         const val ITPMS_CFG_NOW = 2
         val ITPMS_CFG_V = intPreferencesKey("itpmsCfgV")

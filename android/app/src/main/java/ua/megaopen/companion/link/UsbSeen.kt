@@ -66,9 +66,17 @@ class UsbSeen(ctx: Context, private val scope: CoroutineScope) {
         if (ev.isNotEmpty()) add(ev)
     }
 
+    /** Each coming and going as it is seen (the app's own log, cloud/HuLog). */
+    @Volatile var onEvent: (Event) -> Unit = {}
+
     private fun add(ev: List<Event>) {
         _log.value = (_log.value + ev).takeLast(LOG_MAX)
+        ev.forEach { onEvent(it) }
     }
+
+    /** Whether Android lets this app open the device now (false for one gone). */
+    fun permitted(key: String): Boolean =
+        try { um.deviceList[key]?.let { um.hasPermission(it) } ?: false } catch (_: Exception) { false }
 
     private fun dev(d: UsbDevice): Dev {
         val name = listOfNotNull(text { d.manufacturerName }, text { d.productName }).joinToString(" ")

@@ -35,6 +35,53 @@ where.
   (hello=5 at 30, 57, 68, 86 min; at 57 the launcher embedded the app on display 6, at 68 and
   86 DUDU's car_mode went 1 -> 0 with the engine stop). Harmless (no USB drop, 2 of 67
   requests failed); the app's own log (#417) says why. Not read further.
+- **2026-12-15 — Settings in the logs cannot be reviewed well (log review of
+  `boot-02150/02151`).** (1) Companion never logs a change of its own settings
+  (key, old -> new, from the page or from GitHub): `config/app.json` is one
+  snapshot, so what the owner changed this evening cannot be told. (2) The
+  `settings set …` lines are the head unit's Android settings changing under
+  the app (DUDU's night mode: `car_mode`, `ui_night_mode`, `screen_brightness`
+  255<->237 together, 4 times; `volume_music_speaker` 39 times), not who
+  changed them; no `bright:` line, so Companion set no brightness. (3) «Знімок
+  налаштувань» dumps every row with `secure/android_id` and certificates into
+  the log (`boot-02151/log-000013.txt`, line at 3260129 ms). (4) `[app]` lines carry the
+  board's uptime only, no wall clock. (5)
+  `secure/reduce_bright_colors_activated` reads `(refused)` on each night
+  switch (Android 13). (6) `config/settings.json` is the 1.23.4 board's
+  (2026-12-14), stale under 2.0. (7) HELLO says `crashes=1630` at boot 2150.
+  Where: `diag/SettingsSnapshot.kt`, `settings/Settings.kt`,
+  `cloud/AppSync.kt`. Fixed the same day on `fix/companion-own-logs`
+  (orchestrator's order): (1) `app setting <key>: <was> -> <now> (<from>,
+  stored)` for every write (`page`, `github`, `update`, `measured`; a failed
+  write says `NOT stored`); (3) the snapshot hides `android_id`,
+  certificates, keys, SSIDs and the like as `<hidden #xxxx>`, where the rows
+  are read; (4) every `[app]` line starts with the head unit's `MM-dd
+  HH:mm:ss`. Not done: who changed a head unit setting (the app on screen
+  needs the usage-access permission); (6) no code reads `config/settings.json`
+  any more, deleting it from `megaopen-logs` is left to the owner.
+
+- **2026-12-15 — Companion's own log never left the head unit (fixed on
+  `fix/companion-own-logs`, owner's order).** In the car mo-4580 (2.0.1) on
+  the DUDU7's USB showed nothing, and `Barbedx/megaopen-logs` had no file from
+  Companion, ever. Cause: every app file went to the folder of the board last
+  met (`Cloud.config.device`, set only by a HELLO); with no board ever met the
+  gate said `NoDevice` and the Outbox kept the file for good; the app's own
+  lines (`BoardLog.say`) went only to the board, dropped with none. Now
+  `cloud/HuLog` + `HuEvents`: every line said, USB comings and goings (VID:PID,
+  classes, permission), the USB link's steps (permission asked/answered, open,
+  claim), the way to the board, each HELLO, the network and the cloud's waits
+  go to `hu-XXXXXX/<day>/<run>/log-NNN.txt` through the same Outbox and token.
+  Each flush is one new piece (only the lines since the last), every 15 min
+  while lines come, sooner at the start and on USB events, never two within a
+  minute; SSIDs, IPs, hosts, MACs and e-mails are masked. No token: the
+  overview's line says «Хмара: нема токена, логи не йдуть» (first, before «no
+  board»). Same day, same branch: the app looks for its update by itself
+  (30 s after the start, then daily) and asks «Є vX.Y.Z. Оновити?» in the
+  shell (MainActivity) and as a notification leading to
+  Settings › Updates. A debug build `X.Y.Z-dev` counts as `X.Y.Z`: the release
+  of its own number is not offered (it would not update the `.dev` package).
+  Over the car screen only the notification asks, never a dialog (review).
+
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat
@@ -3128,3 +3175,12 @@ starts after them. Newest at the bottom.
 - **2026-12-11 (boost / PTC)**: the same captures again (`mo-4580/cap/0607`
   .. `2527`, up to `r2576.bin`), plus the climate sweep lines of `boot-00195`
   (2026-10-28). Nothing newer than `d0257f5` was in the repo.
+- **2026-12-15 (Companion's settings lines)** (repo at `a48a929`, last push
+  2026-12-15 20:18). Board `mo-4580` (2.0.1, Companion 2.0.1 on the DUDU7):
+  `boot-02150` (`log-000000`, `log-end`), `boot-02151` (`log-000000` ..
+  `000021`), only the `[app]` lines (544); `config/app.json` (first upload,
+  19:55, `30cb534`), `config/settings.json` and `car.json` looked at for their
+  dates only. Everything arrived from 19:55 on: the token was entered then.
+  Not read: the board's own lines, `can-*.bin`, the blackbox dumps (seq 6, 7,
+  8), `hu-*` (none yet: the branch with the app's own log is not installed).
+  Next review: `boot-02151` after `log-000021`, `boot-02152` on.
