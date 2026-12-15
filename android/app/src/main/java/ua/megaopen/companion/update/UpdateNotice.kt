@@ -54,10 +54,9 @@ object UpdateNotice {
         }
     }
 
-    /** Where a tap leads: Settings › Updates, the menu even in the launcher's slot. Pure. */
+    /** Where a tap leads: Settings › Updates (full screen: the launcher's slot is always the dashboard). Pure. */
     fun extras(): android.os.Bundle = android.os.Bundle().apply {
         putString(Dest.EXTRA, Dest.Settings(SettingsPage.Updates).path)
-        putBoolean(MainActivity.MENU, true)
     }
 
     /** What an offer brings, one line each: the app's and the board's new versions. Pure. */

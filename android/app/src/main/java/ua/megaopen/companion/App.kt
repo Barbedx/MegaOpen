@@ -25,7 +25,6 @@ import ua.megaopen.companion.car.CarPresence
 import ua.megaopen.companion.car.SyuCanbus
 import ua.megaopen.companion.car.gfx.GfxController
 import ua.megaopen.companion.diag.SettingsSnapshot
-import ua.megaopen.companion.link.BleLink
 import ua.megaopen.companion.link.UsbLink
 import ua.megaopen.companion.link.UsbSeen
 import ua.megaopen.companion.media.BeatSender
@@ -61,9 +60,8 @@ class AppGraph(app: Application) {
     val settings = Settings(app, scope)
     /** The board on USB; in a debug build also the bench's TCP bridge (link/Bench, docs/design/bench-avd.md). */
     val usb = UsbLink(app, scope).also { it.bench = ua.megaopen.companion.link.Bench.load(app) }
-    val ble = BleLink(app, scope)
     val usbSeen = UsbSeen(app, scope)
-    val connection = BoardConnection(scope, settings.values, usb, ble)
+    val connection = BoardConnection(scope, usb)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
     val boardLog = BoardLog(scope, connection).also { settings.log = it::say }
@@ -115,7 +113,7 @@ class AppGraph(app: Application) {
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
     val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture)
-        .also { it.start(scope, it.sessionsOf(usb.mo, ble.mo)); capture.start(scope, it.sessionsOf(usb.mo, ble.mo)) }
+        .also { it.start(scope, usb.mo); capture.start(scope, usb.mo) }
     /** The app file to GitHub and back (cloud/AppSync). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
     /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
@@ -124,16 +122,15 @@ class AppGraph(app: Application) {
     val journal = ua.megaopen.companion.journal.CarJournal(app, scope, outbox, cloud, boardLog::say).also { it.start() }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */
     val route = ua.megaopen.companion.route.ShareRoute(app, settings, boardLog::say)
-    /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over whichever link. */
+    /** The board's API for the diagnostic clients: `X-MegaOpen: 1` on every call, over the USB link. */
     val boardCall = ua.megaopen.companion.diag.BoardCall { method, path, body ->
         val b = connection.board.value ?: throw java.io.IOException("no link")
         b.request(method, path,
             if (body != null) mapOf("X-MegaOpen" to "1", "Content-Type" to "application/json") else mapOf("X-MegaOpen" to "1"),
             body?.toByteArray(), 5_000L)
     }
-    /** The session that is up (USB first), protocol 3: the diagnostic port, the ELM pipe and the poller ride it. */
-    val moUp: StateFlow<ua.megaopen.companion.link.MoUp?> =
-        combine(usb.mo, ble.mo) { u, b -> u ?: b }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The USB session that is up, protocol 3: the diagnostic port, the ELM pipe and the poller ride it. */
+    val moUp: StateFlow<ua.megaopen.companion.link.MoUp?> = usb.mo
     /** The knobs and rings over the MO link (board/KnobLink): the app's own knob actions, the rings for alerts. */
     val knobs = ua.megaopen.companion.board.KnobLink(moUp.map { it?.session }, boardLog::say)
     /** The app's one diagnostic port (DIAG_REQ, one request in flight): the poller and «Діагностика». */
@@ -180,7 +177,7 @@ class AppGraph(app: Application) {
             attention(st, p, s, u, playing, pending, token)
         }
             .distinctUntilChanged()
-            .debounce { a -> if (a?.kind == Attention.Kind.NoBoard || a?.kind == Attention.Kind.BoardLost) BOARD_GRACE_MS else 0L }
+            .debounce { a -> if (a?.kind == Attention.Kind.NoBoard) BOARD_GRACE_MS else 0L }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _lastSaid = MutableStateFlow("")

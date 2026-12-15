@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Board: the board's parts (/api/health, src/net/WebUiStatus.cpp) -->
+    <string name="bh_title">Parts</string>
+    <string name="bh_panel">Display</string>
+    <string name="bh_media">Now playing</string>
+    <string name="bh_clock">Clock</string>
+    <string name="bh_keys">Buttons</string>
+    <string name="bh_hu">Head unit (UART)</string>
+    <string name="bh_knobs">Knobs</string>
+    <string name="bh_lights">Lights</string>
+    <string name="bh_app">This app</string>
+    <string name="hc_ok">Works</string>
+    <string name="hc_panel_off">This build has no display support</string>
+    <string name="hc_panel_unregistered">Registration lost: the display does not finish the handshake</string>
+    <string name="hc_panel_foreign_master">Another radio syncs on this bus while the board emulates the radio: two radios fight over the display. With the stock radio fitted, set the role to Radio extension.</string>
+    <string name="hc_panel_cluster_only">Only the instrument cluster is on this bus; no AFFA display</string>
+    <string name="hc_panel_beside_radio">The stock radio drives the bus and MegaOpen draws over it</string>
+    <string name="hc_panel_no_radio">The role is Radio extension, but there is no sync from a stock radio: nothing of ours shows. With no stock radio fitted, set the role to Radio emulator.</string>
+    <string name="hc_media_off">The now-playing screen is off</string>
+    <string name="hc_media_no_panel">The display is not registered: nothing to draw on</string>
+    <string name="hc_media_no_source">The track source says nothing (this app or the head unit)</string>
+    <string name="hc_media_no_track">Nothing playing yet</string>
+    <string name="hc_clock_off">Automatic time is off</string>
+    <string name="hc_clock_hu">Time from the head unit</string>
+    <string name="hc_clock_no_source">No time from the head unit</string>
+    <string name="hc_keys_none">No button pressed since start-up</string>
+    <string name="hc_hu_off">The head unit UART is off</string>
+    <string name="hc_hu_silent">Nothing from the head unit since start-up</string>
+    <string name="hc_hu_quiet">The head unit went quiet</string>
+    <string name="hc_hu_seen">The head unit has sent frames; this build cannot tell how recently</string>
+    <string name="hc_hu_dialect_vw">The head unit uses the VW canbox profile, but the board speaks Toyota RAV4. Choose Toyota RAV4 in the head unit\'s car settings.</string>
+    <string name="hc_knobs_no_expander">PCF8574 not found: check the QWIIC 2 cable and the adapter\'s power</string>
+    <string name="hc_lights_off">Off (Board settings › Lights)</string>
+    <string name="hc_lights_fail">The LED driver did not start</string>
+    <string name="hc_app_usb">On USB</string>
+    <string name="hc_app_none">Not on USB</string>
+
+    <!-- Settings › Board: every board setting (/api/settings/meta, /api/settings) -->
+    <string name="bset_title">Board settings</string>
+    <string name="bset_reboot">After a restart</string>
+    <string name="bset_refused">%1$s: the board said no (%2$s)</string>
+    <string name="bset_change">Change</string>
+    <string name="bset_ap">Recovery hotspot password</string>
+    <string name="bset_ap_note">The recovery image\'s own WiFi (192.168.4.1), for an update from a phone. Not shown back.</string>
+    <string name="bset_ap_len">8 to 63 characters</string>
+    <string name="bset_range">%1$d to %2$d</string>
+    <string name="bset_len">At most %1$d characters</string>
+    <string name="bset_save">Save</string>
+    <string name="bset_cancel">Cancel</string>
+</resources>

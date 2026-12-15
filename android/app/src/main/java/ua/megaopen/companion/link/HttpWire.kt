@@ -19,7 +19,7 @@ object HttpWire {
         val sb = StringBuilder()
         sb.append(method).append(' ').append(path).append(" HTTP/1.1\r\n")
         // An IP literal passes the board's Host check (src/net/RequestGate.h);
-        // X-MegaOpen lets a change through, as the page sends it.
+        // X-MegaOpen lets a change through (src/net/RequestGate.h).
         sb.append("Host: 127.0.0.1\r\nX-MegaOpen: 1\r\n")
         for ((k, v) in headers) {
             when (k.lowercase()) {
@@ -68,8 +68,7 @@ object HttpWire {
             if (n - at < len) return null
             body = b.copyOfRange(at, at + len)
         }
-        // The page is stored gzipped; a WebView does not undo that for an
-        // intercepted response, so it is undone here.
+        // A gzipped reply is undone here: the callers want the plain bytes.
         return if (h["content-encoding"]?.lowercase() == "gzip") {
             val plain = GZIPInputStream(body.inputStream()).use { it.readBytes() }
             Response(code, h - "content-encoding" - "content-length", plain)

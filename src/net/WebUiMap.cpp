@@ -18,7 +18,6 @@
 #include "../vehicle/DecodeTable.h"
 #include "../vehicle/Derived.h"
 #include "../utils/LogBus.h"
-#include "../utils/WallClock.h"
 #include "../utils/Fixed.h"
 
 // ---------------------------------------------------------------------------
@@ -344,40 +343,18 @@ void WebUi::routesDiag()
 #endif
 
 // ---------------------------------------------------------------------------
-// /api/alerts — the panel alerts for the phone and tablet apps (voice)
+// /api/live and /api/alerts/test — the app's car feed and its voice check
 // ---------------------------------------------------------------------------
-// GET ?since=N: the alerts shown after number N (the last 16 at most), oldest
-// first, and `last`, the newest number. `upMs` lets an app see a reboot (the
-// numbers start again from 1). POST /api/alerts/test {sig?}: a test entry.
+// The alerts themselves reach Companion as link events (src/app/CarTask.h
+// alertJson, replayed on each connect). POST /api/alerts/test {sig?}: a test entry.
 void WebUi::routesAlerts()
 {
-
-
-
-    route("/api/alerts", HTTP_GET, [](PsychicRequest* r) {
-        const uint32_t since = r->hasParam("since") ? (uint32_t)strtoul(r->getParam("since")->value().c_str(), nullptr, 10) : 0;
-        // t: the app's clock (ms since 1970), the board's date (src/utils/WallClock.h).
-        if (r->hasParam("t")) WallClock::fromApp(strtoll(r->getParam("t")->value().c_str(), nullptr, 10), "wifi");
-        struct List { App::Car::AlertEntry e[App::Car::ALERT_LOG]; };
-        Scratch<List> list;
-        if (!list) return r->reply(503, "text/plain", "heap_low");
-        uint32_t last = 0;
-        const uint8_t n = App::Car::alertsSince(since, list->e, App::Car::ALERT_LOG, last);
-        const uint32_t now = millis();
-        JsonDocument d(&PsramJson::instance());
-        d["last"] = last;
-        d["upMs"] = now;
-        JsonArray a = d["alerts"].to<JsonArray>();
-        for (uint8_t i = 0; i < n; ++i) App::Car::alertJson(a.add<JsonObject>(), list->e[i], now);
-        return replyDoc(r, d);
-    });
-
     // GET /api/live?names=speed,door_fl,...: the app's live feed (Companion's
     // CarFeed, 1.12.18): only the signals asked for, by name, as
     // {"t":ms,"v":{"speed":[value|null, ageMs|null], ...}} (value in the
     // signal's own units; age null while pinned or never set). A name this
     // firmware does not have is left out. Replaces /api/signal and the app's
-    // use of the 242-signal /api/map?live=1 (which stays for the page and the
+    // use of the 242-signal /api/map?live=1 (which stays for the
     // CAN screen).
     route("/api/live", HTTP_GET, [this](PsychicRequest* r) {
         if (!r->hasParam("names")) return r->reply(400, "text/plain", "param names");

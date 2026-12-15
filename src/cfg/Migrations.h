@@ -41,7 +41,7 @@ namespace Cfg
     namespace Migrations
     {
         // The schema this firmware writes.
-        inline constexpr uint8_t CURRENT = 15;
+        inline constexpr uint8_t CURRENT = 16;
 
         // The few NVS calls a step makes (Config adapts Preferences).
         struct Store {

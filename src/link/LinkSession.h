@@ -88,6 +88,12 @@ namespace Link
     using LedsFn = void (*)(const Knobs::LedCmd& c);
     void setKnobHooks(KnobTakeFn take, LedsFn leds);
 
+    // FACTORY (§4b): wipes the stored settings (Cfg::Config::factoryReset),
+    // called on the applink task right before the restart. Set once at boot;
+    // null = FACTORY answers no_cap.
+    using FactoryFn = void (*)();
+    void setFactoryReset(FactoryFn fn);
+
     class Session {
     public:
         explicit Session(Pipe& pipe) : _pipe(pipe) {}
@@ -189,7 +195,9 @@ namespace Link
         static constexpr uint32_t REBOOT_AFTER_MS = 200;
         uint8_t      _rebootTo = 0xFF;   // Link::RebootTo, 0xFF none
         uint32_t     _rebootAt = 0;
+        bool         _wipe = false;      // FACTORY: wipe the settings before that restart
         void reboot(const Frame& f);
+        void factory(const Frame& f);
         void result(uint8_t type, uint16_t chan, Result code, uint32_t arg = 0);
         // Protocol 3's data (mo-protocol-2.0.md §3, §7, §8): the last words
         // after HELLO_ACK, the live CAN batches, one ring pull, paced.

@@ -1,10 +1,10 @@
 # MegaOpen Companion
 
 The board's app on the Android head unit (package `ua.megaopen.companion`): the
-panel alerts out loud, the board's page, the board's way to the internet, what plays on the head unit for the panel,
-and the 3D car with the car's data.
-Over the USB link when the board is plugged in, the same link on Bluetooth LE,
-or WiFi.
+panel alerts out loud, the board's status and settings, what plays on the head unit for the panel,
+the board's logs and updates (GitHub), and the 3D car with the car's data.
+The board is reached on the head unit's USB only (MegaOpen 2.0: no WiFi or
+Bluetooth in the board's main image, `docs/design/megaopen-2.0.md` §14).
 
 Four sections: «Огляд» (the car and its block sets), «Машинка» (the car full
 size), «Налаштування» and «Сервіс» (each a list of pages). One 3D scene moves

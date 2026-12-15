@@ -42,8 +42,6 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         data object Connecting : State
         data class Up(val hello: JSONObject) : State
         data class Failed(val why: String) : State
-        /** Not used: the connection setting leaves USB out. */
-        data object Off : State
     }
 
     private val _state = MutableStateFlow<State>(State.Unplugged)
@@ -145,10 +143,9 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         if (BuildConfig.DEBUG && (bench != null || why == BENCH)) Log.i(Bench.TAG, "ended: $why")
         _state.value = when (why) {
             UNPLUGGED -> State.Unplugged
-            OFF -> State.Off
             else -> State.Failed(why)
         }
-        if (why != OFF) _stats.update { it.copy(lastError = why) }
+        _stats.update { it.copy(lastError = why) }
     }
 
     private suspend fun askPermission(d: UsbDevice): Boolean {
@@ -169,7 +166,7 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
         }
     }
 
-    /** Unplugged (Android said so), or not to be used ([OFF]): everything waiting fails. */
+    /** Unplugged (Android said so): everything waiting fails. */
     fun close(why: String = UNPLUGGED) {
         if (why == UNPLUGGED) asked = null
         val s = session
@@ -213,7 +210,6 @@ class UsbLink(private val ctx: Context, private val scope: CoroutineScope) : Lin
     companion object {
         const val ACTION_PERMISSION = "ua.megaopen.companion.USB_PERMISSION"
         const val UNPLUGGED = "unplugged"
-        const val OFF = "off"
         /** The bench's target changed: the session on the old one ends. */
         const val BENCH = "bench changed"
     }

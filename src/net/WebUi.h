@@ -13,9 +13,6 @@ static inline int replyJson(PsychicRequest* r, const String& out)
     return r->reply(200, "application/json", out.c_str());
 }
 
-// A page gzipped at build time (tools/gen_pages.py -> src/net/gen/PageGz.cpp).
-// A page in flight holds ~8 kB of lwIP send buffers per socket; gzip cuts the
-// bytes and the time to a quarter.
 #include "Catalog.h"
 #include "../utils/PsramJson.h"
 #include "../utils/PsHeap.h"
@@ -201,7 +198,6 @@ public:
         Staged<App::KeysTask::KeyMapCfg>* keymap  = nullptr;   // the scan task, or keys
 #if FEATURE_DISPLAY_CAN
 #endif
-        // The keys task's volume fallback is on (Keys::volumeToAms). Any task.
         // Ask the keys task to let go of every ladder rung (and end a learn).
         void (*resAllOff)() = nullptr;
 #if FEATURE_RESISTIVE_KEYS
@@ -295,7 +291,7 @@ private:
     void routesCrash();          // WebUi.cpp: the coredump, the rings' mode
     void routesCanbox();         // WebUiCan.cpp
     void routesMap();            // WebUiMap.cpp
-    void routesAlerts();         // WebUiMap.cpp, /api/alerts (MegaOpen Companion)
+    void routesAlerts();         // WebUiMap.cpp, /api/live, /api/alerts/test (MegaOpen Companion)
 #if FEATURE_DIAG
     void routesDiag();           // WebUiMap.cpp, /api/diag
 #endif

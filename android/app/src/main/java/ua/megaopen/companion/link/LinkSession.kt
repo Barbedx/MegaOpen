@@ -23,18 +23,13 @@ import org.json.JSONObject
 import ua.megaopen.companion.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.locks.ReentrantLock
-import javax.net.ssl.HttpsURLConnection
-import kotlin.concurrent.withLock as locked
 
 /**
- * A byte pipe to the board: the USB vendor interface ([UsbLink]) or the BLE
- * characteristics ([BleLink]). Both carry the same Frames; bytes may arrive
+ * A byte pipe to the board: the USB vendor interface ([UsbLink]), or the bench's
+ * TCP bridge ([TcpPipe]) in its place. Both carry the same Frames; bytes may arrive
  * cut anywhere, the session's parser puts them together.
  */
 interface Pipe {
@@ -51,13 +46,13 @@ interface Pipe {
 /** What a link did, for Diagnostics; kept across its sessions. */
 data class LinkStats(
     val rxFrames: Long = 0, val txFrames: Long = 0, val bad: Long = 0,
-    val requests: Long = 0, val failures: Long = 0, val netRequests: Long = 0,
+    val requests: Long = 0, val failures: Long = 0,
     val lastError: String = "",
 )
 
 /**
- * One transport to the board and its current [LinkSession]: what [UsbLink] and
- * [BleLink] have in common. The rest of the app sees requests, events and stats.
+ * The transport to the board and its current [LinkSession] ([UsbLink]; a made-up board in
+ * the tests). The rest of the app sees requests, events and stats.
  */
 abstract class Link {
     protected val _stats = MutableStateFlow(LinkStats())
@@ -116,8 +111,7 @@ class MoUp(val session: LinkSession, val hello: Mo.Hello, val lastWords: Deferre
 /**
  * The link's conversation over one [Pipe] (docs/design/usb-link.md): HELLO,
  * a PING a second, HTTP to the board's web server on keep-alive channels,
- * the board's events, and the board's own GitHub requests carried out here
- * ("net"). One session per connection: a new pipe is a new session.
+ * the board's events. One session per connection: a new pipe is a new session.
  *
  * Writes are serialised by one lock (each frame whole); requests suspend on a
  * deferred per channel; frames come in on the pipe's own thread.
@@ -170,8 +164,7 @@ class LinkSession(
         helloWait = h
         lastRx = System.nanoTime() / 1_000_000
         pipe.start(::feed, ::close)
-        // "net": this app carries the board's own GitHub requests (updates, log push).
-        val me = JSONObject().put("app", "companion " + BuildConfig.VERSION_NAME).put("net", 1).put("proto", Frames.PROTO)
+        val me = JSONObject().put("app", "companion " + BuildConfig.VERSION_NAME).put("proto", Frames.PROTO)
             .put("time", System.currentTimeMillis())
         if (!withContext(Dispatchers.IO) { send(Frames.HELLO, Frames.FIN, 0, me.toString().toByteArray()) }) {
             close("write")
@@ -223,7 +216,6 @@ class LinkSession(
         // Not cancel(): a cancelled wait throws CancellationException out of open(), which ends
         // the caller's coroutine (the connection loop stopped for good, BACKLOG 2026-12-14).
         helloWait?.completeExceptionally(IOException(why))
-        netJob?.wake { cancel = true }
         for (c in calls.values) c.done.completeExceptionally(IOException(why))
         calls.clear()
         lastWords.completeExceptionally(IOException(why))
@@ -334,31 +326,6 @@ class LinkSession(
             Frames.EVENT -> {
                 val j = try { JSONObject(String(f.payload)) } catch (e: Exception) { return }
                 events.tryEmit(j)
-            }
-            Frames.NET_REQ -> {
-                val head = try { JSONObject(String(f.payload)) } catch (e: Exception) { return }
-                netBody.reset()
-                netHead = head
-                netId = f.chan
-                if (f.fin) netStart(f.chan, head, null)
-            }
-            Frames.NET_BODY -> {
-                val h = netHead ?: return
-                if (f.chan != netId) return
-                netBody.write(f.payload)
-                if (f.fin) netStart(f.chan, h, netBody.toByteArray())
-            }
-            Frames.NET_ACK -> {
-                val j = netJob ?: return
-                if (j.id != f.chan || f.payload.size < 4) return
-                val p = f.payload
-                val v = (p[0].toLong() and 0xFF) or ((p[1].toLong() and 0xFF) shl 8) or
-                    ((p[2].toLong() and 0xFF) shl 16) or ((p[3].toLong() and 0xFF) shl 24)
-                j.wake { acked = v }
-            }
-            Frames.NET_CANCEL -> {
-                val j = netJob ?: return
-                if (j.id == f.chan) j.wake { cancel = true }
             }
             else -> {}   // PONG; or a board newer than us: ignored
         }
@@ -524,96 +491,5 @@ class LinkSession(
     }
 
     private fun countFail(why: String) = stats.update { it.copy(failures = it.failures + 1, lastError = why) }
-
-    // ---- the board's internet through this app --------------------------------
-    // The board composes its GitHub requests (src/net/GhOta.cpp, LogPush.cpp)
-    // as over WiFi; here they are carried out on the head unit's network. Only
-    // the hosts in BuildConfig.NET_HOSTS (the board's GhRelease::trustedUrl).
-    // The body goes out no faster than the board's NET_ACK credit allows,
-    // whatever the pipe's speed (USB 100 kB/s, BLE a tenth of that).
-
-    private class NetJob(val id: Int) {
-        private val lock = ReentrantLock()
-        private val moved = lock.newCondition()
-        var acked = 0L
-        var cancel = false
-
-        /** Change the credit or cancel, and wake the sender. */
-        fun wake(f: NetJob.() -> Unit) = lock.locked { f(); moved.signalAll() }
-
-        /** Wait until `n` more bytes fit the board's credit; false when cancelled. */
-        fun room(sent: Long, n: Int): Boolean = lock.locked {
-            val until = SystemClock.elapsedRealtime() + 30_000
-            while (!cancel && sent + n - acked > Frames.NET_WINDOW) {
-                val left = until - SystemClock.elapsedRealtime()
-                if (left <= 0) throw IOException("stalled")
-                moved.await(left, TimeUnit.MILLISECONDS)
-            }
-            !cancel
-        }
-
-        val cancelled: Boolean get() = lock.locked { cancel }
-    }
-    @Volatile private var netJob: NetJob? = null
-    private var netHead: JSONObject? = null
-    private var netId = -1
-    private val netBody = ByteArrayOutputStream()
-
-    private fun netStart(id: Int, head: JSONObject, body: ByteArray?) {
-        netHead = null
-        netJob?.wake { cancel = true }
-        val job = NetJob(id)
-        netJob = job
-        stats.update { it.copy(netRequests = it.netRequests + 1) }
-        scope.launch(Dispatchers.IO) { netRun(job, head, body) }
-    }
-
-    private fun netFail(job: NetJob, why: String) {
-        send(Frames.NET_FAIL, Frames.FIN, job.id, why.take(36).toByteArray())
-    }
-
-    private fun netRun(job: NetJob, head: JSONObject, body: ByteArray?) {
-        var c: HttpsURLConnection? = null
-        try {
-            val url = URL(head.getString("url"))
-            if (url.protocol != "https" || url.host !in BuildConfig.NET_HOSTS) return netFail(job, "host")
-            c = url.openConnection() as HttpsURLConnection
-            c.requestMethod = head.optString("m", "GET")
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.instanceFollowRedirects = true
-            // The length the board checks (an image against its release) is the one on the wire.
-            c.setRequestProperty("Accept-Encoding", "identity")
-            head.optJSONObject("h")?.let { h -> for (k in h.keys()) c.setRequestProperty(k, h.getString(k)) }
-            if (body != null && body.isNotEmpty()) {
-                c.doOutput = true
-                c.setFixedLengthStreamingMode(body.size)
-                c.outputStream.use { it.write(body) }
-            }
-            val code = c.responseCode
-            val final = c.url
-            if (final.host !in BuildConfig.NET_HOSTS) return netFail(job, "host")
-            val len = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-            send(Frames.NET_HEAD, Frames.FIN, job.id,
-                JSONObject().put("status", code).put("len", len).put("url", final.toString()).toString().toByteArray())
-            val input = if (code >= 400) c.errorStream else c.inputStream
-            var sent = 0L
-            val buf = ByteArray(Frames.MAX_PAYLOAD)
-            input?.use { inp ->
-                while (true) {
-                    val n = inp.read(buf)
-                    if (n < 0) break
-                    if (!job.room(sent, n)) return
-                    if (!send(Frames.NET_DATA, 0, job.id, buf, 0, n)) return
-                    sent += n
-                }
-            }
-            send(Frames.NET_DATA, Frames.FIN, job.id)
-        } catch (e: Exception) {
-            if (!job.cancelled) netFail(job, (e.javaClass.simpleName + " " + (e.message ?: "")).trim())
-        } finally {
-            c?.disconnect()
-        }
-    }
 
 }

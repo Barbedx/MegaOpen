@@ -35,11 +35,10 @@ namespace MenuUi
         }
     }
 
-    void Engine::begin(Model* m, const CarView* car, const AddressView* addr)
+    void Engine::begin(Model* m, const CarView* car)
     {
         _m = m;
         _car = car;
-        _addr = addr;
         _open = false;
     }
 
@@ -101,7 +100,6 @@ namespace MenuUi
                 }
                 if (root) {
                     if (_car && _car->groups) add(Kind::CarRoot, 0);
-                    if (_addr && (_addr->row || _addr->join)) add(Kind::Network, 0);
                     add(Kind::PowerOff, 0);
                     if (service >= 0) add(Kind::Group, (uint8_t)service);
                     else {                                   // no Service group: the rows alone
@@ -117,10 +115,6 @@ namespace MenuUi
                 }
                 break;
             }
-            case Kind::Network:
-                if (_addr->row) add(Kind::Address, 0);
-                if (_addr->join) add(Kind::WifiJoin, 0);
-                break;
             case Kind::RebootAsk:
                 add(Kind::Restart, 0);                       // below «< No», where the cursor opens
                 break;
@@ -241,9 +235,6 @@ namespace MenuUi
             case Kind::CarRoot:  enter(Kind::CarRoot, 0); return Out::Redraw;
             case Kind::CarGroup: enter(Kind::CarGroup, it.ref); return Out::Redraw;
             case Kind::Signal:   return Out::None;
-            case Kind::Network:  enter(Kind::Network, 0); return Out::Redraw;
-            case Kind::Address:  close(); return Out::Address;
-            case Kind::WifiJoin: return Out::WifiJoin;
             case Kind::PowerOff: close(); return Out::PowerOff;
             case Kind::RebootAsk: enter(Kind::RebootAsk, 0); return Out::Redraw;
             case Kind::Restart:  close(); return Out::Restart;
@@ -286,7 +277,6 @@ namespace MenuUi
             case Kind::Group:    lay(out, cap, Registry::at(it.ref).tag, ">"); break;
             case Kind::CarRoot:  lay(out, cap, "Live data", ">"); break;
             case Kind::CarGroup: lay(out, cap, _car->groupTag(_car->ctx, it.ref), ">"); break;
-            case Kind::Network:  lay(out, cap, "Network", ">"); break;
             // The glass only, and how it comes back (the board runs on).
             case Kind::PowerOff: lay(out, cap, "Screen off", "(knob on)"); break;
             case Kind::RebootAsk: lay(out, cap, "Reboot board", ">"); break;
@@ -295,13 +285,6 @@ namespace MenuUi
             case Kind::Recovery: lay(out, cap, "Yes, recovery", nullptr); break;
             case Kind::SaveCan:  lay(out, cap, "Save CAN", nullptr); break;
             case Kind::TestScreen: lay(out, cap, "Test: text offset", nullptr); break;
-            case Kind::WifiJoin: {
-                char row[COLS + 1] = "Join WiFi";
-                if (_addr->joinRow) _addr->joinRow(_addr->ctx, row, sizeof(row));
-                lay(out, cap, row, nullptr);
-                break;
-            }
-            case Kind::Address:  lay(out, cap, "Show address", nullptr); break;
             case Kind::Signal: {
                 char row[COLS + 1];
                 _car->row(_car->ctx, it.ref, row, sizeof(row));
@@ -338,17 +321,11 @@ namespace MenuUi
     {
         const Level& lv = _stack[_depth];
         const char* t = "MENU";
-        char addr[COLS + 1];
         if (lv.kind == Kind::Group && lv.ref != ROOT) t = Registry::at(lv.ref).tag;
         else if (lv.kind == Kind::CarRoot)            t = "Live data";
         else if (lv.kind == Kind::CarGroup)           t = _car->groupTag(_car->ctx, lv.ref);
         else if (lv.kind == Kind::RebootAsk)          t = "Reboot board?";
         else if (lv.kind == Kind::RecoveryAsk)        t = "Recovery mode?";
-        else if (lv.kind == Kind::Network) {
-            // The address itself, refreshed with the rows: a join shows here.
-            t = "Network";
-            if (_addr->row) { _addr->row(_addr->ctx, addr, sizeof(addr)); t = addr; }
-        }
         // No "2/6" counter: the header would change on every step, and a
         // step inside the window must stay a highlight, not a whole new
         // screen (which blinks). The scroll arrows say where the window is.

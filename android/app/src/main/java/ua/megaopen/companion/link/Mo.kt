@@ -43,6 +43,10 @@ object Mo {
 
     fun reboot(to: Int): ByteArray = byteArrayOf(to.toByte())
 
+    // ---- FACTORY (§4b) --------------------------------------------------------------------
+    /** FACTORY's payload: the word itself, so no stray frame wipes a board. */
+    val FACTORY_WORD: ByteArray = "factory".toByteArray(Charsets.US_ASCII)
+
     // ---- OTA into recovery (§6) -----------------------------------------------------------
     /** The most data bytes in one OTA_CHUNK (1024 less the offset). */
     const val OTA_CHUNK_MAX = 1020

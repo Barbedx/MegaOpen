@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,9 +74,6 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             }
         }
     }
-
-    /** The links' sessions as one flow: USB first. */
-    fun sessionsOf(usb: Flow<MoUp?>, ble: Flow<MoUp?>): Flow<MoUp?> = combine(usb, ble) { u, b -> u ?: b }
 
     private val partialAt = HashMap<String, Long>()
 

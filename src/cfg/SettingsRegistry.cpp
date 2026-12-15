@@ -384,8 +384,6 @@ namespace Cfg
             // Shorter than a glance, or longer than a screen, is refused.
             {"keyPopupMs", "Popup time", "display.popups", SType::Int, WM, AP_UI,
              300, 10000, 100, "ms", nullptr, S_GET(s.keyPopupMs), S_PUT(s.keyPopupMs = (uint16_t)v)},
-            {"ancsPopup", "Notifications", "display.popups", SType::Bool, WM, AP_UI,
-             0, 1, 0, nullptr, nullptr, S_GET(s.ancsPopup), S_PUT(s.ancsPopup = v != 0)},
             // The track splash: where (Cfg::SplashMode), and how long, 1..20 s.
             {"splashMode", "Track splash", "display.popups", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kSplashModes, S_GET(s.splashMode), S_PUT(s.splashMode = (uint8_t)v)},
@@ -396,7 +394,7 @@ namespace Cfg
             {"mediaSource", "Track source", "sources", SType::Enum, WM, AP_MEDIA,
              0, 0, 0, nullptr, &kSources, S_GET(rowOf(kSources, s.mediaSource)),
              S_PUT(s.mediaSource = kSources.id((uint8_t)v))},
-            {"autoTime", "Clock by phone", "sources", SType::Bool, WM, AP_UI,
+            {"autoTime", "Clock from HU", "sources", SType::Bool, WM, AP_UI,
              0, 1, 0, nullptr, nullptr, S_GET(s.autoTime), S_PUT(s.autoTime = v != 0)},
 #endif
 
@@ -460,10 +458,6 @@ namespace Cfg
             // Destination class masks (Keys::CLASS_*).
             {"routeUart", "Route UART", "keys", SType::Int, W, AP_KEYS,
              0, Keys::CLASS_ALL, 1, nullptr, nullptr, S_GET(s.routeUart), S_PUT(s.routeUart = (uint8_t)v)},
-            {"routeAms", "Route AMS", "keys", SType::Int, W, AP_KEYS,
-             0, Keys::CLASS_ALL, 1, nullptr, nullptr, S_GET(s.routeAms), S_PUT(s.routeAms = (uint8_t)v)},
-            {"routeHid", "Route HID", "keys", SType::Int, W, AP_KEYS,
-             0, Keys::CLASS_ALL, 1, nullptr, nullptr, S_GET(s.routeHid), S_PUT(s.routeHid = (uint8_t)v)},
             {"routeRes", "Route RES", "keys", SType::Int, W, AP_KEYS,
              0, Keys::CLASS_ALL, 1, nullptr, nullptr, S_GET(s.routeRes), S_PUT(s.routeRes = (uint8_t)v)},
             {"routeUsb", "Route USB", "keys", SType::Int, W, AP_KEYS,
@@ -535,7 +529,7 @@ namespace Cfg
              [](Model& m, int32_t v) { m.s->logLevel = (uint8_t)v; Log::setLevel((LogLevel)v); }},
             {"logTags", "Log per tag", "service", SType::Str, W, AP_NONE,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kLogTags},
-            {"logWeb", "Log to page", "service", SType::Enum, W, AP_NONE,
+            {"logWeb", "Log to app", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogLevels, S_GET(s.logWeb),
              [](Model& m, int32_t v) { m.s->logWeb = (uint8_t)v; Log::setSinkLevel(Log::SINK_WEB, (LogLevel)v); }},
             {"logStatus", "Status every", "service", SType::Enum, W, AP_NONE,
@@ -548,13 +542,10 @@ namespace Cfg
             {"logSerial", "Log to serial", "service", SType::Enum, W, AP_NONE,
              0, 0, 0, nullptr, &kLogLevels, S_GET(s.logSerial),
              [](Model& m, int32_t v) { m.s->logSerial = (uint8_t)v; Log::setSinkLevel(Log::SINK_SERIAL, (LogLevel)v); }},
-            // Set by the page's «Режим розробника»; off at boot.
-            {"devMode", "Dev mode", "service", SType::Bool, W | F_VOLATILE, AP_NONE,
-             0, 1, 0, nullptr, nullptr, S_GET(s.devMode), S_PUT(s.devMode = v != 0)},
 
             // ---- which Raise messages go to the head unit: RAM only ---------
-            // A bench switch (every boot sends them all); drawn by the service
-            // page next to each message's live bytes (/api/messages).
+            // A bench switch (every boot sends them all), next to each
+            // message's live bytes (/api/messages).
             {"huMessages", "HU messages", nullptr, SType::Table, W | F_VOLATILE, AP_HU,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, &kMessages},
         };

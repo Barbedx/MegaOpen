@@ -8,10 +8,6 @@
     <string name="svc_link_now">Зараз</string>
     <string name="svc_fw_none">Прошивка: невідома (плати нема)</string>
     <string name="svc_link_usb">USB</string>
-    <string name="svc_link_ble">Bluetooth</string>
-    <string name="svc_link_wifi">WiFi</string>
-    <string name="svc_way_off">Не вживається (Налаштування › Підключення)</string>
-    <string name="svc_wifi_idle">Зараз не пробує</string>
     <string name="svc_link_app">Цей застосунок</string>
     <string name="svc_slot_none">Меню ще не повідомило свого вікна</string>
 

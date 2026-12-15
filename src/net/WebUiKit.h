@@ -62,5 +62,3 @@ static inline uint32_t paramU32(PsychicRequest* r, const char* name, const char*
     return (uint32_t)strtoul(paramStr(r, name, dflt).c_str(), nullptr, base);
 }
 
-// The menu's scroll byte outside the catalog's `arrows` (Catalog::arrowsKnown).
-static const char kScrollWhy[] = "param scroll";   // 0, 7, 11 or 3

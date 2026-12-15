@@ -1184,8 +1184,8 @@ static void test_the_clock_chain_takes_the_head_unit_as_a_source()
     h = clockHealth(true, ClockSrc::Hu, HU_CLOCK_FRESH_MS + 1);
     TEST_ASSERT_EQUAL_STRING("idle", h.state);
     TEST_ASSERT_EQUAL_STRING("clock_no_source", h.code);
-    TEST_ASSERT_EQUAL_STRING("clock_hu", clockHealth(true, ClockSrc::Hu, 1000).code);
-    // A manual set is not a source (the phone's clock went with 2.0).
+    // Nothing else is a source: no time yet, a manual set.
+    TEST_ASSERT_EQUAL_STRING("clock_no_source", clockHealth(true, ClockSrc::None, 0).code);
     TEST_ASSERT_EQUAL_STRING("clock_no_source", clockHealth(true, ClockSrc::Manual, 1000).code);
     h = clockHealth(false, ClockSrc::Hu, 0);
     TEST_ASSERT_EQUAL_STRING("off", h.state);

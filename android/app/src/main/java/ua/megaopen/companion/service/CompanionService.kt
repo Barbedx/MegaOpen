@@ -37,8 +37,8 @@ import ua.megaopen.companion.ui.MainActivity
 
 /**
  * The app at work while no screen is open: the connection to the board and
- * the voice. A foreground service of type connectedDevice (the board on USB,
- * Bluetooth or the network); its notification says which way the board is reached.
+ * the voice. A foreground service of type connectedDevice (the board on
+ * USB); its notification says whether the board is reached.
  */
 class CompanionService : LifecycleService() {
     private val graph get() = (application as App).graph

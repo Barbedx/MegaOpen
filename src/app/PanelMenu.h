@@ -41,16 +41,6 @@ namespace App
             // ui: the media screen, pane, popups. media: the track-name source.
             void (*stageUi)(const Cfg::Settings& s) = nullptr;
             void (*stageMedia)(const Cfg::Settings& s) = nullptr;
-            // The board's address, null: no row in the menu. head = the row
-            // ("IP 192.168.1.15"), body = the second line (192.168.4.1 on
-            // the AP, the boot number). ui task. showAddress: the notice, full size.
-            void (*address)(char* head, size_t hn, char* body, size_t bn) = nullptr;
-            void (*showAddress)() = nullptr;
-            // «Join WiFi» (WifiManager::joinNow), null: no row. Any task.
-            void (*wifiJoin)() = nullptr;
-            // The «Join WiFi» row's text ("Joining WiFi.." while a join
-            // is asked for or under way), null: always «Join WiFi». Ui task.
-            const char* (*wifiJoinText)() = nullptr;
             // Wakes the ui task for a key just posted (App::Ui::wake). Keys task.
             void (*wakeUi)() = nullptr;
             // "Restart": reboots the board (it does not return). ui task.

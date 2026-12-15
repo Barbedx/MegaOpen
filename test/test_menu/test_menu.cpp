@@ -114,8 +114,7 @@ void test_root_rows()
     Fixture f;
     TEST_ASSERT_TRUE(f.e.isOpen());
     TEST_ASSERT_EQUAL(0, f.e.depth());
-    // The owner's audit (2026-12-11): no address or WiFi row without the
-    // glue's AddressView (test_network_level), Service last.
+    // The owner's audit (2026-12-11): Service last.
     TEST_ASSERT_EQUAL(7, f.e.count());
     TEST_ASSERT_EQUAL_STRING("< Exit", f.item(0).c_str());
     TEST_ASSERT_EQUAL_STRING(pad("Display", ">").c_str(), f.item(1).c_str());
@@ -161,7 +160,7 @@ void test_display_level()
     f.e.open();
     TEST_ASSERT_TRUE(f.into({"Sources"}));
     TEST_ASSERT_TRUE(f.go("Track source"));
-    TEST_ASSERT_TRUE(f.go("Clock by phone"));
+    TEST_ASSERT_TRUE(f.go("Clock from HU"));
 }
 
 // One choice, and what each mode turns on on the glass (UiTask reads these).
@@ -456,56 +455,6 @@ void test_screen_off()
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
-// Network: one root row, before «Screen off», when the glue gives an address
-// or a join. Its header is the address; «Show address» shuts the menu for the
-// full-size notice; «Join WiFi» keeps it open on the same row.
-void test_network_level()
-{
-    Fixture f;
-    TEST_ASSERT_FALSE(f.go("Network"));               // no AddressView: no row
-    AddressView a;
-    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "AP MegaOpen-4580"); };
-    a.join = [](void*) {};
-    f.e.begin(&f.m, &f.car, &a);
-    f.e.open();
-    TEST_ASSERT_EQUAL(8, f.e.count());
-    TEST_ASSERT_EQUAL_STRING(pad("Network", ">").c_str(), f.item(5).c_str());
-    TEST_ASSERT_TRUE(f.item(6).rfind("Screen off", 0) == 0);
-    TEST_ASSERT_TRUE(f.into({"Network"}));
-    Engine::Screen s;
-    f.e.screen(s);
-    TEST_ASSERT_EQUAL_STRING("AP MegaOpen-4580", s.header);
-    TEST_ASSERT_EQUAL(3, f.e.count());
-    TEST_ASSERT_EQUAL_STRING("Show address", f.item(1).c_str());
-    TEST_ASSERT_EQUAL_STRING("Join WiFi", f.item(2).c_str());
-    TEST_ASSERT_TRUE(f.go("Join WiFi"));
-    TEST_ASSERT_EQUAL(Out::WifiJoin, f.e.key(Cmd::Select));
-    TEST_ASSERT_TRUE(f.e.isOpen());
-    TEST_ASSERT_EQUAL(2, f.e.cursor());
-    // The glue's text for the row: a join under way shows where the cursor is.
-    a.joinRow = [](void*, char* out, size_t cap) { snprintf(out, cap, "Joining WiFi.."); };
-    TEST_ASSERT_EQUAL_STRING("Joining WiFi..", f.item(2).c_str());
-    TEST_ASSERT_TRUE(f.go("Show address"));
-    TEST_ASSERT_EQUAL(Out::Address, f.e.key(Cmd::Select));
-    TEST_ASSERT_FALSE(f.e.isOpen());
-}
-
-// No join in the glue: Network holds the address alone.
-void test_network_without_join()
-{
-    Fixture f;
-    AddressView a;
-    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "IP 192.168.234.46"); };
-    f.e.begin(&f.m, &f.car, &a);
-    f.e.open();
-    TEST_ASSERT_TRUE(f.into({"Network"}));
-    TEST_ASSERT_EQUAL(2, f.e.count());
-    TEST_ASSERT_FALSE(f.go("Join"));
-    Engine::Screen s;
-    f.e.screen(s);
-    TEST_ASSERT_EQUAL_STRING("IP 192.168.234.46", s.header);
-}
-
 // ---- the car ------------------------------------------------------------------------
 
 void test_car_groups_with_data_only()
@@ -620,13 +569,8 @@ void test_every_row_fits()
             }
         }
     };
-    // Every level of the tree, the Network one and the reboot question too:
-    // each row ending in ">" is opened, checked, and left by "< Back"/"< No".
-    AddressView a;
-    a.row = [](void*, char* out, size_t cap) { snprintf(out, cap, "AP MegaOpen-4580"); };
-    a.join = [](void*) {};
-    f.e.begin(&f.m, &f.car, &a);
-    f.e.open();
+    // Every level of the tree, the reboot question too: each row ending in
+    // ">" is opened, checked, and left by "< Back"/"< No".
     uint16_t levels = 0;
     std::function<void()> walk = [&]() {
         ++levels;
@@ -646,8 +590,8 @@ void test_every_row_fits()
     };
     walk();
     // Root, Display + Picture/Music/Car/Popups, Sources, Lights + 2 knobs, Live data +
-    // Engine, Network, Service + the question.
-    TEST_ASSERT_EQUAL(15, levels);
+    // Engine, Service + the question.
+    TEST_ASSERT_EQUAL(14, levels);
 }
 
 // ---- the keys ----------------------------------------------------------------------
@@ -1218,8 +1162,6 @@ int main(int, char**)
     RUN_TEST(test_recovery_mode_asks_first);
     RUN_TEST(test_save_can_row);
     RUN_TEST(test_service_test_screen);
-    RUN_TEST(test_network_level);
-    RUN_TEST(test_network_without_join);
     RUN_TEST(test_car_groups_with_data_only);
     RUN_TEST(test_refresh_when_data_goes);
     RUN_TEST(test_screen_sliding_window);

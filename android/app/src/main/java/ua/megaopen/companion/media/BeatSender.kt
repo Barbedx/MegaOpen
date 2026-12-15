@@ -11,15 +11,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.board.BoardConnection
 
 /**
  * The music's beat to the board (1.20.4, the street screen's picture in time
  * with it): while a board is reached and something plays, Android's
  * Visualizer on the output mix ([VisualizerProbe]), its level and 8 bands
- * sent ~15 a second on USB/BLE (the link's BEAT frame) and ~8 on WiFi
- * (`POST /api/app/beat`). Nothing is sent without RECORD_AUDIO (the Home
+ * sent ~15 a second (the link's BEAT frame). Nothing is sent without RECORD_AUDIO (the Home
  * check asks it), while the Visualizer refuses (tried again a minute later),
  * or in silence: the board then falls back by itself a second later.
  */
@@ -65,11 +63,11 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
                     // (the car, 1.20.4: the Home check heard the music, the board saw no beat, nothing said why).
                     val playing = watch.now.value?.playing == true
                     val why = when {
-                        sentAt != 0L && now - sentAt < SILENCE_MS -> "sending via ${b?.via}"
+                        sentAt != 0L && now - sentAt < SILENCE_MS -> "sending"
                         b == null || !playing -> "idle"
                         !allowed() -> "no RECORD_AUDIO (the Home check asks it)"
                         now < retryAt -> "visualizer refused: ${s.error} (again in a minute)"
-                        failed -> "the board did not take it (${b.via})"
+                        failed -> "the board did not take it"
                         s.running && s.frames >= 40 && now - loudAt >= SILENCE_MS ->
                             "only silence from the Visualizer (the music muted, or no background microphone access)"
                         else -> state
@@ -78,7 +76,7 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
                         state = why
                         if (why != "idle" || sent > 0) say("beat: $why" + if (why == "idle") " ($sent sent)" else "")
                     }
-                    delay(if (b?.via == Board.Via.Wifi) WIFI_MS else LINK_MS)
+                    delay(LINK_MS)
                 }
             } finally {
                 probe.stop()
@@ -96,7 +94,6 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
 
     companion object {
         const val LINK_MS = 66L
-        const val WIFI_MS = 125L
         const val RETRY_MS = 60_000L
         const val SILENCE_MS = 1_500L
         // A byte at or under this is silence (the 8-bit FFT's noise floor).

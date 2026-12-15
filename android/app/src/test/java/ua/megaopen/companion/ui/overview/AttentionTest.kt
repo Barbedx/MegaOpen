@@ -7,9 +7,9 @@ import ua.megaopen.companion.board.BoardConnection.State
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.perm.Permissions.Kind
-import ua.megaopen.companion.settings.ConnMode
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.shell.Dest
+import ua.megaopen.companion.ui.shell.ServicePage
 import ua.megaopen.companion.ui.shell.SettingsPage
 import ua.megaopen.companion.update.Releases
 import ua.megaopen.companion.update.UpdateState
@@ -29,11 +29,8 @@ class AttentionTest {
 
     @Test fun board() {
         assertNull(kind(State.Starting))
-        assertEquals(Attention.Kind.NoBoard, kind(State.Searching))
-        assertEquals(Attention.Kind.NoBoard, kind(State.NotFound(0)))
-        assertEquals(Attention.Kind.NoBoard, kind(State.Waiting(ConnMode.Usb)))
-        assertEquals(Attention.Kind.BoardLost, kind(State.Lost("h", 0)))
-        assertEquals(Dest.Settings(SettingsPage.Connection), attention(State.Searching, all, s, idle, false)?.dest)
+        assertEquals(Attention.Kind.NoBoard, kind(State.Waiting))
+        assertEquals(Dest.Service(ServicePage.Link), attention(State.Waiting, all, s, idle, false)?.dest)
     }
 
     @Test fun overlayOnlyWhenAWindowIsOn() {
@@ -58,7 +55,7 @@ class AttentionTest {
     }
 
     @Test fun otherPermissionsRaiseNothing() {
-        assertNull(kind(p = without(Kind.Notifications, Kind.Install, Kind.Bluetooth)))
+        assertNull(kind(p = without(Kind.Notifications, Kind.Install)))
     }
 
     @Test fun update() {
@@ -70,14 +67,14 @@ class AttentionTest {
 
     @Test fun noCloudTokenIsSaidFirstAndLeadsToTheCloudPage() {
         // owner 2026-12-15: with no token no log leaves the car; said before even «no board»
-        val a = attention(State.Searching, all, s, UpdateState.Available(plan, null), false, cloudToken = false)
+        val a = attention(State.Waiting, all, s, UpdateState.Available(plan, null), false, cloudToken = false)
         assertEquals(Attention.Kind.NoCloudToken, a?.kind)
         assertEquals(Dest.Settings(SettingsPage.Cloud), a?.dest)
-        assertEquals(Attention.Kind.NoBoard, attention(State.Searching, all, s, idle, false, cloudToken = true)?.kind)
+        assertEquals(Attention.Kind.NoBoard, attention(State.Waiting, all, s, idle, false, cloudToken = true)?.kind)
     }
 
     @Test fun importanceIsTheEnumsOrder() {
-        val worst = attention(State.Searching, Permissions.Status(emptySet()), s, UpdateState.Available(plan, null), true)
+        val worst = attention(State.Waiting, Permissions.Status(emptySet()), s, UpdateState.Available(plan, null), true)
         assertEquals(Attention.Kind.NoBoard, worst?.kind)
         assertEquals(Attention.Kind.NoOverlay, kind(p = Permissions.Status(emptySet()), playing = true, u = UpdateState.Available(plan, null)))
         assertEquals(Attention.Kind.NoMediaAccess, kind(p = without(Kind.MediaAccess, Kind.Mic), playing = true))

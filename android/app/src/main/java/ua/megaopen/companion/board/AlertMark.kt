@@ -1,8 +1,8 @@
 package ua.megaopen.companion.board
 
 /**
- * Which of the board's alerts are new, one mark for every way in (USB,
- * Bluetooth, WiFi): the board sends the alerts of the last half minute again
+ * Which of the board's alerts are new, one mark across the USB link's
+ * sessions: the board sends the alerts of the last half minute again
  * after each (re)connect (src/app/CarTask.h `alertsReplayFrom`), so one that
  * rose while the link was down is heard, and the ones already said are
  * dropped here by their number. The board numbers them from 1 after each

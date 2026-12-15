@@ -5,6 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Removed
+- Companion: the Bluetooth and WiFi ways to the board (the connection choice,
+  the Bluetooth board, the board address), the board's internet through the
+  app (NET frames) and the Bluetooth and location permissions. The board is on
+  USB only (2.0). Old connection settings are dropped on the first start.
+- The board's web page (`web/`, but the bench emulator's) and its tools and CI
+  jobs; Companion's Settings › Board is native: the board's status, its parts
+  (`/api/health`) and every setting.
+- Firmware: what was left of the iPhone (the `ancs` and `phone` health chains,
+  the clock's phone codes, the AMS/HID key routes, «Notifications» popups, the
+  track source «iPhone»), the `wifi_rssi` signal, the menu's Network level,
+  the page's dev-mode switch.
+
+### Added
+- `GET /api/settings/meta`: how to draw every setting (Companion), with the
+  settings' words in the app (Ukrainian and English).
+- Factory reset from the app (Settings › Board, after a confirmation): MO
+  `FACTORY 04` wipes the stored settings and restarts the board.
+- `tools/usb_link.py save`: several GETs in one session;
+  `tools/car_report.sh` uses it over USB.
+
+### Changed
+- Settings schema v16: `ancsPop`, `rtAms`, `rtHid` go; a track source of
+  `ams` becomes `hu` (also the default now). «Clock by phone» is «Clock from
+  HU», «Log to page» is «Log to app».
+
 ## [2.0.1] - 2026-12-15
 
 Fixes for what the 2.0.0 bench found. The main image comes through the app as usual; the recovery image's two changes reach a board only with the `-factory.bin` over USB (the recovery is never updated by OTA).

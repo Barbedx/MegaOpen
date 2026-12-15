@@ -16,8 +16,8 @@
 //    writes into the capture). Every other GET is side-effect-free. A
 //    browser cannot send a custom header cross-site without a CORS
 //    preflight, and the board never allows one, so
-//    a page on another site cannot reboot, reset or flash it. Our page adds it
-//    (web/js/10-api.js); curl needs `-H 'X-MegaOpen: 1'`.
+//    a page on another site cannot reboot, reset or flash it. Companion adds it
+//    (diag/BoardCall, link/HttpWire); curl needs `-H 'X-MegaOpen: 1'`.
 //
 // Pure: host-tested in test_settings.
 namespace RequestGate

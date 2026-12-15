@@ -132,6 +132,9 @@ namespace Link
     }
     void setKnobHooks(KnobTakeFn take, LedsFn leds) { s_knobTake = take; s_leds = leds; }
 
+    namespace { FactoryFn s_factory = nullptr; }
+    void setFactoryReset(FactoryFn fn) { s_factory = fn; }
+
     // SIG_SET: every entry on its own; the taken ones go to the car task.
     void Session::sigSet(const Frame& f)
     {
@@ -823,6 +826,20 @@ namespace Link
         _rebootAt = millis() + REBOOT_AFTER_MS;
     }
 
+    // FACTORY (§4b): the word, then RESULT ok; the settings go right before
+    // the restart, REBOOT_AFTER_MS later, so the RESULT leaves first.
+    void Session::factory(const Frame& f)
+    {
+        const size_t n = sizeof(FACTORY_WORD) - 1;
+        if (f.len != n || memcmp(f.payload, FACTORY_WORD, n)) return result(f.type, f.chan, Result::Bad);
+        if (!s_factory) return result(f.type, f.chan, Result::NoCap);
+        result(f.type, f.chan, Result::Ok);
+        LOGW("link", "%s: the app asked for a factory reset: the settings go, then a restart", tag());
+        _wipe = true;
+        _rebootTo = (uint8_t)RebootTo::Normal;
+        _rebootAt = millis() + REBOOT_AFTER_MS;
+    }
+
     void Session::onFrame(const Frame& f)
     {
         ++_st.rxFrames;
@@ -837,6 +854,7 @@ namespace Link
                 break;
             case BEAT:       AppBeat::feed(f.payload, f.len, millis()); break;
             case REBOOT:     reboot(f); break;
+            case FACTORY:    factory(f); break;
             // The main image never writes itself (§5): the app restarts into recovery first.
             case OTA_BEGIN: case OTA_CHUNK: case OTA_END: case OTA_ABORT:
                 result(f.type, f.chan, Result::NoCap);
@@ -939,6 +957,7 @@ namespace Link
         }
         // REBOOT answered: done whether or not the link stayed up for it.
         if (_rebootTo != 0xFF && (int32_t)(now - _rebootAt) >= 0) {
+            if (_wipe && s_factory) s_factory();
 #if FEATURE_RECOVERY
             if (_rebootTo == (uint8_t)RebootTo::Recovery) Boot::CrashGuard::restartRecovery();
 #endif

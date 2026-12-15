@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -71,9 +71,9 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
         private val updater: Updater,
         private val permissions: Permissions,
     ) : Ops {
-        private val port = BoardFlash.LinkPort(listOf(connection.usb, connection.ble))
+        private val port = BoardFlash.LinkPort(connection.usb)
         override fun hellos(): Flow<Mo.Hello?> =
-            combine(connection.usb.mo, connection.ble.mo) { u, b -> (u ?: b)?.hello }.distinctUntilChanged()
+            connection.usb.mo.map { it?.hello }.distinctUntilChanged()
         override suspend fun reboot(to: Int) = port.result(Frames.REBOOT, Mo.reboot(to), BoardFlash.Times.ASK_MS)
         override fun board() = port.current()?.second
         override fun pre() = settings.values.value.pre

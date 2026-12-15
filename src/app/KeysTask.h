@@ -22,15 +22,13 @@ namespace App
 {
     namespace KeysTask
     {
-        // Where each class of key goes, as the web edits it.
+        // Where each class of key goes, as the settings say.
         struct Routing {
             bool     uartOn  = true;
             uint8_t  uartCls = 0x0F;     // Keys::CLASS_ALL
             uint16_t pulseMs = 60;
             bool     resOn   = false;
             uint8_t  resCls  = 0;
-            uint8_t  amsCls  = 0;
-            uint8_t  hidCls  = 0;
             uint8_t  usbCls  = 0;        // FEATURE_USB_HID only
         };
 

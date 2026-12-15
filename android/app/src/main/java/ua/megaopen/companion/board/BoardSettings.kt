@@ -12,7 +12,7 @@ class BoardSettings(private val board: Board) {
     /** The values the card shows; null where the board did not say. */
     data class Values(val lightsOn: Boolean?, val brightness: Int?)
 
-    /** A change the board refused: [key] and its reason code (`e.<code>` in the page's words). */
+    /** A change the board refused: [key] and its reason code (a code, shown as it is). */
     class Refused(val key: String, val reason: String) : IOException("$key: $reason")
 
     suspend fun read(): Values = parse(board.json("/api/settings"))

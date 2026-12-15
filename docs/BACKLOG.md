@@ -174,6 +174,38 @@ where.
   feed. The watch reads `21 A0/A1/A2` every turn (one other read in four),
   150 ms floor by default, 50 ms and the three alone from the ignition to
   60 s after the start (rpm > 400), 2 s back-off there.
+- **2026-12-15 (fix/companion-no-1x) — 1.x leftovers after removing the
+  board's web page; what the branch did NOT fix.** The branch removed from
+  Companion the Bluetooth/WiFi ways and the WebView page (Settings › Board is
+  native: HELLO status, `/api/health` parts, every registry setting through
+  the new `GET /api/settings/meta`), `web/` but `web/benchsim`, the page's
+  tools and CI jobs (gen_pages, export_page, check_pages, build_sim,
+  check_i18n, ui_audit, sim_http, rc_smoke, the WebUSB shell and its tests,
+  `installer/settings.html`), and in the firmware the `ancs`/`phone` health
+  chains, `clock_phone`/`clock_waiting`, the AMS/HID key destinations,
+  `ancsPopup`, `routeAms`/`routeHid`, `devMode`, the track source «iPhone»
+  (migration v16: `medSrc=ams` -> `hu`), `wifi_rssi`, the menu's Network
+  level, the BLE/CAP log tag rows and the 1.x log texts. A second pass (same
+  branch) moved the page's words for the settings into the app (uk + en,
+  `res/raw*/board_words.json`), dropped `Catalog::write` (only
+  `writeSettings` is left) and `GET /api/alerts`, added a factory reset (MO
+  `FACTORY 04`, Settings › Board, with a confirmation), rewrote
+  `docs/USER-GUIDE.md`, `docs/RELEASING.md` and `tools/car_report.sh` (over
+  the USB link, `usb_link.py save`) and took the NET gateway out of
+  `tools/usb_link.py`. Left:
+  - **Another agent's files (screens, day/night, the clock becomes the
+    voltage):** `src/app/UiTask.cpp` `servicePhoneClock` and `ClockSrc::Cts`;
+    `src/app/UiMedia.cpp:105` "NO PHONE" (now only for no source at all).
+  - 261 enum rows had no words on the page either (most are signals in the
+    car rows' list: `speed`, `rpm`, the Raise fields): the app shows the
+    board's id for them.
+  - Internal names: `Housekeeping::Hooks::wifi` (runs AllocWatch), `web`
+    ("ElegantOTA"), the "verdict"/"OTA trial" comments in `Housekeeping.h`,
+    `KeysTask.cpp`, `UiTask.cpp`, `LoopTask.cpp`; the design notes under
+    `docs/design/` still describe 1.x where they were written for it.
+  - `apPass` posted to the main image marks `pendingReboot` for nothing.
+  - Migration v16 here; a step another branch adds must take the next number.
+
 - **2026-12-13 — OEM audit: the library sends bytes the OEM never sent, and
   several docs call our own transmit "capture".** Read-only re-check of the
   AFFA3 protocol against the 24 OEM CSVs and the SH1 image, plus the Carminat

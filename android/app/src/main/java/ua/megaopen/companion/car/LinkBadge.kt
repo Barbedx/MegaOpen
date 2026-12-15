@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Usb
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.UsbOff
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.R
-import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.ui.Palette
 
 /** How alive the link to the board is: [Fresh] green, [Stale] yellow, [Gone] red. */
@@ -37,9 +34,9 @@ object LinkBadge {
     const val FRESH_MS = 3_000L
     const val GONE_MS = 60_000L
 
-    /** No board: red. A way but no answer yet, or an answer older than [FRESH_MS]: yellow; older than [GONE_MS]: red. */
+    /** No board: red. A board but no answer yet, or an answer older than [FRESH_MS]: yellow; older than [GONE_MS]: red. */
     fun health(link: CarFeed.Link, nowMs: Long): LinkHealth {
-        if (link.via == null) return LinkHealth.Gone
+        if (!link.up) return LinkHealth.Gone
         if (link.lastMs == 0L) return LinkHealth.Stale
         val age = nowMs - link.lastMs
         return when {
@@ -51,7 +48,7 @@ object LinkBadge {
 
     /** The last answer's age, null when there was none (or the clock went back). */
     fun age(link: CarFeed.Link, nowMs: Long): LinkAge? {
-        if (link.via == null || link.lastMs == 0L) return null
+        if (!link.up || link.lastMs == 0L) return null
         val s = ((nowMs - link.lastMs).coerceAtLeast(0) / 1000).toInt()
         return when {
             s < 60 -> LinkAge(s, LinkAge.Unit.Sec)
@@ -66,21 +63,11 @@ object LinkBadge {
         LinkHealth.Gone -> Palette.Bad
     }
 
-    fun viaName(via: Board.Via?): Int = when (via) {
-        Board.Via.Usb -> R.string.link_usb
-        Board.Via.Ble -> R.string.link_ble
-        Board.Via.Wifi -> R.string.link_wifi
-        null -> R.string.link_none
-    }
+    fun name(up: Boolean): Int = if (up) R.string.link_usb else R.string.link_none
 }
 
-/** The way's symbol: the USB trident, Bluetooth, WiFi; a crossed WiFi when there is no board. */
-fun LinkBadge.icon(via: Board.Via?): ImageVector = when (via) {
-    Board.Via.Usb -> Icons.Filled.Usb
-    Board.Via.Ble -> Icons.Filled.Bluetooth
-    Board.Via.Wifi -> Icons.Filled.Wifi
-    null -> Icons.Filled.WifiOff
-}
+/** The USB trident; crossed when there is no board. */
+fun LinkBadge.icon(up: Boolean): ImageVector = if (up) Icons.Filled.Usb else Icons.Filled.UsbOff
 
 /**
  * The compact "board link" badge: the way's symbol in the health's colour and
@@ -92,7 +79,7 @@ fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier
     val c = LinkBadge.color(LinkBadge.health(link, nowMs))
     val age = LinkBadge.age(link, nowMs)
     val text = when {
-        link.via == null -> stringResource(R.string.link_none)
+        !link.up -> stringResource(R.string.link_none)
         age == null -> ""
         else -> stringResource(when (age.unit) {
             LinkAge.Unit.Sec -> R.string.link_age_s
@@ -105,7 +92,7 @@ fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier
             .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(LinkBadge.icon(link.via), stringResource(LinkBadge.viaName(link.via)), tint = c,
+        Icon(LinkBadge.icon(link.up), stringResource(LinkBadge.name(link.up)), tint = c,
             modifier = Modifier.size(if (small) 14.dp else 20.dp))
         if (text.isNotEmpty()) Text(text, color = c, fontSize = if (small) 10.sp else 14.sp, modifier = Modifier.padding(start = 4.dp))
     }

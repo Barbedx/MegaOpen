@@ -3,11 +3,10 @@ package ua.megaopen.companion.car
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import ua.megaopen.companion.board.Board
 
 class LinkBadgeTest {
     private val now = 1_000_000L
-    private fun link(ageMs: Long, via: Board.Via? = Board.Via.Usb) = CarFeed.Link(via, now - ageMs)
+    private fun link(ageMs: Long) = CarFeed.Link(true, now - ageMs)
 
     @Test fun freshIsGreenThenYellowThenRed() {
         assertEquals(LinkHealth.Fresh, LinkBadge.health(link(500), now))
@@ -19,8 +18,8 @@ class LinkBadgeTest {
 
     @Test fun noBoardIsRedAndAWayWithoutAnAnswerIsYellow() {
         assertEquals(LinkHealth.Gone, LinkBadge.health(CarFeed.Link(), now))
-        assertEquals(LinkHealth.Stale, LinkBadge.health(CarFeed.Link(Board.Via.Ble, 0), now))
-        assertNull(LinkBadge.age(CarFeed.Link(Board.Via.Ble, 0), now))
+        assertEquals(LinkHealth.Stale, LinkBadge.health(CarFeed.Link(true, 0), now))
+        assertNull(LinkBadge.age(CarFeed.Link(true, 0), now))
         assertNull(LinkBadge.age(CarFeed.Link(), now))
     }
 
@@ -33,6 +32,6 @@ class LinkBadgeTest {
     }
 
     @Test fun clockGoingBackIsZero() {
-        assertEquals(LinkAge(0, LinkAge.Unit.Sec), LinkBadge.age(CarFeed.Link(Board.Via.Usb, now + 5_000), now))
+        assertEquals(LinkAge(0, LinkAge.Unit.Sec), LinkBadge.age(CarFeed.Link(true, now + 5_000), now))
     }
 }

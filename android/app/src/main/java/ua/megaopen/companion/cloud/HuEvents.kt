@@ -139,18 +139,12 @@ object HuEvents {
         UsbLink.State.Connecting -> "connecting"
         is UsbLink.State.Up -> "up, HELLO ${s.hello.optString("name")} fw ${s.hello.optString("fw")} image ${s.hello.optString("image")}"
         is UsbLink.State.Failed -> "failed: ${s.why}"
-        UsbLink.State.Off -> "off (the connection setting leaves USB out)"
     }
 
     fun connLine(s: BoardConnection.State): String = "board: " + when (s) {
         BoardConnection.State.Starting -> "starting"
-        BoardConnection.State.Searching -> "searching"
-        is BoardConnection.State.NotFound -> "not found"
         is BoardConnection.State.Usb -> "on USB, ${s.name} fw ${s.fw}"
-        is BoardConnection.State.Ble -> "on Bluetooth, ${s.name} fw ${s.fw}"
-        is BoardConnection.State.Wifi -> "on WiFi, ${s.host} fw ${s.fw}"
-        is BoardConnection.State.Lost -> "lost (${s.host})"
-        is BoardConnection.State.Waiting -> "waiting for ${s.mode}"
+        BoardConnection.State.Waiting -> "waiting (no board on USB, or it does not answer yet)"
     }
 
     fun helloLine(h: Mo.Hello) =

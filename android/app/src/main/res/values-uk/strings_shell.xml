@@ -44,6 +44,4 @@
     <string name="perm_mic_why">Ритм музики на платі</string>
     <string name="perm_install">Встановлення оновлень</string>
     <string name="perm_install_why">Апка оновлюється з GitHub</string>
-    <string name="perm_bluetooth">Bluetooth</string>
-    <string name="perm_bluetooth_why">Пошук плати по Bluetooth</string>
 </resources>

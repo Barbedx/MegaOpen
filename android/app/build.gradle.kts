@@ -15,31 +15,14 @@ val releaseTag: String = providers.environmentVariable("RELEASE_TAG").getOrElse(
 
 // The few things a fork changes, in one place (docs/design/companion-app.md).
 val releasesRepo = "Barbedx/MegaOpen"
-// GitHub over https only: the board's own list (src/net/GhRelease.cpp, trustedUrl).
+// GitHub over https only: the app's updates and cloud (update/, cloud/GitHub.kt).
 val netHosts = listOf("api.github.com", "github.com", "objects.githubusercontent.com",
     "release-assets.githubusercontent.com")
 // The board's USB device (variants/t2can/pins_arduino.h; res/xml/usb_device_filter.xml).
 val usbVid = 0x303A
 val usbPid = 0x80C3
 
-// The board's settings page, the same files the board serves (tools/export_page.py
-// over tools/gen_pages.py), in the app's assets under page/. The app shows its own
-// copy when the board runs the same firmware or has no page (FEATURE_WEB_PAGE=0).
-val pageDir = layout.buildDirectory.dir("generated/page")
-// MO_PYTHON, else the launcher: `py -3` on Windows (its python3 is often the Store stub), python3 elsewhere.
-val python: List<String> = providers.environmentVariable("MO_PYTHON").orNull?.let { listOf(it) }
-    ?: if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
-val exportPage by tasks.registering(Exec::class) {
-    val repo = rootProject.projectDir.parentFile
-    inputs.dir(File(repo, "web"))
-    inputs.files(File(repo, "tools/gen_pages.py"), File(repo, "tools/export_page.py"), File(repo, "src/Version.h"))
-    outputs.dir(pageDir)
-    commandLine(python + listOf(File(repo, "tools/export_page.py").path, pageDir.get().dir("page").asFile.path))
-}
-tasks.named("preBuild") { dependsOn(exportPage) }
-
 android {
-    sourceSets["main"].assets.srcDir(pageDir)
     namespace = "ua.megaopen.companion"
     compileSdk = 34
     defaultConfig {

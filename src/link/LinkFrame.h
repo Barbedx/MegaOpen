@@ -18,6 +18,7 @@ namespace Link
         HELLO      = 0x01,
         PING       = 0x02,
         REBOOT     = 0x03,   // u8 to: 0 normal, 1 recovery, 2 start-main (mo-protocol-2.0.md §4)
+        FACTORY    = 0x04,   // main (§4b): "factory" -> RESULT, then the settings wiped and a restart
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
         BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
@@ -69,6 +70,9 @@ namespace Link
     constexpr size_t RESULT_LEN = 8;
     // RESULT's payload: the request's type, the code, 2 zero bytes, u32 arg.
     void resultPayload(uint8_t reqType, Result code, uint32_t arg, uint8_t out[RESULT_LEN]);
+
+    // FACTORY's payload: the word itself, so no stray frame wipes a board.
+    constexpr const char FACTORY_WORD[] = "factory";
 
     // REBOOT's targets.
     enum class RebootTo : uint8_t { Normal = 0, Recovery = 1, StartMain = 2 };

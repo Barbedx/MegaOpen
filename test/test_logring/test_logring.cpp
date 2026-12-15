@@ -280,11 +280,12 @@ void test_parse_level_and_tag()
 {
     uint8_t lv;
     uint16_t m;
-    TEST_ASSERT_EQUAL_STRING("BLE", tagOf("W [BLE] bonded", &lv, &m));
+    TEST_ASSERT_EQUAL_STRING("KEY", tagOf("W [USB] bonded", &lv, &m));
     TEST_ASSERT_EQUAL_UINT8((uint8_t)LogLevel::WRN, lv);
     TEST_ASSERT_EQUAL_UINT16(2, m);
-    TEST_ASSERT_EQUAL_STRING("BLE", tagOf("I [BT] x"));
-    TEST_ASSERT_EQUAL_STRING("BLE", tagOf("E [AMS] x"));
+    // No Bluetooth and no recorder since 2.0: their tags are in no row.
+    TEST_ASSERT_EQUAL_STRING("SYS", tagOf("I [BT] x"));
+    TEST_ASSERT_EQUAL_STRING("SYS", tagOf("E [AMS] x"));
     TEST_ASSERT_EQUAL_STRING("NET", tagOf("I [web] log level -> DBG"));
     TEST_ASSERT_EQUAL_STRING("KEY", tagOf("[kev] VOL_UP down", &lv, &m));
     TEST_ASSERT_EQUAL_UINT8((uint8_t)LogLevel::INF, lv);
@@ -293,7 +294,7 @@ void test_parse_level_and_tag()
     TEST_ASSERT_EQUAL_STRING("HU", tagOf("[hu] T 7D 03"));
     TEST_ASSERT_EQUAL_STRING("HU", tagOf("[hur] R cmd=01"));
     TEST_ASSERT_EQUAL_STRING("CAN", tagOf("[can2] up"));
-    TEST_ASSERT_EQUAL_STRING("CAP", tagOf("[cap] start"));
+    TEST_ASSERT_EQUAL_STRING("SYS", tagOf("[cap] start"));
     TEST_ASSERT_EQUAL_STRING("MAC", tagOf("[macro] fired"));
     TEST_ASSERT_EQUAL_STRING("PNL", tagOf("[disp] 1C1 open"));
     TEST_ASSERT_EQUAL_STRING("SYS", tagOf("[hb] up=00:01"));

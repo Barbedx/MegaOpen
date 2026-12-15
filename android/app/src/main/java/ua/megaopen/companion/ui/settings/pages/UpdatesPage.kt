@@ -70,7 +70,7 @@ fun UpdatesPage(graph: AppGraph) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.Group), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
             Line(stringResource(R.string.update_app, BuildConfig.VERSION_NAME))
             val b = board
-            Line(if (b != null) stringResource(R.string.update_board, b.fw.ifEmpty { "—" }, b.via.name.uppercase()) else stringResource(R.string.update_board_none))
+            Line(if (b != null) stringResource(R.string.update_board, b.fw.ifEmpty { "—" }) else stringResource(R.string.update_board_none))
         }
         val rec by runner.recovery.collectAsStateWithLifecycle()
         rec?.let { r -> Recovery(r, busy) { runner.startMain() } }

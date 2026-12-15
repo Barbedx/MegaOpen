@@ -7,10 +7,8 @@
     <string name="set_badge_perm">Бракує дозволу</string>
 
     <string name="set_to_permissions">Дозволи</string>
-    <string name="set_ble_not_allowed">Bluetooth не дозволено: плату не вибрати</string>
     <string name="set_overlay_missing">Немає дозволу «поверх інших апок»: вікно не з\'явиться</string>
 
-    <string name="set_ble_state">Зараз</string>
 
     <string name="set_tyre_progress">Навчання норми</string>
     <string name="set_tyre_no_data">Даних ще нема: почнеться з першою поїздкою</string>

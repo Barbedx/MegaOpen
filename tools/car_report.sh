@@ -1,75 +1,37 @@
 #!/usr/bin/env bash
-# After a drive: everything the board can tell about it, in one folder and
-# one archive. Read-only: GETs only, never a POST, so no X-MegaOpen header.
+# Everything the board can tell about itself, in one folder and one archive,
+# from a PC with the board on its USB (MegaOpen 2.0: no WiFi, the board's HTTP
+# rides the USB link; tools/usb_link.py). GETs only. In the car the same comes
+# through Companion: the board's log and CAN rings go to GitHub
+# (Налаштування › Хмара); this is for the bench, or the board carried to a PC.
 #
-#   tools/car_report.sh http://192.168.4.1          (in the car, the board's AP)
-#   tools/car_report.sh http://<the router's IP> [dir] (at home)
+#   tools/car_report.sh [out-dir]
 #
 # Writes <dir or .>/car-report-<UTC time>/ and the same as .tar.gz beside it:
-#   status.json health.json settings.json config.json (the settings file, no
-#   passwords) map-live.json cloud.json (what goes to GitHub, never the
-#   token) logs-live.json (the RAM ring, paged) log-0.txt
-#   (this boot, from flash) log-1.txt (the boot before) fw.json cap-list.json
-#   summary.txt
-# Each request has 5 s; one that fails is listed in summary.txt and the rest
-# still run. Needs bash, curl, grep, sed, tar (Git Bash on Windows has them).
-#
-# The board answers only to its IP (Host check), so use that, not a router's
-# DNS name. /api/logs/file?n=0 makes the board write its
-# buffered log to flash first (up to 500 ms); nothing else here changes state.
+#   status.json health.json settings.json map-live.json diag.json obd.json
+#   logs.jsonl (the RAM log ring, one page a line) lastwords.txt (the run
+#   before's last words) summary.txt
+# Needs Python with pyusb and libusb-package (usb_link.py's docstring), bash,
+# grep, sed, tar. Close Companion's hold on the board first (unplug it from
+# the head unit): one app at a time on the link.
 set -u
+export MSYS_NO_PATHCONV=1   # Git Bash: /api/... stays a path
 
-B="${1:-}"
-[ -n "$B" ] || { echo "usage: $0 http://<board-ip> [out-dir]" >&2; exit 2; }
-B="${B%/}"
-case "$B" in http://*|https://*) ;; *) B="http://$B" ;; esac
-OUT="${2:-.}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PY="${PYTHON:-python}"
+OUT="${1:-.}"
 STAMP="$(date -u +%Y%m%d-%H%M%SZ)"
 D="$OUT/car-report-$STAMP"
 mkdir -p "$D" || exit 1
 
-FAILED=""
-# get <path> <file>: one GET with a 5 s budget; a non-2xx or no answer is
-# recorded, and the file keeps whatever came back for a look.
-get() {
-    local code
-    code=$(curl -s -m 5 -o "$D/$2" -w '%{http_code}' "$B$1") || code="000"
-    if [ "${code:0:1}" != "2" ]; then
-        FAILED="$FAILED  $1 -> HTTP $code"$'\n'
-        return 1
-    fi
-    return 0
-}
-
-echo "car_report: $B -> $D"
-if ! get /api/status status.json; then
-    echo "car_report: the board does not answer at $B (see $D)" >&2
-    printf 'No answer from %s at %s UTC.\n' "$B" "$STAMP" > "$D/summary.txt"
+echo "car_report: USB -> $D"
+if ! "$PY" "$HERE/usb_link.py" save "$D" \
+        /api/status=status.json /api/health=health.json /api/settings=settings.json \
+        "/api/map?live=1=map-live.json" /api/diag=diag.json /api/obd=obd.json \
+        /api/logs=logs.jsonl > "$D/requests.txt" 2>&1; then
+    echo "car_report: no board on USB (see $D/requests.txt)" >&2
     exit 2
 fi
-get /api/health   health.json
-get /api/settings settings.json
-get /api/config   config.json
-get "/api/map?live=1" map-live.json
-get /api/fw       fw.json
-get /api/car      car.json
-get /api/cap/list cap-list.json
-get /api/cloud    cloud.json
-get "/api/logs/file?n=0" log-0.txt
-get "/api/logs/file?n=1" log-1.txt
-
-# The RAM ring, 200 lines a page: follow "next" while "more" is true. One
-# JSON object per line in logs-live.json, the pages as they came.
-: > "$D/logs-live.json"
-since=0
-for _ in $(seq 1 100); do
-    page=$(curl -s -m 5 "$B/api/logs?since=$since") || { FAILED="$FAILED  /api/logs?since=$since -> no answer"$'\n'; break; }
-    printf '%s\n' "$page" >> "$D/logs-live.json"
-    next=$(printf '%s' "$page" | grep -o '"next":[0-9]*' | tail -1 | cut -d: -f2)
-    printf '%s' "$page" | grep -q '"more":true' || break
-    [ -n "$next" ] && [ "$next" != "$since" ] || break
-    since=$next
-done
 
 # ---- summary.txt ------------------------------------------------------------
 field() { grep -o "\"$1\":\"[^\"]*\"" "$D/$2" 2>/dev/null | head -1 | cut -d'"' -f4; }
@@ -82,34 +44,26 @@ chain() {   # id -> "state code"
 up=$(num uptimeMs status.json)
 upt="-"
 [ -n "$up" ] && upt=$(printf '%dh %02dm %02ds' $((up / 3600000)) $((up / 60000 % 60)) $((up / 1000 % 60)))
-# [hb] lines: "heap=N min=N"; the lowest min this boot, from the ring.
-hmin=$(grep -o '\[hb\][^"]*min=[0-9]*' "$D/logs-live.json" 2>/dev/null | grep -o 'min=[0-9]*' | cut -d= -f2 | sort -n | head -1)
-cnt()  { grep -o "\"l\":\"$1\"" "$D/logs-live.json" 2>/dev/null | wc -l | tr -d ' '; }
-# /api/cloud: conn comes first, so the first "state"/"err" are the connection's.
-cerr=$(field err cloud.json)
-fcnt() { [ -s "$D/$2" ] && grep -oE "(^| )$1 \[" "$D/$2" | wc -l | tr -d ' ' || printf -- '-'; }
+hmin=$(grep -o '\[hb\][^"]*min=[0-9]*' "$D/logs.jsonl" 2>/dev/null | grep -o 'min=[0-9]*' | cut -d= -f2 | sort -n | head -1)
+cnt()  { grep -o "\"l\":\"$1\"" "$D/logs.jsonl" 2>/dev/null | wc -l | tr -d ' '; }
+failed=$(grep -v " 200 " "$D/requests.txt" | grep "^/api" || true)
 
 {
-    echo "MegaOpen car report, $STAMP UTC, $B"
+    echo "MegaOpen car report, $STAMP UTC, over USB"
     echo
-    echo "fw        $(field fw status.json)  build $(field build status.json)"
+    echo "fw        $(field fw status.json)  build $(field build status.json)  boot $(num boots status.json)"
     echo "uptime    $upt"
     echo "heap      now $(num heap status.json) B, lowest [hb] min ${hmin:--} B"
-    echo "wifi      $(field mode status.json) $(field ssid status.json), rssi $(num rssi status.json)"
     echo
     echo "health (state code)"
-    for c in panel media clock keys ancs hu knobs lights phone; do
+    for c in panel media clock keys hu knobs lights app; do
         printf '  %-7s %s\n' "$c" "$(chain "$c")"
     done
     echo
-    echo "cloud     $(field state cloud.json) via $(field via cloud.json), $(field device cloud.json) \"$(field name cloud.json)\"${cerr:+, err $cerr}"
+    echo "log lines  ERR $(cnt ERR)  WRN $(cnt WRN)   (the RAM ring)"
+    echo "last words $(wc -c < "$D/lastwords.txt" 2>/dev/null | tr -d ' ') bytes"
     echo
-    echo "log lines  ERR  WRN"
-    printf '  ring     %4s %4s\n' "$(cnt ERR)" "$(cnt WRN)"
-    printf '  log-0    %4s %4s   (this boot, flash)\n' "$(fcnt E log-0.txt)" "$(fcnt W log-0.txt)"
-    printf '  log-1    %4s %4s   (the boot before)\n' "$(fcnt E log-1.txt)" "$(fcnt W log-1.txt)"
-    echo
-    if [ -n "$FAILED" ]; then echo "failed requests:"; printf '%s' "$FAILED"; else echo "every request answered"; fi
+    if [ -n "$failed" ]; then echo "failed requests:"; printf '%s\n' "$failed"; else echo "every request answered"; fi
 } > "$D/summary.txt"
 
 # --force-local: a Windows path with "C:" is otherwise read as a remote host.

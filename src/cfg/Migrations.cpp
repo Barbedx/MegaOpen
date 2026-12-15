@@ -166,6 +166,18 @@ namespace Cfg
                     ns.remove("diag", k);
                 }
             }
+
+            // v15 -> v16 (2.0, no Bluetooth: the iPhone's leftovers). The
+            // notification popup's switch (ancsPop) and the AMS and HID key
+            // routes (rtAms, rtHid) go; a track source of "ams" (the iPhone,
+            // the old default) becomes "hu", the head unit.
+            void toV16(Store& s)
+            {
+                char src[16];
+                s.getStr("medSrc", src, sizeof(src));
+                if (!strcmp(src, "ams")) s.putStr("medSrc", "hu");
+                drop(s, {"ancsPop", "rtAms", "rtHid"});
+            }
         }
 
         uint8_t run(Store& s, Spaces& ns, uint8_t& was, Carry& carry)
@@ -191,6 +203,7 @@ namespace Cfg
             if (v < 13) toV13(s);
             if (v < 14) toV14(s, ns);
             if (v < 15) toV15(ns);
+            if (v < 16) toV16(s);
 
             // An NVS write can fail (full namespace).
             if (s.putU8("cfgVer", CURRENT)) return CURRENT;

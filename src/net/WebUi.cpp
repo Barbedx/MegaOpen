@@ -273,7 +273,7 @@ void WebUi::routes()
 #else
         const bool rec = false;
 #endif
-        LOGI("sys", "reboot requested from the web%s", rec ? " (recovery)" : "");
+        LOGI("sys", "reboot requested by the app%s", rec ? " (recovery)" : "");
         if (!rec) return replyAndRestart(r, "{\"ok\":true}");
 #if FEATURE_RECOVERY
         r->reply(200, "application/json", "{\"ok\":true}");
@@ -303,7 +303,7 @@ void WebUi::routes()
 #if FEATURE_DIAG
     routesDiag();            // WebUiMap.cpp: /api/diag (the stop-frame), /api/obd
 #endif
-    routesAlerts();          // WebUiMap.cpp: /api/alerts, /api/live
+    routesAlerts();          // WebUiMap.cpp: /api/live, /api/alerts/test
     routesCanbox();          // WebUiCan.cpp: /api/messages, /api/canbox/last
     routesMap();             // WebUiMap.cpp: GET /api/map
 }

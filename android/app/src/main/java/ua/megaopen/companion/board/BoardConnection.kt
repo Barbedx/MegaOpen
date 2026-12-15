@@ -1,62 +1,36 @@
 package ua.megaopen.companion.board
 
-import android.os.SystemClock
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import ua.megaopen.companion.alerts.Alert
-import ua.megaopen.companion.link.BleLink
-import ua.megaopen.companion.link.Link
 import ua.megaopen.companion.link.UsbLink
-import ua.megaopen.companion.settings.ConnMode
-import ua.megaopen.companion.settings.Settings
 
 /**
- * Which way in, now, in the order the connection setting allows: the board on
- * USB, else on Bluetooth (both are links: frames, the alerts come as events),
- * else WiFi (an address typed in, or found), polled for its alerts. The
- * screens and the voice read [state], [board] and [alerts]; nothing else
- * picks a way in. While no way is up, [state] says what is tried and when
- * the next try is; the links' own states say more ([UsbLink.state],
- * [BleLink.state]).
+ * The board on the head unit's USB, the one way in since 2.0 (docs/design/megaopen-2.0.md
+ * §14, decision 3: no WiFi and no Bluetooth in the main image). The screens and the voice
+ * read [state], [board] and [alerts]; while the link is not up, [state] is [State.Waiting]
+ * and [UsbLink.state] says why.
  *
- * Alerts come in one shape every way (src/app/CarTask.h `alertJson`); one
- * [AlertMark] says which are new, so an alert that rose while the link was
- * down is said once it is back (the board sends the last half minute again),
- * and none is said twice.
+ * Alerts come as the link's events (src/app/CarTask.h `alertJson`); one [AlertMark] says
+ * which are new, so an alert that rose while the link was down is said once it is back (the
+ * board sends the last half minute again), and none is said twice.
  */
-class BoardConnection(private val scope: CoroutineScope, private val settings: StateFlow<Settings.Values>,
-                      val usb: UsbLink, val ble: BleLink) {
+class BoardConnection(private val scope: CoroutineScope, val usb: UsbLink) {
     sealed interface State {
         data object Starting : State
-        /** Looking for the board on WiFi. */
-        data object Searching : State
-        /** Not on WiFi either; the next search at [retryAtMs] (SystemClock.elapsedRealtime). */
-        data class NotFound(val retryAtMs: Long) : State
         data class Usb(val name: String, val fw: String) : State
-        data class Ble(val name: String, val fw: String) : State
-        data class Wifi(val host: String, val fw: String) : State
-        data class Lost(val host: String, val retryAtMs: Long) : State
-        /** USB only or Bluetooth only, and that way is not up (its link's state says why). */
-        data class Waiting(val mode: ConnMode) : State
+        /** No board on USB, or it does not answer yet ([UsbLink.state] says which). */
+        data object Waiting : State
     }
 
     private val _state = MutableStateFlow<State>(State.Starting)
@@ -66,21 +40,17 @@ class BoardConnection(private val scope: CoroutineScope, private val settings: S
     private val _alerts = MutableSharedFlow<Alert>(extraBufferCapacity = 16)
     val alerts: SharedFlow<Alert> = _alerts
     private val _bright = MutableSharedFlow<Int>(extraBufferCapacity = 4)
-    /** The board's screen level for the head unit, 0..100 (an EVENT `{"t":"bright","v":n}`, links only). */
+    /** The board's screen level for the head unit, 0..100 (an EVENT `{"t":"bright","v":n}`). */
     val bright: SharedFlow<Int> = _bright
-    private val _boardName = MutableStateFlow("")
-    /** The board's name as last met (HELLO, WiFi status), "" before: a hint for the Bluetooth picker. */
-    val boardName: StateFlow<String> = _boardName
     private val kicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    private val discovery = Discovery()
     private var job: Job? = null
 
     fun start() {
         if (job != null) return
         job = scope.launch {
             launch {
-                merge(usb.events, ble.events).collect { j ->
+                usb.events.collect { j ->
                     when (j.optString("t")) {
                         "alert" -> offer(j, j.optLong("upMs"))
                         "bright" -> j.optInt("v", -1).takeIf { it in 0..100 }?.let { _bright.emit(it) }
@@ -94,7 +64,6 @@ class BoardConnection(private val scope: CoroutineScope, private val settings: S
     fun stop() {
         job?.cancel()
         job = null
-        ble.stop()
         _board.value = null
         _state.value = State.Starting
     }
@@ -111,148 +80,32 @@ class BoardConnection(private val scope: CoroutineScope, private val settings: S
     }
 
     private suspend fun loop() {
-        var host: String? = null
-        var fails = 0
-        var fw = ""
-        var usbTries = 0
-        var markHost: String? = null
         while (scope.isActive) {
-            val s = settings.value
-            val mode = s.connMode
-            // ---- USB first
-            if (mode.usb) {
-                val plugged = usb.plugged()
-                if (usb.up || (plugged && usb.connect())) {
-                    usbTries = 0
-                    ble.stop()          // one link at a time: the board counts each as an app
-                    onLink(usb, Board.Via.Usb)
-                    delay(1_000)
-                    continue
-                }
-                // Plugged in but not answering: a passing hold (the head unit's own
-                // USB scanner takes the interface for a moment, the board is busy)
-                // clears in a second or two; try again before the other ways.
-                if (plugged && ++usbTries <= USB_QUICK_TRIES) {
-                    delay(2_000)
-                    continue
-                }
-                usbTries = 0
-            } else if (usb.state.value !is UsbLink.State.Off) {
-                usb.close(UsbLink.OFF)
-            }
-            // ---- Bluetooth: its link keeps trying by itself, with its own pauses
-            if (mode.ble) {
-                ble.use(s.bleAddress, s.bleName)
-                if (ble.up) {
-                    onLink(ble, Board.Via.Ble)
-                    delay(1_000)
-                    continue
-                }
-            } else if (ble.state.value !is BleLink.State.Off) {
-                ble.stop()
-            }
-            if (!mode.wifi) {
-                _board.value = null
-                _state.value = State.Waiting(mode)
-                pause(1_000, s.host)
+            if (usb.up || (usb.plugged() && usb.connect())) {
+                onLink()
+                delay(1_000)
                 continue
             }
-            // ---- WiFi
-            val typed = s.host
-            if (typed.isNotEmpty() && typed != host) host = typed
-            if (host == null) {
-                _board.value = null
-                _state.value = State.Searching
-                when (val f = findOrTyped()) {
-                    is Find.Host -> host = f.host
-                    Find.Interrupted -> continue
-                    Find.None -> {
-                        _state.value = State.NotFound(SystemClock.elapsedRealtime() + SEARCH_PAUSE_MS)
-                        pause(SEARCH_PAUSE_MS, null)
-                        continue
-                    }
-                }
-            }
-            val h = host ?: continue
-            if (markHost != null && h != markHost) mark.forget()   // another board: its numbers are its own
-            markHost = h
-            val b = (_board.value as? WifiBoard)?.takeIf { it.host == h } ?: WifiBoard(h).also {
-                _board.value = it
-                fw = it.probe(3_000).orEmpty()
-                it.fw = fw
-                if (it.name.isNotEmpty()) _boardName.value = it.name
-            }
-            try {
-                // t: this device's clock, the board's only source of the date (its logs, its CAN files).
-                var r = b.json("/api/alerts?since=${mark.seq}&t=${System.currentTimeMillis()}")
-                fails = 0
-                // A reboot: its numbers start from 1 again, ask for all it has.
-                if (r.optLong("upMs") < mark.up || r.optLong("last") < mark.seq) r = b.json("/api/alerts?since=0")
-                val list = r.optJSONArray("alerts")
-                for (i in 0 until (list?.length() ?: 0)) offer(list!!.getJSONObject(i), r.optLong("upMs"))
-                _state.value = State.Wifi(h, fw)
-                delay(POLL_MS)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                fails++
-                _state.value = State.Lost(h, SystemClock.elapsedRealtime() + LOST_PAUSE_MS)
-                // A found address may have moved (the hotspot's DHCP): look again.
-                if (fails >= 3 && settings.value.host.isEmpty()) {
-                    host = null
-                    fails = 0
-                }
-                pause(LOST_PAUSE_MS, host)
-            }
+            // Plugged in but not answering: a passing hold (the head unit's own USB scanner
+            // takes the interface for a moment, the board is busy) clears in a second or two.
+            _board.value = null
+            _state.value = State.Waiting
+            withTimeoutOrNull(RETRY_MS) { kicks.first() }
         }
     }
 
-    private fun onLink(link: Link, via: Board.Via) {
-        val hello = link.hello
+    private fun onLink() {
+        val hello = usb.hello
         val name = hello?.optString("name").orEmpty().ifEmpty { "MegaOpen" }
         val fw = hello?.optString("fw").orEmpty()
         val cur = _board.value
-        if (cur !is LinkBoard || cur.via != via || cur.label != name || cur.fw != fw) _board.value = LinkBoard(link, via, name, fw)
-        _state.value = if (via == Board.Via.Usb) State.Usb(name, fw) else State.Ble(name, fw)
-        _boardName.value = name
+        if (cur !is LinkBoard || cur.label != name || cur.fw != fw) _board.value = LinkBoard(usb, name, fw)
+        _state.value = State.Usb(name, fw)
     }
-
-    private sealed interface Find {
-        data class Host(val host: String) : Find
-        data object None : Find
-        /** A link came up, or the setting changed: go round again. */
-        data object Interrupted : Find
-    }
-
-    // The search, an address typed in, or a better way coming up: whichever first.
-    private suspend fun findOrTyped(): Find = coroutineScope {
-        val typed = async { Find.Host(settings.first { it.host.isNotEmpty() }.host) }
-        val found = async { discovery.find()?.let { Find.Host(it) } ?: Find.None }
-        val other = async { interruptions(null).first(); Find.Interrupted }
-        select { typed.onAwait { it }; found.onAwait { it }; other.onAwait { it } }
-            .also { typed.cancel(); found.cancel(); other.cancel() }
-    }
-
-    // A pause before trying again, cut short by a newly typed address, the
-    // Bluetooth link coming up, the setting changing or a poke: the owner who
-    // changes something sees it tried at once, not after the pause.
-    private suspend fun pause(ms: Long, current: String?) {
-        withTimeoutOrNull(ms) { interruptions(current).first() }
-    }
-
-    private fun interruptions(current: String?) = merge(
-        settings.filter { it.host.isNotEmpty() && it.host != current }.map { },
-        settings.map { Triple(it.connMode, it.bleAddress, it.host) }.distinctUntilChanged().drop(1).map { },
-        ble.state.filter { it is BleLink.State.Up }.map { },
-        kicks,
-    )
 
     private companion object {
-        const val POLL_MS = 1_500L
-        const val SEARCH_PAUSE_MS = 10_000L
-        const val LOST_PAUSE_MS = 3_000L
-        /** USB attempts 2 s apart while the board is plugged in, before a round on the other ways. */
-        const val USB_QUICK_TRIES = 3
+        /** Between attempts while no board answers on USB. */
+        const val RETRY_MS = 2_000L
         /** An alert older than this (we were away) is not said. */
         const val STALE_MS = 30_000L
     }

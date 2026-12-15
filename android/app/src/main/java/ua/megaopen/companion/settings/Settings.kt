@@ -26,7 +26,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
-    produceMigrations = { ctx -> listOf(CarLook.migration(ctx), itpmsMigration) },
+    produceMigrations = { ctx -> listOf(CarLook.migration(ctx), itpmsMigration, wayMigration) },
 )
 
 /**
@@ -40,19 +40,24 @@ internal val itpmsMigration = object : DataMigration<Preferences> {
     override suspend fun cleanUp() {}
 }
 
+/**
+ * 2.0: the board is on USB only (docs/design/megaopen-2.0.md §14, decision 3), so the 1.x way-in
+ * settings go: `connMode` (USB / Bluetooth / WiFi), `host` (the WiFi address), `bleAddress` and
+ * `bleName` (the Bluetooth board). Whatever they held, the app now looks on USB.
+ */
+internal val wayMigration = object : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences) = Settings.WAY_KEYS.any { currentData.contains(it) }
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().also { p -> Settings.WAY_KEYS.forEach { p.remove(it) } }
+    override suspend fun cleanUp() {}
+}
+
 /** Every setting the owner makes in the app, one DataStore, read as a StateFlow. */
 class Settings(ctx: Context, scope: CoroutineScope) {
     data class Values(
         val loaded: Boolean = false,
         /** Say the board's alerts. The service runs while this is on. */
         val voiceOn: Boolean = true,
-        /** Empty: find the board on WiFi (this device's subnets, the AP address). */
-        val host: String = "",
-        /** Which ways to the board the app tries. */
-        val connMode: ConnMode = ConnMode.Auto,
-        /** The board on Bluetooth, chosen once in the picker: its address, "" for none. */
-        val bleAddress: String = "",
-        val bleName: String = "",
         val autostart: Boolean = true,
         /** "uk", "en" or "" (the system's). */
         val voiceLang: String = "uk",
@@ -118,10 +123,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         return Values(
             loaded = true,
             voiceOn = p[VOICE_ON] ?: true,
-            host = p[HOST] ?: "",
-            connMode = ConnMode.of(p[CONN_MODE]),
-            bleAddress = p[BLE_ADDRESS] ?: "",
-            bleName = p[BLE_NAME] ?: "",
             autostart = p[AUTOSTART] ?: true,
             voiceLang = p[LANG] ?: "uk",
             volume = p[VOLUME] ?: 100,
@@ -173,9 +174,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     }
 
     suspend fun setVoiceOn(v: Boolean) = edit { it[VOICE_ON] = v }
-    suspend fun setHost(v: String) = edit { it[HOST] = v.trim() }
-    suspend fun setConnMode(v: ConnMode) = edit { it[CONN_MODE] = v.key }
-    suspend fun setBleBoard(address: String, name: String) = edit { it[BLE_ADDRESS] = address; it[BLE_NAME] = name }
     suspend fun setAutostart(v: Boolean) = edit { it[AUTOSTART] = v }
     suspend fun setVoiceLang(v: String) = edit { it[LANG] = v }
     suspend fun setVolume(v: Int) = edit { it[VOLUME] = v.coerceIn(0, 100) }
@@ -216,12 +214,12 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     /**
      * Every setting the app file carries (settings/SettingsFile.kt) from [v], in one edit: the
      * alerts' off/phrase/repeat keys and the car look's are cleared and written again, so what
-     * [v] leaves out is gone. The device's own keys (host, Bluetooth board, tags, gfx_class, the shared route's) and
+     * [v] leaves out is gone. The device's own keys (tags, gfx_class, the shared route's) and
      * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
      */
     suspend fun replace(v: Values) = edit(GITHUB) { p ->
         p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
-        p[VOICE_ON] = v.voiceOn; p[CONN_MODE] = v.connMode.key; p[AUTOSTART] = v.autostart
+        p[VOICE_ON] = v.voiceOn; p[AUTOSTART] = v.autostart
         p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
         p[NOTIFY] = v.notify; p[WINDOW] = v.window
         for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
@@ -281,10 +279,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         }
 
         val VOICE_ON = booleanPreferencesKey("voiceOn")
-        val HOST = stringPreferencesKey("host")
-        val CONN_MODE = stringPreferencesKey("connMode")
-        val BLE_ADDRESS = stringPreferencesKey("bleAddress")
-        val BLE_NAME = stringPreferencesKey("bleName")
+        /** The 1.x way-in keys, dropped by [wayMigration]; never read or written. */
+        val WAY_KEYS = listOf("host", "connMode", "bleAddress", "bleName").map { stringPreferencesKey(it) }
         val AUTOSTART = booleanPreferencesKey("autostart")
         val LANG = stringPreferencesKey("voiceLang")
         val VOLUME = intPreferencesKey("volume")
@@ -316,15 +312,3 @@ class Settings(ctx: Context, scope: CoroutineScope) {
  * list ("trip,tyres,engine").
  */
 data class OverviewPrefs(val sets: List<String> = BlockSets.DEFAULT)
-
-/** The ways to the board the app tries, in this order: USB, Bluetooth, WiFi. */
-enum class ConnMode(val key: String, val usb: Boolean, val ble: Boolean, val wifi: Boolean) {
-    Auto("auto", true, true, true),
-    Usb("usb", true, false, false),
-    Ble("ble", false, true, false),
-    Wifi("wifi", false, false, true);
-
-    companion object {
-        fun of(key: String?): ConnMode = entries.firstOrNull { it.key == key } ?: Auto
-    }
-}

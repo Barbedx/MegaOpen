@@ -4,11 +4,11 @@
     pip install pyusb libusb-package
     python tools/usb_link.py hello
     python tools/usb_link.py get /api/status
-    python tools/usb_link.py bench            # GET / and time it
+    python tools/usb_link.py save DIR /api/status=status.json /api/health=health.json ...
+                                              # several GETs in one session, each body whole into DIR
+    python tools/usb_link.py bench            # time small requests and a ping
     python tools/usb_link.py events           # print alert events until ^C
     python tools/usb_link.py test fuel_low    # POST /api/alerts/test, then wait for the event
-    python tools/usb_link.py gateway          # be the app's internet for the board, until ^C
-    python tools/usb_link.py gateway check    # ... and ask the board to check GitHub for an update
     python tools/usb_link.py cable [seconds]  # test a USB cable: echoes checked byte for byte, a verdict
     python tools/usb_link.py reboot [normal|recovery|main]   # MO REBOOT (protocol 3, mo-protocol-2.0.md §4)
     python tools/usb_link.py ota firmware.bin  # the main image through the recovery image (§5, §6)
@@ -27,13 +27,9 @@ It counts lost and wrong echoes, CRC-bad frames, and drops of the device (each
 one reconnected), and prints the throughput, the latency and one line: GOOD or
 BAD and why. A frame the cable corrupts on the way in is dropped by the board's
 CRC check and shows as lost; one corrupted on the way back fails the CRC here.
-No HTTP during the test, the firmware is not changed for it, WiFi is not
-needed. It cannot measure the cable's voltage drop: a cable that browns the
+No HTTP during the test, and the firmware is not changed for it. It cannot measure the cable's voltage drop: a cable that browns the
 board out shows as drops. Run one test per process: a process that exits
 while the board is still answering leaves the board waiting 3 s (`cut`).
-
-`gateway` does what MegaOpen Companion does for the board: it carries the board's
-own GitHub requests (GhOta, LogPush) over this PC's network, GitHub hosts only.
 
 On Windows the t2can build's WinUSB descriptor (WebUSB on) binds the vendor
 interface with no driver install; t2can_usbhid has none (Zadig, or a phone).
@@ -48,8 +44,6 @@ import struct
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 
 import usb.core
 import usb.util
@@ -85,9 +79,7 @@ def find_board():
 
 
 HELLO, PING, HTTP_REQ, HTTP_CLOSE = 0x01, 0x02, 0x10, 0x11
-NET_HEAD, NET_DATA, NET_FAIL = 0x40, 0x41, 0x42
 HELLO_ACK, PONG, HTTP_RESP, HTTP_FAIL, EVENT = 0x81, 0x82, 0x90, 0x91, 0xA0
-NET_REQ, NET_BODY, NET_ACK, NET_CANCEL = 0xC0, 0xC1, 0xC2, 0xC3
 REBOOT, LAST_WORDS, RESULT = 0x03, 0x84, 0x8F
 OTA_BEGIN, OTA_CHUNK, OTA_END, OTA_ABORT = 0x50, 0x51, 0x52, 0x53
 # RESULT codes (mo-protocol-2.0.md §15).
@@ -96,9 +88,6 @@ RESULT_NAMES = ["ok", "bad", "busy", "no_cap", "range", "gone", "state", "ota_of
 OTA_CHUNK_MAX = 1020
 OTA_WINDOW = 8
 FIN = 1
-NET_WINDOW = 16383   # one less than the board's: boards up to 1.12.0 hold 16383
-NET_HOSTS = {"api.github.com", "github.com", "objects.githubusercontent.com",
-             "release-assets.githubusercontent.com"}
 CRLF = bytes([13, 10])
 
 
@@ -159,7 +148,7 @@ def split(resp):
 
 
 class Link:
-    def __init__(self, net=False):
+    def __init__(self):
         dev = find_board()
         if dev is None:
             sys.exit("no MegaOpen board on USB (VID 303A)")
@@ -182,8 +171,6 @@ class Link:
         self.reqn = random.randint(1, 4095)
         self.bad = 0
         self.lastwords = bytearray()   # LAST_WORDS frames after HELLO_ACK
-        self.net = net
-        self.job = None
         self.stopping = threading.Event()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -235,80 +222,10 @@ class Link:
         elif t == RESULT and len(p) >= 8:
             rt, code, _, arg = struct.unpack("<BBHI", p[:8])
             self.results.put((chan, rt, code, arg))
-        elif t == NET_REQ:
-            self.req = (chan, json.loads(p), bytearray())
-            if flags & FIN:
-                self._net_start()
-        elif t == NET_BODY and getattr(self, "req", None) and self.req[0] == chan:
-            self.req[2].extend(p)
-            if flags & FIN:
-                self._net_start()
-        elif t == NET_ACK and self.job and self.job["id"] == chan:
-            with self.job["cv"]:
-                self.job["acked"] = struct.unpack("<I", p[:4])[0]
-                self.job["cv"].notify_all()
-        elif t == NET_CANCEL and self.job and self.job["id"] == chan:
-            with self.job["cv"]:
-                self.job["cancel"] = True
-                self.job["cv"].notify_all()
-
-    # ---- the board's internet ----------------------------------------------
-    def _net_start(self):
-        chan, head, body = self.req
-        self.req = None
-        job = {"id": chan, "acked": 0, "cancel": False, "cv": threading.Condition()}
-        self.job = job
-        threading.Thread(target=self._net_run, args=(job, head, bytes(body)), daemon=True).start()
-
-    def _net_run(self, job, head, body):
-        url, m = head["url"], head.get("m", "GET")
-        host = url.split("/")[2] if url.startswith("https://") else ""
-        print("  net: %s %s (%d bytes up)" % (m, url[:90], len(body)))
-        if host not in NET_HOSTS:
-            self.send(NET_FAIL, FIN, job["id"], b"host")
-            return
-        req = urllib.request.Request(url, data=body or None, method=m)
-        for k, v in head.get("h", {}).items():
-            req.add_header(k, v)
-        req.add_header("Accept-Encoding", "identity")
-        try:
-            r = urllib.request.urlopen(req, timeout=30)
-            code = r.status
-        except urllib.error.HTTPError as e:
-            r, code = e, e.code
-        except Exception as e:
-            self.send(NET_FAIL, FIN, job["id"], (type(e).__name__ + " " + str(e))[:36].encode())
-            return
-        final = r.geturl()
-        if final.split("/")[2] not in NET_HOSTS:
-            self.send(NET_FAIL, FIN, job["id"], b"host")
-            return
-        ln = r.headers.get("Content-Length")
-        self.send(NET_HEAD, FIN, job["id"], json.dumps({"status": code, "len": int(ln) if ln else -1, "url": final}).encode())
-        sent, t0 = 0, time.time()
-        while True:
-            d = r.read(1024)
-            if not d:
-                break
-            with job["cv"]:
-                while not job["cancel"] and sent + len(d) - job["acked"] > NET_WINDOW:
-                    if not job["cv"].wait(30):
-                        self.send(NET_FAIL, FIN, job["id"], b"stalled")
-                        return
-            if job["cancel"]:
-                print("  net: cancelled by the board at %d bytes" % sent)
-                return
-            self.send(NET_DATA, 0, job["id"], d)
-            sent += len(d)
-        self.send(NET_DATA, FIN, job["id"])
-        dt = time.time() - t0
-        print("  net: %d %d bytes in %.1f s" % (code, sent, dt))
 
     # ---- control and HTTP ----------------------------------------------------
     def hello(self):
         p = {"app": "usb_link.py"}
-        if self.net:
-            p["net"] = 1
         self.send(HELLO, payload=json.dumps(p).encode())
         try:
             t, p = self.ctl.get(timeout=3)
@@ -602,7 +519,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "hello"
     if cmd == "cable":
         sys.exit(cable(int(sys.argv[2]) if len(sys.argv) > 2 else 30))
-    link = Link(net=cmd == "gateway")
+    link = Link()
     info = link.hello()
     print("HELLO", info)
     if cmd == "reboot":
@@ -623,18 +540,43 @@ def main():
         print("coredump:", status, "%d bytes" % len(body))
         if status.split()[1:2] == ["200"]:
             open(out + "-coredump.bin", "wb").write(body)
+    elif cmd == "save":
+        # GETs in one session (tools/car_report.sh): each body whole into DIR/file,
+        # one "path code bytes" line each; the last words into DIR/lastwords.txt.
+        # /api/logs: every page of the ring, one JSON page a line.
+        out = sys.argv[2]
+        os.makedirs(out, exist_ok=True)
+        time.sleep(1)
+        open(os.path.join(out, "lastwords.txt"), "wb").write(bytes(link.lastwords))
+        for spec in sys.argv[3:]:
+            path, _, name = spec.rpartition("=") if "=" in spec else (spec, "", "")
+            try:
+                if path == "/api/logs":
+                    # The log ring, 200 lines a page: follow "next" while "more"; one page a line.
+                    pages, since = [], 0
+                    for _ in range(100):
+                        status, hdr, page = split(link.request("GET", "/api/logs?since=%d" % since, timeout_s=20))
+                        pages.append(page)
+                        j = json.loads(page)
+                        if not j.get("more") or j.get("next", since) == since:
+                            break
+                        since = j["next"]
+                    body = b"\n".join(pages) + b"\n"
+                else:
+                    status, hdr, body = split(link.request("GET", path, timeout_s=20))
+            except Exception as e:
+                print(path, "000", type(e).__name__)
+                continue
+            open(os.path.join(out, name or path.strip("/").replace("/", "_")), "wb").write(body)
+            print(path, (status.split() + ["000", "000"])[1], len(body))
     elif cmd == "get":
         status, hdr, body = split(link.request("GET", sys.argv[2]))
         print(status)
         print(body.decode("utf-8", "replace")[:4000])
     elif cmd == "bench":
         t0 = time.time()
-        status, hdr, body = split(link.request("GET", "/", timeout_s=30))
-        dt = time.time() - t0
-        print(status, "%d bytes in %.2f s = %.0f kB/s" % (len(body), dt, len(body) / dt / 1024))
-        t0 = time.time()
         for _ in range(20):
-            link.request("GET", "/api/alerts?since=0")
+            link.request("GET", "/api/status")
         print("small request round trip: %.0f ms" % ((time.time() - t0) / 20 * 1000))
         t0 = time.time()
         link.send(PING, payload=b"x")
@@ -655,26 +597,14 @@ def main():
             except queue.Empty:
                 pass
     elif cmd == "watch":
-        # The board's status over the link every 5 s, for N s (WiFi may be off).
+        # The board's status over the link every 5 s, for N s.
         end = time.time() + (int(sys.argv[2]) if len(sys.argv) > 2 else 60)
         while time.time() < end:
             st = link.get_json("/api/status")
-            print(time.strftime("%H:%M:%S"), "wifi", st.get("mode"), "heap", st.get("heap"), "up", st.get("uptimeMs"))
+            print(time.strftime("%H:%M:%S"), "heap", st.get("heap"), "up", st.get("uptimeMs"))
             for _ in range(5):
                 link.send(PING, payload=b"")
                 time.sleep(1)
-    elif cmd == "gateway":
-        what = sys.argv[2] if len(sys.argv) > 2 else ""
-        if what == "check":
-            print("check:", link.post_json("/api/fw/check", {})[0])
-        while True:
-            link.send(PING, payload=b"")
-            time.sleep(1)
-            if what == "check":
-                fw = link.get_json("/api/fw")
-                print("  fw:", {k: fw.get(k) for k in ("phase", "latest", "err", "got", "size")})
-                if fw.get("phase") not in ("checking", "downloading", "verifying"):
-                    break
     print("bad frames:", link.bad)
     close(link)
 
