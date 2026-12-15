@@ -108,7 +108,7 @@ namespace Vehicle
         bool fresh(uint8_t s, uint32_t nowMs, uint32_t maxAgeMs) const {
             if (s >= SIG_COUNT) return false;
             if (_pinned[s]) return true;                 // a pinned value never goes stale
-            return _ts[s] != 0 && (uint32_t)(nowMs - _ts[s]) <= maxAgeMs;
+            return _ts[s] != 0 && since(_ts[s], nowMs) <= maxAgeMs;
         }
         int32_t get(uint8_t s, int32_t fallback = 0) const {
             if (s >= SIG_COUNT) return fallback;
@@ -124,7 +124,16 @@ namespace Vehicle
         uint32_t ageMs(uint8_t s, uint32_t nowMs) const {
             if (s >= SIG_COUNT) return NEVER;
             if (_pinned[s]) return 0;
-            return _ts[s] ? (uint32_t)(nowMs - _ts[s]) : NEVER;
+            return _ts[s] ? since(_ts[s], nowMs) : NEVER;
+        }
+        // A reader on another task takes its `now` first and reads the state
+        // after: the car task may stamp a value in between, later than that
+        // `now`. Such a value is brand new (0), not 49 days old (the bench,
+        // 2026-12-15: /api/map?live=1 ages 4294967293, the glass's STALE_MS
+        // checks reading a fresh value as stale).
+        static uint32_t since(uint32_t ts, uint32_t nowMs) {
+            const uint32_t d = nowMs - ts;
+            return (int32_t)d < 0 ? 0 : d;
         }
 
         static int32_t clamp(uint8_t s, int32_t v);

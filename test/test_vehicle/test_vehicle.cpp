@@ -91,6 +91,20 @@ void test_pin_beats_can_and_never_goes_stale()
     TEST_ASSERT_FALSE(s.fresh(SIG_OUT_TEMP, 9999999, 1000));
 }
 
+// A reader takes `now`, then the car task stamps a value: not stale.
+void test_a_value_stamped_after_the_readers_now_is_fresh()
+{
+    State s;
+    s.set(SIG_SPEED, 50, 10005);
+    TEST_ASSERT_EQUAL_UINT32(0, s.ageMs(SIG_SPEED, 10000));
+    TEST_ASSERT_TRUE(s.fresh(SIG_SPEED, 10000, 1000));
+    TEST_ASSERT_EQUAL_UINT32(5, s.ageMs(SIG_SPEED, 10010));
+    TEST_ASSERT_FALSE(s.fresh(SIG_SPEED, 12006, 1000));
+    // Across millis()'s wrap a later now is still a positive age.
+    s.set(SIG_SPEED, 51, 0xFFFFFFF0u);
+    TEST_ASSERT_EQUAL_UINT32(0x20, s.ageMs(SIG_SPEED, 0x10));
+}
+
 void test_pin_makes_an_unknown_signal_sendable()
 {
     State s;
@@ -1462,6 +1476,7 @@ int main(int, char**)
     RUN_TEST(test_the_migration_marker_reads_as_rpm_times_four_in_the_old_layout);
     RUN_TEST(test_pin_beats_can_and_never_goes_stale);
     RUN_TEST(test_pin_makes_an_unknown_signal_sendable);
+    RUN_TEST(test_a_value_stamped_after_the_readers_now_is_fresh);
     RUN_TEST(test_pin_is_clamped_to_the_signal_range);
     RUN_TEST(test_every_signal_has_metadata);
 
