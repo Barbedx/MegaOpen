@@ -372,18 +372,43 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
 # board's own stop-frame by Diag::allowed (src/diag/EngStop.h).
 TX_OWNER = 'src/bus/Mcp2518Source.cpp'
 TX_CALLERS = {'src/app/CarDiag.cpp'}
+# The ONE exclusion: src/canprobe/ is the bench wire probe (env:t2can_canprobe,
+# src/canprobe/CanProbe.h), a test image for a board on the desk that floods
+# both ports by design. That no other MegaOpen env compiles it is checked below.
+CANPROBE = 'src/canprobe/'
 for dirpath, _, files in os.walk(os.path.join(ROOT, 'src')):
     for fn in files:
         if not fn.endswith(('.cpp', '.h')):
             continue
         rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, '/')
         src = strip_comments(read(rel))
-        if rel != TX_OWNER:
+        if rel != TX_OWNER and not rel.startswith(CANPROBE):
             check(rel, src, r'\bNormal20B\b|\bg_can\s*\.\s*tryToSend\b',
                   'CAN A is listen-only: normal mode and sending live in Mcp2518Source only')
         if rel not in TX_CALLERS:
             check(rel, src, r'\bMcp2518Source\b[^;]*\.\s*(send|setTransmit)\s*\(',
                   'only CarDiag transmits on CAN A (the app through the firewall, src/diag/ObdGate.h; the stop-frame, src/diag/EngStop.h)')
+# ... and the price of that exclusion: only env:t2can_canprobe builds src/canprobe/.
+import configparser
+_pio = configparser.ConfigParser(interpolation=None, strict=False)
+_pio.read(os.path.join(ROOT, 'platformio.ini'), encoding='utf-8')
+def _src_filter(sec, depth=0):
+    if _pio.has_option(sec, 'build_src_filter'):
+        return _pio.get(sec, 'build_src_filter')
+    if depth < 5 and _pio.has_option(sec, 'extends'):
+        for parent in _pio.get(sec, 'extends').split(','):
+            f = _src_filter(parent.strip(), depth + 1)
+            if f is not None:
+                return f
+    return None
+for sec in _pio.sections():
+    if not sec.startswith('env:') or sec == 'env:t2can_canprobe':
+        continue
+    items = re.findall(r'[+-]<[^>]*>', _src_filter(sec) or '+<*>')
+    if ('+<*>' in items and '-<canprobe/>' not in items) or any(i.startswith('+<canprobe') for i in items):
+        problems.append('platformio.ini [%s]: builds src/canprobe/ (the bench wire probe transmits on CAN A; '
+                        'only env:t2can_canprobe takes it)' % sec)
+
 # CarDiag's one send() is sendFrame, and sendFrame goes only to the scheduler:
 # no frame of CarDiag's reaches the bus beside the ISO-TP and its checks.
 cd_src = strip_comments(read('src/app/CarDiag.cpp'))
