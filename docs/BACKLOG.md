@@ -267,6 +267,17 @@ where.
   The app's path (AVD + bridge, the board already in recovery) did not hit it in
   two runs. Still unread: the host side right after the recovery enumerates.
   Where: tools/usb_link.py (ota), src/link/UsbPipe.cpp.
+  **2026-12-15 (2.0.2 smoke, mo-8428): reproducible, not fixed by 2.0.1.**
+  A quick power-on (tools quickcycle: EN reset from the ROM's JTAG port) and
+  then `usb_link.py ota` from main: 17e92b55 failed 3 of 4 runs, 3fa9fd1b
+  failed the first run (D:/mo-build/fix201/ota-r*.log, otaB-r1.log). Three kinds:
+  main does not answer REBOOT in 5 s (`no RESULT`, it still goes to recovery);
+  the recovery's bulk OUT stalls mid-transfer (`Pipe error` at 30 %/80 %) and
+  its watchdog restarts it 30 s later (`wdt: ota: no data for 30 s at up 39 s,
+  784380 of 957232 B written`); once (boot 301) the recovery's link stayed dead
+  over 8 min, OUT accepted and no IN, with no watchdog restart, until a
+  1200-baud touch. After the restart a plain `ota` from recovery passes (13.7 s).
+  Without the power-on first, 20 reboots + HELLO and an OTA passed.
 - **2026-12-15 (2.0.0 release check B): Companion cannot flash the board
   through the recovery: its OTA_CHUNKs leave out of order.** AVD mo_bench +
   link_bridge, mo-4580 in recovery (dd5ebcf), app 1fbfdcd debug on the rc
