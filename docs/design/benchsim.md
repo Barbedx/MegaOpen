@@ -43,6 +43,19 @@ that keeps it valid for a listening node. On the TWAI the car role runs in
 NO_ACK (self-test) mode. Both still receive and ACK the DUT's requests when it
 switches to normal mode for a diagnostic read.
 
+**When the wire itself is in doubt** (nothing heard either way, `nobody
+ACKs`, TEC climbing on both boards): the wire probe. `wire flood
+both|twai|mcp` sends `5E1` from this board's TWAI and `5E2` from its
+MCP2518FD (one shot, NO_ACK on the TWAI); `wire listen` samples GPIO6 and puts
+the MCP in ListenOnly in turns and names the ids heard (`5D1` = the DUT's
+TWAI, `5D2` = the DUT's MCP, sent by the DUT's probe image
+`env:t2can_canprobe`); `wire cap` prints this side's capture, `wire
+contention`, `wire self`, `wire echo`, `wire mcpinfo`, `wire mcplisten`, `wire
+off`. `tools/canprobe/drive.py` (MegaOpen's repo, `feat/2.0-impl`) runs both
+sides and prints `ok` / `inverted signal` / `no edges` per port;
+`tools/canprobe/README.md` reads the result, with the bench's own swapped
+CANH/CANL of 2026-12-15 as the example.
+
 ## What is emulated
 
 * **Car broadcast** (`mode drive`): the ids of `src/vehicle/decode_defaults.inc`
