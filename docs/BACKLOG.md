@@ -17,6 +17,34 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-15 (recovery watchdogs): a panic in the recovery image writes its
+  coredump where main's lives.** The prebuilt SDK writes an ELF coredump to
+  the `coredump` partition on every panic, in either image; the recovery's
+  task WDT now panics on a hang (§14 1b), so after it the main image's next
+  boot (src/app/BootLog.cpp) reports that dump as main's last crash and the
+  app decodes it against main's ELF: wrong task names, wrong backtrace, and
+  main's own earlier dump is gone. Not changed (the SDK's config is baked in).
+  Where: src/app/BootLog.cpp (could check the dump's ELF sha against its own),
+  src/recovery/RecoveryWatch.cpp.
+- **2026-12-15: the cause of the recovery's USB-OTA wedge is still open**
+  (the finding on bench/canprobe 25e8767; watchdogs added, see Done). Ruled
+  out by the prebuilt sdkconfig (Arduino 2.0.17's: interrupt WDT on both
+  CPUs, task WDT panic on IDLE0, 5 s): a frozen CPU, interrupts off, core 0
+  starved, a stuck flash op (the loop writes on core 1, ipc0 spins on core 0
+  and would starve IDLE0). Left, unproven: (1) `usbd` (priority 24,
+  unpinned) blocked in `arduino_usb_event_post(..., portMAX_DELAY)` with
+  Arduino's 5-deep USB event queue full; USBCDC's `_onUnplugged` posts into
+  that queue from its own task (a self-deadlock once it is full; needs the
+  CDC port open, DTR); (2) the DWC2 OUT endpoint touched from two cores at
+  once: UsbPipe's `kick()` zero-length read and flush run on the loop task
+  (core 1) while `usbd` and the USB ISR (core 0) work the same endpoint, the
+  race UsbPipe.cpp already documents; libusb on Windows says `Pipe error`
+  for ERROR_GEN_FAILURE, i.e. the device stopped answering, not a STALL we
+  sent. The AP going away is explained by neither. Next time: the new
+  `[wdt]` line and HELLO `reset` say which watchdog fired; a CDC console on
+  COM4 open during the OTA would keep the last lines.
+  Where: src/link/UsbPipe.cpp, src/recovery/RecoveryLink.cpp, the core's
+  cores/esp32/USB.cpp / USBCDC.cpp.
 - **2026-12-15 (2.0 rc work on mo-4580): `/api/logs?since=0` over the USB
   link never ends.** `usb_link.py get`-style request of it on the rc main
   (boot 1987, ~110 lines in the ring): the chunked reply stops after 5213
@@ -2524,6 +2552,17 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 
 ## Done
 
+- **The recovery image hung for good after a broken USB OTA** (finding
+  2026-12-15, bench/canprobe 25e8767; cause still open, see Findings). The
+  hang now becomes a restart into recovery (docs/design/megaopen-2.0.md §14
+  1b): task WDT 5 s with panic on the loop task, IDLE0 and IDLE1; liveness
+  probes through `usbd`'s queue and httpd's work queue; the AP checked; the
+  OTA session's 30 s idle timeout also restarts the image; an unfinished
+  transfer erases ota_0's first sector (`main` false across the reset). All
+  of it lands in recovery again with its `why`; main's crash counter never
+  sees it. `src/boot/RecoveryGuard.h` (tested in `test_boot`),
+  `src/recovery/RecoveryWatch.cpp`, `OtaFlash.cpp`, `RecoveryLink.cpp`.
+  Built (env:recovery, env:t2can), host-tested; not yet on a board.
 - **The rc main's first boot after an OTA panicked: ipc0 overflowed**
   (finding 2026-12-15, boot 1979; `41d31e2`). Root cause: the car task's
   first `attachInterrupt` (ACAN2517FD::begin, from Mcp2518Source::begin)

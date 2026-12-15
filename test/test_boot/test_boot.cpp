@@ -4,6 +4,7 @@
 #include <vector>
 #include "boot/BootLogic.h"
 #include "boot/OtaSession.h"
+#include "boot/RecoveryGuard.h"
 #include "boot/RecoveryProto.h"
 #include "link/LinkFrame.h"
 
@@ -483,6 +484,125 @@ void test_the_link_leaves_the_pages_upload_alone()
     TEST_ASSERT_TRUE(s.active);
 }
 
+// ---- the recovery image's own watchdogs (§14, 1b) ---------------------------------
+
+// Every way the recovery image itself goes down (its task WDT, a panic, the
+// interrupt WDT, a liveness restart, the app's REBOOT 0) starts it again, with
+// the why it had: only a Manual entry at a power-on or brown-out goes to main.
+void test_recovery_resets_keep_recovery_and_why()
+{
+    const int own[] = {3 /*sw*/, 4 /*panic*/, 5 /*int_wdt*/, 6 /*task_wdt*/, 7 /*wdt*/, 12, 13, 14 /*usb, jtag...*/};
+    const Why whys[] = {Why::Manual, Why::Crashes, Why::None};
+    for (Why w : whys) {
+        for (int r : own) {
+            const RecoveryStart s = onRecoveryStart(w, sortReset(r), true);
+            TEST_ASSERT_FALSE_MESSAGE(s.toMain, resetName(r));
+            TEST_ASSERT_TRUE(s.why == w);
+        }
+    }
+    TEST_ASSERT_TRUE(sortReset(6) == Reset::Crash);
+    TEST_ASSERT_TRUE(sortReset(3) == Reset::Soft);
+}
+
+// Main's crash counter never sees recovery's resets: main's way back from
+// recovery is esp_restart() (Soft), which clears a count it may have kept.
+void test_a_recovery_hang_does_not_count_in_main()
+{
+    CrashMem m = fresh();
+    onMainBoot(m, Reset::PowerOn, 42);
+    onMainBoot(m, Reset::Crash, 42);
+    TEST_ASSERT_EQUAL(2, onMainBoot(m, Reset::Crash, 42).count);
+    onLeave(m);                                   // main leaves for recovery
+    // ... recovery hangs, its WDT resets it (recovery runs again) ...
+    const CrashVerdict v = onMainBoot(m, Reset::Soft, 42);   // "start main"
+    TEST_ASSERT_TRUE(v.act == Act::Run);
+    TEST_ASSERT_EQUAL(0, v.count);
+}
+
+void test_liveness_probes_and_goes_stale()
+{
+    using namespace RecoveryGuard;
+    using Do = Liveness::Do;
+    Liveness l(USB_STALE_MS, 0);
+    l.begin(1000, 7);
+    TEST_ASSERT_TRUE(l.pass(1000 + PROBE_MS - 1, 7, false) == Do::Nothing);
+    TEST_ASSERT_TRUE(l.pass(1000 + PROBE_MS, 7, false) == Do::Probe);
+    // Outstanding and no resend: nothing until it answers or goes stale.
+    TEST_ASSERT_TRUE(l.pass(2400, 7, false) == Do::Nothing);
+    TEST_ASSERT_TRUE(l.pass(2500, 8, false) == Do::Nothing);           // answered at 2500
+    TEST_ASSERT_TRUE(l.pass(2000 + PROBE_MS, 8, false) == Do::Probe);  // PROBE_MS after the last
+    TEST_ASSERT_TRUE(l.pass(2500 + USB_STALE_MS - 1, 8, false) == Do::Nothing);
+    TEST_ASSERT_TRUE(l.pass(2500 + USB_STALE_MS, 8, false) == Do::Stale);
+    TEST_ASSERT_EQUAL_UINT32(USB_STALE_MS, l.silentMs(2500 + USB_STALE_MS));
+    // Signed: a `now` taken before the answer's stamp is not 49 days of silence.
+    Liveness k(USB_STALE_MS, 0);
+    k.begin(5000, 0);
+    TEST_ASSERT_TRUE(k.pass(4990, 0, false) == Do::Nothing);
+}
+
+void test_liveness_resends_a_lost_probe_and_excuses_a_busy_task()
+{
+    using namespace RecoveryGuard;
+    using Do = Liveness::Do;
+    Liveness w(WEB_STALE_MS, WEB_RESEND_MS);
+    w.begin(0, 0);
+    TEST_ASSERT_TRUE(w.pass(PROBE_MS, 0, false) == Do::Probe);
+    TEST_ASSERT_TRUE(w.pass(PROBE_MS + WEB_RESEND_MS - 1, 0, false) == Do::Nothing);
+    TEST_ASSERT_TRUE(w.pass(PROBE_MS + WEB_RESEND_MS, 0, false) == Do::Probe);   // lost: again
+    // A page upload holds httpd for longer than WEB_STALE_MS: excused while open.
+    uint32_t t = 0;
+    for (; t < 3 * WEB_STALE_MS; t += 1000) TEST_ASSERT_TRUE(w.pass(t, 0, true) != Do::Stale);
+    // Closed (the session's timeout, or the upload's end): the clock starts there.
+    TEST_ASSERT_TRUE(w.pass(t + WEB_STALE_MS - 1001, 0, false) != Do::Stale);
+    TEST_ASSERT_TRUE(w.pass(t - 1000 + WEB_STALE_MS, 0, false) == Do::Stale);
+}
+
+void test_a_liveness_restart_waits_for_an_open_transfer()
+{
+    using namespace RecoveryGuard;
+    TEST_ASSERT_TRUE(restartNow(true, false));
+    TEST_ASSERT_FALSE(restartNow(true, true));
+    TEST_ASSERT_FALSE(restartNow(false, false));
+}
+
+void test_the_ap_watch()
+{
+    using namespace RecoveryGuard;
+    ApWatch a;
+    a.begin(false);                           // never came up: never restarts
+    for (int i = 0; i < 10; ++i) TEST_ASSERT_FALSE(a.check(false));
+    a.begin(true);
+    TEST_ASSERT_FALSE(a.check(false));
+    TEST_ASSERT_FALSE(a.check(true));         // a blip clears
+    TEST_ASSERT_FALSE(a.check(false));
+    TEST_ASSERT_TRUE(a.check(false));         // AP_LOST_LIMIT in a row
+    static_assert(AP_LOST_LIMIT == 2, "the steps above");
+}
+
+// The session's idle timeout counts from the last chunk, not the begin: a
+// transfer that keeps sending is never closed, one that stops is, once, and
+// the sink is aborted (on the chip: the slot's first sector erased).
+void test_ota_timeout_counts_from_the_last_chunk()
+{
+    FakeSink s;
+    OtaSession o(s);
+    uint8_t sha[32] = {}, d[4] = {1, 2, 3, 4};
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).ok());
+    uint32_t t = 0, off = 0;
+    for (int i = 0; i < 20; ++i) {
+        t += OtaSession::TIMEOUT_MS - 1;
+        TEST_ASSERT_FALSE(o.tick(t));
+        TEST_ASSERT_TRUE(o.chunk(L, off, d, 4, t).ok());
+        off += 4;
+    }
+    TEST_ASSERT_FALSE(o.tick(t + OtaSession::TIMEOUT_MS - 1));
+    TEST_ASSERT_TRUE(o.tick(t + OtaSession::TIMEOUT_MS));
+    TEST_ASSERT_FALSE(o.open());
+    TEST_ASSERT_TRUE(s.aborted);
+    TEST_ASSERT_FALSE(s.active);
+    TEST_ASSERT_FALSE(o.tick(t + 2 * OtaSession::TIMEOUT_MS));   // said once
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -508,5 +628,12 @@ int main(int, char**)
     RUN_TEST(test_ota_over_the_link_then_main);
     RUN_TEST(test_a_new_hello_closes_a_transfer);
     RUN_TEST(test_the_link_leaves_the_pages_upload_alone);
+    RUN_TEST(test_recovery_resets_keep_recovery_and_why);
+    RUN_TEST(test_a_recovery_hang_does_not_count_in_main);
+    RUN_TEST(test_liveness_probes_and_goes_stale);
+    RUN_TEST(test_liveness_resends_a_lost_probe_and_excuses_a_busy_task);
+    RUN_TEST(test_a_liveness_restart_waits_for_an_open_transfer);
+    RUN_TEST(test_the_ap_watch);
+    RUN_TEST(test_ota_timeout_counts_from_the_last_chunk);
     return UNITY_END();
 }

@@ -141,7 +141,15 @@ namespace Rec
         }
         {
             Locked l;
-            if (s_proto->tick(now)) LOGW("ota", "no OTA frame for 30 s: the transfer is closed");
+            // A transfer that died (its writer went quiet) leaves a fresh
+            // recovery: whatever stopped it, a wedged USB controller or a lost
+            // WiFi client, starts again (docs/design/megaopen-2.0.md §14, 1b).
+            // The slot is half written: main stays invalid, the image stays.
+            if (s_proto->tick(now)) {
+                LOGW("ota", "no OTA data for %lu s: the transfer is closed; restarting the recovery image",
+                     (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000));
+                if (!restartPending()) restartSoon(Restart::Same);
+            }
             const auto rs = s_proto->restart();
             if (rs != Boot::RecoveryProto::Restart::None && (int32_t)(now - s_proto->restartAt()) >= 0) {
                 if (!s_restartAsked) {

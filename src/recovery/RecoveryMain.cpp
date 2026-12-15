@@ -101,6 +101,8 @@ namespace Rec
         s_restart = (int)r;
     }
 
+    bool restartPending() { return s_restart >= 0; }
+
     size_t statusJson(char* out, size_t cap)
     {
         uint32_t written = 0, size = 0;
@@ -159,9 +161,11 @@ void setup()
     linkBegin();
     WiFi.persistent(false);
     WiFi.mode(WIFI_AP);
-    WiFi.softAP(s_facts.ssid, pass);
-    LOGI("wifi", "AP \"%s\" at http://%s/", s_facts.ssid, WiFi.softAPIP().toString().c_str());
+    const bool apUp = WiFi.softAP(s_facts.ssid, pass);
+    LOGI("wifi", "AP \"%s\" at http://%s/%s", s_facts.ssid, WiFi.softAPIP().toString().c_str(),
+         apUp ? "" : " (did not start)");
     webBegin();
+    watchBegin(apUp);
 }
 
 void loop()
@@ -169,6 +173,7 @@ void loop()
     using namespace Rec;
     const uint32_t now = millis();
     linkPass(now);
+    watchPass(now);
     if (s_restart >= 0 && (int32_t)(now - s_restartAt) >= 0) {
         const bool main = s_restart == (int)Restart::Main;
         LOGW("boot", "restarting %s", main ? "into the main image" : "the recovery image");

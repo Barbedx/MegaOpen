@@ -18,6 +18,7 @@ namespace Rec
         constexpr size_t BUF = 1024;   // the chunk the session takes (OtaSession::CHUNK_MAX rounds it)
         uint8_t s_buf[BUF];            // one upload at a time: the session says busy to a second
         constexpr Boot::OtaSession::Who PAGE = Boot::OtaSession::Who::Page;
+        httpd_handle_t s_httpd = nullptr;
 
         bool header(httpd_req_t* r, const char* name, char* out, size_t cap)
         {
@@ -189,5 +190,11 @@ namespace Rec
             {"/start-main", HTTP_POST, startMain, nullptr},
         };
         for (const auto& u : uris) httpd_register_uri_handler(h, &u);
+        s_httpd = h;
+    }
+
+    bool webQueue(void (*fn)(void*))
+    {
+        return s_httpd && httpd_queue_work(s_httpd, fn, nullptr) == ESP_OK;
     }
 }

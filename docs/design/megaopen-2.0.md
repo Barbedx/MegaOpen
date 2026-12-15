@@ -558,6 +558,40 @@ above disagree, this section wins.
    **Entry: three restarts.** No button. After three restarts the board
    starts the recovery image instead of the main one (what counts as a
    restart: decision 2).
+1b. **Recovery has its own watchdogs (2026-12-15).** A USB OTA into
+   mo-4580's recovery broke at 30 % (`[Errno 32] Pipe error` on the PC) and
+   the image hung for good: enumerated but deaf on USB, its AP gone, no reset.
+   The cause was not found (no log survived: recovery keeps none, and the
+   COM port was dead). What is known: the prebuilt SDK already panics on the
+   interrupt WDT (both CPUs) and on the task WDT for IDLE0, so neither core
+   was frozen and core 0 was not starved; what nobody watched was the loop
+   task (the link, the OTA timeout), IDLE1, TinyUSB's `usbd` task (priority
+   24, unpinned; it posts every USB event to Arduino's 5-deep event queue
+   with `portMAX_DELAY`) and httpd. Now (`src/boot/RecoveryGuard.h`, pure,
+   tested in `test_boot`; `src/recovery/RecoveryWatch.cpp`):
+   - the task WDT, 5 s, panic, on the loop task, IDLE0 and IDLE1; the loop
+     gives IDLE1 a tick every 500 ms (a transfer can keep it busy throughout);
+   - a probe every second through `usbd`'s own queue (`usbd_defer_func`) and
+     httpd's work queue; `usbd` silent 5 s, or httpd 30 s (excused while the
+     page's upload is open), restarts the image; the AP is checked every 5 s
+     (the driver in AP mode and answering), lost twice: restart (only an AP
+     that came up at start is watched, so a board without one does not loop);
+   - a liveness restart waits while a transfer is open: the session's own
+     idle timeout (30 s with no data) closes it, and that timeout now also
+     restarts the image, so whatever wedged the transfer (the USB controller,
+     a lost WiFi client) starts clean;
+   - a transfer that ends unfinished (timeout, abort, a refused image) erases
+     ota_0's first sector, so `main` stays false, this boot and the next; a
+     reset in the middle leaves an image whose hash fails `esp_image_verify`
+     the same.
+   Every one of these lands in recovery again: otadata still points at
+   factory until a verified image is activated, and `onRecoveryStart` keeps
+   recovery after `task_wdt`, `panic` or `sw` with the stored `why` (only a
+   Manual entry at a power-on or brown-out goes back to main). Main's crash
+   counter never sees them (main's RTC record is not touched; main is started
+   from recovery by esp_restart(), which clears it). The restart is said in
+   the log (`[wdt] ... restarting the recovery image`) and as HELLO `reset`
+   (`task_wdt` / `panic` for the WDT, `sw` for a liveness restart).
 2. **What counts as a restart: crashes only, plus a manual way from the
    app.** The counter (RTC no-init RAM, no flash writes) counts resets by
    panic, task WDT or interrupt WDT that came before 60 s of uptime; power-on

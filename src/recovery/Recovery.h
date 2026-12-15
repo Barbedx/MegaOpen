@@ -45,6 +45,7 @@ namespace Rec
     // to boot.
     static constexpr uint32_t RESTART_MS = 300;
     void restartSoon(Restart r);
+    bool restartPending();
 
     // The page's HELLO-like facts, as JSON.
     size_t statusJson(char* out, size_t cap);
@@ -54,4 +55,11 @@ namespace Rec
     void linkPass(uint32_t now);
     // RecoveryWeb.cpp
     void webBegin();
+    // Runs `fn` on the httpd task (its work queue); false with no httpd.
+    bool webQueue(void (*fn)(void*));
+    // RecoveryWatch.cpp: the image's own watchdogs (Boot::RecoveryGuard).
+    // After the AP and httpd started; `apUp`: the AP came up.
+    void watchBegin(bool apUp);
+    // The loop, every pass.
+    void watchPass(uint32_t now);
 }

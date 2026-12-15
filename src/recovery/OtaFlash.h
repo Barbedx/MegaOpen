@@ -28,6 +28,7 @@ namespace Rec
         esp_ota_handle_t         _h = 0;
         bool                     _open = false;
         bool                     _touched = false;
+        bool                     _wrote = false;   // this transfer wrote bytes
         mbedtls_sha256_context   _sha;
     };
 }
