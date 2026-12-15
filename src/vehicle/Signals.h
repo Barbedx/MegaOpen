@@ -315,6 +315,11 @@ namespace Vehicle
         SIG_IND_CUR_R,
         SIG_ENG_DTC_N,
         SIG_ENG_BATT,          // V x100
+        // The boost over the atmosphere, bar x100: the S3000's 21 A0
+        // «Pression de suralimentation» less its atmosphere (1047 - 3.7 x
+        // «Dépression altimétrique»), set by the app's engine watch (2026-12-15).
+        // One id taken from the user slots (53 -> 52).
+        SIG_BOOST,
         // The other blocks' fault-code counts (owner 2026-12-14; since 2.0
         // the app polls them and sets these). Eleven ids taken from the user
         // slots (64 -> 53).
@@ -332,7 +337,7 @@ namespace Vehicle
         // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
         // their own (owner 2026-12-14), named at run time by the car file's
         // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
-        // ids a byte has left beside the 53 user slots.
+        // ids a byte has left beside the 52 user slots.
         SIG_DDT_0,
         SIG_DDT_LAST = SIG_DDT_0 + 5,
 
@@ -341,7 +346,7 @@ namespace Vehicle
         // not exist: its name is "" and no list shows it. Last: everything
         // saved names a signal by NAME, so their ids may move.
         SIG_USER_0,
-        SIG_USER_LAST = SIG_USER_0 + 52,
+        SIG_USER_LAST = SIG_USER_0 + 51,
 
         SIG_COUNT
     };

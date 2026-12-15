@@ -169,12 +169,26 @@ def _unzig(z):
     return (z >> 1) ^ -(z & 1)
 
 
+def seg_span(blob, off, seg_len):
+    """The bytes the segment at off really spans. A copy taken while the
+    segment grew keeps the header's segLen of that moment (mo-4580 boot 2151:
+    13001 of 65515 bytes): when no segment starts at off + segLen, it runs to
+    the next MOCAP2 header or the end of the blob."""
+    nxt = blob.find(MAGIC2, off + HEADER2_SIZE)
+    span = (nxt if nxt >= 0 else len(blob)) - off
+    if seg_len and seg_len < span and blob[off + seg_len:off + seg_len + len(MAGIC2)] != MAGIC2:
+        return span
+    return seg_len
+
+
 def read_segment(blob, off=0, path=None):
     """One v2 segment at blob[off:]: (header, [Rec], whole). A segment cut
-    short gives the records up to its last whole one and whole=False."""
+    short gives the records up to its last whole one and whole=False. A stale
+    segLen (seg_span) is read as the bytes the segment really spans."""
     h = Header(blob[off:off + HEADER2_SIZE])
     if h.version != 2:
         raise ValueError("not a v2 segment")
+    h.seg_len = seg_span(blob, off, h.seg_len)
     avail = len(blob) - off
     end = off + (h.seg_len if h.seg_len and h.seg_len <= avail else avail)
     whole = bool(h.seg_len) and h.seg_len <= avail
@@ -925,6 +939,14 @@ def selftest_v2(tmp):
         assert len(got) >= last and all(same(a, b) for a, b in zip(recs, got)), cut
         last = len(got)
     assert last == len(recs)
+    # A copy taken while the segment grew: its segLen says less than it holds
+    # (mo-4580 boot 2151), alone and before another segment.
+    stale = bytearray(GOLDEN_V2)
+    struct.pack_into("<I", stale, 68, HEADER2_SIZE + 9)
+    for blob in (bytes(stale), bytes(stale) + GOLDEN_V2):
+        hs, got = read_segments(blob)
+        assert len(hs) == blob.count(MAGIC2) and len(got) == len(recs) * len(hs), (len(hs), len(got))
+        assert all(same(a, b) for a, b in zip(recs, got))
 
 
 def cmd_selftest(_a):

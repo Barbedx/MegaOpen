@@ -1376,6 +1376,12 @@ void test_diag_signals_have_names()
     TEST_ASSERT_EQUAL_UINT8(SIG_ENG_BATT, sigByName("eng_batt"));
     TEST_ASSERT_TRUE(fromDiag(SIG_ENG_BATT));
     TEST_ASSERT_TRUE(SIG_ENG_BATT < SIG_USER_0);
+    // the boost the app reads from 21 A0 (2026-12-15): a diagnostic signal, bar x100
+    TEST_ASSERT_EQUAL_UINT8(SIG_BOOST, sigByName("boost"));
+    TEST_ASSERT_TRUE(fromDiag(SIG_BOOST));
+    TEST_ASSERT_EQUAL_INT32(-100, meta(SIG_BOOST).min);
+    TEST_ASSERT_EQUAL_UINT8(2, meta(SIG_BOOST).decimals);
+    TEST_ASSERT_EQUAL_UINT8(52, USER_SIGNALS);
 }
 
 // CAN architecture step 6: where a value came from, as the writer recorded it.
