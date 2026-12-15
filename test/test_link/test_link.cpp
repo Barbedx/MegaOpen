@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "link/LinkFrame.h"
+#include "link/UsbFifo.h"
 
 // The USB link's frames (docs/design/usb-link.md): what the app and the board
 // both have to agree on byte for byte.
@@ -196,6 +197,26 @@ void test_board_name_is_a_copy()
     TEST_ASSERT_EQUAL_STRING("", n.c_str());
 }
 
+// mo-4580, 2.0.0 main, read at mount (the `[usb] IN FIFOs` line): GRXFSIZ 52
+// words; DIEPTXF1 set by the driver, DIEPTXF2 (the CDC console's EP 0x84
+// sends from FIFO 2) left at its power-on 0x01000300: 256 words from word
+// 0x300, past the 256-word RAM; while the console was read the link's IN
+// died and OUT/SETUP broke.
+void test_usb_in_fifos_as_the_board_had_them_overlap()
+{
+    const uint32_t rx = 0x44 - UsbFifo::EP0_WORDS;   // FIFO 1 starts right after FIFO 0
+    const uint32_t board[4] = {0x002F0044, 0x01000300, 0x01000400, 0x002F0073};
+    TEST_ASSERT_FALSE(UsbFifo::clear(board, rx, 2));   // outside the FIFO RAM
+    TEST_ASSERT_FALSE(UsbFifo::clear(board, rx, 3));
+    uint32_t fixed[4];
+    for (uint8_t f = 1; f <= 4; ++f) fixed[f - 1] = UsbFifo::want(rx, f);
+    const uint32_t after[4] = {0x002F0044, 0x002F0073, 0x002F00A2, 0x002F00D1};   // the board's line after the fix
+    TEST_ASSERT_EQUAL_HEX32_ARRAY(after, fixed, 4);
+    for (uint8_t f = 1; f <= 4; ++f) TEST_ASSERT_TRUE(UsbFifo::clear(fixed, rx, f));
+    TEST_ASSERT_EQUAL_HEX32(board[0], fixed[0]);   // FIFO 1 was right: kept
+    TEST_ASSERT_EQUAL_HEX32(0u, UsbFifo::want(250, 1));   // no room: nothing written
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -211,5 +232,6 @@ int main(int, char**)
     RUN_TEST(test_usb_filler_on_packet_boundaries);
     RUN_TEST(test_hello_ack_never_ends_on_a_packet);
     RUN_TEST(test_board_name_is_a_copy);
+    RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
     return UNITY_END();
 }
