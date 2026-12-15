@@ -2463,6 +2463,16 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
 
 ## Done
 
+- **HELLO_ACK's `name` was garbage** (finding 2026-12-15; `722ec31`,
+  feat/bench-avd): `main.cpp` setup() built the name in `char name[40]` on
+  its stack and `Link::Session::begin` kept the pointer, so HELLO_ACK sent
+  whatever later reused that stack. The session now owns a copy
+  (`Link::BoardName`, 40 B; `test_board_name_is_a_copy`). Audited: the other
+  stored `const char*` (task names, the recovery's `Facts::ssid`) are
+  literals or static storage. `tools/usb_link.py` and the app
+  (`Mo.helloJson`, `MoTest.aHelloWithABadNameStillReads`) read a name that
+  is no UTF-8 with replacement characters instead of failing.
+
 - **The app crashed on its first poll: `ddt/x84.json.gz` not in the APK**
   (finding 2026-12-14; `05f9c0e`, feat/bench-avd): the build unpacks a `.gz`
   asset and drops the extension. The asset is `ddt/x84.json.gzip` end to end
