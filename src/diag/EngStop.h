@@ -67,6 +67,13 @@ namespace Diag
             void taken(uint32_t nowMs);
             // The waiting event is not read (switched off, a quiet bus, a fault).
             void drop() { _pend = Event::None; }
+            // The read taken for `e` got no codes (a timeout, a refusal, a
+            // negative reply): `e` waits again, read GAP_MS after that read,
+            // while its flag stays up and MAX allows. The car, 2026-12-15 (boot
+            // 2151): the only read went at the very crank -> run frame, timed
+            // out, and 0x551's lamp stayed on 7 more minutes with no codes read.
+            // False: the flag is down, MAX reads are done, or another waits.
+            bool retry(Event e);
 
             uint8_t run() const { return _run; }
             bool    flag181() const { return _f181; }

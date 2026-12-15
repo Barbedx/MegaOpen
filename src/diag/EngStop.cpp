@@ -78,6 +78,15 @@ namespace Diag
         // slot and the next GAP_MS (the bench, 2026-12-15: Check Injection
         // raised both flags; 0x181 was read at once, 0x551's read came 60 s
         // later with both flags long off, and the next real rise waited for it).
+        bool Trigger::retry(Event e)
+        {
+            if (_pend != Event::None || _reads >= MAX) return false;
+            const bool up = e == Event::Flag551 ? _f551 : e == Event::Flag181 ? _f181 : false;
+            if (!up) return false;
+            _pend = e;
+            return true;
+        }
+
         void Trigger::fell(Event e, Change& c)
         {
             if (_pend != e) return;
