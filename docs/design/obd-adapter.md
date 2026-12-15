@@ -197,7 +197,7 @@ Three tiers, checked on the SID (and the sub-function where it matters):
 
 | tier | services | default |
 | --- | --- | --- |
-| **read** | `10 C0`, `10 81` (sessions; not 10 85/FA/02 — programming), `3E`, `21`, `22`, `17`, `18`, `19`, `1A`, `12`, OBD modes 01–0A over physical id | **on** whenever the OBD adapter is on |
+| **read** | `10 C0`, `10 81` (sessions; not 10 85/FA/02 — programming), `3E`, `21`, `22`, `17`, `18`, `19`, `1A`, `12`, OBD modes 01–0A over physical id | **on** whenever the OBD adapter is on; the app's own DIAG_REQ to a physical pair also with it off (2.0, `megaopen-2.0.md` §14, 9b) |
 | **clear** | `14`, OBD mode 04 | a separate switch, off |
 | **write / actuators** | `2E`, `3B`, `30`, `2F`, `31`, `32`, `33`, `27` (security access, needed by some writes), `11` (ECU reset), `23` (read memory by address: any address, RAM and calibration; moved here by the review of 2026-12-13) | a separate switch, off; armed for 10 min from the web page, only with speed 0 (refused while moving, as `e.moving` does for captures), every request logged `W [obd]` with its bytes |
 | **never** | `34`–`37` (download/upload = flashing), `10` programming sessions, `28` (communication control), `85` (DTC setting), `1140` (RenScan blocks it too), 29-bit, broadcast ids | — |

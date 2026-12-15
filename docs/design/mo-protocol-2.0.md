@@ -336,9 +336,11 @@ frame leaves. The board answers the ECU's flow control and waits out
 | 12 | n | the request (SID first, no PCI) |
 
 **One request in flight** for the app (DIAG and the ELM session share it;
-the board: `Diag::ReqSlot`). The adapter off, a second request, a length or
-timeout out of range, `rx` not the pair, no memory: refused at once (one
-DIAG_RESP frame). The firewall (`Obd::check`, with the arm and the standing
+the board: `Diag::ReqSlot`). An ELM session with the adapter off, a second
+request, a length or timeout out of range, `rx` not the pair, no memory:
+refused at once (one DIAG_RESP frame). A DIAG_REQ of the read tier to a
+physical pair goes with the adapter off (`megaopen-2.0.md` §14, 9b); any other
+DIAG_REQ is refused `obd_off` then, when it leaves the queue. The firewall (`Obd::check`, with the arm and the standing
 as they are then) runs when the request leaves the queue, right before its
 first frame; its refusal comes the same way. A
 second while one runs: DIAG_RESP refused `obd_busy`. The board's own reads
