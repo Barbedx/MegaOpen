@@ -190,6 +190,14 @@ namespace CarFile
                 if ((o["pause"] | 0) == 300) o["pause"] = Vehicle::RuleSet::FUEL_LOW_PAUSE_S;
             }
         }
+        // 4: a saved rule set gains the factory's door rule (none = the factory
+        // set, which has it); one already named so is the owner's and stays.
+        if (v < 4 && car["rules"].is<JsonArray>()) {
+            JsonArray a = car["rules"].as<JsonArray>();
+            bool there = false;
+            for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", Vehicle::RuleSet::DOOR_OPEN);
+            if (!there && a.size() < Vehicle::RuleSet::MAX_ROWS) ruleRowTo(a.add<JsonObject>(), Vehicle::RuleSet::doorOpen());
+        }
         car["v"] = VERSION;
         return true;
     }

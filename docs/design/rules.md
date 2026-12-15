@@ -53,6 +53,11 @@ Two primitives, both pure data, both edited on «Мапа»:
    «Мало пального»    WHEN fuel_low rises                         DO popup   pause 300 s
                       (1.12.17: rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2)),
                        pause 1800 s: the lamp flickers in a low tank)
+   «Відчинені двері»  WHEN rises((door_fl || door_fr || door_rl || door_rr || boot)
+                                && (rpm > 400 || speed >= 5))     DO popup "Door open!"  pause 10 s
+                      (2.0, factory row `door_open`, RuleSet::doorOpen: once per open while the
+                       engine runs or the car moves; quiet parked with the engine off; car file v4
+                       adds it to a saved rule set)
    ```
 
    - **Condition**: `signal  op  value`, op = `>  <  =  ≠  rises  falls  changes

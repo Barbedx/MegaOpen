@@ -345,6 +345,40 @@ void test_the_factory_fuel_rule_waits_for_a_steady_lamp()
     TEST_ASSERT_EQUAL_STRING("fuel_low", e["rules"][1]["when"].as<const char*>());
 }
 
+// Version 4 (2.0): a saved rule set gains the factory's door rule; a set that
+// has a row named door_open (the owner's) keeps it as it is; no set stays none.
+void test_a_saved_rule_set_gains_the_door_rule()
+{
+    JsonDocument d;
+    deserializeJson(d, R"J({"v":3,"rules":[
+        {"name":"mine","on":true,"when":"speed > 100","pause":5,"do":[{"effect":"popup","arg":""}]}]})J");
+    JsonObject car = d.as<JsonObject>();
+    TEST_ASSERT_TRUE(CarFile::upgrade(car, -1, -1));
+    TEST_ASSERT_EQUAL_INT(CarFile::VERSION, car["v"].as<int>());
+    RuleSet set;
+    TEST_ASSERT_NULL(CarFile::getRules(car, set));
+    TEST_ASSERT_EQUAL_UINT16(2, set.rows.size());
+    TEST_ASSERT_EQUAL_STRING("mine", set.rows[0].name);
+    TEST_ASSERT_EQUAL_STRING(RuleSet::DOOR_OPEN, set.rows[1].name);
+    TEST_ASSERT_EQUAL_STRING(RuleSet::DOOR_OPEN_WHEN, set.rows[1].when);
+    TEST_ASSERT_EQUAL_UINT16(RuleSet::DOOR_OPEN_PAUSE_S, set.rows[1].pauseS);
+    TEST_ASSERT_EQUAL_STRING(RuleSet::DOOR_OPEN_TEXT, set.rows[1].act[0].arg);
+    RuleProblem p;
+    TEST_ASSERT_TRUE(Rules::check(set, p));
+    TEST_ASSERT_FALSE(CarFile::upgrade(car, -1, -1));                        // once
+    // The owner's own door_open row stays the only one, as written.
+    JsonDocument e;
+    deserializeJson(e, R"J({"v":3,"rules":[{"name":"door_open","on":false,"when":"door_fl","pause":60,"do":[{"effect":"popup","arg":"x"}]}]})J");
+    TEST_ASSERT_TRUE(CarFile::upgrade(e.as<JsonObject>(), -1, -1));
+    TEST_ASSERT_EQUAL_UINT32(1, e["rules"].size());
+    TEST_ASSERT_EQUAL_STRING("door_fl", e["rules"][0]["when"].as<const char*>());
+    // No rules section: the factory set (which has the door rule), none added.
+    JsonDocument f;
+    deserializeJson(f, R"J({"v":3})J");
+    TEST_ASSERT_TRUE(CarFile::upgrade(f.as<JsonObject>(), -1, -1));
+    TEST_ASSERT_FALSE(f["rules"].is<JsonArray>());
+}
+
 // The DDT watch's rows (CAN architecture step 9): both ways, and what is refused.
 void test_the_watch_section_round_trips_and_refuses()
 {
@@ -405,6 +439,7 @@ int main(int, char**)
     RUN_TEST(test_a_rule_reads_like_the_api_sends_it);
     RUN_TEST(test_an_older_file_gains_the_reminder_rows);
     RUN_TEST(test_the_factory_fuel_rule_waits_for_a_steady_lamp);
+    RUN_TEST(test_a_saved_rule_set_gains_the_door_rule);
     RUN_TEST(test_the_watch_section_round_trips_and_refuses);
     return UNITY_END();
 }

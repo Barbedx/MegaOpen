@@ -133,6 +133,19 @@ namespace Vehicle
         snprintf(rows[rows.size() - 1].when, sizeof(rows[0].when), "%s", FUEL_LOW_WHEN);
         putAlert(*this, SIG_DRIVE_NO_LIGHTS, 60, true);
         putAlert(*this, SIG_DRIVE_HANDBRAKE, 30, true);
+        rows.push(doorOpen());
+    }
+
+    RuleRow RuleSet::doorOpen()
+    {
+        RuleRow r;
+        snprintf(r.name, sizeof(r.name), "%s", DOOR_OPEN);
+        snprintf(r.when, sizeof(r.when), "%s", DOOR_OPEN_WHEN);
+        r.pauseS = DOOR_OPEN_PAUSE_S;
+        r.act[0].effect = Keys::Effect::Popup;
+        snprintf(r.act[0].arg, sizeof(r.act[0].arg), "%s", DOOR_OPEN_TEXT);
+        r.nAct = 1;
+        return r;
     }
 
     // ---- the engine ---------------------------------------------------------------

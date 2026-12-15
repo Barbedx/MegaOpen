@@ -31,7 +31,10 @@ where.
   drive_handbrake (src/vehicle/Rules.cpp:132-135), no door rule, and no release
   had one (git grep 1.23.3). Companion's door window does show (AVD, door FL
   open over the home screen, gone when closed). A door rule (`rises(door_fl
-  || ...)` -> Popup) would be the board's side, if wanted.
+  || ...)` -> Popup) would be the board's side, if wanted. **DONE 2026-12-15
+  (owner's ask):** factory rule `door_open` (RuleSet::doorOpen, "Door open!",
+  once per open while the engine runs or the car moves, pause 10 s), car file
+  v4 adds it to a saved rule set; test_rules, test_carfile.
 - **2026-12-15 (full CAN bench, mo-4580 + benchsim mo-8428): `usb_link.py ota`
   wedged the 2.0.0 recovery again.** Same as the entry below: main 867ff06 ->
   REBOOT recovery -> chunks; the host's bulk OUT write failed `[Errno 32] Pipe

@@ -57,12 +57,15 @@ namespace
 }
 
 // The three alerts 1.6 shipped are three rules. The low-fuel one waits for a
-// steady lamp (RuleSet::FUEL_LOW_WHEN, the owner's ask of 2026-12-11).
+// steady lamp (RuleSet::FUEL_LOW_WHEN, the owner's ask of 2026-12-11). 2.0
+// adds the door rule (the owner, 2026-12-15).
 void test_the_factory_rules_are_the_old_alerts()
 {
     RuleSet set;
     set.factory();
-    TEST_ASSERT_EQUAL_UINT16(3, set.rows.size());
+    TEST_ASSERT_EQUAL_UINT16(4, set.rows.size());
+    TEST_ASSERT_EQUAL_STRING("door_open", set.rows[3].name);
+    TEST_ASSERT_EQUAL_STRING("Door open!", set.rows[3].act[0].arg);
     TEST_ASSERT_EQUAL_STRING("fuel_low", set.rows[0].name);
     TEST_ASSERT_EQUAL_STRING(RuleSet::FUEL_LOW_WHEN, set.rows[0].when);
     TEST_ASSERT_EQUAL_UINT16(RuleSet::FUEL_LOW_PAUSE_S, set.rows[0].pauseS);
@@ -140,6 +143,72 @@ void test_low_fuel_rearms_after_a_refill()
     TEST_ASSERT_TRUE(at[1] >= at[0] + RuleSet::FUEL_LOW_PAUSE_S);
     // on 10 min, off 10 min, on again: inside the pause, only the first.
     TEST_ASSERT_EQUAL_UINT8(1, fuelDrive(3 * 3600, [](uint32_t t) { return t < 600 || t > 1200; }));
+}
+
+namespace
+{
+    // The factory's door rule alone. Each step: the doors (bit 0 FL .. 3 RR,
+    // 4 boot), rpm and km/h at second t; returns how many times it fired.
+    struct DoorStep { uint8_t doors; int32_t rpm; int32_t kmh; };
+    uint8_t doorDrive(const DoorStep* steps, uint8_t n, uint32_t t0 = 1)
+    {
+        RuleSet set;
+        set.rows.push(RuleSet::doorOpen());
+        Rules r;
+        RuleProblem p;
+        TEST_ASSERT_TRUE(r.apply(set, p));
+        TEST_ASSERT_TRUE(r.event(0));
+        State s;
+        fresh();
+        static const uint8_t SIGS[5] = {SIG_DOOR_FL, SIG_DOOR_FR, SIG_DOOR_RL, SIG_DOOR_RR, SIG_BOOT};
+        for (uint8_t i = 0; i < n; ++i) {
+            const uint32_t t = (t0 + i) * 1000;
+            for (uint8_t k = 0; k < 5; ++k) s.set(SIGS[k], (steps[i].doors >> k) & 1, t);
+            s.set(SIG_RPM, steps[i].rpm, t);
+            s.set(SIG_SPEED, steps[i].kmh * 100, t);
+            pass(r, s, t, true);
+        }
+        return g_nFired;
+    }
+}
+
+// Parked, engine off: getting in and out says nothing.
+void test_the_door_rule_is_quiet_when_parked()
+{
+    const DoorStep s[] = {{0, 0, 0}, {1, 0, 0}, {0, 0, 0}, {0x10, 0, 0}, {0, 0, 0}};
+    TEST_ASSERT_EQUAL_UINT8(0, doorDrive(s, 5));
+}
+
+// Engine running: one popup when a door opens, none while it stays open or a
+// second one opens, one again after all closed (the pause run out).
+void test_the_door_rule_fires_once_per_open()
+{
+    DoorStep s[40];
+    uint8_t n = 0;
+    s[n++] = {0, 800, 0};
+    s[n++] = {1, 800, 0};                                 // FL opens: 1
+    for (int i = 0; i < 5; ++i) s[n++] = {1, 800, 0};     // stays open
+    s[n++] = {0x11, 800, 0};                              // the boot too: nothing new
+    s[n++] = {0, 800, 0};                                 // all closed
+    for (int i = 0; i < 12; ++i) s[n++] = {0, 800, 0};    // past the pause
+    s[n++] = {0x08, 800, 0};                              // RR opens: 2
+    TEST_ASSERT_EQUAL_UINT8(2, doorDrive(s, n));
+}
+
+// Driving off with a door open: one popup as the car moves (or the engine starts).
+void test_the_door_rule_fires_when_driving_off_with_a_door_open()
+{
+    const DoorStep a[] = {{0x02, 0, 0}, {0x02, 0, 0}, {0x02, 0, 3}, {0x02, 0, 12}, {0x02, 0, 30}};
+    TEST_ASSERT_EQUAL_UINT8(1, doorDrive(a, 5));
+    const DoorStep b[] = {{0x01, 0, 0}, {0x01, 850, 0}, {0x01, 850, 0}};
+    TEST_ASSERT_EQUAL_UINT8(1, doorDrive(b, 3));
+}
+
+// A door bouncing on its latch inside the pause: one popup, not one per bounce.
+void test_the_door_rule_ignores_a_bouncing_door()
+{
+    const DoorStep s[] = {{0, 800, 0}, {1, 800, 0}, {0, 800, 0}, {1, 800, 0}, {0, 800, 0}, {1, 800, 0}};
+    TEST_ASSERT_EQUAL_UINT8(1, doorDrive(s, 6));
 }
 
 // True when first seen counts: the lamp lit before the board came up.
@@ -494,6 +563,10 @@ int main(int, char**)
     RUN_TEST(test_low_fuel_ignores_a_flickering_lamp);
     RUN_TEST(test_low_fuel_tolerates_short_dropouts);
     RUN_TEST(test_low_fuel_rearms_after_a_refill);
+    RUN_TEST(test_the_door_rule_is_quiet_when_parked);
+    RUN_TEST(test_the_door_rule_fires_once_per_open);
+    RUN_TEST(test_the_door_rule_fires_when_driving_off_with_a_door_open);
+    RUN_TEST(test_the_door_rule_ignores_a_bouncing_door);
     RUN_TEST(test_true_at_first_sight_fires);
     RUN_TEST(test_a_saved_set_does_not_refire_what_already_holds);
     RUN_TEST(test_the_popup_text_is_cut_between_characters);

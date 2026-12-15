@@ -60,6 +60,7 @@ const defRules=()=>[
  {name:'fuel_low',on:true,when:'rises(fuel_low)',pause:300,do:[{effect:'popup',arg:''}]},
  {name:'drive_no_lights',on:true,when:'rises(drive_no_lights)',pause:60,do:[{effect:'popup',arg:'Lights off!'}]},
  {name:'drive_handbrake',on:true,when:'rises(drive_handbrake)',pause:30,do:[{effect:'popup',arg:'Handbrake on!'}]},
+ {name:'door_open',on:true,when:'rises((door_fl || door_fr || door_rl || door_rr || boot) && (rpm > 400 || speed >= 5))',pause:10,do:[{effect:'popup',arg:'Door open!'}]},
  {name:'VOL+ & VOL-',on:false,gesture:{trigger:'combo',keys:['VolUp','VolDown'],taps:3,windowMs:600,swallow:true},when:'',pause:0,do:[{effect:'key',codeHex:'07'}]}];
 const bind=a=>({action:a,code:0});
 const encDef=(on,a)=>({enabled:on,inverted:false,ppd:4,holdMs:600,cw:bind(a[0]),ccw:bind(a[1]),click:bind(a[2]),hold:bind(a[3])});
