@@ -299,19 +299,6 @@ class PollClientsTest {
         assertTrue(second(70_000).size in 4..6)
     }
 
-    @Test fun inTheStartWindowASilentEngineIsAskedAgainIn2s() {
-        val c = EngineWatchClient { engine.reads }.also { it.rpm = { 0.0 }; it.configure(true, 150L, 0, sink) }
-        var t = 0L
-        repeat(3) { step(c, t) { DiagReply.Timeout }; t += 1000 }
-        assertEquals("backoff", c.state)
-        assertNull(c.due(t - 1000 + 1_900))
-        assertEquals(0x7E0, c.due(t - 1000 + 2_000)!!.tx)
-        val d = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }   // no rpm: 30 s
-        t = 0
-        repeat(3) { step(d, t) { DiagReply.Timeout }; t += 1000 }
-        assertNull(d.due(t - 1000 + 29_000))
-    }
-
     @Test fun aRefusedEngineReadLeavesTheRotation() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
         assertEquals("21A0", step(c, 0) { DiagReply.Negative(0x12) }!!.hex)

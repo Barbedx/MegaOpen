@@ -11,8 +11,10 @@
 // Check Injection drive of 2026-12-13, docs/BACKLOG.md), the board reads
 // `17 FF 00` (the fault codes) itself, so the codes of that moment are caught
 // with no app; the reply goes with the blackbox event (decision 6a). Reads
-// only, the default session: no 10, no 3E, no clear, no write. At most one
-// read every GAP_MS and MAX a boot.
+// only, in the S3000's `10 C0` session (owner, form #412, 2026-12-16; boot
+// 2155: this S3000 answers `7F 17 80` in the default session): `10 C0`, then
+// `17 FF 00`, nothing else (no 3E, no 10 81: the session lapses by itself),
+// no clear, no write. At most one read every GAP_MS and MAX a boot.
 //
 // Pure (no Arduino): the host tests drive it.
 namespace Diag
@@ -23,7 +25,7 @@ namespace Diag
     constexpr uint8_t  REPLY_MAX = 128;           // 17 FF 00: 2 + 3 x 42 codes
 
     // The board's own allowlist, the one choke point for what it asks by
-    // itself: `17 FF 00` to ENG_REQ. Nothing else, to no other id.
+    // itself: `10 C0` and `17 FF 00` to ENG_REQ. Nothing else, to no other id.
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
     // `57 N (code hi, code lo, status) x N`: the code is the OBD P-code's
@@ -38,6 +40,12 @@ namespace Diag
 
     namespace Eng
     {
+        // The stop-frame's requests in order: step 0 `10 C0` (the session),
+        // step 1 `17 FF 00` (the codes, the result). The read goes whatever
+        // the session's reply (an ECU that needs none answers it anyway).
+        constexpr uint8_t STEPS = 2;
+        // Step `step`'s request and its length; nullptr past the last.
+        const uint8_t* stepRequest(uint8_t step, uint8_t& n);
         // The blackbox's event numbers (mo-protocol-2.0.md §9).
         enum class Event : uint8_t { None = 0, Flag181 = 1, Flag551 = 2 };
         const char* eventName(Event e);              // "flag 181", "flag 551", ""

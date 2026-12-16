@@ -65,6 +65,7 @@ namespace App
             // ---- the stop-frame (the car task's) ----
             Diag::Eng::Trigger s_trig;
             bool               s_eWaiting = false;
+            uint8_t            s_eStep = 0;        // the stop-frame's step in flight (Diag::Eng::stepRequest)
             Diag::Eng::Event   s_eEvent = Diag::Eng::Event::None;
             bool               s_eAgain = false;   // the next read is a retry (Trigger::retry)
             bool               s_eIsRetry = false; // the read in flight is one
@@ -230,6 +231,18 @@ namespace App
                 if (gen != s_eSeenGen) { s_eSeenGen = gen; bus.clearTxFault(); }
                 if (s_eWaiting) {
                     if (s_eng.status() == S::Waiting) return stopPublish("waiting");
+                    if (s_eStep + 1 < Diag::Eng::STEPS) {
+                        // the session's reply: logged, then the codes in it (form #412)
+                        const S st = s_eng.status();
+                        LOGI("diag", "engine stop-frame (%s): 10 C0 -> %s", Diag::Eng::eventName(s_eEvent),
+                             st == S::Ok ? "50 C0" : Diag::Port::statusId(st));
+                        s_eng.clear();
+                        uint8_t n = 0;
+                        const uint8_t* q = Diag::Eng::stepRequest(++s_eStep, n);
+                        if (q && s_eng.start(q, n, now)) return stopPublish("waiting");
+                        LOGW("diag", "engine stop-frame (%s): 17 FF 00 not queued (%s)", Diag::Eng::eventName(s_eEvent),
+                             Diag::Port::statusId(s_eng.status()));
+                    }
                     s_eWaiting = false;
                     stopResult(now);
                 }
@@ -247,7 +260,9 @@ namespace App
                     s_trig.drop();
                     return stopPublish(bus.txFault() ? "fault" : "idle");
                 }
-                static const uint8_t REQ[] = {0x17, 0xFF, 0x00};
+                uint8_t reqN = 0;
+                const uint8_t* req = Diag::Eng::stepRequest(0, reqN);
+                s_eStep = 0;
                 s_trig.taken(now);
                 s_eEvent = ev;
                 s_eIsRetry = s_eAgain;
@@ -256,14 +271,14 @@ namespace App
                 s_sv.event = (uint8_t)ev;
                 s_sv.upMs = now;
                 portEXIT_CRITICAL(&s_mux);
-                if (!s_eng.start(REQ, sizeof(REQ), now)) {
+                if (!s_eng.start(req, reqN, now)) {
                     LOGW("diag", "engine stop-frame (%s): not queued (%s)", Diag::Eng::eventName(ev), Diag::Port::statusId(s_eng.status()));
                     s_eng.clear();
                     blackbox(ev, nullptr, 0);
                     return stopPublish("idle");
                 }
                 s_eWaiting = true;
-                LOGW("diag", "engine stop-frame (%s, %u of %u this boot): 17 FF 00 to 0x7E0; engine %s, rpm %u, 0x551 b3=%02X",
+                LOGW("diag", "engine stop-frame (%s, %u of %u this boot): 10 C0, 17 FF 00 to 0x7E0; engine %s, rpm %u, 0x551 b3=%02X",
                      Diag::Eng::eventName(ev), (unsigned)s_trig.reads(), (unsigned)Diag::Eng::MAX, runName(s_trig.run()),
                      (unsigned)s_trig.rpm(), s_trig.b3());
                 stopPublish("waiting");
@@ -306,7 +321,7 @@ namespace App
             s_sched.add(s_eng);
             s_sched.add(s_app);
             LOGI("obd", "OBD adapter %s", s_obdOn.load() ? "ON" : "off");
-            LOGI("diag", "engine stop-frame (0x7E0: 17 FF 00 on the fault flags) %s", s_engOn.load() ? "ON" : "off");
+            LOGI("diag", "engine stop-frame (0x7E0: 10 C0, 17 FF 00 on the fault flags) %s", s_engOn.load() ? "ON" : "off");
         }
 
         void frame(const Frame& f, uint32_t nowMs)

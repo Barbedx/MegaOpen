@@ -99,20 +99,94 @@ class EngineSessionTest {
         assertEquals(listOf("0300", "0300", "0301", "0301"), codes.codes)
     }
 
-    /** An ECU that refuses the session every time: three tries, a back-off doubled each round, stopped after four. */
-    @Test fun aRefusedSessionStopsByItselfWithoutALoop() {
+    /**
+     * An ECU that refuses the session every time: three tries, a back-off doubled each round
+     * (30, 60, 120 s), stopped after four rounds; then one `10 C0` every 5 min, never more.
+     */
+    @Test fun aRefusedSessionStopsByItselfThenOnlyAProbeEvery5Min() {
         val s = EngineSession()
         val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
         val ecu = S3000().also { it.refuseOpen = true }
-        run(ecu, listOf(w), 0, 3_600_000)                                // an hour
+        run(ecu, listOf(w), 0, 220_000)                                  // 30 + 60 + 120 s of back-off
         assertEquals(EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX, ecu.sent.size)
         assertTrue(ecu.sent.all { it == "10C0" })
         assertTrue(s.stopped)
         assertEquals("stopped", w.state)
         assertEquals("7F 22", w.lastWhy)
-        // switched on again: it tries again
-        w.configure(false, 150L, 3_600_000, sink); w.configure(true, 150L, 3_600_000, sink)
-        assertSame(EngineSession.OPEN, w.due(3_600_000))
+        val before = ecu.sent.size
+        run(ecu, listOf(w), 220_000, 220_000 + 3_600_000)               // an hour stopped
+        val probes = ecu.sent.size - before
+        assertTrue("$probes", probes in 11..12)                          // one a 5 min
+        assertTrue(ecu.sent.all { it == "10C0" })
+        // switched on again: it tries again at once
+        w.configure(false, 150L, 4_000_000, sink); w.configure(true, 150L, 4_000_000, sink)
+        assertSame(EngineSession.OPEN, w.due(4_000_000))
+    }
+
+    /** Stopped, then the ECU answers again (it woke, a tester left): the next probe brings it back. */
+    @Test fun aStoppedEngineComesBackOnAProbe() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val ecu = S3000().also { it.refuseOpen = true }
+        run(ecu, listOf(w), 0, 220_000)
+        assertTrue(s.stopped)
+        ecu.refuseOpen = false
+        run(ecu, listOf(w), 220_000, 220_000 + EngineSession.PROBE_MS + 2_000)
+        assertFalse(s.stopped)
+        assertEquals("live", w.state)
+    }
+
+    /** A new link session (PollScheduler.reset, Poller.run) starts the engine over at once. */
+    @Test fun aNewLinkSessionStartsItOver() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val sched = PollScheduler(listOf(w))
+        run(S3000().also { it.refuseOpen = true }, listOf(w), 0, 220_000)
+        assertTrue(s.stopped)
+        sched.reset(220_000)
+        assertFalse(s.stopped)
+        assertSame(EngineSession.OPEN, w.due(220_000))
+    }
+
+    /** Ignition off: the board refuses a request for a silent bus (obd_quiet); the engine wakes with nothing. */
+    @Test fun ignitionOffStartsItOver() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        val sched = PollScheduler(listOf(w, climate), onQuiet = { s.quiet() })
+        run(S3000().also { it.refuseOpen = true }, listOf(w), 0, 220_000)
+        assertTrue(s.stopped)
+        // the climate's next read is refused: the bus is silent (the key is out)
+        val p = sched.next(230_000)!!
+        assertSame(climate, p.client)
+        sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, "obd_quiet"), 230_000, sink)
+        assertFalse(s.stopped)
+        assertEquals(0, s.rounds)
+        assertSame(EngineSession.OPEN, w.due(240_000))                     // the key in again: the session at once
+    }
+
+    /**
+     * A read that times out is counted once (the session's failure), not also by the watch: an ECU
+     * that opens its session but answers no read costs exactly one `10 C0` and one read a failure,
+     * twelve of each before the stop, and the stop comes after the session's back-offs alone.
+     */
+    @Test fun aTimeoutIsCountedOnceNoExtraReopens() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val sent = ArrayList<Pair<Long, String>>()
+        var t = 0L
+        while (!s.stopped && t < 3_600_000) {
+            val q = w.due(t)
+            if (q == null) { t += 10; continue }
+            sent += t to q.hex
+            t += 30
+            w.done(q, if (q === EngineSession.OPEN) ok("50C0") else DiagReply.Timeout, t, sink)
+        }
+        val n = EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX
+        assertEquals(n, sent.count { it.second == "10C0" })
+        assertEquals(n, sent.count { it.second != "10C0" })
+        assertEquals(2 * n, sent.size)
+        assertTrue("stopped at $t", t < 30_000 + 60_000 + 120_000 + 5_000)   // the session's back-offs, nothing of the watch's
     }
 
     /** The session opens, but every read says "not in this session": that is no success, it stops too. */
@@ -121,15 +195,21 @@ class EngineSessionTest {
         val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
         val ecu = object { val sent = ArrayList<String>() }
         var t = 0L
-        while (t < 3_600_000) {
-            val q = w.due(t)
-            if (q == null) { t += 100; continue }
-            ecu.sent += q.hex
-            t += 30
-            w.done(q, if (q === EngineSession.OPEN) ok("50C0") else DiagReply.Negative(0x80), t, sink)
+        fun until(end: Long, stopAtStop: Boolean) {
+            while (t < end && !(stopAtStop && s.stopped)) {
+                val q = w.due(t)
+                if (q == null) { t += 100; continue }
+                ecu.sent += q.hex
+                t += 30
+                w.done(q, if (q === EngineSession.OPEN) ok("50C0") else DiagReply.Negative(0x80), t, sink)
+            }
         }
+        until(3_600_000, stopAtStop = true)
         assertTrue(s.stopped)
-        assertTrue("${ecu.sent.size}", ecu.sent.size <= 2 * EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX)
+        assertEquals(2 * EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX, ecu.sent.size)   // 10 C0 + a refused read, 12 times
+        val before = ecu.sent.size
+        until(t + 3_600_000, stopAtStop = false)                                              // an hour stopped
+        assertTrue("${ecu.sent.size - before}", ecu.sent.size - before <= 2 * 12)            // a probe (10 C0, one read) a 5 min
     }
 
     /** Cranking: the ECU may stay silent a while; in the start window ten silences, not three, end a round. */

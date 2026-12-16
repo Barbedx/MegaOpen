@@ -65,14 +65,21 @@ namespace
 void setUp() { g_sent.clear(); g_sendOk = true; }
 void tearDown() {}
 
-void test_the_board_asks_only_17_ff_00_of_the_engine()
+void test_the_board_asks_only_10_c0_and_17_ff_00_of_the_engine()
 {
     const uint8_t dtc[] = {0x17, 0xFF, 0x00};
     TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, dtc, 3));
-    // the 1.x reads are the app's now: no 21 xx, no session, no tester, nothing that writes
+    // its session (owner, form #412: boot 2155's S3000 answers 7F 17 80 without it)
+    const uint8_t ses[] = {0x10, 0xC0};
+    TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, ses, 2));
+    // the 1.x reads are the app's now: no 21 xx, no other session, no tester, nothing that writes
     for (int p = 0; p < 256; ++p) { const uint8_t r[] = {0x21, (uint8_t)p}; TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2)); }
-    const uint8_t no[][2] = {{0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01}, {0x22, 0xA0}, {0x14, 0xFF}, {0x3B, 0x01},
-                             {0x31, 0x01}, {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}, {0x1A, 0x80}};
+    for (int p = 0; p < 256; ++p) {
+        const uint8_t r[] = {0x10, (uint8_t)p};
+        TEST_ASSERT_EQUAL(p == 0xC0, Diag::allowed(ENG_REQ, r, 2));
+    }
+    const uint8_t no[][2] = {{0x10, 0x81}, {0x10, 0x01}, {0x10, 0x85}, {0x3E, 0x01}, {0x22, 0xA0}, {0x14, 0xFF}, {0x3B, 0x01},
+                             {0x31, 0x01}, {0x11, 0x01}, {0x30, 0x01}, {0x17, 0xFF}, {0x1A, 0x80}, {0x27, 0x01}};
     for (const auto& r : no) TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2));
     const uint8_t clear[] = {0x14, 0xFF, 0x00}, dtcOther[] = {0x17, 0xFF, 0x01}, dtc4[] = {0x17, 0xFF, 0x00, 0x00};
     TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, clear, 3));
@@ -80,7 +87,27 @@ void test_the_board_asks_only_17_ff_00_of_the_engine()
     TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, dtc4, 4));
     TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, nullptr, 3));
     // no other ECU, not the functional address
-    for (uint32_t id : {0x744u, 0x745u, 0x740u, 0x7E1u, 0x7DFu, 0x7E8u}) TEST_ASSERT_FALSE(Diag::allowed(id, dtc, 3));
+    for (uint32_t id : {0x744u, 0x745u, 0x740u, 0x7E1u, 0x7DFu, 0x7E8u}) {
+        TEST_ASSERT_FALSE(Diag::allowed(id, dtc, 3));
+        TEST_ASSERT_FALSE(Diag::allowed(id, ses, 2));
+    }
+}
+
+// The stop-frame's steps: 10 C0, then 17 FF 00, then nothing; each one the allowlist takes.
+void test_the_stop_frame_opens_the_session_then_reads_the_codes()
+{
+    uint8_t n = 0;
+    const uint8_t* q0 = Diag::Eng::stepRequest(0, n);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_EQUAL_HEX8(0x10, q0[0]); TEST_ASSERT_EQUAL_HEX8(0xC0, q0[1]);
+    TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, q0, n));
+    const uint8_t* q1 = Diag::Eng::stepRequest(1, n);
+    TEST_ASSERT_EQUAL(3, n);
+    TEST_ASSERT_EQUAL_HEX8(0x17, q1[0]); TEST_ASSERT_EQUAL_HEX8(0xFF, q1[1]); TEST_ASSERT_EQUAL_HEX8(0x00, q1[2]);
+    TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, q1, n));
+    TEST_ASSERT_NULL(Diag::Eng::stepRequest(Diag::Eng::STEPS, n));
+    TEST_ASSERT_EQUAL(0, n);
+    TEST_ASSERT_EQUAL(2, Diag::Eng::STEPS);
 }
 
 void test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode()
@@ -398,7 +425,8 @@ void test_trigger_retry_respects_max_reads()
 int main(int, char**)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_the_board_asks_only_17_ff_00_of_the_engine);
+    RUN_TEST(test_the_board_asks_only_10_c0_and_17_ff_00_of_the_engine);
+    RUN_TEST(test_the_stop_frame_opens_the_session_then_reads_the_codes);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
     RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);

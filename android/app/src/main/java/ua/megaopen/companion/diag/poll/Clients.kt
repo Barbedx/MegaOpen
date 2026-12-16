@@ -288,8 +288,9 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
  * in the start window ([starting]) a 50 ms floor and the three alone. Each reply decoded by DDT
  * into [live], the battery -> `eng_batt` (V x100), the boost -> `boost` (bar x100). The frames
  * are in the board's CAN ring and blackbox like every request (the owner reads the start from
- * them). A refused read leaves the rotation; three silences in a row: 30 s back-off (2 s in the
- * start window). [reads] the S3000 file's reads (the DDT store, opened on the first pass).
+ * them). A refused read leaves the rotation; silences and "not in this session" are the
+ * session's to count ([EngineSession]: rounds, back-off, the stop and its probe), once each.
+ * [reads] the S3000 file's reads (the DDT store, opened on the first pass).
  */
 class EngineWatchClient(
     private val ses: EngineSession = EngineSession(),
@@ -297,8 +298,6 @@ class EngineWatchClient(
 ) : PollClient(PollConfig.ENGINE_WATCH, TX) {
     private var turn = 0
     private var nextAt = 0L
-    private var backoffUntil = 0L
-    private var misses = 0
     private val dropped = HashSet<String>()
     private var order: List<Ddt.Request>? = null
     private var out: Ddt.Request? = null
@@ -323,7 +322,7 @@ class EngineWatchClient(
      * The engine's speed now (the board's `rpm`, fresh), null: not known (no bus, no feed). The
      * poller sets it. From the ignition (rpm 0) to [START_WINDOW_MS] after the engine runs
      * (rpm > [RUNNING_RPM]) the watch is in its start window: a [START_MS] floor, `21 A0/A1/A2`
-     * only, a [START_BACKOFF_MS] back-off (owner 2026-12-15: every value, as often as it goes,
+     * only, ten silences before a round ends (EngineSession; owner 2026-12-15: every value, as often as it goes,
      * around the start, for the Check Injection that comes at the start).
      */
     var rpm: () -> Double? = { null }
@@ -345,7 +344,7 @@ class EngineWatchClient(
     override val signals = listOf("eng_batt", "boost")
 
     override fun reset(now: Long) {
-        turn = 0; nextAt = now; backoffUntil = 0; misses = 0; dropped.clear(); outstanding = false; out = null
+        turn = 0; nextAt = now; dropped.clear(); outstanding = false; out = null
         sesOut = null; ses.reset()
     }
 
@@ -375,8 +374,7 @@ class EngineWatchClient(
     override fun due(now: Long): DiagReq? {
         if (!on || outstanding || ses.blocked(now)) return null
         val start = starting(now)
-        // the back-off from its start (backoffUntil - BACKOFF_MS): 2 s in the start window, 30 s else
-        val waiting = now < nextAt || now < backoffUntil - if (start) BACKOFF_MS - START_BACKOFF_MS else 0L
+        val waiting = now < nextAt
         // the session first: opened before a read, tester present between reads (whatever the interval)
         ses.need(now)?.let { if (it === EngineSession.TP || !waiting) { sesOut = it; outstanding = true; return it } }
         if (waiting) return null
@@ -404,7 +402,7 @@ class EngineWatchClient(
         val b = replyTo(r, 0x21, pid)
         when {
             b != null -> {
-                ok(now); misses = 0
+                ok(now)
                 for (v in DdtDecode.decode(b, q)) live[v.item.name] = v
                 if (q.bytes == "21A0") {
                     battery(q, b)?.let { sig.put("eng_batt", it) }
@@ -414,11 +412,8 @@ class EngineWatchClient(
             // "not in this session": the session is opened again (EngineSession counts it), the read stays
             BlockClient.notInSession(r) -> sessionState(ses, now)
             r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); dropped += q.bytes }
-            else -> {
-                lastWhy = why(r)
-                if (r is DiagReply.Timeout && ++misses >= MISSES_MAX) { misses = 0; backoffUntil = now + BACKOFF_MS; state = "backoff" }
-                sessionState(ses, now)
-            }
+            // a timeout: counted once, by the session (its rounds and back-off), never here too
+            else -> { lastWhy = why(r); sessionState(ses, now) }
         }
         turn++
     }
@@ -429,7 +424,6 @@ class EngineWatchClient(
         /** The start window's floor from a reply to the next request, ms. */
         const val START_MS = 50L
         const val START_WINDOW_MS = 60_000L
-        const val START_BACKOFF_MS = 2_000L
         const val RUNNING_RPM = 400.0
         /** Read every turn: the general frame (battery, pressures, boost), the injection, the throttle. */
         val HEAD = listOf("21A0", "21A1", "21A2")
@@ -541,10 +535,10 @@ class BlockClient(
             }
             e.read(r, now)
             if (notInSession(r)) { sessionState(e, now); return }   // opened again on the next ask
-            if (r is DiagReply.Timeout) sessionState(e, now)
+            // a timeout: counted once, by the session; the codes ask again on their interval
+            if (r is DiagReply.Timeout) { sessionState(e, now); nextAt = now + intervalMs; return }
         }
         if (r is DiagReply.Timeout) {
-            if (e?.blocked(now) == true) { nextAt = now + intervalMs; return }
             lastWhy = why(r)
             if (++misses >= MISSES_MAX) {
                 if (def.keep) { misses = 0; state = "backoff" } else { stopped = true; state = "stopped" }

@@ -13,8 +13,11 @@ import ua.megaopen.companion.diag.DiagReq
  *   lapsed: nothing for [EXPIRE_MS]), `3E 01` when nothing went for [TP_MS].
  * - A refused `10 C0` / `3E 01`, a "not in this session" or a timeout is a failure; only a positive
  *   read clears them (an open session whose reads are refused is no success). [FAILS_MAX] in a row
- *   end a round: a back-off of [BACKOFF_MS] doubled each round; [ROUNDS_MAX] rounds and the engine
- *   is not asked again until it is switched on again or a new link session ([reset]).
+ *   end a round: a back-off of [BACKOFF_MS] doubled each round; after [ROUNDS_MAX] rounds it is
+ *   [stopped]: one probe (`10 C0`, its read) every [PROBE_MS], never more; a positive read ends it.
+ * - Starts over ([reset]): a new link session, the client switched on again; and [quiet]: the
+ *   board refused a request for a silent bus (`obd_quiet`: ignition off, the ECUs asleep), so the
+ *   ECU wakes with no session and no memory of the refusals.
  * - [readOnly]: what the engine's clients may send at all (no write, clear, routine, reset, IO).
  *
  * Pure: EngineSessionTest.
@@ -27,16 +30,20 @@ class EngineSession {
     var rounds = 0
         private set
     private var waitUntil = 0L
+    private var probeAt = 0L
     var stopped = false
         private set
     /** The last failure's word, for «Моніторинг» and the log ("" none). */
     var why = ""
         private set
 
-    fun reset() { open = false; lastAt = NEVER; fails = 0; rounds = 0; waitUntil = 0; stopped = false; why = "" }
+    fun reset() { open = false; lastAt = NEVER; fails = 0; rounds = 0; waitUntil = 0; probeAt = 0; stopped = false; why = "" }
 
-    /** Not to be asked now (stopped, or in a back-off). */
-    fun blocked(now: Long): Boolean = stopped || now < waitUntil
+    /** The bus is silent (the board's `obd_quiet`): ignition off, the ECU asleep. It wakes with nothing. */
+    fun quiet() = reset()
+
+    /** Not to be asked now: stopped and its probe not due, or in a back-off. */
+    fun blocked(now: Long): Boolean = if (stopped) now < probeAt else now < waitUntil
 
     /** In a back-off (not stopped). */
     fun backingOff(now: Long): Boolean = !stopped && now < waitUntil
@@ -71,7 +78,7 @@ class EngineSession {
     /** A read's reply inside the session: a positive one keeps it; "not in this session" / a timeout is a failure. */
     fun read(r: DiagReply, now: Long, start: Boolean = false) {
         when {
-            r is DiagReply.Ok -> { lastAt = now; fails = 0; rounds = 0; why = "" }
+            r is DiagReply.Ok -> { lastAt = now; fails = 0; rounds = 0; stopped = false; why = "" }
             r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F) -> { open = false; fail(now, r, false) }
             r is DiagReply.Timeout -> { open = false; fail(now, r, start) }
             r is DiagReply.Negative -> lastAt = now   // the ECU answered: the session holds, the read is the client's
@@ -81,9 +88,10 @@ class EngineSession {
 
     private fun fail(now: Long, r: DiagReply, start: Boolean) {
         why = PollClient.whyOf(r)
+        if (stopped) { probeAt = now + PROBE_MS; return }   // a probe that failed: the next in PROBE_MS
         if (++fails < if (start && r is DiagReply.Timeout) FAILS_MAX_START else FAILS_MAX) return
         fails = 0
-        if (++rounds >= ROUNDS_MAX) { stopped = true; return }
+        if (++rounds >= ROUNDS_MAX) { stopped = true; probeAt = now + PROBE_MS; return }
         waitUntil = now + (BACKOFF_MS shl (rounds - 1))
     }
 
@@ -98,6 +106,8 @@ class EngineSession {
         const val FAILS_MAX_START = 10
         const val BACKOFF_MS = 30_000L
         const val ROUNDS_MAX = 4
+        /** Stopped: one probe this often (the reviewer: rarely, never "never"). */
+        const val PROBE_MS = 300_000L
         private const val NEVER = Long.MIN_VALUE / 2
 
         val OPEN = DiagReq(TX, PollClient.bytes(0x10, 0xC0))
