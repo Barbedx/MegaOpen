@@ -2,8 +2,17 @@
 // poller, RenScan) go over the same bus, so their replies are in the ring as ISO-TP frames.
 // Reassembled here and decoded where the layout is known: the climate ECU's `61 C1` and `61 90`
 // (0x744 -> 0x764), by the same bytes as Companion's diag/poll/CarReads.kt (DDT's byte k = r[k-1]).
-// Checked on the car's rings of 15..16.12: the evaporator byte of `61 C1` (r[7]) equals the broadcast
-// clim_evap sample for sample, so the offsets are the reply's; the cabin is the next byte.
+// The layout is DDT2000's for the X84 climate ECU, both of its files («Clim X84 SERIE» and
+// «Climatisation régulée Redesign P0 X84 SERIE»), request 21C1 «Informations Système n°1», where
+// byte 1 is the reply's 0x61:
+//   byte 4  Température extérieure  x-40     byte 8   Température évaporateur  x*0.5-40
+//   byte 6  Température d'eau       x-40     byte 9   Température intérieure   x*0.5-40   -> r[8]
+//                                            byte 10  Sonde d'ensoleillement   x*3 W/m²   -> r[9]
+// and 2190 «trame déportée LDB vers LDA»: byte 3 recirculation (3 bits) and the setpoint (5 bits,
+// (x+30)/2), byte 4 distribution and blower, byte 5 «Voir Clair» and the A/C request.
+// pyren's database has no parameters for this ECU in the copy read (faults only).
+// On the car's rings of 15..16.12 the evaporator byte (r[7]) equals the broadcast clim_evap
+// sample for sample, which fixes the offsets independently of the file.
 
 /** One response id's ISO-TP stream: feed(data, len) gives a whole payload (Uint8Array) or null. */
 export class IsoTp {
@@ -42,8 +51,10 @@ const CLIMATE = 4;
 /** Replies with a known layout: the response id, the reply's first bytes, its least length, the signals. */
 export const REPLIES = [
     { id: 0x764, head: [0x61, 0xC1], min: 10, what: "блок клімату, читання 21 C1", out: [
-        { name: "cabin_temp", f: r => half(r[8]), unit: "C", dec: 1, label: "Клімат: температура в салоні" },
-        { name: "clim_sun", f: r => r[9] * 3, unit: "W/m2", dec: 0, label: "Клімат: сонце" },
+        { name: "cabin_temp", f: r => half(r[8]), unit: "C", dec: 1, label: "Клімат: температура в салоні",
+          src: "DDT «Clim X84 SERIE», 21C1 байт 9 «Température intérieure», x*0.5-40 °C" },
+        { name: "clim_sun", f: r => r[9] * 3, unit: "W/m2", dec: 0, label: "Клімат: сонце",
+          src: "DDT «Clim X84 SERIE», 21C1 байт 10 «Sonde d'ensoleillement», x*3 W/m²" },
     ] },
     { id: 0x764, head: [0x61, 0x90], min: 5, what: "блок клімату, читання 21 90", out: [
         { name: "clim_set", f: r => ((r[2] & 0x1F) + 30) / 2, unit: "C", dec: 1, label: "Клімат: задана температура" },
@@ -79,7 +90,7 @@ export class DiagRing {
             for (const o of d.out) {
                 const v = o.f(r);                                              // null: the ECU has no value now
                 push(o.name, { unit: o.unit, dec: o.dec, bool: !!o.bool, group: CLIMATE, label: o.label, source: "diag", id,
-                               note: `${d.what}; відповідь з кільця CAN, а не широкомовний кадр` }, t, v);
+                               note: `${d.what}; відповідь з кільця CAN, а не широкомовний кадр` + (o.src ? `\n${o.src}` : "") }, t, v);
             }
         }
     }

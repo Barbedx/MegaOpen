@@ -36,7 +36,7 @@ web/diag/js/mocap.js    the capture reader (third after the board's and tools/ca
           settings.js   the config files: who syncs what, app.json's schema, checks, the difference, the commit's words
           settingsui.js the «Налаштування» view
           app.js        state, the address' #..., wiring
-web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (50 tests)
+web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (56 tests)
 web/diag/tools/inspect.mjs      the dataset of a real checkout as text
 web/diag/tools/make_demo.mjs    a made-up drive with GPS in the repository's layout
 tools/gen_webdiag_signals.py    the board's table -> signals.json (--check)

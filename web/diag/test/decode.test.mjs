@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { extract, field, Series, Decoder, NO_VALUE, DF_SIGNED, DF_LE, DF_STATE2, DF_STATE2_INV, GAP_MS } from "../js/decode.js";
-import { table, here, put, idOfSignal } from "./helpers.mjs";
+import { table, here } from "./helpers.mjs";
 
 const row = (o) => ({ start: 0, n: 1, shift: 0, mask: 0xFF, mul: 1, div: 1, add: 0, flags: 0, ...o });
 const byName = n => table.rows.find(r => r.name === n);
@@ -80,45 +80,83 @@ test("signals.json is what the board's table gives today", t => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test("a field of all ones is \"no value\" where the sender means it: a break, never 215 C", () => {
-    // a decoder a signal: two rows of one frame would write over each other's bytes here
-    const ds = new Map();
-    const dec = name => { if (!ds.has(name)) ds.set(name, new Decoder(table)); return ds.get(name); };
-    const frame = (t, name, value, len = 8) => dec(name).frame(t, idOfSignal(name), put(new Array(8).fill(0), name, value), len);
-    const d = { series: { get: name => dec(name).series.get(name) } };
+// A frame of the row's id with its field set to a raw number: by the row's place in the frame
+// (start, length, shift, byte order) only, never by its scale or offset.
+function rawFrame(row, value) {
+    const d = new Array(8).fill(0);
+    let x = value * 2 ** row.shift;
+    for (let k = 0; k < row.n; k++) { const i = row.flags & DF_LE ? row.start + k : row.start + row.n - 1 - k; d[i] = x % 256; x = Math.floor(x / 256); }
+    return d;
+}
+
+test("a field of all ones is \"no value\" where the sender means it: a break, never a number", () => {
     const row = n => table.rows.find(r => r.name === n);
-    // the marker is the row's whole field: 0xFF, 0xFFFF, 31 of 5 bits
-    assert.equal(field(row("eng_temp"), put(new Array(8).fill(0), "eng_temp", 215), 8), 0xFF);
-    assert.equal(field(row("steering"), put(new Array(8).fill(0), "steering", 3276.8), 8), 0xFFFF);
-    assert.equal(field(row("heater_w"), put(new Array(8).fill(0), "heater_w", 3100), 8), 31);
-    assert.equal(field(row("eng_temp"), [1, 2], 0), null);
     for (const name of ["eng_temp", "out_temp", "intake_temp", "clim_air_set", "clim_evap", "steering", "heater_w"]) {
         assert.ok(NO_VALUE.has(name), name);
-        const m = table.signals[name], r = row(name), ok = name === "heater_w" ? 1000 : name === "steering" ? 12.5 : 20;
-        const none = (r.mask * r.mul / (r.div || 1) + r.add) / 10 ** m.dec;          // what the table would make of all ones
-        frame(1000, name, ok); frame(2000, name, ok); frame(3000, name, none); frame(4000, name, none); frame(5000, name, ok + (name === "heater_w" ? 100 : 1));
-    }
-    // these keep their all-ones: it is a reading
-    frame(1000, "backlight", 100); frame(3000, "backlight", 255);
-    frame(1000, "fuel_counter", 254); frame(3000, "fuel_counter", 255);
-    for (const x of ds.values()) for (const s of x.series.values()) s.seal();
-    for (const name of NO_VALUE) {
-        const s = d.series.get(name);
-        assert.notEqual(s.at(2500), null, name + " holds until the marker");
+        const r = row(name), d = new Decoder(table), ones = r.mask, a = Math.floor(r.mask / 3), b = a + 1;
+        assert.equal(field(r, rawFrame(r, ones), 8), ones);
+        assert.equal(field(r, rawFrame(r, a), 8), a);
+        for (const [t, raw] of [[1000, a], [2000, a], [3000, ones], [4000, ones], [5000, b]]) d.frame(t, r.id, rawFrame(r, raw), 8);
+        const s = d.series.get(name).seal();
+        const first = s.at(2500), back = s.at(5000);
+        assert.notEqual(first, null, name + " holds until the marker");
+        assert.notEqual(back, null, name + " comes back");
+        assert.notEqual(first, back);
         assert.equal(s.at(3000), null, name + " at the marker");
         assert.equal(s.at(4500), null, name + " while it lasts");
-        assert.notEqual(s.at(5000), null, name + " back");
-        const r = row(name), marker = (r.mask * r.mul / (r.div || 1) + r.add) / 10 ** table.signals[name].dec;
-        assert.ok(s.max < marker, `${name}: ${marker} is never a value (max ${s.max})`);
-        assert.equal([...s.v].filter(Number.isNaN).length, 1, name + ": two markers in a row are one break");
+        // nothing in the series but the two readings and one break: whatever number the row's
+        // scale would make of all ones, it is not there
+        const values = [...s.v];
+        assert.deepEqual([...new Set(values.filter(v => !Number.isNaN(v)))].sort((x, y) => x - y), [first, back].sort((x, y) => x - y), name);
+        assert.equal(values.filter(Number.isNaN).length, 1, name + ": two markers in a row are one break");
+        assert.deepEqual([s.min, s.max].sort((x, y) => x - y), [first, back].sort((x, y) => x - y), name + ": min and max are readings");
     }
-    assert.equal(d.series.get("eng_temp").max, 21);
-    assert.equal(d.series.get("backlight").at(3000), 255);
-    assert.equal(d.series.get("fuel_counter").at(3000), 255);
-    // a marker before any value makes no series; two in a row make one break
-    const e = new Decoder(table);
-    e.frame(1000, idOfSignal("eng_temp"), put(new Array(8).fill(0), "eng_temp", 215), 8);
-    assert.equal(e.series.has("eng_temp"), false);
+    assert.equal(field(row("eng_temp"), [1, 2], 0), null);
+});
+
+test("all ones stays a reading where it is one: the backlight's \"off\", a counter's 255", () => {
+    for (const name of ["backlight", "fuel_counter"]) {
+        assert.equal(NO_VALUE.has(name), false);
+        const r = table.rows.find(x => x.name === name), d = new Decoder(table);
+        d.frame(1000, r.id, rawFrame(r, 100), 8); d.frame(3000, r.id, rawFrame(r, r.mask), 8);
+        const s = d.series.get(name).seal();
+        assert.notEqual(s.at(3000), null, name);
+        assert.notEqual(s.at(3000), s.at(1000), name);
+        assert.equal([...s.v].some(Number.isNaN), false, name);
+    }
+});
+
+test("a marker skips its own row only: the frame's other rows, hypothesis rows and a late first value", () => {
+    const hw = table.rows.find(r => r.name === "heater_w");
+    const mates = table.rows.filter(r => r.id === hw.id && r.name !== "heater_w").map(r => r.name);
+    assert.ok(mates.length >= 2, "0x35D carries other rows");
+    assert.ok(hw.flags & 32, "heater_w is a hypothesis row");
+    const d = new Decoder(table);
+    // the very first frame is a marker: no heater_w series yet, the other rows of the frame are decoded
+    const f1 = rawFrame(hw, hw.mask);
+    d.frame(1000, hw.id, f1, 8);
+    assert.equal(d.series.has("heater_w"), false);
+    for (const n of mates) if (table.rows.find(r => r.name === n).flags & 64) continue; else assert.ok(d.series.has(n), n + " decoded from the marker's frame");
+    // then a reading: the series is made then, with the row's hypothesis flag and note
+    d.frame(2000, hw.id, rawFrame(hw, 10), 8);
+    const s = d.series.get("heater_w");
+    assert.equal(s.meta.hypothesis, true);
+    assert.equal(s.meta.id, hw.id);
+    assert.ok(s.meta.label.length > 0);
+    assert.equal(s.at(2000), 1000);
+    // a marker again, with the mates still counted frame by frame
+    d.frame(3000, hw.id, rawFrame(hw, hw.mask), 8);
+    d.frame(4000, hw.id, rawFrame(hw, 5), 8);
+    const mate = d.series.get(mates.find(n => d.series.has(n)));
+    assert.equal(mate.n, 4, "the other row saw all four frames");
+    assert.deepEqual([s.at(2500), s.at(3500), s.at(4000)], [1000, null, 500]);
+    // every NO_VALUE row is still a row of the table, hypothesis or not, and decodes a plain reading
+    for (const name of NO_VALUE) {
+        const r = table.rows.find(x => x.name === name), e = new Decoder(table);
+        assert.ok(r, name + " is in the table");
+        e.frame(1000, r.id, rawFrame(r, 1), 8);
+        assert.equal(e.series.get(name).meta.hypothesis, !!(r.flags & 32), name);
+    }
 });
 
 test("a series ends at a marker and starts again", () => {

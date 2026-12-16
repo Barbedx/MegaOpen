@@ -28,6 +28,23 @@ export function unitOf(meta) {
 const isDigital = m => !!m && (m.bool || !!m.states);
 const isStep = m => !!m && (m.source === "log" || /^-?\d+(-|\.\.)\d+$/.test(m.unit || "") || m.unit === "raw" || m.unit === "");
 
+/**
+ * The least and the greatest value a series shows in the window [a, b]: the value held at the
+ * left edge and every point inside. Not the first point past the right edge: the line is drawn to
+ * it (drawSpan), but a far value there must not stretch the axis. [lo, hi] or null.
+ */
+export function visibleRange(s, a, b) {
+    let lo = Infinity, hi = -Infinity;
+    const i0 = Math.max(0, s.index(a)), i1 = Math.min(s.t.length - 1, s.index(b));
+    for (let i = i0; i <= i1; i++) { const v = s.v[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    return lo <= hi ? [lo, hi] : null;
+}
+
+/** The points a line needs in the window [a, b]: from the one at or before a to the first past b, so the line runs off both edges. */
+export function drawSpan(s, a, b) {
+    return [Math.max(0, s.index(a)), Math.min(s.t.length - 1, s.index(b) + 1)];
+}
+
 function nice(lo, hi, n) {
     if (!(hi > lo)) { const p = Math.abs(lo) > 1 ? Math.abs(lo) * 0.05 : 1; lo -= p; hi += p; }
     const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw));
@@ -181,14 +198,7 @@ export class Timeline {
         }
     }
 
-    _range(s, a, b) {
-        let lo = Infinity, hi = -Infinity;
-        // the value held at the window's left edge and every point inside it; not the first point
-        // past the right edge (one invalid sample after the window must not stretch the axis)
-        const i0 = Math.max(0, s.index(a)), i1 = Math.min(s.t.length - 1, s.index(b));
-        for (let i = i0; i <= i1; i++) { const v = s.v[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-        return lo <= hi ? [lo, hi] : null;
-    }
+    _range(s, a, b) { return visibleRange(s, a, b); }
 
     _pane(g, r, col) {
         const { y, h, pane } = r;
@@ -263,7 +273,7 @@ export class Timeline {
     }
 
     _line(g, s, fy, color, step) {
-        const i0 = Math.max(0, s.index(this.t0)), i1 = Math.min(s.t.length - 1, s.index(this.t1) + 1);
+        const [i0, i1] = drawSpan(s, this.t0, this.t1);
         if (i1 < i0) return;
         g.strokeStyle = color; g.lineWidth = 1.4; g.lineJoin = "round";
         g.beginPath();

@@ -51,6 +51,9 @@ test("the climate ECU's 61 C1 and 61 90 from the ring: the cabin, the setpoint",
     assert.equal(at("clim_sun", 1010), 60);
     assert.deepEqual(["clim_set", "clim_blower", "clim_dist", "clim_recirc", "clim_ac_req", "clim_clear"].map(n => at(n, 2003)), [20, 5, 2, 1, 1, 1]);
     assert.equal(d.series.get("cabin_temp").meta.label, "Клімат: температура в салоні");
+    // where the byte comes from is on the signal itself (DDT's numbering: byte 1 is the 0x61)
+    assert.match(d.series.get("cabin_temp").meta.note, /21C1 байт 9 «Température intérieure», x\*0\.5-40/);
+    assert.match(d.series.get("clim_sun").meta.note, /21C1 байт 10 «Sonde d'ensoleillement», x\*3/);
     assert.equal(d.series.get("cabin_temp").meta.group, 4);
     assert.deepEqual([...d.diag.count], [["764 61 C1", 2], ["764 61 90", 1]]);
 });
