@@ -29,6 +29,11 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
     «Code APV_Reconnu» / «CodeAPVDisponible» stay); 2108's «VSC PSWTag» (transponder password
     tag, found then) now under the ids switch, owner's call owed (BACKLOG Findings).
     `testDebugUnitTest` 816/0, `lintRelease`, `assembleRelease` green.
+  - then (orchestrator: PSWTag = a key secret, any other key / immobiliser secret too):
+    `ParamLog.SECRET_ITEMS`, exact DDT names, never written whatever the switches: «Code APV»,
+    «VSC PSWTag», «Code verrou _84» (21AA, the steering lock's code), «SSPP Code apprentissage
+    APV». Every UCH / climate / S3000 item wider than a flag was checked; the transponder ids
+    (2108 «Code_IDE», 21A9) stay identities (ids switch). `testDebugUnitTest` 816/0.
 
 ## What it does
 
@@ -52,9 +57,10 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
   silence or a refusal is a log line; the owner switches the block off.
 - Never read (whatever the switches): the UCH's key badge `210B`/`210C` and its APV code
   `210A` «Code APV» / `216F` «SSPP Code apprentissage APV» (owner's call via the orchestrator,
-  2026-12-17, form #425 unanswered -> the recommendation), and the «Code APV» value inside 2108. Identity-like values in other reads
-  (badge numbers, SkId, VIN, série, traçabilité, PSWTag, transponder id
-  21A9, lock code 21AA, `Code_IDE`, tyre valve ids 2161) follow the ids switch.
+  2026-12-17, form #425 unanswered -> the recommendation); the values `ParamLog.SECRET_ITEMS`
+  (APV code, PSWTag, the steering lock's code) inside reads that are asked. Identity-like values in other reads
+  (badge numbers, SkId, VIN, série, traçabilité, transponder id
+  21A9, `Code_IDE`, tyre valve ids 2161) follow the ids switch.
 - A refused or silent read stays in its rotation; only its log line is rate-limited.
 - Engine `10 C0`: always, driving too, reads only, `3E 01`, its own stop/back-off (#412).
 

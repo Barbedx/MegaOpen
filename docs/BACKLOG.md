@@ -33,8 +33,9 @@ where.
   under the ids switch. Then (orchestrator, 2026-12-17): the «Code APV»
   value inside 2108 is never written either (`ParamLog.isSecretItem`).
   Found then: 2108 also has «VSC PSWTag» (likely the transponder's password
-  tag), written until then even with the ids off; now under the ids switch.
-  Open: never written, like the APV code? Owner's call. The logs repo
+  tag), written until then even with the ids off. Decided (orchestrator,
+  2026-12-17): a key secret, never written; so is 21AA's «Code verrou _84»
+  (`ParamLog.SECRET_ITEMS`). The logs repo
   is private (`private: true`, checked 2026-12-17); HuLog does not check it
   as Outbox does for positions (feat/misfire-rate, `ParamLog.kt`).
 - **2026-12-17: the engine's rotation read its VIN (`21 81`) since 2.0.3**

@@ -120,6 +120,11 @@ class ParamLogTest {
         assertTrue(uch.requests.map { it.bytes }.containsAll(listOf("210A", "216F", "21A9", "21AA", "2161")))
         assertTrue(ParamLog.isSecretItem("Code APV") && ParamLog.isSecretItem("SSPP Code apprentissage APV"))
         assertFalse(ParamLog.isSecretItem("VSC Code APV_Reconnu") || ParamLog.isSecretItem("VSC CodeAPVDisponible"))   // flags, not the code
+        assertTrue(ParamLog.isSecretItem("VSC PSWTag") && ParamLog.isSecretItem("Code verrou _84"))
+        assertFalse(ParamLog.isSecretItem("Code verrou mauvais") || ParamLog.isSecretItem("VSC Code_IDE"))
+        // every secret named is in the UCH file as it is (a renamed item would slip through)
+        val names = uch.requests.flatMap { r -> r.items.map { ParamLog.isSecretItem(it.name) to it.name } }.filter { it.first }.map { EngineWatchClient.fold(it.second) }.toSet()
+        assertEquals(ParamLog.SECRET_ITEMS, names)
         for (ids in listOf(false, true)) {
             val r = ReadRotation({ uch.requests }, setOf("2114", "2115"), "uch") { ids }
             val asked = (1..300).mapNotNull { r.next()?.bytes }.toSet()
@@ -137,6 +142,13 @@ class ParamLogTest {
         val off = ParamLog("uch").lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         val on = ParamLog("uch", readIds = { true }).lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         assertTrue("$off", off.none { it.contains("transpondeur") })
+        // 21AA is asked; its lock code never written, its flags with the switch off too
+        val qa = uch.requests.first { it.bytes == "21AA" }
+        val va = DdtDecode.decode(byteArrayOf(0x61, 0xAA.toByte()) + ByteArray(40) { 7 }, qa)
+        for (ids in listOf(false, true)) {
+            val n = ParamLog("uch", readIds = { ids }).lines("21AA", va, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+            assertTrue("$ids $n", n.isNotEmpty() && "Code verrou _84" !in n && n.any { it.contains("Position verrou") })
+        }
         assertTrue("$on", on.any { it.contains("transpondeur") })
         // 2108 is asked, but its «Code APV» value is never written; its badge number follows the switch
         val q8 = uch.requests.first { it.bytes == "2108" }
@@ -146,7 +158,7 @@ class ParamLogTest {
             val names = ParamLog("uch", readIds = { ids }).lines("2108", v8, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
             assertTrue("$ids $names", names.isNotEmpty() && names.none { ParamLog.isSecretItem(it) } && "Code APV" !in names)
             assertEquals("$ids $names", ids, names.any { it.contains("DuDernierBadge") })
-            assertEquals("$ids $names", ids, names.any { it.contains("PSWTag") })           // the transponder's password tag: the switch
+            assertTrue("$ids $names", names.none { it.contains("PSWTag") })                   // the transponder's password: never
             assertTrue("$ids $names", names.any { it.contains("NbTotalDeBadgeAppris") })   // counts stay
         }
         // and none of the engine's or the climate's other reads carry such a name

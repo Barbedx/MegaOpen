@@ -115,14 +115,18 @@ class ParamLog(
          */
         fun isIdentity(name: String): Boolean = IDENTITY.containsMatchIn(EngineWatchClient.fold(name))
 
-        private val SECRET_ITEM = Regex("""\bcode ?apv\b|apprentissage apv""")
-
         /**
-         * The APV code's value inside a read that is asked (2108's «Code APV»): never written,
-         * whatever the switches (owner's call 2026-12-17, as [SECRET]). Its flags («Code
-         * APV_Reconnu», «CodeAPVDisponible») are not the code and stay.
+         * The key's and the immobiliser's secrets inside reads that are asked, by their DDT names
+         * (folded): 2108's «Code APV» and «VSC PSWTag» (the transponder's password), 21AA's
+         * «Code verrou _84» (the steering lock's code), 216F's «SSPP Code apprentissage APV».
+         * Checked on every item of UCH_84_J84_05_00, the climate's and the S3000's wider than a
+         * flag (2026-12-17). Their flags («Code APV_Reconnu», «Code verrou mauvais») are not
+         * the code and stay; the transponder ids (2108 «Code_IDE», 21A9) are identities.
          */
-        fun isSecretItem(name: String): Boolean = SECRET_ITEM.containsMatchIn(EngineWatchClient.fold(name))
+        val SECRET_ITEMS = setOf("code apv", "vsc pswtag", "code verrou _84", "sspp code apprentissage apv")
+
+        /** Never written, whatever the switches (owner's call 2026-12-17, as [SECRET]). */
+        fun isSecretItem(name: String): Boolean = EngineWatchClient.fold(name) in SECRET_ITEMS
 
         fun esc(s: String): String = s.replace("\\", "\\\\").replace(";", "\\;").replace("=", "\\=")
 
