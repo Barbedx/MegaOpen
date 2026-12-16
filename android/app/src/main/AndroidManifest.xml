@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- The beat (media/BeatSender.kt): a background Visualizer hears only silence without it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The GPS track next to the app's log (gps/GpsRecorder, docs/design/gps-track.md),
+         from the service: its location type. Asked once; without it the track is simply not written. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- An alert (a gear) as a window over the map or the player (service/AlertWindow.kt). -->
@@ -92,7 +98,7 @@
         <service
             android:name=".service.CompanionService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|microphone" />
+            android:foregroundServiceType="connectedDevice|microphone|location" />
 
         <!-- Now playing (media/MediaWatch.kt): reading the media sessions needs
              the notification access the user gives this listener. -->

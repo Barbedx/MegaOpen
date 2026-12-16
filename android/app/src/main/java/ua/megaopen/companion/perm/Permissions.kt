@@ -28,7 +28,7 @@ import ua.megaopen.companion.service.CompanionService
  * system screen), [rememberPermissionRequest] after a runtime answer.
  */
 class Permissions(private val app: Application) {
-    /** The five, in the page's order. [title]: its name; [why]: what it is for, one line. */
+    /** The six, in the page's order. [title]: its name; [why]: what it is for, one line. */
     enum class Kind(@StringRes val title: Int, @StringRes val why: Int) {
         /** The service's notification and the alerts' (Android 13+ asks at run time). */
         Notifications(R.string.perm_notifications, R.string.perm_notifications_why),
@@ -40,6 +40,8 @@ class Permissions(private val app: Application) {
         Mic(R.string.perm_mic, R.string.perm_mic_why),
         /** Installing the app's own update (canRequestPackageInstalls). */
         Install(R.string.perm_install, R.string.perm_install_why),
+        /** ACCESS_FINE_LOCATION: the GPS track next to the app's log (gps/GpsRecorder). */
+        Location(R.string.perm_location, R.string.perm_location_why),
     }
 
     /**
@@ -72,6 +74,7 @@ class Permissions(private val app: Application) {
         if (Build.VERSION.SDK_INT < 26) un += Kind.Overlay else if (AlertWindow.allowed(app)) g += Kind.Overlay
         if (has(Manifest.permission.RECORD_AUDIO)) g += Kind.Mic
         if (Build.VERSION.SDK_INT < 26 || app.packageManager.canRequestPackageInstalls()) g += Kind.Install
+        if (has(Manifest.permission.ACCESS_FINE_LOCATION)) g += Kind.Location
         return Status(g, un)
     }
 
@@ -84,6 +87,7 @@ class Permissions(private val app: Application) {
     fun runtime(k: Kind): Array<String> = when (k) {
         Kind.Notifications -> if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
         Kind.Mic -> arrayOf(Manifest.permission.RECORD_AUDIO)
+        Kind.Location -> LOCATION
         else -> emptyArray()
     }
 
@@ -107,7 +111,7 @@ class Permissions(private val app: Application) {
             )
             Kind.Overlay -> listOf(Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
             Kind.Install -> if (Build.VERSION.SDK_INT >= 26) listOf(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg)) else emptyList()
-            Kind.Mic -> emptyList()
+            Kind.Mic, Kind.Location -> emptyList()
         }
         return own + details
     }
@@ -127,11 +131,26 @@ class Permissions(private val app: Application) {
     }
 
     /**
-     * A run-time answer came for [k]: read again; the microphone granted also gives the
-     * service its microphone type (the beat, CompanionService.mic).
+     * A run-time answer came for [k]: read again; the microphone or the location granted also
+     * gives the service that type (the beat, the GPS track; CompanionService.retype).
      */
     fun answered(ctx: Context, k: Kind) {
         refresh()
-        if (k == Kind.Mic && status.value.has(Kind.Mic)) CompanionService.mic(ctx)
+        if ((k == Kind.Mic || k == Kind.Location) && status.value.has(k)) CompanionService.retype(ctx)
+    }
+
+    companion object {
+        /** What the GPS track asks for: fine, and coarse with it (Android 12+ refuses fine asked alone). */
+        val LOCATION = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+        /**
+         * What MainActivity asks at start, in one dialog: the notifications while [notifications]
+         * (missing), the location while [location] (missing) and never [locationAsked] before.
+         * Empty: nothing. Pure.
+         */
+        fun firstAsk(notifications: Boolean, location: Boolean, locationAsked: Boolean): Array<String> =
+            (if (notifications) listOf("android.permission.POST_NOTIFICATIONS") else emptyList<String>()).plus(
+                if (location && !locationAsked) LOCATION.toList() else emptyList(),
+            ).toTypedArray()
     }
 }

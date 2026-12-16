@@ -109,6 +109,13 @@ class AppGraph(app: Application) {
     val huLog = ua.megaopen.companion.cloud.HuLog(java.io.File(app.filesDir, "hu-log"), outbox,
         ua.megaopen.companion.cloud.HuEvents.device(app, cloud))
         .also { l -> boardLog.tee = l::line; l.start(scope) }
+    /** The GPS track next to [huLog]'s run (gps/GpsTrack), while the location permission is granted. */
+    val gpsTrack = ua.megaopen.companion.gps.GpsTrack(java.io.File(app.filesDir, "hu-gps"), outbox, huLog.device, huLog.run)
+        .also { t ->
+            t.start(scope)
+            ua.megaopen.companion.gps.GpsRecorder(app, t, boardLog::say)
+                .start(scope, permissions.status.map { it.has(Permissions.Kind.Location) })
+        }
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */

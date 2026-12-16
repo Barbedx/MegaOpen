@@ -50,4 +50,6 @@
     <string name="perm_mic_why">The music\'s beat on the board</string>
     <string name="perm_install">Install updates</string>
     <string name="perm_install_why">The app updates itself from GitHub</string>
+    <string name="perm_location">Location</string>
+    <string name="perm_location_why">The GPS track next to the log, only in your private logs repository</string>
 </resources>

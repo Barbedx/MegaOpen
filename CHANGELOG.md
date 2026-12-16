@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **The app records the head unit's GPS track** next to its own log, for matching a fault to the stretch of road and replaying the drive: a row a second while moving, one in 15 s on a stop (time on the same clock as the board's lines and the CAN, place, accuracy, GPS speed, course, altitude), to the private logs repository only (`hu-XXXXXX/<day>/<run>/gps-NNN.csv`, format in `docs/design/gps-track.md`). The location permission is asked once at the first start; without it nothing is recorded and nothing else changes. Settings › Permissions has a «Location» row.
+
 ## [2.0.3] - 2026-12-16
 
 ### Added
