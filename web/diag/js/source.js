@@ -1,6 +1,8 @@
 // Where the logs come from. Each source: list() -> [{path, sha?, size}], read(file) -> Uint8Array.
-//  - GitHub: the private megaopen-logs through the API with the user's token (kept in this
-//    browser's localStorage, sent only to api.github.com); blobs cached in IndexedDB by sha.
+//  - GitHub: the private megaopen-logs through the API with the user's read-only token (kept in
+//    this browser's localStorage, sent only to api.github.com); blobs cached in IndexedDB by sha.
+//    A token that may write is never kept: write() takes it as an argument (settingsui.js holds it
+//    in a variable of the open tab).
 //  - a folder: a checkout of the repository picked on this computer; nothing leaves it.
 //  - dev: tools/webdiag_serve.py serving a checkout under ./logs/.
 
@@ -21,13 +23,16 @@ export class GitHubSource {
     /**
      * Commits one file (the contents API): `sha` is the blob the edit started from, so a copy
      * changed meanwhile is refused, never overwritten. Returns {sha (the new blob), commit, url}.
+     * `writeToken` is asked for at the commit and never stored: the token this source keeps
+     * (localStorage) is the read-only one.
      */
-    async write(path, text64, sha, message) {
+    async write(path, text64, sha, message, writeToken) {
+        if (!writeToken) throw new Error("для запису потрібен окремий токен із правом «Contents: Read and write»");
         if (!this.branch) await this.about();
         this.calls++;
         const r = await fetch(`${API}/repos/${this.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, {
             method: "PUT",
-            headers: { Authorization: "Bearer " + this.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
+            headers: { Authorization: "Bearer " + writeToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
             body: JSON.stringify({ message, content: text64, sha, branch: this.branch }),
         });
         if (!r.ok) {

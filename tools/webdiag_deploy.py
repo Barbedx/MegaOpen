@@ -3,7 +3,8 @@
     py -3 tools/webdiag_deploy.py                    stage and check only: nothing is sent
     py -3 tools/webdiag_deploy.py --logs CHECKOUT    the same, and prove no byte of that megaopen-logs checkout is in it
     py -3 tools/webdiag_deploy.py --deploy           stage, check, then `npx wrangler pages deploy`
-    py -3 tools/webdiag_deploy.py --selftest         the check refuses a log, a capture, a token, a GPS row
+    py -3 tools/webdiag_deploy.py --selftest         the check refuses a log, a capture, a token, a GPS row,
+                                                     a file the page loads that is not in the list, no CSP
 
 What goes: the page's own static files, by name (index.html, css/, js/, data/signals.json)
 and a `_headers` file. Nothing else can: the stage is a new folder filled from that list, then
@@ -81,6 +82,30 @@ def walk(folder):
             yield os.path.relpath(p, folder).replace(os.sep, "/"), p
 
 
+REFS = [re.compile(r'''(?:src|href)\s*=\s*["']([^"'#?]+)["']'''),                       # index.html
+        re.compile(r'''(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+)["']'''),                 # ES modules
+        re.compile(r'''fetch\(\s*["']([^"':{}$]+\.[a-z]+)["']''')]                            # the page's own data
+
+
+def references(folder):
+    """(file, the file it names) for every local file index.html and the modules load."""
+    out = []
+    for rel, p in walk(folder):
+        ext = os.path.splitext(rel)[1]
+        if ext not in (".html", ".js"):
+            continue
+        text = open(p, encoding="utf-8").read()
+        for rx in (REFS[:1] if ext == ".html" else REFS[1:]):
+            for m in rx.finditer(text):
+                ref = m.group(1)
+                if re.match(r"^[a-z]+:", ref) or ref.startswith("//"):
+                    continue                                 # another site: the CSP's business, not a file of ours
+                # a module's ./x.js is beside the module; index.html's and fetch's paths are from the page's root
+                base = os.path.dirname(rel) if ref.startswith(".") else ""
+                out.append((rel, os.path.normpath(os.path.join(base, ref)).replace(os.sep, "/")))
+    return out
+
+
 def logs_facts(logs):
     """The device folder names of a megaopen-logs checkout and the sha256 of each of its files."""
     names = [d for d in os.listdir(logs) if re.match(r"^(mo|hu)-[0-9A-Za-z]+$", d) and os.path.isdir(os.path.join(logs, d))]
@@ -117,6 +142,12 @@ def check(folder, logs=None):
     for rel in FILES + ["_headers"]:
         if rel not in seen:
             bad.append("%s: missing" % rel)
+    for rel, ref in references(folder):
+        if ref not in seen:
+            bad.append("%s: loads %s, which does not go (add it to FILES)" % (rel, ref))
+    hp = os.path.join(folder, "_headers")
+    if os.path.exists(hp) and "Content-Security-Policy: default-src 'self'" not in open(hp, encoding="utf-8").read():
+        bad.append("_headers: no Content-Security-Policy")
     if total > SIZE_MAX:
         bad.append("%d bytes in all: the page is about 150 kB, something else is in it" % total)
     return bad
@@ -129,7 +160,11 @@ def selftest():
               ("js/app.js", b"const t = 'github_pat_" + b"A1b2C3d4E5" * 4 + b"';\n"),
               ("data/signals.json", b"2026-12-16 16:03:53.530+0100 companion started\n"),
               ("js/map.js", b"t,lat,lon\n1765800000000,50.450123,30.523457,4.3\n"),
-              ("js/logs.js", b"// from mo-9999 with love\n")]
+              ("js/logs.js", b"// from mo-9999 with love\n"),
+              ("js/app.js", b'import { x } from "./ghost.js";\n'),
+              ("index.html", b'<script type="module" src="js/late.js"></script>\n'),
+              ("js/model.js", b'const t = await fetch("data/extra.json");\n'),
+              ("_headers", None)]
     fails = 0
     for i, (rel, body) in enumerate(plants):
         tmp = tempfile.mkdtemp(prefix="webdiag-selftest-")
@@ -137,13 +172,16 @@ def selftest():
             stage(tmp)
             assert check(tmp) == [], check(tmp)
             logs = None
-            if "mo-9999" in body.decode("latin1"):
+            if body and "mo-9999" in body.decode("latin1"):
                 logs = tempfile.mkdtemp(prefix="webdiag-logs-")
                 os.makedirs(os.path.join(logs, "mo-9999"))
             dst = os.path.join(tmp, *rel.split("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with open(dst, "ab" if os.path.exists(dst) else "wb") as f:
-                f.write(body)
+            if body is None:
+                open(dst, "w").close()                       # emptied: no CSP in it
+            else:
+                with open(dst, "ab" if os.path.exists(dst) else "wb") as f:
+                    f.write(body)
             got = check(tmp, logs)
             print("%s plant %d (%s): %s" % ("ok  " if got else "FAIL", i, rel, got[0] if got else "not refused"))
             fails += 0 if got else 1

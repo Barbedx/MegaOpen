@@ -61,9 +61,19 @@ test("what would be deployed: the page's files only, and the check refuses the r
     assert.deepEqual(files.filter(f => !/^(js\/[a-z]+\.js|css\/app\.css|data\/signals\.json|index\.html|_headers)$/.test(f)), []);
     // every module the page imports is in it
     for (const f of fs.readdirSync(path.join(here, "..", "js"))) assert.ok(files.includes("js/" + f), f + " is staged");
-    assert.match(fs.readFileSync(path.join(out, "_headers"), "utf8"), /Referrer-Policy: strict-origin-when-cross-origin/);
+    const headers = fs.readFileSync(path.join(out, "_headers"), "utf8");
+    assert.match(headers, /Referrer-Policy: strict-origin-when-cross-origin/);
+    assert.match(headers, /^\/\*\n {2}Content-Security-Policy: default-src 'self'; connect-src 'self' https:\/\/api\.github\.com; /);
+    assert.match(headers, /frame-ancestors 'none'/);
+    // the page's own CSP (the meta tag) allows nothing the header does not
+    const meta = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(path.join(out, "index.html"), "utf8"))[1];
+    for (const part of meta.split(";").map(x => x.trim()).filter(Boolean)) assert.ok(headers.includes(part), part);
     fs.rmSync(out, { recursive: true });
     const s = spawnSync("py", ["-3", tool, "--selftest"], { encoding: "utf8" });
     assert.equal(s.status, 0, s.stdout);
-    assert.equal((s.stdout.match(/^ok /gm) || []).length, 7);
+    assert.equal((s.stdout.match(/^ok /gm) || []).length, 11);
+    assert.match(s.stdout, /js\/app\.js: loads js\/ghost\.js, which does not go/);
+    assert.match(s.stdout, /index\.html: loads js\/late\.js, which does not go/);
+    assert.match(s.stdout, /js\/model\.js: loads data\/extra\.json, which does not go/);
+    assert.match(s.stdout, /_headers: no Content-Security-Policy/);
 });

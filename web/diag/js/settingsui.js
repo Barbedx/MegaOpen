@@ -13,6 +13,9 @@ export class SettingsView {
     constructor(host, dlg, ctx) {
         this.host = host; this.dlg = dlg; this.ctx = ctx;
         this.file = "app"; this.docs = {}; this.work = null; this.errors = new Map(); this.loadedFor = "";
+        // The token that may write: typed at the commit, kept in this variable only (gone with the
+        // tab or a reload), never in the browser's storage or the address.
+        this.writeToken = "";
         this.nav = el("nav", "setnav"); this.body = el("div", "setbody"); this.bar = el("div", "setbar");
         host.append(this.nav, el("div", "setmain"));
         host.lastChild.append(this.body, this.bar);
@@ -188,6 +191,8 @@ export class SettingsView {
         d.querySelector("#saveMsg").rows = Math.min(16, ch.length + 5);
         const can = source.kind === "github";
         d.querySelector("#saveGo").disabled = !can;
+        d.querySelector("#saveTokenRow").hidden = !can;
+        d.querySelector("#saveToken").value = this.writeToken;
         const note = d.querySelector("#saveNote");
         note.className = "dim";
         note.textContent = can ? `Коміт у ${source.repo}, файл ${board.name}/config/app.json. Companion забере його при наступній перевірці (старт апки або до 10 хв), якщо в апці за цей час нічого не міняли.`
@@ -202,11 +207,14 @@ export class SettingsView {
         if (bad.length || !this.changes().length) return;
         const doc = this.docs.app, message = d.querySelector("#saveMsg").value.trim();
         if (!message) { note.className = "err"; note.textContent = "Повідомлення коміту порожнє."; return; }
+        const token = d.querySelector("#saveToken").value.trim();
+        if (!token) { note.className = "err"; note.textContent = "Введи токен із правом запису: збережений токен лише читає."; return; }
         d.querySelector("#saveGo").disabled = true;
         note.className = "dim"; note.textContent = "Комічу…";
         try {
             const text = encode(this.work);
-            const r = await source.write(doc.entry.path, base64(text), doc.entry.sha, message + "\n");
+            const r = await source.write(doc.entry.path, base64(text), doc.entry.sha, message + "\n", token);
+            this.writeToken = token;                                           // for the next commit of this tab
             doc.entry.sha = r.sha; doc.text = text; doc.obj = structuredClone(this.work);
             d.close();
             this.render();

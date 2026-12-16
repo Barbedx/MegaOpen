@@ -184,4 +184,5 @@ dialog#saveDlg { width: min(820px, 94vw); }
 .difftbl td:first-child { font-family: system-ui, sans-serif; }
 .difftbl td code { color: var(--dim); margin-left: 4px; }
 dialog label.col { display: block; margin: 8px 0 4px; }
-dialog label.col textarea { display: block; width: 100%; margin-top: 4px; }
+dialog label.col textarea, dialog label.col input { display: block; width: 100%; margin-top: 4px; }
+dialog label.col small { display: block; margin-top: 3px; }

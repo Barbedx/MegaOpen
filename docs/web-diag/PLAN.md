@@ -35,7 +35,7 @@ web/diag/js/mocap.js    the capture reader (third after the board's and tools/ca
           settings.js   the config files: who syncs what, app.json's schema, checks, the difference, the commit's words
           settingsui.js the «Налаштування» view
           app.js        state, the address' #..., wiring
-web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (42 tests)
+web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (43 tests)
 web/diag/tools/inspect.mjs      the dataset of a real checkout as text
 web/diag/tools/make_demo.mjs    a made-up drive with GPS in the repository's layout
 tools/gen_webdiag_signals.py    the board's table -> signals.json (--check)
@@ -77,9 +77,12 @@ carry them: backlog C6. Nothing was invented on the page for it.
 
 The commit is one `PUT /repos/<repo>/contents/<path>` with the blob sha the
 edit started from: a copy changed meanwhile is refused (409), never
-overwritten. It needs a token with "Contents: Read and write"; with a
-read-only token, a folder or the local server the page shows the difference
-and offers the file to download. The message says what changed
+overwritten. The token the page keeps (localStorage, until «Забути») is the
+read-only one; a token with "Contents: Read and write" is asked for in the
+commit's dialog and held only in a variable of the open tab (review,
+2026-12-16: a public page must not keep a token that can write). From a
+folder or the local server the page shows the difference and offers the
+file to download. The message says what changed
 (`mo-XXXX config/app.json: volume: 100 -> 80`, then every key). Keys the page
 does not know stay in the file as they were. `#view=settings&set=volume:80&review=1`
 opens the difference from a link; nothing is saved without the dialog.
@@ -107,13 +110,13 @@ stays in the browser until «Забути токен і кеш» (owner's choice
 | step | what |
 | --- | --- |
 | stage | a new folder `dist/web-diag-site/` filled by name: `index.html`, `css/app.css`, `js/*.js` (12 modules), `data/signals.json`, and `_headers` (CSP, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Robots-Tag: noindex`). 16 files, ~190 kB. Tests, tools and docs do not go |
-| check | the folder is read back whole and refused if it holds any other file or kind of file, a GitHub token, a capture (`MOCAP` / `MOBB`), a board or Companion log line, a GPS row; with `--logs <checkout>` also any device folder name of that checkout or any file equal to one of its files |
+| check | the folder is read back whole and refused if `index.html` or a module loads a file that is not in it, if `_headers` has no CSP, if it holds any other file or kind of file, a GitHub token, a capture (`MOCAP` / `MOBB`), a board or Companion log line, a GPS row; with `--logs <checkout>` also any device folder name of that checkout or any file equal to one of its files |
 | send | only with `--deploy`: `npx wrangler pages deploy <folder> --project-name megaopen-diag --branch main`, run from the folder itself, so wrangler reads no git checkout |
 
 ```
 py -3 tools/webdiag_deploy.py --logs D:\mo-build\megaopen-logs     # look: nothing is sent
 py -3 tools/webdiag_deploy.py --logs D:\mo-build\megaopen-logs --deploy
-py -3 tools/webdiag_deploy.py --selftest                             # the check refuses 7 planted files
+py -3 tools/webdiag_deploy.py --selftest                             # the check refuses 11 planted faults
 ```
 
 Once, by the owner (nothing was deployed and no account was made from here):

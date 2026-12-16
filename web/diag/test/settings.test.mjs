@@ -118,16 +118,36 @@ test("the commit: one PUT with the blob the edit started from; a changed copy is
     };
     try {
         const src = new GitHubSource("o/r", "tok");
-        const r = await src.write("mo-1/config/app.json", base64("{}\n"), "oldblob", "mo-1 config/app.json: volume: 100 -> 80\n");
+        // the kept token only reads: without a write token nothing is sent
+        await assert.rejects(src.write("mo-1/config/app.json", base64("{}\n"), "oldblob", "m"), /окремий токен/);
+        assert.equal(calls.length, 0);
+        const r = await src.write("mo-1/config/app.json", base64("{}\n"), "oldblob", "mo-1 config/app.json: volume: 100 -> 80\n", "wtok");
         assert.deepEqual(r, { sha: "newblob", commit: "c0ffee1234", url: "https://example.invalid/c" });
         const put = calls[1];
         assert.equal(put.url, "https://api.github.com/repos/o/r/contents/mo-1/config/app.json");
         assert.equal(put.opt.method, "PUT");
-        assert.equal(put.opt.headers.Authorization, "Bearer tok");
+        assert.equal(put.opt.headers.Authorization, "Bearer wtok");
+        assert.equal(calls[0].opt.headers.Authorization, "Bearer tok");          // the branch is asked with the read token
         assert.deepEqual(JSON.parse(put.opt.body), { message: "mo-1 config/app.json: volume: 100 -> 80\n", content: "e30K", sha: "oldblob", branch: "main" });
         status = 409;
-        await assert.rejects(src.write("mo-1/config/app.json", "e30K", "oldblob", "m"), /змінився/);
+        await assert.rejects(src.write("mo-1/config/app.json", "e30K", "oldblob", "m", "wtok"), /змінився/);
         status = 403;
-        await assert.rejects(src.write("mo-1/config/app.json", "e30K", "oldblob", "m"), /права запису/);
+        await assert.rejects(src.write("mo-1/config/app.json", "e30K", "oldblob", "m", "wtok"), /права запису/);
     } finally { globalThis.fetch = real; }
+});
+
+test("a token that may write is never stored: the page's code keeps only the read one", async () => {
+    const fs = await import("node:fs"), path = await import("node:path"), { here } = await import("./helpers.mjs");
+    const dir = path.join(here, "..", "js");
+    const writes = [];
+    for (const f of fs.readdirSync(dir)) {
+        const text = fs.readFileSync(path.join(dir, f), "utf8");
+        for (const m of text.matchAll(/(localStorage|sessionStorage)\.setItem\(([^,]+),/g)) writes.push(`${f}: ${m[1]} ${m[2].trim()}`);
+        assert.doesNotMatch(text, /sessionStorage/, f);
+    }
+    // everything the page keeps: the repository's name, the read token, the map's background
+    assert.deepEqual(writes.sort(), ['app.js: localStorage "mo-diag-repo"', 'app.js: localStorage "mo-diag-token"', "map.js: localStorage KEY"]);
+    const ui = fs.readFileSync(path.join(dir, "settingsui.js"), "utf8");
+    assert.doesNotMatch(ui, /localStorage/);
+    assert.match(fs.readFileSync(path.join(here, "..", "index.html"), "utf8"), /id="saveToken" type="password"[^>]*autocomplete="off"/);
 });
