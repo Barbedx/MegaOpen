@@ -69,6 +69,10 @@ class EngineJournalTest {
         }
         val md = Render(texts, emptyMap()).latest(Render.Page("mo-4580", t0 + 600_000, emptyList(), null, tr, emptyList()))
         assertTrue(md, md.contains("**Пропуски 1/2/3/4:** 3/0/1/0 · **Check Injection блимала:** 2× (31 с)"))
+        // what the count is, beside it, in both languages (MisfireWatch.LIMIT)
+        assertTrue(md, md.contains("<sub>Пропуски 1/2/3/4: виявлення, а не кожен пропуск"))
+        val en = Render(Texts(uk = false), emptyMap()).latest(Render.Page("mo-4580", t0 + 600_000, emptyList(), null, tr, emptyList()))
+        assertTrue(en, en.contains("<sub>Misfires 1/2/3/4: " + MisfireWatch.LIMIT + "</sub>"))
         val none = Render(texts, emptyMap()).latest(Render.Page("mo-4580", t0, emptyList(), null, Trip(t0, 1, "", ""), emptyList()))
         assertTrue(none.contains("**Check Injection блимала:** не читалось"))
     }

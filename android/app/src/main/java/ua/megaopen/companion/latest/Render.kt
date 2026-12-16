@@ -45,7 +45,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
             append(summary(trip)).append("\n")
             append("**${t.misfires}:** ").append(trip.misfires.joinToString("/"))
             append(" · **${t.milBlinked}:** ").append(if (trip.milBlinks < 0) t.notRead else t.blinks(trip.milBlinks, trip.milBlinkMs / 1000))
-            append("\n\n")
+            append("\n<sub>${t.misfires}: ${t.misfireHint}</sub>\n\n")
             if (charted(trip).isNotEmpty()) append("### ${t.charts}\n\n![${t.charts}](${tripHere}$CHARTS_FILE)\n\n")
         }
 
