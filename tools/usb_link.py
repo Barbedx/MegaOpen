@@ -36,6 +36,7 @@ interface with no driver install; t2can_usbhid has none (Zadig, or a phone).
 The same frames as the app (android/.../link/Frames.kt, UsbLink.kt). Under Git Bash
 set MSYS_NO_PATHCONV=1, or /api/... arrives as a Windows path.
 """
+import errno
 import json
 import os
 import queue
@@ -172,12 +173,27 @@ class Link:
         self.bad = 0
         self.lastwords = bytearray()   # LAST_WORDS frames after HELLO_ACK
         self.stopping = threading.Event()
+        self.halts = 0        # pipes WinUSB halted and we cleared
+        self.died = ""        # why the reader stopped ("" running)
+        self.t0 = time.time()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 
     def send(self, t, flags=FIN, chan=0, payload=b""):
+        f = encode(t, flags, chan, payload)
         with self.wlock:
-            self.ep_out.write(encode(t, flags, chan, payload), timeout=2000)
+            try:
+                self.ep_out.write(f, timeout=2000)
+            except usb.core.USBError as e:
+                # WinUSB halts a pipe on a transaction error and leaves it
+                # halted (no AUTO_CLEAR_STALL): every later write fails with
+                # `Pipe error` until it is cleared. Clear it once, send again.
+                if e.errno != errno.EPIPE and e.backend_error_code != -9:
+                    raise
+                self.halts += 1
+                print("[usb_link] OUT pipe halted (%s): cleared, frame sent again" % e, file=sys.stderr)
+                self.dev.clear_halt(self.ep_out)
+                self.ep_out.write(f, timeout=2000)
 
     def _read(self):
         buf = b""
@@ -186,7 +202,20 @@ class Link:
                 buf += bytes(self.ep_in.read(16384, timeout=200))
             except usb.core.USBTimeoutError:
                 continue
-            except usb.core.USBError:
+            except usb.core.USBError as e:
+                if (e.errno == errno.EPIPE or e.backend_error_code == -9) and not self.stopping.is_set():
+                    # The same for IN: cleared, reading goes on.
+                    self.halts += 1
+                    print("[usb_link] IN pipe halted (%s): cleared" % e, file=sys.stderr)
+                    try:
+                        self.dev.clear_halt(self.ep_in)
+                        continue
+                    except usb.core.USBError as e2:
+                        e = e2
+                # Said where it matters (no RESULT, no answer): a reader that
+                # stopped quietly looked like a board that did not answer.
+                self.died = "%s (errno %s, libusb %s) at %.1f s" % (e, e.errno, e.backend_error_code,
+                                                                     time.time() - self.t0)
                 return
             while True:
                 # Skips the board's filler 0x00 after a frame of 64*k bytes
@@ -401,7 +430,7 @@ def wait_result(link, chan, timeout=10):
             continue
         if c == chan:
             return code, arg
-    sys.exit("no RESULT for request %d" % chan)
+    sys.exit("no RESULT for request %d%s" % (chan, "; the reader stopped: " + link.died if link.died else ""))
 
 
 def reconnect(wait_s=30):
@@ -509,7 +538,7 @@ def _transfer(link, data, sha):
         try:
             c, _, code, arg = link.results.get(timeout=10)
         except queue.Empty:
-            raise LinkLost("no answer to the chunks at %d" % done)
+            raise LinkLost("no answer to the chunks at %d%s" % (done, "; the reader stopped: " + link.died if link.died else ""))
         if c not in out:
             continue
         del out[c]
@@ -637,7 +666,7 @@ def main():
             for _ in range(5):
                 link.send(PING, payload=b"")
                 time.sleep(1)
-    print("bad frames:", link.bad)
+    print("bad frames:", link.bad, "| halts cleared:", link.halts, "| reader:", link.died or "running")
     close(link)
 
 
