@@ -5,11 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-## [2.0.2] - 2026-12-15
+## [2.0.2] - 2026-12-16
 
 From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image and the app come through the app as usual; the recovery's new entry (three quick power cycles) reaches a board only with the `-factory` parts over USB.
 
 ### Fixed
+- **After a restart the PC could lose the board until it was replugged** ("Unknown USB Device (Device Descriptor Request Failed)"; once in twenty restarts on the bench, the board running all along): a restart caught the PC enumerating it and nothing ever made the PC try again. The board now lets go of USB for 50 ms before every restart and once when its link starts, so the PC always sees an unplug and a new device. Main image and recovery.
 - **The recovery could stay deaf on USB for good**: it took the PC's frames and answered none (8 minutes on the bench, until a 1200-baud touch), and none of its watchdogs saw it. A link that keeps an answer waiting with nothing leaving, or whose packets never reach the reader, for 10 s now restarts the recovery (`wdt`: `usb: link deaf, ...`). Recovery: reaches a board only with the `-factory` parts.
 - **"Restart into recovery" could lose its answer**: main restarted 200 ms after answering, sent or not; a busy PC saw no answer though the board went. Main now restarts once the answer has left (5 s at most) and logs how long it waited. `tools/usb_link.py ota` and the app's board update (Оновлення) check a restart whose answer they missed by what comes back, and start a transfer the USB link broke again (3 tries, each in the log).
 - **Plugging the board into a PC with Chrome offered a dead page**: the WebUSB descriptor named the GitHub Pages site, which is off (404). It names the repo page now. Main image and recovery.
