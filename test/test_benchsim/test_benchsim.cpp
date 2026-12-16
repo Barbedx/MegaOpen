@@ -235,6 +235,10 @@ void test_engine_stop_frame_reads_and_codes()
     Rig r;
     r.hub.car.set(Vehicle::SIG_RPM, 2345);
     r.hub.car.set(Vehicle::SIG_ENG_TEMP, 88);
+    // As the car's: nothing of its own outside the 10 C0 session.
+    TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x17, 0xFF, 0x00}) == St::Negative);
+    TEST_ASSERT_EQUAL_HEX8(0x80, r.tp.nrc());
+    TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x10, 0xC0}) == St::Ok);
     TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x17, 0xFF, 0x00}) == St::Ok);
     Diag::EngDtc d[4];
     uint8_t cnt = 9;
@@ -267,6 +271,7 @@ void test_ecu_modes_pending_timeout_negative()
 {
     Rig r;
     Bus p;
+    TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x10, 0xC0}) == St::Ok);
     r.hub.command("ecu eng pending", 0, r.toDut, p, r.log);
     const uint32_t t0 = r.now;
     TEST_ASSERT_TRUE(r.ask(0x7E0, 0x7E8, {0x21, 0xA0}) == St::Ok);
