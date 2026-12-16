@@ -84,6 +84,32 @@ class PollBlocksTest {
         dir.deleteRecursively()
     }
 
+    /**
+     * The settings store asynchronously: poll.json keeps its «on» until they show every switch
+     * moved, so an app stopped in between loses nothing (review 2026-12-17).
+     */
+    @Test fun theFileKeepsItsSwitchesUntilTheSettingsHoldThem() {
+        val file = PollConfig(on = mapOf("indicators" to true, "engine_watch" to false))
+        val dir = java.nio.file.Files.createTempDirectory("poll").toFile()
+        val f = java.io.File(dir, "poll.json").also { it.writeText(file.json().toString()) }
+        val stored = HashMap<String, Boolean>()
+        val pending = HashMap<String, Boolean>()                                          // asked, not stored yet
+        val p = Poller({ DiagReply.Timeout }, f, { emptyList() }, { emptyList() },
+            pollOn = { stored }, setPollOn = { id, v -> pending[id] = v })
+        p.moveOn()
+        assertEquals(mapOf("indicators" to true, "engine_watch" to false), pending)
+        assertEquals(file.on, PollConfig.parse(f.readText()).on)                          // not stored: the file keeps them
+        // the app stops here: the next start moves them again
+        val again = HashMap<String, Boolean>()
+        Poller({ DiagReply.Timeout }, f, { emptyList() }, { emptyList() }, pollOn = { stored }, setPollOn = { id, v -> again[id] = v }).moveOn()
+        assertEquals(pending, again)
+        stored["indicators"] = true; p.dropMovedOn()
+        assertEquals(file.on, PollConfig.parse(f.readText()).on)                          // one of two stored: still kept
+        stored.putAll(pending); p.dropMovedOn()
+        assertTrue(PollConfig.parse(f.readText()).on.isEmpty())                           // both stored: dropped
+        dir.deleteRecursively()
+    }
+
     /** The identities' switch acts at once: switched on, the block's 21 80 is asked at its next turn. */
     @Test fun theIdentitiesSwitchActsAtOnce() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())

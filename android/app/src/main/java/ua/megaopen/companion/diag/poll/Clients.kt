@@ -415,7 +415,7 @@ class EngineWatchClient(
     override fun notAnswered(now: Long) { outstanding = false; sesOut = null }
 
     private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
-        .sortedBy { HEAD.indexOf(it.bytes).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
+        .sortedBy { HEAD.indexOf(it.bytes.uppercase()).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
     /**
      * The request this turn. A cycle: [HEAD] (A0, A1, A2), [MISFIRE] (A6) every [MISFIRE_EVERY]th
@@ -426,14 +426,14 @@ class EngineWatchClient(
     private fun pick(start: Boolean, now: Long): Ddt.Request? {
         while (true) {
             val q = cycle.removeFirstOrNull() ?: break
-            if (readIds() || q.bytes !in ParamLog.PRIVATE) return q
+            if (readIds() || !ParamLog.isPrivate(q.bytes)) return q
         }
-        val all = order().filter { readIds() || it.bytes !in ParamLog.PRIVATE }
+        val all = order().filter { readIds() || !ParamLog.isPrivate(it.bytes) }
         if (all.isEmpty()) return null
-        cycle.addAll(all.filter { it.bytes in HEAD })
+        cycle.addAll(all.filter { it.bytes.uppercase() in HEAD })
         val every = if (now < hotUntil) 1 else MISFIRE_EVERY
-        if (cycles % every == 0L) all.firstOrNull { it.bytes == MISFIRE }?.let { cycle.add(it) }
-        val rest = all.filter { it.bytes !in HEAD && it.bytes != MISFIRE }
+        if (cycles % every == 0L) all.firstOrNull { it.bytes.equals(MISFIRE, ignoreCase = true) }?.let { cycle.add(it) }
+        val rest = all.filter { it.bytes.uppercase() !in HEAD && !it.bytes.equals(MISFIRE, ignoreCase = true) }
         if (!start && rest.isNotEmpty()) cycle.add(rest[restAt++ % rest.size])
         cycles++
         return cycle.removeFirstOrNull()
@@ -479,20 +479,21 @@ class EngineWatchClient(
                 val values = DdtDecode.decode(b, q)
                 for (v in values) live[v.item.name] = v
                 params.lines(q.bytes, values, now).forEach(onParams)
-                if (q.bytes == MISFIRE) {
+                if (q.bytes.equals(MISFIRE, ignoreCase = true)) {
                     val seen = misfire.take(values, now, MisfireWatch.ctxOf(live))
                     if (seen.isNotEmpty()) hotUntil = now + MISFIRE_HOT_MS
                     seen.forEach(onMisfire)
                 }
-                if (q.bytes == "21A0") {
+                if (q.bytes.equals("21A0", ignoreCase = true)) {
                     battery(q, b)?.let { sig.put("eng_batt", it) }
                     boost(q, b)?.let { sig.put("boost", it) }
                 }
             }
             // "not in this session": the session is opened again (EngineSession counts it), the read stays
             BlockClient.notInSession(r) -> sessionState(ses, now)
-            // a refusal stays in the rotation, said in the log (owner: no read leaves by itself)
-            r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); onParams("engine ${q.bytes}: refused (${why(r)})") }
+            // a refusal stays in the rotation (owner: no read leaves by itself), said in the log when
+            // new and then at most every 5 min (ParamLog.note): it comes round every few seconds
+            r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); params.note(q.bytes, "engine ${q.bytes}: refused (${why(r)})", now).forEach(onParams) }
             // a timeout: counted once, by the session (its rounds and back-off), never here too
             else -> { lastWhy = why(r); sessionState(ses, now) }
         }

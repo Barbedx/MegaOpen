@@ -96,13 +96,16 @@ class ReadRotationTest {
 
     /**
      * Nothing leaves the rotation by itself (owner 2026-12-17: the owner switches a block off):
-     * a refusal or a silence is a line in the log, and the read comes round again.
+     * a refusal or a silence is a line in the log (when new, then every 5 min: ParamLog.note), and
+     * the read comes round again.
      */
     @Test fun aRefusalOrASilenceIsALineAndTheReadStays() {
         val r = ReadRotation({ clim.reads }, setOf("21C1"), "climate")
         val q = r.next()!!
         assertEquals(listOf("climate ${q.bytes}: refused (7F 12)"), r.done(q, DiagReply.Negative(0x12), 0))
-        repeat(5) { assertEquals(listOf("climate ${q.bytes}: no answer"), r.done(q, DiagReply.Timeout, 1L + it)) }
+        assertEquals(listOf("climate ${q.bytes}: no answer"), r.done(q, DiagReply.Timeout, 1))
+        repeat(5) { assertTrue(r.done(q, DiagReply.Timeout, 2L + it).isEmpty()) }
+        assertEquals(listOf("climate ${q.bytes}: no answer (5 more since the last line)"), r.done(q, DiagReply.Timeout, 1 + ParamLog.NOTE_MS))
         assertTrue((1..20).mapNotNull { r.next()?.bytes }.contains(q.bytes))
     }
 

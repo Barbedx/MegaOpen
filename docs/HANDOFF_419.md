@@ -4,12 +4,25 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
 
 ## Branch
 
-- `feat/misfire-rate`, worktree `D:/mo-wt/misfire-rate`, head `49ce1ac2` (+ this file), on master
-  2.0.4 `7f048f8b` (misfire-watch merged there). Not pushed. Last review points all fixed;
-  `testDebugUnitTest` 811/0, `lintRelease`, `assembleRelease` green. Ready to merge into 2.0.4.
+- `feat/misfire-rate`, worktree `D:/mo-wt/misfire-rate`, on master 2.0.4 `7f048f8b`
+  (misfire-watch merged there). Not pushed. Second review (⚠) fixed in the last commit;
+  `testDebugUnitTest` 815/0, `lintRelease`, `assembleRelease` green. Ready to merge into 2.0.4.
 - Commits: `ac94986a` (engine params to the app's log), `577b991c` (climate, UCH rotations,
   ParamLog escaping / 400-char parts), `fb267dad`, `eed3ef52` («Опитування блоків»),
-  `49ce1ac2` (review: migration, live ids switch, key badge never read, content filter).
+  `49ce1ac2` (review: migration, live ids switch, key badge never read, content filter),
+  `61b236fc` (this file), then the second review's commit:
+  - a refusal / silence of a read: a line when new (or another word, or answered since), then
+    at most every 5 min with the count (`ParamLog.note`, `NOTE_MS`); the read is still asked;
+  - requests matched in any case (`ParamLog.isSecret/isPrivate`, the engine's pick/HEAD/A6,
+    `ReadRotation.list/next/own`);
+  - the identity filter checked on the DDT names: now also the APV code, the transponder id,
+    the steering-lock code, `Code_IDE`, the tyre valves' ids (BACKLOG Findings, owner's call
+    owed: should the APV-code reads be never-read like the key badge?);
+  - poll.json's old «on» is dropped only once the settings show every moved switch
+    (`Poller.dropMovedOn`); a stop in between moves them again;
+  - AppSync checked: a GitHub copy without «poll» / «ids» keeps the device's switches
+    (`SettingsFileTest.aCopyWithoutTheBlocksSwitchesKeepsTheDevices`); one with them is the
+    synced choice, by design.
 
 ## What it does
 
@@ -32,7 +45,9 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
 - **No auto-drop**: no read leaves a rotation by itself (no "3 timeouts" / "7F" logic). A
   silence or a refusal is a log line; the owner switches the block off.
 - Never read (whatever the switches): the UCH's key badge `210B`/`210C`. Identity-like values in
-  other reads (badge numbers, SkId, VIN, série, traçabilité) follow the ids switch.
+  other reads (badge numbers, SkId, VIN, série, traçabilité, APV code, transponder id, lock
+  code, tyre valve ids) follow the ids switch.
+- A refused or silent read stays in its rotation; only its log line is rate-limited.
 - Engine `10 C0`: always, driving too, reads only, `3E 01`, its own stop/back-off (#412).
 
 ## Facts found (car mo-4580)
@@ -46,7 +61,8 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
   owner tops up, write item 12 of `docs/car-test-can-signals.md` (memory note
   megaopen-oil-level-check-pending).
 - HuLog goes to the configured repo (default private `Barbedx/megaopen-logs`); only files with
-  positions check that it is private (Outbox.kt `anyPos`), logs do not.
+  positions check that it is private (Outbox.kt `anyPos`), logs do not. Checked 2026-12-17:
+  `megaopen-logs` is private (`private: true`).
 
 ## Left
 

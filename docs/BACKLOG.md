@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17: the UCH's other reads carry the key's codes; decision owed.**
+  Checked ParamLog's identity filter on the DDT files' item names
+  (`UCH_84_J84_05_00`, the climate's, the S3000's; the logs hold no UCH
+  rotation line yet, none of `Barbedx/megaopen-logs` holds a VIN). The VIN,
+  badge numbers, SkId, serials, traceability were caught; not caught until
+  this fix: «Code APV» (2108, 210A: the immobiliser's after-sales code),
+  «SSPP Code apprentissage APV» (216F), «Ident dernier transpondeur lu»
+  (21A9), «Code verrou _84» (21AA), «VSC Code_IDE» (2108), the tyre valves'
+  «SSPP Identity roueN» (2161). Now they follow the ids switch (off by
+  default). Open: with the UCH's identities on, the APV code goes to the log
+  like the VIN; the key badge (210B/210C) is never read. Should 210A/216F
+  (and the APV value in 2108) be never-read too? Owner's call. The logs repo
+  is private (`private: true`, checked 2026-12-17); HuLog does not check it
+  as Outbox does for positions (feat/misfire-rate, `ParamLog.kt`).
 - **2026-12-17: the engine's rotation read its VIN (`21 81`) since 2.0.3**
   (the raw reply in the CAN ring). Owner: one plain config, no crutches.
   Companion, Settings › «Опитування блоків»: per block «читати» (the engine

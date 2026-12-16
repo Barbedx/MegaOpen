@@ -148,6 +148,25 @@ class SettingsFileTest {
         assertEquals(cur.copy(pre = true), got)
     }
 
+    /**
+     * AppSync takes GitHub's copy through [SettingsFile.decode] on the device's own values, then
+     * Settings.replace writes poll_* / ids_* from what it gave: a copy without «poll» / «ids» (an
+     * older app's) keeps the device's switches; one with them is the owner's synced choice
+     * (review 2026-12-17).
+     */
+    @Test fun aCopyWithoutTheBlocksSwitchesKeepsTheDevices() {
+        val cur = base.copy(pollOn = mapOf("indicators" to true, "engine_watch" to false), ids = setOf("engine", "uch"))
+        val older = JSONObject(SettingsFile.encode(base.copy(volume = 12))).also { it.remove("poll"); it.remove("ids") }.toString()
+        val got = SettingsFile.decode(older, cur)!!
+        assertEquals(cur.pollOn, got.pollOn)
+        assertEquals(cur.ids, got.ids)
+        assertEquals(12, got.volume)
+        val other = base.copy(pollOn = mapOf("climate" to false), ids = setOf("climate"))
+        val synced = SettingsFile.decode(SettingsFile.encode(other), cur)!!
+        assertEquals(other.pollOn, synced.pollOn)
+        assertEquals(other.ids, synced.ids)
+    }
+
     @Test fun valuesComeInRangeAsTheStoreReadsThem() {
         val t = JSONObject(SettingsFile.encode(base)).put("volume", 250)
             .put("repeat", JSONObject().put("door", 9999))

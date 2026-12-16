@@ -11,8 +11,9 @@ import ua.megaopen.companion.ddt.DdtDecode
  * [FULL_MS]. `;`, `=` and `\` in a name or a value are escaped (`\;` `\=` `\\`). The ECUs'
  * identities ([PRIVATE]: `2180` part numbers, `2181` the VIN, `2184` traceability) follow the
  * block's switch in «Опитування блоків» (Settings.ids, off by default): off, they are neither
- * asked in a rotation nor written. The raw replies are in the board's CAN ring
- * as well. Pure: ParamLogTest.
+ * asked in a rotation nor written. A refusal or a silence ([note]) is a line when it is new, then
+ * at most every [NOTE_MS]. Requests are matched whatever their case (`21a0` = `21A0`). The raw
+ * replies are in the board's CAN ring as well. Pure: ParamLogTest.
  */
 class ParamLog(
     private val ecu: String = "engine",
@@ -20,25 +21,44 @@ class ParamLog(
     private val fullMs: Long = FULL_MS,
     /** «Опитування блоків» › the block's identities: off (the default), the [PRIVATE] reads are not written. */
     private val readIds: () -> Boolean = { false },
+    private val noteMs: Long = NOTE_MS,
 ) {
     private class Last(var at: Long, var fullAt: Long, val values: HashMap<String, String>)
+    private class Note(val text: String, val at: Long, var more: Int = 0)
 
     private val last = HashMap<String, Last>()
+    private val notes = HashMap<String, Note>()
 
-    /** A new link session: the next line of each request is a full one. */
-    fun reset() = last.clear()
+    /** A new link session: the next line of each request is a full one, a refusal is said again. */
+    fun reset() { last.clear(); notes.clear() }
+
+    /**
+     * Request [req]'s refusal or silence ([text], the line) at [now]: the line when it is new (the
+     * first, another word, or the read answered since), else at most every [noteMs] with the count
+     * of those not written. A refused read stays in the rotation (owner: no read leaves by itself);
+     * only its lines are rarer.
+     */
+    fun note(req: String, text: String, now: Long): List<String> {
+        val k = req.uppercase()
+        val n = notes[k]
+        if (n != null && n.text == text && now - n.at < noteMs) { n.more++; return emptyList() }
+        notes[k] = Note(text, now)
+        return listOf(if (n != null && n.text == text && n.more > 0) "$text (${n.more} more since the last line)" else text)
+    }
 
     /** The lines for request [req]'s [values] at [now]: none when too soon or nothing changed. */
     fun lines(req: String, values: List<DdtDecode.Value>, now: Long): List<String> {
-        if (req.uppercase() in SECRET) return emptyList()
-        if (req.uppercase() in PRIVATE && !readIds()) return emptyList()
-        val l = last[req]
+        if (isSecret(req)) return emptyList()
+        if (isPrivate(req) && !readIds()) return emptyList()
+        val key = req.uppercase()
+        notes.remove(key)   // answered: its next refusal is new
+        val l = last[key]
         if (l != null && now - l.at < everyMs) return emptyList()
         val full = l == null || now - l.fullAt >= fullMs
         val shown = values.filter { !it.missing && (readIds() || !isIdentity(it.item.name)) }.map { it.item.name to (it.text + if (it.unit.isNotEmpty()) " " + it.unit else "") }
         val changed = if (full) shown else shown.filter { (k, v) -> l!!.values[k] != v }
         if (changed.isEmpty()) { l?.at = now; return emptyList() }
-        val cur = l ?: Last(now, now, HashMap()).also { last[req] = it }
+        val cur = l ?: Last(now, now, HashMap()).also { last[key] = it }
         cur.at = now
         if (full) cur.fullAt = now
         for ((k, v) in shown) cur.values[k] = v
@@ -59,6 +79,8 @@ class ParamLog(
     companion object {
         const val EVERY_MS = 10_000L
         const val FULL_MS = 5 * 60_000L
+        /** A refusal or a silence that goes on: a line at most this often ([note]). */
+        const val NOTE_MS = 5 * 60_000L
         /** HuLog's line (it cuts longer ones). */
         const val LINE_MAX = 400
         /** The identities: read and written only with the block's switch on (Settings.ids). */
@@ -70,7 +92,19 @@ class ParamLog(
          */
         val SECRET = setOf("210B", "210C")
 
-        private val IDENTITY = Regex("""\bvin|n°.*badge|badge.*n°|skid|secret|seri(e|al)|tracab""")
+        /** [req] (any case) is one of the [SECRET] reads. */
+        fun isSecret(req: String) = req.uppercase() in SECRET
+        /** [req] (any case) is one of the [PRIVATE] reads. */
+        fun isPrivate(req: String) = req.uppercase() in PRIVATE
+
+        /**
+         * Checked on the files' item names (UCH_84_J84_05_00, the climate's, the S3000's;
+         * 2026-12-17): the VIN, badge numbers, SkId, série / serial, traçabilité, and the key's
+         * codes: «Code APV» (2108, 210A), «SSPP Code apprentissage APV» (216F), «Ident dernier
+         * transpondeur lu» (21A9), «Code verrou _84» (21AA), «VSC Code_IDE» (2108), the tyre
+         * valves' «SSPP Identity roueN» (2161).
+         */
+        private val IDENTITY = Regex("""\bvin|n°.*badge|badge.*n°|skid|secret|seri(e|al)|tracab|\bcode ?apv\b|apprentissage apv|transpond|code[ _]verrou|\bidentity\b|code_ide""")
 
         /**
          * A value that names a car, a key or a part in a read that is not an identity read (the
@@ -120,18 +154,22 @@ class ReadRotation(
     val log = ParamLog(ecu, readIds = readIds)
     private var at = 0
 
+    private val ownUp = own.map { it.uppercase() }.toSet()
+
     private fun list() = reads().filter {
-        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in own && it.bytes !in ParamLog.SECRET &&
-            (readIds() || it.bytes !in ParamLog.PRIVATE)
+        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes.uppercase() !in ownUp && !ParamLog.isSecret(it.bytes) &&
+            (readIds() || !ParamLog.isPrivate(it.bytes))
     }
 
     /** The next read in turn, null when the file has none. */
     fun next(): ua.megaopen.companion.ddt.Ddt.Request? = list().takeIf { it.isNotEmpty() }?.let { it[at++ % it.size] }
+        // the identities' switch can go off between list() and here: never hand one out then
+        ?.takeIf { !ParamLog.isSecret(it.bytes) && (readIds() || !ParamLog.isPrivate(it.bytes)) }
 
-    /** [q]'s reply at [now]: its lines for the log (a refusal or a silence is one line too). */
+    /** [q]'s reply at [now]: its lines for the log (a refusal or a silence too, [ParamLog.note]: new, or every 5 min). */
     fun done(q: ua.megaopen.companion.ddt.Ddt.Request, r: ua.megaopen.companion.diag.DiagReply, now: Long): List<String> {
-        if (r is ua.megaopen.companion.diag.DiagReply.Negative) return listOf("$ecu ${q.bytes}: refused (7F %02X)".format(r.nrc))
-        if (r is ua.megaopen.companion.diag.DiagReply.Timeout) return listOf("$ecu ${q.bytes}: no answer")
+        if (r is ua.megaopen.companion.diag.DiagReply.Negative) return log.note(q.bytes, "$ecu ${q.bytes}: refused (7F %02X)".format(r.nrc), now)
+        if (r is ua.megaopen.companion.diag.DiagReply.Timeout) return log.note(q.bytes, "$ecu ${q.bytes}: no answer", now)
         val b = (r as? ua.megaopen.companion.diag.DiagReply.Ok)?.bytes ?: return emptyList()
         if (b.size < 2 || b[0].toInt() and 0xFF != 0x61 || b[1].toInt() and 0xFF != q.bytes.substring(2).toInt(16)) return emptyList()
         return log.lines(q.bytes, DdtDecode.decode(b, q), now)
@@ -139,7 +177,7 @@ class ReadRotation(
 
     /** The client's own read [reqHex] (decoded by the file when it has it) to [log] as well. */
     fun own(reqHex: String, r: ua.megaopen.companion.diag.DiagReply, now: Long): List<String> {
-        val q = reads().firstOrNull { it.bytes == reqHex } ?: return emptyList()
+        val q = reads().firstOrNull { it.bytes.equals(reqHex, ignoreCase = true) } ?: return emptyList()
         val b = (r as? ua.megaopen.companion.diag.DiagReply.Ok)?.bytes ?: return emptyList()
         return log.lines(reqHex, DdtDecode.decode(b, q), now)
     }

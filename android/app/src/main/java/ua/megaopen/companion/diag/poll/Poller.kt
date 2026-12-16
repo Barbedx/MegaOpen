@@ -147,22 +147,39 @@ class Poller(
     /** Switches moved from poll.json, until the settings show them (so no client flips meanwhile). */
     private var movedOn: Map<String, Boolean> = emptyMap()
 
-    /** poll.json's old «on» to the settings, once, when they are read (PollConfig.moveOn). */
+    /**
+     * poll.json's old «on» to the settings, once, when they are read (PollConfig.moveOn). The
+     * file keeps its «on» until the settings show every switch moved (stored: [setPollOn] is
+     * asynchronous), then loses it ([dropMovedOn]); a stop in between moves them again next time.
+     */
     internal fun moveOn() {
         if (moved || !settingsLoaded()) return
         moved = true
-        val (toSettings, rest) = PollConfig.moveOn(_config.value, pollOn()) ?: return
+        val (toSettings, _) = PollConfig.moveOn(_config.value, pollOn()) ?: return
         movedOn = toSettings
+        dropOn = true
         for ((id, v) in toSettings) setPollOn(id, v)
-        save(rest)
-        say("poll: the blocks' switches moved to the app's settings: " + toSettings.entries.joinToString { "${it.key}=${it.value}" })
+        if (toSettings.isNotEmpty()) say("poll: the blocks' switches moved to the app's settings: " + toSettings.entries.joinToString { "${it.key}=${it.value}" })
+        dropMovedOn()
+    }
+
+    /** poll.json's old «on» is dropped once the settings hold every switch [moveOn] gave them. */
+    private var dropOn = false
+
+    internal fun dropMovedOn() {
+        if (!dropOn) return
+        val saved = pollOn()
+        if (!movedOn.keys.all { it in saved }) return
+        dropOn = false
+        movedOn = emptyMap()
+        save(_config.value.copy(on = emptyMap()))
     }
 
     private fun apply(now: Long) {
         moveOn()
+        dropMovedOn()
         val c = _config.value
         val saved = pollOn()
-        if (movedOn.isNotEmpty() && movedOn.keys.all { it in saved }) movedOn = emptyMap()
         val on = movedOn + saved
         if (c === applied && on == appliedOn) return
         applied = c
