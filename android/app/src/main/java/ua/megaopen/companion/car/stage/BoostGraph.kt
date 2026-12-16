@@ -35,6 +35,14 @@ import ua.megaopen.companion.ui.Palette
 import kotlin.math.max
 import kotlin.math.min
 
+/**
+ * What [BoostGraph] draws: [history] (the 30 s, oldest first), or null when there is nothing
+ * to draw (no value now and none in the window: the engine gives no boost), so the strip says
+ * so in one line instead of an empty graph. Pure: BoostGraphTest.
+ */
+internal fun boostSeries(history: FloatArray, now: Float?): FloatArray? =
+    if (now == null && history.all { it.isNaN() }) null else history
+
 private val LINE = Color(0xFF64B5F6)
 private val GRID = Color(0x33FFFFFF)
 
@@ -49,10 +57,15 @@ private val GRID = Color(0x33FFFFFF)
 fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean, modifier: Modifier = Modifier) {
     val m = remember { measure(Sig.BOOST) }
     val version by history.version.collectAsStateWithLifecycle()
-    val s = remember(version) { history.series(m.sig) }
     val now = values?.let { valueOf(m, it) }
+    val s = remember(version, now == null) { boostSeries(history.series(m.sig), now) }
     Column(modifier.background(Palette.Glass, RoundedCornerShape(if (small) 8.dp else 12.dp))
         .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 4.dp else 6.dp)) {
+        if (s == null) {
+            // the engine gives no boost (its read needs the diag session): one line, not an empty graph
+            Text(stringResource(R.string.boost_no_source), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label)
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(stringResource(m.title), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
                 modifier = Modifier.weight(1f))
@@ -68,7 +81,6 @@ fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean
             drawLine(GRID, Offset(0f, 0f), Offset(size.width, 0f), 1f)
             drawLine(GRID, Offset(0f, size.height), Offset(size.width, size.height), 1f)
             drawLine(Palette.Muted, Offset(0f, y0), Offset(size.width, y0), 1.dp.toPx())
-            if (s.isEmpty()) return@Canvas
             val dx = size.width / max(1, s.size - 1)
             // the boost above the atmosphere, filled: one thin bar a sample
             for (k in s.indices) {
