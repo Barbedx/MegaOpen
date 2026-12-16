@@ -126,3 +126,36 @@ MO-UsbHealForceCtl`. Log `C:\ProgramData\mo-usb-heal\log.txt`. Only when
 both left it dead: one line to the orchestrator. The tasks come from
 `tools/bench/install-usb-heal.ps1` (once, as admin:
 `C:\Users\Andru\Downloads\mo-usb-heal-force-install.cmd`).
+
+## Session 3 (2026-12-16 evening): the clear does not save a transfer
+
+- `togg.py 100 out` on the branch: 0 lost, the board answers after (2.0.2:
+  the first clear wedged EP0). Fix B works for a clear that reaches the board.
+- guardB (the cache off 4 x 0.7 ms a chunk, no flash write): 1 halt in 20
+  OTAs. So it is the interrupt latency of a flash operation, not the chip.
+- OTA window 1 (nothing in flight while the board writes): still 2 halts in
+  11 rounds. Not a fix.
+- The real halt is different from the clear test: the board wedges. `wdt`
+  diag of every stuck recovery (`r3`): `cl0` (the host's ClearFeature never
+  reached it), OUT armed (EPENA, TinyUSB busy), RX FIFO empty, mounted, SOFs;
+  the serial string cannot be read (EP0 dead); a new WinUSB handle or a new
+  process does not help; only the recovery's own restart 30 s later does.
+  `usb_link.py` cannot save it from the PC side (a reopen-and-resume was
+  tried and dropped).
+- Kept in the tool: the reader clears IN under `wlock` (a clear of IN during
+  a chunk's write left OUT deaf).
+
+What could make it lossless (owner's call; the recovery changes only by a
+full USB flash, never by OTA):
+1. The recovery buffers the whole image in PSRAM and writes flash only after
+   OTA_END (no flash operation while data moves: 0 in 20 OTAs, 0 in 60 s of
+   PINGs). Main's flash writes during USB stay (the 10 s NVS write after a
+   quick power-on hit HELLO/REBOOT once in 52).
+2. The board heals itself: transfer open, mounted, no OUT for ~2 s -> USB
+   off the bus 50 ms and back, transfer kept, and the app resumes at the
+   board's offset (protocol: OTA_BEGIN of the same size+sha answers the
+   written offset; Companion too).
+3. Find why a late TinyUSB interrupt wedges EP0+OUT (dcd_esp32sx in the
+   prebuilt lib; a USB analyser would tell).
+Board now: main = branch build (fix A+B), recovery = diagB (diag note, fix B).
+

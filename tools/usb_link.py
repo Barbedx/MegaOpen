@@ -208,7 +208,11 @@ class Link:
                     self.halts += 1
                     print("[usb_link] IN pipe halted (%s): cleared" % e, file=sys.stderr)
                     try:
-                        self.dev.clear_halt(self.ep_in)
+                        # Not while a write is in flight (a clear of IN in
+                        # the middle of a chunk's write left OUT deaf; bench
+                        # 2026-12-16).
+                        with self.wlock:
+                            self.dev.clear_halt(self.ep_in)
                         continue
                     except usb.core.USBError as e2:
                         e = e2
