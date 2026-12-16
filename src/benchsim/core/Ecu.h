@@ -5,8 +5,9 @@
 //   clim  0x744 -> 0x764  10 C0 / 10 81 / 3E, 21 C1, 21 90 (only in the 10 C0
 //                         session, as the car's), 21 80 / C0 / C2 / A0
 //   uch   0x745 -> 0x765  10 C0 / 10 81, 21 14 (indicator faults), 21 15
-//   eng   0x7E0 -> 0x7E8  17 FF 00 (the fault codes) and every 21 xx of
-//                         S3000.h (the bench copy), in the default session;
+//   eng   0x7E0 -> 0x7E8  10 C0 / 10 81 / 3E, 17 FF 00 (the fault codes) and
+//                         every 21 xx of S3000.h (the bench copy), these two
+//                         only in the 10 C0 session as the car's (`7F xx 80`);
 //                         J1979 (EOBD) also on the functional 0x7DF: mode 01
 //                         PIDs 00 01 05 0C 0D 0F 11 1C, 03 / 07 (P0300 P0301
 //                         under Check Injection), 09 00 / 02 (the VIN); an

@@ -74,9 +74,10 @@ CANH/CANL of 2026-12-15 as the example.
   climate 0x744→0x764 (`10 C0`/`10 81`/`3E`, `21 C1`, `21 90` only in the
   10 C0 session, else `7F 21 80`; `21 80/C0/C2/A0`; the session lapses after 5 s
   idle), UCH 0x745→0x765 (`10 C0`/`10 81`, `21 14` with `uch fault
-  left|right|both|none`, `21 15`), engine 0x7E0→0x7E8 (`17 FF 00`, every
-  `21 xx` of `src/benchsim/core/S3000.h` at DDT's length, rpm / coolant / battery /
-  speed filled by DDT field name). Per ECU `ecu <clim|uch|eng|all>
+  left|right|both|none`, `21 15`), engine 0x7E0→0x7E8 (`10 C0`/`10 81`/`3E`;
+  `17 FF 00` and every `21 xx` of `src/benchsim/core/S3000.h` at DDT's length,
+  both only in the 10 C0 session as the car's S3000, else `7F xx 80`; rpm /
+  coolant / battery / speed filled by DDT field name). Per ECU `ecu <clim|uch|eng|all>
   ok|pending|timeout|negative`: pending answers `7F sid 78` then the reply
   1.5 s later; negative `7F sid 22`; timeout nothing.
 * **The panel** (AFFA3 Carminat) on the panel bus: `61 11 01` every 100 ms

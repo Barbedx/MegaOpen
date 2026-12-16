@@ -301,15 +301,19 @@ namespace Bsim
         if (n < 1 || cap < 32) return 0;
         const uint8_t sid = q[0];
 
-        if (_kind != Kind::Eng && sid == 0x10 && n >= 2 && (q[1] == 0xC0 || q[1] == 0x81)) {
+        if (sid == 0x10 && n >= 2 && (q[1] == 0xC0 || q[1] == 0x81)) {
             _session = q[1] == 0xC0;
             _sessionAt = now;
             r[0] = 0x50; r[1] = q[1];
             return 2;
         }
-        if (_kind == Kind::Clim && sid == 0x3E) { _sessionAt = now; r[0] = 0x7E; return 1; }
+        if (_kind != Kind::Uch && sid == 0x3E) { _sessionAt = now; r[0] = 0x7E; return 1; }
 
         if (_kind == Kind::Eng) {
+            if (sid == 0x01 || sid == 0x03 || sid == 0x07 || sid == 0x09) return obd(q, n, car, r, cap);
+            // As the car's S3000 (mo-4580, boot 2155): its own reads only in
+            // the 10 C0 session, `7F xx 80` in the default one.
+            if ((sid == 0x17 || sid == 0x21) && !_session) return neg(0x80);
             if (sid == 0x17 && n >= 3 && q[1] == 0xFF && q[2] == 0x00) {
                 r[0] = 0x57;
                 if (!car.checkInj()) { r[1] = 0; return 2; }
@@ -318,7 +322,6 @@ namespace Bsim
                 memcpy(r, d, sizeof(d));
                 return sizeof(d);
             }
-            if (sid == 0x01 || sid == 0x03 || sid == 0x07 || sid == 0x09) return obd(q, n, car, r, cap);
             if (sid == 0x21 && n >= 2) {
                 const S3k::Req* rq = S3k::find(q[1]);
                 if (!rq) return neg(0x12);
