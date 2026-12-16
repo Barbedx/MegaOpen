@@ -55,7 +55,7 @@ class ParamLog(
         val l = last[key]
         if (l != null && now - l.at < everyMs) return emptyList()
         val full = l == null || now - l.fullAt >= fullMs
-        val shown = values.filter { !it.missing && (readIds() || !isIdentity(it.item.name)) }.map { it.item.name to (it.text + if (it.unit.isNotEmpty()) " " + it.unit else "") }
+        val shown = values.filter { !it.missing && !isSecretItem(it.item.name) && (readIds() || !isIdentity(it.item.name)) }.map { it.item.name to (it.text + if (it.unit.isNotEmpty()) " " + it.unit else "") }
         val changed = if (full) shown else shown.filter { (k, v) -> l!!.values[k] != v }
         if (changed.isEmpty()) { l?.at = now; return emptyList() }
         val cur = l ?: Last(now, now, HashMap()).also { last[key] = it }
@@ -104,9 +104,9 @@ class ParamLog(
          * 2026-12-17): the VIN, badge numbers, SkId, série / serial, traçabilité, and the key's
          * codes: «Code APV» (2108, 210A), «SSPP Code apprentissage APV» (216F), «Ident dernier
          * transpondeur lu» (21A9), «Code verrou _84» (21AA), «VSC Code_IDE» (2108), the tyre
-         * valves' «SSPP Identity roueN» (2161).
+         * valves' «SSPP Identity roueN» (2161), the transponder's «VSC PSWTag» (2108).
          */
-        private val IDENTITY = Regex("""\bvin|n°.*badge|badge.*n°|skid|secret|seri(e|al)|tracab|\bcode ?apv\b|apprentissage apv|transpond|code[ _]verrou|\bidentity\b|code_ide""")
+        private val IDENTITY = Regex("""\bvin|n°.*badge|badge.*n°|skid|secret|seri(e|al)|tracab|\bcode ?apv\b|apprentissage apv|transpond|code[ _]verrou|\bidentity\b|code_ide|pswtag""")
 
         /**
          * A value that names a car, a key or a part in a read that is not an identity read (the
@@ -114,6 +114,15 @@ class ParamLog(
          * out unless the block's identities are on.
          */
         fun isIdentity(name: String): Boolean = IDENTITY.containsMatchIn(EngineWatchClient.fold(name))
+
+        private val SECRET_ITEM = Regex("""\bcode ?apv\b|apprentissage apv""")
+
+        /**
+         * The APV code's value inside a read that is asked (2108's «Code APV»): never written,
+         * whatever the switches (owner's call 2026-12-17, as [SECRET]). Its flags («Code
+         * APV_Reconnu», «CodeAPVDisponible») are not the code and stay.
+         */
+        fun isSecretItem(name: String): Boolean = SECRET_ITEM.containsMatchIn(EngineWatchClient.fold(name))
 
         fun esc(s: String): String = s.replace("\\", "\\\\").replace(";", "\\;").replace("=", "\\=")
 

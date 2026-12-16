@@ -25,6 +25,10 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
     synced choice, by design.
   - then (form #425): `210A` and `216F` joined `ParamLog.SECRET` (never asked, never written);
     `ParamLogTest.theApvCodeIsNeverRead`; `testDebugUnitTest` 816/0.
+  - then: 2108's «Code APV» value never written either (`ParamLog.isSecretItem`; its flags
+    «Code APV_Reconnu» / «CodeAPVDisponible» stay); 2108's «VSC PSWTag» (transponder password
+    tag, found then) now under the ids switch, owner's call owed (BACKLOG Findings).
+    `testDebugUnitTest` 816/0, `lintRelease`, `assembleRelease` green.
 
 ## What it does
 
@@ -48,8 +52,8 @@ Written 2026-12-17 by the session 5b18c8f4 (context full). Start the next sessio
   silence or a refusal is a log line; the owner switches the block off.
 - Never read (whatever the switches): the UCH's key badge `210B`/`210C` and its APV code
   `210A` «Code APV» / `216F` «SSPP Code apprentissage APV» (owner's call via the orchestrator,
-  2026-12-17, form #425 unanswered -> the recommendation). Identity-like values in other reads
-  (badge numbers, SkId, VIN, série, traçabilité, the APV value inside 2108, transponder id
+  2026-12-17, form #425 unanswered -> the recommendation), and the «Code APV» value inside 2108. Identity-like values in other reads
+  (badge numbers, SkId, VIN, série, traçabilité, PSWTag, transponder id
   21A9, lock code 21AA, `Code_IDE`, tyre valve ids 2161) follow the ids switch.
 - A refused or silent read stays in its rotation; only its log line is rate-limited.
 - Engine `10 C0`: always, driving too, reads only, `3E 01`, its own stop/back-off (#412).

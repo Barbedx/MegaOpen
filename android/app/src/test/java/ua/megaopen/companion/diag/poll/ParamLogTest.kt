@@ -118,6 +118,8 @@ class ParamLogTest {
     @Test fun theApvCodeIsNeverRead() {
         val uch = files.getValue("745")
         assertTrue(uch.requests.map { it.bytes }.containsAll(listOf("210A", "216F", "21A9", "21AA", "2161")))
+        assertTrue(ParamLog.isSecretItem("Code APV") && ParamLog.isSecretItem("SSPP Code apprentissage APV"))
+        assertFalse(ParamLog.isSecretItem("VSC Code APV_Reconnu") || ParamLog.isSecretItem("VSC CodeAPVDisponible"))   // flags, not the code
         for (ids in listOf(false, true)) {
             val r = ReadRotation({ uch.requests }, setOf("2114", "2115"), "uch") { ids }
             val asked = (1..300).mapNotNull { r.next()?.bytes }.toSet()
@@ -136,6 +138,17 @@ class ParamLogTest {
         val on = ParamLog("uch", readIds = { true }).lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         assertTrue("$off", off.none { it.contains("transpondeur") })
         assertTrue("$on", on.any { it.contains("transpondeur") })
+        // 2108 is asked, but its «Code APV» value is never written; its badge number follows the switch
+        val q8 = uch.requests.first { it.bytes == "2108" }
+        val v8 = DdtDecode.decode(byteArrayOf(0x61, 0x08) + ByteArray(40) { 7 }, q8)
+        assertTrue(v8.any { !it.missing && it.item.name == "Code APV" })
+        for (ids in listOf(false, true)) {
+            val names = ParamLog("uch", readIds = { ids }).lines("2108", v8, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+            assertTrue("$ids $names", names.isNotEmpty() && names.none { ParamLog.isSecretItem(it) } && "Code APV" !in names)
+            assertEquals("$ids $names", ids, names.any { it.contains("DuDernierBadge") })
+            assertEquals("$ids $names", ids, names.any { it.contains("PSWTag") })           // the transponder's password tag: the switch
+            assertTrue("$ids $names", names.any { it.contains("NbTotalDeBadgeAppris") })   // counts stay
+        }
         // and none of the engine's or the climate's other reads carry such a name
         for (tx in listOf("7E0", "744")) for (r in files.getValue(tx).requests.filter { it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE })
             assertTrue("$tx ${r.bytes}", r.items.none { ParamLog.isIdentity(it.name) })
