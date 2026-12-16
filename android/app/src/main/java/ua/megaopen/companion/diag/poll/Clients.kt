@@ -62,7 +62,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         else { state = "off"; signals.forEach { sig.put(it, null) } }
     }
 
-    fun view(now: Long): Sources.Source {
+    open fun view(now: Long): Sources.Source {
         val p = PollConfig.pace(id)
         return Sources.Source(
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
@@ -308,6 +308,9 @@ class EngineWatchClient(
     private var lastReplyMs: Long? = null
     private val sentAt = ArrayDeque<Long>()
 
+    /** «Моніторинг»: the trip's misfire detections by cylinder beside the watch's state. */
+    override fun view(now: Long): Sources.Source = super.view(now).copy(misfires = misfire.counts)
+
     override val replyMs: Long? get() = lastReplyMs
 
     override fun rate(now: Long): Double? {
@@ -320,6 +323,9 @@ class EngineWatchClient(
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
+    /** Every parameter read, decoded, as [ParamLog] lines (the app's own log, not the board's). */
+    val params = ParamLog()
+    var onParams: (String) -> Unit = {}
 
     /** The reads of the cycle under way ([pick]); a cycle: A0, A1, A2, A6 when due, one of the rest. */
     private val cycle = ArrayDeque<Ddt.Request>()
@@ -356,7 +362,7 @@ class EngineWatchClient(
     override fun reset(now: Long) {
         nextAt = now; dropped.clear(); outstanding = false; out = null
         sesOut = null; ses.reset()
-        misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0
+        misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; params.reset()
     }
 
     /** The session request given ([EngineSession.OPEN] / [EngineSession.TP]), not yet answered. */
@@ -428,6 +434,7 @@ class EngineWatchClient(
                 ok(now)
                 val values = DdtDecode.decode(b, q)
                 for (v in values) live[v.item.name] = v
+                params.line(q.bytes, values, now)?.let(onParams)
                 if (q.bytes == MISFIRE) {
                     val seen = misfire.take(values, now, MisfireWatch.ctxOf(live))
                     if (seen.isNotEmpty()) hotUntil = now + MISFIRE_HOT_MS

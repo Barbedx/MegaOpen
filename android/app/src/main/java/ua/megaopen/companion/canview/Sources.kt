@@ -35,6 +35,8 @@ object Sources {
         /** Requests a second lately and the last reply's time (the engine watch), null else. */
         val reqPerS: Double? = null,
         val replyMs: Long? = null,
+        /** The engine watch: the trip's misfire detections by cylinder 1..4 (flags: a lower bound), null for the others. */
+        val misfires: List<Int>? = null,
     ) {
         /** A switch: every source but the passive broadcast. */
         val switchable get() = id != BROADCAST

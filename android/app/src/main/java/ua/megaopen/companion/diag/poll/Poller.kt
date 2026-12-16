@@ -42,6 +42,8 @@ class Poller(
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
     rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
+    /** The app's own log alone (HuLog): the engine's parameters, too many for the board's ring. */
+    private val record: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
     skip: (Int?) -> Boolean = { false },
@@ -78,6 +80,7 @@ class Poller(
         engine.rpm = rpm
         // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
         engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
+        engine.onParams = { record(it) }
     }
 
     private val _config = MutableStateFlow(PollConfig())

@@ -64,6 +64,11 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
             Sources.Tone.Idle -> Palette.InkDim
         })
         s.warn?.let { Line(warnText(it), color = Palette.Warn) }
+        // the engine's misfires this trip, by cylinder: detections of the ECU's flags (MisfireWatch.LIMIT)
+        s.misfires?.let { m ->
+            Line(stringResource(R.string.mon_misfires, m[0], m[1], m[2], m[3]), color = if (m.any { it > 0 }) Palette.Warn else Palette.InkDim)
+            Line(stringResource(R.string.mon_misfire_hint))
+        }
         if (s.switchable) ToggleRow(stringResource(R.string.mon_on), s.on) { set(s.copy(on = it)) }
         else Line(stringResource(R.string.mon_passive))
         s.intervalMs?.let { cur ->

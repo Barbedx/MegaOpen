@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17 (#452): every engine parameter to the app's log; no misfire
+  counter in the bases.** pyren 10088 (INJ_S3000 _A791_44_A): 151 parameters
+  and states, all on `21 xx`; for misfires only the four cylinder flags of
+  `21 A6` (E060/E074/E075/E076). DDT S3000_A791: 18 reads `21 xx`, 464
+  items; `21 A7` byte 22 «Taux misfire» (DDT: the end-of-line test's rate)
+  and bytes 20-21 «Compteur PMH diag misfire»: on the car (boot 2155,
+  16:10:00-16:12:15) the TDC counter climbed 11323 -> 14366 (~22.5/s at
+  idle) and the rate stayed 0; a "reset with rate 1" at 16:12:15 was a reply
+  put together from the next 21 80's frames (its bytes carry "A791"), not the
+  ECU's. So no counter; the flags stay the count. On feat/misfire-rate: each
+  decoded read goes to the app's own log (HuLog, not the board's ring), one
+  line per request at most every 10 s with what changed, all every 5 min
+  (ParamLog); «Моніторинг» shows the trip's detections by cylinder with the
+  flags' limit. The rotation was already all 18 reads (A0/A1/A2 every cycle,
+  A6 every third, one of the rest each: each of the rest ~every 12 s).
+
 - **2026-12-16 — #428, USB losses on Windows (branch `fix/usb-windows-losses`,
   bench mo-8428, logs `D:/mo-build/c428/`).**
   - FIXED on the branch: REBOOT's RESULT never sent. `Session::service` takes
