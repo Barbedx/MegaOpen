@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<title>MegaOpen · діагностика з логів</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <div class="brand">MegaOpen <span>діагностика з логів</span></div>
+  <button id="srcBtn" class="chip" title="Звідки логи"></button>
+  <select id="device" title="Плата" hidden></select>
+  <div class="range" id="range"></div>
+  <div class="grow"></div>
+  <div class="seg" role="group" aria-label="Графіки">
+    <button id="modeSplit" class="on" title="Кожна одиниця виміру на своїй панелі">Окремо</button>
+    <button id="modeOver" title="Усі графіки на одній панелі, кожен у своєму діапазоні">Разом</button>
+  </div>
+  <button id="prevTrip" title="Попередня поїздка">‹</button>
+  <button id="nextTrip" title="Наступна поїздка">›</button>
+  <button id="fit" title="Уся завантажена історія (F)">Усе</button>
+  <button id="older" title="Дочитати старіші завантаження плати">Старіші…</button>
+</header>
+<div id="status" class="status" hidden></div>
+<main>
+  <aside>
+    <section class="trips">
+      <h2>Поїздки</h2>
+      <div id="trips" class="list"></div>
+    </section>
+    <section class="signals">
+      <h2>Показники <span id="sigCount" class="dim"></span></h2>
+      <div class="tools">
+        <input id="sigSearch" type="search" placeholder="Пошук: оберти, rpm, 0x551…" aria-label="Пошук показника">
+        <button id="sigNone" title="Зняти всі графіки">Зняти</button>
+      </div>
+      <div id="signals" class="list"></div>
+    </section>
+  </aside>
+  <div class="work">
+    <div id="timeline" class="timeline"></div>
+    <div id="split" class="split" title="Тягни, щоб змінити висоту"></div>
+    <div class="bottom" id="bottom">
+      <nav class="tabs">
+        <button data-tab="pivot" class="on">Півот</button>
+        <button data-tab="log">Журнал</button>
+        <button data-tab="map">Карта</button>
+        <button data-tab="data">Дані</button>
+        <div class="grow"></div>
+        <span id="cursorInfo" class="dim"></span>
+      </nav>
+      <div class="tab" id="tab-pivot">
+        <div class="bar">
+          <label>Крок <select id="pvStep">
+            <option value="100">0,1 с</option><option value="1000" selected>1 с</option><option value="5000">5 с</option>
+            <option value="10000">10 с</option><option value="60000">1 хв</option></select></label>
+          <label>Стовпці <select id="pvCols"><option value="sel">вибрані</option><option value="car">усі показники машини</option><option value="all">усе</option></select></label>
+          <input id="pvFilter" type="search" placeholder="Фільтр: rpm > 3000, throttle < 5, mil_lamp = 2" aria-label="Фільтр рядків">
+          <label><input id="pvChanges" type="checkbox"> лише зміни</label>
+          <span id="pvInfo" class="dim"></span>
+          <div class="grow"></div>
+          <button id="pvCsv">CSV</button>
+        </div>
+        <div class="tbl" id="pivot"></div>
+      </div>
+      <div class="tab" id="tab-log" hidden>
+        <div class="bar">
+          <input id="lgFilter" type="search" placeholder="Текст або тег: diag, obd, misfire…" aria-label="Фільтр журналу">
+          <label>Рівень <select id="lgLevel"><option value="">усі</option><option value="WE">W і E</option></select></label>
+          <label>Звідки <select id="lgSrc"><option value="">усе</option><option value="board">плата</option><option value="hu">Companion</option></select></label>
+          <span id="lgInfo" class="dim"></span>
+        </div>
+        <div class="tbl" id="log"></div>
+      </div>
+      <div class="tab" id="tab-map" hidden><div class="mapbox" id="map"></div></div>
+      <div class="tab scroll" id="tab-data" hidden></div>
+    </div>
+  </div>
+</main>
+
+<dialog id="srcDlg">
+  <form method="dialog">
+    <h2>Звідки логи</h2>
+    <p class="dim">Сторінка нічого не зберігає на сервері: логи читає твій браузер і все будує в ньому.</p>
+    <fieldset>
+      <legend>GitHub (приватний репозиторій логів)</legend>
+      <label>Репозиторій <input id="ghRepo" placeholder="власник/megaopen-logs" autocomplete="off" spellcheck="false"></label>
+      <label>Токен <input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+      <p class="dim">Fine-grained token лише на цей репозиторій, права «Contents: Read-only». Він лишається в цьому браузері
+        (localStorage) і йде тільки на api.github.com. Прочитані файли кешуються в браузері.</p>
+      <div class="row"><button id="ghGo" value="github">Відкрити з GitHub</button><button id="forget" type="button" class="ghost">Забути токен і кеш</button></div>
+    </fieldset>
+    <fieldset>
+      <legend>Папка на цьому комп'ютері</legend>
+      <p class="dim">Клон репозиторію логів або папка плати (<code>mo-XXXX</code>). Нічого нікуди не надсилається.</p>
+      <label class="filebtn">Вибрати папку…<input id="dirPick" type="file" webkitdirectory multiple hidden></label>
+    </fieldset>
+    <p id="srcErr" class="err" hidden></p>
+    <div class="row end"><button value="cancel" class="ghost">Закрити</button></div>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

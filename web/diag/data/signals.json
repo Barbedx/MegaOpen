@@ -1,0 +1,1412 @@
+{
+ "flags": {
+  "DF_SIGNED": 1,
+  "DF_LATCH": 2,
+  "DF_KEY": 4,
+  "DF_LE": 8,
+  "DF_EXT": 16,
+  "DF_HYPOTHESIS": 32,
+  "DF_STATE2": 64,
+  "DF_STATE2_INV": 128
+ },
+ "groups": [
+  "drive",
+  "body",
+  "lights",
+  "trip",
+  "climate",
+  "radar",
+  "tpms",
+  "audio",
+  "settings",
+  "engine",
+  "safety",
+  "dynamics",
+  "user",
+  "board"
+ ],
+ "signals": {
+  "speed": {
+   "unit": "km/h",
+   "dec": 2,
+   "bool": false,
+   "group": 0,
+   "label": "Швидкість"
+  },
+  "rpm": {
+   "unit": "rpm",
+   "dec": 0,
+   "bool": false,
+   "group": 0,
+   "label": "Оберти"
+  },
+  "steering": {
+   "unit": "deg",
+   "dec": 1,
+   "bool": false,
+   "group": 0,
+   "label": "Кут керма"
+  },
+  "odometer": {
+   "unit": "km",
+   "dec": 0,
+   "bool": false,
+   "group": 0,
+   "label": "Одометр"
+  },
+  "out_temp": {
+   "unit": "C",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "t° зовні"
+  },
+  "eng_temp": {
+   "unit": "C",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "t° охолодної рідини"
+  },
+  "door_fl": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Двері: передні ліві"
+  },
+  "door_fr": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Двері: передні праві"
+  },
+  "door_rl": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Двері: задні ліві"
+  },
+  "door_rr": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Двері: задні праві"
+  },
+  "boot": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Багажник"
+  },
+  "reverse": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Задня передача"
+  },
+  "handbrake": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Ручник"
+  },
+  "brake": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Педаль гальма"
+  },
+  "key_on": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Запалювання (D1 b1)"
+  },
+  "key_acc": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Ключ: ACC"
+  },
+  "backlight": {
+   "unit": "",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "Підсвітка приладів"
+  },
+  "light_pos": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Габарити"
+  },
+  "light_dip": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Ближнє"
+  },
+  "light_main": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Дальнє"
+  },
+  "ind_left": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Поворот ◀"
+  },
+  "ind_right": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Поворот ▶"
+  },
+  "fog_front": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Передні протитуманки"
+  },
+  "fog_rear": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 2,
+   "label": "Задній протитуманний"
+  },
+  "fuel_level": {
+   "unit": "L",
+   "dec": 0,
+   "bool": false,
+   "group": 3,
+   "label": "Пальне, л"
+  },
+  "fuel_low": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 3,
+   "label": "Мало пального (лампа)"
+  },
+  "fuel_gauge_diag": {
+   "unit": "0-3",
+   "dec": 0,
+   "bool": false,
+   "group": 3,
+   "label": "Датчик пального: діагностика"
+  },
+  "odo_cluster": {
+   "unit": "km",
+   "dec": 0,
+   "bool": false,
+   "group": 0,
+   "label": "Одометр щитка"
+  },
+  "fuel_level_apv": {
+   "unit": "L",
+   "dec": 0,
+   "bool": false,
+   "group": 3,
+   "label": "Пальне, л (резервна копія)"
+  },
+  "oil_level": {
+   "unit": "0-15",
+   "dec": 0,
+   "bool": false,
+   "group": 9,
+   "label": "Рівень оливи (щиток)"
+  },
+  "mil": {
+   "unit": "0-3",
+   "dec": 0,
+   "bool": false,
+   "group": 9,
+   "label": "Лампа Check Engine"
+  },
+  "service_km": {
+   "unit": "km",
+   "dec": 0,
+   "bool": false,
+   "group": 9,
+   "label": "До ТО, кроки по 150 км"
+  },
+  "fuel_counter": {
+   "unit": "raw",
+   "dec": 0,
+   "bool": false,
+   "group": 9,
+   "label": "Лічильник пального (сирий)"
+  },
+  "batt_v": {
+   "unit": "V",
+   "dec": 2,
+   "bool": false,
+   "group": 9,
+   "label": "Напруга акумулятора"
+  },
+  "oil_press_sw": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Датчик тиску оливи"
+  },
+  "batt_lamp": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Лампа заряду"
+  },
+  "ac_comp_upc": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 4,
+   "label": "Компресор кондиціонера (UPC)"
+  },
+  "rear_defrost": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 1,
+   "label": "Обігрів заднього скла"
+  },
+  "throttle": {
+   "unit": "%",
+   "dec": 1,
+   "bool": false,
+   "group": 9,
+   "label": "Педаль газу"
+  },
+  "clutch": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Зчеплення"
+  },
+  "neutral": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Нейтраль"
+  },
+  "reverse_upc": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Задня передача (UPC)"
+  },
+  "locked": {
+   "unit": "0-3",
+   "dec": 0,
+   "bool": false,
+   "group": 10,
+   "label": "Замки (1 багажник, 2 двері, 3 усі)"
+  },
+  "belt_drv": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Пасок водія застебнуто"
+  },
+  "belt_pass": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Пасок пасажира застебнуто"
+  },
+  "pass_present": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Пасажир на сидінні"
+  },
+  "airbag_fault": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Несправність подушки безпеки"
+  },
+  "pass_airbag_off": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Подушку пасажира вимкнено"
+  },
+  "roof_pos": {
+   "unit": "0-7",
+   "dec": 0,
+   "bool": false,
+   "group": 10,
+   "label": "Дах: положення"
+  },
+  "roof_fault": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 10,
+   "label": "Дах: несправність"
+  },
+  "clim_air_set": {
+   "unit": "C",
+   "dec": 0,
+   "bool": false,
+   "group": 4,
+   "label": "Клімат: температура на виході"
+  },
+  "clim_fan_state": {
+   "unit": "0-3",
+   "dec": 0,
+   "bool": false,
+   "group": 4,
+   "label": "Клімат: вентилятор"
+  },
+  "clim_ac_sel": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 4,
+   "label": "Клімат: кондиціонер обрано"
+  },
+  "clim_evap": {
+   "unit": "C",
+   "dec": 1,
+   "bool": false,
+   "group": 4,
+   "label": "Клімат: випарник"
+  },
+  "ac_request": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 4,
+   "label": "Запит кондиціонера (UCH)"
+  },
+  "rear_defrost_req": {
+   "unit": "0-3",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "Запит обігріву заднього скла"
+  },
+  "wipers": {
+   "unit": "0-7",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "Двірники"
+  },
+  "rolling": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 11,
+   "label": "Авто їде"
+  },
+  "sun_lux": {
+   "unit": "lux",
+   "dec": 0,
+   "bool": false,
+   "group": 1,
+   "label": "Освітленість"
+  },
+  "accel_long": {
+   "unit": "m/s2",
+   "dec": 2,
+   "bool": false,
+   "group": 11,
+   "label": "Прискорення, поздовжнє"
+  },
+  "accel_lat": {
+   "unit": "g",
+   "dec": 3,
+   "bool": false,
+   "group": 11,
+   "label": "Прискорення, бічне"
+  },
+  "yaw_rate": {
+   "unit": "deg/s",
+   "dec": 1,
+   "bool": false,
+   "group": 11,
+   "label": "Кутова швидкість (рискання)"
+  },
+  "intake_temp": {
+   "unit": "C",
+   "dec": 0,
+   "bool": false,
+   "group": 9,
+   "label": "Двигун: повітря на впуску"
+  },
+  "wheel_fl": {
+   "unit": "raw",
+   "dec": 0,
+   "bool": false,
+   "group": 11,
+   "label": "Колесо переднє ліве, імпульси"
+  },
+  "wheel_fr": {
+   "unit": "raw",
+   "dec": 0,
+   "bool": false,
+   "group": 11,
+   "label": "Колесо переднє праве, імпульси"
+  },
+  "wheel_rl": {
+   "unit": "raw",
+   "dec": 0,
+   "bool": false,
+   "group": 11,
+   "label": "Колесо заднє ліве, імпульси"
+  },
+  "wheel_rr": {
+   "unit": "raw",
+   "dec": 0,
+   "bool": false,
+   "group": 11,
+   "label": "Колесо заднє праве, імпульси"
+  },
+  "starter": {
+   "unit": "",
+   "dec": 0,
+   "bool": true,
+   "group": 9,
+   "label": "Стартер крутить"
+  },
+  "heater_w": {
+   "unit": "W",
+   "dec": 0,
+   "bool": false,
+   "group": 4,
+   "label": "PTC-нагрівач: задана потужність"
+  }
+ },
+ "rows": [
+  {
+   "id": 97,
+   "start": 7,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": -40,
+   "name": "intake_temp",
+   "flags": 32,
+   "note": "ECM_to_GCU b8 (v84.05): intake air, raw - 40"
+  },
+  {
+   "id": 194,
+   "start": 0,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": -32767,
+   "name": "steering",
+   "flags": 0,
+   "note": "b1.0/16: 0.1 deg/LSB, -3276.7, so 0x7FFF is centre"
+  },
+  {
+   "id": 385,
+   "start": 0,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 8,
+   "add": 0,
+   "name": "rpm",
+   "flags": 0,
+   "note": "raw / 8"
+  },
+  {
+   "id": 385,
+   "start": 3,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 423,
+   "div": 100,
+   "add": -68,
+   "name": "throttle",
+   "flags": 32,
+   "note": "pedal: % = raw x 0.423 - 6.768; 0x10 released"
+  },
+  {
+   "id": 385,
+   "start": 5,
+   "n": 1,
+   "shift": 0,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "brake",
+   "flags": 64,
+   "note": "b6.6/2"
+  },
+  {
+   "id": 385,
+   "start": 5,
+   "n": 1,
+   "shift": 3,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "clutch",
+   "flags": 64,
+   "note": "b6.3/2"
+  },
+  {
+   "id": 505,
+   "start": 0,
+   "n": 1,
+   "shift": 4,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "starter",
+   "flags": 32,
+   "note": "Racelogic: \"Ignition - Starter Position\""
+  },
+  {
+   "id": 533,
+   "start": 1,
+   "n": 1,
+   "shift": 4,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "neutral",
+   "flags": 64,
+   "note": "b2.2/2"
+  },
+  {
+   "id": 533,
+   "start": 1,
+   "n": 1,
+   "shift": 6,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "reverse_upc",
+   "flags": 64,
+   "note": "b2.0/2"
+  },
+  {
+   "id": 644,
+   "start": 0,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "wheel_fr",
+   "flags": 32,
+   "note": "the ABS's raw count, ~203 a km/h; right by Racelogic's file, not checked in a turn"
+  },
+  {
+   "id": 644,
+   "start": 2,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "wheel_fl",
+   "flags": 32,
+   "note": ""
+  },
+  {
+   "id": 645,
+   "start": 0,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "wheel_rr",
+   "flags": 32,
+   "note": ""
+  },
+  {
+   "id": 645,
+   "start": 2,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "wheel_rl",
+   "flags": 32,
+   "note": ""
+  },
+  {
+   "id": 672,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 5,
+   "div": 1,
+   "add": -1000,
+   "name": "accel_long",
+   "flags": 32,
+   "note": "0.05 m/s2, -10"
+  },
+  {
+   "id": 672,
+   "start": 1,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 4,
+   "div": 1,
+   "add": -131068,
+   "name": "accel_lat",
+   "flags": 32,
+   "note": "0.004 g, -131.068"
+  },
+  {
+   "id": 672,
+   "start": 3,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 2,
+   "div": 1,
+   "add": -65534,
+   "name": "yaw_rate",
+   "flags": 32,
+   "note": "0.2 deg/s, -6553.4"
+  },
+  {
+   "id": 852,
+   "start": 0,
+   "n": 2,
+   "shift": 0,
+   "mask": 65535,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "speed",
+   "flags": 0,
+   "note": "km/h x100, as 0x7D 03 wants it"
+  },
+  {
+   "id": 861,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "ac_request",
+   "flags": 0,
+   "note": "b1.7/1"
+  },
+  {
+   "id": 861,
+   "start": 0,
+   "n": 1,
+   "shift": 1,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "rear_defrost_req",
+   "flags": 0,
+   "note": "b1.5/2"
+  },
+  {
+   "id": 861,
+   "start": 2,
+   "n": 1,
+   "shift": 5,
+   "mask": 7,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "wipers",
+   "flags": 0,
+   "note": "b3.0/3"
+  },
+  {
+   "id": 861,
+   "start": 3,
+   "n": 1,
+   "shift": 0,
+   "mask": 31,
+   "mul": 100,
+   "div": 1,
+   "add": 0,
+   "name": "heater_w",
+   "flags": 32,
+   "note": "b4.3/5 x100 W: the UCH's PTC power (31 = invalid)"
+  },
+  {
+   "id": 861,
+   "start": 4,
+   "n": 1,
+   "shift": 6,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "rolling",
+   "flags": 32,
+   "note": "b5.1/1"
+  },
+  {
+   "id": 861,
+   "start": 5,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1000,
+   "div": 1,
+   "add": 0,
+   "name": "sun_lux",
+   "flags": 32,
+   "note": "1000 lux/LSB"
+  },
+  {
+   "id": 884,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": -40,
+   "name": "clim_air_set",
+   "flags": 32,
+   "note": "blown air, raw - 40"
+  },
+  {
+   "id": 884,
+   "start": 1,
+   "n": 1,
+   "shift": 4,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "clim_ac_sel",
+   "flags": 0,
+   "note": "b2.3/1"
+  },
+  {
+   "id": 884,
+   "start": 1,
+   "n": 1,
+   "shift": 5,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "clim_fan_state",
+   "flags": 0,
+   "note": "b2.1/2"
+  },
+  {
+   "id": 884,
+   "start": 2,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 5,
+   "div": 1,
+   "add": -400,
+   "name": "clim_evap",
+   "flags": 32,
+   "note": "0.5 C, -40"
+  },
+  {
+   "id": 1361,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": -40,
+   "name": "eng_temp",
+   "flags": 0,
+   "note": "coolant, raw - 40"
+  },
+  {
+   "id": 1361,
+   "start": 1,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fuel_counter",
+   "flags": 32,
+   "note": "80 mm3 a count, wraps"
+  },
+  {
+   "id": 1477,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fuel_gauge_diag",
+   "flags": 32,
+   "note": "b1.6/2"
+  },
+  {
+   "id": 1477,
+   "start": 0,
+   "n": 1,
+   "shift": 2,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "handbrake",
+   "flags": 0,
+   "note": "b1.5/1: bit2, settles x0r's bit3"
+  },
+  {
+   "id": 1477,
+   "start": 0,
+   "n": 1,
+   "shift": 5,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fuel_low",
+   "flags": 32,
+   "note": "b1.2/1"
+  },
+  {
+   "id": 1477,
+   "start": 1,
+   "n": 3,
+   "shift": 0,
+   "mask": 16777215,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "odo_cluster",
+   "flags": 0,
+   "note": "km"
+  },
+  {
+   "id": 1477,
+   "start": 7,
+   "n": 1,
+   "shift": 0,
+   "mask": 127,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fuel_level",
+   "flags": 0,
+   "note": "b8.1/7 litres"
+  },
+  {
+   "id": 1533,
+   "start": 0,
+   "n": 3,
+   "shift": 0,
+   "mask": 16777215,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "odometer",
+   "flags": 32,
+   "note": "km; not in the X84 matrix"
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 2,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fog_rear",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 8,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fog_front",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 9,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "key_acc",
+   "flags": 32,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 10,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "key_on",
+   "flags": 32,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 11,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "light_main",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 13,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "ind_left",
+   "flags": 2,
+   "note": "blink pulses: 500 ms latch"
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 14,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "ind_right",
+   "flags": 2,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 17,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "light_dip",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 18,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "light_pos",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 19,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "door_fl",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 20,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "door_fr",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 21,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "door_rl",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 22,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "door_rr",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 0,
+   "n": 3,
+   "shift": 23,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "boot",
+   "flags": 0,
+   "note": ""
+  },
+  {
+   "id": 1549,
+   "start": 2,
+   "n": 1,
+   "shift": 3,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "locked",
+   "flags": 0,
+   "note": "b3.3/2"
+  },
+  {
+   "id": 1549,
+   "start": 4,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": -40,
+   "name": "out_temp",
+   "flags": 0,
+   "note": "raw - 40"
+  },
+  {
+   "id": 1549,
+   "start": 6,
+   "n": 1,
+   "shift": 4,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "reverse",
+   "flags": 64,
+   "note": "b7.2/2"
+  },
+  {
+   "id": 1573,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "rear_defrost",
+   "flags": 0,
+   "note": "b1.7/1"
+  },
+  {
+   "id": 1573,
+   "start": 1,
+   "n": 1,
+   "shift": 7,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "ac_comp_upc",
+   "flags": 0,
+   "note": "b2.0/1"
+  },
+  {
+   "id": 1573,
+   "start": 2,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 25,
+   "div": 4,
+   "add": 0,
+   "name": "batt_v",
+   "flags": 0,
+   "note": "0.0625 V/LSB -> V x100"
+  },
+  {
+   "id": 1573,
+   "start": 3,
+   "n": 1,
+   "shift": 5,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "batt_lamp",
+   "flags": 32,
+   "note": "b4.2/1"
+  },
+  {
+   "id": 1573,
+   "start": 3,
+   "n": 1,
+   "shift": 7,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "oil_press_sw",
+   "flags": 32,
+   "note": "b4.0/1"
+  },
+  {
+   "id": 1605,
+   "start": 1,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "backlight",
+   "flags": 0,
+   "note": "0x00-0xFE, 0xFF = off; owner-confirmed 2026-10-25 (follows the dash rheostat)"
+  },
+  {
+   "id": 1617,
+   "start": 0,
+   "n": 1,
+   "shift": 0,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "airbag_fault",
+   "flags": 32,
+   "note": "b1.7/1"
+  },
+  {
+   "id": 1617,
+   "start": 0,
+   "n": 1,
+   "shift": 1,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "pass_airbag_off",
+   "flags": 32,
+   "note": "b1.6/1"
+  },
+  {
+   "id": 1617,
+   "start": 1,
+   "n": 1,
+   "shift": 0,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "belt_drv",
+   "flags": 192,
+   "note": "b2.6/2"
+  },
+  {
+   "id": 1617,
+   "start": 1,
+   "n": 1,
+   "shift": 4,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "pass_present",
+   "flags": 224,
+   "note": "b2.2/2"
+  },
+  {
+   "id": 1617,
+   "start": 1,
+   "n": 1,
+   "shift": 6,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "belt_pass",
+   "flags": 224,
+   "note": "b2.0/2"
+  },
+  {
+   "id": 1668,
+   "start": 0,
+   "n": 1,
+   "shift": 3,
+   "mask": 1,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "roof_fault",
+   "flags": 32,
+   "note": "b1.4/1"
+  },
+  {
+   "id": 1668,
+   "start": 0,
+   "n": 1,
+   "shift": 5,
+   "mask": 7,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "roof_pos",
+   "flags": 32,
+   "note": "b1.0/3"
+  },
+  {
+   "id": 1813,
+   "start": 3,
+   "n": 1,
+   "shift": 2,
+   "mask": 15,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "oil_level",
+   "flags": 0,
+   "note": "b4.2/4"
+  },
+  {
+   "id": 1813,
+   "start": 3,
+   "n": 1,
+   "shift": 6,
+   "mask": 3,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "mil",
+   "flags": 32,
+   "note": "b4.0/2"
+  },
+  {
+   "id": 1813,
+   "start": 4,
+   "n": 1,
+   "shift": 1,
+   "mask": 127,
+   "mul": 1,
+   "div": 1,
+   "add": 0,
+   "name": "fuel_level_apv",
+   "flags": 32,
+   "note": "b5.0/7 litres"
+  },
+  {
+   "id": 1813,
+   "start": 5,
+   "n": 1,
+   "shift": 0,
+   "mask": 255,
+   "mul": 150,
+   "div": 1,
+   "add": 0,
+   "name": "service_km",
+   "flags": 32,
+   "note": "km to the service: DDT says 250 km/LSB, but 184 x 150 = 27600 matches the owner's cluster (27654) and x250 does not"
+  }
+ ]
+}

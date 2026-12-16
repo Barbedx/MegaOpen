@@ -1,0 +1,60 @@
+# The diagnostic page: backlog
+
+Small tasks, each one change. W = the page (this branch's owner), F =
+firmware, C = Companion: F and C go through the architect into releases
+(`docs/web-diag/LOG-AUDIT.md` has the evidence for each). Done items move to
+the bottom.
+
+## W: the page
+
+| # | task | note |
+| --- | --- | --- |
+| W1 | host the page | waits for the owner's answer (PLAN.md › Hosting) |
+| W2 | read the decode rows of `config/car.json` (the owner's rows, hypotheses confirmed, formulas) over the factory table | today: the factory table only (LOG-AUDIT M3) |
+| W3 | a boot's summary (start, end, drives) cached in IndexedDB by its files' shas; the drive list of the whole history without reading every ring | today: the newest 6 units, «Старіші…» reads 6 more |
+| W4 | statistics of the window per chosen signal: min, max, mean, time above a threshold | |
+| W5 | the board's derived values as series when they are in the logs (gear, consumption, range, formulas) | waits for F5; today gear is one point a minute from `[drive]` |
+| W6 | misfire counters by cylinder as series (1/2/3/4), not only marks | waits for the released misfire watch (feat/misfire-watch); the lane already reads its lines |
+| W7 | events on the map with their text on hover; the drive replayed (the cursor running in time) | the pins are drawn; needs real GPS to tune |
+| W8 | ISO-TP reassembly of 0x7E8 / 0x764 / 0x765 on the ring and the DDT names (`tools/gen_ddt_subset.py`): what the ECU answered as series, fault codes with their status | removes the need for C3's text |
+| W9 | the blackbox files (`bb/*.bin`, `MOBB1`) | not read today |
+| W10 | 1.x `status-NNNN.json` (heap, link) as series; 1.x boots with no capture session placed by their `[time]` line | log-only boots are not offered today |
+| W11 | the frame rate per id from the STATS records (a sender that went quiet, a bus that slowed) | the records are parsed and dropped |
+| W12 | touch: pinch zoom; a phone layout (the list as a drawer) | wheel and drag only today |
+| W13 | two cursors: the difference in time and in each value between them | |
+| W14 | saved views by name (a set of signals, the mode, the filter) besides the address | |
+| W15 | a second drive laid over the first, aligned by engine start | "was it the same last time?" |
+| W16 | map tiles | only with the owner's yes (PLAN.md › Hosting, question 2) |
+| W17 | the head unit's UART (bus 2 of the ring) as lanes: what the head unit was told | `tools/can_dump.py hu` does it on the PC |
+| W18 | the made-up dataset served with the page as "Демо" | `web/diag/tools/make_demo.mjs` makes it |
+| W19 | English words (the page is Ukrainian only) | |
+| W20 | a light theme switch (today it follows the system) | |
+
+## F: firmware (through the architect)
+
+| # | task | audit |
+| --- | --- | --- |
+| F1 | find why the app does not get the ring's tail (which side stops first after the engine stops), then keep the untaken tail across the restart | M1 |
+| F2 | the wall clock in milliseconds in the segment header; a marker record when the clock is set or corrected | M2 |
+| F3 | marker records for the drive: ignition on, engine start, engine stop, ignition off | M6 |
+| F4 | a record with the hash of the decode table in use at the start of a boot's ring | M3 |
+| F5 | the board's derived values (gear, consumption, range, formulas, alerts) as records on the ring, change-only | M4 |
+| F6 | a GAP record whenever a segment is dropped | M8 |
+| F7 | counters as one `[stat]` line of fixed `key=value` pairs, no unit in the value; `[task]` only past a limit; `[gear]` only when its table changes | R6, R7, R8, M9 |
+| F8 | drop from the log what the ring already has: `[hu] R <hex>`, the values of `[drive]`, `[diag] engine a -> b` | R3, R4, R5 |
+| F9 | `key_on`, `key_acc`, `starter` are hypothesis rows: on the rings of 15–16.12 they behave as ignition, accessory (off while cranking) and starter; confirm in the car and clear the flag | M6; the page marks them `?` |
+
+## C: Companion (through the architect)
+
+| # | task | audit |
+| --- | --- | --- |
+| C1 | its lines go to its own log only; to the board one line naming the app and the run | R1 |
+| C2 | the tablet's settings and app list once per run, in its own log | R2 |
+| C3 | a read's result as one short line; the values themselves are on the ring | M5 |
+| C4 | upload `config/tables/<hash>.json` once per table hash | M3, with F4 |
+| C5 | the refuel rule of f75a3897 released; drop the journal entry `20261216-160414_refuel` (the slosh) | R9 |
+
+## Done
+
+- 2026-12-16: the first version (PLAN.md › What the first version shows), both
+  log layouts, 29 tests, checked on mo-4580 12–16.12.
