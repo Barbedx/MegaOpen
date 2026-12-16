@@ -18,14 +18,6 @@ or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
 - **2026-12-16 — #447 the handbrake warning (fix/handbrake-alert).**
-  - `tools/can_dump.py` cannot read the log push's `can-NNNNNN.bin`
-    (`mo-4580/boot-0215x`): one MOCAP2 segment per file whose header
-    `seg_len` (offset 68) is the value at the segment's start (9243 in a
-    65514-byte file), so the reader stops there and takes the rest for a
-    next header (`not a MegaOpen capture`). Read with `seg_len` patched to 0
-    (= to the end of the file). Either the pushed header is stale or the
-    reader should take the file's length. Where: `src/capture/` (the ring's
-    push), `tools/can_dump.py` `read_segments`.
   - `docs/signal-glossary.md` (`SIG_HANDBRAKE`) says the 0x5C5 bit is a
     "CONFLICT, left out of decode_defaults"; `decode_defaults.inc` has it
     (`0x5C5` b0 bit2), and the captures agree with the lever (bit2 1 -> 0
