@@ -57,17 +57,19 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 /**
  * The overview's action line (architecture §4.5): only while [a] is not null; the problem and
  * where to fix it, one tap away ([go]: to [Attention.dest]). [height]: Dimens.Target in landscape.
+ * [lines]: the problem's text may wrap to so many lines (the narrow compact block: 2, so a fault's
+ * name is read, not cut to «INJECTION: fault c…», #421).
  */
 @Composable
-fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target) {
+fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, lines: Int = 1) {
     if (a == null) return
     Row(modifier.fillMaxWidth().heightIn(min = height)
         .background(Palette.Warn.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
         .clickable(role = Role.Button) { go(a) }
-        .padding(horizontal = 12.dp),
+        .padding(horizontal = 12.dp, vertical = if (lines > 1) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
         Icon(Icons.Filled.Warning, null, tint = Palette.Warn, modifier = Modifier.size(24.dp))
-        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = Dimens.Body, maxLines = 1,
+        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = Dimens.Body, maxLines = lines,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(stringResource(destText(a.dest)), color = Palette.Warn, fontSize = Dimens.Label, maxLines = 1)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Palette.Warn, modifier = Modifier.size(20.dp))

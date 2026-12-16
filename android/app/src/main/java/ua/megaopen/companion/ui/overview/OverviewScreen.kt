@@ -103,7 +103,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
                 { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 48.dp, note = note)
             CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
             Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
-            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, height = 48.dp)
+            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, height = 48.dp, lines = 2)
             else if (DeckLayout.trackRow(set)) TrackChip(live.playing, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
         }
     }
