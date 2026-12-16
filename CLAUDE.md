@@ -75,8 +75,9 @@ map; this file is the "where do I look" index for a session in the car.
   (every VID_303A board restarted, then the hub above it, whatever Windows
   says about them), check (`usb_link.py hello`). Do not ask the owner to
   replug. `MO-UsbHealForceCtl` (the hubs, the root hub and the USB
-  controller: the keyboard and everything else on it drop) only with the
-  owner's word, never on an agent's own call; if MO-UsbHealForce left the
+  controller: the keyboard and everything else on it drop) exists only if
+  the owner installed it (`install-usb-heal.ps1 -WithController`), and is
+  started only with the owner's word, never on an agent's own call; if MO-UsbHealForce left the
   board dead, say so in one line and ask for that. Log
   `C:\ProgramData\mo-usb-heal\log.txt`; scripts `tools/bench/usb-heal.ps1`,
   installed by `tools/bench/install-usb-heal.ps1`.

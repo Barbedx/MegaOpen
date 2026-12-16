@@ -1,16 +1,21 @@
 <#
 install-usb-heal.ps1 - one-time, run by the OWNER from an elevated PowerShell (UAC).
-Registers three scheduled tasks, SYSTEM, highest privileges, manual trigger
-only, each running C:\ProgramData\mo-usb-heal\usb-heal.ps1 and nothing else:
+Registers scheduled tasks, SYSTEM, highest privileges, manual trigger only,
+each running C:\ProgramData\mo-usb-heal\usb-heal.ps1 and nothing else:
   MO-UsbHeal          devices Windows shows in error
   MO-UsbHealForce     -Force: every VID_303A board, then the hub above it
   MO-UsbHealForceCtl  -Force -Controller: then the hubs, root hub, controller
+                      ONLY with -WithController: it drops the keyboard and
+                      everything else on the controller, so it exists only
+                      when the owner installs it by name. Without the switch
+                      a task left by an earlier install is removed.
 Running it again updates the script and the tasks.
 That copy is writable by administrators only (the repo copy is user-writable,
 so the task must never run it). The console user may start the task
 (schtasks /run /tn <name>) without UAC, and read the log.
 Remove it with uninstall-usb-heal.ps1.
 #>
+param([switch]$WithController)
 $ErrorActionPreference = 'Stop'
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -36,7 +41,12 @@ $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGo
 # who may start them: SYSTEM, administrators, and the console user (read + execute only)
 $sddl = "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;$userSid)"
 $svc = New-Object -ComObject 'Schedule.Service'; $svc.Connect()
-$Tasks = [ordered]@{ 'MO-UsbHeal' = ''; 'MO-UsbHealForce' = ' -Force'; 'MO-UsbHealForceCtl' = ' -Force -Controller' }
+$Tasks = [ordered]@{ 'MO-UsbHeal' = ''; 'MO-UsbHealForce' = ' -Force' }
+if ($WithController) { $Tasks['MO-UsbHealForceCtl'] = ' -Force -Controller' }
+elseif (Get-ScheduledTask -TaskName 'MO-UsbHealForceCtl' -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName 'MO-UsbHealForceCtl' -Confirm:$false
+    Write-Host 'Removed MO-UsbHealForceCtl (install with -WithController to keep it).'
+}
 foreach ($t in $Tasks.Keys) {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Dest`"$($Tasks[$t])"
     Register-ScheduledTask -TaskName $t -Action $action -Principal $principal -Settings $settings -Force | Out-Null

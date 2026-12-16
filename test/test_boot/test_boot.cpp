@@ -227,6 +227,7 @@ void test_ota_sha_mismatch_and_bad_image_do_not_activate()
     TEST_ASSERT_FALSE(o.open());
 }
 
+
 // The image in chunks of at most CHUNK_MAX, the first one `first` bytes.
 static void sendCut(OtaSession& o, const std::vector<uint8_t>& img, size_t first)
 {
@@ -431,6 +432,48 @@ void test_ota_over_the_link_then_main()
     TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
     TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::Main);
     TEST_ASSERT_TRUE(s.active);
+}
+
+// finish() broke half way (the chip: ota_0 half written, never set to boot):
+// OTA_END answers ota_image, nothing restarts, the transfer is closed; the
+// same image sent again goes through. (A 64-byte image never got this far:
+// the image mark refuses it first.)
+void test_a_finish_that_broke_is_mended_by_the_next_transfer()
+{
+    FakeSink s;
+    OtaSession o(s);
+    FakeEnv e;
+    RecoveryProto rp(e, o);
+    const auto img = image(1500);
+    uint8_t sha[32];
+    digestOf(img, sha);
+    std::vector<uint8_t> b = {(uint8_t)(img.size() & 0xFF), (uint8_t)(img.size() >> 8), 0, 0};
+    b.insert(b.end(), sha, sha + 32);
+    auto send = [&]() {
+        frame(rp, Link::OTA_BEGIN, 1, b);
+        TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+        for (uint32_t off = 0; off < img.size(); off += 1020) {
+            const uint32_t n = (uint32_t)img.size() - off < 1020 ? (uint32_t)img.size() - off : 1020;
+            std::vector<uint8_t> c = {(uint8_t)off, (uint8_t)(off >> 8), 0, 0};
+            c.insert(c.end(), img.begin() + off, img.begin() + off + n);
+            frame(rp, Link::OTA_CHUNK, 2, c);
+            TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+        }
+        frame(rp, Link::OTA_END, 3, {});
+    };
+    s.failFinish = 0x1503;
+    send();
+    TEST_ASSERT_TRUE(lastCode(e) == Result::OtaImage);
+    TEST_ASSERT_EQUAL_HEX8(0, e.out.back().p[4]);   // arg 0: the image check, not the mark
+    TEST_ASSERT_FALSE(s.active);
+    TEST_ASSERT_FALSE(o.open());
+    TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::None);
+    s.failFinish = 0;
+    send();
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+    TEST_ASSERT_TRUE(s.active);
+    TEST_ASSERT_TRUE(s.data == img);
+    TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::Main);
 }
 
 // #428: the link broke in the middle of an OTA (Windows halted the pipes, the
@@ -959,6 +1002,7 @@ int main(int, char**)
     RUN_TEST(test_hello_ping_and_what_recovery_does_not_serve);
     RUN_TEST(test_ota_over_the_link_then_main);
     RUN_TEST(test_a_transfer_goes_on_after_a_new_hello);
+    RUN_TEST(test_a_finish_that_broke_is_mended_by_the_next_transfer);
     RUN_TEST(test_a_wedged_link_under_a_transfer_leaves_the_bus);
     RUN_TEST(test_the_link_leaves_the_pages_upload_alone);
     RUN_TEST(test_recovery_resets_keep_recovery_and_why);
