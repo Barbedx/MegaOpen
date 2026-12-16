@@ -35,7 +35,7 @@ class ParamLogTest {
         assertTrue("${ring.size}", ring.size >= 12)
         for ((tx, q, reply) in ring) {
             val values = DdtDecode.decode(reply, q)
-            val shown = values.filter { !it.missing }
+            val shown = values.filter { !it.missing && !ParamLog.isIdentity(it.item.name) }   // the identities off by default
             val lines = ParamLog(tx).lines(q.bytes, values, 0)
             assertTrue("$tx ${q.bytes}", lines.isNotEmpty())
             assertTrue("$tx ${q.bytes}: ${lines.maxOf { it.length }}", lines.all { it.length <= ParamLog.LINE_MAX })
@@ -83,6 +83,31 @@ class ParamLogTest {
         assertTrue("$askedOff", askedOff.keys.none { it in ParamLog.PRIVATE } && loggedOff.keys.none { it in ParamLog.PRIVATE })
         val (askedOn, loggedOn) = rotation(120_000, readIds = true)
         assertTrue("$askedOn", askedOn.keys.containsAll(listOf("2180", "2181")) && loggedOn.keys.contains("2181"))
+    }
+
+    /**
+     * By content, not only by request: the UCH's badge numbers and key ids in reads that are not
+     * identity reads (2108, 2117, 2114's SkId) stay out with the identities off; its key badge's
+     * memory (210B, 210C) is never asked nor written, even with them on.
+     */
+    @Test fun keyAndBadgeDataStayOutByContent() {
+        val uch = files.getValue("745")
+        for ((req, name) in listOf("2108" to "N°DuDernierBadgeAuthentifié", "2117" to "N°badge_UtiliséEnML", "2114" to "PPINJSkId"))
+            assertTrue("$req $name", uch.requests.first { it.bytes == req }.items.any { it.name.contains(name) && ParamLog.isIdentity(it.name) })
+        assertTrue(!ParamLog.isIdentity("Régime moteur") && !ParamLog.isIdentity("Température eau mesurée"))
+        val q = uch.requests.first { it.bytes == "2108" }
+        val values = DdtDecode.decode(byteArrayOf(0x61, 0x08) + ByteArray(40) { 7 }, q)
+        val off = ParamLog("uch").lines("2108", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        val on = ParamLog("uch", readIds = { true }).lines("2108", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        assertTrue(off.none { ParamLog.isIdentity(it) } && on.any { ParamLog.isIdentity(it) })
+        for (ids in listOf(false, true)) {
+            val r = ReadRotation({ uch.requests }, emptySet(), "uch") { ids }
+            assertTrue((1..300).mapNotNull { r.next()?.bytes }.none { it in ParamLog.SECRET })
+            assertTrue(ParamLog("uch", readIds = { ids }).lines("210C", values, 0).isEmpty())
+        }
+        // and none of the engine's or the climate's other reads carry such a name
+        for (tx in listOf("7E0", "744")) for (r in files.getValue(tx).requests.filter { it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE })
+            assertTrue("$tx ${r.bytes}", r.items.none { ParamLog.isIdentity(it.name) })
     }
 
     /**
@@ -142,6 +167,8 @@ class ParamLogTest {
         assertTrue("idle ${idlePerHour / 1024} kB/h", idlePerHour < 300 * 1024)
         assertTrue("worst ${worstPerHour / 1024} kB/h", worstPerHour < 6 * 1024 * 1024)
         assertFalse(idlePerHour == 0)
+        // HuLog hands a piece over every 15 min or at 256 kB: idle, a quarter of an hour is far under a piece
+        assertTrue(idlePerHour / 4 < ua.megaopen.companion.cloud.HuLog.PART_MAX)
         println("ParamLog: engine full set $engineFull B; idle ${idlePerHour / 1024} kB/h, worst ${worstPerHour / 1024} kB/h")
     }
 }

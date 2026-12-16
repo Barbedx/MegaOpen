@@ -81,6 +81,16 @@ data class PollConfig(
             return PollConfig(on, iv, j.optBoolean("climSession", true))
         }
 
+        /**
+         * The file's own «on» (before «Опитування блоків», 2026-12-17) moves to the app's settings
+         * once: the switches the settings do not have yet ([settingsOn]), and the file without
+         * them. Null: nothing to move. Pure: PollBlocksTest.
+         */
+        fun moveOn(c: PollConfig, settingsOn: Map<String, Boolean>): Pair<Map<String, Boolean>, PollConfig>? {
+            if (c.on.isEmpty()) return null
+            return c.on.filterKeys { it !in settingsOn } to c.copy(on = emptyMap())
+        }
+
         /** [text] is the file of before (seconds under `interval`): the poller rewrites it now. */
         fun oldFormat(text: String?): Boolean =
             runCatching { JSONObject(text ?: return false) }.getOrNull()?.let { it.has("interval") && !it.has("intervalMs") } ?: false

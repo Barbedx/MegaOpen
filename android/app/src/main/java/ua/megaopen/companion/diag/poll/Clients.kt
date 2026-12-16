@@ -611,8 +611,8 @@ class BlockClient(
             return codesReq
         }
         if (ses && !opened) return if (standing()) open else null
-        if (!identDone && !idsOk()) identDone = true
-        return if (identDone) codesReq else ident
+        // the identities' switch is read each time: switched on, the 21 80 is asked at the next turn
+        return if (identDone || !idsOk()) codesReq else ident
     }
 
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {

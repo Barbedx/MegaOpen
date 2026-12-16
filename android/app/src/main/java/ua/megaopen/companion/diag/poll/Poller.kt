@@ -56,6 +56,8 @@ class Poller(
     private val setPollOn: (String, Boolean) -> Unit = { _, _ -> },
     /** «Опитування блоків»: the blocks whose identities are read (Settings.ids), none by default. */
     ids: () -> Set<String> = { emptySet() },
+    /** The app's settings are read (Settings.Values.loaded): only then is poll.json's old «on» moved. */
+    private val settingsLoaded: () -> Boolean = { true },
 ) {
     private val climate = ClimateClient().also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -141,10 +143,27 @@ class Poller(
     private var applied: PollConfig? = null
 
     private var appliedOn: Map<String, Boolean>? = null
+    private var moved = false
+    /** Switches moved from poll.json, until the settings show them (so no client flips meanwhile). */
+    private var movedOn: Map<String, Boolean> = emptyMap()
+
+    /** poll.json's old «on» to the settings, once, when they are read (PollConfig.moveOn). */
+    internal fun moveOn() {
+        if (moved || !settingsLoaded()) return
+        moved = true
+        val (toSettings, rest) = PollConfig.moveOn(_config.value, pollOn()) ?: return
+        movedOn = toSettings
+        for ((id, v) in toSettings) setPollOn(id, v)
+        save(rest)
+        say("poll: the blocks' switches moved to the app's settings: " + toSettings.entries.joinToString { "${it.key}=${it.value}" })
+    }
 
     private fun apply(now: Long) {
+        moveOn()
         val c = _config.value
-        val on = pollOn()
+        val saved = pollOn()
+        if (movedOn.isNotEmpty() && movedOn.keys.all { it in saved }) movedOn = emptyMap()
+        val on = movedOn + saved
         if (c === applied && on == appliedOn) return
         applied = c
         appliedOn = on

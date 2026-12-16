@@ -106,6 +106,38 @@ class ReadRotationTest {
         assertTrue((1..20).mapNotNull { r.next()?.bytes }.contains(q.bytes))
     }
 
+    /**
+     * An extra read that never answers costs its pass one slot (the board's timeout), no more: the
+     * climate's 21 C1 keeps its interval + one timeout; the UCH's 21 14 its 30 s + one. Virtual clock.
+     */
+    @Test fun aSilentExtraReadTakesOneSlotAPassNoMore() {
+        val timeout = 1_000L
+        val c = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate")
+        val c1 = ArrayList<Long>(); var extras = 0
+        var t = 0L
+        while (t < 120_000) {
+            val q = c.due(t)
+            if (q == null) { t += 10; continue }
+            if (q.hex == "21C1") { c1 += t; t += 30; c.done(q, ok(q), t, sink) } else { extras++; t += timeout; c.done(q, DiagReply.Timeout, t, sink) }
+        }
+        assertEquals(c1.size, extras)                                                      // one extra a pass
+        c1.zipWithNext { a, b -> b - a }.forEach { assertTrue("C1 gap $it", it <= 5_000 + timeout + 30 + 20) }
+        val ind = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")
+        val r14 = ArrayList<Long>(); var uchExtras = 0
+        t = 0
+        while (t < 300_000) {
+            val q = ind.due(t)
+            if (q == null) { t += 10; continue }
+            val extra = q.hex !in setOf("10C0", "2114", "2115")
+            if (q.hex == "2114") r14 += t
+            if (extra) { uchExtras++; t += timeout; ind.done(q, DiagReply.Timeout, t, sink) } else { t += 30; ind.done(q, ok(q), t, sink) }
+        }
+        assertEquals(r14.size, uchExtras)
+        r14.zipWithNext { a, b -> b - a }.forEach { assertTrue("21 14 gap $it", it <= 30_000 + timeout + 3 * 30 + 20) }
+    }
+
     /** The price: one more climate read a pass (every 5 s) and one more UCH read a pass (30 s) take at most a slot each from the engine. */
     @Test fun theRotationsCostTheEngineLittle() {
         fun a0(withRest: Boolean): Int {

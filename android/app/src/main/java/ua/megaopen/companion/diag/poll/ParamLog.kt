@@ -30,11 +30,12 @@ class ParamLog(
 
     /** The lines for request [req]'s [values] at [now]: none when too soon or nothing changed. */
     fun lines(req: String, values: List<DdtDecode.Value>, now: Long): List<String> {
+        if (req.uppercase() in SECRET) return emptyList()
         if (req.uppercase() in PRIVATE && !readIds()) return emptyList()
         val l = last[req]
         if (l != null && now - l.at < everyMs) return emptyList()
         val full = l == null || now - l.fullAt >= fullMs
-        val shown = values.filter { !it.missing }.map { it.item.name to (it.text + if (it.unit.isNotEmpty()) " " + it.unit else "") }
+        val shown = values.filter { !it.missing && (readIds() || !isIdentity(it.item.name)) }.map { it.item.name to (it.text + if (it.unit.isNotEmpty()) " " + it.unit else "") }
         val changed = if (full) shown else shown.filter { (k, v) -> l!!.values[k] != v }
         if (changed.isEmpty()) { l?.at = now; return emptyList() }
         val cur = l ?: Last(now, now, HashMap()).also { last[req] = it }
@@ -62,6 +63,21 @@ class ParamLog(
         const val LINE_MAX = 400
         /** The identities: read and written only with the block's switch on (Settings.ids). */
         val PRIVATE = setOf("2180", "2181", "2184")
+
+        /**
+         * The UCH's key badge (immobiliser): `210B` its write status, `210C` its memory blocks
+         * («Badge Page N Block M»). Never read in a rotation, never written, whatever the switches.
+         */
+        val SECRET = setOf("210B", "210C")
+
+        private val IDENTITY = Regex("""\bvin|n°.*badge|badge.*n°|skid|secret|seri(e|al)|tracab""")
+
+        /**
+         * A value that names a car, a key or a part in a read that is not an identity read (the
+         * UCH's «N°DuDernierBadgeAuthentifié», «N°badge_UtiliséEnML», 21 14's «PPINJSkId»): kept
+         * out unless the block's identities are on.
+         */
+        fun isIdentity(name: String): Boolean = IDENTITY.containsMatchIn(EngineWatchClient.fold(name))
 
         fun esc(s: String): String = s.replace("\\", "\\\\").replace(";", "\\;").replace("=", "\\=")
 
@@ -105,7 +121,8 @@ class ReadRotation(
     private var at = 0
 
     private fun list() = reads().filter {
-        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in own && (readIds() || it.bytes !in ParamLog.PRIVATE)
+        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in own && it.bytes !in ParamLog.SECRET &&
+            (readIds() || it.bytes !in ParamLog.PRIVATE)
     }
 
     /** The next read in turn, null when the file has none. */

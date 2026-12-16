@@ -168,6 +168,7 @@ class AppGraph(app: Application) {
             pollOn = { settings.values.value.pollOn },
             setPollOn = { id, on -> scope.launch { settings.setPollOn(id, on) } },
             ids = { settings.values.value.ids },
+            settingsLoaded = { settings.values.value.loaded },
             carBlocks = carBlocks::get,
             standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
