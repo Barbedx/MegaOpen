@@ -1,50 +1,107 @@
 package ua.megaopen.companion.diag.poll
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.diag.DiagReply
+import java.io.File
 
-/** Every engine parameter in the rotation, to the app's own log: a full line, then what changed, at most every 10 s. */
+/**
+ * Every parameter in the rotations to the app's own log (#452): the engine's, the climate's and
+ * the UCH's reads, decoded, one line per request (parts of at most 400), escaped, the identities
+ * never. On the car's own replies (boot 2155's ring, `ring-2155-replies.txt`).
+ */
 class ParamLogTest {
-    private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
-    private val a0 = DdtAsset.req(engine, "21A0")
-    /** mo-4580, 2026-12-16 16:10 (boot 2155): warm idle. */
-    private val a0Real = DdtAsset.bytes("61A0B4BE500CBA0B030002F00000003D305C0303110000000000")
+    private val files = mapOf(
+        "7E0" to DdtAsset.ecu("S3000_A791_Can_1_X84"),
+        "744" to DdtAsset.ecu("Climatisation_regulee_Redesign_P0_X84_SERIE"),
+        "745" to DdtAsset.ecu("UCH_84_J84_05_00"),
+    )
+    private val engine = files.getValue("7E0")
+
+    /** (tx, the file's request, the reply) of every 21 xx the ring holds that its file knows. */
+    private val ring: List<Triple<String, Ddt.Request, ByteArray>> by lazy {
+        File("src/test/resources/ring-2155-replies.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { l ->
+            val (tx, q, hex) = l.split(' ')
+            val req = files[tx]?.requests?.firstOrNull { it.bytes == q } ?: return@mapNotNull null
+            Triple(tx, req, DdtAsset.bytes(hex))
+        }
+    }
+
+    @Test fun theCarsRepliesEachMakeLinesWithEveryValueBackAndNoneOver400() {
+        assertTrue("${ring.size}", ring.size >= 12)
+        for ((tx, q, reply) in ring) {
+            val values = DdtDecode.decode(reply, q)
+            val shown = values.filter { !it.missing }
+            val lines = ParamLog(tx).lines(q.bytes, values, 0)
+            assertTrue("$tx ${q.bytes}", lines.isNotEmpty())
+            assertTrue("$tx ${q.bytes}: ${lines.maxOf { it.length }}", lines.all { it.length <= ParamLog.LINE_MAX })
+            val back = lines.flatMap { ParamLog.pairs(it) }
+            assertEquals("$tx ${q.bytes}", shown.map { it.item.name }, back.map { it.first })
+            assertEquals("$tx ${q.bytes}", shown.map { it.text + if (it.unit.isNotEmpty()) " " + it.unit else "" }, back.map { it.second })
+        }
+    }
+
+    @Test fun separatorsInNamesAndValuesAreEscaped() {
+        for (s in listOf("a; b", "x=y", "back\\slash", "a;=;b\\"))
+            assertEquals(s, ParamLog.pairs("e 21A0: " + ParamLog.esc(s) + "=" + ParamLog.esc(s)).single().let { (k, v) -> assertEquals(s, k); v })
+    }
 
     @Test fun aFullLineThenOnlyWhatChangedAtMostEvery10s() {
+        val (_, q, reply) = ring.first { it.second.bytes == "21A0" }
         val log = ParamLog()
-        val first = log.line("21A0", DdtDecode.decode(a0Real, a0), 0)!!
-        assertTrue(first, first.startsWith("engine 21A0 (all): "))
-        assertTrue(first, first.contains("gime moteur="))                         // «Régime moteur»
-        assertEquals(a0.items.size, first.split("; ").size)
-        assertNull(log.line("21A0", DdtDecode.decode(a0Real, a0), 5_000))       // too soon
-        assertNull(log.line("21A0", DdtDecode.decode(a0Real, a0), 12_000))      // nothing changed
-        val revved = a0Real.copyOf().also { it[2] = 0xC0.toByte() }             // one value moved
-        val next = log.line("21A0", DdtDecode.decode(revved, a0), 24_000)!!
-        assertTrue(next, next.startsWith("engine 21A0: ") && next.split("; ").size < a0.items.size)
-        val full = log.line("21A0", DdtDecode.decode(revved, a0), 24_000 + ParamLog.FULL_MS)!!
-        assertTrue(full.startsWith("engine 21A0 (all): "))
-        log.reset()
-        assertTrue(log.line("21A0", DdtDecode.decode(revved, a0), 24_001 + ParamLog.FULL_MS)!!.contains("(all)"))
+        val first = log.lines("21A0", DdtDecode.decode(reply, q), 0)
+        assertTrue("$first", first.all { it.startsWith("engine 21A0 (all) ") } && first.size == 2)   // 14 values: two parts of <= 400
+        assertEquals(q.items.count { true }, first.flatMap { ParamLog.pairs(it) }.size + DdtDecode.decode(reply, q).count { it.missing })
+        assertTrue(log.lines("21A0", DdtDecode.decode(reply, q), 5_000).isEmpty())       // too soon
+        assertTrue(log.lines("21A0", DdtDecode.decode(reply, q), 12_000).isEmpty())      // nothing changed
+        val revved = reply.copyOf().also { it[2] = 0xC0.toByte() }
+        val next = log.lines("21A0", DdtDecode.decode(revved, q), 24_000).single()
+        assertTrue(next, next.startsWith("engine 21A0: ") && ParamLog.pairs(next).size < q.items.size)
+        assertTrue(log.lines("21A0", DdtDecode.decode(revved, q), 24_000 + ParamLog.FULL_MS).first().contains("(all)"))
+    }
+
+    /** The identities (2180 part numbers, 2181 the VIN, 2184 traceability): not read in any rotation, never written. */
+    @Test fun theIdentitiesAreNeitherReadNorWritten() {
+        assertTrue(ParamLog("engine").lines("2181", listOf(), 0).isEmpty())
+        for (f in files.values) {
+            val r = ReadRotation({ f.requests }, emptySet(), "x")
+            val seen = (1..200).mapNotNull { r.next()?.bytes }.toSet()
+            assertTrue(seen.none { it in ParamLog.PRIVATE })
+        }
+        val asked = rotation(120_000).first.keys
+        assertTrue("$asked", asked.none { it in ParamLog.PRIVATE })
     }
 
     /**
-     * The rotation reads every 21 xx of the engine's file (18), all within three minutes at the
-     * 150 ms floor, and each goes to the log; the logging adds no request (A0 as before).
+     * The engine watch's rotation on a virtual clock (deterministic): every read of the file but
+     * the identities comes round and is logged; run 20 times, the same counts every time.
      */
-    @Test fun everyEngineReadComesRoundAndIsLogged() {
-        val reads = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
-        assertEquals(18, reads.size)                                         // 2180-2182, 21A0-21AA, 21AF, 21C1, 21C7, 21D1
+    @Test fun everyEngineReadComesRoundTheSameEveryRun() {
+        val want = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE }.map { it.bytes }.toSet()
+        assertEquals(16, want.size)                                       // 18 reads less 2180, 2181
+        val first = rotation(180_000)
+        repeat(20) { assertEquals(first, rotation(180_000)) }
+        val (asked, logged) = first
+        assertEquals(want, asked.keys)
+        assertEquals(want, logged.keys)
+        assertEquals(197, asked["21A0"])                                  // 1.09/s on this clock
+        val rest = asked.filterKeys { it !in setOf("21A0", "21A1", "21A2", "21A6") }
+        assertTrue("$rest", rest.values.all { it in 15..18 })              // each of the 12 others ~every 11 s
+    }
+
+    /** The engine watch for [ms] on the virtual clock: requests and logged lines by request. */
+    private fun rotation(ms: Long): Pair<Map<String, Int>, Map<String, Int>> {
         val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, SigSink { _, _ -> }) }
-        val logged = LinkedHashMap<String, Int>()
+        val logged = sortedMapOf<String, Int>()
         w.onParams = { l -> logged.merge(l.substringAfter("engine ").substringBefore(' ').substringBefore(':'), 1, Int::plus) }
-        val asked = HashMap<String, Int>()
+        val asked = sortedMapOf<String, Int>()
         var t = 0L
-        while (t < 180_000) {
+        while (t < ms) {
             val q = w.due(t)
             if (q == null) { t += 5; continue }
             t += 35
@@ -55,13 +112,22 @@ class ParamLogTest {
             }
             w.done(q, r, t, SigSink { _, _ -> })
         }
-        assertEquals(reads.map { it.bytes }.toSet(), asked.keys)
-        assertEquals(reads.map { it.bytes }.toSet(), logged.keys)
-        // A0 every cycle: ~1.25/s with A6 every third cycle and one of the rest (the cost of 21 A6 alone)
-        assertTrue("A0 ${asked["21A0"]!! / 180.0}/s", asked["21A0"]!! / 180.0 in 1.0..1.4)
-        // each of the rest every ~11-14 s, each logged at most every 10 s
-        for (r in reads.map { it.bytes } - setOf("21A0", "21A1", "21A2", "21A6"))
-            assertTrue("$r ${asked[r]}", asked[r]!! in 10..18)
-        assertTrue(logged.values.all { it <= 18 + 1 })
+        return asked to logged
+    }
+
+    /**
+     * What ParamLog adds to HuLog in an hour of driving, from the car's own replies: idle (nothing
+     * changes: a full line of each request every 5 min) and the worst case (every value of every
+     * request changes at each read: a line of each every 10 s). HuLog takes 256 kB a piece, the
+     * Outbox 256 MB.
+     */
+    @Test fun anHoursVolumeFitsHuLog() {
+        val engineFull = ring.filter { it.first == "7E0" }.sumOf { (_, q, r) -> ParamLog().lines(q.bytes, DdtDecode.decode(r, q), 0).sumOf { it.length + 16 } }
+        val idlePerHour = engineFull * (60 / 5)
+        val worstPerHour = engineFull * 360                               // every request each 10 s
+        assertTrue("idle ${idlePerHour / 1024} kB/h", idlePerHour < 300 * 1024)
+        assertTrue("worst ${worstPerHour / 1024} kB/h", worstPerHour < 6 * 1024 * 1024)
+        assertFalse(idlePerHour == 0)
+        println("ParamLog: engine full set $engineFull B; idle ${idlePerHour / 1024} kB/h, worst ${worstPerHour / 1024} kB/h")
     }
 }

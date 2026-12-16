@@ -131,6 +131,11 @@ abstract class PollClient(val id: String, val ecu: Int?) {
  */
 class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
     var session = true
+    /** The climate file's other reads, one a pass after its own ([ReadRotation]); null: none. */
+    var rotation: ReadRotation? = null
+    var onParams: (String) -> Unit = {}
+    private var extra: ua.megaopen.companion.ddt.Ddt.Request? = null
+    private var extraOut: DiagReq? = null
     private var step = 0
     private var nextAt = 0L
     private var backoffUntil = 0L
@@ -143,6 +148,7 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
 
     override fun reset(now: Long) {
         step = 0; nextAt = now; backoffUntil = 0; misses = 0; inSes = false; sesRefused = false
+        extra = null; extraOut = null; rotation?.reset()
     }
 
     private val wantSes get() = session && !sesRefused
@@ -152,6 +158,7 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
         if (!on) return null
         if (now < backoffUntil) return null
         if (step == 1) return if (inSes) R90 else OPEN
+        if (step == 2) return extraOut
         if (now >= nextAt) return C1
         if (inSes && now - tpAt >= TP_MS) return TP
         return null
@@ -165,7 +172,9 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
                     ok(now); misses = 0
                     sig.put("cabin_temp", c.cabinX10); sig.put("clim_sun", c.sunWm2)
                 } else miss(r)
-                if (on && wantSes && r !is DiagReply.Timeout && (inSes || standing())) step = 1 else endPass(now)
+                rotation?.own("21C1", r, now)?.forEach(onParams)
+                if (on && wantSes && r !is DiagReply.Timeout && (inSes || standing())) step = 1
+                else if (r !is DiagReply.Timeout) extraOrEnd(now) else endPass(now)
             }
             OPEN -> if (replyTo(r, 0x10) != null) { inSes = true; tpAt = now } else {
                 if (r !is DiagReply.Timeout) sesRefused = true
@@ -182,11 +191,24 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
                     if (r is DiagReply.Negative && r.nrc == 0x80) inSes = false
                     lastWhy = why(r)
                 }
-                endPass(now)
+                extraOrEnd(now)
             }
             TP -> if (replyTo(r, 0x3E) != null) tpAt = now else inSes = false
             CLOSE -> inSes = false
+            else -> if (req === extraOut) {
+                extra?.let { q -> rotation?.done(q, r, now)?.forEach(onParams) }
+                extra = null; extraOut = null
+                endPass(now)
+            }
         }
+    }
+
+    /** One of the file's other reads after the pass's own, when there is one; else the pass ends. */
+    private fun extraOrEnd(now: Long) {
+        val q = rotation?.next()
+        val b = q?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it.bytes) }
+        if (q == null || b == null) return endPass(now)
+        extra = q; extraOut = DiagReq(TX, b); step = 2
     }
 
     private fun miss(r: DiagReply) {
@@ -219,6 +241,11 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
  * back-off.
  */
 class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
+    /** The UCH file's other reads, one a pass inside the pass's session ([ReadRotation]); null: none. */
+    var rotation: ReadRotation? = null
+    var onParams: (String) -> Unit = {}
+    private var extra: ua.megaopen.companion.ddt.Ddt.Request? = null
+    private var extraOut: DiagReq? = null
     private var step = 0
     private var nextAt = 0L
     private var backoffUntil = 0L
@@ -227,14 +254,18 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
 
     override val signals = listOf("ind_fault_l", "ind_fault_r", "ind_cur_l", "ind_cur_r")
 
-    override fun reset(now: Long) { step = 0; nextAt = now; backoffUntil = 0; misses = 0; stopped = false }
+    override fun reset(now: Long) {
+        step = 0; nextAt = now; backoffUntil = 0; misses = 0; stopped = false
+        extra = null; extraOut = null; rotation?.reset()
+    }
 
     override fun due(now: Long): DiagReq? {
         if (!on || stopped || now < backoffUntil) return null
         return when (step) {
             0 -> if (now >= nextAt && standing()) OPEN else null
             1 -> R14
-            else -> R15
+            2 -> R15
+            else -> extraOut
         }
     }
 
@@ -247,6 +278,7 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
             }
             R14 -> {
                 val ind = replyTo(r, 0x21, 0x14)?.let { CarReads.uch2114(it) }
+                rotation?.own("2114", r, now)?.forEach(onParams)
                 if (ind != null) {
                     ok(now); misses = 0
                     sig.put("ind_fault_l", ind.left); sig.put("ind_fault_r", ind.right)
@@ -262,6 +294,15 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
                 CarReads.uch2115(replyTo(r, 0x21, 0x15) ?: ByteArray(0))?.let { (l, rr) ->
                     sig.put("ind_cur_l", l); sig.put("ind_cur_r", rr)
                 }
+                rotation?.own("2115", r, now)?.forEach(onParams)
+                // one of the UCH's other reads, in the session the pass opened (no new session)
+                val q = if (r is DiagReply.Timeout) null else rotation?.next()
+                val b = q?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it.bytes) }
+                if (q != null && b != null) { extra = q; extraOut = DiagReq(TX, b); step = 3 } else endPass(now)
+            }
+            else -> if (req === extraOut) {
+                extra?.let { q -> rotation?.done(q, r, now)?.forEach(onParams) }
+                extra = null; extraOut = null
                 endPass(now)
             }
         }
@@ -370,7 +411,7 @@ class EngineWatchClient(
 
     override fun notAnswered(now: Long) { outstanding = false; sesOut = null }
 
-    private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
+    private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE }
         .sortedBy { HEAD.indexOf(it.bytes).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
     /**
@@ -434,7 +475,7 @@ class EngineWatchClient(
                 ok(now)
                 val values = DdtDecode.decode(b, q)
                 for (v in values) live[v.item.name] = v
-                params.line(q.bytes, values, now)?.let(onParams)
+                params.lines(q.bytes, values, now).forEach(onParams)
                 if (q.bytes == MISFIRE) {
                     val seen = misfire.take(values, now, MisfireWatch.ctxOf(live))
                     if (seen.isNotEmpty()) hotUntil = now + MISFIRE_HOT_MS

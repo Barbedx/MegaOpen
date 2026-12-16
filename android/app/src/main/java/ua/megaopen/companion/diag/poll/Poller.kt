@@ -47,8 +47,18 @@ class Poller(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
     skip: (Int?) -> Boolean = { false },
+    /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
+    climateReads: () -> List<Ddt.Request> = { emptyList() },
+    uchReads: () -> List<Ddt.Request> = { emptyList() },
 ) {
-    private val climate = ClimateClient()
+    private val climate = ClimateClient().also {
+        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate")
+        it.onParams = { l -> record(l) }
+    }
+    private val indicators = IndicatorsClient().also {
+        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch")
+        it.onParams = { l -> record(l) }
+    }
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
     val engineSession = EngineSession()
     /** The trip's misfires, kept beside the poll file so a restart mid-trip goes on counting. */
@@ -62,7 +72,7 @@ class Poller(
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
     private val sched = PollScheduler(
-        listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map(::block) + watch,
+        listOf(engineCodes, engine, indicators, climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
         onQuiet = { if (engineSession.quiet(it)) misfire.endTrip() },
