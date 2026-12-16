@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Changed
 - The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same code (its files have new hashed names, as a build with its own packages gives them).
 
+### Fixed
+- **«Зніміть з ручника» on a stop and on a start, not when driving** (#447): the handbrake warning fired on a gear going in with the handbrake up (#317), so it went off at every stop in gear with the clutch down when the handbrake went up (boot 2155, 124.6 s), and at reverse before the lever went down (boot 2153, 9.5 s, the board just up). It now warns only when the car is driven with the handbrake up, known and fresh (heard in the last 2 s): moving at the reminder speed (5 km/h by default, off under half), or the gas past 5 % for 0.5 s with the engine running. Replayed over the CAN of boots 2151-2157: the old row rose 7 times (every one at a standstill, gas released), the new one never. A car file whose handbrake row is the factory's old one takes the new one (car file version 5); an edited one stays.
+
 ## [2.0.2] - 2026-12-16
 
 From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image and the app come through the app as usual; the recovery's new entry (three quick power cycles) reaches a board only with the `-factory` parts over USB.

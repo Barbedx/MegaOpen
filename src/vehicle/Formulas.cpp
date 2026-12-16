@@ -92,13 +92,17 @@ namespace Vehicle
         const uint8_t k = brakeKmh ? brakeKmh : BRAKE_KMH;
         char on[8], off[8], src[Expr::Program::MAX_SRC + 1];
         speeds(k, on, off);
-        // Moving with it up; or, under that speed with the engine running
-        // (400 rpm, Derived::MIN_RPM), a gear going in for 0.4 s: reverse
-        // (either bit) or out of neutral with the clutch down (task #317).
+        // The handbrake up, known and fresh (0x5C5 comes 8 times a second:
+        // older than 2 s is not known), and the car driven: moving (the
+        // speed band, on a fresh speed), or the gas pressed (GAS_PCT; an
+        // idle reads 0-2 %, a pull-away 7-10 %) for 0.5 s with the engine
+        // running (400 rpm, Derived::MIN_RPM). Not on a gear alone: a gear
+        // in with the clutch down at a stop, or reverse before the lever
+        // goes down, is not driving (owner, 2026-12-16, #447).
         snprintf(src, sizeof(src),
-                 "if(has(handbrake), handbrake, 0) && (latch(speed >= %s, !has(speed) || speed < %s)"
-                 " || held((!has(speed) || speed < %s) && rpm > 400"
-                 " && (reverse == 1 || reverse_upc == 1 || (neutral == 0 && clutch == 1)), 0.4))", on, off, on);
+                 "has(handbrake) && age(handbrake) < 2 && handbrake == 1"
+                 " && (latch(age(speed) < 2 && speed >= %s, !has(speed) || age(speed) >= 2 || speed < %s)"
+                 " || held(age(throttle) < 2 && throttle >= %u && rpm > 400, 0.5))", on, off, (unsigned)GAS_PCT);
         FormulaRow r;
         put(r, "drive_handbrake", src);
         r.on = brakeKmh != 0;

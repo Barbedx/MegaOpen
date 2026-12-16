@@ -37,7 +37,8 @@ namespace CarFile
     // 2 (audit step 6b): the formulas hold the driving reminders.
     // 3 (1.12.17): the low-fuel rule waits for a steady lamp (RuleSet::FUEL_LOW_WHEN).
     // 4 (2.0): a saved rule set gains the door rule (RuleSet::doorOpen).
-    constexpr int VERSION = 4;
+    // 5 (2.0.3): the handbrake reminder warns on the gas, not on a gear (#447).
+    constexpr int VERSION = 5;
 
     // ---- an older file brought up to VERSION -----------------------------------
     // Before 2, the driving reminders were C++ (Derived) with their speeds in
@@ -48,7 +49,10 @@ namespace CarFile
     // as the factory wrote it (`rises(fuel_low)`) takes RuleSet::FUEL_LOW_WHEN
     // and, with the factory's 300 s, FUEL_LOW_PAUSE_S; a rule the owner changed
     // is left alone. Before 4, a saved `rules` set without a row named
-    // door_open gains RuleSet::doorOpen(). Sets "v". True: changed.
+    // door_open gains RuleSet::doorOpen(). Before 5, a saved drive_handbrake
+    // row whose formula is the one the factory wrote (#317's, a gear going
+    // in) takes FormulaSet::handbrake() at its speed; one the owner changed
+    // is left alone. Sets "v". True: changed.
     bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
 
     // ---- the decode table ---------------------------------------------------

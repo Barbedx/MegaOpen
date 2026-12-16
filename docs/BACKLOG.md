@@ -64,6 +64,15 @@ where.
     with dipped beams; for a quick check without it, OpenGL ES in
     Налаштування › Графіка should also clear it if the leak is Vulkan's.
   - Shots: `dist/carview-artifacts/`.
+- **2026-12-16 — #447 the handbrake warning (fix/handbrake-alert).**
+  - `docs/signal-glossary.md` (`SIG_HANDBRAKE`) says the 0x5C5 bit is a
+    "CONFLICT, left out of decode_defaults"; `decode_defaults.inc` has it
+    (`0x5C5` b0 bit2), and the captures agree with the lever (bit2 1 -> 0
+    0.8 s before the car moved, boot 2153 10313 ms).
+  - Backlog's Companion item "Handbrake / lights warnings: on the intent to
+    drive (gear, clutch, throttle, engine running), not on speed" (owner,
+    2026-12-10) is half done by #447 (handbrake: the gas); the lights part
+    is not touched.
 
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
@@ -3467,3 +3476,13 @@ starts after them. Newest at the bottom.
 - **2026-12-15** (fix/companion-light-hold, the scene's flicker). Board `mo-4580` `boot-02151`
   (fw 2.0.1, poweron, ~86 min): `log-000000..000021.txt` read for `[link]`, `[app]` settings
   and gfx/lamp lines; the `can-000157..` captures not read. Next review: `mo-4580` after boot 2151.
+- **2026-12-16 (#447 handbrake warning)** (repo pulled 17:24 local, last push
+  `boot-02157/log-000001`). `mo-4580`: `boot-02151` (log-000000..021 grepped
+  for `[drive]`/`[rule]`; can-000157..226 decoded for 0x5C5, 0x354, 0x181,
+  0x215, 0x60D), `boot-02153` (log-000000 lines 1-220; can-000000..012, same
+  ids), `boot-02155` (log-000000; can-000000..077, same ids), `boot-02157`
+  (can only, same ids; logs not read). Seven rises of the old
+  `drive_handbrake`, each at a standstill with the gas released. Not read:
+  other ids, `before.txt`, `log-end`, `hu-851907/2026-12-16` (Companion's
+  runs: grepped for «ручник» only, none), `mo-8428`. Next review: `mo-4580`
+  `boot-02157` logs on.
