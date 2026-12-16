@@ -19,6 +19,7 @@
 #include "vehicle/VehicleState.h"
 #include "net/WebUi.h"
 #include "link/AppLink.h"
+#include "link/UsbPage.h"
 #include "esp_netif.h"     // lwIP without WiFi: the app's link reaches httpd on loopback
 #include "utils/Log.h"
 #include "utils/LogBus.h"
@@ -467,6 +468,9 @@ void setup()
     {
         char name[40];
         snprintf(name, sizeof(name), "%s-%04X", g_cfg.s().apName.c_str(), (uint16_t)(ESP.getEfuseMac() & 0xFFFF));
+        // The page a PC offers (link/UsbPage.h): set before the link's start
+        // detaches once, so the host reads it as it enumerates again.
+        UsbPage::set(g_cfg.s().usbPage.c_str());
         AppLink::begin(name);
     }
     memMark("applink");

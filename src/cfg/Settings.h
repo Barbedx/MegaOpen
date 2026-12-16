@@ -151,6 +151,10 @@ namespace Cfg
         // src/display/RadioCode.h): four digits typed on the panel bus when
         // the radio asks; "" = off. The registry offers it in that role alone.
         Text<5>  radioCode = "";
+        // The page a PC offers when the board is plugged in (link/UsbPage.h):
+        // Companion sets the car's LATEST.md in its logs repository when it
+        // has a token there; "" = the build's USB_WEBUSB_URL.
+        Text<121> usbPage = "";
 
         // Set the panel's clock from the head unit's (0x9D, once a minute). The
         // panel's own clock is not drawn inside the menu/media screen, so we

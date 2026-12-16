@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — a text setting longer than 63 characters was cut in
+  `/api/settings` (FIXED in feat/usb-page, needed there).** `SettingsJson.cpp`
+  (the GET's Str branch and `differs`) and `Registry::setText` read a Str into
+  `char b[64]`, while `logTags` takes up to 160 (`LogTags::SPEC_MAX`): a longer
+  tag spec was stored whole but came back cut, and a POST of the same value
+  read as a change. Found while adding `usbPage` (120). Now `Registry::TEXT_BUF`
+  (192) in all three; `test_the_usb_page_takes_a_github_address_whole` reads a
+  120-character value back whole.
+
+
 - **2026-12-16 — #428, USB losses on Windows (branch `fix/usb-windows-losses`,
   bench mo-8428, logs `D:/mo-build/c428/`).**
   - FIXED on the branch: REBOOT's RESULT never sent. `Session::service` takes

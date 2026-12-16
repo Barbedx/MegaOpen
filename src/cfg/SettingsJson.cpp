@@ -57,7 +57,7 @@ namespace Cfg
                     continue;
                 }
                 if (e.type == SType::Str) {
-                    char b[64];
+                    char b[Registry::TEXT_BUF];
                     Registry::getText(m, e, b, sizeof(b));
                     out[e.id] = std::string(b);
                     continue;
@@ -234,7 +234,7 @@ namespace Cfg
         bool differs(const Model& m, const Change& c)
         {
             if (c.e->type == SType::Str) {
-                char b[64];
+                char b[Registry::TEXT_BUF];
                 Registry::getText(m, *c.e, b, sizeof(b));
                 return !c.text || strcmp(b, c.text) != 0;
             }

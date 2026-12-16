@@ -188,6 +188,8 @@
  "k.set.trackSplashMs": "Час заставки треку, мс",
  "k.set.uartBaud": "Швидкість UART",
  "k.set.uartEnabled": "UART головного пристрою",
+ "k.set.usbPage": "Сторінка по USB",
+ "k.set.usbPage.h": "Що Chrome на ПК пропонує відкрити, коли вставити плату: LATEST.md машини у вашому приватному репо логів. Апка ставить її сама, коли має там токен GitHub; порожньо: сторінка проєкту.",
  "k.sig.ac_aqs": "AQS",
  "k.sig.ac_auto_hi": "AUTO",
  "k.sig.ac_auto_lo": "AUTO, друга лампа",

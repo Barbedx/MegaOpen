@@ -9,6 +9,8 @@
 #include "proto/canbox/Rav4Emitter.h"
 #include "utils/Log.h"
 #include "utils/Fixed.h"
+#include "link/UsbPage.h"
+#include <stdio.h>
 
 // The registry is what the settings form and the panel menu both draw, so a
 // wrong row here is a wrong value in two places. These tests hold the table to
@@ -349,6 +351,35 @@ void test_the_radio_code_exists_in_the_extension_role_only()
     TEST_ASSERT_EQUAL_STRING("5321", f.s.radioCode.c_str());
 }
 
+// The USB landing page (link/UsbPage.h, #449): Companion's address of the
+// car's LATEST.md, kept whole (120 characters, past the old 64-byte text
+// buffers), anything but a github.com address left as it was, and served at
+// once (the host reads it at its next enumeration).
+void test_the_usb_page_takes_a_github_address_whole()
+{
+    Fixture f;
+    const SEntry* e = Registry::find("usbPage");
+    TEST_ASSERT_NOT_NULL(e);
+    char url[UsbPage::MAX + 1];
+    const char* head = "https://github.com/owner/megaopen-logs/blob/HEAD/mo-4580/LATEST.md#";
+    snprintf(url, sizeof(url), "%s", head);
+    for (size_t n = strlen(url); n < UsbPage::MAX; ++n) url[n] = 'x';
+    url[UsbPage::MAX] = 0;
+    TEST_ASSERT_TRUE(Registry::setText(f.m, *e, url));
+    TEST_ASSERT_EQUAL_STRING(url, f.s.usbPage.c_str());
+    char back[Registry::TEXT_BUF];
+    Registry::getText(f.m, *e, back, sizeof(back));
+    TEST_ASSERT_EQUAL_STRING(url, back);
+    uint8_t d[3 + UsbPage::MAX];
+    TEST_ASSERT_EQUAL(3 + UsbPage::MAX, UsbPage::descriptor(d, sizeof(d)));
+
+    Registry::setText(f.m, *e, "https://evil.example/x");            // not github: kept as it was
+    TEST_ASSERT_EQUAL_STRING(url, f.s.usbPage.c_str());
+    TEST_ASSERT_TRUE(Registry::setText(f.m, *e, ""));                 // the build's page again
+    TEST_ASSERT_EQUAL_STRING("", f.s.usbPage.c_str());
+    TEST_ASSERT_EQUAL(0, UsbPage::descriptor(d, sizeof(d)));
+}
+
 void test_apply_bits_only_on_change()
 {
     Fixture f;
@@ -549,7 +580,7 @@ void test_texts_are_web_only_and_described()
         TEST_ASSERT_NOT_NULL_MESSAGE(e.str, e.id);
         TEST_ASSERT_TRUE_MESSAGE(e.str->maxLen > 0 && e.str->maxLen <= 160, e.id);
     }
-    TEST_ASSERT_EQUAL(3, texts);   // raise.version, logTags, radioCode
+    TEST_ASSERT_EQUAL(4, texts);   // raise.version, logTags, radioCode, usbPage
 }
 
 // Exactly 16 bytes on the wire, space-padded; read back trimmed.
@@ -608,7 +639,7 @@ static const char* const kNotInRegistry[] = {"mdnsName", "apName", "apPass"};
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(472, sizeof(Settings),   // 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected; - devMode/ancsPopup/routeAms/routeHid
+    TEST_ASSERT_EQUAL_MESSAGE(596, sizeof(Settings),   // 2.0.x: + usbPage (Text<121>); 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected; - devMode/ancsPopup/routeAms/routeHid
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
@@ -987,6 +1018,7 @@ int main(int, char**)
     RUN_TEST(test_refusals_write_nothing);
     RUN_TEST(test_knob_entries_unavailable_without_knobs);
     RUN_TEST(test_the_radio_code_exists_in_the_extension_role_only);
+    RUN_TEST(test_the_usb_page_takes_a_github_address_whole);
     RUN_TEST(test_apply_bits_only_on_change);
     RUN_TEST(test_stepped);
     RUN_TEST(test_format_is_ascii_and_short);
