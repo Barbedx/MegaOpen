@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — the «Діагностика» page's source moved into the repo whole
+  (`android/renscan/`), the phone app's parts with it.** The tab never uses:
+  the ELM link and its ISO-TP (`src/diag/link.ts`, `src/elm/`), the BLE / TCP
+  / Web Serial transports (`src/transport/ble.ts`, `tcp.ts`, `webserial.ts`,
+  with the Capacitor packages in `package.json`), the ELM terminal and the
+  adapter settings (`src/app/appViews.ts`), the log upload to another GitHub
+  repo (`src/logUpload.ts`), K-line. They are in the bundle the APK packs
+  (110 kB in all). Kept on purpose in the move, so the build could be shown
+  to be the released code; cutting them is its own change. 2.0.2's page was
+  built with packages linked from another checkout, which changed the hashed
+  file names (not the code): never build a kept artefact through a link.
+  Also: `ci.yml` job `diag-page` compares the kept build with a fresh one
+  with `continue-on-error` (a Linux build has not been seen yet), and names
+  `actions/setup-node@v4` (the newest major was not checked).
+
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
     --headless` (swiftshader) three times out of three about 20 s after the

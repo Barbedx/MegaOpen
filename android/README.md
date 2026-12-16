@@ -18,6 +18,11 @@ Build: JDK 17, Gradle 8.9 (no wrapper jar), an Android SDK with platform 34.
 
     gradle -p android testDebugUnitTest lintRelease assembleRelease
 
+The «Діагностика» page (RenScan) is a web page the app hosts: its source is
+`android/renscan/`, its build is kept in `app/src/main/assets/renscan/` and
+Gradle only packs it. After changing the source: `cd android/renscan && npm ci
+&& npm test && npm run assets` (`docs/design/renscan-in-companion.md` §2.3).
+
 CI runs the same (`ci.yml` job `android`; `release.yml` signs with the release
 key from the repo secrets and publishes `megaopen-companion-X.Y.Z.apk`). The
 version is `MEGAOPEN_VERSION` from `src/Version.h`.

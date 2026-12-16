@@ -1,0 +1,507 @@
+/**
+ * Work with one ECU: run database services, read values, faults and execute commands.
+ * Ported from pyren3 (mod_ecu_service, mod_ecu_mnemonic, mod_ecu_default, mod_ecu_command).
+ */
+import type { Command, DataRef, EcuDef, Fault, Mnemonic, Service } from '../db/ecuDef.ts';
+import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
+import { isPositive, type DiagLink } from './link.ts';
+
+export interface FaultHit {
+  /** Unique key of the entry: DTC + status (STD_A), DTC + type (STD_B/UDS) or the code (FAILFLAG). */
+  key: string;
+  fault: Fault;
+  /** Failure type text ("open circuit"), may be empty. Read from the fault each time: it follows the language. */
+  readonly interpretation: string;
+  present: boolean;
+  /** UDS status byte, when there is one. */
+  statusByte: string;
+  /** The fault's help lines; with [ownHelps], only those of this failure type. Follows the language too. */
+  readonly helps: string[];
+  ownHelps: boolean;
+}
+
+export type ParamType = 'HEX' | 'DEC' | 'ASCII' | 'VIN';
+
+export interface CommandPlan {
+  command: Command;
+  scenario: string;
+  services: { id: string; request: string; params: number }[];
+  /** A value has to be typed in by the user. */
+  needsTyped: boolean;
+  /** Required size of the typed value in bytes, 0 = any. */
+  size: number;
+  /** For "write data by id": the data id and its current content. */
+  dataId: string;
+  data: string;
+  /** Mnemonic the input value is packed into. */
+  mnemo: string;
+}
+
+export interface CommandResult {
+  ok: boolean;
+  steps: { request: string; response: string; status: string }[];
+}
+
+const UDS_STATUS_BITS = [
+  'warningIndicatorRequested',
+  'testNotCompletedThisOperationCycle',
+  'testFailedSinceLastClear',
+  'testNotCompletedSinceLastClear',
+  'confirmedDTC',
+  'pendingDTC',
+  'testFailedThisOperationCycle',
+  'testFailed',
+];
+
+/** Bits of the UDS DTC status byte that are set, most significant first. */
+export function udsStatusBits(statusByte: string): string[] {
+  const v = parseInt(statusByte, 16);
+  return Number.isNaN(v) ? [] : UDS_STATUS_BITS.filter((_, i) => v & (0x80 >> i));
+}
+
+/** VIN as hex followed by the Renault CRC (pyren's hex_VIN_plus_CRC). */
+export function vinWithCrc(vin: string): string {
+  let hex = '';
+  let crc = 0xffff;
+  for (const c of vin.toUpperCase()) {
+    let b = c.charCodeAt(0);
+    hex += b.toString(16).toUpperCase().padStart(2, '0');
+    for (let i = 0; i < 8; i++) {
+      crc = (crc ^ b) & 1 ? (crc >> 1) ^ 0x8408 : crc >> 1;
+      b >>= 1;
+    }
+  }
+  crc ^= 0xffff;
+  const swapped = ((crc & 0xff) << 8) | ((crc >> 8) & 0xff);
+  return hex + swapped.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/** Convert what the user typed into the hex parameter of a service. Throws with a readable message. */
+export function encodeParam(text: string, type: ParamType, size: number): string {
+  const v = text.trim().toUpperCase();
+  let hex = '';
+  if (type === 'HEX') {
+    if (!/^([0-9A-F]{2})+$/.test(v)) throw new Error('потрібні шістнадцяткові байти, напр. 0A1B');
+    if (size > 0 && v.length !== size * 2) throw new Error(`потрібно рівно ${size} байт(ів)`);
+    return v;
+  }
+  if (type === 'VIN') {
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) throw new Error('VIN — це 17 знаків без I, O, Q');
+    return vinWithCrc(v);
+  }
+  if (type === 'DEC') {
+    if (!/^\d+$/.test(v)) throw new Error('потрібне ціле число');
+    hex = BigInt(v).toString(16).toUpperCase();
+    if (hex.length % 2) hex = `0${hex}`;
+  } else {
+    hex = [...v].map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).join('');
+  }
+  if (size > 0 && hex.length > size * 2) throw new Error('значення задовге');
+  return size > 0 ? hex.padStart(size * 2, '0') : hex;
+}
+
+/** Put a value into the bits of a mnemonic inside the current data of a data id (pyren's packData). */
+export function packData(def: EcuDef, mnemo: string, dataId: string, data: string, value: string): string {
+  const loc = def.dataIds[dataId]?.locations[mnemo];
+  const m = def.mnemonics[mnemo];
+  if (!loc || !m) return value;
+  const sb = (parseInt(loc.startByte, 10) || 1) - 1;
+  const sbit = parseInt(loc.startBit, 10) || 0;
+  const bytes = Math.floor((m.bits + sbit - 1) / 8) + 1;
+  const lshift = BigInt(((bytes + 1) * 8 - (m.bits + sbit)) % 8);
+  if (!/^[0-9A-Fa-f]+$/.test(value)) throw new Error('невірне значення');
+  let val = BigInt(`0x${value}`);
+  if (m.littleEndian) {
+    const hv = val.toString(16).padStart(bytes * 2, '0');
+    if (hv.length !== bytes * 2) throw new Error('значення поза діапазоном');
+    val = BigInt(`0x${hv.match(/../g)!.reverse().join('')}`);
+  }
+  const max = (1n << BigInt(m.bits)) - 1n;
+  if (val > max) throw new Error('значення поза діапазоном');
+  if (data.length < (sb + bytes) * 2) throw new Error('блок повернув закороткі дані');
+  const base = BigInt(`0x${data.slice(sb * 2, (sb + bytes) * 2)}`);
+  const mask = max << lshift;
+  const merged = (base & ~mask) | (val << lshift);
+  const out = merged.toString(16).toUpperCase().padStart(bytes * 2, '0').slice(-bytes * 2);
+  return data.slice(0, sb * 2) + out + data.slice((sb + bytes) * 2);
+}
+
+/** Mnemonic value inside one entry of a "read faults" answer (pyren's get_mnemonicDTC). */
+function dtcMnemonicHex(m: Mnemonic | undefined, synthetic: string): string {
+  if (!m) return '00';
+  const bytes = m.bits > 7 ? Math.floor(m.bits / 8) : 1;
+  const sb = m.startByte - 1;
+  if ((sb + bytes) * 2 > synthetic.length) return '00';
+  const hex = synthetic.slice(sb * 2, (sb + bytes) * 2);
+  if (m.bits >= 8) return hex;
+  const v = ((parseInt(hex, 16) << m.startBit) >> (8 - m.bits)) & (2 ** m.bits - 1);
+  return v.toString(16);
+}
+
+export class EcuSession {
+  readonly def: EcuDef;
+  readonly link: DiagLink;
+  /** DTC being looked at; used by services that take the DTC as a parameter. */
+  curDtc = '000000';
+
+  constructor(def: EcuDef, link: DiagLink) {
+    this.def = def;
+    this.link = link;
+  }
+
+  /** Run a database service, including its "repeat while in progress" loop. */
+  async execService(
+    service: Service,
+    param = '',
+    cache = false,
+    statuses: Record<string, string> = {},
+  ): Promise<{ response: string; status: string }> {
+    let cmd = service.startReq;
+    if (service.params.length > 0) {
+      if (service.params[0].type === 'DTC') param = this.curDtc;
+      const pos = ((parseInt(service.params[0].pos, 10) || 1) - 1) * 2;
+      cmd = cmd.slice(0, pos) + param + cmd.slice(pos);
+    }
+    const delay = (next: string) => (next.length > 1 ? parseInt(next, 10) || 0 : parseInt(service.delay, 10) || 0);
+    let status = '';
+    const note = (rsp: string) => {
+      const r = service.responses[rsp];
+      if (r && statuses[r.status]) status = statuses[r.status];
+    };
+
+    const first = await this.link.request(cmd, { cache, delayMs: delay(service.startNextDelay) });
+    if (service.simpleRsp && first.startsWith(service.simpleRsp)) return { response: first, status };
+    note(first);
+    if (!first || !service.startRepeat.some((p) => first.startsWith(p)) || !service.repeatReq) {
+      return { response: first, status };
+    }
+    for (let i = 0; i < 100; i++) {
+      const rsp = await this.link.request(service.repeatReq, { cache, delayMs: delay(service.repeatNextDelay) });
+      note(rsp);
+      if (!rsp || !service.repeatRepeat.some((p) => rsp.startsWith(p))) return { response: first, status };
+    }
+    // pyren gives up after 100 repeats as well
+    return { response: first, status };
+  }
+
+  /** A mnemonic without its own service is read by the "12 <DTC>" service of the current fault. */
+  private resolve(m: Mnemonic): Mnemonic {
+    if (m.serviceIds.length > 0 || this.curDtc === '000000') return m;
+    for (const s of Object.values(this.def.services)) {
+      if (!s.startReq.startsWith('12') || !s.startReq.endsWith(this.curDtc.slice(0, 4))) continue;
+      const loc = Object.values(s.responses)[0]?.locations[m.name];
+      if (!loc) continue;
+      return {
+        ...m,
+        startByte: parseInt(loc.startByte, 10) || 1,
+        startBit: parseInt(loc.startBit, 10) || 0,
+        request: s.startReq,
+        positive: s.simpleRsp,
+      };
+    }
+    return m;
+  }
+
+  private async mnemonic(name: string): Promise<string | null> {
+    const base = this.def.mnemonics[name];
+    if (!base) return null;
+    const m = this.resolve(base);
+    let rsp = '';
+    if (m.serviceIds.length > 0) {
+      for (const sid of m.serviceIds) {
+        const s = this.def.services[sid];
+        if (s) rsp = (await this.execService(s, '', true)).response;
+      }
+    } else if (m.request) {
+      rsp = await this.link.request(m.request, { cache: true, delayMs: parseInt(m.delay, 10) || 0 });
+    }
+    if (!rsp || (m.positive && !rsp.startsWith(m.positive.toUpperCase()))) return null;
+    return mnemonicHex(m, rsp);
+  }
+
+  /** Mnemonic value from the freeze frame of the current fault (pyren's get_SnapShotMnemonic). */
+  private async snapshotMnemonic(m: Mnemonic): Promise<string | null> {
+    const ids = this.def.dataIds;
+    const svc = Object.values(this.def.services).find(
+      (s) => (s.params.length > 1 && s.params[1].type === 'Snapshot') || (s.params.length <= 1 && s.startReq.startsWith('1904')),
+    );
+    if (!svc) return null;
+    const rsp = (await this.execService(svc, '', true)).response;
+    if (!rsp || !rsp.startsWith(svc.simpleRsp) || rsp.length / 2 <= 8) return null;
+    const count = parseInt(rsp.slice(14, 16), 16);
+    const body = rsp.slice(16);
+    const found: Record<string, string> = {};
+    let pos = 0;
+    for (let i = 0; i < count && pos + 4 <= body.length; i++) {
+      const id = body.slice(pos, pos + 4);
+      pos += 4;
+      if (!ids[id]) {
+        // Unknown data id: its length is unknown, so look for the next known id.
+        let next = -1;
+        for (let p = pos + 2; p + 4 <= body.length; p += 2) {
+          if (body[p] === '2' && ids[body.slice(p, p + 4)]) {
+            next = p;
+            break;
+          }
+        }
+        if (next < 0) break;
+        pos = next;
+        continue;
+      }
+      const len = Math.floor(ids[id].bits / 8) * 2;
+      found[id] = body.slice(pos, pos + len);
+      pos += len;
+    }
+    let dataId = '';
+    for (const d of Object.values(ids)) if (d.locations[m.name]) dataId = d.id;
+    if (!dataId || found[dataId] === undefined) return null;
+    const loc = ids[dataId].locations[m.name];
+    return mnemonicHex(
+      { ...m, startByte: parseInt(loc.startByte, 10) || 1, startBit: parseInt(loc.startBit, 10) || 0 },
+      found[dataId],
+    );
+  }
+
+  private mnemosOf(refs: DataRef[]): string[] {
+    const out = new Set<string>();
+    for (const r of refs) {
+      const item =
+        r.type === 'Parameter'
+          ? this.def.parameters[r.name]
+          : r.type === 'State'
+            ? this.def.states[r.name]
+            : r.type === 'Identification'
+              ? this.def.identifications[r.name]
+              : undefined;
+      for (const n of item?.mnemos ?? []) out.add(n);
+    }
+    return [...out];
+  }
+
+  /**
+   * Ask the ECU for everything these entries need and return the values.
+   * `memorised` reads UDS values from the freeze frame of the current fault instead of live data.
+   */
+  async read(refs: DataRef[], opts: { memorised?: boolean; fresh?: boolean } = {}): Promise<ValueSource> {
+    if (opts.fresh !== false) this.link.clearCache();
+    const values = new Map<string, string | null>();
+    const snapshot = opts.memorised && Object.keys(this.def.dataIds).length > 0;
+    for (const name of this.mnemosOf(refs)) {
+      const m = this.def.mnemonics[name];
+      const v = snapshot && m?.request.startsWith('22') ? await this.snapshotMnemonic(m) : await this.mnemonic(name);
+      values.set(name, v);
+    }
+    return (name) => values.get(name) ?? null;
+  }
+
+  /** Names of the mask states that are active; entries with another mask are not for this car. */
+  async activeMasks(): Promise<Set<string> | null> {
+    const masks = Object.values(this.def.states).filter((s) => s.name.startsWith('MAS'));
+    if (masks.length === 0) return null;
+    const src = await this.read(
+      masks.map((s) => ({ name: s.name, type: 'State' })),
+      { fresh: false },
+    );
+    const on = new Set<string>();
+    for (const s of masks) {
+      const v = evalFormula(this.def, s.computation, s.mnemos, src);
+      if (typeof v === 'number' && v !== 0) on.add(s.name);
+    }
+    return on;
+  }
+
+  // --- faults ---------------------------------------------------------------------------
+
+  private hit(fault: Fault, key: string, statusByte: string, src: ValueSource, strict: boolean): FaultHit | null {
+    const f = (c: string, mn: string[]) => (c ? evalFormula(this.def, c, mn, src) : null);
+    if (f(fault.computation, fault.mnemos) === 0) return null;
+    let status: number | string | null = 2;
+    if (fault.infoPeriod) status = f(fault.infoPeriod, fault.infoPeriodMnemos);
+    else if (strict) return null;
+    if (status === 0) return null;
+    const comp = f(fault.infoComp, fault.infoCompMnemos);
+    return {
+      key,
+      fault,
+      present: status === 1,
+      statusByte,
+      ownHelps: false,
+      get interpretation() {
+        return comp === null ? '' : (fault.values[String(comp)] ?? '');
+      },
+      get helps() {
+        return this.ownHelps ? fault.helps.filter((l) => l.split(':')[0] === this.interpretation) : fault.helps;
+      },
+    };
+  }
+
+  async readFaults(): Promise<FaultHit[]> {
+    const type = this.def.info.stdType;
+    this.link.clearCache();
+    const out: FaultHit[] = [];
+
+    if (type === 'FAILFLAG') {
+      const faults = Object.values(this.def.faults).sort((a, b) => a.code.localeCompare(b.code));
+      for (const fault of faults) {
+        const names = [...fault.mnemos, ...fault.infoPeriodMnemos, ...fault.infoCompMnemos];
+        const values = new Map<string, string | null>();
+        for (const n of new Set(names)) values.set(n, await this.mnemonic(n));
+        // A flag that cannot be read counts as "no fault", as in pyren.
+        const h = this.hit(fault, fault.code, '', (n) => values.get(n) ?? '00', true);
+        if (h) out.push(h);
+      }
+      return out;
+    }
+
+    const m = this.def.mnemonics[this.def.dtcMnemo];
+    if (!m) return out;
+    let rsp = '';
+    await this.link.slow(async () => {
+      for (const sid of m.serviceIds) {
+        const s = this.def.services[sid];
+        if (s) rsp = (await this.execService(s, '', false)).response;
+      }
+    });
+    if (!rsp || !rsp.startsWith(m.positive.toUpperCase()) || rsp.length < 4) return out;
+
+    const udsLike = type !== 'STD_A';
+    const step = udsLike ? 8 : 6;
+    const prefix = udsLike ? '5902FF' : '5701';
+    let rest = rsp.slice(udsLike ? 6 : 4);
+    let left = udsLike ? Infinity : parseInt(rsp.slice(2, 4), 16);
+    for (; rest.length >= step && left > 0; rest = rest.slice(step), left--) {
+      const code = rest.slice(0, 4);
+      const fault = this.def.faults[code];
+      if (!fault) continue;
+      const synthetic = prefix + rest;
+      const src: ValueSource = (n) => dtcMnemonicHex(this.def.mnemonics[n], synthetic);
+      const h = this.hit(fault, code + rest.slice(4, 6), udsLike ? rest.slice(6, 8) : '', src, false);
+      if (!h) continue;
+      if (udsLike && h.interpretation) h.ownHelps = true;
+      out.push(h);
+    }
+    return out;
+  }
+
+  // --- commands -------------------------------------------------------------------------
+
+  /** What executing a command involves; reads the current data when it is a "write by id". */
+  async planCommand(command: Command): Promise<CommandPlan> {
+    const plan: CommandPlan = {
+      command,
+      scenario: command.scenario,
+      services: [],
+      needsTyped: false,
+      size: 0,
+      dataId: '',
+      data: '',
+      mnemo: '',
+    };
+    let params = 0;
+    for (const sid of command.serviceIds) {
+      const s = this.def.services[sid];
+      if (!s) continue;
+      plan.services.push({ id: sid, request: s.startReq, params: s.params.length });
+      if (s.params.length === 0) continue;
+      params += s.params.length;
+      if (s.params.length === 1) plan.size = parseInt(s.params[0].size, 10) || 0;
+      const id = s.startReq.toUpperCase().startsWith('2E') ? s.startReq.slice(2).toUpperCase() : '';
+      if (id && this.def.dataIds[id] && !plan.scenario) {
+        const rsp = await this.link.request(`22${id}`, { cache: false });
+        const len = Math.floor(this.def.dataIds[id].bits / 4);
+        if (rsp.startsWith(`62${id}`) && rsp.length - 6 >= len) {
+          plan.dataId = id;
+          plan.data = rsp.slice(6, 6 + len);
+        }
+      }
+    }
+    const hasInputs = Object.keys(command.inputs).length > 0;
+    plan.needsTyped = params - (hasInputs ? 1 : 0) !== 0 && !hasInputs;
+    for (const r of command.datarefs) {
+      const item =
+        r.type === 'State'
+          ? this.def.states[r.name]
+          : r.type === 'Parameter'
+            ? this.def.parameters[r.name]
+            : r.type === 'Identification'
+              ? this.def.identifications[r.name]
+              : undefined;
+      if (item?.mnemos[0]) plan.mnemo = item.mnemos[0];
+    }
+    return plan;
+  }
+
+  /** Final hex parameter for a chosen input-list value: packed into the current data when needed. */
+  inputParam(plan: CommandPlan, input: string): string {
+    if (plan.dataId && plan.mnemo && this.def.mnemonics[plan.mnemo] && input) {
+      return packData(this.def, plan.mnemo, plan.dataId, plan.data, input);
+    }
+    return input;
+  }
+
+  /** Requests that will be sent, for the confirmation dialog. */
+  preview(plan: CommandPlan, param: string): string[] {
+    return plan.services.map((s) => (s.params === 1 ? s.request + param : s.request));
+  }
+
+  async execCommand(plan: CommandPlan, param: string): Promise<CommandResult> {
+    if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
+    if (plan.services.length === 0) throw new Error('у команди немає запитів');
+    const steps: CommandResult['steps'] = [];
+    let ok = true;
+    await this.link.slow(async () => {
+      for (const ps of plan.services) {
+        const s = this.def.services[ps.id];
+        if (ps.params > 1) {
+          steps.push({ request: s.startReq, response: '', status: 'сервіси з кількома параметрами не підтримуються' });
+          ok = false;
+          continue;
+        }
+        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses);
+        steps.push({ request: ps.params === 1 ? s.startReq + param : s.startReq, response: r.response, status: r.status });
+        if (!isPositive(s.startReq, r.response) && !(this.link.demo && !r.response)) ok = false;
+      }
+    });
+    this.link.clearCache();
+    return { ok, steps };
+  }
+
+  /** Every read request of the ECU with its answer, as pyren's dump: "request:response" lines. */
+  async dump(onProgress?: (done: number, total: number) => void): Promise<string> {
+    const reqs = new Set<string>();
+    for (const s of Object.values(this.def.services)) {
+      const r = s.startReq.toUpperCase();
+      if (s.params.length === 0 && (/^2[12]/.test(r) || r.startsWith('17') || r.startsWith('1902'))) reqs.add(r);
+    }
+    const lines: string[] = [];
+    let i = 0;
+    for (const r of reqs) {
+      const rsp = await this.link.request(r, { cache: false });
+      if (rsp && !rsp.startsWith('7F')) lines.push(`${r}:${rsp}`);
+      onProgress?.(++i, reqs.size);
+    }
+    return lines.join('\n');
+  }
+}
+
+/** Parse "request:response" lines of a dump. */
+export function parseDump(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const i = line.indexOf(':');
+    if (i > 0) out[line.slice(0, i).trim().toUpperCase()] = line.slice(i + 1).replace(/\s/g, '').toUpperCase();
+  }
+  return out;
+}
+
+/** Tell a DemoLink how long answers should be, from the ECU definition. */
+export function demoShape(def: EcuDef): (req: string) => { positive: string; bytes: number } | null {
+  const byReq = new Map<string, { positive: string; bytes: number }>();
+  for (const m of Object.values(def.mnemonics)) {
+    if (!m.request) continue;
+    const need = m.startByte - 1 + Math.floor((m.bits + m.startBit - 1) / 8) + 1;
+    const cur = byReq.get(m.request.toUpperCase());
+    byReq.set(m.request.toUpperCase(), { positive: m.positive.toUpperCase(), bytes: Math.max(need, cur?.bytes ?? 0) });
+  }
+  return (req) => byReq.get(req) ?? null;
+}

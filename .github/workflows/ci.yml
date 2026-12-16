@@ -117,6 +117,31 @@ jobs:
       - name: the build left the tree clean
         run: git diff --exit-code --stat
 
+  # android/renscan: the «Діагностика» page the app hosts. Its build is kept in the app's assets
+  # (Gradle packs it, no Node there): here its tests run, and the kept build must be this source's.
+  diag-page:
+    name: diagnostics page (tests, the kept build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: android/renscan
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: android/renscan/package-lock.json
+      - run: npm ci
+      - name: typecheck and tests
+        run: npx tsc --noEmit && npx vitest run
+      # Byte for byte. First seen on Windows only (2026-12-16): until a run here is green this
+      # step reports and does not fail the job; then drop continue-on-error.
+      - name: the page in the app's assets is this source's build
+        continue-on-error: true
+        run: npx vite build && node tools/install-assets.mjs --check
+
   # android/: the head unit's app (MegaOpen Companion). No wrapper jar in the repo: the
   # Gradle version is pinned here and in release.yml, the SDK is the runner's.
   android:

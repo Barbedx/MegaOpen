@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * What the «Діагностика» tab's page (RenScan, `../pyren-web`) gets from the app through
+ * What the «Діагностика» tab's page (RenScan, `android/renscan`) gets from the app through
  * `window.MODiag` (docs/design/renscan-in-companion.md §2.1): whole requests to the car as the
  * tester of [DiagArbiter], the board's arm, the state the page shows, and the car's file. The
  * WebView part is ui/service/pages/RenScanPage.kt; this has no Android in it: RenScanHostTest.
@@ -106,7 +106,7 @@ class RenScanHost(
          * Are commands offered in the tab (actuator tests, resets of adaptations, configuration,
          * the VIN write)? Off: the tab reads, and clears faults, and has no menu item and no button
          * for the rest (the owner, 2026-12-15, for 2.0.2). The page's code for them stays; this is
-         * the one switch (the page asks it: MODiag.commands, pyren-web src/diag/offer.ts).
+         * the one switch (the page asks it: MODiag.commands, android/renscan/src/diag/offer.ts).
          */
         const val COMMANDS = false
 

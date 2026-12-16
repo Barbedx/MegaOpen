@@ -1,5 +1,12 @@
 # RenScan in Companion: the «Діагностика» tab
 
+**The page's source is in this repo: `android/renscan/`** (2026-12-16, the
+owner: "it is a separate app, it does not belong to the project"). It was
+written in `../pyren-web` (branch `feat/companion`, 886e436) on top of the
+phone app RenScan and moved here whole; that repo is no longer needed to build
+or change the tab. Where the text below says "pyren-web", read
+`android/renscan`. How it is built: §2.3.
+
 Status: 2026-12-15. Design accepted (form #382); stages 0-4 are written (this
 branch on rc/2.0.2, and `feat/companion` in `../pyren-web`), unit-tested,
 built as CI does and run in the emulator with no board; never run against a
@@ -125,17 +132,46 @@ As built:
 
 ### 2.3 How the bundle reaches the APK
 
-As built (the owner's "do not overthink it"): the built page, the base and
-the texts are files in this repo, `android/app/src/main/assets/renscan/`,
-as the DDT subset is. `VERSION` there names the pyren-web commit. The build
-needs no Node and no second repo. To update:
+The page's source is `android/renscan/` (TypeScript, Vite; its tests in
+`tests/`). What the APK packs is its build, kept in the repo beside the base
+and the texts: `android/app/src/main/assets/renscan/` (`index.html`,
+`assets/`; `renscan.rsdb` and `lang/` are data). Gradle needs no Node: it
+packs what is there. After a change of the source:
 
 ```
-cd ../pyren-web && npm run build
-node tools/subset.ts data/renscan.rsdb TCOM_086 <tmp> GB,RU     # only for a new base
-cp -r dist/. <MegaOpen>/android/app/src/main/assets/renscan/     # the page
-cp <tmp>/x84.rsdb .../renscan/renscan.rsdb; cp <tmp>/lang/*.json .../renscan/lang/
+cd android/renscan
+npm ci                 # once
+npm test
+npm run assets         # tsc, vite build, the build copied into the app's assets
 ```
+
+`npm run assets -- --check` only compares (exit 1 when the page in the app's
+assets is not this source's build); CI runs the tests and that check (`ci.yml`
+job `diag-page`), so a source change without its build does not pass.
+
+**To do after the branch is pushed** (a push needs the owner's word): the
+compare step of `diag-page` runs with `continue-on-error` because a build on
+Linux has not been seen. After its first green run on GitHub, remove that line
+from `ci.yml`; if the run shows a difference instead, the cause is to be
+found before the line goes. Both the source and the kept build are LF by name
+in `.gitattributes` (the base, `*.rsdb`, is binary).
+
+The move was checked on 2026-12-16, twice. The page released in 2.0.2 and a
+build of `android/renscan` after `npm ci` hold **the same code, under other
+file names**: Vite puts a hash into each chunk's name, and with the three
+names made equal every file is the same text (`index.html` also loses the 19
+carriage returns a Windows working copy had put into the released one). The
+names differ because 2.0.2's page was built with packages reached through a
+directory link into another checkout, and the hash followed that path. Built
+with its own `node_modules`, the page comes out byte for byte the same in two
+different directories and from a clean checkout; that build is the one kept
+in the app's assets now (`index-BKYUj0Ka.js`, `web-B-bwaSGQ.js`,
+`web-smkjtJa4.js`, `index-RdxZaYTH.css`).
+
+A new base (rare): `node tools/convert.ts <unpacked pyrendata> full.rsdb`,
+then `node tools/subset.ts full.rsdb TCOM_086 <tmp> GB,RU`, and copy
+`<tmp>/x84.rsdb` to `renscan.rsdb` and `<tmp>/lang/*.json` to `lang/`
+(`UK.json` is translated by hand or machine from those).
 
 One bundle for the iPhone build and for Companion: the page finds
 `window.MODiag` at start and then has no adapter screen, no ELM terminal and
