@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.car.LinkBadgeView
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
@@ -136,7 +137,6 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     val scope = rememberCoroutineScope()
     val stage = LocalCarStage.current
     val note = stage?.let { stageNote(it, frame) }
-    rememberClock()   // the badge's age moves once a second even on a parked car
     val report by rememberUpdatedState(onClear)
     // NaN until measured: no fit is said before all three zones have their place (no jump at start)
     var leftBottom by remember { mutableFloatStateOf(Float.NaN) }
@@ -153,9 +153,19 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
         // The grid (owner, 2026-12-16: "вирівняти … ніби я надристав зверху"): [EDGE] margins on both
         // sides, one top line for both columns, [GAP] between everything; the left column's items all on
         // its left edge, the right column's all [RIGHT_W] wide.
-        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT).padding(start = EDGE, top = EDGE)
+        // the right column as wide as its widest panel needs at this font scale (never under RIGHT_W),
+        // the left column the rest: no value is cut at font 1.3-1.5 or on a narrower window
+        val rightW = CompactZones.rightWidth(RIGHT_W.value, listOf(
+            STATIC_PAD + 2 * (STATIC_ICON + reserved("00,0 В", 13.sp).value) + STATIC_GAP,
+            TYRES_PAD + 2 * reserved("+00,0%", 12.sp).value + TYRES_CAR,
+        )).dp
+        val leftW = (maxWidth - rightW - EDGE * 3).coerceAtLeast(0.dp)
+        Column(Modifier.align(Alignment.TopStart).width(leftW + EDGE).padding(start = EDGE, top = EDGE)
             .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) },
             verticalArrangement = Arrangement.spacedBy(GAP)) {
+            // the clock read here, in the scope that draws the badge: its age moves once a second even
+            // with no frames (a parked car, a silent board); read above, this scope was skipped
+            rememberClock()
             LinkBadgeView(link, System.currentTimeMillis(), small = true)
             if (!note.isNullOrEmpty()) Text(note, color = Palette.Muted, fontSize = Dimens.Label)
             // the speed and the engine speed on the column's edge, the unit right after the number: nothing
@@ -171,7 +181,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
             }
             BoostGraph(graph.history, frame?.values, small = true, Modifier.fillMaxWidth(), glass = glass)
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(RIGHT_W)
+        Column(Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(rightW)
             .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) },
             verticalArrangement = Arrangement.spacedBy(GAP)) {
             Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -216,6 +226,9 @@ internal object CompactZones {
      * never make the car jump while driving (seen on the emulator 2026-12-16: the right column
      * 0.30 -> 0.28 -> 0.30 in 40 s). NaN (not measured): [now].
      */
+    /** The right column's width (dp): [min], or the widest of [needs] (each panel's need at this font scale). */
+    fun rightWidth(min: Float, needs: List<Float>): Float = maxOf(min, needs.maxOrNull() ?: 0f)
+
     fun keep(old: Float, now: Float, larger: Boolean): Float =
         if (old.isNaN()) now else if (larger) maxOf(old, now) else minOf(old, now)
 
@@ -229,13 +242,17 @@ private val ACTION_SLOT = 48.dp
 /** [CompactOverview]'s grid: the margin at both sides and the top, the gap between items. */
 private val EDGE = 12.dp
 private val GAP = 8.dp
-/** The right column's width, every item in it as wide: the tyres, the steady readings 2×2 (at font 1.25). */
+/** The right column's least width, every item in it as wide: the tyres, the steady readings 2×2 (at font 1.25). */
 private val RIGHT_W = 140.dp
+/** What the panels need beside their values (CompactZones.rightWidth): the 2×2 panel's padding, symbols and gap; the tyres' padding and outline. */
+private const val STATIC_PAD = 20f
+private const val STATIC_ICON = 16f
+private const val STATIC_GAP = 12f
+private const val TYRES_PAD = 20f
+private const val TYRES_CAR = 18f + 12f
 /** The right column's panels: lighter than the scene behind them, so the tyres and the readings stand out. */
 private val PANEL = Color(0xB3363C47)
 
-/** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
-private const val LEFT = 0.55f
 
 /** The sets to show: `settings.overview.sets`, never empty. */
 @Composable
