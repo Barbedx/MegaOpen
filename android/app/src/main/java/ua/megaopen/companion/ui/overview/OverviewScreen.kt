@@ -38,6 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.car.LinkBadgeView
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +55,6 @@ import ua.megaopen.companion.ui.overview.blocks.TyresMini
 import ua.megaopen.companion.ui.rememberClock
 import ua.megaopen.companion.car.stage.stageNote
 import ua.megaopen.companion.car.stage.BoostGraph
-import ua.megaopen.companion.car.stage.Speed
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.withDerived
 import ua.megaopen.companion.ui.Dimens
@@ -147,34 +150,46 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
         remember(tallPx, widePx) { leftBottom = Float.NaN; rightLeft = Float.NaN; lowTop = Float.NaN; 0 }
         fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
         LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
-        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
-            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) }) {
-            Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
-            // the engine speed's own line, its number in a slot as wide as «8888» (the unit never moves)
-            Row(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Text(rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1,
-                    textAlign = TextAlign.End, modifier = Modifier.width(reserved("8888", Dimens.Label)))
+        // The grid (owner, 2026-12-16: "вирівняти … ніби я надристав зверху"): [EDGE] margins on both
+        // sides, one top line for both columns, [GAP] between everything; the left column's items all on
+        // its left edge, the right column's all [RIGHT_W] wide.
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT).padding(start = EDGE, top = EDGE)
+            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) },
+            verticalArrangement = Arrangement.spacedBy(GAP)) {
+            LinkBadgeView(link, System.currentTimeMillis(), small = true)
+            if (!note.isNullOrEmpty()) Text(note, color = Palette.Muted, fontSize = Dimens.Label)
+            // the speed and the engine speed on the column's edge, the unit right after the number: nothing
+            // stands to their right, so a changing number moves nothing else (tabular figures)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
+                    fontSize = Dimens.Value, style = TNUM, maxLines = 1)
+                Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1)
                 Text(" " + stringResource(R.string.unit_rpm), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
             }
-            BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth(), glass = glass)
+            BoostGraph(graph.history, frame?.values, small = true, Modifier.fillMaxWidth(), glass = glass)
         }
-        Column(Modifier.align(Alignment.TopEnd)
+        Column(Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(RIGHT_W)
             .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) },
-            horizontalAlignment = Alignment.End) {
-            Row { HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 40.dp) }
-            TyresMini(live, Modifier.padding(8.dp).background(glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
-            Statics(frame?.values.orEmpty())
+            verticalArrangement = Arrangement.spacedBy(GAP)) {
+            Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
+                    { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 32.dp)
+            }
+            TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
+            Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
         }
         // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
         // goes off), the action line under it
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
             .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, share(c.boundsInParent().top), larger = false) }) {
-            Telltales(frame?.state, frame?.values.orEmpty(), Modifier.padding(bottom = 6.dp))
+            Telltales(frame?.state, frame?.values.orEmpty(), Modifier.padding(bottom = GAP))
             // the action line's slot is there even with nothing to say: the lamp row above never moves
             Box(Modifier.fillMaxWidth().height(ACTION_SLOT)) {
                 AttentionLine(attention, { a -> follow(graph, nav, a) },
-                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+                    Modifier.padding(start = EDGE, end = EDGE, bottom = GAP).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
             }
         }
     }
@@ -210,6 +225,14 @@ internal object CompactZones {
 
 /** [CompactOverview]'s action line slot: the line (40) and its margin, reserved with or without a line. */
 private val ACTION_SLOT = 48.dp
+
+/** [CompactOverview]'s grid: the margin at both sides and the top, the gap between items. */
+private val EDGE = 12.dp
+private val GAP = 8.dp
+/** The right column's width, every item in it as wide: the tyres, the steady readings 2×2 (at font 1.25). */
+private val RIGHT_W = 140.dp
+/** The right column's panels: lighter than the scene behind them, so the tyres and the readings stand out. */
+private val PANEL = Color(0xB3363C47)
 
 /** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
 private const val LEFT = 0.55f

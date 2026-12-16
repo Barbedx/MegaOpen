@@ -113,11 +113,12 @@ private fun BigWheel(i: Int, live: Live) {
 fun TyresMini(live: Live, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(24.dp)) { MiniWheel(0, live); MiniWheel(2, live) }
-            Box(Modifier.size(width = 26.dp, height = 56.dp).border(1.5.dp, Palette.InkDim, RoundedCornerShape(10.dp, 10.dp, 5.dp, 5.dp)))
-            Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(24.dp)) { MiniWheel(1, live); MiniWheel(3, live) }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) { MiniWheel(0, live); MiniWheel(2, live) }
+            Box(Modifier.size(width = 18.dp, height = 38.dp).border(1.5.dp, Palette.InkDim, RoundedCornerShape(7.dp, 7.dp, 4.dp, 4.dp)))
+            Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(12.dp)) { MiniWheel(1, live); MiniWheel(3, live) }
         }
-        learning(live.tyres)?.let { Text(stringResource(R.string.ov_learning_short, it), color = Palette.Warn, fontSize = 12.sp) }
+        // the learning's line has its place always (empty once learned): the panel never changes height
+        Text(learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } ?: "", color = Palette.Warn, fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -126,7 +127,7 @@ private fun MiniWheel(i: Int, live: Live) {
     val w = wheel(i, live)
     val what = stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word)
     // tabular figures in a slot as wide as «+00,0%»: the car outline beside never moves
-    Text(miniText(w.dev), color = w.color, fontSize = 13.sp, style = ua.megaopen.companion.car.stage.TNUM, maxLines = 1,
+    Text(miniText(w.dev), color = w.color, fontSize = 12.sp, style = ua.megaopen.companion.car.stage.TNUM, maxLines = 1,
         textAlign = if (i % 2 == 0) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
-        modifier = Modifier.width(ua.megaopen.companion.car.stage.reserved("+00,0%", 13.sp)).semantics { contentDescription = what })
+        modifier = Modifier.width(ua.megaopen.companion.car.stage.reserved("+00,0%", 12.sp)).semantics { contentDescription = what })
 }

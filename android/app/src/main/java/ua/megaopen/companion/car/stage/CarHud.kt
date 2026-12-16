@@ -220,32 +220,37 @@ internal fun rpmText(values: Map<String, Double>?): String = values?.get(Sig.RPM
 private const val DASH = "—"
 
 /**
- * The compact overview's right column of steady readings ([statics]): each a symbol and its number
- * with its unit, all the same width ([STATIC_W]), one under another, so nothing in it moves.
+ * The compact overview's steady readings ([statics]) as one panel, two by two: the coolant and the
+ * battery, the cabin and outside; each a symbol and its number (tabular, in a slot as wide as
+ * «-00°» / «00,0 В»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
+ * якось компактніше"). [modifier] gives the panel its width and background.
  */
 @Composable
 internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (r in statics(values)) {
-            val (icon, name, unit) = when (r.kind) {
-                Reading.Coolant -> Triple(Icons.Filled.Thermostat, R.string.tel_eng_temp, "°C")
-                Reading.Battery -> Triple(Icons.Filled.BatteryStd, R.string.tel_batt, stringResource(R.string.unit_volt))
-                Reading.Cabin -> Triple(Icons.Filled.AirlineSeatReclineNormal, R.string.tel_cabin, "°C")
-                Reading.Outside -> Triple(Icons.Filled.Park, R.string.tel_outside, "°C")
-            }
-            val c = when (r.level) { Level.Normal -> Palette.Ink; Level.Muted -> Palette.Muted; Level.Warn -> Palette.Warn; Level.Bad -> Palette.Bad }
-            Row(Modifier.width(STATIC_W).background(Palette.GlassChip, RoundedCornerShape(50))
-                .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, stringResource(name), tint = c, modifier = Modifier.size(18.dp))
-                Text("${r.number} $unit", color = c, fontSize = 13.sp, style = TNUM, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    val r = statics(values)
+    val tempW = reserved("-00°", 13.sp)
+    val voltW = reserved("00,0 В", 13.sp)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (pair in r.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            for (x in pair) {
+                val (icon, name) = when (x.kind) {
+                    Reading.Coolant -> Icons.Filled.Thermostat to R.string.tel_eng_temp
+                    Reading.Battery -> Icons.Filled.BatteryStd to R.string.tel_batt
+                    Reading.Cabin -> Icons.Filled.AirlineSeatReclineNormal to R.string.tel_cabin
+                    Reading.Outside -> Icons.Filled.Park to R.string.tel_outside
+                }
+                val c = when (x.level) { Level.Normal -> Palette.Ink; Level.Muted -> Palette.Muted; Level.Warn -> Palette.Warn; Level.Bad -> Palette.Bad }
+                val text = if (x.kind == Reading.Battery) "${x.number} " + stringResource(R.string.unit_volt) else "${x.number}°"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, stringResource(name), tint = c, modifier = Modifier.size(16.dp))
+                    Text(text, color = c, fontSize = 13.sp, style = TNUM, maxLines = 1, textAlign = TextAlign.End,
+                        modifier = Modifier.width(if (x.kind == Reading.Battery) voltW else tempW))
+                }
             }
         }
     }
 }
-
-/** [Statics]' chip width: «-00 °C», «00,0 В» at font scale 1.25 with the symbol. */
-private val STATIC_W = 108.dp
 
 /** Tabular figures: every digit as wide, so a number changing never moves what stands beside it. */
 internal val TNUM = TextStyle(fontFeatureSettings = "tnum")
@@ -304,7 +309,7 @@ internal fun telltales(shown: CarState?, values: Map<String, Double>): List<Tell
 @Composable
 internal fun Telltales(shown: CarState?, values: Map<String, Double>, modifier: Modifier = Modifier) {
     val heatW = reserved("0000", 12.sp)
-    Row(modifier.padding(horizontal = 8.dp).background(Palette.GlassChip, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 4.dp),
+    Row(modifier.padding(horizontal = 12.dp).background(Palette.GlassChip, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         for (t in telltales(shown, values)) {
             val c = if (t.lit) Color(t.color) else Palette.Muted.copy(alpha = 0.45f)
