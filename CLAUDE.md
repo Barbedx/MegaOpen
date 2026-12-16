@@ -68,6 +68,12 @@ map; this file is the "where do I look" index for a session in the car.
   the old way" paths; a shim is a rare exception the owner asks for by name.
   Stored settings still move only through `src/cfg/Migrations.*` (that is a
   format step, not a shim).
+- **A new byte or signal is read from DDT / pyren, not guessed (owner,
+  2026-12-17).** Before decoding bytes of a diagnostic reply or a CAN frame,
+  check them in DDT / pyren (`megane2-kb/MAP.md`, `megane2-kb/diag/ddt/md`,
+  `ddt-db`). Byte 1 = the reply's service byte (0x61); DDT counts bits from the
+  LSB, pyren from the MSB. The source (DDT file, byte, formula) goes in the
+  signal's note.
 - **Never force-push** `master`. Commits use the repo-local identity
   (`www.andruxa@gmail.com`); check `git log -1 --format='%ae %ce'` before a push.
 - **A board that does not answer on USB is brought back by the agent, never
