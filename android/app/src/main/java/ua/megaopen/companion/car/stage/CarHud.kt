@@ -65,7 +65,6 @@ import kotlin.math.roundToInt
 @Composable
 fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier,
            note: String? = null, history: CarHistory? = null) {
-    rememberClock()   // the badge's age moves once a second even on a parked car
     Box(modifier.fillMaxSize()) {
         Speed(frame?.state, link, compact, note, Modifier.align(Alignment.TopStart))
         val s = frame?.state
@@ -129,6 +128,7 @@ fun StageButton(icon: ImageVector, what: String, onClick: () -> Unit) {
 @Composable
 internal fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: String?, modifier: Modifier) {
     Column(modifier.padding(if (compact) 8.dp else Dimens.Pad)) {
+        rememberClock()   // read here: the badge's age moves once a second even with no frames (Speed is skipped otherwise)
         LinkBadgeView(link, System.currentTimeMillis(), small = compact)
         val kmh = shown?.speedKmh?.roundToInt()
         val size = if (compact) Dimens.Value else Dimens.ValueMax

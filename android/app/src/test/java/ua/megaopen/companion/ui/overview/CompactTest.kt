@@ -122,4 +122,17 @@ class CompactTest {
         assertEquals(mapOf("unit_rpm" to "rpm", "unit_volt" to "V", "unit_bar" to "bar"),
             units("src/main/res/values/strings.xml").filterKeys { it != "car_kmh" })
     }
+
+    @Test fun theRightColumnIsAsWideAsItsWidestPanelNeeds() {
+        assertEquals(140f, CompactZones.rightWidth(140f, listOf(120f, 132f)), 0f)    // font 1.25: the least width
+        assertEquals(171f, CompactZones.rightWidth(140f, listOf(171f, 150f)), 0f)    // font 1.5: the 2×2 panel's need
+        assertEquals(140f, CompactZones.rightWidth(140f, emptyList()), 0f)
+    }
+
+    @Test fun theCarIsFittedLeftOfTheRightColumn() {
+        // a 441 dp window, the column 140 dp at a 12 dp margin: its left edge at 289 dp
+        val (_, _, right) = CompactZones.clear(0.3f, 289f / 441f, 0.85f)!!
+        assertTrue("the right reserve covers the column", right >= (140f + 12f) / 441f)
+        // with that reserve ClearTop keeps the car left of it: ClearTopTest.theCarStaysLeftOfA140dpColumn
+    }
 }

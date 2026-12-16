@@ -86,4 +86,16 @@ class ClearTopTest {
         assertTrue(0.8 * 0.5 * fw.scale + fw.shiftX <= 1 - 2 * 0.32 + 1e-6)   // right of the car left of the column
         assertTrue(0.8 * 0.5 * ft.scale + ft.shiftY <= 1 - 2 * 0.32 + 1e-6)   // its top under the top box
     }
+
+    @Test fun theCarStaysLeftOfA140dpColumn() {
+        // the compact overview on the DUDU's slot: 441 dp wide, the right column 140 dp at a 12 dp margin
+        val right = (140.0 + 12.0) / 441.0
+        for (half in listOf(0.4f, 0.8f, 1.0f)) {   // a narrow, a wide and a full-width car (seen from the side, parked)
+            val f = ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(half, 0.4f, 0.5f), 0.3, 0.15, right)
+            val carRight = half * f.scale + f.shiftX
+            val carLeft = -half * f.scale + f.shiftX
+            assertTrue("car right $carRight", carRight <= 1 - 2 * (right + ClearTop.MARGIN) + 1e-6)
+            assertTrue("car left $carLeft on screen, or centred when it cannot fit", carLeft >= -1 - 1e-6 || f.scale == ClearTop.MIN_SCALE)
+        }
+    }
 }
