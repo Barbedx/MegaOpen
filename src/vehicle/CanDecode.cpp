@@ -9,7 +9,7 @@ namespace Vehicle
 #include "decode_defaults.inc"
         };
         constexpr uint16_t kDefaultCount = (uint16_t)(sizeof(kDefaults) / sizeof(kDefaults[0]));
-        static_assert(sizeof(DecodeRow) == 24, "DecodeRow grew: the staged table and CanDecode each hold a copy");
+        static_assert(sizeof(DecodeRow) == 28, "DecodeRow grew: the staged table and CanDecode each hold a copy");
         static_assert(sizeof(kDefaults) / sizeof(kDefaults[0]) <= CanDecode::MAX_ROWS,
                       "decode_defaults.inc has more rows than CanDecode::MAX_ROWS");
 
@@ -17,6 +17,22 @@ namespace Vehicle
         // 0x00000123 extended.
         inline uint32_t key(uint32_t id, bool ext) { return ext ? (id | 0x80000000u) : id; }
         inline uint32_t key(const DecodeRow& r) { return key(r.canId, (r.flags & DF_EXT) != 0); }
+
+        // The row's field before sign and scale; false when the payload is too short.
+        bool rawField(const DecodeRow& r, const uint8_t* data, uint8_t len, uint32_t& field)
+        {
+            if (r.numBytes < 1 || r.numBytes > 4 || r.startByte + r.numBytes > len) return false;
+            uint32_t raw = 0;
+            if (r.flags & DF_LE) {
+                for (int8_t i = (int8_t)(r.numBytes - 1); i >= 0; --i)
+                    raw = (raw << 8) | data[r.startByte + i];
+            } else {
+                for (uint8_t i = 0; i < r.numBytes; ++i)
+                    raw = (raw << 8) | data[r.startByte + i];
+            }
+            field = (raw >> r.shift) & r.mask;
+            return true;
+        }
     }
 
     const DecodeRow* CanDecode::defaults(uint16_t& n)
@@ -66,16 +82,8 @@ namespace Vehicle
 
     bool CanDecode::extract(const DecodeRow& r, const uint8_t* data, uint8_t len, int32_t& out)
     {
-        if (r.numBytes < 1 || r.numBytes > 4 || r.startByte + r.numBytes > len) return false;
-        uint32_t raw = 0;
-        if (r.flags & DF_LE) {
-            for (int8_t i = (int8_t)(r.numBytes - 1); i >= 0; --i)
-                raw = (raw << 8) | data[r.startByte + i];
-        } else {
-            for (uint8_t i = 0; i < r.numBytes; ++i)
-                raw = (raw << 8) | data[r.startByte + i];
-        }
-        const uint32_t field = (raw >> r.shift) & r.mask;
+        uint32_t field;
+        if (!rawField(r, data, len, field)) return false;
         int64_t v = field;
         if (r.flags & DF_SIGNED) {
             // The sign bit is the mask's top bit: a 16-bit mask is int16.
@@ -103,6 +111,12 @@ namespace Vehicle
             ++matched;
             int32_t v;
             if (!extract(r, f.data, len, v)) { ++_short; continue; }
+            // The sender's "no value": no reading, so none is shown (not 215 C).
+            uint32_t raw;
+            if ((r.flags & DF_NONE) && rawField(r, f.data, len, raw) && raw == r.mask) {
+                s.clear(r.sig);
+                continue;
+            }
             // Before the clamp, which would read 11 as a boolean's 1.
             if (r.flags & DF_STATE2) {
                 if (v < 0 || v > 1) { ++_invalid; continue; }

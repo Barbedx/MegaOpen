@@ -78,6 +78,10 @@ class PollConfigTest {
         assertEquals(70, c.coolantC)
         assertEquals(0, c.evapX10)
         assertNull(CarReads.clim21C1(byteArrayOf(0x61, 0xC1.toByte())))
+        // 0xFF is the ECU's "no value" (the ignition just on): none, not 87.5 °C / 215 °C
+        val none = CarReads.clim21C1(byteArrayOf(0x61, 0xC1.toByte(), 0, 0xFF.toByte(), 0, 0xFF.toByte(), 0, 0xFF.toByte(), 0xFF.toByte(), 0x0A))!!
+        assertNull(none.cabinX10); assertNull(none.outsideC); assertNull(none.coolantC); assertNull(none.evapX10)
+        assertEquals(30, none.sunWm2)
         val p = CarReads.clim2190(byteArrayOf(0x61, 0x90.toByte(), 0x2A, 0x23, 0x12))!!
         assertEquals(200, p.setX10)
         assertEquals(1, p.recirc)

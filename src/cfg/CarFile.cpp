@@ -61,7 +61,7 @@ namespace CarFile
             // In the file, a key at the value canFrom() takes for a missing
             // one is left out: half the bytes, the same row back.
             JsonObject c = can.as<JsonObject>();
-            for (const char* k : {"le", "signed", "hyp", "latch", "key"}) if (!(c[k] | false)) c.remove(k);
+            for (const char* k : {"le", "signed", "hyp", "latch", "key", "none"}) if (!(c[k] | false)) c.remove(k);
             for (const char* k : {"shift", "add", "state2", "holdMs"}) if ((c[k] | 0) == 0) c.remove(k);
             for (const char* k : {"mul", "div"}) if ((c[k] | 1) == 1) c.remove(k);
             if ((c["len"] | 1) == 1) c.remove("len");

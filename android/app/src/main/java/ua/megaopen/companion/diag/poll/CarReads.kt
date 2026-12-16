@@ -8,13 +8,18 @@ package ua.megaopen.companion.diag.poll
 object CarReads {
     private fun u(r: ByteArray, i: Int) = r[i].toInt() and 0xFF
 
-    /** `61 C1`: the cabin (byte 9, x0.5 - 40 °C) as °C x10, the sun (byte 10, x3 W/m²). */
-    data class Clim(val cabinX10: Int, val sunWm2: Int, val outsideC: Int, val coolantC: Int, val evapX10: Int)
+    /**
+     * `61 C1`: the cabin (byte 9, x0.5 - 40 °C) as °C x10, the sun (byte 10, x3 W/m²). A
+     * temperature byte of 0xFF is the ECU's "no value" (seen with the ignition just on): null,
+     * never 87.5 °C or 215 °C.
+     */
+    data class Clim(val cabinX10: Int?, val sunWm2: Int, val outsideC: Int?, val coolantC: Int?, val evapX10: Int?)
 
     fun clim21C1(r: ByteArray): Clim? {
         if (r.size < 10 || u(r, 0) != 0x61 || u(r, 1) != 0xC1) return null
-        return Clim(cabinX10 = u(r, 8) * 5 - 400, sunWm2 = u(r, 9) * 3, outsideC = u(r, 3) - 40,
-            coolantC = u(r, 5) - 40, evapX10 = u(r, 7) * 5 - 400)
+        fun t(i: Int) = u(r, i).takeIf { it != 0xFF }
+        return Clim(cabinX10 = t(8)?.let { it * 5 - 400 }, sunWm2 = u(r, 9) * 3, outsideC = t(3)?.let { it - 40 },
+            coolantC = t(5)?.let { it - 40 }, evapX10 = t(7)?.let { it * 5 - 400 })
     }
 
     /**

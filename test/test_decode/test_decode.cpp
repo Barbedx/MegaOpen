@@ -195,6 +195,55 @@ void test_x0r_sample_gives_fuel_odometer_and_handbrake()
 // factory rows turn 0x284 / 0x285 into wheel_fl .. wheel_rr, raw (0 decimals),
 // bytes 0-1 / 2-3 big-endian, FR / FL in front, RR / RL behind. Session 0607's
 // straight: 14443 / 14506 / 14387 / 14425.
+// A field of all ones is the sender's "no value" on these rows (the car's rings
+// of 12..16.12): no reading, never 215 C / 87.5 C / 3276.8 deg. The backlight's
+// 0xFF ("off") and the fuel counter's 255 are readings and stay.
+void test_all_ones_is_no_value_where_the_sender_means_it()
+{
+    CanDecode dec;
+    TEST_ASSERT_TRUE(dec.loadDefaults());
+    State s;
+    dec.apply(frame(0x551, {0x7A, 0x10, 0, 0, 0, 0, 0, 0}), s, 10);                 // coolant 82 C
+    TEST_ASSERT_TRUE(s.has(SIG_ENG_TEMP));
+    TEST_ASSERT_EQUAL_INT32(82, s.get(SIG_ENG_TEMP));
+    dec.apply(frame(0x551, {0xFF, 0xFF, 0, 0, 0, 0, 0, 0}), s, 20);                 // the ECU waking
+    TEST_ASSERT_FALSE(s.has(SIG_ENG_TEMP));
+    TEST_ASSERT_TRUE(s.has(SIG_FUEL_COUNTER));                                       // 255 is a count
+    TEST_ASSERT_EQUAL_INT32(255, s.get(SIG_FUEL_COUNTER));
+    dec.apply(frame(0x551, {0x7B, 0x00, 0, 0, 0, 0, 0, 0}), s, 30);                 // and back
+    TEST_ASSERT_EQUAL_INT32(83, s.get(SIG_ENG_TEMP));
+
+    dec.apply(frame(0x0C2, {0xFF, 0xFF, 0, 0, 0, 0, 0, 0}), s, 10);                 // the angle sensor not ready
+    TEST_ASSERT_FALSE(s.has(SIG_STEERING));
+    dec.apply(frame(0x374, {0xFF, 0, 0xFF, 0, 0, 0, 0, 0}), s, 10);                 // no climate data yet
+    TEST_ASSERT_FALSE(s.has(SIG_CLIM_AIR_SET));
+    TEST_ASSERT_FALSE(s.has(SIG_CLIM_EVAP));
+    dec.apply(frame(0x60D, {0, 0, 0, 0, 0xFF, 0, 0, 0}), s, 10);
+    TEST_ASSERT_FALSE(s.has(SIG_OUT_TEMP));
+    dec.apply(frame(0x061, {0, 0, 0, 0, 0, 0, 0, 0xFF}), s, 10);
+    TEST_ASSERT_FALSE(s.has(SIG_INTAKE_TEMP));
+    dec.apply(frame(0x35D, {0, 0, 0, 0x1F, 0, 0, 0, 0}), s, 10);                    // the PTC's 31 = invalid
+    TEST_ASSERT_FALSE(s.has(SIG_HEATER_W));
+    dec.apply(frame(0x645, {0, 0xFF, 0, 0, 0, 0, 0, 0}), s, 10);                    // backlight off
+    TEST_ASSERT_TRUE(s.has(SIG_BACKLIGHT));
+    TEST_ASSERT_EQUAL_INT32(255, s.get(SIG_BACKLIGHT));
+
+    // The flag travels with the row: the page's JSON and back.
+    uint16_t n = 0;
+    const DecodeRow* d = CanDecode::defaults(n);
+    for (uint16_t i = 0; i < n; ++i) {
+        if (d[i].sig != SIG_ENG_TEMP) continue;
+        char b[320];
+        DecodeJson::canJson(b, sizeof(b), d[i]);
+        TEST_ASSERT_NOT_NULL(strstr(b, "\"none\":true"));
+        JsonDocument j;
+        TEST_ASSERT_FALSE(deserializeJson(j, b));
+        DecodeRow r{};
+        TEST_ASSERT_NULL(DecodeJson::canFrom(j.as<JsonObjectConst>(), r));
+        TEST_ASSERT_TRUE((r.flags & DF_NONE) != 0);
+    }
+}
+
 void test_wheels_reach_the_signals_the_app_reads()
 {
     CanDecode dec;
@@ -1039,6 +1088,7 @@ int main(int, char**)
     RUN_TEST(test_compiled_defaults_load_and_are_sorted);
     RUN_TEST(test_x84_rows_match_the_matrix_positions);
     RUN_TEST(test_x0r_sample_gives_fuel_odometer_and_handbrake);
+    RUN_TEST(test_all_ones_is_no_value_where_the_sender_means_it);
     RUN_TEST(test_wheels_reach_the_signals_the_app_reads);
     RUN_TEST(test_cluster_backup_battery_and_pedals);
     RUN_TEST(test_belts_lock_roof_climate_and_dynamics);

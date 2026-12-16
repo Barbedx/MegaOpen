@@ -20,8 +20,8 @@
 //   0x60D b5         a second engine temperature; 0x551 b0 is the one used.
 //
 //  id      start n  shift mask        mul div add       signal              flags                      holdMs
-{ 0x061,   7, 1,  0, 0xFFu,       1, 1,    -40, SIG_INTAKE_TEMP, DF_HYPOTHESIS,              0 },  // ECM_to_GCU b8 (v84.05): intake air, raw - 40
-{ 0x0C2,   0, 2,  0, 0xFFFFu,     1, 1, -32767, SIG_STEERING,   0,                           0 },  // b1.0/16: 0.1 deg/LSB, -3276.7, so 0x7FFF is centre
+{ 0x061,   7, 1,  0, 0xFFu,       1, 1,    -40, SIG_INTAKE_TEMP, DF_HYPOTHESIS | DF_NONE,    0 },  // ECM_to_GCU b8 (v84.05): intake air, raw - 40
+{ 0x0C2,   0, 2,  0, 0xFFFFu,     1, 1, -32767, SIG_STEERING,   DF_NONE,                     0 },  // b1.0/16: 0.1 deg/LSB, -3276.7, so 0x7FFF is centre
 { 0x181,   0, 2,  0, 0xFFFFu,     1, 8,      0, SIG_RPM,        0,                           0 },  // raw / 8
 { 0x181,   3, 1,  0, 0xFFu,     423, 100,  -68, SIG_THROTTLE,   DF_HYPOTHESIS,               0 },  // pedal: % = raw x 0.423 - 6.768; 0x10 released
 { 0x181,   5, 1,  0, 0x3u,        1, 1,      0, SIG_BRAKE,      DF_STATE2,                   0 },  // b6.6/2
@@ -40,14 +40,14 @@
 { 0x35D,   0, 1,  0, 0x1u,        1, 1,      0, SIG_AC_REQUEST, 0,                           0 },  // b1.7/1
 { 0x35D,   0, 1,  1, 0x3u,        1, 1,      0, SIG_REAR_DEFROST_REQ, 0,                     0 },  // b1.5/2
 { 0x35D,   2, 1,  5, 0x7u,        1, 1,      0, SIG_WIPERS,     0,                           0 },  // b3.0/3
-{ 0x35D,   3, 1,  0, 0x1Fu,     100, 1,      0, SIG_HEATER_W,   DF_HYPOTHESIS,               0 },  // b4.3/5 x100 W: the UCH's PTC power (31 = invalid)
+{ 0x35D,   3, 1,  0, 0x1Fu,     100, 1,      0, SIG_HEATER_W,   DF_HYPOTHESIS | DF_NONE,     0 },  // b4.3/5 x100 W: the UCH's PTC power (31 = invalid)
 { 0x35D,   4, 1,  6, 0x1u,        1, 1,      0, SIG_ROLLING,    DF_HYPOTHESIS,               0 },  // b5.1/1
 { 0x35D,   5, 1,  0, 0xFFu,    1000, 1,      0, SIG_SUN_LUX,    DF_HYPOTHESIS,               0 },  // 1000 lux/LSB
-{ 0x374,   0, 1,  0, 0xFFu,       1, 1,    -40, SIG_CLIM_AIR_SET, DF_HYPOTHESIS,             0 },  // blown air, raw - 40
+{ 0x374,   0, 1,  0, 0xFFu,       1, 1,    -40, SIG_CLIM_AIR_SET, DF_HYPOTHESIS | DF_NONE,   0 },  // blown air, raw - 40
 { 0x374,   1, 1,  4, 0x1u,        1, 1,      0, SIG_CLIM_AC_SEL, 0,                          0 },  // b2.3/1
 { 0x374,   1, 1,  5, 0x3u,        1, 1,      0, SIG_CLIM_FAN_STATE, 0,                       0 },  // b2.1/2
-{ 0x374,   2, 1,  0, 0xFFu,       5, 1,   -400, SIG_CLIM_EVAP,  DF_HYPOTHESIS,               0 },  // 0.5 C, -40
-{ 0x551,   0, 1,  0, 0xFFu,       1, 1,    -40, SIG_ENG_TEMP,   0,                           0 },  // coolant, raw - 40
+{ 0x374,   2, 1,  0, 0xFFu,       5, 1,   -400, SIG_CLIM_EVAP,  DF_HYPOTHESIS | DF_NONE,     0 },  // 0.5 C, -40
+{ 0x551,   0, 1,  0, 0xFFu,       1, 1,    -40, SIG_ENG_TEMP,   DF_NONE,                     0 },  // coolant, raw - 40
 { 0x551,   1, 1,  0, 0xFFu,       1, 1,      0, SIG_FUEL_COUNTER, DF_HYPOTHESIS,             0 },  // 80 mm3 a count, wraps
 { 0x5C5,   0, 1,  0, 0x3u,        1, 1,      0, SIG_FUEL_GAUGE_DIAG, DF_HYPOTHESIS,          0 },  // b1.6/2
 { 0x5C5,   0, 1,  2, 0x1u,        1, 1,      0, SIG_HANDBRAKE,  0,                           0 },  // b1.5/1: bit2, settles x0r's bit3
@@ -71,7 +71,7 @@
 { 0x60D,   0, 3, 22, 0x1u,        1, 1,      0, SIG_DOOR_RR,    0,                           0 },
 { 0x60D,   0, 3, 23, 0x1u,        1, 1,      0, SIG_BOOT,       0,                           0 },
 { 0x60D,   2, 1,  3, 0x3u,        1, 1,      0, SIG_LOCKED,     0,                           0 },  // b3.3/2
-{ 0x60D,   4, 1,  0, 0xFFu,       1, 1,    -40, SIG_OUT_TEMP,   0,                           0 },  // raw - 40
+{ 0x60D,   4, 1,  0, 0xFFu,       1, 1,    -40, SIG_OUT_TEMP,   DF_NONE,                     0 },  // raw - 40
 { 0x60D,   6, 1,  4, 0x3u,        1, 1,      0, SIG_REVERSE,    DF_STATE2,                   0 },  // b7.2/2
 { 0x625,   0, 1,  0, 0x1u,        1, 1,      0, SIG_REAR_DEFROST, 0,                         0 },  // b1.7/1
 { 0x625,   1, 1,  7, 0x1u,        1, 1,      0, SIG_AC_COMP_UPC, 0,                          0 },  // b2.0/1

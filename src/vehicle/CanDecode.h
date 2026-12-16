@@ -26,7 +26,7 @@
 // ONE WRITER: the car task. apply() writes State; nothing else decodes.
 namespace Vehicle
 {
-    enum DecodeFlag : uint8_t {
+    enum DecodeFlag : uint16_t {
         DF_SIGNED     = 1 << 0,  // the field is two's complement in the mask's width
         DF_LATCH      = 1 << 1,  // a non-zero value is held for holdMs after its last
                                  // sighting: indicators arrive as blink pulses, and a
@@ -43,19 +43,24 @@ namespace Vehicle
         DF_STATE2_INV = 1 << 7,  // with DF_STATE2: the matrix's 00 is the "yes"
                                  // (a belt's contact is open when buckled), so
                                  // the signal reads 1 = buckled / present
+        DF_NONE       = 1 << 8,  // a field of all ones (the mask) is the sender's
+                                 // "no value": the signal is cleared (reads "--"),
+                                 // never 215 C or 3276.8 deg (the car's rings of
+                                 // 12..16.12: coolant, blown air, evaporator,
+                                 // steering; the PTC's 31 is "invalid")
     };
 
-    struct DecodeRow {   // 24 B: packed by field order
+    struct DecodeRow {   // 28 B: packed by field order
         uint32_t canId;
         uint8_t  startByte;
         uint8_t  numBytes;     // 1..4
         uint8_t  shift;
         uint32_t mask;         // after the shift: 1 for a bit, 0xFFFF for a word
-        int16_t  mul;          // 16 bits: the row stays 24 B (DecodeTable keeps
+        int16_t  mul;          // 16 bits: the row stays small (DecodeTable keeps
         int16_t  div;          //   two copies), and a scale needs no more. 0 = 1
         int32_t  add;
         uint8_t  sig;          // Vehicle::Sig
-        uint8_t  flags;        // DecodeFlag
+        uint16_t flags;        // DecodeFlag
         uint16_t holdMs;       // DF_LATCH only
     };
 

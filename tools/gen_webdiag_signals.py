@@ -22,7 +22,7 @@ OUT = os.path.join(ROOT, "web", "diag", "data", "signals.json")
 GROUPS = ["GRP_DRIVE", "GRP_BODY", "GRP_LIGHTS", "GRP_TRIP", "GRP_CLIMATE", "GRP_RADAR", "GRP_TPMS", "GRP_AUDIO",
           "GRP_SETTINGS", "GRP_ENGINE", "GRP_SAFETY", "GRP_DYNAMICS", "GRP_USER", "GRP_BOARD"]
 FLAGS = {"DF_SIGNED": 1, "DF_LATCH": 2, "DF_KEY": 4, "DF_LE": 8, "DF_EXT": 16, "DF_HYPOTHESIS": 32,
-         "DF_STATE2": 64, "DF_STATE2_INV": 128}
+         "DF_STATE2": 64, "DF_STATE2_INV": 128, "DF_NONE": 256}
 
 
 def build():

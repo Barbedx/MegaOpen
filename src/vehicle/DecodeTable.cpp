@@ -127,10 +127,10 @@ namespace Vehicle
                     if (old->flags & DF_LATCH) r.holdMs = old->holdMs;
                     // Re-saving the same field is not a measurement: a
                     // hypothesis stays one, and a 2-bit state keeps its
-                    // reading. A changed field is the user's own, so it
-                    // counts as measured and reads plain.
+                    // reading and its "no value". A changed field is the
+                    // user's own, so it counts as measured and reads plain.
                     if (sameField(r, *old))
-                        r.flags |= old->flags & (DF_HYPOTHESIS | DF_STATE2 | DF_STATE2_INV);
+                        r.flags |= old->flags & (DF_HYPOTHESIS | DF_STATE2 | DF_STATE2_INV | DF_NONE);
                 }
                 if (!s.bindCan(e.sig, r)) return WHY_ROWS;
             } else if (e.src == SRC_CONST) {
@@ -212,7 +212,7 @@ namespace Vehicle
             const int n = snprintf(b, cap,
                                    "{\"id\":\"0x%0*lX\",\"byte\":%u,\"len\":%u,\"shift\":%u,\"mask\":\"%lX\","
                                    "\"mul\":%d,\"div\":%d,\"add\":%ld,\"le\":%s,\"signed\":%s,\"hyp\":%s,"
-                                   "\"latch\":%s,\"key\":%s,\"state2\":%u,\"holdMs\":%u}",
+                                   "\"latch\":%s,\"key\":%s,\"state2\":%u,\"holdMs\":%u,\"none\":%s}",
                                    ext ? 8 : 3, (unsigned long)r.canId, (unsigned)r.startByte,
                                    (unsigned)r.numBytes, (unsigned)r.shift, (unsigned long)r.mask,
                                    (int)r.mul, (int)(r.div ? r.div : 1), (long)r.add,
@@ -222,7 +222,8 @@ namespace Vehicle
                                    (r.flags & DF_LATCH) ? "true" : "false",
                                    (r.flags & DF_KEY) ? "true" : "false",
                                    !(r.flags & DF_STATE2) ? 0u : (r.flags & DF_STATE2_INV) ? 2u : 1u,
-                                   (unsigned)r.holdMs);
+                                   (unsigned)r.holdMs,
+                                   (r.flags & DF_NONE) ? "true" : "false");
             return n < 0 ? 0 : (size_t)n < cap ? n : (int)cap - 1;
         }
 
@@ -254,6 +255,7 @@ namespace Vehicle
             if (o["hyp"] | false)    r.flags |= DF_HYPOTHESIS;
             if (o["latch"] | false)  r.flags |= DF_LATCH;
             if (o["key"] | false)    r.flags |= DF_KEY;
+            if (o["none"] | false)   r.flags |= DF_NONE;   // all ones = "no value"
             // state2: 0 none, 1 a Renault 2-bit state, 2 the same with 00 = yes.
             int32_t st2 = 0;
             if (!intOf(o, "state2", 0, 0, 2, st2)) return "can.state2: param";   // 0, 1 or 2
