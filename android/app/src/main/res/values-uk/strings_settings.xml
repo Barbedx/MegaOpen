@@ -21,14 +21,14 @@
     <string name="set_plus">Більше</string>
 
     <string name="set_sets_title">Набори блоків</string>
-    <string name="set_sets_note">Увімкнені набори показуються в цьому порядку; один лишається завжди</string>
+    <string name="set_sets_note">Огляд на широкому екрані показує увімкнені набори в цьому порядку; один лишається завжди. На вузькому (портрет, слот лаунчера) наборів нема: там усі показники одразу, зонами довкола машинки</string>
     <string name="set_up">Вище</string>
     <string name="set_down">Нижче</string>
     <string name="set_blk_tyres">4 колеса</string>
     <string name="set_blk_media">трек</string>
     <string name="set_blk_lamps">лампи</string>
-    <string name="set_card_opacity">Прозорість карток</string>
-    <string name="set_card_opacity_note">Картки Огляду поверх машинки, у портреті</string>
+    <string name="set_card_opacity">Прозорість панелей</string>
+    <string name="set_card_opacity_note">Панелі показників поверх машинки на вузькому екрані (портрет, слот лаунчера)</string>
 
     <string name="set_perm_ok">Дозволено</string>
     <string name="set_perm_missing">Не дозволено</string>

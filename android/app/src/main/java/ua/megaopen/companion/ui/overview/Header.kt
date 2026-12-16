@@ -62,6 +62,17 @@ fun Header(
             overflow = TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).size(1.dp))
         if (note != null) Text(note, color = Palette.Warn, fontSize = Dimens.Label, maxLines = 1)
+        HeaderActions(voiceOn, setVoice, update, openUpdates, target)
+    }
+}
+
+/**
+ * The header's buttons: the quick voice switch (the same `voiceOn` as Settings) and the update mark,
+ * which leads to Settings › Updates. Also the compact overview's, at the top of its right column
+ * (it has no header). [target]: a button's size.
+ */
+@Composable
+fun HeaderActions(voiceOn: Boolean, setVoice: (Boolean) -> Unit, update: UpdateMark?, openUpdates: () -> Unit, target: Dp) {
         IconButton(onClick = { setVoice(!voiceOn) }, modifier = Modifier.size(target)) {
             Icon(if (voiceOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 stringResource(if (voiceOn) R.string.ov_voice_on else R.string.ov_voice_off),
@@ -81,5 +92,4 @@ fun Header(
                 }
             }
         }
-    }
 }

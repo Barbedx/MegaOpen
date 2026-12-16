@@ -58,8 +58,8 @@ data class DeckRow(val cells: List<Block?>, val weight: Int)
  *    (a block never stretches past its share);
  *  - landscape, low: two columns, two rows; [Block.Tyres] takes a whole row; the graphs only
  *    while each row is still [ROW_MIN_DP] tall ([graphs]);
- *  - portrait ([compact]): up to four small cards 2×2; the tyres are four wheel cards, so the
- *    «Шини» set is the four wheels (what does not fit four cards is not shown there).
+ * In portrait and the launcher's slot there is no deck: CompactOverview's zones show the car's
+ * readings once each, the sets are the wide overview's only.
  */
 object DeckLayout {
     /** A place with its graph: the label and the number (32 sp) in a line, the graph under them. */

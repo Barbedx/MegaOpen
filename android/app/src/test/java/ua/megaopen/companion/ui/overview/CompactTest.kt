@@ -38,6 +38,22 @@ class CompactTest {
         near(Triple(1f, 0f, 1f), CompactZones.clear(1.2f, -0.1f, 1.1f))            // kept inside the block
     }
 
+    @Test fun theZonesOnlyGrowWithinOneWindowSize() {
+        // the right column's left edge: a wider chip moves it left, a narrower one does not move it back
+        assertEquals(0.72f, CompactZones.keep(Float.NaN, 0.72f, larger = false), 0f)
+        assertEquals(0.70f, CompactZones.keep(0.72f, 0.70f, larger = false), 0f)
+        assertEquals(0.70f, CompactZones.keep(0.70f, 0.72f, larger = false), 0f)
+        // the top left zone's bottom: only down
+        assertEquals(0.30f, CompactZones.keep(0.25f, 0.30f, larger = true), 0f)
+        assertEquals(0.30f, CompactZones.keep(0.30f, 0.25f, larger = true), 0f)
+    }
+
+    @Test fun aSubPixelChangeIsNoNewFit() {
+        // whole per cents, rounded towards more room
+        assertEquals(CompactZones.clear(0.3012f, 0.7201f, 0.9301f), CompactZones.clear(0.302f, 0.7203f, 0.9302f))
+        assertEquals(0.31f, CompactZones.clear(0.3012f, 0.72f, 1f)!!.first, 1e-6f)
+    }
+
     @Test fun readingChipsInOrderOnlyForSignalsTheFrameHas() {
         assertEquals(emptyList<ReadingChip>(), readings(emptyMap()))
         assertEquals(listOf(

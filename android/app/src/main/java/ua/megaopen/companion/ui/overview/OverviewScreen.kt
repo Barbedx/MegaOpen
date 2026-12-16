@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
@@ -95,7 +96,8 @@ fun OverviewScreen(graph: AppGraph) {
  * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
  * дублювання"):
  *  - top left: the link badge and the speed (CarHud's), the boost's 30 s under them (BoostGraph);
- *  - the right edge, one column: the tyres, the car from above with each wheel's deviation
+ *  - the right edge, one column: the voice switch and the update mark (the wide overview's header
+ *    buttons, [HeaderActions]), the tyres, the car from above with each wheel's deviation
  *    ([TyresMini]), then the chips one under another: the lamps, the heater while it heats, the
  *    engine speed, the coolant, the battery (CarHud's chips with their readings; owner,
  *    2026-12-16: "статичні перенести справа збоку в стовпчик, помилка — знизу під іконками");
@@ -117,6 +119,8 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     val live = rememberLive(graph)
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
+    val update by graph.update.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val stage = LocalCarStage.current
     val note = stage?.let { stageNote(it, frame) }
     rememberClock()   // the badge's age moves once a second even on a parked car
@@ -129,22 +133,26 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     BoxWithConstraints(modifier.fillMaxSize()) {
         val tallPx = constraints.maxHeight.toFloat()
         val widePx = constraints.maxWidth.toFloat()
+        // a new window size measures afresh; within one the zones only grow (CompactZones.keep)
+        remember(tallPx, widePx) { leftBottom = Float.NaN; rightLeft = Float.NaN; lowTop = Float.NaN; 0 }
         fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
         LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
-            .onGloballyPositioned { c -> leftBottom = share(c.boundsInParent().bottom) }) {
+            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) }) {
             Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
             BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth(), glass = glass)
         }
         Column(Modifier.align(Alignment.TopEnd)
-            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = (c.boundsInParent().left / widePx).coerceIn(0f, 1f) },
+            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) },
             horizontalAlignment = Alignment.End) {
+            Row { HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
+                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 40.dp) }
             TyresMini(live, Modifier.padding(8.dp).background(glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
             frame?.state?.let { Chips(it, frame?.values.orEmpty(), compact = true, modifier = Modifier, readings = true, column = true) }
         }
         // the action line at the very bottom (nothing there: the low zone takes no room)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .onGloballyPositioned { c -> lowTop = if (c.size.height == 0) 1f else share(c.boundsInParent().top) }) {
+            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, if (c.size.height == 0) 1f else share(c.boundsInParent().top), larger = false) }) {
             AttentionLine(attention, { a -> follow(graph, nav, a) },
                 Modifier.padding(8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
         }
@@ -163,7 +171,20 @@ internal object CompactZones {
      */
     fun clear(leftBottom: Float, rightLeft: Float, lowTop: Float): Triple<Float, Float, Float>? =
         if (leftBottom.isNaN() || rightLeft.isNaN() || lowTop.isNaN()) null
-        else Triple(leftBottom.coerceIn(0f, 1f), (1f - lowTop).coerceIn(0f, 1f), (1f - rightLeft).coerceIn(0f, 1f))
+        else Triple(q(leftBottom), q(1f - lowTop), q(1f - rightLeft))
+
+    /**
+     * A zone's edge as kept: within one window size it only moves to give the zone more room
+     * ([larger]: a bottom edge moves down, else a left / top edge moves up or left), so a chip whose
+     * digits change (980 -> 2500 об/хв), the boost strip's note or the action line coming and going
+     * never make the car jump while driving (seen on the emulator 2026-12-16: the right column
+     * 0.30 -> 0.28 -> 0.30 in 40 s). NaN (not measured): [now].
+     */
+    fun keep(old: Float, now: Float, larger: Boolean): Float =
+        if (old.isNaN()) now else if (larger) maxOf(old, now) else minOf(old, now)
+
+    /** Kept inside the block, to whole per cents: no fit for a sub-pixel change. */
+    private fun q(f: Float): Float = kotlin.math.ceil(f.coerceIn(0f, 1f) * 100f - 1e-3f) / 100f   // up: the zone never loses a pixel
 }
 
 /** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
