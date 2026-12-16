@@ -127,6 +127,9 @@
     <!-- 3D-машинка (car/CarActivity.kt, модуль :carview) -->
     <string name="car_label">MegaOpen 3D</string>
     <string name="car_kmh">км/год</string>
+    <string name="unit_rpm">об/хв</string>
+    <string name="unit_volt">В</string>
+    <string name="unit_bar">бар</string>
     <string name="car_src_board">плата</string>
     <string name="car_src_held">плата (запізнюється)</string>
     <string name="car_src_demo">демо</string>
@@ -178,6 +181,8 @@
     <string name="tel_eng_temp">Темп. двигуна</string>
     <string name="tel_heater">ТЕН</string>
     <string name="tel_batt">Акумулятор</string>
+    <string name="tel_cabin">Салон</string>
+    <string name="tel_outside">Назовні</string>
     <string name="tel_accel_lat">Бокове прискорення</string>
     <string name="tel_yaw">Рискання (ESP)</string>
     <string name="tel_spread">Розбіг коліс (ABS)</string>

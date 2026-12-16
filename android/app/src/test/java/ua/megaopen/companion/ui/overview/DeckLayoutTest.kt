@@ -91,12 +91,4 @@ class DeckLayoutTest {
         assertTrue(DeckLayout.trackRow(set("dynamics")))
     }
 
-    @Test fun portraitCardsAreAtMostFourAndTheTyresAreFourWheels() {
-        for (s in BlockSets.ALL) assertTrue(s.id, DeckLayout.compact(s).size in 1..BlockSets.SLOTS)
-        assertEquals((0..3).map { Card.Wheel(it) }, DeckLayout.compact(set("tyres")))
-        assertEquals(set("trip").blocks.map { Card.Of(it) }, DeckLayout.compact(set("trip")))
-        val few = BlockSet("x", 0, listOf(Block.Lamps))
-        assertEquals(listOf(Card.Of(Block.Lamps)), DeckLayout.compact(few))
-        assertNull(DeckLayout.compact(set("engine")).firstOrNull { it is Card.Wheel })
-    }
 }

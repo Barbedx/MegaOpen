@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +19,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.slips
 import ua.megaopen.companion.itpms.ItpmsAuto
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
-import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.abs
 
@@ -59,6 +62,9 @@ internal fun wheel(i: Int, live: Live): WheelView {
 }
 
 internal fun devText(dev: Double?): String = dev?.let { "%+.1f".format(it) } ?: DASH
+
+/** [TyresMini]'s text by a wheel: the deviation with its sign and «%», «—» while it is not known. */
+internal fun miniText(dev: Double?): String = dev?.let { "%+.1f%%".format(it) } ?: DASH
 
 private val WHEEL_NAMES = listOf(R.string.ov_wheel_fl, R.string.ov_wheel_fr, R.string.ov_wheel_rl, R.string.ov_wheel_rr)
 
@@ -98,16 +104,29 @@ private fun BigWheel(i: Int, live: Live) {
     }
 }
 
-/** The portrait card of one wheel: its name and word in its colour over the deviation. */
+/**
+ * The compact overview's tyres (#421, owner 2026-12-16: "шини — намалювати машинку і написи біля
+ * коліс"): the car from above, front up, and by each wheel its deviation in its state's colour
+ * (the colour's word is the description), the learning's progress under it while it learns.
+ */
 @Composable
-fun WheelCard(i: Int, live: Live, modifier: Modifier = Modifier) {
-    val w = wheel(i, live)
-    Column(modifier, verticalArrangement = Arrangement.Center) {
+fun TyresMini(live: Live, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(10.dp).background(w.color, RoundedCornerShape(2.dp)))
-            Text(stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word), color = w.color, fontSize = Dimens.Label,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(24.dp)) { MiniWheel(0, live); MiniWheel(2, live) }
+            Box(Modifier.size(width = 26.dp, height = 56.dp).border(1.5.dp, Palette.InkDim, RoundedCornerShape(10.dp, 10.dp, 5.dp, 5.dp)))
+            Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(24.dp)) { MiniWheel(1, live); MiniWheel(3, live) }
         }
-        Number(devText(w.dev), "%", COMPACT_VALUE)
+        learning(live.tyres)?.let { Text(stringResource(R.string.ov_learning_short, it), color = Palette.Warn, fontSize = 12.sp) }
     }
+}
+
+@Composable
+private fun MiniWheel(i: Int, live: Live) {
+    val w = wheel(i, live)
+    val what = stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word)
+    // tabular figures in a slot as wide as «+00,0%»: the car outline beside never moves
+    Text(miniText(w.dev), color = w.color, fontSize = 13.sp, style = ua.megaopen.companion.car.stage.TNUM, maxLines = 1,
+        textAlign = if (i % 2 == 0) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+        modifier = Modifier.width(ua.megaopen.companion.car.stage.reserved("+00,0%", 13.sp)).semantics { contentDescription = what })
 }

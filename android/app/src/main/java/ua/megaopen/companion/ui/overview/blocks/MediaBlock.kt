@@ -56,12 +56,3 @@ fun MediaBlock(np: NowPlaying?, modifier: Modifier = Modifier) {
     }
 }
 
-/** The portrait card: the title over the artist. */
-@Composable
-fun MediaCard(np: NowPlaying?, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(R.string.ov_track), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
-        Text(np?.let { titleOf(it) + if (it.artist.isNotEmpty()) " — ${it.artist}" else "" } ?: DASH,
-            color = Palette.Ink, fontSize = Dimens.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}

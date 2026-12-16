@@ -26,14 +26,14 @@
 
     <!-- Overview -->
     <string name="set_sets_title">Block sets</string>
-    <string name="set_sets_note">The sets switched on show in this order; at least one stays on</string>
+    <string name="set_sets_note">The wide overview shows the sets switched on in this order; at least one stays on. The narrow one (portrait, the launcher slot) has no sets: every reading at once, in zones round the car</string>
     <string name="set_up">Move up</string>
     <string name="set_down">Move down</string>
     <string name="set_blk_tyres">4 wheels</string>
     <string name="set_blk_media">track</string>
     <string name="set_blk_lamps">lamps</string>
-    <string name="set_card_opacity">Card opacity</string>
-    <string name="set_card_opacity_note">The overview\'s cards over the car, in portrait</string>
+    <string name="set_card_opacity">Panel opacity</string>
+    <string name="set_card_opacity_note">The reading panels over the car on a narrow screen (portrait, the launcher slot)</string>
 
     <!-- Permissions -->
     <string name="set_perm_ok">Allowed</string>

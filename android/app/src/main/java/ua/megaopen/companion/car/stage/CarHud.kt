@@ -19,6 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,18 +57,17 @@ import kotlin.math.roundToInt
 /**
  * Over the car (architecture §3.4, «область сцени»): the link badge with its age and the
  * speed at the top left, the lamps as chips (the handbrake, a door, the lights, the PTC
- * heater) at the bottom left. Fills its box; [top]: how far down the speed starts (the
- * portrait overview's cards lie over the scene above it). [compact]: a small box (the scene
- * beside a settings page). [note]: a line under the badge (the source and fps in developer
+ * heater) at the bottom left. Fills its box. Not over the portrait overview or the launcher's
+ * slot: CompactOverview draws its own. [compact]: a small box (the scene beside a settings page). [note]: a line under the badge (the source and fps in developer
  * mode, a 3D error). [history]: the boost's 30 s graph under the chips ([BoostGraph]; not in a
  * [compact] box). Takes no touches: the car under it turns.
  */
 @Composable
-fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp,
+fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier,
            note: String? = null, history: CarHistory? = null) {
     rememberClock()   // the badge's age moves once a second even on a parked car
     Box(modifier.fillMaxSize()) {
-        Speed(frame?.state, link, compact, note, Modifier.align(Alignment.TopStart).padding(top = top))
+        Speed(frame?.state, link, compact, note, Modifier.align(Alignment.TopStart))
         val s = frame?.state
         Column(Modifier.align(Alignment.BottomStart)) {
             if (frame != null && s != null) Chips(s, frame.values, compact, Modifier)
@@ -116,13 +127,15 @@ fun StageButton(icon: ImageVector, what: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: String?, modifier: Modifier) {
+internal fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: String?, modifier: Modifier) {
     Column(modifier.padding(if (compact) 8.dp else Dimens.Pad)) {
         LinkBadgeView(link, System.currentTimeMillis(), small = compact)
         val kmh = shown?.speedKmh?.roundToInt()
+        val size = if (compact) Dimens.Value else Dimens.ValueMax
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(kmh?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
-                fontSize = if (compact) Dimens.Value else Dimens.ValueMax)
+            // tabular figures in a slot as wide as «888»: the unit never moves as the speed changes
+            Text(kmh?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light, fontSize = size, style = TNUM,
+                textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(reserved("888", size, FontWeight.Light)))
             Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = Dimens.Label,
                 modifier = Modifier.padding(bottom = 6.dp))
         }
@@ -130,10 +143,14 @@ private fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: 
     }
 }
 
-/** The status chips (lamps, fog, the handbrake, a door, the heater): [values] are the frame's signals. */
+/**
+ * The status chips, what switches on and off (lamps, fog, the handbrake, a door, the heater while it
+ * heats): [values] are the frame's signals. The compact overview's row above the action line; the
+ * steady readings are [Statics].
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier) {
+internal fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier) {
     // (symbol, what it means, colour): the lamps as on a dashboard (Lamps.kt), the ISO colours
     val chips = buildList {
         val lamps = shown.lamps
@@ -150,17 +167,16 @@ private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean
             add(Triple(if (bootOnly) Lamps.boot else Lamps.door, if (bootOnly) R.string.car_st_boot else R.string.car_st_door, Palette.Bad))
         }
     }
-    // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
-    // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
-    val heaterW = Sig.heaterW(values[Sig.HEATER_W])
-    if (chips.isNotEmpty() || heaterW != null) FlowRow(
-        modifier.padding(if (compact) 8.dp else Dimens.Pad),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.Gap),
-        verticalArrangement = Arrangement.spacedBy(Dimens.Gap),
-    ) {
+    // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`); 3100 W is the matrix's
+    // "invalid". A chip only while it heats (owner, 2026-12-16: "ТЕН показувати тільки як включений").
+    val heaterW = Sig.heaterW(values[Sig.HEATER_W])?.takeIf { it > 0 }
+    if (chips.isEmpty() && heaterW == null) return
+    val gap = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap)
+    val all: @Composable () -> Unit = {
         chips.forEach { (icon, what, c) -> Chip(icon, stringResource(what), c, null, compact) }
-        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Palette.Hot else Palette.Muted, "$heaterW", compact)
+        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), Palette.Hot, "$heaterW", compact)
     }
+    FlowRow(modifier.padding(if (compact) 8.dp else Dimens.Pad), horizontalArrangement = gap, verticalArrangement = gap) { all() }
 }
 
 /** A status lamp: its symbol in its colour, and a value beside it when it has one (the heater's watts). */
@@ -168,9 +184,148 @@ private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean
 private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, small: Boolean) {
     Row(Modifier.background(Palette.GlassChip, RoundedCornerShape(50))
         .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
-        .padding(horizontal = if (small) 8.dp else 10.dp, vertical = if (small) 4.dp else 6.dp),
+        .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, what, tint = c, modifier = Modifier.size(if (small) 22.dp else 28.dp))
-        if (value != null) Text(value, color = c, fontSize = Dimens.Label, modifier = Modifier.padding(start = 4.dp))
+        Icon(icon, what, tint = c, modifier = Modifier.size(if (small) 18.dp else 28.dp))
+        // small: the compact overview's one row of five chips across a 441 dp slot at font scale 1.25
+        if (value != null) Text(value, color = c, fontSize = if (small) 12.sp else Dimens.Label, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
 }
+
+/** A steady reading of the compact overview's right column, in its fixed order. */
+internal enum class Reading { Coolant, Battery, Cabin, Outside }
+/** A reading's colour: the usual ink, grey (cold, or no value), yellow (low), red (hot). */
+internal enum class Level { Normal, Muted, Warn, Bad }
+/** A reading as shown: [number] without its unit, «—» when the frame has none. */
+internal data class ReadingChip(val kind: Reading, val number: String, val level: Level)
+
+/**
+ * The steady readings of [values], always all four in this order: the coolant, the battery, the cabin,
+ * outside; one the frame lacks reads «—» in its place, never hidden (owner, 2026-12-16: the right
+ * column must not jump). Pure: CompactTest.
+ */
+internal fun statics(values: Map<String, Double>): List<ReadingChip> {
+    fun temp(kind: Reading, v: Double?) = v?.roundToInt()?.let { ReadingChip(kind, "$it", Level.Normal) } ?: ReadingChip(kind, DASH, Level.Muted)
+    val coolant = values[Sig.ENG_TEMP]?.roundToInt()?.let { c ->
+        ReadingChip(Reading.Coolant, "$c", when { c >= HOT_C -> Level.Bad; c < WARM_C -> Level.Muted; else -> Level.Normal })
+    } ?: ReadingChip(Reading.Coolant, DASH, Level.Muted)
+    val batt = values[Sig.BATT_V]?.let { v -> ReadingChip(Reading.Battery, "%.1f".format(v), if (v < LOW_V) Level.Warn else Level.Normal) }
+        ?: ReadingChip(Reading.Battery, DASH, Level.Muted)
+    return listOf(coolant, batt, temp(Reading.Cabin, values[Sig.CABIN_TEMP]), temp(Reading.Outside, values[Sig.OUT_TEMP]))
+}
+
+/** The engine speed as the compact overview's small line under the speed: the number, «—» without one. */
+internal fun rpmText(values: Map<String, Double>?): String = values?.get(Sig.RPM)?.roundToInt()?.toString() ?: DASH
+
+private const val DASH = "—"
+
+/**
+ * The compact overview's right column of steady readings ([statics]): each a symbol and its number
+ * with its unit, all the same width ([STATIC_W]), one under another, so nothing in it moves.
+ */
+@Composable
+internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (r in statics(values)) {
+            val (icon, name, unit) = when (r.kind) {
+                Reading.Coolant -> Triple(Icons.Filled.Thermostat, R.string.tel_eng_temp, "°C")
+                Reading.Battery -> Triple(Icons.Filled.BatteryStd, R.string.tel_batt, stringResource(R.string.unit_volt))
+                Reading.Cabin -> Triple(Icons.Filled.AirlineSeatReclineNormal, R.string.tel_cabin, "°C")
+                Reading.Outside -> Triple(Icons.Filled.Park, R.string.tel_outside, "°C")
+            }
+            val c = when (r.level) { Level.Normal -> Palette.Ink; Level.Muted -> Palette.Muted; Level.Warn -> Palette.Warn; Level.Bad -> Palette.Bad }
+            Row(Modifier.width(STATIC_W).background(Palette.GlassChip, RoundedCornerShape(50))
+                .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, stringResource(name), tint = c, modifier = Modifier.size(18.dp))
+                Text("${r.number} $unit", color = c, fontSize = 13.sp, style = TNUM, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** [Statics]' chip width: «-00 °C», «00,0 В» at font scale 1.25 with the symbol. */
+private val STATIC_W = 108.dp
+
+/** Tabular figures: every digit as wide, so a number changing never moves what stands beside it. */
+internal val TNUM = TextStyle(fontFeatureSettings = "tnum")
+
+/** The width [sample] takes at [size] (a value's widest form, «888»): the slot reserved for the value. */
+@Composable
+internal fun reserved(sample: String, size: TextUnit, weight: FontWeight = FontWeight.Normal): Dp {
+    val m = rememberTextMeasurer()
+    val d = LocalDensity.current
+    return remember(sample, size, weight, d) {
+        with(d) { m.measure(sample, TextStyle(fontSize = size, fontWeight = weight, fontFeatureSettings = "tnum")).size.width.toDp() + 1.dp }
+    }
+}
+
+/** A dashboard telltale of the compact overview's lamp row: what it is and whether it is lit (in [color]), [value] beside it. */
+internal data class Telltale(val kind: Tell, val lit: Boolean, val color: Long, val value: String? = null)
+/** The row's slots, in their fixed order (ISO 2575 telltales: each always in its place). */
+internal enum class Tell { Lights, FogFront, FogRear, Handbrake, Reverse, Door, Heater }
+
+private const val ISO_GREEN = 0xFF66BB6AL
+private const val ISO_BLUE = 0xFF64B5F6L
+private const val ISO_AMBER = 0xFFFFB74DL
+private const val ISO_RED = 0xFFE57373L
+private const val ISO_WHITE = 0xFFF5F5F5L
+private const val HOT = 0xFFFF8A65L
+
+/**
+ * The lamp row as telltales: always the same seven slots in the same order, lit or dim, never
+ * coming or going (owner, 2026-12-16: "воно ж усе скаче"). The lights slot shows the strongest on
+ * (main, dipped, position); the door slot the boot alone as the boot; the heater its watts while
+ * it heats. Pure: CompactTest.
+ */
+internal fun telltales(shown: CarState?, values: Map<String, Double>): List<Telltale> {
+    val l = shown?.lamps
+    val lights = when {
+        l?.main == true -> Telltale(Tell.Lights, true, ISO_BLUE)
+        l?.dipped == true || l?.position == true -> Telltale(Tell.Lights, true, ISO_GREEN)
+        else -> Telltale(Tell.Lights, false, 0)
+    }
+    val heaterW = Sig.heaterW(values[Sig.HEATER_W])?.takeIf { it > 0 }
+    return listOf(
+        lights,
+        Telltale(Tell.FogFront, l?.fogFront == true, ISO_GREEN),
+        Telltale(Tell.FogRear, l?.fogRear == true, ISO_AMBER),
+        Telltale(Tell.Handbrake, (values[Sig.HANDBRAKE] ?: 0.0) != 0.0, ISO_RED),
+        Telltale(Tell.Reverse, l?.reverse == true, ISO_WHITE),
+        Telltale(Tell.Door, shown?.doors?.isNotEmpty() == true, ISO_RED),
+        Telltale(Tell.Heater, heaterW != null, HOT, heaterW?.toString()),
+    )
+}
+
+/**
+ * [telltales] as the compact overview's row: each slot the same size, the symbol lit in its colour
+ * or dim grey; the heater's slot keeps room for «0000» W beside it, shown only while it heats.
+ */
+@Composable
+internal fun Telltales(shown: CarState?, values: Map<String, Double>, modifier: Modifier = Modifier) {
+    val heatW = reserved("0000", 12.sp)
+    Row(modifier.padding(horizontal = 8.dp).background(Palette.GlassChip, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (t in telltales(shown, values)) {
+            val c = if (t.lit) Color(t.color) else Palette.Muted.copy(alpha = 0.45f)
+            val (icon, what) = when (t.kind) {
+                Tell.Lights -> (if (shown?.lamps?.main == true) Lamps.main else if (shown?.lamps?.dipped == true) Lamps.dipped else Lamps.position) to R.string.car_st_dipped
+                Tell.FogFront -> Lamps.fogFront to R.string.car_st_fog
+                Tell.FogRear -> Lamps.fogRear to R.string.car_st_fog
+                Tell.Handbrake -> Lamps.handbrake to R.string.car_st_handbrake
+                Tell.Reverse -> Lamps.reverse to R.string.car_st_reverse
+                Tell.Door -> (if (shown?.doors == setOf(Door.BOOT)) Lamps.boot else Lamps.door) to R.string.car_st_door
+                Tell.Heater -> Lamps.heater to R.string.car_st_heater_name
+            }
+            Icon(icon, stringResource(what), tint = c, modifier = Modifier.size(22.dp))
+            if (t.kind == Tell.Heater) Text(t.value.orEmpty(), color = c, fontSize = 12.sp, style = TNUM, maxLines = 1,
+                modifier = Modifier.width(heatW).padding(start = 0.dp))
+        }
+    }
+}
+
+/** The coolant chip: grey under [WARM_C] (cold engine), red from [HOT_C]. */
+private const val WARM_C = 60
+private const val HOT_C = 105
+/** The battery chip turns yellow under this (no charge, engine off for long). */
+private const val LOW_V = 12.0

@@ -33,13 +33,3 @@ fun TrackRow(np: NowPlaying?, modifier: Modifier = Modifier) {
     }
 }
 
-/** The portrait track chip at the bottom of the block; nothing while nothing plays. */
-@Composable
-fun TrackChip(np: NowPlaying?, modifier: Modifier = Modifier) {
-    if (np == null) return
-    Row(modifier.background(Palette.GlassChip, RoundedCornerShape(50)).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoverImage(np.cover, 24.dp)
-        Text(line(np), color = Palette.Ink, fontSize = Dimens.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}

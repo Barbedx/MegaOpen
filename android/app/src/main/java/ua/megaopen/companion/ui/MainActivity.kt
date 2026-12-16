@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalCarStage provides stage) {
                         Box(Modifier.fillMaxSize()) {
                             StageLayer()
-                            AppShell(graph, stage = { m, hudTop -> StageArea(m, hudTop) }, links = links.receiveAsFlow(),
+                            AppShell(graph, stage = { m -> StageArea(m) }, links = links.receiveAsFlow(),
                                 onStage = { onSlot(it) })
                         }
                     }
@@ -132,15 +132,17 @@ class MainActivity : ComponentActivity() {
 
     /** The stage's box in the shell: says where it is and draws CarHud; the car itself is [StageLayer]'s. */
     @Composable
-    private fun StageArea(modifier: Modifier, hudTop: Dp) {
+    private fun StageArea(modifier: Modifier) {
         val frame by graph.car.frames.collectAsStateWithLifecycle()
         val link by graph.car.links.collectAsStateWithLifecycle()
         BoxWithConstraints(modifier.onGloballyPositioned { c -> stageBox = Rect(c.positionInRoot(), c.size.toSize()) }) {
             // the scene beside a page (Settings › car look, Service › by hand): the small HUD
             val compact = maxWidth < COMPACT_W || maxHeight < COMPACT_H
+            // the overview in portrait draws its own (CompactOverview: the speed, the chips, nothing twice)
+            val slotNow = ua.megaopen.companion.ui.shell.LocalShell.current.stage
             // the «Машинка» section: the boost's 30 s under the chips (pip-dashboard.md)
-            CarHud(frame, link, compact, Modifier.fillMaxSize(), top = hudTop, note = stageNote(stage, frame),
-                history = if (stageSlot == StageSlot.Full) graph.history else null)
+            if (slotNow != StageSlot.Under) CarHud(frame, link, compact, Modifier.fillMaxSize(), note = stageNote(stage, frame),
+                history = if (slotNow == StageSlot.Full) graph.history else null)
         }
     }
 

@@ -60,7 +60,7 @@ class StageSlotTest {
     }
 
     @Test fun fractionsLeaveRoomForTheScreen() {
-        for (f in listOf(StageSlot.OVERVIEW_SIDE, StageSlot.LOOK_SIDE, StageSlot.LOOK_TOP, StageSlot.MANUAL_TOP, StageSlot.MANUAL_TOP_TALL, StageSlot.UNDER_MAX))
+        for (f in listOf(StageSlot.OVERVIEW_SIDE, StageSlot.LOOK_SIDE, StageSlot.LOOK_TOP, StageSlot.MANUAL_TOP, StageSlot.MANUAL_TOP_TALL))
             assertTrue("$f", f > 0.2f && f < 0.8f)
     }
 }

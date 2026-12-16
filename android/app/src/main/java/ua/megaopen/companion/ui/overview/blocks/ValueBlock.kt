@@ -28,7 +28,6 @@ import ua.megaopen.companion.car.Measure
 import ua.megaopen.companion.car.valueOf
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
-import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.max
 import kotlin.math.min
@@ -62,15 +61,6 @@ fun ValueBlock(m: Measure, live: Live, graph: Boolean, modifier: Modifier = Modi
             Number(shown(m, live), m.unit, Dimens.Value)
         }
         if (graph) Spark(m, live.history, Modifier.fillMaxWidth().weight(1f))
-    }
-}
-
-/** The portrait card of one measure: the label over the number, no graph. */
-@Composable
-fun ValueCard(m: Measure, live: Live, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(m.title), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Number(shown(m, live), m.unit, COMPACT_VALUE)
     }
 }
 

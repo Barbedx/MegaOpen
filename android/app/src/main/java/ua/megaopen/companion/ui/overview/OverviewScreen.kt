@@ -4,6 +4,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +23,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import ua.megaopen.companion.car.stage.LocalCarStage
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import ua.megaopen.companion.car.stage.reserved
+import ua.megaopen.companion.car.stage.TNUM
+import ua.megaopen.companion.car.stage.Telltales
+import androidx.compose.material3.Text
+import ua.megaopen.companion.car.stage.rpmText
+import ua.megaopen.companion.car.stage.Statics
+import ua.megaopen.companion.ui.overview.blocks.TyresMini
+import ua.megaopen.companion.ui.rememberClock
+import ua.megaopen.companion.car.stage.stageNote
+import ua.megaopen.companion.car.stage.BoostGraph
+import ua.megaopen.companion.car.stage.Speed
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.withDerived
 import ua.megaopen.companion.ui.Dimens
@@ -41,11 +69,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
  *
  * - Beside the scene (a rail, StageSlot.Side): the whole area, mockup 1: header, action line,
  *   the deck in a column (two columns when the window is low, DeckLayout), dots, the track row.
- * - Over the scene (a bar, [StageSlot.Under]; owner, 2026-12-12): one compact semi-transparent
- *   block at the top at its own height (the shell caps it, StageSlot.UNDER_MAX): header, up to
- *   four small cards 2×2 without graphs, dots, then the action line if there is one, else the
- *   track chip. Its opacity is `car.pageOpacity`. Every touch on the block stays on it (the cards
- *   swipe sets, the car does not turn); below it, touches reach the scene.
+ * - Over the scene (a bar, [StageSlot.Under]): [CompactOverview], zones round the car.
  *
  * The track row and chip show only on a set without its own Media block (DeckLayout.trackRow).
  * Nothing scrolls. The sets and their order are `settings.overview.sets` (never empty).
@@ -53,7 +77,11 @@ import ua.megaopen.companion.ui.shell.StageSlot
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OverviewScreen(graph: AppGraph) {
-    if (LocalShell.current.stage == StageSlot.Under) { CompactOverview(graph); return }
+    if (LocalShell.current.stage == StageSlot.Under) {
+        val stage = LocalCarStage.current
+        CompactOverview(graph, onClear = { t, b, r -> stage?.clear(t, b, r) })
+        return
+    }
     val nav = LocalNav.current
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val live = rememberLive(graph)
@@ -70,44 +98,121 @@ fun OverviewScreen(graph: AppGraph) {
 }
 
 /**
- * The compact block over the scene: the overview in portrait ([StageSlot.Under]) and the car in a
- * small window (CarActivity in the launcher's slot), the same block in both (owner, 2026-12-15:
- * a small screen is always this one dashboard, the sets swiped at the top). Header, up to four
- * small cards 2×2 without graphs, the dots, then the action line if there is one, else the track
- * chip. Its own height; the caller caps it ([StageSlot.UNDER_MAX]). Every touch on it stays on it
- * (the cards swipe sets, the car under it does not turn). Addresses go through [LocalNav].
+ * The overview over the scene when there is little room: MainActivity's overview in portrait
+ * ([StageSlot.Under]) and the car in the launcher's slot (CarActivity), the same in both (owner,
+ * 2026-12-15: a small screen is always this one dashboard). Laid out in zones round the car,
+ * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
+ * дублювання"):
+ *  - top left: the link badge and the speed (CarHud's), the engine speed as a small line under
+ *    it, the boost's 30 s under them (BoostGraph);
+ *  - the right edge, one column of what is always there, each in its place, nothing coming or
+ *    going (owner, 2026-12-16: "поділити, де статичні, а де звичайні … воно ж усе скаче"): the
+ *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
+ *    the battery, the cabin and outside ([Statics]; «—» where the frame has none);
+ *  - the bottom: what switches on and off, one row (the lamps, the heater while it heats, a door:
+ *    CarHud's chips; its height kept even when empty), and under it the action line, one line
+ *    that runs only when it does not fit;
+ *  - the car in what is left: [onClear] says how far the top left zone and the bottom line reach in
+ *    (shares of the height) and the right column (a share of the width); the scene fits the car
+ *    inside (CarStage.clear).
+ * No header, no sets: those are the wide overview's. The zones' glass has the opacity
+ * `car.pageOpacity` (Settings › Огляд, «Прозорість карток»). Only the action line takes touches;
+ * the car under the rest turns. Addresses go through [LocalNav]. Leaving the composition it says
+ * (0, 0): the car is drawn whole again (PiP, full screen, another page).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
+fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (top: Float, bottom: Float, right: Float) -> Unit = { _, _, _ -> }) {
     val nav = LocalNav.current
-    val s by graph.settings.values.collectAsStateWithLifecycle()
-    val live = rememberLive(graph)
+    val frame by graph.car.frames.collectAsStateWithLifecycle()
+    val link by graph.car.links.collectAsStateWithLifecycle()
     val attention by graph.attention.collectAsStateWithLifecycle()
+    val live = rememberLive(graph)
+    val s by graph.settings.values.collectAsStateWithLifecycle()
+    val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
     val update by graph.update.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val sets = rememberSets(s.overview.sets)
-    key(s.overview.sets) {
-        val pager = rememberPagerState { sets.size }
-        val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
-        val note = if (set.blocks.any { it is Block.Tyres }) learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
-        Column(
-            modifier.fillMaxWidth().padding(8.dp)
-                .background(Palette.Page.copy(alpha = s.car.pageOpacity / 100f), RoundedCornerShape(Dimens.Corner))
-                // the block keeps every touch on it: the scene under it never turns from here
-                .pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Header(stringResource(set.title), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 48.dp, note = note)
-            CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
-            Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
-            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, height = 48.dp)
-            else if (DeckLayout.trackRow(set)) TrackChip(live.playing, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+    val stage = LocalCarStage.current
+    val note = stage?.let { stageNote(it, frame) }
+    rememberClock()   // the badge's age moves once a second even on a parked car
+    val report by rememberUpdatedState(onClear)
+    // NaN until measured: no fit is said before all three zones have their place (no jump at start)
+    var leftBottom by remember { mutableFloatStateOf(Float.NaN) }
+    var rightLeft by remember { mutableFloatStateOf(Float.NaN) }
+    var lowTop by remember { mutableFloatStateOf(Float.NaN) }
+    DisposableEffect(Unit) { onDispose { report(0f, 0f, 0f) } }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val tallPx = constraints.maxHeight.toFloat()
+        val widePx = constraints.maxWidth.toFloat()
+        // a new window size measures afresh; within one the zones only grow (CompactZones.keep)
+        remember(tallPx, widePx) { leftBottom = Float.NaN; rightLeft = Float.NaN; lowTop = Float.NaN; 0 }
+        fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
+        LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
+            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) }) {
+            Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
+            // the engine speed's own line, its number in a slot as wide as «8888» (the unit never moves)
+            Row(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+                Text(rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1,
+                    textAlign = TextAlign.End, modifier = Modifier.width(reserved("8888", Dimens.Label)))
+                Text(" " + stringResource(R.string.unit_rpm), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
+            }
+            BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth(), glass = glass)
+        }
+        Column(Modifier.align(Alignment.TopEnd)
+            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) },
+            horizontalAlignment = Alignment.End) {
+            Row { HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
+                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 40.dp) }
+            TyresMini(live, Modifier.padding(8.dp).background(glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
+            Statics(frame?.values.orEmpty())
+        }
+        // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
+        // goes off), the action line under it
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, share(c.boundsInParent().top), larger = false) }) {
+            Telltales(frame?.state, frame?.values.orEmpty(), Modifier.padding(bottom = 6.dp))
+            // the action line's slot is there even with nothing to say: the lamp row above never moves
+            Box(Modifier.fillMaxWidth().height(ACTION_SLOT)) {
+                AttentionLine(attention, { a -> follow(graph, nav, a) },
+                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+            }
         }
     }
 }
+
+/**
+ * [CompactOverview]'s zones as the scene needs them. Pure: CompactTest.
+ */
+internal object CompactZones {
+    /**
+     * How far the zones reach in, as CarStage.clear takes it: (top, bottom, right). From the top the
+     * top left zone's bottom, from the bottom the action line's top (shares of the height), from the
+     * right the right column's left edge (a share of the width); null while any is not measured
+     * yet (NaN), so the car does not jump at start.
+     */
+    fun clear(leftBottom: Float, rightLeft: Float, lowTop: Float): Triple<Float, Float, Float>? =
+        if (leftBottom.isNaN() || rightLeft.isNaN() || lowTop.isNaN()) null
+        else Triple(q(leftBottom), q(1f - lowTop), q(1f - rightLeft))
+
+    /**
+     * A zone's edge as kept: within one window size it only moves to give the zone more room
+     * ([larger]: a bottom edge moves down, else a left / top edge moves up or left), so a chip whose
+     * digits change (980 -> 2500 об/хв), the boost strip's note or the action line coming and going
+     * never make the car jump while driving (seen on the emulator 2026-12-16: the right column
+     * 0.30 -> 0.28 -> 0.30 in 40 s). NaN (not measured): [now].
+     */
+    fun keep(old: Float, now: Float, larger: Boolean): Float =
+        if (old.isNaN()) now else if (larger) maxOf(old, now) else minOf(old, now)
+
+    /** Kept inside the block, to whole per cents: no fit for a sub-pixel change. */
+    private fun q(f: Float): Float = kotlin.math.ceil(f.coerceIn(0f, 1f) * 100f - 1e-3f) / 100f   // up: the zone never loses a pixel
+}
+
+/** [CompactOverview]'s action line slot: the line (40) and its margin, reserved with or without a line. */
+private val ACTION_SLOT = 48.dp
+
+/** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
+private const val LEFT = 0.55f
 
 /** The sets to show: `settings.overview.sets`, never empty. */
 @Composable

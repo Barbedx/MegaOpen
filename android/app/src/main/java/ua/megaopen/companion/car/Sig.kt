@@ -35,6 +35,9 @@ object Sig {
     const val THROTTLE = "throttle"
     const val ENG_TEMP = "eng_temp"
     const val BATT_V = "batt_v"
+    /** The climate's: the cabin (the climate ECU's `21 C1`, °C) and outside (`0x60D`, °C). */
+    const val CABIN_TEMP = "cabin_temp"
+    const val OUT_TEMP = "out_temp"
     const val ACCEL_LAT = "accel_lat"
     const val YAW_RATE = "yaw_rate"
     const val HEATER_W = "heater_w"
@@ -60,7 +63,7 @@ object Sig {
     val FEED: List<String> = listOf(
         SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
-        REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V,
+        REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V, CABIN_TEMP, OUT_TEMP,
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
         FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER,
     ) + WHEELS + BOOST

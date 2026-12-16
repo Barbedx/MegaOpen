@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -35,13 +36,9 @@ import ua.megaopen.companion.media.NowPlaying
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.overview.blocks.LampsBlock
-import ua.megaopen.companion.ui.overview.blocks.LampsCard
 import ua.megaopen.companion.ui.overview.blocks.MediaBlock
-import ua.megaopen.companion.ui.overview.blocks.MediaCard
 import ua.megaopen.companion.ui.overview.blocks.TyresBlock
 import ua.megaopen.companion.ui.overview.blocks.ValueBlock
-import ua.megaopen.companion.ui.overview.blocks.ValueCard
-import ua.megaopen.companion.ui.overview.blocks.WheelCard
 
 /** How a set's places are laid out in the deck (landscape): one column, or two columns when the window is low. */
 enum class Arrange { Column, Grid }
@@ -53,13 +50,6 @@ enum class Arrange { Column, Grid }
  */
 data class DeckRow(val cells: List<Block?>, val weight: Int)
 
-/** A small card of the portrait block: a block in one place, or one wheel of [Block.Tyres]. */
-sealed interface Card {
-    data class Of(val block: Block) : Card
-    /** [index] in [ua.megaopen.companion.car.Sig.WHEELS] order: FL, FR, RL, RR. */
-    data class Wheel(val index: Int) : Card
-}
-
 /**
  * The deck's layout, pure (DeckLayoutTest). A set has at most [BlockSets.SLOTS] places and never
  * scrolls:
@@ -68,8 +58,8 @@ sealed interface Card {
  *    (a block never stretches past its share);
  *  - landscape, low: two columns, two rows; [Block.Tyres] takes a whole row; the graphs only
  *    while each row is still [ROW_MIN_DP] tall ([graphs]);
- *  - portrait ([compact]): up to four small cards 2×2; the tyres are four wheel cards, so the
- *    «Шини» set is the four wheels (what does not fit four cards is not shown there).
+ * In portrait and the launcher's slot there is no deck: CompactOverview's zones show the car's
+ * readings once each, the sets are the wide overview's only.
  */
 object DeckLayout {
     /** A place with its graph: the label and the number (32 sp) in a line, the graph under them. */
@@ -125,10 +115,6 @@ object DeckLayout {
         }
     }
 
-    /** The portrait block's cards, at most [BlockSets.SLOTS], read row by row (2×2). */
-    fun compact(set: BlockSet): List<Card> =
-        set.blocks.flatMap { b -> if (b is Block.Tyres) List(4) { Card.Wheel(it) } else listOf(Card.Of(b)) }
-            .take(BlockSets.SLOTS)
 }
 
 /** The car's live data for the blocks, read once per frame by [OverviewScreen]. */
@@ -187,38 +173,6 @@ private fun FullBlock(b: Block, graph: Boolean, live: Live, modifier: Modifier) 
     }
 }
 
-/** The portrait deck: a pager of 2×2 small cards (no graphs). */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun CompactDeck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier = Modifier) {
-    HorizontalPager(pager, modifier, pageSpacing = Dimens.Pad, key = { sets[it].id }, verticalAlignment = Alignment.Top) { page ->
-        val cards = DeckLayout.compact(sets[page])
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (pair in cards.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (c in pair) SmallCard(c, live, Modifier.weight(1f))
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
 
-@Composable
-private fun SmallCard(c: Card, live: Live, modifier: Modifier) {
-    val m = modifier.height(COMPACT_CARD).background(CARD_TINT, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
-    when (c) {
-        is Card.Wheel -> WheelCard(c.index, live, m)
-        is Card.Of -> when (val b = c.block) {
-            is Block.Value -> ValueCard(b.measure, live, m)
-            Block.Media -> MediaCard(live.playing, m)
-            Block.Lamps -> LampsCard(live, m)
-            Block.Tyres -> Unit   // never: compact() turns it into four wheels
-        }
-    }
-}
-
-/** A small card's height: a 14 sp label over a [COMPACT_VALUE] number. */
-val COMPACT_CARD = 58.dp
-/** The portrait cards' number: the smallest that still reads at a glance (the label stays 14 sp). */
-val COMPACT_VALUE = 22.sp
-/** A small card over the block's own glass. */
+/** A block over the deck's own glass. */
 private val CARD_TINT = Color(0x1FFFFFFF)
