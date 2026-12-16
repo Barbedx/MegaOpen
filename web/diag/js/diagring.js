@@ -77,8 +77,7 @@ export class DiagRing {
             const key = id.toString(16) + " " + d.head.map(b => b.toString(16).toUpperCase()).join(" ");
             this.count.set(key, (this.count.get(key) || 0) + 1);
             for (const o of d.out) {
-                const v = o.f(r);
-                if (v === null) continue;
+                const v = o.f(r);                                              // null: the ECU has no value now
                 push(o.name, { unit: o.unit, dec: o.dec, bool: !!o.bool, group: CLIMATE, label: o.label, source: "diag", id,
                                note: `${d.what}; відповідь з кільця CAN, а не широкомовний кадр` }, t, v);
             }

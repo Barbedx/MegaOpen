@@ -38,15 +38,16 @@ test("the climate ECU's 61 C1 and 61 90 from the ring: the cabin, the setpoint",
     const P = [0x61, 0x90, 0x20 | 10, 0x25, 0x11, ...new Array(21).fill(0)];
     d.frame(2000, 0x764, ff(P), 8);
     for (let n = 1; n <= 3; n++) d.frame(2000 + n, 0x764, cf(P, n), 8);
-    // the ECU has no cabin value yet: nothing is pushed, the last stays
+    // the ECU has no cabin value (0xFF): the value ends there, it is not 87.5 C
     const none = [...C1]; none[8] = 0xFF;
     d.frame(3000, 0x764, ff(none), 8); d.frame(3010, 0x764, cf(none, 1), 8);
     // the same bytes on another id are not the climate's
     d.frame(3500, 0x7E8, ff(C1), 8); d.frame(3510, 0x7E8, cf(C1, 1), 8);
     for (const s of d.series.values()) s.seal();
     assert.equal(at("cabin_temp", 1010), 18.5);
-    assert.equal(at("cabin_temp", 3010), 18.5);
-    assert.equal(d.series.get("cabin_temp").n, 1);
+    assert.equal(at("cabin_temp", 2999), 18.5);
+    assert.equal(at("cabin_temp", 3010), null);
+    assert.equal(d.series.get("cabin_temp").max, 18.5);
     assert.equal(at("clim_sun", 1010), 60);
     assert.deepEqual(["clim_set", "clim_blower", "clim_dist", "clim_recirc", "clim_ac_req", "clim_clear"].map(n => at(n, 2003)), [20, 5, 2, 1, 1, 1]);
     assert.equal(d.series.get("cabin_temp").meta.label, "Клімат: температура в салоні");

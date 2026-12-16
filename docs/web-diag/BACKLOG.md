@@ -46,7 +46,6 @@ the bottom.
 | F8 | drop from the log what the ring already has: `[hu] R <hex>`, the values of `[drive]`, `[diag] engine a -> b` | R3, R4, R5 |
 | F9 | `key_on`, `key_acc`, `starter` are hypothesis rows: on the rings of 15–16.12 they behave as ignition, accessory (off while cranking) and starter; confirm in the car and clear the flag | M6; the page marks them `?` |
 | F10 | `fuel_counter` (0x551 byte 1) is `DF_HYPOTHESIS`: on the rings of 15–16.12 it always wraps at 256 (116 falls: 111 from 249–255 to 0–10; 5 to 0 with the engine off, the ECU starting again), idles at 1.1 L/h warm and gives 9.0 L/100 km over 16.3 km. The 80 mm³ scale is not checked against a pump: compare the page's litres between two full tanks, then clear the flag | the page's `fuel_used`, `fuel_rate`, `fuel_per100` carry the `?` until then |
-| F11 | a temperature byte of `0xFF` is the sender's "no value", and the table decodes it: `eng_temp` 215 °C (0x551, 16.12 16:20:35, the ECU waking), `clim_air_set` 215 (20 samples), `clim_evap` 87.5 °C (ignition on, compressor data not there yet). Leave the signal as it was on `0xFF` (as `DF_STATE2` does for a 2-bit state) | on the page one such sample stretches the °C pane; the climate ECU's reply is filtered there (`diagring.js`) |
 
 ## C: Companion (through the architect)
 
@@ -78,3 +77,10 @@ the bottom.
 - 2026-12-17: the cabin temperature («Клімат: температура в салоні») and the climate panel's
   setpoint, from the climate ECU's replies on the ring (ISO-TP, `61 C1` / `61 90`); Companion's
   parameter lines (ParamLog) as series when they come; 48 tests.
+- 2026-12-17: "no value" is a break, not a number (was F11): a field of all ones on `eng_temp`,
+  `out_temp`, `intake_temp`, `clim_air_set`, `clim_evap` (0xFF), `steering` (0xFFFF), `heater_w` (31)
+  and the climate reply's cabin byte ends the line and reads «—» (`decode.js` NO_VALUE). Seen on the
+  rings of 12..16.12: 547 + 547 climate frames, 6 of the coolant, 27 of the steering. Kept as
+  readings: `backlight` (0xFF = off), `fuel_counter` (255 is a count). The other rows never showed
+  all ones (rpm, speed, wheels, accelerations, battery): left as they are. This is the page; the
+  board's own table still makes 215 °C of the same byte, which is the architect's to weigh. 50 tests.
