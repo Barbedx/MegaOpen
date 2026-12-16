@@ -17,6 +17,29 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17: `pingsEverySecond` failed once and passed on the rerun**
+  (no code change between; the same run also had "Could not connect to
+  Kotlin compile daemon"): a timing test that a loaded PC can break. Where:
+  `android/app/src/test/java/ua/megaopen/companion/link/LinkSessionTest.kt`.
+
+- **2026-12-16 (#452): where the car says misfire.** The broadcast (X84
+  matrix v84.05) has no misfire counter: only the ECU's MIL in `0x551`
+  byte 4 bits 6-5 (blinking = catalyst-damaging misfire), «Défaut injection
+  gravité 1/2» (bits 2/1) and the cluster's MIL in `0x715` byte 4 bits 7-6;
+  «Numéro de cylindre» is in `0x061` (the LPG frame, not on this car). The
+  S3000 (DDT `21 A6`) has flags by cylinder, «Détection Misfire cylindre
+  1..4» (byte 4), «Misfire cylindre N au GAZ» (byte 27), «Mode dégradé
+  misfire», «Diag misfire terminé»; `21 A7` byte 20 «Compteur PMH diag
+  misfire» (the window's TDC count), byte 22 «Taux misfire» (end-of-line
+  test only). 16.12 in the rings: `21 A6` read 29 times 16:10:00-16:10:18
+  (RenScan), every flag "non"; none read while the codes came (16:20-16:27).
+  `0x551`: MIL blinking 16:25:16 (15.9 s) and 16:26:29 (15.4 s), idle
+  729-785 rpm, pedal 0, coolant 78-80 C, 13.3 V; 15.12 18:59:55 «gravité 1»
+  with the lamp test at the start (bb seq 8). Done on feat/misfire-watch:
+  the board logs the MIL's changes and counts its blinks a boot
+  (`Trigger::mil`, test_diag); the app reads `21 A6` every turn and counts
+  each rising flag by cylinder with rpm / MAP / coolant (MisfireWatch).
+
 - **2026-12-16 — the «Діагностика» page's source moved into the repo whole
   (`android/renscan/`), the phone app's parts with it.** The tab never uses:
   the ELM link and its ISO-TP (`src/diag/link.ts`, `src/elm/`), the BLE / TCP

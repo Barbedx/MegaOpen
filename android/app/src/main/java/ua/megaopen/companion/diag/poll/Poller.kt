@@ -49,14 +49,21 @@ class Poller(
     private val climate = ClimateClient()
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
     val engineSession = EngineSession()
-    val engine = EngineWatchClient(engineSession, engineReads)
+    /** The trip's misfires, kept beside the poll file so a restart mid-trip goes on counting. */
+    private val misfire = MisfireWatch(object : MisfireWatch.Store {
+        private val f = File(file.parentFile, "misfire.json")
+        override fun load(): String? = runCatching { f.readText() }.getOrNull()
+        override fun save(text: String) { runCatching { f.parentFile?.mkdirs(); f.writeText(text) } }
+    })
+    val engine = EngineWatchClient(engineSession, misfire, engineReads)
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
     private val sched = PollScheduler(
         listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
-        onQuiet = { engineSession.quiet(it) },   // a silent bus 30 s on end (ignition off): the engine starts over
+        // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
+        onQuiet = { if (engineSession.quiet(it)) misfire.endTrip() },
     )
     val book = SigBook()
 
@@ -69,6 +76,8 @@ class Poller(
     init {
         sched.clients.forEach { it.standing = standing }
         engine.rpm = rpm
+        // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
+        engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
     }
 
     private val _config = MutableStateFlow(PollConfig())

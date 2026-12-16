@@ -86,6 +86,13 @@ namespace Diag
         constexpr uint32_t RETRY_MS = 5000;
         constexpr uint8_t  MAX = 8;                  // reads a boot
         constexpr uint8_t  RUN_UNKNOWN = 0xFF;
+        // The ECU's MIL (X84 matrix v84.05, ECM_GeneralStatus 0x551 byte 4
+        // bits 6-5 «Voyant défaut dépollution»): 0 off, 1 on, 2 blinking (a
+        // misfire bad enough for the catalyst), 3 the lamp test (2 s after
+        // each start on mo-4580, 2026-12-16). Blinking twice that day, 16:25:16
+        // and 16:26:29, ~16 s each, at idle (boot 2155).
+        constexpr uint8_t  MIL_OFF = 0, MIL_ON = 1, MIL_BLINK = 2, MIL_TEST = 3, MIL_UNKNOWN = 0xFF;
+        const char* milName(uint8_t mil);            // "off", "on", "blinking", "lamp test", "?"
         constexpr uint8_t  RUN_RUNNING = 2;          // 0x551 byte 5 & 3 (0 off, 1 stopping, 2 running, 3 cranking)
 
         // The passive watch of 0x181 and 0x551 and the stop-frame's trigger.
@@ -99,6 +106,8 @@ namespace Diag
                 bool rose181 = false, fell181 = false, rose551 = false, fell551 = false;
                 bool dropped = false;                // a rise with MAX reads done: no read
                 bool gone = false;                   // a waiting event's flag went off before its turn: no read
+                bool mil = false;                    // the ECU's MIL state changed: milFrom -> milTo (MIL_*)
+                uint8_t milFrom = MIL_UNKNOWN, milTo = MIL_UNKNOWN;
             };
             Change frame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs);
 
@@ -123,6 +132,11 @@ namespace Diag
             uint8_t b3() const { return _b3; }
             uint8_t reads() const { return _reads; }
             uint16_t rpm() const { return _rpm; }
+            uint8_t  mil() const { return _mil; }
+            int16_t  coolant() const { return _coolant; }   // 0x551 byte 1 - 40, C
+            // The MIL's blinking this boot: how many times it began, and for how long (to `nowMs`, one going on included).
+            uint16_t milBlinks() const { return _blinks; }
+            uint32_t milBlinkMs(uint32_t nowMs) const { return _blinkMs + (_mil == MIL_BLINK ? nowMs - _blinkFrom : 0); }
 
         private:
             void rise(Event e, Change& c);
@@ -135,6 +149,10 @@ namespace Diag
             uint32_t _gap = GAP_MS;                  // the wait before the next read (RETRY_MS for a first retry)
             uint8_t  _retries = 0;
             bool     _any = false;
+            uint8_t  _mil = MIL_UNKNOWN;
+            int16_t  _coolant = 0;
+            uint16_t _blinks = 0;
+            uint32_t _blinkMs = 0, _blinkFrom = 0;
         };
     }
 }

@@ -130,7 +130,18 @@ namespace Diag
             c.gone = true;
         }
 
-        Trigger::Change Trigger::frame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t)
+        const char* milName(uint8_t mil)
+        {
+            switch (mil) {
+                case MIL_OFF: return "off";
+                case MIL_ON: return "on";
+                case MIL_BLINK: return "blinking";
+                case MIL_TEST: return "lamp test";
+                default: return "?";
+            }
+        }
+
+        Trigger::Change Trigger::frame(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs)
         {
             Change c;
             if (id == 0x181 && len >= 6) {
@@ -150,6 +161,14 @@ namespace Diag
                 c.to = run;
                 _run = run;
                 _b3 = d[3];
+                _coolant = (int16_t)(d[0] - 40);
+                const uint8_t mil = (uint8_t)((d[3] >> 5) & 3);
+                if (mil != _mil) {
+                    if (_mil != MIL_UNKNOWN) { c.mil = true; c.milFrom = _mil; c.milTo = mil; }
+                    if (mil == MIL_BLINK) { ++_blinks; _blinkFrom = nowMs; }
+                    else if (_mil == MIL_BLINK) _blinkMs += nowMs - _blinkFrom;
+                    _mil = mil;
+                }
                 const bool fl = run == RUN_RUNNING && (d[3] & 0x04);
                 if (fl != _f551) {
                     _f551 = fl;
