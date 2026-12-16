@@ -1,0 +1,193 @@
+package ua.megaopen.companion.diag.poll
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.megaopen.companion.ddt.DdtAsset
+import ua.megaopen.companion.ddt.DdtDecode
+import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.DiagReq
+
+/**
+ * The engine's `10 C0` session (owner, form #412, 2026-12-16: always, driving too, reads only,
+ * `3E 01`, a stop of its own when the engine refuses). The ECU here is mo-4580's S3000 as boot 2155
+ * recorded it: `7F 21 80` / `7F 17 80` in the default session, `50 C0` and every read inside it.
+ */
+class EngineSessionTest {
+    private val sig = LinkedHashMap<String, Int?>()
+    private val sink = SigSink { n, v -> sig[n] = v }
+    private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
+    private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0x7E8)
+
+    /** The S3000 of boot 2155: reads only in its session; [lapse] drops it (its S3 ran out). */
+    private class S3000 {
+        var ses = false
+        var refuseOpen = false
+        val sent = ArrayList<String>()
+        fun answer(q: DiagReq): DiagReply {
+            sent += q.hex
+            return when {
+                q.hex == "10C0" -> if (refuseOpen) DiagReply.Negative(0x22) else { ses = true; DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8) }
+                q.hex == "3E01" -> if (ses) DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8) else DiagReply.Negative(0x80)
+                !ses -> DiagReply.Negative(0x80)
+                q.hex == "17FF00" -> DiagReply.Ok(DdtDecode.parseHex("57040300FF0300DB0301FF0301DB")!!, 0x7E8)   // boot 2155, 16:27:05
+                else -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8)
+            }
+        }
+    }
+
+    /** Run [clients] in priority order against [ecu] from [from] to [to], ECU replies in 30 ms. */
+    private fun run(ecu: S3000, clients: List<PollClient>, from: Long, to: Long): Long {
+        var t = from
+        while (t < to) {
+            // as PollScheduler: each client asked once, the first that gives a request sends it
+            var pick: Pair<PollClient, DiagReq>? = null
+            for (c in clients) { val q = c.due(t) ?: continue; pick = c to q; break }
+            val (c, q) = pick ?: run { t += 10; null } ?: continue
+            t += 30
+            c.done(q, ecu.answer(q), t, sink)
+        }
+        return t
+    }
+
+    @Test fun theSessionIsOpenedFirstDrivingToo() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.standing = { false }; it.configure(true, 150L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(w), 0, 2_000)
+        assertEquals("10C0", ecu.sent.first())                          // not standing: opened all the same
+        assertEquals(1, ecu.sent.count { it == "10C0" })                // one session, kept by the reads
+        assertTrue(ecu.sent.count { it == "21A0" } >= 3)
+        assertEquals("live", w.state)
+    }
+
+    @Test fun testerPresentKeepsItBetweenSlowReads() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 10_000L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(w), 0, 30_000)
+        assertEquals(1, ecu.sent.count { it == "10C0" })
+        assertTrue("${ecu.sent}", ecu.sent.count { it == "3E01" } >= 10)  // every 2 s between reads 10 s apart
+        assertTrue(ecu.sent.none { it == "1081" })                        // never closed
+    }
+
+    /** Boot 2155, 16:12:41.448: `7F 21 80` once RenScan's session had gone; now it is opened again. */
+    @Test fun notInThisSessionOpensItAgainAndTheReadStays() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(w), 0, 1_000)
+        ecu.ses = false                                                   // the session lapsed in the ECU
+        run(ecu, listOf(w), 1_000, 3_000)
+        assertEquals(2, ecu.sent.count { it == "10C0" })
+        assertTrue(ecu.sent.takeLast(5).all { it != "10C0" })
+        assertEquals("live", w.state)
+    }
+
+    @Test fun theCodesShareTheWatchsSession() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val block = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "17FF00", "GB", emptyMap())
+        val codes = BlockClient(Blocks.ENGINE, s) { block }.also { it.configure(true, 30_000L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(codes, w), 0, 5_000)
+        assertEquals(1, ecu.sent.count { it == "10C0" })
+        assertEquals(4, sig["eng_dtc_n"])
+        assertEquals(listOf("0300", "0300", "0301", "0301"), codes.codes)
+    }
+
+    /** An ECU that refuses the session every time: three tries, a back-off doubled each round, stopped after four. */
+    @Test fun aRefusedSessionStopsByItselfWithoutALoop() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val ecu = S3000().also { it.refuseOpen = true }
+        run(ecu, listOf(w), 0, 3_600_000)                                // an hour
+        assertEquals(EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX, ecu.sent.size)
+        assertTrue(ecu.sent.all { it == "10C0" })
+        assertTrue(s.stopped)
+        assertEquals("stopped", w.state)
+        assertEquals("7F 22", w.lastWhy)
+        // switched on again: it tries again
+        w.configure(false, 150L, 3_600_000, sink); w.configure(true, 150L, 3_600_000, sink)
+        assertSame(EngineSession.OPEN, w.due(3_600_000))
+    }
+
+    /** The session opens, but every read says "not in this session": that is no success, it stops too. */
+    @Test fun anOpenSessionWhoseReadsAreRefusedStopsToo() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val ecu = object { val sent = ArrayList<String>() }
+        var t = 0L
+        while (t < 3_600_000) {
+            val q = w.due(t)
+            if (q == null) { t += 100; continue }
+            ecu.sent += q.hex
+            t += 30
+            w.done(q, if (q === EngineSession.OPEN) ok("50C0") else DiagReply.Negative(0x80), t, sink)
+        }
+        assertTrue(s.stopped)
+        assertTrue("${ecu.sent.size}", ecu.sent.size <= 2 * EngineSession.FAILS_MAX * EngineSession.ROUNDS_MAX)
+    }
+
+    /** Cranking: the ECU may stay silent a while; in the start window ten silences, not three, end a round. */
+    @Test fun aSilentEngineWhileCrankingDoesNotLoseTheStart() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.rpm = { 0.0 }; it.configure(true, 150L, 0, sink) }
+        var t = 0L
+        var silent = 8
+        val sent = ArrayList<String>()
+        while (t < 30_000) {
+            val q = w.due(t)
+            if (q == null) { t += 10; continue }
+            sent += q.hex
+            t += 30
+            val r = if (silent > 0) { silent--; DiagReply.Timeout }
+                    else if (q === EngineSession.OPEN) ok("50C0") else if (q === EngineSession.TP) ok("7E01")
+                    else DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8)
+            w.done(q, r, t, sink)
+        }
+        assertFalse(s.stopped)
+        assertTrue("${sent.take(20)}", sent.count { it == "21A0" } > 20)
+        assertEquals("live", w.state)
+    }
+
+    @Test fun backOffsDoubleAndASuccessClearsThem() {
+        val s = EngineSession()
+        var t = 0L
+        repeat(EngineSession.FAILS_MAX) { s.session(EngineSession.OPEN, DiagReply.Timeout, t) }
+        assertTrue(s.blocked(t + 29_999)); assertFalse(s.blocked(t + 30_000))
+        t = 30_000
+        repeat(EngineSession.FAILS_MAX) { s.session(EngineSession.OPEN, DiagReply.Timeout, t) }
+        assertTrue(s.blocked(t + 59_999)); assertFalse(s.blocked(t + 60_000))
+        t = 90_000
+        s.session(EngineSession.OPEN, ok("50C0"), t)
+        s.read(ok("61A0"), t + 30)
+        assertEquals(0, s.rounds)
+        assertNull(s.need(t + 100))
+        assertSame(EngineSession.TP, s.need(t + 30 + EngineSession.TP_MS))
+        assertSame(EngineSession.OPEN, s.need(t + 30 + EngineSession.EXPIRE_MS))
+    }
+
+    /** Reads only: nothing the engine's clients send writes, clears, resets or drives anything. */
+    @Test fun onlyReadsReachTheEngine() {
+        for (ok in listOf("10C0", "3E01", "21A0", "2180", "17FF00", "1902AF")) assertTrue(ok, EngineSession.readOnly(DdtDecode.parseHex(ok)!!))
+        for (no in listOf("14FF00", "1081", "1001", "1085", "3B0101", "2E0101", "31010203", "300101", "1101", "2701", "3E00", "0110", "2101FF"))
+            assertFalse(no, EngineSession.readOnly(DdtDecode.parseHex(no)!!))
+        // a car file asking the engine's codes with a clear is never sent
+        val bad = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "14FF00", "GB", emptyMap())
+        val codes = BlockClient(Blocks.ENGINE, EngineSession()) { bad }.also { it.configure(true, 30_000L, 0, sink) }
+        assertNull(codes.due(0))
+        // an hour of both clients: every request a read
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val good = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "17FF00", "GB", emptyMap())
+        val c = BlockClient(Blocks.ENGINE, s) { good }.also { it.configure(true, 30_000L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(c, w), 0, 600_000)
+        assertTrue(ecu.sent.size > 1000)
+        for (h in ecu.sent.toSet()) assertTrue(h, EngineSession.readOnly(DdtDecode.parseHex(h)!!))
+    }
+}

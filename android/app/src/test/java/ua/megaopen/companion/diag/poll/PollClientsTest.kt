@@ -24,12 +24,25 @@ class PollClientsTest {
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
-    /** Ask [c] at [now] and answer with [r]; the request asked. */
+    /** Ask [c] at [now] and answer with [r]; the request asked. The engine's session (10 C0, 3E 01) is answered on its own. */
     private fun step(c: PollClient, now: Long, r: (DiagReq) -> DiagReply): DiagReq? {
-        val q = c.due(now) ?: return null
+        var q = c.due(now) ?: return null
+        while (q === EngineSession.OPEN || q === EngineSession.TP) {
+            c.done(q, sesOk(q), now, sink)
+            q = c.due(now) ?: return null
+        }
         c.done(q, r(q), now, sink)
         return q
     }
+
+    /** The S3000's answer to its session requests. */
+    private fun sesOk(q: DiagReq) = if (q === EngineSession.OPEN) ok("50C0") else ok("7E01")
+
+    /** The S3000 in its session: 50 C0, 7E 01, 61 xx for a read. */
+    private fun s3000(q: DiagReq): DiagReply =
+        if (q === EngineSession.OPEN || q === EngineSession.TP) sesOk(q) else DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8)
+
+    private fun isSes(q: DiagReq) = q === EngineSession.OPEN || q === EngineSession.TP
 
     // ---- the climate ------------------------------------------------------------------------
 
@@ -173,10 +186,11 @@ class PollClientsTest {
         while (asked.size < 12) {
             val q = c.due(t)
             if (q == null) { t += 100; continue }
+            if (isSes(q)) { c.done(q, sesOk(q), t, sink); continue }
             asked += q.hex
             t += 40                                                  // the reply 40 ms later
-            c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
-            assertNull(c.due(t + 999))                               // the interval is a floor from the reply
+            c.done(q, s3000(q), t, sink)
+            assertTrue(c.due(t + 999).let { it == null || isSes(it) })   // the interval is a floor from the reply
             t += 1000
         }
         val head = listOf("21A0", "21A1", "21A2")
@@ -192,6 +206,7 @@ class PollClientsTest {
 
     @Test fun engineWatchNeverAsksWhileOneIsOut() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        c.done(EngineSession.OPEN, sesOk(c.due(0)!!), 0, sink)
         val q = c.due(0)!!
         // no reply yet: nothing more, however long (the board's timeout answers it)
         for (t in listOf(150L, 1_000L, 10_000L)) assertNull(c.due(t))
@@ -209,8 +224,9 @@ class PollClientsTest {
         while (t < 10_000) {
             val q = c.due(t)
             if (q == null) { t += 10; continue }
+            if (isSes(q)) { c.done(q, sesOk(q), t, sink); continue }
             t += 50
-            c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+            c.done(q, s3000(q), t, sink)
         }
         val v = c.view(t)
         assertEquals(50L, v.replyMs)
@@ -262,8 +278,9 @@ class PollClientsTest {
             while (t < from + 1000) {
                 val q = c.due(t)
                 if (q == null) { t += 5; continue }
+                if (isSes(q)) { c.done(q, sesOk(q), t, sink); continue }
                 t += 40                                                   // the ECU's reply
-                c.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8), t, sink)
+                c.done(q, s3000(q), t, sink)
                 asked += q.hex
             }
             return asked
@@ -439,7 +456,8 @@ class PollClientsTest {
         assertEquals("9A12 DF031 Squib, 0102", c.codesText())
     }
 
-    @Test fun theEngineIsNeverPutInASessionByItsCodes() {
+    /** The engine's codes never open a session of their own: only through the shared one (EngineSessionTest). */
+    @Test fun theEngineCodesWithoutTheSharedSessionOpenNone() {
         val c = onCar(Blocks.ENGINE).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
         assertEquals("17FF00", step(c, 0) { DiagReply.Negative(0x80) }!!.hex)
         assertNull(c.due(1_000_000))

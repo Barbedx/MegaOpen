@@ -47,7 +47,9 @@ class Poller(
     skip: (Int?) -> Boolean = { false },
 ) {
     private val climate = ClimateClient()
-    val engine = EngineWatchClient(engineReads)
+    /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
+    val engineSession = EngineSession()
+    val engine = EngineWatchClient(engineSession, engineReads)
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
@@ -57,7 +59,8 @@ class Poller(
     )
     val book = SigBook()
 
-    private fun block(def: Blocks.Def) = BlockClient(def) { carBlocks()?.get(def.tx) }
+    private fun block(def: Blocks.Def) =
+        BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }
 
     /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
     val scanned: Boolean get() = carBlocks() != null

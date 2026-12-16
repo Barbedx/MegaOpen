@@ -27,7 +27,12 @@ map; this file is the "where do I look" index for a session in the car.
   **The app's own polls** (DIAG_REQ: climate, UCH, the engine, the blocks,
   the DDT watch; decision 9b) need no switch on the board for the read tier
   on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
-  (the engine on, the others off by default). Everything else, functional
+  (the engine on, the others off by default). **The engine's session**
+  (owner, 2026-12-16, form #412): the app opens `10 C0` on the S3000 always,
+  driving too, keeps it with `3E 01`, and sends it only reads (`21 xx`,
+  `17 FF 00`); refusals or silences stop it by themselves with a doubling
+  back-off, four rounds at most (`android/.../diag/poll/EngineSession.kt`).
+  This S3000 answers reads only inside `10 C0` (boot 2155). Everything else, functional
   0x7DF, the modify tier (arming needs it) and every ELM session (an external
   app: pyren, Car Scanner) only with **the OBD adapter switch** on
   (`diag/obd`, off by default), else `obd_off`.

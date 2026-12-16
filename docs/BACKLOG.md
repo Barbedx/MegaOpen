@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 (car, 2.0.2, mo-4580 boot 2155): this S3000 answers its reads
+  only in `10 C0`; the board's stop-frame asks in the default session.**
+  Ring: 16:10:14.532 `7E8 03 7F 17 80` and 16:12:41.448 `7F 21 80` once
+  RenScan's session had gone; every `21 xx` and `17 FF 00` answered inside
+  `10 C0` (16:09:33..16:12:12). The app opens the session now
+  (fix/engine-session, owner's form #412); the board's `EngStop` still sends
+  `17 FF 00` alone, so its blackbox reply will be `7F 17 80` (or nothing,
+  as on 2026-12-15 before the 8-byte frames). Where: `src/diag/EngStop.*`,
+  CLAUDE.md's stop-frame rule (a board change needs the owner's word too).
+
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
     --headless` (swiftshader) three times out of three about 20 s after the
