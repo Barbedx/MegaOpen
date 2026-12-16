@@ -5,10 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-17
+
 ### Added
+<!-- feat/misfire-rate (#419, «Опитування блоків»): its line goes here when it is merged -->
+- **Misfires and the engine's lamp** (#452): the board reports the ECU's MIL from 0x551 (`/api/diag` `mil`, `milBlinks`, `milBlinkMs`); the app reads the misfire flags by cylinder (`21 A6`, every third engine cycle). Each misfire and each change of the lamp is a line in the car's journal and a pin on its map, and the drive counts them by cylinder (only the ECU's flags are counted: the S3000 keeps no misfire counter).
 - **The app records the head unit's GPS track** next to its own log, for matching a fault to the stretch of road and replaying the drive: a row a second while moving, one in 15 s on a stop (time on the same clock as the board's lines and the CAN, place, accuracy, GPS speed, course, altitude), to the private logs repository only (`hu-XXXXXX/<day>/<run>/gps-NNN.csv`, format in `docs/design/gps-track.md`). The location permission is asked once at the first start; without it nothing is recorded and nothing else changes. Settings › Permissions has a «Location» row.
 - **The car's page on GitHub**: the app keeps `LATEST.md` in the board's folder of the private logs repository: the last drive (map, charts, summary), the engine's fault codes, the journal (lamps lit and gone, alerts, oil level, refuels, voltage dips, codes appearing and going, start and end; each with its pin on the map and the raw log; earlier drives as links to their own pages) and every value of the car with when and where it came from. Each drive also leaves `track.geojson` / `events.geojson` (GitHub draws the map) and `charts.svg`. Sent every 15 min while driving and when a drive ends; nothing public (`docs/design/latest-page.md`).
 - **Plugging the board into a PC offers the car's page**: with a GitHub token for a private logs repository (and the logs on), the app sets the board's new setting `usbPage` to that car's `LATEST.md`; Chrome's notification on the PC then opens it (from the next plug-in). No token, the logs off, or a public repository: the project's page as before. Only the address goes to the board, never the token (`src/link/UsbPage.*`, served by the link's one wrap of the core's vendor request, #428's; the recovery image keeps the project's page).
+- **The car's diagnostic site from its logs** (`web/diag`, not in the board or the app): timeline, pivot, log, the GPS track on OpenStreetMap, fuel from the engine ECU's counter, and Companion's `app.json` edited from it; deployed to Cloudflare Pages by `tools/webdiag_deploy.py`. `tools/latest_from_logs.py` builds the car's page from the logs already in the repository.
+
+### Fixed
+- **Updating the board over USB from Windows** (#428): the recovery image keeps the new image in PSRAM and writes the flash only at the end (a flash write during the transfer wedged the link); a link wedged under a transfer is freed by leaving the bus for 2 s, and the transfer goes on from what the board already has instead of starting over; REBOOT's answer is no longer lost; ClearFeature(HALT) on the link resets its data toggle. Bench: 26 updates out of 26, the rare break on the bus (about 1 in 26) now costs a reconnect.
 
 ## [2.0.3] - 2026-12-16
 
