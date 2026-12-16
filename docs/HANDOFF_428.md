@@ -115,3 +115,14 @@ Next, after the replug:
   write; fix B in): tells ISR latency from the flash chip itself;
 - 26 quick rounds of the branch: halts may still show (`[usb_link] ...
   cleared`), but no RETRY and no `checking what comes back`.
+
+## Rule: the board does not answer -> MO-UsbHealForce first
+
+Owner, 2026-12-16: never ask the owner to replug. A board missing from USB,
+"Unknown USB Device", or present but dead (serial string unreadable, no
+HELLO: the EP0 STALL of session 2): `schtasks /run /tn MO-UsbHealForce`,
+wait 15 s, `usb_link.py hello`; still dead: `schtasks /run /tn
+MO-UsbHealForceCtl`. Log `C:\ProgramData\mo-usb-heal\log.txt`. Only when
+both left it dead: one line to the orchestrator. The tasks come from
+`tools/bench/install-usb-heal.ps1` (once, as admin:
+`C:\Users\Andru\Downloads\mo-usb-heal-force-install.cmd`).
