@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same, byte for byte but for line ends in `index.html`.
+
 ## [2.0.2] - 2026-12-16
 
 From the first drive with 2.0.1 (boot 2151) and the owner's asks. The main image and the app come through the app as usual; the recovery's new entry (three quick power cycles) reaches a board only with the `-factory` parts over USB.

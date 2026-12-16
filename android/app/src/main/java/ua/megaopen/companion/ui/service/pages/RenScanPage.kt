@@ -38,7 +38,7 @@ import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 
 /**
- * «Діагностика»: RenScan (`../pyren-web`, pyren in TypeScript) from the app's assets in a
+ * «Діагностика»: RenScan (`android/renscan`, pyren in TypeScript) from the app's assets in a
  * WebView (docs/design/renscan-in-companion.md). The page reaches the car only through
  * `window.MODiag` ([RenScanHost]); it has no network: every GET of its one origin is an asset,
  * anything else is refused.
@@ -118,7 +118,7 @@ private class Assets(private val ctx: Context) : WebViewClient() {
     }
 }
 
-/** `window.MODiag` (the contract: pyren-web `src/transport/companionBridge.ts`). Called on WebView's own thread. */
+/** `window.MODiag` (the contract: `android/renscan/src/transport/companionBridge.ts`). Called on WebView's own thread. */
 private class Bridge(
     private val host: RenScanHost, private val io: CoroutineScope, private val theme: String,
     private val onDepth: (Int) -> Unit, private val js: (String) -> Unit,

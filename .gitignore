@@ -25,3 +25,7 @@ android/carview/src/main/assets/carview/owner.json
 
 # tools/benchsim_page.py output, written by every env:benchsim build
 src/benchsim/gen/
+
+# The «Діагностика» page (android/renscan): its packages and its build, never tracked.
+/android/renscan/node_modules/
+/android/renscan/dist/
