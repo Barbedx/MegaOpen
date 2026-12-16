@@ -23,6 +23,13 @@ class SettingsLogTest {
         ), Settings.changes(before, after, Settings.PAGE))
     }
 
+    /** «Читати VIN і номери деталей» switched: one line, was -> now, like every setting. */
+    @Test fun theIdentitiesSwitchIsLoggedWasNow() {
+        assertEquals(listOf("app setting readIds: true -> false (page, stored)"),
+            Settings.changes(mapOf("readIds" to true), mapOf("readIds" to false), Settings.PAGE))
+        assertTrue(Settings.Values().readIds)                                                  // on by default
+    }
+
     @Test fun nothingChangedSaysNothing() {
         val m = mapOf("volume" to 80)
         assertEquals(emptyList<String>(), Settings.changes(m, m, Settings.GITHUB))

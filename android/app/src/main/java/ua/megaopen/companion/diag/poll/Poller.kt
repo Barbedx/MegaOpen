@@ -50,13 +50,15 @@ class Poller(
     /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
     climateReads: () -> List<Ddt.Request> = { emptyList() },
     uchReads: () -> List<Ddt.Request> = { emptyList() },
+    /** «Читати VIN і номери деталей» (Settings.readIds). */
+    readIds: () -> Boolean = { true },
 ) {
     private val climate = ClimateClient().also {
-        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate")
+        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate", readIds)
         it.onParams = { l -> record(l) }
     }
     private val indicators = IndicatorsClient().also {
-        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch")
+        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch", readIds)
         it.onParams = { l -> record(l) }
     }
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
@@ -91,6 +93,7 @@ class Poller(
         // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
         engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
         engine.onParams = { record(it) }
+        engine.readIds = readIds
     }
 
     private val _config = MutableStateFlow(PollConfig())

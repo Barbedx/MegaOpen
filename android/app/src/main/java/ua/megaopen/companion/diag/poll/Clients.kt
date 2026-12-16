@@ -364,8 +364,10 @@ class EngineWatchClient(
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
+    /** «Читати VIN і номери деталей» (Settings.readIds): off, the identities leave the rotation and the log. */
+    var readIds: () -> Boolean = { true }
     /** Every parameter read, decoded, as [ParamLog] lines (the app's own log, not the board's). */
-    val params = ParamLog()
+    val params = ParamLog(readIds = { readIds() })
     var onParams: (String) -> Unit = {}
 
     /** The reads of the cycle under way ([pick]); a cycle: A0, A1, A2, A6 when due, one of the rest. */
@@ -411,7 +413,7 @@ class EngineWatchClient(
 
     override fun notAnswered(now: Long) { outstanding = false; sesOut = null }
 
-    private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE }
+    private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
         .sortedBy { HEAD.indexOf(it.bytes).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
     /**
@@ -423,9 +425,9 @@ class EngineWatchClient(
     private fun pick(start: Boolean, now: Long): Ddt.Request? {
         while (true) {
             val q = cycle.removeFirstOrNull() ?: break
-            if (q.bytes !in dropped) return q
+            if (q.bytes !in dropped && (readIds() || q.bytes !in ParamLog.PRIVATE)) return q
         }
-        val all = order().filter { it.bytes !in dropped }
+        val all = order().filter { it.bytes !in dropped && (readIds() || it.bytes !in ParamLog.PRIVATE) }
         if (all.isEmpty()) return null
         cycle.addAll(all.filter { it.bytes in HEAD })
         val every = if (now < hotUntil) 1 else MISFIRE_EVERY

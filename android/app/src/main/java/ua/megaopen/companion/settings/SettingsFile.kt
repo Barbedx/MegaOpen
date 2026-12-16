@@ -17,7 +17,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  *
  * ```
  * { "v": 3, "voiceOn", "autostart", "voiceLang", "volume", "others", "pre",
- *   "notify", "window", "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
+ *   "notify", "window", "readIds", "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
  *   "car": {paint, finish, rims, head, position, autoPip, demo, body, doorWhen, doorSize,
  *           doorCarOnly, doorOpacity, pageOpacity, plate: {text, country} | null, slotCar, road, dev},
  *   "gfx": {GfxConfig.toJson()}, "itpms": {watchPct, lowPct, learnKm}, "overview": [set id…] }
@@ -58,7 +58,7 @@ object SettingsFile {
             .put("v", VERSION)
             .put("voiceOn", v.voiceOn).put("autostart", v.autostart)
             .put("voiceLang", v.voiceLang).put("volume", v.volume).put("others", v.others).put("pre", v.pre)
-            .put("notify", v.notify).put("window", v.window)
+            .put("notify", v.notify).put("window", v.window).put("readIds", v.readIds)
             .put("off", JSONArray(v.off.sorted()))
             .put("phrases", phrases).put("repeat", repeat)
             .put("car", car)
@@ -107,6 +107,7 @@ object SettingsFile {
             pre = o.bool("pre", b.pre),
             notify = o.bool("notify", b.notify),
             window = o.bool("window", b.window),
+            readIds = o.bool("readIds", b.readIds),
             off = off, phrases = phrases, repeat = repeat,
             car = car, gfx = gfx, itpms = itpms, overview = overview,
         )

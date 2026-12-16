@@ -103,6 +103,12 @@ class Settings(ctx: Context, scope: CoroutineScope) {
          * This device's own (SettingsFile.DEVICE_KEYS).
          */
         val obdOn: Boolean = false,
+        /**
+         * «Читати VIN і номери деталей» (owner 2026-12-17): the ECUs' identities (`2180` part
+         * numbers, `2181` the VIN, `2184` traceability) in the poller's rotations and the app's
+         * log. On, as before 2.0.3; off: not asked, not written (diag/poll/ParamLog.PRIVATE).
+         */
+        val readIds: Boolean = true,
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -135,6 +141,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
+            readIds = p[READ_IDS] ?: true,
             car = CarLook.read(p),
             gfx = GfxConfig.decode(p[GFX]),
             gfxClass = DeviceClass.Stored.decode(p[GFX_CLASS]),
@@ -185,6 +192,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
+    suspend fun setReadIds(v: Boolean) = edit { it[READ_IDS] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
     suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
     suspend fun setGfxClass(v: DeviceClass.Stored) = edit(MEASURED) { it[GFX_CLASS] = v.encode() }
@@ -221,7 +229,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
         p[VOICE_ON] = v.voiceOn; p[AUTOSTART] = v.autostart
         p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
-        p[NOTIFY] = v.notify; p[WINDOW] = v.window
+        p[NOTIFY] = v.notify; p[WINDOW] = v.window; p[READ_IDS] = v.readIds
         for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
         for ((sig, s) in v.phrases) if (s.isNotBlank()) p[stringPreferencesKey(SAY + sig)] = s.trim()
         for ((sig, s) in v.repeat) p[intPreferencesKey(REP + sig)] = s.coerceIn(0, 600)
@@ -290,6 +298,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val PENDING = stringPreferencesKey("pendingTag")
         val NOTIFY = booleanPreferencesKey("notify")
         val WINDOW = booleanPreferencesKey("window")
+        val READ_IDS = booleanPreferencesKey("readIds")
         val ITPMS_WATCH = doublePreferencesKey("itpmsWatchPct")
         val ITPMS_LOW = doublePreferencesKey("itpmsLowPct")
         val ITPMS_LEARN_KM = intPreferencesKey("itpmsLearnKm")

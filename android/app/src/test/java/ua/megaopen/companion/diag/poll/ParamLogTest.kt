@@ -8,7 +8,6 @@ import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.diag.DiagReply
-import java.io.File
 
 /**
  * Every parameter in the rotations to the app's own log (#452): the engine's, the climate's and
@@ -25,7 +24,7 @@ class ParamLogTest {
 
     /** (tx, the file's request, the reply) of every 21 xx the ring holds that its file knows. */
     private val ring: List<Triple<String, Ddt.Request, ByteArray>> by lazy {
-        File("src/test/resources/ring-2155-replies.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { l ->
+        requireNotNull(javaClass.classLoader?.getResource("ring-2155-replies.txt")) { "the fixture is not on the test classpath" }.readText().lines().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { l ->
             val (tx, q, hex) = l.split(' ')
             val req = files[tx]?.requests?.firstOrNull { it.bytes == q } ?: return@mapNotNull null
             Triple(tx, req, DdtAsset.bytes(hex))
@@ -65,16 +64,29 @@ class ParamLogTest {
         assertTrue(log.lines("21A0", DdtDecode.decode(revved, q), 24_000 + ParamLog.FULL_MS).first().contains("(all)"))
     }
 
-    /** The identities (2180 part numbers, 2181 the VIN, 2184 traceability): not read in any rotation, never written. */
-    @Test fun theIdentitiesAreNeitherReadNorWritten() {
-        assertTrue(ParamLog("engine").lines("2181", listOf(), 0).isEmpty())
+    /**
+     * «Читати VIN і номери деталей» (Settings.readIds; owner 2026-12-17): on (the default, as
+     * before 2.0.3) the identities (2180 part numbers, 2181 the VIN, 2184 traceability) are read
+     * in the rotations and written; off, neither.
+     */
+    @Test fun theIdentitiesFollowTheOwnersSwitch() {
+        val vin = engine.requests.first { it.bytes == "2181" }
+        val reply = DdtAsset.bytes("6181" + "00".repeat(20))
+        val values = DdtDecode.decode(reply, vin)
+        assertTrue(ParamLog("engine").lines("2181", values, 0).isNotEmpty())                    // on by default
+        assertTrue(ParamLog("engine", readIds = { false }).lines("2181", values, 0).isEmpty())
         for (f in files.values) {
-            val r = ReadRotation({ f.requests }, emptySet(), "x")
-            val seen = (1..200).mapNotNull { r.next()?.bytes }.toSet()
-            assertTrue(seen.none { it in ParamLog.PRIVATE })
+            val on = ReadRotation({ f.requests }, emptySet(), "x")
+            val off = ReadRotation({ f.requests }, emptySet(), "x") { false }
+            val seenOn = (1..200).mapNotNull { on.next()?.bytes }.toSet()
+            val seenOff = (1..200).mapNotNull { off.next()?.bytes }.toSet()
+            assertTrue("${f.head.file}: $seenOn", seenOn.any { it in ParamLog.PRIVATE })
+            assertTrue("${f.head.file}: $seenOff", seenOff.none { it in ParamLog.PRIVATE })
         }
-        val asked = rotation(120_000).first.keys
-        assertTrue("$asked", asked.none { it in ParamLog.PRIVATE })
+        val (askedOn, loggedOn) = rotation(120_000)
+        assertTrue("$askedOn", askedOn.keys.containsAll(listOf("2180", "2181")) && loggedOn.keys.contains("2181"))
+        val (askedOff, loggedOff) = rotation(120_000, readIds = false)
+        assertTrue("$askedOff", askedOff.keys.none { it in ParamLog.PRIVATE } && loggedOff.keys.none { it in ParamLog.PRIVATE })
     }
 
     /**
@@ -82,21 +94,26 @@ class ParamLogTest {
      * the identities comes round and is logged; run 20 times, the same counts every time.
      */
     @Test fun everyEngineReadComesRoundTheSameEveryRun() {
-        val want = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE }.map { it.bytes }.toSet()
-        assertEquals(16, want.size)                                       // 18 reads less 2180, 2181
+        val want = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") }.map { it.bytes }.toSet()
+        assertEquals(18, want.size)                                       // the identities too: the switch is on by default
         val first = rotation(180_000)
-        repeat(20) { assertEquals(first, rotation(180_000)) }
+        repeat(20) { i -> val again = rotation(180_000); assertEquals("run ${i + 2}: asked ${first.first} vs ${again.first}; logged ${first.second} vs ${again.second}", first, again) }
         val (asked, logged) = first
         assertEquals(want, asked.keys)
         assertEquals(want, logged.keys)
-        assertEquals(197, asked["21A0"])                                  // 1.09/s on this clock
+        // invariants: A0 every cycle (0.8-1.4/s at the 150 ms floor), A6 a third of it, the others round robin
+        val a0 = asked.getValue("21A0")
+        assertTrue("A0 $a0 in 180 s", a0 / 180.0 in 0.8..1.4)
+        for (r in listOf("21A1", "21A2")) assertTrue("$r ${asked[r]} vs A0 $a0", kotlin.math.abs(asked.getValue(r) - a0) <= 1)   // a cycle cut at the end
+        assertTrue("A6 ${asked["21A6"]}", kotlin.math.abs(asked.getValue("21A6") * 3 - a0) <= 3)
         val rest = asked.filterKeys { it !in setOf("21A0", "21A1", "21A2", "21A6") }
-        assertTrue("$rest", rest.values.all { it in 15..18 })              // each of the 12 others ~every 11 s
+        assertTrue("$rest", rest.values.max() - rest.values.min() <= 1)    // each in turn
+        assertTrue("$rest", kotlin.math.abs(rest.values.sum() - a0) <= 1)  // one of them a cycle
     }
 
     /** The engine watch for [ms] on the virtual clock: requests and logged lines by request. */
-    private fun rotation(ms: Long): Pair<Map<String, Int>, Map<String, Int>> {
-        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+    private fun rotation(ms: Long, readIds: Boolean = true): Pair<Map<String, Int>, Map<String, Int>> {
+        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.readIds = { readIds }; it.configure(true, 150L, 0, SigSink { _, _ -> }) }
         val logged = sortedMapOf<String, Int>()
         w.onParams = { l -> logged.merge(l.substringAfter("engine ").substringBefore(' ').substringBefore(':'), 1, Int::plus) }
         val asked = sortedMapOf<String, Int>()
@@ -108,7 +125,8 @@ class ParamLogTest {
             val r = when {
                 q === EngineSession.OPEN -> DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
                 q === EngineSession.TP -> DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
-                else -> { asked.merge(q.hex, 1, Int::plus); DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(70) { (t / 1000 + it).toByte() }, 0x7E8) }
+                // values that move (so the log has changes), but no misfire flag in 21 A6 (else it is read every cycle)
+                else -> { asked.merge(q.hex, 1, Int::plus); DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(70) { if (q.hex == "21A6") 0 else (t / 1000 + it).toByte() }, 0x7E8) }
             }
             w.done(q, r, t, SigSink { _, _ -> })
         }

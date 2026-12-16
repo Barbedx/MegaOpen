@@ -19,7 +19,7 @@ class ReadRotationTest {
     @Test fun theClimateReadsOneOfItsOtherReadsEachPassAllInTurnNoSession() {
         val c = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
         val lines = ArrayList<String>()
-        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate")
+        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate") { false }   // the identities off: see ParamLogTest
         c.onParams = { lines += it }
         val asked = ArrayList<String>()
         var t = 0L
@@ -38,7 +38,7 @@ class ReadRotationTest {
 
     @Test fun theUchReadsOneMoreInsideThePassSessionOnlyStanding() {
         val ind = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
-        ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")
+        ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch") { false }
         val asked = ArrayList<String>()
         var t = 0L
         while (t < 95_000) {
@@ -56,14 +56,40 @@ class ReadRotationTest {
         assertEquals(null, moving.due(0))                                                 // driving: no session, no reads
     }
 
-    @Test fun aRefusedReadLeavesTheRotation() {
+    @Test fun aRefusedReadLeavesTheRotationSaidOnce() {
         val r = ReadRotation({ clim.reads }, setOf("21C1"), "climate")
         val q = r.next()!!
-        r.done(q, DiagReply.Negative(0x12), 0)
+        assertEquals(listOf("climate ${q.bytes}: refused (7F 12), dropped from rotation"), r.done(q, DiagReply.Negative(0x12), 0))
         assertTrue((1..20).mapNotNull { r.next()?.bytes }.none { it == q.bytes })
     }
 
-    /** The price: one more climate read a pass (every 5 s) and one more UCH read a pass (30 s) cost the engine's A0 < 2 %. */
+    /** A read that never answers: three silences in a row, one line, out of the rotation; an answer between resets the count. */
+    @Test fun aSilentReadLeavesTheRotationAfterThreeSaidOnce() {
+        val r = ReadRotation({ clim.reads }, setOf("21C1"), "climate")
+        val q = r.next()!!
+        assertTrue(r.done(q, DiagReply.Timeout, 0).isEmpty())
+        assertTrue(r.done(q, DiagReply.Timeout, 1).isEmpty())
+        r.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes.substring(2).toInt(16).toByte()) + ByteArray(30), 0), 2)   // an answer: from 0 again
+        assertTrue(r.done(q, DiagReply.Timeout, 3).isEmpty())
+        assertTrue(r.done(q, DiagReply.Timeout, 4).isEmpty())
+        assertEquals(listOf("climate ${q.bytes}: no answer 3 times, dropped from rotation"), r.done(q, DiagReply.Timeout, 5))
+        assertTrue((1..20).mapNotNull { r.next()?.bytes }.none { it == q.bytes })
+        // the climate client hands its extra read's silence to the rotation: the line reaches its log
+        val c = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        val lines = ArrayList<String>()
+        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate")
+        c.onParams = { lines += it }
+        var t = 0L
+        while (t < 120_000) {
+            val x = c.due(t)
+            if (x == null) { t += 50; continue }
+            t += 30
+            c.done(x, if (x.hex == "21C2") DiagReply.Timeout else ok(x), t, sink)
+        }
+        assertEquals(1, lines.count { it == "climate 21C2: no answer 3 times, dropped from rotation" })
+    }
+
+    /** The price: one more climate read a pass (every 5 s) and one more UCH read a pass (30 s) take at most a slot each from the engine. */
     @Test fun theRotationsCostTheEngineLittle() {
         fun a0(withRest: Boolean): Int {
             val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
@@ -90,7 +116,9 @@ class ReadRotationTest {
             return n
         }
         val without = a0(false); val with = a0(true)
-        assertTrue("A0 $without -> $with in 5 min", with >= 0.98 * without)
+        // each extra read can take at most one engine slot: in 5 min ~60 climate passes and ~10 UCH ones
+        assertTrue("A0 $without -> $with in 5 min", without - with <= 60 + 10)
+        assertTrue("A0 $without -> $with in 5 min", with >= 0.8 * without)
         println("rotations' price: A0 $without -> $with in 5 min (${"%.1f".format(100.0 * (without - with) / without)} %)")
     }
 }

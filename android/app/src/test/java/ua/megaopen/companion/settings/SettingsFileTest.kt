@@ -40,6 +40,7 @@ class SettingsFileTest {
         "repeat" to base.copy(repeat = mapOf("door" to 30, "oil" to 0)),
         "notify" to base.copy(notify = false),
         "window" to base.copy(window = false),
+        "readIds" to base.copy(readIds = false),
         "car.paint" to base.copy(car = car.copy(paint = -15132391)),
         "car.finish" to base.copy(car = car.copy(finish = Finish.PEARL)),
         "car.rims" to base.copy(car = car.copy(rims = 12345)),
