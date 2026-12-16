@@ -182,7 +182,13 @@ class AppGraph(app: Application) {
     /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
-            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say,
+            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say, record = { huLog.line(it) },
+            climateReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "climate" }.file)?.reads ?: emptyList() },
+            uchReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "uch" }.file)?.reads ?: emptyList() },
+            pollOn = { settings.values.value.pollOn },
+            setPollOn = { id, on -> scope.launch { settings.setPollOn(id, on) } },
+            ids = { settings.values.value.ids },
+            settingsLoaded = { settings.values.value.loaded },
             carBlocks = carBlocks::get,
             standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },

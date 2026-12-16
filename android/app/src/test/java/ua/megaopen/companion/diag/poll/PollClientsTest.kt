@@ -301,10 +301,15 @@ class PollClientsTest {
         assertTrue(second(70_000).size in 4..6)
     }
 
-    @Test fun aRefusedEngineReadLeavesTheRotation() {
+    /** A refused engine read stays in the rotation (owner 2026-12-17: no read leaves by itself), said in the log. */
+    @Test fun aRefusedEngineReadStaysAndIsLogged() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
+        val lines = ArrayList<String>()
+        c.onParams = { lines += it }
         assertEquals("21A0", step(c, 0) { DiagReply.Negative(0x12) }!!.hex)
-        repeat(6) { i -> assertTrue(step(c, 1000L * (i + 1)) { q -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0) }!!.hex != "21A0") }
+        assertEquals(listOf("engine 21A0: refused (7F 12)"), lines)
+        val asked = (1..6).map { i -> step(c, 1000L * i) { q -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0) }!!.hex }
+        assertTrue("$asked", "21A0" in asked)                                  // the next cycle asks it again
     }
 
     // ---- a block --------------------------------------------------------------------------------

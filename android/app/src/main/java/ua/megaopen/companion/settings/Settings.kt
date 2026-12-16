@@ -103,6 +103,17 @@ class Settings(ctx: Context, scope: CoroutineScope) {
          * This device's own (SettingsFile.DEVICE_KEYS).
          */
         val obdOn: Boolean = false,
+        /**
+         * «Опитування блоків» (owner 2026-12-17): the owner's «читати» per poll source
+         * (diag/poll/PollConfig.IDS, keys `poll_<id>`); a source not in it has its default
+         * (PollConfig: the engine and the climate on, the rest off).
+         */
+        val pollOn: Map<String, Boolean> = emptyMap(),
+        /**
+         * The blocks whose identities (`2180` part numbers, `2181` the VIN, `2184` traceability,
+         * a block's `21 80`) are read and written (keys `ids_<block>`): none by default.
+         */
+        val ids: Set<String> = emptySet(),
     ) {
         fun repeatOf(sig: String, default: Int) = repeat[sig] ?: default
     }
@@ -115,7 +126,11 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val off = HashSet<String>()
         val say = HashMap<String, String>()
         val rep = HashMap<String, Int>()
+        val poll = HashMap<String, Boolean>()
+        val ids = HashSet<String>()
         for ((k, v) in p.asMap()) {
+            if (k.name.startsWith(POLL) && v is Boolean) poll[k.name.removePrefix(POLL)] = v
+            if (k.name.startsWith(IDS) && v == true) ids += k.name.removePrefix(IDS)
             if (k.name.startsWith(REP) && v is Int) rep[k.name.removePrefix(REP)] = v
             if (k.name.startsWith(OFF) && v == true) off += k.name.removePrefix(OFF)
             if (k.name.startsWith(SAY) && v is String && v.isNotBlank()) say[k.name.removePrefix(SAY)] = v
@@ -135,6 +150,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             repeat = rep,
             notify = p[NOTIFY] ?: true,
             window = p[WINDOW] ?: true,
+            pollOn = poll,
+            ids = ids,
             car = CarLook.read(p),
             gfx = GfxConfig.decode(p[GFX]),
             gfxClass = DeviceClass.Stored.decode(p[GFX_CLASS]),
@@ -185,6 +202,10 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
+    /** «Опитування блоків»: [id]'s «читати» (a PollConfig id). */
+    suspend fun setPollOn(id: String, v: Boolean) = edit { it[booleanPreferencesKey(POLL + id)] = v }
+    /** «Опитування блоків»: [block]'s identities read and written, or not. */
+    suspend fun setIds(block: String, v: Boolean) = edit { it[booleanPreferencesKey(IDS + block)] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
     suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
     suspend fun setGfxClass(v: DeviceClass.Stored) = edit(MEASURED) { it[GFX_CLASS] = v.encode() }
@@ -218,10 +239,12 @@ class Settings(ctx: Context, scope: CoroutineScope) {
      * [Values.loaded] are not touched. Used by cloud/AppSync when it takes the board's copy.
      */
     suspend fun replace(v: Values) = edit(GITHUB) { p ->
-        p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
+        p.asMap().keys.filter { k -> listOf(OFF, SAY, REP, POLL, IDS, "car_").any { k.name.startsWith(it) } }.forEach { p.remove(it) }
         p[VOICE_ON] = v.voiceOn; p[AUTOSTART] = v.autostart
         p[LANG] = v.voiceLang; p[VOLUME] = v.volume.coerceIn(0, 100); p[OTHERS] = v.others; p[PRE] = v.pre
         p[NOTIFY] = v.notify; p[WINDOW] = v.window
+        for ((id, on) in v.pollOn) p[booleanPreferencesKey(POLL + id)] = on
+        for (b in v.ids) p[booleanPreferencesKey(IDS + b)] = true
         for (sig in v.off) p[booleanPreferencesKey(OFF + sig)] = true
         for ((sig, s) in v.phrases) if (s.isNotBlank()) p[stringPreferencesKey(SAY + sig)] = s.trim()
         for ((sig, s) in v.repeat) p[intPreferencesKey(REP + sig)] = s.coerceIn(0, 600)
@@ -303,6 +326,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"
+        const val POLL = "poll_"
+        const val IDS = "ids_"
     }
 }
 

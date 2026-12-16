@@ -26,6 +26,50 @@ where.
   (192) in all three; `test_the_usb_page_takes_a_github_address_whole` reads a
   120-character value back whole.
 
+- **2026-12-17: the UCH's other reads carry the key's codes; decision owed.**
+  Checked ParamLog's identity filter on the DDT files' item names
+  (`UCH_84_J84_05_00`, the climate's, the S3000's; the logs hold no UCH
+  rotation line yet, none of `Barbedx/megaopen-logs` holds a VIN). The VIN,
+  badge numbers, SkId, serials, traceability were caught; not caught until
+  this fix: «Code APV» (2108, 210A: the immobiliser's after-sales code),
+  «SSPP Code apprentissage APV» (216F), «Ident dernier transpondeur lu»
+  (21A9), «Code verrou _84» (21AA), «VSC Code_IDE» (2108), the tyre valves'
+  «SSPP Identity roueN» (2161). Now they follow the ids switch (off by
+  default). Open: with the UCH's identities on, the APV code goes to the log
+  like the VIN; the key badge (210B/210C) is never read. Decided
+  2026-12-17 (form #425, the recommendation): 210A and 216F are never read
+  either (`ParamLog.SECRET`); the APV value inside 2108 and the rest stay
+  under the ids switch. Then (orchestrator, 2026-12-17): the «Code APV»
+  value inside 2108 is never written either (`ParamLog.isSecretItem`).
+  Found then: 2108 also has «VSC PSWTag» (likely the transponder's password
+  tag), written until then even with the ids off. Decided (orchestrator,
+  2026-12-17): a key secret, never written; so is 21AA's «Code verrou _84»
+  (`ParamLog.SECRET_ITEMS`). The logs repo
+  is private (`private: true`, checked 2026-12-17); HuLog does not check it
+  as Outbox does for positions (feat/misfire-rate, `ParamLog.kt`).
+- **2026-12-17: the engine's rotation read its VIN (`21 81`) since 2.0.3**
+  (the raw reply in the CAN ring). Owner: one plain config, no crutches.
+  Companion, Settings › «Опитування блоків»: per block «читати» (the engine
+  and the climate on by default, the rest off) and its identities (VIN,
+  part numbers: `2180`/`2181`/`2184`, a block's `21 80`), off by default;
+  in the settings log and the app's file; «Моніторинг» switches the same.
+  Nothing leaves a rotation by itself any more: a silence or a refusal is a
+  line in the log (feat/misfire-rate).
+- **2026-12-17 (#452): every engine parameter to the app's log; no misfire
+  counter in the bases.** pyren 10088 (INJ_S3000 _A791_44_A): 151 parameters
+  and states, all on `21 xx`; for misfires only the four cylinder flags of
+  `21 A6` (E060/E074/E075/E076). DDT S3000_A791: 18 reads `21 xx`, 464
+  items; `21 A7` byte 22 «Taux misfire» (DDT: the end-of-line test's rate)
+  and bytes 20-21 «Compteur PMH diag misfire»: on the car (boot 2155,
+  16:10:00-16:12:15) the TDC counter climbed 11323 -> 14366 (~22.5/s at
+  idle) and the rate stayed 0; a "reset with rate 1" at 16:12:15 was a reply
+  put together from the next 21 80's frames (its bytes carry "A791"), not the
+  ECU's. So no counter; the flags stay the count. On feat/misfire-rate: each
+  decoded read goes to the app's own log (HuLog, not the board's ring), one
+  line per request at most every 10 s with what changed, all every 5 min
+  (ParamLog); «Моніторинг» shows the trip's detections by cylinder with the
+  flags' limit. The rotation was already all 18 reads (A0/A1/A2 every cycle,
+  A6 every third, one of the rest each: each of the rest ~every 12 s).
 
 - **2026-12-16 — #428, USB losses on Windows (branch `fix/usb-windows-losses`,
   bench mo-8428, logs `D:/mo-build/c428/`).**

@@ -44,11 +44,31 @@ class Poller(
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
     rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
+    /** The app's own log alone (HuLog): the engine's parameters, too many for the board's ring. */
+    private val record: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
     skip: (Int?) -> Boolean = { false },
+    /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
+    climateReads: () -> List<Ddt.Request> = { emptyList() },
+    uchReads: () -> List<Ddt.Request> = { emptyList() },
+    /** «Опитування блоків»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
+    private val pollOn: () -> Map<String, Boolean> = { emptyMap() },
+    /** ... and where a switch goes (Settings.setPollOn), from «Моніторинг» too. */
+    private val setPollOn: (String, Boolean) -> Unit = { _, _ -> },
+    /** «Опитування блоків»: the blocks whose identities are read (Settings.ids), none by default. */
+    ids: () -> Set<String> = { emptySet() },
+    /** The app's settings are read (Settings.Values.loaded): only then is poll.json's old «on» moved. */
+    private val settingsLoaded: () -> Boolean = { true },
 ) {
-    private val climate = ClimateClient()
+    private val climate = ClimateClient().also {
+        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
+        it.onParams = { l -> record(l) }
+    }
+    private val indicators = IndicatorsClient().also {
+        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch") { "uch" in ids() }
+        it.onParams = { l -> record(l) }
+    }
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
     val engineSession = EngineSession()
     /** The trip's misfires, kept beside the poll file so a restart mid-trip goes on counting. */
@@ -62,7 +82,7 @@ class Poller(
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
     private val sched = PollScheduler(
-        listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map(::block) + watch,
+        listOf(engineCodes, engine, indicators, climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
         onQuiet = { if (engineSession.quiet(it)) misfire.endTrip() },
@@ -88,6 +108,9 @@ class Poller(
             say(it.text() + "; trip by cylinder " + engine.misfire.summary())
             _misfires.tryEmit(it)
         }
+        engine.onParams = { record(it) }
+        engine.readIds = { "engine" in ids() }
+        for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
     }
 
     private val _config = MutableStateFlow(PollConfig())
@@ -106,10 +129,12 @@ class Poller(
 
     /** Switch [id] / set its interval; false: the poller has no such id or the interval is out of range. */
     fun set(id: String, on: Boolean?, intervalMs: Long?): Boolean {
+        if (id !in PollConfig.IDS) return false
         var c = _config.value
-        if (on != null) c = c.withOn(id, on) ?: return false
         if (intervalMs != null) c = c.withInterval(id, intervalMs) ?: return false
-        save(c)
+        // «читати» lives in the app's settings («Опитування блоків»: its log, its file), the interval here
+        if (on != null) setPollOn(id, on)
+        if (intervalMs != null) save(c)
         return true
     }
 
@@ -127,13 +152,51 @@ class Poller(
 
     private var applied: PollConfig? = null
 
+    private var appliedOn: Map<String, Boolean>? = null
+    private var moved = false
+    /** Switches moved from poll.json, until the settings show them (so no client flips meanwhile). */
+    private var movedOn: Map<String, Boolean> = emptyMap()
+
+    /**
+     * poll.json's old «on» to the settings, once, when they are read (PollConfig.moveOn). The
+     * file keeps its «on» until the settings show every switch moved (stored: [setPollOn] is
+     * asynchronous), then loses it ([dropMovedOn]); a stop in between moves them again next time.
+     */
+    internal fun moveOn() {
+        if (moved || !settingsLoaded()) return
+        moved = true
+        val (toSettings, _) = PollConfig.moveOn(_config.value, pollOn()) ?: return
+        movedOn = toSettings
+        dropOn = true
+        for ((id, v) in toSettings) setPollOn(id, v)
+        if (toSettings.isNotEmpty()) say("poll: the blocks' switches moved to the app's settings: " + toSettings.entries.joinToString { "${it.key}=${it.value}" })
+        dropMovedOn()
+    }
+
+    /** poll.json's old «on» is dropped once the settings hold every switch [moveOn] gave them. */
+    private var dropOn = false
+
+    internal fun dropMovedOn() {
+        if (!dropOn) return
+        val saved = pollOn()
+        if (!movedOn.keys.all { it in saved }) return
+        dropOn = false
+        movedOn = emptyMap()
+        save(_config.value.copy(on = emptyMap()))
+    }
+
     private fun apply(now: Long) {
+        moveOn()
+        dropMovedOn()
         val c = _config.value
-        if (c === applied) return
+        val saved = pollOn()
+        val on = movedOn + saved
+        if (c === applied && on == appliedOn) return
         applied = c
+        appliedOn = on
         book.now = now
         climate.session = c.climSession
-        for (cl in sched.clients) cl.configure(c.isOn(cl.id), c.interval(cl.id), now, book)
+        for (cl in sched.clients) cl.configure(isOn(cl.id, c, on), c.interval(cl.id), now, book)
     }
 
     private fun publish(now: Long) {
@@ -213,6 +276,20 @@ class Poller(
     }
 
     companion object {
+        /** [id] reads: the owner's switch ([on], Settings.pollOn) or the default (PollConfig). */
+        fun isOn(id: String, c: PollConfig, on: Map<String, Boolean>): Boolean = on[id] ?: c.isOn(id)
+
+        /** The block a source reads ("engine", "climate", "uch", a [Blocks] key), null: none (the DDT watch). */
+        fun blockOf(id: String): String? = when {
+            id == PollConfig.ENGINE_WATCH || id == PollConfig.ENGINE_CODES -> "engine"
+            id == PollConfig.CLIMATE -> "climate"
+            id == PollConfig.INDICATORS -> "uch"
+            id.startsWith("blk_") -> id.removePrefix("blk_")
+            else -> null
+        }
+
+        /** The sources that read identities ([blockOf]'s switch in «Опитування блоків»): all but the engine's codes and the DDT watch. */
+        fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         const val IDLE_MS = 50L
         const val PUSH_MS = 100L
         const val SIG_TIMEOUT_MS = 3_000L
