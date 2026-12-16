@@ -347,6 +347,18 @@ namespace App
             if (c.rose181) LOGW("diag", "engine flag ON: 0x181 b5 bit7 (limp mode?), rpm %u, engine %s", (unsigned)s_trig.rpm(), runName(s_trig.run()));
             if (c.fell181) LOGI("diag", "engine flag off: 0x181 b5 bit7, rpm %u", (unsigned)s_trig.rpm());
             if (c.rose551) LOGW("diag", "engine flag ON: 0x551 b3 bit2 with the engine running (fault lamp?)");
+            if (c.mil) {
+                // the ECU's MIL (0x551 byte 4, X84 matrix): blinking is a misfire bad enough for the catalyst
+                const bool warn = c.milTo == Diag::Eng::MIL_BLINK || c.milTo == Diag::Eng::MIL_ON;
+                const unsigned blinks = s_trig.milBlinks();
+                const unsigned long blinkS = (unsigned long)(s_trig.milBlinkMs(nowMs) / 1000);
+                if (warn) LOGW("diag", "engine MIL: %s -> %s, rpm %u, coolant %d C, engine %s; blinking %u time(s), %lu s this boot",
+                               Diag::Eng::milName(c.milFrom), Diag::Eng::milName(c.milTo), (unsigned)s_trig.rpm(),
+                               (int)s_trig.coolant(), runName(s_trig.run()), blinks, blinkS);
+                else LOGI("diag", "engine MIL: %s -> %s, rpm %u, coolant %d C; blinking %u time(s), %lu s this boot",
+                          Diag::Eng::milName(c.milFrom), Diag::Eng::milName(c.milTo), (unsigned)s_trig.rpm(),
+                          (int)s_trig.coolant(), blinks, blinkS);
+            }
             if (c.fell551) LOGI("diag", "engine flag off: 0x551 b3 bit2");
             if (c.dropped) LOGW("diag", "engine flag: %u stop-frames this boot already, no read", (unsigned)Diag::Eng::MAX);
             if (c.gone) LOGI("diag", "engine stop-frame: the flag went off while the read waited out the minute; not read");

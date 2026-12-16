@@ -56,11 +56,13 @@ class EngineSession {
      * within [QUIET_GAP_MS] of the last goes on the same episode; an episode [QUIET_RESET_MS] long
      * (ignition off, the ECU asleep) starts the engine over, once.
      */
-    fun quiet(now: Long) {
+    fun quiet(now: Long): Boolean {
         open = false
         if (now - quietLast > QUIET_GAP_MS) { quietFrom = now; quietDone = false }
         quietLast = now
-        if (!quietDone && now - quietFrom >= QUIET_RESET_MS) { reset(); quietDone = true }
+        if (quietDone || now - quietFrom < QUIET_RESET_MS) return false
+        reset(); quietDone = true
+        return true   // the ignition went off: what counts a trip ends it
     }
 
     /** Not to be asked now: stopped and its probe not due, or in a back-off; in the start window only its short wait. */
