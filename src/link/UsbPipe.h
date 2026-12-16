@@ -20,6 +20,7 @@ namespace UsbPipe
         uint32_t busUps = 0;          // the bus went from idle to SOFs
         uint32_t mounts = 0, unmounts = 0, suspends = 0, resumes = 0;
         uint32_t fifoFixes = 0;       // configurations whose IN FIFO registers were set right (UsbPipe.cpp)
+        uint32_t clears = 0;          // ClearFeature(ENDPOINT_HALT) on the link: the host cleared a halted pipe
     };
 }
 
@@ -34,5 +35,12 @@ namespace UsbPipe
     // OUT packets TinyUSB has taken for the link (its rx callback), since boot.
     uint32_t rxPackets();
     void bus(BusStats& out);
+    // The link's endpoint number (OUT; IN is 0x80 | it), and a host's
+    // ClearFeature(ENDPOINT_HALT) on it counted (UsbPipe.cpp, the usbd task).
+    uint8_t epOut();
+    void countClear();
+    // Off the bus for a moment and back (tud_disconnect, DETACH_MS,
+    // tud_connect): the host sees an unplug and a new device.
+    void reattach();
 }
 #endif

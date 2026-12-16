@@ -13,8 +13,18 @@ namespace Boot
 
     OtaReply OtaSession::begin(Who who, uint32_t size, const uint8_t sha[32], uint32_t now)
     {
-        if (_open) return OtaReply{Result::Busy, 0};
         const uint32_t slot = _sink.slotSize();
+        if (_open) {
+            if (_who != who) return OtaReply{Result::Busy, 0};
+            // The same image again (the app reconnected after the link broke):
+            // the transfer goes on; its next chunk at the wrong offset is told
+            // where (`ota_offset`). Another image: this one starts over.
+            if (size == _size && memcmp(sha, _sha, sizeof(_sha)) == 0) {
+                _last = now;
+                return OtaReply{Result::Ok, slot};
+            }
+            close();
+        }
         if (size == 0 || size > slot) return OtaReply{Result::OtaSize, slot};
         const int e = _sink.open(size);
         if (e) return OtaReply{Result::Flash, (uint32_t)e};

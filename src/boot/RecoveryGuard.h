@@ -130,6 +130,39 @@ namespace Boot
             bool     _first = true;
         };
 
+        // A link wedged under a transfer. 2026-12-16 (mo-8428, #428, Windows
+        // through a hub) the host halted the link's pipes in the middle of an
+        // OTA, about once in 26 even with no flash write during the transfer:
+        // from then on nothing reached the board, not the host's OUT data,
+        // not its ClearFeature on EP0, while SOFs went on, until the board
+        // left the bus (its restart, 30 s later). The board leaves the bus
+        // for a moment itself instead: a transfer is open and no OUT packet
+        // came for WEDGE_MS (the app keeps up to 8 chunks in flight, so a
+        // live app is never that quiet). The transfer stays open (OTA_BEGIN
+        // of the same image goes on with it), so this costs a reconnect.
+        static constexpr uint32_t WEDGE_MS = 2000;
+
+        class WedgeWatch {
+        public:
+            // True: leave the bus and come back now.
+            bool pass(uint32_t now, bool transferOpen, uint32_t rxPackets)
+            {
+                if (!transferOpen || rxPackets != _pkts || !_armed) {
+                    _pkts = rxPackets;
+                    _at = now;
+                    _armed = transferOpen;
+                    return false;
+                }
+                if ((int32_t)(now - _at) < (int32_t)WEDGE_MS) return false;
+                _at = now;   // again only after another WEDGE_MS of quiet
+                return true;
+            }
+
+        private:
+            uint32_t _pkts = 0, _at = 0;
+            bool     _armed = false;
+        };
+
         // A liveness restart waits while a transfer is open: it is progressing
         // (or the session's timeout closes it within TIMEOUT_MS), and killing it
         // would leave a half-written slot for nothing.

@@ -17,6 +17,45 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — #428, USB losses on Windows (branch `fix/usb-windows-losses`,
+  bench mo-8428, logs `D:/mo-build/c428/`).**
+  - FIXED on the branch: REBOOT's RESULT never sent. `Session::service` takes
+    `now` at the start of its pass and stamps the REBOOT it parses in that
+    pass with `millis()`; read unsigned the 1 ms back was 4294967295 ms, past
+    REBOOT_MAX_MS, and the board restarted at once (`restarting 4294967295 ms
+    after the answer (not taken)` in the next boot's LAST_WORDS). After the
+    fix 1 REBOOT answer missed in 52, and that one to a halted pipe (below);
+    7 of 26 on 431951a0. `src/link/LinkFrame.h` `rebootDue`, test in
+    `test_link`.
+  - FIXED on the branch: a host's ClearFeature(ENDPOINT_HALT) on the link
+    wedges the board. WinUSB clears a halted pipe with it (`usb_link.py`
+    since c0b63141); TinyUSB 0.16 resets the toggle only for a pipe it
+    stalled itself, and the core's `tud_vendor_control_xfer_cb` takes any
+    bRequest 1 for WebUSB. On 2.0.2 one clear left EP0 answering STALL to
+    everything (even GET_DESCRIPTOR), the bulk pipes dead, until a replug
+    (`D:/mo-build/c428/togg.py`). `src/link/UsbPipe.cpp`
+    `__wrap_tud_vendor_control_xfer_cb`, `-Wl,--wrap` in platformio.ini.
+  - OPEN: flash writes during USB traffic make the host halt the link's pipes
+    (`Pipe error`, IN or OUT) about once in 3 OTAs on this PC and hub
+    (0BDA:5409 behind 0BDA:5411). The board is fine when it happens
+    (mounted, SOFs, OUT armed, no STALL bit). Without flash writes: 0 in 20
+    OTAs and 0 in 60 s of PINGs at 240 kB/s; erasing the image up front
+    (`esp_ota_begin(size)`): still 7 of 26. Cause below the firmware, not
+    found. The clear above does not save it: the board wedges (EP0 and OUT
+    dead, the host's ClearFeature never arrives) until the recovery restarts
+    30 s later. Taken (form #409): the recovery keeps the image in PSRAM and
+    writes ota_0 only at OTA_END (`src/recovery/OtaFlash.*`). Main's own
+    flash writes during USB (logs, NVS) are not covered.
+  - Main writes the quick-power-on count to NVS 10 s after boot: exactly when
+    `rounds2.sh` (8 s after the power-on) talks to it, so the failures there
+    cluster after a quick power-on (`src/boot`, `[boot] quick power-on`).
+  - FIXED on the branch: `usb_link.py` exited through `sys.exit` with its
+    reader still in a libusb read on every refusal path (`OTA_END refused`,
+    `chunk refused`): a segfault (exit 139/127), 6 of 20 runs. Open links are
+    closed at exit now (`_OPEN`, atexit).
+  - FIXED on the branch: the recovery drops a frame over 512 B (its queue's
+    slot), so `usb_link.py cable` against it read a third of the echoes as
+    "lost"; `cable` keeps its PINGs to 512 B there.
 - **2026-12-16 — the «Діагностика» page's source moved into the repo whole
   (`android/renscan/`), the phone app's parts with it.** The tab never uses:
   the ELM link and its ISO-TP (`src/diag/link.ts`, `src/elm/`), the BLE / TCP
@@ -1127,9 +1166,6 @@ where.
   TinyUSB's CDC, not HWCDC, so they are not affected; an image that does (a
   recovery or test image) must print from a task that may block.
   Where: `framework-arduinoespressif32/cores/esp32/HWCDC.cpp`; `src/benchsim/main.cpp`.
-- **2026-12-16: CLAUDE.md lists `tools/build_sim.py` and `tools/check_pages.py`
-  under "repo checks"; neither exists in the tree** (`py -3 tools/build_sim.py`:
-  no such file, rc/2.0.2). Where: CLAUDE.md «Build, test, flash».
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`

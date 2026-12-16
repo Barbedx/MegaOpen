@@ -99,6 +99,7 @@ namespace Rec
         uint8_t      s_rx[512];
         uint32_t     s_rxBytes = 0;
         Boot::RecoveryGuard::LinkWatch s_deaf;
+        Boot::RecoveryGuard::WedgeWatch s_wedge;
 
         void wake()
         {
@@ -137,8 +138,9 @@ namespace Rec
             s_up = up;
             if (!up) {
                 Locked l;
-                if (l.ota().open()) LOGW("ota", "usb link down: the transfer is closed");
-                s_proto->onLinkDown();
+                // The transfer waits for the app (OtaSession's 30 s timeout).
+                if (l.ota().open()) LOGW("ota", "usb link down at %lu of %lu B: the transfer waits for the app",
+                                         (unsigned long)l.ota().written(), (unsigned long)l.ota().size());
                 s_env->clear();
                 s_parser.reset();
             }
@@ -151,6 +153,18 @@ namespace Rec
             }
             s_env->pump();
             s_again = s_pipe->kick();
+        }
+        // A transfer open and the host's packets stopped: off the bus a
+        // moment, so the host lets go of a wedged pipe (RecoveryGuard.h).
+        bool open;
+        {
+            Locked l;
+            open = l.ota().openBy(Boot::OtaSession::Who::Link);
+        }
+        if (up && s_wedge.pass(now, open, UsbPipe::rxPackets())) {
+            LOGW("usb", "no packet from the app for %lu ms with a transfer open: off the bus and back",
+                 (unsigned long)Boot::RecoveryGuard::WEDGE_MS);
+            UsbPipe::reattach();
         }
         // A link that takes the host's frames and answers none (or whose
         // frames never reach us) restarts the image (RecoveryGuard.h).
@@ -171,7 +185,8 @@ namespace Rec
             // A transfer that died (its writer went quiet) leaves a fresh
             // recovery: whatever stopped it, a wedged USB controller or a lost
             // WiFi client, starts again (docs/design/megaopen-2.0.md §14, 1b).
-            // The slot is half written: main stays invalid, the image stays.
+            // Nothing reached the flash yet (OtaFlash keeps the image in PSRAM
+            // until OTA_END): the main image there stays.
             if (s_proto->tick(now)) {
                 LOGW("ota", "no OTA data for %lu s: the transfer is closed; restarting the recovery image",
                      (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000));

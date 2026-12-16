@@ -36,6 +36,8 @@ interface with no driver install; t2can_usbhid has none (Zadig, or a phone).
 The same frames as the app (android/.../link/Frames.kt, UsbLink.kt). Under Git Bash
 set MSYS_NO_PATHCONV=1, or /api/... arrives as a Windows path.
 """
+import atexit
+import errno
 import json
 import os
 import queue
@@ -147,6 +149,13 @@ def split(resp):
     return lines[0], hdr, body
 
 
+# Links not closed yet: closed at exit. A `sys.exit` on a refusal (OTA_END
+# refused, chunk refused) left the reader in a libusb read while Python
+# tore down, and the process died with a segfault (exit 139/127, 6 of 20
+# runs on the bench, 2026-12-16).
+_OPEN = set()
+
+
 class Link:
     def __init__(self):
         dev = find_board()
@@ -172,12 +181,28 @@ class Link:
         self.bad = 0
         self.lastwords = bytearray()   # LAST_WORDS frames after HELLO_ACK
         self.stopping = threading.Event()
+        self.halts = 0        # pipes WinUSB halted and we cleared
+        self.died = ""        # why the reader stopped ("" running)
+        self.t0 = time.time()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
+        _OPEN.add(self)
 
     def send(self, t, flags=FIN, chan=0, payload=b""):
+        f = encode(t, flags, chan, payload)
         with self.wlock:
-            self.ep_out.write(encode(t, flags, chan, payload), timeout=2000)
+            try:
+                self.ep_out.write(f, timeout=2000)
+            except usb.core.USBError as e:
+                # WinUSB halts a pipe on a transaction error and leaves it
+                # halted (no AUTO_CLEAR_STALL): every later write fails with
+                # `Pipe error` until it is cleared. Clear it once, send again.
+                if e.errno != errno.EPIPE and e.backend_error_code != -9:
+                    raise
+                self.halts += 1
+                print("[usb_link] OUT pipe halted (%s): cleared, frame sent again" % e, file=sys.stderr)
+                self.dev.clear_halt(self.ep_out)
+                self.ep_out.write(f, timeout=2000)
 
     def _read(self):
         buf = b""
@@ -186,7 +211,24 @@ class Link:
                 buf += bytes(self.ep_in.read(16384, timeout=200))
             except usb.core.USBTimeoutError:
                 continue
-            except usb.core.USBError:
+            except usb.core.USBError as e:
+                if (e.errno == errno.EPIPE or e.backend_error_code == -9) and not self.stopping.is_set():
+                    # The same for IN: cleared, reading goes on.
+                    self.halts += 1
+                    print("[usb_link] IN pipe halted (%s): cleared" % e, file=sys.stderr)
+                    try:
+                        # Not while a write is in flight (a clear of IN in
+                        # the middle of a chunk's write left OUT deaf; bench
+                        # 2026-12-16).
+                        with self.wlock:
+                            self.dev.clear_halt(self.ep_in)
+                        continue
+                    except usb.core.USBError as e2:
+                        e = e2
+                # Said where it matters (no RESULT, no answer): a reader that
+                # stopped quietly looked like a board that did not answer.
+                self.died = "%s (errno %s, libusb %s) at %.1f s" % (e, e.errno, e.backend_error_code,
+                                                                     time.time() - self.t0)
                 return
             while True:
                 # Skips the board's filler 0x00 after a frame of 64*k bytes
@@ -286,7 +328,12 @@ def cable(seconds):
     edges = [0, 1, 53, 54, 55, 117, 118, 119, 502, 1014, 1024]
     window = 4
     link = Link()
-    print("HELLO", link.hello())
+    info = link.hello()
+    print("HELLO", info)
+    # The recovery image answers frames of at most 512 payload bytes (its
+    # queue's slot; a bigger PONG is dropped there and read here as "lost").
+    top = 512 if info.get("image") == "recovery" else 1024
+    edges = [e for e in edges if e <= top]
     sent = ok = wrong = lost = drops = 0
     crc_bad = 0            # this PC's CRC failures, summed over reconnects
     up = down = 0
@@ -314,7 +361,7 @@ def cable(seconds):
     while time.time() < t_end or inflight:
         # Fill the window while there is time left.
         while len(inflight) < window and time.time() < t_end:
-            n = random.choice(edges) if random.random() < 0.3 else random.randint(4, 1024)
+            n = random.choice(edges) if random.random() < 0.3 else random.randint(4, top)
             n = max(n, 4)
             payload = struct.pack("<I", seq) + os.urandom(n - 4)
             try:
@@ -401,7 +448,7 @@ def wait_result(link, chan, timeout=10):
             continue
         if c == chan:
             return code, arg
-    sys.exit("no RESULT for request %d" % chan)
+    sys.exit("no RESULT for request %d%s" % (chan, "; the reader stopped: " + link.died if link.died else ""))
 
 
 def reconnect(wait_s=30):
@@ -425,6 +472,7 @@ def reconnect(wait_s=30):
 def close(link):
     """Stop the reader first: libusb freed under a read in flight corrupts the
     heap (an access violation, exit 127, at the next device scan)."""
+    _OPEN.discard(link)
     link.stopping.set()
     if link.reader is not threading.current_thread():
         link.reader.join(2)
@@ -432,6 +480,12 @@ def close(link):
         usb.util.dispose_resources(link.dev)
     except usb.core.USBError:
         pass
+
+
+@atexit.register
+def _close_all():
+    for link in list(_OPEN):
+        close(link)
 
 
 def reboot(link, to):
@@ -472,7 +526,9 @@ def ota(link, info, path):
         except (usb.core.USBError, LinkLost) as e:
             if attempt == OTA_TRIES:
                 sys.exit("the transfer broke %d times; last: %s" % (attempt, e))
-            print("RETRY %d: the transfer broke (%s); reconnecting" % (attempt, e))
+            # The board keeps the transfer (it leaves the bus for a moment when
+            # the link wedges): the same OTA_BEGIN goes on where it stopped.
+            print("RETRY %d: the link broke (%s); reconnecting, the board goes on from what it has" % (attempt, e))
             close(link)
             link, info = reconnect(120)
             print("HELLO", info)
@@ -509,7 +565,7 @@ def _transfer(link, data, sha):
         try:
             c, _, code, arg = link.results.get(timeout=10)
         except queue.Empty:
-            raise LinkLost("no answer to the chunks at %d" % done)
+            raise LinkLost("no answer to the chunks at %d%s" % (done, "; the reader stopped: " + link.died if link.died else ""))
         if c not in out:
             continue
         del out[c]
@@ -637,7 +693,7 @@ def main():
             for _ in range(5):
                 link.send(PING, payload=b"")
                 time.sleep(1)
-    print("bad frames:", link.bad)
+    print("bad frames:", link.bad, "| halts cleared:", link.halts, "| reader:", link.died or "running")
     close(link)
 
 

@@ -70,6 +70,17 @@ map; this file is the "where do I look" index for a session in the car.
   format step, not a shim).
 - **Never force-push** `master`. Commits use the repo-local identity
   (`www.andruxa@gmail.com`); check `git log -1 --format='%ae %ce'` before a push.
+- **A board that does not answer on USB is brought back by the agent, never
+  by the owner (owner, 2026-12-16).** `schtasks /run /tn MO-UsbHealForce`
+  (every VID_303A board restarted, then the hub above it, whatever Windows
+  says about them), check (`usb_link.py hello`). Do not ask the owner to
+  replug. `MO-UsbHealForceCtl` (the hubs, the root hub and the USB
+  controller: the keyboard and everything else on it drop) exists only if
+  the owner installed it (`install-usb-heal.ps1 -WithController`), and is
+  started only with the owner's word, never on an agent's own call; if MO-UsbHealForce left the
+  board dead, say so in one line and ask for that. Log
+  `C:\ProgramData\mo-usb-heal\log.txt`; scripts `tools/bench/usb-heal.ps1`,
+  installed by `tools/bench/install-usb-heal.ps1`.
 - **Opening the USB serial port can reset the board.** Prefer the web log
   (`/api/logs`) over the COM port.
 - **Board vanished from USB / «Device Descriptor Request Failed» / error 43:**

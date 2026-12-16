@@ -88,10 +88,17 @@ namespace Link
     // over 2 s (2 of 5 restarts lost the answer at a 2 s cap).
     constexpr uint32_t REBOOT_MIN_MS = 200;
     constexpr uint32_t REBOOT_MAX_MS = 5000;
+    // `now` may be older than the answer: the session takes it at the start
+    // of its pass and stamps the REBOOT it parses in that pass with millis().
+    // Read unsigned, that 1 ms back was 4294967295 ms, past REBOOT_MAX_MS: the
+    // board restarted at once, the RESULT never sent (`restarting 4294967295
+    // ms after the answer (not taken)`, bench 2026-12-16, mo-8428, 1 of 4
+    // REBOOTs after a quick power-on).
     inline bool rebootDue(uint32_t now, uint32_t answeredAt, bool sent)
     {
-        const uint32_t w = now - answeredAt;
-        return w >= REBOOT_MAX_MS || (sent && w >= REBOOT_MIN_MS);
+        const int32_t w = (int32_t)(now - answeredAt);
+        if (w < 0) return false;
+        return (uint32_t)w >= REBOOT_MAX_MS || (sent && (uint32_t)w >= REBOOT_MIN_MS);
     }
 
     // Little-endian reads for the payloads.

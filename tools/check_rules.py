@@ -415,6 +415,31 @@ for sec in _pio.sections():
         problems.append('platformio.ini [%s]: builds src/canprobe/ (the bench wire probe transmits on CAN A; '
                         'only env:t2can_canprobe and the emulator, env:benchsim, take it)' % sec)
 
+# ... and every env that builds the USB link wraps the core's vendor control
+# callback: src/link/UsbPipe.cpp's ClearFeature(HALT) toggle reset (#428)
+# lives in __wrap_tud_vendor_control_xfer_cb, which nothing calls without it.
+def _opt(sec, key, depth=0):
+    if _pio.has_option(sec, key):
+        return _pio.get(sec, key)
+    if depth < 5 and _pio.has_option(sec, 'extends'):
+        for parent in _pio.get(sec, 'extends').split(','):
+            v = _opt(parent.strip(), key, depth + 1)
+            if v is not None:
+                return v
+    return None
+def _expand(v, depth=0):
+    if depth > 8:
+        return v
+    return re.sub(r'\$\{([^}.]+)\.([^}]+)\}',
+                  lambda m: _expand(_opt(m.group(1), m.group(2)) or '', depth + 1), v)
+for sec in _pio.sections():
+    if not sec.startswith('env:'):
+        continue
+    flags = _expand(_opt(sec, 'build_flags') or '')
+    if re.search(r'-D\s*FEATURE_USB_LINK=1', flags) and '-Wl,--wrap=tud_vendor_control_xfer_cb' not in flags:
+        problems.append('platformio.ini [%s]: FEATURE_USB_LINK=1 without -Wl,--wrap=tud_vendor_control_xfer_cb '
+                        '(src/link/UsbPipe.cpp resets the link toggle on ClearFeature(HALT) through it)' % sec)
+
 # ... and no MegaOpen env compiles src/benchsim/.
 # Every env but env:benchsim filters it out (+<*> needs -<benchsim/>); the host
 # tests take its pure core only (+<benchsim/core/>, which drives no controller).
