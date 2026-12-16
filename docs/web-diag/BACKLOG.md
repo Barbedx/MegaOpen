@@ -88,3 +88,5 @@ the bottom.
   (21C1 byte 9 «Température intérieure» x*0.5-40, byte 10 «Sonde d'ensoleillement» x*3; byte 1 = 0x61)
   and written on the signals; tests for the axis range against the drawn span, for the marker without
   the rows' scale, for a marker skipping only its own row. 56 tests.
+- 2026-12-17: the marker rows come from the board's table: `DF_NONE` (256) in `signals.json`, as
+  `decode_defaults.inc` flags them; the page's own list (`NO_VALUE`) is gone. The same 7 rows today.

@@ -46,16 +46,12 @@ export const EXTRA = [
 ];
 
 /**
- * Rows whose field of all ones is the sender's "no value", not a reading. The board's table
- * decodes it as a number (215 C, 87.5 C, 3276.8 deg); the page shows nothing there.
- * Only where the rings or the table's own notes say so (the car's rings of 12..16.12):
- *   eng_temp 0xFF (the ECU waking), clim_air_set and clim_evap 0xFF (ignition on, no climate
- *   data yet), steering 0xFFFF (the angle sensor not ready), heater_w 31 ("31 = invalid");
- *   out_temp and intake_temp are the same kind of byte (raw - 40), 0xFF never seen.
- * Not here, on purpose: backlight (0xFF is "off"), fuel_counter (255 is a count), and the rows
- * whose all-ones was never seen (rpm, speed, wheels, accelerations, battery).
+ * DF_NONE: the row's field of all ones (its mask) is the sender's "no value", not a reading. The
+ * board's table says which rows (decode_defaults.inc; CanDecode clears the signal there), and the
+ * flag comes with the rows in data/signals.json: the page keeps no list of its own. A series
+ * ends at the marker and holds nothing until the next reading.
  */
-export const NO_VALUE = new Set(["eng_temp", "out_temp", "intake_temp", "clim_air_set", "clim_evap", "steering", "heater_w"]);
+export const DF_NONE = 256;
 
 /** A row's raw field (before scale and offset), or null on a short frame. */
 export function field(row, data, len) {
@@ -155,7 +151,7 @@ export class Decoder {
         this.ids.set(id, (this.ids.get(id) || 0) + 1);
         const rows = this.byId.get(id);
         if (rows) for (const e of rows) {
-            if (NO_VALUE.has(e.name) && field(e.row, data, len) === e.row.mask) { this.series.get(e.name)?.none(t); continue; }
+            if ((e.row.flags & DF_NONE) && field(e.row, data, len) === e.row.mask) { this.series.get(e.name)?.none(t); continue; }
             const v = extract(e.row, data, len);
             if (v === null) continue;
             const m = this.table.signals[e.name];
