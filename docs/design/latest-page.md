@@ -71,3 +71,17 @@ Fault codes: `/api/diag` (the engine's stop-frame), code, name, status.
 - Only into a private repository: `LATEST.md`, the drives' `README.md` and both
   maps go only after GitHub says `private: true` (see `docs/design/gps-track.md`,
   Permission and privacy). `charts.svg` has no position and goes as a log does.
+
+## Misfires and the engine's lamp (#452)
+
+- Each detection of the app's `21 A6` watch (`MisfireWatch`, the poller's
+  `misfires` flow) is a journal line and a red pin whose properties are
+  `{"type":"misfire","at":…,"cyl":1,"n_trip":2,"per_min":2,"rpm":760,"map_mb":300,"coolant_c":78,"boot":2155}`;
+  the drive counts them by cylinder: «Пропуски 1/2/3/4: a/b/c/d».
+- The ECU's MIL (0x551 byte 4) comes in `/api/diag` (`mil`, `milBlinks`,
+  `milBlinkMs`: at its last change, this boot), read every 4 s while driving:
+  a change is a line and a pin `{"type":"mil","from":"off","to":"blinking","blinks":…,"blink_s":…,"boot":…}`
+  (the lamp test of each start left out); «Check Injection блимала K× (S с)»
+  is the board's count less what it had when the drive began.
+- Before the app wrote them, `tools/latest_from_logs.py` builds the same pages
+  from the rings already in the repository (no map, no `21 A6`).

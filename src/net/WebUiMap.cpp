@@ -237,7 +237,7 @@ void WebUi::routesMap()
 // ---------------------------------------------------------------------------
 // /api/diag — the engine's stop-frame (src/app/CarDiag.h, decision 9)
 // ---------------------------------------------------------------------------
-// GET: the switch, the flags, the last read (its codes, its reply raw).
+// GET: the switch, the flags, the ECU's MIL and its blinks this boot, the last read (its codes, its reply raw).
 // POST {eng?}: the switch, saved (on also clears a latched bus fault). Every
 // other read is the app's (DIAG_REQ over the link, mo-protocol-2.0.md §10).
 void WebUi::routesDiag()
@@ -256,6 +256,11 @@ void WebUi::routesDiag()
         d["flag551"] = v.flag551;
         if (v.run != Diag::Eng::RUN_UNKNOWN) d["run"] = v.run;
         else d["run"] = nullptr;
+        // the ECU's MIL at its last change ("off", "on", "blinking", "lamp test", "?")
+        // and its blinking this boot as of then (#452: the app's journal, LATEST.md)
+        d["mil"] = Diag::Eng::milName(v.mil);
+        d["milBlinks"] = v.milBlinks;
+        d["milBlinkMs"] = v.milBlinkMs;
         {
             uint8_t b[Diag::REPLY_MAX];
             const uint16_t n = App::CarDiag::stopReply(b, sizeof(b));

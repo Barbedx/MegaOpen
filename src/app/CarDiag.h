@@ -101,6 +101,11 @@ namespace App
             uint8_t  dtcSt[STOP_DTC_VIEW] = {};
             uint8_t  run = Diag::Eng::RUN_UNKNOWN;
             bool     flag181 = false, flag551 = false;
+            // The ECU's MIL (0x551 byte 4, Diag::Eng::MIL_*) at its last change, and
+            // its blinking this boot as of then: how many times, for how long (#452).
+            uint8_t  mil = Diag::Eng::MIL_UNKNOWN;
+            uint16_t milBlinks = 0;
+            uint32_t milBlinkMs = 0;
         };
         void stopView(StopView& out);
         // The last stop-frame's reply as the ECU gave it (the blackbox's

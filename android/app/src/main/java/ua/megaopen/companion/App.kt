@@ -123,7 +123,7 @@ class AppGraph(app: Application) {
                 .let { org.json.JSONObject(it) }.let { o -> o.keys().asSequence().associateWith { o.optString(it) } }
         } catch (_: Exception) { emptyMap() }
         val texts = ua.megaopen.companion.latest.Texts(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
-        ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts,
+        ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts, { poller.misfires },
             outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
             .also { p -> gpsTrack.onKept = p::fix; p.start(scope) }
     }

@@ -3,6 +3,7 @@ package ua.megaopen.companion.latest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -13,6 +14,7 @@ import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.board.Board
 import ua.megaopen.companion.cloud.Cloud
 import ua.megaopen.companion.cloud.Outbox
+import ua.megaopen.companion.diag.poll.MisfireWatch
 import ua.megaopen.companion.gps.GpsTrack
 import ua.megaopen.companion.link.MoUp
 import java.io.File
@@ -23,7 +25,8 @@ import java.io.File
  * token and switch as the logs, the private repository only).
  *
  * Every [Trip.SAMPLE_MS] the key values ([NAMES], one small `/api/live`) feed the drive
- * ([TripWatch]) and its journal ([EventWatch]); the engine's codes every [DIAG_MS] while
+ * ([TripWatch]) and its journal ([EventWatch], [EngineJournal]: the poller's misfires, the ECU's
+ * lamp); the engine's codes and lamp (`/api/diag`) every [DIAG_MS] while
  * driving. Sent: during a drive every [PUBLISH_MS] (`LATEST.md`, the two maps,
  * `charts.svg`: four commits), at its end the same plus its own `README.md`, and once a
  * session when the board comes with no drive. A file still waiting in the Outbox is replaced
@@ -34,6 +37,8 @@ class LatestPublisher(
     private val board: StateFlow<Board?>,
     private val mo: StateFlow<MoUp?>,
     private val alerts: SharedFlow<Alert>,
+    /** The engine's misfire detections (the poller's `21 A6` watch, task #452); read when started. */
+    private val misfires: () -> Flow<MisfireWatch.Event>,
     private val outbox: Outbox,
     private val huDevice: String,
     private val huRun: String,
@@ -45,6 +50,7 @@ class LatestPublisher(
     private val lock = Any()
     private val watch = TripWatch()
     private val events = EventWatch(render::label, texts)
+    private val engine = EngineJournal(texts)
     private var trip: Trip? = null
     private var lastDiag: Snap.Diag? = null
 
@@ -52,6 +58,14 @@ class LatestPublisher(
     fun fix(f: GpsTrack.Fix) { synchronized(lock) { trip?.takeIf { !it.ended }?.track?.add(f) } }
 
     fun start(scope: CoroutineScope) {
+        scope.launch {
+            misfires().collect { e ->
+                synchronized(lock) {
+                    val tr = trip?.takeIf { !it.ended } ?: return@synchronized
+                    tr.events += engine.misfire(tr, e, tr.boot)
+                }
+            }
+        }
         scope.launch {
             alerts.collect { a ->
                 synchronized(lock) {
@@ -80,7 +94,11 @@ class LatestPublisher(
                 if (b == null) continue
                 if (watch.running && t - diagAt >= DIAG_MS) {
                     diagAt = t
-                    readDiag(b)?.let { d -> synchronized(lock) { trip?.events?.addAll(events.diag(t, d)) } }
+                    readDiag(b)?.let { d ->
+                        synchronized(lock) {
+                            trip?.let { tr -> tr.events += events.diag(t, d); tr.events += engine.diag(tr, t, d, tr.boot) }
+                        }
+                    }
                 }
                 val session = mo.value?.session
                 if (watch.running && t - publishedAt >= PUBLISH_MS) { publishedAt = t; publish(b, final = false) }
@@ -97,6 +115,7 @@ class LatestPublisher(
         val s = watch.step(t, v)
         if (s == TripWatch.Step.Start) {
             trip = Trip(t, mo.value?.hello?.boot ?: 0, huDevice, huRun).also { it.events += Trip.Event(t, Trip.Kind.Start, texts.tripStart()) }
+            engine.start()
         }
         val tr = trip ?: return s
         if (v != null && !tr.ended) {
@@ -178,7 +197,8 @@ class LatestPublisher(
 
     companion object {
         const val PUBLISH_MS = 15 * 60_000L
-        const val DIAG_MS = 60_000L
+        /** The codes and the ECU's lamp while driving: a ~15 s blink is caught within this (task #452). */
+        const val DIAG_MS = 4_000L
         /** The drive's values: the charts', the map's and the journal's. */
         val NAMES = (Render.CHARTS.map { it.name } + EventWatch.NAMES).distinct()
 
