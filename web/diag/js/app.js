@@ -229,6 +229,7 @@ function groupOf(s) {
     if (m.source === "raw") return [13, "Сирі байти CAN"];
     if (m.source === "gps") return [12, "GPS"];
     if (m.source === "log") return [14, "Плата (лічильники з журналу)"];
+    if (m.source === "param") return [15, "Параметри блоків (журнал Companion)"];
     if (n.startsWith("batt") || u === "V") return [0, "Акумулятор і бортмережа"];
     if (["mil", "mil_lamp", "limp_551", "limp_181", "fuel_low", "oil_press_sw"].includes(n) || n.includes("fault")) return [4, "Лампи й несправності"];
     if (u === "C" && g !== 4) return [2, "Температури"];

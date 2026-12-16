@@ -15,7 +15,7 @@ the bottom.
 | W5 | the board's derived values as series when they are in the logs (gear, consumption, range, formulas) | waits for F5; today gear is one point a minute from `[drive]` |
 | W6 | misfire counters by cylinder as series (1/2/3/4), not only marks | waits for the released misfire watch (feat/misfire-watch); the lane already reads its lines |
 | W7 | events on the map with their text on hover; the drive replayed (the cursor running in time) | the pins are drawn; needs real GPS to tune |
-| W8 | ISO-TP reassembly of 0x7E8 / 0x764 / 0x765 on the ring and the DDT names (`tools/gen_ddt_subset.py`): what the ECU answered as series, fault codes with their status | removes the need for C3's text |
+| W8 | the rest of the ECUs' answers from the ring with the DDT names (`tools/gen_ddt_subset.py`): 0x7E8 (the engine's `21 xx`, fault codes with their status), 0x765 (UCH) | done for the climate's `61 C1` / `61 90` (`diagring.js`); removes the need for C3's text |
 | W9 | the blackbox files (`bb/*.bin`, `MOBB1`) | not read today |
 | W10 | 1.x `status-NNNN.json` (heap, link) as series; 1.x boots with no capture session placed by their `[time]` line | log-only boots are not offered today |
 | W11 | the frame rate per id from the STATS records (a sender that went quiet, a bus that slowed) | the records are parsed and dropped |
@@ -46,6 +46,7 @@ the bottom.
 | F8 | drop from the log what the ring already has: `[hu] R <hex>`, the values of `[drive]`, `[diag] engine a -> b` | R3, R4, R5 |
 | F9 | `key_on`, `key_acc`, `starter` are hypothesis rows: on the rings of 15–16.12 they behave as ignition, accessory (off while cranking) and starter; confirm in the car and clear the flag | M6; the page marks them `?` |
 | F10 | `fuel_counter` (0x551 byte 1) is `DF_HYPOTHESIS`: on the rings of 15–16.12 it always wraps at 256 (116 falls: 111 from 249–255 to 0–10; 5 to 0 with the engine off, the ECU starting again), idles at 1.1 L/h warm and gives 9.0 L/100 km over 16.3 km. The 80 mm³ scale is not checked against a pump: compare the page's litres between two full tanks, then clear the flag | the page's `fuel_used`, `fuel_rate`, `fuel_per100` carry the `?` until then |
+| F11 | a temperature byte of `0xFF` is the sender's "no value", and the table decodes it: `eng_temp` 215 °C (0x551, 16.12 16:20:35, the ECU waking), `clim_air_set` 215 (20 samples), `clim_evap` 87.5 °C (ignition on, compressor data not there yet). Leave the signal as it was on `0xFF` (as `DF_STATE2` does for a 2-bit state) | on the page one such sample stretches the °C pane; the climate ECU's reply is filtered there (`diagring.js`) |
 
 ## C: Companion (through the architect)
 
@@ -74,3 +75,6 @@ the bottom.
   read-only with the reason. 42 tests.
 - 2026-12-16: W1, the first deploy: https://megaopen-diag.pages.dev serves `0f28a6fe`. The next
   ones: `py -3 tools/webdiag_deploy.py --logs <checkout> --deploy`, with the owner's word.
+- 2026-12-17: the cabin temperature («Клімат: температура в салоні») and the climate panel's
+  setpoint, from the climate ECU's replies on the ring (ISO-TP, `61 C1` / `61 90`); Companion's
+  parameter lines (ParamLog) as series when they come; 48 tests.

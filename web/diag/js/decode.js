@@ -2,6 +2,8 @@
 // tools/gen_webdiag_signals.py from decode_defaults.inc). extract() is CanDecode::extract and
 // apply's STATE2 rule, as tools/latest_from_logs.py ported them.
 
+import { DiagRing, DIAG_GAP_MS } from "./diagring.js";
+
 export const DF_SIGNED = 1, DF_LE = 8, DF_STATE2 = 64, DF_STATE2_INV = 128, DF_HYPOTHESIS = 32;
 
 /** The stored integer of a row for a frame's bytes, or null (short frame, invalid state). */
@@ -113,6 +115,7 @@ export class Decoder {
         }
         this.series = new Map();
         this.ids = new Map();          // id -> frames seen
+        this.diag = new DiagRing();    // the ECUs' answers to the app's reads, from the same ring
     }
     _s(name, meta) {
         let s = this.series.get(name);
@@ -130,6 +133,11 @@ export class Decoder {
             this._s(e.name, { ...m, source: "can", id, hypothesis: !!(e.row.flags & DF_HYPOTHESIS), note: e.row.note })
                 .push(t, e.bool ? (v ? 1 : 0) : v / e.scale);
         }
+        this.diag.frame(t, id, data, len, (name, meta, at, v) => {
+            const s = this._s(name, meta);
+            s.gapMs = DIAG_GAP_MS;
+            s.push(at, meta.bool ? (v ? 1 : 0) : v);
+        });
         const ex = this.extraById.get(id);
         if (ex) for (const x of ex) {
             if (len < x.min) continue;

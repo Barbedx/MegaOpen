@@ -183,7 +183,9 @@ export class Timeline {
 
     _range(s, a, b) {
         let lo = Infinity, hi = -Infinity;
-        const i0 = Math.max(0, s.index(a)), i1 = Math.min(s.t.length - 1, s.index(b) + 1);
+        // the value held at the window's left edge and every point inside it; not the first point
+        // past the right edge (one invalid sample after the window must not stretch the axis)
+        const i0 = Math.max(0, s.index(a)), i1 = Math.min(s.t.length - 1, s.index(b));
         for (let i = i0; i <= i1; i++) { const v = s.v[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
         return lo <= hi ? [lo, hi] : null;
     }
