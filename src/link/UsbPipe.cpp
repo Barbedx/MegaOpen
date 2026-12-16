@@ -12,6 +12,7 @@
 #include "soc/usb_struct.h"
 #include "UsbFifo.h"
 #include "UsbStd.h"
+#include "UsbPage.h"
 #include "device/usbd_pvt.h"
 #include "../utils/LogBus.h"
 
@@ -357,6 +358,11 @@ extern "C" uint8_t const* tud_descriptor_device_cb(void)
 // and the recovery restarted itself 30 s later (`ota: no data`). The core's
 // function is wrapped (-Wl,--wrap in platformio.ini) so this sees the
 // standard requests to the link's endpoints first.
+//
+// The same wrap serves the WebUSB landing page (#449, src/link/UsbPage.h):
+// the core copies its URL once when USB starts in app_main, before any
+// setting is read; the page set from the setting usbPage is answered here,
+// and with none set (the recovery never sets one) the core answers its own.
 extern "C" bool __real_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r);
 extern "C" bool __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r)
 {
@@ -366,7 +372,17 @@ extern "C" bool __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
     // MS OS 2.0 descriptor that binds WinUSB) and the standard requests to
     // the interface (Get/SetInterface: usbd answers them itself only when
     // this says false), goes to the core as before.
-    if (!UsbStd::endpointStd(r->bmRequestType)) return __real_tud_vendor_control_xfer_cb(rhport, stage, r);
+    if (!UsbStd::endpointStd(r->bmRequestType)) {
+#ifdef USB_WEBUSB_ENABLED
+        // WebUSB's GET_URL: the core's VENDOR_REQUEST_WEBUSB (bRequest 1), the landing page (wIndex 2)
+        if (r->bRequest == 1 && r->wIndex == 2) {
+            static uint8_t d[3 + UsbPage::MAX];
+            const size_t n = UsbPage::descriptor(d, sizeof(d));
+            if (n) return stage == CONTROL_STAGE_SETUP ? tud_control_xfer(rhport, r, d, (uint16_t)n) : true;
+        }
+#endif
+        return __real_tud_vendor_control_xfer_cb(rhport, stage, r);
+    }
     if (stage == CONTROL_STAGE_SETUP && UsbStd::clearHalt(r->bmRequestType, r->bRequest, r->wValue, r->wIndex, UsbPipe::epOut())) {
         const uint8_t ep = (uint8_t)r->wIndex, n = ep & 0x7F;
         if (ep & 0x80) USB0.in_ep_reg[n].diepctl |= USB_DI_SETD0PID1_M;

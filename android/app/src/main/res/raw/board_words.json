@@ -188,6 +188,8 @@
  "k.set.trackSplashMs": "Track splash time, ms",
  "k.set.uartBaud": "UART speed",
  "k.set.uartEnabled": "Head unit UART",
+ "k.set.usbPage": "USB page",
+ "k.set.usbPage.h": "What Chrome on a PC offers when the board is plugged in: the car's LATEST.md in your private logs repository. The app sets it when it has a GitHub token there; empty: the project's page.",
  "k.sig.ac_aqs": "AQS",
  "k.sig.ac_auto_hi": "AUTO",
  "k.sig.ac_auto_lo": "AUTO, second lamp",

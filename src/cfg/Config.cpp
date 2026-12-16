@@ -97,6 +97,7 @@ namespace Cfg
             field<&Settings::panelRole>("panelRole"),
             field<&Settings::huProtocol>("huProto"),
             field<&Settings::radioCode>("radioCode"),
+            field<&Settings::usbPage>("usbPage"),
             field<&Settings::autoTime>("autoTime"),
             field<&Settings::mediaLayout>("medLay"),
             field<&Settings::mediaStyle>("medSty"),

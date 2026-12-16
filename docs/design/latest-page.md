@@ -85,3 +85,26 @@ Fault codes: `/api/diag` (the engine's stop-frame), code, name, status.
   is the board's count less what it had when the drive began.
 - Before the app wrote them, `tools/latest_from_logs.py` builds the same pages
   from the rings already in the repository (no map, no `21 A6`).
+
+## The link a PC offers (USB)
+
+Owner, 2026-12-16: "the link that opens when the board goes into USB: with a
+token, to this page; without, the usual main page". The board has no token
+(2.0: GitHub only from the app), so the app decides and sends the address only:
+`latest/UsbPagePublisher` sets the board's setting `usbPage` at each session and
+when the cloud's settings change, to
+`https://github.com/<repo>/blob/HEAD/<mo-XXXX>/LATEST.md` when it has a token,
+the logs are on and GitHub says the repository is private; else "" (the
+build's `USB_WEBUSB_URL`, the project's page).
+
+On the board (`src/link/UsbPage.*`): the core copies its WebUSB URL once, when
+USB starts in `app_main`, before any setting is read; so the link's one wrap of
+the core's vendor request (`UsbPipe.cpp` `__wrap_tud_vendor_control_xfer_cb`,
+`-Wl,--wrap` with the link, #428) takes first the standard requests to the
+link's endpoints (ClearFeature), then the landing page request (bRequest 1,
+wIndex 2) with the setting's address; everything else (the MS OS 2.0
+descriptor, a landing page with none set) goes to the core as before.
+Only `https://github.com/...`, printable, at most 120 characters. The host reads
+it at its next enumeration: the link's start detaches once (`UsbPipe::begin`),
+so a boot already serves the stored one; a change shows from the next plug-in.
+The recovery image never sets one (it keeps the build's page); env:t2can_usbhid has no WebUSB.

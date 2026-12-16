@@ -11,6 +11,7 @@
 #include "../display/PanelRole.h"
 #include "../utils/Log.h"
 #include "../utils/LogTags.h"
+#include "../link/UsbPage.h"
 #include "../net/Catalog.h"
 #include "../proto/canbox/Protocol.h"
 
@@ -289,6 +290,19 @@ namespace Cfg
                 m.s->radioCode = v;
             },
         };
+        // The USB landing page (link/UsbPage.h): "" or a github.com address,
+        // anything else left as it was; the host reads it at its next enumeration.
+        const SStr kUsbPage = {
+            (uint8_t)UsbPage::MAX,
+            [](const Model& m, char* out, size_t cap) {
+                if (cap) snprintf(out, cap, "%s", m.s->usbPage.c_str());
+            },
+            [](Model& m, const char* v) {
+                if (!UsbPage::valid(v)) return;
+                m.s->usbPage = v;
+                UsbPage::set(v);
+            },
+        };
 #undef UI_NAMES_ENUM
 
         // ---- the head-unit emitter's messages: row i = message i, on/off ----
@@ -503,6 +517,9 @@ namespace Cfg
             // on the next pass after a save (App::StockRadio).
             {"radioCode", "Radio code", "system", SType::Str, W, AP_NONE,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kRadioCode, extendsRadio},
+            // Companion's (latest/UsbPagePublisher): the car's page for a PC's Chrome.
+            {"usbPage", "USB page", "system", SType::Str, W, AP_NONE,
+             0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kUsbPage},
 
             // ---- service: RAM only ------------------------------------------
             // TRC costs the CAN path real time, so the level is never saved:
@@ -775,7 +792,7 @@ namespace Cfg
         bool setText(Model& m, const SEntry& e, const char* v, uint8_t* apply)
         {
             if ((e.flags & F_RO) || !available(m, e) || !validText(e, v)) return false;
-            char was[64], now[64];
+            char was[TEXT_BUF], now[TEXT_BUF];
             getText(m, e, was, sizeof(was));
             e.str->put(m, v);
             getText(m, e, now, sizeof(now));

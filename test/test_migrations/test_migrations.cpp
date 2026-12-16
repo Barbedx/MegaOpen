@@ -280,6 +280,21 @@ void test_a_current_board_runs_nothing()
     TEST_ASSERT_FALSE(f.has("panelRole"));
 }
 
+// usbPage (#449, 2.0.4) is a new key, not a changed one: no step. A 2.0.3
+// board's NVS (version 16, no usbPage) runs nothing and keeps every key; Config
+// reads the absent key as its default "" (the build's page), as it does any
+// key a board never wrote (Config.cpp: isKey first).
+void test_a_board_without_the_usb_page_needs_no_step()
+{
+    TEST_ASSERT_EQUAL_UINT8(16, Migrations::CURRENT);   // 2.0.3's: usbPage added none
+    Fake f;
+    f.kv = {{"cfgVer", "16"}, {"panelRole", "emulator"}, {"radioCode", ""}, {"logTags", "hu=DBG"}, {"apName", "MegaOpen"}};
+    const auto before = f.kv;
+    TEST_ASSERT_EQUAL_UINT8(16, run(f));
+    TEST_ASSERT_TRUE(before == f.kv);
+    TEST_ASSERT_FALSE(f.has("usbPage"));
+}
+
 // v14 (2.0 F2): the settings of WiFi, Bluetooth, the flash log, the log
 // push and autobaud go; the retired modules' namespaces are erased; "sys"
 // keeps the boot counter. The recovery AP's settings and the name stay.
@@ -386,6 +401,7 @@ int main(int, char**)
     RUN_TEST(test_v15_drops_the_ecu_polls_switches);
     RUN_TEST(test_v16_drops_the_iphone_settings);
     RUN_TEST(test_a_current_board_runs_nothing);
+    RUN_TEST(test_a_board_without_the_usb_page_needs_no_step);
     RUN_TEST(test_a_failed_version_write_repeats_safely);
     return UNITY_END();
 }

@@ -127,6 +127,8 @@ class AppGraph(app: Application) {
             outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
             .also { p -> gpsTrack.onKept = p::fix; p.start(scope) }
     }
+    /** The board's USB landing page: that LATEST.md while this app has a token for a private repository (latest/UsbPagePublisher). */
+    val usbPage = ua.megaopen.companion.latest.UsbPagePublisher(usb.mo, connection.board, cloud, boardLog::say).also { it.start(scope) }
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
