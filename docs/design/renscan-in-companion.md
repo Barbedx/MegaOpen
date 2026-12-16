@@ -149,6 +149,13 @@ npm run assets         # tsc, vite build, the build copied into the app's assets
 assets is not this source's build); CI runs the tests and that check (`ci.yml`
 job `diag-page`), so a source change without its build does not pass.
 
+**To do after the branch is pushed** (a push needs the owner's word): the
+compare step of `diag-page` runs with `continue-on-error` because a build on
+Linux has not been seen. After its first green run on GitHub, remove that line
+from `ci.yml`; if the run shows a difference instead, the cause is to be
+found before the line goes. Both the source and the kept build are LF by name
+in `.gitattributes` (the base, `*.rsdb`, is binary).
+
 The move was checked on 2026-12-16: built from `android/renscan`, the four
 files of `assets/` are byte for byte those released in 2.0.2 (same names,
 same sha256); `index.html` is the same text without the 19 carriage returns

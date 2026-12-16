@@ -22,3 +22,14 @@
 *.step binary
 *.woff binary
 *.woff2 binary
+
+# The «Діагностика» page: its source, and its build kept in the app's assets. The build is
+# compared with a fresh one byte for byte (android/renscan/tools/install-assets.mjs --check), so
+# both are LF on every OS, said by name and not left to detection; the base is bytes.
+android/renscan/** text eol=lf
+android/app/src/main/assets/renscan/**/*.html text eol=lf
+android/app/src/main/assets/renscan/**/*.js text eol=lf
+android/app/src/main/assets/renscan/**/*.css text eol=lf
+android/app/src/main/assets/renscan/**/*.json text eol=lf
+android/app/src/main/assets/renscan/*.html text eol=lf
+*.rsdb binary
