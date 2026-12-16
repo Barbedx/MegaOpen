@@ -37,6 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.ui.overview.blocks.TyresMini
+import ua.megaopen.companion.ui.rememberClock
+import ua.megaopen.companion.car.stage.stageNote
+import ua.megaopen.companion.car.stage.BoostGraph
+import ua.megaopen.companion.car.stage.Chips
+import ua.megaopen.companion.car.stage.Speed
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.withDerived
 import ua.megaopen.companion.ui.Dimens
@@ -88,79 +94,56 @@ fun OverviewScreen(graph: AppGraph) {
 }
 
 /**
- * The compact block over the scene: the overview in portrait ([StageSlot.Under]) and the car in a
- * small window (CarActivity in the launcher's slot), the same block in both (owner, 2026-12-15:
- * a small screen is always this one dashboard, the sets swiped at the top). Over the whole scene,
- * as narrow boxes at the right edge, [COLUMN] of the width (owner, 2026-12-16: "вужчими і
- * притулити ближче до правого краю … не як екран, поділений на дві частини"): at the top the
- * header, up to four small cards one under another (no graphs) and the dots, at most [COLUMN_MAX]
- * of the height; at the bottom right, [BOTTOM] of the width, the action line if there is one,
- * else the track chip, below the car. The car (in the middle) and CarHud (top left, bottom left) stay clear. Every touch on a box
- * stays on it (the cards swipe sets, the car under it does not turn); elsewhere the scene takes
- * them. Addresses go through [LocalNav]. [onClear]: how far the boxes reach in from the top (the
- * column) and from the bottom (the action line, else CarHud's chips: [CHIPS]), shares of the
- * block's height, on each change: the scene fits the car between them (CarStage.clear).
+ * The overview over the scene when there is little room: MainActivity's overview in portrait
+ * ([StageSlot.Under]) and the car in the launcher's slot (CarActivity), the same in both (owner,
+ * 2026-12-15: a small screen is always this one dashboard). Laid out in zones round the car,
+ * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
+ * дублювання"):
+ *  - top left: the link badge and the speed (CarHud's), the boost's 30 s under them (BoostGraph);
+ *  - top right: the tyres, the car from above with each wheel's deviation ([TyresMini]);
+ *  - bottom: the action line in one running line, then one row of chips: the lamps, the heater,
+ *    the engine speed, the coolant and the battery (CarHud's chips with their readings);
+ *  - between them the car: [onClear] says how far the top and the bottom zones reach in (shares of
+ *    the height), and the scene fits the car between (CarStage.clear).
+ * No header, no sets: those are the wide overview's. Only the action line takes touches; the car
+ * under the rest turns. Addresses go through [LocalNav].
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (top: Float, bottom: Float) -> Unit = { _, _ -> }) {
     val nav = LocalNav.current
-    val s by graph.settings.values.collectAsStateWithLifecycle()
-    val live = rememberLive(graph)
+    val frame by graph.car.frames.collectAsStateWithLifecycle()
+    val link by graph.car.links.collectAsStateWithLifecycle()
     val attention by graph.attention.collectAsStateWithLifecycle()
-    val update by graph.update.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val sets = rememberSets(s.overview.sets)
-    key(s.overview.sets) {
-        val pager = rememberPagerState { sets.size }
-        val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
-        val note = if (set.blocks.any { it is Block.Tyres }) learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
-        val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
-        val report by rememberUpdatedState(onClear)
-        var colBottom by remember { mutableFloatStateOf(0f) }
-        var lowTop by remember { mutableFloatStateOf(Float.NaN) }
-        BoxWithConstraints(modifier.fillMaxSize()) { val tall = maxHeight; val tallPx = constraints.maxHeight.toFloat()
-            val chips = with(LocalDensity.current) { CHIPS.toPx() } / tallPx
-            val low = if (attention != null || DeckLayout.trackRow(set)) lowTop else Float.NaN
-            LaunchedEffect(colBottom, low, chips) {
-                report(colBottom, maxOf(chips, if (low.isNaN()) 0f else (1f - low)).coerceIn(0f, 1f))
-            }
-            Column(
-            Modifier.align(Alignment.TopEnd).fillMaxWidth(COLUMN).widthIn(min = COLUMN_MIN).heightIn(max = tall * COLUMN_MAX)
-                .onGloballyPositioned { c -> if (tallPx > 0) colBottom = (c.boundsInParent().bottom / tallPx).coerceIn(0f, 1f) }
-                .padding(8.dp)
-                .background(glass, RoundedCornerShape(Dimens.Corner)).keepTouches()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Header(stringResource(set.title), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 44.dp, note = note)
-            CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
-            Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 2.dp), dot = 6.dp)
+    val live = rememberLive(graph)
+    val stage = LocalCarStage.current
+    val note = stage?.let { stageNote(it, frame) }
+    rememberClock()   // the badge's age moves once a second even on a parked car
+    val report by rememberUpdatedState(onClear)
+    var leftBottom by remember { mutableFloatStateOf(0f) }
+    var rightBottom by remember { mutableFloatStateOf(0f) }
+    var lowTop by remember { mutableFloatStateOf(1f) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val tallPx = constraints.maxHeight.toFloat()
+        fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
+        LaunchedEffect(leftBottom, rightBottom, lowTop) { report(maxOf(leftBottom, rightBottom), 1f - lowTop) }
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
+            .onGloballyPositioned { c -> leftBottom = share(c.boundsInParent().bottom) }) {
+            Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
+            BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth())
         }
-            // under the car, right of CarHud's chips: wider than the column, so a fault's name reads in two lines
-            val bottom = Modifier.align(Alignment.BottomEnd).fillMaxWidth(BOTTOM).widthIn(min = COLUMN_MIN)
-                .onGloballyPositioned { c -> if (tallPx > 0) lowTop = c.boundsInParent().top / tallPx }.padding(8.dp)
-            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, bottom.background(glass, RoundedCornerShape(12.dp)).keepTouches(),
-                height = 44.dp, lines = 3, narrow = true)
-            else if (DeckLayout.trackRow(set)) Box(bottom.keepTouches(), contentAlignment = Alignment.BottomEnd) { TrackChip(live.playing) }
+        TyresMini(live, Modifier.align(Alignment.TopEnd).onGloballyPositioned { c -> rightBottom = share(c.boundsInParent().bottom) }
+            .padding(8.dp).background(Palette.Glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .onGloballyPositioned { c -> lowTop = share(c.boundsInParent().top) }) {
+            AttentionLine(attention, { a -> follow(graph, nav, a) },
+                Modifier.padding(horizontal = 8.dp).background(Palette.Glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+            frame?.state?.let { Chips(it, frame?.values.orEmpty(), compact = true, modifier = Modifier, readings = true) }
         }
     }
 }
 
-/** [CompactOverview]'s boxes: this share of the window's width, at least [COLUMN_MIN]. */
-private const val COLUMN = 0.46f
-private val COLUMN_MIN = 190.dp
-/** [CompactOverview]'s action line / track chip at the bottom right: this share of the width. */
-private const val BOTTOM = 0.66f
-/** CarHud's chips at the bottom left: the car is fitted above them too. */
-private val CHIPS = 64.dp
-/** [CompactOverview]'s column of cards: at most this share of the height (the car stands below it). */
-private const val COLUMN_MAX = 0.6f
-
-/** Every touch on the box stays on it: the scene under it never turns from here. */
-private fun Modifier.keepTouches() =
-    pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
+/** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
+private const val LEFT = 0.55f
 
 /** The sets to show: `settings.overview.sets`, never empty. */
 @Composable

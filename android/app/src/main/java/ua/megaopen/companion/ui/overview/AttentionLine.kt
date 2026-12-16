@@ -2,6 +2,7 @@ package ua.megaopen.companion.ui.overview
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -57,22 +58,24 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 /**
  * The overview's action line (architecture §4.5): only while [a] is not null; the problem and
  * where to fix it, one tap away ([go]: to [Attention.dest]). [height]: Dimens.Target in landscape.
- * [lines]: the problem's text may wrap to so many lines (the narrow compact block: 2, so a fault's
- * name is read, not cut to «INJECTION: fault c…», #421). [narrow]: the compact overview's box at
- * the right edge: the text at the label's size and no page name before the arrow (the arrow says
- * "tap", the text needs the room).
+ * [narrow]: the compact overview's line at the bottom (#421, owner 2026-12-16: "помилку — знизу
+ * однією лінією, бігущою"): one line at the label's size that runs when it is longer than the
+ * room (a fault's name is read whole, never cut to «INJECTION: fault c…»), no page name before
+ * the arrow.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, lines: Int = 1, narrow: Boolean = false) {
+fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, narrow: Boolean = false) {
     if (a == null) return
     Row(modifier.fillMaxWidth().heightIn(min = height)
         .background(Palette.Warn.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
         .clickable(role = Role.Button) { go(a) }
-        .padding(horizontal = if (narrow) 8.dp else 12.dp, vertical = if (lines > 1) 4.dp else 0.dp),
+        .padding(horizontal = if (narrow) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else Dimens.Gap)) {
         Icon(Icons.Filled.Warning, null, tint = Palette.Warn, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
-        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body, maxLines = lines,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body, maxLines = 1,
+            overflow = if (narrow) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).then(if (narrow) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier))
         if (!narrow) Text(stringResource(destText(a.dest)), color = Palette.Warn, fontSize = Dimens.Label, maxLines = 1)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Palette.Warn, modifier = Modifier.size(20.dp))
     }

@@ -32,6 +32,7 @@ import ua.megaopen.carview.Door
 import ua.megaopen.carview.Window
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
+import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.car.Measure
 import ua.megaopen.companion.car.stage.LocalCarStage
 import ua.megaopen.companion.car.valueOf
@@ -140,7 +141,7 @@ fun ManualPage(graph: AppGraph) {
             val values = withDerived(frame?.values.orEmpty())
             BlockSets.byId("dynamics")?.blocks?.filterIsInstance<Block.Value>()?.forEach { b ->
                 // reading version makes each sample redraw the graphs
-                Graph(b.measure, if (version >= 0) graph.history.series(b.measure.sig) else FloatArray(0), valueOf(b.measure, values))
+                Graph(b.measure, if (version >= 0) graph.history.series(b.measure.sig, CarHistory.SPARK) else FloatArray(0), valueOf(b.measure, values))
             }
         }
     }

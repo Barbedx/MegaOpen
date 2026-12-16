@@ -36,13 +36,9 @@ import ua.megaopen.companion.media.NowPlaying
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.overview.blocks.LampsBlock
-import ua.megaopen.companion.ui.overview.blocks.LampsCard
 import ua.megaopen.companion.ui.overview.blocks.MediaBlock
-import ua.megaopen.companion.ui.overview.blocks.MediaCard
 import ua.megaopen.companion.ui.overview.blocks.TyresBlock
 import ua.megaopen.companion.ui.overview.blocks.ValueBlock
-import ua.megaopen.companion.ui.overview.blocks.ValueCard
-import ua.megaopen.companion.ui.overview.blocks.WheelCard
 
 /** How a set's places are laid out in the deck (landscape): one column, or two columns when the window is low. */
 enum class Arrange { Column, Grid }
@@ -53,13 +49,6 @@ enum class Arrange { Column, Grid }
  * share of the deck's height, in places.
  */
 data class DeckRow(val cells: List<Block?>, val weight: Int)
-
-/** A small card of the portrait block: a block in one place, or one wheel of [Block.Tyres]. */
-sealed interface Card {
-    data class Of(val block: Block) : Card
-    /** [index] in [ua.megaopen.companion.car.Sig.WHEELS] order: FL, FR, RL, RR. */
-    data class Wheel(val index: Int) : Card
-}
 
 /**
  * The deck's layout, pure (DeckLayoutTest). A set has at most [BlockSets.SLOTS] places and never
@@ -126,10 +115,6 @@ object DeckLayout {
         }
     }
 
-    /** The portrait block's cards, at most [BlockSets.SLOTS], read row by row (2×2). */
-    fun compact(set: BlockSet): List<Card> =
-        set.blocks.flatMap { b -> if (b is Block.Tyres) List(4) { Card.Wheel(it) } else listOf(Card.Of(b)) }
-            .take(BlockSets.SLOTS)
 }
 
 /** The car's live data for the blocks, read once per frame by [OverviewScreen]. */
@@ -188,41 +173,6 @@ private fun FullBlock(b: Block, graph: Boolean, live: Live, modifier: Modifier) 
     }
 }
 
-/** The portrait deck: a pager of small cards one under another (no graphs), for the narrow column. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun CompactDeck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier = Modifier) {
-    HorizontalPager(pager, modifier, pageSpacing = Dimens.Pad, key = { sets[it].id }, verticalAlignment = Alignment.Top) { page ->
-        val cards = DeckLayout.compact(sets[page])
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (c in cards) SmallCard(c, live, Modifier.fillMaxWidth())
-        }
-    }
-}
 
-@Composable
-private fun SmallCard(c: Card, live: Live, modifier: Modifier) {
-    val m = modifier.heightIn(min = COMPACT_CARD).background(CARD_TINT, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 3.dp)
-    when (c) {
-        is Card.Wheel -> WheelCard(c.index, live, m)
-        is Card.Of -> when (val b = c.block) {
-            is Block.Value -> ValueCard(b.measure, live, m)
-            Block.Media -> MediaCard(live.playing, m)
-            Block.Lamps -> LampsCard(live, m)
-            Block.Tyres -> Unit   // never: compact() turns it into four wheels
-        }
-    }
-}
-
-/**
- * A small card's least height: a [COMPACT_LABEL] label over a [COMPACT_VALUE] number at font scale 1.
- * A larger scale makes the card taller, never cuts its number (the DUDU7 runs at font_scale 1.25:
- * the values showed their top half only, 2026-12-16, #421).
- */
-val COMPACT_CARD = 50.dp
-/** The compact cards' number: the smallest that still reads at a glance in the narrow column. */
-val COMPACT_VALUE = 20.sp
-/** The compact cards' label (the narrow column: one card a row, four under the header). */
-val COMPACT_LABEL = 13.sp
-/** A small card over the block's own glass. */
+/** A block over the deck's own glass. */
 private val CARD_TINT = Color(0x1FFFFFFF)

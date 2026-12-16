@@ -135,6 +135,9 @@
     <!-- The 3D car (car/CarActivity.kt, module :carview) -->
     <string name="car_label">MegaOpen 3D</string>
     <string name="car_kmh">km/h</string>
+    <string name="unit_rpm">rpm</string>
+    <string name="unit_volt">V</string>
+    <string name="unit_bar">bar</string>
     <string name="car_src_board">board</string>
     <string name="car_src_held">board (late)</string>
     <string name="car_src_demo">demo</string>
@@ -182,6 +185,7 @@
     <string name="tel_rpm">Engine speed</string>
     <string name="tel_throttle">Throttle</string>
     <string name="tel_boost">Boost</string>
+    <string name="boost_no_source">Boost: the engine gives none (needs the diag session)</string>
     <string name="tel_eng_temp">Coolant</string>
     <string name="tel_heater">PTC heater</string>
     <string name="tel_batt">Battery</string>

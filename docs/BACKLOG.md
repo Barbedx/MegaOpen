@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — the PiP section of this file lagged the code.** Checked
+  against v2.0.2: status chips, the heater signal, tyre alerts, the drive
+  warnings, the roof fold and the hood hinge were built but still read as
+  planned here (fixed on `feat/pip-boost-graph`). Two leftovers seen: the
+  KDoc of `CarState.roofUp` (`android/carview/.../CarState.kt:15`) still says
+  "the roof does not fold in the view yet" while `CarScene` animates it; and
+  `SyuCanbus` lists the canbox's door code 0 (bonnet) but `CarFeed` never maps
+  anything to `Door.HOOD`, so an open bonnet never shows on the model.
+
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
     --headless` (swiftshader) three times out of three about 20 s after the
@@ -2944,7 +2953,8 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   BUILT 2026-12-10 on Filament instead of the WebView: module
   `android/carview`, Companion `car/` (CarActivity with PiP, CarFeed from
   the canbox via com.syu.ms + the board, settings). Left: the car test
-  (checklist in the plan), lighting tuning, the boost graph (no source).
+  (checklist in the plan), lighting tuning. (Checked against v2.0.2's code
+  2026-12-16: the boost graph is the item below.)
 - **Renderer: three.js (WebView) or Filament.** The author reports the page
   hangs on weak head units. First: the model to 50-70k tris, fewer
   materials, the page's `HU.setGraphics` (fps, scale, reflection) lower;
@@ -2959,14 +2969,22 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   The CC body (Settings › Body) now follows it: closed → the sedan model, stowed → the CC
   model, with a dip to black between (a fade, not a fold; moving/no signal keeps the model).
   To do: (1) measure `roof_pos` on the car (values, and whether `0x684` is the CC's roof at
-  all; the old note said "not on CAN, from the ESP32 LINK"); (2) the real fold: the roof
-  as its own node(s) in the .glb (two panels fold into a V into the boot; one piece cannot
-  fit the 1 m deck) with `CarState.roof` 0..1 instead of the two models.
+  all; the old note said "not on CAN, from the ESP32 LINK"). (2) the real fold: DONE by
+  v2.0.2 (the bought CC model's roof steps in `carview/models.json`, animated by
+  `CarScene` with `roofFoldSeconds`/`roofRaiseSeconds`); only (1) is left.
 - **Road marks** at the sides move with the speed and bend with the steering.
-- **Speed** in figures, **boost** as a graph. Boost has no source yet: a
-  MAP sensor on the board's ADC or the ESP32 LINK (owner to choose).
+- **Speed** in figures, **boost** as a graph. DONE 2026-12-16 (branch
+  `feat/pip-boost-graph`): the source is the engine ECU's `21 A0` (2.0.2,
+  Companion's engine watch -> `boost`); PiP shows the speed at the top and the
+  boost's last 30 s at the bottom (`PipHud`), the full-screen «Машинка»
+  (CarActivity and the menu's section) the same graph under the chips
+  (`BoostGraph`); `CarHistory` keeps 30 s, the small graphs still show 15 s.
+  Seen in the emulator (demo drive); not yet on the DUDU.
 - **Touch**: the car turns with a finger (orbit, zoom, reset).
 - **Status icons beside the car**: lights, handbrake, heater (ТЕН), tyres.
+  DONE by v2.0.2: CarHud's chips (lights, fog, handbrake, reverse, a door,
+  the heater's watts), the overview's blocks beside the car (coolant,
+  battery, heater, boost; the tyres set), tyre alerts (`TyreAlerts`).
 - **Settings screen** for the mode (what shows, colours, graphics level,
   graph span, PiP size).
 - **Mégane II CC phase 1 model** (next after Filament): full parity, roof
@@ -2993,24 +3011,25 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   30 km (median), yellow at +0.35 % for 3 windows, orange at +0.7 %, relearn when
   two wheels jump; saved in SharedPreferences `itpms`. Shown in the car screen's
   telemetry panel. Left: thresholds checked on real drives (the logs), the
-  board's own Itpms (manual calibration) retired or kept as a fallback, an
-  alert (voice/window) when a wheel turns orange. Needs the board: the canbox
+  board's own Itpms (manual calibration) retired or kept as a fallback. The
+  alert is DONE by v2.0.2 (`alerts/TyreAlerts.kt`, voice). Needs the board: the canbox
   has no wheel speeds (Raise RAV4 0x25 only carries the TPMS screen out).
 - **Telemetry panel** (2026-12-11): small graphs (speed, rpm, throttle,
-  boost, coolant, battery, lateral g) and the wheels; boost has no source yet.
+  boost, coolant, battery, lateral g) and the wheels; boost has a source
+  since 2.0.2 (the engine watch's `21 A0`).
 - **Door window over every app** (2026-12-11, `service/DoorWindow.kt`):
   checked in BlueStacks; left to check in the car.
 - **Door window and the bonnet** (2026-12-11): reacts to the four doors and
-  the boot (`Door.BOOT`, view from behind). NOT the bonnet: `Door` has no
-  HOOD, the model has no hood node (3D work, #288-#290) and the car has no
-  source (`bonnet` signal exists, no factory row; bind by hand if a contact
-  exists, `docs/hu-decoder.md` §2a). Needs: the contact on CAN or a wire, a
-  hood hinge in the glb, `Door.HOOD` + `CarFeed` + a "front" view.
+  the boot (`Door.BOOT`, view from behind). The bonnet, as of v2.0.2: the
+  model side is DONE (`Door.HOOD`, the CC model's `HOOD` hinge in
+  `models.json`, the manual page's button); left: the source. The car has
+  none (`bonnet` signal exists, no factory row; bind by hand if a contact
+  exists, `docs/hu-decoder.md` §2a), and `CarFeed` never sets `Door.HOOD`
+  (the canbox's door code 0 = bonnet is read by `SyuCanbus` but not mapped).
 - **Telemetry graphs without a source** (2026-12-11). Have and drawn: speed,
   rpm, throttle, coolant, battery, lateral g, yaw rate (ESP, 0x2A0), wheel
-  spread (ABS wheel speeds 0x284/0x285, the iTPMS's input). Missing:
-  **boost / MAP** (no CAN frame decoded, `boost` has no board signal: needs a
-  MAP sensor on an ADC or the ECU's frame found in a capture); **ABS / ESP
+  spread (ABS wheel speeds 0x284/0x285, the iTPMS's input), and boost since
+  2.0.2 (the engine ECU's `21 A0`, not a CAN broadcast frame). Missing: **ABS / ESP
   intervention flag** (no bit decoded in 0x284/0x285/0x2A0: needs a capture
   of an ABS stop on a gravel / wet road to find it); per-wheel iTPMS deviation
   graph (the numbers are on the panel, the history is not kept: `ItpmsAuto`).
@@ -3019,10 +3038,10 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   emulator (freeform) or the DUDU.
 - **Handbrake / lights warnings**: on the intent to drive (gear, clutch,
   throttle, engine running), not on speed; lights at once. See Findings
-  2026-12-10.
-- **Heater (ТЕН) signal**: does the car have one, when on/off (guess: engine
-  on + blower on + coolant under N °C). CAN frame or the climate diag read;
-  else a derived "probably on". See Findings 2026-12-10.
+  2026-12-10. The warnings exist by v2.0.2 (`alerts/Alerts.kt`
+  `drive_no_lights`, `drive_handbrake`).
+- **Heater (ТЕН) signal**: DONE by v2.0.2: the power the UCH commands,
+  `heater_w` (0x35D), shown as the heater chip and the overview's block.
 
 ### Build / code health
 

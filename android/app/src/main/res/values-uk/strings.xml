@@ -127,6 +127,9 @@
     <!-- 3D-машинка (car/CarActivity.kt, модуль :carview) -->
     <string name="car_label">MegaOpen 3D</string>
     <string name="car_kmh">км/год</string>
+    <string name="unit_rpm">об/хв</string>
+    <string name="unit_volt">В</string>
+    <string name="unit_bar">бар</string>
     <string name="car_src_board">плата</string>
     <string name="car_src_held">плата (запізнюється)</string>
     <string name="car_src_demo">демо</string>
@@ -174,6 +177,7 @@
     <string name="tel_rpm">Оберти</string>
     <string name="tel_throttle">Газ</string>
     <string name="tel_boost">Наддув</string>
+    <string name="boost_no_source">Наддув: мотор не віддає (потрібна діаг-сесія)</string>
     <string name="tel_eng_temp">Темп. двигуна</string>
     <string name="tel_heater">ТЕН</string>
     <string name="tel_batt">Акумулятор</string>

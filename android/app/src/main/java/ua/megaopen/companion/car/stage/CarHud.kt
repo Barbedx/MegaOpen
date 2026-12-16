@@ -11,10 +11,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.sp
+import ua.megaopen.companion.car.CarHistory
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,15 +52,40 @@ import kotlin.math.roundToInt
  * heater) at the bottom left. Fills its box; [top]: how far down the speed starts (the
  * portrait overview's cards lie over the scene above it). [compact]: a small box (the scene
  * beside a settings page). [note]: a line under the badge (the source and fps in developer
- * mode, a 3D error). Takes no touches: the car under it turns.
+ * mode, a 3D error). [history]: the boost's 30 s graph under the chips ([BoostGraph]; not in a
+ * [compact] box). Takes no touches: the car under it turns.
  */
 @Composable
-fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp, note: String? = null) {
+fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp,
+           note: String? = null, history: CarHistory? = null) {
     rememberClock()   // the badge's age moves once a second even on a parked car
     Box(modifier.fillMaxSize()) {
         Speed(frame?.state, link, compact, note, Modifier.align(Alignment.TopStart).padding(top = top))
         val s = frame?.state
-        if (frame != null && s != null) Chips(s, frame.values, compact, Modifier.align(Alignment.BottomStart))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            if (frame != null && s != null) Chips(s, frame.values, compact, Modifier)
+            if (history != null && !compact) BoostGraph(history, frame?.values, small = false,
+                Modifier.padding(start = Dimens.Pad, end = Dimens.Pad, bottom = Dimens.Pad).widthIn(max = 520.dp).fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Over the car in picture-in-picture (pip-dashboard.md, «Speed in figures and boost as a live
+ * graph»): the speed in figures at the top left and the boost's 30 s at the bottom, both at the
+ * window's edges so the car between stays seen. Sized for the DUDU's small portrait PiP.
+ * Takes no touches: a tap goes to the car (it opens the app).
+ */
+@Composable
+fun PipHud(frame: CarFeed.Frame?, history: CarHistory, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.Bottom) {
+            Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
+                fontSize = 30.sp)
+            Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 4.dp))
+        }
+        BoostGraph(history, frame?.values, small = true, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
     }
 }
 
@@ -87,7 +120,7 @@ fun StageButton(icon: ImageVector, what: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: String?, modifier: Modifier) {
+internal fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: String?, modifier: Modifier) {
     Column(modifier.padding(if (compact) 8.dp else Dimens.Pad)) {
         LinkBadgeView(link, System.currentTimeMillis(), small = compact)
         val kmh = shown?.speedKmh?.roundToInt()
@@ -101,10 +134,14 @@ private fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note: 
     }
 }
 
-/** The status chips (lamps, fog, the handbrake, a door, the heater): [values] are the frame's signals. */
+/**
+ * The status chips (lamps, fog, the handbrake, a door, the heater): [values] are the frame's signals.
+ * [readings]: also the engine speed, the coolant and the battery, each a symbol and its number (the
+ * compact overview's one row at the bottom, #421: "оберти знизу, акум іконка з вольтажом").
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier) {
+internal fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier, readings: Boolean = false) {
     // (symbol, what it means, colour): the lamps as on a dashboard (Lamps.kt), the ISO colours
     val chips = buildList {
         val lamps = shown.lamps
@@ -124,13 +161,21 @@ private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean
     // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
     // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
     val heaterW = Sig.heaterW(values[Sig.HEATER_W])
-    if (chips.isNotEmpty() || heaterW != null) FlowRow(
+    val rpm = if (readings) values[Sig.RPM]?.roundToInt() else null
+    val coolant = if (readings) values[Sig.ENG_TEMP]?.roundToInt() else null
+    val battV = if (readings) values[Sig.BATT_V] else null
+    if (chips.isNotEmpty() || heaterW != null || rpm != null || coolant != null || battV != null) FlowRow(
         modifier.padding(if (compact) 8.dp else Dimens.Pad),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.Gap),
-        verticalArrangement = Arrangement.spacedBy(Dimens.Gap),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap),
     ) {
         chips.forEach { (icon, what, c) -> Chip(icon, stringResource(what), c, null, compact) }
         if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Palette.Hot else Palette.Muted, "$heaterW", compact)
+        if (rpm != null) Chip(Icons.Filled.Speed, stringResource(R.string.tel_rpm), Palette.Ink, "$rpm " + stringResource(R.string.unit_rpm), compact)
+        if (coolant != null) Chip(Icons.Filled.Thermostat, stringResource(R.string.tel_eng_temp),
+            when { coolant >= HOT_C -> Palette.Bad; coolant < WARM_C -> Palette.Muted; else -> Palette.Ink }, "$coolant °C", compact)
+        if (battV != null) Chip(Icons.Filled.BatteryStd, stringResource(R.string.tel_batt), if (battV < LOW_V) Palette.Warn else Palette.Ink,
+            "%.1f ".format(battV) + stringResource(R.string.unit_volt), compact)
     }
 }
 
@@ -139,9 +184,16 @@ private fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean
 private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, small: Boolean) {
     Row(Modifier.background(Palette.GlassChip, RoundedCornerShape(50))
         .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
-        .padding(horizontal = if (small) 8.dp else 10.dp, vertical = if (small) 4.dp else 6.dp),
+        .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, what, tint = c, modifier = Modifier.size(if (small) 22.dp else 28.dp))
-        if (value != null) Text(value, color = c, fontSize = Dimens.Label, modifier = Modifier.padding(start = 4.dp))
+        Icon(icon, what, tint = c, modifier = Modifier.size(if (small) 18.dp else 28.dp))
+        // small: the compact overview's one row of five chips across a 441 dp slot at font scale 1.25
+        if (value != null) Text(value, color = c, fontSize = if (small) 12.sp else Dimens.Label, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
 }
+
+/** The coolant chip: grey under [WARM_C] (cold engine), red from [HOT_C]. */
+private const val WARM_C = 60
+private const val HOT_C = 105
+/** The battery chip turns yellow under this (no charge, engine off for long). */
+private const val LOW_V = 12.0

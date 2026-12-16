@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
     /** Addresses for the shell: the `dest` extra at start and on each new intent. */
     private val links = Channel<Dest>(Channel.CONFLATED)
     private var resumed = false
-    private var stageSlot: StageSlot = StageSlot.None
+    /** State: StageArea draws the boost graph only on the «Машинка» section ([StageSlot.Full]). */
+    private var stageSlot: StageSlot by mutableStateOf(StageSlot.None)
     private lateinit var stage: CarStage
     /** The page has a place for the car (its slot is not None). */
     private var placed by mutableStateOf(false)
@@ -138,7 +139,11 @@ class MainActivity : ComponentActivity() {
         BoxWithConstraints(modifier.onGloballyPositioned { c -> stageBox = Rect(c.positionInRoot(), c.size.toSize()) }) {
             // the scene beside a page (Settings › car look, Service › by hand): the small HUD
             val compact = maxWidth < COMPACT_W || maxHeight < COMPACT_H
-            CarHud(frame, link, compact, Modifier.fillMaxSize(), note = stageNote(stage, frame))
+            // the overview in portrait draws its own (CompactOverview: the speed, the chips, nothing twice)
+            val slotNow = ua.megaopen.companion.ui.shell.LocalShell.current.stage
+            // the «Машинка» section: the boost's 30 s under the chips (pip-dashboard.md)
+            if (slotNow != StageSlot.Under) CarHud(frame, link, compact, Modifier.fillMaxSize(), note = stageNote(stage, frame),
+                history = if (slotNow == StageSlot.Full) graph.history else null)
         }
     }
 

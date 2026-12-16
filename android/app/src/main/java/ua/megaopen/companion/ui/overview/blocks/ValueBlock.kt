@@ -28,8 +28,6 @@ import ua.megaopen.companion.car.Measure
 import ua.megaopen.companion.car.valueOf
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
-import ua.megaopen.companion.ui.overview.COMPACT_LABEL
-import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.max
 import kotlin.math.min
@@ -66,15 +64,6 @@ fun ValueBlock(m: Measure, live: Live, graph: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** The portrait card of one measure: the label over the number, no graph. */
-@Composable
-fun ValueCard(m: Measure, live: Live, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(m.title), color = Palette.InkDim, fontSize = COMPACT_LABEL, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Number(shown(m, live), m.unit, COMPACT_VALUE)
-    }
-}
-
 private val SERIES = Color(0xFF338CED)
 private val GRID = Color(0x22FFFFFF)
 
@@ -82,7 +71,7 @@ private val GRID = Color(0x22FFFFFF)
 @Composable
 private fun Spark(m: Measure, history: CarHistory, modifier: Modifier) {
     val version by history.version.collectAsStateWithLifecycle()
-    val s = remember(version, m.sig) { history.series(m.sig) }
+    val s = remember(version, m.sig) { history.series(m.sig, CarHistory.SPARK) }
     Canvas(modifier) {
         // the range's edges, recessive; zero too when the range spans it
         drawLine(GRID, Offset(0f, 0f), Offset(size.width, 0f), 1f)
