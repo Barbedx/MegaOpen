@@ -34,6 +34,19 @@ class MeasuresTest {
         assertTrue(h.series("rpm").all { it.isNaN() })
     }
 
+    @Test fun historyGivesTheNewestSamplesOfAWindow() {
+        val h = CarHistory(4)
+        for (x in 1..6) h.add(mapOf("boost" to x / 10.0))
+        assertEquals(listOf(0.3f, 0.4f, 0.5f, 0.6f), h.series("boost").toList())
+        assertEquals(listOf(0.5f, 0.6f), h.series("boost", 2).toList())
+        assertEquals(4, h.series("boost", 99).size)
+    }
+
+    @Test fun theBoostGraphSpans30sAndTheSparks15s() {
+        assertEquals(30_000L, CarHistory.SAMPLES * CarHistory.PERIOD_MS)
+        assertEquals(15_000L, CarHistory.SPARK * CarHistory.PERIOD_MS)
+    }
+
     @Test fun slipsAgainstTheMean() {
         val s = slips(wheels(1000.0, 1000.0, 1000.0, 1040.0))
         assertEquals(-1.0 / 1.01, s[0]!!, 1e-9)

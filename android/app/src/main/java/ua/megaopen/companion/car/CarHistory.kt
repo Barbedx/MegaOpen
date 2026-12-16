@@ -31,15 +31,21 @@ class CarHistory(private val n: Int = SAMPLES) {
         _version.value = count.toLong()
     }
 
-    /** Oldest to newest, [n] long once anything was added; empty before, or for a name not in [MEASURES]. */
-    fun series(sig: String): FloatArray {
+    /**
+     * The newest [last] samples (at most [n]), oldest to newest, once anything was added; empty
+     * before, or for a name not in [MEASURES].
+     */
+    fun series(sig: String, last: Int = n): FloatArray {
         val a = data[sig] ?: return FloatArray(0)
-        return FloatArray(n) { a[(at + it) % n] }
+        val k = last.coerceIn(0, n)
+        return FloatArray(k) { a[(at + n - k + it) % n] }
     }
 
     companion object {
-        /** 150 samples of [PERIOD_MS]: 15 s on a graph. */
-        const val SAMPLES = 150
+        /** 300 samples of [PERIOD_MS]: 30 s, the car screen's boost graph (pip-dashboard.md, Speed and boost). */
+        const val SAMPLES = 300
+        /** 150 samples: the 15 s the overview's and the manual page's small graphs show. */
+        const val SPARK = 150
         const val PERIOD_MS = 100L
     }
 }

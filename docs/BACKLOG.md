@@ -2963,8 +2963,13 @@ Plan and order: `docs/design/pip-dashboard.md`. Each item one task.
   as its own node(s) in the .glb (two panels fold into a V into the boot; one piece cannot
   fit the 1 m deck) with `CarState.roof` 0..1 instead of the two models.
 - **Road marks** at the sides move with the speed and bend with the steering.
-- **Speed** in figures, **boost** as a graph. Boost has no source yet: a
-  MAP sensor on the board's ADC or the ESP32 LINK (owner to choose).
+- **Speed** in figures, **boost** as a graph. DONE 2026-12-16 (branch
+  `feat/pip-boost-graph`): the source is the engine ECU's `21 A0` (2.0.2,
+  Companion's engine watch -> `boost`); PiP shows the speed at the top and the
+  boost's last 30 s at the bottom (`PipHud`), the full-screen «Машинка»
+  (CarActivity and the menu's section) the same graph under the chips
+  (`BoostGraph`); `CarHistory` keeps 30 s, the small graphs still show 15 s.
+  Seen in the emulator (demo drive); not yet on the DUDU.
 - **Touch**: the car turns with a finger (orbit, zoom, reset).
 - **Status icons beside the car**: lights, handbrake, heater (ТЕН), tyres.
 - **Settings screen** for the mode (what shows, colours, graphics level,

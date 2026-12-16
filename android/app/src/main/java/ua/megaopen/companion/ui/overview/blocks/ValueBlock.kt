@@ -81,7 +81,7 @@ private val GRID = Color(0x22FFFFFF)
 @Composable
 private fun Spark(m: Measure, history: CarHistory, modifier: Modifier) {
     val version by history.version.collectAsStateWithLifecycle()
-    val s = remember(version, m.sig) { history.series(m.sig) }
+    val s = remember(version, m.sig) { history.series(m.sig, CarHistory.SPARK) }
     Canvas(modifier) {
         // the range's edges, recessive; zero too when the range spans it
         drawLine(GRID, Offset(0f, 0f), Offset(size.width, 0f), 1f)

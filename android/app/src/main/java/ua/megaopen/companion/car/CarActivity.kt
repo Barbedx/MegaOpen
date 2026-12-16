@@ -48,6 +48,7 @@ import ua.megaopen.companion.R
 import ua.megaopen.companion.car.stage.CarHud
 import ua.megaopen.companion.car.stage.CarStage
 import ua.megaopen.companion.car.stage.CarStageView
+import ua.megaopen.companion.car.stage.PipHud
 import ua.megaopen.companion.car.stage.StageButton
 import ua.megaopen.companion.car.stage.stageNote
 import ua.megaopen.companion.service.CompanionService
@@ -68,9 +69,10 @@ import ua.megaopen.companion.ui.slot
  *    block over the car, the same in every small window (owner, 2026-12-15: the small screen is
  *    one dashboard, the sets swiped at the top, no menu); an address from it and a tap on the car
  *    open the app full screen.
- *  - PiP of any shape: the car alone, nothing over it; a tap opens the app full screen.
- *  - Full screen: as the «Машинка» section (CarHud over the car) with the buttons App, PiP and
- *    reset the view.
+ *  - PiP of any shape: the speed in figures and the boost's 30 s graph at the window's edges
+ *    ([PipHud]; pip-dashboard.md), the car between them; a tap opens the app full screen.
+ *  - Full screen: as the «Машинка» section (CarHud over the car, the boost graph under the
+ *    chips) with the buttons App, PiP and reset the view.
  *  - [EXTRA_PIP]: go into PiP as soon as the scene is ready (the «Машинка» section's PiP button).
  *    «PiP on leaving» (CarLook.autoPip) stays.
  * Debug extras (debug builds only): `test` (a CarDemo.parse spec: the car by hand), `view`
@@ -219,20 +221,24 @@ class CarActivity : ComponentActivity() {
         // No background: the car's view paints the whole window.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             CarStageView(stage, Modifier.fillMaxSize())
-            // A small window (PiP, the launcher's slot, a split screen: ui/slot): the car alone,
-            // nothing over it; a tap on it opens the app full screen. Measured live: resizing the
+            // A small window (PiP, the launcher's slot, a split screen: ui/slot): PiP the speed and
+            // the boost graph, the slot its dashboard; a tap on the car opens the app full screen. Measured live: resizing the
             // window switches at once (maxWidth/maxHeight are read for that).
             val small = pip || asSlot || (maxWidth.value > 0f && maxHeight.value > 0f && slot(this@CarActivity).first)
             SideEffect {
                 stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null)
                 stage.surface(if (small) Surface.SMALL else Surface.FULL)   // the small windows' graphics budget
             }
-            if (pip) return@BoxWithConstraints
+            if (pip) {
+                PipHud(frame, graph.history, Modifier.fillMaxSize())
+                return@BoxWithConstraints
+            }
             if (small) {
                 SlotDashboard(frame, link, maxHeight)
                 return@BoxWithConstraints
             }
-            CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
+            CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame),
+                history = graph.history)
             Column(Modifier.align(Alignment.TopEnd).padding(Dimens.Pad), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 StageButton(Icons.Filled.Apps, stringResource(R.string.car_menu)) { openMenu(fullScreen = false) }
                 if (Build.VERSION.SDK_INT >= 26) StageButton(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) { enterPip() }
