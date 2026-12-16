@@ -4,6 +4,8 @@
 #include <atomic>
 #include <string.h>
 #include "esp32-hal-tinyusb.h"
+#include "esp_rom_sys.h"
+#include "esp_system.h"
 #include "USB.h"
 #include "soc/usb_dwc_struct.h"
 #include "soc/usb_reg.h"
@@ -93,6 +95,23 @@ namespace UsbPipe
             s_fifoFixes.fetch_add(1, std::memory_order_release);
         }
         bool s_fifoMounted = false;   // watch(): the mount the fix was checked for
+
+        // ---- off the bus around a restart ------------------------------------
+        // 2026-12-16 (mo-8428, 6d536438): after one of twenty `REBOOT normal`s
+        // Windows showed "Unknown USB Device (Device Descriptor Request
+        // Failed)" for good, nothing on 303A, until the board was replugged:
+        // the restart left the host mid-enumeration with a device that did not
+        // answer, and nothing on the board ever let go of D+ again, so the host
+        // never tried again. Now the board lets go of the bus for DETACH_MS
+        // before every esp_restart() (a shutdown handler: the link's REBOOT,
+        // the recovery's watchdogs, CrashGuard), and once more when the link
+        // starts, so the host always sees a clean unplug and a new device.
+        constexpr uint32_t DETACH_MS = 50;
+        void detachOnRestart()
+        {
+            USB0.dctl |= USB_SFTDISCON_M;   // dcd_disconnect: D+ pull-up off
+            esp_rom_delay_us(DETACH_MS * 1000);
+        }
 
         void (*s_wake)() = nullptr;
         // OUT packets TinyUSB has put in the FIFO (tud_vendor_rx_cb, its task).
@@ -217,7 +236,12 @@ namespace UsbPipe
                 default: break;
             }
         });
-        if (tud_mounted()) { fixTxFifos(); s_fifoMounted = true; }
+        esp_register_shutdown_handler(detachOnRestart);
+        // A host that met the last image's restart half way sees us leave and
+        // come back (the core attached already, in app_main).
+        tud_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(DETACH_MS));
+        tud_connect();
         return s_pipe;
     }
 
