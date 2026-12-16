@@ -294,9 +294,10 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
  */
 class EngineWatchClient(
     private val ses: EngineSession = EngineSession(),
+    /** The misfires by cylinder from `21 A6` ([MisfireWatch]); [onMisfire] hears each detection. */
+    val misfire: MisfireWatch = MisfireWatch(),
     private val reads: () -> List<Ddt.Request>,
 ) : PollClient(PollConfig.ENGINE_WATCH, TX) {
-    private var turn = 0
     private var nextAt = 0L
     private val dropped = HashSet<String>()
     private var order: List<Ddt.Request>? = null
@@ -318,9 +319,14 @@ class EngineWatchClient(
     /** Every read's last decoded values by item name. */
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
-    /** The misfires by cylinder from each `21 A6` ([MisfireWatch]); [onMisfire] hears each detection. */
-    val misfire = MisfireWatch()
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
+
+    /** The reads of the cycle under way ([pick]); a cycle: A0, A1, A2, A6 when due, one of the rest. */
+    private val cycle = ArrayDeque<Ddt.Request>()
+    private var cycles = 0L
+    private var restAt = 0
+    /** A misfire seen: `21 A6` every cycle until then (else every [MISFIRE_EVERY]th). */
+    private var hotUntil = 0L
 
     /**
      * The engine's speed now (the board's `rpm`, fresh), null: not known (no bus, no feed). The
@@ -348,9 +354,9 @@ class EngineWatchClient(
     override val signals = listOf("eng_batt", "boost")
 
     override fun reset(now: Long) {
-        turn = 0; nextAt = now; dropped.clear(); outstanding = false; out = null
+        nextAt = now; dropped.clear(); outstanding = false; out = null
         sesOut = null; ses.reset()
-        misfire.reset()
+        misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0
     }
 
     /** The session request given ([EngineSession.OPEN] / [EngineSession.TP]), not yet answered. */
@@ -361,15 +367,26 @@ class EngineWatchClient(
     private fun order(): List<Ddt.Request> = order ?: reads().filter { it.bytes.length == 4 && it.bytes.startsWith("21") }
         .sortedBy { HEAD.indexOf(it.bytes).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
-    /** The request this turn: A0, A1, A2, then one of the rest, round robin; in the start window [HEAD] only. */
-    private fun pick(start: Boolean): Ddt.Request? {
+    /**
+     * The request this turn. A cycle: [HEAD] (A0, A1, A2), [MISFIRE] (A6) every [MISFIRE_EVERY]th
+     * cycle (every cycle for [MISFIRE_HOT_MS] after a detection), then one of the rest in turn (not
+     * in the start window). A6 every cycle cost A0/A1/A2 a fifth of their rate (a quarter in the
+     * start window): the S3000 answers in ~3 ms, the cycle is our floor's (MisfireWatchTest).
+     */
+    private fun pick(start: Boolean, now: Long): Ddt.Request? {
+        while (true) {
+            val q = cycle.removeFirstOrNull() ?: break
+            if (q.bytes !in dropped) return q
+        }
         val all = order().filter { it.bytes !in dropped }
         if (all.isEmpty()) return null
-        val head = all.filter { it.bytes in HEAD }
-        val rest = all - head.toSet()
-        val cycle = head.size + if (rest.isEmpty() || (start && head.isNotEmpty())) 0 else 1
-        val k = turn % cycle
-        return if (k < head.size) head[k] else rest[(turn / cycle) % rest.size]
+        cycle.addAll(all.filter { it.bytes in HEAD })
+        val every = if (now < hotUntil) 1 else MISFIRE_EVERY
+        if (cycles % every == 0L) all.firstOrNull { it.bytes == MISFIRE }?.let { cycle.add(it) }
+        val rest = all.filter { it.bytes !in HEAD && it.bytes != MISFIRE }
+        if (!start && rest.isNotEmpty()) cycle.add(rest[restAt++ % rest.size])
+        cycles++
+        return cycle.removeFirstOrNull()
     }
 
     /**
@@ -384,7 +401,7 @@ class EngineWatchClient(
         // the session first: opened before a read, tester present between reads (whatever the interval)
         ses.need(now)?.let { if (it === EngineSession.TP || !waiting) { sesOut = it; outstanding = true; return it } }
         if (waiting) return null
-        val q = pick(start) ?: return null
+        val q = pick(start, now) ?: return null
         val req = DiagReq(TX, ua.megaopen.companion.diag.ObdReq.hexBytes(q.bytes) ?: return null)
         out = q
         outstanding = true
@@ -411,7 +428,11 @@ class EngineWatchClient(
                 ok(now)
                 val values = DdtDecode.decode(b, q)
                 for (v in values) live[v.item.name] = v
-                if (q.bytes == "21A6") misfire.take(values, now, MisfireWatch.ctxOf(live)).forEach(onMisfire)
+                if (q.bytes == MISFIRE) {
+                    val seen = misfire.take(values, now, MisfireWatch.ctxOf(live))
+                    if (seen.isNotEmpty()) hotUntil = now + MISFIRE_HOT_MS
+                    seen.forEach(onMisfire)
+                }
                 if (q.bytes == "21A0") {
                     battery(q, b)?.let { sig.put("eng_batt", it) }
                     boost(q, b)?.let { sig.put("boost", it) }
@@ -423,7 +444,6 @@ class EngineWatchClient(
             // a timeout: counted once, by the session (its rounds and back-off), never here too
             else -> { lastWhy = why(r); sessionState(ses, now) }
         }
-        turn++
     }
 
     companion object {
@@ -433,11 +453,14 @@ class EngineWatchClient(
         const val START_MS = 50L
         const val START_WINDOW_MS = 60_000L
         const val RUNNING_RPM = 400.0
-        /**
-         * Read every turn: the general frame (battery, pressures, boost), the injection, the
-         * throttle, and the OBD misfire frame (its flags by cylinder: [misfire], task #452).
-         */
-        val HEAD = listOf("21A0", "21A1", "21A2", "21A6")
+        /** Read every cycle: the general frame (battery, pressures, boost), the injection, the throttle. */
+        val HEAD = listOf("21A0", "21A1", "21A2")
+        /** The OBD misfire frame: its flags by cylinder ([misfire], task #452). */
+        const val MISFIRE = "21A6"
+        /** A6 every this many cycles (A0/A1/A2 lose ~7 %, not a fifth) ... */
+        const val MISFIRE_EVERY = 3L
+        /** ... and every cycle this long after a detection. */
+        const val MISFIRE_HOT_MS = 60_000L
         const val BOOST = "pression de suralimentation"
         const val ALTITUDE = "depression altimetrique"
         /** The atmosphere at sea level the S3000 counts «Dépression altimétrique» from, mbar (Car Scanner's PR035: 1047 - 3.7 F). */

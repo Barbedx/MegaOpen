@@ -5,11 +5,25 @@ import ua.megaopen.companion.ddt.DdtDecode
 /**
  * The engine's misfires by cylinder (task #452, owner 2026-12-16: "how often they come back").
  * The S3000 gives no counter, only flags (DDT S3000_A791 `21 A6` byte 4, «Détection Misfire
- * cylindre 1..4»); a flag that rises is one detection. Each is kept with the engine's state at
- * that moment (the last `21 A0`: rpm, manifold pressure, coolant) and counted for the trip and
- * the last minute. Pure: MisfireWatchTest.
+ * cylindre 1..4», bit offsets 0..3 from the MSB: cylinder 1 = 0x80; byte 27's «... au GAZ» are
+ * the LPG's, not counted); a flag that rises is one detection. Each is kept with the engine's
+ * state at that moment (the last `21 A0`: rpm, manifold pressure, coolant) and counted for the
+ * trip and the last minute.
+ *
+ * The trip is the ignition's, not the link's: a USB reconnect ([linkReset]) keeps the counts, and
+ * so does an app restart ([store], read back when its last save is under [TRIP_GAP_MS] old). It
+ * ends on [endTrip] (the board's silent bus for 30 s: ignition off). Pure: MisfireWatchTest.
  */
-class MisfireWatch {
+class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -> Long = { System.currentTimeMillis() }) {
+    /** Where the trip's counts live between app runs (the app's files; nothing in the tests). */
+    interface Store {
+        fun load(): String?
+        fun save(text: String)
+        companion object {
+            val NONE = object : Store { override fun load(): String? = null; override fun save(text: String) {} }
+        }
+    }
+
     /** The engine at the moment: the last `21 A0`'s values, null when not read yet. */
     data class Ctx(val rpm: Int? = null, val mapMb: Int? = null, val coolantC: Int? = null)
 
@@ -28,8 +42,29 @@ class MisfireWatch {
     /** This trip's detections by cylinder, 1..4 at 0..3. */
     val counts: List<Int> get() = trip.toList()
 
-    /** A new link session / trip: counts and flags from nothing. */
-    fun reset() { trip.fill(0); was.fill(false); recent.clear() }
+    private var savedAt = 0L
+
+    init { restore() }
+
+    /** A new link session: the flags from nothing (a rise is new), the trip's counts kept. */
+    fun linkReset() { was.fill(false); recent.clear() }
+
+    /** The trip ended (ignition off): counts, flags and the minute from nothing, the store too. */
+    fun endTrip() { trip.fill(0); linkReset(); save() }
+
+    private fun save() {
+        savedAt = wall()
+        store.save(org.json.JSONObject().put("at", savedAt).put("cyl", org.json.JSONArray(trip.toList())).toString())
+    }
+
+    private fun restore() {
+        val j = runCatching { org.json.JSONObject(store.load() ?: return) }.getOrNull() ?: return
+        val at = j.optLong("at", 0)
+        val a = j.optJSONArray("cyl") ?: return
+        if (wall() - at > TRIP_GAP_MS || a.length() != 4) return          // an old trip: this one starts at 0
+        for (i in 0 until 4) trip[i] = a.optInt(i, 0)
+        savedAt = at
+    }
 
     /** One `21 A6` reply's values at [now]: the detections it brings (a flag that rose). */
     fun take(values: List<DdtDecode.Value>, now: Long, ctx: Ctx): List<Event> {
@@ -46,6 +81,9 @@ class MisfireWatch {
             }
             was[i] = on
         }
+        // the trip goes to the store on a detection, and once a minute while it runs (so a restart
+        // mid-trip finds it fresh)
+        if (out.isNotEmpty() || wall() - savedAt >= MINUTE_MS) save()
         return out
     }
 
@@ -54,6 +92,8 @@ class MisfireWatch {
 
     companion object {
         const val MINUTE_MS = 60_000L
+        /** A store older than this at the start is another trip (the key was off meanwhile). */
+        const val TRIP_GAP_MS = 10 * 60_000L
         private val FLAG = Regex("detection misfire cylindre ([1-4])")
 
         /** «Détection Misfire cylindre N» -> N; anything else null. */

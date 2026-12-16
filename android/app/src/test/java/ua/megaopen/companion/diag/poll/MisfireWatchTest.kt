@@ -57,33 +57,132 @@ class MisfireWatchTest {
         assertEquals(2, both[1].perMin)                                   // 70.5 s twice; 10.0 s is out of the minute
         assertEquals(listOf(3, 0, 1, 0), w.counts)
         assertEquals("1: 3, 2: 0, 3: 1, 4: 0", w.summary())
-        w.reset()
+        w.endTrip()
         assertEquals(listOf(0, 0, 0, 0), w.counts)
     }
 
-    /** The engine watch reads 21 A6 every turn and hands each detection on, with the last 21 A0's state. */
-    @Test fun theEngineWatchReadsTheMisfireFrameEachTurn() {
+    /**
+     * DDT S3000_A791, `21 A6`: «Détection Misfire cylindre 1..4» at byte 4, bit offsets 0..3 from
+     * the MSB (DdtDecode, big-endian: shift = 8 - offset - 1), so 0x80, 0x40, 0x20, 0x10; byte 27's
+     * «Misfire cylindre N au GAZ» (offsets 1..4: 0x40..0x08) are the LPG's and count nothing.
+     */
+    @Test fun eachCylindersBitIsItsOwn() {
+        for (c in 1..4) {
+            val w = MisfireWatch()
+            val b = a6Real.copyOf().also { it[3] = (0x80 shr (c - 1)).toByte() }
+            assertEquals("cylinder $c", listOf(c), w.take(DdtDecode.decode(b, a6), 0, MisfireWatch.Ctx()).map { it.cyl })
+            val gas = a6Real.copyOf().also { it[26] = (0x40 shr (c - 1)).toByte() }
+            assertTrue("gas $c", MisfireWatch().take(DdtDecode.decode(gas, a6), 0, MisfireWatch.Ctx()).isEmpty())
+        }
+        val all = a6Real.copyOf().also { it[3] = 0xF0.toByte() }
+        assertEquals(listOf(1, 2, 3, 4), MisfireWatch().take(DdtDecode.decode(all, a6), 0, MisfireWatch.Ctx()).map { it.cyl })
+    }
+
+    private class Mem(var text: String? = null) : MisfireWatch.Store {
+        override fun load() = text
+        override fun save(text: String) { this.text = text }
+    }
+
+    /** The trip is the ignition's: a USB reconnect and an app restart keep it; ten minutes gone or the ignition off end it. */
+    @Test fun theTripSurvivesAReconnectAndARestartAndEndsWithTheIgnition() {
+        var wall = 1_000_000L
+        val mem = Mem()
+        val w = MisfireWatch(mem) { wall }
+        w.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx())
+        w.take(DdtDecode.decode(a6Real, a6), 100, MisfireWatch.Ctx())
+        w.linkReset()                                                    // USB reconnect
+        w.take(DdtDecode.decode(a6With(1), a6), 200, MisfireWatch.Ctx())
+        assertEquals(listOf(2, 0, 0, 0), w.counts)
+        wall += 5 * 60_000                                               // the app restarted 5 min later
+        val again = MisfireWatch(mem) { wall }
+        assertEquals(listOf(2, 0, 0, 0), again.counts)
+        assertEquals(3, again.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx()).single().nTrip)
+        wall += MisfireWatch.TRIP_GAP_MS + 1                             // an app started much later: another trip
+        assertEquals(listOf(0, 0, 0, 0), MisfireWatch(mem) { wall }.counts)
+        // the ignition off (the board's silent bus for 30 s, as the Poller wires it) ends the trip
         val s = EngineSession()
-        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+        val trip = MisfireWatch()
+        trip.take(DdtDecode.decode(a6With(2), a6), 0, MisfireWatch.Ctx())
+        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, SigSink { _, _ -> }) }
+        val sched = PollScheduler(listOf(climate), onQuiet = { if (s.quiet(it)) trip.endTrip() })
+        var t = 0L
+        while (t < 20_000) {                                             // 20 s of a silent bus: not yet
+            sched.next(t)?.let { sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, PollScheduler.QUIET), t, SigSink { _, _ -> }) }
+            t += 100
+        }
+        assertEquals(listOf(0, 1, 0, 0), trip.counts)
+        while (t < 35_000) {
+            sched.next(t)?.let { sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, PollScheduler.QUIET), t, SigSink { _, _ -> }) }
+            t += 100
+        }
+        assertEquals(listOf(0, 0, 0, 0), trip.counts)
+    }
+
+    /**
+     * The S3000 of boot 2155 answers in ~3 ms (its 61 Ax whole within 3-4 ms of the request, every
+     * Ax of the ring), so a cycle is our floor's: one more read a cycle costs its share. Modelled:
+     * the floor (150 ms; 50 ms in the start window) + 5 ms ECU + 30 ms link a read, 60 s.
+     */
+    @Test fun a6EveryThirdCycleCostsA0LittleEveryCycleAFifth() {
+        fun a0PerS(withA6: Boolean, hot: Boolean, rpm: Double?): Double {
+            val reads = engine.reads.filter { withA6 || it.bytes != "21A6" }
+            val w = EngineWatchClient(EngineSession()) { reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+            var t = 0L; var a0 = 0; var flip = false
+            while (t < 60_000) {
+                val q = w.due(t)
+                if (q == null) { t += 5; continue }
+                t += 35
+                val r = when {
+                    q === EngineSession.OPEN -> DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
+                    q === EngineSession.TP -> DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
+                    q.hex == "21A6" -> { flip = !flip; DiagReply.Ok(if (hot && flip) a6With(1) else a6Real, 0x7E8) }
+                    else -> { if (q.hex == "21A0") a0++; DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8) }
+                }
+                w.done(q, r, t, SigSink { _, _ -> })
+            }
+            return a0 / 60.0
+        }
+        for (rpm in listOf<Double?>(null, 0.0)) {                        // the interval, the start window
+            val none = a0PerS(false, false, rpm)
+            val third = a0PerS(true, false, rpm)
+            val every = a0PerS(true, true, rpm)
+            val where = if (rpm == null) "interval" else "start window"
+            assertTrue("$where: A0 $none/s without A6, $third/s with A6 every 3rd cycle", third >= 0.88 * none)
+            assertTrue("$where: A0 $none/s without A6, $every/s with A6 every cycle", every <= 0.82 * none)
+        }
+    }
+
+    /** A6 every third cycle; after a detection every cycle for a minute, then every third again. */
+    @Test fun a6IsReadEveryThirdCycleAndEveryCycleAfterAMisfire() {
+        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, SigSink { _, _ -> }) }
         val events = ArrayList<MisfireWatch.Event>()
         w.onMisfire = { events += it }
-        var t = 0L
-        var a6Count = 0
-        while (t < 10_000) {
+        val asked = ArrayList<Pair<Long, String>>()
+        var t = 0L; var misfireOnce = true
+        while (t < 120_000) {
             val q = w.due(t)
             if (q == null) { t += 10; continue }
-            t += 40
+            t += 35
             val r = when {
                 q === EngineSession.OPEN -> DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
                 q === EngineSession.TP -> DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
                 q.hex == "21A0" -> DiagReply.Ok(a0Real, 0x7E8)
-                q.hex == "21A6" -> { a6Count++; DiagReply.Ok(if (a6Count % 4 == 2) a6With(1) else a6Real, 0x7E8) }
+                q.hex == "21A6" -> DiagReply.Ok(if (t > 30_000 && misfireOnce) { misfireOnce = false; a6With(1) } else a6Real, 0x7E8)
                 else -> DiagReply.Ok(byteArrayOf(0x61, q.bytes[1]) + ByteArray(40), 0x7E8)
             }
+            asked += t to q.hex
             w.done(q, r, t, SigSink { _, _ -> })
         }
-        assertTrue("$a6Count", a6Count >= 10)                             // every turn: 4 reads of 5
-        assertEquals(a6Count / 4 + if (a6Count % 4 >= 2) 1 else 0, events.size)
-        assertTrue(events.all { it.cyl == 1 && it.ctx.rpm in 700..800 })
+        assertEquals(1, events.size)
+        val hit = events.single().atMs
+        fun a6Share(from: Long, to: Long): Double {
+            val a0 = asked.count { it.first in from until to && it.second == "21A0" }
+            val a6 = asked.count { it.first in from until to && it.second == "21A6" }
+            return a6.toDouble() / a0
+        }
+        assertEquals(1.0 / 3, a6Share(0, 30_000), 0.05)                  // before: every third cycle
+        assertEquals(1.0, a6Share(hit + 1_000, hit + 59_000), 0.05)       // the minute after: every cycle
+        assertEquals(1.0 / 3, a6Share(hit + 62_000, 120_000), 0.06)       // then every third again
+        assertTrue(events.single().ctx.rpm!! in 700..800)
     }
 }
