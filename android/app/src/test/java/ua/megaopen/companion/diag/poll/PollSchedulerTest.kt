@@ -153,7 +153,9 @@ class PollSchedulerTest {
             if (p.client === engine) engines++
             if (p.req == ClimateClient.C1) c1At += t
             t += 40
-            val r = if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
+            val r = if (p.req === EngineSession.OPEN) DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
+                    else if (p.req === EngineSession.TP) DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
+                    else if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
                     else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()) + ByteArray(10), 0x764)
             s.done(r, t, sink)
         }
@@ -179,7 +181,9 @@ class PollSchedulerTest {
             if (p.client === engine) engines++
             if (p.req == ClimateClient.C1) c1At += t
             t += 40                                                  // every ECU answers in 40 ms
-            val r = if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
+            val r = if (p.req === EngineSession.OPEN) DiagReply.Ok(byteArrayOf(0x50, 0xC0.toByte()), 0x7E8)
+                    else if (p.req === EngineSession.TP) DiagReply.Ok(byteArrayOf(0x7E, 0x01), 0x7E8)
+                    else if (p.client === engine) DiagReply.Ok(byteArrayOf(0x61, p.req.bytes[1]) + ByteArray(40), 0x7E8)
                     else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()) + ByteArray(10), 0x764)
             s.done(r, t, sink)
         }

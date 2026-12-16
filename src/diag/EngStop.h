@@ -11,8 +11,10 @@
 // Check Injection drive of 2026-12-13, docs/BACKLOG.md), the board reads
 // `17 FF 00` (the fault codes) itself, so the codes of that moment are caught
 // with no app; the reply goes with the blackbox event (decision 6a). Reads
-// only, the default session: no 10, no 3E, no clear, no write. At most one
-// read every GAP_MS and MAX a boot.
+// only, in the S3000's `10 C0` session (owner, form #412, 2026-12-16; boot
+// 2155: this S3000 answers `7F 17 80` in the default session): `10 C0`, then
+// `17 FF 00`, nothing else (no 3E, no 10 81: the session lapses by itself),
+// no clear, no write. At most one read every GAP_MS and MAX a boot.
 //
 // Pure (no Arduino): the host tests drive it.
 namespace Diag
@@ -23,7 +25,7 @@ namespace Diag
     constexpr uint8_t  REPLY_MAX = 128;           // 17 FF 00: 2 + 3 x 42 codes
 
     // The board's own allowlist, the one choke point for what it asks by
-    // itself: `17 FF 00` to ENG_REQ. Nothing else, to no other id.
+    // itself: `10 C0` and `17 FF 00` to ENG_REQ. Nothing else, to no other id.
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n);
 
     // `57 N (code hi, code lo, status) x N`: the code is the OBD P-code's
@@ -38,6 +40,41 @@ namespace Diag
 
     namespace Eng
     {
+        // The stop-frame's requests in order: step 0 `10 C0` (the session),
+        // step 1 `17 FF 00` (the codes, the result). The read goes whatever
+        // the session's reply (an ECU that needs none answers it anyway).
+        constexpr uint8_t STEPS = 2;
+        // Step `step`'s request and its length; nullptr past the last.
+        const uint8_t* stepRequest(uint8_t step, uint8_t& n);
+        // A stop-frame's result is the codes only when its read step (the
+        // last) was sent (`readSent`) and ended `ok` with a `57` reply: the
+        // session's reply, a read that never went out, an empty or another
+        // reply are no codes (a failed read: Trigger::retry, counted once,
+        // by taken() at the first step).
+        bool isCodes(uint8_t step, bool readSent, bool ok, const uint8_t* r, uint16_t n);
+
+        // One stop-frame's steps, as CarDiag::engLoop walks them (pure: test_diag).
+        // begin() gives `10 C0`; when a step ends, whatever its status (a
+        // timeout too: the read goes anyway), next() gives the following
+        // request, or nullptr when the stop-frame is over: then result() says
+        // whether it read codes, once; no codes is one failed read for the
+        // caller's Trigger::retry.
+        class Steps {
+        public:
+            const uint8_t* begin(uint8_t& n) { _step = 0; _readSent = false; _over = false; return stepRequest(0, n); }
+            // The step in flight ended: the next request, nullptr when over.
+            const uint8_t* next(uint8_t& n);
+            // The request next() gave was queued (true) or not (false: over, no codes).
+            void queued(bool ok);
+            bool over() const { return _over; }
+            uint8_t step() const { return _step; }
+            bool readSent() const { return _readSent; }
+            // Over: the read step's own reply `r` (status `ok`) is codes.
+            bool result(bool ok, const uint8_t* r, uint16_t n) const { return _over && isCodes(_step, _readSent, ok, r, n); }
+        private:
+            uint8_t _step = 0;
+            bool _readSent = false, _over = true;
+        };
         // The blackbox's event numbers (mo-protocol-2.0.md §9).
         enum class Event : uint8_t { None = 0, Flag181 = 1, Flag551 = 2 };
         const char* eventName(Event e);              // "flag 181", "flag 551", ""

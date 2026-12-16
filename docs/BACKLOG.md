@@ -32,6 +32,14 @@ where.
   with `continue-on-error` (a Linux build has not been seen yet), and names
   `actions/setup-node@v4` (the newest major was not checked).
 
+- **2026-12-16 (car, 2.0.2, mo-4580 boot 2155): this S3000 answers its reads
+  only in `10 C0`; the board's stop-frame asked in the default session.**
+  Ring: 16:10:14.532 `7E8 03 7F 17 80` and 16:12:41.448 `7F 21 80` once
+  RenScan's session had gone; every `21 xx` and `17 FF 00` answered inside
+  `10 C0` (16:09:33..16:12:12). **Fixed on fix/engine-session (owner's form
+  #412):** the app opens the session (EngineSession); the board's stop-frame
+  sends `10 C0`, then `17 FF 00` (`Diag::Eng::stepRequest`, `Diag::allowed`
+  takes `10 C0` to 0x7E0 and nothing more; test_diag). Not yet on a board.
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
     --headless` (swiftshader) three times out of three about 20 s after the

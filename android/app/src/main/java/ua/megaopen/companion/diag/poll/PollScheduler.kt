@@ -15,7 +15,12 @@ import ua.megaopen.companion.link.Mo
  * code in «Моніторинг» until it is answered. Any other reply goes to its client. A client [skip]
  * names is passed over, not waited for (its ECU is a tester's now: diag/DiagArbiter). Pure: PollSchedulerTest.
  */
-class PollScheduler(val clients: List<PollClient>, private val skip: (PollClient) -> Boolean = { false }) {
+class PollScheduler(
+    val clients: List<PollClient>,
+    private val skip: (PollClient) -> Boolean = { false },
+    /** The board refused a request for a silent bus (`obd_quiet`) at this time: ignition off, the ECUs asleep. */
+    private val onQuiet: (Long) -> Unit = {},
+) {
     class Pick(val client: PollClient, val req: DiagReq)
 
     private var out: Pick? = null
@@ -48,6 +53,8 @@ class PollScheduler(val clients: List<PollClient>, private val skip: (PollClient
             holdUntil = now + hold
             held = when (r) { is DiagReply.Refused -> r.name; is DiagReply.Lost -> r.why; else -> "" }
             if (r is DiagReply.Refused && r.code != Mo.OBD_BUSY) p.client.refused(r.name)
+            // DIAG_RESP's refusal names the board's obd_* code; a RESULT's (`mo_*`) is another numbering
+            if (r is DiagReply.Refused && r.name == QUIET) onQuiet(now)
             p.client.notAnswered(now)
             return
         }
@@ -64,6 +71,8 @@ class PollScheduler(val clients: List<PollClient>, private val skip: (PollClient
     }
 
     companion object {
+        /** The board's refusal for a silent bus, as DiagPort names it (Mo.obdName(Mo.OBD_QUIET)). */
+        val QUIET: String = Mo.obdName(Mo.OBD_QUIET)
         const val HOLD_BUSY_MS = 200L
         const val HOLD_BUS_MS = 2_000L
         const val HOLD_OFF_MS = 10_000L

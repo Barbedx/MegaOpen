@@ -5,7 +5,41 @@ namespace Diag
 {
     bool allowed(uint32_t reqId, const uint8_t* req, uint8_t n)
     {
-        return reqId == ENG_REQ && req && n == 3 && req[0] == 0x17 && req[1] == 0xFF && req[2] == 0x00;
+        if (reqId != ENG_REQ || !req) return false;
+        if (n == 2) return req[0] == 0x10 && req[1] == 0xC0;
+        return n == 3 && req[0] == 0x17 && req[1] == 0xFF && req[2] == 0x00;
+    }
+
+    namespace Eng
+    {
+        const uint8_t* stepRequest(uint8_t step, uint8_t& n)
+        {
+            static const uint8_t OPEN[] = {0x10, 0xC0};
+            static const uint8_t CODES[] = {0x17, 0xFF, 0x00};
+            switch (step) {
+                case 0: n = sizeof(OPEN); return OPEN;
+                case 1: n = sizeof(CODES); return CODES;
+                default: n = 0; return nullptr;
+            }
+        }
+
+        bool isCodes(uint8_t step, bool readSent, bool ok, const uint8_t* r, uint16_t n)
+        {
+            return step + 1 == STEPS && readSent && ok && r && n >= 2 && r[0] == 0x57;
+        }
+
+        const uint8_t* Steps::next(uint8_t& n)
+        {
+            n = 0;
+            if (_over || _step + 1 >= STEPS) { _over = true; return nullptr; }
+            return stepRequest(++_step, n);
+        }
+
+        void Steps::queued(bool ok)
+        {
+            if (_step + 1 == STEPS) _readSent = ok;
+            if (!ok) _over = true;
+        }
     }
 
     bool decodeEngDtc(const uint8_t* r, uint8_t n, EngDtc* out, uint8_t cap, uint8_t& count)

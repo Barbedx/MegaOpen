@@ -27,13 +27,22 @@ map; this file is the "where do I look" index for a session in the car.
   **The app's own polls** (DIAG_REQ: climate, UCH, the engine, the blocks,
   the DDT watch; decision 9b) need no switch on the board for the read tier
   on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
-  (the engine on, the others off by default). Everything else, functional
+  (the engine on, the others off by default). **The engine's session**
+  (owner, 2026-12-16, form #412): the app opens `10 C0` on the S3000 always,
+  driving too, keeps it with `3E 01`, and sends it only reads (`21 xx`,
+  `17 FF 00`); refusals or silences stop it by themselves with a doubling
+  back-off, four rounds, then one probe every 5 min; in the start window
+  (ignition to 60 s after the start) only 2 s waits, never a stop; a new
+  link session or 30 s of the board's `obd_quiet` (ignition off) starts it
+  over (`android/.../diag/poll/EngineSession.kt`).
+  This S3000 answers reads only inside `10 C0` (boot 2155). Everything else, functional
   0x7DF, the modify tier (arming needs it) and every ELM session (an external
   app: pyren, Car Scanner) only with **the OBD adapter switch** on
   (`diag/obd`, off by default), else `obd_off`.
   **The engine stop-frame** (owner, 2026-12-13, after a Check Injection;
-  `diag/eng`, **on** by default; `src/diag/EngStop.*`): `17 FF 00` to the
-  S3000 (0x7E0 -> 0x7E8), nothing else, in the default session, when the
+  `diag/eng`, **on** by default; `src/diag/EngStop.*`): `10 C0` then
+  `17 FF 00` to the S3000 (0x7E0 -> 0x7E8), nothing else (the session:
+  owner, form #412, 2026-12-16; no `3E`, no `10 81`), when the
   ECU's fault flags rise with the engine running (0x181 b5 bit 7, 0x551 b3
   bit 2; at most once a minute, 8 a boot); the reply goes with the blackbox
   event. Flow control only in answer to a reply. Never add another transmit
