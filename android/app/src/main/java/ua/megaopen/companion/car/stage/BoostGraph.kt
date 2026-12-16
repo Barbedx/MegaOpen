@@ -2,6 +2,7 @@ package ua.megaopen.companion.car.stage
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,10 +53,12 @@ private val GRID = Color(0x33FFFFFF)
  * over a line on the measure's fixed range (-0.8..1.6 bar, never rescaled), the atmosphere
  * (0) as a line, boost above it filled warm. A dark glass strip, so it reads over the road.
  * [values]: the frame's signals (the number now); [small]: PiP's sizes; [glass]: the strip's
- * background (the compact overview's takes `car.pageOpacity`).
+ * background (the compact overview's takes `car.pageOpacity`); [bare]: the number without the title
+ * and the unit.
  */
 @Composable
-fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean, modifier: Modifier = Modifier, glass: Color = Palette.Glass) {
+fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean, modifier: Modifier = Modifier, glass: Color = Palette.Glass,
+               bare: Boolean = false) {
     val m = remember { measure(Sig.BOOST) }
     val version by history.version.collectAsStateWithLifecycle()
     val now = values?.let { valueOf(m, it) }
@@ -68,11 +71,12 @@ fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean
             return@Column
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(stringResource(m.title), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
+            // bare (a window too narrow for the words): the number alone, the title and the unit left out
+            if (bare) Box(Modifier.weight(1f)) else Text(stringResource(m.title), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
                 modifier = Modifier.weight(1f))
             Text(now?.let { "%+.${m.decimals}f".format(it) } ?: "–", color = Color.White, fontWeight = FontWeight.Medium,
                 fontSize = if (small) 18.sp else 24.sp, style = TNUM)
-            Text(" " + stringResource(R.string.unit_bar), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
+            if (!bare) Text(" " + stringResource(R.string.unit_bar), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
                 modifier = Modifier.padding(bottom = 2.dp))
         }
         Canvas(Modifier.fillMaxWidth().height(if (small) 40.dp else 64.dp).padding(top = 2.dp)) {

@@ -123,10 +123,30 @@ class CompactTest {
             units("src/main/res/values/strings.xml").filterKeys { it != "car_kmh" })
     }
 
-    @Test fun theRightColumnIsAsWideAsItsWidestPanelNeeds() {
-        assertEquals(140f, CompactZones.rightWidth(140f, listOf(120f, 132f)), 0f)    // font 1.25: the least width
-        assertEquals(171f, CompactZones.rightWidth(140f, listOf(171f, 150f)), 0f)    // font 1.5: the 2×2 panel's need
-        assertEquals(140f, CompactZones.rightWidth(140f, emptyList()), 0f)
+    @Test fun aWideWindowKeepsTheDesign() {
+        // 441 dp at font 1.25: the right column at its least 140 dp, the left with its words
+        val f = CompactFit.decide(avail = 441f, rightNeed = 128f, leftFull = 150f, leftShort = 70f, bottomNeed = 270f, floor = 140f, edge = 12f)
+        assertEquals(CompactFit.Fit(false, 1f, 140f, 441f - 36f - 140f), f)
+    }
+
+    @Test fun theRightColumnGivesUpItsFloorBeforeTheLeftLosesItsWords() {
+        // 320 dp: 140 + 150 does not fit in 284; the right takes what the left leaves, down to its need
+        val f = CompactFit.decide(avail = 320f, rightNeed = 128f, leftFull = 150f, leftShort = 70f, bottomNeed = 270f, floor = 140f, edge = 12f)
+        assertEquals(false, f.short); assertEquals(1f, f.scale, 0f); assertEquals(134f, f.rightW, 0f); assertEquals(150f, f.leftW, 0f)
+    }
+
+    @Test fun thenTheWordsGoThenEverythingIsSmaller() {
+        // 300 dp at font 1.5: the right needs 176, the left 170 with its words, 80 without: the words go
+        val short = CompactFit.decide(avail = 300f, rightNeed = 176f, leftFull = 170f, leftShort = 80f, bottomNeed = 250f, floor = 140f, edge = 12f)
+        assertEquals(true, short.short); assertEquals(1f, short.scale, 0f); assertEquals(176f, short.rightW, 0f); assertEquals(88f, short.leftW, 0f)
+        // a lamp row wider than the window: all smaller as well
+        assertTrue(CompactFit.decide(avail = 300f, rightNeed = 176f, leftFull = 170f, leftShort = 80f, bottomNeed = 280f, floor = 140f, edge = 12f).scale < 1f)
+        // 240 dp: not even without words: all smaller, so that the short left and the right fit at their needs
+        val small = CompactFit.decide(avail = 240f, rightNeed = 176f, leftFull = 170f, leftShort = 80f, bottomNeed = 280f, floor = 140f, edge = 12f)
+        assertEquals(true, small.short)
+        assertTrue(small.scale < 1f)
+        assertTrue("nothing cut: both at their needs in the scaled zones", small.leftW >= 80f - 1e-3f && small.rightW == 176f)
+        assertTrue("the lamp row fits too", (280f + 24f) * small.scale <= 240f + 1e-3f)
     }
 
     @Test fun theCarIsFittedLeftOfTheRightColumn() {
