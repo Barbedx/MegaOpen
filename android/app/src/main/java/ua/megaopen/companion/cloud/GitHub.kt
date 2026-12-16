@@ -84,11 +84,15 @@ class GitHub(private val repo: String, private val token: String, private val ht
         return File(j.optString("sha"), decode(j.optString("content")))
     }
 
-    /** The repository is private (GitHub's `private`); null when GitHub did not say (no network, refused, none). */
+    /**
+     * The repository is private (GitHub's `private`); null when GitHub did not say it of THIS
+     * repository: no network, any answer but 200 (401/403 refused, 404 none, a redirect), or a 200
+     * whose `full_name` is another (a renamed or moved repository, the redirect followed). Only a
+     * plain `false` for this very repository is "public" (review of #449: positions are dropped on it).
+     */
     fun isPrivate(): Boolean? {
         val r = http.call("GET", "https://api.github.com/repos/$repo", headers(false), null)
-        if (r.code != 200) return null
-        return try { JSONObject(r.text()).let { if (it.has("private")) it.getBoolean("private") else null } } catch (_: Exception) { null }
+        return answer(repo, r)
     }
 
     /** What a failed [get] said. */
@@ -139,6 +143,16 @@ class GitHub(private val repo: String, private val token: String, private val ht
         /** GitHub's base64 (lines of 60). */
         @OptIn(ExperimentalEncodingApi::class)
         fun decode(content: String): ByteArray = Base64.Mime.decode(content)
+
+        /** [isPrivate]'s reading of GET /repos/[repo]'s answer. Pure. */
+        fun answer(repo: String, r: Resp): Boolean? {
+            if (r.code != 200) return null
+            return try {
+                val j = JSONObject(r.text())
+                if (!j.optString("full_name").equals(repo, ignoreCase = true) || !j.has("private")) null
+                else j.get("private") as? Boolean
+            } catch (_: Exception) { null }
+        }
 
         /** An answer, sorted. Pure (GitHubTest). */
         fun outcome(r: Resp): Outcome = when {

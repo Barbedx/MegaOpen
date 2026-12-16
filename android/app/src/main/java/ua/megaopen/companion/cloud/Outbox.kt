@@ -98,6 +98,7 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
         while (true) {
             // positions (the GPS rows, the maps, the car's page) only into a repository GitHub says is private
             val anyPos = lock.withLock { withContext(Dispatchers.IO) { all().any { positions(it.rel) && cloud.gate(it.cat, folder(it)) == null } } }
+            val checked = cloud.config.repo
             val private = if (anyPos) cloud.repoPrivate() else true
             if (anyPos) tellPrivacy(private)
             val (item, bytes) = lock.withLock {
@@ -106,7 +107,8 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
                     if (private != true) {
                         val pos = ready.filter { positions(it.rel) }
                         // public: never; GitHub did not say: they wait for the next pass
-                        if (private == false && pos.isNotEmpty()) {
+                        // dropped only on GitHub's own "public" for the repository still set (not one changed meanwhile)
+                        if (private == false && pos.isNotEmpty() && cloud.config.repo == checked) {
                             for (p in pos) file(p.cat, p.rel).delete()
                             count()
                             say("cloud: dropped ${pos.size} file(s) with positions (${pos.joinToString(", ") { it.rel.substringAfterLast('/') }.take(160)}): " +

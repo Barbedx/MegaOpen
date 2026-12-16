@@ -79,7 +79,10 @@ line up on one axis. `gdt` tells when the head unit's clock itself was wrong.
   on`, `first fix after N s, ±A m`, `receiver off`, `refused`).
 - Before any GPS row, map or car page leaves, the Outbox asks GitHub
   (`GET /repos/<repo>`) that the repository is private (`Outbox.positions`,
-  `Cloud.repoPrivate`; either answer kept 5 min). Public: those files
-  are dropped, never sent; no answer: they wait; the other logs go either way.
+  `Cloud.repoPrivate`; either answer kept 5 min). Public (only GitHub's plain
+  `"private": false` for this very repository, `full_name` checked, and the repository
+  not changed meanwhile): those files
+  are dropped, never sent; any other answer (a redirect, 401/403/404, no network,
+  a renamed repository): they wait; the other logs go either way.
   One `cloud:` line at each change, and one for each drop: how many files,
   which, and that the repository is public.
