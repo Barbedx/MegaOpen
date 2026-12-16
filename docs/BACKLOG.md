@@ -25,7 +25,9 @@ where.
   adapter settings (`src/app/appViews.ts`), the log upload to another GitHub
   repo (`src/logUpload.ts`), K-line. They are in the bundle the APK packs
   (110 kB in all). Kept on purpose in the move, so the build could be shown
-  to be the released one byte for byte; cutting them is its own change.
+  to be the released code; cutting them is its own change. 2.0.2's page was
+  built with packages linked from another checkout, which changed the hashed
+  file names (not the code): never build a kept artefact through a link.
   Also: `ci.yml` job `diag-page` compares the kept build with a fresh one
   with `continue-on-error` (a Linux build has not been seen yet), and names
   `actions/setup-node@v4` (the newest major was not checked).

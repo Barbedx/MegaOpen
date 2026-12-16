@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
-- The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same, byte for byte but for line ends in `index.html`.
+- The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same code (its files have new hashed names, as a build with its own packages gives them).
 
 ## [2.0.2] - 2026-12-16
 

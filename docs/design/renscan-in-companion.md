@@ -156,10 +156,17 @@ from `ci.yml`; if the run shows a difference instead, the cause is to be
 found before the line goes. Both the source and the kept build are LF by name
 in `.gitattributes` (the base, `*.rsdb`, is binary).
 
-The move was checked on 2026-12-16: built from `android/renscan`, the four
-files of `assets/` are byte for byte those released in 2.0.2 (same names,
-same sha256); `index.html` is the same text without the 19 carriage returns
-the Windows working copy had put into the released one.
+The move was checked on 2026-12-16, twice. The page released in 2.0.2 and a
+build of `android/renscan` after `npm ci` hold **the same code, under other
+file names**: Vite puts a hash into each chunk's name, and with the three
+names made equal every file is the same text (`index.html` also loses the 19
+carriage returns a Windows working copy had put into the released one). The
+names differ because 2.0.2's page was built with packages reached through a
+directory link into another checkout, and the hash followed that path. Built
+with its own `node_modules`, the page comes out byte for byte the same in two
+different directories and from a clean checkout; that build is the one kept
+in the app's assets now (`index-BKYUj0Ka.js`, `web-B-bwaSGQ.js`,
+`web-smkjtJa4.js`, `index-RdxZaYTH.css`).
 
 A new base (rare): `node tools/convert.ts <unpacked pyrendata> full.rsdb`,
 then `node tools/subset.ts full.rsdb TCOM_086 <tmp> GB,RU`, and copy
