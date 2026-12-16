@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 - **The boost as a live 30 s graph** in PiP and on the full-screen «Машинка» (#437); one line says so when the engine gives no boost.
+- **The compact dashboard (PiP) in fixed slots** (#421): steady readings at the right, the engine speed under the speed, the lamps as telltales above the action line, the chips in a column at the right, the heater only while it heats; nothing appears or shifts, the car never jumps, the values never cut at a larger font.
 
 ### Changed
 - **The engine is read in its `10 C0` session** (#419): this S3000 answers `21 xx` and `17 FF 00` only there (car, boot 2155). Companion opens it always, reads only, keeps it with `3E 01` and never closes it; when the engine refuses it backs off and in the end stops by itself, then asks once every 5 min; the board's stop-frame sends `10 C0` before `17 FF 00` and nothing more.
