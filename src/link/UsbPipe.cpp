@@ -125,7 +125,7 @@ namespace UsbPipe
         uint32_t s_sof = 0;              // the last DSTS.SOFFN read
         uint32_t s_sofAt = 0;
         // The event counts watch() has said (written by the core's event task).
-        uint32_t s_saidUnmounts = 0, s_saidSuspends = 0, s_saidResumes = 0;
+        uint32_t s_saidUnmounts = 0, s_saidSuspends = 0, s_saidResumes = 0, s_saidClears = 0;
 
         class Pipe final : public Link::Pipe {
         public:
@@ -261,6 +261,11 @@ namespace UsbPipe
         if (un != s_saidUnmounts) { LOGI("usb", "host: bus reset or unplugged (x%lu)", (unsigned long)(un - s_saidUnmounts)); s_saidUnmounts = un; }
         if (su != s_saidSuspends) { LOGI("usb", "host: bus suspended (x%lu)", (unsigned long)(su - s_saidSuspends)); s_saidSuspends = su; }
         if (re != s_saidResumes)  { LOGI("usb", "host: bus resumed (x%lu)", (unsigned long)(re - s_saidResumes)); s_saidResumes = re; }
+        const uint32_t cl = *(volatile uint32_t*)&s_bus.clears;
+        if (cl != s_saidClears) {
+            LOGW("usb", "host: cleared a halted link pipe (x%lu): data toggle back to DATA0", (unsigned long)(cl - s_saidClears));
+            s_saidClears = cl;
+        }
         const bool cfg = tud_mounted();
         if (cfg && !s_fifoMounted) fixTxFifos();
         s_fifoMounted = cfg;
@@ -299,6 +304,8 @@ namespace UsbPipe
     void bus(BusStats& out) { out = s_bus; }
 
     void wakeFromRx() { if (s_wake) s_wake(); }   // rx and tx callbacks alike
+    uint8_t epOut() { return s_epOut; }
+    void countClear() { ++s_bus.clears; }
     void countRx() { s_rxCbs.fetch_add(1, std::memory_order_release); }
     uint32_t rxPackets() { return s_rxCbs.load(std::memory_order_acquire); }
 }
@@ -328,6 +335,33 @@ extern "C" uint8_t const* tud_descriptor_device_cb(void)
         .bNumConfigurations = 0x01,
     };
     return (uint8_t const*)&d;
+}
+
+// USB 2.0 §9.4.5: ClearFeature(ENDPOINT_HALT) resets the endpoint's data
+// toggle to DATA0, halted or not. A host that halted a pipe on transaction
+// errors (WinUSB: `Pipe error`; the bench, 2026-12-16, mo-8428, during the
+// recovery image's flash writes) clears it with exactly that request
+// (WinUsb_ResetPipe) and starts again at DATA0. Here nobody followed:
+// TinyUSB 0.16 touches the endpoint only if it stalled it itself
+// (usbd_edpt_clear_stall), and the core's tud_vendor_control_xfer_cb, where
+// usbd forwards the request, takes any bRequest 1 for WebUSB's. Our toggle
+// stayed where it was, and the host's next packets were taken for repeats
+// and dropped, ACKed: every write after the clear timed out or vanished,
+// and the recovery restarted itself 30 s later (`ota: no data`). The core's
+// function is wrapped (-Wl,--wrap in platformio.ini) so this sees the
+// standard requests to the link's endpoints first.
+extern "C" bool __real_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r);
+extern "C" bool __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r)
+{
+    if (r->bmRequestType_bit.type != TUSB_REQ_TYPE_STANDARD) return __real_tud_vendor_control_xfer_cb(rhport, stage, r);
+    const uint8_t ep = (uint8_t)r->wIndex, n = ep & 0x7F;
+    if (stage == CONTROL_STAGE_SETUP && r->bmRequestType_bit.recipient == TUSB_REQ_RCPT_ENDPOINT &&
+        r->bRequest == TUSB_REQ_CLEAR_FEATURE && r->wValue == TUSB_REQ_FEATURE_EDPT_HALT && n && n == UsbPipe::epOut()) {
+        if (ep & 0x80) USB0.in_ep_reg[n].diepctl |= USB_DI_SETD0PID1_M;
+        else           USB0.out_ep_reg[n].doepctl |= USB_DO_SETD0PID1_M;
+        UsbPipe::countClear();
+    }
+    return true;   // usbd answers a standard request's status itself
 }
 
 // TinyUSB, on its own task: data from the host. Wake the link.

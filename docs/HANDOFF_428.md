@@ -82,3 +82,36 @@ core) brought 1. back in 2 of 5 rounds. A quiet PC ran 26 clean rounds.
   detach), `src/link/LinkSession.cpp` (main), `src/recovery/RecoveryLink.cpp`
   (recovery, deaf watch), `src/boot/RecoveryGuard.h`.
 - Companion's BoardFlash retries the same way (Android USB host, not WinUSB).
+
+## Session 2 (2026-12-16 afternoon): what was found
+
+Logs and scripts: `D:/mo-build/c428/` (`rounds.sh N BIN TAG` with `PRE=quick`
+logs a trace per round, `r-TAG-N.tr`, and the main's LAST_WORDS after the
+OTA, `r-TAG-N.tr.lw`: the board's own log of the boot that got REBOOT;
+`exp_link.py` = usb_link.py + `MO_TRACE`; `flash.py DIR` flashes a factory
+pair; `togg.py`, `race.py`, `rstress.py`). Backlog «Findings» 2026-12-16.
+
+1. **REBOOT's RESULT missing = a firmware bug, fixed.** `rebootDue` read a
+   `now` 1 ms older than the REBOOT's stamp as 4294967295 ms. The tool's
+   reader loses nothing: 2000 PONGs with a 3 ms read timeout (a cancel every
+   3 ms), with and without a full-CPU burn, 0 lost.
+2. **`Pipe error` = flash writes during USB traffic.** No flash write in the
+   recovery: 0 in 20 OTAs. Erase up front, programs only during the transfer:
+   7 of 26. Main's NVS write at 10 s after a quick power-on does it too. The
+   board looks fine at that moment (`wdt` diag: mounted, SOFs, OUT armed, no
+   STALL bit): the host halted the pipe on transaction errors. Not found
+   below that.
+3. **What then killed the link: the host's clear.** ClearFeature(HALT) on
+   the link wedged EP0 on 2.0.2 (STALL to every request, replug needed).
+   Fixed: `__wrap_tud_vendor_control_xfer_cb` resets the toggle. NOT yet
+   checked on the board (it wedged on the 2.0.2-based check and waits for a
+   replug).
+
+Next, after the replug:
+- flash the branch's factory pair (`D:/mo-wt/c202/.pio/build/t2can/`,
+  `py -3 D:/mo-build/c428/flash.py <dir>`), `togg.py 100 out|in|both` must
+  lose 0 and the board must answer after;
+- `D:/mo-build/c428/guardB/` (cache off for a chunk's page programs, no
+  write; fix B in): tells ISR latency from the flash chip itself;
+- 26 quick rounds of the branch: halts may still show (`[usb_link] ...
+  cleared`), but no RETRY and no `checking what comes back`.

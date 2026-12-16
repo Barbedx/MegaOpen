@@ -232,6 +232,10 @@ void test_a_restart_waits_for_its_result()
     // Over the millis() wrap.
     TEST_ASSERT_TRUE(rebootDue(100, 0xFFFFFF00u, true));
     TEST_ASSERT_FALSE(rebootDue(100, 0xFFFFFF00u, false));
+    // A pass's `now` a millisecond older than the answer it stamped: not due
+    // (it read as 4294967295 ms and restarted before the RESULT left).
+    TEST_ASSERT_FALSE(rebootDue(at - 1, at, false));
+    TEST_ASSERT_FALSE(rebootDue(at - 1, at, true));
 }
 
 int main(int, char**)
