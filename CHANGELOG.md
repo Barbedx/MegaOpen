@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The boost as a live 30 s graph** in PiP and on the full-screen «Машинка» (#437); one line says so when the engine gives no boost.
 
 ### Changed
-- **The engine is read in its `10 C0` session** (#419): this S3000 answers `21 xx` and `17 FF 00` only there (car, boot 2155). Companion opens it always, reads only, keeps it with `3E 01` and closes it on its own stop; the board's stop-frame sends `10 C0` before `17 FF 00` and nothing more.
+- **The engine is read in its `10 C0` session** (#419): this S3000 answers `21 xx` and `17 FF 00` only there (car, boot 2155). Companion opens it always, reads only, keeps it with `3E 01` and never closes it; when the engine refuses it backs off and in the end stops by itself, then asks once every 5 min; the board's stop-frame sends `10 C0` before `17 FF 00` and nothing more.
 - The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same code (its files have new hashed names, as a build with its own packages gives them).
 
 ### Fixed
