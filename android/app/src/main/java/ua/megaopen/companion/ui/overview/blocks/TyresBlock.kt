@@ -23,6 +23,7 @@ import ua.megaopen.companion.car.slips
 import ua.megaopen.companion.itpms.ItpmsAuto
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.overview.COMPACT_LABEL
 import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.abs
@@ -105,7 +106,7 @@ fun WheelCard(i: Int, live: Live, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(10.dp).background(w.color, RoundedCornerShape(2.dp)))
-            Text(stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word), color = w.color, fontSize = Dimens.Label,
+            Text(stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word), color = w.color, fontSize = COMPACT_LABEL,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Number(devText(w.dev), "%", COMPACT_VALUE)

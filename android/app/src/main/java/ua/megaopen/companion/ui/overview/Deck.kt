@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -190,25 +188,21 @@ private fun FullBlock(b: Block, graph: Boolean, live: Live, modifier: Modifier) 
     }
 }
 
-/** The portrait deck: a pager of 2×2 small cards (no graphs). */
+/** The portrait deck: a pager of small cards one under another (no graphs), for the narrow column. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CompactDeck(sets: List<BlockSet>, pager: PagerState, live: Live, modifier: Modifier = Modifier) {
     HorizontalPager(pager, modifier, pageSpacing = Dimens.Pad, key = { sets[it].id }, verticalAlignment = Alignment.Top) { page ->
         val cards = DeckLayout.compact(sets[page])
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // a row as tall as its taller card, both cards that tall (the text may need more than COMPACT_CARD)
-            for (pair in cards.chunked(2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (c in pair) SmallCard(c, live, Modifier.weight(1f).fillMaxHeight())
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
+            for (c in cards) SmallCard(c, live, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
 private fun SmallCard(c: Card, live: Live, modifier: Modifier) {
-    val m = modifier.heightIn(min = COMPACT_CARD).background(CARD_TINT, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+    val m = modifier.heightIn(min = COMPACT_CARD).background(CARD_TINT, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 3.dp)
     when (c) {
         is Card.Wheel -> WheelCard(c.index, live, m)
         is Card.Of -> when (val b = c.block) {
@@ -221,12 +215,14 @@ private fun SmallCard(c: Card, live: Live, modifier: Modifier) {
 }
 
 /**
- * A small card's least height: a 14 sp label over a [COMPACT_VALUE] number at font scale 1. A larger
- * scale makes the card taller, never cuts its number (the DUDU7 runs at font_scale 1.25: the
- * values showed their top half only, 2026-12-16, #421).
+ * A small card's least height: a [COMPACT_LABEL] label over a [COMPACT_VALUE] number at font scale 1.
+ * A larger scale makes the card taller, never cuts its number (the DUDU7 runs at font_scale 1.25:
+ * the values showed their top half only, 2026-12-16, #421).
  */
-val COMPACT_CARD = 58.dp
-/** The portrait cards' number: the smallest that still reads at a glance (the label stays 14 sp). */
-val COMPACT_VALUE = 22.sp
+val COMPACT_CARD = 50.dp
+/** The compact cards' number: the smallest that still reads at a glance in the narrow column. */
+val COMPACT_VALUE = 20.sp
+/** The compact cards' label (the narrow column: one card a row, four under the header). */
+val COMPACT_LABEL = 13.sp
 /** A small card over the block's own glass. */
 private val CARD_TINT = Color(0x1FFFFFFF)

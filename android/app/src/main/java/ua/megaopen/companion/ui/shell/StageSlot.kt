@@ -23,13 +23,10 @@ sealed interface StageSlot {
 
     /**
      * The scene under the screen: the overview in portrait (owner, 2026-12-12; architecture
-     * §3.3, §3.4, mockup 2). The scene fills the content area; the screen is laid over it at
-     * the top at its own height, at most [UNDER_MAX] of the area (AppShell measures it so:
-     * the screen sees that as its max height), and the shell tells the scene how far down
-     * it reaches (AppShell's `hudTop`), so CarHud sits below it. Below the screen, touches
-     * reach the scene (the car turns); on the screen they stay there (the cards swipe sets).
-     * P06 draws one compact semi-transparent block (title, up to four small cards 2×2 with
-     * no graphs, the dots; opacity car.pageOpacity), the track as a chip at the bottom.
+     * §3.3, §3.4, mockup 2). The scene and the screen both fill the content area; the screen
+     * draws only narrow boxes at the right edge (CompactOverview; owner, 2026-12-16), so the car
+     * and CarHud stay clear. Off those boxes touches reach the scene (the car turns); on them
+     * they stay there (the cards swipe sets).
      */
     data object Under : StageSlot
 
@@ -42,13 +39,6 @@ sealed interface StageSlot {
     companion object {
         /** The overview in landscape: the scene ~60 % in the middle, the blocks on the right. */
         const val OVERVIEW_SIDE = 0.6f
-        /**
-         * [Under]: the screen over the scene is at most this share of the content area's height. A third
-         * squeezed the compact block's second row of cards away (the rear tyres, 2026-12-15) whenever the
-         * action line was up: the block needs about 270 dp (header 48, two rows of 58, the dots, the line
-         * 48), which is 42 % of a 467x724 dp window less the bar and a third of the launcher's 808 dp slot.
-         */
-        const val UNDER_MAX = 0.42f
         /** Settings › car look in landscape: the scene on the right of the page (the list is hidden). */
         const val LOOK_SIDE = 0.45f
         /** Settings › car look in portrait: the scene over the page, a third of the height. */

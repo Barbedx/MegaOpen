@@ -4,6 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,7 +46,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
  * - Beside the scene (a rail, StageSlot.Side): the whole area, mockup 1: header, action line,
  *   the deck in a column (two columns when the window is low, DeckLayout), dots, the track row.
  * - Over the scene (a bar, [StageSlot.Under]; owner, 2026-12-12): one compact semi-transparent
- *   block at the top at its own height (the shell caps it, StageSlot.UNDER_MAX): header, up to
+ *   block at the top at its own height (CompactOverview): header, up to
  *   four small cards 2×2 without graphs, dots, then the action line if there is one, else the
  *   track chip. Its opacity is `car.pageOpacity`. Every touch on the block stays on it (the cards
  *   swipe sets, the car does not turn); below it, touches reach the scene.
@@ -72,10 +76,14 @@ fun OverviewScreen(graph: AppGraph) {
 /**
  * The compact block over the scene: the overview in portrait ([StageSlot.Under]) and the car in a
  * small window (CarActivity in the launcher's slot), the same block in both (owner, 2026-12-15:
- * a small screen is always this one dashboard, the sets swiped at the top). Header, up to four
- * small cards 2×2 without graphs, the dots, then the action line if there is one, else the track
- * chip. Its own height; the caller caps it ([StageSlot.UNDER_MAX]). Every touch on it stays on it
- * (the cards swipe sets, the car under it does not turn). Addresses go through [LocalNav].
+ * a small screen is always this one dashboard, the sets swiped at the top). Over the whole scene,
+ * as narrow boxes at the right edge, [COLUMN] of the width (owner, 2026-12-16: "вужчими і
+ * притулити ближче до правого краю … не як екран, поділений на дві частини"): at the top the
+ * header, up to four small cards one under another (no graphs) and the dots, at most [COLUMN_MAX]
+ * of the height; at the bottom right, [BOTTOM] of the width, the action line if there is one,
+ * else the track chip, below the car. The car (in the middle) and CarHud (top left, bottom left) stay clear. Every touch on a box
+ * stays on it (the cards swipe sets, the car under it does not turn); elsewhere the scene takes
+ * them. Addresses go through [LocalNav].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -91,23 +99,38 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
         val pager = rememberPagerState { sets.size }
         val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
         val note = if (set.blocks.any { it is Block.Tyres }) learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
-        Column(
-            modifier.fillMaxWidth().padding(8.dp)
-                .background(Palette.Page.copy(alpha = s.car.pageOpacity / 100f), RoundedCornerShape(Dimens.Corner))
-                // the block keeps every touch on it: the scene under it never turns from here
-                .pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+        val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
+        BoxWithConstraints(modifier.fillMaxSize()) { val tall = maxHeight; Column(
+            Modifier.align(Alignment.TopEnd).fillMaxWidth(COLUMN).widthIn(min = COLUMN_MIN).heightIn(max = tall * COLUMN_MAX).padding(8.dp)
+                .background(glass, RoundedCornerShape(Dimens.Corner)).keepTouches()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Header(stringResource(set.title), s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 48.dp, note = note)
+                { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 44.dp, note = note)
             CompactDeck(sets, pager, live, Modifier.fillMaxWidth())
-            Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally), dot = 6.dp)
-            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, height = 48.dp, lines = 2)
-            else if (DeckLayout.trackRow(set)) TrackChip(live.playing, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+            Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 2.dp), dot = 6.dp)
+        }
+            // under the car, right of CarHud's chips: wider than the column, so a fault's name reads in two lines
+            val bottom = Modifier.align(Alignment.BottomEnd).fillMaxWidth(BOTTOM).widthIn(min = COLUMN_MIN).padding(8.dp)
+            if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, bottom.background(glass, RoundedCornerShape(12.dp)).keepTouches(),
+                height = 44.dp, lines = 3, narrow = true)
+            else if (DeckLayout.trackRow(set)) Box(bottom.keepTouches(), contentAlignment = Alignment.BottomEnd) { TrackChip(live.playing) }
         }
     }
 }
+
+/** [CompactOverview]'s boxes: this share of the window's width, at least [COLUMN_MIN]. */
+private const val COLUMN = 0.46f
+private val COLUMN_MIN = 190.dp
+/** [CompactOverview]'s action line / track chip at the bottom right: this share of the width. */
+private const val BOTTOM = 0.66f
+/** [CompactOverview]'s column of cards: at most this share of the height (the car stands below it). */
+private const val COLUMN_MAX = 0.6f
+
+/** Every touch on the box stays on it: the scene under it never turns from here. */
+private fun Modifier.keepTouches() =
+    pointerInput(Unit) { awaitEachGesture { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
 
 /** The sets to show: `settings.overview.sets`, never empty. */
 @Composable

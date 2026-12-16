@@ -18,10 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -29,9 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +53,6 @@ import ua.megaopen.companion.ui.overview.CompactOverview
 import ua.megaopen.companion.ui.shell.Dest
 import ua.megaopen.companion.ui.shell.LocalNav
 import ua.megaopen.companion.ui.shell.Nav
-import ua.megaopen.companion.ui.shell.StageSlot
 import ua.megaopen.companion.ui.slot
 
 /**
@@ -229,7 +223,7 @@ class CarActivity : ComponentActivity() {
             }
             if (pip) return@BoxWithConstraints
             if (small) {
-                SlotDashboard(frame, link, maxHeight)
+                SlotDashboard(frame, link)
                 return@BoxWithConstraints
             }
             CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
@@ -242,12 +236,12 @@ class CarActivity : ComponentActivity() {
     }
 
     /**
-     * The launcher's slot: the overview's compact block at the top (at most [StageSlot.UNDER_MAX] of
-     * the height, as MainActivity's overview in portrait) and the compact CarHud below it. The block's
-     * addresses open the app full screen there.
+     * The launcher's slot: the overview's compact boxes at the right edge over the car (CompactOverview,
+     * as MainActivity's overview in portrait), the compact CarHud on the left. Their addresses open
+     * the app full screen there.
      */
     @Composable
-    private fun SlotDashboard(frame: CarFeed.Frame?, link: CarFeed.Link, height: Dp) {
+    private fun SlotDashboard(frame: CarFeed.Frame?, link: CarFeed.Link) {
         val nav = remember {
             object : Nav {
                 override val here: Dest = Dest.START
@@ -255,11 +249,9 @@ class CarActivity : ComponentActivity() {
                 override fun back() {}
             }
         }
-        var blockPx by remember { mutableIntStateOf(0) }
-        CarHud(frame, link, compact = true, modifier = Modifier.fillMaxSize(), top = with(LocalDensity.current) { blockPx.toDp() },
-            note = stageNote(stage, frame))
+        CarHud(frame, link, compact = true, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
         CompositionLocalProvider(LocalNav provides nav) {
-            CompactOverview(graph, Modifier.heightIn(max = height * StageSlot.UNDER_MAX).onSizeChanged { blockPx = it.height })
+            CompactOverview(graph, Modifier.fillMaxSize())
         }
     }
 }

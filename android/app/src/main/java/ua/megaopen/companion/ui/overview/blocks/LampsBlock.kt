@@ -22,6 +22,7 @@ import ua.megaopen.companion.car.Lamps
 import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.overview.COMPACT_LABEL
 import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 
@@ -83,7 +84,7 @@ fun LampsBlock(live: Live, modifier: Modifier = Modifier) {
 fun LampsCard(live: Live, modifier: Modifier = Modifier) {
     val all = lamps(live)
     Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(R.string.ov_lamps), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
+        Text(stringResource(R.string.ov_lamps), color = Palette.InkDim, fontSize = COMPACT_LABEL, maxLines = 1)
         if (all == null) Number(DASH, null, COMPACT_VALUE)
         else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             for (lamp in all) Icon(lamp.icon, stringResource(lamp.word), tint = lamp.color, modifier = Modifier.size(26.dp))

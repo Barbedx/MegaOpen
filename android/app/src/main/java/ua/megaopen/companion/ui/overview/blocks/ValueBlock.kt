@@ -28,6 +28,7 @@ import ua.megaopen.companion.car.Measure
 import ua.megaopen.companion.car.valueOf
 import ua.megaopen.companion.ui.Dimens
 import ua.megaopen.companion.ui.Palette
+import ua.megaopen.companion.ui.overview.COMPACT_LABEL
 import ua.megaopen.companion.ui.overview.COMPACT_VALUE
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.max
@@ -69,7 +70,7 @@ fun ValueBlock(m: Measure, live: Live, graph: Boolean, modifier: Modifier = Modi
 @Composable
 fun ValueCard(m: Measure, live: Live, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(m.title), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(m.title), color = Palette.InkDim, fontSize = COMPACT_LABEL, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Number(shown(m, live), m.unit, COMPACT_VALUE)
     }
 }

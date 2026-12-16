@@ -60,10 +60,8 @@ import ua.megaopen.companion.ui.settings.SettingsScreen
  * its own part and never the scene.
  *
  * - [stage]: the scene (P02: CarStageView of MainActivity's one CarStage), called with the
- *   modifier of its box and `hudTop`: how far down from the scene's top the screen lies over
- *   it ([StageSlot.Under]: the screen's measured height; 0 for every other slot), so CarHud
- *   goes below it. Composed only while the slot is not [StageSlot.None], so it stops drawing
- *   when it has no place.
+ *   modifier of its box. Composed only while the slot is not [StageSlot.None], so it stops
+ *   drawing when it has no place.
  * - [links]: addresses to open (the `dest` extra at start and on each new intent).
  * - [onStage]: the slot whenever it changes (MainActivity: presence Main = resumed and not None).
  *
@@ -78,7 +76,7 @@ import ua.megaopen.companion.ui.settings.SettingsScreen
 @Composable
 fun AppShell(
     graph: AppGraph,
-    stage: @Composable (Modifier, hudTop: Dp) -> Unit,
+    stage: @Composable (Modifier) -> Unit,
     links: Flow<Dest>,
     onStage: (StageSlot) -> Unit = {},
 ) {
@@ -97,14 +95,11 @@ fun AppShell(
         LaunchedEffect(slot) { report(slot) }
         val density = LocalDensity.current
         val railPx = with(density) { Dimens.RailWidth.roundToPx() }
-        // Under: the screen's height over the scene, measured below, read by the scene (a frame later)
-        var underPx by remember { mutableIntStateOf(0) }
-        val hudTop = if (slot == StageSlot.Under) with(density) { underPx.toDp() } else 0.dp
 
         CompositionLocalProvider(LocalNav provides navigator, LocalShell provides ShellFrame(layout, slot)) {
             Layout(
                 contents = listOf(
-                    { if (slot != StageSlot.None) stage(Modifier.fillMaxSize(), hudTop) },
+                    { if (slot != StageSlot.None) stage(Modifier.fillMaxSize()) },
                     { Sections(nav, graph) },
                     { NavUi(layout, here.section) { navigator.go(Dest.of(it)) } },
                 ),
@@ -125,12 +120,8 @@ fun AppShell(
                 val r = rects(slot, areaW, areaH)
                 val stageP = stageM.map { it.measure(Constraints.fixed(r.sw.coerceAtLeast(0), r.sh.coerceAtLeast(0))) }
                 val contentP = contentM.map {
-                    // Under: the screen at its own height at the top, at most UNDER_MAX of the area
-                    if (slot == StageSlot.Under) it.measure(Constraints(minWidth = r.cw, maxWidth = r.cw, minHeight = 0,
-                        maxHeight = (r.ch * StageSlot.UNDER_MAX).toInt()))
-                    else it.measure(Constraints.fixed(r.cw.coerceAtLeast(0), r.ch.coerceAtLeast(0)))
+                    it.measure(Constraints.fixed(r.cw.coerceAtLeast(0), r.ch.coerceAtLeast(0)))
                 }
-                if (slot == StageSlot.Under) (contentP.maxOfOrNull { it.height } ?: 0).let { if (it != underPx) underPx = it }
                 layout(w, h) {
                     // placed in this order: the screen over the scene for Full and Under
                     stageP.forEach { it.place(areaX + r.sx, r.sy) }
