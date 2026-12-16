@@ -9,7 +9,6 @@ the bottom.
 
 | # | task | note |
 | --- | --- | --- |
-| W1 | the first deploy to Cloudflare Pages | the owner's login once, then `py -3 tools/webdiag_deploy.py --logs <checkout> --deploy` (PLAN.md › Hosting); after the owner's review |
 | W2 | read the decode rows of `config/car.json` (the owner's rows, hypotheses confirmed, formulas) over the factory table | today: the factory table only (LOG-AUDIT M3) |
 | W3 | a boot's summary (start, end, drives) cached in IndexedDB by its files' shas; the drive list of the whole history without reading every ring | today: the newest 6 units, «Старіші…» reads 6 more |
 | W4 | statistics of the window per chosen signal: min, max, mean, time above a threshold | |
@@ -73,3 +72,5 @@ the bottom.
 - 2026-12-16: «Налаштування»: `config/app.json` as a form by Companion's own rules (types, limits,
   enums), "was -> will be", a commit through the GitHub API; `settings.json` and `car.json`
   read-only with the reason. 42 tests.
+- 2026-12-16: W1, the first deploy: https://megaopen-diag.pages.dev serves `0f28a6fe`. The next
+  ones: `py -3 tools/webdiag_deploy.py --logs <checkout> --deploy`, with the owner's word.

@@ -125,8 +125,14 @@ Once, by the owner (nothing was deployed and no account was made from here):
 2. `npx wrangler login` (opens the browser), or for no browser: the
    environment variables `CLOUDFLARE_API_TOKEN` (a token with the permission
    "Account › Cloudflare Pages › Edit") and `CLOUDFLARE_ACCOUNT_ID`.
-3. `npx wrangler pages project create megaopen-diag --production-branch main`
-   (the first deploy also offers to create it).
+3. `npx wrangler pages project create megaopen-diag --production-branch main --force`
+   (wrangler 4.175 hands a new Pages project to Workers and fails without a
+   folder; `--force`, its own word for it, makes a plain Pages project. Only
+   for the creation.)
+
+Done 2026-12-16 (the owner logged in and said "deploy"): the project exists,
+`0f28a6fe` is live at https://megaopen-diag.pages.dev (checked: the page, its
+modules, `_headers`' CSP, `js/app.js` equal to the commit's).
 
 The address is then `https://megaopen-diag.pages.dev` (or another name if that
 one is taken). A `*.pages.dev` page is open to anyone who has the address; it

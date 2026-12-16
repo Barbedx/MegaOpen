@@ -219,7 +219,8 @@ def main(argv=None):
     cmd = ["npx", "--yes", "wrangler@4", "pages", "deploy", out, "--project-name", a.project, "--branch", "main",
            "--commit-dirty=true"]
     print(" ".join(cmd))
-    # from the stage itself: wrangler then finds no git checkout to read a message or a name from
+    # from the stage itself. With the stage inside this checkout (dist/), wrangler still names the
+    # commit it was made from (the first deploy shows `0f28a6f` as its source): the public repo's hash.
     return subprocess.call(cmd, cwd=out, shell=(os.name == "nt"))
 
 
