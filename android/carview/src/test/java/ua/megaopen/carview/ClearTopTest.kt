@@ -46,4 +46,19 @@ class ClearTopTest {
         assertTrue(0.4 * f.scale + f.shiftY <= 1 - 2 * 0.42 + 1e-6)
         assertTrue(-0.4 * f.scale + f.shiftY >= -1 + 2 * 0.22 - 1e-6)
     }
+
+    @Test fun aColumnAtTheRightKeepsTheCarLeftOfIt() {
+        // the car spans x -0.5..0.5 (25 %..75 % of the width); a column over the right 30 %: its right edge at 68 %
+        val f = ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.2f, 0.5f), 0.0, 0.0, 0.3)
+        assertEquals(1.0, f.scale, 1e-6)
+        assertEquals(1 - 2 * 0.32 - 0.5, f.shiftX, 1e-6)    // moved left, not smaller: there is room on the left
+        assertEquals(0.0, f.shiftY, 1e-6)
+    }
+
+    @Test fun tooWideBesideTheColumnIsMadeSmaller() {
+        // the car spans x -0.9..0.9; a column over the right 30 %: room 1.36 of 1.8
+        val f = ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.9f, 0.2f, 0.5f), 0.0, 0.0, 0.3)
+        assertEquals(1.36 / 1.8, f.scale, 1e-6)
+        assertEquals(0.36 - 0.9 * f.scale, f.shiftX, 1e-6)   // its right edge at the column (NDC 0.36)
+    }
 }

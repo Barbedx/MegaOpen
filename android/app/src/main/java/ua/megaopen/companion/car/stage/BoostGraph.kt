@@ -51,15 +51,16 @@ private val GRID = Color(0x33FFFFFF)
  * (pip-dashboard.md, «Speed in figures and boost as a live graph»): the name and the value now
  * over a line on the measure's fixed range (-0.8..1.6 bar, never rescaled), the atmosphere
  * (0) as a line, boost above it filled warm. A dark glass strip, so it reads over the road.
- * [values]: the frame's signals (the number now); [small]: PiP's sizes.
+ * [values]: the frame's signals (the number now); [small]: PiP's sizes; [glass]: the strip's
+ * background (the compact overview's takes `car.pageOpacity`).
  */
 @Composable
-fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean, modifier: Modifier = Modifier) {
+fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean, modifier: Modifier = Modifier, glass: Color = Palette.Glass) {
     val m = remember { measure(Sig.BOOST) }
     val version by history.version.collectAsStateWithLifecycle()
     val now = values?.let { valueOf(m, it) }
     val s = remember(version, now == null) { boostSeries(history.series(m.sig), now) }
-    Column(modifier.background(Palette.Glass, RoundedCornerShape(if (small) 8.dp else 12.dp))
+    Column(modifier.background(glass, RoundedCornerShape(if (small) 8.dp else 12.dp))
         .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 4.dp else 6.dp)) {
         if (s == null) {
             // the engine gives no boost (its read needs the diag session): one line, not an empty graph

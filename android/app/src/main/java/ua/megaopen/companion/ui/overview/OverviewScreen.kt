@@ -60,11 +60,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
  *
  * - Beside the scene (a rail, StageSlot.Side): the whole area, mockup 1: header, action line,
  *   the deck in a column (two columns when the window is low, DeckLayout), dots, the track row.
- * - Over the scene (a bar, [StageSlot.Under]; owner, 2026-12-12): one compact semi-transparent
- *   block at the top at its own height (CompactOverview): header, up to
- *   four small cards 2×2 without graphs, dots, then the action line if there is one, else the
- *   track chip. Its opacity is `car.pageOpacity`. Every touch on the block stays on it (the cards
- *   swipe sets, the car does not turn); below it, touches reach the scene.
+ * - Over the scene (a bar, [StageSlot.Under]): [CompactOverview], zones round the car.
  *
  * The track row and chip show only on a set without its own Media block (DeckLayout.trackRow).
  * Nothing scrolls. The sets and their order are `settings.overview.sets` (never empty).
@@ -74,8 +70,7 @@ import ua.megaopen.companion.ui.shell.StageSlot
 fun OverviewScreen(graph: AppGraph) {
     if (LocalShell.current.stage == StageSlot.Under) {
         val stage = LocalCarStage.current
-        DisposableEffect(stage) { onDispose { stage?.clear(0f, 0f) } }
-        CompactOverview(graph, onClear = { t, b -> stage?.clear(t, b) })
+        CompactOverview(graph, onClear = { t, b, r -> stage?.clear(t, b, r) })
         return
     }
     val nav = LocalNav.current
@@ -100,46 +95,75 @@ fun OverviewScreen(graph: AppGraph) {
  * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
  * дублювання"):
  *  - top left: the link badge and the speed (CarHud's), the boost's 30 s under them (BoostGraph);
- *  - top right: the tyres, the car from above with each wheel's deviation ([TyresMini]);
- *  - bottom: the action line in one running line, then one row of chips: the lamps, the heater,
- *    the engine speed, the coolant and the battery (CarHud's chips with their readings);
- *  - between them the car: [onClear] says how far the top and the bottom zones reach in (shares of
- *    the height), and the scene fits the car between (CarStage.clear).
- * No header, no sets: those are the wide overview's. Only the action line takes touches; the car
- * under the rest turns. Addresses go through [LocalNav].
+ *  - the right edge, one column: the tyres, the car from above with each wheel's deviation
+ *    ([TyresMini]), then the chips one under another: the lamps, the heater while it heats, the
+ *    engine speed, the coolant, the battery (CarHud's chips with their readings; owner,
+ *    2026-12-16: "статичні перенести справа збоку в стовпчик, помилка — знизу під іконками");
+ *  - the very bottom: the action line, one running line;
+ *  - the car in what is left: [onClear] says how far the top left zone and the bottom line reach in
+ *    (shares of the height) and the right column (a share of the width); the scene fits the car
+ *    inside (CarStage.clear).
+ * No header, no sets: those are the wide overview's. The zones' glass has the opacity
+ * `car.pageOpacity` (Settings › Огляд, «Прозорість карток»). Only the action line takes touches;
+ * the car under the rest turns. Addresses go through [LocalNav]. Leaving the composition it says
+ * (0, 0): the car is drawn whole again (PiP, full screen, another page).
  */
 @Composable
-fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (top: Float, bottom: Float) -> Unit = { _, _ -> }) {
+fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (top: Float, bottom: Float, right: Float) -> Unit = { _, _, _ -> }) {
     val nav = LocalNav.current
     val frame by graph.car.frames.collectAsStateWithLifecycle()
     val link by graph.car.links.collectAsStateWithLifecycle()
     val attention by graph.attention.collectAsStateWithLifecycle()
     val live = rememberLive(graph)
+    val s by graph.settings.values.collectAsStateWithLifecycle()
+    val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
     val stage = LocalCarStage.current
     val note = stage?.let { stageNote(it, frame) }
     rememberClock()   // the badge's age moves once a second even on a parked car
     val report by rememberUpdatedState(onClear)
-    var leftBottom by remember { mutableFloatStateOf(0f) }
-    var rightBottom by remember { mutableFloatStateOf(0f) }
-    var lowTop by remember { mutableFloatStateOf(1f) }
+    // NaN until measured: no fit is said before all three zones have their place (no jump at start)
+    var leftBottom by remember { mutableFloatStateOf(Float.NaN) }
+    var rightLeft by remember { mutableFloatStateOf(Float.NaN) }
+    var lowTop by remember { mutableFloatStateOf(Float.NaN) }
+    DisposableEffect(Unit) { onDispose { report(0f, 0f, 0f) } }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val tallPx = constraints.maxHeight.toFloat()
+        val widePx = constraints.maxWidth.toFloat()
         fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
-        LaunchedEffect(leftBottom, rightBottom, lowTop) { report(maxOf(leftBottom, rightBottom), 1f - lowTop) }
+        LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
             .onGloballyPositioned { c -> leftBottom = share(c.boundsInParent().bottom) }) {
             Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
-            BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth())
+            BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth(), glass = glass)
         }
-        TyresMini(live, Modifier.align(Alignment.TopEnd).onGloballyPositioned { c -> rightBottom = share(c.boundsInParent().bottom) }
-            .padding(8.dp).background(Palette.Glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .onGloballyPositioned { c -> lowTop = share(c.boundsInParent().top) }) {
+        Column(Modifier.align(Alignment.TopEnd)
+            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = (c.boundsInParent().left / widePx).coerceIn(0f, 1f) },
+            horizontalAlignment = Alignment.End) {
+            TyresMini(live, Modifier.padding(8.dp).background(glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
+            frame?.state?.let { Chips(it, frame?.values.orEmpty(), compact = true, modifier = Modifier, readings = true, column = true) }
+        }
+        // the action line at the very bottom (nothing there: the low zone takes no room)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .onGloballyPositioned { c -> lowTop = if (c.size.height == 0) 1f else share(c.boundsInParent().top) }) {
             AttentionLine(attention, { a -> follow(graph, nav, a) },
-                Modifier.padding(horizontal = 8.dp).background(Palette.Glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
-            frame?.state?.let { Chips(it, frame?.values.orEmpty(), compact = true, modifier = Modifier, readings = true) }
+                Modifier.padding(8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
         }
     }
+}
+
+/**
+ * [CompactOverview]'s zones as the scene needs them. Pure: CompactTest.
+ */
+internal object CompactZones {
+    /**
+     * How far the zones reach in, as CarStage.clear takes it: (top, bottom, right). From the top the
+     * top left zone's bottom, from the bottom the action line's top (shares of the height), from the
+     * right the right column's left edge (a share of the width); null while any is not measured
+     * yet (NaN), so the car does not jump at start.
+     */
+    fun clear(leftBottom: Float, rightLeft: Float, lowTop: Float): Triple<Float, Float, Float>? =
+        if (leftBottom.isNaN() || rightLeft.isNaN() || lowTop.isNaN()) null
+        else Triple(leftBottom.coerceIn(0f, 1f), (1f - lowTop).coerceIn(0f, 1f), (1f - rightLeft).coerceIn(0f, 1f))
 }
 
 /** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */

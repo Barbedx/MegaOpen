@@ -209,6 +209,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         set(f) { if (f == field) return; field = f; wake() }
     var clearBottom: Float = 0f
         set(f) { if (f == field) return; field = f; wake() }
+    var clearRight: Float = 0f
+        set(f) { if (f == field) return; field = f; wake() }
 
     /** The camera around the car: [yawDeg] 0 = from the front, 180 = from behind, 270 = from the left. */
     fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) { orbit.set(yawDeg, pitchDeg, distance); wake() }
@@ -351,6 +353,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             }
             sc.clearTop = clearTop
             sc.clearBottom = clearBottom
+            sc.clearRight = clearRight
             sc.look(orbit.eye(model.center), orbit.offset())
             val s = swap ?: return
             // A frame Filament skips (beginFrame false: the GPU is behind, the

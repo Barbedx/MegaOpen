@@ -71,6 +71,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
 
     private var clearTop = 0f
     private var clearBottom = 0f
+    private var clearRight = 0f
     private var tap: (() -> Unit)? = null
     private var starts = 0
     private var paused = false
@@ -104,13 +105,15 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
     fun resetView() { _view.value?.resetView() }
 
     /**
-     * The compact overview's boxes over the scene reach [top] of its height down from the top and
-     * [bottom] up from the bottom: the car is drawn between them (FilamentCarView.clearTop), so the
-     * cards never cover it (#421); 0, 0: none.
+     * The compact overview's boxes over the scene reach [top] of its height down from the top,
+     * [bottom] up from the bottom and [right] of its width in from the right: the car is drawn
+     * inside them (FilamentCarView.clearTop), so they never cover it (#421); all 0: none.
      */
-    fun clear(top: Float, bottom: Float) {
-        clearTop = top; clearBottom = bottom
-        _view.value?.let { it.clearTop = top; it.clearBottom = bottom }
+    fun clear(top: Float, bottom: Float, right: Float = 0f) {
+        if (top == clearTop && bottom == clearBottom && right == clearRight) return
+        Log.i(TAG, "stage $name: clear top=%.2f bottom=%.2f right=%.2f".format(top, bottom, right))
+        clearTop = top; clearBottom = bottom; clearRight = right
+        _view.value?.let { it.clearTop = top; it.clearBottom = bottom; it.clearRight = right }
     }
 
     /** A single tap on the car calls [f]; null: taps ignored. */
@@ -163,6 +166,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
             onTap = tap
             clearTop = this@CarStage.clearTop
             clearBottom = this@CarStage.clearBottom
+            clearRight = this@CarStage.clearRight
             paused = this@CarStage.paused
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) { Log.i(TAG, "stage $name: startScene #${++starts} (attached)") }

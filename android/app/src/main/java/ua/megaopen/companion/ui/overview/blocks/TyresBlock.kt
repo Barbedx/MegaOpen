@@ -62,6 +62,9 @@ internal fun wheel(i: Int, live: Live): WheelView {
 
 internal fun devText(dev: Double?): String = dev?.let { "%+.1f".format(it) } ?: DASH
 
+/** [TyresMini]'s text by a wheel: the deviation with its sign and «%», «—» while it is not known. */
+internal fun miniText(dev: Double?): String = dev?.let { "%+.1f%%".format(it) } ?: DASH
+
 private val WHEEL_NAMES = listOf(R.string.ov_wheel_fl, R.string.ov_wheel_fr, R.string.ov_wheel_rl, R.string.ov_wheel_rr)
 
 /** The learning's progress 0..100, or null once learned (or with no check running). */
@@ -121,6 +124,6 @@ fun TyresMini(live: Live, modifier: Modifier = Modifier) {
 private fun MiniWheel(i: Int, live: Live) {
     val w = wheel(i, live)
     val what = stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word)
-    Text(w.dev?.let { "%+.1f%%".format(it) } ?: DASH, color = w.color, fontSize = 13.sp, maxLines = 1,
+    Text(miniText(w.dev), color = w.color, fontSize = 13.sp, maxLines = 1,
         modifier = Modifier.semantics { contentDescription = what })
 }

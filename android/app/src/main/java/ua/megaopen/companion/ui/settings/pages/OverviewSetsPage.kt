@@ -34,8 +34,9 @@ import ua.megaopen.companion.ui.overview.BlockSets
 
 /**
  * Settings › Overview (architecture §3.8, §4.7, mockup «Огляд»): which block sets show and in
- * which order (a switch and ▲ ▼ per set, [OverviewSetsOrder]), and the opacity of the cards
- * over the car in portrait (`car.pageOpacity`, owner 2026-12-12: «Прозорість карток»).
+ * which order (a switch and ▲ ▼ per set, [OverviewSetsOrder]), and the opacity of the compact
+ * overview's glass over the car in portrait and in the launcher's slot (`car.pageOpacity`, owner
+ * 2026-12-12: «Прозорість карток»; CompactOverview).
  */
 @Composable
 fun OverviewSetsPage(graph: AppGraph) {

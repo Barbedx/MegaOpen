@@ -304,6 +304,8 @@ internal class CarScene(
      */
     var clearTop = 0f
     var clearBottom = 0f
+    /** A column at the right edge reaches this far in (a share of the width; 0: none): the car keeps left of it. */
+    var clearRight = 0f
     private val projM = DoubleArray(16)
     private val viewM = DoubleArray(16)
 
@@ -323,14 +325,16 @@ internal class CarScene(
         val t = Motion.lerp(model.center, Motion.lerp(CHASE_TARGET, model.center, toCar), a)
         camera.lookAt(e[0].toDouble(), e[1].toDouble(), e[2].toDouble(),
             t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), 0.0, 1.0, 0.0)
-        val fit = if (clearTop <= 0f && clearBottom <= 0f) ClearTop.Fit.NONE else {
+        val fit = if (clearTop <= 0f && clearBottom <= 0f && clearRight <= 0f) ClearTop.Fit.NONE else {
             camera.setScaling(1.0, 1.0); camera.setShift(0.0, 0.0)
             camera.getProjectionMatrix(projM); camera.getViewMatrix(viewM)
             val b = carBox
-            ClearTop.fit(projM, viewM, b.center, b.halfExtent, clearTop.toDouble(), clearBottom.toDouble())
+            ClearTop.fit(projM, viewM, b.center, b.halfExtent, clearTop.toDouble(), clearBottom.toDouble(), clearRight.toDouble())
         }
         camera.setScaling(fit.scale, fit.scale)
-        camera.setShift(0.0, fit.shiftY)
+        // Filament's shift is in viewport units (1 = the whole width / height), NDC spans 2: half the NDC
+        // move (seen on the emulator 2026-12-16: the NDC value as is moved the car twice as far)
+        camera.setShift(fit.shiftX / 2, fit.shiftY / 2)
     }
 
     internal companion object {

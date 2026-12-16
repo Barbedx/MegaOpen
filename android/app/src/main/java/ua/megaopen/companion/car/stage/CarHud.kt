@@ -137,11 +137,12 @@ internal fun Speed(shown: CarState?, link: CarFeed.Link, compact: Boolean, note:
 /**
  * The status chips (lamps, fog, the handbrake, a door, the heater): [values] are the frame's signals.
  * [readings]: also the engine speed, the coolant and the battery, each a symbol and its number (the
- * compact overview's one row at the bottom, #421: "оберти знизу, акум іконка з вольтажом").
+ * compact overview, #421: "оберти знизу, акум іконка з вольтажом"). [column]: one under another
+ * at the right edge (owner, 2026-12-16: "статичні перенести справа збоку в стовпчик").
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier, readings: Boolean = false) {
+internal fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolean, modifier: Modifier, readings: Boolean = false, column: Boolean = false) {
     // (symbol, what it means, colour): the lamps as on a dashboard (Lamps.kt), the ISO colours
     val chips = buildList {
         val lamps = shown.lamps
@@ -158,25 +159,28 @@ internal fun Chips(shown: CarState, values: Map<String, Double>, compact: Boolea
             add(Triple(if (bootOnly) Lamps.boot else Lamps.door, if (bootOnly) R.string.car_st_boot else R.string.car_st_door, Palette.Bad))
         }
     }
-    // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`), grey at 0 W;
-    // 3100 W is the matrix's "invalid". Shown whenever the board sends the signal.
-    val heaterW = Sig.heaterW(values[Sig.HEATER_W])
-    val rpm = if (readings) values[Sig.RPM]?.roundToInt() else null
-    val coolant = if (readings) values[Sig.ENG_TEMP]?.roundToInt() else null
-    val battV = if (readings) values[Sig.BATT_V] else null
-    if (chips.isNotEmpty() || heaterW != null || rpm != null || coolant != null || battV != null) FlowRow(
-        modifier.padding(if (compact) 8.dp else Dimens.Pad),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap),
-    ) {
+    // The PTC heater (ТЕН): the power the UCH commands (0x35D, `heater_w`); 3100 W is the matrix's
+    // "invalid". A chip only while it heats (owner, 2026-12-16: "ТЕН показувати тільки як включений").
+    val heaterW = Sig.heaterW(values[Sig.HEATER_W])?.takeIf { it > 0 }
+    val more = if (readings) readings(values) else emptyList()
+    if (chips.isEmpty() && heaterW == null && more.isEmpty()) return
+    val gap = Arrangement.spacedBy(if (compact) 6.dp else Dimens.Gap)
+    val all: @Composable () -> Unit = {
         chips.forEach { (icon, what, c) -> Chip(icon, stringResource(what), c, null, compact) }
-        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), if (heaterW > 0) Palette.Hot else Palette.Muted, "$heaterW", compact)
-        if (rpm != null) Chip(Icons.Filled.Speed, stringResource(R.string.tel_rpm), Palette.Ink, "$rpm " + stringResource(R.string.unit_rpm), compact)
-        if (coolant != null) Chip(Icons.Filled.Thermostat, stringResource(R.string.tel_eng_temp),
-            when { coolant >= HOT_C -> Palette.Bad; coolant < WARM_C -> Palette.Muted; else -> Palette.Ink }, "$coolant °C", compact)
-        if (battV != null) Chip(Icons.Filled.BatteryStd, stringResource(R.string.tel_batt), if (battV < LOW_V) Palette.Warn else Palette.Ink,
-            "%.1f ".format(battV) + stringResource(R.string.unit_volt), compact)
+        if (heaterW != null) Chip(Lamps.heater, stringResource(R.string.car_st_heater_name), Palette.Hot, "$heaterW", compact)
+        for (r in more) {
+            val (icon, name, unit) = when (r.kind) {
+                Reading.Rpm -> Triple(Icons.Filled.Speed, R.string.tel_rpm, stringResource(R.string.unit_rpm))
+                Reading.Coolant -> Triple(Icons.Filled.Thermostat, R.string.tel_eng_temp, "°C")
+                Reading.Battery -> Triple(Icons.Filled.BatteryStd, R.string.tel_batt, stringResource(R.string.unit_volt))
+            }
+            val c = when (r.level) { Level.Normal -> Palette.Ink; Level.Muted -> Palette.Muted; Level.Warn -> Palette.Warn; Level.Bad -> Palette.Bad }
+            Chip(icon, stringResource(name), c, "${r.number} $unit", compact)
+        }
     }
+    // [column]: one under another, right-aligned (the compact overview's right edge); else a wrapping row
+    if (column) Column(modifier.padding(if (compact) 8.dp else Dimens.Pad), verticalArrangement = gap, horizontalAlignment = Alignment.End) { all() }
+    else FlowRow(modifier.padding(if (compact) 8.dp else Dimens.Pad), horizontalArrangement = gap, verticalArrangement = gap) { all() }
 }
 
 /** A status lamp: its symbol in its colour, and a value beside it when it has one (the heater's watts). */
@@ -190,6 +194,25 @@ private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, smal
         // small: the compact overview's one row of five chips across a 441 dp slot at font scale 1.25
         if (value != null) Text(value, color = c, fontSize = if (small) 12.sp else Dimens.Label, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
     }
+}
+
+/** What a reading chip is. */
+internal enum class Reading { Rpm, Coolant, Battery }
+/** A reading chip's colour: the usual ink, grey (cold), yellow (low), red (hot). */
+internal enum class Level { Normal, Muted, Warn, Bad }
+/** A reading chip as shown: [number] without its unit (the chip adds it from the strings). */
+internal data class ReadingChip(val kind: Reading, val number: String, val level: Level)
+
+/**
+ * The reading chips of [values], in this order: the engine speed, the coolant, the battery; a
+ * signal the frame lacks has no chip. Pure: CompactTest.
+ */
+internal fun readings(values: Map<String, Double>): List<ReadingChip> = buildList {
+    values[Sig.RPM]?.let { add(ReadingChip(Reading.Rpm, "${it.roundToInt()}", Level.Normal)) }
+    values[Sig.ENG_TEMP]?.roundToInt()?.let { c ->
+        add(ReadingChip(Reading.Coolant, "$c", when { c >= HOT_C -> Level.Bad; c < WARM_C -> Level.Muted; else -> Level.Normal }))
+    }
+    values[Sig.BATT_V]?.let { v -> add(ReadingChip(Reading.Battery, "%.1f".format(v), if (v < LOW_V) Level.Warn else Level.Normal)) }
 }
 
 /** The coolant chip: grey under [WARM_C] (cold engine), red from [HOT_C]. */

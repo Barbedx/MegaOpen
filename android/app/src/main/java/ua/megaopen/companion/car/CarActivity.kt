@@ -223,7 +223,6 @@ class CarActivity : ComponentActivity() {
             SideEffect {
                 stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null)
                 stage.surface(if (small) Surface.SMALL else Surface.FULL)   // the small windows' graphics budget
-                if (!small || pip) stage.clear(0f, 0f)   // the slot's column says its own (CompactOverview)
             }
             if (pip) {
                 PipHud(frame, graph.history, Modifier.fillMaxSize())

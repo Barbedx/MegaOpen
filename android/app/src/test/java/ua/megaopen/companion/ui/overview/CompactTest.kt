@@ -1,0 +1,79 @@
+package ua.megaopen.companion.ui.overview
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import ua.megaopen.companion.car.Sig
+import ua.megaopen.companion.car.stage.Level
+import ua.megaopen.companion.car.stage.Reading
+import ua.megaopen.companion.car.stage.ReadingChip
+import ua.megaopen.companion.car.stage.readings
+import ua.megaopen.companion.itpms.ItpmsAuto
+import ua.megaopen.companion.ui.overview.blocks.learning
+import ua.megaopen.companion.ui.overview.blocks.miniText
+import java.io.File
+import java.util.Locale
+
+/** The compact dashboard's logic (#421): the zones the scene fits the car between, the reading chips, the tyres' texts, the units. */
+class CompactTest {
+    private val was = Locale.getDefault()
+    @Before fun ua() = Locale.setDefault(Locale.forLanguageTag("uk-UA"))
+    @After fun back() = Locale.setDefault(was)
+
+    @Test fun noFitIsSaidBeforeAllZonesAreMeasured() {
+        // at start (and after a resize, until laid out again) the car keeps its place: no (0, 0) then a jump
+        assertNull(CompactZones.clear(Float.NaN, Float.NaN, Float.NaN))
+        assertNull(CompactZones.clear(0.3f, Float.NaN, 0.8f))
+        assertNull(CompactZones.clear(0.3f, 0.7f, Float.NaN))
+    }
+
+    @Test fun theTopLeftZoneTheBottomLineAndTheRightColumn() {
+        fun near(want: Triple<Float, Float, Float>, got: Triple<Float, Float, Float>?) {
+            assertEquals(want.first, got!!.first, 1e-5f); assertEquals(want.second, got.second, 1e-5f); assertEquals(want.third, got.third, 1e-5f)
+        }
+        near(Triple(0.3f, 0.07f, 0.28f), CompactZones.clear(0.3f, 0.72f, 0.93f))   // speed+boost to 30 %, column from 72 % of the width, the line from 93 %
+        near(Triple(0.3f, 0f, 0.28f), CompactZones.clear(0.3f, 0.72f, 1f))         // no action line
+        near(Triple(1f, 0f, 1f), CompactZones.clear(1.2f, -0.1f, 1.1f))            // kept inside the block
+    }
+
+    @Test fun readingChipsInOrderOnlyForSignalsTheFrameHas() {
+        assertEquals(emptyList<ReadingChip>(), readings(emptyMap()))
+        assertEquals(listOf(
+            ReadingChip(Reading.Rpm, "2500", Level.Normal),
+            ReadingChip(Reading.Coolant, "89", Level.Normal),
+            ReadingChip(Reading.Battery, "14,1", Level.Normal),
+        ), readings(mapOf(Sig.BATT_V to 14.08, Sig.ENG_TEMP to 89.4, Sig.RPM to 2499.6)))
+        assertEquals(listOf(ReadingChip(Reading.Battery, "12,3", Level.Normal)), readings(mapOf(Sig.BATT_V to 12.3)))
+    }
+
+    @Test fun readingLevels() {
+        assertEquals(Level.Muted, readings(mapOf(Sig.ENG_TEMP to 40.0)).single().level)   // cold
+        assertEquals(Level.Normal, readings(mapOf(Sig.ENG_TEMP to 60.0)).single().level)
+        assertEquals(Level.Bad, readings(mapOf(Sig.ENG_TEMP to 105.0)).single().level)    // hot
+        assertEquals(Level.Warn, readings(mapOf(Sig.BATT_V to 11.9)).single().level)      // low
+    }
+
+    @Test fun theTyresByTheWheelsAndTheLearning() {
+        assertEquals("+0,4%", miniText(0.4))
+        assertEquals("-12,3%", miniText(-12.3))
+        assertEquals("—", miniText(null))
+        val learning = ItpmsAuto.View(List(4) { ItpmsAuto.State.OK }, List(4) { null }, 0.37, 12.0)
+        assertEquals(37, learning(learning))                                      // «вчу 37 %» under the car
+        assertNull(learning(learning.copy(learned = 1.0)))                        // learned: no note
+        assertNull(learning(null))
+    }
+
+    @Test fun theChipsUnitsAreUkrainianInUkrainian() {
+        fun units(path: String) = File(path).readText().let { x ->
+            listOf("unit_rpm", "unit_volt", "unit_bar", "car_kmh").associateWith { n ->
+                Regex("<string name=\"$n\">([^<]*)</string>").find(x)?.groupValues?.get(1)
+            }
+        }
+        assertEquals(mapOf("unit_rpm" to "об/хв", "unit_volt" to "В", "unit_bar" to "бар", "car_kmh" to "км/год"),
+            units("src/main/res/values-uk/strings.xml"))
+        assertEquals(mapOf("unit_rpm" to "rpm", "unit_volt" to "V", "unit_bar" to "bar"),
+            units("src/main/res/values/strings.xml").filterKeys { it != "car_kmh" })
+    }
+}
