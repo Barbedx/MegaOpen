@@ -17,6 +17,11 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17: `pingsEverySecond` failed once and passed on the rerun**
+  (no code change between; the same run also had "Could not connect to
+  Kotlin compile daemon"): a timing test that a loaded PC can break. Where:
+  `android/app/src/test/java/ua/megaopen/companion/link/LinkSessionTest.kt`.
+
 - **2026-12-16 (#452): where the car says misfire.** The broadcast (X84
   matrix v84.05) has no misfire counter: only the ECU's MIL in `0x551`
   byte 4 bits 6-5 (blinking = catalyst-damaging misfire), «Défaut injection

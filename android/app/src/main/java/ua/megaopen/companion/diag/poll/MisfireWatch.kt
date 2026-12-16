@@ -10,6 +10,11 @@ import ua.megaopen.companion.ddt.DdtDecode
  * state at that moment (the last `21 A0`: rpm, manifold pressure, coolant) and counted for the
  * trip and the last minute.
  *
+ * LIMIT: a flag, not a counter. The S3000 says only that a cylinder misfired (its flag up) when
+ * `21 A6` is read; misfires faster than the read (every third cycle: ~2 s at the 150 ms floor,
+ * ~1 s in the minute after one, ~0.8 s in the start window) count as one, and one that comes and
+ * goes between two reads is not seen. The count is "detections", a lower bound ([LIMIT]).
+ *
  * The trip is the ignition's, not the link's: a USB reconnect ([linkReset]) keeps the counts, and
  * so does an app restart ([store], read back when its last save is under [TRIP_GAP_MS] old). It
  * ends on [endTrip] (the board's silent bus for 30 s: ignition off). Pure: MisfireWatchTest.
@@ -27,12 +32,15 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
     /** The engine at the moment: the last `21 A0`'s values, null when not read yet. */
     data class Ctx(val rpm: Int? = null, val mapMb: Int? = null, val coolantC: Int? = null)
 
-    /** One detection: [cyl] 1..4, the trip's count for it so far, the detections of all cylinders in the last minute. */
-    data class Event(val atMs: Long, val cyl: Int, val nTrip: Int, val perMin: Int, val ctx: Ctx) {
+    /**
+     * One detection: [cyl] 1..4, the trip's count for it so far, the detections of all cylinders in
+     * the last minute; [first] the trip's first detection (its log line says the [LIMIT] once).
+     */
+    data class Event(val atMs: Long, val cyl: Int, val nTrip: Int, val perMin: Int, val ctx: Ctx, val first: Boolean = false) {
         /** The log's line (and the journal's text). */
         fun text(): String = "misfire: cylinder $cyl ($nTrip this trip, $perMin in the last minute)" +
             (ctx.rpm?.let { " at $it rpm" } ?: "") + (ctx.mapMb?.let { ", MAP $it mb" } ?: "") +
-            (ctx.coolantC?.let { ", coolant $it C" } ?: "")
+            (ctx.coolantC?.let { ", coolant $it C" } ?: "") + if (first) " [$LIMIT]" else ""
     }
 
     private val trip = IntArray(4)
@@ -80,10 +88,11 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
             val on = (v.raw ?: continue) != 0L
             val i = cyl - 1
             if (on && !was[i] && known) {
+                val first = trip.all { it == 0 }
                 trip[i]++
                 recent.addLast(now)
                 while (recent.isNotEmpty() && now - recent.first() > MINUTE_MS) recent.removeFirst()
-                out += Event(now, cyl, trip[i], recent.size, ctx)
+                out += Event(now, cyl, trip[i], recent.size, ctx, first)
             }
             was[i] = on
         }
@@ -99,6 +108,12 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
 
     companion object {
         const val MINUTE_MS = 60_000L
+        /**
+         * What the count is, for the log and the hint beside the counter (the journal's, #449):
+         * the ECU gives a flag, not a count.
+         */
+        const val LIMIT = "detections, not every misfire: the engine gives a flag per cylinder, read every ~2 s " +
+            "(~1 s after a misfire, ~0.8 s at the start); misfires faster than that count once"
         /** A store older than this at the start is another trip (the key was off meanwhile). */
         const val TRIP_GAP_MS = 10 * 60_000L
         private val FLAG = Regex("detection misfire cylindre ([1-4])")

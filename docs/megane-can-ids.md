@@ -34,6 +34,20 @@ Extraction convention: `raw = big-endian(numBytes at startByte)`, then
 | `0x551` | 3 bits 6-5 | the ECU's MIL («Voyant défaut dépollution», X84 matrix v84.05): 0 off, 1 on, 2 **blinking** (a misfire bad enough for the catalyst), 3 lamp test | `(b >> 5) & 3` | high: matrix + mo-4580 2026-12-16 (lamp test 2 s after each start; blinking 16:25:16 and 16:26:29 with P0300/P0301 stored) |
 | `0x551` | 3 bit 2 / bit 1 | «Défaut injection gravité 1» / «gravité 2» (matrix); bit 2 is the stop-frame's flag | bit | high: matrix; bit 2 seen with Check Injection on 2026-12-15 |
 | `0x715` | 3 bits 7-6 | the cluster's MIL state («Etat témoin MIL», matrix): same values as 0x551's | `(b >> 6) & 3` | matrix (SIG_MIL's row) |
+
+**Misfires by cylinder (not broadcast).** The S3000's diagnostic read `21 A6`
+(only in its `10 C0` session) carries «Détection Misfire cylindre 1..4» in
+byte 4, bit offsets 0..3 from the MSB (0x80 = cylinder 1 .. 0x10 = cylinder 4;
+DDT S3000_A791; byte 27 offsets 1..4 are the same on LPG). Source: DDT only;
+on the car the byte was 0x00 in all 29 reads of 2026-12-16 16:10 (no misfire
+then), and the frame's other flags decode sensibly only MSB-first (byte 7
+offset 6 «autorisation diag misfire» = AUTORISE, byte 5 offset 6 «Requête
+diag misfire» = OUI). No set bit has been recorded yet. **It is a flag, not a
+counter**: the app (`diag/poll/MisfireWatch.kt`) counts a flag that rises
+between two reads of `21 A6` (every third cycle of the engine watch, ~2 s;
+every cycle, ~1 s, for a minute after one; ~0.8 s in the start window), so
+misfires faster than that count once and a flag up and down between two reads
+is missed: the count is a lower bound.
 | `0x5C5` | 0 bit2 | handbrake | 0/1 — x0r said bit3; the X84 matrix says bit2 (settled 2026-10-20) | medium |
 | `0x5FD` | 0-2 | odometer | km | medium |
 | `0x60D` | 0-2 | status bit field | see below | medium |

@@ -49,6 +49,7 @@ class MisfireWatchTest {
         assertEquals(2, e.nTrip)
         assertEquals(2, e.perMin)
         assertEquals("misfire: cylinder 1 (2 this trip, 2 in the last minute) at 760 rpm, MAP 300 mb, coolant 78 C", e.text())
+        assertTrue(w.counts[0] == 2)
         at(10_200)
         val both = at(70_500, 1, 3)                                       // a minute on: the first has left the minute
         assertEquals(listOf(1, 3), both.map { it.cyl })
@@ -98,6 +99,18 @@ class MisfireWatchTest {
         again.take(DdtDecode.decode(a6Real, a6), 300, MisfireWatch.Ctx())
         assertEquals(2, again.take(DdtDecode.decode(a6With(1), a6), 400, MisfireWatch.Ctx()).single().nTrip)
         assertEquals(listOf(2, 1, 0, 0), again.counts)
+    }
+
+    /** A flag, not a counter: the trip's first detection says so in the log once; the rest do not. */
+    @Test fun theFirstDetectionOfATripSaysItIsAFlagNotACount() {
+        val w = MisfireWatch().also { it.endTrip() }
+        val first = w.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx()).single()
+        assertTrue(first.first)
+        assertTrue(first.text(), first.text().endsWith("[" + MisfireWatch.LIMIT + "]"))
+        w.take(DdtDecode.decode(a6Real, a6), 100, MisfireWatch.Ctx())
+        val next = w.take(DdtDecode.decode(a6With(1), a6), 200, MisfireWatch.Ctx()).single()
+        assertTrue(!next.first && !next.text().contains(MisfireWatch.LIMIT))
+        assertTrue(MisfireWatch.LIMIT.contains("not every misfire"))
     }
 
     private class Mem(var text: String? = null) : MisfireWatch.Store {
