@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { extract, field, Series, Decoder, NO_VALUE, DF_SIGNED, DF_LE, DF_STATE2, DF_STATE2_INV, GAP_MS } from "../js/decode.js";
+import { extract, field, Series, Decoder, DF_NONE, DF_SIGNED, DF_LE, DF_STATE2, DF_STATE2_INV, GAP_MS } from "../js/decode.js";
 import { table, here } from "./helpers.mjs";
 
 const row = (o) => ({ start: 0, n: 1, shift: 0, mask: 0xFF, mul: 1, div: 1, add: 0, flags: 0, ...o });
@@ -91,8 +91,12 @@ function rawFrame(row, value) {
 
 test("a field of all ones is \"no value\" where the sender means it: a break, never a number", () => {
     const row = n => table.rows.find(r => r.name === n);
-    for (const name of ["eng_temp", "out_temp", "intake_temp", "clim_air_set", "clim_evap", "steering", "heater_w"]) {
-        assert.ok(NO_VALUE.has(name), name);
+    // the rows are the table's own: every one the board flags DF_NONE, whichever they are
+    const flagged = table.rows.filter(r => r.flags & DF_NONE).map(r => r.name);
+    assert.equal(table.flags.DF_NONE, DF_NONE);
+    assert.ok(flagged.length > 0, "signals.json carries the flag");
+    for (const name of ["eng_temp", "clim_evap", "steering"]) assert.ok(flagged.includes(name), name + " is flagged by the board (seen on the rings)");
+    for (const name of flagged) {
         const r = row(name), d = new Decoder(table), ones = r.mask, a = Math.floor(r.mask / 3), b = a + 1;
         assert.equal(field(r, rawFrame(r, ones), 8), ones);
         assert.equal(field(r, rawFrame(r, a), 8), a);
@@ -116,8 +120,8 @@ test("a field of all ones is \"no value\" where the sender means it: a break, ne
 
 test("all ones stays a reading where it is one: the backlight's \"off\", a counter's 255", () => {
     for (const name of ["backlight", "fuel_counter"]) {
-        assert.equal(NO_VALUE.has(name), false);
         const r = table.rows.find(x => x.name === name), d = new Decoder(table);
+        assert.equal(r.flags & DF_NONE, 0, name + " is not flagged");
         d.frame(1000, r.id, rawFrame(r, 100), 8); d.frame(3000, r.id, rawFrame(r, r.mask), 8);
         const s = d.series.get(name).seal();
         assert.notEqual(s.at(3000), null, name);
@@ -150,10 +154,9 @@ test("a marker skips its own row only: the frame's other rows, hypothesis rows a
     const mate = d.series.get(mates.find(n => d.series.has(n)));
     assert.equal(mate.n, 4, "the other row saw all four frames");
     assert.deepEqual([s.at(2500), s.at(3500), s.at(4000)], [1000, null, 500]);
-    // every NO_VALUE row is still a row of the table, hypothesis or not, and decodes a plain reading
-    for (const name of NO_VALUE) {
-        const r = table.rows.find(x => x.name === name), e = new Decoder(table);
-        assert.ok(r, name + " is in the table");
+    // every flagged row, hypothesis or not, still decodes a plain reading
+    for (const r of table.rows.filter(x => x.flags & DF_NONE)) {
+        const name = r.name, e = new Decoder(table);
         e.frame(1000, r.id, rawFrame(r, 1), 8);
         assert.equal(e.series.get(name).meta.hypothesis, !!(r.flags & 32), name);
     }
@@ -167,4 +170,28 @@ test("a series ends at a marker and starts again", () => {
     assert.deepEqual([...s.t], [100, 200, 300, 500, 600]);
     assert.deepEqual([...s.v].map(v => (Number.isNaN(v) ? "none" : v)), [5, 5, "none", 7, "none"]);
     assert.deepEqual([s.at(250), s.at(300), s.at(450), s.at(550), s.at(700)], [5, null, null, 7, null]);
+});
+
+test("the flag alone decides: a row is a marker row because the table says so, not by its name", () => {
+    // the same frame through two tables that differ only in the flag of one row
+    const pick = table.rows.find(r => r.name === "backlight");                    // not flagged by the board
+    const withFlag = { ...table, rows: table.rows.map(r => (r === pick ? { ...r, flags: r.flags | DF_NONE } : r)) };
+    const eng = table.rows.find(r => r.name === "eng_temp");                       // flagged by the board
+    const noFlag = { ...table, rows: table.rows.map(r => (r === eng ? { ...r, flags: r.flags & ~DF_NONE } : r)) };
+    const run = (tbl, r) => {
+        const d = new Decoder(tbl);
+        d.frame(1000, r.id, rawFrame(r, 5), 8); d.frame(2000, r.id, rawFrame(r, r.mask), 8);
+        return d.series.get(r.name).seal().at(2000);
+    };
+    assert.notEqual(run(table, pick), null);
+    assert.equal(run(withFlag, pick), null);
+    assert.equal(run(table, eng), null);
+    assert.notEqual(run(noFlag, eng), null);
+});
+
+test("the page keeps no list of marker rows of its own", async () => {
+    const fs = await import("node:fs"), path = await import("node:path");
+    const src = fs.readFileSync(path.join(here, "..", "js", "decode.js"), "utf8");
+    assert.doesNotMatch(src, /NO_VALUE/);
+    assert.doesNotMatch(src, /new Set\(\[\s*"[a-z_]+"/, "no set of signal names in the decoder");
 });
