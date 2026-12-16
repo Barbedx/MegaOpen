@@ -8,6 +8,7 @@ import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.KeySecrets
 
 /**
  * Every parameter in the rotations to the app's own log (#452): the engine's, the climate's and
@@ -98,22 +99,23 @@ class ParamLogTest {
                 "21A9" to "Ident dernier transpondeur", "21AA" to "Code verrou _84", "2161" to "Identity roue1"))
             assertTrue("$req $name", uch.requests.first { it.bytes == req }.items.any { it.name.contains(name) && ParamLog.isIdentity(it.name) })
         assertTrue(!ParamLog.isIdentity("Régime moteur") && !ParamLog.isIdentity("Température eau mesurée"))
-        val q = uch.requests.first { it.bytes == "2108" }
-        val values = DdtDecode.decode(byteArrayOf(0x61, 0x08) + ByteArray(40) { 7 }, q)
-        val off = ParamLog("uch").lines("2108", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
-        val on = ParamLog("uch", readIds = { true }).lines("2108", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        val q = uch.requests.first { it.bytes == "2117" }
+        val values = DdtDecode.decode(byteArrayOf(0x61, 0x17) + ByteArray(40) { 7 }, q)
+        val off = ParamLog("uch").lines("2117", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        val on = ParamLog("uch", readIds = { true }).lines("2117", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         assertTrue(off.none { ParamLog.isIdentity(it) } && on.any { ParamLog.isIdentity(it) })
         for (ids in listOf(false, true)) {
             val r = ReadRotation({ uch.requests }, emptySet(), "uch") { ids }
-            assertTrue((1..300).mapNotNull { r.next()?.bytes }.none { it in ParamLog.SECRET })
+            assertTrue((1..300).mapNotNull { r.next()?.bytes }.none { it in KeySecrets.READS })
             assertTrue(ParamLog("uch", readIds = { ids }).lines("210C", values, 0).isEmpty())
         }
     }
 
     /**
-     * The APV code (owner's call 2026-12-17): `210A` «Code APV» and `216F` «SSPP Code
-     * apprentissage APV» are never asked nor written, like the key badge, whatever the switches;
-     * the other ids found (21A9, 21AA, 2161) follow the identities' switch.
+     * The key's secrets (owner's call 2026-12-17, [KeySecrets]): `210A`/`2108` «Code APV»,
+     * `216F` «SSPP Code apprentissage APV», `2108` «VSC PSWTag», `21AA` «Code verrou _84» and the
+     * badge are never asked nor written, whatever the switches (a raw reply would reach the CAN
+     * ring); the other ids found (21A9, 2161) follow the identities' switch.
      */
     @Test fun theApvCodeIsNeverRead() {
         val uch = files.getValue("745")
@@ -128,9 +130,9 @@ class ParamLogTest {
         for (ids in listOf(false, true)) {
             val r = ReadRotation({ uch.requests }, setOf("2114", "2115"), "uch") { ids }
             val asked = (1..300).mapNotNull { r.next()?.bytes }.toSet()
-            assertTrue("$ids $asked", asked.none { it in setOf("210A", "216F", "210B", "210C") })
-            assertTrue("$ids $asked", asked.containsAll(listOf("21A9", "21AA", "2161")))
-            for (req in listOf("210A", "216f")) {
+            assertTrue("$ids $asked", asked.none { it in KeySecrets.READS })
+            assertTrue("$ids $asked", asked.containsAll(listOf("21A9", "2161")))
+            for (req in listOf("210A", "216f", "2108", "21aa")) {
                 val q = uch.requests.first { it.bytes.equals(req, ignoreCase = true) }
                 val values = DdtDecode.decode(byteArrayOf(0x61, q.bytes.substring(2).toInt(16).toByte()) + ByteArray(40) { 7 }, q)
                 assertTrue("$ids $req", ParamLog("uch", readIds = { ids }).lines(req, values, 0).isEmpty())
@@ -142,25 +144,7 @@ class ParamLogTest {
         val off = ParamLog("uch").lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         val on = ParamLog("uch", readIds = { true }).lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
         assertTrue("$off", off.none { it.contains("transpondeur") })
-        // 21AA is asked; its lock code never written, its flags with the switch off too
-        val qa = uch.requests.first { it.bytes == "21AA" }
-        val va = DdtDecode.decode(byteArrayOf(0x61, 0xAA.toByte()) + ByteArray(40) { 7 }, qa)
-        for (ids in listOf(false, true)) {
-            val n = ParamLog("uch", readIds = { ids }).lines("21AA", va, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
-            assertTrue("$ids $n", n.isNotEmpty() && "Code verrou _84" !in n && n.any { it.contains("Position verrou") })
-        }
         assertTrue("$on", on.any { it.contains("transpondeur") })
-        // 2108 is asked, but its «Code APV» value is never written; its badge number follows the switch
-        val q8 = uch.requests.first { it.bytes == "2108" }
-        val v8 = DdtDecode.decode(byteArrayOf(0x61, 0x08) + ByteArray(40) { 7 }, q8)
-        assertTrue(v8.any { !it.missing && it.item.name == "Code APV" })
-        for (ids in listOf(false, true)) {
-            val names = ParamLog("uch", readIds = { ids }).lines("2108", v8, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
-            assertTrue("$ids $names", names.isNotEmpty() && names.none { ParamLog.isSecretItem(it) } && "Code APV" !in names)
-            assertEquals("$ids $names", ids, names.any { it.contains("DuDernierBadge") })
-            assertTrue("$ids $names", names.none { it.contains("PSWTag") })                   // the transponder's password: never
-            assertTrue("$ids $names", names.any { it.contains("NbTotalDeBadgeAppris") })   // counts stay
-        }
         // and none of the engine's or the climate's other reads carry such a name
         for (tx in listOf("7E0", "744")) for (r in files.getValue(tx).requests.filter { it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE })
             assertTrue("$tx ${r.bytes}", r.items.none { ParamLog.isIdentity(it.name) })
@@ -211,7 +195,7 @@ class ParamLogTest {
         for (ids in listOf(false, true)) {
             val r = ReadRotation({ uch }, setOf("2114", "2115"), "uch") { ids }
             val asked = (1..300).mapNotNull { r.next()?.bytes?.uppercase() }
-            assertTrue(asked.none { ParamLog.isSecret(it) || it in setOf("2114", "2115") })
+            assertTrue(asked.none { it in KeySecrets.READS || it in setOf("2114", "2115") })
             assertEquals(ids, asked.any { ParamLog.isPrivate(it) })
             assertTrue(ParamLog("uch", readIds = { ids }).lines("210c", emptyList(), 0).isEmpty())
         }

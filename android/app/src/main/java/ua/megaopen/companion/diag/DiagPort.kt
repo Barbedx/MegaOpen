@@ -39,12 +39,14 @@ fun interface DiagPort {
  * The app's one diagnostic port (decision 9): DIAG_REQ on the session that is up, the reply's
  * DIAG_RESP frames put together. Strictly one request in flight (§10: the board refuses a second
  * with `obd_busy`): every caller (the poller, the «Діагностика» page) waits its turn on one lock.
+ * The UCH's key secrets ([KeySecrets]) are refused here, for every caller, before the link.
  * [session] the session that is up now, or null.
  */
 class MoDiagPort(private val session: () -> LinkSession?) : DiagPort {
     private val lock = Mutex()
 
     override suspend fun request(r: DiagReq): DiagReply = lock.withLock {
+        if (KeySecrets.read(r.tx, r.bytes)) return@withLock DiagReply.Refused(0, KeySecrets.REFUSED)
         val s = session() ?: return@withLock DiagReply.Lost("no_link")
         val asm = Mo.DiagAsm()
         var out: DiagReply = DiagReply.Bad
