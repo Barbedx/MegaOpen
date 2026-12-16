@@ -1108,9 +1108,6 @@ where.
   TinyUSB's CDC, not HWCDC, so they are not affected; an image that does (a
   recovery or test image) must print from a task that may block.
   Where: `framework-arduinoespressif32/cores/esp32/HWCDC.cpp`; `src/benchsim/main.cpp`.
-- **2026-12-16: CLAUDE.md lists `tools/build_sim.py` and `tools/check_pages.py`
-  under "repo checks"; neither exists in the tree** (`py -3 tools/build_sim.py`:
-  no such file, rc/2.0.2). Where: CLAUDE.md «Build, test, flash».
 - **2026-12-14: the web installer's site is gone.** `https://barbedx.github.io/MegaOpen/`
   (and `/channels.json`, `/fw/v1.23.4/t2can/manifest.json`) answer GitHub's
   404 "There isn't a GitHub Pages site here"; `gh api repos/Barbedx/MegaOpen/pages`

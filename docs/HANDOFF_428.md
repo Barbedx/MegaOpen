@@ -1,0 +1,84 @@
+# HANDOFF #428: USB losses on Windows under load
+
+Goal (owner via the orchestrator, 2026-12-16): find the cause of the USB
+losses on a loaded Windows PC and fix them in `tools/usb_link.py` and/or the
+firmware, so that "quick power-on + OTA from main" rounds pass **with no
+retry**, also with the PC loaded. No release without the orchestrator: fix on
+a branch, report.
+
+Branch: `fix/usb-windows-losses` from 784b7693 (= v2.0.2 = master), worktree
+`D:/mo-wt/c202`. Bench: mo-8428 (T-2CAN, USB serial `28848525E028`, its CDC
+console COM7, ROM loader COM3), normally on BenchSim; the bench is ours.
+
+## What is seen
+
+On rounds of `quickcycle.py 1` + `usb_link.py ota` (main -> REBOOT 1 ->
+recovery -> OTA_BEGIN/CHUNK x8 window/END -> new main):
+
+1. **REBOOT's RESULT missing** at the tool (`no RESULT for request N`), the
+   board restarts into recovery all the same. Most common: 7 of 26 rounds on
+   431951a0. On 2.0.2 the board restarts only once the RESULT has left
+   (`Link::rebootDue`, `[link] usb: restarting N ms after the answer (it
+   left)`): "it left" means the IN transfer completed (the host controller
+   ACKed it), yet the tool did not get it.
+2. **`[Errno 32] Pipe error`** on a bulk OUT write of a chunk (30 %, 80 %).
+   Windows then shows the COM port as "A device attached to the system is
+   not functioning"; the recovery restarts itself 10-30 s later (deaf-link /
+   OTA timeout, `wdt` in HELLO).
+3. (fixed in 2.0.2) a restart mid-enumeration left "Unknown USB Device
+   (Device Descriptor Request Failed)" for good: now the board detaches 50 ms
+   before every restart and at link start (`UsbPipe.cpp`, `detachOnRestart`).
+
+All failures came with slow transfers (17-89 kB/s against ~108 on a quiet
+PC). A full-CPU burn (`D:/mo-build/fix201/burn.py 600`, one busy process per
+core) brought 1. back in 2 of 5 rounds. A quiet PC ran 26 clean rounds.
+
+## Hypotheses, not checked
+
+- **The tool's reader loses data on cancel.** `Link._read` (usb_link.py)
+  loops `ep_in.read(16384, timeout=200)`; on a timeout libusb cancels the
+  WinUSB read. A packet the host controller took into a read that is being
+  cancelled may be dropped (WinUSB/libusb race). Under load the thread runs
+  late and the race window grows. Test: a reader with a long or no timeout
+  (stop by closing), or several reads queued (libusb async), then the same
+  rounds under burn. If 1. disappears, that was it.
+- **Pipe error = a STALL or a transaction error seen by WinUSB**, after
+  which WinUSB/usbccgp reset the port. Unknown whether the board sends a
+  STALL (TinyUSB stalls on errors?) or stops answering. Check the board side
+  with the console open is hard (the console being open changed the odds);
+  a USB analyser is not available. Look at libusb's Windows backend error
+  mapping (ERROR_GEN_FAILURE -> LIBUSB_ERROR_PIPE) and at whether a
+  cancelled write (timeout 2000 ms in `Link.send`) precedes the error.
+- WinUSB pipe policies (RAW_IO, AUTO_CLEAR_STALL, PIPE_TRANSFER_TIMEOUT) are
+  defaults; libusb sets some. RAW_IO with queued reads is the documented way
+  to not lose IN data.
+
+## Logs and tools (D:/mo-build/fix201/)
+
+- `ota-q20-*.log`, `ota-q6-*.log`: the 431951a0 rounds (retries: `grep -E
+  "RETRY|checking what" ota-*.log`). `keep-q6.log`: main's console for q6
+  (`restarting N ms after the answer`).
+- `ota-r*.log`, `otaB-r1.log`: the first failures (17e92b55 / 3fa9fd1b).
+- `ota-burn-*.log`: the full-CPU rounds.
+- `rounds2.sh N BIN TAG` (env `PRE=quick` or `soft`): rounds, prints
+  retries and speed per round; `reboots.sh BUILD N`: N restarts + HELLO;
+  `smoke2.sh BUILD`: the old smoke; `slow_reboot.py DELAY`: REBOOT then no
+  read for DELAY s (shows whether the RESULT survives a late reader);
+  `quickcycle.py N`; `com4keep.py SECONDS LOG` with `MO_COM=COM7` keeps the
+  console (it changes the odds: with it open no failure was seen).
+- Flash: 1200-baud touch on COM7 -> ROM on COM3 -> esptool `write_flash 0x0
+  <factory-boot> 0xe000 <factory-apps>` (`--before no_reset --after
+  watchdog_reset`), NVS kept. Images of 2.0.2: `D:/mo-build/fix201/frel/`.
+- A board stuck as "Unknown USB Device": `schtasks /run /tn MO-UsbHeal` from
+  PowerShell (log `C:\ProgramData\mo-usb-heal\log.txt`).
+- The PC is often loaded by other sessions (e2e, headless Chrome): note the
+  kB/s of each round; a slow round is a loaded PC.
+
+## Where the code is
+
+- Host: `tools/usb_link.py` (`Link.__init__`, `_read`, `send`, `ota`,
+  `_transfer`, `reconnect`, `close`).
+- Board: `src/link/UsbPipe.cpp` (vendor endpoint, FIFO, kick/re-arm,
+  detach), `src/link/LinkSession.cpp` (main), `src/recovery/RecoveryLink.cpp`
+  (recovery, deaf watch), `src/boot/RecoveryGuard.h`.
+- Companion's BoardFlash retries the same way (Android USB host, not WinUSB).
