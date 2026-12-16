@@ -68,3 +68,6 @@ Fault codes: `/api/diag` (the engine's stop-frame), code, name, status.
 - Once a session when the board comes and no drive runs (the values at rest).
 - Through the Outbox, category Logs (the same token and switch as the logs): no
   network keeps only the newest copy of each file waiting.
+- Only into a private repository: `LATEST.md`, the drives' `README.md` and both
+  maps go only after GitHub says `private: true` (see `docs/design/gps-track.md`,
+  Permission and privacy). `charts.svg` has no position and goes as a log does.

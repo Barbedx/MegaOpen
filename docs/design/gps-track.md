@@ -77,3 +77,8 @@ line up on one axis. `gdt` tells when the head unit's clock itself was wrong.
   app's private storage. No coordinate is ever written into a log line, sent
   to the board or shown on a screen; the log has only state lines (`gps: track
   on`, `first fix after N s, ±A m`, `receiver off`, `refused`).
+- Before any GPS row, map or car page leaves, the Outbox asks GitHub
+  (`GET /repos/<repo>`) that the repository is private (`Outbox.positions`,
+  `Cloud.repoPrivate`; kept 1 h, a public answer 5 min). Public: those files
+  are dropped, never sent; no answer: they wait; the other logs go either way.
+  One `cloud:` line in the log at each change.

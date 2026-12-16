@@ -84,6 +84,13 @@ class GitHub(private val repo: String, private val token: String, private val ht
         return File(j.optString("sha"), decode(j.optString("content")))
     }
 
+    /** The repository is private (GitHub's `private`); null when GitHub did not say (no network, refused, none). */
+    fun isPrivate(): Boolean? {
+        val r = http.call("GET", "https://api.github.com/repos/$repo", headers(false), null)
+        if (r.code != 200) return null
+        return try { JSONObject(r.text()).let { if (it.has("private")) it.getBoolean("private") else null } } catch (_: Exception) { null }
+    }
+
     /** What a failed [get] said. */
     class Failed(val wait: Outcome.Wait) : IOException("${wait.why} ${wait.code}")
 
