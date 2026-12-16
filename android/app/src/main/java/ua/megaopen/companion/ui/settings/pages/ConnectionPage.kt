@@ -36,7 +36,6 @@ private fun ObdBridge(graph: AppGraph) {
     val st by graph.obd.status.collectAsStateWithLifecycle()
     Heading(stringResource(R.string.obd_title))
     ToggleRow(stringResource(R.string.obd_on), s.obdOn, stringResource(R.string.obd_on_note)) { v -> graph.save { setObdOn(v) } }
-    ToggleRow(stringResource(R.string.read_ids), s.readIds, stringResource(R.string.read_ids_note)) { v -> graph.save { setReadIds(v) } }
     if (!s.obdOn) return
     val (state, word) = when (st.state) {
         ElmPipe.State.Off -> RowState.Idle to R.string.obd_state_off

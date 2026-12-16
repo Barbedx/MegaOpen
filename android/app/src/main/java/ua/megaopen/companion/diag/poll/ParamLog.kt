@@ -10,16 +10,16 @@ import ua.megaopen.companion.ddt.DdtDecode
  * [EVERY_MS], only the values that changed since that request's last line, all of them every
  * [FULL_MS]. `;`, `=` and `\` in a name or a value are escaped (`\;` `\=` `\\`). The ECUs'
  * identities ([PRIVATE]: `2180` part numbers, `2181` the VIN, `2184` traceability) follow the
- * owner's switch «Читати VIN і номери деталей» (readIds, on by default as before 2.0.3): off,
- * they are neither asked in a rotation nor written. The raw replies are in the board's CAN ring
+ * block's switch in «Опитування блоків» (Settings.ids, off by default): off, they are neither
+ * asked in a rotation nor written. The raw replies are in the board's CAN ring
  * as well. Pure: ParamLogTest.
  */
 class ParamLog(
     private val ecu: String = "engine",
     private val everyMs: Long = EVERY_MS,
     private val fullMs: Long = FULL_MS,
-    /** «Читати VIN і номери деталей» (Settings.readIds): off, the [PRIVATE] reads are not written. */
-    private val readIds: () -> Boolean = { true },
+    /** «Опитування блоків» › the block's identities: off (the default), the [PRIVATE] reads are not written. */
+    private val readIds: () -> Boolean = { false },
 ) {
     private class Last(var at: Long, var fullAt: Long, val values: HashMap<String, String>)
 
@@ -60,7 +60,7 @@ class ParamLog(
         const val FULL_MS = 5 * 60_000L
         /** HuLog's line (it cuts longer ones). */
         const val LINE_MAX = 400
-        /** The identities: read and written only with the owner's switch on (readIds). */
+        /** The identities: read and written only with the block's switch on (Settings.ids). */
         val PRIVATE = setOf("2180", "2181", "2184")
 
         fun esc(s: String): String = s.replace("\\", "\\\\").replace(";", "\\;").replace("=", "\\=")
@@ -89,45 +89,33 @@ class ParamLog(
 
 /**
  * The rest of a block's `21 xx` reads, one each turn ([next]) beside a client's own (the climate,
- * the UCH): its DDT file's reads but [own] (the client's) and [ParamLog.PRIVATE]; a read the ECU
- * refuses (a negative reply) or leaves unanswered [MISSES_MAX] times in a row leaves the rotation,
- * said once in the log. Each reply decoded into [log]. Pure: ReadRotationTest.
+ * the UCH): its DDT file's reads but [own] (the client's) and, unless [readIds], the identities
+ * ([ParamLog.PRIVATE]). Nothing leaves the rotation by itself: a silence or a refusal is a line in
+ * the log, and the owner switches the block off if it bothers him (owner 2026-12-17: no crutches).
+ * Each reply decoded into [log]. Pure: ReadRotationTest.
  */
 class ReadRotation(
     private val reads: () -> List<ua.megaopen.companion.ddt.Ddt.Request>,
     private val own: Set<String>,
     private val ecu: String,
-    /** «Читати VIN і номери деталей»: off, the identities are not in the rotation. */
-    private val readIds: () -> Boolean = { true },
+    /** «Опитування блоків» › the block's identities: off (the default), they are not in the rotation. */
+    private val readIds: () -> Boolean = { false },
 ) {
     val log = ParamLog(ecu, readIds = readIds)
-    private val dropped = HashSet<String>()
-    private val misses = HashMap<String, Int>()
     private var at = 0
 
     private fun list() = reads().filter {
-        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in own && it.bytes !in dropped &&
-            (readIds() || it.bytes !in ParamLog.PRIVATE)
+        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in own && (readIds() || it.bytes !in ParamLog.PRIVATE)
     }
 
-    /** The next read in turn, null when none is left. */
+    /** The next read in turn, null when the file has none. */
     fun next(): ua.megaopen.companion.ddt.Ddt.Request? = list().takeIf { it.isNotEmpty() }?.let { it[at++ % it.size] }
 
-    /** [q]'s reply at [now]: its lines for the log (none when refused or too soon). */
+    /** [q]'s reply at [now]: its lines for the log (a refusal or a silence is one line too). */
     fun done(q: ua.megaopen.companion.ddt.Ddt.Request, r: ua.megaopen.companion.diag.DiagReply, now: Long): List<String> {
-        if (r is ua.megaopen.companion.diag.DiagReply.Negative) {
-            dropped += q.bytes
-            return listOf("$ecu ${q.bytes}: refused (7F %02X), dropped from rotation".format(r.nrc))
-        }
-        if (r is ua.megaopen.companion.diag.DiagReply.Timeout) {
-            val n = (misses[q.bytes] ?: 0) + 1
-            misses[q.bytes] = n
-            if (n < MISSES_MAX) return emptyList()
-            dropped += q.bytes
-            return listOf("$ecu ${q.bytes}: no answer $n times, dropped from rotation")
-        }
+        if (r is ua.megaopen.companion.diag.DiagReply.Negative) return listOf("$ecu ${q.bytes}: refused (7F %02X)".format(r.nrc))
+        if (r is ua.megaopen.companion.diag.DiagReply.Timeout) return listOf("$ecu ${q.bytes}: no answer")
         val b = (r as? ua.megaopen.companion.diag.DiagReply.Ok)?.bytes ?: return emptyList()
-        misses.remove(q.bytes)
         if (b.size < 2 || b[0].toInt() and 0xFF != 0x61 || b[1].toInt() and 0xFF != q.bytes.substring(2).toInt(16)) return emptyList()
         return log.lines(q.bytes, DdtDecode.decode(b, q), now)
     }
@@ -139,10 +127,5 @@ class ReadRotation(
         return log.lines(reqHex, DdtDecode.decode(b, q), now)
     }
 
-    fun reset() { dropped.clear(); misses.clear(); log.reset() }
-
-    companion object {
-        /** Silences in a row before a read leaves the rotation. */
-        const val MISSES_MAX = 3
-    }
+    fun reset() = log.reset()
 }

@@ -50,15 +50,19 @@ class Poller(
     /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
     climateReads: () -> List<Ddt.Request> = { emptyList() },
     uchReads: () -> List<Ddt.Request> = { emptyList() },
-    /** «Читати VIN і номери деталей» (Settings.readIds). */
-    readIds: () -> Boolean = { true },
+    /** «Опитування блоків»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
+    private val pollOn: () -> Map<String, Boolean> = { emptyMap() },
+    /** ... and where a switch goes (Settings.setPollOn), from «Моніторинг» too. */
+    private val setPollOn: (String, Boolean) -> Unit = { _, _ -> },
+    /** «Опитування блоків»: the blocks whose identities are read (Settings.ids), none by default. */
+    ids: () -> Set<String> = { emptySet() },
 ) {
     private val climate = ClimateClient().also {
-        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate", readIds)
+        it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
         it.onParams = { l -> record(l) }
     }
     private val indicators = IndicatorsClient().also {
-        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch", readIds)
+        it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch") { "uch" in ids() }
         it.onParams = { l -> record(l) }
     }
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
@@ -93,7 +97,8 @@ class Poller(
         // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
         engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
         engine.onParams = { record(it) }
-        engine.readIds = readIds
+        engine.readIds = { "engine" in ids() }
+        for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
     }
 
     private val _config = MutableStateFlow(PollConfig())
@@ -112,10 +117,12 @@ class Poller(
 
     /** Switch [id] / set its interval; false: the poller has no such id or the interval is out of range. */
     fun set(id: String, on: Boolean?, intervalMs: Long?): Boolean {
+        if (id !in PollConfig.IDS) return false
         var c = _config.value
-        if (on != null) c = c.withOn(id, on) ?: return false
         if (intervalMs != null) c = c.withInterval(id, intervalMs) ?: return false
-        save(c)
+        // «читати» lives in the app's settings («Опитування блоків»: its log, its file), the interval here
+        if (on != null) setPollOn(id, on)
+        if (intervalMs != null) save(c)
         return true
     }
 
@@ -133,13 +140,17 @@ class Poller(
 
     private var applied: PollConfig? = null
 
+    private var appliedOn: Map<String, Boolean>? = null
+
     private fun apply(now: Long) {
         val c = _config.value
-        if (c === applied) return
+        val on = pollOn()
+        if (c === applied && on == appliedOn) return
         applied = c
+        appliedOn = on
         book.now = now
         climate.session = c.climSession
-        for (cl in sched.clients) cl.configure(c.isOn(cl.id), c.interval(cl.id), now, book)
+        for (cl in sched.clients) cl.configure(isOn(cl.id, c, on), c.interval(cl.id), now, book)
     }
 
     private fun publish(now: Long) {
@@ -219,6 +230,20 @@ class Poller(
     }
 
     companion object {
+        /** [id] reads: the owner's switch ([on], Settings.pollOn) or the default (PollConfig). */
+        fun isOn(id: String, c: PollConfig, on: Map<String, Boolean>): Boolean = on[id] ?: c.isOn(id)
+
+        /** The block a source reads ("engine", "climate", "uch", a [Blocks] key), null: none (the DDT watch). */
+        fun blockOf(id: String): String? = when {
+            id == PollConfig.ENGINE_WATCH || id == PollConfig.ENGINE_CODES -> "engine"
+            id == PollConfig.CLIMATE -> "climate"
+            id == PollConfig.INDICATORS -> "uch"
+            id.startsWith("blk_") -> id.removePrefix("blk_")
+            else -> null
+        }
+
+        /** The sources that read identities ([blockOf]'s switch in «Опитування блоків»): all but the engine's codes and the DDT watch. */
+        fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         const val IDLE_MS = 50L
         const val PUSH_MS = 100L
         const val SIG_TIMEOUT_MS = 3_000L

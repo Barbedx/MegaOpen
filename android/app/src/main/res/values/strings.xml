@@ -67,8 +67,12 @@
     <string name="obd_title">OBD bridge</string>
     <string name="obd_on">OBD bridge for apps (ELM327, 127.0.0.1:35000)</string>
     <string name="obd_on_note">Car Scanner, pyren, RenScan: choose a WiFi ELM327 adapter at 127.0.0.1, port 35000. The board answers as the adapter.</string>
-    <string name="read_ids">Read the VIN and the part numbers</string>
-    <string name="read_ids_note">The engine, climate and UCH identities (VIN, part and software numbers) in the background reading and the app\'s log. Off: not asked, not written.</string>
+    <string name="page_poll_blocks">Block polling</string>
+    <string name="pb_title">Block polling</string>
+    <string name="pb_note">What the app reads in the background, block by block. The engine and the climate are on by default; a block that does not answer can simply be switched off here.</string>
+    <string name="pb_read">Read</string>
+    <string name="pb_ids">Identities (VIN, part numbers)</string>
+    <string name="pb_ids_note">Off by default: not asked, not written to the log.</string>
     <string name="obd_state">Bridge</string>
     <string name="obd_state_off">off</string>
     <string name="obd_state_listening">waiting for an app</string>

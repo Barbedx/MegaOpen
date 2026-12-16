@@ -197,6 +197,7 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
             CLOSE -> inSes = false
             else -> if (req === extraOut) {
                 extra?.let { q -> rotation?.done(q, r, now)?.forEach(onParams) }
+                if (r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F)) inSes = false   // the session went
                 extra = null; extraOut = null
                 endPass(now)
             }
@@ -295,8 +296,9 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
                     sig.put("ind_cur_l", l); sig.put("ind_cur_r", rr)
                 }
                 rotation?.own("2115", r, now)?.forEach(onParams)
-                // one of the UCH's other reads, in the session the pass opened (no new session)
-                val q = if (r is DiagReply.Timeout) null else rotation?.next()
+                // one of the UCH's other reads, in the session the pass opened (no new session),
+                // only when 21 15 was answered: a timeout or a negative (7F 80: the session gone) ends the pass
+                val q = if (replyTo(r, 0x21, 0x15) == null) null else rotation?.next()
                 val b = q?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it.bytes) }
                 if (q != null && b != null) { extra = q; extraOut = DiagReq(TX, b); step = 3 } else endPass(now)
             }
@@ -329,7 +331,7 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
  * in the start window ([starting]) a 50 ms floor and the three alone. Each reply decoded by DDT
  * into [live], the battery -> `eng_batt` (V x100), the boost -> `boost` (bar x100). The frames
  * are in the board's CAN ring and blackbox like every request (the owner reads the start from
- * them). A refused read leaves the rotation; silences and "not in this session" are the
+ * them). A refused read stays in the rotation (a line in the log); silences and "not in this session" are the
  * session's to count ([EngineSession]: rounds, back-off, the stop and its probe), once each.
  * [reads] the S3000 file's reads (the DDT store, opened on the first pass).
  */
@@ -340,7 +342,6 @@ class EngineWatchClient(
     private val reads: () -> List<Ddt.Request>,
 ) : PollClient(PollConfig.ENGINE_WATCH, TX) {
     private var nextAt = 0L
-    private val dropped = HashSet<String>()
     private var order: List<Ddt.Request>? = null
     private var out: Ddt.Request? = null
     /** A request given and not yet answered (or timed out): nothing more until it is. */
@@ -364,8 +365,8 @@ class EngineWatchClient(
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
-    /** «Читати VIN і номери деталей» (Settings.readIds): off, the identities leave the rotation and the log. */
-    var readIds: () -> Boolean = { true }
+    /** «Опитування блоків» › the engine's identities (Settings.ids, off by default): off, 2180/2181/2184 are neither read nor written. */
+    var readIds: () -> Boolean = { false }
     /** Every parameter read, decoded, as [ParamLog] lines (the app's own log, not the board's). */
     val params = ParamLog(readIds = { readIds() })
     var onParams: (String) -> Unit = {}
@@ -403,7 +404,7 @@ class EngineWatchClient(
     override val signals = listOf("eng_batt", "boost")
 
     override fun reset(now: Long) {
-        nextAt = now; dropped.clear(); outstanding = false; out = null
+        nextAt = now; outstanding = false; out = null
         sesOut = null; ses.reset()
         misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; params.reset()
     }
@@ -425,9 +426,9 @@ class EngineWatchClient(
     private fun pick(start: Boolean, now: Long): Ddt.Request? {
         while (true) {
             val q = cycle.removeFirstOrNull() ?: break
-            if (q.bytes !in dropped && (readIds() || q.bytes !in ParamLog.PRIVATE)) return q
+            if (readIds() || q.bytes !in ParamLog.PRIVATE) return q
         }
-        val all = order().filter { it.bytes !in dropped && (readIds() || it.bytes !in ParamLog.PRIVATE) }
+        val all = order().filter { readIds() || it.bytes !in ParamLog.PRIVATE }
         if (all.isEmpty()) return null
         cycle.addAll(all.filter { it.bytes in HEAD })
         val every = if (now < hotUntil) 1 else MISFIRE_EVERY
@@ -490,7 +491,8 @@ class EngineWatchClient(
             }
             // "not in this session": the session is opened again (EngineSession counts it), the read stays
             BlockClient.notInSession(r) -> sessionState(ses, now)
-            r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); dropped += q.bytes }
+            // a refusal stays in the rotation, said in the log (owner: no read leaves by itself)
+            r is DiagReply.Negative || r is DiagReply.Refused -> { lastWhy = why(r); onParams("engine ${q.bytes}: refused (${why(r)})") }
             // a timeout: counted once, by the session (its rounds and back-off), never here too
             else -> { lastWhy = why(r); sessionState(ses, now) }
         }
@@ -566,6 +568,8 @@ class BlockClient(
     private val block: () -> CarFile.Block? = { null },
 ) : PollClient(PollConfig.block(def.key), def.tx) {
     private var identDone = false
+    /** «Опитування блоків» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
+    var idsOk: () -> Boolean = { true }
     private var nextAt = 0L
     private var misses = 0
     private var stopped = false
@@ -607,6 +611,7 @@ class BlockClient(
             return codesReq
         }
         if (ses && !opened) return if (standing()) open else null
+        if (!identDone && !idsOk()) identDone = true
         return if (identDone) codesReq else ident
     }
 

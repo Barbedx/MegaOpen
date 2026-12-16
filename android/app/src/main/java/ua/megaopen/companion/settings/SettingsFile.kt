@@ -17,7 +17,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  *
  * ```
  * { "v": 3, "voiceOn", "autostart", "voiceLang", "volume", "others", "pre",
- *   "notify", "window", "readIds", "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
+ *   "notify", "window", "poll": {id: on}, "ids": [block…], "off": [sig…], "phrases": {sig: text}, "repeat": {sig: s},
  *   "car": {paint, finish, rims, head, position, autoPip, demo, body, doorWhen, doorSize,
  *           doorCarOnly, doorOpacity, pageOpacity, plate: {text, country} | null, slotCar, road, dev},
  *   "gfx": {GfxConfig.toJson()}, "itpms": {watchPct, lowPct, learnKm}, "overview": [set id…] }
@@ -58,7 +58,9 @@ object SettingsFile {
             .put("v", VERSION)
             .put("voiceOn", v.voiceOn).put("autostart", v.autostart)
             .put("voiceLang", v.voiceLang).put("volume", v.volume).put("others", v.others).put("pre", v.pre)
-            .put("notify", v.notify).put("window", v.window).put("readIds", v.readIds)
+            .put("notify", v.notify).put("window", v.window)
+            .put("poll", JSONObject().also { o -> v.pollOn.toSortedMap().forEach { (k, on) -> o.put(k, on) } })
+            .put("ids", JSONArray(v.ids.sorted()))
             .put("off", JSONArray(v.off.sorted()))
             .put("phrases", phrases).put("repeat", repeat)
             .put("car", car)
@@ -107,7 +109,8 @@ object SettingsFile {
             pre = o.bool("pre", b.pre),
             notify = o.bool("notify", b.notify),
             window = o.bool("window", b.window),
-            readIds = o.bool("readIds", b.readIds),
+            pollOn = o.obj("poll")?.let { p -> p.keys().asSequence().associateWith { k -> p.optBoolean(k) } } ?: b.pollOn,
+            ids = o.arr("ids")?.let { a -> (0 until a.length()).map { a.get(it) as? String ?: throw Bad("ids") }.toSet() } ?: b.ids,
             off = off, phrases = phrases, repeat = repeat,
             car = car, gfx = gfx, itpms = itpms, overview = overview,
         )

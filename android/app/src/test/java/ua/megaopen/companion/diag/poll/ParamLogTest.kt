@@ -65,28 +65,24 @@ class ParamLogTest {
     }
 
     /**
-     * «Читати VIN і номери деталей» (Settings.readIds; owner 2026-12-17): on (the default, as
-     * before 2.0.3) the identities (2180 part numbers, 2181 the VIN, 2184 traceability) are read
-     * in the rotations and written; off, neither.
+     * «Опитування блоків» › identities (Settings.ids, owner 2026-12-17): off by default, 2180 /
+     * 2181 (VIN) / 2184 are neither read in the rotations nor written; on, both.
      */
-    @Test fun theIdentitiesFollowTheOwnersSwitch() {
+    @Test fun theIdentitiesAreOffByDefaultAndFollowTheBlocksSwitch() {
         val vin = engine.requests.first { it.bytes == "2181" }
-        val reply = DdtAsset.bytes("6181" + "00".repeat(20))
-        val values = DdtDecode.decode(reply, vin)
-        assertTrue(ParamLog("engine").lines("2181", values, 0).isNotEmpty())                    // on by default
-        assertTrue(ParamLog("engine", readIds = { false }).lines("2181", values, 0).isEmpty())
+        val values = DdtDecode.decode(DdtAsset.bytes("6181" + "00".repeat(20)), vin)
+        assertTrue(ParamLog("engine").lines("2181", values, 0).isEmpty())                       // off by default
+        assertTrue(ParamLog("engine", readIds = { true }).lines("2181", values, 0).isNotEmpty())
         for (f in files.values) {
-            val on = ReadRotation({ f.requests }, emptySet(), "x")
-            val off = ReadRotation({ f.requests }, emptySet(), "x") { false }
-            val seenOn = (1..200).mapNotNull { on.next()?.bytes }.toSet()
-            val seenOff = (1..200).mapNotNull { off.next()?.bytes }.toSet()
-            assertTrue("${f.head.file}: $seenOn", seenOn.any { it in ParamLog.PRIVATE })
-            assertTrue("${f.head.file}: $seenOff", seenOff.none { it in ParamLog.PRIVATE })
+            val off = ReadRotation({ f.requests }, emptySet(), "x")
+            val on = ReadRotation({ f.requests }, emptySet(), "x") { true }
+            assertTrue((1..200).mapNotNull { off.next()?.bytes }.none { it in ParamLog.PRIVATE })
+            assertTrue((1..200).mapNotNull { on.next()?.bytes }.any { it in ParamLog.PRIVATE })
         }
-        val (askedOn, loggedOn) = rotation(120_000)
-        assertTrue("$askedOn", askedOn.keys.containsAll(listOf("2180", "2181")) && loggedOn.keys.contains("2181"))
-        val (askedOff, loggedOff) = rotation(120_000, readIds = false)
+        val (askedOff, loggedOff) = rotation(120_000)
         assertTrue("$askedOff", askedOff.keys.none { it in ParamLog.PRIVATE } && loggedOff.keys.none { it in ParamLog.PRIVATE })
+        val (askedOn, loggedOn) = rotation(120_000, readIds = true)
+        assertTrue("$askedOn", askedOn.keys.containsAll(listOf("2180", "2181")) && loggedOn.keys.contains("2181"))
     }
 
     /**
@@ -94,8 +90,8 @@ class ParamLogTest {
      * the identities comes round and is logged; run 20 times, the same counts every time.
      */
     @Test fun everyEngineReadComesRoundTheSameEveryRun() {
-        val want = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") }.map { it.bytes }.toSet()
-        assertEquals(18, want.size)                                       // the identities too: the switch is on by default
+        val want = engine.reads.filter { it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE }.map { it.bytes }.toSet()
+        assertEquals(16, want.size)                                       // 18 less 2180, 2181: the identities are off by default
         val first = rotation(180_000)
         repeat(20) { i -> val again = rotation(180_000); assertEquals("run ${i + 2}: asked ${first.first} vs ${again.first}; logged ${first.second} vs ${again.second}", first, again) }
         val (asked, logged) = first
@@ -112,7 +108,7 @@ class ParamLogTest {
     }
 
     /** The engine watch for [ms] on the virtual clock: requests and logged lines by request. */
-    private fun rotation(ms: Long, readIds: Boolean = true): Pair<Map<String, Int>, Map<String, Int>> {
+    private fun rotation(ms: Long, readIds: Boolean = false): Pair<Map<String, Int>, Map<String, Int>> {
         val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.readIds = { readIds }; it.configure(true, 150L, 0, SigSink { _, _ -> }) }
         val logged = sortedMapOf<String, Int>()
         w.onParams = { l -> logged.merge(l.substringAfter("engine ").substringBefore(' ').substringBefore(':'), 1, Int::plus) }

@@ -60,8 +60,12 @@
     <string name="obd_title">OBD-міст</string>
     <string name="obd_on">OBD-міст для застосунків (ELM327, 127.0.0.1:35000)</string>
     <string name="obd_on_note">Car Scanner, pyren, RenScan: оберіть WiFi-адаптер ELM327 на 127.0.0.1, порт 35000. Адаптером відповідає плата.</string>
-    <string name="read_ids">Читати VIN і номери деталей</string>
-    <string name="read_ids_note">Ідентифікатори мотора, клімату й UCH (VIN, номери деталей і ПЗ) у фоновому читанні та лозі апки. Вимкнено: не опитуються й не пишуться.</string>
+    <string name="page_poll_blocks">Опитування блоків</string>
+    <string name="pb_title">Опитування блоків</string>
+    <string name="pb_note">Що апка читає фоном, блок за блоком. Мотор і клімат увімкнено за замовчуванням; блок, що не відповідає, просто вимкніть тут.</string>
+    <string name="pb_read">Читати</string>
+    <string name="pb_ids">Ідентифікатори (VIN, номери деталей)</string>
+    <string name="pb_ids_note">За замовчуванням вимкнено: не опитуються й не пишуться в лог.</string>
     <string name="obd_state">Міст</string>
     <string name="obd_state_off">вимкнено</string>
     <string name="obd_state_listening">чекає на застосунок</string>

@@ -23,11 +23,13 @@ class SettingsLogTest {
         ), Settings.changes(before, after, Settings.PAGE))
     }
 
-    /** «Читати VIN і номери деталей» switched: one line, was -> now, like every setting. */
-    @Test fun theIdentitiesSwitchIsLoggedWasNow() {
-        assertEquals(listOf("app setting readIds: true -> false (page, stored)"),
-            Settings.changes(mapOf("readIds" to true), mapOf("readIds" to false), Settings.PAGE))
-        assertTrue(Settings.Values().readIds)                                                  // on by default
+    /** «Опитування блоків»: a block's «читати» and its identities switched, each one line, was -> now. */
+    @Test fun theBlockSwitchesAreLoggedWasNow() {
+        assertEquals(listOf("app setting ids_engine: (none) -> true (page, stored)", "app setting poll_indicators: (none) -> true (page, stored)"),
+            Settings.changes(emptyMap(), mapOf("poll_indicators" to true, "ids_engine" to true), Settings.PAGE))
+        assertEquals(listOf("app setting poll_engine_watch: true -> false (page, stored)"),
+            Settings.changes(mapOf("poll_engine_watch" to true), mapOf("poll_engine_watch" to false), Settings.PAGE))
+        assertTrue(Settings.Values().ids.isEmpty() && Settings.Values().pollOn.isEmpty())   // nothing chosen: the defaults
     }
 
     @Test fun nothingChangedSaysNothing() {

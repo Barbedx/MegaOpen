@@ -39,7 +39,7 @@ fun MonitoringPage(graph: AppGraph) {
             if (board == null) Line(stringResource(R.string.svc_no_board), main = true)
             if (rows.isEmpty()) Line(stringResource(R.string.mon_loading))
         }
-        for (s in rows) Group(name(s.id)) { SourceRow(s) { new -> change(s, new) } }
+        for (s in rows) Group(sourceName(s.id)) { SourceRow(s) { new -> change(s, new) } }
     }
 }
 
@@ -88,7 +88,7 @@ private fun warnText(key: String): String = when (key) {
 
 /** A source's name; an id the app does not know is shown as the board says it. */
 @Composable
-private fun name(id: String): String = when (id) {
+internal fun sourceName(id: String): String = when (id) {
     "broadcast" -> stringResource(R.string.mon_src_broadcast)
     "climate" -> stringResource(R.string.mon_src_climate)
     "indicators" -> stringResource(R.string.mon_src_indicators)

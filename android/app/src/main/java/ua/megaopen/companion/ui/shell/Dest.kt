@@ -100,6 +100,8 @@ enum class Section(val id: String) {
  */
 enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     Connection("connection"),
+    /** «Опитування блоків»: which blocks the poller reads, their identities (ui/settings/pages/PollBlocksPage.kt). */
+    PollBlocks("poll-blocks"),
     /** «Попередження й голос». */
     AlertsVoice("alerts"),
     Tyres("tyres"),

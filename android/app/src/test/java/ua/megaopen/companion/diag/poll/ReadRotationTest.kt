@@ -56,37 +56,54 @@ class ReadRotationTest {
         assertEquals(null, moving.due(0))                                                 // driving: no session, no reads
     }
 
-    @Test fun aRefusedReadLeavesTheRotationSaidOnce() {
-        val r = ReadRotation({ clim.reads }, setOf("21C1"), "climate")
-        val q = r.next()!!
-        assertEquals(listOf("climate ${q.bytes}: refused (7F 12), dropped from rotation"), r.done(q, DiagReply.Negative(0x12), 0))
-        assertTrue((1..20).mapNotNull { r.next()?.bytes }.none { it == q.bytes })
+    /**
+     * The UCH's pass with its extra read: only after a positive 21 15 (the pass's session alive);
+     * a timeout or a 7F 80 to 21 15 ends the pass with no extra; an extra answered 7F 80 stays in
+     * the rotation (asked in the next pass's session) and ends the pass.
+     */
+    @Test fun theUchExtraOnlyWhileItsSessionLives() {
+        fun pass(r15: (DiagReq) -> DiagReply, extra: (DiagReq) -> DiagReply = { ok(it) }): List<String> {
+            val ind = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+            ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch") { false }
+            val asked = ArrayList<String>()
+            var t = 0L
+            while (t < 29_000) {
+                val q = ind.due(t) ?: break
+                asked += q.hex; t += 30
+                ind.done(q, when (q.hex) { "2115" -> r15(q); "10C0", "2114" -> ok(q); else -> extra(q) }, t, sink)
+            }
+            return asked
+        }
+        assertEquals(4, pass({ ok(it) }).size)                                           // 10 C0, 21 14, 21 15, the extra
+        assertEquals(listOf("10C0", "2114", "2115"), pass({ DiagReply.Timeout }))
+        assertEquals(listOf("10C0", "2114", "2115"), pass({ DiagReply.Negative(0x80) }))
+        // the extra says 7F 80: the pass ends, the read stays (two reads in turn: it comes again two passes on)
+        val ind = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        ind.rotation = ReadRotation({ uch.reads.filter { it.bytes in setOf("2103", "210A") } }, setOf("2114", "2115"), "uch")
+        val asked = ArrayList<String>()
+        var t = 0L
+        var first: String? = null
+        while (t < 200_000) {
+            val q = ind.due(t)
+            if (q == null) { t += 100; continue }
+            asked += q.hex; t += 30
+            val isExtra = q.hex !in setOf("10C0", "2114", "2115")
+            if (isExtra && first == null) first = q.hex
+            ind.done(q, if (isExtra && q.hex == first) DiagReply.Negative(0x80) else ok(q), t, sink)
+        }
+        assertTrue("$asked", asked.count { it == first } >= 2)                            // asked again, never dropped
     }
 
-    /** A read that never answers: three silences in a row, one line, out of the rotation; an answer between resets the count. */
-    @Test fun aSilentReadLeavesTheRotationAfterThreeSaidOnce() {
+    /**
+     * Nothing leaves the rotation by itself (owner 2026-12-17: the owner switches a block off):
+     * a refusal or a silence is a line in the log, and the read comes round again.
+     */
+    @Test fun aRefusalOrASilenceIsALineAndTheReadStays() {
         val r = ReadRotation({ clim.reads }, setOf("21C1"), "climate")
         val q = r.next()!!
-        assertTrue(r.done(q, DiagReply.Timeout, 0).isEmpty())
-        assertTrue(r.done(q, DiagReply.Timeout, 1).isEmpty())
-        r.done(q, DiagReply.Ok(byteArrayOf(0x61, q.bytes.substring(2).toInt(16).toByte()) + ByteArray(30), 0), 2)   // an answer: from 0 again
-        assertTrue(r.done(q, DiagReply.Timeout, 3).isEmpty())
-        assertTrue(r.done(q, DiagReply.Timeout, 4).isEmpty())
-        assertEquals(listOf("climate ${q.bytes}: no answer 3 times, dropped from rotation"), r.done(q, DiagReply.Timeout, 5))
-        assertTrue((1..20).mapNotNull { r.next()?.bytes }.none { it == q.bytes })
-        // the climate client hands its extra read's silence to the rotation: the line reaches its log
-        val c = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
-        val lines = ArrayList<String>()
-        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate")
-        c.onParams = { lines += it }
-        var t = 0L
-        while (t < 120_000) {
-            val x = c.due(t)
-            if (x == null) { t += 50; continue }
-            t += 30
-            c.done(x, if (x.hex == "21C2") DiagReply.Timeout else ok(x), t, sink)
-        }
-        assertEquals(1, lines.count { it == "climate 21C2: no answer 3 times, dropped from rotation" })
+        assertEquals(listOf("climate ${q.bytes}: refused (7F 12)"), r.done(q, DiagReply.Negative(0x12), 0))
+        repeat(5) { assertEquals(listOf("climate ${q.bytes}: no answer"), r.done(q, DiagReply.Timeout, 1L + it)) }
+        assertTrue((1..20).mapNotNull { r.next()?.bytes }.contains(q.bytes))
     }
 
     /** The price: one more climate read a pass (every 5 s) and one more UCH read a pass (30 s) take at most a slot each from the engine. */

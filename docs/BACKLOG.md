@@ -18,12 +18,13 @@ or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
 - **2026-12-17: the engine's rotation read its VIN (`21 81`) since 2.0.3**
-  (the raw reply in the CAN ring). Owner: keep it, as a switch. Companion,
-  «Підключення» › «Читати VIN і номери деталей» (`readIds`, on by default):
-  off, `2180`/`2181`/`2184` of the engine, climate and UCH are neither read
-  in a rotation nor written to the app's log (feat/misfire-rate). The switch
-  is in the app's settings file and its change in the settings log.
-
+  (the raw reply in the CAN ring). Owner: one plain config, no crutches.
+  Companion, Settings › «Опитування блоків»: per block «читати» (the engine
+  and the climate on by default, the rest off) and its identities (VIN,
+  part numbers: `2180`/`2181`/`2184`, a block's `21 80`), off by default;
+  in the settings log and the app's file; «Моніторинг» switches the same.
+  Nothing leaves a rotation by itself any more: a silence or a refusal is a
+  line in the log (feat/misfire-rate).
 - **2026-12-17 (#452): every engine parameter to the app's log; no misfire
   counter in the bases.** pyren 10088 (INJ_S3000 _A791_44_A): 151 parameters
   and states, all on `21 xx`; for misfires only the four cylinder flags of
