@@ -11,6 +11,7 @@
 #include "soc/usb_reg.h"
 #include "soc/usb_struct.h"
 #include "UsbFifo.h"
+#include "UsbStd.h"
 #include "device/usbd_pvt.h"
 #include "../utils/LogBus.h"
 
@@ -359,15 +360,20 @@ extern "C" uint8_t const* tud_descriptor_device_cb(void)
 extern "C" bool __real_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r);
 extern "C" bool __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* r)
 {
-    if (r->bmRequestType_bit.type != TUSB_REQ_TYPE_STANDARD) return __real_tud_vendor_control_xfer_cb(rhport, stage, r);
-    const uint8_t ep = (uint8_t)r->wIndex, n = ep & 0x7F;
-    if (stage == CONTROL_STAGE_SETUP && r->bmRequestType_bit.recipient == TUSB_REQ_RCPT_ENDPOINT &&
-        r->bRequest == TUSB_REQ_CLEAR_FEATURE && r->wValue == TUSB_REQ_FEATURE_EDPT_HALT && n && n == UsbPipe::epOut()) {
+    // Only the standard requests usbd forwards for the link's endpoints
+    // (Clear/SetFeature) are ours: usbd ignores the answer and sends their
+    // status itself. Everything else, the vendor requests (WebUSB's URL, the
+    // MS OS 2.0 descriptor that binds WinUSB) and the standard requests to
+    // the interface (Get/SetInterface: usbd answers them itself only when
+    // this says false), goes to the core as before.
+    if (!UsbStd::endpointStd(r->bmRequestType)) return __real_tud_vendor_control_xfer_cb(rhport, stage, r);
+    if (stage == CONTROL_STAGE_SETUP && UsbStd::clearHalt(r->bmRequestType, r->bRequest, r->wValue, r->wIndex, UsbPipe::epOut())) {
+        const uint8_t ep = (uint8_t)r->wIndex, n = ep & 0x7F;
         if (ep & 0x80) USB0.in_ep_reg[n].diepctl |= USB_DI_SETD0PID1_M;
         else           USB0.out_ep_reg[n].doepctl |= USB_DO_SETD0PID1_M;
         UsbPipe::countClear();
     }
-    return true;   // usbd answers a standard request's status itself
+    return true;
 }
 
 // TinyUSB, on its own task: data from the host. Wake the link.

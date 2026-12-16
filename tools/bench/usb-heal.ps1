@@ -12,7 +12,9 @@ usb-heal.ps1 - restart the bench's hung USB devices.
                      hub up the chain, the root hub and the USB controller
                      above the board: everything on that controller (keyboard
                      too) drops for a few seconds. The last step, when the
-                     two above did not bring the board back.
+                     two above did not bring the board back. Only with the
+                     owner's word (it takes the keyboard and everything else
+                     on that controller); an agent never starts it alone.
   With no board present at all (it fell off), -Force uses the chain recorded
   the last time one was seen (chain.txt).
 
@@ -158,7 +160,9 @@ function Invoke-Force {
     }
     if ($Controller) {
         foreach ($id in @($chain | Where-Object { $_ -like 'USB\ROOT_HUB*' -or $_ -like 'PCI\*' })) {
-            Log ("force: {0}" -f $id)
+            $dev = Get-PnpDevice -InstanceId $id -ErrorAction SilentlyContinue
+            if (-not $dev -or ($id -like 'PCI\*' -and $dev.Class -ne 'USB')) { Log ("not a USB controller, left alone: {0}" -f $id); continue }
+            Log ("force: {0} [{1}]" -f $id, $dev.Class)
             $null = Restart-One $id -NoFallback
             Start-Sleep -Seconds 4
         }

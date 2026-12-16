@@ -513,6 +513,13 @@ void test_the_link_leaves_the_pages_upload_alone()
     b.resize(36, 0);
     frame(rp, Link::OTA_BEGIN, 4, b);
     TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    // Not even the very image the page is sending: the link never goes on
+    // with a transfer it did not open.
+    std::vector<uint8_t> same = {(uint8_t)(img.size() & 0xFF), (uint8_t)(img.size() >> 8), 0, 0};
+    same.insert(same.end(), sha, sha + 32);
+    frame(rp, Link::OTA_BEGIN, 6, same);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
+    TEST_ASSERT_EQUAL_UINT32(1000, o.written());
     frame(rp, Link::REBOOT, 5, {0});
     TEST_ASSERT_TRUE(lastCode(e) == Result::Busy);
     TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::None);
@@ -623,6 +630,19 @@ void test_a_wedged_link_under_a_transfer_leaves_the_bus()
     TEST_ASSERT_FALSE(w.pass(11000 + 2 * WEDGE_MS + 10, true, 10));
     TEST_ASSERT_FALSE(w.pass(20000, false, 10));        // closed
     TEST_ASSERT_FALSE(w.pass(20000 + 5 * WEDGE_MS, true, 10));   // opened again: fresh
+
+    // A slow app (a loaded PC: a packet every WEDGE_MS - 100 ms) never trips it.
+    WedgeWatch slow;
+    uint32_t t = 100000, pk = 0;
+    slow.pass(t, true, pk);
+    for (int i = 0; i < 50; ++i) {
+        t += WEDGE_MS - 100;
+        TEST_ASSERT_FALSE(slow.pass(t, true, ++pk));
+        TEST_ASSERT_FALSE(slow.pass(t + WEDGE_MS - 101, true, pk));
+    }
+    // One quiet a moment past the limit trips it once: a reconnect, and the
+    // transfer goes on (test_a_transfer_goes_on_after_a_new_hello).
+    TEST_ASSERT_TRUE(slow.pass(t + WEDGE_MS, true, pk));
 }
 
 void test_a_quiet_or_slow_link_is_not_deaf()

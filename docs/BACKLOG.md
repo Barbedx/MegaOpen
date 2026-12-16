@@ -49,12 +49,13 @@ where.
   - Main writes the quick-power-on count to NVS 10 s after boot: exactly when
     `rounds2.sh` (8 s after the power-on) talks to it, so the failures there
     cluster after a quick power-on (`src/boot`, `[boot] quick power-on`).
-  - `usb_link.py` exits through `sys.exit` with its reader still in a libusb
-    read on every refusal path (`OTA_END refused`, `chunk refused`): the
-    process ends in a segfault (exit 139/127), 6 of 20 runs.
-  - The recovery's `Env::send` drops a frame over 512 B without a word
-    (`_dropped`): `usb_link.py cable` against the recovery reports a third
-    of the echoes "lost" (the PONGs of big PINGs). Only a trap for a test.
+  - FIXED on the branch: `usb_link.py` exited through `sys.exit` with its
+    reader still in a libusb read on every refusal path (`OTA_END refused`,
+    `chunk refused`): a segfault (exit 139/127), 6 of 20 runs. Open links are
+    closed at exit now (`_OPEN`, atexit).
+  - FIXED on the branch: the recovery drops a frame over 512 B (its queue's
+    slot), so `usb_link.py cable` against it read a third of the echoes as
+    "lost"; `cable` keeps its PINGs to 512 B there.
 - **2026-12-16 — the «Діагностика» page's source moved into the repo whole
   (`android/renscan/`), the phone app's parts with it.** The tab never uses:
   the ELM link and its ISO-TP (`src/diag/link.ts`, `src/elm/`), the BLE / TCP

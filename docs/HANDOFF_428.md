@@ -121,9 +121,10 @@ Next, after the replug:
 Owner, 2026-12-16: never ask the owner to replug. A board missing from USB,
 "Unknown USB Device", or present but dead (serial string unreadable, no
 HELLO: the EP0 STALL of session 2): `schtasks /run /tn MO-UsbHealForce`,
-wait 15 s, `usb_link.py hello`; still dead: `schtasks /run /tn
-MO-UsbHealForceCtl`. Log `C:\ProgramData\mo-usb-heal\log.txt`. Only when
-both left it dead: one line to the orchestrator. The tasks come from
+wait 15 s, `usb_link.py hello`. Still dead: one line to the orchestrator;
+`MO-UsbHealForceCtl` (restarts the USB controller: the keyboard drops) only
+with the owner's word (review of eecb8484). Log
+`C:\ProgramData\mo-usb-heal\log.txt`. The tasks come from
 `tools/bench/install-usb-heal.ps1` (once, as admin:
 `C:\Users\Andru\Downloads\mo-usb-heal-force-install.cmd`).
 

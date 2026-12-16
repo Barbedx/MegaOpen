@@ -36,6 +36,7 @@ interface with no driver install; t2can_usbhid has none (Zadig, or a phone).
 The same frames as the app (android/.../link/Frames.kt, UsbLink.kt). Under Git Bash
 set MSYS_NO_PATHCONV=1, or /api/... arrives as a Windows path.
 """
+import atexit
 import errno
 import json
 import os
@@ -148,6 +149,13 @@ def split(resp):
     return lines[0], hdr, body
 
 
+# Links not closed yet: closed at exit. A `sys.exit` on a refusal (OTA_END
+# refused, chunk refused) left the reader in a libusb read while Python
+# tore down, and the process died with a segfault (exit 139/127, 6 of 20
+# runs on the bench, 2026-12-16).
+_OPEN = set()
+
+
 class Link:
     def __init__(self):
         dev = find_board()
@@ -178,6 +186,7 @@ class Link:
         self.t0 = time.time()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
+        _OPEN.add(self)
 
     def send(self, t, flags=FIN, chan=0, payload=b""):
         f = encode(t, flags, chan, payload)
@@ -319,7 +328,12 @@ def cable(seconds):
     edges = [0, 1, 53, 54, 55, 117, 118, 119, 502, 1014, 1024]
     window = 4
     link = Link()
-    print("HELLO", link.hello())
+    info = link.hello()
+    print("HELLO", info)
+    # The recovery image answers frames of at most 512 payload bytes (its
+    # queue's slot; a bigger PONG is dropped there and read here as "lost").
+    top = 512 if info.get("image") == "recovery" else 1024
+    edges = [e for e in edges if e <= top]
     sent = ok = wrong = lost = drops = 0
     crc_bad = 0            # this PC's CRC failures, summed over reconnects
     up = down = 0
@@ -347,7 +361,7 @@ def cable(seconds):
     while time.time() < t_end or inflight:
         # Fill the window while there is time left.
         while len(inflight) < window and time.time() < t_end:
-            n = random.choice(edges) if random.random() < 0.3 else random.randint(4, 1024)
+            n = random.choice(edges) if random.random() < 0.3 else random.randint(4, top)
             n = max(n, 4)
             payload = struct.pack("<I", seq) + os.urandom(n - 4)
             try:
@@ -458,6 +472,7 @@ def reconnect(wait_s=30):
 def close(link):
     """Stop the reader first: libusb freed under a read in flight corrupts the
     heap (an access violation, exit 127, at the next device scan)."""
+    _OPEN.discard(link)
     link.stopping.set()
     if link.reader is not threading.current_thread():
         link.reader.join(2)
@@ -465,6 +480,12 @@ def close(link):
         usb.util.dispose_resources(link.dev)
     except usb.core.USBError:
         pass
+
+
+@atexit.register
+def _close_all():
+    for link in list(_OPEN):
+        close(link)
 
 
 def reboot(link, to):

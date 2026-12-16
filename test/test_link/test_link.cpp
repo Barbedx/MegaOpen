@@ -1,3 +1,4 @@
+#include "../../src/link/UsbStd.h"
 #include <unity.h>
 #include <stdio.h>
 #include <string.h>
@@ -219,6 +220,29 @@ void test_usb_in_fifos_as_the_board_had_them_overlap()
 
 // Main restarted 200 ms after REBOOT's RESULT was queued, sent or not: the
 // tool saw no RESULT in 5 s (bench 2026-12-15, mo-8428, main up 42 s).
+// The link's wrap of tud_vendor_control_xfer_cb takes only the standard
+// requests to an endpoint; ClearFeature(HALT) to the link's endpoint resets
+// its toggle. Vendor requests (WebUSB 0xC0/1, MS OS 2.0 0xC0/2) and the
+// standard requests to the interface (Get/SetInterface, 0x81/0x01) go on to
+// the core: usbd answers SetInterface itself only when the class says no.
+void test_the_wrap_takes_only_endpoint_requests()
+{
+    TEST_ASSERT_TRUE(UsbStd::endpointStd(0x02));          // OUT, standard, endpoint
+    TEST_ASSERT_TRUE(UsbStd::endpointStd(0x82));          // GET_STATUS(endpoint)
+    TEST_ASSERT_FALSE(UsbStd::endpointStd(0xC0));         // vendor, device: WebUSB / MS OS 2.0
+    TEST_ASSERT_FALSE(UsbStd::endpointStd(0xC1));         // vendor, interface
+    TEST_ASSERT_FALSE(UsbStd::endpointStd(0x01));         // standard, interface (SetInterface)
+    TEST_ASSERT_FALSE(UsbStd::endpointStd(0x81));         // GetInterface
+    TEST_ASSERT_FALSE(UsbStd::endpointStd(0x00));         // standard, device
+    TEST_ASSERT_TRUE(UsbStd::clearHalt(0x02, 1, 0, 0x01, 1));
+    TEST_ASSERT_TRUE(UsbStd::clearHalt(0x02, 1, 0, 0x81, 1));
+    TEST_ASSERT_FALSE(UsbStd::clearHalt(0x02, 1, 0, 0x02, 1));   // another endpoint
+    TEST_ASSERT_FALSE(UsbStd::clearHalt(0x02, 3, 0, 0x01, 1));   // SetFeature(HALT)
+    TEST_ASSERT_FALSE(UsbStd::clearHalt(0x02, 1, 1, 0x01, 1));   // another feature
+    TEST_ASSERT_FALSE(UsbStd::clearHalt(0xC0, 1, 0, 0x01, 1));   // WebUSB's bRequest 1
+    TEST_ASSERT_FALSE(UsbStd::clearHalt(0x02, 1, 0, 0x00, 0));   // EP0 is not ours
+}
+
 void test_a_restart_waits_for_its_result()
 {
     using namespace Link;
@@ -255,5 +279,6 @@ int main(int, char**)
     RUN_TEST(test_board_name_is_a_copy);
     RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
     RUN_TEST(test_a_restart_waits_for_its_result);
+    RUN_TEST(test_the_wrap_takes_only_endpoint_requests);
     return UNITY_END();
 }
