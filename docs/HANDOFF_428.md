@@ -169,3 +169,20 @@ recovery / t2can_usbhid / direct / benchsim build. The recovery reaches a
 board only by a full USB flash (factory), so the bench check flashes the
 factory pair. Bench check asked of #440 (the bench's owner).
 
+## Session 5: the bench said 25/26 (6499470f)
+
+Round 20 (`r-fin-20`): halted pipes at 4.2 s of recovery uptime with no
+flash write in flight (the recovery writes NVS and starts WiFi only in
+setup, before the first HELLO), then the same wedge: the recovery's 30 s
+timeout, a transfer begun again. So the trigger is rarer without the flash
+writes, not gone, and what the host does after it cannot be fixed from the
+PC. Taken now: the board frees the host itself and the transfer survives.
+- `RecoveryGuard::WedgeWatch`: a link transfer open and no OUT packet for
+  2 s -> `UsbPipe::reattach()` (off the bus 50 ms, as before a restart).
+- `OtaSession::begin`: the same size+sha while open goes on; HELLO and a
+  link drop no longer close the transfer (the 30 s timeout does).
+- The app's next chunk at 0 gets `ota_offset` with what the board has:
+  `usb_link.py` and Companion's OtaWindow already go on from there.
+A wedge now costs ~2 s + a reconnect, no data sent again; the tool still
+prints one `RETRY` line for it.
+

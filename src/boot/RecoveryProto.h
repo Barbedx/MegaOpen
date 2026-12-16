@@ -33,8 +33,6 @@ namespace Boot
         RecoveryProto(Env& env, OtaSession& ota) : _env(env), _ota(ota) {}
 
         void onFrame(const Link::Frame& f, uint32_t now);
-        // The link went down: an open transfer is closed (§2).
-        void onLinkDown();
         // Every pass: the OTA timeout. True when it closed a transfer.
         bool tick(uint32_t now) { return _ota.tick(now); }
 

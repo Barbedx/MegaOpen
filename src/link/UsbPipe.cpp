@@ -305,6 +305,12 @@ namespace UsbPipe
 
     void wakeFromRx() { if (s_wake) s_wake(); }   // rx and tx callbacks alike
     uint8_t epOut() { return s_epOut; }
+    void reattach()
+    {
+        tud_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(DETACH_MS));
+        tud_connect();
+    }
     void countClear() { ++s_bus.clears; }
     void countRx() { s_rxCbs.fetch_add(1, std::memory_order_release); }
     uint32_t rxPackets() { return s_rxCbs.load(std::memory_order_acquire); }

@@ -23,8 +23,6 @@ namespace Boot
         _env.send(RESULT, FIN, chan, p, sizeof(p));
     }
 
-    void RecoveryProto::onLinkDown() { _ota.abort(LINK); }
-
     void RecoveryProto::reboot(const Frame& f, uint32_t now)
     {
         if (f.len < 1) return result(f.type, f.chan, Result::Bad);
@@ -52,7 +50,8 @@ namespace Boot
         if (_restart != Restart::None) return;   // on its way out
         switch (f.type) {
             case HELLO: {
-                _ota.abort(LINK);   // a new HELLO is a new session (§2); the page's upload is not the link's
+                // A transfer open stays (§6): the app that reconnects after a
+                // broken link begins the same image again and goes on.
                 char j[512];
                 const size_t n = _env.helloAck(j, sizeof(j));
                 _env.send(HELLO_ACK, FIN, f.chan, (const uint8_t*)j, n);

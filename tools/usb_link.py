@@ -505,7 +505,9 @@ def ota(link, info, path):
         except (usb.core.USBError, LinkLost) as e:
             if attempt == OTA_TRIES:
                 sys.exit("the transfer broke %d times; last: %s" % (attempt, e))
-            print("RETRY %d: the transfer broke (%s); reconnecting" % (attempt, e))
+            # The board keeps the transfer (it leaves the bus for a moment when
+            # the link wedges): the same OTA_BEGIN goes on where it stopped.
+            print("RETRY %d: the link broke (%s); reconnecting, the board goes on from what it has" % (attempt, e))
             close(link)
             link, info = reconnect(120)
             print("HELLO", info)

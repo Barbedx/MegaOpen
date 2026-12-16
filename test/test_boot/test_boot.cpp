@@ -187,7 +187,9 @@ void test_ota_refusals()
     TEST_ASSERT_TRUE(o.chunk(L, 0, sha, 4, 0).code == Result::State);
     TEST_ASSERT_TRUE(o.end(L, 0).code == Result::State);
     TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).ok());
-    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).code == Result::Busy);
+    // The same image again goes on (open, nothing reset).
+    TEST_ASSERT_TRUE(o.begin(L, 100, sha, 0).ok());
+    TEST_ASSERT_TRUE(o.open());
     // Out of order: the expected offset, nothing written, still open.
     r = o.chunk(L, 8, sha, 4, 0);
     TEST_ASSERT_TRUE(r.code == Result::OtaOffset);
@@ -431,20 +433,58 @@ void test_ota_over_the_link_then_main()
     TEST_ASSERT_TRUE(s.active);
 }
 
-void test_a_new_hello_closes_a_transfer()
+// #428: the link broke in the middle of an OTA (Windows halted the pipes, the
+// board left the bus to free them); the app reconnects, says HELLO, begins
+// the same image and is told where to go on. Another image starts over.
+void test_a_transfer_goes_on_after_a_new_hello()
 {
     FakeSink s;
     OtaSession o(s);
     FakeEnv e;
     RecoveryProto rp(e, o);
-    std::vector<uint8_t> b = {100, 0, 0, 0};
-    b.resize(36, 0);
+    const auto img = image(3000);
+    uint8_t sha[32];
+    digestOf(img, sha);
+    std::vector<uint8_t> b = {(uint8_t)(img.size() & 0xFF), (uint8_t)(img.size() >> 8), 0, 0};
+    b.insert(b.end(), sha, sha + 32);
     frame(rp, Link::OTA_BEGIN, 1, b);
-    TEST_ASSERT_TRUE(o.open());
+    auto chunk = [&](uint32_t off, uint32_t n) {
+        std::vector<uint8_t> c = {(uint8_t)off, (uint8_t)(off >> 8), 0, 0};
+        c.insert(c.end(), img.begin() + off, img.begin() + off + n);
+        frame(rp, Link::OTA_CHUNK, 2, c);
+    };
+    chunk(0, 1020);
+    chunk(1020, 1020);
     frame(rp, Link::HELLO, 0, {});
-    TEST_ASSERT_FALSE(o.open());
-    frame(rp, Link::OTA_BEGIN, 1, {1, 2});
-    TEST_ASSERT_TRUE(lastCode(e) == Result::Bad);
+    TEST_ASSERT_TRUE(o.open());
+    frame(rp, Link::OTA_BEGIN, 3, b);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+    chunk(0, 1020);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::OtaOffset);
+    const auto& r = e.out.back().p;
+    TEST_ASSERT_EQUAL_UINT32(2040, (uint32_t)r[4] | (uint32_t)r[5] << 8);
+    chunk(2040, 960);
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+    frame(rp, Link::OTA_END, 4, {});
+    TEST_ASSERT_TRUE(lastCode(e) == Result::Ok);
+    TEST_ASSERT_TRUE(s.active);
+    TEST_ASSERT_TRUE(s.data == img);
+    // Another image while one is open: that one is dropped, this one starts at 0.
+    FakeSink s2;
+    OtaSession o2(s2);
+    FakeEnv e2;
+    RecoveryProto rp2(e2, o2);
+    frame(rp2, Link::OTA_BEGIN, 1, b);
+    std::vector<uint8_t> c = {0, 0, 0, 0};
+    c.insert(c.end(), img.begin(), img.begin() + 1020);
+    frame(rp2, Link::OTA_CHUNK, 2, c);
+    std::vector<uint8_t> b2 = b;
+    b2[4] ^= 1;
+    frame(rp2, Link::OTA_BEGIN, 3, b2);
+    TEST_ASSERT_TRUE(lastCode(e2) == Result::Ok);
+    TEST_ASSERT_EQUAL_UINT32(0, o2.written());
+    frame(rp2, Link::OTA_BEGIN, 1, {1, 2});
+    TEST_ASSERT_TRUE(lastCode(e2) == Result::Bad);
 }
 
 void test_the_link_leaves_the_pages_upload_alone()
@@ -462,7 +502,6 @@ void test_the_link_leaves_the_pages_upload_alone()
     TEST_ASSERT_TRUE(o.begin(P, (uint32_t)img.size(), sha, 0).ok());
     TEST_ASSERT_TRUE(o.chunk(P, 0, img.data(), 1000, 0).ok());
     frame(rp, Link::HELLO, 0, {});
-    rp.onLinkDown();
     frame(rp, Link::OTA_ABORT, 1, {});
     TEST_ASSERT_TRUE(o.openBy(P));
     std::vector<uint8_t> c = {0xE8, 0x03, 0, 0, 1, 2, 3};
@@ -565,6 +604,25 @@ void test_a_deaf_link_is_seen_both_ways()
     TEST_ASSERT_FALSE(r.pass(500 + LINK_DEAF_MS - 1, true, 13, 100, false, 0));
     TEST_ASSERT_TRUE(r.pass(500 + LINK_DEAF_MS, true, 13, 100, false, 0));
     TEST_ASSERT_EQUAL_STRING("in", r.side(500 + LINK_DEAF_MS));
+}
+
+// #428: a transfer open and no OUT packet for WEDGE_MS: leave the bus; again
+// only after another WEDGE_MS; never with no transfer, never while packets come.
+void test_a_wedged_link_under_a_transfer_leaves_the_bus()
+{
+    using namespace RecoveryGuard;
+    WedgeWatch w;
+    TEST_ASSERT_FALSE(w.pass(0, false, 5));
+    TEST_ASSERT_FALSE(w.pass(10000, false, 5));         // no transfer: never
+    TEST_ASSERT_FALSE(w.pass(10000, true, 5));          // opened now
+    TEST_ASSERT_FALSE(w.pass(11000, true, 9));          // packets come
+    TEST_ASSERT_FALSE(w.pass(11000 + WEDGE_MS - 1, true, 9));
+    TEST_ASSERT_TRUE(w.pass(11000 + WEDGE_MS, true, 9));
+    TEST_ASSERT_FALSE(w.pass(11000 + WEDGE_MS + 100, true, 9));
+    TEST_ASSERT_TRUE(w.pass(11000 + 2 * WEDGE_MS, true, 9));
+    TEST_ASSERT_FALSE(w.pass(11000 + 2 * WEDGE_MS + 10, true, 10));
+    TEST_ASSERT_FALSE(w.pass(20000, false, 10));        // closed
+    TEST_ASSERT_FALSE(w.pass(20000 + 5 * WEDGE_MS, true, 10));   // opened again: fresh
 }
 
 void test_a_quiet_or_slow_link_is_not_deaf()
@@ -880,7 +938,8 @@ int main(int, char**)
     RUN_TEST(test_reboot_normal_and_bad);
     RUN_TEST(test_hello_ping_and_what_recovery_does_not_serve);
     RUN_TEST(test_ota_over_the_link_then_main);
-    RUN_TEST(test_a_new_hello_closes_a_transfer);
+    RUN_TEST(test_a_transfer_goes_on_after_a_new_hello);
+    RUN_TEST(test_a_wedged_link_under_a_transfer_leaves_the_bus);
     RUN_TEST(test_the_link_leaves_the_pages_upload_alone);
     RUN_TEST(test_recovery_resets_keep_recovery_and_why);
     RUN_TEST(test_a_recovery_hang_does_not_count_in_main);

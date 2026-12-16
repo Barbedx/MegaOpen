@@ -167,9 +167,12 @@ One transfer at a time, one session. Sizes in bytes.
 
 **OTA_BEGIN `50`**: `u32 size`, `u8 sha256[32]` (of the whole image file).
 - `ota_size` (arg = the slot's size) if `size` is 0 or over the main slot.
-- `busy` if a transfer is open (send OTA_ABORT first).
-- ok: arg = the slot's size. The slot is erased as the writes reach it
-  (sequential writes), never all at once: no reply waits on an erase.
+- `busy` if the recovery page's upload is open.
+- A transfer of the link's is open: the same `size` and `sha256` go on with
+  it (ok; the next chunk at the wrong offset gets `ota_offset` with the bytes
+  the board has); another image closes it and starts over.
+- ok: arg = the slot's size. The image is kept in RAM until OTA_END; nothing
+  touches the flash while it moves (#428).
 
 **OTA_CHUNK `51`**: `u32 offset`, then 1..1020 data bytes.
 - `offset` must equal the bytes written so far, else `ota_offset` with arg =
@@ -187,7 +190,8 @@ offset 288, src/boot/ImageMark.h: a 1.x asset or the recovery image's own
 .bin is refused, `ota_image` arg 1), the image (`esp_ota_end`, `ota_image`
 arg 0), sets the main slot to boot, clears the
 crash counter and the recovery mark, answers `RESULT ok`, resets 200 ms later
-into main. Any failure closes the transfer; the old main may be half
+into main. The flash is erased and written here (a few seconds for 1 MB).
+Any failure closes the transfer; one while writing leaves the old main half
 overwritten, so recovery stays (`main: false` in the next HELLO_ACK).
 
 **OTA_ABORT `53`**: closes a transfer; `ok` even when none was open.
@@ -197,7 +201,10 @@ page's upload. While the page owns it, the link's OTA_BEGIN / CHUNK / END and
 REBOOT answer `busy`, and its HELLO, OTA_ABORT or a link drop leave it alone.
 
 **Timeout**: no OTA frame for 30 s with a transfer open: the board closes it
-(logged). Link down / new HELLO: closed.
+(logged). A link drop and a new HELLO leave it open for the app that
+reconnects. With a transfer open and no packet from the app for 2 s, the
+board leaves the bus for 50 ms and comes back (a host that halted the pipes
+lets go of them; RecoveryGuard::WedgeWatch).
 
 ## 7. CAN live stream (`60`, `61`, `E0`)
 

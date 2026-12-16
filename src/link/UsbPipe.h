@@ -39,5 +39,8 @@ namespace UsbPipe
     // ClearFeature(ENDPOINT_HALT) on it counted (UsbPipe.cpp, the usbd task).
     uint8_t epOut();
     void countClear();
+    // Off the bus for a moment and back (tud_disconnect, DETACH_MS,
+    // tud_connect): the host sees an unplug and a new device.
+    void reattach();
 }
 #endif
