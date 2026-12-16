@@ -159,3 +159,13 @@ full USB flash, never by OTA):
    prebuilt lib; a USB analyser would tell).
 Board now: main = branch build (fix A+B), recovery = diagB (diag note, fix B).
 
+## Session 4: option 1 taken (form #409)
+
+`src/recovery/OtaFlash.*`: the chunks into PSRAM, ota_0 erased and written
+only in finish() (OTA_END), the loop task's watchdog fed between 4 kB writes.
+An unfinished transfer no longer touches ota_0 (the old main stays). Rebased
+on master 2.0.3 (5df88c4f). Tests 1150/1150, check_rules ok, t2can /
+recovery / t2can_usbhid / direct / benchsim build. The recovery reaches a
+board only by a full USB flash (factory), so the bench check flashes the
+factory pair. Bench check asked of #440 (the bench's owner).
+

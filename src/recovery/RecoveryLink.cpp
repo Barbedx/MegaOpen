@@ -171,7 +171,8 @@ namespace Rec
             // A transfer that died (its writer went quiet) leaves a fresh
             // recovery: whatever stopped it, a wedged USB controller or a lost
             // WiFi client, starts again (docs/design/megaopen-2.0.md §14, 1b).
-            // The slot is half written: main stays invalid, the image stays.
+            // Nothing reached the flash yet (OtaFlash keeps the image in PSRAM
+            // until OTA_END): the main image there stays.
             if (s_proto->tick(now)) {
                 LOGW("ota", "no OTA data for %lu s: the transfer is closed; restarting the recovery image",
                      (unsigned long)(Boot::OtaSession::TIMEOUT_MS / 1000));

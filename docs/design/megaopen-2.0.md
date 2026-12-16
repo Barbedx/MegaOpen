@@ -583,10 +583,11 @@ above disagree, this section wins.
      idle timeout (30 s with no data) closes it, and that timeout now also
      restarts the image, so whatever wedged the transfer (the USB controller,
      a lost WiFi client) starts clean;
-   - a transfer that ends unfinished (timeout, abort, a refused image) erases
-     ota_0's first sector, so `main` stays false, this boot and the next; a
-     reset in the middle leaves an image whose hash fails `esp_image_verify`
-     the same.
+   - the image goes into PSRAM while it moves and into ota_0 only at
+     OTA_END (#428: a flash operation during the transfer wedged the USB
+     link on Windows); a transfer that ends unfinished (timeout, abort, a
+     refused image) leaves ota_0 as it was; a reset while OTA_END writes
+     leaves an image whose hash fails `esp_image_verify`, so `main` is false.
    Every one of these lands in recovery again: otadata still points at
    factory until a verified image is activated, and `onRecoveryStart` keeps
    recovery after `task_wdt`, `panic` or `sw` with the stored `why` (only a

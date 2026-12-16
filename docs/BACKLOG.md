@@ -41,7 +41,11 @@ where.
     (mounted, SOFs, OUT armed, no STALL bit). Without flash writes: 0 in 20
     OTAs and 0 in 60 s of PINGs at 240 kB/s; erasing the image up front
     (`esp_ota_begin(size)`): still 7 of 26. Cause below the firmware, not
-    found; the clear above is what keeps a transfer going.
+    found. The clear above does not save it: the board wedges (EP0 and OUT
+    dead, the host's ClearFeature never arrives) until the recovery restarts
+    30 s later. Taken (form #409): the recovery keeps the image in PSRAM and
+    writes ota_0 only at OTA_END (`src/recovery/OtaFlash.*`). Main's own
+    flash writes during USB (logs, NVS) are not covered.
   - Main writes the quick-power-on count to NVS 10 s after boot: exactly when
     `rounds2.sh` (8 s after the power-on) talks to it, so the failures there
     cluster after a quick power-on (`src/boot`, `[boot] quick power-on`).

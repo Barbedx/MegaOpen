@@ -11,11 +11,12 @@
 //
 // The rules: one transfer at a time; chunks strictly in order (an offset
 // other than the bytes written so far is refused with the expected one, and
-// nothing is written); the slot is erased as the writes reach it (the sink's
-// sequential mode), so no reply waits on an erase; OTA_END checks the length,
-// the SHA-256, the 2.0 main image's mark (src/boot/ImageMark.h) and the image
-// before the slot is set to boot. Any failure after
-// the slot was opened closes the transfer: ota_0 may be half overwritten.
+// nothing is written); the chip's sink keeps the chunks in PSRAM and writes
+// ota_0 only at finish() (no flash operation while the transfer moves:
+// OtaFlash.h says why); OTA_END checks the length, the SHA-256, the 2.0 main
+// image's mark (src/boot/ImageMark.h), then the sink writes and checks the
+// image before the slot is set to boot. A failure before finish() leaves
+// ota_0 as it was; one in finish() leaves it half overwritten.
 namespace Boot
 {
     class OtaSink {
