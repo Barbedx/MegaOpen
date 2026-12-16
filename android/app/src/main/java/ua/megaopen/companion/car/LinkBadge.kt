@@ -72,10 +72,11 @@ fun LinkBadge.icon(up: Boolean): ImageVector = if (up) Icons.Filled.Usb else Ico
 /**
  * The compact "board link" badge: the way's symbol in the health's colour and
  * the age of the last answer ("2 s"); with no board, the crossed symbol and
- * "no board". The way's name is the symbol's description.
+ * "no board". The way's name is the symbol's description. [iconOnly]: the symbol alone (the
+ * compact overview on a window too narrow for the words).
  */
 @Composable
-fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier, small: Boolean = false) {
+fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier, small: Boolean = false, iconOnly: Boolean = false) {
     val c = LinkBadge.color(LinkBadge.health(link, nowMs))
     val age = LinkBadge.age(link, nowMs)
     val text = when {
@@ -94,6 +95,6 @@ fun LinkBadgeView(link: CarFeed.Link, nowMs: Long, modifier: Modifier = Modifier
     ) {
         Icon(LinkBadge.icon(link.up), stringResource(LinkBadge.name(link.up)), tint = c,
             modifier = Modifier.size(if (small) 14.dp else 20.dp))
-        if (text.isNotEmpty()) Text(text, color = c, fontSize = if (small) 10.sp else 14.sp, modifier = Modifier.padding(start = 4.dp))
+        if (text.isNotEmpty() && !iconOnly) Text(text, color = c, fontSize = if (small) 10.sp else 14.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }

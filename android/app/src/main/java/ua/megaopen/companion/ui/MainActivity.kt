@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.layout
@@ -155,7 +156,16 @@ class MainActivity : ComponentActivity() {
     private fun StageLayer() {
         var ever by remember { mutableStateOf(false) }
         val box = stageBox
-        if (placed && box != null) ever = true
+        // When to build (StageGate): in front (RESUMED) at once; seen but not in front (STARTED: a
+        // permission dialog over us, a split screen on Android 9) after STAGE_WAIT_MS, unless CarActivity
+        // shows the car by then. The scene is seconds of the main thread on a cold unit; built while
+        // CarActivity came up over us (it builds its own) it held the one main thread both share past 5 s
+        // («not responding», Findings 2026-12-16): a mitigation, the full fix is the glbs loaded async.
+        val life by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+        val hosts by graph.presence.shown.collectAsStateWithLifecycle()
+        var waited by remember { mutableStateOf(false) }
+        LaunchedEffect(life) { waited = false; if (life == Lifecycle.State.STARTED) { kotlinx.coroutines.delay(StageGate.WAIT_MS); waited = true } }
+        if (placed && box != null && StageGate.build(life, waited, CarPresence.Host.CarScreen in hosts)) ever = true
         if (!ever || box == null) return
         val shown = placed
         CarStageView(stage, Modifier
@@ -238,3 +248,18 @@ class MainActivity : ComponentActivity() {
 /** Under this the stage's box gets the compact HUD. */
 private val COMPACT_W = 480.dp
 private val COMPACT_H = 360.dp
+
+/**
+ * When MainActivity builds its 3D scene (Findings 2026-12-16): at once in front; when seen but not in
+ * front, after [WAIT_MS] and only if CarActivity does not show the car (it builds its own scene on the
+ * same main thread). Pure: StageGateTest.
+ */
+internal object StageGate {
+    const val WAIT_MS = 1_500L
+
+    fun build(life: Lifecycle.State, waited: Boolean, carScreenShown: Boolean): Boolean = when {
+        life.isAtLeast(Lifecycle.State.RESUMED) -> true
+        life == Lifecycle.State.STARTED -> waited && !carScreenShown
+        else -> false
+    }
+}

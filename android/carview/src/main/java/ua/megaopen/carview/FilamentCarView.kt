@@ -86,6 +86,13 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /** Called with an error message when the scene cannot be built. */
     var onError: ((String) -> Unit)? = null
 
+    /**
+     * After a scene is built: how long it took, ms, all on the main thread (the engine, the materials,
+     * the models' loading). Above 5 s an activity of the same process that gets a focus event meanwhile
+     * is not responding (seen on a cold emulator: 6.5 s, Findings 2026-12-16).
+     */
+    var onBuilt: ((Long) -> Unit)? = null
+
     /** A single tap on the car (not a drag or the double tap that resets the view); null: ignored. */
     var onTap: (() -> Unit)? = null
 
@@ -244,10 +251,12 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private fun startScene() {
         if (scene != null) return
         try {
+            val t0 = android.os.SystemClock.elapsedRealtime()
             Gltfio.init()
             debugOver = readDebugGfx()
             gfx = debugGfx(gfx)
             scene = build().also { sc -> extra?.attach(sc) }
+            onBuilt?.invoke(android.os.SystemClock.elapsedRealtime() - t0)
             ui.isOpaque = !carOnly
             surface.isOpaque = !carOnly
             applyLook()

@@ -40,6 +40,25 @@ where.
   #412):** the app opens the session (EngineSession); the board's stop-frame
   sends `10 C0`, then `17 FF 00` (`Diag::Eng::stepRequest`, `Diag::allowed`
   takes `10 C0` to 0x7E0 and nothing more; test_diag). Not yet on a board.
+- **2026-12-16 (fix/companion-small-cards): the 3D scene is built on the main thread; on a cold
+  emulator that took 6.5 s and an activity of the same process went «not responding». MITIGATED,
+  NOT FIXED.** Cause in our code: `FilamentCarView.startScene` -> `CarScene` creates the engine,
+  compiles the materials and `loader.createAsset` + `resources.loadResources` the glbs (several MB,
+  textures decoded) synchronously on the main thread. Evidence (mo_pip, 2 GB, cold): `START
+  CarActivity` 21:38:01.244, `stage main: scene built in 3349 ms` at 04.265 (MainActivity paused by
+  then), `stage car: … 1426 ms` right after: ~4.8 s in a row; before, a 6.5 s block (`Skipped 390
+  frames`); the ANR was MainActivity's `Waited 5005ms for FocusEvent(hasFocus=false)` while
+  CarActivity started over it (one process, one main thread). The emulator is starved after a cold
+  boot too (SystemUI itself went «not responding» once).
+  Mitigation (3d600d42, then StageGate): MainActivity builds at once in front (RESUMED); seen but
+  not in front (STARTED: a dialog or a panel over it, a split screen on Android 9) after 1.5 s and only
+  while CarActivity does not show the car; so the two builds no longer meet. Seen: four cold starts
+  without our ANR (43f27d8d: one in three); built under a Settings panel (three runs); CarActivity
+  started right into PiP builds its own (1.2 s). Logged now: `stage <name>: scene built in N ms on
+  the main thread` (logcat and the app's own log), so a drive shows the DUDU's figure.
+  Still open (the fix): each build is still 0.4-3.3 s of the main thread; gltfio's
+  AsyncResourceLoader (`asyncBeginLoad` + `asyncUpdateLoad` each frame) with the build split over
+  frames would take it off. Where: carview `CarScene.load`, `FilamentCarView.startScene`.
 - **2026-12-16 — the PiP section of this file lagged the code.** Checked
   against v2.0.2: status chips, the heater signal, tyre alerts, the drive
   warnings, the roof fold and the hood hinge were built but still read as

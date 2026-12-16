@@ -23,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import ua.megaopen.companion.car.CarFeed
 import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.car.LinkBadgeView
 import kotlin.math.roundToInt
@@ -152,57 +156,131 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
         LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
         // The grid (owner, 2026-12-16: "вирівняти … ніби я надристав зверху"): [EDGE] margins on both
         // sides, one top line for both columns, [GAP] between everything; the left column's items all on
-        // its left edge, the right column's all [RIGHT_W] wide.
-        // the right column as wide as its widest panel needs at this font scale (never under RIGHT_W),
-        // the left column the rest: no value is cut at font 1.3-1.5 or on a narrower window
-        val rightW = CompactZones.rightWidth(RIGHT_W.value, listOf(
-            STATIC_PAD + 2 * (STATIC_ICON + reserved("00,0 В", 13.sp).value) + STATIC_GAP,
-            TYRES_PAD + 2 * reserved("+00,0%", 12.sp).value + TYRES_CAR,
-        )).dp
-        val leftW = (maxWidth - rightW - EDGE * 3).coerceAtLeast(0.dp)
-        Column(Modifier.align(Alignment.TopStart).width(leftW + EDGE).padding(start = EDGE, top = EDGE)
-            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) },
-            verticalArrangement = Arrangement.spacedBy(GAP)) {
-            // the clock read here, in the scope that draws the badge: its age moves once a second even
-            // with no frames (a parked car, a silent board); read above, this scope was skipped
-            rememberClock()
-            LinkBadgeView(link, System.currentTimeMillis(), small = true)
-            if (!note.isNullOrEmpty()) Text(note, color = Palette.Muted, fontSize = Dimens.Label)
-            // the speed and the engine speed on the column's edge, the unit right after the number: nothing
-            // stands to their right, so a changing number moves nothing else (tabular figures)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
-                    fontSize = Dimens.Value, style = TNUM, maxLines = 1)
-                Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
+        // its left edge, the right column's all as wide. The widths are measured, not assumed: the right
+        // column as wide as its content, never under RIGHT_W while the left has room for its words; on a
+        // narrower window the words go first (units, the boost's title, the badge's text), then everything
+        // is drawn smaller; a number is never cut (CompactFit; seen at 441, 360, 320, 240 dp, font 1.0-1.5).
+        // sample: the widest the column ever is («888», «8888», «немає плати»), for the width probe
+        val left: @Composable (Boolean, Boolean, Modifier) -> Unit = { short, sample, m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(GAP)) {
+                // the clock read here, in the scope that draws the badge: its age moves once a second even
+                // with no frames (a parked car, a silent board); read above, this scope was skipped
+                rememberClock()
+                LinkBadgeView(if (sample) CompactProbe.LINK else link, System.currentTimeMillis(), small = true, iconOnly = short)
+                // the note (developer mode, a 3D error) wraps inside the column's width and is no part of its need
+                if (!note.isNullOrEmpty() && !short && !sample) Text(note, color = Palette.Muted, fontSize = Dimens.Label, maxLines = 3)
+                // the speed and the engine speed on the column's edge, the unit right after the number: nothing
+                // stands to their right, so a changing number moves nothing else (tabular figures)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (sample) CompactProbe.SPEED else frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
+                        fontSize = Dimens.Value, style = TNUM, maxLines = 1, softWrap = false)
+                    if (!short) Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1,
+                        softWrap = false, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (sample) CompactProbe.RPM else rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1, softWrap = false)
+                    if (!short) Text(" " + stringResource(R.string.unit_rpm), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1, softWrap = false)
+                }
+                BoostGraph(graph.history, frame?.values, small = true, Modifier.fillMaxWidth(), glass = glass, bare = short)
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1)
-                Text(" " + stringResource(R.string.unit_rpm), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
-            }
-            BoostGraph(graph.history, frame?.values, small = true, Modifier.fillMaxWidth(), glass = glass)
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(rightW)
-            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) },
-            verticalArrangement = Arrangement.spacedBy(GAP)) {
-            Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
-                    { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 32.dp)
+        val right: @Composable (Boolean, Modifier) -> Unit = { sample, m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(GAP)) {
+                Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    // the probe with the update mark shown: it comes later, and must not widen a column measured without it
+                    HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, if (sample) CompactProbe.UPDATE else UpdateMark.of(update),
+                        { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 32.dp)
+                }
+                TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
+                Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
             }
-            TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
-            Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
         }
-        // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
-        // goes off), the action line under it
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, share(c.boundsInParent().top), larger = false) }) {
-            Telltales(frame?.state, frame?.values.orEmpty(), Modifier.padding(bottom = GAP))
-            // the action line's slot is there even with nothing to say: the lamp row above never moves
-            Box(Modifier.fillMaxWidth().height(ACTION_SLOT)) {
-                AttentionLine(attention, { a -> follow(graph, nav, a) },
-                    Modifier.padding(start = EDGE, end = EDGE, bottom = GAP).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+        val telltales: @Composable (Modifier) -> Unit = { m -> Telltales(frame?.state, frame?.values.orEmpty(), m) }
+        val d = LocalDensity.current
+        // the fit is measured once per window size and font scale (the probes draw the widest samples, so a
+        // value never flips it), not on each frame: the probes leave the composition after that
+        val fitCache = remember { arrayOfNulls<Any>(2) }
+        SubcomposeLayout(Modifier.fillMaxSize()) { cs ->
+            val key = Triple(cs.maxWidth, d.fontScale, d.density)
+            val fit = (fitCache[1] as? CompactFit.Fit)?.takeIf { fitCache[0] == key } ?: run {
+                // what each part needs, measured as it is drawn (its widest content), in dp
+                fun need(slot: String, part: @Composable () -> Unit) =
+                    subcompose(slot to key, part).maxOfOrNull { it.maxIntrinsicWidth(cs.maxHeight) }?.toDp()?.value ?: 0f
+                CompactFit.decide(
+                    avail = cs.maxWidth.toDp().value,
+                    rightNeed = need("right") { right(true, Modifier) },
+                    leftFull = need("leftFull") { left(false, true, Modifier) },
+                    leftShort = need("leftShort") { left(true, true, Modifier) },
+                    bottomNeed = need("bottom") { telltales(Modifier) },
+                    floor = RIGHT_W.value, edge = EDGE.value,
+                ).also { fitCache[0] = key; fitCache[1] = it }
             }
+            val zones = subcompose("zones") {
+                // smaller everything when even the short words do not fit (fit.scale < 1): one density for all zones
+                CompositionLocalProvider(LocalDensity provides Density(d.density * fit.scale, d.fontScale)) {
+                    Box(Modifier.fillMaxSize()) {
+                        left(fit.short, false, Modifier.align(Alignment.TopStart).padding(start = EDGE, top = EDGE).width(fit.leftW.dp)
+                            .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) })
+                        right(false, Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(fit.rightW.dp)
+                            .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) })
+                        // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
+                        // goes off), the action line under it
+                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, share(c.boundsInParent().top), larger = false) }) {
+                            telltales(Modifier.padding(bottom = GAP))
+                            // the action line's slot is there even with nothing to say: the lamp row above never moves
+                            Box(Modifier.fillMaxWidth().height(ACTION_SLOT)) {
+                                AttentionLine(attention, { a -> follow(graph, nav, a) },
+                                    Modifier.padding(start = EDGE, end = EDGE, bottom = GAP).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+                            }
+                        }
+                    }
+                }
+            }.map { it.measure(cs) }
+            layout(cs.maxWidth, cs.maxHeight) { zones.forEach { it.place(0, 0) } }
         }
     }
+}
+
+/**
+ * How [CompactOverview]'s top zones share a window's width (all in dp). [rightNeed], [leftFull],
+ * [leftShort], [bottomNeed]: the parts' widths as measured (the left column with its words, and
+ * without: no units, no boost title, the badge's symbol alone; the lamp row). In order, as long as
+ * it fits: the right column at its need, at least [floor] while the left keeps its words; the left
+ * without its words, the right at its need; then everything smaller ([Fit.scale]), the short left
+ * column and the lamp row at their needs. A number is never cut. Pure: CompactTest.
+ */
+internal object CompactFit {
+    /** [short]: the left column without its words; [scale]: the zones' size (1: as designed); the columns' widths in the zones' dp. */
+    data class Fit(val short: Boolean, val scale: Float, val rightW: Float, val leftW: Float)
+
+    fun decide(avail: Float, rightNeed: Float, leftFull: Float, leftShort: Float, bottomNeed: Float, floor: Float, edge: Float): Fit {
+        val room = avail - 3 * edge
+        val lowFits = bottomNeed + 2 * edge <= avail
+        if (lowFits && rightNeed + leftFull <= room) {
+            val r = maxOf(rightNeed, minOf(floor, room - leftFull))
+            return Fit(false, 1f, r, room - r)
+        }
+        if (lowFits && rightNeed + leftShort <= room) return Fit(true, 1f, rightNeed, room - rightNeed)
+        val s = minOf(1f, avail / (rightNeed + leftShort + 3 * edge), avail / (bottomNeed + 2 * edge))
+        val scaledRoom = avail / s - 3 * edge
+        return Fit(true, s, rightNeed, scaledRoom - rightNeed)
+    }
+}
+
+/**
+ * What [CompactOverview]'s width probe draws instead of the live values: each the widest its slot
+ * ever shows, so the fit measured once per window size never goes stale when a value, a late
+ * update mark or a word comes (the speed's 3 digits, the engine's 4, the badge's longest text: no
+ * board, the update mark shown). The note (developer mode, a 3D error) is left out: it wraps.
+ * The right column's panels hold their numbers in slots reserved for the widest already (Statics,
+ * TyresMini). Pure: CompactTest.
+ */
+internal object CompactProbe {
+    const val SPEED = "888"
+    const val RPM = "8888"
+    val LINK = CarFeed.Link()
+    val UPDATE: UpdateMark = UpdateMark.Ready
 }
 
 /**
@@ -226,9 +304,6 @@ internal object CompactZones {
      * never make the car jump while driving (seen on the emulator 2026-12-16: the right column
      * 0.30 -> 0.28 -> 0.30 in 40 s). NaN (not measured): [now].
      */
-    /** The right column's width (dp): [min], or the widest of [needs] (each panel's need at this font scale). */
-    fun rightWidth(min: Float, needs: List<Float>): Float = maxOf(min, needs.maxOrNull() ?: 0f)
-
     fun keep(old: Float, now: Float, larger: Boolean): Float =
         if (old.isNaN()) now else if (larger) maxOf(old, now) else minOf(old, now)
 
@@ -244,12 +319,6 @@ private val EDGE = 12.dp
 private val GAP = 8.dp
 /** The right column's least width, every item in it as wide: the tyres, the steady readings 2×2 (at font 1.25). */
 private val RIGHT_W = 140.dp
-/** What the panels need beside their values (CompactZones.rightWidth): the 2×2 panel's padding, symbols and gap; the tyres' padding and outline. */
-private const val STATIC_PAD = 20f
-private const val STATIC_ICON = 16f
-private const val STATIC_GAP = 12f
-private const val TYRES_PAD = 20f
-private const val TYRES_CAR = 18f + 12f
 /** The right column's panels: lighter than the scene behind them, so the tyres and the readings stand out. */
 private val PANEL = Color(0xB3363C47)
 

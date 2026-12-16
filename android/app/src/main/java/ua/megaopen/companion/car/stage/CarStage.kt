@@ -163,6 +163,11 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
             // the finger on this view: it keeps its budget while other views are live (FilamentCarView still gets the touch)
             setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) graphics.touch(); false }
             onError = { _error.value = it; Log.w(TAG, "stage $name: 3D error: $it") }
+            // into the app's own log too (hu-…/run-…): the DUDU's scene build time on the main thread
+            onBuilt = { ms ->
+                val line = "stage $name: scene built in $ms ms on the main thread (${backend ?: "?"})"
+                Log.i(TAG, line); graph.boardLog.say(line)
+            }
             onTap = tap
             clearTop = this@CarStage.clearTop
             clearBottom = this@CarStage.clearBottom
