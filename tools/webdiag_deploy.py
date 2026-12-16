@@ -32,7 +32,7 @@ PROJECT = "megaopen-diag"
 
 # What the page is. A new file of the page is added here by name or it does not go.
 FILES = ["index.html", "css/app.css", "data/signals.json",
-         "js/app.js", "js/chart.js", "js/decode.js", "js/logs.js", "js/map.js", "js/mocap.js",
+         "js/app.js", "js/chart.js", "js/decode.js", "js/diagring.js", "js/logs.js", "js/map.js", "js/mocap.js",
          "js/model.js", "js/settings.js", "js/settingsui.js", "js/source.js", "js/table.js", "js/trips.js"]
 KINDS = {".html", ".css", ".js", ".json"}
 SIZE_MAX = 2 * 1024 * 1024
@@ -219,7 +219,8 @@ def main(argv=None):
     cmd = ["npx", "--yes", "wrangler@4", "pages", "deploy", out, "--project-name", a.project, "--branch", "main",
            "--commit-dirty=true"]
     print(" ".join(cmd))
-    # from the stage itself: wrangler then finds no git checkout to read a message or a name from
+    # from the stage itself. With the stage inside this checkout (dist/), wrangler still names the
+    # commit it was made from (the first deploy shows `0f28a6f` as its source): the public repo's hash.
     return subprocess.call(cmd, cwd=out, shell=(os.name == "nt"))
 
 

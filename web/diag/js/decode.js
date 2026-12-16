@@ -2,6 +2,8 @@
 // tools/gen_webdiag_signals.py from decode_defaults.inc). extract() is CanDecode::extract and
 // apply's STATE2 rule, as tools/latest_from_logs.py ported them.
 
+import { DiagRing, DIAG_GAP_MS } from "./diagring.js";
+
 export const DF_SIGNED = 1, DF_LE = 8, DF_STATE2 = 64, DF_STATE2_INV = 128, DF_HYPOTHESIS = 32;
 
 /** The stored integer of a row for a frame's bytes, or null (short frame, invalid state). */
@@ -43,6 +45,27 @@ export const EXTRA = [
       label: "Прапорець несправності ЕБУ (0x181)" },
 ];
 
+/**
+ * Rows whose field of all ones is the sender's "no value", not a reading. The board's table
+ * decodes it as a number (215 C, 87.5 C, 3276.8 deg); the page shows nothing there.
+ * Only where the rings or the table's own notes say so (the car's rings of 12..16.12):
+ *   eng_temp 0xFF (the ECU waking), clim_air_set and clim_evap 0xFF (ignition on, no climate
+ *   data yet), steering 0xFFFF (the angle sensor not ready), heater_w 31 ("31 = invalid");
+ *   out_temp and intake_temp are the same kind of byte (raw - 40), 0xFF never seen.
+ * Not here, on purpose: backlight (0xFF is "off"), fuel_counter (255 is a count), and the rows
+ * whose all-ones was never seen (rpm, speed, wheels, accelerations, battery).
+ */
+export const NO_VALUE = new Set(["eng_temp", "out_temp", "intake_temp", "clim_air_set", "clim_evap", "steering", "heater_w"]);
+
+/** A row's raw field (before scale and offset), or null on a short frame. */
+export function field(row, data, len) {
+    if (row.n < 1 || row.n > 4 || row.start + row.n > len) return null;
+    let raw = 0;
+    if (row.flags & DF_LE) for (let i = row.n - 1; i >= 0; i--) raw = raw * 256 + data[row.start + i];
+    else for (let i = 0; i < row.n; i++) raw = raw * 256 + data[row.start + i];
+    return (Math.floor(raw / 2 ** row.shift) & row.mask) >>> 0;
+}
+
 export const GAP_MS = 12000;      // a keyframe comes every 5 s: longer silence means the bus slept
 
 /**
@@ -63,16 +86,23 @@ export class Series {
             const gap = t - this._seenT > (this.gapMs || GAP_MS);
             if (!gap && val === this._last) { this._seenT = t; return; }
             if (this._seenT > this.t[this.t.length - 1]) { this.t.push(this._seenT); this.v.push(this._last); }
-            if (gap) { this.t.push(this._seenT + 1); this.v.push(NaN); }
+            if (gap && !Number.isNaN(this._last)) { this.t.push(this._seenT + 1); this.v.push(NaN); }
         }
         this.t.push(t); this.v.push(val);
         this._seenT = t; this._last = val;
         if (val < this.min) this.min = val;
         if (val > this.max) this.max = val;
     }
+    /** The sender said "no value" at t: the last value ends there and nothing is held until the next one. */
+    none(t) {
+        if (!this.t.length || Number.isNaN(this._last) || t < this._seenT) return;
+        if (this._seenT > this.t[this.t.length - 1]) { this.t.push(this._seenT); this.v.push(this._last); }
+        this.t.push(t); this.v.push(NaN);
+        this._seenT = t; this._last = NaN;
+    }
     /** Closes the series: the last value is held up to the last frame that carried it. */
     seal() {
-        if (this.t.length && this._seenT > this.t[this.t.length - 1]) { this.t.push(this._seenT); this.v.push(this._last); }
+        if (this.t.length && this._seenT > this.t[this.t.length - 1] && !Number.isNaN(this._last)) { this.t.push(this._seenT); this.v.push(this._last); }
         this.t = Float64Array.from(this.t); this.v = Float64Array.from(this.v);
         return this;
     }
@@ -113,6 +143,7 @@ export class Decoder {
         }
         this.series = new Map();
         this.ids = new Map();          // id -> frames seen
+        this.diag = new DiagRing();    // the ECUs' answers to the app's reads, from the same ring
     }
     _s(name, meta) {
         let s = this.series.get(name);
@@ -124,12 +155,19 @@ export class Decoder {
         this.ids.set(id, (this.ids.get(id) || 0) + 1);
         const rows = this.byId.get(id);
         if (rows) for (const e of rows) {
+            if (NO_VALUE.has(e.name) && field(e.row, data, len) === e.row.mask) { this.series.get(e.name)?.none(t); continue; }
             const v = extract(e.row, data, len);
             if (v === null) continue;
             const m = this.table.signals[e.name];
             this._s(e.name, { ...m, source: "can", id, hypothesis: !!(e.row.flags & DF_HYPOTHESIS), note: e.row.note })
                 .push(t, e.bool ? (v ? 1 : 0) : v / e.scale);
         }
+        this.diag.frame(t, id, data, len, (name, meta, at, v) => {
+            if (v === null) { this.series.get(name)?.none(at); return; }
+            const s = this._s(name, meta);
+            s.gapMs = DIAG_GAP_MS;
+            s.push(at, meta.bool ? (v ? 1 : 0) : v);
+        });
         const ex = this.extraById.get(id);
         if (ex) for (const x of ex) {
             if (len < x.min) continue;

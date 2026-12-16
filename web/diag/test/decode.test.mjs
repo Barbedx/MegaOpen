@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { extract, Series, Decoder, DF_SIGNED, DF_LE, DF_STATE2, DF_STATE2_INV, GAP_MS } from "../js/decode.js";
-import { table, here } from "./helpers.mjs";
+import { extract, field, Series, Decoder, NO_VALUE, DF_SIGNED, DF_LE, DF_STATE2, DF_STATE2_INV, GAP_MS } from "../js/decode.js";
+import { table, here, put, idOfSignal } from "./helpers.mjs";
 
 const row = (o) => ({ start: 0, n: 1, shift: 0, mask: 0xFF, mul: 1, div: 1, add: 0, flags: 0, ...o });
 const byName = n => table.rows.find(r => r.name === n);
@@ -78,4 +78,55 @@ test("signals.json is what the board's table gives today", t => {
     const r = spawnSync("py", ["-3", path.join(here, "..", "..", "..", "tools", "gen_webdiag_signals.py"), "--check"], { encoding: "utf8" });
     if (r.error) return t.skip("no Python launcher here");
     assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("a field of all ones is \"no value\" where the sender means it: a break, never 215 C", () => {
+    // a decoder a signal: two rows of one frame would write over each other's bytes here
+    const ds = new Map();
+    const dec = name => { if (!ds.has(name)) ds.set(name, new Decoder(table)); return ds.get(name); };
+    const frame = (t, name, value, len = 8) => dec(name).frame(t, idOfSignal(name), put(new Array(8).fill(0), name, value), len);
+    const d = { series: { get: name => dec(name).series.get(name) } };
+    const row = n => table.rows.find(r => r.name === n);
+    // the marker is the row's whole field: 0xFF, 0xFFFF, 31 of 5 bits
+    assert.equal(field(row("eng_temp"), put(new Array(8).fill(0), "eng_temp", 215), 8), 0xFF);
+    assert.equal(field(row("steering"), put(new Array(8).fill(0), "steering", 3276.8), 8), 0xFFFF);
+    assert.equal(field(row("heater_w"), put(new Array(8).fill(0), "heater_w", 3100), 8), 31);
+    assert.equal(field(row("eng_temp"), [1, 2], 0), null);
+    for (const name of ["eng_temp", "out_temp", "intake_temp", "clim_air_set", "clim_evap", "steering", "heater_w"]) {
+        assert.ok(NO_VALUE.has(name), name);
+        const m = table.signals[name], r = row(name), ok = name === "heater_w" ? 1000 : name === "steering" ? 12.5 : 20;
+        const none = (r.mask * r.mul / (r.div || 1) + r.add) / 10 ** m.dec;          // what the table would make of all ones
+        frame(1000, name, ok); frame(2000, name, ok); frame(3000, name, none); frame(4000, name, none); frame(5000, name, ok + (name === "heater_w" ? 100 : 1));
+    }
+    // these keep their all-ones: it is a reading
+    frame(1000, "backlight", 100); frame(3000, "backlight", 255);
+    frame(1000, "fuel_counter", 254); frame(3000, "fuel_counter", 255);
+    for (const x of ds.values()) for (const s of x.series.values()) s.seal();
+    for (const name of NO_VALUE) {
+        const s = d.series.get(name);
+        assert.notEqual(s.at(2500), null, name + " holds until the marker");
+        assert.equal(s.at(3000), null, name + " at the marker");
+        assert.equal(s.at(4500), null, name + " while it lasts");
+        assert.notEqual(s.at(5000), null, name + " back");
+        const r = row(name), marker = (r.mask * r.mul / (r.div || 1) + r.add) / 10 ** table.signals[name].dec;
+        assert.ok(s.max < marker, `${name}: ${marker} is never a value (max ${s.max})`);
+        assert.equal([...s.v].filter(Number.isNaN).length, 1, name + ": two markers in a row are one break");
+    }
+    assert.equal(d.series.get("eng_temp").max, 21);
+    assert.equal(d.series.get("backlight").at(3000), 255);
+    assert.equal(d.series.get("fuel_counter").at(3000), 255);
+    // a marker before any value makes no series; two in a row make one break
+    const e = new Decoder(table);
+    e.frame(1000, idOfSignal("eng_temp"), put(new Array(8).fill(0), "eng_temp", 215), 8);
+    assert.equal(e.series.has("eng_temp"), false);
+});
+
+test("a series ends at a marker and starts again", () => {
+    const s = new Series("x", {});
+    s.none(50);                                                                  // nothing yet
+    s.push(100, 5); s.push(200, 5); s.none(300); s.none(400); s.push(500, 7); s.none(600);
+    s.seal();
+    assert.deepEqual([...s.t], [100, 200, 300, 500, 600]);
+    assert.deepEqual([...s.v].map(v => (Number.isNaN(v) ? "none" : v)), [5, 5, "none", 7, "none"]);
+    assert.deepEqual([s.at(250), s.at(300), s.at(450), s.at(550), s.at(700)], [5, null, null, 7, null]);
 });

@@ -78,6 +78,36 @@ export function classify(tag, lvl, text) {
     return null;
 }
 
+const PARAM = /(?:^|[:\s])([a-z][a-z0-9_]*) ([0-9A-Fa-f]{4,6})(?: \(all\))?(?: \d+\/\d+)?: (.+)$/;
+
+/**
+ * Companion's parameter lines (diag/poll/ParamLog.kt, feat/misfire-rate): `<ecu> <request>[ (all)]
+ * [ n/m]: name=value unit; name=value`, with `;`, `=` and `\` escaped by a backslash.
+ * Returns {ecu, req, values: [[name, number, unit]]} (the values that are numbers) or null.
+ */
+export function paramLine(text) {
+    const m = PARAM.exec(text);
+    if (!m || !m[3].includes("=")) return null;
+    const values = [];
+    let part = "", parts = [];
+    for (let i = 0; i < m[3].length; i++) {
+        const c = m[3][i];
+        if (c === "\\" && i + 1 < m[3].length) { part += c + m[3][++i]; continue; }
+        if (c === ";") { parts.push(part); part = ""; continue; }
+        part += c;
+    }
+    parts.push(part);
+    for (const p of parts) {
+        let eq = -1;
+        for (let i = 0; i < p.length; i++) { if (p[i] === "\\") { i++; continue; } if (p[i] === "=") { eq = i; break; } }
+        if (eq < 1) continue;
+        const un = s => s.replace(/\\(.)/g, "$1").trim();
+        const name = un(p.slice(0, eq)), v = /^(-?\d+(?:[.,]\d+)?)(?:\s+(.*))?$/.exec(un(p.slice(eq + 1)));
+        if (name && v) values.push([name, +v[1].replace(",", "."), v[2] || ""]);
+    }
+    return values.length ? { ecu: m[1], req: m[2].toUpperCase(), values } : null;
+}
+
 /** The text of a board [app] line without its stamp, and the stamp ("MM-dd HH:mm:ss") or "". */
 export function appLine(text) {
     const s = APP_STAMP.exec(text);
