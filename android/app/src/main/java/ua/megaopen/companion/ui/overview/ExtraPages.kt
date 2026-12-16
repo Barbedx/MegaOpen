@@ -25,6 +25,13 @@ import kotlin.math.roundToInt
  * is always the same six slots in the same order; a signal the frame lacks is «—» in its place.
  */
 internal object ExtraPages {
+    /**
+     * The width probe's number for every slot: at least as long as any slot's widest value in either
+     * language (tabular digits, so the length decides): «65535» min, «999,9» L/100, «+1,60» bar, «-40» °C.
+     * The labels need no sample: the probe draws the real ones. Pure: CompactTest.
+     */
+    const val SAMPLE = "-88,88"
+
     /** Pages in all, the steady one first. */
     const val COUNT = 3
 
@@ -68,8 +75,8 @@ internal fun ExtraColumn(page: Int, values: Map<String, Double>, modifier: Modif
         for (s in ExtraPages.slots(page, values)) {
             val c = if (s.number == "—") Palette.Muted else Palette.Ink
             Text(stringResource(s.label), color = Palette.InkDim, fontSize = 11.sp, maxLines = 1)
-            // sample: the widest a slot's number gets, for the width probe
-            Text((if (sample) "-88,88" else s.number) + " " + stringResource(s.unit), color = c, fontSize = 15.sp, style = TNUM, maxLines = 1,
+            // sample: the widest a slot's number gets, for the width probe (ExtraPages.SAMPLE)
+            Text((if (sample) ExtraPages.SAMPLE else s.number) + " " + stringResource(s.unit), color = c, fontSize = 15.sp, style = TNUM, maxLines = 1,
                 textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
         }
     }

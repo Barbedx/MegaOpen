@@ -204,4 +204,16 @@ class CompactTest {
         assertEquals(1, ExtraPages.turn(0, 1)); assertEquals(2, ExtraPages.turn(1, 1)); assertEquals(0, ExtraPages.turn(2, 1))
         assertEquals(2, ExtraPages.turn(0, -1))
     }
+
+    @Test fun theExtraPagesProbeSampleIsAtLeastAsLongAsAnyValue() {
+        // each slot at the top of the board's range for it (Signals.cpp), both signs where it has them
+        val tops = mapOf(Sig.INTAKE_TEMP to -40.0, Sig.OIL_LEVEL to 15.0, Sig.THROTTLE to 100.0, Sig.FUEL_RATE to 999.9,
+            Sig.BATT_V to 15.9, Sig.BOOST to -0.99, Sig.CONS_INST to 999.9, Sig.CONS_AVG to 999.9, Sig.AVG_SPEED to 655.35,
+            Sig.TRIP_MIN to 65535.0, Sig.ACCEL_LAT to -1.99, Sig.YAW_RATE to -99.9)
+        for (lang in listOf("uk-UA", "en-US")) {
+            Locale.setDefault(Locale.forLanguageTag(lang))
+            for (page in 1..2) for (slot in ExtraPages.slots(page, tops))
+                assertTrue("$lang page $page: «${slot.number}» longer than the sample", slot.number.length <= ExtraPages.SAMPLE.length)
+        }
+    }
 }
