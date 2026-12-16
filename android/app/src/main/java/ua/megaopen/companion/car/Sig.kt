@@ -38,6 +38,13 @@ object Sig {
     /** The climate's: the cabin (the climate ECU's `21 C1`, °C) and outside (`0x60D`, °C). */
     const val CABIN_TEMP = "cabin_temp"
     const val OUT_TEMP = "out_temp"
+    /** The compact overview's extra pages: the intake air (°C), the fuel flow (L/h), the trip computer's. */
+    const val INTAKE_TEMP = "intake_temp"
+    const val FUEL_RATE = "fuel_rate"
+    const val CONS_INST = "cons_inst"
+    const val CONS_AVG = "cons_avg"
+    const val AVG_SPEED = "avg_speed"
+    const val TRIP_MIN = "trip_min"
     const val ACCEL_LAT = "accel_lat"
     const val YAW_RATE = "yaw_rate"
     const val HEATER_W = "heater_w"
@@ -64,6 +71,7 @@ object Sig {
         SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
         REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V, CABIN_TEMP, OUT_TEMP,
+        INTAKE_TEMP, FUEL_RATE, CONS_INST, CONS_AVG, AVG_SPEED, TRIP_MIN,
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
         FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER,
     ) + WHEELS + BOOST

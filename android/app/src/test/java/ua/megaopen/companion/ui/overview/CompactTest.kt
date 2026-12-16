@@ -183,4 +183,25 @@ class CompactTest {
         assertTrue("the car's right reserve covers the scaled column", right >= (f.rightW + edge) * f.scale / avail - 1e-6f)
         assertTrue("and is not the unscaled one (which would push the car too far)", right < (f.rightW + edge) / avail)
     }
+
+    @Test fun theExtraPagesAreAlwaysTheirSixSlots() {
+        for (page in 1..2) {
+            val none = ExtraPages.slots(page, emptyMap())
+            assertEquals(6, none.size)
+            assertTrue(none.all { it.number == "—" })   // nothing hidden: «—» in each place
+            assertEquals(none.map { it.label }, ExtraPages.slots(page, mapOf(Sig.BOOST to 0.5, Sig.ACCEL_LAT to 0.1)).map { it.label })
+        }
+        val engine = ExtraPages.slots(1, mapOf(Sig.INTAKE_TEMP to 31.6, Sig.OIL_LEVEL to 9.0, Sig.THROTTLE to 12.4,
+            Sig.FUEL_RATE to 1.24, Sig.BATT_V to 14.08, Sig.BOOST to 0.571))
+        assertEquals(listOf("32", "9", "12", "1,2", "14,1", "+0,57"), engine.map { it.number })
+        val trip = ExtraPages.slots(2, mapOf(Sig.CONS_INST to 7.84, Sig.CONS_AVG to 8.1, Sig.AVG_SPEED to 41.6,
+            Sig.TRIP_MIN to 23.0, Sig.ACCEL_LAT to -0.123, Sig.YAW_RATE to 4.56))
+        assertEquals(listOf("7,8", "8,1", "42", "23", "-0,12", "+4,6"), trip.map { it.number })
+        assertEquals(emptyList<ExtraPages.Slot>(), ExtraPages.slots(0, emptyMap()))   // page 0 is the steady column
+    }
+
+    @Test fun pagesTurnRound() {
+        assertEquals(1, ExtraPages.turn(0, 1)); assertEquals(2, ExtraPages.turn(1, 1)); assertEquals(0, ExtraPages.turn(2, 1))
+        assertEquals(2, ExtraPages.turn(0, -1))
+    }
 }
