@@ -14,6 +14,10 @@
   <div class="brand">MegaOpen <span>діагностика з логів</span></div>
   <button id="srcBtn" class="chip" title="Звідки логи"></button>
   <select id="device" title="Плата" hidden></select>
+  <div class="seg" role="group" aria-label="Розділ">
+    <button id="viewLogs" class="on">Логи</button>
+    <button id="viewSettings" title="Файли налаштувань у репозиторії логів">Налаштування</button>
+  </div>
   <div class="range" id="range"></div>
   <div class="grow"></div>
   <div class="seg" role="group" aria-label="Графіки">
@@ -26,7 +30,8 @@
   <button id="older" title="Дочитати старіші завантаження плати">Старіші…</button>
 </header>
 <div id="status" class="status" hidden></div>
-<main>
+<section id="settingsView" class="setview" hidden></section>
+<main id="logsView">
   <aside>
     <section class="trips">
       <h2>Поїздки</h2>
@@ -90,7 +95,8 @@
       <legend>GitHub (приватний репозиторій логів)</legend>
       <label>Репозиторій <input id="ghRepo" placeholder="власник/megaopen-logs" autocomplete="off" spellcheck="false"></label>
       <label>Токен <input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
-      <p class="dim">Fine-grained token лише на цей репозиторій, права «Contents: Read-only». Він лишається в цьому браузері
+      <p class="dim">Fine-grained token лише на цей репозиторій: «Contents: Read-only» для перегляду,
+        «Read and write», якщо хочеш зберігати налаштування зі сторінки. Він лишається в цьому браузері
         (localStorage) і йде тільки на api.github.com. Прочитані файли кешуються в браузері.</p>
       <div class="row"><button id="ghGo" value="github">Відкрити з GitHub</button><button id="forget" type="button" class="ghost">Забути токен і кеш</button></div>
     </fieldset>
@@ -101,6 +107,19 @@
     </fieldset>
     <p id="srcErr" class="err" hidden></p>
     <div class="row end"><button value="cancel" class="ghost">Закрити</button></div>
+  </form>
+</dialog>
+<dialog id="saveDlg">
+  <form method="dialog">
+    <h2>Було → стане</h2>
+    <div class="difftbl"><table class="plain" id="saveDiff"></table></div>
+    <label class="col">Повідомлення коміту<textarea id="saveMsg" rows="7" spellcheck="false"></textarea></label>
+    <p id="saveNote" class="dim"></p>
+    <div class="row end">
+      <button id="saveFile" class="ghost" type="button">Завантажити файл</button>
+      <button value="cancel" class="ghost">Скасувати</button>
+      <button id="saveGo" class="primary">Закомітити в GitHub</button>
+    </div>
   </form>
 </dialog>
 <script type="module" src="js/app.js"></script>

@@ -8,6 +8,7 @@ import { Series } from "./decode.js";
 import { Timeline, clock, day, fmt, unitOf, isDigital } from "./chart.js";
 import { Pivot, LogView, parseFilter, pivotRows, pivotCsv } from "./table.js";
 import { TrackMap } from "./map.js";
+import { SettingsView } from "./settingsui.js";
 
 const $ = id => document.getElementById(id);
 const PALETTE = ["#4c9bff", "#ff7b54", "#3fc380", "#e5c13a", "#c77dff", "#2ec4c6", "#ff5d8f", "#9aa8b8", "#b5d33d", "#f29e4c"];
@@ -16,10 +17,10 @@ const BOOTS_FIRST = 6, BYTES_FIRST = 16e6;
 
 const st = {
     table: null, source: null, inv: null, board: null, read: new Map(), runs: new Map(), ds: null,
-    selected: [], colors: new Map(), overlay: false, tab: "pivot", marker: null, hover: null, raw: [],
+    selected: [], colors: new Map(), overlay: false, tab: "pivot", view: "logs", marker: null, hover: null, raw: [],
     closed: new Set(),
 };
-let tl, pivot, logv, map;
+let tl, pivot, logv, map, setv;
 
 // ---- the address ----
 
@@ -27,7 +28,8 @@ function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
     return { sig: h.get("sig")?.split(",").filter(Boolean), t0: +h.get("t0") || null, t1: +h.get("t1") || null, c: +h.get("c") || null,
              tab: h.get("tab"), ov: h.get("ov") === "1", trip: h.get("trip"), boots: +h.get("boots") || 0, from: +h.get("from") || 0,
-             raw: h.get("raw")?.split(",").filter(Boolean) || [], step: h.get("step"), filter: h.get("filter") };
+             raw: h.get("raw")?.split(",").filter(Boolean) || [], step: h.get("step"), filter: h.get("filter"),
+             view: h.get("view"), set: h.get("set"), review: h.get("review") === "1" };
 }
 let hashTimer = 0;
 function writeHash() {
@@ -39,6 +41,7 @@ function writeHash() {
         if (st.marker !== null) h.set("c", Math.round(st.marker));
         if (st.overlay) h.set("ov", "1");
         if (st.tab !== "pivot") h.set("tab", st.tab);
+        if (st.view === "settings") h.set("view", "settings");
         if (st.raw.length) h.set("raw", st.raw.join(","));
         const nos = [...st.read.values()].filter(r => String(r.unit).startsWith("boot:")).map(r => r.no);
         if (nos.length && nos.length === st.read.size) h.set("from", Math.min(...nos));
@@ -80,6 +83,11 @@ async function connect(source) {
     sel.value = st.board.name;
     const h = readHash();
     await loadMore(h.from ? { from: h.from } : { count: h.boots || BOOTS_FIRST });
+    if (h.view === "settings") {
+        // set=path:value;path:value proposes changes from a link; nothing is saved without the dialog
+        const propose = h.set ? Object.fromEntries(h.set.split(";").map(x => { const i = x.indexOf(":"); return [x.slice(0, i), x.slice(i + 1)]; })) : null;
+        showView("settings", propose, h.review);
+    }
 }
 
 /**
@@ -149,6 +157,20 @@ function rebuild() {
         if (tr) zoomTrip(tr); else tl.setView(st.ds.t0, st.ds.t1);
     } else if (keep) tl.setView(keep[0], keep[1]);
     setMarker(st.marker, false);
+}
+
+// ---- the two views ----
+
+function showView(name, propose = null, review = false) {
+    st.view = name;
+    $("logsView").hidden = name !== "logs";
+    $("settingsView").hidden = name !== "settings";
+    $("viewLogs").classList.toggle("on", name === "logs");
+    $("viewSettings").classList.toggle("on", name === "settings");
+    for (const id of ["range", "modeSplit", "modeOver", "prevTrip", "nextTrip", "fit", "older"]) $(id).hidden = name !== "logs";
+    if (name === "settings") setv.open(propose, review).catch(fail);
+    else tl?.draw();
+    writeHash();
 }
 
 // ---- drives ----
@@ -438,6 +460,9 @@ async function start() {
     pivot = new Pivot($("pivot"), { onPick: t => setMarker(t, false) });
     logv = new LogView($("log"), { onPick: t => setMarker(t, false) });
     map = new TrackMap($("map"), { onPick: t => setMarker(t) });
+    setv = new SettingsView($("settingsView"), $("saveDlg"), { source: () => st.source, board: () => st.board, status });
+    $("viewLogs").onclick = () => showView("logs");
+    $("viewSettings").onclick = () => showView("settings");
 
     $("srcBtn").onclick = () => openDialog();
     $("srcBtn").textContent = "Джерело…";
@@ -451,7 +476,10 @@ async function start() {
     };
     $("forget").onclick = async () => { await forgetAll(); $("ghToken").value = ""; $("srcErr").hidden = false; $("srcErr").textContent = "Токен і кеш логів у цьому браузері стерто."; };
     $("dirPick").onchange = e => { if (!e.target.files.length) return; $("srcDlg").close(); connect(new FilesSource(e.target.files)).catch(fail); };
-    $("device").onchange = e => { st.board = st.inv.boards.find(b => b.name === e.target.value); st.read.clear(); st.ds = null; loadMore().catch(fail); };
+    $("device").onchange = e => {
+        st.board = st.inv.boards.find(b => b.name === e.target.value); st.read.clear(); st.ds = null;
+        loadMore().then(() => { if (st.view === "settings") setv.open(); }).catch(fail);
+    };
     $("older").onclick = () => loadMore().catch(fail);
     $("fit").onclick = () => tl.setView(st.ds.t0, st.ds.t1);
     $("prevTrip").onclick = () => stepTrip(-1);

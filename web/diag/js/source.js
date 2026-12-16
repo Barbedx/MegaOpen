@@ -18,6 +18,27 @@ export class GitHubSource {
         }
         return r;
     }
+    /**
+     * Commits one file (the contents API): `sha` is the blob the edit started from, so a copy
+     * changed meanwhile is refused, never overwritten. Returns {sha (the new blob), commit, url}.
+     */
+    async write(path, text64, sha, message) {
+        if (!this.branch) await this.about();
+        this.calls++;
+        const r = await fetch(`${API}/repos/${this.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, {
+            method: "PUT",
+            headers: { Authorization: "Bearer " + this.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
+            body: JSON.stringify({ message, content: text64, sha, branch: this.branch }),
+        });
+        if (!r.ok) {
+            const why = r.status === 409 || r.status === 422 ? "файл на GitHub змінився, поки ти редагував: онови сторінку й повтори"
+                : r.status === 403 || r.status === 404 ? "токен не має права запису (потрібно «Contents: Read and write» на цей репозиторій)"
+                : r.status === 401 ? "токен не прийнято" : "GitHub не прийняв коміт";
+            throw new Error(`${why} (HTTP ${r.status})`);
+        }
+        const j = await r.json();
+        return { sha: j.content.sha, commit: j.commit.sha, url: j.commit.html_url };
+    }
     /** {private, branch}: the page warns when the repository is public. */
     async about() {
         const j = await (await this._get(`${API}/repos/${this.repo}`)).json();

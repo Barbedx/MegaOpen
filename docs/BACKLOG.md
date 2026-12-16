@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — since 2.0 nobody syncs the board's settings or the car file
+  with GitHub; the copies in megaopen-logs are stale.** `mo-4580/config/settings.json`
+  says `"fw": "1.23.4"` (last commit 2026-12-14, the board's own over WiFi),
+  `car.json` is from 2026-12-13; `src/net/CfgSync` is not in master, and
+  Companion's `cloud/AppSync.kt` carries `config/app.json` only (`PATH`).
+  The owner's task #57 (switch `huBright`, `autoTime` from a page at home)
+  has no path today. Tasks C6, C7 in `docs/web-diag/BACKLOG.md`; the page
+  shows both files read-only. Also there: `AppSync.decide` lets the app's
+  copy overwrite a GitHub edit with no log line when both changed (C8).
+
 - **2026-12-16 — the logs as data (found building the diagnostic page,
   `web/diag`): repeats, and what is missing to rebuild a drive offline.**
   Measured on mo-4580 boots 2151..2157 and the 1.23.x folders; the tables and

@@ -19,7 +19,7 @@ const dec = new TextDecoder("utf-8");
 export function inventory(list) {
     const boards = new Map(), hus = new Map();
     const board = name => {
-        if (!boards.has(name)) boards.set(name, { name, boots: new Map(), caps: new Map() });
+        if (!boards.has(name)) boards.set(name, { name, boots: new Map(), caps: new Map(), config: {} });
         return boards.get(name);
     };
     for (const f of list) {
@@ -33,6 +33,8 @@ export function inventory(list) {
             boots.get(no).bytes += f.size || 0;
             continue;
         }
+        m = /^(mo-[^/]+)\/config\/(app|settings|car)\.json$/.exec(f.path);
+        if (m) { board(m[1]).config[m[2]] = f; continue; }
         m = /^(mo-[^/]+)\/cap\/(\d+)\/[^/]+\.bin$/.exec(f.path);
         if (m) {
             const caps = board(m[1]).caps, no = +m[2];
@@ -55,7 +57,7 @@ export function inventory(list) {
     for (const b of boards.values()) {
         const boots = [...b.boots.values()].sort((x, y) => x.no - y.no), caps = [...b.caps.values()].sort((x, y) => x.session - y.session);
         for (const u of [...boots, ...caps]) { u.can.sort(byPath); u.log.sort(byPath); }
-        out.boards.push({ name: b.name, boots, caps, units: [...caps, ...boots.filter(x => x.can.length)] });
+        out.boards.push({ name: b.name, boots, caps, config: b.config, units: [...caps, ...boots.filter(x => x.can.length)] });
     }
     for (const [name, runs] of hus) {
         const list = [...runs.values()].sort((a, b) => (a.day + a.run < b.day + b.run ? -1 : 1));

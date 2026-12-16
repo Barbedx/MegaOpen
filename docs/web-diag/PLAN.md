@@ -32,8 +32,10 @@ web/diag/js/mocap.js    the capture reader (third after the board's and tools/ca
           chart.js      the timeline canvas: axis, lanes, panes, cursor, zoom
           table.js      pivot and log tables (only the rows on screen are drawn)
           map.js        the GPS track
+          settings.js   the config files: who syncs what, app.json's schema, checks, the difference, the commit's words
+          settingsui.js the «Налаштування» view
           app.js        state, the address' #..., wiring
-web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (34 tests)
+web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (42 tests)
 web/diag/tools/inspect.mjs      the dataset of a real checkout as text
 web/diag/tools/make_demo.mjs    a made-up drive with GPS in the repository's layout
 tools/gen_webdiag_signals.py    the board's table -> signals.json (--check)
@@ -60,6 +62,28 @@ tools/webdiag_deploy.py         the page's files staged, checked, sent to Cloudf
 - Data: the boots read, every CAN id of the ring, any raw byte as a chart.
 - The address keeps the view: a link reopens the same drive, signals, cursor.
 
+## Settings (owner, 2026-12-16: "an editor of the settings too, they sync through git")
+
+What syncs, read from the code (2.0.x):
+
+| file in `<board>/config/` | written by | taken back by | on the page |
+| --- | --- | --- | --- |
+| `app.json` (Companion's settings) | Companion (`cloud/AppSync.kt`) | Companion: at start, every 10 min, 60 s after a change in the app. GitHub's copy is taken unless the app's own settings changed too since the last agreement (then the app's go up). A file wrong anywhere changes nothing (`SettingsFile.decode`) | a form: groups, descriptions, types and limits as the app reads them; "was -> will be"; a commit |
+| `settings.json` (the board's NVS) | the board itself over WiFi, up to 1.23.x (`src/net/CfgSync`, gone in 2.0) | nobody since 2.0 | read-only rows, with the reason |
+| `car.json` (bindings, formulas, rules) | the same | nobody since 2.0 | read-only rows |
+
+So the owner's wish for the board's switches (task #57) needs Companion to
+carry them: backlog C6. Nothing was invented on the page for it.
+
+The commit is one `PUT /repos/<repo>/contents/<path>` with the blob sha the
+edit started from: a copy changed meanwhile is refused (409), never
+overwritten. It needs a token with "Contents: Read and write"; with a
+read-only token, a folder or the local server the page shows the difference
+and offers the file to download. The message says what changed
+(`mo-XXXX config/app.json: volume: 100 -> 80`, then every key). Keys the page
+does not know stay in the file as they were. `#view=settings&set=volume:80&review=1`
+opens the difference from a link; nothing is saved without the dialog.
+
 ## Checked on the real logs (mo-4580, 2026-12-12..16)
 
 - 14 units (10 capture sessions of 1.23.x, 4 ring boots of 2.0.x): 12 drives.
@@ -82,7 +106,7 @@ stays in the browser until «Забути токен і кеш» (owner's choice
 
 | step | what |
 | --- | --- |
-| stage | a new folder `dist/web-diag-site/` filled by name: `index.html`, `css/app.css`, `js/*.js` (10 modules), `data/signals.json`, and `_headers` (CSP, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Robots-Tag: noindex`). 14 files, ~160 kB. Tests, tools and docs do not go |
+| stage | a new folder `dist/web-diag-site/` filled by name: `index.html`, `css/app.css`, `js/*.js` (12 modules), `data/signals.json`, and `_headers` (CSP, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Robots-Tag: noindex`). 16 files, ~190 kB. Tests, tools and docs do not go |
 | check | the folder is read back whole and refused if it holds any other file or kind of file, a GitHub token, a capture (`MOCAP` / `MOBB`), a board or Companion log line, a GPS row; with `--logs <checkout>` also any device folder name of that checkout or any file equal to one of its files |
 | send | only with `--deploy`: `npx wrangler pages deploy <folder> --project-name megaopen-diag --branch main`, run from the folder itself, so wrangler reads no git checkout |
 

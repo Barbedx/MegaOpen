@@ -29,6 +29,9 @@ the bottom.
 | W18 | the made-up dataset served with the page as "Демо" | `web/diag/tools/make_demo.mjs` makes it |
 | W19 | English words (the page is Ukrainian only) | |
 | W20 | a light theme switch (today it follows the system) | |
+| W21 | the board's settings editable on the page: the form from the board's own registry (`src/cfg/SettingsRegistry.cpp`: a generated `data/board-settings.json` with types, ranges, groups, as `signals.json` is made) | waits for C6: today `config/settings.json` is a copy nobody reads; the page shows it read-only |
+| W22 | after a commit, show whether Companion took it: the file's next commit by the app, or its `cloud: app settings taken from GitHub` line in the head unit's log | the page only says it was committed |
+| W23 | `car.json` as more than rows: bindings, formulas and rules in their own tables | waits for C7's answer on where the car file lives in 2.0 |
 
 ## F: firmware (through the architect)
 
@@ -54,6 +57,10 @@ the bottom.
 | C3 | a read's result as one short line; the values themselves are on the ring | M5 |
 | C4 | upload `config/tables/<hash>.json` once per table hash | M3, with F4 |
 | C5 | the refuel rule of f75a3897 released; drop the journal entry `20261216-160414_refuel` (the slosh) | R9 |
+| C6 | **the board's settings through GitHub** (owner, task #57: "switch huBright, autoTime at home"): Companion keeps `<board>/config/settings.json` in step with the board's `/api/settings` (over the link's HTTP_REQ), both ways, by AppSync's rule (the last agreed text and sha). Today (2.0.x) nobody does: `AppSync` carries `config/app.json` only, the board has no WiFi and no token, `src/net/CfgSync` is gone; the file in the repository is the board's own last upload (fw 1.23.4, 2026-12-14) | the page's «Плата» file is read-only until then (W21) |
+| C7 | say where the car file (`config/car.json`: bindings, formulas, rules) lives in 2.0 and who syncs it; the copy in the repository is from 2026-12-13 | W23 |
+| C8 | when GitHub's `app.json` changed and the app's own settings changed too, the app's copy wins and overwrites GitHub's with no word (`AppSync.decide`): log one line naming the keys of GitHub's copy that were dropped | an edit from the page can vanish silently |
+| C9 | a check of `app.json` on demand (a button, or when the link comes up), not only at start and every 10 min | a change from the page takes up to 10 min |
 
 ## Done
 
@@ -63,3 +70,6 @@ the bottom.
   check, `wrangler pages deploy`); 34 tests. Not deployed.
 - 2026-12-16: fuel from the ECU's counter: `fuel_used` (L), `fuel_rate` (L/h over 5 s),
   `fuel_per100` (from 10 km/h), litres and L/100 km in the drive list; 35 tests.
+- 2026-12-16: «Налаштування»: `config/app.json` as a form by Companion's own rules (types, limits,
+  enums), "was -> will be", a commit through the GitHub API; `settings.json` and `car.json`
+  read-only with the reason. 42 tests.
