@@ -23,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -116,7 +119,8 @@ fun OverviewScreen(graph: AppGraph) {
  *  - the right edge, one column of what is always there, each in its place, nothing coming or
  *    going (owner, 2026-12-16: "поділити, де статичні, а де звичайні … воно ж усе скаче"): the
  *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
- *    the battery, the cabin and outside ([Statics]; «—» where the frame has none);
+ *    the battery, the cabin and outside ([Statics]; «—» where the frame has none); swiped, two more
+ *    pages of six fixed slots each ([ExtraPages]: «Мотор», «Поїздка й динаміка»), dots by the buttons;
  *  - the bottom: what switches on and off, one row (the lamps, the heater while it heats, a door:
  *    CarHud's chips; its height kept even when empty), and under it the action line, one line
  *    that runs only when it does not fit;
@@ -142,6 +146,9 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     val stage = LocalCarStage.current
     val note = stage?.let { stageNote(it, frame) }
     val report by rememberUpdatedState(onClear)
+    // the page of the right column (0: the steady readings; 1, 2: ExtraPages), kept while the window lives
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val onPage: (Int) -> Unit = { d -> page = ExtraPages.turn(page, d) }
     // NaN until measured: no fit is said before all three zones have their place (no jump at start)
     var leftBottom by remember { mutableFloatStateOf(Float.NaN) }
     var rightLeft by remember { mutableFloatStateOf(Float.NaN) }
@@ -184,15 +191,20 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
                 BoostGraph(graph.history, frame?.values, small = true, Modifier.fillMaxWidth(), glass = glass, bare = short)
             }
         }
-        val right: @Composable (Boolean, Modifier) -> Unit = { sample, m ->
+        // [p]: the page to draw; [sample]: the extra pages with their widest values (the width probe)
+        val right: @Composable (Int, Boolean, Modifier) -> Unit = { p, sample, m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(GAP)) {
                 Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Dots(ExtraPages.COUNT, p, Modifier.padding(end = 6.dp), dot = 6.dp)
                     // the probe with the update mark shown: it comes later, and must not widen a column measured without it
                     HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, if (sample) CompactProbe.UPDATE else UpdateMark.of(update),
                         { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 32.dp)
                 }
-                TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
-                Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
+                if (p == 0) {
+                    TyresMini(live, Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(vertical = 8.dp))
+                    Statics(frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp))
+                } else ExtraColumn(p, frame?.values.orEmpty(), Modifier.fillMaxWidth().background(PANEL, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp), sample = sample)
             }
         }
         val telltales: @Composable (Modifier) -> Unit = { m -> Telltales(frame?.state, frame?.values.orEmpty(), m) }
@@ -208,7 +220,8 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
                     subcompose(slot to key, part).maxOfOrNull { it.maxIntrinsicWidth(cs.maxHeight) }?.toDp()?.value ?: 0f
                 CompactFit.decide(
                     avail = cs.maxWidth.toDp().value,
-                    rightNeed = need("right") { right(true, Modifier) },
+                    // the widest of the three pages: turning a page never refits the car
+                    rightNeed = (0 until ExtraPages.COUNT).maxOf { p -> need("right$p") { right(p, true, Modifier) } },
                     leftFull = need("leftFull") { left(false, true, Modifier) },
                     leftShort = need("leftShort") { left(true, true, Modifier) },
                     bottomNeed = need("bottom") { telltales(Modifier) },
@@ -219,9 +232,9 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
                 // smaller everything when even the short words do not fit (fit.scale < 1): one density for all zones
                 CompositionLocalProvider(LocalDensity provides Density(d.density * fit.scale, d.fontScale)) {
                     Box(Modifier.fillMaxSize()) {
-                        left(fit.short, false, Modifier.align(Alignment.TopStart).padding(start = EDGE, top = EDGE).width(fit.leftW.dp)
+                        left(fit.short, false, Modifier.align(Alignment.TopStart).swipePages(onPage).padding(start = EDGE, top = EDGE).width(fit.leftW.dp)
                             .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) })
-                        right(false, Modifier.align(Alignment.TopEnd).padding(end = EDGE, top = EDGE).width(fit.rightW.dp)
+                        right(page, false, Modifier.align(Alignment.TopEnd).swipePages(onPage).padding(end = EDGE, top = EDGE).width(fit.rightW.dp)
                             .onGloballyPositioned { c -> if (widePx > 0) rightLeft = CompactZones.keep(rightLeft, (c.boundsInParent().left / widePx).coerceIn(0f, 1f), larger = false) })
                         // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
                         // goes off), the action line under it
@@ -313,6 +326,15 @@ internal object CompactZones {
 
 /** [CompactOverview]'s action line slot: the line (40) and its margin, reserved with or without a line. */
 private val ACTION_SLOT = 48.dp
+
+/** A horizontal swipe of at least [SWIPE] turns the page: [turn] −1 (to the right) or +1 (to the left). */
+private fun Modifier.swipePages(turn: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    var dx = 0f
+    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+        if (kotlin.math.abs(dx) > SWIPE.toPx()) turn(if (dx < 0) 1 else -1)
+    }) { change, d -> change.consume(); dx += d }
+}
+private val SWIPE = 40.dp
 
 /** [CompactOverview]'s grid: the margin at both sides and the top, the gap between items. */
 private val EDGE = 12.dp

@@ -30,4 +30,27 @@
     <string name="ov_lamp_boot">Багажник</string>
     <string name="ov_lamp_lights">Світло</string>
     <string name="ov_track">Трек</string>
+    <string name="pg_intake">Впуск</string>
+    <string name="pg_oil">Олива</string>
+    <string name="pg_throttle">Газ</string>
+    <string name="pg_fuel_rate">Паливо</string>
+    <string name="pg_batt">Напруга</string>
+    <string name="pg_boost">Наддув</string>
+    <string name="pg_cons">Витрата</string>
+    <string name="pg_cons_avg">Сер. витрата</string>
+    <string name="pg_avg_speed">Сер. швидкість</string>
+    <string name="pg_trip_time">У дорозі</string>
+    <string name="pg_lat_g">Бокове g</string>
+    <string name="pg_yaw">Рискання</string>
+    <string name="unit_c">°C</string>
+    <string name="unit_oil">/15</string>
+    <string name="unit_pct">%</string>
+    <string name="unit_lh">л/год</string>
+    <string name="unit_l100">л/100</string>
+    <string name="unit_min">хв</string>
+    <string name="unit_g">g</string>
+    <string name="unit_dps">°/с</string>
+    <string name="pg_engine">Мотор</string>
+    <string name="pg_trip">Поїздка й динаміка</string>
+    <string name="pg_main">Головне</string>
 </resources>
