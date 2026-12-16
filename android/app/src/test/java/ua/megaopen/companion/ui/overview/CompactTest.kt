@@ -155,4 +155,32 @@ class CompactTest {
         assertTrue("the right reserve covers the column", right >= (140f + 12f) / 441f)
         // with that reserve ClearTop keeps the car left of it: ClearTopTest.theCarStaysLeftOfA140dpColumn
     }
+
+    @Test fun theWidthProbeDrawsTheWidestEachSlotShows() {
+        // the fit is measured once per window size: the probe's samples must be at least as wide as any live value
+        assertTrue(CompactProbe.SPEED.length >= "300".length)          // km/h, three digits at most
+        assertTrue(CompactProbe.RPM.length >= "8000".length)           // the X84's engine, four digits
+        assertTrue(CompactProbe.SPEED.all { it == '8' } && CompactProbe.RPM.all { it == '8' })   // tabular: any digit as wide
+        // the badge's longest text is «немає плати» (no board), never an age («59 с»)
+        assertEquals(false, CompactProbe.LINK.up)
+        assertNull(ua.megaopen.companion.car.LinkBadge.age(CompactProbe.LINK, 1_000_000L))
+        // the update mark comes late: the probe has it shown (Ready and Running are one button each)
+        assertEquals(UpdateMark.Ready, CompactProbe.UPDATE)
+    }
+
+    @Test fun whenScaledTheZonesStillFitTheWindowAndTheSharesAreTheWindowsOwn() {
+        // 240 dp at font 1.5: everything drawn smaller (scale < 1); positions are measured in the window's own
+        // pixels (onGloballyPositioned), so a share is a pixel over the window's pixels whatever the scale
+        val avail = 240f; val edge = 12f
+        val f = CompactFit.decide(avail = avail, rightNeed = 176f, leftFull = 170f, leftShort = 80f, bottomNeed = 280f, floor = 140f, edge = edge)
+        assertTrue(f.scale < 1f)
+        // the zones in window dp: the scaled widths and margins add up to the window, never past it
+        val used = (edge + f.leftW + edge + f.rightW + edge) * f.scale
+        assertEquals(avail, used, 1e-3f)
+        // the right column's left edge in window dp, and the share CompactZones gives for it
+        val rightLeftShare = (avail - (f.rightW + edge) * f.scale) / avail
+        val (_, _, right) = CompactZones.clear(0.3f, rightLeftShare, 0.9f)!!
+        assertTrue("the car's right reserve covers the scaled column", right >= (f.rightW + edge) * f.scale / avail - 1e-6f)
+        assertTrue("and is not the unscaled one (which would push the car too far)", right < (f.rightW + edge) / avail)
+    }
 }
