@@ -111,6 +111,8 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
     private var codes: Set<String>? = null
     private var dipMin = Double.NaN
     private var dipAt = 0L
+    private val fuel = ArrayDeque<Double>()
+    private var fuelLow = Double.NaN
 
     fun values(at: Long, v: Map<String, Double>): List<Trip.Event> {
         val out = ArrayList<Trip.Event>()
@@ -121,7 +123,19 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
             if (!now && was && w in prev) out += Trip.Event(at, Trip.Kind.WarningOff, t.gone(label(w)))
         }
         v[OIL]?.let { o -> prev[OIL]?.let { p -> if (o != p) out += Trip.Event(at, Trip.Kind.Level, t.level(label(OIL), p, o)) } }
-        v[FUEL]?.let { f -> prev[FUEL]?.let { p -> if (f - p >= REFUEL) out += Trip.Event(at, Trip.Kind.Refuel, t.refuel(label(FUEL), p, f)) } }
+        // the tank sloshes +-5 L in the car's frames (mo-4580, 2026-12-15/16): its minute's median, standing
+        v[FUEL]?.let { f ->
+            fuel.addLast(f)
+            if (fuel.size > FUEL_WINDOW) fuel.removeFirst()
+            if (fuel.size == FUEL_WINDOW) {
+                val med = fuel.sorted()[FUEL_WINDOW / 2]
+                if (fuelLow.isNaN() || med < fuelLow) fuelLow = med
+                else if (med - fuelLow >= REFUEL && (v["speed"] ?: 0.0) < TripWatch.SPEED_ON) {
+                    out += Trip.Event(at, Trip.Kind.Refuel, t.refuel(label(FUEL), fuelLow, med))
+                    fuelLow = med
+                }
+            }
+        }
         v[VOLT]?.let { u ->
             if (u < DIP_V) {
                 if (dipMin.isNaN()) dipAt = at
@@ -157,8 +171,10 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
         const val DIP_V = 11.5
         /** ...until back at this. */
         const val DIP_END_V = 12.0
-        /** A refuel: the level up by this much (litres) between two samples. */
-        const val REFUEL = 4.0
+        /** A refuel: the level's median up by this much (litres) from its lowest, the car standing. */
+        const val REFUEL = 8.0
+        /** Samples the tank's level is taken over (a minute at Trip.SAMPLE_MS). */
+        const val FUEL_WINDOW = 30
         /** What the drive's journal and the charts need besides the feed's own. */
         val NAMES = WARN + listOf(OIL, FUEL, VOLT)
     }

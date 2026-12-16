@@ -63,7 +63,7 @@ class LatestTest {
         assertEquals("Лампа Check Engine", lit[0].text)
         assertTrue(w.values(t0 + 4000, mapOf("batt_v" to 10.9)).isEmpty())                 // still in the dip
         val back = w.values(t0 + 6000, mapOf("mil" to 0.0, "batt_v" to 12.3, "oil_level" to 6.0, "fuel_level" to 45.0))
-        assertEquals(setOf(Trip.Kind.WarningOff, Trip.Kind.VoltageDip, Trip.Kind.Level, Trip.Kind.Refuel), back.map { it.kind }.toSet())
+        assertEquals(setOf(Trip.Kind.WarningOff, Trip.Kind.VoltageDip, Trip.Kind.Level), back.map { it.kind }.toSet())
         val dip = back.single { it.kind == Trip.Kind.VoltageDip }
         assertEquals(t0 + 2000, dip.t)                                                       // when it began
         assertTrue(dip.text, dip.text.contains("10.90 V") && dip.text.contains("4 с"))
@@ -74,6 +74,18 @@ class LatestTest {
         assertEquals(listOf(Trip.Kind.DtcOn, Trip.Kind.DtcOff), ch.map { it.kind })
         assertTrue(ch[0].text.contains("P0301 (cyl 1)"))
         assertTrue(w.diag(t0 + 120_000, Snap.Diag("")).isEmpty())                           // no answer: nothing changes
+    }
+
+    @Test fun aRefuelIsTheTanksMinuteNotItsSlosh() {
+        val w = EventWatch(render::label, texts)
+        var t = t0
+        val sloshing = listOf(48.0, 53.0, 50.0, 57.0, 51.0, 46.0)          // mo-4580 2026-12-16, driving
+        val out = ArrayList<Trip.Event>()
+        repeat(200) { i -> out += w.values(t, mapOf("fuel_level" to sloshing[i % sloshing.size], "speed" to 50.0)); t += 2000 }
+        assertTrue(out.toString(), out.none { it.kind == Trip.Kind.Refuel })
+        repeat(60) { out += w.values(t, mapOf("fuel_level" to 20.0, "speed" to 0.0)); t += 2000 }   // the tank low, standing
+        repeat(60) { out += w.values(t, mapOf("fuel_level" to 45.0, "speed" to 0.0)); t += 2000 }   // filled
+        assertEquals(1, out.count { it.kind == Trip.Kind.Refuel })
     }
 
     private fun drive(): Trip {
