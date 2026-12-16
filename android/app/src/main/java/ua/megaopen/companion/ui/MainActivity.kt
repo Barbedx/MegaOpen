@@ -48,6 +48,7 @@ import ua.megaopen.companion.car.stage.CarStage
 import ua.megaopen.companion.car.stage.CarStageView
 import ua.megaopen.companion.car.stage.LocalCarStage
 import ua.megaopen.companion.car.stage.stageNote
+import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.service.CompanionService
 import ua.megaopen.companion.ui.shell.AppShell
 import ua.megaopen.companion.ui.shell.Dest
@@ -81,10 +82,16 @@ class MainActivity : ComponentActivity() {
         const val DEMO = "demo"
         /** Debug extra: the board over the PC's TCP bridge, `host:port` or "off" (link/Bench, docs/design/bench-avd.md). */
         const val BENCH = "bench"
+        /** The permissions asked once ever at start: the file and the location's key. */
+        private const val ASKED = "asked"
+        private const val ASKED_LOCATION = "location"
     }
 
     private val graph get() = (application as App).graph
-    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { graph.permissions.refresh() }
+    private val firstAsk = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        graph.permissions.refresh()
+        if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true) CompanionService.retype(this)
+    }
     /** Addresses for the shell: the `dest` extra at start and on each new intent. */
     private val links = Channel<Dest>(Channel.CONFLATED)
     private var resumed = false
@@ -99,10 +106,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (toCarIfSlot()) return
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        CompanionService.start(this)
+        // One system dialog at start: the notifications (each start until given) and the location
+        // (the GPS track: once ever; after that only Settings › Permissions asks)
+        val prefs = getSharedPreferences(ASKED, MODE_PRIVATE)
+        val ask = Permissions.firstAsk(
+            notifications = Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED,
+            location = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED,
+            locationAsked = prefs.getBoolean(ASKED_LOCATION, false),
+        )
+        if (Manifest.permission.ACCESS_FINE_LOCATION in ask) prefs.edit().putBoolean(ASKED_LOCATION, true).apply()
+        if (ask.isNotEmpty()) firstAsk.launch(ask)
+        // on screen: the service takes the types a boot start was refused (the GPS track's location)
+        CompanionService.retype(this)
         extras(intent)
         // A knob gesture of the board that asks for a screen (board/KnobActions): while the app is on screen.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { graph.knobs.screens.collect { links.trySend(it) } } }

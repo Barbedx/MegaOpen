@@ -96,9 +96,24 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
     /** Sends the oldest files until none is left or GitHub says wait; the wait before the next pass. */
     private suspend fun drain(): Long {
         while (true) {
+            // positions (the GPS rows, the maps, the car's page) only into a repository GitHub says is private
+            val anyPos = lock.withLock { withContext(Dispatchers.IO) { all().any { positions(it.rel) && cloud.gate(it.cat, folder(it)) == null } } }
+            val private = if (anyPos) cloud.repoPrivate() else true
+            if (anyPos) tellPrivacy(private)
             val (item, bytes) = lock.withLock {
                 withContext(Dispatchers.IO) {
-                    val ready = all().filter { cloud.gate(it.cat, folder(it)) == null }
+                    var ready = all().filter { cloud.gate(it.cat, folder(it)) == null }
+                    if (private != true) {
+                        val pos = ready.filter { positions(it.rel) }
+                        // public: never; GitHub did not say: they wait for the next pass
+                        if (private == false && pos.isNotEmpty()) {
+                            for (p in pos) file(p.cat, p.rel).delete()
+                            count()
+                            say("cloud: dropped ${pos.size} file(s) with positions (${pos.joinToString(", ") { it.rel.substringAfterLast('/') }.take(160)}): " +
+                                "${cloud.config.repo} is public, they go only to a private one")
+                        }
+                        ready = ready - pos.toSet()
+                    }
                     val it = oldest(ready) ?: return@withContext null
                     it to file(it.cat, it.rel).readBytes()
                 }
@@ -122,6 +137,19 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
 
     private fun folder(it: Item) = if (it.device == ANY) cloud.config.device else it.device
 
+    @Volatile private var privacySaid: Boolean? = true
+
+    /** One line a change: the positions held (GitHub did not say) or dropped (a public repository). */
+    private fun tellPrivacy(private: Boolean?) {
+        if (private == privacySaid) return
+        privacySaid = private
+        say(when (private) {
+            true -> "cloud: ${cloud.config.repo} is private: GPS rows, maps and the car's page go"
+            false -> "cloud: ${cloud.config.repo} is public: GPS rows, maps and the car's page are not sent (dropped)"
+            null -> "cloud: could not check that ${cloud.config.repo} is private: GPS rows, maps and the car's page wait"
+        })
+    }
+
     /** A file in the queue: [rel] is `<device>/<path>`. */
     data class Item(val cat: Cloud.Cat, val rel: String, val size: Long, val mtime: Long) {
         val device: String get() = rel.substringBefore('/', "")
@@ -134,6 +162,17 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
         const val IDLE_MS = 10 * 60_000L
         const val RETRY_MS = 5 * 60_000L
         const val OFFLINE_MS = 60_000L
+
+        /**
+         * A file that tells where the car was (`<device>/<path>`): the GPS rows (gps/GpsTrack), the
+         * drive's maps and the car's pages (latest/). Sent only to a private repository. Pure.
+         */
+        fun positions(rel: String): Boolean {
+            val name = rel.substringAfterLast('/')
+            return POSITIONS.matches(name) || name.endsWith(".geojson") || name == "LATEST.md" ||
+                ("/trips/" in "/$rel" && name == "README.md")
+        }
+        private val POSITIONS = Regex("""gps-\d+\.csv""")
 
         /** The one to send first: the oldest, by time then name (segments of one second keep their order). Pure. */
         fun oldest(items: List<Item>): Item? = items.minWithOrNull(compareBy<Item>({ it.mtime }, { it.rel }))

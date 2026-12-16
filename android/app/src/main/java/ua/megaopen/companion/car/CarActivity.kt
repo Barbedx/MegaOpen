@@ -93,8 +93,9 @@ class CarActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The car's one stream runs in the service: opened from its own launcher icon, start it.
-        CompanionService.start(this)
+        // The car's one stream runs in the service: opened from its own launcher icon, start it;
+        // on screen (the launcher's slot after a boot), it may take the types a boot start was refused (the GPS track)
+        CompanionService.retype(this)
         if (Build.VERSION.SDK_INT >= 26) pip = isInPictureInPictureMode
         pipWanted = intent?.getBooleanExtra(EXTRA_PIP, false) == true
         // adb test hooks (debug builds only: the activity is exported, and a release build must

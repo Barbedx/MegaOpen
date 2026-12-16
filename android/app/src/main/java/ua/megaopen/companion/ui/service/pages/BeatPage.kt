@@ -57,7 +57,7 @@ fun BeatPage(graph: AppGraph) {
             else if (!s.running) Button(onClick = {
                 probe.start()
                 // The service takes the microphone type now, so its beat hears the music too.
-                CompanionService.mic(ctx)
+                CompanionService.retype(ctx)
             }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.vis_start), fontSize = Dimens.Label) }
             else OutlinedButton(onClick = { probe.stop() }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.vis_stop), fontSize = Dimens.Label)

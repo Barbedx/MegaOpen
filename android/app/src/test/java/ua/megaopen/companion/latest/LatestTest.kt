@@ -1,0 +1,191 @@
+package ua.megaopen.companion.latest
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.megaopen.companion.gps.GpsTrack
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * The board's page in the logs repository (#449): the values with where and when they came
+ * from, the drive's journal with links to its point on the map and its raw logs, the map
+ * itself as GeoJSON GitHub draws, and the charts.
+ */
+class LatestTest {
+    private val t0 = 1_765_800_000_000L
+    private val texts = Texts(uk = true)
+    private val words = mapOf("k.sig.batt_v" to "Напруга акумулятора", "k.sig.rpm" to "Оберти", "k.sig.mil" to "Лампа Check Engine")
+    private val render = Render(texts, words)
+
+    /** The board's own reply shape (src/net/WebUiMap.cpp putLive / putMeta). */
+    private val map = JSONObject("""
+        {"send":true,"uart":true,"rows":[],
+         "sigs":[[12.41,800,"c",1,0,1,"A 0x354"],[null,null,"o",0,0,1,""],[850,200,"c",1,0,1,"A 0x186"],[1,5000,"r",0,0,1,"A diag 0x7E0"],[99,null,"k",0,0,0,""]],
+         "ruleStats":{"fired":0,"shown":0,"dropped":0},
+         "meta":[["batt_v","V",2,0,9,"0","16",""],["speed","km/h",0,0,0,"0","655",""],["rpm","rpm",0,0,0,"0","8000",""],["mil","0-3",0,0,9,"0","3",""],["radar_fl","",0,0,5,"0","9",""]]}
+    """.trimIndent())
+
+    @Test fun signalsZipMetaWithLive() {
+        val s = Snap.sigs(map)
+        assertEquals(5, s.size)
+        assertEquals(Snap.Sig("batt_v", "V", 2, false, 9, 12.41, 800, 'c', true, "A 0x354"), s[0])
+        assertNull(s[1].value)
+        assertEquals('r', s[3].src)
+        assertFalse(s[4].car)
+    }
+
+    @Test fun diagCodes() {
+        val d = Snap.diag(JSONObject("""{"state":"done","dtc":[{"code":"P0300","status":32,"name":"misfire"}]}"""))
+        assertEquals("done", d.state)
+        assertEquals(listOf(Snap.Dtc("P0300", "misfire", 32)), d.dtc)
+    }
+
+    @Test fun aDriveStartsOnTheEngineAndEndsStandingOrWithoutTheBoard() {
+        val w = TripWatch()
+        assertEquals(TripWatch.Step.None, w.step(t0, mapOf("rpm" to 0.0, "speed" to 0.0)))
+        assertEquals(TripWatch.Step.Start, w.step(t0 + 2000, mapOf("rpm" to 800.0)))
+        assertEquals(TripWatch.Step.None, w.step(t0 + 4000, mapOf("rpm" to 0.0, "speed" to 0.0)))   // a stall is not the end
+        assertEquals(TripWatch.Step.None, w.step(t0 + 4000 + TripWatch.STILL_MS - 1, mapOf("rpm" to 0.0)))
+        assertEquals(TripWatch.Step.End, w.step(t0 + 4000 + TripWatch.STILL_MS, mapOf("rpm" to 0.0)))
+        assertEquals(TripWatch.Step.Start, w.step(t0 + 1_000_000, mapOf("speed" to 20.0)))
+        assertEquals(TripWatch.Step.None, w.step(t0 + 1_002_000, null))
+        assertEquals(TripWatch.Step.End, w.step(t0 + 1_002_000 + TripWatch.GONE_MS, null))
+    }
+
+    @Test fun theJournalSeesLampsLevelsDipsAndCodes() {
+        val w = EventWatch(render::label, texts)
+        assertTrue(w.values(t0, mapOf("mil" to 0.0, "oil_level" to 7.0, "fuel_level" to 20.0, "batt_v" to 12.6)).isEmpty())
+        val lit = w.values(t0 + 2000, mapOf("mil" to 1.0, "batt_v" to 11.2))
+        assertEquals(listOf(Trip.Kind.Warning), lit.map { it.kind })
+        assertEquals("Лампа Check Engine", lit[0].text)
+        assertTrue(w.values(t0 + 4000, mapOf("batt_v" to 10.9)).isEmpty())                 // still in the dip
+        val back = w.values(t0 + 6000, mapOf("mil" to 0.0, "batt_v" to 12.3, "oil_level" to 6.0, "fuel_level" to 45.0))
+        assertEquals(setOf(Trip.Kind.WarningOff, Trip.Kind.VoltageDip, Trip.Kind.Level), back.map { it.kind }.toSet())
+        val dip = back.single { it.kind == Trip.Kind.VoltageDip }
+        assertEquals(t0 + 2000, dip.t)                                                       // when it began
+        assertTrue(dip.text, dip.text.contains("10.90 V") && dip.text.contains("4 с"))
+
+        // codes: the first read is the table's; then what appears and what goes
+        assertTrue(w.diag(t0, Snap.Diag("done", listOf(Snap.Dtc("P0300", "", 0)))).isEmpty())
+        val ch = w.diag(t0 + 60_000, Snap.Diag("done", listOf(Snap.Dtc("P0301", "cyl 1", 0))))
+        assertEquals(listOf(Trip.Kind.DtcOn, Trip.Kind.DtcOff), ch.map { it.kind })
+        assertTrue(ch[0].text.contains("P0301 (cyl 1)"))
+        assertTrue(w.diag(t0 + 120_000, Snap.Diag("")).isEmpty())                           // no answer: nothing changes
+    }
+
+    @Test fun aRefuelIsTheTanksMinuteNotItsSlosh() {
+        val w = EventWatch(render::label, texts)
+        var t = t0
+        val sloshing = listOf(48.0, 53.0, 50.0, 57.0, 51.0, 46.0)          // mo-4580 2026-12-16, driving
+        val out = ArrayList<Trip.Event>()
+        repeat(200) { i -> out += w.values(t, mapOf("fuel_level" to sloshing[i % sloshing.size], "speed" to 50.0)); t += 2000 }
+        assertTrue(out.toString(), out.none { it.kind == Trip.Kind.Refuel })
+        repeat(60) { out += w.values(t, mapOf("fuel_level" to 20.0, "speed" to 0.0)); t += 2000 }   // the tank low, standing
+        repeat(60) { out += w.values(t, mapOf("fuel_level" to 45.0, "speed" to 0.0)); t += 2000 }   // filled
+        assertEquals(1, out.count { it.kind == Trip.Kind.Refuel })
+    }
+
+    private fun drive(): Trip {
+        val tr = Trip(t0, boot = 2151, huDevice = "hu-abc123", huRun = "run-20251215-140000")
+        for (i in 0 until 60) {
+            val t = t0 + i * 2000L
+            tr.samples += Trip.Sample(t, mapOf("speed" to i.toDouble(), "rpm" to 800.0 + i * 20, "batt_v" to 14.0))
+            tr.track += GpsTrack.Fix(t, 50.45 + i * 0.0001, 30.52, acc = 5f, spd = i / 3.6f)
+        }
+        tr.events += Trip.Event(t0, Trip.Kind.Start, texts.tripStart())
+        tr.events += Trip.Event(t0 + 50_000, Trip.Kind.VoltageDip, texts.dip(11.1, 3))
+        tr.endMs = t0 + 118_000
+        tr.events += Trip.Event(tr.endMs, Trip.Kind.End, texts.tripEnd(tr.km(), 1))
+        return tr
+    }
+
+    private fun features(text: String) = JSONObject(text).getJSONArray("features").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+
+    @Test fun theMapsAreGeoJson() {
+        val tr = drive()
+        val track = features(render.geojson(tr))
+        val route = track[0].getJSONObject("geometry")
+        assertEquals("LineString", route.getString("type"))
+        assertEquals(60, route.getJSONArray("coordinates").length())
+        // a point every 10 s with the values, then each event with its time and text
+        val values = track.filter { it.getJSONObject("properties").has("rpm") }
+        assertEquals(12, values.size)
+        assertEquals(Render.clock(t0), values[0].getJSONObject("properties").getString("time"))
+        val ev = track.filter { it.getJSONObject("properties").has("event") }
+        assertEquals(tr.events.map { it.text }, ev.map { it.getJSONObject("properties").getString("event") })
+        assertEquals("#cf222e", ev[1].getJSONObject("properties").getString("marker-color"))   // the dip: red
+        // the events' map: the route and the events alone (each its own pin)
+        val only = features(render.geojson(tr, values = false))
+        assertEquals(1 + tr.events.size, only.size)
+        assertTrue(only.none { it.getJSONObject("properties").has("rpm") })
+    }
+
+    @Test fun noGpsNoMapNoBrokenLinks() {
+        val tr = drive().apply { track.clear() }
+        assertEquals(0, JSONObject(render.geojson(tr)).getJSONArray("features").length())
+        val md = render.latest(Render.Page("mo-4580", t0 + 120_000, Snap.sigs(map), null, tr, emptyList()))
+        assertFalse(md.contains("track.geojson"))
+    }
+
+    @Test fun latestHasTheDriveTheCodesTheJournalAndEveryValue() {
+        val tr = drive()
+        val past = listOf(Trip.Summary("trip-x", "trips/2025-12/trip-x", t0 - 86_400_000, t0 - 86_400_000 + 1_800_000, 21.4, 2))
+        val md = render.latest(Render.Page("mo-4580", t0 + 120_000, Snap.sigs(map),
+            Snap.Diag("done", listOf(Snap.Dtc("P0300", "misfire", 0x20))), tr, past))
+        val d = tr.dir
+        assertTrue(md.contains("[карта]($d/track.geojson)"))
+        assertTrue(md.contains("[сторінка поїздки]($d/README.md)"))
+        assertTrue(md.contains("[лог плати](boot-02151/)"))
+        assertTrue(md.contains("[лог апки](../hu-abc123/2025-12-15/run-20251215-140000/)"))
+        assertTrue(md.contains("![Графіки поїздки]($d/charts.svg)"))
+        assertTrue(md.contains("| **P0300** | misfire | 0x20 |"))
+        // the journal newest first, the dip bold with its point on the map
+        val end = md.indexOf("Кінець поїздки"); val dip = md.indexOf("Провал напруги"); val start = md.indexOf("- `" + Render.clock(t0) + "` Початок")
+        assertTrue(end in 0 until dip && dip < start)
+        assertTrue(md.contains("**Провал напруги до 11.10 V, 3 с** · [на карті]($d/events.geojson) · [лог](boot-02151/)"))
+        assertTrue(md.contains("[карта]($d/track.geojson) ([лише події]($d/events.geojson))"))
+        assertTrue(md.contains("[${Render.stamp(t0 - 86_400_000)}](trips/2025-12/trip-x/README.md) · 30 хв · 21.4 км · 2 ⚑"))
+        // values: the car's with one, grouped, with where and when
+        assertTrue(md.contains("### Акумулятор і бортмережа"))
+        assertTrue(md.contains("| Напруга акумулятора <sub>`batt_v`</sub> | **12.41 V** | ${Render.clock(t0 + 120_000 - 800)} (0 с тому) | кадр CAN · `A 0x354` |"))
+        assertTrue(md.contains("| Лампа Check Engine <sub>`mil`</sub> | **1** |"))           // a range is no unit
+        assertTrue(md.contains("діагностика · `A diag 0x7E0`"))
+        assertFalse(md.contains("`speed`"))                                                    // no value
+        assertFalse(md.contains("radar_fl"))                                                   // the head unit's only
+    }
+
+    @Test fun aDrivesOwnPageLinksUpToTheBoardsFolder() {
+        val tr = drive()
+        val md = render.tripPage(Render.Page("mo-4580", t0 + 120_000, emptyList(), null, tr, emptyList()))
+        assertTrue(md.contains("[карта](track.geojson)"))
+        assertTrue(md.contains("[лог плати](../../../boot-02151/)"))
+        assertTrue(md.contains("[лог апки](../../../../hu-abc123/"))
+        assertFalse(md.contains("README.md"))
+    }
+
+    @Test fun theChartsAreOneWellFormedSvg() {
+        val svg = render.svg(drive())!!
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(svg.byteInputStream())
+        assertEquals("svg", doc.documentElement.tagName)
+        assertEquals(3, doc.getElementsByTagName("polyline").length)    // speed, rpm, batt_v
+        assertNull(render.svg(Trip(t0, 0, "", "")))
+    }
+
+    @Test fun theIndexAndTheThinning() {
+        val s = listOf(Trip.Summary("a", "trips/x/a", 1, 2, 3.5, 4))
+        assertEquals(s, LatestPublisher.Index.decode(LatestPublisher.Index.encode(s)))
+        val l = (0 until 10).map { Trip.Sample(it.toLong(), emptyMap()) }.toMutableList()
+        LatestPublisher.thin(l)
+        assertEquals(listOf(0L, 2L, 4L, 5L, 6L, 7L, 8L, 9L), l.map { it.t })
+    }
+
+    @Test fun units() {
+        assertEquals("°C", Render.unit("C"))
+        assertEquals("", Render.unit("0-15"))
+        assertEquals("", Render.unit("-5..5"))
+        assertEquals("km/h", Render.unit("km/h"))
+    }
+}

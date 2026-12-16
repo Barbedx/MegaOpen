@@ -115,6 +115,25 @@ class Cloud internal constructor(private val store: Store, private val http: Git
         return note(cat, o, bytes.size)
     }
 
+    private class Privacy(val repo: String, val private: Boolean, val atMs: Long)
+    @Volatile private var privacy: Privacy? = null
+
+    /**
+     * The repository is private (asked of GitHub; either answer kept 5 min: [PRIVATE_KEEP_MS],
+     * [PUBLIC_KEEP_MS], so a change either way is seen soon); null when GitHub did not say. The
+     * positions go only where this is true (Outbox.positions).
+     */
+    suspend fun repoPrivate(now: Long = System.currentTimeMillis()): Boolean? {
+        val c = config
+        privacy?.let { p ->
+            if (p.repo == c.repo && now - p.atMs < if (p.private) PRIVATE_KEEP_MS else PUBLIC_KEEP_MS) return p.private
+        }
+        val token = store.token().ifEmpty { return null }
+        val p = withContext(Dispatchers.IO) { GitHub(c.repo, token, http).isPrivate() } ?: return null
+        privacy = Privacy(c.repo, p, now)
+        return p
+    }
+
     /** The file `<device>/<rel>` for [cat] (null: none there); [GitHub.Failed] when GitHub does not say. */
     suspend fun get(cat: Cat, rel: String): GitHub.File? {
         gate(cat)?.let { throw GitHub.Failed(note(cat, GitHub.Outcome.Wait(it, 0, ""), 0) as GitHub.Outcome.Wait) }
@@ -146,6 +165,9 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     companion object {
         /** The logs repository the board pushed to until 2.0. */
         const val DEFAULT_REPO = "Barbedx/megaopen-logs"
+        /** Review of #448: a repository made public is seen within this (one GET a send at most this often). */
+        const val PRIVATE_KEEP_MS = 5 * 60_000L
+        const val PUBLIC_KEEP_MS = 5 * 60_000L
 
         /** "MegaOpen-8428" → "mo-8428" (the board's folder since 1.6, src/net/LogPush.cpp); "" for anything else. */
         fun deviceOf(name: String): String {
