@@ -15,9 +15,10 @@ import java.util.TimeZone
  */
 class Trip(val startMs: Long, val boot: Long, val huDevice: String, val huRun: String) {
     data class Sample(val t: Long, val v: Map<String, Double>)
-    data class Event(val t: Long, val kind: Kind, val text: String)
+    /** One journal line; [props]: its fields as data (the map's pin, `{"type":"misfire",...}`), none for most. */
+    data class Event(val t: Long, val kind: Kind, val text: String, val props: Map<String, Any?> = emptyMap())
 
-    enum class Kind { Start, End, DtcOn, DtcOff, Warning, WarningOff, Level, Refuel, VoltageDip, Alert }
+    enum class Kind { Start, End, DtcOn, DtcOff, Warning, WarningOff, Level, Refuel, VoltageDip, Alert, Misfire, Mil }
 
     val id: String = "trip-" + fmt("yyyyMMdd-HHmmss").format(Date(startMs))
     /** The trip's folder under the board's: `trips/<yyyy-MM>/<id>`. */
@@ -26,6 +27,11 @@ class Trip(val startMs: Long, val boot: Long, val huDevice: String, val huRun: S
     val samples = ArrayList<Sample>()
     val track = ArrayList<GpsTrack.Fix>()
     val events = ArrayList<Event>()
+    /** This drive's misfire detections by cylinder (1..4 at 0..3, the app's `21 A6`, task #452). */
+    val misfires = IntArray(4)
+    /** The ECU's MIL blinking this drive (the board's 0x551 count): how many times, for how long; -1: never read. */
+    var milBlinks = -1
+    var milBlinkMs = 0L
 
     val ended get() = endMs != 0L
     fun lastMs() = if (ended) endMs else maxOf(samples.lastOrNull()?.t ?: startMs, track.lastOrNull()?.t ?: startMs)
@@ -177,5 +183,64 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
         const val FUEL_WINDOW = 30
         /** What the drive's journal and the charts need besides the feed's own. */
         val NAMES = WARN + listOf(OIL, FUEL, VOLT)
+    }
+}
+
+/**
+ * The engine's misfires and its MIL in the drive (task #452). Pure. [misfire]: one detection
+ * of the app's `21 A6` watch (MisfireWatch); [diag]: one `/api/diag` read, whose `mil`,
+ * `milBlinks`, `milBlinkMs` are the board's state of the ECU's lamp (0x551) at its last change
+ * and its blinking this boot: a change of the lamp is a journal line, the drive's count is the
+ * board's less what it had when the drive began (from 0 again after a board restart).
+ */
+class EngineJournal(private val t: Texts) {
+    private var last: String? = null
+    private var baseBlinks = -1
+    private var baseMs = 0L
+    private var seenBlinks = 0
+    private var blinkSince = 0L
+
+    /** A new drive: its counts start from the board's next read. */
+    fun start() { baseBlinks = -1; last = null; blinkSince = 0L }
+
+    fun misfire(trip: Trip, e: ua.megaopen.companion.diag.poll.MisfireWatch.Event, boot: Long): Trip.Event {
+        val i = (e.cyl - 1).coerceIn(0, 3)
+        trip.misfires[i]++
+        val props = linkedMapOf<String, Any?>(
+            "type" to "misfire", "at" to e.atMs, "cyl" to e.cyl, "n_trip" to trip.misfires[i], "per_min" to e.perMin,
+            "rpm" to e.ctx.rpm, "map_mb" to e.ctx.mapMb, "coolant_c" to e.ctx.coolantC, "boot" to boot,
+        )
+        return Trip.Event(e.atMs, Trip.Kind.Misfire, t.misfire(e.cyl, trip.misfires[i], e.perMin, e.ctx.rpm, e.ctx.coolantC), props)
+    }
+
+    fun diag(trip: Trip, at: Long, d: Snap.Diag, boot: Long): List<Trip.Event> {
+        val mil = d.mil
+        if (mil.isEmpty() || mil == "?") return emptyList()
+        if (baseBlinks < 0 || d.milBlinks < seenBlinks) {
+            // the drive's first read, or the board restarted (its counts from 0): one blinking now counts
+            baseBlinks = d.milBlinks - if (mil == BLINKING) 1 else 0
+            baseMs = if (d.milBlinks < seenBlinks) 0L else d.milBlinkMs
+        }
+        seenBlinks = d.milBlinks
+        if (mil == BLINKING && blinkSince == 0L) blinkSince = at
+        val going = if (mil == BLINKING && last == BLINKING) at - blinkSince else 0L
+        trip.milBlinks = (d.milBlinks - baseBlinks).coerceAtLeast(0)
+        trip.milBlinkMs = (d.milBlinkMs - baseMs).coerceAtLeast(0) + going
+        val was = last
+        last = mil
+        if (mil != BLINKING) blinkSince = 0L
+        // every start's 2 s lamp test is not news
+        if (was == null || was == mil || was == LAMP_TEST || mil == LAMP_TEST) return emptyList()
+        val props = linkedMapOf<String, Any?>("type" to "mil", "from" to was, "to" to mil, "blinks" to trip.milBlinks,
+            "blink_s" to trip.milBlinkMs / 1000, "boot" to boot)
+        val kind = Trip.Kind.Mil
+        return listOf(Trip.Event(at, kind, t.mil(was, mil, trip.milBlinks, trip.milBlinkMs / 1000), props))
+    }
+
+    companion object {
+        const val BLINKING = "blinking"
+        const val LAMP_TEST = "lamp test"
+        /** A MIL line worth bold and a red pin: the lamp lit or blinking. */
+        fun loud(e: Trip.Event) = e.kind == Trip.Kind.Mil && e.props["to"] in setOf("blinking", "on")
     }
 }

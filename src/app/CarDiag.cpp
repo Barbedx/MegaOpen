@@ -349,6 +349,11 @@ namespace App
             if (c.rose551) LOGW("diag", "engine flag ON: 0x551 b3 bit2 with the engine running (fault lamp?)");
             if (c.mil) {
                 // the ECU's MIL (0x551 byte 4, X84 matrix): blinking is a misfire bad enough for the catalyst
+                portENTER_CRITICAL(&s_mux);
+                s_sv.mil = c.milTo;
+                s_sv.milBlinks = s_trig.milBlinks();
+                s_sv.milBlinkMs = s_trig.milBlinkMs(nowMs);
+                portEXIT_CRITICAL(&s_mux);
                 const bool warn = c.milTo == Diag::Eng::MIL_BLINK || c.milTo == Diag::Eng::MIL_ON;
                 const unsigned blinks = s_trig.milBlinks();
                 const unsigned long blinkS = (unsigned long)(s_trig.milBlinkMs(nowMs) / 1000);

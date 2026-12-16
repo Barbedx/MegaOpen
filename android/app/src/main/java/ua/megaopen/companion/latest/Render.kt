@@ -43,6 +43,9 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
             append("## ").append(if (full) t.lastTrip else t.trip).append("\n\n")
             append(links(trip, tripHere, root, full)).append("\n\n")
             append(summary(trip)).append("\n")
+            append("**${t.misfires}:** ").append(trip.misfires.joinToString("/"))
+            append(" · **${t.milBlinked}:** ").append(if (trip.milBlinks < 0) t.notRead else t.blinks(trip.milBlinks, trip.milBlinkMs / 1000))
+            append("\n<sub>${t.misfires}: ${t.misfireHint}</sub>\n\n")
             if (charted(trip).isNotEmpty()) append("### ${t.charts}\n\n![${t.charts}](${tripHere}$CHARTS_FILE)\n\n")
         }
 
@@ -64,7 +67,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
             if (trip.events.isEmpty()) append("_${t.noEvents}_\n")
             // each event: its pin on the events' map and the drive's raw log (the board's boot, its time in the lines)
             for (e in trip.events.reversed()) {
-                append("- `").append(clock(e.t)).append("` ").append(if (e.kind in LOUD) "**${cell(e.text)}**" else cell(e.text))
+                append("- `").append(clock(e.t)).append("` ").append(if (loud(e)) "**${cell(e.text)}**" else cell(e.text))
                 if (trip.fixAt(e.t) != null) append(" · [${t.onMap}](${tripHere}${Geo.EVENTS})")
                 if (trip.boot > 0) append(" · [${t.log}](${root}boot-%05d/)".format(trip.boot))
                 append("\n")
@@ -168,7 +171,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
                 append("<line x1=\"$l\" y1=\"${n1(y(lo))}\" x2=\"${w - r}\" y2=\"${n1(y(lo))}\" stroke=\"#d0d7de\"/>\n")
                 append("<text x=\"${l - 4}\" y=\"${n1(y(hi) + 4)}\" text-anchor=\"end\" fill=\"#57606a\">${num(hi0, 1)}</text>\n")
                 append("<text x=\"${l - 4}\" y=\"${n1(y(lo) + 4)}\" text-anchor=\"end\" fill=\"#57606a\">${num(lo0, 1)}</text>\n")
-                for (e in trip.events) if (e.kind in LOUD)
+                for (e in trip.events) if (loud(e))
                     append("<line x1=\"${n1(x(e.t))}\" y1=\"${n1(oy + top)}\" x2=\"${n1(x(e.t))}\" y2=\"${n1(oy + ph - bot)}\" stroke=\"#cf222e\" stroke-dasharray=\"3,3\"/>\n")
                 append("<polyline fill=\"none\" stroke=\"#0969da\" stroke-width=\"1.5\" points=\"")
                 append(pts.joinToString(" ") { (tm, v) -> "${n1(x(tm))},${n1(y(v))}" })
@@ -193,7 +196,8 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
             Chart("batt_v", "V"), Chart("eng_temp", "°C"),
         )
         /** Events worth bold, a red mark on the charts and a red pin on the map. */
-        val LOUD = setOf(Trip.Kind.DtcOn, Trip.Kind.Warning, Trip.Kind.VoltageDip, Trip.Kind.Alert)
+        val LOUD = setOf(Trip.Kind.DtcOn, Trip.Kind.Warning, Trip.Kind.VoltageDip, Trip.Kind.Alert, Trip.Kind.Misfire)
+        fun loud(e: Trip.Event) = e.kind in LOUD || EngineJournal.loud(e)
         const val PAST_MAX = 20
 
         fun stamp(ms: Long): String = Trip.fmt("yyyy-MM-dd HH:mm").format(Date(ms))
@@ -257,9 +261,10 @@ object Geo {
             }
             for (e in trip.events) {
                 val f = trip.fixAt(e.t) ?: continue
-                val color = if (e.kind in Render.LOUD) "#cf222e" else "#1a7f37"
+                val color = if (Render.loud(e)) "#cf222e" else "#1a7f37"
+                val data = e.props.entries.joinToString("") { (k, v) -> ",\"${q(k)}\":${json(v)}" }
                 feats += "{\"type\":\"Feature\",\"properties\":{\"time\":\"${Render.clock(e.t)}\",\"event\":\"${q(e.text)}\"," +
-                    "\"marker-color\":\"$color\",\"marker-size\":\"medium\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[${c(f.lon)},${c(f.lat)}]}}"
+                    "\"marker-color\":\"$color\",\"marker-size\":\"medium\"$data},\"geometry\":{\"type\":\"Point\",\"coordinates\":[${c(f.lon)},${c(f.lat)}]}}"
             }
         }
         append(feats.joinToString(",\n"))
@@ -267,5 +272,11 @@ object Geo {
     }
 
     private fun c(d: Double) = String.format(Locale.ROOT, "%.6f", d)
+    /** A property's value as JSON: a number as it is, text quoted, nothing null. */
+    private fun json(v: Any?): String = when (v) {
+        null -> "null"
+        is Number, is Boolean -> v.toString()
+        else -> "\"" + q(v.toString()) + "\""
+    }
     private fun q(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
 }

@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,11 +75,19 @@ class Poller(
     /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
     val scanned: Boolean get() = carBlocks() != null
 
+    private val _misfires = MutableSharedFlow<MisfireWatch.Event>(extraBufferCapacity = 32)
+    /** Each misfire detection as it comes (latest/LatestPublisher: the drive's journal and map). */
+    val misfires: SharedFlow<MisfireWatch.Event> = _misfires
+
     init {
         sched.clients.forEach { it.standing = standing }
         engine.rpm = rpm
-        // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
-        engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
+        // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then;
+        // and to whoever listens (the drive's journal)
+        engine.onMisfire = {
+            say(it.text() + "; trip by cylinder " + engine.misfire.summary())
+            _misfires.tryEmit(it)
+        }
     }
 
     private val _config = MutableStateFlow(PollConfig())

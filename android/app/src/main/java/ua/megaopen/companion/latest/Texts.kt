@@ -58,6 +58,32 @@ class Texts(val uk: Boolean) {
     fun dip(minV: Double, secs: Long) = s("Провал напруги до ${n(minV, 2)} V, $secs с", "Voltage dip to ${n(minV, 2)} V, $secs s")
     fun dtcOn(code: String, name: String) = s("Код з'явився", "Code appeared") + ": $code" + if (name.isNotEmpty()) " ($name)" else ""
     fun dtcOff(code: String) = s("Код зник", "Code gone") + ": $code"
+    /** The ECU's lamp's state, as the board names it. */
+    fun milState(m: String) = when (m) {
+        "off" -> s("вимкнена", "off")
+        "on" -> s("горить", "on")
+        "blinking" -> s("блимає", "blinking")
+        "lamp test" -> s("перевірка лампи", "lamp test")
+        else -> m
+    }
+    fun mil(from: String, to: String, blinks: Int, secs: Long) =
+        "Check Injection: ${milState(from)} → ${milState(to)}" +
+            if (blinks > 0) s(" (блимала $blinks×, $secs с за поїздку)", " (blinked $blinks×, $secs s this drive)") else ""
+    fun misfire(cyl: Int, n: Int, perMin: Int, rpm: Int?, coolant: Int?) =
+        s("Пропуск запалювання, циліндр $cyl", "Misfire, cylinder $cyl") +
+            s(" ($n за поїздку, $perMin за хвилину", " ($n this drive, $perMin in a minute") +
+            (rpm?.let { s(", $it об/хв", ", $it rpm") } ?: "") + (coolant?.let { ", $it °C" } ?: "") + ")"
+    val misfires get() = s("Пропуски 1/2/3/4", "Misfires 1/2/3/4")
+    /** What the misfire count is (MisfireWatch.LIMIT, the English its own words). */
+    val misfireHint get() = s(
+        "виявлення, а не кожен пропуск: мотор дає прапорець на циліндр, апка читає його кожні ~2 с " +
+            "(~1 с після пропуску, ~0,8 с на старті); частіші пропуски рахуються один раз",
+        ua.megaopen.companion.diag.poll.MisfireWatch.LIMIT,
+    )
+    val milBlinked get() = s("Check Injection блимала", "Check Injection blinked")
+    val notRead get() = s("не читалось", "not read")
+    fun blinks(k: Int, secs: Long) = s("$k× ($secs с)", "$k× ($secs s)")
+
     fun tripStart() = s("Початок поїздки", "Drive started")
     fun tripEnd(km: Double, mins: Long) = s("Кінець поїздки", "Drive ended") + ": ${n(km)} ${this.km}, $mins ${this.min}"
 
