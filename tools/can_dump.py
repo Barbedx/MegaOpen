@@ -15,7 +15,7 @@ keeps in RAM, pushes as cap/<session>/rNNNN.bin and spills to flash).
     can_dump.py track    ID BYTE FILE... [--bus N] [-o OUT.csv]
     can_dump.py hu       FILE...            the head unit's UART (bus 2), frame by frame
     can_dump.py pack     FILE... -o OUT     v1 (or v2) to v2 segments; prints bytes/record
-    can_dump.py selftest
+    can_dump.py selftest [FILE...]     FILE...: real v2 files, each read to its end (stale segLen)
 
 FILE... are the files of one session in order (a session that crossed the
 file size is NNNN.bin, NNNN+1.bin ...); they are read as one stream.
@@ -949,7 +949,48 @@ def selftest_v2(tmp):
         assert all(same(a, b) for a, b in zip(recs, got))
 
 
-def cmd_selftest(_a):
+def selftest_real(paths):
+    """Real v2 files (the log repo's can-NNNNNN.bin, the board's /cap): each
+    is read to its end, whatever segLen its headers say. Companion 2.0.1 took
+    a segment's first bytes while it grew, so 90 of mo-4580's 175 files
+    (boots 2151-2157) say less than they hold (boot 2153 can-000000: 9243 of
+    65514 bytes). A one-segment file is checked against a decode told to run
+    to the end of the file. Returns (files, stale headers, records)."""
+    files = stale = total = 0
+    for p in paths:
+        with open(p, "rb") as f:
+            blob = f.read()
+        if Header(blob).version != 2:
+            continue
+        files += 1
+        said, raw, off = 0, 0, 0
+        while off + HEADER2_SIZE <= len(blob):     # the headers as written
+            hw = Header(blob[off:off + HEADER2_SIZE])
+            said += hw.records
+            raw += 1
+            if not hw.seg_len or blob[off + hw.seg_len:off + hw.seg_len + len(MAGIC2)] != MAGIC2:
+                stale += hw.seg_len + off < len(blob)
+                break
+            off += hw.seg_len
+        headers, recs = read_segments(blob, p)
+        spans = sum(h.seg_len for h in headers)
+        assert recs and len(recs) >= said, (p, len(recs), said)
+        assert spans == len(blob) or len(headers) == blob.count(MAGIC2), (p, spans, len(blob))
+        if len(headers) == 1:
+            whole = bytearray(blob)
+            struct.pack_into("<I", whole, 68, 0)      # 0: to the end of the blob
+            _, ref, _ = read_segment(bytes(whole), 0, p)
+            assert len(ref) == len(recs) and all(same(a, b) for a, b in zip(ref, recs)), (p, len(recs), len(ref))
+        total += len(recs)
+    return files, stale, total
+
+
+def cmd_selftest(a):
+    if a.files:
+        files, stale, total = selftest_real(a.files)
+        print("selftest OK: %d real file(s), %d with a stale segLen, %d records, each read to its end"
+              % (files, stale, total))
+        return 0
     tmp = tempfile.mkdtemp(prefix="can_dump_")
     selftest_v2(tmp)
     p1 = os.path.join(tmp, "0001.bin")
@@ -1122,7 +1163,9 @@ def main(argv=None):
     s.add_argument("-o", required=True, help="output v2 file")
     s.set_defaults(fn=cmd_pack)
 
-    s = sub.add_parser("selftest", help="write a synthetic capture and run every command on it")
+    s = sub.add_parser("selftest", help="write a synthetic capture and run every command on it;"
+                                        " with FILE...: read real files to their end")
+    s.add_argument("files", nargs="*")
     s.set_defaults(fn=cmd_selftest)
 
     a = ap.parse_args(argv)
