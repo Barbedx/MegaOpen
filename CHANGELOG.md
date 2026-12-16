@@ -5,11 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-16
+
+### Added
+- **The boost as a live 30 s graph** in PiP and on the full-screen «Машинка» (#437); one line says so when the engine gives no boost.
+
 ### Changed
+- **The engine is read in its `10 C0` session** (#419): this S3000 answers `21 xx` and `17 FF 00` only there (car, boot 2155). Companion opens it always, reads only, keeps it with `3E 01` and closes it on its own stop; the board's stop-frame sends `10 C0` before `17 FF 00` and nothing more.
 - The «Діагностика» page's source is in this repo (`android/renscan/`, moved from the separate RenScan repo) with its own build (`npm run assets`) and a CI job for its tests; the page in the APK is the same code (its files have new hashed names, as a build with its own packages gives them).
 
 ### Fixed
 - **«Зніміть з ручника» on a stop and on a start, not when driving** (#447): the handbrake warning fired on a gear going in with the handbrake up (#317), so it went off at every stop in gear with the clutch down when the handbrake went up (boot 2155, 124.6 s), and at reverse before the lever went down (boot 2153, 9.5 s, the board just up). It now warns only when the car is driven with the handbrake up, known and fresh (heard in the last 2 s): moving at the reminder speed (5 km/h by default, off under half), or the gas past 5 % for 0.5 s with the engine running. Replayed over the CAN of boots 2151-2157: the old row rose 7 times (every one at a standstill, gas released), the new one never. A car file whose handbrake row is the factory's old one takes the new one (car file version 5); an edited one stays.
+- **The car's headlamp beams light the road only, not the car** (#446: bright spots on the model).
+
+### Rollback
+- 2.0.3 marks the car file version 5; going back to 2.0.2 keeps it as it is (2.0.2 reads it and runs the new handbrake row, which uses only what 2.0.2 has). Nothing to do on a rollback.
 
 ## [2.0.2] - 2026-12-16
 
