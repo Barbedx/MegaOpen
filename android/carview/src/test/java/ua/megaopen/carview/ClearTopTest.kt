@@ -61,4 +61,29 @@ class ClearTopTest {
         assertEquals(1.36 / 1.8, f.scale, 1e-6)
         assertEquals(0.36 - 0.9 * f.scale, f.shiftX, 1e-6)   // its right edge at the column (NDC 0.36)
     }
+
+    @Test fun edges() {
+        // all zero: nothing changes
+        assertEquals(ClearTop.Fit.NONE, ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.5f, 0.5f), 0.0, 0.0, 0.0))
+        // negative ones count as none
+        assertEquals(ClearTop.Fit.NONE, ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.5f, 0.5f), -0.2, -0.1, -0.3))
+        // boxes that leave no room at all: the car as drawn, never a negative scale or a jump off screen
+        assertEquals(ClearTop.Fit.NONE, ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.5f, 0.5f), 0.6, 0.5, 0.0))
+        assertEquals(ClearTop.Fit.NONE, ClearTop.fit(id, id, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.5f, 0.5f), 0.1, 0.1, 1.0))
+        // a corner behind the eye: nothing to fit
+        val behind = DoubleArray(16).also { it[0] = 1.0; it[5] = 1.0; it[10] = 1.0; it[11] = 1.0 }   // w = z
+        assertEquals(ClearTop.Fit.NONE, ClearTop.fit(id, behind, floatArrayOf(0f, 0f, 0f), floatArrayOf(0.5f, 0.5f, 0.5f), 0.3, 0.0, 0.0))
+    }
+
+    @Test fun aTurnedScreenIsFittedAfresh() {
+        // the same boxes on a wide window (the car takes less of the height) and a tall one: each fitted for itself
+        val wide = DoubleArray(16).also { it[0] = 0.5; it[5] = 1.0; it[10] = 1.0; it[15] = 1.0 }   // x squeezed: a wide viewport
+        val tall = DoubleArray(16).also { it[0] = 1.0; it[5] = 0.5; it[10] = 1.0; it[15] = 1.0 }   // y squeezed: a tall one
+        val c = floatArrayOf(0f, 0f, 0f); val h = floatArrayOf(0.8f, 0.8f, 0.5f)
+        val fw = ClearTop.fit(wide, id, c, h, 0.3, 0.1, 0.3)
+        val ft = ClearTop.fit(tall, id, c, h, 0.3, 0.1, 0.3)
+        assertTrue(fw.scale in ClearTop.MIN_SCALE..1.0 && ft.scale in ClearTop.MIN_SCALE..1.0)
+        assertTrue(0.8 * 0.5 * fw.scale + fw.shiftX <= 1 - 2 * 0.32 + 1e-6)   // right of the car left of the column
+        assertTrue(0.8 * 0.5 * ft.scale + ft.shiftY <= 1 - 2 * 0.32 + 1e-6)   // its top under the top box
+    }
 }

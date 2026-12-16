@@ -181,6 +181,8 @@
     <string name="tel_eng_temp">Темп. двигуна</string>
     <string name="tel_heater">ТЕН</string>
     <string name="tel_batt">Акумулятор</string>
+    <string name="tel_cabin">Салон</string>
+    <string name="tel_outside">Назовні</string>
     <string name="tel_accel_lat">Бокове прискорення</string>
     <string name="tel_yaw">Рискання (ESP)</string>
     <string name="tel_spread">Розбіг коліс (ABS)</string>

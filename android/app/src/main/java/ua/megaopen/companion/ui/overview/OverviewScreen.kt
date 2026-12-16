@@ -38,11 +38,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.AppGraph
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import ua.megaopen.companion.car.stage.reserved
+import ua.megaopen.companion.car.stage.TNUM
+import ua.megaopen.companion.car.stage.Telltales
+import androidx.compose.material3.Text
+import ua.megaopen.companion.car.stage.rpmText
+import ua.megaopen.companion.car.stage.Statics
 import ua.megaopen.companion.ui.overview.blocks.TyresMini
 import ua.megaopen.companion.ui.rememberClock
 import ua.megaopen.companion.car.stage.stageNote
 import ua.megaopen.companion.car.stage.BoostGraph
-import ua.megaopen.companion.car.stage.Chips
 import ua.megaopen.companion.car.stage.Speed
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.withDerived
@@ -95,13 +103,15 @@ fun OverviewScreen(graph: AppGraph) {
  * 2026-12-15: a small screen is always this one dashboard). Laid out in zones round the car,
  * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
  * дублювання"):
- *  - top left: the link badge and the speed (CarHud's), the boost's 30 s under them (BoostGraph);
- *  - the right edge, one column: the voice switch and the update mark (the wide overview's header
- *    buttons, [HeaderActions]), the tyres, the car from above with each wheel's deviation
- *    ([TyresMini]), then the chips one under another: the lamps, the heater while it heats, the
- *    engine speed, the coolant, the battery (CarHud's chips with their readings; owner,
- *    2026-12-16: "статичні перенести справа збоку в стовпчик, помилка — знизу під іконками");
- *  - the very bottom: the action line, one running line;
+ *  - top left: the link badge and the speed (CarHud's), the engine speed as a small line under
+ *    it, the boost's 30 s under them (BoostGraph);
+ *  - the right edge, one column of what is always there, each in its place, nothing coming or
+ *    going (owner, 2026-12-16: "поділити, де статичні, а де звичайні … воно ж усе скаче"): the
+ *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
+ *    the battery, the cabin and outside ([Statics]; «—» where the frame has none);
+ *  - the bottom: what switches on and off, one row (the lamps, the heater while it heats, a door:
+ *    CarHud's chips; its height kept even when empty), and under it the action line, one line
+ *    that runs only when it does not fit;
  *  - the car in what is left: [onClear] says how far the top left zone and the bottom line reach in
  *    (shares of the height) and the right column (a share of the width); the scene fits the car
  *    inside (CarStage.clear).
@@ -140,6 +150,12 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth(LEFT)
             .onGloballyPositioned { c -> leftBottom = CompactZones.keep(leftBottom, share(c.boundsInParent().bottom), larger = true) }) {
             Speed(frame?.state, link, compact = true, note = note, modifier = Modifier)
+            // the engine speed's own line, its number in a slot as wide as «8888» (the unit never moves)
+            Row(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+                Text(rpmText(frame?.values), color = Palette.Ink, fontSize = Dimens.Label, style = TNUM, maxLines = 1,
+                    textAlign = TextAlign.End, modifier = Modifier.width(reserved("8888", Dimens.Label)))
+                Text(" " + stringResource(R.string.unit_rpm), color = Palette.InkDim, fontSize = Dimens.Label, maxLines = 1)
+            }
             BoostGraph(graph.history, frame?.values, small = true, Modifier.padding(horizontal = 8.dp).fillMaxWidth(), glass = glass)
         }
         Column(Modifier.align(Alignment.TopEnd)
@@ -148,13 +164,18 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
             Row { HeaderActions(s.voiceOn, { v -> scope.launch { graph.settings.setVoiceOn(v) } }, UpdateMark.of(update),
                 { nav.go(Dest.Settings(SettingsPage.Updates)) }, target = 40.dp) }
             TyresMini(live, Modifier.padding(8.dp).background(glass, RoundedCornerShape(Dimens.Corner)).padding(horizontal = 10.dp, vertical = 8.dp))
-            frame?.state?.let { Chips(it, frame?.values.orEmpty(), compact = true, modifier = Modifier, readings = true, column = true) }
+            Statics(frame?.values.orEmpty())
         }
-        // the action line at the very bottom (nothing there: the low zone takes no room)
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, if (c.size.height == 0) 1f else share(c.boundsInParent().top), larger = false) }) {
-            AttentionLine(attention, { a -> follow(graph, nav, a) },
-                Modifier.padding(8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+        // the bottom: the row of what switches on and off (its height kept: nothing jumps when a lamp
+        // goes off), the action line under it
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .onGloballyPositioned { c -> lowTop = CompactZones.keep(lowTop, share(c.boundsInParent().top), larger = false) }) {
+            Telltales(frame?.state, frame?.values.orEmpty(), Modifier.padding(bottom = 6.dp))
+            // the action line's slot is there even with nothing to say: the lamp row above never moves
+            Box(Modifier.fillMaxWidth().height(ACTION_SLOT)) {
+                AttentionLine(attention, { a -> follow(graph, nav, a) },
+                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).background(glass, RoundedCornerShape(12.dp)), height = 40.dp, narrow = true)
+            }
         }
     }
 }
@@ -186,6 +207,9 @@ internal object CompactZones {
     /** Kept inside the block, to whole per cents: no fit for a sub-pixel change. */
     private fun q(f: Float): Float = kotlin.math.ceil(f.coerceIn(0f, 1f) * 100f - 1e-3f) / 100f   // up: the zone never loses a pixel
 }
+
+/** [CompactOverview]'s action line slot: the line (40) and its margin, reserved with or without a line. */
+private val ACTION_SLOT = 48.dp
 
 /** [CompactOverview]'s top left (the speed, the boost): this share of the width; the tyres take the right. */
 private const val LEFT = 0.55f

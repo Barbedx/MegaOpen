@@ -189,6 +189,8 @@
     <string name="tel_eng_temp">Coolant</string>
     <string name="tel_heater">PTC heater</string>
     <string name="tel_batt">Battery</string>
+    <string name="tel_cabin">Cabin</string>
+    <string name="tel_outside">Outside</string>
     <string name="tel_accel_lat">Lateral g</string>
     <string name="tel_yaw">Yaw rate (ESP)</string>
     <string name="tel_spread">Wheel spread (ABS)</string>

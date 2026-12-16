@@ -71,7 +71,7 @@ fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean
             Text(stringResource(m.title), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
                 modifier = Modifier.weight(1f))
             Text(now?.let { "%+.${m.decimals}f".format(it) } ?: "–", color = Color.White, fontWeight = FontWeight.Medium,
-                fontSize = if (small) 18.sp else 24.sp)
+                fontSize = if (small) 18.sp else 24.sp, style = TNUM)
             Text(" " + stringResource(R.string.unit_bar), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
                 modifier = Modifier.padding(bottom = 2.dp))
         }

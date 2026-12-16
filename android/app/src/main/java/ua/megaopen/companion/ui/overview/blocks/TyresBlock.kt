@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,6 +125,8 @@ fun TyresMini(live: Live, modifier: Modifier = Modifier) {
 private fun MiniWheel(i: Int, live: Live) {
     val w = wheel(i, live)
     val what = stringResource(WHEEL_NAMES[i]) + " · " + stringResource(w.word)
-    Text(miniText(w.dev), color = w.color, fontSize = 13.sp, maxLines = 1,
-        modifier = Modifier.semantics { contentDescription = what })
+    // tabular figures in a slot as wide as «+00,0%»: the car outline beside never moves
+    Text(miniText(w.dev), color = w.color, fontSize = 13.sp, style = ua.megaopen.companion.car.stage.TNUM, maxLines = 1,
+        textAlign = if (i % 2 == 0) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+        modifier = Modifier.width(ua.megaopen.companion.car.stage.reserved("+00,0%", 13.sp)).semantics { contentDescription = what })
 }

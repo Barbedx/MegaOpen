@@ -9,7 +9,14 @@ import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.car.stage.Level
 import ua.megaopen.companion.car.stage.Reading
 import ua.megaopen.companion.car.stage.ReadingChip
-import ua.megaopen.companion.car.stage.readings
+import ua.megaopen.companion.car.stage.Tell
+import ua.megaopen.companion.car.stage.rpmText
+import ua.megaopen.companion.car.stage.statics
+import ua.megaopen.companion.car.stage.telltales
+import ua.megaopen.carview.CarState
+import ua.megaopen.carview.Door
+import ua.megaopen.carview.Lamps
+import org.junit.Assert.assertTrue
 import ua.megaopen.companion.itpms.ItpmsAuto
 import ua.megaopen.companion.ui.overview.blocks.learning
 import ua.megaopen.companion.ui.overview.blocks.miniText
@@ -54,21 +61,44 @@ class CompactTest {
         assertEquals(0.31f, CompactZones.clear(0.3012f, 0.72f, 1f)!!.first, 1e-6f)
     }
 
-    @Test fun readingChipsInOrderOnlyForSignalsTheFrameHas() {
-        assertEquals(emptyList<ReadingChip>(), readings(emptyMap()))
+    @Test fun theRightColumnIsAlwaysTheSameFourInTheSameOrder() {
+        // nothing comes or goes: a signal the frame lacks is «—» in its place
         assertEquals(listOf(
-            ReadingChip(Reading.Rpm, "2500", Level.Normal),
-            ReadingChip(Reading.Coolant, "89", Level.Normal),
-            ReadingChip(Reading.Battery, "14,1", Level.Normal),
-        ), readings(mapOf(Sig.BATT_V to 14.08, Sig.ENG_TEMP to 89.4, Sig.RPM to 2499.6)))
-        assertEquals(listOf(ReadingChip(Reading.Battery, "12,3", Level.Normal)), readings(mapOf(Sig.BATT_V to 12.3)))
+            ReadingChip(Reading.Coolant, "—", Level.Muted), ReadingChip(Reading.Battery, "—", Level.Muted),
+            ReadingChip(Reading.Cabin, "—", Level.Muted), ReadingChip(Reading.Outside, "—", Level.Muted),
+        ), statics(emptyMap()))
+        assertEquals(listOf(
+            ReadingChip(Reading.Coolant, "89", Level.Normal), ReadingChip(Reading.Battery, "14,1", Level.Normal),
+            ReadingChip(Reading.Cabin, "22", Level.Normal), ReadingChip(Reading.Outside, "-4", Level.Normal),
+        ), statics(mapOf(Sig.ENG_TEMP to 89.4, Sig.BATT_V to 14.08, Sig.CABIN_TEMP to 21.6, Sig.OUT_TEMP to -4.0)))
     }
 
     @Test fun readingLevels() {
-        assertEquals(Level.Muted, readings(mapOf(Sig.ENG_TEMP to 40.0)).single().level)   // cold
-        assertEquals(Level.Normal, readings(mapOf(Sig.ENG_TEMP to 60.0)).single().level)
-        assertEquals(Level.Bad, readings(mapOf(Sig.ENG_TEMP to 105.0)).single().level)    // hot
-        assertEquals(Level.Warn, readings(mapOf(Sig.BATT_V to 11.9)).single().level)      // low
+        fun coolant(c: Double) = statics(mapOf(Sig.ENG_TEMP to c))[0].level
+        assertEquals(Level.Muted, coolant(40.0))   // cold
+        assertEquals(Level.Normal, coolant(60.0))
+        assertEquals(Level.Bad, coolant(105.0))     // hot
+        assertEquals(Level.Warn, statics(mapOf(Sig.BATT_V to 11.9))[1].level)   // low
+    }
+
+    @Test fun theEngineSpeedLine() {
+        assertEquals("2500", rpmText(mapOf(Sig.RPM to 2499.6)))
+        assertEquals("—", rpmText(emptyMap()))
+        assertEquals("—", rpmText(null))
+    }
+
+    @Test fun theLampRowIsSevenTelltalesAlwaysLitOrDim() {
+        val none = telltales(null, emptyMap())
+        assertEquals(listOf(Tell.Lights, Tell.FogFront, Tell.FogRear, Tell.Handbrake, Tell.Reverse, Tell.Door, Tell.Heater), none.map { it.kind })
+        assertTrue(none.none { it.lit })
+        val s = CarState(lamps = Lamps(dipped = true, fogRear = true), doors = setOf(Door.BOOT))
+        val on = telltales(s, mapOf(Sig.HANDBRAKE to 1.0, Sig.HEATER_W to 600.0))
+        assertEquals(none.map { it.kind }, on.map { it.kind })                    // the same slots
+        assertEquals(setOf(Tell.Lights, Tell.FogRear, Tell.Handbrake, Tell.Door, Tell.Heater), on.filter { it.lit }.map { it.kind }.toSet())
+        assertEquals("600", on.single { it.kind == Tell.Heater }.value)
+        // the heater at 0 W: its slot dim, no number (owner: "ТЕН тільки як включений")
+        val cold = telltales(s, mapOf(Sig.HEATER_W to 0.0)).single { it.kind == Tell.Heater }
+        assertEquals(false, cold.lit); assertNull(cold.value)
     }
 
     @Test fun theTyresByTheWheelsAndTheLearning() {
