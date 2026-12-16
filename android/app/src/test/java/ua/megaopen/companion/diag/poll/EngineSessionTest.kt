@@ -339,6 +339,39 @@ class EngineSessionTest {
         assertSame(EngineSession.OPEN, s.need(t + 30 + EngineSession.EXPIRE_MS))
     }
 
+    /**
+     * Both engine clients through the real PollScheduler, as the Poller runs them: whoever's pick
+     * carries the shared OPEN / TP, done() gets that very object back (the clients tell them apart
+     * by identity, ===), and the session one of them opened serves the other.
+     */
+    @Test fun bothEngineClientsShareOneSessionThroughTheScheduler() {
+        val s = EngineSession()
+        val block = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "17FF00", "GB", emptyMap())
+        val codes = BlockClient(Blocks.ENGINE, s) { block }.also { it.configure(true, 30_000L, 0, sink) }
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 10_000L, 0, sink) }
+        val sched = PollScheduler(listOf(codes, w))
+        val ecu = S3000()
+        var sesPicks = 0
+        var t = 0L
+        while (t < 65_000) {
+            val p = sched.next(t)
+            if (p == null) { t += 10; continue }
+            if (p.req === EngineSession.OPEN || p.req === EngineSession.TP) sesPicks++
+            // identity: the request the scheduler hands over is the shared object itself, not a copy
+            if (p.req.hex == "10C0") assertSame(EngineSession.OPEN, p.req)
+            if (p.req.hex == "3E01") assertSame(EngineSession.TP, p.req)
+            t += 30
+            sched.done(ecu.answer(p.req), t, sink)
+        }
+        assertEquals(1, ecu.sent.count { it == "10C0" })                // one session for both
+        assertTrue(ecu.sent.count { it == "3E01" } >= 20)                // kept between the slow reads
+        assertEquals(3, ecu.sent.count { it == "17FF00" })               // the codes at 0, 30 and 60 s, inside it
+        assertEquals(4, sig["eng_dtc_n"])
+        assertEquals("live", codes.state)
+        assertEquals("live", w.state)
+        assertEquals(sesPicks, ecu.sent.count { it == "10C0" || it == "3E01" })
+    }
+
     /** Reads only: nothing the engine's clients send writes, clears, resets or drives anything. */
     @Test fun onlyReadsReachTheEngine() {
         for (ok in listOf("10C0", "3E01", "21A0", "2180", "17FF00", "1902AF")) assertTrue(ok, EngineSession.readOnly(DdtDecode.parseHex(ok)!!))

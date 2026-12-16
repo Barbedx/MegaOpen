@@ -27,6 +27,19 @@ namespace Diag
         {
             return step + 1 == STEPS && readSent && ok && r && n >= 2 && r[0] == 0x57;
         }
+
+        const uint8_t* Steps::next(uint8_t& n)
+        {
+            n = 0;
+            if (_over || _step + 1 >= STEPS) { _over = true; return nullptr; }
+            return stepRequest(++_step, n);
+        }
+
+        void Steps::queued(bool ok)
+        {
+            if (_step + 1 == STEPS) _readSent = ok;
+            if (!ok) _over = true;
+        }
     }
 
     bool decodeEngDtc(const uint8_t* r, uint8_t n, EngDtc* out, uint8_t cap, uint8_t& count)

@@ -52,6 +52,29 @@ namespace Diag
         // reply are no codes (a failed read: Trigger::retry, counted once,
         // by taken() at the first step).
         bool isCodes(uint8_t step, bool readSent, bool ok, const uint8_t* r, uint16_t n);
+
+        // One stop-frame's steps, as CarDiag::engLoop walks them (pure: test_diag).
+        // begin() gives `10 C0`; when a step ends, whatever its status (a
+        // timeout too: the read goes anyway), next() gives the following
+        // request, or nullptr when the stop-frame is over: then result() says
+        // whether it read codes, once; no codes is one failed read for the
+        // caller's Trigger::retry.
+        class Steps {
+        public:
+            const uint8_t* begin(uint8_t& n) { _step = 0; _readSent = false; _over = false; return stepRequest(0, n); }
+            // The step in flight ended: the next request, nullptr when over.
+            const uint8_t* next(uint8_t& n);
+            // The request next() gave was queued (true) or not (false: over, no codes).
+            void queued(bool ok);
+            bool over() const { return _over; }
+            uint8_t step() const { return _step; }
+            bool readSent() const { return _readSent; }
+            // Over: the read step's own reply `r` (status `ok`) is codes.
+            bool result(bool ok, const uint8_t* r, uint16_t n) const { return _over && isCodes(_step, _readSent, ok, r, n); }
+        private:
+            uint8_t _step = 0;
+            bool _readSent = false, _over = true;
+        };
         // The blackbox's event numbers (mo-protocol-2.0.md §9).
         enum class Event : uint8_t { None = 0, Flag181 = 1, Flag551 = 2 };
         const char* eventName(Event e);              // "flag 181", "flag 551", ""

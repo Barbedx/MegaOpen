@@ -459,12 +459,93 @@ void test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step()
     TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS + Diag::Eng::GAP_MS) == Event::None);
 }
 
+// CarDiag::engLoop's walk of one stop-frame, step by step, with its Trigger: whatever the
+// session's step ends with (a timeout too), the read goes; the stop-frame is over once, its
+// result read once, and a failure is exactly one Trigger::retry (one read for MAX / GAP_MS).
+namespace
+{
+    enum class End : uint8_t { Ok, Timeout, NotQueued };
+    struct Walk { int requests = 0; int results = 0; int retries = 0; bool codes = false; std::vector<uint8_t> first; };
+
+    // `ses`: how 10 C0 ends; `read`: how 17 FF 00 ends (NotQueued: it never went out).
+    Walk walk(Trigger& t, uint32_t now, End ses, End read, const uint8_t* reply, uint16_t replyN)
+    {
+        Walk w;
+        Diag::Eng::Steps s;
+        uint8_t n = 0;
+        const uint8_t* q = s.begin(n);
+        t.taken(now);                                                  // engLoop: at the first step only
+        ++w.requests;
+        w.first.assign(q, q + n);
+        (void)ses;                                                     // its reply is only logged
+        q = s.next(n);                                                 // the session's step ended
+        TEST_ASSERT_NOT_NULL(q);                                       // the read goes, whatever 10 C0 did
+        const bool queued = read != End::NotQueued;
+        s.queued(queued);
+        if (queued) {
+            ++w.requests;
+            TEST_ASSERT_EQUAL_HEX8(0x17, q[0]);
+            TEST_ASSERT_NULL(s.next(n));                               // the read ended: over
+        }
+        TEST_ASSERT_TRUE(s.over());
+        TEST_ASSERT_NULL(s.next(n));                                   // over stays over: no third request
+        // stopResult, once: the port holds the read's reply, or still the session's 50 C0
+        static const uint8_t SES[] = {0x50, 0xC0};
+        const bool ok = queued ? read == End::Ok : ses == End::Ok;
+        const uint8_t* r = queued ? reply : (ses == End::Ok ? SES : nullptr);
+        const uint16_t rn = queued ? replyN : (ses == End::Ok ? 2 : 0);
+        ++w.results;
+        w.codes = s.result(ok, r, rn);
+        if (!w.codes && t.retry(Event::Flag551)) ++w.retries;
+        return w;
+    }
+}
+
+void test_the_stop_frame_reads_even_when_its_session_timed_out_and_retries_once()
+{
+    const uint8_t codes[] = {0x57, 0x02, 0x03, 0x00, 0xFF, 0x03, 0x01, 0xFF};
+    // 10 C0 timed out, 17 FF 00 answered: the codes are read, no retry
+    {
+        Trigger t; f551(t, Diag::Eng::RUN_RUNNING, 0x04, 0);
+        TEST_ASSERT_TRUE(t.due(0) == Event::Flag551);
+        const Walk w = walk(t, 0, End::Timeout, End::Ok, codes, sizeof(codes));
+        TEST_ASSERT_EQUAL(2, w.requests);
+        TEST_ASSERT_EQUAL_HEX8(0x10, w.first[0]);
+        TEST_ASSERT_TRUE(w.codes);
+        TEST_ASSERT_EQUAL(0, w.retries);
+        TEST_ASSERT_EQUAL_UINT8(1, t.reads());
+        TEST_ASSERT_TRUE(t.due(Diag::Eng::GAP_MS) == Event::None);     // nothing waits
+    }
+    // 10 C0 timed out, 17 FF 00 timed out: one result, no codes, exactly one retry
+    {
+        Trigger t; f551(t, Diag::Eng::RUN_RUNNING, 0x04, 0);
+        const Walk w = walk(t, 0, End::Timeout, End::Timeout, nullptr, 0);
+        TEST_ASSERT_EQUAL(2, w.requests);
+        TEST_ASSERT_EQUAL(1, w.results);
+        TEST_ASSERT_FALSE(w.codes);
+        TEST_ASSERT_EQUAL(1, w.retries);
+        TEST_ASSERT_EQUAL_UINT8(1, t.reads());
+        TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS - 1) == Event::None);
+        TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS) == Event::Flag551);
+    }
+    // 10 C0 answered, 17 FF 00 not queued: the port's 50 C0 is no codes, exactly one retry
+    {
+        Trigger t; f551(t, Diag::Eng::RUN_RUNNING, 0x04, 0);
+        const Walk w = walk(t, 0, End::Ok, End::NotQueued, nullptr, 0);
+        TEST_ASSERT_EQUAL(1, w.requests);
+        TEST_ASSERT_FALSE(w.codes);
+        TEST_ASSERT_EQUAL(1, w.retries);
+        TEST_ASSERT_EQUAL_UINT8(1, t.reads());
+    }
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_board_asks_only_10_c0_and_17_ff_00_of_the_engine);
     RUN_TEST(test_the_stop_frame_opens_the_session_then_reads_the_codes);
     RUN_TEST(test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step);
+    RUN_TEST(test_the_stop_frame_reads_even_when_its_session_timed_out_and_retries_once);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
     RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);
