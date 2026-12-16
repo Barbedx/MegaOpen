@@ -26,6 +26,8 @@ class FakeGitHub(var offline: Boolean = false, var status: Int = 0) : GitHub.Htt
     val calls = ArrayList<String>()
     /** What GET /repos/<repo> says of `private`; null: 404. */
     var private: Boolean? = true
+    /** GET /repos/<repo>'s whole answer instead of [private] (a refusal, a renamed repository...). */
+    var repoAnswer: GitHub.Resp? = null
     /** A PUT with this many conflicts first (someone wrote the file meanwhile). */
     var conflicts = 0
     private var n = 0
@@ -37,7 +39,8 @@ class FakeGitHub(var offline: Boolean = false, var status: Int = 0) : GitHub.Htt
         if (offline) return GitHub.Resp(-1, "UnknownHostException".toByteArray())
         if (status != 0) return GitHub.Resp(status, """{"message":"Bad credentials"}""".toByteArray())
         require(headers["Authorization"]?.startsWith("Bearer ") == true)
-        if ("/contents/" !in url) return private?.let { GitHub.Resp(200, JSONObject().put("private", it).toString().toByteArray()) }
+        if ("/contents/" !in url) return repoAnswer ?: private?.let {
+            GitHub.Resp(200, JSONObject().put("full_name", url.substringAfter("/repos/")).put("private", it).toString().toByteArray()) }
             ?: GitHub.Resp(404, """{"message":"Not Found"}""".toByteArray())
         return when (method) {
             "GET" -> files[path]?.let {

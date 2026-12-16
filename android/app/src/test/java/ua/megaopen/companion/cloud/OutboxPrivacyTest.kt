@@ -91,6 +91,48 @@ class OutboxPrivacyTest {
         } finally { r.scope.cancel() }
     }
 
+    private val repo = Cloud.DEFAULT_REPO
+    private fun resp(code: Int, body: String) = GitHub.Resp(code, body.toByteArray())
+
+    /** Only GitHub's plain "private": false for this very repository reads as public (review of #449). */
+    @Test fun onlyAPlainFalseForThisRepositoryIsPublic() {
+        assertEquals(false, GitHub.answer(repo, resp(200, """{"full_name":"$repo","private":false}""")))
+        assertEquals(false, GitHub.answer(repo, resp(200, """{"full_name":"${repo.uppercase()}","private":false}""")))
+        assertEquals(true, GitHub.answer(repo, resp(200, """{"full_name":"$repo","private":true}""")))
+        for ((what, r) in listOf(
+            "a redirect not followed" to resp(301, """{"message":"Moved Permanently"}"""),
+            "404" to resp(404, """{"message":"Not Found"}"""),
+            "401" to resp(401, """{"message":"Bad credentials"}"""),
+            "403" to resp(403, """{"message":"rate limit"}"""),
+            "no network" to resp(-1, "UnknownHostException"),
+            "renamed: the redirect followed to another" to resp(200, """{"full_name":"Barbedx/other-logs","private":false}"""),
+            "no full_name" to resp(200, """{"private":false}"""),
+            "private not a boolean" to resp(200, """{"full_name":"$repo","private":"false"}"""),
+            "not JSON" to resp(200, "<html>"),
+        )) assertEquals(what, null, GitHub.answer(repo, r))
+    }
+
+    /** Every answer but that one keeps the positions queued: none sent, none dropped. */
+    @Test fun anyOtherAnswerKeepsThePositionsQueued() = runBlocking {
+        val answers = listOf(
+            resp(301, "{}"), resp(404, "{}"), resp(401, "{}"), resp(403, "{}"), resp(-1, "UnknownHostException"),
+            resp(200, """{"full_name":"Barbedx/other-logs","private":false}"""),
+        )
+        for (a in answers) {
+            val root = tmp.newFolder()
+            val r = Rig(root, private = null).also { it.gh.repoAnswer = a }
+            try {
+                r.addAll()
+                r.outbox.start()
+                until("the log went (${a.code})") { r.sent(log) }
+                delay(200)
+                assertFalse(r.sent(gps)); assertFalse(r.sent(page)); assertFalse(r.sent(map))
+                assertTrue("kept (${a.code} ${a.text()})", queued(root, gps) && queued(root, page) && queued(root, map))
+                assertTrue(r.said.toString(), r.said.none { "dropped" in it })
+            } finally { r.scope.cancel() }
+        }
+    }
+
     @Test fun theAnswerIsKeptNotAskedForEachFile() = runBlocking {
         val gh = FakeGitHub()
         val cloud = Cloud(MapStore(tok = "t"), gh)
