@@ -539,6 +539,28 @@ void test_the_stop_frame_reads_even_when_its_session_timed_out_and_retries_once(
     }
 }
 
+// Every 2-byte request to the engine: only 10 C0 passes (10 81, 10 01, 3E 01, 11 01, 14 FF,
+// 27 01, 21 xx ... all refused); the same 10 C0 to any other id is refused too.
+void test_of_every_2_byte_request_to_the_engine_only_10_c0_passes()
+{
+    int passed = 0;
+    for (int a = 0; a < 256; ++a)
+        for (int b = 0; b < 256; ++b) {
+            const uint8_t r[] = {(uint8_t)a, (uint8_t)b};
+            if (Diag::allowed(ENG_REQ, r, 2)) {
+                ++passed;
+                TEST_ASSERT_EQUAL_HEX8(0x10, a);
+                TEST_ASSERT_EQUAL_HEX8(0xC0, b);
+            }
+        }
+    TEST_ASSERT_EQUAL(1, passed);
+    const uint8_t named[][2] = {{0x10, 0x81}, {0x10, 0x01}, {0x10, 0x03}, {0x10, 0x85}, {0x3E, 0x01}, {0x3E, 0x00},
+                                {0x11, 0x01}, {0x14, 0xFF}, {0x27, 0x01}, {0x21, 0xA0}, {0x28, 0x01}, {0x85, 0x01}};
+    for (const auto& r : named) TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2));
+    const uint8_t ses[] = {0x10, 0xC0};
+    for (uint32_t id = 0x700; id <= 0x7FF; ++id) TEST_ASSERT_EQUAL(id == ENG_REQ, Diag::allowed(id, ses, 2));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -546,6 +568,7 @@ int main(int, char**)
     RUN_TEST(test_the_stop_frame_opens_the_session_then_reads_the_codes);
     RUN_TEST(test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step);
     RUN_TEST(test_the_stop_frame_reads_even_when_its_session_timed_out_and_retries_once);
+    RUN_TEST(test_of_every_2_byte_request_to_the_engine_only_10_c0_passes);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
     RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);

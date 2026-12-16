@@ -372,6 +372,48 @@ class EngineSessionTest {
         assertEquals(sesPicks, ecu.sent.count { it == "10C0" || it == "3E01" })
     }
 
+    /**
+     * The board says "busy" (obd_busy: it held the request, nothing went on the bus) to the shared
+     * OPEN, and later to a TP: the request is not lost (it comes again after the hold, from
+     * whichever engine client is asked first) and not doubled (one 10 C0 and one 3E 01 reach the
+     * ECU for each one the session needs).
+     */
+    @Test fun aBusyBoardNeitherLosesNorDoublesTheSharedSessionRequests() {
+        val s = EngineSession()
+        val block = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "17FF00", "GB", emptyMap())
+        val codes = BlockClient(Blocks.ENGINE, s) { block }.also { it.configure(true, 30_000L, 0, sink) }
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 10_000L, 0, sink) }
+        val sched = PollScheduler(listOf(codes, w))
+        val ecu = S3000()
+        val busy = DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_BUSY, "obd_busy")
+        var busyOpen = 3                                                 // the first three OPEN picks: busy
+        var busyTp = 2                                                   // the first two TP picks: busy
+        val picked = HashMap<String, Int>()
+        var t = 0L
+        while (t < 15_000) {
+            val p = sched.next(t)
+            if (p == null) { t += 10; continue }
+            picked.merge(p.req.hex, 1, Int::plus)
+            t += 30
+            val r = when {
+                p.req === EngineSession.OPEN && busyOpen > 0 -> { busyOpen--; busy }
+                p.req === EngineSession.TP && busyTp > 0 -> { busyTp--; busy }
+                else -> ecu.answer(p.req)
+            }
+            sched.done(r, t, sink)
+        }
+        // not lost: the session opened after the holds, both clients read in it
+        assertTrue(s.open)
+        assertEquals("live", codes.state)
+        assertEquals("live", w.state)
+        assertEquals(4, picked["10C0"])                                   // 3 held + 1 that went
+        assertEquals(1, ecu.sent.count { it == "10C0" })                 // not doubled on the bus
+        assertTrue(ecu.sent.count { it == "3E01" } >= 3)                 // the held TPs came again: the session kept
+        assertEquals(picked["3E01"]!! - 2, ecu.sent.count { it == "3E01" })
+        // between the codes (0 s) and the watch's reads (every 10 s) no second 10 C0: the session never lapsed
+        assertTrue(ecu.sent.indexOf("17FF00") > ecu.sent.indexOf("10C0"))
+    }
+
     /** Reads only: nothing the engine's clients send writes, clears, resets or drives anything. */
     @Test fun onlyReadsReachTheEngine() {
         for (ok in listOf("10C0", "3E01", "21A0", "2180", "17FF00", "1902AF")) assertTrue(ok, EngineSession.readOnly(DdtDecode.parseHex(ok)!!))
