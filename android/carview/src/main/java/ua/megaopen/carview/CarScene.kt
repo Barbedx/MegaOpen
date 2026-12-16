@@ -140,6 +140,10 @@ internal class CarScene(
         for (e in car.renderableEntities) shadows(e, cast = true, receive = true)
         for (e in mirror.renderableEntities) shadows(e, cast = false, receive = false)
         for (e in road.renderableEntities) shadows(e, cast = false, receive = true)
+        // The beams light the road only: they cast no shadow, so on the car they would light the
+        // cabin and the inner faces through the body (on the car's Mali-G57, 2026-12-16: white
+        // patches in the rear window, on the bumper and the mirrors). The car stays on channel 0.
+        for (e in road.renderableEntities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), BEAM_CHANNEL, true)
         for (e in lamps?.renderableEntities ?: IntArray(0)) shadows(e, cast = false, receive = false)
 
         for (a in listOf(car, mirror)) {
@@ -177,7 +181,9 @@ internal class CarScene(
         LightManager.Builder(LightManager.Type.FOCUSED_SPOT)
             .position(at[0] + 0.1f, at[1], at[2]).direction(dir[0], dir[1], dir[2])
             .color(1f, 0.93f, 0.82f).intensityCandela(candela).falloff(falloff)
-            .spotLightCone(r * 0.55f, r).castShadows(false).build(engine, e)
+            .spotLightCone(r * 0.55f, r).castShadows(false)
+            .lightChannel(0, false).lightChannel(BEAM_CHANNEL, true)   // the road's only (see init)
+            .build(engine, e)
         return e
     }
 
@@ -318,6 +324,9 @@ internal class CarScene(
     internal companion object {
         /** The mirrored car's layer bit for [view] while compared ([mirrorOthers]); a tile's bits are higher. */
         const val MIRROR_BIT = 2
+
+        /** The headlamp beams' light channel: only the road's renderables take it, never the car. */
+        const val BEAM_CHANNEL = 1
 
         /**
          * [camera]'s projection for a [w] x [h] viewport; returns the aspect. Wide windows keep the

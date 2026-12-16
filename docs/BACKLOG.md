@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-16 — the car in the slot: white patches at night (#446).**
+  - Owner's photo (Companion 2.0.2, DUDU UIS7870 = Mali-G57, backend
+    **vulkan**, scene auto → night, dipped beams on, slot «eco»): torn white
+    patches through the rear window (the cabin), on the lower rear bumper,
+    round the tail lamps and the mirrors; the body is fine. Not seen on the
+    emulator (NVIDIA host, GLES and Vulkan): the beams light only the road there.
+  - The pattern is the headlamp spots (`CarScene.spot`, 900/2600 cd,
+    `castShadows(false)`) lighting the car: with the spots forced to omni
+    lights (a debug build) the emulator draws the same white edges on the
+    cabin, the tail lamps and the mirrors. Why the cone leaks on the Mali under
+    Vulkan is **not proven** (no device here); fix/carview-artifacts puts the
+    beams on light channel 1 that only road.glb takes, so they cannot reach
+    the car whatever the driver does. Owed: the build on the DUDU at night
+    with dipped beams; for a quick check without it, OpenGL ES in
+    Налаштування › Графіка should also clear it if the leak is Vulkan's.
+  - Shots: `dist/carview-artifacts/`.
+
 - **2026-12-15 (night) — the bench while checking RenScan in Companion.**
   - The emulator `mo_bench` exits by itself: with `tools/avd_bench.py
     --headless` (swiftshader) three times out of three about 20 s after the
