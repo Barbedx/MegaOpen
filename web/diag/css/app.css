@@ -108,6 +108,9 @@ aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; col
 .ltext { overflow: hidden; text-overflow: ellipsis; }
 .mapbox { flex: 1; position: relative; min-height: 0; }
 .mapbox canvas { position: absolute; inset: 0; }
+.mappick { position: absolute; top: 8px; right: 10px; font-size: 12px; z-index: 2; }
+.mapcredit { position: absolute; right: 0; bottom: 0; z-index: 2; background: #ffffffd9; color: #333; font-size: 11px; padding: 1px 6px; border-top-left-radius: 4px; }
+.mapcredit a { color: #0b57d0; }
 .empty { max-width: 620px; margin: 28px auto; color: var(--dim); line-height: 1.6; padding: 0 16px; }
 .empty b { color: var(--text); }
 

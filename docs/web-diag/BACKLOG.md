@@ -9,7 +9,7 @@ the bottom.
 
 | # | task | note |
 | --- | --- | --- |
-| W1 | host the page | waits for the owner's answer (PLAN.md › Hosting) |
+| W1 | the first deploy to Cloudflare Pages | the owner's login once, then `py -3 tools/webdiag_deploy.py --logs <checkout> --deploy` (PLAN.md › Hosting); after the owner's review |
 | W2 | read the decode rows of `config/car.json` (the owner's rows, hypotheses confirmed, formulas) over the factory table | today: the factory table only (LOG-AUDIT M3) |
 | W3 | a boot's summary (start, end, drives) cached in IndexedDB by its files' shas; the drive list of the whole history without reading every ring | today: the newest 6 units, «Старіші…» reads 6 more |
 | W4 | statistics of the window per chosen signal: min, max, mean, time above a threshold | |
@@ -24,7 +24,7 @@ the bottom.
 | W13 | two cursors: the difference in time and in each value between them | |
 | W14 | saved views by name (a set of signals, the mode, the filter) besides the address | |
 | W15 | a second drive laid over the first, aligned by engine start | "was it the same last time?" |
-| W16 | map tiles | only with the owner's yes (PLAN.md › Hosting, question 2) |
+| W16 | the map by hand: wheel zoom and drag (today it always fits the track of the window); the tile address as a setting (OSM's policy recommends it can change without a new build; needs the CSP's `img-src` widened) | |
 | W17 | the head unit's UART (bus 2 of the ring) as lanes: what the head unit was told | `tools/can_dump.py hu` does it on the PC |
 | W18 | the made-up dataset served with the page as "Демо" | `web/diag/tools/make_demo.mjs` makes it |
 | W19 | English words (the page is Ukrainian only) | |
@@ -58,3 +58,5 @@ the bottom.
 
 - 2026-12-16: the first version (PLAN.md › What the first version shows), both
   log layouts, 29 tests, checked on mo-4580 12–16.12.
+- 2026-12-16: OpenStreetMap under the track; `tools/webdiag_deploy.py` (stage,
+  check, `wrangler pages deploy`); 34 tests. Not deployed.
