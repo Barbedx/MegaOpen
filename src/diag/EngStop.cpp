@@ -22,6 +22,11 @@ namespace Diag
                 default: n = 0; return nullptr;
             }
         }
+
+        bool isCodes(uint8_t step, bool readSent, bool ok, const uint8_t* r, uint16_t n)
+        {
+            return step + 1 == STEPS && readSent && ok && r && n >= 2 && r[0] == 0x57;
+        }
     }
 
     bool decodeEngDtc(const uint8_t* r, uint8_t n, EngDtc* out, uint8_t cap, uint8_t& count)

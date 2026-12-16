@@ -372,8 +372,9 @@ class EngineWatchClient(
      * a slow ECU slows it, never a backlog. A request given is out until its reply ([done]).
      */
     override fun due(now: Long): DiagReq? {
-        if (!on || outstanding || ses.blocked(now)) return null
+        if (!on || outstanding) return null
         val start = starting(now)
+        if (ses.blocked(now, start)) return null
         val waiting = now < nextAt
         // the session first: opened before a read, tester present between reads (whatever the interval)
         ses.need(now)?.let { if (it === EngineSession.TP || !waiting) { sesOut = it; outstanding = true; return it } }

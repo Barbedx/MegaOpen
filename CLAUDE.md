@@ -31,9 +31,10 @@ map; this file is the "where do I look" index for a session in the car.
   (owner, 2026-12-16, form #412): the app opens `10 C0` on the S3000 always,
   driving too, keeps it with `3E 01`, and sends it only reads (`21 xx`,
   `17 FF 00`); refusals or silences stop it by themselves with a doubling
-  back-off, four rounds, then one probe every 5 min; a new link session or
-  the board's `obd_quiet` (ignition off) starts it over
-  (`android/.../diag/poll/EngineSession.kt`).
+  back-off, four rounds, then one probe every 5 min; in the start window
+  (ignition to 60 s after the start) only 2 s waits, never a stop; a new
+  link session or 30 s of the board's `obd_quiet` (ignition off) starts it
+  over (`android/.../diag/poll/EngineSession.kt`).
   This S3000 answers reads only inside `10 C0` (boot 2155). Everything else, functional
   0x7DF, the modify tier (arming needs it) and every ELM session (an external
   app: pyren, Car Scanner) only with **the OBD adapter switch** on

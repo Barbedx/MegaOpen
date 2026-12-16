@@ -66,6 +66,7 @@ namespace App
             Diag::Eng::Trigger s_trig;
             bool               s_eWaiting = false;
             uint8_t            s_eStep = 0;        // the stop-frame's step in flight (Diag::Eng::stepRequest)
+            bool               s_eReadSent = false; // its read step (17 FF 00) went out
             Diag::Eng::Event   s_eEvent = Diag::Eng::Event::None;
             bool               s_eAgain = false;   // the next read is a retry (Trigger::retry)
             bool               s_eIsRetry = false; // the read in flight is one
@@ -181,15 +182,18 @@ namespace App
                 const S st = s_eng.status();
                 const uint16_t n = s_eng.replyLen();
                 const uint8_t* r = s_eng.reply();
-                const uint16_t keep = st == S::Ok || st == S::Negative ? (n < sizeof(s_stopBuf) ? n : sizeof(s_stopBuf)) : 0;
+                // codes only from the read step's own `57` reply (Diag::Eng::isCodes, test_diag);
+                // a read that never went out keeps nothing (the port still holds the session's reply)
+                const bool codes = Diag::Eng::isCodes(s_eStep, s_eReadSent, st == S::Ok, r, n);
+                const uint16_t keep = s_eReadSent && (st == S::Ok || st == S::Negative) ? (n < sizeof(s_stopBuf) ? n : sizeof(s_stopBuf)) : 0;
                 Diag::EngDtc d[Diag::ENG_DTC_MAX];
                 uint8_t k = 0;
-                const bool whole = st == S::Ok && Diag::decodeEngDtc(r, (uint8_t)keep, d, Diag::ENG_DTC_MAX, k);
+                const bool whole = codes && Diag::decodeEngDtc(r, (uint8_t)keep, d, Diag::ENG_DTC_MAX, k);
                 portENTER_CRITICAL(&s_mux);
                 memcpy(s_stopBuf, r, keep);
                 s_sv.len = keep;
                 s_sv.st = Diag::Port::statusId(st);
-                s_sv.dtcN = st == S::Ok ? (int8_t)k : -1;
+                s_sv.dtcN = codes ? (int8_t)k : -1;
                 for (uint8_t i = 0; i < STOP_DTC_VIEW; ++i) {
                     s_sv.dtc[i] = i < k ? d[i].code : 0;
                     s_sv.dtcSt[i] = i < k ? d[i].status : 0;
@@ -198,7 +202,7 @@ namespace App
                 static char b[3 * Diag::REPLY_MAX + 1];
                 hex(b, sizeof(b), r, keep);
                 const char* why = Diag::Eng::eventName(s_eEvent);
-                if (st == S::Ok) {
+                if (codes) {
                     static char list[400];
                     size_t m = 0;
                     list[0] = 0;
@@ -214,13 +218,13 @@ namespace App
                     if (s_state) s_state->set(Vehicle::SIG_ENG_DTC_N, whole ? r[1] : k, now, ENG_ORIGIN);
                 } else {
                     s_eAgain = s_trig.retry(s_eEvent);
-                    LOGW("diag", "engine 17 FF 00 (%s): %s%s%s%s", why, Diag::Port::statusId(st), keep ? "; reply " : "",
+                    LOGW("diag", "engine 17 FF 00 (%s): %s%s%s%s", why, s_eReadSent ? Diag::Port::statusId(st) : "not sent", keep ? "; reply " : "",
                          keep ? b : "", s_eAgain ? "; read again soon (5 s, then every 60 s) while the flag stays" : "");
                 }
                 // The blackbox event (decision 6a) with this reply first; it
                 // also stays in HELLO's "stop" and /api/diag until the next read.
                 // A retry that got nothing adds no second copy of the ring.
-                if (st == S::Ok || !s_eIsRetry) blackbox(s_eEvent, s_stopBuf, keep);
+                if (codes || !s_eIsRetry) blackbox(s_eEvent, s_stopBuf, keep);
                 s_eng.clear();
             }
 
@@ -239,7 +243,9 @@ namespace App
                         s_eng.clear();
                         uint8_t n = 0;
                         const uint8_t* q = Diag::Eng::stepRequest(++s_eStep, n);
-                        if (q && s_eng.start(q, n, now)) return stopPublish("waiting");
+                        s_eReadSent = q && s_eng.start(q, n, now);
+                        if (s_eReadSent) return stopPublish("waiting");
+                        // not queued: no codes (isCodes), a failed read for Trigger::retry, as a timeout
                         LOGW("diag", "engine stop-frame (%s): 17 FF 00 not queued (%s)", Diag::Eng::eventName(s_eEvent),
                              Diag::Port::statusId(s_eng.status()));
                     }
@@ -263,6 +269,7 @@ namespace App
                 uint8_t reqN = 0;
                 const uint8_t* req = Diag::Eng::stepRequest(0, reqN);
                 s_eStep = 0;
+                s_eReadSent = false;
                 s_trig.taken(now);
                 s_eEvent = ev;
                 s_eIsRetry = s_eAgain;

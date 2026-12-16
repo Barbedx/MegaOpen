@@ -15,9 +15,13 @@ import ua.megaopen.companion.diag.DiagReq
  *   read clears them (an open session whose reads are refused is no success). [FAILS_MAX] in a row
  *   end a round: a back-off of [BACKOFF_MS] doubled each round; after [ROUNDS_MAX] rounds it is
  *   [stopped]: one probe (`10 C0`, its read) every [PROBE_MS], never more; a positive read ends it.
+ * - The start window (`start`, the engine watch's: from the ignition to 60 s after the engine
+ *   runs; a Check Injection comes at the start): never a long pause, never a stop: [FAILS_MAX] in a
+ *   row wait [START_WAIT_MS], the rounds untouched; a stop or a back-off from before does not hold it.
  * - Starts over ([reset]): a new link session, the client switched on again; and [quiet]: the
- *   board refused a request for a silent bus (`obd_quiet`: ignition off, the ECUs asleep), so the
- *   ECU wakes with no session and no memory of the refusals.
+ *   board refuses requests for a silent bus (`obd_quiet`) for [QUIET_RESET_MS] without a break
+ *   (ignition off, the ECUs asleep), so the ECU wakes with no session. A bus that sleeps and wakes
+ *   faster than that resets nothing: the rounds' limit holds.
  * - [readOnly]: what the engine's clients may send at all (no write, clear, routine, reset, IO).
  *
  * Pure: EngineSessionTest.
@@ -31,19 +35,40 @@ class EngineSession {
         private set
     private var waitUntil = 0L
     private var probeAt = 0L
+    private var startWaitUntil = 0L
+    // the silent-bus episode: its first and last obd_quiet, and whether it reset already
+    private var quietFrom = NEVER
+    private var quietLast = NEVER
+    private var quietDone = false
     var stopped = false
         private set
     /** The last failure's word, for «Моніторинг» and the log ("" none). */
     var why = ""
         private set
 
-    fun reset() { open = false; lastAt = NEVER; fails = 0; rounds = 0; waitUntil = 0; probeAt = 0; stopped = false; why = "" }
+    fun reset() {
+        open = false; lastAt = NEVER; fails = 0; rounds = 0; waitUntil = 0; probeAt = 0; startWaitUntil = 0
+        stopped = false; why = ""
+    }
 
-    /** The bus is silent (the board's `obd_quiet`): ignition off, the ECU asleep. It wakes with nothing. */
-    fun quiet() = reset()
+    /**
+     * The board refused a request because the bus is silent (`obd_quiet`) at [now]. One that comes
+     * within [QUIET_GAP_MS] of the last goes on the same episode; an episode [QUIET_RESET_MS] long
+     * (ignition off, the ECU asleep) starts the engine over, once.
+     */
+    fun quiet(now: Long) {
+        open = false
+        if (now - quietLast > QUIET_GAP_MS) { quietFrom = now; quietDone = false }
+        quietLast = now
+        if (!quietDone && now - quietFrom >= QUIET_RESET_MS) { reset(); quietDone = true }
+    }
 
-    /** Not to be asked now: stopped and its probe not due, or in a back-off. */
-    fun blocked(now: Long): Boolean = if (stopped) now < probeAt else now < waitUntil
+    /** Not to be asked now: stopped and its probe not due, or in a back-off; in the start window only its short wait. */
+    fun blocked(now: Long, start: Boolean = false): Boolean = when {
+        start -> now < startWaitUntil
+        stopped -> now < probeAt
+        else -> now < waitUntil
+    }
 
     /** In a back-off (not stopped). */
     fun backingOff(now: Long): Boolean = !stopped && now < waitUntil
@@ -60,7 +85,7 @@ class EngineSession {
 
     /**
      * The reply to [req] ([OPEN] or [TP]): true when the session is open after it. [start]: the
-     * engine watch's start window, where a cranking ECU may stay silent a while: [FAILS_MAX_START].
+     * engine watch's start window, where a cranking ECU may stay silent a while: short waits, no stop.
      */
     fun session(req: DiagReq, r: DiagReply, now: Long, start: Boolean = false): Boolean {
         val want = if (req === OPEN) 0x50 else 0x7E
@@ -79,7 +104,7 @@ class EngineSession {
     fun read(r: DiagReply, now: Long, start: Boolean = false) {
         when {
             r is DiagReply.Ok -> { lastAt = now; fails = 0; rounds = 0; stopped = false; why = "" }
-            r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F) -> { open = false; fail(now, r, false) }
+            r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F) -> { open = false; fail(now, r, start) }
             r is DiagReply.Timeout -> { open = false; fail(now, r, start) }
             r is DiagReply.Negative -> lastAt = now   // the ECU answered: the session holds, the read is the client's
             else -> Unit
@@ -88,8 +113,13 @@ class EngineSession {
 
     private fun fail(now: Long, r: DiagReply, start: Boolean) {
         why = PollClient.whyOf(r)
+        if (start) {
+            // the start window: short waits, no rounds, no stop (the reviewer, 2026-12-16)
+            if (++fails >= FAILS_MAX) { fails = 0; startWaitUntil = now + START_WAIT_MS }
+            return
+        }
         if (stopped) { probeAt = now + PROBE_MS; return }   // a probe that failed: the next in PROBE_MS
-        if (++fails < if (start && r is DiagReply.Timeout) FAILS_MAX_START else FAILS_MAX) return
+        if (++fails < FAILS_MAX) return
         fails = 0
         if (++rounds >= ROUNDS_MAX) { stopped = true; probeAt = now + PROBE_MS; return }
         waitUntil = now + (BACKOFF_MS shl (rounds - 1))
@@ -102,8 +132,12 @@ class EngineSession {
         /** Nothing for this long: the session is gone, open it again. */
         const val EXPIRE_MS = 4_500L
         const val FAILS_MAX = 3
-        /** Silences in a row in the start window before a round ends (cranking: the ECU may not answer for a while). */
-        const val FAILS_MAX_START = 10
+        /** The start window's wait after [FAILS_MAX] failures (cranking: the ECU may not answer for a while). */
+        const val START_WAIT_MS = 2_000L
+        /** A silent bus this long without a break starts the engine over (ignition off). */
+        const val QUIET_RESET_MS = 30_000L
+        /** obd_quiet refusals further apart than this are two episodes (the poller asks again every 2 s). */
+        const val QUIET_GAP_MS = 10_000L
         const val BACKOFF_MS = 30_000L
         const val ROUNDS_MAX = 4
         /** Stopped: one probe this often (the reviewer: rarely, never "never"). */

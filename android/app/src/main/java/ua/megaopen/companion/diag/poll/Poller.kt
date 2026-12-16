@@ -56,7 +56,7 @@ class Poller(
     private val sched = PollScheduler(
         listOf(engineCodes, engine, IndicatorsClient(), climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
-        onQuiet = { engineSession.quiet() },   // ignition off: the engine wakes with no session and no refusals
+        onQuiet = { engineSession.quiet(it) },   // a silent bus 30 s on end (ignition off): the engine starts over
     )
     val book = SigBook()
 

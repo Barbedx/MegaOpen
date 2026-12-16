@@ -148,21 +148,109 @@ class EngineSessionTest {
         assertSame(EngineSession.OPEN, w.due(220_000))
     }
 
-    /** Ignition off: the board refuses a request for a silent bus (obd_quiet); the engine wakes with nothing. */
+    /**
+     * Ignition off: the board refuses every request for a silent bus (obd_quiet, the poller asks
+     * again every 2 s). Thirty seconds of it without a break start the engine over, once.
+     */
     @Test fun ignitionOffStartsItOver() {
         val s = EngineSession()
         val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
         val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
-        val sched = PollScheduler(listOf(w, climate), onQuiet = { s.quiet() })
+        val sched = PollScheduler(listOf(w, climate), onQuiet = { s.quiet(it) })
         run(S3000().also { it.refuseOpen = true }, listOf(w), 0, 220_000)
         assertTrue(s.stopped)
-        // the climate's next read is refused: the bus is silent (the key is out)
-        val p = sched.next(230_000)!!
-        assertSame(climate, p.client)
-        sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, "obd_quiet"), 230_000, sink)
+        var t = 230_000L
+        while (t <= 230_000L + EngineSession.QUIET_RESET_MS) {           // the key out: every ask refused
+            val p = sched.next(t)
+            if (p == null) { t += 100; continue }
+            sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, PollScheduler.QUIET), t, sink)
+            t += 100
+        }
         assertFalse(s.stopped)
         assertEquals(0, s.rounds)
-        assertSame(EngineSession.OPEN, w.due(240_000))                     // the key in again: the session at once
+        assertSame(EngineSession.OPEN, w.due(t + 2_000))                   // the key in again: the session at once
+    }
+
+    /** A bus that sleeps and wakes faster than 30 s resets nothing: the rounds' limit holds. */
+    @Test fun aFlappingBusDoesNotLiftTheStop() {
+        val s = EngineSession()
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+        val ecu = S3000().also { it.refuseOpen = true }
+        run(ecu, listOf(w), 0, 220_000)
+        assertTrue(s.stopped)
+        // ten naps of 20 s, a minute awake between them (each nap a run of obd_quiet every 2 s)
+        var t = 220_000L
+        repeat(10) {
+            for (k in 0..10) s.quiet(t + k * 2_000L)
+            t += 20_000 + 60_000
+        }
+        assertTrue(s.stopped)
+        val before = ecu.sent.size
+        run(ecu, listOf(w), 220_000, t)                                  // all that time: probes only
+        assertTrue("${ecu.sent.size - before}", ecu.sent.size - before <= (t - 220_000) / EngineSession.PROBE_MS + 1)
+    }
+
+    /** Only DIAG_RESP's obd_quiet is the silent bus; a RESULT's refusal (mo_*) with the same number is not. */
+    @Test fun onlyTheBoardsObdQuietIsTheSilentBus() {
+        var quiet = 0
+        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        val sched = PollScheduler(listOf(climate), onQuiet = { quiet++ })
+        sched.next(0)!!
+        sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, "mo_busy"), 0, sink)
+        assertEquals(0, quiet)
+        sched.next(20_000)!!
+        sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, "obd_quiet"), 20_000, sink)
+        assertEquals(1, quiet)
+        assertEquals("obd_quiet", PollScheduler.QUIET)
+    }
+
+    /**
+     * The start window (a Check Injection comes at the start): a silent engine is asked again every
+     * ~2 s, never a long pause, never a stop; a stop from before does not hold it. Outside it, the
+     * same silence stops after four rounds.
+     */
+    @Test fun inTheStartWindowASilentEngineIsAskedAgainIn2s() {
+        val s = EngineSession()
+        var rpm: Double? = 0.0
+        val w = EngineWatchClient(s) { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, sink) }
+        val at = ArrayList<Long>()
+        var t = 0L
+        fun silent(end: Long) {
+            while (t < end) {
+                val q = w.due(t)
+                if (q == null) { t += 10; continue }
+                at += t
+                t += 1_000                                                // the board's timeout
+                w.done(q, DiagReply.Timeout, t, sink)
+            }
+        }
+        silent(600_000)                                                   // ten minutes, key on, cranking, silent
+        assertFalse(s.stopped)
+        assertTrue("${at.size}", at.size > 150)
+        val gaps = at.zipWithNext { a, b -> b - a }
+        assertTrue("longest gap ${gaps.max()}", gaps.max() <= 1_000 + EngineSession.START_WAIT_MS + 50)
+        // outside the window (no rpm): the same silence stops
+        rpm = null
+        silent(600_000 + 400_000)
+        assertTrue(s.stopped)
+        // the key turned again (rpm 0): the window asks at once, the stop does not hold it
+        rpm = 0.0
+        assertSame(EngineSession.OPEN, w.due(t + 10))
+    }
+
+    /** The engine's codes: no `21 80` first, and never before their interval, session or not. */
+    @Test fun theEngineCodesSkipTheIdentAndKeepTheirInterval() {
+        assertFalse(Blocks.ENGINE.ident)
+        val s = EngineSession()
+        val block = ua.megaopen.companion.diag.CarFile.Block(0x7E0, "10088", "INJ", "STD_A", "S3000", "17FF00", "GB", emptyMap())
+        val c = BlockClient(Blocks.ENGINE, s) { block }.also { it.configure(true, 30_000L, 0, sink) }
+        val ecu = S3000()
+        run(ecu, listOf(c), 0, 1_000)
+        assertEquals(listOf("10C0", "17FF00"), ecu.sent)                 // no 2180
+        for (t in listOf(1_000L, 5_000L, 15_000L, 29_000L)) assertNull("at $t", c.due(t))   // nothing before the interval, not even 10 C0 / 3E 01
+        ecu.sent.clear()
+        run(ecu, listOf(c), 30_000, 31_000)
+        assertEquals(listOf("10C0", "17FF00"), ecu.sent)                 // the session lapsed in 30 s: opened again, then the codes
     }
 
     /**

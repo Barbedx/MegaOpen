@@ -422,11 +422,49 @@ void test_trigger_retry_respects_max_reads()
     TEST_ASSERT_TRUE(t.due(now) == Event::None);
 }
 
+// The stop-frame's result (CarDiag::stopResult): codes only from the read step's own 57 reply.
+// A read that never went out (not queued after 10 C0) leaves the port holding the session's
+// 50 C0: no codes, one failed read (Trigger::retry), and the two steps are one read for MAX /
+// GAP_MS (taken() at the first step only, as CarDiag::engLoop does).
+void test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step()
+{
+    using Diag::Eng::isCodes;
+    const uint8_t codes[] = {0x57, 0x04, 0x03, 0x00, 0xFF, 0x03, 0x00, 0xDB, 0x03, 0x01, 0xFF, 0x03, 0x01, 0xDB};   // boot 2155, 16:27:05
+    const uint8_t none[] = {0x57, 0x00};
+    const uint8_t ses[] = {0x50, 0xC0};
+    TEST_ASSERT_TRUE(isCodes(1, true, true, codes, sizeof(codes)));
+    TEST_ASSERT_TRUE(isCodes(1, true, true, none, sizeof(none)));     // "no codes" is a result too
+    TEST_ASSERT_FALSE(isCodes(0, true, true, ses, sizeof(ses)));      // the session's reply
+    TEST_ASSERT_FALSE(isCodes(1, false, true, ses, sizeof(ses)));     // read not sent: the port's 50 C0
+    TEST_ASSERT_FALSE(isCodes(1, false, true, codes, sizeof(codes))); // read not sent, whatever the port holds
+    TEST_ASSERT_FALSE(isCodes(1, true, false, codes, sizeof(codes))); // a timeout / a negative
+    TEST_ASSERT_FALSE(isCodes(1, true, true, nullptr, 0));
+    TEST_ASSERT_FALSE(isCodes(1, true, true, codes, 1));
+    TEST_ASSERT_FALSE(isCodes(1, true, true, ses, sizeof(ses)));      // positive, but not 57
+
+    Trigger t;
+    f551(t, Diag::Eng::RUN_RUNNING, 0x04, 0);
+    TEST_ASSERT_TRUE(t.due(0) == Event::Flag551);
+    t.taken(0);                                                       // step 0 (10 C0): the read counted here
+    // 50 C0, then 17 FF 00 not queued: no codes -> retry, still one read
+    TEST_ASSERT_FALSE(isCodes(1, false, true, ses, sizeof(ses)));
+    TEST_ASSERT_TRUE(t.retry(Event::Flag551));
+    TEST_ASSERT_EQUAL_UINT8(1, t.reads());
+    TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS - 1) == Event::None);
+    TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS) == Event::Flag551);
+    t.taken(Diag::Eng::RETRY_MS);
+    TEST_ASSERT_EQUAL_UINT8(2, t.reads());
+    // this one read its codes: nothing waits
+    TEST_ASSERT_TRUE(isCodes(1, true, true, codes, sizeof(codes)));
+    TEST_ASSERT_TRUE(t.due(Diag::Eng::RETRY_MS + Diag::Eng::GAP_MS) == Event::None);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_board_asks_only_10_c0_and_17_ff_00_of_the_engine);
     RUN_TEST(test_the_stop_frame_opens_the_session_then_reads_the_codes);
+    RUN_TEST(test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
     RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);

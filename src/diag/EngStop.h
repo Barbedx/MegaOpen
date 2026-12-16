@@ -46,6 +46,12 @@ namespace Diag
         constexpr uint8_t STEPS = 2;
         // Step `step`'s request and its length; nullptr past the last.
         const uint8_t* stepRequest(uint8_t step, uint8_t& n);
+        // A stop-frame's result is the codes only when its read step (the
+        // last) was sent (`readSent`) and ended `ok` with a `57` reply: the
+        // session's reply, a read that never went out, an empty or another
+        // reply are no codes (a failed read: Trigger::retry, counted once,
+        // by taken() at the first step).
+        bool isCodes(uint8_t step, bool readSent, bool ok, const uint8_t* r, uint16_t n);
         // The blackbox's event numbers (mo-protocol-2.0.md §9).
         enum class Event : uint8_t { None = 0, Flag181 = 1, Flag551 = 2 };
         const char* eventName(Event e);              // "flag 181", "flag 551", ""
