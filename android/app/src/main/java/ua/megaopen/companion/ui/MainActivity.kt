@@ -155,7 +155,11 @@ class MainActivity : ComponentActivity() {
     private fun StageLayer() {
         var ever by remember { mutableStateOf(false) }
         val box = stageBox
-        if (placed && box != null) ever = true
+        // Built only while this activity is in front (RESUMED): the scene is seconds of the main thread
+        // on a cold unit, and built while CarActivity comes up over us it held the one main thread both
+        // share past 5 s («not responding», Findings 2026-12-16). Once built it stays, as before.
+        val life by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+        if (placed && box != null && life.isAtLeast(Lifecycle.State.RESUMED)) ever = true
         if (!ever || box == null) return
         val shown = placed
         CarStageView(stage, Modifier

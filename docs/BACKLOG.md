@@ -17,12 +17,19 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-16 (fix/companion-small-cards): MainActivity's first start after a cold emulator boot
-  can ANR.** `Input dispatching timed out … Waited 5005ms for FocusEvent(hasFocus=false)` on
-  MainActivity, the first launch after boot only (with `--ez demo true`, then CarActivity
-  started over it); 43f27d8d showed it once in three cold starts on the 2 GB mo_pip AVD, the
-  compact dashboard's fit (CompactFit) none in three. Not seen on the DUDU. Where: the main thread
-  at MainActivity's start (the stage, the service, the demo); not investigated.
+- **2026-12-16 (fix/companion-small-cards): the 3D scene is built on the main thread; on a cold
+  emulator that took 6.5 s and an activity of the same process went «not responding».** Cause in
+  our code: `FilamentCarView.startScene` -> `CarScene` creates the engine, compiles the materials
+  and `loader.createAsset` + `resources.loadResources` the glbs (several MB, textures decoded)
+  synchronously on the main thread. Evidence (mo_pip, 2 GB, cold): `START CarActivity` 21:28:36.784,
+  `Choreographer: Skipped 390 frames` (6.5 s), `stage car: startScene #1` 21:28:43.363; the ANR
+  seen before was MainActivity's `Waited 5005ms for FocusEvent(hasFocus=false)` while CarActivity
+  started over it (one process, one main thread); 43f27d8d showed it once in three cold starts,
+  79317130 none in four (chance, not a fix). Not known on the DUDU: neither the board's nor the
+  app's own logs (hu-851907, 16.12) carry an ANR or the build's time. Now logged: `stage <name>:
+  scene built in N ms on the main thread` (the app's own log). Fix direction (not small): gltfio's
+  AsyncResourceLoader (`asyncBeginLoad` + `asyncUpdateLoad` each frame) and the build split over
+  frames; the engine and the materials stay on the main thread.
 - **2026-12-16 — the PiP section of this file lagged the code.** Checked
   against v2.0.2: status chips, the heater signal, tyre alerts, the drive
   warnings, the roof fold and the hood hinge were built but still read as
