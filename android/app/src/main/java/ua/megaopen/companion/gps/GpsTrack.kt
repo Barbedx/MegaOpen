@@ -48,6 +48,9 @@ class GpsTrack(private val dir: File, private val outbox: Outbox, val device: St
     @Volatile var kept = 0L
         private set
 
+    /** Each row as it is kept (latest/LatestPublisher: the drive's map), on the writer's thread. */
+    @Volatile var onKept: ((Fix) -> Unit)? = null
+
     /** One fix from the receiver (any thread, never blocks); [Pace.keep] decides at write time. */
     fun offer(f: Fix) { fixes.trySend(f) }
 
@@ -68,6 +71,7 @@ class GpsTrack(private val dir: File, private val outbox: Outbox, val device: St
     suspend fun write(f: Fix) = lock.withLock {
         if (!Pace.keep(f, last)) return@withLock
         last = f
+        onKept?.invoke(f)
         withContext(Dispatchers.IO) {
             val file = partFile(run, part)
             file.parentFile?.mkdirs()

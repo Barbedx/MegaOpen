@@ -1,0 +1,70 @@
+# The car's page in the logs repository (#449)
+
+Owner, 2026-12-16 (form #419): "a page with all the car's latest values, spelled
+out, as last taken in the car; the journal too". The repositories are private,
+Actions are off (billing), Pages do not serve private repositories: so
+Companion itself writes Markdown, SVG and GeoJSON into the private logs
+repository, and GitHub draws them (also on a phone's browser, logged in).
+Nothing goes anywhere else.
+
+Code: `android/.../latest/` (`LatestPublisher` the glue, `Snap` the board's
+replies, `Trip` the drive and its journal, `Render` and `Geo` the files,
+`Texts` the words). Tests: `LatestTest`.
+
+## Files (in the board's folder, `mo-XXXX/`)
+
+| file | what |
+| --- | --- |
+| `LATEST.md` | the last drive (links, summary, charts), the engine's fault codes, the journal (this drive's events newest first, then links to the earlier drives' pages, 20 at most), every value of the car |
+| `trips/<yyyy-MM>/trip-<start>/README.md` | one drive's page as it was when it ended (the same, without the earlier drives) |
+| `.../track.geojson` | the route (GPS rows), a point every 10 s with speed, rpm, throttle, boost, voltage, coolant (`properties`), and the events |
+| `.../events.geojson` | the route and the events alone: each its own pin, its time and text in the pin's popup |
+| `.../charts.svg` | speed, rpm, throttle, boost, battery, coolant over the drive, one under another; a red dashed line at each loud event |
+
+Links are relative: the drive's board log is `boot-NNNNN/` (the board's ring,
+its lines carry the time), the app's log of that run `../hu-XXXXXX/<day>/<run>/`
+(next to the GPS rows, `docs/design/gps-track.md`).
+
+GitHub's map has no link to one point and clusters a busy map: so each
+journal line links to `events.geojson` (its pin) and to the raw log, not to a
+line of the track. Checked on GitHub 2026-12-16 with made-up data in
+`megaopen-logs/_sample/` (desktop browser; `?plain=1#Lnn` shows the map, not
+the line, for a `.geojson`).
+
+## Values
+
+`/api/map?live=1&meta=1` (every signal: name, unit, decimals, group; value,
+age, source letter, origin). Shown: the car's side (`car` 1) with a value,
+under headings: battery and power, engine, temperatures, levels and fuel,
+lamps and faults, driving, body, climate, wheels, own, the board, other
+(`Groups.of`). Each: the app's words for it (`k.sig.*`, `res/raw/board_words.json`),
+the value in its unit (a range like `0-15` is no unit), when the board last got
+it (clock and age), from where (CAN frame + id, diagnostic read + ECU,
+formula, derived, constant, pinned).
+
+Fault codes: `/api/diag` (the engine's stop-frame), code, name, status.
+
+## A drive and its journal
+
+- **Start**: the board answers and rpm >= 400 or speed >= 3 km/h. **End**: the
+  car stood with the engine off for 5 min, or the board was gone for 2 min.
+- Every 2 s one `/api/live` with the charts' and the journal's names.
+- Journal lines: start and end; a lamp or fault lit and gone (`mil`, handbrake
+  up while driving, no lights, fuel low, indicator faults, roof fault); the
+  board's other alerts; oil level changed; refuel (+4 L between samples);
+  a voltage dip (under 11.5 V until back at 12.0 V: its lowest and how long);
+  a fault code appeared or went (the stop-frame read once a minute while
+  driving; the codes of the first read are the table's, not news).
+- Kept in the app's memory only: a killed app loses the drive after its last
+  sent page.
+
+## When it is sent
+
+- During a drive every **15 min**: `LATEST.md`, the two maps, the charts (4
+  commits, ~16 an hour). A finished drive must be on GitHub when the owner
+  looks, and a breakdown mid-drive should show; every minute would be 240
+  commits an hour of 100 kB maps.
+- At its end: the same plus the drive's `README.md`.
+- Once a session when the board comes and no drive runs (the values at rest).
+- Through the Outbox, category Logs (the same token and switch as the logs): no
+  network keeps only the newest copy of each file waiting.

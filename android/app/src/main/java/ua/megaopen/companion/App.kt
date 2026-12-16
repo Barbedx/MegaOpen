@@ -116,6 +116,17 @@ class AppGraph(app: Application) {
             ua.megaopen.companion.gps.GpsRecorder(app, t, boardLog::say)
                 .start(scope, permissions.status.map { it.has(Permissions.Kind.Location) })
         }
+    /** The board's page in the logs repository: LATEST.md, the drive's map, charts and journal (latest/LatestPublisher). */
+    val latest = run {
+        val words = try {
+            app.resources.openRawResource(ua.megaopen.companion.R.raw.board_words).bufferedReader().use { it.readText() }
+                .let { org.json.JSONObject(it) }.let { o -> o.keys().asSequence().associateWith { o.optString(it) } }
+        } catch (_: Exception) { emptyMap() }
+        val texts = ua.megaopen.companion.latest.Texts(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
+        ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts,
+            outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
+            .also { p -> gpsTrack.onKept = p::fix; p.start(scope) }
+    }
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */

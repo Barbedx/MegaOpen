@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 - **The app records the head unit's GPS track** next to its own log, for matching a fault to the stretch of road and replaying the drive: a row a second while moving, one in 15 s on a stop (time on the same clock as the board's lines and the CAN, place, accuracy, GPS speed, course, altitude), to the private logs repository only (`hu-XXXXXX/<day>/<run>/gps-NNN.csv`, format in `docs/design/gps-track.md`). The location permission is asked once at the first start; without it nothing is recorded and nothing else changes. Settings › Permissions has a «Location» row.
+- **The car's page on GitHub**: the app keeps `LATEST.md` in the board's folder of the private logs repository: the last drive (map, charts, summary), the engine's fault codes, the journal (lamps lit and gone, alerts, oil level, refuels, voltage dips, codes appearing and going, start and end; each with its pin on the map and the raw log; earlier drives as links to their own pages) and every value of the car with when and where it came from. Each drive also leaves `track.geojson` / `events.geojson` (GitHub draws the map) and `charts.svg`. Sent every 15 min while driving and when a drive ends; nothing public (`docs/design/latest-page.md`).
 
 ## [2.0.3] - 2026-12-16
 
