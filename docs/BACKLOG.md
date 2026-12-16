@@ -56,6 +56,40 @@ where.
   - FIXED on the branch: the recovery drops a frame over 512 B (its queue's
     slot), so `usb_link.py cable` against it read a third of the echoes as
     "lost"; `cable` keeps its PINGs to 512 B there.
+- **2026-12-16 — since 2.0 nobody syncs the board's settings or the car file
+  with GitHub; the copies in megaopen-logs are stale.** `mo-4580/config/settings.json`
+  says `"fw": "1.23.4"` (last commit 2026-12-14, the board's own over WiFi),
+  `car.json` is from 2026-12-13; `src/net/CfgSync` is not in master, and
+  Companion's `cloud/AppSync.kt` carries `config/app.json` only (`PATH`).
+  The owner's task #57 (switch `huBright`, `autoTime` from a page at home)
+  has no path today. Tasks C6, C7 in `docs/web-diag/BACKLOG.md`; the page
+  shows both files read-only. Also there: `AppSync.decide` lets the app's
+  copy overwrite a GitHub edit with no log line when both changed (C8).
+
+- **2026-12-16 — the logs as data (found building the diagnostic page,
+  `web/diag`): repeats, and what is missing to rebuild a drive offline.**
+  Measured on mo-4580 boots 2151..2157 and the 1.23.x folders; the tables and
+  a proposed format are in `docs/web-diag/LOG-AUDIT.md`, the tasks in
+  `docs/web-diag/BACKLOG.md` (F1..F9 firmware, C1..C5 Companion). The larger
+  ones: (1) the ring's tail is not in the repository for boots 2151 and 2155
+  (`can-end.txt`: "not received from segment 227 / 77 on") though the board
+  recorded for 200..950 s after the car stopped; (2) the segment header's
+  wall clock is whole seconds (one boot's offsets spread 726..993 ms) and
+  exists only once the app connected; (3) Companion's lines are in its own
+  log and again, cut to 216 characters, as `[app]` lines of the board's log
+  (88 of 118 distinct lines of 16.12; the cut lost the end of the fault codes
+  read at 16:09:37); (4) `[task]` is 11..12 % of the board's log, `[hu] R`
+  hex 6..8 % (the same bytes are on the ring), the tablet's settings dump
+  6 %; (5) gear, consumption, range and the formulas are not on the ring;
+  (6) the decode table of the boot is not recorded with it.
+- **2026-12-16 — `key_on`, `key_acc`, `starter` (0x60D, 0x1F9) are still
+  `DF_HYPOTHESIS`; the rings of 15..16.12 agree with their names.** Over
+  4 700 s of bus time: engine running -> `key_acc` 1, `key_on` 1 (2 666 s, 7 s
+  with `key_on` 0); cranking -> `key_acc` 0, `key_on` 1, `starter` 1 (3 s);
+  engine off, bus alive -> `key_acc` 1 with `key_on` 0 or 1. Evidence:
+  `web/diag/tools/inspect.mjs` on the checkout; the page marks the three `?`.
+  A look in the car (key in, ACC, ON, START) would clear the flag.
+
 - **2026-12-16 — the «Діагностика» page's source moved into the repo whole
   (`android/renscan/`), the phone app's parts with it.** The tab never uses:
   the ELM link and its ISO-TP (`src/diag/link.ts`, `src/elm/`), the BLE / TCP
@@ -2944,6 +2978,12 @@ after another, each researched, planned, then implemented.
 
 ### Web UI
 
+- **The diagnostic page from the logs (`web/diag`, owner 2026-12-16).** Plan,
+  hosting question and what is checked: `docs/web-diag/PLAN.md`; its own
+  backlog (W1..W20): `docs/web-diag/BACKLOG.md`. Run it on the PC:
+  `py -3 tools/webdiag_serve.py <megaopen-logs checkout>`; tests:
+  `node --test "web/diag/test/*.test.mjs"`.
+
 - **Physical presence for the dangerous routes (security review P3):
   REJECTED by the owner 2026-10-21** as over-engineering for a board in a car
   with a weak AP. origin/held/presence is not merged; the AP password is
@@ -3541,3 +3581,15 @@ starts after them. Newest at the bottom.
   other ids, `before.txt`, `log-end`, `hu-851907/2026-12-16` (Companion's
   runs: grepped for «ручник» only, none), `mo-8428`. Next review: `mo-4580`
   `boot-02157` logs on.
+- **2026-12-16 (the diagnostic page, `web/diag`)** (repo at `3abb293e`, the
+  raw files up to 2026-12-16 17:26; later commits there are `LATEST.md`
+  only). Read as data, not line by line: board `mo-4580`, capture sessions
+  `cap/4383` .. `cap/5215` (boots 360..373, 1.23.x) and ring boots
+  `02151`, `02153`, `02155`, `02157` (2.0.1 / 2.0.2), each with its log
+  (`02150`: its log only);
+  `hu-851907/2026-12-16` (both runs); `config/car.json` (its head only);
+  the names of everything else. Not read: `bb/*.bin` (`MOBB1`), `coredump.bin`
+  files, `status-NNNN.json`, captures before `cap/4383`, `mo-8428` (bench).
+  Findings: the two 2026-12-16 entries above (the logs as data; the key rows).
+  This was not a fault review: the next one still starts where the
+  2026-12-16 reviews before it ended.
