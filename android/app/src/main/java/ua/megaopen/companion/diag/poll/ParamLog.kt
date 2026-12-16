@@ -88,9 +88,11 @@ class ParamLog(
 
         /**
          * The UCH's key badge (immobiliser): `210B` its write status, `210C` its memory blocks
-         * («Badge Page N Block M»). Never read in a rotation, never written, whatever the switches.
+         * («Badge Page N Block M»); its APV code (the immobiliser's after-sales code): `210A`
+         * «Code APV», `216F` «SSPP Code apprentissage APV» (owner's call, 2026-12-17). Never
+         * read in a rotation, never written, whatever the switches.
          */
-        val SECRET = setOf("210B", "210C")
+        val SECRET = setOf("210A", "210B", "210C", "216F")
 
         /** [req] (any case) is one of the [SECRET] reads. */
         fun isSecret(req: String) = req.uppercase() in SECRET

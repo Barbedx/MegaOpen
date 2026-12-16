@@ -27,8 +27,10 @@ where.
   (21A9), «Code verrou _84» (21AA), «VSC Code_IDE» (2108), the tyre valves'
   «SSPP Identity roueN» (2161). Now they follow the ids switch (off by
   default). Open: with the UCH's identities on, the APV code goes to the log
-  like the VIN; the key badge (210B/210C) is never read. Should 210A/216F
-  (and the APV value in 2108) be never-read too? Owner's call. The logs repo
+  like the VIN; the key badge (210B/210C) is never read. Decided
+  2026-12-17 (form #425, the recommendation): 210A and 216F are never read
+  either (`ParamLog.SECRET`); the APV value inside 2108 and the rest stay
+  under the ids switch. The logs repo
   is private (`private: true`, checked 2026-12-17); HuLog does not check it
   as Outbox does for positions (feat/misfire-rate, `ParamLog.kt`).
 - **2026-12-17: the engine's rotation read its VIN (`21 81`) since 2.0.3**

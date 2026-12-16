@@ -108,6 +108,34 @@ class ParamLogTest {
             assertTrue((1..300).mapNotNull { r.next()?.bytes }.none { it in ParamLog.SECRET })
             assertTrue(ParamLog("uch", readIds = { ids }).lines("210C", values, 0).isEmpty())
         }
+    }
+
+    /**
+     * The APV code (owner's call 2026-12-17): `210A` «Code APV» and `216F` «SSPP Code
+     * apprentissage APV» are never asked nor written, like the key badge, whatever the switches;
+     * the other ids found (21A9, 21AA, 2161) follow the identities' switch.
+     */
+    @Test fun theApvCodeIsNeverRead() {
+        val uch = files.getValue("745")
+        assertTrue(uch.requests.map { it.bytes }.containsAll(listOf("210A", "216F", "21A9", "21AA", "2161")))
+        for (ids in listOf(false, true)) {
+            val r = ReadRotation({ uch.requests }, setOf("2114", "2115"), "uch") { ids }
+            val asked = (1..300).mapNotNull { r.next()?.bytes }.toSet()
+            assertTrue("$ids $asked", asked.none { it in setOf("210A", "216F", "210B", "210C") })
+            assertTrue("$ids $asked", asked.containsAll(listOf("21A9", "21AA", "2161")))
+            for (req in listOf("210A", "216f")) {
+                val q = uch.requests.first { it.bytes.equals(req, ignoreCase = true) }
+                val values = DdtDecode.decode(byteArrayOf(0x61, q.bytes.substring(2).toInt(16).toByte()) + ByteArray(40) { 7 }, q)
+                assertTrue("$ids $req", ParamLog("uch", readIds = { ids }).lines(req, values, 0).isEmpty())
+            }
+        }
+        // the switch still matters for the rest: 21A9's transponder id only with the identities on
+        val q = uch.requests.first { it.bytes == "21A9" }
+        val values = DdtDecode.decode(byteArrayOf(0x61, 0xA9.toByte()) + ByteArray(40) { 7 }, q)
+        val off = ParamLog("uch").lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        val on = ParamLog("uch", readIds = { true }).lines("21A9", values, 0).flatMap { ParamLog.pairs(it) }.map { it.first }
+        assertTrue("$off", off.none { it.contains("transpondeur") })
+        assertTrue("$on", on.any { it.contains("transpondeur") })
         // and none of the engine's or the climate's other reads carry such a name
         for (tx in listOf("7E0", "744")) for (r in files.getValue(tx).requests.filter { it.bytes.startsWith("21") && it.bytes !in ParamLog.PRIVATE })
             assertTrue("$tx ${r.bytes}", r.items.none { ParamLog.isIdentity(it.name) })
