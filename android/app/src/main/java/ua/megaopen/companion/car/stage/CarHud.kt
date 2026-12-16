@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.sp
+import ua.megaopen.companion.car.CarHistory
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -44,15 +48,40 @@ import kotlin.math.roundToInt
  * heater) at the bottom left. Fills its box; [top]: how far down the speed starts (the
  * portrait overview's cards lie over the scene above it). [compact]: a small box (the scene
  * beside a settings page). [note]: a line under the badge (the source and fps in developer
- * mode, a 3D error). Takes no touches: the car under it turns.
+ * mode, a 3D error). [history]: the boost's 30 s graph under the chips ([BoostGraph]; not in a
+ * [compact] box). Takes no touches: the car under it turns.
  */
 @Composable
-fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp, note: String? = null) {
+fun CarHud(frame: CarFeed.Frame?, link: CarFeed.Link, compact: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp,
+           note: String? = null, history: CarHistory? = null) {
     rememberClock()   // the badge's age moves once a second even on a parked car
     Box(modifier.fillMaxSize()) {
         Speed(frame?.state, link, compact, note, Modifier.align(Alignment.TopStart).padding(top = top))
         val s = frame?.state
-        if (frame != null && s != null) Chips(s, frame.values, compact, Modifier.align(Alignment.BottomStart))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            if (frame != null && s != null) Chips(s, frame.values, compact, Modifier)
+            if (history != null && !compact) BoostGraph(history, frame?.values, small = false,
+                Modifier.padding(start = Dimens.Pad, end = Dimens.Pad, bottom = Dimens.Pad).widthIn(max = 520.dp).fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Over the car in picture-in-picture (pip-dashboard.md, «Speed in figures and boost as a live
+ * graph»): the speed in figures at the top left and the boost's 30 s at the bottom, both at the
+ * window's edges so the car between stays seen. Sized for the DUDU's small portrait PiP.
+ * Takes no touches: a tap goes to the car (it opens the app).
+ */
+@Composable
+fun PipHud(frame: CarFeed.Frame?, history: CarHistory, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        Row(Modifier.align(Alignment.TopStart).padding(6.dp), verticalAlignment = Alignment.Bottom) {
+            Text(frame?.state?.speedKmh?.roundToInt()?.toString() ?: "–", color = Color.White, fontWeight = FontWeight.Light,
+                fontSize = 30.sp)
+            Text(" " + stringResource(R.string.car_kmh), color = Palette.InkDim, fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 4.dp))
+        }
+        BoostGraph(history, frame?.values, small = true, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
     }
 }
 
