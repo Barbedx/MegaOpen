@@ -119,8 +119,8 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     @Volatile private var privacy: Privacy? = null
 
     /**
-     * The repository is private (asked of GitHub; the answer kept [PRIVATE_KEEP_MS], a public one
-     * [PUBLIC_KEEP_MS], so one made private is seen soon); null when GitHub did not say. The
+     * The repository is private (asked of GitHub; either answer kept 5 min: [PRIVATE_KEEP_MS],
+     * [PUBLIC_KEEP_MS], so a change either way is seen soon); null when GitHub did not say. The
      * positions go only where this is true (Outbox.positions).
      */
     suspend fun repoPrivate(now: Long = System.currentTimeMillis()): Boolean? {
@@ -165,7 +165,8 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     companion object {
         /** The logs repository the board pushed to until 2.0. */
         const val DEFAULT_REPO = "Barbedx/megaopen-logs"
-        const val PRIVATE_KEEP_MS = 60 * 60_000L
+        /** Review of #448: a repository made public is seen within this (one GET a send at most this often). */
+        const val PRIVATE_KEEP_MS = 5 * 60_000L
         const val PUBLIC_KEEP_MS = 5 * 60_000L
 
         /** "MegaOpen-8428" → "mo-8428" (the board's folder since 1.6, src/net/LogPush.cpp); "" for anything else. */

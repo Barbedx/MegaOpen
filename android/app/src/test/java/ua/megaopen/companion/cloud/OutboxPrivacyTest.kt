@@ -68,6 +68,8 @@ class OutboxPrivacyTest {
             until("the positions left the queue") { !queued(root, gps) && !queued(root, page) && !queued(root, map) }
             assertFalse(r.sent(gps)); assertFalse(r.sent(page)); assertFalse(r.sent(map))
             assertTrue(r.said.toString(), r.said.any { "is public" in it })
+            // one line says what was dropped and why
+            assertTrue(r.said.toString(), r.said.any { it.startsWith("cloud: dropped 3 file(s) with positions") && "gps-000.csv" in it && "is public" in it })
         } finally { r.scope.cancel() }
     }
 
@@ -98,5 +100,7 @@ class OutboxPrivacyTest {
         gh.private = false
         assertEquals(true, cloud.repoPrivate(1_000 + Cloud.PRIVATE_KEEP_MS - 1))
         assertEquals(false, cloud.repoPrivate(1_000 + Cloud.PRIVATE_KEEP_MS))
+        // made public: seen within 5 min, not an hour (review of #448)
+        assertEquals(5 * 60_000L, Cloud.PRIVATE_KEEP_MS)
     }
 }

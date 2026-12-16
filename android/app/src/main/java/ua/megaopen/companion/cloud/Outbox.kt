@@ -106,7 +106,12 @@ class Outbox(private val root: File, private val scope: CoroutineScope, private 
                     if (private != true) {
                         val pos = ready.filter { positions(it.rel) }
                         // public: never; GitHub did not say: they wait for the next pass
-                        if (private == false) { for (p in pos) file(p.cat, p.rel).delete(); if (pos.isNotEmpty()) count() }
+                        if (private == false && pos.isNotEmpty()) {
+                            for (p in pos) file(p.cat, p.rel).delete()
+                            count()
+                            say("cloud: dropped ${pos.size} file(s) with positions (${pos.joinToString(", ") { it.rel.substringAfterLast('/') }.take(160)}): " +
+                                "${cloud.config.repo} is public, they go only to a private one")
+                        }
                         ready = ready - pos.toSet()
                     }
                     val it = oldest(ready) ?: return@withContext null
