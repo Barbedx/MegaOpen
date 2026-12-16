@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Series } from "../js/decode.js";
-import { findTrips, fuel, voltageDips, states, holds, spans, summarize } from "../js/trips.js";
+import { findTrips, fuel, fuelUse, countStep, voltageDips, states, holds, spans, summarize } from "../js/trips.js";
 
 const T0 = Date.UTC(2026, 11, 16, 15, 0, 0);
 function series(defs, seconds, stepMs = 1000) {
@@ -21,7 +21,9 @@ test("a drive starts with the engine and ends after five still minutes", () => {
     assert.equal(trips[0].start, T0 + 60000);
     assert.equal(trips[0].end, T0 + 600000 + 300000);
     assert.match(trips[0].id, /^trip-\d{8}-\d{6}$/);
-    assert.deepEqual(summarize(trips[0], m), { maxSpeed: 40, maxRpm: 900, blinks: 0, blinkMs: 0 });
+    const sum = summarize(trips[0], m);
+    assert.deepEqual([sum.maxSpeed, sum.maxRpm, sum.blinks, sum.fuelL], [40, 900, 0, null]);
+    assert.ok(Math.abs(sum.km - 40 * 380 / 3600) < 0.1);
 });
 
 test("a short stop stays in the drive; data that ends closes it; a silence splits", () => {
@@ -59,4 +61,26 @@ test("states and holds straight from the points", () => {
     const m = series({ mil: s => (s >= 20 && s < 36 ? 2 : s >= 50 && s < 53 ? 3 : 0), lamp: s => (s >= 5 && s < 9 ? 1 : 0) }, 70);
     assert.deepEqual(states(m.get("mil")).filter(x => x.v).map(x => [x.v, x.t0 - T0, x.t1 - T0]), [[2, 20000, 36000], [3, 50000, 53000]]);
     assert.deepEqual(holds(m.get("lamp"), v => v === 1).map(x => [x.t0 - T0, x.t1 - T0]), [[5000, 9000]]);
+});
+
+test("the ECU's fuel counter: wraps at 256, a restart is no fuel, 80 mm3 a count", () => {
+    assert.equal(countStep(250, 4), 10);
+    assert.equal(countStep(255, 0), 1);
+    assert.equal(countStep(146, 0), 0);                                       // the ECU started again
+    assert.equal(countStep(7, 7), 0);
+    // 4 counts a second for 10 minutes at 36 km/h: 2400 counts = 0.192 L, 1.152 L/h, 3.2 L/100 km
+    const m = series({ fuel_counter: s => (s * 4) % 256, speed: () => 36, rpm: () => 2000 }, 600);
+    const u = fuelUse(m);
+    assert.equal(u.used[u.used.length - 1][1], 0.192);
+    const mid = u.rate[Math.floor(u.rate.length / 2)], p = u.per100[Math.floor(u.per100.length / 2)];
+    assert.ok(Math.abs(mid[1] - 1.152) < 0.01, String(mid[1]));
+    assert.ok(Math.abs(p[1] - 3.2) < 0.05, String(p[1]));
+    const tr = findTrips(m)[0], sum = summarize(tr, m);
+    assert.equal(sum.fuelL, 0.192);
+    assert.equal(sum.km, 6);
+    // standing: a rate, no L/100 km
+    const idle = fuelUse(series({ fuel_counter: s => (s * 4) % 256, speed: () => 0 }, 60));
+    assert.ok(idle.rate.some(r => r[1] > 1));
+    assert.ok(idle.per100.every(r => Number.isNaN(r[1])));
+    assert.deepEqual(fuelUse(new Map()), { used: [], rate: [], per100: [] });
 });

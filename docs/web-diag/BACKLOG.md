@@ -43,6 +43,7 @@ the bottom.
 | F7 | counters as one `[stat]` line of fixed `key=value` pairs, no unit in the value; `[task]` only past a limit; `[gear]` only when its table changes | R6, R7, R8, M9 |
 | F8 | drop from the log what the ring already has: `[hu] R <hex>`, the values of `[drive]`, `[diag] engine a -> b` | R3, R4, R5 |
 | F9 | `key_on`, `key_acc`, `starter` are hypothesis rows: on the rings of 15–16.12 they behave as ignition, accessory (off while cranking) and starter; confirm in the car and clear the flag | M6; the page marks them `?` |
+| F10 | `fuel_counter` (0x551 byte 1) is `DF_HYPOTHESIS`: on the rings of 15–16.12 it always wraps at 256 (116 falls: 111 from 249–255 to 0–10; 5 to 0 with the engine off, the ECU starting again), idles at 1.1 L/h warm and gives 9.0 L/100 km over 16.3 km. The 80 mm³ scale is not checked against a pump: compare the page's litres between two full tanks, then clear the flag | the page's `fuel_used`, `fuel_rate`, `fuel_per100` carry the `?` until then |
 
 ## C: Companion (through the architect)
 
@@ -60,3 +61,5 @@ the bottom.
   log layouts, 29 tests, checked on mo-4580 12–16.12.
 - 2026-12-16: OpenStreetMap under the track; `tools/webdiag_deploy.py` (stage,
   check, `wrangler pages deploy`); 34 tests. Not deployed.
+- 2026-12-16: fuel from the ECU's counter: `fuel_used` (L), `fuel_rate` (L/h over 5 s),
+  `fuel_per100` (from 10 km/h), litres and L/100 km in the drive list; 35 tests.

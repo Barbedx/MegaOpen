@@ -4,7 +4,7 @@
 import { readFile, FRAME, KEYFRAME, MARKER, idOf, busOf, extOf, Markers } from "./mocap.js";
 import { Decoder, Series } from "./decode.js";
 import { parseBoardLog, parseHuLog, parseGps, counters, driveLine, classify, appLine, PERIODIC } from "./logs.js";
-import { findTrips, summarize, holds, states, voltageDips, fuel } from "./trips.js";
+import { findTrips, summarize, holds, states, voltageDips, fuel, fuelUse } from "./trips.js";
 
 const dec = new TextDecoder("utf-8");
 
@@ -203,6 +203,18 @@ export function build(table, boots, huRuns = []) {
         const s = new Series("fuel_level_med", { unit: "L", dec: 0, bool: false, group: 3, label: "Пальне, медіана за хвилину", source: "derived" });
         for (const [t, v] of f.median) s.push(t, v);
         series.set(s.name, s);
+    }
+    // the engine ECU's fuel counter as fuel: litres, L/h, L/100 km (the 80 mm3 scale is the table's hypothesis)
+    const use = fuelUse(series);
+    for (const [name, label, unit, d, pts] of [["fuel_used", "Витрачено пального (лічильник ЕБУ)", "L", 3, use.used],
+        ["fuel_rate", "Витрата за годину (лічильник ЕБУ)", "L/h", 2, use.rate], ["fuel_per100", "Витрата на 100 км (лічильник ЕБУ)", "L/100km", 1, use.per100]]) {
+        if (!pts.some(p => !Number.isNaN(p[1]))) continue;
+        const s = new Series(name, { unit, dec: d, bool: false, group: 3, label, source: "derived", hypothesis: true,
+                                     note: "0x551 байт 1: 8-бітний лічильник, 80 мм³ на відлік, перевертається на 256" });
+        s.t = pts.map(p => p[0]); s.v = pts.map(p => p[1]); s._seenT = s.t[s.t.length - 1]; s._last = s.v[s.v.length - 1];
+        for (const p of pts) if (!Number.isNaN(p[1])) { if (p[1] < s.min) s.min = p[1]; if (p[1] > s.max) s.max = p[1]; }
+        s.n = pts.length;
+        series.set(name, s);
     }
     if (track.length) {
         track.sort((a, b) => a.t - b.t);

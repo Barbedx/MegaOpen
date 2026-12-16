@@ -147,7 +147,57 @@ export function fuel(series) {
     return { median, refuels };
 }
 
-/** A drive's numbers for the list: duration, top speed and rpm, MIL blinks. */
+export const COUNT_L = 80e-6;      // 0x551 byte 1: 80 mm3 of fuel a count (Derived.cpp; the cluster's own reading agrees)
+const COUNT_STEP_MAX = 40;         // more in one frame is the ECU starting again from 0, not fuel
+export const RATE_WINDOW_MS = 5000;
+
+/** Counts between two readings of the engine ECU's 8-bit fuel counter: it wraps at 256; a restart is no fuel. */
+export function countStep(prev, now) {
+    const d = (now - prev + 256) % 256;
+    return d > COUNT_STEP_MAX ? 0 : d;
+}
+
+/**
+ * Fuel from the ECU's counter (fuel_counter): litres used since each span of data began, the rate
+ * in L/h over RATE_WINDOW_MS (a count is 0.08 mL, so one second at idle is 3 or 4 counts: too
+ * coarse), and L/100 km while the car moves (10 km/h and up).
+ * Returns {used: [[t, L]], rate: [[t, L/h]], per100: [[t, L/100km]]}; a silence is [t, NaN].
+ */
+export function fuelUse(series) {
+    const used = [], rate = [], per100 = [];
+    const s = series.get("fuel_counter");
+    if (!s) return { used, rate, per100 };
+    let prev = null, counts = 0, span = [];
+    const close = () => {
+        if (span.length < 2) { span = []; return; }
+        let k = 0;
+        const at = t => { while (k + 1 < span.length && span[k + 1][0] <= t) k++; return span[k][1]; };
+        const a = span[0][0], b = span[span.length - 1][0];
+        for (let t = a + RATE_WINDOW_MS; t <= b; t += 1000) {
+            const now = at(t);
+            let j = k; while (j > 0 && span[j][0] > t - RATE_WINDOW_MS) j--;
+            const lh = (now - span[j][1]) * COUNT_L * 3600000 / RATE_WINDOW_MS;
+            rate.push([t, Math.round(lh * 100) / 100]);
+            const v = at2(series, "speed", t - RATE_WINDOW_MS / 2);
+            per100.push([t, v !== null && v >= 10 ? Math.round(lh / v * 1000) / 10 : NaN]);
+        }
+        rate.push([b + 1, NaN]); per100.push([b + 1, NaN]);
+        span = [];
+    };
+    for (let i = 0; i < s.t.length; i++) {
+        const v = s.v[i];
+        if (Number.isNaN(v)) { close(); used.push([s.t[i], NaN]); prev = null; counts = 0; continue; }
+        if (prev !== null) counts += countStep(prev, v);
+        prev = v;
+        used.push([s.t[i], Math.round(counts * COUNT_L * 1e4) / 1e4]);
+        span.push([s.t[i], counts]);
+    }
+    close();
+    return { used, rate, per100 };
+}
+const at2 = (series, name, t) => { const q = series.get(name); return q ? q.at(t) : null; };
+
+/** A drive's numbers for the list: top speed and rpm, MIL blinks, fuel (L) and distance (km). */
 export function summarize(tr, series) {
     const top = name => {
         const s = series.get(name);
@@ -158,6 +208,17 @@ export function summarize(tr, series) {
         return m;
     };
     const blinks = states(series.get("mil_lamp")).filter(x => x.v === 2 && x.t0 >= tr.start && x.t0 <= tr.end);
+    // fuel by the ECU's counter and distance by the speed, for the drive's own L/100 km
+    let counts = 0, prev = null, km = 0;
+    const fc = series.get("fuel_counter"), sp = series.get("speed");
+    if (fc) for (let i = Math.max(0, fc.index(tr.start)); i < fc.t.length && fc.t[i] <= tr.end; i++) {
+        const v = fc.v[i];
+        if (Number.isNaN(v)) { prev = null; continue; }
+        if (prev !== null) counts += countStep(prev, v);
+        prev = v;
+    }
+    if (sp) for (let t = tr.start; t < tr.end; t += 1000) km += (sp.at(t) ?? 0) / 3600;
     return { maxSpeed: top("speed"), maxRpm: top("rpm"), blinks: blinks.length,
-             blinkMs: blinks.reduce((a, x) => a + (x.t1 - x.t0), 0) };
+             blinkMs: blinks.reduce((a, x) => a + (x.t1 - x.t0), 0),
+             fuelL: fc ? Math.round(counts * COUNT_L * 1000) / 1000 : null, km: sp ? Math.round(km * 10) / 10 : null };
 }

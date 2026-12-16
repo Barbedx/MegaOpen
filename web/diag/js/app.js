@@ -176,6 +176,7 @@ function renderTrips() {
         const parts = [dur(tr.end - tr.start)];
         if (tr.maxSpeed !== null) parts.push(tr.maxSpeed < 3 ? "на місці" : `до ${Math.round(tr.maxSpeed)} km/h`);
         if (tr.maxRpm !== null) parts.push(`${Math.round(tr.maxRpm)} rpm`);
+        if (tr.fuelL) parts.push(`${tr.fuelL.toFixed(2)} л` + (tr.km >= 1 ? ` · ${(tr.fuelL / tr.km * 100).toFixed(1)} л/100 км` : ""));
         d.append(el("div", "t2", parts.join(" · ")));
         const notes = tripNote(tr);
         if (notes.length) { const n = el("div", "t2"); for (const [c, t] of notes) n.append(el("span", "badge " + c, t)); d.append(n); }
