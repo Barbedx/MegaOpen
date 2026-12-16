@@ -45,4 +45,6 @@
     <string name="perm_mic_why">Ритм музики на платі</string>
     <string name="perm_install">Встановлення оновлень</string>
     <string name="perm_install_why">Апка оновлюється з GitHub</string>
+    <string name="perm_location">Місцезнаходження</string>
+    <string name="perm_location_why">Трек GPS поруч із логом, лише у вашому приватному репо логів</string>
 </resources>

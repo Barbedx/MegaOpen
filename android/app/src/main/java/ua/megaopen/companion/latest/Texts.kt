@@ -1,0 +1,123 @@
+package ua.megaopen.companion.latest
+
+import java.util.Locale
+
+/** The words of LATEST.md and the journal, Ukrainian or English (the app's language). Pure. */
+class Texts(val uk: Boolean) {
+    private fun s(u: String, e: String) = if (uk) u else e
+    private fun n(x: Double, d: Int = 1) = String.format(Locale.ROOT, "%.${d}f", x)
+
+    val title get() = s("Останні дані машини", "The car's latest data")
+    val updated get() = s("Оновлено", "Updated")
+    val board get() = s("плата", "board")
+    val running get() = s("поїздка триває", "drive in progress")
+    val finished get() = s("поїздка завершена", "drive finished")
+    val noTrip get() = s("поїздок ще не було", "no drive yet")
+    val lastTrip get() = s("Остання поїздка", "Last drive")
+    val trip get() = s("Поїздка", "Drive")
+    val start get() = s("Початок", "Start")
+    val end get() = s("Кінець", "End")
+    val duration get() = s("Тривалість", "Duration")
+    val distance get() = s("Відстань (GPS)", "Distance (GPS)")
+    val maxSpeed get() = s("Найбільша швидкість", "Top speed")
+    val maxRpm get() = s("Найбільші оберти", "Top rpm")
+    val map get() = s("карта", "map")
+    val tripPage get() = s("сторінка поїздки", "drive page")
+    val boardLog get() = s("лог плати", "board log")
+    val appLog get() = s("лог апки", "app log")
+    val onMap get() = s("на карті", "on the map")
+    val eventsMap get() = s("лише події", "events only")
+    val log get() = s("лог", "log")
+    val codes get() = s("Коди помилок", "Fault codes")
+    val noCodes get() = s("Немає (стоп-кадр двигуна)", "None (the engine's stop-frame)")
+    val noDiag get() = s("Плата ще не читала стоп-кадр двигуна", "The board has not read the engine's stop-frame yet")
+    val code get() = s("Код", "Code")
+    val what get() = s("Що це", "What")
+    val status get() = s("Статус", "Status")
+    val journal get() = s("Журнал", "Journal")
+    val noEvents get() = s("Подій не було", "Nothing happened")
+    val pastTrips get() = s("Попередні поїздки", "Earlier drives")
+    val values get() = s("Показники", "Values")
+    val valuesNote get() = s(
+        "Лише показники машини, що мають значення. «Коли» — коли плата востаннє отримала значення.",
+        "Only the car's values that have one. «When»: when the board last got it.",
+    )
+    val sig get() = s("Показник", "Value")
+    val value get() = s("Значення", "Reading")
+    val whenTaken get() = s("Коли", "When")
+    val from get() = s("Звідки", "From")
+    val charts get() = s("Графіки поїздки", "The drive's charts")
+    val km get() = s("км", "km")
+    val min get() = s("хв", "min")
+    val sec get() = s("с", "s")
+    val ago get() = s("тому", "ago")
+
+    fun gone(what: String) = s("Зникло: $what", "Gone: $what")
+    fun level(what: String, a: Double, b: Double) = "$what: ${n(a, 0)} → ${n(b, 0)}"
+    fun refuel(what: String, a: Double, b: Double) = s("Заправка", "Refuel") + ": $what ${n(a, 0)} → ${n(b, 0)} L"
+    fun dip(minV: Double, secs: Long) = s("Провал напруги до ${n(minV, 2)} V, $secs с", "Voltage dip to ${n(minV, 2)} V, $secs s")
+    fun dtcOn(code: String, name: String) = s("Код з'явився", "Code appeared") + ": $code" + if (name.isNotEmpty()) " ($name)" else ""
+    fun dtcOff(code: String) = s("Код зник", "Code gone") + ": $code"
+    fun tripStart() = s("Початок поїздки", "Drive started")
+    fun tripEnd(km: Double, mins: Long) = s("Кінець поїздки", "Drive ended") + ": ${n(km)} ${this.km}, $mins ${this.min}"
+
+    /** Where a value came from, by the board's letter. */
+    fun source(src: Char, origin: String): String {
+        val k = when (src) {
+            'c' -> s("кадр CAN", "CAN frame")
+            'r' -> s("діагностика", "diagnostic read")
+            'f' -> s("формула", "formula")
+            'd' -> s("обчислено", "derived")
+            'k' -> s("стала", "constant")
+            'p' -> s("закріплено", "pinned")
+            'h' -> s("плата", "the board")
+            'a' -> s("апка", "the app")
+            else -> "—"
+        }
+        return if (origin.isNotEmpty() && origin != "formula") "$k · `$origin`" else k
+    }
+
+    /** The headings of the values, in the page's order ([Groups]). */
+    fun group(g: Groups.G): String = when (g) {
+        Groups.G.Power -> s("Акумулятор і бортмережа", "Battery and power")
+        Groups.G.Engine -> s("Мотор", "Engine")
+        Groups.G.Temps -> s("Температури", "Temperatures")
+        Groups.G.Levels -> s("Рівні та пальне", "Levels and fuel")
+        Groups.G.Warnings -> s("Лампи й несправності", "Lamps and faults")
+        Groups.G.Drive -> s("Рух", "Driving")
+        Groups.G.Body -> s("Кузов, двері, світло", "Body, doors, lights")
+        Groups.G.Climate -> s("Клімат", "Climate")
+        Groups.G.Tyres -> s("Колеса", "Wheels")
+        Groups.G.Own -> s("Мої показники", "My own values")
+        Groups.G.Board -> s("Плата", "The board")
+        Groups.G.Other -> s("Інше", "Other")
+    }
+}
+
+/** Which heading a signal goes under. Pure. */
+object Groups {
+    enum class G { Power, Engine, Temps, Levels, Warnings, Drive, Body, Climate, Tyres, Own, Board, Other }
+
+    // the board's groups (src/vehicle/Signals.h Group)
+    private const val DRIVE = 0; private const val BODY = 1; private const val LIGHTS = 2; private const val TRIP = 3
+    private const val CLIMATE = 4; private const val TPMS = 6; private const val ENGINE = 9; private const val SAFETY = 10
+    private const val DYNAMICS = 11; private const val USER = 12; private const val BOARD = 13
+
+    fun of(s: Snap.Sig): G {
+        val n = s.name
+        return when {
+            n.startsWith("batt") || n.contains("volt") || s.unit == "V" -> G.Power
+            n in EventWatch.WARN || n.contains("fault") || n == "oil_press_sw" -> G.Warnings
+            s.unit == "C" && s.group != CLIMATE -> G.Temps
+            n.endsWith("_level") || n.startsWith("fuel") || n == "range" || s.group == TRIP -> G.Levels
+            s.group == ENGINE -> G.Engine
+            n.startsWith("wheel") || s.group == TPMS -> G.Tyres
+            s.group == DRIVE || s.group == DYNAMICS -> G.Drive
+            s.group == BODY || s.group == LIGHTS || s.group == SAFETY -> G.Body
+            s.group == CLIMATE -> G.Climate
+            s.group == USER -> G.Own
+            s.group == BOARD -> G.Board
+            else -> G.Other
+        }
+    }
+}

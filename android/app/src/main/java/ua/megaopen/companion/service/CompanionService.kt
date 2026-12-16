@@ -173,7 +173,7 @@ class CompanionService : LifecycleService() {
             // «Changed the tyre» on a tyre alert: the new normal is learned now
             itpms?.let { graph.tyres.value = it.changedTyre(); itpmsStore.save(it.saved) }
         }
-        if (intent?.action == ACTION_MIC) foreground(stateText(this, graph.connection.state.value))
+        if (intent?.action == ACTION_TYPES) foreground(stateText(this, graph.connection.state.value))
         graph.connection.poke()
         super.onStartCommand(intent, flags, startId)
         // Brought back after the process dies: the door window and the alerts run with it.
@@ -211,34 +211,41 @@ class CompanionService : LifecycleService() {
         private const val CHANNEL = "board"
         private const val NOTE_ID = 1
 
-        /** RECORD_AUDIO was just granted: the service takes the microphone type too (the beat). */
-        const val ACTION_MIC = "ua.megaopen.companion.MIC"
+        /** A permission was just granted or the app came on screen: the service takes the types it now may (microphone, location). */
+        const val ACTION_TYPES = "ua.megaopen.companion.TYPES"
 
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java))
-        fun mic(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java).setAction(ACTION_MIC))
+        fun retype(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, CompanionService::class.java).setAction(ACTION_TYPES))
     }
 
     /**
-     * Foreground as a connected device, and as the microphone when RECORD_AUDIO is
-     * granted: Android 11+ gives a background app's Visualizer only silence
-     * otherwise (1.20.4 on the car: the Home check heard the music, the
-     * service sent no beat). Android 14 refuses the microphone type from the
-     * background (a boot start): then the connected device alone, until [mic].
+     * Foreground as a connected device, plus every type whose permission is granted:
+     * the microphone (Android 11+ gives a background app's Visualizer only silence
+     * otherwise; 1.20.4 on the car: the Home check heard the music, the service sent
+     * no beat) and the location (the GPS track, gps/GpsRecorder: a while-in-use grant
+     * reaches a service only through this type). Android 14 refuses these types from
+     * the background (a boot start): then the widest set it takes, down to the
+     * connected device alone, until [retype] (the app on screen, a grant).
      */
     private fun foreground(text: String) {
         val dev = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        val micOk = Build.VERSION.SDK_INT >= 30 &&
-            ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val mic = if (Build.VERSION.SDK_INT >= 30 && granted(android.Manifest.permission.RECORD_AUDIO)) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        val loc = if (Build.VERSION.SDK_INT >= 29 && granted(android.Manifest.permission.ACCESS_FINE_LOCATION)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         val note = note(text)
-        if (micOk) {
+        for (extra in listOf(mic or loc, mic, loc).filter { it != 0 }.distinct()) {
             try {
-                ServiceCompat.startForeground(this, NOTE_ID, note, dev or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                ServiceCompat.startForeground(this, NOTE_ID, note, dev or extra)
                 return
             } catch (e: Exception) {
-                graph.boardLog.say("beat: no microphone service type: ${e.javaClass.simpleName}")
+                graph.boardLog.say("service: no ${typeName(extra)} service type: ${e.javaClass.simpleName}")
             }
         }
         ServiceCompat.startForeground(this, NOTE_ID, note, dev)
     }
+
+    private fun typeName(t: Int) = listOfNotNull(
+        "microphone".takeIf { t and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0 },
+        "location".takeIf { t and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0 },
+    ).joinToString("+")
 }
