@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,23 @@ import kotlin.math.min
  */
 internal fun boostSeries(history: FloatArray, now: Float?): FloatArray? =
     if (now == null && history.all { it.isNaN() }) null else history
+
+/**
+ * The strip's one row: the title (null: none, [bare]) and the number. No data ([series] null:
+ * no board, or the engine does not answer): «—», one line, no graph, so a narrow window or PiP
+ * never wraps it over the car; the words «Наддув: немає даних» only when not [small] (in PiP
+ * they were cut to «Наддув: нем…»; there «Наддув —» says it). Pure: BoostGraphTest.
+ */
+internal fun boostRow(series: FloatArray?, now: Float?, bare: Boolean, small: Boolean, decimals: Int): Pair<Int?, String> {
+    val title = when {
+        bare -> null
+        series == null && !small -> R.string.boost_no_source
+        else -> R.string.tel_boost
+    }
+    return title to (now?.let { "%+.${decimals}f".format(it) } ?: NO_VALUE)
+}
+
+internal const val NO_VALUE = "—"
 
 private val LINE = Color(0xFF64B5F6)
 private val GRID = Color(0x33FFFFFF)
@@ -65,20 +83,20 @@ fun BoostGraph(history: CarHistory, values: Map<String, Double>?, small: Boolean
     val s = remember(version, now == null) { boostSeries(history.series(m.sig), now) }
     Column(modifier.background(glass, RoundedCornerShape(if (small) 8.dp else 12.dp))
         .padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 4.dp else 6.dp)) {
-        if (s == null) {
-            // the engine gives no boost (its read needs the diag session): one line, not an empty graph
-            Text(stringResource(R.string.boost_no_source), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label)
-            return@Column
-        }
+        val (title, number) = boostRow(s, now, bare, small, m.decimals)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            // bare (a window too narrow for the words): the number alone, the title and the unit left out
-            if (bare) Box(Modifier.weight(1f)) else Text(stringResource(m.title), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
+            // bare (a window too narrow for the words): the number alone, the title and the unit left out;
+            // the title is one line, cut with «…» in a narrow window (never wrapped over the car)
+            if (title == null) Box(Modifier.weight(1f)) else Text(stringResource(title), color = Palette.InkDim,
+                fontSize = if (small) 12.sp else Dimens.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
-            Text(now?.let { "%+.${m.decimals}f".format(it) } ?: "–", color = Color.White, fontWeight = FontWeight.Medium,
-                fontSize = if (small) 18.sp else 24.sp, style = TNUM)
-            if (!bare) Text(" " + stringResource(R.string.unit_bar), color = Palette.InkDim, fontSize = if (small) 12.sp else Dimens.Label,
-                modifier = Modifier.padding(bottom = 2.dp))
+            Text(number, color = if (now == null) Palette.InkDim else Color.White, fontWeight = FontWeight.Medium,
+                fontSize = if (small) 18.sp else 24.sp, style = TNUM, maxLines = 1)
+            if (!bare && now != null) Text(" " + stringResource(R.string.unit_bar), color = Palette.InkDim,
+                fontSize = if (small) 12.sp else Dimens.Label, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
         }
+        // no data: the row alone, no empty graph
+        if (s == null) return@Column
         Canvas(Modifier.fillMaxWidth().height(if (small) 40.dp else 64.dp).padding(top = 2.dp)) {
             val span = m.max - m.min
             fun y(v: Float) = size.height * (1 - (min(max(v, m.min), m.max) - m.min) / span)

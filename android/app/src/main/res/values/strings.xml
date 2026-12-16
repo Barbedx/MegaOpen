@@ -185,7 +185,7 @@
     <string name="tel_rpm">Engine speed</string>
     <string name="tel_throttle">Throttle</string>
     <string name="tel_boost">Boost</string>
-    <string name="boost_no_source">Boost: the engine gives none (needs the diag session)</string>
+    <string name="boost_no_source">Boost: no data</string>
     <string name="tel_eng_temp">Coolant</string>
     <string name="tel_heater">PTC heater</string>
     <string name="tel_batt">Battery</string>
