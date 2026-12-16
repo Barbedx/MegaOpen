@@ -561,6 +561,39 @@ void test_of_every_2_byte_request_to_the_engine_only_10_c0_passes()
     for (uint32_t id = 0x700; id <= 0x7FF; ++id) TEST_ASSERT_EQUAL(id == ENG_REQ, Diag::allowed(id, ses, 2));
 }
 
+// The ECU's MIL in 0x551 byte 4 bits 6-5 (X84 matrix), as mo-4580 sent it on 2026-12-16
+// (boot 2155): the lamp test 2 s after the start at 16:24:08, off, blinking 16:25:16-16:25:32,
+// off, blinking 16:26:29-16:26:45, off. Two blinks, 31 s; the lamp test is no blink.
+void test_the_ecus_mil_blinking_is_counted_from_0x551()
+{
+    Trigger t;
+    auto f = [&](uint8_t b4, uint8_t coolant, uint32_t ms) {
+        const uint8_t d[7] = {(uint8_t)(coolant + 40), 0x00, 0x00, b4, 0xFE, 0x02, 0x00};
+        return t.frame(0x551, d, 7, ms);
+    };
+    using namespace Diag::Eng;
+    TEST_ASSERT_FALSE(f(0x80, 76, 0).mil);                            // the first: no change to say
+    TEST_ASSERT_EQUAL_UINT8(MIL_OFF, t.mil());
+    Trigger::Change c = f(0x60, 76, 1000);                            // 16:24:08.767 the lamp test
+    TEST_ASSERT_TRUE(c.mil);
+    TEST_ASSERT_EQUAL_UINT8(MIL_TEST, c.milTo);
+    TEST_ASSERT_TRUE(f(0x80, 76, 3200).mil);                          // 16:24:10.965 off
+    c = f(0xC0, 78, 69100);                                           // 16:25:16.866 blinking
+    TEST_ASSERT_EQUAL_UINT8(MIL_OFF, c.milFrom);
+    TEST_ASSERT_EQUAL_UINT8(MIL_BLINK, c.milTo);
+    TEST_ASSERT_EQUAL_STRING("blinking", milName(c.milTo));
+    TEST_ASSERT_FALSE(f(0xC0, 78, 70000).mil);                        // the same state: nothing new
+    TEST_ASSERT_EQUAL_UINT32(10900, t.milBlinkMs(80000));             // one going on, counted to now
+    f(0x80, 79, 85100);                                               // 16:25:32.889 off: 16 s
+    f(0xC0, 80, 142200);                                              // 16:26:29.944
+    f(0x80, 80, 157700);                                              // 16:26:45.499 off: 15.5 s
+    TEST_ASSERT_EQUAL_UINT16(2, t.milBlinks());
+    TEST_ASSERT_EQUAL_UINT32(16000 + 15500, t.milBlinkMs(200000));
+    TEST_ASSERT_EQUAL_INT16(80, t.coolant());
+    TEST_ASSERT_EQUAL_STRING("lamp test", milName(MIL_TEST));
+    TEST_ASSERT_EQUAL_STRING("?", milName(MIL_UNKNOWN));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -569,6 +602,7 @@ int main(int, char**)
     RUN_TEST(test_a_stop_frame_is_one_read_and_codes_come_only_from_its_read_step);
     RUN_TEST(test_the_stop_frame_reads_even_when_its_session_timed_out_and_retries_once);
     RUN_TEST(test_of_every_2_byte_request_to_the_engine_only_10_c0_passes);
+    RUN_TEST(test_the_ecus_mil_blinking_is_counted_from_0x551);
     RUN_TEST(test_engine_17_ff_00_is_one_frame_to_0x7e0_and_the_codes_decode);
     RUN_TEST(test_trigger_reads_on_a_rising_flag_with_the_engine_running);
     RUN_TEST(test_trigger_a_waiting_read_whose_flag_went_off_is_dropped);

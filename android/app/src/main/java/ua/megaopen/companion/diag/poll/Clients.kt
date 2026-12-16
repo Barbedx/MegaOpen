@@ -318,6 +318,10 @@ class EngineWatchClient(
     /** Every read's last decoded values by item name. */
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
+    /** The misfires by cylinder from each `21 A6` ([MisfireWatch]); [onMisfire] hears each detection. */
+    val misfire = MisfireWatch()
+    var onMisfire: (MisfireWatch.Event) -> Unit = {}
+
     /**
      * The engine's speed now (the board's `rpm`, fresh), null: not known (no bus, no feed). The
      * poller sets it. From the ignition (rpm 0) to [START_WINDOW_MS] after the engine runs
@@ -346,6 +350,7 @@ class EngineWatchClient(
     override fun reset(now: Long) {
         turn = 0; nextAt = now; dropped.clear(); outstanding = false; out = null
         sesOut = null; ses.reset()
+        misfire.reset()
     }
 
     /** The session request given ([EngineSession.OPEN] / [EngineSession.TP]), not yet answered. */
@@ -404,7 +409,9 @@ class EngineWatchClient(
         when {
             b != null -> {
                 ok(now)
-                for (v in DdtDecode.decode(b, q)) live[v.item.name] = v
+                val values = DdtDecode.decode(b, q)
+                for (v in values) live[v.item.name] = v
+                if (q.bytes == "21A6") misfire.take(values, now, MisfireWatch.ctxOf(live)).forEach(onMisfire)
                 if (q.bytes == "21A0") {
                     battery(q, b)?.let { sig.put("eng_batt", it) }
                     boost(q, b)?.let { sig.put("boost", it) }
@@ -426,8 +433,11 @@ class EngineWatchClient(
         const val START_MS = 50L
         const val START_WINDOW_MS = 60_000L
         const val RUNNING_RPM = 400.0
-        /** Read every turn: the general frame (battery, pressures, boost), the injection, the throttle. */
-        val HEAD = listOf("21A0", "21A1", "21A2")
+        /**
+         * Read every turn: the general frame (battery, pressures, boost), the injection, the
+         * throttle, and the OBD misfire frame (its flags by cylinder: [misfire], task #452).
+         */
+        val HEAD = listOf("21A0", "21A1", "21A2", "21A6")
         const val BOOST = "pression de suralimentation"
         const val ALTITUDE = "depression altimetrique"
         /** The atmosphere at sea level the S3000 counts «Dépression altimétrique» from, mbar (Car Scanner's PR035: 1047 - 3.7 F). */

@@ -179,11 +179,11 @@ class PollClientsTest {
 
     private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
 
-    @Test fun engineWatchReadsA0A1A2ThenTheRestInTurnOneAnIntervalAfterTheReply() {
+    @Test fun engineWatchReadsA0A1A2A6ThenTheRestInTurnOneAnIntervalAfterTheReply() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
         val asked = ArrayList<String>()
         var t = 0L
-        while (asked.size < 12) {
+        while (asked.size < 15) {
             val q = c.due(t)
             if (q == null) { t += 100; continue }
             if (isSes(q)) { c.done(q, sesOk(q), t, sink); continue }
@@ -193,11 +193,11 @@ class PollClientsTest {
             assertTrue(c.due(t + 999).let { it == null || isSes(it) })   // the interval is a floor from the reply
             t += 1000
         }
-        val head = listOf("21A0", "21A1", "21A2")
-        assertEquals(head, asked.subList(0, 3))
-        assertEquals(head, asked.subList(4, 7))
-        assertEquals(head, asked.subList(8, 11))
-        val rest = listOf(asked[3], asked[7], asked[11])
+        val head = listOf("21A0", "21A1", "21A2", "21A6")
+        assertEquals(head, asked.subList(0, 4))
+        assertEquals(head, asked.subList(5, 9))
+        assertEquals(head, asked.subList(10, 14))
+        val rest = listOf(asked[4], asked[9], asked[14])
         assertEquals(3, rest.toSet().size)
         assertTrue(rest.none { it in head })
         assertTrue(c.live.isNotEmpty())
@@ -287,11 +287,11 @@ class PollClientsTest {
         }
         val ign = second(0)                                               // ignition on, engine off
         assertTrue("$ign", ign.size >= 10)
-        assertEquals(setOf("21A0", "21A1", "21A2"), ign.toSet())
+        assertEquals(setOf("21A0", "21A1", "21A2", "21A6"), ign.toSet())
         rpm = 800.0
         val run = second(1_000)                                           // started: still the window
         assertTrue("$run", run.size >= 10)
-        assertEquals(setOf("21A0", "21A1", "21A2"), run.toSet())
+        assertEquals(setOf("21A0", "21A1", "21A2", "21A6"), run.toSet())
         val after = second(62_000)                                        // 61 s after the start
         assertTrue("$after", after.size in 4..6)
         assertTrue("$after", after.any { it !in EngineWatchClient.HEAD })

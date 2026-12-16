@@ -31,6 +31,9 @@ Extraction convention: `raw = big-endian(numBytes at startByte)`, then
 | `0x285` | 0-1, 2-3 | rear wheels, right then left | as the front | seen; the sides as above |
 | `0x354` | 0-1 | road speed | km/h ×100 | medium |
 | `0x551` | 0 | coolant temperature | `raw - 40` °C | medium |
+| `0x551` | 3 bits 6-5 | the ECU's MIL («Voyant défaut dépollution», X84 matrix v84.05): 0 off, 1 on, 2 **blinking** (a misfire bad enough for the catalyst), 3 lamp test | `(b >> 5) & 3` | high: matrix + mo-4580 2026-12-16 (lamp test 2 s after each start; blinking 16:25:16 and 16:26:29 with P0300/P0301 stored) |
+| `0x551` | 3 bit 2 / bit 1 | «Défaut injection gravité 1» / «gravité 2» (matrix); bit 2 is the stop-frame's flag | bit | high: matrix; bit 2 seen with Check Injection on 2026-12-15 |
+| `0x715` | 3 bits 7-6 | the cluster's MIL state («Etat témoin MIL», matrix): same values as 0x551's | `(b >> 6) & 3` | matrix (SIG_MIL's row) |
 | `0x5C5` | 0 bit2 | handbrake | 0/1 — x0r said bit3; the X84 matrix says bit2 (settled 2026-10-20) | medium |
 | `0x5FD` | 0-2 | odometer | km | medium |
 | `0x60D` | 0-2 | status bit field | see below | medium |

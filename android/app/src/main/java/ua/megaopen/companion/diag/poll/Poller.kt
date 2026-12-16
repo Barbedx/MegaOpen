@@ -69,6 +69,8 @@ class Poller(
     init {
         sched.clients.forEach { it.standing = standing }
         engine.rpm = rpm
+        // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then
+        engine.onMisfire = { say(it.text() + "; trip by cylinder " + engine.misfire.summary()) }
     }
 
     private val _config = MutableStateFlow(PollConfig())
