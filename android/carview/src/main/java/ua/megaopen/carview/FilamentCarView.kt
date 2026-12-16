@@ -204,6 +204,12 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     fun resetView() { orbit.reset(); wake() }
 
+    /** Boxes over the scene reach this far in from its top and bottom (shares of the height): the car is fitted between ([CarScene.clearTop]). */
+    var clearTop: Float = 0f
+        set(f) { if (f == field) return; field = f; wake() }
+    var clearBottom: Float = 0f
+        set(f) { if (f == field) return; field = f; wake() }
+
     /** The camera around the car: [yawDeg] 0 = from the front, 180 = from behind, 270 = from the left. */
     fun lookFrom(yawDeg: Float, pitchDeg: Float, distance: Float) { orbit.set(yawDeg, pitchDeg, distance); wake() }
 
@@ -343,6 +349,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
                 if (still != Still.PENDING) return
             }
+            sc.clearTop = clearTop
+            sc.clearBottom = clearBottom
             sc.look(orbit.eye(model.center), orbit.offset())
             val s = swap ?: return
             // A frame Filament skips (beginFrame false: the GPU is behind, the

@@ -22,6 +22,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import ua.megaopen.companion.car.stage.LocalCarStage
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,7 +66,12 @@ import ua.megaopen.companion.ui.shell.StageSlot
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OverviewScreen(graph: AppGraph) {
-    if (LocalShell.current.stage == StageSlot.Under) { CompactOverview(graph); return }
+    if (LocalShell.current.stage == StageSlot.Under) {
+        val stage = LocalCarStage.current
+        DisposableEffect(stage) { onDispose { stage?.clear(0f, 0f) } }
+        CompactOverview(graph, onClear = { t, b -> stage?.clear(t, b) })
+        return
+    }
     val nav = LocalNav.current
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val live = rememberLive(graph)
@@ -83,11 +97,13 @@ fun OverviewScreen(graph: AppGraph) {
  * of the height; at the bottom right, [BOTTOM] of the width, the action line if there is one,
  * else the track chip, below the car. The car (in the middle) and CarHud (top left, bottom left) stay clear. Every touch on a box
  * stays on it (the cards swipe sets, the car under it does not turn); elsewhere the scene takes
- * them. Addresses go through [LocalNav].
+ * them. Addresses go through [LocalNav]. [onClear]: how far the boxes reach in from the top (the
+ * column) and from the bottom (the action line, else CarHud's chips: [CHIPS]), shares of the
+ * block's height, on each change: the scene fits the car between them (CarStage.clear).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
+fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (top: Float, bottom: Float) -> Unit = { _, _ -> }) {
     val nav = LocalNav.current
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val live = rememberLive(graph)
@@ -100,8 +116,19 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
         val set = sets[pager.currentPage.coerceIn(0, sets.size - 1)]
         val note = if (set.blocks.any { it is Block.Tyres }) learning(live.tyres)?.let { stringResource(R.string.ov_learning_short, it) } else null
         val glass = Palette.Page.copy(alpha = s.car.pageOpacity / 100f)
-        BoxWithConstraints(modifier.fillMaxSize()) { val tall = maxHeight; Column(
-            Modifier.align(Alignment.TopEnd).fillMaxWidth(COLUMN).widthIn(min = COLUMN_MIN).heightIn(max = tall * COLUMN_MAX).padding(8.dp)
+        val report by rememberUpdatedState(onClear)
+        var colBottom by remember { mutableFloatStateOf(0f) }
+        var lowTop by remember { mutableFloatStateOf(Float.NaN) }
+        BoxWithConstraints(modifier.fillMaxSize()) { val tall = maxHeight; val tallPx = constraints.maxHeight.toFloat()
+            val chips = with(LocalDensity.current) { CHIPS.toPx() } / tallPx
+            val low = if (attention != null || DeckLayout.trackRow(set)) lowTop else Float.NaN
+            LaunchedEffect(colBottom, low, chips) {
+                report(colBottom, maxOf(chips, if (low.isNaN()) 0f else (1f - low)).coerceIn(0f, 1f))
+            }
+            Column(
+            Modifier.align(Alignment.TopEnd).fillMaxWidth(COLUMN).widthIn(min = COLUMN_MIN).heightIn(max = tall * COLUMN_MAX)
+                .onGloballyPositioned { c -> if (tallPx > 0) colBottom = (c.boundsInParent().bottom / tallPx).coerceIn(0f, 1f) }
+                .padding(8.dp)
                 .background(glass, RoundedCornerShape(Dimens.Corner)).keepTouches()
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -112,7 +139,8 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier) {
             Dots(sets.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 2.dp), dot = 6.dp)
         }
             // under the car, right of CarHud's chips: wider than the column, so a fault's name reads in two lines
-            val bottom = Modifier.align(Alignment.BottomEnd).fillMaxWidth(BOTTOM).widthIn(min = COLUMN_MIN).padding(8.dp)
+            val bottom = Modifier.align(Alignment.BottomEnd).fillMaxWidth(BOTTOM).widthIn(min = COLUMN_MIN)
+                .onGloballyPositioned { c -> if (tallPx > 0) lowTop = c.boundsInParent().top / tallPx }.padding(8.dp)
             if (attention != null) AttentionLine(attention, { a -> follow(graph, nav, a) }, bottom.background(glass, RoundedCornerShape(12.dp)).keepTouches(),
                 height = 44.dp, lines = 3, narrow = true)
             else if (DeckLayout.trackRow(set)) Box(bottom.keepTouches(), contentAlignment = Alignment.BottomEnd) { TrackChip(live.playing) }
@@ -125,6 +153,8 @@ private const val COLUMN = 0.46f
 private val COLUMN_MIN = 190.dp
 /** [CompactOverview]'s action line / track chip at the bottom right: this share of the width. */
 private const val BOTTOM = 0.66f
+/** CarHud's chips at the bottom left: the car is fitted above them too. */
+private val CHIPS = 64.dp
 /** [CompactOverview]'s column of cards: at most this share of the height (the car stands below it). */
 private const val COLUMN_MAX = 0.6f
 

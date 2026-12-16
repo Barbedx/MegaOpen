@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
         stageSlot = s
         placed = s != StageSlot.None
         stage.pause(!placed)
+        if (s != StageSlot.Under) stage.clear(0f, 0f)   // the overview's column says its own (CompactOverview)
         // beside a page (overview, car look, the graphics preview): the side budget
         stage.surface(if (s is StageSlot.Side || s is StageSlot.Top) GfxSurface.SIDE else GfxSurface.FULL)
         presence()

@@ -220,6 +220,7 @@ class CarActivity : ComponentActivity() {
             SideEffect {
                 stage.onTap(if (small) ({ openMenu(fullScreen = true) }) else null)
                 stage.surface(if (small) Surface.SMALL else Surface.FULL)   // the small windows' graphics budget
+                if (!small || pip) stage.clear(0f, 0f)   // the slot's column says its own (CompactOverview)
             }
             if (pip) return@BoxWithConstraints
             if (small) {
@@ -251,7 +252,7 @@ class CarActivity : ComponentActivity() {
         }
         CarHud(frame, link, compact = true, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame))
         CompositionLocalProvider(LocalNav provides nav) {
-            CompactOverview(graph, Modifier.fillMaxSize())
+            CompactOverview(graph, Modifier.fillMaxSize(), onClear = stage::clear)
         }
     }
 }
