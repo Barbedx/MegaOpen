@@ -84,3 +84,7 @@ the bottom.
   readings: `backlight` (0xFF = off), `fuel_counter` (255 is a count). The other rows never showed
   all ones (rpm, speed, wheels, accelerations, battery): left as they are. This is the page; the
   board's own table still makes 215 °C of the same byte, which is the architect's to weigh. 50 tests.
+- 2026-12-17: review of 85b273b6: the cabin and sun bytes checked against DDT2000's X84 climate files
+  (21C1 byte 9 «Température intérieure» x*0.5-40, byte 10 «Sonde d'ensoleillement» x*3; byte 1 = 0x61)
+  and written on the signals; tests for the axis range against the drawn span, for the marker without
+  the rows' scale, for a marker skipping only its own row. 56 tests.
