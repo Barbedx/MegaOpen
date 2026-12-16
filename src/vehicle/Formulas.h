@@ -40,9 +40,9 @@ namespace Vehicle
 
         // The driving reminders as rows, from a speed in km/h (0 = the row
         // is off): drive_no_lights from `lightsKmh`, drive_handbrake from
-        // `brakeKmh` (and on the intent below it, task #317). Each goes off
+        // `brakeKmh` (and below it on the gas, GAS_PCT, #447). Each goes off
         // below half its speed (latch), so a crawl does not flicker.
-        static constexpr uint8_t LIGHTS_KMH = 10, BRAKE_KMH = 5;
+        static constexpr uint8_t LIGHTS_KMH = 10, BRAKE_KMH = 5, GAS_PCT = 5;
         static FormulaRow noLights(uint8_t lightsKmh);
         static FormulaRow handbrake(uint8_t brakeKmh);
     };

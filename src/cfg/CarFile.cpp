@@ -198,6 +198,31 @@ namespace CarFile
             for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", Vehicle::RuleSet::DOOR_OPEN);
             if (!there && a.size() < Vehicle::RuleSet::MAX_ROWS) ruleRowTo(a.add<JsonObject>(), Vehicle::RuleSet::doorOpen());
         }
+        // 5: the handbrake row as the factory wrote it up to 2.0.2 (#317: a
+        // gear going in) is the factory's new one (#447) at the same speed.
+        if (v < 5 && car["formulas"].is<JsonArray>()) {
+            const JsonArray rows = car["formulas"].as<JsonArray>();
+            for (JsonObject o : rows) {
+                const char* f = o["f"] | "";
+                unsigned k = 0;
+                if (strcmp(o["name"] | "", "drive_handbrake") ||
+                    sscanf(f, "if(has(handbrake), handbrake, 0) && (latch(speed >= %u,", &k) != 1 || !k || k > 255)
+                    continue;
+                // The old text at that speed, exactly: an edit of it stays the owner's.
+                char on[8], off[8], old[Expr::Program::MAX_SRC + 1];
+                snprintf(on, sizeof(on), "%u", k);
+                snprintf(off, sizeof(off), "%u%s", k / 2, k & 1 ? ".5" : "");
+                snprintf(old, sizeof(old),
+                         "if(has(handbrake), handbrake, 0) && (latch(speed >= %s, !has(speed) || speed < %s)"
+                         " || held((!has(speed) || speed < %s) && rpm > 400"
+                         " && (reverse == 1 || reverse_upc == 1 || (neutral == 0 && clutch == 1)), 0.4))", on, off, on);
+                if (strcmp(f, old)) continue;
+                const bool was = o["on"] | true;
+                Vehicle::FormulaRow r = Vehicle::FormulaSet::handbrake((uint8_t)k);
+                r.on = was;
+                formulaRowTo(o, r);
+            }
+        }
         car["v"] = VERSION;
         return true;
     }

@@ -379,6 +379,42 @@ void test_a_saved_rule_set_gains_the_door_rule()
     TEST_ASSERT_FALSE(f["rules"].is<JsonArray>());
 }
 
+// Version 5 (#447): a saved drive_handbrake row with the formula the factory
+// wrote up to 2.0.2 (a gear going in) takes the new one at its speed, on or
+// off as it was; the owner's own edit of it stays as written.
+void test_the_factory_handbrake_row_warns_on_the_gas()
+{
+    const char* old7 =
+        "if(has(handbrake), handbrake, 0) && (latch(speed >= 7, !has(speed) || speed < 3.5)"
+        " || held((!has(speed) || speed < 7) && rpm > 400"
+        " && (reverse == 1 || reverse_upc == 1 || (neutral == 0 && clutch == 1)), 0.4))";
+    JsonDocument d;
+    JsonObject car = d.to<JsonObject>();
+    car["v"] = 4;
+    JsonArray a = car["formulas"].to<JsonArray>();
+    JsonObject o = a.add<JsonObject>();
+    o["name"] = "drive_handbrake"; o["f"] = old7; o["on"] = false;
+    JsonObject m = a.add<JsonObject>();
+    m["name"] = "drive_handbrake_mine"; m["f"] = old7;              // another name: not the factory's row
+    TEST_ASSERT_TRUE(CarFile::upgrade(car, -1, -1));
+    TEST_ASSERT_EQUAL_INT(CarFile::VERSION, car["v"].as<int>());
+    TEST_ASSERT_EQUAL_STRING(FormulaSet::handbrake(7).src, a[0]["f"].as<const char*>());
+    TEST_ASSERT_FALSE(a[0]["on"].as<bool>());                        // off stays off
+    TEST_ASSERT_EQUAL_STRING(old7, a[1]["f"].as<const char*>());
+    FormulaSet set;
+    TEST_ASSERT_NULL(CarFile::getFormulas(car, set));
+    TEST_ASSERT_FALSE(CarFile::upgrade(car, -1, -1));                 // once
+    // The owner's edit of the factory text is theirs.
+    JsonDocument e;
+    JsonObject c2 = e.to<JsonObject>();
+    c2["v"] = 4;
+    JsonObject r = c2["formulas"].to<JsonArray>().add<JsonObject>();
+    r["name"] = "drive_handbrake";
+    r["f"] = "if(has(handbrake), handbrake, 0) && (latch(speed >= 7, !has(speed) || speed < 3.5) || clutch == 1)";
+    TEST_ASSERT_TRUE(CarFile::upgrade(c2, -1, -1));
+    TEST_ASSERT_NOT_NULL(strstr(c2["formulas"][0]["f"].as<const char*>(), "|| clutch == 1)"));
+}
+
 // The DDT watch's rows (CAN architecture step 9): both ways, and what is refused.
 void test_the_watch_section_round_trips_and_refuses()
 {
@@ -440,6 +476,7 @@ int main(int, char**)
     RUN_TEST(test_an_older_file_gains_the_reminder_rows);
     RUN_TEST(test_the_factory_fuel_rule_waits_for_a_steady_lamp);
     RUN_TEST(test_a_saved_rule_set_gains_the_door_rule);
+    RUN_TEST(test_the_factory_handbrake_row_warns_on_the_gas);
     RUN_TEST(test_the_watch_section_round_trips_and_refuses);
     return UNITY_END();
 }

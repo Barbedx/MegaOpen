@@ -131,7 +131,8 @@ file); the enum index stays an in-RAM detail. No more index migrations.
    signals written by two factory rules; their C++ and Settings › Reminders go.
    DONE (audit step 6b): they are factory FORMULA rows (the popups were already
    the factory rules); the band is `latch(speed >= 10, speed < 5)`, the
-   handbrake's intent (#317) is `held(..., 0.4)`. Settings schema v7 carries
+   handbrake below it is the gas held 0.5 s (#447; #317's gear going in
+   warned at every stop and was dropped). Settings schema v7 carries
    the two speeds into the car file's rows (car file version 2,
    `CarFile::upgrade`).
 5. **The editor**: «Мапа › Правила» (today's «Сповіщення» tab, renamed): a rule
