@@ -2,7 +2,7 @@
 // poller, RenScan) go over the same bus, so their replies are in the ring as ISO-TP frames.
 // Reassembled here and decoded where the layout is known: the climate ECU's `61 C1` and `61 90`
 // (0x744 -> 0x764), by the same bytes as Companion's diag/poll/CarReads.kt (DDT's byte k = r[k-1]).
-// Checked on mo-4580, 15..16.12: the evaporator byte of `61 C1` (r[7]) equals the broadcast
+// Checked on the car's rings of 15..16.12: the evaporator byte of `61 C1` (r[7]) equals the broadcast
 // clim_evap sample for sample, so the offsets are the reply's; the cabin is the next byte.
 
 /** One response id's ISO-TP stream: feed(data, len) gives a whole payload (Uint8Array) or null. */
