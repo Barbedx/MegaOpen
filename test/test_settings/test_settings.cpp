@@ -380,6 +380,25 @@ void test_the_usb_page_takes_a_github_address_whole()
     TEST_ASSERT_EQUAL(0, UsbPage::descriptor(d, sizeof(d)));
 }
 
+// A settings file from before usbPage (2.0.3) reads whole: no error, no
+// unknown key, its values applied, usbPage left at "" (the build's page).
+void test_a_settings_file_without_the_usb_page_reads()
+{
+    Fixture f;
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, R"({"logTags":"hu=DBG","panelRole":"emulator"})"));
+    static SettingsJson::Read r;
+    r = SettingsJson::Read{};
+    SettingsJson::Errors err;
+    SettingsJson::read(f.m, d.as<JsonObjectConst>(), r, err, true);
+    TEST_ASSERT_FALSE(err.any());
+    TEST_ASSERT_EQUAL(0, r.unknown);
+    SettingsJson::apply(f.m, r, nullptr);
+    TEST_ASSERT_EQUAL_STRING("hu=DBG", f.s.logTags.c_str());
+    TEST_ASSERT_EQUAL_STRING("", f.s.usbPage.c_str());
+    TEST_ASSERT_EQUAL_STRING("", Settings{}.usbPage.c_str());          // the default a board with no key reads
+}
+
 void test_apply_bits_only_on_change()
 {
     Fixture f;
@@ -1019,6 +1038,7 @@ int main(int, char**)
     RUN_TEST(test_knob_entries_unavailable_without_knobs);
     RUN_TEST(test_the_radio_code_exists_in_the_extension_role_only);
     RUN_TEST(test_the_usb_page_takes_a_github_address_whole);
+    RUN_TEST(test_a_settings_file_without_the_usb_page_reads);
     RUN_TEST(test_apply_bits_only_on_change);
     RUN_TEST(test_stepped);
     RUN_TEST(test_format_is_ascii_and_short);
