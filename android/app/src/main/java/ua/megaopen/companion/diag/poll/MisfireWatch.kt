@@ -43,14 +43,20 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
     val counts: List<Int> get() = trip.toList()
 
     private var savedAt = 0L
+    /**
+     * The flags' state is known (a read since the start / the reconnect): until then a flag up in
+     * the ECU is one we may have counted before (an app restart, a USB reconnect mid-trip), so the
+     * first read only learns the flags. A new trip (endTrip: the ignition went off) starts known.
+     */
+    private var known = false
 
     init { restore() }
 
     /** A new link session: the flags from nothing (a rise is new), the trip's counts kept. */
-    fun linkReset() { was.fill(false); recent.clear() }
+    fun linkReset() { was.fill(false); recent.clear(); known = false }
 
     /** The trip ended (ignition off): counts, flags and the minute from nothing, the store too. */
-    fun endTrip() { trip.fill(0); linkReset(); save() }
+    fun endTrip() { trip.fill(0); linkReset(); known = true; save() }
 
     private fun save() {
         savedAt = wall()
@@ -73,7 +79,7 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
             val cyl = cylinderOf(v.item.name) ?: continue
             val on = (v.raw ?: continue) != 0L
             val i = cyl - 1
-            if (on && !was[i]) {
+            if (on && !was[i] && known) {
                 trip[i]++
                 recent.addLast(now)
                 while (recent.isNotEmpty() && now - recent.first() > MINUTE_MS) recent.removeFirst()
@@ -81,6 +87,7 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
             }
             was[i] = on
         }
+        known = true
         // the trip goes to the store on a detection, and once a minute while it runs (so a restart
         // mid-trip finds it fresh)
         if (out.isNotEmpty() || wall() - savedAt >= MINUTE_MS) save()

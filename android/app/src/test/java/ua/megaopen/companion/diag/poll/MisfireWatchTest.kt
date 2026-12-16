@@ -39,7 +39,7 @@ class MisfireWatchTest {
     }
 
     @Test fun aRisingFlagIsOneDetectionWithTheTripAndMinuteCounts() {
-        val w = MisfireWatch()
+        val w = MisfireWatch().also { it.endTrip() }                    // a trip from the ignition: the flags known
         val ctx = MisfireWatch.Ctx(760, 300, 78)
         fun at(ms: Long, vararg cyl: Int) = w.take(DdtDecode.decode(a6With(*cyl), a6), ms, ctx)
         assertEquals(listOf(1), at(0, 1).map { it.cyl })
@@ -67,15 +67,37 @@ class MisfireWatchTest {
      * «Misfire cylindre N au GAZ» (offsets 1..4: 0x40..0x08) are the LPG's and count nothing.
      */
     @Test fun eachCylindersBitIsItsOwn() {
+        fun fresh() = MisfireWatch().also { it.endTrip() }
         for (c in 1..4) {
-            val w = MisfireWatch()
+            val w = fresh()
             val b = a6Real.copyOf().also { it[3] = (0x80 shr (c - 1)).toByte() }
             assertEquals("cylinder $c", listOf(c), w.take(DdtDecode.decode(b, a6), 0, MisfireWatch.Ctx()).map { it.cyl })
             val gas = a6Real.copyOf().also { it[26] = (0x40 shr (c - 1)).toByte() }
-            assertTrue("gas $c", MisfireWatch().take(DdtDecode.decode(gas, a6), 0, MisfireWatch.Ctx()).isEmpty())
+            assertTrue("gas $c", fresh().take(DdtDecode.decode(gas, a6), 0, MisfireWatch.Ctx()).isEmpty())
         }
         val all = a6Real.copyOf().also { it[3] = 0xF0.toByte() }
-        assertEquals(listOf(1, 2, 3, 4), MisfireWatch().take(DdtDecode.decode(all, a6), 0, MisfireWatch.Ctx()).map { it.cyl })
+        assertEquals(listOf(1, 2, 3, 4), fresh().take(DdtDecode.decode(all, a6), 0, MisfireWatch.Ctx()).map { it.cyl })
+    }
+
+    /**
+     * A flag still up in the ECU after an app restart or a USB reconnect is the one already counted:
+     * the first read only learns it (review of cd7d2f7d). One that rises after it counts.
+     */
+    @Test fun aFlagStillUpAfterARestartOrAReconnectIsNotCountedAgain() {
+        var wall = 1_000_000L
+        val mem = Mem()
+        val w = MisfireWatch(mem) { wall }.also { it.endTrip() }
+        assertEquals(1, w.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx()).size)
+        wall += 60_000
+        val again = MisfireWatch(mem) { wall }                           // the app restarted, the flag still up
+        assertTrue(again.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx()).isEmpty())
+        assertEquals(listOf(1, 0, 0, 0), again.counts)
+        again.linkReset()                                                // a USB reconnect, still up
+        assertTrue(again.take(DdtDecode.decode(a6With(1), a6), 100, MisfireWatch.Ctx()).isEmpty())
+        assertTrue(again.take(DdtDecode.decode(a6With(1, 2), a6), 200, MisfireWatch.Ctx()).map { it.cyl } == listOf(2))
+        again.take(DdtDecode.decode(a6Real, a6), 300, MisfireWatch.Ctx())
+        assertEquals(2, again.take(DdtDecode.decode(a6With(1), a6), 400, MisfireWatch.Ctx()).single().nTrip)
+        assertEquals(listOf(2, 1, 0, 0), again.counts)
     }
 
     private class Mem(var text: String? = null) : MisfireWatch.Store {
@@ -87,21 +109,23 @@ class MisfireWatchTest {
     @Test fun theTripSurvivesAReconnectAndARestartAndEndsWithTheIgnition() {
         var wall = 1_000_000L
         val mem = Mem()
-        val w = MisfireWatch(mem) { wall }
+        val w = MisfireWatch(mem) { wall }.also { it.endTrip() }
         w.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx())
         w.take(DdtDecode.decode(a6Real, a6), 100, MisfireWatch.Ctx())
         w.linkReset()                                                    // USB reconnect
+        w.take(DdtDecode.decode(a6Real, a6), 150, MisfireWatch.Ctx())    // the first read after it: learnt
         w.take(DdtDecode.decode(a6With(1), a6), 200, MisfireWatch.Ctx())
         assertEquals(listOf(2, 0, 0, 0), w.counts)
         wall += 5 * 60_000                                               // the app restarted 5 min later
         val again = MisfireWatch(mem) { wall }
         assertEquals(listOf(2, 0, 0, 0), again.counts)
-        assertEquals(3, again.take(DdtDecode.decode(a6With(1), a6), 0, MisfireWatch.Ctx()).single().nTrip)
+        again.take(DdtDecode.decode(a6Real, a6), 0, MisfireWatch.Ctx())
+        assertEquals(3, again.take(DdtDecode.decode(a6With(1), a6), 10, MisfireWatch.Ctx()).single().nTrip)
         wall += MisfireWatch.TRIP_GAP_MS + 1                             // an app started much later: another trip
         assertEquals(listOf(0, 0, 0, 0), MisfireWatch(mem) { wall }.counts)
         // the ignition off (the board's silent bus for 30 s, as the Poller wires it) ends the trip
         val s = EngineSession()
-        val trip = MisfireWatch()
+        val trip = MisfireWatch().also { it.endTrip() }
         trip.take(DdtDecode.decode(a6With(2), a6), 0, MisfireWatch.Ctx())
         val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, SigSink { _, _ -> }) }
         val sched = PollScheduler(listOf(climate), onQuiet = { if (s.quiet(it)) trip.endTrip() })
