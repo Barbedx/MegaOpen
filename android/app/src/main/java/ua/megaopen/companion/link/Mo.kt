@@ -274,8 +274,8 @@ object Mo {
     data class BbSlot(val slot: Int, val state: Int, val event: Int, val seq: Long, val boot: Long, val wall: Long,
                       val upMs: Long, val dataLen: Long, val crc32: Long) {
         val dumped: Boolean get() = state == BB_DUMPED
-        /** The event's name: eng181, eng551, menu, app. */
-        val eventName: String get() = when (event) { 1 -> "eng181"; 2 -> "eng551"; 3 -> "menu"; 4 -> "app"; else -> "ev$event" }
+        /** The event's name: eng181, eng551, menu, app, sleep (the car went to sleep: the ring before the power goes, #470). */
+        val eventName: String get() = when (event) { 1 -> "eng181"; 2 -> "eng551"; 3 -> "menu"; 4 -> "app"; 5 -> "sleep"; else -> "ev$event" }
         /** Bytes BB_PULL returns: the 64-byte header, then the data. */
         val pullLen: Long get() = BB_HEADER + dataLen
     }

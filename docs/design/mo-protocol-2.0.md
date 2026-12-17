@@ -293,7 +293,9 @@ Slot states: 0 `empty` (erased, ready), 1 `erasing` (erase-ahead running),
 queued).
 
 Events: 1 `eng181` (0x181 b5 bit 7), 2 `eng551` (0x551 b3 bit 2), 3 `menu`
-(panel menu "Save CAN"), 4 `app` (BB_SAVE).
+(panel menu "Save CAN"), 4 `app` (BB_SAVE), 5 `sleep` (`0x60D` accessories and
+ignition off, then the bus 2 s quiet: the ring before the board loses its power
+with the head unit; once until either comes back, #470).
 
 **BB_LIST `65`**: no payload. Reply **BB_INFO `E5`** (`chan` echoed, `FIN`):
 `u8 n`, `u8 0`, `u16 0`, then n × 28 bytes: `u8 slot`, `u8 state`,

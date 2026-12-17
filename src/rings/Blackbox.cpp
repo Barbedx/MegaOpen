@@ -30,6 +30,7 @@ namespace Rings
                 case Event::Eng551: return "eng551";
                 case Event::Menu:   return "menu";
                 case Event::App:    return "app";
+                case Event::Sleep:  return "sleep";
                 default:            return "";
             }
         }

@@ -166,6 +166,17 @@ namespace App
             portEXIT_CRITICAL(&s_can.mux);
         }
 
+        void marker(const char* text)
+        {
+            if (!s_canLog.ready()) return;
+            static uint16_t no = 0;
+            CapFormat::Rec r[(CapFormat::MARK_TEXT_MAX + 7) / 8 + 1];
+            const size_t n = CapFormat::markerRecs(no++, text, millis(), r, sizeof(r) / sizeof(r[0]));
+            portENTER_CRITICAL(&s_can.mux);
+            for (size_t i = 0; i < n; ++i) s_canLog.record(r[i]);
+            portEXIT_CRITICAL(&s_can.mux);
+        }
+
         void setMode(uint8_t mode)
         {
             portENTER_CRITICAL(&s_can.mux);

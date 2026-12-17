@@ -52,8 +52,9 @@ namespace Rings
 
         // mo-protocol-2.0.md §9's numbers.
         enum class State : uint8_t { Empty = 0, Erasing = 1, Writing = 2, Dumped = 3, Taken = 4 };
-        enum class Event : uint8_t { None = 0, Eng181 = 1, Eng551 = 2, Menu = 3, App = 4 };
-        const char* eventName(Event e);           // "eng181", "eng551", "menu", "app", ""
+        // Sleep (#470): the accessories and the ignition off, then the bus quiet (Rings::BodyMarks).
+        enum class Event : uint8_t { None = 0, Eng181 = 1, Eng551 = 2, Menu = 3, App = 4, Sleep = 5 };
+        const char* eventName(Event e);           // "eng181", "eng551", "menu", "app", "sleep", ""
         const char* stateName(State s);           // "empty", "erasing", ...
 
         struct Header {

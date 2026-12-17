@@ -7,6 +7,7 @@
 #include "rings/LastWords.h"
 #include "rings/Blackbox.h"
 #include "rings/SecretMask.h"
+#include "rings/BodyMarks.h"
 #include "link/MoData.h"
 #include "link/LinkFrame.h"
 #include "capture/CapFormat.h"
@@ -836,6 +837,62 @@ static void test_secret_mask_blanks_the_uchs_key_reads()
     for (uint8_t r : {0x06, 0x14, 0x15, 0xA9, 0x80}) TEST_ASSERT_FALSE(SecretMask::secretRead(r));
 }
 
+// #470: the 17.12 evening as 0x60D said it: ignition off, door, lock, the bus quiet.
+void test_body_marks_say_each_change_and_the_sleep_once()
+{
+    using BM = Rings::BodyMarks;
+    BM m;
+    char out[BM::MAX][BM::TEXT];
+    BM::Body b;
+    b.acc = 1; b.on = 1; b.lock = 0;
+    for (auto& d : b.door) d = 0;
+    uint8_t n = m.step(b, 0, out);                         // first known: each says itself
+    TEST_ASSERT_EQUAL(8, n);
+    TEST_ASSERT_EQUAL_STRING("acc 1", out[0]);
+    TEST_ASSERT_EQUAL_STRING("ign 1", out[1]);
+    TEST_ASSERT_EQUAL_STRING("lock 0", out[2]);
+    TEST_ASSERT_EQUAL_STRING("boot 0", out[7]);
+    TEST_ASSERT_EQUAL(0, m.step(b, 10, out));               // nothing changed
+    b.on = 0; b.acc = 0;                                    // 12:44:50 ignition off
+    n = m.step(b, 10, out);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_EQUAL_STRING("acc 0", out[0]);
+    TEST_ASSERT_EQUAL_STRING("ign 0", out[1]);
+    TEST_ASSERT_FALSE(m.takeSleep());                       // the bus still talks (the ECUs answer)
+    b.door[0] = 1;                                          // 12:44:55 the door
+    n = m.step(b, 10, out);
+    TEST_ASSERT_EQUAL(1, n);
+    TEST_ASSERT_EQUAL_STRING("door fl 1", out[0]);
+    b.door[0] = 0; b.lock = 3;                              // 12:45:02 locked
+    n = m.step(b, 10, out);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_EQUAL_STRING("lock 3", out[0]);
+    TEST_ASSERT_EQUAL_STRING("door fl 0", out[1]);
+    BM::Body lost;                                          // the silent bus dropped every value
+    n = m.step(lost, BM::QUIET_MS, out);
+    TEST_ASSERT_EQUAL(1, n);
+    TEST_ASSERT_EQUAL_STRING("bus quiet", out[0]);
+    TEST_ASSERT_TRUE(m.takeSleep());                        // the key was off before: asleep
+    TEST_ASSERT_FALSE(m.takeSleep());                       // once
+    TEST_ASSERT_EQUAL(0, m.step(lost, BM::QUIET_MS + 5000, out));
+    TEST_ASSERT_FALSE(m.takeSleep());
+    n = m.step(b, 0, out);                                  // the bus back, the same values: only that
+    TEST_ASSERT_EQUAL(1, n);
+    TEST_ASSERT_EQUAL_STRING("bus alive", out[0]);
+    m.step(lost, BM::QUIET_MS, out);                        // quiet again, the key never on: no second sleep
+    TEST_ASSERT_FALSE(m.takeSleep());
+    b.acc = 1;                                              // unlocked, accessories: armed again
+    m.step(b, 0, out);
+    b.acc = 0;
+    m.step(b, 0, out);
+    m.step(lost, BM::QUIET_MS, out);
+    TEST_ASSERT_TRUE(m.takeSleep());
+    TEST_ASSERT_EQUAL_STRING("sleep", Rings::Bb::eventName(Rings::Bb::Event::Sleep));
+    BM fresh;                                               // a boot into a silent bus: no key known, no sleep
+    fresh.step(BM::Body(), 100000, out);
+    TEST_ASSERT_FALSE(fresh.takeSleep());
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -865,5 +922,6 @@ int main(int, char**)
     RUN_TEST(test_sig_set_entries_judged_on_their_own);
     RUN_TEST(test_sig_set_malformed_is_bad);
     RUN_TEST(test_secret_mask_blanks_the_uchs_key_reads);
+    RUN_TEST(test_body_marks_say_each_change_and_the_sleep_once);
     return UNITY_END();
 }

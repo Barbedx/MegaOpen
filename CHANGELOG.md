@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.9] - 2026-12-17
+
+### Added
+- **The body's and the power's moments in the CAN ring** (#470): each change of the accessories, the ignition, the lock, a door or the boot lid (`0x60D`, docs/diag/METHOD.md §6) and the bus falling quiet (2 s without a frame) or coming back is a MARKER record (`acc 0`, `ign 0`, `lock 3`, `door fl 1`, `bus quiet`, `bus alive`), read by `tools/can_dump.py` as any marker.
+- **The ring kept when the car goes to sleep** (#470): the accessories and the ignition off, then the bus quiet, the board copies its CAN ring into a blackbox slot (event 5 `sleep`, once until either comes back). The board loses its power with the head unit minutes later and the PSRAM ring with it; the app takes the slot at the next start, as any blackbox event.
+
 ## [2.0.8] - 2026-12-17
 
 ### Fixed

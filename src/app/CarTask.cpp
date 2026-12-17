@@ -14,6 +14,8 @@
 #include <esp_heap_caps.h>
 #include "Rings.h"
 #include "../rings/SecretMask.h"
+#include "../rings/BodyMarks.h"
+#include "Blackbox.h"
 #include "HuLink.h"
 #include "../link/AppLink.h"
 #include <new>
@@ -201,6 +203,35 @@ namespace App
                 for (uint8_t s = 0; s < Vehicle::SIG_COUNT; ++s) s_changed.set(s);
                 if (s_s.signalsRenamed) s_renamePending = !s_s.signalsRenamed();
                 LOGI("car", "formulas: %u row(s) running", (unsigned)s_formulas.rows());
+            }
+
+            // The body's and the power's moments into the CAN ring, and the
+            // sleep's blackbox copy (Rings::BodyMarks, #470).
+            ::Rings::BodyMarks s_marks;
+
+            void bodyMarks(uint32_t now, uint32_t sinceFrameMs)
+            {
+                const Vehicle::State* st = s_s.state;
+                if (!st) return;
+                auto v = [st](uint8_t s) -> int8_t { return st->has(s) ? (int8_t)st->get(s) : (int8_t)-1; };
+                ::Rings::BodyMarks::Body b;
+                b.acc = v(Vehicle::SIG_KEY_ACC);
+                b.on = v(Vehicle::SIG_KEY_ON);
+                b.lock = v(Vehicle::SIG_LOCKED);
+                const uint8_t doors[::Rings::BodyMarks::DOORS] = {Vehicle::SIG_DOOR_FL, Vehicle::SIG_DOOR_FR,
+                                                                   Vehicle::SIG_DOOR_RL, Vehicle::SIG_DOOR_RR, Vehicle::SIG_BOOT};
+                for (uint8_t i = 0; i < ::Rings::BodyMarks::DOORS; ++i) b.door[i] = v(doors[i]);
+                char out[::Rings::BodyMarks::MAX][::Rings::BodyMarks::TEXT];
+                const uint8_t n = s_marks.step(b, sinceFrameMs, out);
+                for (uint8_t i = 0; i < n; ++i) Rings::marker(out[i]);
+                if (s_marks.takeSleep()) {
+                    uint32_t seq = 0;
+                    const Blackbox::Save r = Blackbox::save(::Rings::Bb::Event::Sleep, seq);
+                    LOGI("car", "asleep (acc and ignition off, the bus quiet): the CAN ring to the blackbox: %s seq %u",
+                         r == Blackbox::Save::Ok ? "saving" : r == Blackbox::Save::NoSlot ? "no empty slot" :
+                         r == Blackbox::Save::Busy ? "busy" : "off", (unsigned)seq);
+                }
+                (void)now;
             }
 
             // After a pass's frames: what changed, through the formulas.
@@ -544,6 +575,7 @@ namespace App
                              (unsigned)(BUS_SILENT_MS / 1000));
                     }
                     runFormulas(now);            // after the frames: their values are in
+                    bodyMarks(now, (uint32_t)(now - heardAt));
                     Rings::tick(now);            // the CAN ring's STATS records
 #if FEATURE_DIAG
                     CarDiag::loop(now);          // after the frames: their replies are in
