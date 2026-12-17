@@ -114,8 +114,10 @@ def ecu_of(path):
         sb = (r.get('sentbytes') or '').upper()
         if len(sb) < 4 or len(sb) % 2 or not HEX.match(sb) or sb[:2] not in READ_SIDS:
             continue
-        if r.get('sendbyte_dataitems'):
+        if r.get('sendbyte_dataitems') and sb != '17FF00':
             continue                      # parameterised: the bytes are not the request
+        # ReadDTC 17FF00 carries a send item (MoreDTC) but its bytes are the request: kept, its
+        # FirstDTC list names the codes (2502 «Alternateur», #469; Ddt.Ecu.dtcRequest)
         if sb in seen:
             continue
         seen.add(sb)

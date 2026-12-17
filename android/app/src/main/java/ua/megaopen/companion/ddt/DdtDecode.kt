@@ -103,6 +103,10 @@ object DdtDecode {
      * file's `FirstDTC` list and the status items of the file's request (shifted per code). Null:
      * not a `57` reply. [req] null: the code and the status byte alone.
      */
+    /** [code]'s name in [req]'s `FirstDTC` list (the 16-bit item at byte 3); null: not listed. */
+    fun dtcName(req: Ddt.Request?, code: Int): String? =
+        req?.items?.firstOrNull { it.byte == 3 && it.data.bits == 16 }?.data?.enum?.get(code.toLong())
+
     fun dtcs(reply: ByteArray, req: Ddt.Request?): List<Dtc>? {
         if (reply.size < 2 || reply[0].toInt() and 0xFF != 0x57) return null
         val want = reply[1].toInt() and 0xFF

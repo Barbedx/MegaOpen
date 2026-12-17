@@ -60,6 +60,8 @@ class Poller(
     ids: () -> Set<String> = { emptySet() },
     /** The app's settings are read (Settings.Values.loaded): only then is poll.json's old «on» moved. */
     private val settingsLoaded: () -> Boolean = { true },
+    /** The engine's code [Int] named by its DDT file's `17FF00` list; null unknown. */
+    private val engineDtcName: (Int) -> String? = { null },
 ) {
     private val climate = ClimateClient().also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -90,7 +92,9 @@ class Poller(
     val book = SigBook()
 
     private fun block(def: Blocks.Def) =
-        BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }
+        BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }.also { c ->
+            if (def === Blocks.ENGINE) c.ddtName = { code -> code.toIntOrNull(16)?.let(engineDtcName) }
+        }
 
     /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
     val scanned: Boolean get() = carBlocks() != null

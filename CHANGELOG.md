@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [2.0.6] - 2026-12-17
 
 ### Fixed
+- **The engine's code `2502` had no name** (#469): the car file (pyren) leaves it bare, and the app's DDT base had lost the engine's `ReadDTC 17FF00` (its `MoreDTC` send item made the cut drop it), so DDT's names were never there. `17FF00` is kept now; a code the car file does not name takes DDT's (`2502` «Alternateur», `S3000_A791` FirstDTC), in the log's codes line and LATEST.md.
 - **Fault codes that outlived a clear** (#467): LATEST.md's «Коди помилок» and the drive's code lines came from the board's last engine stop-frame, a snapshot kept until the board restarts; cleared at 12:23:10, the page still listed `2502` and `0638`. The current codes are now the app's own reads (every 30 s, with their time); the stop-frame is shown under its own heading with its time, as a snapshot of that moment.
 - **The journal found refuels and oil top-ups nobody made** (#467): the tank's raw level swings 46-59 L while driving, and one reading before the stop against one after the start found 50→55 and 51→55 L; each side is now the median of a minute of readings. The oil level's one step (hot at the stop, cold after the night) is no top-up; two steps or more are.
 

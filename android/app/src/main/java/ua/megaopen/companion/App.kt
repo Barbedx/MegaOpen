@@ -186,7 +186,9 @@ class AppGraph(app: Application) {
     /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
-            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() }, watchRows = watchStore::rows, say = boardLog::say, record = { huLog.line(it) },
+            engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() },
+            engineDtcName = { c -> ua.megaopen.companion.ddt.DdtDecode.dtcName(
+                ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest, c) }, watchRows = watchStore::rows, say = boardLog::say, record = { huLog.line(it) },
             climateReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "climate" }.file)?.reads ?: emptyList() },
             uchReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "uch" }.file)?.reads ?: emptyList() },
             pollOn = { settings.values.value.pollOn },

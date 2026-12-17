@@ -617,6 +617,8 @@ class BlockClient(
     /** This block as the car's scan found it (diag/CarFile); null: the car has none, or is not scanned. */
     private val block: () -> CarFile.Block? = { null },
 ) : PollClient(PollConfig.block(def.key), def.tx) {
+    /** A code's name from the block's DDT file (`17FF00`'s code list), for one the car file leaves unnamed. */
+    var ddtName: (String) -> String? = { null }
     private var identDone = false
     /** «Опитування блоків» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
     var idsOk: () -> Boolean = { true }
@@ -715,19 +717,18 @@ class BlockClient(
     /** The codes of the last read, named by the car file, and when ([readAt]); null: none read since the reset. */
     fun current(): ua.megaopen.companion.latest.Snap.Codes? {
         if (count == null) return null
-        val names = block()?.names ?: emptyMap()
-        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.map { ua.megaopen.companion.latest.Snap.Dtc(it, names[it].orEmpty(), 0) })
+        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.map { ua.megaopen.companion.latest.Snap.Dtc(it, name(it).orEmpty(), 0) })
     }
 
     /** When [codes] were read (wall clock). */
     @Volatile var readAt = 0L
         private set
 
-    /** The codes as the log says them, named by the car file: `0235 DF004 <text>, 2502`; "" none. */
-    fun codesText(): String {
-        val names = block()?.names ?: emptyMap()
-        return codes.joinToString(", ") { c -> c + (names[c]?.let { " $it" } ?: "") }
-    }
+    /** The codes as the log says them, named by the car file (else DDT): `0235 DF004 <text>, 2502 Alternateur`; "" none. */
+    fun codesText(): String = codes.joinToString(", ") { c -> c + (name(c)?.let { " $it" } ?: "") }
+
+    /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
+    private fun name(c: String): String? = block()?.names?.get(c) ?: ddtName(c)
 
     companion object {
         /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */
