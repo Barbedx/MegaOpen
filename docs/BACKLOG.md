@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17 — nothing runs `AppGraph`'s construction before a release
+  (#467).** Companion 2.0.4 crashed at every start in the car: `latest`
+  (`App.kt`) started `LatestPublisher`, whose first coroutine ran at once on
+  `Dispatchers.Main.immediate` and read `poller`, a `by lazy` declared further
+  down: its delegate was still null (logcat on the AVD, 2.0.2 → 2.0.4:
+  `NullPointerException ... kotlin.Lazy.getValue() at AppGraph.getPoller(App.kt:186)`).
+  Unit tests and lint never build the graph; the release steps do not start
+  the release APK on an AVD. Fixed in 2.0.5 (started in `init`). Open: a
+  release step "install over the previous release on the AVD, start, no
+  `-b crash`", and any other forward reference in `AppGraph`'s initialisers.
 - **2026-12-17 — the head unit's UART is not in the 2.0 CAN ring, so `[hu] R
   <hex>` is no repeat (#458).** LOG-AUDIT R3/F8 say the bytes are "on the CAN
   ring as bus 2"; in 2.0 `App::Rings::Bus` has only `BUS_CAR` and `BUS_PANEL`
