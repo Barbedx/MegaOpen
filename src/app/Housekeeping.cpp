@@ -1,4 +1,5 @@
 #include "Housekeeping.h"
+#include "TaskLine.h"
 #include "Rt.h"
 #if FEATURE_RECOVERY
 #include "../boot/CrashGuard.h"
@@ -93,11 +94,23 @@ namespace App
             // The [task] line(s): every registered task, its stack never
             // touched (bytes), wakes in this window, and its longest pass in
             // this window. Several lines if they do not fit one LogBus line.
+            // Written once a boot, then only in a window where a task is near
+            // a limit (TaskLine::notable), every window at DBG.
             void logTasks(uint32_t now)
             {
                 static uint32_t s_wakesWas[Tasks::MAX] = {};
                 static int8_t s_taskTag = -1;
-                const bool say = Log::statusOn("task", s_taskTag, now);
+                static bool s_said = false;
+                const bool due = Log::statusOn("task", s_taskTag, now);
+                bool near = false;
+                for (int i = 0; i < Tasks::count(); ++i) {
+                    const TaskEntry* e = Tasks::at(i);
+                    if (!e || !e->handle) continue;
+                    if (TaskLine::notable((uint32_t)uxTaskGetStackHighWaterMark(e->handle), e->busyMaxUs,
+                                          (int32_t)(now - e->lastAliveMs), e->critical)) { near = true; break; }
+                }
+                const bool say = due && (!s_said || near || Log::on(LogLevel::DBG, "task", s_taskTag));
+                if (say) s_said = true;
                 char b[LogBus::MAX_LINE];
                 int n = 0;
                 const int count = Tasks::count();
