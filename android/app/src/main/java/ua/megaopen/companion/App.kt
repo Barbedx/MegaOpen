@@ -128,7 +128,7 @@ class AppGraph(app: Application) {
         val texts = ua.megaopen.companion.latest.Texts(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
         ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts, { poller.misfires },
             outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
-            .also { p -> gpsTrack.onKept = p::fix; p.start(scope) }
+            .also { p -> gpsTrack.onKept = p::fix }
     }
     /** The board's USB landing page: that LATEST.md while this app has a token for a private repository (latest/UsbPagePublisher). */
     val usbPage = ua.megaopen.companion.latest.UsbPagePublisher(usb.mo, connection.board, cloud, boardLog::say).also { it.start(scope) }
@@ -235,6 +235,9 @@ class AppGraph(app: Application) {
     @Volatile var slotLine: String = ""
 
     init {
+        // Started here, not where it is built: its misfires read [poller], declared after it
+        // (2.0.4 started it in its initialiser: an NPE on the lazy's null delegate at every start, #467)
+        latest.start(scope)
         // The app's own log from the start, with or without the service: USB comings and goings too.
         ua.megaopen.companion.cloud.HuEvents.start(app, scope, huLog, cloud, outbox, usbSeen, usb, connection, moUp)
         usbSeen.start()

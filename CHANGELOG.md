@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-17
+
+### Fixed
+- **Companion 2.0.4 stopped at every start** (#467, «постійно зупиняється» in the car): the drive page's publisher (LATEST.md) was started while the app was still being built and read the engine poller before it existed (a NullPointerException in `AppGraph`). It is started once the app is built. The board's image is 2.0.4's, only the version changes.
+
 ## [2.0.4] - 2026-12-17
 
 ### Added
