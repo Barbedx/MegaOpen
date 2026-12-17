@@ -3,7 +3,7 @@
 
 import { readFile, FRAME, KEYFRAME, MARKER, idOf, busOf, extOf, Markers } from "./mocap.js";
 import { Decoder, Series } from "./decode.js";
-import { parseBoardLog, parseHuLog, parseGps, counters, driveLine, classify, appLine, paramLine, PERIODIC } from "./logs.js";
+import { parseBoardLog, parseHuLog, parseGps, counters, driveLine, classify, appLine, PERIODIC } from "./logs.js";
 import { findTrips, summarize, holds, states, voltageDips, fuel, fuelUse } from "./trips.js";
 
 const dec = new TextDecoder("utf-8");
@@ -148,18 +148,6 @@ export function build(table, boots, huRuns = []) {
         if (!s) { s = new Series(name, { unit, dec: 0, bool: false, group: BOARD_GROUP, label, source: "log" }); s.gapMs = gapMs; series.set(name, s); }
         return s;
     };
-    // what the ECUs answered, as Companion wrote it (ParamLog): a series per named value
-    const param = (text, t) => {
-        const p = paramLine(text);
-        if (!p) return false;
-        for (const [name, v, unit] of p.values) {
-            const key = `p.${p.ecu}.${p.req}.${name}`;
-            let s = series.get(key);
-            if (!s) { s = new Series(key, { unit, dec: Number.isInteger(v) ? 0 : 2, bool: false, group: 12, label: `${name} (${p.ecu} ${p.req})`, source: "param" }); s.gapMs = 6 * 60000; series.set(key, s); }
-            s.push(t, v);
-        }
-        return true;
-    };
     const huTexts = new Set();
     const hu = [];
     let track = [];
@@ -198,14 +186,12 @@ export function build(table, boots, huRuns = []) {
                 }
             }
             if (dup) continue;
-            if (l.tag === "app" && param(appLine(l.text).body, t)) continue;
             const c = classify(l.tag, l.lvl, l.text);
             if (c) events.push({ ...c, t });
         }
     }
     for (const l of hu) {
         lines.push({ t: l.t, src: "hu", lvl: "I", tag: "hu", text: l.text });
-        if (param(l.text, l.t)) continue;
         const c = classify("", "I", l.text);
         if (c) events.push({ ...c, t: l.t });
         else if (/^(usb link: (up|lost|no board)|board HELLO|companion \S+ \(code|journal: )/.test(l.text))

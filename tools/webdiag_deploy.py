@@ -6,7 +6,7 @@
     py -3 tools/webdiag_deploy.py --selftest         the check refuses a log, a capture, a token, a GPS row,
                                                      a file the page loads that is not in the list, no CSP
 
-What goes: the page's own static files, by name (index.html, css/, js/, data/signals.json)
+What goes: the page's own static files, by name (index.html, css/, js/, data/signals.json, data/ddt.json)
 and a `_headers` file. Nothing else can: the stage is a new folder filled from that list, then
 read back whole and refused if it holds any other kind of file, a GitHub token, a capture
 (MOCAP / MOBB), a board or app log line, a GPS row, or (with --logs) a device's folder name
@@ -31,7 +31,7 @@ STAGE = os.path.join(ROOT, "dist", "web-diag-site")
 PROJECT = "megaopen-diag"
 
 # What the page is. A new file of the page is added here by name or it does not go.
-FILES = ["index.html", "css/app.css", "data/signals.json",
+FILES = ["index.html", "css/app.css", "data/signals.json", "data/ddt.json",
          "js/app.js", "js/chart.js", "js/decode.js", "js/diagring.js", "js/logs.js", "js/map.js", "js/mocap.js",
          "js/model.js", "js/settings.js", "js/settingsui.js", "js/source.js", "js/table.js", "js/trips.js"]
 KINDS = {".html", ".css", ".js", ".json"}

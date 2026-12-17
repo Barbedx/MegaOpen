@@ -19,8 +19,8 @@ class ReadRotationTest {
     @Test fun theClimateReadsOneOfItsOtherReadsEachPassAllInTurnNoSession() {
         val c = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
         val lines = ArrayList<String>()
-        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate") { false }   // the identities off: see ParamLogTest
-        c.onParams = { lines += it }
+        c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate") { false }   // the identities off: see ReadNotesTest
+        c.onNote = { lines += it }
         val asked = ArrayList<String>()
         var t = 0L
         while (t < 60_000) {
@@ -33,7 +33,7 @@ class ReadRotationTest {
         val extras = asked.filter { it != "21C1" }
         assertEquals(setOf("2182", "21C0", "21C2"), extras.toSet())                    // the file's others less the identities
         assertEquals(asked.count { it == "21C1" }, extras.size)                         // one a pass
-        assertTrue(lines.any { it.startsWith("climate 21C1") } && lines.any { it.startsWith("climate 21C2") })
+        assertTrue("$lines", lines.isEmpty())                                           // answered: no line, the values are in the ring
     }
 
     @Test fun theUchReadsOneMoreInsideThePassSessionOnlyStanding() {
@@ -50,7 +50,7 @@ class ReadRotationTest {
         // each pass: 10 C0, 21 14, 21 15, one other; never a second 10 C0 for it, never 10 81
         assertEquals(4, asked.count { it == "10C0" })
         assertEquals(asked.count { it == "10C0" } * 4, asked.size)
-        assertTrue(asked.none { it == "1081" || it in ParamLog.PRIVATE })
+        assertTrue(asked.none { it == "1081" || it in ReadNotes.PRIVATE })
         val moving = IndicatorsClient().also { it.standing = { false }; it.configure(true, 30_000L, 0, sink) }
         moving.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")
         assertEquals(null, moving.due(0))                                                 // driving: no session, no reads
@@ -96,7 +96,7 @@ class ReadRotationTest {
 
     /**
      * Nothing leaves the rotation by itself (owner 2026-12-17: the owner switches a block off):
-     * a refusal or a silence is a line in the log (when new, then every 5 min: ParamLog.note), and
+     * a refusal or a silence is a line in the log (when new, then every 5 min: ReadNotes.note), and
      * the read comes round again.
      */
     @Test fun aRefusalOrASilenceIsALineAndTheReadStays() {
@@ -105,7 +105,7 @@ class ReadRotationTest {
         assertEquals(listOf("climate ${q.bytes}: refused (7F 12)"), r.done(q, DiagReply.Negative(0x12), 0))
         assertEquals(listOf("climate ${q.bytes}: no answer"), r.done(q, DiagReply.Timeout, 1))
         repeat(5) { assertTrue(r.done(q, DiagReply.Timeout, 2L + it).isEmpty()) }
-        assertEquals(listOf("climate ${q.bytes}: no answer (5 more since the last line)"), r.done(q, DiagReply.Timeout, 1 + ParamLog.NOTE_MS))
+        assertEquals(listOf("climate ${q.bytes}: no answer (5 more since the last line)"), r.done(q, DiagReply.Timeout, 1 + ReadNotes.NOTE_MS))
         assertTrue((1..20).mapNotNull { r.next()?.bytes }.contains(q.bytes))
     }
 

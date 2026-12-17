@@ -76,4 +76,42 @@ class RingPlanTest {
         assertTrue(RingPlan.bbCheck(s, head + bad)!!.startsWith("crc"))
         assertTrue(RingPlan.bbCheck(s, ByteArray(64) + data)!!.startsWith("magic"))
     }
+    /** A v2 segment of [boot] / [seq] with [body]: 80-byte header, segLen at 68. */
+    private fun capSeg(boot: Long, seq: Long, body: String): ByteArray {
+        val b = "MOCAP2".toByteArray() + ByteArray(74) + body.toByteArray()
+        fun put(at: Int, v: Long) { for (i in 0 until 4) b[at + i] = (v ushr (8 * i)).toByte() }
+        put(24, boot); put(68, b.size.toLong()); put(72, seq)
+        return b
+    }
+
+    private fun dump(stop: ByteArray, vararg segs: ByteArray): ByteArray {
+        val data = stop + segs.fold(ByteArray(0)) { a, x -> a + x }
+        val head = "MOBB1".toByteArray() + ByteArray(59)
+        head[36] = stop.size.toByte()
+        val c = CRC32().apply { update(data) }.value
+        for (i in 0 until 4) { head[28 + i] = (data.size.toLong() ushr (8 * i)).toByte(); head[32 + i] = (c ushr (8 * i)).toByte() }
+        return head + data
+    }
+
+    @Test fun aBlackboxDropsTheCanSegmentsTheCloudHasAndStaysWhole() {
+        val stop = byteArrayOf(0x57, 0x01, 0x12, 0x34, 0x00)
+        val d = dump(stop, capSeg(7, 10, "ten"), capSeg(7, 11, "eleven"), capSeg(7, 12, "twelve"))
+        val t = RingPlan.bbTrim(d, "7:11")                                     // 10 and 11 went to the cloud
+        assertTrue(String(t).contains("twelve") && !String(t).contains("eleven") && !String(t).contains("ten"))
+        assertTrue(t.copyOfRange(64, 69).contentEquals(stop))                  // the stop-frame stays first
+        val data = t.copyOfRange(64, t.size)
+        val s = Mo.BbSlot(0, Mo.BB_DUMPED, 4, 3, 7, 0, 0, data.size.toLong(), CRC32().apply { update(data) }.value)
+        assertNull(RingPlan.bbCheck(s, t))                                     // its header says the new length and CRC
+        val len = (0 until 4).fold(0L) { a, i -> a or ((t[28 + i].toLong() and 0xFF) shl (8 * i)) }
+        assertEquals(data.size.toLong(), len)
+        // another boot's note, none, or nothing sent yet: the dump as it came
+        assertTrue(RingPlan.bbTrim(d, "6:99").contentEquals(d))
+        assertTrue(RingPlan.bbTrim(d, "").contentEquals(d))
+        assertTrue(RingPlan.bbTrim(d, "7:9").contentEquals(d))
+        // all of it sent: the stop-frame alone
+        assertEquals(64 + stop.size, RingPlan.bbTrim(d, "7:12").size)
+        // a tail that is no segment stays, with what follows
+        val odd = dump(stop, capSeg(7, 10, "ten"), "junk".toByteArray())
+        assertTrue(String(RingPlan.bbTrim(odd, "7:10")).endsWith("junk"))
+    }
 }

@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.board.BoardLog
-import ua.megaopen.companion.board.DeviceInfo
 import ua.megaopen.companion.car.CarFeed
 import ua.megaopen.companion.car.CarHistory
 import ua.megaopen.companion.car.CarPresence
@@ -108,7 +107,11 @@ class AppGraph(app: Application) {
      */
     val huLog = ua.megaopen.companion.cloud.HuLog(java.io.File(app.filesDir, "hu-log"), outbox,
         ua.megaopen.companion.cloud.HuEvents.device(app, cloud))
-        .also { l -> boardLog.tee = l::line; l.start(scope) }
+        .also { l ->
+            boardLog.tee = l::line
+            boardLog.hello = { "companion ${BuildConfig.VERSION_NAME}; its log: ${l.device}/" + ua.megaopen.companion.cloud.HuLog.remote(l.run, ua.megaopen.companion.cloud.HuLog.runTime(l.run), 0).substringBeforeLast('/') }
+            l.start(scope)
+        }
     /** The GPS track next to [huLog]'s run (gps/GpsTrack), while the location permission is granted. */
     val gpsTrack = ua.megaopen.companion.gps.GpsTrack(java.io.File(app.filesDir, "hu-gps"), outbox, huLog.device, huLog.run)
         .also { t ->
@@ -237,13 +240,14 @@ class AppGraph(app: Application) {
         usbSeen.start()
         // the own update check's offer as a notification too: seen over the car screen and other apps
         ua.megaopen.companion.update.UpdateNotice.start(app, scope, update.offer)
-        // Each new way in to the board: what this head unit is, and what changed
-        // in its settings since the last time, into the board's log.
+        // The first way in to the board of this run: what changed in the head unit's settings
+        // since the last run (its changes while the app runs are said as they come, and what the
+        // head unit is, once a run, by HuEvents); the window's slot at each connection.
         scope.launch {
+            var first = true
             connection.board.filterNotNull().collect {
-                DeviceInfo.lines(app).forEach(boardLog::say)
                 slotLine.takeIf { it.isNotEmpty() }?.let(boardLog::say)
-                withContext(Dispatchers.IO) { snapshot.onConnect() }
+                if (first) { first = false; withContext(Dispatchers.IO) { snapshot.onConnect() } }
             }
         }
     }

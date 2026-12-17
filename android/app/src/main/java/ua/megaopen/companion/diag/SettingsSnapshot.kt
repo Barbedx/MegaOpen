@@ -12,11 +12,11 @@ import ua.megaopen.companion.car.gfx.GfxTest
 import java.io.File
 
 /**
- * The head unit's Android settings (System, Secure, Global) into the board's
+ * The head unit's Android settings (System, Secure, Global) into the app's own
  * log, to find what its own modes write (DUDU7's «deep dark», its brightness
  * levels) without adb in the car:
- *  - on each connection, what changed since the last snapshot this app saw
- *    (the first time: everything);
+ *  - once a run, at the first connection, what changed since the last snapshot
+ *    this app saw (the first time: everything);
  *  - every row on [full] (the «Знімок налаштувань» button), then the app's graphics
  *    (companion-graphics.md §5: the stored `gfx` JSON, the device class, the last graphics test);
  *  - each change while the app runs, as it happens (`set <table> <key>: old -> new`).
@@ -70,7 +70,7 @@ class SettingsSnapshot(
         watching = false
     }
 
-    /** A board connected: what changed since the last snapshot (all of it the first time). Off the main thread. */
+    /** The run's first connection: what changed since the last snapshot (all of it the first time). Off the main thread. */
     fun onConnect() {
         val (now, notes) = read()
         // a snapshot stored before the rows were hidden: hidden the same way, so no secret leaves as a "was"
@@ -83,7 +83,7 @@ class SettingsSnapshot(
         }
         val changed = now.filter { (k, v) -> before[k] != v }
         val gone = before.keys - now.keys
-        log.say("settings: ${now.size} rows, ${changed.size} changed and ${gone.size} gone since the last connection; ${notes.joinToString(", ")}")
+        log.say("settings: ${now.size} rows, ${changed.size} changed and ${gone.size} gone since the last snapshot; ${notes.joinToString(", ")}")
         pack(changed.map { (k, v) -> "$k=${cut(v)} (was ${cut(before[k] ?: "none")})" })
         pack(gone.map { "$it gone" })
     }
