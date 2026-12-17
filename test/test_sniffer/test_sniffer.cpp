@@ -108,34 +108,6 @@ void test_requests_still_land_while_off()
     TEST_ASSERT_EQUAL_UINT8(0, s.count());
 }
 
-// The UCH's key-secret replies never show in a row, whatever was on when they came.
-static void test_uch_key_secret_replies_are_blanked()
-{
-    CanSniffer s;
-    s.setEnabled(false);                                   // off when the first frame came
-    const uint8_t ff[8] = {0x10, 0x20, 0x61, 0x08, 0xDE, 0xAD, 0xBE, 0xEF};
-    s.ingest(0x765, ff, 8, 1);
-    s.setEnabled(true);
-    const uint8_t cf[8] = {0x21, 1, 2, 3, 4, 5, 6, 7};
-    s.ingest(0x765, cf, 8, 2);
-    const CanSniffer::Entry* e = s.find(0x765);
-    TEST_ASSERT_NOT_NULL(e);
-    const uint8_t cfWant[8] = {0x21, 0, 0, 0, 0, 0, 0, 0};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(cfWant, e->last, 8);
-    const uint8_t sf[8] = {0x07, 0x61, 0xAA, 0x12, 0x34, 0x56, 0x78, 0x9A};
-    s.ingest(0x765, sf, 8, 3);
-    const uint8_t sfWant[8] = {0x07, 0x61, 0xAA, 0, 0, 0, 0, 0};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(sfWant, s.find(0x765)->last, 8);
-    // another reply of the UCH and the same bytes on another id stay as they are
-    const uint8_t ok[8] = {0x07, 0x61, 0x14, 9, 9, 9, 9, 9};
-    s.ingest(0x765, ok, 8, 4);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(ok, s.find(0x765)->last, 8);
-    s.ingest(0x7E8, sf, 8, 5);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, s.find(0x7E8)->last, 8);
-    s.ingest(0x765 | 0x80000000u, sf, 8, 6);              // a 29-bit id is another frame
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(sf, s.find(0x765 | 0x80000000u)->last, 8);
-}
-
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -147,6 +119,5 @@ int main(int, char**)
     RUN_TEST(test_reset_forgets_everything);
     RUN_TEST(test_off_ingests_nothing_and_on_keeps_the_table);
     RUN_TEST(test_requests_still_land_while_off);
-    RUN_TEST(test_uch_key_secret_replies_are_blanked);
     return UNITY_END();
 }

@@ -810,6 +810,27 @@ static void test_secret_mask_blanks_the_uchs_key_reads()
     TEST_ASSERT_FALSE(m.apply(0x7E8, false, eng, 8));
     TEST_ASSERT_EQUAL_HEX8(9, eng[3]);
     TEST_ASSERT_FALSE(m.apply(0x765, true, sf, 8));
+    // a tester's request carrying the APV code (0x745): 3B 08 as a first frame and its CF, 31 33 single
+    uint8_t rq[8] = {0x10, 0x0A, 0x3B, 0x08, 0x11, 0x22, 0x33, 0x44};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, rq, 8));
+    const uint8_t rqWant[8] = {0x10, 0x0A, 0x3B, 0x08, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(rqWant, rq, 8);
+    uint8_t rqCf[8] = {0x21, 0x55, 0x66, 0, 0, 0, 0, 0};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, rqCf, 8));
+    TEST_ASSERT_EQUAL_HEX8(0, rqCf[1]);
+    uint8_t lr[8] = {0x06, 0x31, 0x33, 0x01, 0x02, 0x03, 0x04, 0};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, lr, 8));
+    TEST_ASSERT_EQUAL_HEX8(0, lr[3]);
+    uint8_t rd[8] = {0x02, 0x21, 0x14, 0, 0, 0, 0, 0};          // a read request: as it is
+    TEST_ASSERT_FALSE(m.apply(0x745, false, rd, 8));
+    // view(): no copy for any other id, a blanked copy for the UCH's
+    uint8_t buf[8];
+    const uint8_t other[8] = {0x07, 0x61, 0xAA, 1, 2, 3, 4, 5};
+    TEST_ASSERT_TRUE(m.view(0x7E8, false, other, 8, buf) == other);
+    const uint8_t* v = m.view(0x765, false, other, 8, buf);
+    TEST_ASSERT_TRUE(v == buf);
+    TEST_ASSERT_EQUAL_HEX8(0, v[3]);
+    TEST_ASSERT_EQUAL_HEX8(1, other[3]);                        // the caller's frame untouched
     // every secret read by its byte
     for (uint8_t r : {0x08, 0x0A, 0x0B, 0x0C, 0x6F, 0xAA}) TEST_ASSERT_TRUE(SecretMask::secretRead(r));
     for (uint8_t r : {0x06, 0x14, 0x15, 0xA9, 0x80}) TEST_ASSERT_FALSE(SecretMask::secretRead(r));

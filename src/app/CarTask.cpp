@@ -13,6 +13,7 @@
 #include "freertos/queue.h"
 #include <esp_heap_caps.h>
 #include "Rings.h"
+#include "../rings/SecretMask.h"
 #include "HuLink.h"
 #include "../link/AppLink.h"
 #include <new>
@@ -41,6 +42,7 @@ namespace App
             constexpr uint32_t PUBLISH_MS = 250;
             constexpr uint32_t LOG_MS     = 10000;   // the [car] line
             constexpr uint8_t  BUSY_PASSES = 16;     // full drains in a row before a tick of sleep
+            ::Rings::SecretMask s_secret;            // the car task's RX: the UCH's key secrets blanked for the records
             uint32_t           s_paced = 0;          // times that sleep was taken ([car] paced=)
             constexpr uint32_t BUS_SILENT_MS = 5000; // no frame from any source: the values are stale
 
@@ -407,13 +409,23 @@ namespace App
 #if FEATURE_DIAG
                 CarDiag::frame(f, now);      // the climate's reply, and the bus is alive
 #endif
-                if (s_s.tap) s_s.tap(f);
-                Rings::frame(Rings::BUS_CAR, f.id, f.extended, f.data, f.len, false);
+                // Every record below sees the UCH's key secrets blanked (one point,
+                // after CarDiag: a tester's ISO-TP needs the whole reply). A copy
+                // only for the UCH's two ids.
+                Frame masked;
+                const Frame* rf = &f;
+                if (::Rings::SecretMask::watched(f.id, f.extended)) {
+                    masked = f;
+                    s_secret.apply(f.id, f.extended, masked.data, masked.len > 8 ? 8 : masked.len);
+                    rf = &masked;
+                }
+                if (s_s.tap) s_s.tap(*rf);
+                Rings::frame(Rings::BUS_CAR, rf->id, rf->extended, rf->data, rf->len, false);
                 if (s_s.sniffer) {
                     // 11-bit and 29-bit ids apart: bit 31 marks
                     // an extended one in the table.
-                    const uint32_t id = f.extended ? (f.id | 0x80000000u) : f.id;
-                    s_s.sniffer->ingest(id, f.data, f.len, now);
+                    const uint32_t id = rf->extended ? (rf->id | 0x80000000u) : rf->id;
+                    s_s.sniffer->ingest(id, rf->data, rf->len, now);
                 }
             }
 

@@ -33,15 +33,9 @@ namespace Vehicle
     void CanSniffer::ingest(uint32_t id, const uint8_t* data, uint8_t len, uint32_t nowMs)
     {
         applyRequests();
-        if (len > 8) len = 8;
-        // The UCH's key-secret replies blanked as in the rings (Rings::SecretMask),
-        // fed every frame even while off, so a reply caught midway is still known.
-        uint8_t d[8] = {0};
-        memcpy(d, data, len);
-        _secret.apply(id & 0x7FFFFFFFu, (id & 0x80000000u) != 0, d, len);
-        data = d;
         if (!_enabled) return;
         ++_frames;
+        if (len > 8) len = 8;
 
         for (uint8_t i = 0; i < _count; ++i) {
             Entry& e = _e[i];

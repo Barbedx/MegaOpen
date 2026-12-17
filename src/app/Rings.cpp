@@ -10,7 +10,6 @@
 #include "../Version.h"
 #include "../rings/CanLog.h"
 #include "../rings/LastWords.h"
-#include "../rings/SecretMask.h"
 #include "../utils/Log.h"
 #include "../utils/WallClock.h"
 
@@ -41,8 +40,6 @@ namespace App
             ::Rings::CanLog  s_canLog;
             ::Rings::TextLog s_text;
             ::Rings::CanLog::Mem* s_mem = nullptr;
-            // The UCH's key-secret replies blanked before the live stream and the ring.
-            ::Rings::SecretMask s_secret;
             bool s_small = false;
 
             portMUX_TYPE s_liveMux = portMUX_INITIALIZER_UNLOCKED;
@@ -133,10 +130,6 @@ namespace App
         void frame(uint8_t bus, uint32_t id, bool ext, const uint8_t* data, uint8_t len, bool tx, bool rtr)
         {
             if (len > 8) len = 8;
-            uint8_t d[8] = {0};
-            memcpy(d, data, len);
-            if (bus == BUS_CAR && !tx) s_secret.apply(id, ext, d, len);   // only the car task gives RX frames: one writer
-            data = d;
             const uint32_t w = CapFormat::idWord(id, ext, bus);
             if (s_liveOn && (s_liveCfg.buses & (1u << bus)) && (!tx || (s_liveCfg.flags & 1))) {
                 Link::LiveRec r;

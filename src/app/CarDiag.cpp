@@ -13,6 +13,7 @@
 #include "../diag/ObdGate.h"
 #include "../diag/Scheduler.h"
 #include "../utils/LogBus.h"
+#include "../rings/SecretMask.h"
 #include "../vehicle/VehicleState.h"
 
 namespace App
@@ -22,11 +23,15 @@ namespace App
         namespace
         {
             // ---- the one transmit path to CAN A (check_rules TX_CALLERS) ----
+            ::Rings::SecretMask s_secretTx;          // a tester's requests carrying the APV code
             bool sendFrame(uint32_t id, const uint8_t* d, uint8_t len, void*)
             {
                 const bool ok = ::Mcp2518Source::instance().send(id, d, len);
-                // Into the rings and the live stream, flagged TX: what the board said to the car.
-                if (ok) App::Rings::frame(App::Rings::BUS_CAR, id, false, d, len, true);
+                // Into the rings and the live stream, flagged TX: what the board said to the car,
+                // the UCH's key secrets blanked (Rings::SecretMask; the frame on the bus is whole).
+                uint8_t buf[8];
+                const uint8_t* rec = s_secretTx.view(id, false, d, len, buf);
+                if (ok) App::Rings::frame(App::Rings::BUS_CAR, id, false, rec, len, true);
                 return ok;
             }
             bool sendTx(bool on, uint32_t now, void*) { return ::Mcp2518Source::instance().setTransmit(on, now); }

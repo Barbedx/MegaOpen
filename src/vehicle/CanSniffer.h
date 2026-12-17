@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include "../rings/SecretMask.h"
 
 // Per-ID CAN observation table for finding which frame carries which signal.
 // One row per ID: last payload plus a mask of bytes that changed since
@@ -69,7 +68,6 @@ namespace Vehicle
         void writeEnd()   { __sync_synchronize(); ++_seq; }
 
         Entry   _e[MAX_IDS] = {};
-        Rings::SecretMask _secret;   // the UCH's key-secret replies, never in a row
         volatile uint8_t  _count = 0;
         volatile uint32_t _seq = 0;
         volatile bool     _wantBaseline = false;
