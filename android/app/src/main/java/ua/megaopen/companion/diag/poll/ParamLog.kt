@@ -1,6 +1,7 @@
 package ua.megaopen.companion.diag.poll
 
 import ua.megaopen.companion.ddt.DdtDecode
+import ua.megaopen.companion.diag.KeySecrets
 
 /**
  * Every parameter a poll client reads, to the app's own log (owner 2026-12-16: "write all of it,
@@ -48,7 +49,7 @@ class ParamLog(
 
     /** The lines for request [req]'s [values] at [now]: none when too soon or nothing changed. */
     fun lines(req: String, values: List<DdtDecode.Value>, now: Long): List<String> {
-        if (isSecret(req)) return emptyList()
+        if (KeySecrets.read(ecu, req)) return emptyList()
         if (isPrivate(req) && !readIds()) return emptyList()
         val key = req.uppercase()
         notes.remove(key)   // answered: its next refusal is new
@@ -86,16 +87,6 @@ class ParamLog(
         /** The identities: read and written only with the block's switch on (Settings.ids). */
         val PRIVATE = setOf("2180", "2181", "2184")
 
-        /**
-         * The UCH's key badge (immobiliser): `210B` its write status, `210C` its memory blocks
-         * («Badge Page N Block M»); its APV code (the immobiliser's after-sales code): `210A`
-         * «Code APV», `216F` «SSPP Code apprentissage APV» (owner's call, 2026-12-17). Never
-         * read in a rotation, never written, whatever the switches.
-         */
-        val SECRET = setOf("210A", "210B", "210C", "216F")
-
-        /** [req] (any case) is one of the [SECRET] reads. */
-        fun isSecret(req: String) = req.uppercase() in SECRET
         /** [req] (any case) is one of the [PRIVATE] reads. */
         fun isPrivate(req: String) = req.uppercase() in PRIVATE
 
@@ -125,7 +116,7 @@ class ParamLog(
          */
         val SECRET_ITEMS = setOf("code apv", "vsc pswtag", "code verrou _84", "sspp code apprentissage apv")
 
-        /** Never written, whatever the switches (owner's call 2026-12-17, as [SECRET]). */
+        /** Never written, whatever the switches (owner's call 2026-12-17, as [KeySecrets]). */
         fun isSecretItem(name: String): Boolean = EngineWatchClient.fold(name) in SECRET_ITEMS
 
         fun esc(s: String): String = s.replace("\\", "\\\\").replace(";", "\\;").replace("=", "\\=")
@@ -172,14 +163,14 @@ class ReadRotation(
     private val ownUp = own.map { it.uppercase() }.toSet()
 
     private fun list() = reads().filter {
-        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes.uppercase() !in ownUp && !ParamLog.isSecret(it.bytes) &&
+        it.bytes.length == 4 && it.bytes.startsWith("21") && it.bytes.uppercase() !in ownUp && !KeySecrets.read(ecu, it.bytes) &&
             (readIds() || !ParamLog.isPrivate(it.bytes))
     }
 
     /** The next read in turn, null when the file has none. */
     fun next(): ua.megaopen.companion.ddt.Ddt.Request? = list().takeIf { it.isNotEmpty() }?.let { it[at++ % it.size] }
         // the identities' switch can go off between list() and here: never hand one out then
-        ?.takeIf { !ParamLog.isSecret(it.bytes) && (readIds() || !ParamLog.isPrivate(it.bytes)) }
+        ?.takeIf { !KeySecrets.read(ecu, it.bytes) && (readIds() || !ParamLog.isPrivate(it.bytes)) }
 
     /** [q]'s reply at [now]: its lines for the log (a refusal or a silence too, [ParamLog.note]: new, or every 5 min). */
     fun done(q: ua.megaopen.companion.ddt.Ddt.Request, r: ua.megaopen.companion.diag.DiagReply, now: Long): List<String> {

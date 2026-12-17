@@ -6,6 +6,7 @@
 #include "rings/CanLog.h"
 #include "rings/LastWords.h"
 #include "rings/Blackbox.h"
+#include "rings/SecretMask.h"
 #include "link/MoData.h"
 #include "link/LinkFrame.h"
 #include "capture/CapFormat.h"
@@ -772,6 +773,69 @@ void test_sig_set_malformed_is_bad()
     TEST_ASSERT_TRUE(Link::parseSigSet(b, k, e).code == Link::Result::Bad);       // 33 entries
 }
 
+// The UCH's key-secret replies reach the rings blanked: PCI and `61 xx` kept,
+// the data zero; the other replies and other ids untouched.
+static void test_secret_mask_blanks_the_uchs_key_reads()
+{
+    SecretMask m;
+    // 21 AA as a single frame
+    uint8_t sf[8] = {0x07, 0x61, 0xAA, 0x12, 0x34, 0x56, 0x78, 0x9A};
+    TEST_ASSERT_TRUE(m.apply(0x765, false, sf, 8));
+    const uint8_t sfWant[8] = {0x07, 0x61, 0xAA, 0, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sfWant, sf, 8);
+    // 21 08 over ISO-TP: first frame, the UCH's flow control untouched, then every CF
+    uint8_t ff[8] = {0x10, 0x20, 0x61, 0x08, 0xDE, 0xAD, 0xBE, 0xEF};
+    TEST_ASSERT_TRUE(m.apply(0x765, false, ff, 8));
+    const uint8_t ffWant[8] = {0x10, 0x20, 0x61, 0x08, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(ffWant, ff, 8);
+    uint8_t fc[3] = {0x30, 0x00, 0x00};               // ours, on 0x745: another id
+    TEST_ASSERT_FALSE(m.apply(0x745, false, fc, 3));
+    for (uint8_t i = 1; i <= 4; i++) {
+        uint8_t cf[8] = {(uint8_t)(0x20 | i), 1, 2, 3, 4, 5, 6, 7};
+        TEST_ASSERT_TRUE(m.apply(0x765, false, cf, 8));
+        const uint8_t cfWant[8] = {(uint8_t)(0x20 | i), 0, 0, 0, 0, 0, 0, 0};
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(cfWant, cf, 8);
+    }
+    // 21 14 (the indicators) as ISO-TP: kept, and its CFs too
+    uint8_t ok[8] = {0x10, 0x0A, 0x61, 0x14, 1, 2, 3, 4};
+    TEST_ASSERT_FALSE(m.apply(0x765, false, ok, 8));
+    TEST_ASSERT_EQUAL_HEX8(1, ok[4]);
+    uint8_t okCf[8] = {0x21, 5, 6, 7, 8, 0, 0, 0};
+    TEST_ASSERT_FALSE(m.apply(0x765, false, okCf, 8));
+    TEST_ASSERT_EQUAL_HEX8(5, okCf[1]);
+    // a negative reply, other ECUs' same bytes, a 29-bit id: untouched
+    uint8_t neg[8] = {0x03, 0x7F, 0x21, 0x12, 0, 0, 0, 0};
+    TEST_ASSERT_FALSE(m.apply(0x765, false, neg, 8));
+    uint8_t eng[8] = {0x07, 0x61, 0xAA, 9, 9, 9, 9, 9};   // the engine's throttle curve
+    TEST_ASSERT_FALSE(m.apply(0x7E8, false, eng, 8));
+    TEST_ASSERT_EQUAL_HEX8(9, eng[3]);
+    TEST_ASSERT_FALSE(m.apply(0x765, true, sf, 8));
+    // a tester's request carrying the APV code (0x745): 3B 08 as a first frame and its CF, 31 33 single
+    uint8_t rq[8] = {0x10, 0x0A, 0x3B, 0x08, 0x11, 0x22, 0x33, 0x44};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, rq, 8));
+    const uint8_t rqWant[8] = {0x10, 0x0A, 0x3B, 0x08, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(rqWant, rq, 8);
+    uint8_t rqCf[8] = {0x21, 0x55, 0x66, 0, 0, 0, 0, 0};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, rqCf, 8));
+    TEST_ASSERT_EQUAL_HEX8(0, rqCf[1]);
+    uint8_t lr[8] = {0x06, 0x31, 0x33, 0x01, 0x02, 0x03, 0x04, 0};
+    TEST_ASSERT_TRUE(m.apply(0x745, false, lr, 8));
+    TEST_ASSERT_EQUAL_HEX8(0, lr[3]);
+    uint8_t rd[8] = {0x02, 0x21, 0x14, 0, 0, 0, 0, 0};          // a read request: as it is
+    TEST_ASSERT_FALSE(m.apply(0x745, false, rd, 8));
+    // view(): no copy for any other id, a blanked copy for the UCH's
+    uint8_t buf[8];
+    const uint8_t other[8] = {0x07, 0x61, 0xAA, 1, 2, 3, 4, 5};
+    TEST_ASSERT_TRUE(m.view(0x7E8, false, other, 8, buf) == other);
+    const uint8_t* v = m.view(0x765, false, other, 8, buf);
+    TEST_ASSERT_TRUE(v == buf);
+    TEST_ASSERT_EQUAL_HEX8(0, v[3]);
+    TEST_ASSERT_EQUAL_HEX8(1, other[3]);                        // the caller's frame untouched
+    // every secret read by its byte
+    for (uint8_t r : {0x08, 0x0A, 0x0B, 0x0C, 0x6F, 0xAA}) TEST_ASSERT_TRUE(SecretMask::secretRead(r));
+    for (uint8_t r : {0x06, 0x14, 0x15, 0xA9, 0x80}) TEST_ASSERT_FALSE(SecretMask::secretRead(r));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -800,5 +864,6 @@ int main(int, char**)
     RUN_TEST(test_bb_payloads);
     RUN_TEST(test_sig_set_entries_judged_on_their_own);
     RUN_TEST(test_sig_set_malformed_is_bad);
+    RUN_TEST(test_secret_mask_blanks_the_uchs_key_reads);
     return UNITY_END();
 }
