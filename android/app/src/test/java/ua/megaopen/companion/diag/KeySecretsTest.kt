@@ -7,9 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.diag.poll.EngineWatchClient
-import ua.megaopen.companion.diag.poll.ParamLog
 
 class KeySecretsTest {
+    /** The secrets by their DDT item names (folded): «Code APV», «VSC PSWTag», «Code verrou _84», «SSPP Code apprentissage APV». */
+    private val SECRET_ITEMS = setOf("code apv", "vsc pswtag", "code verrou _84", "sspp code apprentissage apv")
+
     private fun req(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     /** Every read of every UCH file that holds a key secret by its DDT name is in [KeySecrets.READS]. */
@@ -17,7 +19,7 @@ class KeySecretsTest {
         val uchs = DdtAsset.store.heads().filter { it.tx.toInt(16) == KeySecrets.UCH_TX }.map { DdtAsset.ecu(it.file) }
         assertTrue(uchs.isNotEmpty())
         val holding = uchs.flatMap { f ->
-            f.requests.filter { r -> r.items.any { ParamLog.isSecretItem(it.name) || EngineWatchClient.fold(it.name).startsWith("badge page") } }.map { it.bytes.uppercase() }
+            f.requests.filter { r -> r.items.any { EngineWatchClient.fold(it.name).let { n -> n in SECRET_ITEMS || n.startsWith("badge page") } } }.map { it.bytes.uppercase() }
         }.toSet()
         assertTrue("$holding", holding.isNotEmpty() && KeySecrets.READS.containsAll(holding))
         assertTrue(holding.containsAll(listOf("2108", "21AA")))

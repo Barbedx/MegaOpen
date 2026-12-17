@@ -30,11 +30,11 @@ where.
   `61 08/0A/0B/0C/6F/AA` before the ring and the live stream (an ELM tester
   still gets the whole reply off the bus).
 - **2026-12-17 — the old global secret set dropped other ECUs' reads.**
-  `ParamLog.SECRET` matched request bytes on any ECU, so the climate rotation
-  never asked its `210A`-`210C` (solar sensor, air quality, windshield
-  configuration) and would have dropped the engine's `21AA` (throttle area
-  curve) had `21AA` been added there. KeySecrets is scoped to the UCH, so the
-  climate rotation now asks those three too (fix/log-dedup 0f6f9e4a).
+  `ParamLog.SECRET` matched request bytes on any ECU: it would have dropped
+  the engine's `21AA` (throttle area curve) had `21AA` been added there, and
+  the `210A`-`210C` (configuration) of other climate files (Clim_Derivatives).
+  The car's own climate file (Redesign P0) has none of them, so nothing it
+  asks changed. KeySecrets is scoped to the UCH (fix/log-dedup 0f6f9e4a).
 - **2026-12-17 — the airbag's `2180` names an item «code APV»** (ACU4_X84_MK2,
   ACU4_B_C_X84, «Identification du système»): there it is the part's
   after-sales reference, not a key code, and 2180 is an identity read (off by

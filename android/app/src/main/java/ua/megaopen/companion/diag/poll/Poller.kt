@@ -44,7 +44,7 @@ class Poller(
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
     rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
-    /** The app's own log alone (HuLog): the engine's parameters, too many for the board's ring. */
+    /** The app's own log alone (HuLog): the reads' refusals and silences (the values are in the board's CAN ring). */
     private val record: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
@@ -63,11 +63,11 @@ class Poller(
 ) {
     private val climate = ClimateClient().also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
-        it.onParams = { l -> record(l) }
+        it.onNote = { l -> record(l) }
     }
     private val indicators = IndicatorsClient().also {
         it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch") { "uch" in ids() }
-        it.onParams = { l -> record(l) }
+        it.onNote = { l -> record(l) }
     }
     /** The engine's `10 C0` session, the watch's and the codes' (owner, #412). */
     val engineSession = EngineSession()
@@ -108,7 +108,7 @@ class Poller(
             say(it.text() + "; trip by cylinder " + engine.misfire.summary())
             _misfires.tryEmit(it)
         }
-        engine.onParams = { record(it) }
+        engine.onNote = { record(it) }
         engine.readIds = { "engine" in ids() }
         for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
     }
