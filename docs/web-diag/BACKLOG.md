@@ -90,3 +90,10 @@ the bottom.
   the rows' scale, for a marker skipping only its own row. 56 tests.
 - 2026-12-17: the marker rows come from the board's table: `DF_NONE` (256) in `signals.json`, as
   `decode_defaults.inc` flags them; the page's own list (`NO_VALUE`) is gone. The same 7 rows today.
+- 2026-12-17: the body and the power as moments (`body.js`): a lane «Кузов і живлення» and the
+  journal's «CAN» lines: ignition (+APC), accessories (SERV), the engine, the START button, the
+  UCH's request, the key card and its display message, each door and the boot, the two locks,
+  belts and the passenger's seat, the handbrake, reverse, standing / moving, each ECU going silent
+  or appearing (the frames themselves), the data's start and end. Lanes «Двері й багажник»,
+  «Замок», «ABS/ESP на шині». Every field from the X84 matrix (`v84.05`), named in the signal's
+  note. No frame carries the driver's seat. 66 tests.

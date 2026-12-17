@@ -142,7 +142,7 @@ export class LogView {
     _row(i) {
         const l = this.lines[i], r = document.createElement("div");
         r.className = "lrow l" + l.lvl + (i === this._cur ? " cur" : "");
-        r.append(cell(clock(l.t, true), "ltime"), cell(l.src === "hu" ? "апка" : "плата", "lsrc"),
+        r.append(cell(clock(l.t, true), "ltime"), cell(l.src === "hu" ? "апка" : l.src === "can" ? "CAN" : "плата", "lsrc"),
                  cell(l.src === "hu" ? "" : l.lvl, "llvl"), cell(l.tag && l.src !== "hu" ? "[" + l.tag + "]" : "", "ltag"), cell(l.text, "ltext"));
         r.title = l.text;
         r.onclick = () => this.cb.onPick?.(l.t);

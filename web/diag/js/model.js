@@ -4,6 +4,7 @@
 import { readFile, FRAME, KEYFRAME, MARKER, idOf, busOf, extOf, Markers } from "./mocap.js";
 import { Decoder, Series } from "./decode.js";
 import { parseBoardLog, parseHuLog, parseGps, counters, driveLine, classify, appLine, PERIODIC } from "./logs.js";
+import { bodyEvents, nodeSpans, KIND_COLOR } from "./body.js";
 import { findTrips, summarize, holds, states, voltageDips, fuel, fuelUse } from "./trips.js";
 
 const dec = new TextDecoder("utf-8");
@@ -164,7 +165,7 @@ export function build(table, boots, huRuns = []) {
         const start = b.n ? b.t[b.order[0]] + off : (b.log.lines.length ? b.log.lines[0].up + off : NaN);
         const endCan = b.n ? b.t[b.order[b.n - 1]] + off : NaN;
         const endLog = b.log.lines.length ? b.log.lines[b.log.lines.length - 1].up + off : NaN;
-        info.push({ no: b.no, unit: b.unit || "boot:" + b.no, start, end: Math.max(endCan || 0, endLog || 0) || start, frames: b.n, clock: b.clock,
+        info.push({ no: b.no, unit: b.unit || "boot:" + b.no, start, end: Math.max(endCan || 0, endLog || 0) || start, canEnd: endCan, frames: b.n, clock: b.clock,
                     fw: b.log.boot?.fw || "", build: b.log.boot?.build || b.build, reason: b.log.boot?.reason || "",
                     errors: b.errors });
         for (const m of b.markers) events.push({ lane: "mark", kind: "mark", t: m.t + off, text: `#${m.no} ${m.text}` });
@@ -232,13 +233,18 @@ export function build(table, boots, huRuns = []) {
     }
     for (const s of series.values()) s.seal();
 
+    // the body and the power, moment by moment: on the timeline (a lane) and in the journal
+    const body = bodyEvents(series, decoder.seen, info.filter(b => b.frames).map(b => [b.start, b.canEnd]));
+    for (const e of body) lines.push({ t: e.t, src: "can", lvl: "I", tag: "кузов", text: e.text });
+    lines.sort((a, b) => a.t - b.t);
+
     const trips = findTrips(series);
     for (const tr of trips) Object.assign(tr, summarize(tr, series));
-    const lanes = makeLanes(series, events, f.refuels, trips);
+    const lanes = makeLanes(series, events, f.refuels, trips, body, nodeSpans(decoder.seen));
     let t0 = Infinity, t1 = -Infinity;
     for (const s of series.values()) { if (s.start < t0) t0 = s.start; if (s.end > t1) t1 = s.end; }
     for (const b of info) { if (b.start < t0) t0 = b.start; if (b.end > t1) t1 = b.end; }
-    return { series, lanes, lines, trips, track, boots: info, skipped, ids: decoder.ids, replies: decoder.diag.count, t0, t1 };
+    return { series, lanes, lines, trips, track, boots: info, skipped, ids: decoder.ids, seen: decoder.seen, body, replies: decoder.diag.count, t0, t1 };
 }
 
 const ENG = ["#5b6472", "#c9882b", "#2e9e5b", "#d4b21f"];          // off, stopping, running, cranking
@@ -246,7 +252,7 @@ const WARN = [["batt_lamp", "заряд"], ["oil_press_sw", "тиск оливи
               ["roof_fault", "дах"], ["limp_551", "прапорець ЕБУ 0x551"], ["limp_181", "прапорець ЕБУ 0x181"]];
 
 /** The event lanes: [{id, label, items: [{t0, t1, color, text}]}]; t1 === t0 is a moment. */
-export function makeLanes(series, events, refuels, trips) {
+export function makeLanes(series, events, refuels, trips, body = [], nodes = []) {
     const lanes = [];
     const lane = (id, label, items) => { if (items.length) lanes.push({ id, label, items: items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.t0 - b.t0) }); };
     lane("trip", "Поїздки", trips.map(tr => ({ t0: tr.start, t1: tr.end, color: "#3b6fd4", text: "Поїздка " + tr.id.slice(5) })));
@@ -260,6 +266,16 @@ export function makeLanes(series, events, refuels, trips) {
     const eng = series.get("eng_state");
     const names = eng?.meta.states || [];
     lane("eng", "Двигун", states(eng).filter(x => x.v !== 0).map(x => ({ t0: x.t0, t1: x.t1, color: ENG[x.v], text: "двигун: " + names[x.v] })));
+
+    lane("body", "Кузов і живлення", body.map(e => ({ t0: e.t, t1: e.t, color: KIND_COLOR[e.kind] || "#7b8794", text: e.text, kind: e.kind })));
+    const open = [];
+    for (const [name, word, color] of [["door_fl", "двері водія", "#4c9bff"], ["door_fr", "двері пасажира", "#2ec4c6"], ["door_rl", "задні ліві", "#9aa8b8"],
+        ["door_rr", "задні праві", "#9aa8b8"], ["boot", "багажник", "#c77dff"]])
+        for (const x of holds(series.get(name), v => v === 1)) open.push({ t0: x.t0, t1: x.t1, color, text: `${word} відчинено, ${dur(x.t1 - x.t0)}` });
+    lane("doors", "Двері й багажник", open);
+    lane("lock", "Замок", holds(series.get("locked"), v => (v & 2) !== 0).map(x => ({ t0: x.t0, t1: x.t1, color: "#ff7b54", text: `двері замкнено, ${dur(x.t1 - x.t0)}` })));
+    const esp = nodes.find(n => n.key === "esp");
+    lane("esp", "ABS/ESP на шині", (esp ? esp.spans : []).map(([a, b]) => ({ t0: a, t1: b, color: "#3fc380", text: `ABS/ESP шле кадри (0x284, 0x285, 0x2A0, 0x354, 0x244), ${dur(b - a)}` })));
 
     const mil = states(series.get("mil_lamp")).filter(x => x.v === 1 || x.v === 2)
         .map(x => ({ t0: x.t0, t1: x.t1, color: x.v === 2 ? "#e0392b" : "#e08a2b",

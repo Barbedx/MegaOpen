@@ -2,6 +2,7 @@
 // tools/gen_webdiag_signals.py from decode_defaults.inc). extract() is CanDecode::extract and
 // apply's STATE2 rule, as tools/latest_from_logs.py ported them.
 
+import { BODY_FIELDS, IDLE_MS } from "./body.js";
 import { DiagRing, DIAG_GAP_MS } from "./diagring.js";
 
 export const DF_SIGNED = 1, DF_LE = 8, DF_STATE2 = 64, DF_STATE2_INV = 128, DF_HYPOTHESIS = 32;
@@ -43,6 +44,7 @@ export const EXTRA = [
       label: "Прапорець несправності ЕБУ (0x551)" },
     { name: "limp_181", id: 0x181, min: 6, f: d => (d[5] & 0x80) ? 1 : 0, unit: "", bool: true, group: 9,
       label: "Прапорець несправності ЕБУ (0x181)" },
+    ...BODY_FIELDS,                // the key card, the START button, sleep orders (body.js, from the X84 matrix)
 ];
 
 /**
@@ -139,6 +141,7 @@ export class Decoder {
         }
         this.series = new Map();
         this.ids = new Map();          // id -> frames seen
+        this.seen = new Map();         // id -> [[first, last]]: when its frames came (a silence over IDLE_MS splits)
         this.diag = new DiagRing(table.ddt);   // the ECUs' answers to the app's reads, from the same ring (data/ddt.json)
     }
     _s(name, meta) {
@@ -149,6 +152,9 @@ export class Decoder {
     /** One frame of the car's bus (11-bit) at wall time t (ms). */
     frame(t, id, data, len) {
         this.ids.set(id, (this.ids.get(id) || 0) + 1);
+        const sp = this.seen.get(id), cur = sp && sp[sp.length - 1];
+        if (cur && t >= cur[1] && t - cur[1] <= IDLE_MS) { cur[2] = cur[1]; cur[1] = t; }       // [first, last, the one before last]
+        else if (!cur || t > cur[1]) (sp || this.seen.set(id, []).get(id)).push([t, t, t]);
         const rows = this.byId.get(id);
         if (rows) for (const e of rows) {
             if ((e.row.flags & DF_NONE) && field(e.row, data, len) === e.row.mask) { this.series.get(e.name)?.none(t); continue; }
@@ -167,7 +173,7 @@ export class Decoder {
         const ex = this.extraById.get(id);
         if (ex) for (const x of ex) {
             if (len < x.min) continue;
-            this._s(x.name, { unit: x.unit, dec: 0, bool: !!x.bool, group: x.group, label: x.label, states: x.states, source: "can", id, extra: true })
+            this._s(x.name, { unit: x.unit, dec: 0, bool: !!x.bool, group: x.group, label: x.label, states: x.states, source: "can", id, extra: true, note: x.note })
                 .push(t, x.f(data));
         }
     }

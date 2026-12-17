@@ -32,7 +32,7 @@ PROJECT = "megaopen-diag"
 
 # What the page is. A new file of the page is added here by name or it does not go.
 FILES = ["index.html", "css/app.css", "data/signals.json", "data/ddt.json",
-         "js/app.js", "js/chart.js", "js/decode.js", "js/diagring.js", "js/logs.js", "js/map.js", "js/mocap.js",
+         "js/app.js", "js/body.js", "js/chart.js", "js/decode.js", "js/diagring.js", "js/logs.js", "js/map.js", "js/mocap.js",
          "js/model.js", "js/settings.js", "js/settingsui.js", "js/source.js", "js/table.js", "js/trips.js"]
 KINDS = {".html", ".css", ".js", ".json"}
 SIZE_MAX = 2 * 1024 * 1024

@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17 — `key_on` and `key_acc` (0x60D) are still `DF_HYPOTHESIS`; the X84 matrix
+  names both bits.** `v84.05` (ddt-db `ecu.zip`), UCH_GeneralStatus: b2.5/1 «Etat distribution
+  APC (copie)» is the row's bit 10 (`key_on`), b2.6/1 «Etat alimentation by UCH», SERV ON, is
+  bit 9 (`key_acc`). On boot 2163 (2026-12-17) `key_on` falls at 12:44:49.859, 0.09 s after the
+  UPC's own «Etat distribution APC» (0x625 b1.0) and 1.2 s before the engine stops; `key_acc`
+  falls at 12:44:55.958 in the frame that opens the driver's door. The flag can go; `key_acc`
+  is the UCH's service supply, not a key position. Also in that frame and not in the table: the
+  key card's number (b7.4/4: 1 while driving, 15 from 12:44:51.059), the card message for the
+  cluster (b8.0/5), and in 0x35D the START button (b7.5/1, pressed 12:44:49.621) and the UCH's
+  start mode (b1.0/2). The page decodes them (`web/diag/js/body.js`).
+
 - **2026-12-17 — nothing runs `AppGraph`'s construction before a release
   (#467).** Companion 2.0.4 crashed at every start in the car: `latest`
   (`App.kt`) started `LatestPublisher`, whose first coroutine ran at once on
@@ -3776,3 +3787,13 @@ starts after them. Newest at the bottom.
   `0x551` b3 `04` 12:22:42 → `00` at the restart). Not read: the board logs
   of those boots, `boot-02161`, the GPS CSV (none uploaded yet). Next: the
   2.0.5 run's later pieces and the drive's `gps-*.csv`.
+- **2026-12-17 (the page's body events, `web/diag/js/body.js`)** (the local clone at
+  `9b45cb4c`, pulled 12:49). Board `mo-4580` `boot-02163` (2.0.5), `can-*` whole, read as
+  data: ids 0x60D, 0x35D, 0x625, 0x551, 0x1F9, 0x651, 0x354 field by field against the X84
+  matrix, and the first and last frame of every id. The end of the drive: stop 12:44:48.8,
+  START pressed 12:44:49.6, +APC off 12:44:49.9, engine off 12:44:51.1, the card gone
+  12:44:51.1, ABS/ESP's last frame 12:44:55.9, SERV off and the driver's door open
+  12:44:55.96, door closed 12:45:00.7, boot and doors locked 12:45:03.2 / 03.4; the engine
+  ECU, UCH, UPC and the cluster still sending at the ring's end (12:49:03), with the app's
+  reads on 0x7E0 / 0x7E8 to the last frame. Not read: the board's and the app's logs of that
+  boot, the engine replies' content, other boots. Not a fault review.

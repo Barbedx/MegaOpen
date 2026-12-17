@@ -26,6 +26,7 @@ web/diag/index.html, css/app.css
 web/diag/js/mocap.js    the capture reader (third after the board's and tools/can_dump.py)
           decode.js     rows -> series of change points; the ECU's own bytes (0x551, 0x181)
           diagring.js   ISO-TP replies on the ring: the climate ECU's cabin temperature and panel
+          body.js       the body and the power as moments (ignition, doors, locks, the key card, ECUs going silent), from the X84 matrix
           logs.js       board log (2.0 and 1.x lines), Companion log, GPS csv
           trips.js      drives, voltage dips, the fuel median, states
           model.js      inventory of the repository, one clock, lanes, the dataset
@@ -36,7 +37,7 @@ web/diag/js/mocap.js    the capture reader (third after the board's and tools/ca
           settings.js   the config files: who syncs what, app.json's schema, checks, the difference, the commit's words
           settingsui.js the «Налаштування» view
           app.js        state, the address' #..., wiring
-web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (58 tests)
+web/diag/test/*.test.mjs        node --test "web/diag/test/*.test.mjs" (66 tests)
 web/diag/tools/inspect.mjs      the dataset of a real checkout as text
 web/diag/tools/make_demo.mjs    a made-up drive with GPS in the repository's layout
 tools/gen_webdiag_signals.py    the board's table -> signals.json (--check)
