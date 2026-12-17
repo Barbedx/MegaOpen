@@ -395,6 +395,7 @@ numbers; the app's text is `e.obd_<name>`):
 | 10 | `obd_moving` | modify tier, armed, the car not standing |
 | 11 | `obd_off` | the adapter is switched off (`diag/obd`) |
 | 12 | `obd_mem` | no memory |
+| 13 | `obd_key_off` | `0x60D` says accessories and ignition off (both known): nothing goes to the car while it sleeps (#469) |
 
 Plus the token bucket (100 frames/s, burst 200): a request that would exceed
 it waits on the board (never refused for it). Rate: the app's poller sends

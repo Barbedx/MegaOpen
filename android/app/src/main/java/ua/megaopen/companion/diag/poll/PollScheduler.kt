@@ -54,7 +54,7 @@ class PollScheduler(
             held = when (r) { is DiagReply.Refused -> r.name; is DiagReply.Lost -> r.why; else -> "" }
             if (r is DiagReply.Refused && r.code != Mo.OBD_BUSY) p.client.refused(r.name)
             // DIAG_RESP's refusal names the board's obd_* code; a RESULT's (`mo_*`) is another numbering
-            if (r is DiagReply.Refused && r.name == QUIET) onQuiet(now)
+            if (r is DiagReply.Refused && (r.name == QUIET || r.name == KEY_OFF)) onQuiet(now)
             p.client.notAnswered(now)
             return
         }
@@ -73,6 +73,8 @@ class PollScheduler(
     companion object {
         /** The board's refusal for a silent bus, as DiagPort names it (Mo.obdName(Mo.OBD_QUIET)). */
         val QUIET: String = Mo.obdName(Mo.OBD_QUIET)
+        /** The board's refusal for the key off (0x60D acc and ignition 0, #469): as a silent bus. */
+        val KEY_OFF: String = Mo.obdName(Mo.OBD_KEY_OFF)
         const val HOLD_BUSY_MS = 200L
         const val HOLD_BUS_MS = 2_000L
         const val HOLD_OFF_MS = 10_000L
@@ -83,7 +85,7 @@ class PollScheduler(
             is DiagReply.Lost -> HOLD_LOST_MS
             is DiagReply.Refused -> if (r.name.startsWith("mo_")) HOLD_OFF_MS else when (r.code) {
                 Mo.OBD_BUSY -> HOLD_BUSY_MS
-                Mo.OBD_QUIET, Mo.OBD_FAULT, Mo.OBD_TX, Mo.OBD_MEM -> HOLD_BUS_MS
+                Mo.OBD_QUIET, Mo.OBD_FAULT, Mo.OBD_TX, Mo.OBD_MEM, Mo.OBD_KEY_OFF -> HOLD_BUS_MS
                 Mo.OBD_OFF -> HOLD_OFF_MS
                 else -> 0
             }

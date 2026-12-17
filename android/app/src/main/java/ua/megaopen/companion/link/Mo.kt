@@ -152,9 +152,10 @@ object Mo {
     const val OBD_MOVING = 10
     const val OBD_OFF = 11
     const val OBD_MEM = 12
+    const val OBD_KEY_OFF = 13
 
     private val OBD_NAMES = arrayOf("", "obd_busy", "obd_quiet", "obd_fault", "obd_tx", "obd_trial", "obd_param",
-        "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem")
+        "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem", "obd_key_off")
 
     /** A refusal's name (`obd_busy`, ...); an unknown one "obd_N". */
     fun obdName(code: Int): String = OBD_NAMES.getOrNull(code)?.takeIf { it.isNotEmpty() } ?: "obd_$code"

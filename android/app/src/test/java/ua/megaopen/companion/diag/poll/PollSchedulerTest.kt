@@ -101,6 +101,8 @@ class PollSchedulerTest {
     @Test fun theAdapterOffOrNoLinkHoldLonger() {
         assertEquals(PollScheduler.HOLD_OFF_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.OBD_OFF, "obd_off")))
         assertEquals(PollScheduler.HOLD_BUS_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.OBD_QUIET, "obd_quiet")))
+        assertEquals(PollScheduler.HOLD_BUS_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.OBD_KEY_OFF, "obd_key_off")))
+        assertEquals("obd_key_off", Mo.obdName(Mo.OBD_KEY_OFF))
         assertEquals(PollScheduler.HOLD_LOST_MS, PollScheduler.holdFor(DiagReply.Lost("no_link")))
         assertEquals(PollScheduler.HOLD_OFF_MS, PollScheduler.holdFor(DiagReply.Refused(Mo.NO_CAP, "mo_no_cap")))
         // a refusal of this request (the pair table, never, the tier) is the client's to judge

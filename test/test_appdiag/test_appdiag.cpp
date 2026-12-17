@@ -38,7 +38,7 @@ namespace
         Port      eng{ENG_REQ, ENG_RESP, g_eroom, sizeof(g_eroom), REPLY_TIMEOUT_MS};
         ReqSlot   slot;
         AppServe  serve;
-        bool      on = true, armed = false, standing = false, tx = false;
+        bool      on = true, armed = false, standing = false, tx = false, keyOff = false;
         uint32_t  refusedN = 0;
         Board() { slot.begin(g_req, g_rep, Obd::MSG_MAX); s.add(app); s.add(eng); }
         void alive(uint32_t now) { const uint8_t z[2] = {0, 0}; s.frame(0x354, z, 2, now); }
@@ -55,7 +55,7 @@ namespace
             ReqSlot::Job j;
             tick(now);
             serve.finish(slot, app, now, r);
-            if (serve.next(slot, app, now, on, armed, standing, r, j) == AppServe::Step::Refused) ++refusedN;
+            if (serve.next(slot, app, now, on, armed, standing, r, j, keyOff) == AppServe::Step::Refused) ++refusedN;
             tick(now);
         }
         Refusal submit(std::initializer_list<uint8_t> b, uint32_t tx_ = 0x7E0, uint32_t rx_ = 0, Who w = Who::Link,
@@ -98,6 +98,30 @@ void test_one_request_in_flight_shared_by_diag_and_elm()
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, b.slot.reply(), 4);
     b.slot.release(Who::Link);
     TEST_ASSERT_EQUAL(Refusal::None, b.submit({0x21, 0xA2}, 0x7E0, 0, Who::Elm));   // now free
+}
+
+// #469: after locking, the polls kept the car's network awake. Key off: refused, nothing on the bus.
+void test_the_key_off_refuses_every_request_and_sends_nothing()
+{
+    Board b;
+    b.alive(0);
+    b.keyOff = true;
+    TEST_ASSERT_EQUAL(Refusal::None, b.submit({0x21, 0xA0}));
+    b.loop(1);
+    TEST_ASSERT_EQUAL(0, (int)g_sent.size());
+    TEST_ASSERT_TRUE(b.slot.done(Who::Link));
+    TEST_ASSERT_EQUAL(DiagSt::Refused, b.slot.result().st);
+    TEST_ASSERT_EQUAL((int)Refusal::KeyOff, (int)b.slot.result().code);
+    TEST_ASSERT_EQUAL_STRING("obd_key_off", refusalName(Refusal::KeyOff));
+    b.slot.release(Who::Link);
+    b.submit({0x21, 0xA0}, 0x7E0, 0, Who::Elm);              // an ELM session too
+    b.loop(2);
+    TEST_ASSERT_EQUAL(0, (int)g_sent.size());
+    b.slot.release(Who::Elm);
+    b.keyOff = false;                                        // acc or ignition back: it goes
+    b.submit({0x21, 0xA0});
+    b.loop(3);
+    TEST_ASSERT_EQUAL(1, (int)g_sent.size());
 }
 
 void test_a_submitter_that_goes_drops_its_request_and_its_result()
@@ -304,7 +328,8 @@ void test_refusal_names_and_result_mapping()
     TEST_ASSERT_EQUAL_STRING("obd_off", refusalName(Refusal::Off));
     TEST_ASSERT_EQUAL_STRING("obd_mem", refusalName(Refusal::Mem));
     TEST_ASSERT_EQUAL_STRING("", refusalName(Refusal::None));
-    TEST_ASSERT_EQUAL_STRING("", refusalName((Refusal)13));
+    TEST_ASSERT_EQUAL_STRING("obd_key_off", refusalName((Refusal)13));
+    TEST_ASSERT_EQUAL_STRING("", refusalName((Refusal)14));
     // The doc's numbers (mo-protocol-2.0.md §10).
     TEST_ASSERT_EQUAL(7, (int)Refusal::Addr);
     TEST_ASSERT_EQUAL(12, (int)Refusal::Mem);
@@ -429,6 +454,7 @@ int main(int, char**)
     RUN_TEST(test_negative_timeout_and_functional_replies);
     RUN_TEST(test_the_stop_frame_delays_the_app_never_refuses_it);
     RUN_TEST(test_refusal_names_and_result_mapping);
+    RUN_TEST(test_the_key_off_refuses_every_request_and_sends_nothing);
     RUN_TEST(test_diag_req_parse);
     RUN_TEST(test_diag_resp_frames_split_at_1012);
     RUN_TEST(test_elm_lines_at_cr_any_split_lf_ignored_long_dropped);
