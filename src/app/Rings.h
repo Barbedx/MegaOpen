@@ -40,6 +40,9 @@ namespace App
         void frame(uint8_t bus, uint32_t id, bool ext, const uint8_t* data, uint8_t len, bool tx, bool rtr = false);
         // The car task's pass: STATS records when due, the wall clock.
         void tick(uint32_t nowMs);
+        // A MARKER record (CapFormat) into the CAN ring: the body's and the
+        // power's moments (Rings::BodyMarks, #470). The car task only.
+        void marker(const char* text);
         // CapFormat::Mode of the CAN ring (0 change-only, 1 full); not saved.
         void setMode(uint8_t mode);
         uint8_t mode();
@@ -74,6 +77,7 @@ namespace App
         inline void bootKnown() {}
         inline void frame(uint8_t, uint32_t, bool, const uint8_t*, uint8_t, bool, bool = false) {}
         inline void tick(uint32_t) {}
+        inline void marker(const char*) {}
         inline size_t lastWords(const char*& text) { text = nullptr; return 0; }
 #endif
     }
