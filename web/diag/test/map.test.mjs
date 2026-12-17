@@ -58,7 +58,7 @@ test("what would be deployed: the page's files only, and the check refuses the r
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /nothing sent/);
     const files = fs.readdirSync(out, { recursive: true }).filter(f => fs.statSync(path.join(out, f)).isFile()).map(f => f.replace(/\\/g, "/")).sort();
-    assert.deepEqual(files.filter(f => !/^(js\/[a-z]+\.js|css\/app\.css|data\/signals\.json|index\.html|_headers)$/.test(f)), []);
+    assert.deepEqual(files.filter(f => !/^(js\/[a-z]+\.js|css\/app\.css|data\/(signals|ddt)\.json|index\.html|_headers)$/.test(f)), []);
     // every module the page imports is in it
     for (const f of fs.readdirSync(path.join(here, "..", "js"))) assert.ok(files.includes("js/" + f), f + " is staged");
     const headers = fs.readFileSync(path.join(out, "_headers"), "utf8");

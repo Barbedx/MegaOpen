@@ -22,6 +22,7 @@ export function dirSource(root) {
 export async function loadAll(root, { boots = 6, from = 0, device = null } = {}) {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const table = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "signals.json"), "utf8"));
+    table.ddt = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "ddt.json"), "utf8"));
     const src = dirSource(root);
     const inv = inventory(await src.list());
     const board = inv.boards.find(b => !device || b.name === device) || inv.boards[0];

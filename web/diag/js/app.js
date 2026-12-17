@@ -224,12 +224,15 @@ function stepTrip(dir) {
 
 // ---- signals ----
 
+const DIAG_ORDER = { engine: 0, climate: 1, uch: 2, esp: 3, airbag: 4, cluster: 5 };
+const DIAG_TITLE = { engine: "мотор", climate: "клімат", uch: "UCH", esp: "ABS/ESP", airbag: "подушки", cluster: "панель приладів" };
+
 function groupOf(s) {
     const m = s.meta, n = s.name, u = m.unit, g = m.group;
     if (m.source === "raw") return [13, "Сирі байти CAN"];
     if (m.source === "gps") return [12, "GPS"];
     if (m.source === "log") return [14, "Плата (лічильники з журналу)"];
-    if (m.source === "param") return [15, "Параметри блоків (журнал Companion)"];
+    if (m.source === "diag") return [15 + (DIAG_ORDER[m.ecu] ?? 6), "Діагностика: " + (DIAG_TITLE[m.ecu] || m.ecu) + " (з кільця CAN)"];
     if (n.startsWith("batt") || u === "V") return [0, "Акумулятор і бортмережа"];
     if (["mil", "mil_lamp", "limp_551", "limp_181", "fuel_low", "oil_press_sw"].includes(n) || n.includes("fault")) return [4, "Лампи й несправності"];
     if (u === "C" && g !== 4) return [2, "Температури"];
@@ -454,6 +457,7 @@ function openDialog(err) {
 
 async function start() {
     st.table = await (await fetch("data/signals.json")).json();
+    st.table.ddt = await (await fetch("data/ddt.json")).json();
     tl = new Timeline($("timeline"), {
         onView, onHover: t => { st.hover = t; renderValues(); },
         onClick: t => setMarker(t), onFit: () => tl.setView(st.ds.t0, st.ds.t1),

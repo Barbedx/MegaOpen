@@ -139,7 +139,7 @@ export class Decoder {
         }
         this.series = new Map();
         this.ids = new Map();          // id -> frames seen
-        this.diag = new DiagRing();    // the ECUs' answers to the app's reads, from the same ring
+        this.diag = new DiagRing(table.ddt);   // the ECUs' answers to the app's reads, from the same ring (data/ddt.json)
     }
     _s(name, meta) {
         let s = this.series.get(name);

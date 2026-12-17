@@ -1,18 +1,15 @@
 // What the ECUs answered, read back from the CAN ring: the app's diagnostic reads (Companion's
-// poller, RenScan) go over the same bus, so their replies are in the ring as ISO-TP frames.
-// Reassembled here and decoded where the layout is known: the climate ECU's `61 C1` and `61 90`
-// (0x744 -> 0x764), by the same bytes as Companion's diag/poll/CarReads.kt (DDT's byte k = r[k-1]).
-// The layout is DDT2000's for the X84 climate ECU, both of its files («Clim X84 SERIE» and
-// «Climatisation régulée Redesign P0 X84 SERIE»), request 21C1 «Informations Système n°1», where
-// byte 1 is the reply's 0x61:
-//   byte 4  Température extérieure  x-40     byte 8   Température évaporateur  x*0.5-40
-//   byte 6  Température d'eau       x-40     byte 9   Température intérieure   x*0.5-40   -> r[8]
-//                                            byte 10  Sonde d'ensoleillement   x*3 W/m²   -> r[9]
-// and 2190 «trame déportée LDB vers LDA»: byte 3 recirculation (3 bits) and the setpoint (5 bits,
-// (x+30)/2), byte 4 distribution and blower, byte 5 «Voir Clair» and the A/C request.
-// pyren's database has no parameters for this ECU in the copy read (faults only).
-// On the car's rings of 15..16.12 the evaporator byte (r[7]) equals the broadcast clim_evap
-// sample for sample, which fixes the offsets independently of the file.
+// poller, RenScan) go over the same bus, so their requests and replies are in the ring as ISO-TP
+// frames, at the rate they were asked (docs/web-diag/LOG-AUDIT.md W8, #458: the one copy of them;
+// Companion writes no values). Reassembled here and cut by DDT as Companion's ddt/DdtDecode.kt
+// does: data/ddt.json (tools/gen_webdiag_ddt.py) holds each of the car's ECUs (Companion's
+// DdtIdent.CAR) with its file's `21 xx` reads. Byte 1 is the reply's 0x61; a big-endian item's
+// bit 0 is its first byte's MSB, a little-endian one's the LSB of its bytes taken in reverse;
+// value = (raw * step + offset) / divideby, two's complement when signed. A number is a value, an
+// enum its raw number with the file's words as states, a single bit a flag; text and hex items
+// are not series. The climate ECU's byte of all ones is its "no value" (seen with the ignition
+// just on): a break, not 87.5 C. The UCH's key-secret replies are blanked by the board and are
+// not in the file.
 
 /** One response id's ISO-TP stream: feed(data, len) gives a whole payload (Uint8Array) or null. */
 export class IsoTp {
@@ -45,53 +42,100 @@ export class IsoTp {
     }
 }
 
-const half = x => (x === 0xFF ? null : x * 0.5 - 40);      // 0xFF: the ECU has no value (seen with the ignition just on)
-const CLIMATE = 4;
+export const DIAG_GAP_MS = 30000;      // a read comes round every few seconds; longer: it stopped or was refused
+const GROUP = { engine: 9, climate: 4 };
+const NONE_ALL_ONES = new Set(["climate"]);
 
-/** Replies with a known layout: the response id, the reply's first bytes, its least length, the signals. */
-export const REPLIES = [
-    { id: 0x764, head: [0x61, 0xC1], min: 10, what: "блок клімату, читання 21 C1", out: [
-        { name: "cabin_temp", f: r => half(r[8]), unit: "C", dec: 1, label: "Клімат: температура в салоні",
-          src: "DDT «Clim X84 SERIE», 21C1 байт 9 «Température intérieure», x*0.5-40 °C" },
-        { name: "clim_sun", f: r => r[9] * 3, unit: "W/m2", dec: 0, label: "Клімат: сонце",
-          src: "DDT «Clim X84 SERIE», 21C1 байт 10 «Sonde d'ensoleillement», x*3 W/m²" },
-    ] },
-    { id: 0x764, head: [0x61, 0x90], min: 5, what: "блок клімату, читання 21 90", out: [
-        { name: "clim_set", f: r => ((r[2] & 0x1F) + 30) / 2, unit: "C", dec: 1, label: "Клімат: задана температура" },
-        { name: "clim_blower", f: r => r[3] & 0x0F, unit: "0-9", dec: 0, label: "Клімат: вентилятор (код панелі)" },
-        { name: "clim_dist", f: r => r[3] >> 4, unit: "0-5", dec: 0, label: "Клімат: розподіл (код)" },
-        { name: "clim_recirc", f: r => r[2] >> 5, unit: "0-2", dec: 0, label: "Клімат: рециркуляція (код)" },
-        { name: "clim_ac_req", f: r => r[4] & 0x0F, unit: "0-2", dec: 0, label: "Клімат: запит кондиціонера (код)" },
-        { name: "clim_clear", f: r => (r[4] >> 4) & 1, unit: "", dec: 0, bool: true, label: "Клімат: чисте скло" },
-    ] },
-];
+const hex2 = x => x.toString(16).toUpperCase().padStart(2, "0");
 
-export const DIAG_GAP_MS = 30000;      // the poller asks every few seconds; longer: it stopped or was refused
+/** An item's raw unsigned value (BigInt, up to 56 bits), or null: the reply is too short. */
+export function rawOf(r, byte, bit, little, bits) {
+    if (bits < 1 || bits > 56 || byte < 1 || bit < 0) return null;
+    const n = Math.floor((bit + bits + 7) / 8), start = byte - 1;
+    if (n > 8 || start + n > r.length) return null;
+    let v = 0n;
+    for (let k = 0; k < n; k++) v = (v << 8n) | BigInt(r[little ? start + n - 1 - k : start + k]);
+    const shift = little ? bit : 8 * n - bit - bits;
+    return (v >> BigInt(shift)) & ((1n << BigInt(bits)) - 1n);
+}
 
-/** Feeds a decoder's frames of the response ids; push(name, meta, t, value) gets each decoded value. */
+/** The decimals a number is shown with: the file's, or what its step needs (0..3), as DdtDecode.decimals. */
+function decimals(d) {
+    if (d.dec !== undefined && d.dec !== null) return Math.max(0, Math.min(6, d.dec));
+    const q = Math.abs((d.st ?? 1) / (d.dv ?? 1)), off = (d.of ?? 0) / (d.dv ?? 1);
+    const isInt = x => Math.abs(x - Math.round(x)) < 1e-9;
+    if (isInt(q) && isInt(off)) return 0;
+    if (q >= 1 || q === 0) return 1;
+    return Math.max(1, Math.min(3, Math.ceil(-Math.log10(q) - 1e-9)));
+}
+
+/** The item's states for the chart: the enum's words by raw value (0..63), or null. */
+function statesOf(d) {
+    if (d.k !== "e" || !d.e) return null;
+    const keys = Object.keys(d.e).map(Number);
+    if (!keys.length || keys.some(k => !Number.isInteger(k) || k < 0 || k > 63)) return null;
+    const a = new Array(Math.max(...keys) + 1).fill("");
+    for (const k of keys) a[k] = d.e[k];
+    return a;
+}
+
+/**
+ * Item [it] ([name, byte, bit, little]) of DATA [d] in reply [r]: {v} a number, {none} the ECU's
+ * "no value", or null when it is no series (text, hex, too wide, too short).
+ */
+export function valueOf(r, it, d, noneAllOnes = false) {
+    const [, byte, bit, little] = it;
+    const bits = d.bits ?? 8;
+    if (d.k === "a" || d.k === "h" || (d.k === "B" && bits > 1) || bits > 32) return null;
+    const raw = rawOf(r, byte, bit, !!little, bits);
+    if (raw === null) return null;
+    if (noneAllOnes && bits === 8 && raw === 0xFFn) return { none: true };
+    let x = Number(raw);
+    if (d.sg && bits < 64 && (x >= 2 ** (bits - 1))) x -= 2 ** bits;
+    if (d.k === "n") return { v: (x * (d.st ?? 1) + (d.of ?? 0)) / (d.dv ?? 1) };
+    return { v: x };
+}
+
+/** Feeds a decoder's frames; push(name, meta, t, value) gets each decoded value (null: no value). */
 export class DiagRing {
-    constructor() {
+    /** [ddt]: data/ddt.json; none: nothing is decoded. */
+    constructor(ddt) {
+        this.byRx = new Map();
+        for (const e of ddt?.ecus || []) {
+            const reqs = new Map();
+            for (const q of e.req) reqs.set(q.b, q);
+            this.byRx.set(parseInt(e.rx, 16), { e, reqs, meta: new Map() });
+        }
         this.streams = new Map();
-        this.byId = new Map();
-        for (const r of REPLIES) { if (!this.byId.has(r.id)) this.byId.set(r.id, []); this.byId.get(r.id).push(r); }
         this.count = new Map();        // "764 61 C1" -> replies seen
     }
     frame(t, id, data, len, push) {
-        const defs = this.byId.get(id);
-        if (!defs) return;
+        const ecu = this.byRx.get(id);
+        if (!ecu) return;
         let s = this.streams.get(id);
         if (!s) { s = new IsoTp(); this.streams.set(id, s); }
         const r = s.feed(data, len);
-        if (!r) return;
-        for (const d of defs) {
-            if (r.length < d.min || d.head.some((b, i) => r[i] !== b)) continue;
-            const key = id.toString(16) + " " + d.head.map(b => b.toString(16).toUpperCase()).join(" ");
-            this.count.set(key, (this.count.get(key) || 0) + 1);
-            for (const o of d.out) {
-                const v = o.f(r);                                              // null: the ECU has no value now
-                push(o.name, { unit: o.unit, dec: o.dec, bool: !!o.bool, group: CLIMATE, label: o.label, source: "diag", id,
-                               note: `${d.what}; відповідь з кільця CAN, а не широкомовний кадр` + (o.src ? `\n${o.src}` : "") }, t, v);
+        if (!r || r.length < 2 || r[0] !== 0x61) return;
+        const b = "21" + hex2(r[1]), q = ecu.reqs.get(b);
+        if (!q) return;
+        const key = id.toString(16).toUpperCase() + " 61 " + hex2(r[1]);
+        this.count.set(key, (this.count.get(key) || 0) + 1);
+        const e = ecu.e, none = NONE_ALL_ONES.has(e.id);
+        for (const it of q.it) {
+            const d = e.data[it[0]];
+            if (!d) continue;
+            const x = valueOf(r, it, d, none);
+            if (!x) continue;
+            const name = `d.${e.id}.${b}.${it[0]}`;
+            let meta = ecu.meta.get(name);
+            if (!meta) {
+                const states = statesOf(d), bool = d.k !== "n" && (d.bits ?? 8) === 1 && !states;
+                meta = { unit: d.k === "n" ? (d.u || "") : "", dec: d.k === "n" ? decimals(d) : 0, bool, states: states || undefined,
+                         group: GROUP[e.id] ?? 15, label: `${it[0]} (${e.id} ${b})`, source: "diag", ecu: e.id, id,
+                         note: `${e.id} ${e.tx}->${e.rx}, ${b} «${q.n}», байт ${it[1]} біт ${it[2]}; DDT ${e.files.join(" / ")}; відповідь з кільця CAN` };
+                ecu.meta.set(name, meta);
             }
+            push(name, meta, t, x.none ? null : x.v);
         }
     }
 }

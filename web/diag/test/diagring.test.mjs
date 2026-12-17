@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { IsoTp, DiagRing } from "../js/diagring.js";
 import { Decoder } from "../js/decode.js";
-import { paramLine } from "../js/logs.js";
 import { build, readBoot } from "../js/model.js";
-import { table, v1File } from "./helpers.mjs";
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { table, v1File, here } from "./helpers.mjs";
 
 const b = (...x) => Uint8Array.from(x);
 // `61 C1`, 13 bytes: outside r[3] = 45 (5 C), coolant r[5], evaporator r[7] = 90 (5 C), cabin r[8] = 117 (18.5 C), sun r[9] = 20 (60 W/m2)
@@ -30,7 +32,19 @@ test("ISO-TP: a single frame, a reply in two frames, a lost frame drops the repl
     assert.equal(s.feed(b(0x00), 1), null);
 });
 
-test("the climate ECU's 61 C1 and 61 90 from the ring: the cabin, the setpoint", () => {
+// A whole reply as the ring holds it: ISO-TP frames of 8 bytes.
+function frames(r) {
+    if (r.length <= 7) return [b(r.length, ...r, ...new Array(7 - r.length).fill(0))];
+    const out = [b(0x10 | (r.length >> 8), r.length & 255, ...r.slice(0, 6))];
+    for (let i = 6, n = 1; i < r.length; i += 7, n++) {
+        const p = r.slice(i, i + 7);
+        out.push(b(0x20 | (n & 15), ...p, ...new Array(7 - p.length).fill(0)));
+    }
+    return out;
+}
+const CAB = "d.climate.21C1.Température intérieure";
+
+test("the climate ECU's 61 C1 and 61 90 from the ring, by DDT: the cabin, the setpoint", () => {
     const d = new Decoder(table);
     const at = (n, t) => d.series.get(n)?.at(t) ?? null;
     d.frame(1000, 0x764, ff(C1), 8); d.frame(1010, 0x764, cf(C1, 1), 8);
@@ -44,18 +58,54 @@ test("the climate ECU's 61 C1 and 61 90 from the ring: the cabin, the setpoint",
     // the same bytes on another id are not the climate's
     d.frame(3500, 0x7E8, ff(C1), 8); d.frame(3510, 0x7E8, cf(C1, 1), 8);
     for (const s of d.series.values()) s.seal();
-    assert.equal(at("cabin_temp", 1010), 18.5);
-    assert.equal(at("cabin_temp", 2999), 18.5);
-    assert.equal(at("cabin_temp", 3010), null);
-    assert.equal(d.series.get("cabin_temp").max, 18.5);
-    assert.equal(at("clim_sun", 1010), 60);
-    assert.deepEqual(["clim_set", "clim_blower", "clim_dist", "clim_recirc", "clim_ac_req", "clim_clear"].map(n => at(n, 2003)), [20, 5, 2, 1, 1, 1]);
-    assert.equal(d.series.get("cabin_temp").meta.label, "Клімат: температура в салоні");
-    // where the byte comes from is on the signal itself (DDT's numbering: byte 1 is the 0x61)
-    assert.match(d.series.get("cabin_temp").meta.note, /21C1 байт 9 «Température intérieure», x\*0\.5-40/);
-    assert.match(d.series.get("clim_sun").meta.note, /21C1 байт 10 «Sonde d'ensoleillement», x\*3/);
-    assert.equal(d.series.get("cabin_temp").meta.group, 4);
-    assert.deepEqual([...d.diag.count], [["764 61 C1", 2], ["764 61 90", 1]]);
+    assert.equal(at(CAB, 1010), 18.5);
+    assert.equal(at(CAB, 2999), 18.5);
+    assert.equal(at(CAB, 3010), null);
+    assert.equal(d.series.get(CAB).max, 18.5);
+    assert.equal(at("d.climate.21C1.Sonde d'ensoleillement", 1010), 60);
+    // what the hand-written layout gave before (LOG-AUDIT W8: the file's words now)
+    assert.deepEqual(["Mode recirculation", "Consigne Température", "Distribution", "Niveau pulseur", "Mode Voir Clair", "Demande AC"]
+        .map(n => at("d.climate.2190.depBA " + n, 2003)), [1, 20, 2, 5, 1, 1]);
+    const m = d.series.get(CAB).meta;
+    assert.equal(m.label, "Température intérieure (climate 21C1)");
+    assert.equal(m.source, "diag");
+    assert.equal(m.group, 4);
+    assert.match(m.note, /21C1 .* байт 9/);
+    // the same bytes on 0x7E8 are the engine's own 21 C1 (its file has one), never the climate's
+    assert.deepEqual([...d.diag.count], [["764 61 C1", 2], ["764 61 90", 1], ["7E8 61 C1", 1]]);
+    assert.ok(d.series.get(CAB).at(3510) === null);
+});
+
+test("the car's own replies (boot 2155's ring) decode by DDT: the engine's 21 A0 is the engine idling", () => {
+    const d = new Decoder(table);
+    const rx = { "7E0": 0x7E8, "744": 0x764, "745": 0x765 };
+    const lines = fs.readFileSync(path.join(here, "data", "ring-2155-replies.txt"), "utf8").split("\n").filter(l => l && !l.startsWith("#"));
+    let t = 0;
+    for (const l of lines) {
+        const [tx, , hex] = l.split(" ");
+        for (const f of frames(hex.match(/../g).map(h => parseInt(h, 16)))) d.frame(t++, rx[tx], f, 8);
+    }
+    const v = n => d.series.get("d.engine.21A0." + n)?.at(t);
+    assert.equal(v("Régime moteur"), 768);
+    assert.equal(v("Température eau mesurée"), 78.75);
+    assert.ok(Math.abs(v("Tension batterie mesurée") - 13.787) < 1e-6);
+    assert.equal(d.series.get("d.engine.21A0.Régime moteur").meta.unit, "tr/min");
+    assert.equal(d.series.get("d.engine.21A0.Régime moteur").meta.group, 9);
+    // every 21 xx of the file that the ring holds gave values (2182 is text only)
+    for (const l of lines) {
+        const [tx, q] = l.split(" "), ecu = { "7E0": "engine", "744": "climate", "745": "uch" }[tx];
+        if (q === "2182") continue;
+        assert.ok([...d.series.keys()].some(k => k.startsWith(`d.${ecu}.${q}.`)), `${tx} ${q}`);
+    }
+    // an enum keeps the file's words as its states
+    const en = [...d.series.values()].find(s => s.meta.source === "diag" && s.meta.states);
+    assert.ok(en && en.meta.states.some(x => x), "an enum with words");
+});
+
+test("the UCH's key-secret reads are not in the page's file", () => {
+    const uch = table.ddt.ecus.find(e => e.id === "uch");
+    for (const q of ["2108", "210A", "210B", "210C", "216F", "21AA"]) assert.ok(!uch.req.some(r => r.b === q), q);
+    assert.ok(uch.req.some(r => r.b === "2114"));
 });
 
 test("a boot's ring with climate replies: the cabin is a series beside the heater", () => {
@@ -65,24 +115,14 @@ test("a boot's ring with climate replies: the cabin is a series beside the heate
         recs.push({ t, id: 0x764, data: [...ff(r)] }, { t: t + 5, id: 0x764, data: [...cf(r, 1)] });
     }
     const ds = build(table, [readBoot(1, { can: [v1File(recs, { wallSec: 1800000000 })], log: [] })]);
-    const s = ds.series.get("cabin_temp");
+    const s = ds.series.get(CAB);
     assert.equal(s.at(1800000000000 + 5), 10);
     assert.equal(s.at(1800000000000 + 60005), 16);
     assert.equal(ds.replies.get("764 61 C1"), 25);
 });
 
-test("Companion's parameter lines (ParamLog): numbers become values, escapes are undone", () => {
-    assert.deepEqual(paramLine("climate 21C1 (all): Température habitacle=18.5 °C; Ensoleillement=60 W/m²; Etat=ON; a\\;b\\=c=7"),
-        { ecu: "climate", req: "21C1", values: [["Température habitacle", 18.5, "°C"], ["Ensoleillement", 60, "W/m²"], ["a;b=c", 7, ""]] });
-    assert.deepEqual(paramLine("12-17 10:00:00 engine 21a0 2/3: Régime moteur=812 tr/min").values, [["Régime moteur", 812, "tr/min"]]);
-    assert.equal(paramLine("poll: blk_engine codes 2: 0638 DF079"), null);
-    assert.equal(paramLine("usb link: up, HELLO x"), null);
-    assert.equal(paramLine("uch 2114: Etat=OFF"), null);                           // no number in it
-});
-
-test("parameter lines in the app's log become series", () => {
-    const ds = build(table, [], [{ logs: ["2026-12-17 10:00:00.000+0100 climate 21C1 (all): Température habitacle=18.5 °C\n" +
-        "2026-12-17 10:00:10.000+0100 climate 21C1: Température habitacle=19 °C\n"], gps: [] }]);
-    const s = ds.series.get("p.climate.21C1.Température habitacle");
-    assert.deepEqual([[...s.v], s.meta.unit, s.meta.source], [[18.5, 19], "°C", "param"]);
+test("ddt.json is what Companion's DDT asset gives today", t => {
+    const r = spawnSync("py", ["-3", path.join(here, "..", "..", "..", "tools", "gen_webdiag_ddt.py"), "--check"], { encoding: "utf8" });
+    if (r.error) return t.skip("no Python launcher here");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
 });
