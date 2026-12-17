@@ -43,7 +43,8 @@ where.
   0x765 included, unmasked** (`src/vehicle/CanSniffer`, read by
   `WebUiCan.cpp`, `WebUiMap.cpp` `raw`). A live view, not a log, and Companion
   no longer asks the secret reads; an ELM tester's last CF of a 2108 reply would
-  sit there until the next 0x765 frame. Not fixed.
+  sit there until the next 0x765 frame. FIXED in fix/log-dedup: `ingest()`
+  blanks them with the same `Rings::SecretMask` (test_sniffer).
 - **2026-12-17 — log audit #458 (stage 1, read only).** Duplicates in what
   leaves the car, per hour: the diagnostic reads raw in the CAN ring (measured
   2.0.2, climate only, ≈ 240 kB/h; with the 2.0.4 engine watch at 150 ms

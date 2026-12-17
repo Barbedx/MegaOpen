@@ -8,8 +8,9 @@
 // the badge, `21 6F` «SSPP Code apprentissage APV», `21 AA` «Code verrou _84»
 // (DDT, every UCH_84P2_85 file and UCH_84_J84_05_00). Companion never asks
 // them (diag/KeySecrets.kt); a tester on the ELM bridge or on the OBD socket
-// may, and its reply crosses the bus like any frame. So the rings (and the
-// live stream) take these replies with the data blanked: the ISO-TP PCI and
+// may, and its reply crosses the bus like any frame. So the rings, the
+// live stream and the sniffer's table (Vehicle::CanSniffer) take these
+// replies with the data blanked: the ISO-TP PCI and
 // `61 xx` stay, so a reader sees that the read happened, not what it said.
 // The tester itself still gets the whole reply (ISO-TP reads the bus, not the
 // ring). Pure: test/test_rings.
