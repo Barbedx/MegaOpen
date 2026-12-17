@@ -18,7 +18,7 @@ class PollConfigTest {
         assertTrue(c.climSession)
         assertEquals(5_000L, c.interval(PollConfig.CLIMATE))
         assertEquals(30_000L, c.interval(PollConfig.INDICATORS))
-        assertEquals(150L, c.interval(PollConfig.ENGINE_WATCH))
+        assertEquals(250L, c.interval(PollConfig.ENGINE_WATCH))
         assertEquals(60_000L, c.interval("blk_abs"))
         assertNull(c.interval(PollConfig.DDT_WATCH))
     }

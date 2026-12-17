@@ -157,13 +157,15 @@ class MisfireWatchTest {
 
     /**
      * The S3000 of boot 2155 answers in ~3 ms (its 61 Ax whole within 3-4 ms of the request, every
-     * Ax of the ring), so a cycle is our floor's: one more read a cycle costs its share. Modelled:
-     * the floor (150 ms; 50 ms in the start window) + 5 ms ECU + 30 ms link a read, 60 s.
+     * Ax of the ring). The cycle counts from its start (owner 2026-12-17, #458): A0/A1/A2 at 4 Hz
+     * at the default 250 ms whether A6 comes every third cycle or every cycle, A6 and the rest in
+     * the cycle's spare time. Modelled: 5 ms ECU + 30 ms link a read, 60 s; the start window
+     * (the three alone) faster still.
      */
-    @Test fun a6EveryThirdCycleCostsA0LittleEveryCycleAFifth() {
+    @Test fun a0KeepsItsRateWhateverA6Does() {
         fun a0PerS(withA6: Boolean, hot: Boolean, rpm: Double?): Double {
             val reads = engine.reads.filter { withA6 || it.bytes != "21A6" }
-            val w = EngineWatchClient(EngineSession()) { reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+            val w = EngineWatchClient(EngineSession()) { reads }.also { it.rpm = { rpm }; it.configure(true, 250L, 0, SigSink { _, _ -> }) }
             var t = 0L; var a0 = 0; var flip = false
             while (t < 60_000) {
                 val q = w.due(t)
@@ -184,14 +186,15 @@ class MisfireWatchTest {
             val third = a0PerS(true, false, rpm)
             val every = a0PerS(true, true, rpm)
             val where = if (rpm == null) "interval" else "start window"
-            assertTrue("$where: A0 $none/s without A6, $third/s with A6 every 3rd cycle", third >= 0.88 * none)
-            assertTrue("$where: A0 $none/s without A6, $every/s with A6 every cycle", every <= 0.82 * none)
+            for ((what, x) in listOf("without A6" to none, "A6 every 3rd cycle" to third, "A6 every cycle" to every))
+                assertTrue("$where: A0 $x/s, $what", x >= 3.95)
+            if (rpm == null) assertEquals("$where: A0 $none/s vs $every/s", none, every, 0.05)   // A6 takes spare time only
         }
     }
 
     /** A6 every third cycle; after a detection every cycle for a minute, then every third again. */
     @Test fun a6IsReadEveryThirdCycleAndEveryCycleAfterAMisfire() {
-        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 250L, 0, SigSink { _, _ -> }) }
         val events = ArrayList<MisfireWatch.Event>()
         w.onMisfire = { events += it }
         val asked = ArrayList<Pair<Long, String>>()

@@ -26,12 +26,14 @@ class PollClientsTest {
 
     /** Ask [c] at [now] and answer with [r]; the request asked. The engine's session (10 C0, 3E 01) is answered on its own. */
     private fun step(c: PollClient, now: Long, r: (DiagReq) -> DiagReply): DiagReq? {
-        var q = c.due(now) ?: return null
+        var t = now
+        var q = c.due(t) ?: return null
         while (q === EngineSession.OPEN || q === EngineSession.TP) {
-            c.done(q, sesOk(q), now, sink)
-            q = c.due(now) ?: return null
+            c.done(q, sesOk(q), t, sink)
+            t += EngineWatchClient.GAP_MS                       // the engine watch's read comes GAP_MS after the session's reply
+            q = c.due(t) ?: return null
         }
-        c.done(q, r(q), now, sink)
+        c.done(q, r(q), t, sink)
         return q
     }
 
@@ -179,20 +181,24 @@ class PollClientsTest {
 
     private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
 
-    @Test fun engineWatchReadsA0A1A2ThenA6EveryThirdCycleThenTheRestInTurnOneAnIntervalAfterTheReply() {
+    @Test fun engineWatchReadsA0A1A2ThenA6EveryThirdCycleThenTheRestInTurnACycleAnInterval() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 1000L, 0, sink) }
         val asked = ArrayList<String>()
+        val a0At = ArrayList<Long>()
         var t = 0L
         while (asked.size < 18) {
             val q = c.due(t)
-            if (q == null) { t += 100; continue }
+            if (q == null) { t += 1; continue }
             if (isSes(q)) { c.done(q, sesOk(q), t, sink); continue }
             asked += q.hex
+            if (q.hex == "21A0") a0At += t
             t += 40                                                  // the reply 40 ms later
             c.done(q, s3000(q), t, sink)
-            assertTrue(c.due(t + 999).let { it == null || isSes(it) })   // the interval is a floor from the reply
-            t += 1000
+            // the next read of the cycle comes GAP_MS after the reply, never sooner
+            assertTrue(c.due(t + EngineWatchClient.GAP_MS - 1).let { it == null || isSes(it) })
         }
+        // the interval counts from a cycle's start to the next's
+        assertTrue("$a0At", a0At.zipWithNext { a, b -> b - a }.all { it == 1000L })
         val head = listOf("21A0", "21A1", "21A2")
         // cycles: A0 A1 A2 A6 r | A0 A1 A2 r | A0 A1 A2 r | A0 A1 A2 A6 ...
         assertEquals(head + "21A6", asked.subList(0, 4))
@@ -209,19 +215,20 @@ class PollClientsTest {
     @Test fun engineWatchNeverAsksWhileOneIsOut() {
         val c = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }
         c.done(EngineSession.OPEN, sesOk(c.due(0)!!), 0, sink)
-        val q = c.due(0)!!
+        assertNull(c.due(EngineWatchClient.GAP_MS - 1))
+        val q = c.due(EngineWatchClient.GAP_MS)!!
         // no reply yet: nothing more, however long (the board's timeout answers it)
         for (t in listOf(150L, 1_000L, 10_000L)) assertNull(c.due(t))
         c.done(q, DiagReply.Timeout, 10_000, sink)
-        assertNull(c.due(10_149))
-        assertTrue(c.due(10_150) != null)
+        assertNull(c.due(10_000 + EngineWatchClient.GAP_MS - 1))
+        assertTrue(c.due(10_000 + EngineWatchClient.GAP_MS) != null)
         // a queue held on a refusal gives it back: it comes again
         c.notAnswered(10_200)
         assertTrue(c.due(10_200) != null)
     }
 
-    @Test fun engineWatchAt150MsShowsItsRate() {
-        val c = EngineWatchClient { engine.reads }.also { it.configure(true, 150L, 0, sink) }
+    @Test fun engineWatchAtTheDefaultShowsItsRate() {
+        val c = EngineWatchClient { engine.reads }.also { it.configure(true, PollConfig().interval(PollConfig.ENGINE_WATCH)!!, 0, sink) }
         var t = 0L
         while (t < 10_000) {
             val q = c.due(t)
@@ -232,9 +239,9 @@ class PollClientsTest {
         }
         val v = c.view(t)
         assertEquals(50L, v.replyMs)
-        // one request per 200 ms (50 reply + 150 floor) = 5 a second
-        assertEquals(5.0, v.reqPerS!!, 0.3)
-        assertEquals(150L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default, as often as it goes
+        // a cycle each 250 ms: A0, A1, A2 (60 ms each: 50 reply + 10 gap) and one owed read in its spare time = 16 a second
+        assertEquals(16.0, v.reqPerS!!, 0.5)
+        assertEquals(250L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default: A0/A1/A2 at 4 Hz (#458)
     }
 
     @Test fun engineBatteryByItsDdtName() {
@@ -267,13 +274,14 @@ class PollClientsTest {
 
     /**
      * The start window (owner 2026-12-15: every value, as often as it goes, around the start): from
-     * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` alone on a 50 ms floor;
-     * after it A0, A1, A2 and one of the rest on the interval (150 ms). With the ECU answering in
-     * 40 ms: 11 reads a second (each of the three ~3.7/s) in the window, ~5.3 after (~1.3/s each).
+     * the ignition (rpm 0) to 60 s after the engine runs, `21 A0/A1/A2` (and A6 when owed) on a
+     * 50 ms cycle; after it a cycle every interval (250 ms): A0, A1, A2 and A6 or one of the rest
+     * in its spare time. With the ECU answering in 40 ms: ~17 reads a second in the window, 16
+     * after (each of the three 4/s).
      */
     @Test fun theStartWindowReadsTheThreeAsOftenAsItGoes() {
         var rpm: Double? = 0.0
-        val c = EngineWatchClient { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 150L, 0, sink) }
+        val c = EngineWatchClient { engine.reads }.also { it.rpm = { rpm }; it.configure(true, 250L, 0, sink) }
         fun second(from: Long): List<String> {
             val asked = ArrayList<String>()
             var t = from
@@ -295,10 +303,44 @@ class PollClientsTest {
         assertTrue("$run", run.size >= 10)
         assertEquals(setOf("21A0", "21A1", "21A2", "21A6"), run.toSet())
         val after = second(62_000)                                        // 61 s after the start
-        assertTrue("$after", after.size in 4..6)
+        assertTrue("$after", after.size in 15..17)
+        assertTrue("$after", EngineWatchClient.HEAD.all { h -> after.count { it == h } == 4 })
         assertTrue("$after", after.any { it !in EngineWatchClient.HEAD })
         rpm = null                                                        // no feed: the interval
-        assertTrue(second(70_000).size in 4..6)
+        assertTrue(second(70_000).size in 15..17)
+    }
+
+    /**
+     * #458 (owner 2026-12-17): `21 A0/A1/A2` at 4 Hz or more each at the default 250 ms cycle, on a
+     * virtual clock, while the S3000 and the link answer within 50 ms; never two requests out, never
+     * a request sooner than GAP_MS after the reply before it (never faster than the ECU answers);
+     * A6 and the rest still come round in the spare time. Slower (70 ms: the three take 240 of the
+     * 250 ms, no spare time), the owed reads still come every LATE_CYCLES cycles and the three keep
+     * ~94 % (3.75 Hz).
+     */
+    @Test fun theThreeAt4HzWithoutOverloadingTheEcu() {
+        for (rtt in listOf(5L, 20L, 35L, 50L, 70L)) {
+            val c = EngineWatchClient { engine.reads }.also { it.configure(true, PollConfig().interval(PollConfig.ENGINE_WATCH)!!, 0, sink) }
+            val asked = HashMap<String, Int>()
+            var t = 0L; var lastReply = -1_000L
+            val gaps = ArrayList<Long>()
+            while (t < 60_000) {
+                val q = c.due(t)
+                if (q == null) { t += 1; continue }
+                assertNull("two requests out", c.due(t))
+                if (!isSes(q)) { gaps += t - lastReply; asked.merge(q.hex, 1, Int::plus) }
+                t += rtt
+                c.done(q, if (isSes(q)) sesOk(q) else s3000(q), t, sink)
+                lastReply = t
+            }
+            assertTrue("rtt $rtt: ${gaps.min()} ms after a reply", gaps.min() >= EngineWatchClient.GAP_MS)
+            val per = EngineWatchClient.HEAD.map { (asked[it] ?: 0) / 60.0 }
+            if (rtt <= 50) assertTrue("rtt $rtt: $per", per.all { it >= 3.98 })
+            else assertTrue("rtt $rtt: $per", per.all { it >= 3.7 })
+            // the others still come round: A6 and the file's other reads
+            val rest = asked.filterKeys { it !in EngineWatchClient.HEAD }
+            assertTrue("rtt $rtt: $rest", (rest["21A6"] ?: 0) > 0 && rest.size >= 10)
+        }
     }
 
     /** A refused engine read stays in the rotation (owner 2026-12-17: no read leaves by itself), said in the log. */

@@ -323,9 +323,13 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
 
 /**
  * The engine watch (S3000, 0x7E0, in its `10 C0` session: [EngineSession], shared with the
- * engine's codes; `3E 01` between reads): `21 A0`, `21 A1`, `21 A2` each turn, then the
- * next of the file's other `21 xx` reads, one request out, the interval a floor from the reply;
- * in the start window ([starting]) a 50 ms floor and the three alone. Each reply decoded by DDT
+ * engine's codes; `3E 01` between reads): a cycle of `21 A0`, `21 A1`, `21 A2` every interval
+ * (owner 2026-12-17, #458: the three at 4 Hz or more; the interval counts from the cycle's
+ * start, 250 ms by default), the three one after another, each [GAP_MS] after the reply before
+ * it (one request out: never faster than the S3000 answers); then, in the time the cycle has
+ * left, `21 A6` when due and the next of the file's other `21 xx` reads (what does not fit goes
+ * in the next cycle's spare time). In the start window ([starting]) a [START_MS] cycle and the
+ * three alone. Each reply decoded by DDT
  * into [live], the battery -> `eng_batt` (V x100), the boost -> `boost` (bar x100). The frames
  * are in the board's CAN ring and blackbox like every request (the owner reads the start from
  * them). A refused read stays in the rotation (a line in the log); silences and "not in this session" are the
@@ -396,6 +400,7 @@ class EngineWatchClient(
         return since == null || now - since < START_WINDOW_MS
     }
 
+    /** The cycle's length: from one cycle's start to the next's. */
     private fun pace(now: Long): Long = if (starting(now)) minOf(intervalMs, START_MS) else intervalMs
 
     override val signals = listOf("eng_batt", "boost")
@@ -403,7 +408,7 @@ class EngineWatchClient(
     override fun reset(now: Long) {
         nextAt = now; outstanding = false; out = null
         sesOut = null; ses.reset()
-        misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; notes.reset()
+        misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; notes.reset(); misfireDue = false; restDue = false; misfireWait = 0; restWait = 0; cycleAt = 0
     }
 
     /** The session request given ([EngineSession.OPEN] / [EngineSession.TP]), not yet answered. */
@@ -415,30 +420,71 @@ class EngineWatchClient(
         .sortedBy { HEAD.indexOf(it.bytes.uppercase()).let { i -> if (i < 0) HEAD.size else i } }.also { order = it }
 
     /**
-     * The request this turn. A cycle: [HEAD] (A0, A1, A2), [MISFIRE] (A6) every [MISFIRE_EVERY]th
-     * cycle (every cycle for [MISFIRE_HOT_MS] after a detection), then one of the rest in turn (not
-     * in the start window). A6 every cycle cost A0/A1/A2 a fifth of their rate (a quarter in the
-     * start window): the S3000 answers in ~3 ms, the cycle is our floor's (MisfireWatchTest).
+     * The current cycle's start; A6 and one of the rest still owed (they wait for spare time) and
+     * for how many cycles: past [LATE_CYCLES] one goes after the three, spare time or not, so a
+     * slow answer never starves it (and costs the three ~3 %).
+     */
+    private var cycleAt = 0L
+    private var misfireDue = false
+    private var restDue = false
+    private var misfireWait = 0
+    private var restWait = 0
+
+    /** The rest of the file's reads (not [HEAD], not [MISFIRE]), the identities as the switch says. */
+    private fun rest(): List<Ddt.Request> = order().filter {
+        (readIds() || !ReadNotes.isPrivate(it.bytes)) && it.bytes.uppercase() !in HEAD && !it.bytes.equals(MISFIRE, ignoreCase = true)
+    }
+
+    /** A read at [now] fits in this cycle: its reply is expected before the next cycle starts. */
+    private fun fits(now: Long): Boolean = now + (lastReplyMs ?: 0L) + GAP_MS < cycleAt + pace(now)
+    // the start window: A6 after the three every third cycle as before (a misfire at the start), spare time or not
+    private fun misfireNow(start: Boolean, now: Long) = misfireDue && (start || misfireWait >= LATE_CYCLES || fits(now))
+    private fun restNow(start: Boolean, now: Long) = restDue && !start && (restWait >= LATE_CYCLES || fits(now))
+
+    /** An owed A6 or rest read goes now: in spare time, or late. */
+    private fun spare(start: Boolean, now: Long): Boolean = cycle.isEmpty() && (misfireNow(start, now) || restNow(start, now))
+
+    /**
+     * The request this turn. A cycle: [HEAD] (A0, A1, A2); then, in its spare time ([spare]),
+     * [MISFIRE] (A6) every [MISFIRE_EVERY]th cycle (every cycle for [MISFIRE_HOT_MS] after a
+     * detection) and one of the rest in turn (not in the start window). An owed read that does
+     * not fit waits for a later cycle's spare time: the three keep their rate (MisfireWatchTest,
+     * ReadNotesTest).
      */
     private fun pick(start: Boolean, now: Long): Ddt.Request? {
         while (true) {
             val q = cycle.removeFirstOrNull() ?: break
             if (readIds() || !ReadNotes.isPrivate(q.bytes)) return q
         }
+        if (spare(start, now)) {
+            if (misfireNow(start, now)) {
+                misfireDue = false
+                order().firstOrNull { it.bytes.equals(MISFIRE, ignoreCase = true) }?.let { return it }
+            }
+            if (restNow(start, now)) {
+                restDue = false
+                val rest = rest()
+                if (rest.isNotEmpty()) return rest[restAt++ % rest.size]
+            }
+        }
+        if (now < cycleAt + pace(now) && cycles > 0) return null     // the cycle's time is not over
         val all = order().filter { readIds() || !ReadNotes.isPrivate(it.bytes) }
         if (all.isEmpty()) return null
+        cycleAt = now
+        misfireWait = if (misfireDue) misfireWait + 1 else 0
+        restWait = if (restDue) restWait + 1 else 0
         cycle.addAll(all.filter { it.bytes.uppercase() in HEAD })
         val every = if (now < hotUntil) 1 else MISFIRE_EVERY
-        if (cycles % every == 0L) all.firstOrNull { it.bytes.equals(MISFIRE, ignoreCase = true) }?.let { cycle.add(it) }
-        val rest = all.filter { it.bytes.uppercase() !in HEAD && !it.bytes.equals(MISFIRE, ignoreCase = true) }
-        if (!start && rest.isNotEmpty()) cycle.add(rest[restAt++ % rest.size])
+        if (cycles % every == 0L && all.any { it.bytes.equals(MISFIRE, ignoreCase = true) }) misfireDue = true
+        if (!start && rest().isNotEmpty()) restDue = true
         cycles++
-        return cycle.removeFirstOrNull()
+        return cycle.removeFirstOrNull() ?: pick(start, now)
     }
 
     /**
-     * One read per [intervalMs], the interval a floor from a reply to the next request: at 150 ms
-     * a slow ECU slows it, never a backlog. A request given is out until its reply ([done]).
+     * The cycle every [intervalMs] from its start, its reads one after another ([GAP_MS] after each
+     * reply): a slow ECU stretches the cycle, never a backlog. A request given is out until its
+     * reply ([done]).
      */
     override fun due(now: Long): DiagReq? {
         if (!on || outstanding) return null
@@ -460,6 +506,7 @@ class EngineWatchClient(
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
         if (req === sesOut) {
             sesOut = null; outstanding = false
+            nextAt = maxOf(nextAt, now + GAP_MS)            // a read after the session's reply as after any
             if (!ses.session(req, r, now, starting(now))) sessionState(ses, now)
             return
         }
@@ -467,7 +514,8 @@ class EngineWatchClient(
         outstanding = false
         ses.read(r, now, starting(now))
         lastReplyMs = now - askedAt
-        nextAt = now + pace(now)
+        nextAt = if (cycle.isNotEmpty() || spare(starting(now), now)) now + GAP_MS
+                 else maxOf(now + GAP_MS, cycleAt + pace(now))
         val pid = q.bytes.substring(2).toInt(16)
         val b = replyTo(r, 0x21, pid)
         when {
@@ -499,8 +547,12 @@ class EngineWatchClient(
     companion object {
         const val TX = 0x7E0
         const val BATTERY = "tension batterie mesuree"
-        /** The start window's floor from a reply to the next request, ms. */
+        /** The start window's cycle, ms (the three alone, as often as they answer). */
         const val START_MS = 50L
+        /** From a reply to the next request of the same cycle, ms: the S3000 answers in ~3 ms. */
+        const val GAP_MS = 10L
+        /** An owed A6 or rest read waits at most this many cycles for spare time (2 s at 250 ms). */
+        const val LATE_CYCLES = 8
         const val START_WINDOW_MS = 60_000L
         const val RUNNING_RPM = 400.0
         /** Read every cycle: the general frame (battery, pressures, boost), the injection, the throttle. */

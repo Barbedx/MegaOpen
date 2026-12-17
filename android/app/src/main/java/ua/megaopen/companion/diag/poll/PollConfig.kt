@@ -62,7 +62,7 @@ data class PollConfig(
         fun pace(id: String): Pace? = when {
             id == CLIMATE -> Pace(2_000, 60_000, 5_000)
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
-            id == ENGINE_WATCH -> Pace(150, 60_000, 150)   // as often as it goes (owner 2026-12-15)
+            id == ENGINE_WATCH -> Pace(150, 60_000, 250)   // a cycle of A0/A1/A2: 4 Hz each (owner 2026-12-17, #458)
             id == ENGINE_CODES -> Pace(10_000, 3_600_000, 30_000)
             id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
             else -> null

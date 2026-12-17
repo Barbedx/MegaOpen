@@ -32,7 +32,12 @@ where.
   everyEngineReadComesRoundTheSameEveryRun` asserts 0.8-1.4/s for A0). No car
   ring has the watch yet (boots 2151-2157: no 0x7E0/0x7E8 traffic of it). 4 Hz
   needs the floor per cycle (250 ms a cycle): ~17 reads a second, ~5 frames
-  each, about +2.3 MB/h in the CAN ring. Not changed: the owner's call.
+  each, about +2.3 MB/h in the CAN ring. FIXED in fix/log-dedup (the owner's
+  pick by default, form unanswered): the interval counts from a cycle's start
+  (250 ms by default), the three one after another 10 ms after each reply, A6
+  and the rest in the cycle's spare time (one waits at most 8 cycles); 4 Hz each
+  while the S3000 and the link answer within 50 ms, ~3.75 Hz at 70 ms
+  (`PollClientsTest.theThreeAt4HzWithoutOverloadingTheEcu`).
 - **2026-12-17 — the key's secrets reached the CAN ring raw (FIXED in
   fix/log-dedup 0f6f9e4a + c42dbe4e).** The UCH rotation
   (`diag/poll/ParamLog.kt` ReadRotation) excluded only `210A 210B 210C 216F`;

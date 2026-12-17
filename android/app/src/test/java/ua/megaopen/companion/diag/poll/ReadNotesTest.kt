@@ -113,9 +113,9 @@ class ReadNotesTest {
         repeat(20) { i -> val again = rotation(180_000); assertEquals("run ${i + 2}", first, again) }
         val asked = first
         assertEquals(want, asked.keys)
-        // invariants: A0 every cycle (0.8-1.4/s at the 150 ms floor), A6 a third of it, the others round robin
+        // invariants: A0 every cycle (4/s at the default 250 ms, #458), A6 a third of it, the others round robin
         val a0 = asked.getValue("21A0")
-        assertTrue("A0 $a0 in 180 s", a0 / 180.0 in 0.8..1.4)
+        assertTrue("A0 $a0 in 180 s", a0 / 180.0 in 3.95..4.01)
         for (r in listOf("21A1", "21A2")) assertTrue("$r ${asked[r]} vs A0 $a0", kotlin.math.abs(asked.getValue(r) - a0) <= 1)   // a cycle cut at the end
         assertTrue("A6 ${asked["21A6"]}", kotlin.math.abs(asked.getValue("21A6") * 3 - a0) <= 3)
         val rest = asked.filterKeys { it !in setOf("21A0", "21A1", "21A2", "21A6") }
@@ -125,7 +125,7 @@ class ReadNotesTest {
 
     /** The engine watch for [ms] on the virtual clock: requests by request. */
     private fun rotation(ms: Long, readIds: Boolean = false): Map<String, Int> {
-        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.readIds = { readIds }; it.configure(true, 150L, 0, SigSink { _, _ -> }) }
+        val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.readIds = { readIds }; it.configure(true, 250L, 0, SigSink { _, _ -> }) }
         val asked = sortedMapOf<String, Int>()
         var t = 0L
         while (t < ms) {
