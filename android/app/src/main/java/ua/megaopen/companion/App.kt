@@ -108,7 +108,11 @@ class AppGraph(app: Application) {
      */
     val huLog = ua.megaopen.companion.cloud.HuLog(java.io.File(app.filesDir, "hu-log"), outbox,
         ua.megaopen.companion.cloud.HuEvents.device(app, cloud))
-        .also { l -> boardLog.tee = l::line; l.start(scope) }
+        .also { l ->
+            boardLog.tee = l::line
+            boardLog.hello = { "companion ${BuildConfig.VERSION_NAME}; its log: ${l.device}/" + ua.megaopen.companion.cloud.HuLog.remote(l.run, ua.megaopen.companion.cloud.HuLog.runTime(l.run), 0).substringBeforeLast('/') }
+            l.start(scope)
+        }
     /** The GPS track next to [huLog]'s run (gps/GpsTrack), while the location permission is granted. */
     val gpsTrack = ua.megaopen.companion.gps.GpsTrack(java.io.File(app.filesDir, "hu-gps"), outbox, huLog.device, huLog.run)
         .also { t ->
