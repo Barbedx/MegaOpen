@@ -3767,3 +3767,12 @@ starts after them. Newest at the bottom.
   segments of those boots, `bb/*.bin`, the hu logs' text, `mo-8428`. Next
   review: as the 2026-12-16 one left it; for #458, the first 2.0.4 drive
   (the engine watch's share of the CAN ring).
+- **2026-12-17** (#467, after 2.0.4/2.0.5 in the car). `hu-851907`: runs
+  `2026-12-16/run-20261216-160353`, `-165233`, `-172826` (journal and codes
+  lines only) and `2026-12-17/run-20261217-122114` `log-000..002` (to
+  12:23:21). `mo-4580`: `boot-02155`, `02157`, `02159` (`0x5C5` b7 fuel,
+  `0x715` b3/b4 only), `boot-02163` `can-000000..4` whole (engine reads
+  4.3 Hz; `14 FF 00` at 12:23:10 answered `54`, then `17 FF 00` → `57 00`;
+  `0x551` b3 `04` 12:22:42 → `00` at the restart). Not read: the board logs
+  of those boots, `boot-02161`, the GPS CSV (none uploaded yet). Next: the
+  2.0.5 run's later pieces and the drive's `gps-*.csv`.
