@@ -22,7 +22,7 @@ class DetectorTest {
         t += parkMs
         out += d.step(after + (Sig.RPM to 0.0), t)  // ignition on, engine off
         t += 1000
-        repeat(30) { out += d.step(after + (Sig.RPM to 800.0), t); t += 1000 }
+        repeat(70) { out += d.step(after + (Sig.RPM to 800.0), t); t += 1000 }
         return out
     }
 
@@ -81,7 +81,7 @@ class DetectorTest {
         assertTrue(back.armed)                    // a fresh process compares at the next start
         var t = 3_600_000L
         val f = ArrayList<Detector.Found>()
-        repeat(30) { f += back.step(car(800.0, fuel = 58.0), t); t += 1000 }
+        repeat(70) { f += back.step(car(800.0, fuel = 58.0), t); t += 1000 }
         assertEquals(listOf(Kind.Refuel), f.map { it.kind })
     }
 
@@ -95,7 +95,7 @@ class DetectorTest {
         assertFalse(d.takeStopped())                  // once
         val back = Detector.load(d.save())
         assertEquals(61_000L, back.before!!.atMs)     // the stop's time, so the parked time is right
-        assertEquals(29.0, back.before!!.fuelL!!, 0.0)
+        assertEquals(30.0, back.before!!.fuelL!!, 0.0)   // the running readings' median, not the stop frame's
         assertEquals(101L, back.before!!.odoKm)
         assertEquals(2.0, back.before!!.oil!!, 0.0)   // kept from the last running reading
         assertTrue(back.armed)
@@ -110,8 +110,28 @@ class DetectorTest {
         assertEquals(30.0, d.before!!.fuelL!!, 0.0)    // the refuel is not lost
         val f = ArrayList<Detector.Found>()
         var t = 610_000L
-        repeat(30) { f += d.step(car(800.0, fuel = 55.0), t); t += 1000 }
+        repeat(70) { f += d.step(car(800.0, fuel = 55.0), t); t += 1000 }
         assertEquals(listOf(Kind.Refuel), f.map { it.kind })
+    }
+
+    @Test fun oneOilStepIsNothing() {
+        // hot at the stop, cold after the night: the cluster's level 0 -> 1 (17.12, #467)
+        assertTrue(cycle(Detector(), car(800.0, oil = 3.0), parkMs = 12 * 3_600_000).isEmpty())
+    }
+
+    @Test fun theFuelSwingIsNoRefuel() {
+        // mo-4580 boot 2155/2157 (#467): the raw level swings 46-59 L around 51 while driving
+        val swing = listOf(51.0, 49.0, 56.0, 51.0, 50.0, 53.0, 59.0, 51.0, 48.0, 55.0, 51.0, 52.0)
+        val d = Detector()
+        var t = 1_000_000L
+        var i = 0
+        repeat(120) { d.step(car(800.0, fuel = swing[i++ % swing.size]), t); t += 500 }
+        d.step(car(0.0, fuel = 50.0), t)             // stopped on a low swing
+        t += 2_841_000
+        val f = ArrayList<Detector.Found>()
+        // started on a high one: 55, 54, 55, then around 51
+        for (x in listOf(55.0, 54.0, 55.0, 53.0) + List(120) { swing[it % swing.size] }) { f += d.step(car(800.0, fuel = x), t); t += 500 }
+        assertTrue(f.isEmpty())
     }
 
     @Test fun aBrokenSaveIsAFreshStart() {

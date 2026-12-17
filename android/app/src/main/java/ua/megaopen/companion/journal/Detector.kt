@@ -8,8 +8,13 @@ import ua.megaopen.companion.car.Sig
  * the engine ran ([before], kept across restarts: the head unit sleeps with the car) against the
  * reading [SETTLE_MS] after the next start. Pure: DetectorTest.
  *
- *  - refuel: `fuel_level` (0x5C5, the cluster's litres) up by [FUEL_MIN_L] or more;
- *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-15) up by a step or more.
+ *  - refuel: `fuel_level` (0x5C5, the cluster's litres) up by [FUEL_MIN_L] or more, each side the
+ *    median of the running readings ([FUEL_WINDOW_MS] before the stop, the [SETTLE_MS] after the
+ *    start): the raw level swings 46-59 L around 51 while driving (mo-4580 boot 2155, #467), so
+ *    one reading each side found refuels nobody made (16.12: 50->55, 51->55);
+ *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-15) up by [OIL_MIN_STEPS] or more:
+ *    one step is the hot-vs-cold reading (16.12 16:09 1->0 hot, 17.12 0->1 after the night, no
+ *    top-up: owner, #467).
  *    Not compared with the cluster yet (docs/BACKLOG.md 2026-11-30): the card asks, never assumes;
  *  - service: `service_km` (0x715 b5, x150 km) up by [SERVICE_MIN_KM] or more: the counter was
  *    reset. Also caught while the engine runs (a reset done with it running).
@@ -42,24 +47,33 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
     /** When the engine started (wall clock), 0 while it stands or is unknown. */
     private var runSince = 0L
 
+    /** The fuel readings of this run, the last [FUEL_WINDOW_MS]: their median is the level. */
+    private val fuels = ArrayDeque<Pair<Long, Double>>()
+
+    /** [s] with its fuel the median of [fuels] (none: the reading's own). */
+    private fun level(s: Snap): Snap = if (fuels.isEmpty()) s else s.copy(fuelL = median(fuels.map { it.second }))
+
     /** One board frame ([v]: the signals by name) at [nowMs]; the jumps found in it. */
     fun step(v: Map<String, Double>, nowMs: Long): List<Found> {
         val rpm = v[Sig.RPM] ?: return emptyList()
-        val now = snap(v, nowMs)
+        val raw = snap(v, nowMs)
         if (rpm < RUN_RPM) {
             if (runSince != 0L) {
                 // The engine just stopped: the reading at the stop is the one to compare with, and
                 // it is kept now ([stopped]), not on the next periodic save. A stop inside the
                 // settle time (a stall right after a start) keeps the older reading: the
                 // comparison for that start has not been made yet.
-                if (!armed) before = fill(now, before)
+                if (!armed) before = fill(level(raw), before)
                 runSince = 0
                 armed = before != null
                 stopped = true
             }
             return emptyList()
         }
-        if (runSince == 0L) runSince = nowMs
+        if (runSince == 0L) { runSince = nowMs; fuels.clear() }
+        raw.fuelL?.let { fuels.addLast(nowMs to it) }
+        while (fuels.size > 1 && nowMs - fuels.first().first > FUEL_WINDOW_MS) fuels.removeFirst()
+        val now = level(raw)
         val b = before
         if (armed) {
             if (nowMs - runSince < SETTLE_MS) return emptyList()
@@ -70,7 +84,7 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
             val noise = parked < NOISE_PARK_MS
             return buildList {
                 if (up(b.fuelL, now.fuelL) >= FUEL_MIN_L) add(Found(Kind.Refuel, b, now, parked, noise))
-                if (up(b.oil, now.oil) >= 1.0) add(Found(Kind.Oil, b, now, parked, noise))
+                if (up(b.oil, now.oil) >= OIL_MIN_STEPS) add(Found(Kind.Oil, b, now, parked, noise))
                 if (up(b.serviceKm, now.serviceKm) >= SERVICE_MIN_KM) add(Found(Kind.Service, b, now, parked, false))
             }
         }
@@ -90,8 +104,12 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
     companion object {
         /** The engine runs at or above this (idle is ~750). */
         const val RUN_RPM = 400.0
-        /** After a start, the gauges have this long to settle before the comparison. */
-        const val SETTLE_MS = 20_000L
+        /** After a start, this long of readings (their fuel median) before the comparison. */
+        const val SETTLE_MS = 60_000L
+        /** The fuel's median before a stop is over this last stretch of the run. */
+        const val FUEL_WINDOW_MS = 60_000L
+        /** A top-up is two steps of the cluster's level or more; one is hot against cold. */
+        const val OIL_MIN_STEPS = 2.0
         /** A jump after a shorter stop is the gauge's, most likely (the owner's sample: < 2 min). */
         const val NOISE_PARK_MS = 120_000L
         /** The tank is 60 L; the gauge swings ~2 L in turns. */
@@ -115,6 +133,9 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
             odoKm = s.odoKm ?: old.odoKm, fuelL = s.fuelL ?: old.fuelL, rangeKm = s.rangeKm ?: old.rangeKm,
             oil = s.oil ?: old.oil, serviceKm = s.serviceKm ?: old.serviceKm,
         )
+
+        /** The middle reading (the upper one of an even count). */
+        fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
 
         private fun up(a: Double?, b: Double?): Double = if (a == null || b == null) 0.0 else b - a
 
