@@ -22,13 +22,18 @@ object Snap {
 
     data class Dtc(val code: String, val name: String, val status: Int)
 
+    /** The engine's codes as the app's poller read them last ([at], wall clock): the current ones. */
+    data class Codes(val at: Long, val list: List<Dtc>)
+
     /**
      * `/api/diag`: the engine's stop-frame codes and its state ("" when the board did not answer);
      * the ECU's MIL ([mil] "off", "on", "blinking", "lamp test", "?"; "" an older board) at its
      * last change, and its blinking this boot as of then.
      */
     data class Diag(val state: String = "", val dtc: List<Dtc> = emptyList(),
-                    val mil: String = "", val milBlinks: Int = 0, val milBlinkMs: Long = 0)
+                    val mil: String = "", val milBlinks: Int = 0, val milBlinkMs: Long = 0,
+                    /** The stop-frames this boot and the last one's start on the board's clock (`upMs`). */
+                    val reads: Int = 0, val upMs: Long = 0)
 
     fun sigs(j: JSONObject): List<Sig> {
         val meta = j.optJSONArray("meta") ?: return emptyList()
@@ -55,6 +60,7 @@ object Snap {
         val dtc = (0 until a.length()).mapNotNull { i ->
             a.optJSONObject(i)?.let { Dtc(it.optString("code"), it.optString("name"), it.optInt("status")) }
         }
-        return Diag(j.optString("state"), dtc, j.optString("mil"), j.optInt("milBlinks"), j.optLong("milBlinkMs"))
+        return Diag(j.optString("state"), dtc, j.optString("mil"), j.optInt("milBlinks"), j.optLong("milBlinkMs"),
+            j.optInt("reads"), j.optLong("upMs"))
     }
 }

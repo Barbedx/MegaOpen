@@ -15,10 +15,16 @@ import java.util.Locale
  *  - `<trip>/charts.svg`: the drive's values, one chart under another.
  */
 class Render(private val t: Texts, private val words: Map<String, String>) {
-    /** The page's inputs. [trips]: the earlier drives, newest first. [at]: when the board was read. */
+    /**
+     * The page's inputs. [trips]: the earlier drives, newest first. [at]: when the board was read.
+     * [codes]: the engine's current codes (the app's poller), null not read yet; [diag]'s codes are
+     * the board's last stop-frame, a snapshot from [stopAt] (#467: shown as current, they outlived a
+     * clear).
+     */
     data class Page(
         val board: String, val at: Long, val sigs: List<Snap.Sig>, val diag: Snap.Diag?,
         val trip: Trip?, val trips: List<Trip.Summary>,
+        val codes: Snap.Codes? = null, val stopAt: Long? = null,
     )
 
     fun label(name: String) = words["k.sig.$name"] ?: name
@@ -50,15 +56,23 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
         }
 
         append("## ${t.codes}\n\n")
-        val d = p.diag
+        val c = p.codes
         when {
-            d == null || d.state.isEmpty() -> append("_${t.noDiag}_\n\n")
-            d.dtc.isEmpty() -> append("${t.noCodes}\n\n")
+            c == null -> append("_${t.noAppCodes}_\n\n")
+            c.list.isEmpty() -> append("${t.noCodesAt(clock(c.at))}\n\n")
             else -> {
-                append("| ${t.code} | ${t.what} | ${t.status} |\n| --- | --- | --- |\n")
-                for (c in d.dtc) append("| **${c.code}** | ${cell(c.name)} | 0x%02X |\n".format(c.status))
+                append("${t.codesAt(clock(c.at))}\n\n| ${t.code} | ${t.what} |\n| --- | --- |\n")
+                for (x in c.list) append("| **${x.code}** | ${cell(x.name)} |\n")
                 append("\n")
             }
+        }
+        // the board's stop-frame: a snapshot of its moment, never the current codes
+        val d = p.diag
+        if (d != null && d.dtc.isNotEmpty()) {
+            append("### ${t.stopFrame(p.stopAt?.let { stamp(it) })}\n\n")
+            append("| ${t.code} | ${t.what} | ${t.status} |\n| --- | --- | --- |\n")
+            for (x in d.dtc) append("| **${x.code}** | ${cell(x.name)} | 0x%02X |\n".format(x.status))
+            append("\n")
         }
 
         append("## ${t.journal}\n\n")

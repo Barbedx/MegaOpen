@@ -157,6 +157,22 @@ class LatestTest {
         assertFalse(md.contains("radar_fl"))                                                   // the head unit's only
     }
 
+    @Test fun theCurrentCodesAreTheAppsAndTheStopFrameIsASnapshot() {
+        // #467: cleared at 12:23:10, the board's stop-frame of 12:22:42 still held two codes
+        val stop = Snap.Diag("done", listOf(Snap.Dtc("P0638", "throttle", 0x4E)))
+        val clear = render.latest(Render.Page("mo-4580", t0 + 120_000, emptyList(), stop, null, emptyList(),
+            Snap.Codes(t0 + 60_000, emptyList()), t0))
+        val codes = clear.substringAfter("## Коди помилок").substringBefore("###")
+        assertTrue(codes.contains("Немає (мотор, прочитано о ${Render.clock(t0 + 60_000)})"))
+        assertFalse(codes.contains("P0638"))
+        assertTrue(clear.contains("### Стоп-кадр двигуна ${Render.stamp(t0)}: знімок того моменту, не поточні коди"))
+        assertTrue(clear.contains("| **P0638** | throttle | 0x4E |"))
+        val now = render.latest(Render.Page("mo-4580", t0, emptyList(), null, null, emptyList(),
+            Snap.Codes(t0, listOf(Snap.Dtc("0638", "DF079 THROTTLE", 0))), null))
+        assertTrue(now.contains("| **0638** | DF079 THROTTLE |"))
+        assertTrue(render.latest(Render.Page("mo-4580", t0, emptyList(), null, null, emptyList())).contains("Апка ще не читала коди мотора"))
+    }
+
     @Test fun aDrivesOwnPageLinksUpToTheBoardsFolder() {
         val tr = drive()
         val md = render.tripPage(Render.Page("mo-4580", t0 + 120_000, emptyList(), null, tr, emptyList()))

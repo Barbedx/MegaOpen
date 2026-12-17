@@ -127,6 +127,7 @@ class AppGraph(app: Application) {
         } catch (_: Exception) { emptyMap() }
         val texts = ua.megaopen.companion.latest.Texts(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
         ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts, { poller.misfires },
+            { poller.engineCodes.current() },
             outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
             .also { p -> gpsTrack.onKept = p::fix }
     }

@@ -29,8 +29,11 @@ class Texts(val uk: Boolean) {
     val eventsMap get() = s("лише події", "events only")
     val log get() = s("лог", "log")
     val codes get() = s("Коди помилок", "Fault codes")
-    val noCodes get() = s("Немає (стоп-кадр двигуна)", "None (the engine's stop-frame)")
-    val noDiag get() = s("Плата ще не читала стоп-кадр двигуна", "The board has not read the engine's stop-frame yet")
+    val noAppCodes get() = s("Апка ще не читала коди мотора", "The app has not read the engine's codes yet")
+    fun noCodesAt(at: String) = s("Немає (мотор, прочитано о $at)", "None (the engine, read at $at)")
+    fun codesAt(at: String) = s("Мотор, прочитано о $at:", "The engine, read at $at:")
+    fun stopFrame(at: String?) = s("Стоп-кадр двигуна${at?.let { " $it" } ?: ""}: знімок того моменту, не поточні коди",
+        "The engine's stop-frame${at?.let { " of $it" } ?: ""}: a snapshot of that moment, not the current codes")
     val code get() = s("Код", "Code")
     val what get() = s("Що це", "What")
     val status get() = s("Статус", "Status")

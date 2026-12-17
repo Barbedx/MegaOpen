@@ -623,14 +623,14 @@ class BlockClient(
     private var nextAt = 0L
     private var misses = 0
     private var stopped = false
-    private var count: Int? = null
+    @Volatile private var count: Int? = null
     /** The ECU wants its session: each pass opens it first. */
     private var ses = false
     /** The pass's `10 C0` was answered. */
     private var opened = false
 
     /** The codes of the last faults reply, four hex digits each. */
-    var codes: List<String> = emptyList()
+    @Volatile var codes: List<String> = emptyList()
         private set
 
     /** The car has this block and it has a list of codes to ask: only then is it polled. */
@@ -705,11 +705,23 @@ class BlockClient(
             val n = CarReads.dtcCount(b) ?: list.size
             ok(now); count = n; sig.put(def.signal, n)
             codes = list
+            readAt = System.currentTimeMillis()
             nextAt = now + intervalMs
         } else {
             lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped"
         }
     }
+
+    /** The codes of the last read, named by the car file, and when ([readAt]); null: none read since the reset. */
+    fun current(): ua.megaopen.companion.latest.Snap.Codes? {
+        if (count == null) return null
+        val names = block()?.names ?: emptyMap()
+        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.map { ua.megaopen.companion.latest.Snap.Dtc(it, names[it].orEmpty(), 0) })
+    }
+
+    /** When [codes] were read (wall clock). */
+    @Volatile var readAt = 0L
+        private set
 
     /** The codes as the log says them, named by the car file: `0235 DF004 <text>, 2502`; "" none. */
     fun codesText(): String {

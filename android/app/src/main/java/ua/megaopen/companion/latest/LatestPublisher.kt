@@ -39,6 +39,8 @@ class LatestPublisher(
     private val alerts: SharedFlow<Alert>,
     /** The engine's misfire detections (the poller's `21 A6` watch, task #452); read when started. */
     private val misfires: () -> Flow<MisfireWatch.Event>,
+    /** The engine's current codes, the app's poller's last read (null: not read); any thread. */
+    private val codes: () -> Snap.Codes?,
     private val outbox: Outbox,
     private val huDevice: String,
     private val huRun: String,
@@ -53,6 +55,9 @@ class LatestPublisher(
     private val engine = EngineJournal(texts)
     private var trip: Trip? = null
     private var lastDiag: Snap.Diag? = null
+    /** When the board's last stop-frame was (wall clock), worked out once per new one. */
+    private var stopAt: Long? = null
+    private var stopKey: Pair<Int, Long>? = null
 
     /** A GPS row (GpsTrack.onKept, any thread): onto the running drive's route. */
     fun fix(f: GpsTrack.Fix) { synchronized(lock) { trip?.takeIf { !it.ended }?.track?.add(f) } }
@@ -96,7 +101,9 @@ class LatestPublisher(
                     diagAt = t
                     readDiag(b)?.let { d ->
                         synchronized(lock) {
-                            trip?.let { tr -> tr.events += events.diag(t, d); tr.events += engine.diag(tr, t, d, tr.boot) }
+                            // the codes' lines from the app's own reads: the stop-frame's outlive a clear (#467)
+                            val cur = codes()?.let { c -> Snap.Diag("app", c.list) } ?: Snap.Diag("")
+                            trip?.let { tr -> tr.events += events.diag(t, cur); tr.events += engine.diag(tr, t, d, tr.boot) }
                         }
                     }
                 }
@@ -131,7 +138,15 @@ class LatestPublisher(
     }
 
     private suspend fun readDiag(b: Board): Snap.Diag? = try {
-        Snap.diag(b.json("/api/diag")).also { lastDiag = it }
+        Snap.diag(b.json("/api/diag")).also { d ->
+            lastDiag = d
+            // a new stop-frame: its wall time from the board's clock (its start, `upMs`, against now)
+            val key = d.reads to d.upMs
+            if (d.reads > 0 && key != stopKey) {
+                stopKey = key
+                stopAt = try { now() - (b.json("/api/status").optLong("uptimeMs") - d.upMs).coerceAtLeast(0) } catch (_: Exception) { null }
+            }
+        }
     } catch (e: Exception) { null }
 
     /** Reads the whole board once and hands the files to the Outbox. A board gone: the last read stands. */
@@ -146,7 +161,7 @@ class LatestPublisher(
             val tr = trip
             val idx = Index.read(indexFile(device))
             val past = idx.filter { it.id != tr?.id }
-            val page = Render.Page(device, now(), sigs.ifEmpty { lastSigs }, diag, tr, past)
+            val page = Render.Page(device, now(), sigs.ifEmpty { lastSigs }, diag, tr, past, codes(), stopAt)
             if (sigs.isNotEmpty()) lastSigs = sigs
             val out = LinkedHashMap<String, String>()
             out["LATEST.md"] = render.latest(page)
