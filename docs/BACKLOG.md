@@ -17,6 +17,46 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17 — the key's secrets reached the CAN ring raw (FIXED in
+  fix/log-dedup 0f6f9e4a + c42dbe4e).** The UCH rotation
+  (`diag/poll/ParamLog.kt` ReadRotation) excluded only `210A 210B 210C 216F`;
+  by DDT (every UCH_84P2_85 file of the asset, UCH_84_J84_05_00) `2108` holds
+  «Code APV», «VSC PSWTag», «VSC Code_IDE» and `21AA` «Code verrou _84».
+  ParamLog cut the items from its text, but the raw reply crossed CAN A into
+  the board's ring (`CarTask.cpp:411`), the tablet's copy and, with Хмара › CAN
+  on (as in the car), GitHub. Only while «Опитування блоків» › UCH was on (off
+  by default). Now: `diag/KeySecrets.kt` (UCH 0x745 only) refused in
+  `MoDiagPort` for every caller; `src/rings/SecretMask.h` blanks 0x765's
+  `61 08/0A/0B/0C/6F/AA` before the ring and the live stream (an ELM tester
+  still gets the whole reply off the bus).
+- **2026-12-17 — the old global secret set dropped other ECUs' reads.**
+  `ParamLog.SECRET` matched request bytes on any ECU, so the climate rotation
+  never asked its `210A`-`210C` (solar sensor, air quality, windshield
+  configuration) and would have dropped the engine's `21AA` (throttle area
+  curve) had `21AA` been added there. KeySecrets is scoped to the UCH, so the
+  climate rotation now asks those three too (fix/log-dedup 0f6f9e4a).
+- **2026-12-17 — the airbag's `2180` names an item «code APV»** (ACU4_X84_MK2,
+  ACU4_B_C_X84, «Identification du système»): there it is the part's
+  after-sales reference, not a key code, and 2180 is an identity read (off by
+  default, `ParamLog.PRIVATE`). Left as is; say if it should be a secret too.
+- **2026-12-17 — the board's CanSniffer keeps the last frame per id,
+  0x765 included, unmasked** (`src/vehicle/CanSniffer`, read by
+  `WebUiCan.cpp`, `WebUiMap.cpp` `raw`). A live view, not a log, and Companion
+  no longer asks the secret reads; an ELM tester's last CF of a 2108 reply would
+  sit there until the next 0x765 frame. Not fixed.
+- **2026-12-17 — log audit #458 (stage 1, read only).** Duplicates in what
+  leaves the car, per hour: the diagnostic reads raw in the CAN ring (measured
+  2.0.2, climate only, ≈ 240 kB/h; with the 2.0.4 engine watch at 150 ms
+  estimated +~1 MB/h) and decoded in Companion's ParamLog (~175 kB/h); the
+  blackbox's CAN copy (~430 kB an event) of segments the cloud already has when
+  Хмара › CAN is on; Companion's lines in its own log and as `[app]` in the
+  board's (R1 of `docs/web-diag/LOG-AUDIT.md`). ParamLog (merged with
+  feat/misfire-rate 8c84a6d9) goes against C3/W8 of that audit (values on the
+  ring, the page decodes them by DDT). The CAN ring in total: 64 kB per 44 s ≈
+  5.3 MB/h (`mo-4580/boot-02155/can-000040.bin`), 0x0C2 41 % of frames. The
+  board's text log has the wall clock only in its `[time]` line. Which to
+  keep is the owner's call (paused 2026-12-17); evidence in
+  `dist/audit-458/logs-audit.md`.
 - **2026-12-16 — a text setting longer than 63 characters was cut in
   `/api/settings` (FIXED in feat/usb-page, needed there).** `SettingsJson.cpp`
   (the GET's Str branch and `differs`) and `Registry::setText` read a Str into
@@ -3684,3 +3724,11 @@ starts after them. Newest at the bottom.
   Findings: the two 2026-12-16 entries above (the logs as data; the key rows).
   This was not a fault review: the next one still starts where the
   2026-12-16 reviews before it ended.
+- **2026-12-17** (log audit #458, sizes and volumes only, not a fault review).
+  Board `mo-4580`: `boot-02155` `log-000000`, `log-000005`, `log-000010`
+  (tags tallied), `can-000040.bin` (decoded with `tools/can_dump.py`: ids,
+  rate); the file sizes of every 2.0 boot folder (`boot-02121` .. `02157`)
+  and `bb/`. `hu-851907/2026-12-16`: file sizes only. Not read: the other
+  segments of those boots, `bb/*.bin`, the hu logs' text, `mo-8428`. Next
+  review: as the 2026-12-16 one left it; for #458, the first 2.0.4 drive
+  (the engine watch's share of the CAN ring).
