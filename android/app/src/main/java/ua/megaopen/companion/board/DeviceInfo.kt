@@ -9,10 +9,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * What this head unit is, told to the board once per connection through
- * [BoardLog] (one `[app]` line each): which firmware the head unit runs
- * decides how it reads the canbox protocol (docs/hu-decoder.md is one build's
- * decoder). A board from before 1.12.9 answers 404; nothing is lost.
+ * What this head unit is, in the app's own log once a run (cloud/HuEvents):
+ * which firmware the head unit runs decides how it reads the canbox protocol
+ * (docs/hu-decoder.md is one build's decoder).
  */
 object DeviceInfo {
     /** The head unit's own apps: the launcher, the canbox decoder, its screens, the 360 camera. */
