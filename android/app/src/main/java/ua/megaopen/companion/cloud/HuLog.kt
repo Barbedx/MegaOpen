@@ -130,10 +130,15 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
         /** A piece is handed over here even before its flush. */
         const val PART_MAX = 256L * 1024
         const val LINE_MAX = 400
-        /** The routine flush: at most four commits an hour while the app talks. */
-        const val PERIOD_MS = 15 * 60_000L
+        /**
+         * The routine flush while lines come (#467, owner 2026-12-17: "as soon as there is data";
+         * 15 min lost a 14 min drive's log). One a minute: the board's CAN ring already takes a
+         * commit every ~10 s (360 an hour) and GitHub refuses past 500 content writes an hour, so
+         * this log and the GPS track at 60 each stay under it; at 30 s they would not.
+         */
+        const val PERIOD_MS = 60_000L
         /** No two flushes closer than this, whatever kicks them (a USB port that flaps). */
-        const val MIN_GAP_MS = 60_000L
+        const val MIN_GAP_MS = 30_000L
         const val SOON_MS = 8_000L
         private const val QUEUE = 2048
 

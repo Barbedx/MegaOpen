@@ -128,7 +128,8 @@ class AppGraph(app: Application) {
         val texts = ua.megaopen.companion.latest.Texts(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
         ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts, { poller.misfires },
             { poller.engineCodes.current() },
-            outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say)
+            outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say,
+            driveEnded = { huLog.flushSoon(0); scope.launch { gpsTrack.flush() } })
             .also { p -> gpsTrack.onKept = p::fix }
     }
     /** The board's USB landing page: that LATEST.md while this app has a token for a private repository (latest/UsbPagePublisher). */

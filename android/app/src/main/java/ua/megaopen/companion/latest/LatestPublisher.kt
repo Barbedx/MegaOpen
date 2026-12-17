@@ -48,6 +48,8 @@ class LatestPublisher(
     private val texts: Texts,
     private val say: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** A drive ended (the engine stopped): the app's log and GPS go now, before the head unit loses power. */
+    private val driveEnded: () -> Unit = {},
 ) {
     private val lock = Any()
     private val watch = TripWatch()
@@ -93,7 +95,7 @@ class LatestPublisher(
                 } catch (e: Exception) { null }
                 when (synchronized(lock) { step(t, v) }) {
                     TripWatch.Step.Start -> { say("latest: drive ${trip?.id} started"); publishedAt = t; diagAt = 0L }
-                    TripWatch.Step.End -> { say("latest: drive ${trip?.id} ended"); publish(b, final = true); continue }
+                    TripWatch.Step.End -> { say("latest: drive ${trip?.id} ended"); driveEnded(); publish(b, final = true); continue }
                     TripWatch.Step.None -> {}
                 }
                 if (b == null) continue
@@ -211,7 +213,8 @@ class LatestPublisher(
     }
 
     companion object {
-        const val PUBLISH_MS = 15 * 60_000L
+        /** LATEST.md and the drive's files (four commits) during a drive (#467: was 15 min). */
+        const val PUBLISH_MS = 5 * 60_000L
         /** The codes and the ECU's lamp while driving: a ~15 s blink is caught within this (task #452). */
         const val DIAG_MS = 4_000L
         /** The drive's values: the charts', the map's and the journal's. */

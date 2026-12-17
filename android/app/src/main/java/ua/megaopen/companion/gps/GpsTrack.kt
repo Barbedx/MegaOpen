@@ -26,7 +26,7 @@ import kotlin.math.sqrt
  * `<repo>/<device>/<day>/<run>/gps-NNN.csv`. Format: docs/design/gps-track.md.
  *
  * A fix is kept once a second while the car moves and once every [Pace.STILL_MS] while it
- * stands ([Pace.keep]). Pieces go as [HuLog]'s do: every [HuLog.PERIOD_MS] while fixes came,
+ * stands ([Pace.keep]). Pieces go as [HuLog]'s do: every [HuLog.PERIOD_MS] while fixes came, at a drive's end,
  * at [PART_MAX] at once, and what a killed run left at the next start. The track goes nowhere
  * else: no coordinate is ever written into a log line, the board or the screen.
  */

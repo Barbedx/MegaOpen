@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.7] - 2026-12-17
+
+### Changed
+- **Uploads while driving come every minute, not every 15** (#467, the owner: a 14 min drive ended with nothing of it sent). The app's own log and the GPS track go to GitHub each minute while they grow (`HuLog.PERIOD_MS`, 15 min since 2.0.2), and at once when a drive ends (the engine stops, before the head unit loses power); the board's growing log segment each minute (was 5 min); LATEST.md and the drive's maps every 5 min during a drive (was 15) and at its end. The board's CAN ring goes as before, a segment as it fills (~10 s). One a minute, not sooner: the CAN ring already takes ~360 commits an hour and GitHub refuses past 500 content writes an hour. Whatever has not gone when the power drops is in the app's files and goes at the next start.
+
 ## [2.0.6] - 2026-12-17
 
 ### Fixed

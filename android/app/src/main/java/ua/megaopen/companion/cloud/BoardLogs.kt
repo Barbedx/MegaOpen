@@ -337,6 +337,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         const val RETRY_MS = 5_000L
         /** How long the run before's last words are waited for. */
         const val LW_MS = 5_000L
-        const val PARTIAL_MS = 5 * 60_000L
+        /** The board's log segment still growing goes this often (#467: was 5 min). */
+        const val PARTIAL_MS = 60_000L
     }
 }
