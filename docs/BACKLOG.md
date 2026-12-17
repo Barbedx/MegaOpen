@@ -17,6 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-17 — the head unit's UART is not in the 2.0 CAN ring, so `[hu] R
+  <hex>` is no repeat (#458).** LOG-AUDIT R3/F8 say the bytes are "on the CAN
+  ring as bus 2"; in 2.0 `App::Rings::Bus` has only `BUS_CAR` and `BUS_PANEL`
+  and the car's segments hold `can0`/`can1` only (`mo-4580/boot-02155/
+  can-000040.bin`, `boot-02157/can-000005.bin`). `[hu] R` is the one record of
+  what the head unit sends; kept. The comments that say "the frame itself is in
+  the capture (bus 2)" are 1.x's: `src/app/HuLink.cpp:132`, `:370`,
+  `src/app/LogSetup.cpp:22`.
+- **2026-12-17 — the engine watch's main reads come ~1.1-1.4 times a second,
+  not 4 (#458).** The owner wants `21 A0/A1/A2` at ≥ 4 Hz. The 150 ms interval is
+  a floor from each reply to the next request, and a cycle is A0, A1, A2, A6
+  every third, one of the rest: ~4.3 reads, ~0.7 s (`ReadNotesTest.
+  everyEngineReadComesRoundTheSameEveryRun` asserts 0.8-1.4/s for A0). No car
+  ring has the watch yet (boots 2151-2157: no 0x7E0/0x7E8 traffic of it). 4 Hz
+  needs the floor per cycle (250 ms a cycle): ~17 reads a second, ~5 frames
+  each, about +2.3 MB/h in the CAN ring. Not changed: the owner's call.
 - **2026-12-17 — the key's secrets reached the CAN ring raw (FIXED in
   fix/log-dedup 0f6f9e4a + c42dbe4e).** The UCH rotation
   (`diag/poll/ParamLog.kt` ReadRotation) excluded only `210A 210B 210C 216F`;
