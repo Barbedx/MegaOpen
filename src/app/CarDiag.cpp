@@ -94,6 +94,14 @@ namespace App
                 return u && (int32_t)(u - millis()) > 0;
             }
             bool quiet(uint32_t now) { return !s_anyFrame || (uint32_t)(now - s_lastFrameMs) >= BUS_QUIET_MS; }
+            // 0x60D says acc and ignition off (both known): no request of the app's or an ELM
+            // session's goes on the bus (#469: the polls went on after locking, ~33/s to 0x7E0).
+            bool keyOff()
+            {
+                if (!s_state) return false;
+                if (!s_state->has(Vehicle::SIG_KEY_ON) || !s_state->has(Vehicle::SIG_KEY_ACC)) return false;
+                return s_state->get(Vehicle::SIG_KEY_ON) == 0 && s_state->get(Vehicle::SIG_KEY_ACC) == 0;
+            }
 
             const char* runName(uint8_t r)
             {
@@ -139,7 +147,7 @@ namespace App
                 {
                     Lock l;
                     const Diag::AppServe::Step st = s_serve.next(s_slot, s_app, now, s_obdOn.load(std::memory_order_relaxed),
-                                                                 armedNow(), standing(), r, j);
+                                                                 armedNow(), standing(), r, j, keyOff());
                     refusedNow = st == Diag::AppServe::Step::Refused;
                     started = st == Diag::AppServe::Step::Started;
                 }

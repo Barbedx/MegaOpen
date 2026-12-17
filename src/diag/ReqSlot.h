@@ -25,6 +25,7 @@ namespace Diag
     enum class Refusal : uint8_t {
         None = 0, Busy = 1, Quiet = 2, Fault = 3, Tx = 4, Trial = 5, Param = 6,
         Addr = 7, Never = 8, Arm = 9, Moving = 10, Off = 11, Mem = 12,
+        KeyOff = 13,                              // 0x60D: acc and ignition off (#469: the polls kept the bus awake)
     };
     const char* refusalName(Refusal r);           // "obd_busy", ...; "" None
     Refusal refusalOf(Obd::Verdict v);            // the firewall's verdict
@@ -97,8 +98,10 @@ namespace Diag
         // switch would let through); an ELM session's -> obd_off. Then the
         // firewall (Obd::check, with the arm and the standing as they are
         // now) -> its refusal; else queued on the port. job: what was taken.
+        // keyOff (0x60D acc 0 and ignition 0, both known): every job -> obd_key_off, nothing
+        // goes on the bus (#469: the ECUs' replies to our polls kept the network from sleeping).
         Step next(ReqSlot& s, Port& p, uint32_t nowMs, bool on, bool armed, bool standing,
-                  DiagResult& refusedOut, ReqSlot::Job& job);
+                  DiagResult& refusedOut, ReqSlot::Job& job, bool keyOff = false);
         bool running() const { return _running; }
     private:
         bool     _running = false;

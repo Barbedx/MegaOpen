@@ -188,6 +188,7 @@ class AppGraph(app: Application) {
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
             engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() },
+            keyOff = { car.frames.value?.takeIf { it.source == "board" }?.let { ua.megaopen.companion.car.Sig.keyOff(it.values) } ?: false },
             engineDtcName = { c -> ua.megaopen.companion.ddt.DdtDecode.dtcName(
                 ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest, c) }, watchRows = watchStore::rows, say = boardLog::say, record = { huLog.line(it) },
             climateReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "climate" }.file)?.reads ?: emptyList() },

@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.8] - 2026-12-17
+
+### Fixed
+- **The diagnostic polls kept the car awake after locking** (#469): with the ignition off and the car locked the app still sent ~33 requests a second to the engine and one to the UCH every ~5 s; the ECUs answered, so the bus never fell quiet (the only stop was 2 s of silence) and the network could not sleep. Now `0x60D` decides: accessories and ignition both off, the board refuses every request of the app and of an ELM session (`obd_key_off`, code 13, nothing goes on the bus), and the app sends none; they come back with the accessories or the ignition. The engine's session starts over as after a silent bus.
+
 ## [2.0.7] - 2026-12-17
 
 ### Changed

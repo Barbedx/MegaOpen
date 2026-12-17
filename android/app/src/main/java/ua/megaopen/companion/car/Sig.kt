@@ -67,13 +67,20 @@ object Sig {
     val WHEELS = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")
 
     /** What the live feed asks the board for (`/api/live?names=`): every board signal the app reads. */
+    /** 0x60D's key: ignition on, accessories on (src/vehicle/Signals.cpp `key_on`, `key_acc`). */
+    const val KEY_ON = "key_on"
+    const val KEY_ACC = "key_acc"
+
+    /** Both known and both 0: the car is off and the polls send nothing (#469). Pure. */
+    fun keyOff(v: Map<String, Double>): Boolean = v[KEY_ON] == 0.0 && v[KEY_ACC] == 0.0
+
     val FEED: List<String> = listOf(
         SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
         REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V, CABIN_TEMP, OUT_TEMP,
         INTAKE_TEMP, FUEL_RATE, CONS_INST, CONS_AVG, AVG_SPEED, TRIP_MIN,
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
-        FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER,
+        FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER, KEY_ON, KEY_ACC,
     ) + WHEELS + BOOST
 
     /** Names in [FEED] that are not in the board's table by design (none now): SigTest lets them through. */

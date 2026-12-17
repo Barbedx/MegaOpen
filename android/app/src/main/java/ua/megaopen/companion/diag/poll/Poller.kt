@@ -62,6 +62,8 @@ class Poller(
     private val settingsLoaded: () -> Boolean = { true },
     /** The engine's code [Int] named by its DDT file's `17FF00` list; null unknown. */
     private val engineDtcName: (Int) -> String? = { null },
+    /** 0x60D: acc and ignition off (Sig.keyOff): nothing is sent (#469: the polls kept the bus awake). */
+    private val keyOff: () -> Boolean = { false },
 ) {
     private val climate = ClimateClient().also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -87,8 +89,12 @@ class Poller(
         listOf(engineCodes, engine, indicators, climate) + Blocks.ALL.map(::block) + watch,
         skip = { skip(it.ecu) },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
-        onQuiet = { if (engineSession.quiet(it)) misfire.endTrip() },
+        onQuiet = { quiet(it) },
     )
+
+    /** The ignition is off (a silent bus, or 0x60D): the engine starts over and the trip's misfires end, once. */
+    private fun quiet(now: Long) { if (engineSession.quiet(now)) misfire.endTrip() }
+    private var keyOffAt = 0L
     val book = SigBook()
 
     private fun block(def: Blocks.Def) =
@@ -233,6 +239,13 @@ class Poller(
         while (true) {
             var now = clock()
             apply(now)
+            if (keyOff()) {
+                // nothing to the car while it sleeps; told as a silent bus every KEY_OFF_TICK_MS
+                if (now - keyOffAt >= KEY_OFF_TICK_MS) { keyOffAt = now; quiet(now) }
+                if (now - shownAt >= 1000) { publish(now); shownAt = now }
+                delay(KEY_OFF_IDLE_MS)
+                continue
+            }
             val p = sched.next(now)
             if (p == null) {
                 if (now - shownAt >= 1000) { publish(now); shownAt = now }
@@ -295,6 +308,9 @@ class Poller(
         /** The sources that read identities ([blockOf]'s switch in «Опитування блоків»): all but the engine's codes and the DDT watch. */
         fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         const val IDLE_MS = 50L
+        /** With the key off: the loop's pace, and how often it counts as a silent bus (the board's refusals came every 2 s). */
+        const val KEY_OFF_IDLE_MS = 250L
+        const val KEY_OFF_TICK_MS = 2_000L
         const val PUSH_MS = 100L
         const val SIG_TIMEOUT_MS = 3_000L
     }

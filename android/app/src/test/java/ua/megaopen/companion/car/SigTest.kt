@@ -25,6 +25,15 @@ class SigTest {
             assertTrue("${m.sig}: a graph the feed never asks for", m.sig in Sig.FEED || m.sig == Sig.WHEEL_SPREAD)
     }
 
+    @Test fun theKeyIsOffOnlyWhenBothAreKnownAndZero() {
+        // #469: 0x60D acc 0 and on 0 after locking; unknown (a silent bus drops them) is not off
+        org.junit.Assert.assertTrue(Sig.keyOff(mapOf(Sig.KEY_ON to 0.0, Sig.KEY_ACC to 0.0)))
+        org.junit.Assert.assertFalse(Sig.keyOff(mapOf(Sig.KEY_ON to 0.0, Sig.KEY_ACC to 1.0)))
+        org.junit.Assert.assertFalse(Sig.keyOff(mapOf(Sig.KEY_ON to 1.0, Sig.KEY_ACC to 0.0)))
+        org.junit.Assert.assertFalse(Sig.keyOff(mapOf(Sig.KEY_ACC to 0.0)))
+        org.junit.Assert.assertFalse(Sig.keyOff(emptyMap()))
+    }
+
     @Test fun steeringIsTurnedOverOnce() {
         assertEquals(10f, Sig.steeringDeg(-10.0), 0f)    // the board: 10 deg left = -10
         assertEquals(-10f, Sig.steeringDeg(10.0), 0f)

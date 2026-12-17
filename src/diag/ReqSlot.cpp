@@ -6,7 +6,8 @@ namespace Diag
     const char* refusalName(Refusal r)
     {
         static const char* const N[] = {"", "obd_busy", "obd_quiet", "obd_fault", "obd_tx", "obd_trial", "obd_param",
-                                        "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem"};
+                                        "obd_addr", "obd_never", "obd_arm", "obd_moving", "obd_off", "obd_mem",
+                                        "obd_key_off"};
         const uint8_t i = (uint8_t)r;
         return i < sizeof(N) / sizeof(N[0]) ? N[i] : "";
     }
@@ -142,11 +143,13 @@ namespace Diag
     }
 
     AppServe::Step AppServe::next(ReqSlot& s, Port& p, uint32_t now, bool on, bool armed, bool standing,
-                                  DiagResult& refusedOut, ReqSlot::Job& j)
+                                  DiagResult& refusedOut, ReqSlot::Job& j, bool keyOff)
     {
         if (_running || !s.take(j)) return Step::None;
         Refusal r = Refusal::None;
-        if (!on && !(j.who == ReqSlot::Who::Link && Obd::appRead(j.tx, j.req, j.n))) {
+        if (keyOff) {
+            r = Refusal::KeyOff;
+        } else if (!on && !(j.who == ReqSlot::Who::Link && Obd::appRead(j.tx, j.req, j.n))) {
             r = Refusal::Off;
             if (j.who == ReqSlot::Who::Link) {
                 // Not "switch the adapter on" for what it would not let through either.
