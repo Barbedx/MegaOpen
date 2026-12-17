@@ -309,9 +309,12 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                     say("board logs: blackbox slot ${s.slot} seq ${s.seq} did not read whole ($bad): kept on the board")
                     continue
                 }
-                outbox.add(Cloud.Cat.Blackbox, device, RingPlan.bbName(s), all)
+                // The CAN segments the cloud already has (Хмара › CAN) are not sent twice (#458).
+                val out = if (cloudCan()) RingPlan.bbTrim(all, cloud.note(sentKey(device))) else all
+                outbox.add(Cloud.Cat.Blackbox, device, RingPlan.bbName(s), out)
                 ack(port, Frames.BB_ACK, Mo.bbAck(s.slot, s.seq))
-                say("board logs: blackbox ${s.eventName} seq ${s.seq} (${all.size} B) kept and acked")
+                say("board logs: blackbox ${s.eventName} seq ${s.seq} (${all.size} B" +
+                    (if (out.size != all.size) ", ${out.size} B sent: the rest is on the cloud as segments" else "") + ") kept and acked")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {

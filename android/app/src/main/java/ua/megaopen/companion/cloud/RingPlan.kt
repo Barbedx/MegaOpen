@@ -99,4 +99,36 @@ object RingPlan {
         if (c.value != s.crc32) return "crc %08x, want %08x".format(c.value, s.crc32)
         return null
     }
+    /**
+     * A blackbox dump without the CAN segments the cloud already has (#458: the same frames twice
+     * when «Хмара › CAN» is on): the header, the engine's stop-frame reply (`stopLen` at 36), then
+     * only the v2 segments (`MOCAP2`, boot at 24, segLen at 68, seq at 72) past the last one
+     * [sentNote] (the `cansent` note, "boot:seg") says went for its boot; the header's dataLen
+     * (28) and CRC-32 (32) made again for what stays. Anything that does not parse as a segment
+     * stays, with all after it. Pure.
+     */
+    fun bbTrim(dump: ByteArray, sentNote: String): ByteArray {
+        val h = Mo.BB_HEADER.toInt()
+        if (dump.size < h || String(dump, 0, 5, Charsets.US_ASCII) != "MOBB1") return dump
+        fun u32(at: Int) = (0 until 4).fold(0L) { a, i -> a or ((dump[at + i].toLong() and 0xFF) shl (8 * i)) }
+        val stop = (dump[36].toInt() and 0xFF) or ((dump[37].toInt() and 0xFF) shl 8)
+        var at = h + stop
+        if (at > dump.size) return dump
+        val out = java.io.ByteArrayOutputStream()
+        out.write(dump, h, stop)
+        while (at + CAN_HEADER <= dump.size && String(dump, at, 6, Charsets.US_ASCII) == "MOCAP2") {
+            val len = u32(at + 68).toInt()
+            if (len < CAN_HEADER || at + len > dump.size) break
+            val sent = sentUpTo(sentNote, u32(at + 24))
+            if (u32(at + 72) > sent) out.write(dump, at, len)
+            at += len
+        }
+        if (at < dump.size) out.write(dump, at, dump.size - at)
+        val data = out.toByteArray()
+        if (data.size == dump.size - h) return dump
+        val head = dump.copyOf(h)
+        val c = CRC32().also { it.update(data) }.value
+        for (i in 0 until 4) { head[28 + i] = (data.size.toLong() ushr (8 * i)).toByte(); head[32 + i] = (c ushr (8 * i)).toByte() }
+        return head + data
+    }
 }
