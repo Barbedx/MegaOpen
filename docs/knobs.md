@@ -16,7 +16,7 @@ order of §3.
 | | part | wires | does |
 | --- | --- | --- | --- |
 | **right** | quadrature encoder with a push button (EC11 module: `KEY S1 S2 5V GND`) | 3 signals | CW / CCW / click / hold → any `Keys::Action`; defaults `EncCw` / `EncCcw` / `Ok` |
-| **left** | a SECOND encoder of the same kind (the B10K pot lasted one evening: "резисторний хуйня, треба купити енкодер") | 3 signals | same; defaults `VolUp` / `VolDown` / `Mute` |
+| **left** | a SECOND encoder, the same EC11 module as the right (`KEY S1 S2 5V GND`; the B10K pot lasted one evening: "резисторний хуйня, треба купити енкодер") | 3 signals | same; defaults `VolUp` / `VolDown` / `Mute` |
 | **LEDs** | WS2812B chain: 0–8 behind each knob, then 0–144 in the footwells, one data pin | 1 signal | a colour **per LED** on the rings, one colour for the footwells, resting animations, a reaction to each knob, and a current limiter over the lot |
 
 The bezel these go into (a printed part, not in this repository):
@@ -52,8 +52,8 @@ backpack's backlight transistor and always reads low, so it is skipped.
 P0  <--  S1   (right)     LCD pin 4
 P1  <--  S2   (right)     LCD pin 5
 P2  <--  KEY  (right)     LCD pin 6
-P6  <--  A    (left)      LCD pin 13
-P4  <--  B    (left)      LCD pin 11
+P6  <--  S1   (left)      LCD pin 13
+P4  <--  S2   (left)      LCD pin 11
 P5  <--  KEY  (left)      LCD pin 12
 P7       spare            LCD pin 14
 GPIO47 -->  DIN of LED #1   (U8 pad 19; 5 V from U8 pad 3)
@@ -72,7 +72,8 @@ with its GND common with the board's. DIN over more than 30–50 cm wants a
 
 ### The three rules that are not optional
 
-1. **The encoder module's "5V" pin goes to 3V3.** It is passive — contacts and
+1. **Each encoder module's "5V" pin goes to 3V3** (both modules: LCD pin 2,
+   GND of both on pin 1). It is passive — contacts and
    pull-ups to that pin. Fed 5 V it pulls the ESP32's inputs to 5 V.
 2. **The pot's ends go to 3V3 and GND**, never 5 V, and the wiper must be on
    ADC1. ADC2 does not work while WiFi is up.

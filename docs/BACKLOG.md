@@ -17,6 +17,17 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-20 — Two leftovers still call the left encoder «bare» (#499).**
+  Owner: both encoders are EC11 modules. The drawing and `docs/knobs.md` are
+  fixed (pins as `BoardProfile.h`: left S1 = P6 / pin 13, S2 = P4 / pin 11,
+  KEY = P5 / pin 12). Not touched: the DevKit branch comment in
+  `src/board/BoardProfile.h` (~l.184-191, «bare encoder», R1 2k on GPIO36) and
+  the «Stale, DevKit era» entry «The left (bare) encoder has never run» under
+  Keys / input below. The T-2CAN read path has nothing bare-specific
+  (`KnobService::readLines`: active-low, PCF8574 quasi-bidirectional pull-up,
+  same decoder and 20 ms button debounce for both).
+  Where: `src/board/BoardProfile.h`, this file.
+
 - **2026-12-20 — The stop record (#488) is not yet proven on the car.** Its
   16 reads/s ran only against a simulated engine (Companion in the emulator,
   no boards on the desk); how the real S3000 takes them, and whether the head

@@ -83,7 +83,7 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
 <header>
   <div class="eyebrow">MegaOpen · LilyGO T-2CAN-FD · ручки, кільця, магнітола</div>
   <h1>T-2CAN через QWIIC</h1>
-  <p class="lede">Магнітола сідає на <b>QWIIC 1</b>, обидва енкодери на <b>QWIIC 2</b> через I2C-перехідник від LCD (PCF8574, є в коробці). Паяти на звороті плати треба лише три сусідні пади для кілець: <b>5V</b>, <b>GND</b> і <b>IO47</b>. CAN-клеми ті самі: A до авто, B до панелі.</p>
+  <p class="lede">Магнітола сідає на <b>QWIIC 1</b>, обидва енкодери (однакові модулі EC11: KEY S1 S2 5V GND) на <b>QWIIC 2</b> через I2C-перехідник від LCD (PCF8574, є в коробці). Паяти на звороті плати треба лише три сусідні пади для кілець: <b>5V</b>, <b>GND</b> і <b>IO47</b>. CAN-клеми ті самі: A до авто, B до панелі.</p>
   <span class="status">ПРОШИВКА env:t2can · написано, на залізі ще не перевірено</span>
 </header>
 
@@ -91,9 +91,9 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
 <h2>Схема</h2>
 <figure>
 <div class="scroll">
-<svg viewBox="0 0 1120 600" role="img" aria-label="T-2CAN: QWIIC 1 до магнітоли, QWIIC 2 до PCF8574 і двох енкодерів, три пади до кілець WS2812">
+<svg viewBox="0 0 1120 664" role="img" aria-label="T-2CAN: QWIIC 1 до магнітоли, QWIIC 2 до PCF8574 і двох енкодерів, три пади до кілець WS2812">
   <!-- T-2CAN -->
-  <rect class="board" x="40" y="40" width="260" height="540" rx="8"/>
+  <rect class="board" x="40" y="40" width="260" height="600" rx="8"/>
   <text class="bttl" x="58" y="66">LilyGO T-2CAN-FD</text>
   <text class="bd" x="58" y="82">клеми CAN A / B — як на основній схемі</text>
   <!-- QWIIC 1 -->
@@ -107,11 +107,11 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
   <text class="bt" x="268" y="254" text-anchor="end">IO1 · SDA</text><text class="bt" x="268" y="272" text-anchor="end">IO2 · SCL</text>
   <text class="bd" x="58" y="246">QWIIC 2</text>
   <!-- U8 pads (back side) -->
-  <text class="bd" x="58" y="500">U8, зворот</text>
-  <text class="bd" x="58" y="514">паяти лише ці три</text>
-  <rect class="pad" x="282" y="510" width="16" height="12"/><text class="bt" x="268" y="520" text-anchor="end">пада 3 · 5V</text>
-  <rect class="pad" x="282" y="528" width="16" height="12"/><text class="bt" x="268" y="538" text-anchor="end">пада 4 · GND</text>
-  <rect class="pad" x="282" y="546" width="16" height="12"/><text class="bt" x="268" y="556" text-anchor="end">пада 19 · IO47</text>
+  <text class="bd" x="58" y="560">U8, зворот</text>
+  <text class="bd" x="58" y="574">паяти лише ці три</text>
+  <rect class="pad" x="282" y="570" width="16" height="12"/><text class="bt" x="268" y="580" text-anchor="end">пада 3 · 5V</text>
+  <rect class="pad" x="282" y="588" width="16" height="12"/><text class="bt" x="268" y="598" text-anchor="end">пада 4 · GND</text>
+  <rect class="pad" x="282" y="606" width="16" height="12"/><text class="bt" x="268" y="616" text-anchor="end">пада 19 · IO47</text>
 
   <!-- head unit -->
   <rect class="box" x="820" y="70" width="260" height="96" rx="4"/>
@@ -123,7 +123,7 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
   <path class="wire s-3v3 dash" d="M300 108 H340"/><text class="sub" x="346" y="112">3V3 не підключати</text>
 
   <!-- PCF8574 backpack -->
-  <rect class="pcb2" x="420" y="196" width="230" height="276" rx="6"/>
+  <rect class="pcb2" x="420" y="196" width="230" height="352" rx="6"/>
   <text class="bttl" x="436" y="190" style="fill:var(--ink)">I2C-перехідник LCD · PCF8574</text>
   <text class="bt" x="430" y="218">GND</text><text class="bt" x="430" y="236">VCC</text>
   <text class="bt" x="430" y="254">SDA</text><text class="bt" x="430" y="272">SCL</text>
@@ -133,9 +133,9 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
   <text class="bt" x="642" y="354" text-anchor="end">4 · RS = P0</text>
   <text class="bt" x="642" y="372" text-anchor="end">5 · RW = P1</text>
   <text class="bt" x="642" y="390" text-anchor="end">6 · E = P2</text>
-  <text class="bt" x="642" y="422" text-anchor="end">11 · D4 = P4</text>
-  <text class="bt" x="642" y="440" text-anchor="end">12 · D5 = P5</text>
-  <text class="bt" x="642" y="458" text-anchor="end">13 · D6 = P6</text>
+  <text class="bt" x="642" y="492" text-anchor="end">11 · D4 = P4</text>
+  <text class="bt" x="642" y="510" text-anchor="end">12 · D5 = P5</text>
+  <text class="bt" x="642" y="528" text-anchor="end">13 · D6 = P6</text>
   <text class="bd" x="500" y="330">LCD-гребінка</text><text class="bd" x="500" y="344">(16 пінів)</text>
   <path class="wire s-gnd" d="M300 214 H420"/>
   <path class="wire s-3v3" d="M300 232 H420"/>
@@ -153,28 +153,30 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
   <path class="wire s-s2" d="M650 368 H820"/>
   <path class="wire s-key" d="M650 386 H820"/>
 
-  <!-- left EC11 -->
-  <rect class="box" x="820" y="408" width="260" height="84" rx="4"/>
-  <text class="ttl" x="834" y="506">Лівий енкодер · голий EC11</text>
-  <text x="834" y="422">A</text><text x="834" y="440">B</text><text x="834" y="458">кнопка, нога 1</text>
-  <text x="834" y="482">C + кнопка, нога 2</text>
-  <path class="wire s-s1" d="M650 418 H820"/>
-  <path class="wire s-s2" d="M650 436 H820"/>
-  <path class="wire s-key" d="M650 454 H820"/>
-  <path class="wire s-gnd" d="M760 300 V478 H820"/>
+  <!-- left encoder module: same as the right; S1 = P6 (pin 13), S2 = P4 (pin 11), KEY = P5 (pin 12) -->
+  <rect class="box" x="820" y="424" width="260" height="126" rx="4"/>
+  <text class="ttl" x="834" y="418">Лівий енкодер · модуль</text>
+  <text x="834" y="446">GND</text><text x="834" y="464">5V модуля → тут 3V3</text>
+  <text x="834" y="496">S2</text><text x="834" y="514">KEY</text><text x="834" y="532">S1</text>
+  <path class="wire s-gnd" d="M760 300 V442 H820"/>
+  <path class="wire s-3v3" d="M740 318 V460 H820"/>
+  <path class="wire s-s2" d="M650 492 H820"/>
+  <path class="wire s-key" d="M650 510 H820"/>
+  <path class="wire s-s1" d="M650 528 H820"/>
   <circle class="dot" cx="760" cy="300" r="4"/>
+  <circle class="dot" cx="740" cy="318" r="4"/>
 
   <!-- LED rings -->
-  <rect class="box" x="820" y="516" width="260" height="60" rx="4"/>
-  <text class="ttl" x="834" y="596">Кільця WS2812 · 5 + 5</text>
-  <text x="834" y="530">5V</text><text x="834" y="548">GND</text><text x="834" y="566">DIN першого</text>
-  <path class="wire s-5v" d="M298 516 H820"/>
-  <path class="wire s-gnd" d="M298 534 H820"/>
-  <path class="wire s-led" d="M298 552 H540"/><path class="wire s-led" d="M590 552 H820"/>
-  <rect class="res" x="540" y="545" width="50" height="14" rx="2"/><text class="sub" x="565" y="540" text-anchor="middle">330 Ом</text>
+  <rect class="box" x="820" y="576" width="260" height="60" rx="4"/>
+  <text class="ttl" x="834" y="656">Кільця WS2812 · 5 + 5</text>
+  <text x="834" y="590">5V</text><text x="834" y="608">GND</text><text x="834" y="626">DIN першого</text>
+  <path class="wire s-5v" d="M298 576 H820"/>
+  <path class="wire s-gnd" d="M298 594 H820"/>
+  <path class="wire s-led" d="M298 612 H540"/><path class="wire s-led" d="M590 612 H820"/>
+  <rect class="res" x="540" y="605" width="50" height="14" rx="2"/><text class="sub" x="565" y="600" text-anchor="middle">330 Ом</text>
 </svg>
 </div>
-<figcaption><b>Перетин дротів без крапки — не з'єднання.</b> Єдина розвилка — земля енкодерів (крапка біля перехідника). Кільця не живити від 3V3 з QWIIC: це той самий стабілізатор, що живить ESP32, і десять світлодіодів його просадять.</figcaption>
+<figcaption><b>Перетин дротів без крапки — не з'єднання.</b> Дві розвилки — земля і 3V3 (крапки біля перехідника): від них живляться обидва модулі. Дроти лівого модуля йдуть до пінів 11, 12, 13 у порядку пінів, тому S2 стоїть над S1. Кільця не живити від 3V3 з QWIIC: це той самий стабілізатор, що живить ESP32, і десять світлодіодів його просадять.</figcaption>
 </figure>
 </section>
 
@@ -206,11 +208,11 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
       <li><span class="chip c-s1"></span><span>правий S1</span><span class="to">pin 4<small>P0</small></span></li>
       <li><span class="chip c-s2"></span><span>правий S2</span><span class="to">pin 5<small>P1</small></span></li>
       <li><span class="chip c-key"></span><span>правий KEY</span><span class="to">pin 6<small>P2</small></span></li>
-      <li><span class="chip c-s1"></span><span>лівий A</span><span class="to">pin 11<small>P4</small></span></li>
-      <li><span class="chip c-s2"></span><span>лівий B</span><span class="to">pin 12<small>P5</small></span></li>
-      <li><span class="chip c-key"></span><span>лівий, кнопка</span><span class="to">pin 13<small>P6</small></span></li>
-      <li><span class="chip c-gnd"></span><span>GND обох, C лівого</span><span class="to">pin 1<small>GND</small></span></li>
-      <li><span class="chip c-3v3"></span><span>«5V» правого модуля</span><span class="to">pin 2<small>3V3</small></span></li>
+      <li><span class="chip c-s1"></span><span>лівий S1</span><span class="to">pin 13<small>P6</small></span></li>
+      <li><span class="chip c-s2"></span><span>лівий S2</span><span class="to">pin 11<small>P4</small></span></li>
+      <li><span class="chip c-key"></span><span>лівий KEY</span><span class="to">pin 12<small>P5</small></span></li>
+      <li><span class="chip c-gnd"></span><span>GND обох модулів</span><span class="to">pin 1<small>GND</small></span></li>
+      <li><span class="chip c-3v3"></span><span>«5V» обох модулів</span><span class="to">pin 2<small>3V3</small></span></li>
     </ul>
     <p class="foot">P3 (pin 16 через транзистор підсвітки) не використовувати: він завжди читатиметься як натиснутий. P7 (pin 14) у запасі.</p>
   </article>
@@ -229,7 +231,7 @@ svg .bttl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;font-w
 <section>
 <h2>Перед тим як паяти</h2>
 <div class="notes">
-  <div class="note warn"><p><b>Прозвони перехідник.</b> Розводка P0→pin 4 … P6→pin 13 — типова для плат з PCF8574 (P3 = підсвітка), але не гарантована. Мультиметром: ніжка PCF8574 (4–7 = P0–P3, 9–12 = P4–P7) до піна LCD-гребінки.</p></div>
+  <div class="note warn"><p><b>Прозвони перехідник.</b> Розводка P0→pin 4 … P4→pin 11, P5→pin 12, P6→pin 13 — типова для плат з PCF8574 (P3 = підсвітка), але не гарантована. Мультиметром: ніжка PCF8574 (4–7 = P0–P3, 9–12 = P4–P7) до піна LCD-гребінки.</p></div>
   <div class="note warn"><p><b>Сміття при старті.</b> На IO43 завантажувач ESP32 друкує свій лог, тож магнітола при кожному ввімкненні отримає кілька зайвих байтів. Кадри Raise мають контрольну суму, тому, найімовірніше, вона їх відкине. Перевірити можна тільки на живій магнітолі.</p></div>
   <div class="note"><p><b>Адреса перехідника</b> — зазвичай 0x27 (PCF8574T) або 0x3F (PCF8574AT). Прошивка шукатиме обидві й напише в лог, яку знайшла.</p></div>
   <div class="note"><p><b>Чого нема в коробці:</b> два кабелі QWIIC / STEMMA QT (SH1.0, 4 піни) з голими кінцями або з dupont-гніздами.</p></div>
