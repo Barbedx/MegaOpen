@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.10] - 2026-12-20
+
+Companion only: the board stays on 2.0.9 (no board image in this release).
+
 ### Added
 - **The engine's stop read closely** (#488, the throttle's 0638 "spring check" is stored within half a second of the stop): from the ignition off to 5 s after rpm 0 Companion reads only the throttle (`21A2`, 8 a second), the ignition and relay (`21A1`, 3), the spring and learning bits (`21A7`, 2), volts, rpm and pressures (`21A0`, 2) and the codes (`17FF00`, 1); everything else waits. Reads only. Each reply goes whole to the app's log (`stop-record +0.257 ... 21A2 rtt 9: 61A2...`), with a start line and an end line that says why. On a failure or slow replies the pace halves twice, then it stops; a restart, the key off, a lost link or a tester ends it at once. `diag/poll/StopRecord.kt`. Companion only, no board change.
 
