@@ -14,7 +14,9 @@
     <string name="att_no_media">Немає доступу до медіа</string>
     <string name="att_no_mic">Немає мікрофона для ритму</string>
     <string name="att_update">Є оновлення</string>
-    <string name="att_faults">%1$s: кодів несправностей %2$d</string>
+    <string name="att_faults">%1$s: несправностей зараз %2$d</string>
+    <string name="att_faults_now_stored">%1$s: несправностей зараз %2$d, збережених %3$d</string>
+    <string name="att_faults_stored">%1$s: збережені коди %2$d</string>
     <string name="att_not_scanned">Авто не скановано: відкрийте Діагностику</string>
     <string name="att_no_token">Хмара: нема токена, логи не йдуть</string>
 

@@ -360,7 +360,7 @@ class PollClientsTest {
         val def = Blocks.ALL.first { it.key == "abs" }
         val c = onCar(def).also { it.configure(true, 60000L, 0, sink) }
         assertEquals("2180", step(c, 0) { ok("6180" + "00".repeat(20)) }!!.hex)
-        assertEquals("17FF00", step(c, 10) { ok("5702012340") }!!.hex)
+        assertEquals("17FF00", step(c, 10) { ok("5702012340045660") }!!.hex)
         assertEquals(2, sig["dtc_abs"])
         assertEquals(2, c.view(10).dtc)
         assertNull(c.due(59_000))
@@ -415,7 +415,7 @@ class PollClientsTest {
         repeat(5) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
         assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
         assertEquals(1, sig["dtc_uch"])
-        assertEquals("5031", c.codesText())
+        assertEquals("5031 (40)", c.codesText())
         asked.clear(); ses = false; t = 60_100
         repeat(3) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
         assertEquals(listOf("10C0", "17FF00"), asked)
@@ -437,7 +437,8 @@ class PollClientsTest {
         // then it answers: two codes (Renault KWP: code, status)
         assertEquals("17FF00", step(c, t) { ok("5702" + "023520" + "030060") }!!.hex)
         assertEquals(2, sig["eng_dtc_n"])
-        assertEquals("0235, 0300", c.codesText())
+        assertEquals("0235 (20), 0300 (60)", c.codesText())
+        assertEquals(2, c.dtcNow)
         assertEquals("live", c.state)
     }
 
@@ -449,11 +450,35 @@ class PollClientsTest {
         assertEquals("DF004 ЦЕПЬ ДАТЧИКА ДАВЛЕНИЯ ТУРБОНАДДУВА", car[0x7E0]!!.names["0235"])
         val c = BlockClient(Blocks.ENGINE) { car[0x7E0] }.also { it.configure(true, 30_000L, 0, sink) }
         step(c, 0) { ok("57060638DE25022E0235C50243DF0243610243 62".replace(" ", "")) }
-        assertEquals(6, sig["eng_dtc_n"])
+        assertEquals(4, sig["eng_dtc_n"])                       // six records, four codes
+        assertEquals(2, c.dtcNow)                               // 2502 (2E) and 0243 (61, 62) are there now
         val t = c.codesText()
         assertTrue(t, t.startsWith("0638 DF079 "))
-        assertTrue(t, ", 2502, 0235 DF004 " in t)
-        assertTrue(t, "0243 DF054 " in t)
+        assertTrue(t, ", 2502 (2E), 0235 DF004 " in t)
+        assertTrue(t, "0243 DF054 " in t && t.endsWith("(DF 61 62)"))
+    }
+
+    /**
+     * mo-4580, 2026-12-20 15:04 (Companion 2.0.10): «INJECTION: fault codes 4» with no lamp. `0638`
+     * three times, each record only stored (DDT S3000_A791 StatusDTC: DE air chain, C1 springs check,
+     * CA limp-home; bit 0x20 «présente» clear), and `2502` 6E present and stored: two codes, one now.
+     * At the stop the ECU said `0638 EA` (limp-home present and stored) for a second: then two now.
+     */
+    @Test fun theCodesAreCountedOnceAndThoseThereNowApart() {
+        val c = BlockClient(Blocks.ENGINE) { car[0x7E0] }.also { it.configure(true, 30_000L, 0, sink) }
+        step(c, 0) { ok("57040638DE25026E0638C10638CA") }
+        assertEquals(2, c.dtc)
+        assertEquals(2, sig["eng_dtc_n"])
+        assertEquals(1, c.dtcNow)
+        assertEquals(2, c.view(0).dtc)
+        assertEquals(1, c.view(0).dtcNow)
+        assertTrue(c.codesText(), c.codesText().startsWith("0638 DF079 ") && c.codesText().contains("(DE C1 CA)"))
+        assertEquals(listOf(0xDE, 0x6E, 0xC1, 0xCA), c.current()!!.list.map { it.status })
+        step(c, 30_000) { ok("57040638DE25026E0638C10638EA") }
+        assertEquals(2, c.dtcNow)
+        step(c, 60_000) { ok("5700") }
+        assertEquals(0, c.dtc)
+        assertEquals(0, c.dtcNow)
     }
 
     /** No scan, a block the car does not have, a block with no list of codes (the UCH: pyren's FAILFLAG): nothing is asked. */
@@ -489,7 +514,8 @@ class PollClientsTest {
         step(c, 0) { ok("6180" + "00".repeat(20)) }
         assertEquals("1902AF", step(c, 10) { ok("5902FF" + "9A1213C9" + "010200 08".replace(" ", "")) }!!.hex)
         assertEquals(2, sig["dtc_airbag"])
-        assertEquals("9A12 DF031 Squib, 0102", c.codesText())
+        assertEquals("9A12 DF031 Squib (C9), 0102 (08)", c.codesText())
+        assertEquals(1, c.dtcNow)                               // UDS: testFailed (bit 0) on 9A12 alone
     }
 
     /** The engine's codes never open a session of their own: only through the shared one (EngineSessionTest). */

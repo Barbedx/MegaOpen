@@ -52,7 +52,7 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
         s.why,
         s.agoMs?.let { age(it) },
         s.fps?.let { stringResource(R.string.mon_fps, it) },
-        s.dtc?.let { stringResource(R.string.mon_dtc, it) },
+        s.dtc?.let { stringResource(R.string.mon_dtc, s.dtcNow ?: 0, it - (s.dtcNow ?: 0)) },
         s.reqPerS?.let { stringResource(R.string.mon_rate, it) },
         s.replyMs?.let { stringResource(R.string.mon_reply_ms, it) },
     ).joinToString(" · ")

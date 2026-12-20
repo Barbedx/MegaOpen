@@ -72,6 +72,26 @@ object CarReads {
         }
     }
 
-    /** `57 N ...`: the code count N, or null (not a `17 FF 00` reply). */
+    /**
+     * Each record's status byte, in [dtcCodes]' order. null: not such a reply.
+     */
+    fun dtcStatuses(r: ByteArray): List<Int>? {
+        val (at, size) = when {
+            r.size >= 2 && u(r, 0) == 0x57 -> 2 to 3
+            r.size >= 3 && u(r, 0) == 0x59 -> 3 to 4
+            else -> return null
+        }
+        val n = if (u(r, 0) == 0x57) u(r, 1) else (r.size - at) / size
+        return (0 until n).mapNotNull { i -> val p = at + size * i; if (p + size > r.size) null else u(r, p + size - 1) }
+    }
+
+    /**
+     * A record's fault is there now. `57` (KWP, Renault's StatusDTC, DDT S3000_A791 and every X84
+     * file): bit 0x20 «panne présente», 0x40 «panne mémorisée», both 0x60 (0x21..0x36, 0x41..,
+     * 0x61.., and with 0x80 the extended A1/C1/E1..). `59` (UDS, ISO 14229-1): bit 0x01 testFailed.
+     */
+    fun dtcPresent(status: Int, uds: Boolean): Boolean = if (uds) status and 0x01 != 0 else status and 0x20 != 0
+
+    /** `57 N ...`: the record count N (one code may have several records), or null (not a `17 FF 00` reply). */
     fun dtcCount(r: ByteArray): Int? = if (r.size >= 2 && u(r, 0) == 0x57) u(r, 1) else null
 }

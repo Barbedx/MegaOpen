@@ -45,6 +45,15 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.UpdateReady -> R.string.att_update
 }
 
+/** A block's faults in words: those there now and those only stored; null for any other kind. */
+@Composable
+private fun faultsText(a: Attention): String? = when {
+    a.kind != Attention.Kind.Faults -> null
+    a.storedOnly -> stringResource(R.string.att_faults_stored, a.what, a.count)
+    a.count > a.now -> stringResource(R.string.att_faults_now_stored, a.what, a.now, a.count - a.now)
+    else -> stringResource(R.string.att_faults, a.what, a.now)
+}
+
 /** Where the line leads, in words: the page's own name (strings_shell). */
 @StringRes
 fun destText(dest: Dest): Int = if (dest == Dest.Service(ServicePage.Link)) R.string.page_link
@@ -67,16 +76,18 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 @Composable
 fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, narrow: Boolean = false) {
     if (a == null) return
+    // a fault there now in red; codes only stored (no lamp) in grey (owner 2026-12-20: «чого помилки показує, хоч нема ніяких?»)
+    val tone = when { a.storedOnly -> Palette.Muted; a.kind == Attention.Kind.Faults -> Palette.Bad; else -> Palette.Warn }
     Row(modifier.fillMaxWidth().heightIn(min = height)
-        .background(Palette.Warn.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+        .background(tone.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
         .clickable(role = Role.Button) { go(a) }
         .padding(horizontal = if (narrow) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else Dimens.Gap)) {
-        Icon(Icons.Filled.Warning, null, tint = Palette.Warn, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
-        Text(if (a.kind == Attention.Kind.Faults) stringResource(R.string.att_faults, a.what, a.count) else stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body, maxLines = 1,
+        Icon(Icons.Filled.Warning, null, tint = tone, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
+        Text(faultsText(a) ?: stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body, maxLines = 1,
             overflow = if (narrow) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).then(if (narrow) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier))
-        if (!narrow) Text(stringResource(destText(a.dest)), color = Palette.Warn, fontSize = Dimens.Label, maxLines = 1)
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Palette.Warn, modifier = Modifier.size(20.dp))
+        if (!narrow) Text(stringResource(destText(a.dest)), color = tone, fontSize = Dimens.Label, maxLines = 1)
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = tone, modifier = Modifier.size(20.dp))
     }
 }

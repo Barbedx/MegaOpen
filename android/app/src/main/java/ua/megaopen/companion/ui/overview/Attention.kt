@@ -15,9 +15,12 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(
     val kind: Kind, val dest: Dest,
-    /** [Kind.Faults]: the block's name, its fault count, its request id ("7E0": «Діагностика» opens on it). */
-    val what: String = "", val count: Int = 0, val block: String = "",
+    /** [Kind.Faults]: the block's name, its different codes, its request id ("7E0": «Діагностика» opens on it), of the codes those there now. */
+    val what: String = "", val count: Int = 0, val block: String = "", val now: Int = 0,
 ) {
+    /** [Kind.Faults] with no fault there now: only stored codes (no lamp, said quietly). */
+    val storedOnly get() = kind == Kind.Faults && now == 0
+
     /** By importance: the first that holds wins. */
     enum class Kind { NoCloudToken, NoBoard, Faults, NoOverlay, NoMediaAccess, NoMic, JournalPending, CarNotScanned, UpdateReady }
 }
@@ -58,7 +61,7 @@ fun attention(
     return when {
         !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
-        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx)
+        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx, faults.now)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
@@ -70,8 +73,11 @@ fun attention(
     }
 }
 
-/** A block with fault codes, as the poller read them: its name (the car file's), how many, its request id. */
-data class BlockFaults(val title: String, val count: Int, val tx: String)
+/**
+ * A block with fault codes, as the poller read them: its name (the car file's), how many different
+ * codes, its request id, and of them how many are there now (the rest only stored).
+ */
+data class BlockFaults(val title: String, val count: Int, val tx: String, val now: Int = 0)
 
 /** How long a board problem must last before the line shows it. */
 const val BOARD_GRACE_MS = 3_000L

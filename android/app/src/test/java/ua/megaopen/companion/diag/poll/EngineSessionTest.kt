@@ -95,7 +95,7 @@ class EngineSessionTest {
         val ecu = S3000()
         run(ecu, listOf(codes, w), 0, 5_000)
         assertEquals(1, ecu.sent.count { it == "10C0" })
-        assertEquals(4, sig["eng_dtc_n"])
+        assertEquals(2, sig["eng_dtc_n"])                     // four records, two codes
         assertEquals(listOf("0300", "0300", "0301", "0301"), codes.codes)
     }
 
@@ -366,7 +366,7 @@ class EngineSessionTest {
         assertEquals(1, ecu.sent.count { it == "10C0" })                // one session for both
         assertTrue(ecu.sent.count { it == "3E01" } >= 20)                // kept between the slow reads
         assertEquals(3, ecu.sent.count { it == "17FF00" })               // the codes at 0, 30 and 60 s, inside it
-        assertEquals(4, sig["eng_dtc_n"])
+        assertEquals(2, sig["eng_dtc_n"])                     // four records, two codes
         assertEquals("live", codes.state)
         assertEquals("live", w.state)
         assertEquals(sesPicks, ecu.sent.count { it == "10C0" || it == "3E01" })

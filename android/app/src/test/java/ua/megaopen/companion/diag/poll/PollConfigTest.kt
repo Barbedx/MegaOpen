@@ -91,6 +91,10 @@ class PollConfigTest {
         assertEquals(1, p.clear)
         assertEquals(3, CarReads.dtcCount(byteArrayOf(0x57, 3)))
         assertNull(CarReads.dtcCount(byteArrayOf(0x7F, 0x17, 0x12)))
+        // DDT S3000_A791 StatusDTC: 0x20 présente, 0x40 mémorisée (with 0x80 the extended A1/C1/E1..); UDS bit 0 testFailed
+        assertEquals(listOf(0xDE, 0x6E), CarReads.dtcStatuses(byteArrayOf(0x57, 2, 6, 0x38, 0xDE.toByte(), 0x25, 2, 0x6E)))
+        assertEquals(listOf(false, true, false, true, true, false), listOf(0xDE, 0x6E, 0xC1, 0xE1, 0x21, 0x41).map { CarReads.dtcPresent(it, uds = false) })
+        assertEquals(listOf(true, false), listOf(0x09, 0x08).map { CarReads.dtcPresent(it, uds = true) })
         assertEquals(0x0102 to 0x0304, CarReads.uch2115(byteArrayOf(0x61, 0x15, 1, 2, 3, 4)))
     }
 }

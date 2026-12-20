@@ -38,7 +38,10 @@ abstract class PollClient(val id: String, val ecu: Int?) {
      */
     var standing: () -> Boolean = { false }
     open val warn: String? get() = null
+    /** The different codes in the block's last faults reply, null before one. */
     open val dtc: Int? get() = null
+    /** Of [dtc], those whose fault is there now (the rest only stored). */
+    open val dtcNow: Int? get() = null
 
     /** The request due at [now], or null. The scheduler sends what it gets (the engine watch counts it out). */
     abstract fun due(now: Long): DiagReq?
@@ -67,7 +70,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         return Sources.Source(
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
             intervalMs = if (p != null) intervalMs else null, intervals = p?.offered ?: emptyList(),
-            warn = warn, dtc = dtc, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
+            warn = warn, dtc = dtc, dtcNow = dtcNow, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
             why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
             reqPerS = rate(now), replyMs = replyMs,
         )
@@ -653,9 +656,14 @@ class BlockClient(
     /** The pass's `10 C0` was answered. */
     private var opened = false
 
-    /** The codes of the last faults reply, four hex digits each. */
+    /** The codes of the last faults reply, four hex digits each, one per record (a code may have several). */
     @Volatile var codes: List<String> = emptyList()
         private set
+    /** Each record's status byte, as [codes]. */
+    @Volatile var statuses: List<Int> = emptyList()
+        private set
+    /** Of [count]'s codes, those with a record that says the fault is there now ([CarReads.dtcPresent]). */
+    @Volatile private var nowCount: Int? = null
 
     /** The car has this block and it has a list of codes to ask: only then is it polled. */
     val present: Boolean get() = block()?.dtcReq?.isNotEmpty() == true
@@ -663,14 +671,15 @@ class BlockClient(
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
     override val dtc get() = count
+    override val dtcNow get() = nowCount
 
     private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
     private var codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
     private val open = DiagReq(def.tx, bytes(0x10, 0xC0))
 
     override fun reset(now: Long) {
-        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null
-        ses = false; opened = false; codes = emptyList()
+        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null; nowCount = null
+        ses = false; opened = false; codes = emptyList(); statuses = emptyList()
         engine?.reset()
     }
 
@@ -726,9 +735,14 @@ class BlockClient(
         val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
         val list = b?.let { CarReads.dtcCodes(it) }
         if (b != null && list != null) {
-            val n = CarReads.dtcCount(b) ?: list.size
+            // the codes, not the records: S3000's 0638 comes as up to three records, one a status (mo-4580, 2026-12-20)
+            val st = CarReads.dtcStatuses(b) ?: emptyList()
+            val uds = (b[0].toInt() and 0xFF) == 0x59
+            val n = list.distinct().size
             ok(now); count = n; sig.put(def.signal, n)
+            nowCount = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.distinct().size
             codes = list
+            statuses = st
             readAt = System.currentTimeMillis()
             nextAt = now + intervalMs
         } else {
@@ -739,7 +753,7 @@ class BlockClient(
     /** The codes of the last read, named by the car file, and when ([readAt]); null: none read since the reset. */
     fun current(): ua.megaopen.companion.latest.Snap.Codes? {
         if (count == null) return null
-        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.map { ua.megaopen.companion.latest.Snap.Dtc(it, name(it).orEmpty(), 0) })
+        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.mapIndexed { i, c -> ua.megaopen.companion.latest.Snap.Dtc(c, name(c).orEmpty(), statuses.getOrElse(i) { 0 }) })
     }
 
     /** When [codes] were read (wall clock). */
@@ -747,7 +761,9 @@ class BlockClient(
         private set
 
     /** The codes as the log says them, named by the car file (else DDT): `0235 DF004 <text>, 2502 Alternateur`; "" none. */
-    fun codesText(): String = codes.joinToString(", ") { c -> c + (name(c)?.let { " $it" } ?: "") }
+    fun codesText(): String = codes.distinct().joinToString(", ") { c ->
+        c + (name(c)?.let { " $it" } ?: "") + " (" + codes.indices.filter { codes[it] == c }.joinToString(" ") { "%02X".format(statuses.getOrElse(it) { 0 }) } + ")"
+    }
 
     /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
     private fun name(c: String): String? = block()?.names?.get(c) ?: ddtName(c)

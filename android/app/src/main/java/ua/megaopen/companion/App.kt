@@ -218,7 +218,7 @@ class AppGraph(app: Application) {
             poller.sources.map { l ->
                 l.firstOrNull { it.id.startsWith("blk_") && (it.dtc ?: 0) > 0 }?.let { s ->
                     val tx = s.ecu.orEmpty()
-                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx)
+                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx, s.dtcNow ?: 0)
                 }
             }.distinctUntilChanged(),
         ) { v ->

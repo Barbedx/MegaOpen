@@ -23,8 +23,10 @@ object Sources {
         val intervals: List<Long> = emptyList(),
         /** A warning to show beside the switch, the board's key (`cluster_reboot`); null for none. */
         val warn: String? = null,
-        /** The fault codes in the block's last 17 FF 00 (the other blocks), null before one. */
+        /** The different fault codes in the block's last 17 FF 00 (the other blocks), null before one. */
         val dtc: Int? = null,
+        /** Of [dtc], the codes whose fault is there now; the rest are only stored. */
+        val dtcNow: Int? = null,
         val state: String,
         val agoMs: Long?,
         /** Frames a second, the broadcast only. */

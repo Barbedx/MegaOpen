@@ -269,7 +269,7 @@ class Poller(
             if (stateOf.put(c.id, c.state) != c.state && c.state != "live") say("poll: ${c.id} ${c.state} ${c.lastWhy}".trimEnd())
             if (c is BlockClient && c.dtc != null) {
                 val t = c.codesText()
-                if (codesOf.put(c.id, t) != t) say("poll: ${c.id} codes ${c.dtc}" + if (t.isEmpty()) "" else ": $t")
+                if (codesOf.put(c.id, t) != t) say("poll: ${c.id} codes ${c.dtc}, now ${c.dtcNow}" + if (t.isEmpty()) "" else ": $t")
             }
             publish(now)
             shownAt = now

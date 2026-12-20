@@ -2,6 +2,7 @@ package ua.megaopen.companion.ui.overview
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.megaopen.companion.board.BoardConnection.State
 import ua.megaopen.companion.car.CarLook
@@ -36,6 +37,18 @@ class AttentionTest {
         assertEquals(listOf("ВПОРСКУВАННЯ", 2, "7E0"), listOf(a.what, a.count, a.block))
         assertEquals(Attention.Kind.NoBoard, attention(State.Waiting, all, s, idle, false, faults = f)?.kind)
         assertEquals(Attention.Kind.Faults, attention(up, Permissions.Status(emptySet()), s, idle, true, journalPending = true, faults = f)?.kind)
+    }
+
+    /** Codes only stored (no fault there now, no lamp) are said quietly; one there now is a fault (owner, 2026-12-20). */
+    @Test fun storedCodesAreNotFaultsNow() {
+        val stored = attention(up, all, s, idle, false, faults = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 0))!!
+        assertTrue(stored.storedOnly)
+        assertEquals(listOf(2, 0), listOf(stored.count, stored.now))
+        val now = attention(up, all, s, idle, false, faults = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 1))!!
+        assertEquals(Attention.Kind.Faults, now.kind)
+        assertTrue(!now.storedOnly)
+        assertEquals(1, now.now)
+        assertTrue(!attention(State.Waiting, all, s, idle, false)!!.storedOnly)
     }
 
     /** The board is up and the car was never scanned: the poller reads no block, the line leads to «Діагностика». */
