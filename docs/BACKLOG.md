@@ -17,6 +17,16 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-20 — The stop record (#488) is not yet proven on the car.** Its
+  16 reads/s ran only against a simulated engine (Companion in the emulator,
+  no boards on the desk); how the real S3000 takes them, and whether the head
+  unit keeps the pace while its screen goes off (gaps of 150-670 ms after the
+  stop of 2026-12-19 18:04), only the first drives say: `stop-record:` lines
+  in `hu-*/log-*.txt`. Where: `diag/poll/StopRecord.kt`.
+- **2026-12-20 — `tools/avd_bench.py` names a JDK that is gone**
+  (`jdk-21.0.8`; the PC has `jdk-21.0.13.1`), so `--build` fails; and the
+  emulator dies (exit 139) while the app draws its 3D scene, even with
+  `swiftshader_indirect`: the app has to be sent to the background (HOME).
 - **2026-12-17 — `key_on` and `key_acc` (0x60D) are still `DF_HYPOTHESIS`; the X84 matrix
   names both bits.** `v84.05` (ddt-db `ecu.zip`), UCH_GeneralStatus: b2.5/1 «Etat distribution
   APC (copie)» is the row's bit 10 (`key_on`), b2.6/1 «Etat alimentation by UCH», SERV ON, is

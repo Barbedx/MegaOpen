@@ -213,6 +213,37 @@ class BoardLogsTest {
     }
 
     /**
+     * mo-4580 boots 2171, 2175, 2177: the bus slept, the newest segment never closed, and the board
+     * lost its power 5 min later with the engine's stop in it. A segment that stood still for a
+     * pass goes as it is, once; grown and closed, the whole one replaces it.
+     */
+    @Test fun theOpenCanSegmentGoesOnceTheBusIsQuiet() = runTest {
+        val store = MapStore(tok = "t", dev = "mo-8428").also { it.on += Cloud.Cat.Can }
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, Outbox(root, backgroundScope, cloud, {}), {})
+        store.notes["ring:mo-8428:${Mo.RING_CAN}"] = "5:5:0"
+        val b = Board(5, mutableMapOf(5L to canSeg("driving")))
+        suspend fun pass() = logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false)
+        val f = File(root, "can/mo-8428/boot-00005/can-000005.bin")
+        pass()
+        assertTrue(!f.exists())                                  // it grew in this pass: the bus lives
+        b.segs[5] = canSeg("driving, then the stop")
+        pass()
+        assertTrue(!f.exists())
+        pass()
+        assertEquals("driving, then the stop", f.readBytes().let { String(it, 80, it.size - 80) })
+        assertEquals(f.length().toInt(), segLen(f.readBytes()))
+        assertTrue(b.acks.none { it == "ring ${Mo.RING_CAN} 5" })   // still the board's: not acked
+        f.delete(); pass()
+        assertTrue(!f.exists())                                  // once for a length
+        b.segs[5] = canSeg("driving, then the stop, then awake"); b.segs[6] = canSeg("next")
+        pass()
+        assertEquals("driving, then the stop, then awake", f.readBytes().let { String(it, 80, it.size - 80) })
+        assertTrue("ring ${Mo.RING_CAN} 5" in b.acks)
+    }
+
+    /**
      * mo-4580 boot 2151: the app took CAN segments 0..156 for its own record while the cloud's CAN
      * was off (acked), then the cloud came on and only 157..226 reached GitHub. Now what the record
      * still keeps of the boot goes once the cloud's CAN is on, once.

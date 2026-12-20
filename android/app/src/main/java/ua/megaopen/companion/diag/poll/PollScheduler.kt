@@ -20,6 +20,8 @@ class PollScheduler(
     private val skip: (PollClient) -> Boolean = { false },
     /** The board refused a request for a silent bus (`obd_quiet`) at this time: ignition off, the ECUs asleep. */
     private val onQuiet: (Long) -> Unit = {},
+    /** The one client asked now, the others waiting (the engine's stop record), null: all in turn. */
+    private val only: () -> PollClient? = { null },
 ) {
     class Pick(val client: PollClient, val req: DiagReq)
 
@@ -36,8 +38,9 @@ class PollScheduler(
     fun next(now: Long): Pick? {
         if (out != null || now < holdUntil) return null
         held = ""
+        val one = only()
         for (c in clients) {
-            if (skip(c)) continue
+            if (skip(c) || one != null && c !== one) continue
             val r = c.due(now) ?: continue
             return Pick(c, r).also { out = it }
         }

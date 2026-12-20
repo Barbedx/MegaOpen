@@ -123,8 +123,10 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             say("board logs: ${gapNote(device, h, ring, gap).trim()}")
         }
         cloud.setNote(key, c.text())
+        var grew = false
         while (true) {
-            val (seg, _) = RingPlan.next(c, info) ?: return
+            val (seg, _) = RingPlan.next(c, info) ?: return if (ring == Mo.RING_CAN && !grew) tail(port, device, h, c) else Unit
+            grew = true
             val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
             // The part file is what the app holds of this segment, so the pull resumes at its length,
             // not at the note's offset: the two are written apart, and a kill between them (or a
@@ -184,6 +186,24 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             if (!closed && r.isEmpty()) return
         }
     }
+
+    /**
+     * The newest CAN segment stopped growing for a whole pass: the bus sleeps, and the board may
+     * lose its power before the segment is ever closed (a segment closes only when full). A copy
+     * goes now, once for each length; the whole one replaces it if the car wakes. Without it the
+     * last seconds of a drive, the engine's stop, never came (mo-4580 boots 2171, 2175, 2177; #488).
+     */
+    private suspend fun tail(port: Call, device: String, h: Mo.Hello, c: RingPlan.Cursor) {
+        if (!cloudCan() || c.off <= RingPlan.CAN_HEADER || tailSent[device] == c) return
+        val part = File(dir, "$device/${RingPlan.name(Mo.RING_CAN, h.boot, c.seg)}")
+        if (withContext(Dispatchers.IO) { part.length() } != c.off) return
+        header(port, Mo.RING_CAN, c.seg, part)
+        outbox.add(Cloud.Cat.Can, device, RingPlan.name(Mo.RING_CAN, h.boot, c.seg), withContext(Dispatchers.IO) { part.readBytes() })
+        tailSent[device] = c
+    }
+
+    /** The open CAN segment's copy already sent ([tail]), by board. */
+    private val tailSent = HashMap<String, RingPlan.Cursor>()
 
     private fun cloudCan() = Cloud.Cat.Can in cloud.config.on
 
