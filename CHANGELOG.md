@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.11] - 2026-12-20
+
+Companion only: the board stays on 2.0.9 (no board image in this release).
+
 ### Fixed
 - **«INJECTION: fault codes 4» with no fault there** (the car, 2026-12-20: «чого помилки показує, хоч нема ніяких?»): the line counted the records of `17 FF 00`, and the S3000 gives `0638` as three stored records (DE, C1, CA) beside `2502` (6E). It now counts different codes and splits those there now (status bit 0x20 «panne présente», DDT S3000_A791 StatusDTC; UDS: bit 0 testFailed) from those only stored: red «faults now N», grey «stored codes N». «Моніторинг» says both; the log line gives each code's statuses; LATEST.md's table gets the real status byte (was always 0x00).
 
