@@ -21,7 +21,7 @@ class StopRecordTest {
     private val reads = listOf("21A0", "21A1", "21A2", "21A3", "21A6", "21A7").map { DdtAsset.req(file, it) }
 
     /** Another block, always due: it must wait while the record runs. */
-    private class Other : PollClient("other", 0x744) {
+    class Other : PollClient("other", 0x744) {
         val req = DiagReq(0x744, byteArrayOf(0x21, 0xC1.toByte()))
         override val signals = emptyList<String>()
         private var nextAt = 0L
@@ -31,7 +31,7 @@ class StopRecordTest {
     }
 
     /** The car and the poller's loop on one clock; [rtt] a request's round trip. */
-    private inner class Car {
+    inner class Car {
         var now = 0L
         var rpm = 800
         var key = true
@@ -40,14 +40,18 @@ class StopRecordTest {
         val asked = ArrayList<Pair<Long, DiagReq>>()
         val said = ArrayList<String>()
         val lines = ArrayList<String>()
+        /** The start's record (StartRecordTest): its own lines, apart from the stop's. */
+        val startSaid = ArrayList<String>()
+        val startLines = ArrayList<String>()
         var carRpm: Double? = 800.0
         val watch = EngineWatchClient { reads }.also {
-            it.rpm = { carRpm }; it.stop.rpm = { carRpm }
+            it.rpm = { carRpm }; it.stop.rpm = { carRpm }; it.start.rpm = { carRpm }
             it.stop.say = { s -> said += s }; it.stop.line = { s -> lines += s }
+            it.start.say = { s -> startSaid += s }; it.start.line = { s -> startLines += s }
             it.configure(true, 250L, 0, sink)
         }
         val other = Other().also { it.configure(true, null, 0, sink) }
-        val sched = PollScheduler(listOf(other, watch), only = { watch.takeIf { it.stop.active } })
+        val sched = PollScheduler(listOf(other, watch), only = { watch.takeIf { it.recording } })
 
         private fun answer(q: DiagReq): DiagReply = reply(q) ?: when (q.hex) {
             "10C0" -> DiagReply.Ok(DdtAsset.bytes("50C0"), 0x7E8)
@@ -65,12 +69,12 @@ class StopRecordTest {
             while (now < until) {
                 each()
                 val p = sched.next(now)
-                if (p == null) { now += if (watch.stop.active) Poller.RECORD_IDLE_MS else Poller.IDLE_MS; continue }
+                if (p == null) { now += if (watch.recording) Poller.RECORD_IDLE_MS else Poller.IDLE_MS; continue }
                 val at = now
                 asked += at to p.req
                 val r = if (p.req.tx == 0x7E0) answer(p.req) else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()), 0x764)
                 now += if (r is DiagReply.Timeout) (p.req.timeoutMs.takeIf { it > 0 } ?: 1000).toLong() else rtt
-                if (p.req.tx == 0x7E0) watch.stop.heard(p.req, r, at, now)
+                if (p.req.tx == 0x7E0) { watch.start.heard(p.req, r, at, now); watch.stop.heard(p.req, r, at, now) }
                 sched.done(r, now, sink)
             }
         }
@@ -244,7 +248,7 @@ class StopRecordTest {
     }
 
     @Test fun nothingIsMadeUpAfterAGap() {
-        val s = StopRecord { 0L }
+        val s = EngineRecord(EngineRecord.Kind.STOP) { 0L }
         val a0 = DiagReq(0x7E0, DdtAsset.bytes("21A0"))
         s.heard(a0, DiagReply.Ok(DdtAsset.bytes("61A00000000000000320"), 0x7E8), 0, 5)
         s.heard(a0, DiagReply.Ok(DdtAsset.bytes("61A00000000000000000"), 0x7E8), 10, 15)
@@ -252,7 +256,7 @@ class StopRecordTest {
         val first = s.due(15)!!
         s.heard(first, DiagReply.Ok(DdtAsset.bytes("61A2"), 0x7E8), 15, 1_000)      // a second lost on the link
         assertTrue(s.due(1_000) !== first)                                          // its eight slots are dropped
-        assertNull(StopRecord().due(0))
+        assertNull(EngineRecord(EngineRecord.Kind.STOP).due(0))
         assertSame(first, s.due(1_016)!!.takeIf { it === first } ?: run {
             var q: DiagReq
             do { q = s.due(1_016)!!; if (q !== first) s.heard(q, DiagReply.Ok(DdtAsset.bytes("61A7"), 0x7E8), 1_016, 1_016) } while (q !== first)

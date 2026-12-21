@@ -375,8 +375,12 @@ class EngineWatchClient(
     val notes = ReadNotes()
     var onNote: (String) -> Unit = {}
 
-    /** The engine's stop read closely ([StopRecord]): while it runs its reads replace the cycle. */
-    val stop = StopRecord()
+    /** The engine's start and stop read closely ([EngineRecord]): while one runs its reads replace the cycle. */
+    val start = EngineRecord(EngineRecord.Kind.START)
+    val stop = EngineRecord(EngineRecord.Kind.STOP)
+    val records = listOf(stop, start)
+    /** A record runs: only its reads go. */
+    val recording: Boolean get() = stop.active || start.active
 
     /** The reads of the cycle under way ([pick]); a cycle: A0, A1, A2, A6 when due, one of the rest. */
     private val cycle = ArrayDeque<Ddt.Request>()
@@ -413,7 +417,7 @@ class EngineWatchClient(
 
     override fun reset(now: Long) {
         nextAt = now; outstanding = false; out = null
-        sesOut = null; ses.reset(); stop.reset(now)
+        sesOut = null; ses.reset(); records.forEach { it.reset(now) }
         misfire.linkReset(); cycle.clear(); cycles = 0; hotUntil = 0; notes.reset(); misfireDue = false; restDue = false; misfireWait = 0; restWait = 0; cycleAt = 0
     }
 
@@ -493,7 +497,7 @@ class EngineWatchClient(
      * reply ([done]).
      */
     override fun due(now: Long): DiagReq? {
-        if (!on) stop.end(now, "switched off")
+        if (!on) records.forEach { it.end(now, "switched off") }
         if (!on || outstanding) return null
         val start = starting(now)
         if (ses.blocked(now, start)) return null
@@ -501,8 +505,9 @@ class EngineWatchClient(
         // the session first: opened before a read, tester present between reads (whatever the interval)
         ses.need(now)?.let { if (it === EngineSession.TP || !waiting) { sesOut = it; outstanding = true; return it } }
         if (waiting) return null
-        val rec = stop.due(now)
-        if (stop.active) {
+        // the stop before the start: a stop inside the start's 10 s ends the start (its reply) and records itself
+        val rec = stop.due(now) ?: if (stop.active) null else this.start.due(now)
+        if (recording) {
             if (rec == null) return null
             outstanding = true
             askedAt = now
@@ -525,7 +530,7 @@ class EngineWatchClient(
             if (!ses.session(req, r, now, starting(now))) sessionState(ses, now)
             return
         }
-        if (stop.owns(req)) {
+        if (records.any { it.owns(req) }) {
             outstanding = false
             ses.read(r, now, start = true)                  // its own safeguard ends it: no round of the session's
             nextAt = now + GAP_MS

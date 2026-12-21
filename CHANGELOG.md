@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.12] - 2026-12-21
+
+Companion only: the board stays on 2.0.9 (no board image in this release).
+
+### Added
+- **The engine's start read closely** (owner, form #510: the Check Injection shows at the start, and the full rotation of the engine's frames needs a minute or two): for 10 s from the first reply that says the engine runs (the board and the app come up with the head unit, after the crank), the same reads as the stop's record at the same rates: throttle `21A2` 8 a second, `21A1` 3, the spring and learning bits `21A7` and `21A0` 2 each, the codes `17FF00` 1; each reply a line `start-record +0.125 ... 21A2 rtt 9: 61A2...` in the app's log, a start and an end line with why. Once a run; a stop inside it hands over to the stop's record, a restart or a new link with the engine running records again; the same safeguards (slower twice on failures or slow replies, then over). `diag/poll/EngineRecord.kt` (the stop's record, `StopRecord.kt` before, is its other kind).
+
 ## [2.0.11] - 2026-12-20
 
 Companion only: the board stays on 2.0.9 (no board image in this release).

@@ -90,7 +90,7 @@ class Poller(
         skip = { skip(it.ecu) },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
         onQuiet = { quiet(it) },
-        only = { engine.takeIf { it.stop.active } },
+        only = { engine.takeIf { it.recording } },
     )
 
     /** The ignition is off (a silent bus, or 0x60D): the engine starts over and the trip's misfires end, once. */
@@ -120,9 +120,7 @@ class Poller(
             _misfires.tryEmit(it)
         }
         engine.onNote = { record(it) }
-        engine.stop.rpm = rpm
-        engine.stop.line = { record(it) }
-        engine.stop.say = { say(it) }
+        for (r in engine.records) { r.rpm = rpm; r.line = { record(it) }; r.say = { say(it) } }
         engine.readIds = { "engine" in ids() }
         for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
     }
@@ -243,10 +241,12 @@ class Poller(
         while (true) {
             var now = clock()
             apply(now)
-            engine.stop.tick(now)
-            if (engine.stop.active && skip(engine.ecu)) engine.stop.end(now, "a tester has the engine")
+            for (r in engine.records) {
+                r.tick(now)
+                if (r.active && skip(engine.ecu)) r.end(now, "a tester has the engine")
+            }
             if (keyOff()) {
-                engine.stop.end(now, "obd_key_off")
+                engine.records.forEach { it.end(now, "obd_key_off") }
                 // nothing to the car while it sleeps; told as a silent bus every KEY_OFF_TICK_MS
                 if (now - keyOffAt >= KEY_OFF_TICK_MS) { keyOffAt = now; quiet(now) }
                 if (now - shownAt >= 1000) { publish(now); shownAt = now }
@@ -256,14 +256,15 @@ class Poller(
             val p = sched.next(now)
             if (p == null) {
                 if (now - shownAt >= 1000) { publish(now); shownAt = now }
-                delay(if (engine.stop.active) RECORD_IDLE_MS else IDLE_MS)
+                delay(if (engine.recording) RECORD_IDLE_MS else IDLE_MS)
                 continue
             }
             val askedAt = now
             val r = port.request(p.req)
             now = clock()
             book.now = now
-            if (p.req.tx == EngineWatchClient.TX) engine.stop.heard(p.req, r, askedAt, now)
+            // the start's first: a stop in its 10 s ends it before the stop's own record begins
+            if (p.req.tx == EngineWatchClient.TX) { engine.start.heard(p.req, r, askedAt, now); engine.stop.heard(p.req, r, askedAt, now) }
             sched.done(r, now, book)
             val c = p.client
             if (stateOf.put(c.id, c.state) != c.state && c.state != "live") say("poll: ${c.id} ${c.state} ${c.lastWhy}".trimEnd())
@@ -317,7 +318,7 @@ class Poller(
         /** The sources that read identities ([blockOf]'s switch in «Опитування блоків»): all but the engine's codes and the DDT watch. */
         fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         const val IDLE_MS = 50L
-        /** The loop's pace while the engine's stop is recorded (16 requests a second do not fit in [IDLE_MS] steps). */
+        /** The loop's pace while the engine's start or stop is recorded (16 requests a second do not fit in [IDLE_MS] steps). */
         const val RECORD_IDLE_MS = 5L
         /** With the key off: the loop's pace, and how often it counts as a silent bus (the board's refusals came every 2 s). */
         const val KEY_OFF_IDLE_MS = 250L

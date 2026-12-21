@@ -4,7 +4,16 @@ import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 
 /**
- * The engine's stop, read closely (#488: DF079 / 0638 "spring check" is stored within half a second
+ * The engine's start or stop read closely ([kind]).
+ *
+ * [Kind.START] (owner, form #510, 2026-12-21: the Check Injection shows at the start, and the
+ * full rotation needs a minute or two): from the first reply that says the engine runs (the
+ * app sees it: the board comes up with the head unit, after the crank) for [START_MS], the same
+ * reads at the same rates, every reply a line (`start-record ...`). It ends early at a stop (the
+ * stop's own record takes over) and on the same safeguards; a new link with the engine running
+ * starts one too.
+ *
+ * [Kind.STOP]: the engine's stop, read closely (#488: DF079 / 0638 "spring check" is stored within half a second
  * of the stop, and the ordinary round read the throttle 3 times a second then and `21 A7`, the
  * spring bit, never): from the ignition going off (`21 A1` +APC) or the rpm reaching zero, until
  * [AFTER_STOP_MS] after zero, only [PLAN] is read, everything else waits. Reads only; no session
@@ -17,9 +26,11 @@ import ua.megaopen.companion.diag.DiagReq
  * time, so a board that loses its power loses nothing already read.
  *
  * [heard] gets every reply of the engine's, whoever asked; times are the poller's monotonic ms,
- * [wall] the log's. Pure: StopRecordTest.
+ * [wall] the log's. Pure: StopRecordTest, StartRecordTest.
  */
-class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
+class EngineRecord(val kind: Kind, private val wall: () -> Long = System::currentTimeMillis) {
+    enum class Kind(val word: String) { START("start-record"), STOP("stop-record") }
+
     private class Slot(val req: DiagReq, val everyMs: Long) { var at = 0L }
 
     private val slots = PLAN.map { (b, ms) -> Slot(DiagReq(EngineWatchClient.TX, b, TIMEOUT_MS), ms) }
@@ -32,7 +43,7 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
 
     var active = false
         private set
-    /** The engine ran and nothing was recorded since. */
+    /** STOP: the engine ran and nothing was recorded since. START: the engine was seen running (a start is recorded once). */
     private var armed = false
     private var startedAt = 0L
     /** When a reply first said rpm 0 (NONE: not yet). */
@@ -59,6 +70,10 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
         if (!active) return
         val r = rpm()
         if (r == 0.0) carZero = true
+        if (kind == Kind.START) {
+            if (now - startedAt >= START_MS) end(now, "done")
+            return
+        }
         when {
             zeroAt != NONE && carZero && r != null && r > 0 -> end(now, "engine turns again")
             zeroAt != NONE && now - zeroAt >= AFTER_STOP_MS -> end(now, "done")
@@ -75,6 +90,7 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
         }
         val speed = if (b != null && b.size >= 10 && b[0] == A.toByte() && b[1] == 0xA0.toByte()) u(b, 8) shl 8 or u(b, 9) else null
         val apc = if (b != null && b.size >= 3 && b[0] == A.toByte() && b[1] == 0xA1.toByte()) u(b, 2) and 0x80 != 0 else null
+        if (kind == Kind.START) return heardStart(req, r, speed, apc, askedAt, now)
         if (!active) {
             if (speed != null && speed > EngineWatchClient.RUNNING_RPM) armed = true
             if (armed && (speed == 0 || apc == false)) start(now, if (speed == 0) "rpm 0" else "ignition off")
@@ -92,11 +108,30 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
         judge(r, now - askedAt, now)
     }
 
+    private fun heardStart(req: DiagReq, r: DiagReply, speed: Int?, apc: Boolean?, askedAt: Long, now: Long) {
+        if (!active) {
+            if (speed == 0 || apc == false) armed = false
+            if (speed != null && speed > EngineWatchClient.RUNNING_RPM && !armed) {
+                armed = true
+                start(now, "engine running, $speed rpm")
+                write(req, r, askedAt, now)
+            }
+            return
+        }
+        when {
+            speed == 0 -> { armed = false; return end(now, "engine stopped") }
+            apc == false -> { armed = false; return end(now, "ignition off") }
+            r is DiagReply.Lost -> return end(now, "link lost (${r.why})")
+            r is DiagReply.Refused && (r.name == PollScheduler.KEY_OFF || r.name == PollScheduler.QUIET) -> return end(now, r.name)
+        }
+        judge(r, now - askedAt, now)
+    }
+
     /** One reply as a line: since the start, the wall clock, the request, its round trip, the whole reply or its refusal. */
     private fun write(req: DiagReq, r: DiagReply, askedAt: Long, now: Long) {
         replies++
         val at = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(wall()))
-        line("stop-record %+.3f %s %s rtt %d: ".format(java.util.Locale.ROOT, (now - startedAt) / 1000.0, at, req.hex, now - askedAt) +
+        line("${kind.word} %+.3f %s %s rtt %d: ".format(java.util.Locale.ROOT, (now - startedAt) / 1000.0, at, req.hex, now - askedAt) +
             ((r as? DiagReply.Ok)?.bytes?.let(::hex) ?: PollClient.whyOf(r)))
     }
 
@@ -110,22 +145,23 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
         slowRow = 0
         if (slower >= SLOWEST) return end(now, "ECU or link in trouble ($why)")
         slower++
-        say("stop-record: slower, 1/${1 shl slower} of the pace ($why) at %+.3f s".format(java.util.Locale.ROOT, (now - startedAt) / 1000.0))
+        say("${kind.word}: slower, 1/${1 shl slower} of the pace ($why) at %+.3f s".format(java.util.Locale.ROOT, (now - startedAt) / 1000.0))
     }
 
     private fun start(now: Long, why: String) {
-        active = true; armed = false
+        active = true
+        if (kind == Kind.STOP) armed = false             // START keeps it: once a run
         startedAt = now; zeroAt = NONE; apcOff = false; carZero = false
         slower = 0; slowRow = 0; replies = 0; failures = 0
         slots.forEach { it.at = now }
-        say("stop-record: start ($why): " + PLAN.joinToString { (b, ms) -> hex(b) + " every $ms ms" } + ", reads only")
+        say("${kind.word}: start ($why): " + PLAN.joinToString { (b, ms) -> hex(b) + " every $ms ms" } + ", reads only")
     }
 
     /** Over, whatever it is doing; nothing when it does not run. */
     fun end(now: Long, why: String) {
         if (!active) return
         active = false
-        say(("stop-record: end ($why) after %.3f s, $replies replies, $failures failed" + if (zeroAt == NONE) ", rpm 0 not seen" else ", rpm 0 at %+.3f s")
+        say(("${kind.word}: end ($why) after %.3f s, $replies replies, $failures failed" + if (kind == Kind.START) "" else if (zeroAt == NONE) ", rpm 0 not seen" else ", rpm 0 at %+.3f s")
             .format(java.util.Locale.ROOT, (now - startedAt) / 1000.0, (zeroAt - startedAt) / 1000.0))
     }
 
@@ -141,6 +177,8 @@ class StopRecord(private val wall: () -> Long = System::currentTimeMillis) {
             PollClient.bytes(0x21, 0xA0) to 500L,
             PollClient.bytes(0x17, 0xFF, 0x00) to 1000L,
         )
+        /** How long a start is recorded from the first reply that says the engine runs. */
+        const val START_MS = 10_000L
         /** How long after the rpm reached zero. */
         const val AFTER_STOP_MS = 5_000L
         /** The whole record at most (the ignition off and the engine never at zero). */
