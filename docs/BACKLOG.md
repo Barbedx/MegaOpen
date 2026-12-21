@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-21 — 0x215 carries the alternator, and it is live; the note «DF
+  100 % / rotor 12.04 A is its unregulated value» is wrong (#515).** X84
+  matrix (`../ddt-db/ecu.zip`, `v84.05.json`, frame `0215`
+  `UPC_Fast_Frame`): «Borne DF_84» byte 1 (0.390625 %), «InfoIRotor_84»
+  byte 3 (0.0472 A), «Numéro alternateur» byte 4 low nibble. In the car's
+  rings (`mo-4580`, 22.11 - 20.12, six units read): `FF`/`FF` only with the
+  engine stopped (taken as "no value"; the matrix does not say so); running,
+  DF 32-41 % and 1.3-1.8 A as a drive's median (20.12 16:29: 35 %, 1.5 A at
+  13.43 V), up to 99 % / 4.5 A on 13.12; alternator number 4 (LIE150). The
+  earlier entry on `0x35D` (the heater) quotes the stopped value. The page
+  decodes both (`web/diag/js/decode.js` EXTRA: `alt_df`, `alt_rotor`); the
+  board's table (`decode_defaults.inc`) has only neutral and reverse of 0x215.
 - **2026-12-21 — `2502` «Alternateur» is there at every start; charging sits
   at the low edge since the first log (#515).** Every `17 FF 00` reply since
   the first one read (16.12 16:09:34, `57 05 .. 25 02 6E ..`) holds `2502`.
