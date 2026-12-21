@@ -5,6 +5,7 @@
 import { GitHubSource, FilesSource, DevSource, forgetAll } from "./source.js";
 import { inventory, build, loadUnit, loadRun, dur } from "./model.js";
 import { Series } from "./decode.js";
+import { healthView } from "./healthui.js";
 import { Timeline, clock, day, fmt, unitOf, isDigital, phoneLayout } from "./chart.js";
 import { Pivot, LogView, parseFilter, pivotRows, pivotCsv } from "./table.js";
 import { TrackMap } from "./map.js";
@@ -128,18 +129,29 @@ async function loadMore({ count = BOOTS_FIRST, from = 0 } = {}) {
     status("Декодую…");
     await new Promise(r => setTimeout(r));
     if (!st.read.size) { status(`У папці ${st.board.name} немає ні кільця CAN, ні захоплень: нічого показати.`, { err: true }); return; }
-    rebuild();
     const left = units.filter(u => !st.read.has(u.id)).length;
+    rebuild(left ? $("older").onclick : null);
     $("older").disabled = !left;
     $("older").textContent = left ? `Старіші… (${left})` : "Усе прочитано";
     status("");
 }
 
-function rebuild() {
+let health;
+function rebuild(older) {
     const first = !st.ds;
     const keep = tl && st.ds ? [tl.t0, tl.t1] : null;
     st.ds = build(st.table, [...st.read.values()], [...st.runs.values()]);
     for (const spec of st.raw) addRaw(spec, false);
+    health?.destroy();
+    health = healthView(st.ds, st.table.health, tr => {
+        if (phone.matches) showTab("chart");
+        zoomTrip(tr);
+        setMarker(tr.start);
+    }, s => {
+        if (phone.matches) { showTab("chart"); $("health").open = false; }
+        tl.setView(s.t0 - 5000, s.t1 + 5000);
+        setMarker(s.t0);
+    }, older);
     tl.setData(st.ds);
     map.set(st.ds.track, st.ds.lanes.filter(l => l.id === "misfire" || l.id === "mil").flatMap(l => l.items));
     const h = readHash();
@@ -199,6 +211,7 @@ function renderTrips() {
         const d = el("button", "trip");
         d.dataset.id = tr.id;
         const title = el("span", "t1", `${clock(tr.start).slice(0, 5)} – ${clock(tr.end).slice(0, 5)}`);
+        title.prepend(health.badge(tr));
         title.append(el("span", "date", day(tr.start)));
         d.append(title);
         const parts = [dur(tr.end - tr.start)];
@@ -226,10 +239,14 @@ function zoomTrip(tr) { const p = Math.max(15000, (tr.end - tr.start) * 0.03); t
 function markTrip() {
     if (!tl || !st.ds) return;
     const mid = (tl.t0 + tl.t1) / 2;
+    let active;
     for (const d of $("trips").children) {
         const tr = st.ds.trips.find(t => t.id === d.dataset.id);
-        d.classList?.toggle("on", !!tr && tr.start <= mid && tr.end >= mid && tl.t1 - tl.t0 < (tr.end - tr.start) * 3);
+        const selected = !!tr && tr.start <= mid && tr.end >= mid && tl.t1 - tl.t0 <= Math.max(tr.end - tr.start + 30000, (tr.end - tr.start) * 3);
+        d.classList.toggle("on", selected);
+        if (selected) active = tr;
     }
+    health?.select(active);
 }
 function stepTrip(dir) {
     const mid = (tl.t0 + tl.t1) / 2, trips = st.ds.trips;
@@ -470,7 +487,7 @@ function markerInView() {
 }
 
 function showTab(name) {
-    if (!["pivot", "log", "map", "data"].includes(name)) name = phone.matches ? "chart" : "pivot";
+    if (!["pivot", "log", "map", "health", "data"].includes(name)) name = phone.matches ? "chart" : "pivot";
     st.tab = name;
     st.hover = tl.hover = null;
     tl.tip.hidden = true;
@@ -479,7 +496,7 @@ function showTab(name) {
         b.classList.toggle("on", b.dataset.tab === name);
         b.setAttribute("aria-pressed", String(b.dataset.tab === name));
     }
-    for (const t of ["pivot", "log", "map", "data"]) $("tab-" + t).hidden = t !== name;
+    for (const t of ["pivot", "log", "map", "health", "data"]) $("tab-" + t).hidden = t !== name;
     refreshPivot(); refreshLog(); map.draw(); tl.draw(); renderValues(); writeHash();
 }
 
@@ -614,6 +631,7 @@ function openDialog(err) {
 
 async function start() {
     st.table = await (await fetch("data/signals.json")).json();
+    st.table.health = await (await fetch("data/health-rules.json")).json();
     st.table.ddt = await (await fetch("data/ddt.json")).json();
     tl = new Timeline($("timeline"), {
         onView, onHover: t => { st.hover = t; renderValues(); },

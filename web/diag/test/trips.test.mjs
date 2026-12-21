@@ -1,3 +1,4 @@
+import { table } from "./helpers.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Series } from "../js/decode.js";
@@ -52,7 +53,7 @@ test("the tank sloshes +-5 L and that is not a refuel; 20 L standing is", () => 
 
 test("voltage dips: under 11.5 V until back at 12.0 V", () => {
     const m = series({ batt_v: s => (s >= 10 && s < 13 ? 9.5 : s >= 13 && s < 20 ? 11.8 : s >= 50 && s < 52 ? 11.2 : 12.6) }, 80);
-    const d = voltageDips(m.get("batt_v"));
+    const d = voltageDips(m.get("batt_v"), table.health.timeline);
     assert.deepEqual(d.map(x => [x.t0 - T0, x.t1 - T0, x.min]), [[10000, 20000, 9.5], [50000, 52000, 11.2]]);
     assert.deepEqual(voltageDips(undefined), []);
 });

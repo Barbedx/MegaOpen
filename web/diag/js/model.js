@@ -167,6 +167,7 @@ export function build(table, boots, huRuns = []) {
         for (const text of r.gps) track = track.concat(parseGps(text));
     }
     for (const b of usable) {
+        decoder.diag.streams.clear();
         const off = b.offset;
         const firstReading = decoder.cabin.length;
         for (let k = 0; k < b.n; k++) {
@@ -268,7 +269,7 @@ export function build(table, boots, huRuns = []) {
         series.get(CABIN).samples = samples;
     }
     for (const tr of trips) Object.assign(tr, summarize(tr, series));
-    const lanes = makeLanes(series, events, f.refuels, trips, body, nodeSpans(decoder.seen));
+    const lanes = makeLanes(series, events.concat(decoder.diag.reads), f.refuels, trips, body, nodeSpans(decoder.seen), table.health?.timeline);
     let t0 = Infinity, t1 = -Infinity;
     for (const s of series.values()) { if (s.start < t0) t0 = s.start; if (s.end > t1) t1 = s.end; }
     for (const b of info) { if (b.start < t0) t0 = b.start; if (b.end > t1) t1 = b.end; }
@@ -276,11 +277,11 @@ export function build(table, boots, huRuns = []) {
 }
 
 const ENG = ["#5b6472", "#c9882b", "#2e9e5b", "#d4b21f"];          // off, stopping, running, cranking
-const WARN = [["batt_lamp", "заряд"], ["oil_press_sw", "тиск оливи"], ["fuel_low", "мало пального"], ["airbag_fault", "airbag"],
+export const WARN = [["batt_lamp", "заряд"], ["oil_press_sw", "тиск оливи"], ["fuel_low", "мало пального"], ["airbag_fault", "airbag"],
               ["roof_fault", "дах"], ["limp_551", "прапорець ЕБУ 0x551"], ["limp_181", "прапорець ЕБУ 0x181"]];
 
 /** The event lanes: [{id, label, items: [{t0, t1, color, text}]}]; t1 === t0 is a moment. */
-export function makeLanes(series, events, refuels, trips, body = [], nodes = []) {
+export function makeLanes(series, events, refuels, trips, body = [], nodes = [], timeline) {
     const lanes = [];
     const lane = (id, label, items) => { if (items.length) lanes.push({ id, label, items: items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.t0 - b.t0) }); };
     lane("trip", "Поїздки", trips.map(tr => ({ t0: tr.start, t1: tr.end, color: "#3b6fd4", text: "Поїздка " + tr.id.slice(5) })));
@@ -318,13 +319,13 @@ export function makeLanes(series, events, refuels, trips, body = [], nodes = [])
         warn.push({ t0: x.t0, t1: x.t1, color: "#e08a2b", text: `лампа MIL на щитку (${x.v}), ${dur(x.t1 - x.t0)}` });
     lane("warn", "Лампи й прапорці", warn);
 
-    lane("volt", "Провали напруги", voltageDips(series.get("batt_v")).map(x => {
+    lane("volt", "Провали напруги", voltageDips(series.get("batt_v"), timeline).map(x => {
         const crank = eng && [x.t0, (x.t0 + x.t1) / 2, x.t1].some(t => eng.at(t) === 3);
         return { t0: x.t0, t1: x.t1, color: crank ? "#8a7bd1" : "#c23bd4",
                  text: `до ${x.min.toFixed(2)} V, ${dur(x.t1 - x.t0)}${crank ? " (стартер)" : ""}` };
     }));
 
-    const pick = (id, colors) => events.filter(e => e.lane === id).map(e => ({ t0: e.t, t1: e.t, color: colors[e.kind] || "#7b8794", text: e.text, kind: e.kind }));
+    const pick = (id, colors) => events.filter(e => e.lane === id).map(e => ({ ...e, t0: e.t, t1: e.t, color: colors[e.kind] || "#7b8794", text: e.text, kind: e.kind }));
     lane("misfire", "Пропуски запалювання", pick("misfire", { misfire: "#e0392b" }));
     lane("dtc", "Коди несправностей", pick("dtc", { dtc: "#e0392b", dtc0: "#2e9e5b", clear: "#3b6fd4" }));
     lane("diag", "ЕБУ двигуна (плата)", pick("diag", { warn: "#e0392b", info: "#3b6fd4", state: "#7b8794" }));

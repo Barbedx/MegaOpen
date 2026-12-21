@@ -52,13 +52,17 @@ test("the tile address is OpenStreetMap's own, and the page lets it through with
 
 test("what would be deployed: the page's files only, and the check refuses the rest", t => {
     const tool = path.join(here, "..", "..", "..", "tools", "webdiag_deploy.py");
+    const s = spawnSync("py", ["-3", tool, "--selftest"], { encoding: "utf8" });
+    if (s.error) return t.skip("no Python launcher here");
     const out = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TEMP || "/tmp"), "webdiag-stage-"));
+    t.after(() => fs.rmSync(out, { recursive: true, force: true }));
     const r = spawnSync("py", ["-3", tool, "--out", out], { encoding: "utf8" });
-    if (r.error) return t.skip("no Python launcher here");
+    assert.ifError(r.error);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /nothing sent/);
     const files = fs.readdirSync(out, { recursive: true }).filter(f => fs.statSync(path.join(out, f)).isFile()).map(f => f.replace(/\\/g, "/")).sort();
-    assert.deepEqual(files.filter(f => !/^(js\/[a-z]+\.js|css\/app\.css|data\/(signals|ddt)\.json|index\.html|_headers)$/.test(f)), []);
+    assert.deepEqual(files.filter(f => !/^(js\/[a-z]+\.js|css\/app\.css|data\/(signals|ddt|health-rules)\.json|index\.html|_headers)$/.test(f)), []);
+    assert.ok(files.includes("data/health-rules.json"));
     // every module the page imports is in it
     for (const f of fs.readdirSync(path.join(here, "..", "js"))) assert.ok(files.includes("js/" + f), f + " is staged");
     const headers = fs.readFileSync(path.join(out, "_headers"), "utf8");
@@ -68,8 +72,6 @@ test("what would be deployed: the page's files only, and the check refuses the r
     // the page's own CSP (the meta tag) allows nothing the header does not
     const meta = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(path.join(out, "index.html"), "utf8"))[1];
     for (const part of meta.split(";").map(x => x.trim()).filter(Boolean)) assert.ok(headers.includes(part), part);
-    fs.rmSync(out, { recursive: true });
-    const s = spawnSync("py", ["-3", tool, "--selftest"], { encoding: "utf8" });
     assert.equal(s.status, 0, s.stdout);
     assert.equal((s.stdout.match(/^ok /gm) || []).length, 11);
     assert.match(s.stdout, /js\/app\.js: loads js\/ghost\.js, which does not go/);

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const table = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "signals.json"), "utf8"));
+table.health = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "health-rules.json"), "utf8"));
 table.ddt = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "ddt.json"), "utf8"));
 
 export function v1File(recs, { boot = 7, wallSec = 0, wallAtMs = 0, build = "test" } = {}) {

@@ -3,7 +3,7 @@
 // tools/latest_from_logs.py's, so a drive here is the same drive as on LATEST.md.
 
 export const SAMPLE_MS = 2000, RPM_ON = 400, SPEED_ON = 3, STILL_MS = 5 * 60000;
-export const DIP_V = 11.5, DIP_END_V = 12.0, REFUEL = 8.0, FUEL_WINDOW = 30;
+export const REFUEL = 8.0, FUEL_WINDOW = 30;
 
 const at = (series, name, t) => { const s = series.get(name); return s ? s.at(t) : null; };
 
@@ -98,21 +98,21 @@ export function states(s) {
     return out;
 }
 
-/** Voltage dips: under DIP_V until back at DIP_END_V. [{t0, t1, min}] */
-export function voltageDips(s) {
+/** Voltage dips: with hysteresis. [{t0, t1, min}] */
+export function voltageDips(s, rule) {
     const out = [];
     if (!s) return out;
     let cur = null;
     for (let i = 0; i < s.t.length; i++) {
         const v = s.v[i];
         if (Number.isNaN(v)) { if (cur) { out.push(cur); cur = null; } continue; }
-        if (v < DIP_V) {
+        if (v < rule.below) {
             if (!cur) cur = { t0: s.t[i], t1: s.t[i], min: v };
             if (v < cur.min) cur.min = v;
             cur.t1 = s.t[i];
         } else if (cur) {
             cur.t1 = s.t[i];
-            if (v >= DIP_END_V) { out.push(cur); cur = null; }
+            if (v >= rule.end) { out.push(cur); cur = null; }
         }
     }
     if (cur) out.push(cur);

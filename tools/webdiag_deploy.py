@@ -31,7 +31,8 @@ STAGE = os.path.join(ROOT, "dist", "web-diag-site")
 PROJECT = "megaopen-diag"
 
 # What the page is. A new file of the page is added here by name or it does not go.
-FILES = ["index.html", "css/app.css", "data/signals.json", "data/ddt.json",
+FILES = ["data/health-rules.json", "js/health.js", "js/healthui.js",
+         "index.html", "css/app.css", "data/signals.json", "data/ddt.json",
          "js/app.js", "js/body.js", "js/chart.js", "js/decode.js", "js/diagring.js", "js/logs.js", "js/map.js", "js/mocap.js",
          "js/model.js", "js/settings.js", "js/settingsui.js", "js/signals.js", "js/source.js", "js/table.js", "js/trips.js"]
 KINDS = {".html", ".css", ".js", ".json"}

@@ -126,6 +126,34 @@ input::placeholder { color: var(--dim); }
 .seg button { border: none; background: transparent; padding: 3px 10px; color: var(--dim); border-radius: 4px; }
 .seg button:hover { color: var(--text); }
 .seg .on { background: var(--active); color: var(--accent); }
+/* Trip health */
+#health { position: relative; flex: none; max-height: 45%; overflow: auto; background: var(--panel); border-bottom: 1px solid var(--line); }
+#health summary { cursor: pointer; padding: 4px 12px; font-weight: 650; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+#health summary span { margin-inline: 12px; }
+#health time, #health small, #tab-health small { color: var(--dim); font-size: 12px; font-weight: 400; }
+.condition { white-space: nowrap; font-weight: 650; color: var(--dim); }
+.condition.ok { color: var(--ok); }
+.condition.warn { color: var(--warn); }
+.condition.bad { color: var(--bad); }
+.trip .condition { margin-right: 5px; }
+.topics { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); overflow-x: auto; }
+.topics button { display: grid; gap: 2px 4px; grid-template-columns: 1fr auto; grid-template-rows: 28px 20px 28px; align-items: center; padding: 3px 6px; line-height: 14px; border-radius: 0; text-align: left; background: var(--plot); font-size: 12px; white-space: normal; }
+.topics button[aria-expanded=true] { background: var(--panel2); box-shadow: inset 0 -3px var(--accent); }
+.topics b { font-size: 15px; }
+.topics strong, .topics small { grid-column: 1 / -1; overflow: hidden; max-height: 28px; }
+.topics .condition { font-size: 11px; }
+.readings:not(:empty) { padding: 8px 12px; line-height: 1.6; }
+.readings button { margin: 4px; }
+#health canvas, #tab-health canvas { display: block; width: 100%; height: 154px; }
+#tab-health small { display: block; }
+#tab-health table { width: 100%; }
+#tab-health td { white-space: nowrap; font-family: inherit; }
+#tab-health td:nth-child(5) { min-width: 240px; white-space: normal; }
+#tab-health tr:has(td) { cursor: pointer; }
+#tab-health .daily { background: var(--panel2); }
+#tab-health tr:hover { background: var(--grid); }
+#tab-health p { margin: 0 0 6px; }
+.work:has(#health[open]:not([hidden]) .readings:not(:empty)) .bottom { max-height: max(80px, calc(55% - 190px)); }
 .timeline { flex: 1; min-height: 120px; overflow-y: auto; overflow-x: hidden; position: relative; }
 .timeline canvas { display: block; touch-action: pan-y; }
 .tip { position: absolute; max-width: min(360px, 96%); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; pointer-events: none; z-index: 5; box-shadow: 0 4px 14px #0006; overflow-wrap: anywhere; }
@@ -295,6 +323,13 @@ dialog label.col small { display: block; margin-top: 3px; }
   .split, .tabs .grow, #cursorInfo, .plotbar .stepper, .plotbar .grow, .plotbar .range, #modeSplit, #fit span:first-child,
   main:not([data-tab="chart"]) :is(.plotbar, .timeline) { display: none; }
   .bottom { display: contents; }
+  .fullscreen #health, main:not([data-tab="chart"]) #health { display: none; }
+  #health { max-height: 32%; }
+  #health:has(.readings:not(:empty)) { max-height: 58%; }
+  #health time { display: block; padding-left: 16px; }
+  .topics { grid-template-columns: repeat(6, 44%); }
+  #tab-health table { display: block; overflow: auto; }
+  #logsView .tabs button { font-size: clamp(9px, 2.7vw, 12px); flex-direction: column; gap: 2px; }
   .timeline { min-height: 0; overscroll-behavior: contain; }
   .timeline canvas { touch-action: none; user-select: none; -webkit-touch-callout: none; }
   .plotbar { order: 1; gap: 4px; justify-content: space-evenly; padding: 5px 7px; border-bottom: 0; border-top: 1px solid var(--line); }
@@ -304,7 +339,7 @@ dialog label.col small { display: block; margin-top: 3px; }
   #events::before { display: none; }
   .plotbar .seg { display: contents; }
   #modeOver { border: 1px solid var(--line); border-radius: 6px; }
-  .tabs { order: 2; display: grid; grid-template-columns: repeat(5, 1fr); height: 60px; padding: 0; gap: 0; border-top: 1px solid var(--line); border-bottom: 0; background: var(--panel); }
+  .tabs { order: 2; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: 60px; padding: 0; gap: 0; border-top: 1px solid var(--line); border-bottom: 0; background: var(--panel); }
   .tabs button { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; padding: 0; font-size: 12px; }
   .tabs .on { box-shadow: inset 0 2px var(--accent); background: linear-gradient(var(--active), transparent); }
   #fullChart svg:last-child, .fullscreen #fullChart svg:first-child { display: none; }

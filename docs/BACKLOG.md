@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-21 — `2502` «Alternateur» is there at every start; charging sits
+  at the low edge since the first log (#515).** Every `17 FF 00` reply since
+  the first one read (16.12 16:09:34, `57 05 .. 25 02 6E ..`) holds `2502`.
+  Its status is `6E` (present) with the engine stopped and for the first
+  0.5-2 min after a start, then `4E` (stored) while it runs; cleared 17.12
+  12:23:10, back as `6E` at 12:25:24, 27 s after the next start. The charge
+  lamp (`batt_lamp`) never lit with the engine running. Voltage with the
+  engine running, median a drive, `batt_v` (0x625): 13.00-13.56 V in all 53
+  drives from 22.11 to 20.12 (none at 13.8); the engine ECU's own `21A0`
+  «Tension batterie mesurée» reads 0.31 V higher (median of 2232 points,
+  19-20.12), so 13.3-13.9 V there. The «12.18 V at idle» of 20.12 16:34 is a
+  dip of about a second (1.8 % of that drive under 12.9 V). Not known: when
+  `2502` first came (no code was read before 16.12); the alternator's own
+  frame 0x215 is not decoded by the page. DDT `S3000_A791` `FirstDTC`
+  names it «Alternateur» only; pyren has no text for this ECU (other ECUs:
+  «alternator charge information», a signal fault). Where: the page shows it
+  now (`web/diag/js/health.js`, limits in `web/diag/data/health-rules.json`).
 - **2026-12-20 — Two leftovers still call the left encoder «bare» (#499).**
   Owner: both encoders are EC11 modules. The drawing and `docs/knobs.md` are
   fixed (pins as `BoardProfile.h`: left S1 = P6 / pin 13, S2 = P4 / pin 11,
@@ -3993,3 +4010,9 @@ starts after them. Newest at the bottom.
   no lasting fault. The motor's voltage and current and the 5 V feeds are not
   in any reply. Not read: the `bb/*.bin`. Next: the first drive after
   2026-12-19 19:18.
+- **2026-12-21** (#515, the alternator, for the page's health panel). `mo-4580`:
+  all 61 units with CAN (22.11 - 20.12, 53 drives) for `batt_v`, rpm and the
+  charge lamp; the last 14 units (16.12 - 20.12) for every 0x7E8 `57` reply
+  and `21A0`; `hu-851907` 16-20.12 for the `poll: blk_engine codes` lines.
+  Found: the Findings entry of 2026-12-21. Not read: `bb/*.bin`, 0x215, the
+  drives after 2026-12-20 16:35. Next: the first drive after that.

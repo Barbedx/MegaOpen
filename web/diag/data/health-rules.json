@@ -1,0 +1,417 @@
+{
+    "v": 1,
+    "charge": {
+        "signal": "batt_v",
+        "ecu": "d.engine.21A0.Tension batterie mesurée",
+        "ecuOffsetV": 0.3,
+        "note": "CAN 0x625, крок 0.0625 V. ЕБУ мінус шина +0.31 V (медіана 2232 точок 19–20.12.2026), округлено. lowV = 13.2 V мінус поправка, lowMinMs — фільтр коротких провалів за правилом власника.",
+        "range": {
+            "okMin": 13.8,
+            "okMax": 14.5,
+            "badBelow": 13.2,
+            "badAbove": 15,
+            "note": "Межі власника для медіани на акумуляторі після поправки."
+        },
+        "run": {
+            "rpm": 500,
+            "delayMs": 15000,
+            "stepMs": 1000,
+            "ecuPoints": 30,
+            "note": "Правило власника для стабільного ходу після пуску, секундного зрізу та мінімальної вибірки 21A0."
+        },
+        "lowV": 12.9,
+        "lowMinMs": 3000,
+        "dips": {
+            "warnMs": 30000,
+            "badMs": 300000,
+            "note": "Правило власника для сумарної тривалості просідань за поїздку."
+        },
+        "lamp": {
+            "ms": 2000,
+            "note": "Мінімальна тривалість лампи на ходу за правилом власника."
+        }
+    },
+    "rest": {
+        "rpmBelow": 50,
+        "windowMs": 60000,
+        "points": 5,
+        "okMin": 12.4,
+        "badBelow": 12,
+        "note": "Межі власника для медіани перед пуском без стартера, за секундами зі значенням на шині."
+    },
+    "timeline": {
+        "below": 11.5,
+        "end": 12,
+        "note": "Початкове правило voltageDips для лінії провалів зі стартером."
+    },
+    "codesRead": {
+        "beforeMs": 300000,
+        "note": "Читання та стирання кодів після ввімкнення запалення враховуємо до п’яти хвилин перед пуском, від кінця попередньої поїздки або пізніше."
+    },
+    "codes": {
+        "1170": {
+            "name": "Коло подачі газу",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "1300": {
+            "name": "Пропуски запалювання на газі",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "misfire"
+        },
+        "1301": {
+            "name": "Пропуски на газі, циліндр 1",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "misfire"
+        },
+        "1302": {
+            "name": "Пропуски на газі, циліндр 2",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "misfire"
+        },
+        "1303": {
+            "name": "Пропуски на газі, циліндр 3",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "misfire"
+        },
+        "1304": {
+            "name": "Пропуски на газі, циліндр 4",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "misfire"
+        },
+        "1460": {
+            "name": "Мало газу",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "1604": {
+            "name": "Нагрівач PTC",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "1605": {
+            "name": "Реле підігріву парів оливи",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "2101": {
+            "name": "Керування двигуном заслінки",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "throttle"
+        },
+        "2120": {
+            "name": "Датчик педалі 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "2502": {
+            "name": "Генератор",
+            "src": "DDT S3000_A791 FirstDTC «Alternateur»",
+            "topic": "charge",
+            "hint": "ЕБУ двигуна бачить несправність генератора або його сигнальної лінії: перевір напругу зарядки (норма 13.8–14.5 V), ремінь і роз'єм генератора."
+        },
+        "2600": {
+            "name": "Реле водяного насоса",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0010": {
+            "name": "Фазорегулятор",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "0105": {
+            "name": "Тиск у впускному колекторі",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0110": {
+            "name": "Температура повітря",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0115": {
+            "name": "Температура охолоджувальної рідини",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0120": {
+            "name": "Датчик заслінки 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "throttle"
+        },
+        "0128": {
+            "name": "Термостат",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "0130": {
+            "name": "Кисневий датчик до каталізатора",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0135": {
+            "name": "Підігрів датчика до каталізатора",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0136": {
+            "name": "Кисневий датчик після каталізатора",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0141": {
+            "name": "Підігрів датчика після каталізатора",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0170": {
+            "name": "Коло подачі пального",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0195": {
+            "name": "Температура оливи",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "0201": {
+            "name": "Форсунка 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0202": {
+            "name": "Форсунка 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0203": {
+            "name": "Форсунка 3",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0204": {
+            "name": "Форсунка 4",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0220": {
+            "name": "Датчик заслінки 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "throttle"
+        },
+        "0225": {
+            "name": "Датчик педалі 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0235": {
+            "name": "Тиск наддуву",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0243": {
+            "name": "Перепускний клапан турбіни",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0300": {
+            "name": "Пропуски запалювання, аварійний режим",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання: перевір свічки, котушки й пальне."
+        },
+        "0301": {
+            "name": "Пропуски в циліндрі 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання в циліндрі 1."
+        },
+        "0302": {
+            "name": "Пропуски в циліндрі 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання в циліндрі 2."
+        },
+        "0303": {
+            "name": "Пропуски в циліндрі 3",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання в циліндрі 3."
+        },
+        "0304": {
+            "name": "Пропуски в циліндрі 4",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання в циліндрі 4."
+        },
+        "0313": {
+            "name": "Пропуски при малому рівні пального",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire",
+            "hint": "Пропуски запалювання при малому рівні пального."
+        },
+        "0315": {
+            "name": "Навчання мітки колінвала",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0325": {
+            "name": "Датчик детонації",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0335": {
+            "name": "Датчик колінвала",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0340": {
+            "name": "Датчик впускного розподільного вала",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0351": {
+            "name": "Котушка запалювання 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire"
+        },
+        "0352": {
+            "name": "Котушка запалювання 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire"
+        },
+        "0353": {
+            "name": "Котушка запалювання 3",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire"
+        },
+        "0354": {
+            "name": "Котушка запалювання 4",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "misfire"
+        },
+        "0418": {
+            "name": "Вторинне повітря",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "0420": {
+            "name": "Каталізатор",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other",
+            "hint": "Каталізатор: перевищено поріг викидів; часто наслідок пропусків запалювання."
+        },
+        "0443": {
+            "name": "Продування адсорбера",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0460": {
+            "name": "Мало пального",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0500": {
+            "name": "Швидкість автомобіля",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0530": {
+            "name": "Тиск холодоагенту",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0560": {
+            "name": "Напруга акумулятора",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "charge"
+        },
+        "0571": {
+            "name": "Вимикач гальма 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0575": {
+            "name": "Кнопки круїз-контролю",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0585": {
+            "name": "Узгодженість перемикача круїз-контролю",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0606": {
+            "name": "Внутрішня несправність ЕБУ",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0627": {
+            "name": "Реле паливного насоса",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0633": {
+            "name": "Блокування імобілайзера",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0638": {
+            "name": "Керування приводом заслінки",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "throttle",
+            "hint": "Керування моторизованою заслінкою (DF079): ЕБУ не зміг знайти упори, навчити положення спокою або втримати заслінку; можливі плаваючі оберти й аварійний режим."
+        },
+        "0641": {
+            "name": "Живлення датчиків 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0651": {
+            "name": "Живлення датчиків 2",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0685": {
+            "name": "Реле виконавчих механізмів",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0703": {
+            "name": "Вимикач гальма 1",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "0830": {
+            "name": "Коло педалі зчеплення",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "C101": {
+            "name": "Зв’язок CAN із коробкою передач",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "C115": {
+            "name": "Зв’язок CAN з ЕБУ ГБО",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "C121": {
+            "name": "Контакт гальма від UCH",
+            "src": "DDT S3000_A791 FirstDTC",
+            "topic": "other"
+        },
+        "C122": {
+            "name": "Зв’язок CAN з ESP",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        },
+        "C155": {
+            "name": "Зв’язок CAN зі щитком приладів",
+            "src": "DDT S3000_A791 FirstDTC, pyren 10088",
+            "topic": "other"
+        }
+    }
+}

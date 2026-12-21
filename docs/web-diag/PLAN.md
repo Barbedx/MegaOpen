@@ -1,5 +1,9 @@
 # The diagnostic page (web/diag): plan
 
+Trip health: js/health.js evaluates the loaded trips and groups them by local day.
+data/health-rules.json owns the voltage limits and S3000 dictionary shared with Home Assistant.
+js/healthui.js shows the selected drive, the voltage trace and the history tab.
+
 Owner, 2026-12-16: an interactive site from the car's logs: when the ignition
 was on, where the pedal was, every value on one timeline with the charts laid
 over each other, a pivot table by the second; later the place on the map.

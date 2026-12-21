@@ -107,16 +107,27 @@ export class DiagRing {
             for (const q of e.req) reqs.set(q.b, q);
             this.byRx.set(parseInt(e.rx, 16), { e, reqs, meta: new Map() });
         }
+        this.reads = [];
         this.streams = new Map();
         this.count = new Map();        // "764 61 C1" -> replies seen
     }
     frame(t, id, data, len, push) {
         const ecu = this.byRx.get(id);
-        if (!ecu) return;
+        if (!ecu && id !== 0x7E8) return;
         let s = this.streams.get(id);
         if (!s) { s = new IsoTp(); this.streams.set(id, s); }
         const r = s.feed(data, len);
-        if (!r || r.length < 2 || r[0] !== 0x61) return;
+        if (!r || r.length < 2) return;
+        // S3000 17 FF 00 (EngStop::decodeEngDtc): count, then code high/low and KWP status.
+        if (id === 0x7E8 && r[0] === 0x57 && r.length >= 2 + 3 * r[1]) {
+            const records = [];
+            for (let i = 2; i < 2 + 3 * r[1]; i += 3)
+                records.push({ code: hex2(r[i]) + hex2(r[i + 1]), status: hex2(r[i + 2]) });
+            const list = records.map(x => x.code + " (" + x.status + ")").join(", ");
+            this.reads.push({ t, lane: "dtc", kind: records.length ? "dtc" : "dtc0", records,
+                              text: "S3000: " + (list || "кодів немає") });
+        }
+        if (!ecu || r[0] !== 0x61) return;
         const b = "21" + hex2(r[1]), q = ecu.reqs.get(b);
         if (!q) return;
         const key = id.toString(16).toUpperCase() + " 61 " + hex2(r[1]);
