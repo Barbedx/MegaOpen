@@ -166,11 +166,12 @@ export function evaluateTrip(rules, ds, trip) {
         const line = [clock(record.t), record.label];
         if (first) line.push(record.hint, record.src);
         for (const item of [codes, topics.find(x => x.id === record.topic)]) {
-            item.level = worst(item.level, record.present ? "bad" : "warn");
+            // the charge card's colour is the voltage's (and the lamp's): a code is a note there, its colour is on «Коди»
+            if (item !== charge) item.level = worst(item.level, record.present ? "bad" : "warn");
             if (item === other && first) item.value = String(Number(item.value) + 1);
             if (!withCode.has(item)) {
                 if (item === throttle || (item === misfire && !events.length)) item.value = record.code;
-                if (item === charge) item.text += " · код " + record.code;
+                if (item === charge) item.text += " · є код " + record.code + (record.name ? " " + record.name : "");
                 else if (item !== other || !errors) item.text = record.label;
                 withCode.add(item);
             }

@@ -74,7 +74,8 @@ test("KWP ring reads preserve all statuses and outrank the log", () => {
         const ds = ring(hex);
         ds.lanes.find(l => l.id === "dtc").items.push({ t0: ds.trips[0].start, text: "blk_engine: FFFF (20)", kind: "dtc" });
         const { topics } = evaluateTrip(rules, ds, ds.trips[0]);
-        for (const i of [0, 2, 3]) assert.equal(topics[i].level, level);
+        for (const i of [2, 3]) assert.equal(topics[i].level, level);
+        assert.equal(topics[0].level, "ok");                 // the charge card: the voltage, not the code (owner, 2026-12-21)
         assert.equal(topics[2].records.length, level === "bad" ? 4 : 2);
         assert.equal(topics[2].records.find(r => r.code === "2502").present, level === "bad");
     }
@@ -111,10 +112,18 @@ test("days newest first, earliest reading across trips", () => {
     assert.equal(h.days[0].trips[0].trip.start, next);
 });
 
+test("a present 2502 does not colour the charge card: the voltage does", () => {
+    const at = v => evaluate(data(v, {}, ["poll: blk_engine codes 1: 2502 A (6E)"]));
+    assert.equal(at(14.1).charge.level, "ok");
+    assert.equal(at(14.1).codes.level, "bad");
+    assert.equal(at(13.2).charge.level, "warn");
+    assert.equal(at(12.7).charge.level, "bad");
+});
+
 test("charge keeps voltage and annotates only the first status with the source and hint", () => {
     const ds = data(13.4, { batt_lamp: 1 }, ["poll: blk_engine codes 1: 2502 A (4E 6E)"]);
     const { charge, codes } = evaluate(ds);
-    assert.equal(charge.text, "≈ 13.7 V на акумуляторі (норма 13.8–14.5) · код 2502");
+    assert.equal(charge.text, "≈ 13.7 V на акумуляторі (норма 13.8–14.5) · є код 2502 Генератор");
     const { hint, src } = rules.codes["2502"];
     for (const card of [charge, codes]) {
         assert.deepEqual(card.details.filter(d => d.includes("2502")), [
