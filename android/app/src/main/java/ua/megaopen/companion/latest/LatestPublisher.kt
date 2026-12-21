@@ -53,6 +53,7 @@ class LatestPublisher(
 ) {
     private val lock = Any()
     private val watch = TripWatch()
+    private val bodyWatch = BodyWatch()
     private val events = EventWatch(render::label, texts)
     private val engine = EngineJournal(texts)
     private var trip: Trip? = null
@@ -98,6 +99,9 @@ class LatestPublisher(
                     TripWatch.Step.End -> { say("latest: drive ${trip?.id} ended"); driveEnded(); publish(b, final = true); continue }
                     TripWatch.Step.None -> {}
                 }
+                // the lock, a door, the boot or the key changed: the page goes ~10 s later, drive or not (#471:
+                // after a drive the last page said "not locked" and Home Assistant warned for nothing)
+                if (bodyWatch.step(t, v)) { publish(b, final = false); if (watch.running) publishedAt = t }
                 if (b == null) continue
                 if (watch.running && t - diagAt >= DIAG_MS) {
                     diagAt = t
@@ -184,6 +188,36 @@ class LatestPublisher(
         say("latest: ${files.size} files to $device (${if (final) "drive ended" else "update"})")
     }
 
+    /**
+     * The body's state for Home Assistant (#471): [step] is true once, [DELAY_MS] after the lock, a
+     * door, the boot or the key changed (later changes in that time go with it). The first sample
+     * only learns; a sample without the board (null) changes nothing. Pure: LatestTest.
+     */
+    class BodyWatch {
+        private var last: List<Double?>? = null
+        private var dueAt: Long? = null
+
+        fun step(t: Long, v: Map<String, Double>?): Boolean {
+            if (v != null) {
+                val now = BODY.map { v[it] }
+                val was = last
+                last = now
+                if (was != null && now != was && dueAt == null) dueAt = t + DELAY_MS
+            }
+            val due = dueAt ?: return false
+            if (t < due) return false
+            dueAt = null
+            return true
+        }
+
+        companion object {
+            const val DELAY_MS = 10_000L
+            val BODY = listOf(ua.megaopen.companion.car.Sig.LOCKED, ua.megaopen.companion.car.Sig.DOOR_FL, ua.megaopen.companion.car.Sig.DOOR_FR,
+                ua.megaopen.companion.car.Sig.DOOR_RL, ua.megaopen.companion.car.Sig.DOOR_RR, ua.megaopen.companion.car.Sig.BOOT,
+                ua.megaopen.companion.car.Sig.KEY_ON, ua.megaopen.companion.car.Sig.KEY_ACC)
+        }
+    }
+
     @Volatile private var lastSigs: List<Snap.Sig> = emptyList()
     /** The board met last: a drive that ends after its board went still goes to its folder. */
     @Volatile private var lastDevice = ""
@@ -218,7 +252,7 @@ class LatestPublisher(
         /** The codes and the ECU's lamp while driving: a ~15 s blink is caught within this (task #452). */
         const val DIAG_MS = 4_000L
         /** The drive's values: the charts', the map's and the journal's. */
-        val NAMES = (Render.CHARTS.map { it.name } + EventWatch.NAMES).distinct()
+        val NAMES = (Render.CHARTS.map { it.name } + EventWatch.NAMES + BodyWatch.BODY).distinct()
 
         /** `/api/live`'s `{"v":{"name":[value|null, age]}}` into name → value. Pure. */
         fun live(j: JSONObject): Map<String, Double> {

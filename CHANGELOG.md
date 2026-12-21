@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.13] - 2026-12-21
+
+Companion only: the board stays on 2.0.9 (no board image in this release).
+
+### Fixed
+- **Home Assistant saw the car unlocked after a drive** (#471, 19.12 18:57: «не замкнено» while it was locked): LATEST.md went only during a drive and at its end, so the lock and the doors after it never reached the logs repository. Now a change of the lock, a door, the boot or the key sends it ~10 s later, drive or not, while the head unit is up (it sleeps ~4 min after locking).
+
+### Added
+- **A machine's line at the end of LATEST.md** for Home Assistant (#471): `<!-- mo-state {"t":"2026-12-21T15:12:25+01:00","locked":3,"doors":[0,0,0,0],"boot":0,"key":0,"batt_v":12.5} -->`, the keys always in this order; `locked` the board's 0x60D lock (0 open, 3 locked), `doors` driver's, passenger's, rear left, rear right (1 open), `boot` 1 open, `key` 0 off / 1 accessories / 2 ignition, `batt_v` volts; null when the board has no value.
+
 ## [2.0.12] - 2026-12-21
 
 Companion only: the board stays on 2.0.9 (no board image in this release).

@@ -1,5 +1,6 @@
 package ua.megaopen.companion.latest
 
+import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.cloud.HuLog
 import ua.megaopen.companion.gps.GpsTrack
 import java.util.Date
@@ -32,7 +33,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
     // ---- LATEST.md and a drive's page ------------------------------------------------------
 
     /** `LATEST.md` at the board's folder. */
-    fun latest(p: Page): String = page(p, here = "", root = "", full = true)
+    fun latest(p: Page): String = page(p, here = "", root = "", full = true) + "\n" + state(p.at, p.sigs) + "\n"
 
     /** A drive's own page, `<trip.dir>/README.md`: its board folder is three up. */
     fun tripPage(p: Page): String = page(p, here = "", root = "../../../", full = false)
@@ -110,6 +111,31 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
                 append("\n")
             }
         }
+    }
+
+    /**
+     * The machine's block at the end of LATEST.md (#471, Home Assistant reads it instead of the
+     * table): `<!-- mo-state {"t":"2026-12-21T15:12:25+01:00","locked":3,"doors":[0,0,0,0],"boot":0,"key":0,"batt_v":12.5} -->`.
+     * [t] when the page was made (local time with its offset); `locked` the board's `locked`
+     * (0x60D, 0 open, 3 doors and boot locked; 1/2 in between); `doors` driver's, passenger's,
+     * rear left, rear right (1 open); `boot` 1 open; `key` 0 off, 1 accessories, 2 ignition;
+     * `batt_v` volts. A value the board does not have is null. One line, always the file's last.
+     */
+    fun state(at: Long, sigs: List<Snap.Sig>): String {
+        val v = sigs.associate { it.name to it.value }
+        fun n(x: Double?): String = when {
+            x == null || x.isNaN() -> "null"
+            x == Math.floor(x) && !x.isInfinite() -> x.toLong().toString()
+            else -> x.toString()
+        }
+        val on = v[Sig.KEY_ON]; val acc = v[Sig.KEY_ACC]
+        val key = when { on == 1.0 -> "2"; acc == 1.0 -> "1"; on == 0.0 && acc == 0.0 -> "0"; else -> "null" }
+        val t = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT).format(Date(at))
+        val doors = listOf(Sig.DOOR_FL, Sig.DOOR_FR, Sig.DOOR_RL, Sig.DOOR_RR).joinToString(",") { n(v[it]) }
+        val volts = v[Sig.BATT_V]?.let { Math.round(it * 100) / 100.0 }
+        // keys in this order, always (a reader may match the text, not parse it)
+        return "<!-- mo-state {\"t\":\"$t\",\"locked\":${n(v[Sig.LOCKED])},\"doors\":[$doors],\"boot\":${n(v[Sig.BOOT])}," +
+            "\"key\":$key,\"batt_v\":${n(volts)}} -->"
     }
 
     private fun links(trip: Trip, here: String, root: String, full: Boolean): String {

@@ -157,6 +157,39 @@ class LatestTest {
         assertFalse(md.contains("radar_fl"))                                                   // the head unit's only
     }
 
+    /** #471: the machine's block, the file's last line, for Home Assistant. */
+    @Test fun latestEndsWithTheBodysStateForHomeAssistant() {
+        fun sig(name: String, v: Double?) = Snap.Sig(name, "", 0, false, 0, v, 100, 'c', true, "")
+        val sigs = listOf(sig("locked", 3.0), sig("door_fl", 0.0), sig("door_fr", 1.0), sig("door_rl", 0.0), sig("door_rr", 0.0),
+            sig("boot", 0.0), sig("key_on", 0.0), sig("key_acc", 1.0), sig("batt_v", 12.4375))
+        val md = render.latest(Render.Page("mo-4580", t0, sigs, null, null, emptyList()))
+        val last = md.trimEnd().lines().last()
+        val t = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.ROOT).format(java.util.Date(t0))
+        assertEquals("""<!-- mo-state {"t":"$t","locked":3,"doors":[0,1,0,0],"boot":0,"key":1,"batt_v":12.44} -->""", last)
+        val j = JSONObject(last.removePrefix("<!-- mo-state ").removeSuffix(" -->"))
+        assertEquals(3, j.getInt("locked"))
+        // nothing known: nulls, not zeros (Home Assistant must not read "unlocked" from no data)
+        assertEquals("""<!-- mo-state {"t":"$t","locked":null,"doors":[null,null,null,null],"boot":null,"key":null,"batt_v":null} -->""",
+            render.state(t0, emptyList()))
+        assertEquals(2, JSONObject(render.state(t0, listOf(sig("key_on", 1.0), sig("key_acc", 1.0))).removePrefix("<!-- mo-state ").removeSuffix(" -->")).getInt("key"))
+    }
+
+    /** #471: a change of the lock, a door, the boot or the key sends the page ~10 s later, once. */
+    @Test fun theBodysChangesSendThePageAfterTenSeconds() {
+        val w = LatestPublisher.BodyWatch()
+        val parked = mapOf("locked" to 0.0, "door_fl" to 0.0, "key_on" to 0.0, "key_acc" to 1.0, "speed" to 0.0)
+        assertFalse(w.step(0, parked))                                    // the first sample only learns
+        assertFalse(w.step(2_000, parked + ("speed" to 3.0)))             // not the body
+        assertFalse(w.step(4_000, parked + ("door_fl" to 1.0)))           // the door opens: due at 14 s
+        assertFalse(w.step(6_000, parked + ("key_acc" to 0.0)))           // goes with it
+        assertFalse(w.step(8_000, null))                                  // no board: nothing changes
+        assertFalse(w.step(12_000, parked + ("key_acc" to 0.0) + ("locked" to 3.0)))
+        assertTrue(w.step(14_000, parked + ("key_acc" to 0.0) + ("locked" to 3.0)))
+        assertFalse(w.step(16_000, parked + ("key_acc" to 0.0) + ("locked" to 3.0)))
+        assertFalse(w.step(60_000, null))
+        assertTrue(LatestPublisher.BodyWatch.BODY.all { it in LatestPublisher.NAMES })
+    }
+
     @Test fun theCurrentCodesAreTheAppsAndTheStopFrameIsASnapshot() {
         // #467: cleared at 12:23:10, the board's stop-frame of 12:22:42 still held two codes
         val stop = Snap.Diag("done", listOf(Snap.Dtc("P0638", "throttle", 0x4E)))

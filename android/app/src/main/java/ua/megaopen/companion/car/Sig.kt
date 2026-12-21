@@ -70,6 +70,8 @@ object Sig {
     /** 0x60D's key: ignition on, accessories on (src/vehicle/Signals.cpp `key_on`, `key_acc`). */
     const val KEY_ON = "key_on"
     const val KEY_ACC = "key_acc"
+    /** 0x60D: 0 unlocked, 3 the doors and the boot locked (1, 2 in between). */
+    const val LOCKED = "locked"
 
     /** Both known and both 0: the car is off and the polls send nothing (#469). Pure. */
     fun keyOff(v: Map<String, Double>): Boolean = v[KEY_ON] == 0.0 && v[KEY_ACC] == 0.0
