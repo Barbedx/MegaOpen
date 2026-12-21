@@ -25,7 +25,7 @@ function plot(box, c, rows, series) {
     const { trip, topics } = rows[0], charge = topics[0];
     const label = "Зелена смуга — норма на шині " + a.toFixed(1) + "–" + b.toFixed(1) + " V";
     box.append(canvas, el("small", label + (drive ?
-        " · синя лінія — шина" + (traces[1] ? " · бірюзова — ЕБУ" : "") +
+        " · синя лінія — шина" + (traces[1] ? " · бірюзова — ЕБУ" : "") + (series.get(c.df) ? " · жовта — клема DF генератора, % (шкала праворуч)" : "") +
         " · пунктир — " + c.lowV + " V · червоне — просідання · сіре — двигун не працює" :
         " · точки — медіани за поїздками, колір — стан зарядки · вуса — мінімум")));
     const observer = new ResizeObserver(draw);
@@ -81,6 +81,26 @@ function plot(box, c, rows, series) {
             for (let i = 0; i <= ticks; i++) {
                 const t = trip.start + (trip.end - trip.start) * i / ticks;
                 g.fillText(clock(t), x(t), h - 5);
+            }
+            const duty = series.get(c.df);
+            if (duty) {
+                const y2 = v => bottom - v / 100 * (bottom - 10);
+                g.textAlign = "left";
+                g.fillStyle = color("warn");
+                for (const v of [0, 50, 100]) g.fillText(v + "%", right + 3, y2(v) + 4);
+                g.textAlign = "center";
+                g.strokeStyle = color("warn");
+                g.lineWidth = 1;
+                g.beginPath();
+                let held = null;
+                points(duty, (v, t) => {
+                    if (held !== null) g.lineTo(x(t), y2(held));
+                    if (Number.isFinite(v)) {
+                        if (held === null) g.moveTo(x(t), y2(v)); else g.lineTo(x(t), y2(v));
+                        held = v;
+                    } else held = null;
+                });
+                g.stroke();
             }
             traces.forEach((s, i) => {
                 g.strokeStyle = color(i ? "teal" : "accent");

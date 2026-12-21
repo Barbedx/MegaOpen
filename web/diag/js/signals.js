@@ -46,7 +46,7 @@ export function groupOf(s) {
     if (source === "log") return [14, "Лічильники плати"];
     if (source === "derived") return [10, "Пальне"];
     if (source === "diag") return [15 + Object.keys(ECUS).indexOf(ecu), ECUS[ecu]];
-    if (n.startsWith("batt") || u === "V") return [0, "Акумулятор і бортмережа"];
+    if (n.startsWith("batt") || n.startsWith("alt_") || u === "V") return [0, "Акумулятор і бортмережа"];
     if (["mil", "mil_lamp", "limp_551", "limp_181", "fuel_low", "oil_press_sw"].includes(n) || n.includes("fault")) return [4, "Лампи й несправності"];
     if (u === "C" && g !== 4) return [2, "Температури"];
     if (n.endsWith("_level") || n.startsWith("fuel") || g === 3) return [3, "Рівні та пальне"];

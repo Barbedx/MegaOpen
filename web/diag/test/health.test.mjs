@@ -198,3 +198,15 @@ test("only the JSON owns the S3000 dictionary", () => {
     for (const f of fs.readdirSync(dir).filter(x => x.endsWith(".js")))
         assert.doesNotMatch(fs.readFileSync(new URL(f, dir), "utf8"), /FirstDTC|pyren 10088|13\.8|14\.5|12\.9/);
 });
+
+test("the alternator's frame 0x215 by the X84 matrix: DF and rotor current, 0xFF is no value", async () => {
+    const { Decoder } = await import("../js/decode.js");
+    const d = new Decoder(table);
+    d.frame(1000, 0x215, Uint8Array.of(0xFF, 0, 0xFF, 4, 0, 0, 0, 0), 4);
+    assert.equal(d.series.get("alt_df"), undefined);
+    d.frame(2000, 0x215, Uint8Array.of(103, 0, 37, 4, 0, 0, 0, 0), 4);
+    assert.equal(d.series.get("alt_df").at(2000), 40.23);            // 103 * 0.390625
+    assert.equal(d.series.get("alt_rotor").at(2000), 1.75);          // 37 * 0.0472
+    d.frame(3000, 0x215, Uint8Array.of(0xFF, 0, 0xFF, 4, 0, 0, 0, 0), 4);
+    assert.equal(d.series.get("alt_df").at(3500), null);
+});

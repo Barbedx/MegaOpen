@@ -44,6 +44,13 @@ export const EXTRA = [
       label: "Прапорець несправності ЕБУ (0x551)" },
     { name: "limp_181", id: 0x181, min: 6, f: d => (d[5] & 0x80) ? 1 : 0, unit: "", bool: true, group: 9,
       label: "Прапорець несправності ЕБУ (0x181)" },
+    // The alternator, as the UPC sends it. X84 matrix (ddt-db ecu.zip, v84.05.json), frame 0215 UPC_Fast_Frame:
+    // «Borne DF_84» byte 1, 0.390625 % a count; «InfoIRotor_84» byte 3, 0.0472 A a count. 0xFF with the engine
+    // stopped is taken as "no value" (seen in the car's logs, not said by the matrix).
+    { name: "alt_df", id: 0x215, min: 4, f: d => d[0] === 0xFF ? null : Math.round(d[0] * 39.0625) / 100, unit: "%", dec: 1, group: 9,
+      label: "Генератор: клема DF", note: "X84 v84.05, 0x215 UPC_Fast_Frame, Borne DF_84: байт 1, 0.390625 %" },
+    { name: "alt_rotor", id: 0x215, min: 4, f: d => d[2] === 0xFF ? null : Math.round(d[2] * 4.72) / 100, unit: "A", dec: 2, group: 9,
+      label: "Генератор: струм ротора", note: "X84 v84.05, 0x215 UPC_Fast_Frame, InfoIRotor_84: байт 3, 0.0472 A" },
     ...BODY_FIELDS,                // the key card, the START button, sleep orders (body.js, from the X84 matrix)
 ];
 
@@ -176,8 +183,10 @@ export class Decoder {
         const ex = this.extraById.get(id);
         if (ex) for (const x of ex) {
             if (len < x.min) continue;
-            this._s(x.name, { unit: x.unit, dec: 0, bool: !!x.bool, group: x.group, label: x.label, states: x.states, source: "can", id, extra: true, note: x.note })
-                .push(t, x.f(data));
+            const v = x.f(data);
+            if (v === null) { this.series.get(x.name)?.none(t); continue; }       // the sender's "no value"
+            this._s(x.name, { unit: x.unit, dec: x.dec || 0, bool: !!x.bool, group: x.group, label: x.label, states: x.states, source: "can", id, extra: true, note: x.note })
+                .push(t, v);
         }
     }
 }

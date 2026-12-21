@@ -3,6 +3,9 @@
     "charge": {
         "signal": "batt_v",
         "ecu": "d.engine.21A0.Tension batterie mesurée",
+        "df": "alt_df",
+        "rotor": "alt_rotor",
+        "altNote": "Генератор за матрицею X84 v84.05, кадр 0x215 UPC_Fast_Frame: Borne DF_84 (байт 1, 0.390625 %), InfoIRotor_84 (байт 3, 0.0472 A). Лише показ, порогів немає.",
         "ecuOffsetV": 0.3,
         "note": "CAN 0x625, крок 0.0625 V. ЕБУ мінус шина +0.31 V (медіана 2232 точок 19–20.12.2026), округлено. lowV = 13.2 V мінус поправка, lowMinMs — фільтр коротких провалів за правилом власника.",
         "range": {

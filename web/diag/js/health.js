@@ -27,7 +27,7 @@ function voltage({ charge: c, rest: r }, series, { start, end }) {
     const starting = t => at("starter", t) === 1 || at("eng_state", t) === 3;
     const bus = series.get(c.signal), ecu = series.get(c.ecu);
     const { run, range } = c;
-    const before = [], measured = [];
+    const before = [], measured = [], df = [], rotor = [];
     for (let t = start - r.windowMs; t < start; t += run.stepMs) {
         const v = bus?.at(t);
         if (v != null && (at("rpm", t) ?? Infinity) < r.rpmBelow && !starting(t)) before.push(v);
@@ -52,6 +52,9 @@ function voltage({ charge: c, rest: r }, series, { start, end }) {
         append(running, t, stop, rpm);
         const sample = ecu?.at(t);
         if (sample != null) measured.push(sample);
+        const duty = series.get(c.df)?.at(t), amps = series.get(c.rotor)?.at(t);
+        if (duty != null) df.push(duty);
+        if (amps != null) rotor.push(amps);
         const v = bus?.at(t);
         if (v == null) continue;
         values.push(v);
@@ -71,6 +74,8 @@ function voltage({ charge: c, rest: r }, series, { start, end }) {
         "Мінімум " + volts(charge.min) + " · нижче " + c.lowV + " V на ходу: " +
         (100 * low / values.length).toFixed(1) + "% · тривалі просідання: " + charge.lowMs / 1000 + " с");
     if (measured.length >= run.ecuPoints) charge.details.push("ЕБУ двигуна: " + volts(median(measured)));
+    if (df.length >= run.ecuPoints) charge.details.push("Генератор (0x215): клема DF " + median(df).toFixed(0) + " %" +
+        (rotor.length ? " · струм ротора " + median(rotor).toFixed(1) + " A" : "") + " (медіани на ходу)");
     if (charge.lowMs >= c.dips.warnMs) charge.level = worst(level, charge.lowMs >= c.dips.badMs ? "bad" : "warn");
     return { charge, rest, running };
 }
