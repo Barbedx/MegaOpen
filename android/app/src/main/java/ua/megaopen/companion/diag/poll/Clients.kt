@@ -42,6 +42,8 @@ abstract class PollClient(val id: String, val ecu: Int?) {
     open val dtc: Int? get() = null
     /** Of [dtc], those whose fault is there now (the rest only stored). */
     open val dtcNow: Int? get() = null
+    /** Of [dtcNow], those there now in every read for [BlockClient.LONG_MS] or more. */
+    open val dtcNowLong: Int? get() = null
 
     /** The request due at [now], or null. The scheduler sends what it gets (the engine watch counts it out). */
     abstract fun due(now: Long): DiagReq?
@@ -70,7 +72,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         return Sources.Source(
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
             intervalMs = if (p != null) intervalMs else null, intervals = p?.offered ?: emptyList(),
-            warn = warn, dtc = dtc, dtcNow = dtcNow, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
+            warn = warn, dtc = dtc, dtcNow = dtcNow, dtcNowLong = dtcNowLong, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
             why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
             reqPerS = rate(now), replyMs = replyMs,
         )
@@ -677,13 +679,17 @@ class BlockClient(
     override val warn get() = def.warn
     override val dtc get() = count
     override val dtcNow get() = nowCount
+    override val dtcNowLong get() = nowLong
+    /** Since when each code has been there now in every read (a read without it forgets it). */
+    private val presentSince = HashMap<String, Long>()
+    @Volatile private var nowLong: Int? = null
 
     private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
     private var codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
     private val open = DiagReq(def.tx, bytes(0x10, 0xC0))
 
     override fun reset(now: Long) {
-        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null; nowCount = null
+        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null; nowCount = null; nowLong = null; presentSince.clear()
         ses = false; opened = false; codes = emptyList(); statuses = emptyList()
         engine?.reset()
     }
@@ -745,7 +751,11 @@ class BlockClient(
             val uds = (b[0].toInt() and 0xFF) == 0x59
             val n = list.distinct().size
             ok(now); count = n; sig.put(def.signal, n)
-            nowCount = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.distinct().size
+            val present = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.toSet()
+            nowCount = present.size
+            presentSince.keys.retainAll(present)
+            for (c in present) presentSince.putIfAbsent(c, now)
+            nowLong = presentSince.values.count { now - it >= LONG_MS }
             codes = list
             statuses = st
             readAt = System.currentTimeMillis()
@@ -776,6 +786,12 @@ class BlockClient(
     companion object {
         /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */
         fun notInSession(r: DiagReply) = r is DiagReply.Negative && (r.nrc == 0x80 || r.nrc == 0x7F)
+
+        /**
+         * A code there now this long, read after read, is a fault on the overview's line even with no
+         * lamp (owner, form #514): `2502` comes and goes by itself (21.12 19:29:40-19:40:35 driving).
+         */
+        const val LONG_MS = 120_000L
     }
 }
 

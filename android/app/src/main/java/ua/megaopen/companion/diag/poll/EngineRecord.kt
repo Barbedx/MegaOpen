@@ -49,6 +49,8 @@ class EngineRecord(val kind: Kind, private val wall: () -> Long = System::curren
     /** When a reply first said rpm 0 (NONE: not yet). */
     private var zeroAt = NONE
     private var apcOff = false
+    /** START: the last `21 A1` said the ignition is off (+APC 0). */
+    private var ignOff = false
     private var carZero = false
     private var slower = 0
     private var slowRow = 0
@@ -109,9 +111,12 @@ class EngineRecord(val kind: Kind, private val wall: () -> Long = System::curren
     }
 
     private fun heardStart(req: DiagReq, r: DiagReply, speed: Int?, apc: Boolean?, askedAt: Long, now: Long) {
+        // the ignition off: no start until it is on again (21.12 19:45:19: the engine running down at
+        // 522 rpm after the key started one over the stop's record)
+        if (apc == false) ignOff = true else if (apc == true) ignOff = false
         if (!active) {
             if (speed == 0 || apc == false) armed = false
-            if (speed != null && speed > EngineWatchClient.RUNNING_RPM && !armed) {
+            if (speed != null && speed > EngineWatchClient.RUNNING_RPM && !armed && !ignOff) {
                 armed = true
                 start(now, "engine running, $speed rpm")
                 write(req, r, askedAt, now)
@@ -166,7 +171,7 @@ class EngineRecord(val kind: Kind, private val wall: () -> Long = System::curren
     }
 
     /** The link's session is new: what the engine did before is not known. */
-    fun reset(now: Long) { end(now, "link lost"); armed = false }
+    fun reset(now: Long) { end(now, "link lost"); armed = false; ignOff = false }
 
     companion object {
         /** The reads and their periods, most wanted first: throttle 8, ignition/relay/levels 3, spring+learning 2, volts/rpm/pressures 2, codes 1 a second. */

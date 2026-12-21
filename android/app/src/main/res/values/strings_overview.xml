@@ -16,6 +16,8 @@
     <string name="att_update">An update is ready</string>
     <string name="att_faults">%1$s: faults now %2$d</string>
     <string name="att_faults_now_stored">%1$s: faults now %2$d, stored %3$d</string>
+    <string name="att_faults_nolamp">%1$s: present, no lamp %2$d</string>
+    <string name="att_faults_nolamp_stored">%1$s: present, no lamp %2$d, stored %3$d</string>
     <string name="att_faults_stored">%1$s: stored codes %2$d</string>
     <string name="att_not_scanned">The car is not scanned: open Diagnostics</string>
     <string name="att_no_token">Cloud: no token, logs are not sent</string>

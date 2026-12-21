@@ -17,7 +17,11 @@ data class Attention(
     val kind: Kind, val dest: Dest,
     /** [Kind.Faults]: the block's name, its different codes, its request id ("7E0": «Діагностика» opens on it), of the codes those there now. */
     val what: String = "", val count: Int = 0, val block: String = "", val now: Int = 0,
+    /** [Kind.Faults]: a fault for real (red): the lamp is on, or a code has been there now for two minutes. */
+    val red: Boolean = false,
 ) {
+    /** [Kind.Faults] with codes there now but no lamp, none for two minutes yet: said in yellow, «present, no lamp». */
+    val noLamp get() = kind == Kind.Faults && now > 0 && !red
     /** [Kind.Faults] with no fault there now: only stored codes (no lamp, said quietly). */
     val storedOnly get() = kind == Kind.Faults && now == 0
 
@@ -61,7 +65,8 @@ fun attention(
     return when {
         !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
-        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx, faults.now)
+        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx, faults.now,
+            red = faults.lamp || faults.long > 0)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
@@ -77,7 +82,11 @@ fun attention(
  * A block with fault codes, as the poller read them: its name (the car file's), how many different
  * codes, its request id, and of them how many are there now (the rest only stored).
  */
-data class BlockFaults(val title: String, val count: Int, val tx: String, val now: Int = 0)
+data class BlockFaults(val title: String, val count: Int, val tx: String, val now: Int = 0,
+                       /** Of [now], there now for two minutes or more (Sources.Source.dtcNowLong). */
+                       val long: Int = 0,
+                       /** The block's lamp is on (the engine: 0x551's MIL on or blinking). */
+                       val lamp: Boolean = false)
 
 /** How long a board problem must last before the line shows it. */
 const val BOARD_GRACE_MS = 3_000L

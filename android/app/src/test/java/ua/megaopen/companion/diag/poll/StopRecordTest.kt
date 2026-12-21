@@ -74,7 +74,7 @@ class StopRecordTest {
                 asked += at to p.req
                 val r = if (p.req.tx == 0x7E0) answer(p.req) else DiagReply.Ok(byteArrayOf(0x61, 0xC1.toByte()), 0x764)
                 now += if (r is DiagReply.Timeout) (p.req.timeoutMs.takeIf { it > 0 } ?: 1000).toLong() else rtt
-                if (p.req.tx == 0x7E0) { watch.start.heard(p.req, r, at, now); watch.stop.heard(p.req, r, at, now) }
+                if (p.req.tx == 0x7E0) { if (!watch.stop.active) watch.start.heard(p.req, r, at, now); watch.stop.heard(p.req, r, at, now); if (watch.stop.active) watch.start.end(now, "the stop's record") }
                 sched.done(r, now, sink)
             }
         }

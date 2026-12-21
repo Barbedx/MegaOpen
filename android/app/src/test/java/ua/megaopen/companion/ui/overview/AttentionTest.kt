@@ -51,6 +51,16 @@ class AttentionTest {
         assertTrue(!attention(State.Waiting, all, s, idle, false)!!.storedOnly)
     }
 
+    /** Form #514: there now without the lamp is yellow, «present, no lamp»; red with the lamp or two minutes there. */
+    @Test fun presentWithoutTheLampIsNotRed() {
+        val f = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 1)
+        val a = attention(up, all, s, idle, false, faults = f)!!
+        assertTrue(a.noLamp && !a.red && !a.storedOnly)
+        assertTrue(attention(up, all, s, idle, false, faults = f.copy(lamp = true))!!.red)
+        assertTrue(attention(up, all, s, idle, false, faults = f.copy(long = 1))!!.red)
+        assertTrue(!attention(up, all, s, idle, false, faults = f.copy(now = 0))!!.noLamp)
+    }
+
     /** The board is up and the car was never scanned: the poller reads no block, the line leads to «Діагностика». */
     @Test fun theCarNotScanned() {
         val a = attention(up, all, s, idle, false, carScanned = false)

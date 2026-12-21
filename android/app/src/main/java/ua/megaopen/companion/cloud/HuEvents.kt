@@ -50,6 +50,8 @@ object HuEvents {
         say(startLine(BuildConfig.VERSION_NAME, me?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L,
             BuildConfig.DEBUG, log.device, log.run))
         scope.launch(Dispatchers.IO) { DeviceInfo.lines(ctx).forEach(say) }
+        // why the run before ended (21.12 19:30:25: a second start 76 s after the first, no crash line)
+        lastExit(ctx)?.let(say)
         say(cloudLine(cloud.config))
         log.flushSoon()
 
@@ -112,6 +114,29 @@ object HuEvents {
     // ---- the lines (pure) -------------------------------------------------------------------
 
     const val NOTE_ID = "hu-id"
+
+    /** The system's word on how this app's last process ended (Android 11+), or null. */
+    fun lastExit(ctx: Context): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val e = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 1).firstOrNull() ?: return null
+            exitLine(e.timestamp, e.reason, e.status, e.importance, e.pss, e.description)
+        } catch (e: Exception) { null }
+    }
+
+    /** One line for [lastExit]. Pure. [reason] ApplicationExitInfo.REASON_*. */
+    fun exitLine(at: Long, reason: Int, status: Int, importance: Int, pssKb: Long, description: String?): String {
+        val why = EXIT_REASONS.getOrElse(reason) { "reason $reason" }
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(at))
+        return "app: the run before ended $stamp: $why, status $status, importance $importance, memory ${pssKb / 1024} MB" +
+            (description?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+    }
+
+    /** ApplicationExitInfo.REASON_* 0..14 in words. */
+    val EXIT_REASONS = listOf("unknown", "exit itself", "a signal", "low memory (killed by the system)", "a crash", "a native crash",
+        "not responding (ANR)", "initialisation failure", "a permission changed", "excessive resource use", "the user asked",
+        "the user stopped it", "a dependency died", "other", "frozen")
 
     fun startLine(version: String, code: Long, debug: Boolean, device: String, run: String) =
         "companion $version (code $code${if (debug) ", debug" else ""}) started: log $device/$run, " +

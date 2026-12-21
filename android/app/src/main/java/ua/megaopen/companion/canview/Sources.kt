@@ -27,6 +27,8 @@ object Sources {
         val dtc: Int? = null,
         /** Of [dtc], the codes whose fault is there now; the rest are only stored. */
         val dtcNow: Int? = null,
+        /** Of [dtcNow], those there now for two minutes or more, read after read. */
+        val dtcNowLong: Int? = null,
         val state: String,
         val agoMs: Long?,
         /** Frames a second, the broadcast only. */
