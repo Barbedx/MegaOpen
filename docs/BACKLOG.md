@@ -49,6 +49,110 @@ where.
   cluster (b8.0/5), and in 0x35D the START button (b7.5/1, pressed 12:44:49.621) and the UCH's
   start mode (b1.0/2). The page decodes them (`web/diag/js/body.js`).
 
+- **2026-12-20 — After an engine stop the app reads only `21A0/A1/A2/A6`,
+  never `21A7`.** The spring-fault bit (`21A7` b13, mask 0x40) and the learning
+  bits (b12) are what the shutdown check sets, and no `21A7` reply exists within
+  15 s after any of the 9 polled stops; the 17FF00 list came 13 s after the
+  stop of 2026-12-19 18:04. So the moment of the fault is seen only through
+  `0x551` and `21A1` b22. Where: `diag/poll/Clients.kt` (`pick`, HEAD / rest).
+- **2026-12-19 — Climate session churn while moving, mo-4580 boot 02171.**
+  On 18 Dec local time 21:29:49.071–21:34:07.271, 5,601 consecutive requests
+  on 0x744 alternate 10 C0 and 10 81, with 5,601 replies on 0x764 and
+  no 21 C1. Speed at the first open was 1.96 km/h, at the last 0.84.
+  In Companion `diag/poll/Clients.kt:156–196`, a CLOSE on moving clears
+  inSes but leaves step 1 pending. The next due can return OPEN again.
+  Separately, the ring contains 19 C1 requests, three complete 61 C1 replies
+  and eight 7F 21 80 responses. Fixing OPEN/CLOSE alone would not establish
+  that C1 works outside the session.
+- **2026-12-19 — A last known cabin temperature disappears from the chart.**
+  The three 61 C1 replies in boot 02171 read 12.5 °C at 21:29:33.204,
+  21:29:36.282 and 21:29:39.498. The trip lasts until 21:34:33.010.
+  In the owner's 21:33:05–21:36:12 window, `web/diag/js/chart.js`
+  visibleRange and `signals.js` inWindow both stop at the last sample.
+  The cursor has a separate 30 s grace period in `decode.js` / `diagring.js`.
+  The 2190 depBA field with a similar label has no unit and a different
+  scale in the DDT export. It cannot replace this 21C1 series.
+- **2026-12-19 — The log viewer is awkward on a phone (owner).**
+  At 390 × 844 the trip and signal picker covers the plot. The lower pane
+  takes 37% of the workspace even when only the chart is needed, with
+  horizontal scrolling for the filters and the table separately
+  (`web/diag/css/app.css:141,258,276,297`). Zoom relies on a wheel or
+  Shift/right drag, with a single pointer tracked and no pinch gesture
+  (`web/diag/js/chart.js:407–475`, `docs/web-diag/BACKLOG.md` W12).
+  The tables use fixed 22 px rows even on touch screens and redraw while
+  hidden. Tapping a long lane can pin a time outside the zoomed window
+  (`chart.js` _bind). A trip change can leave the cursor on the previous trip
+  (`web/diag/js/table.js`, `app.js` renderTrips). On narrow maps the tile
+  selector overlaps the label and attribution covers the scale. With
+  fewer than two fixes in the window the map shows the entire track
+  (`web/diag/js/map.js` _proj).
+  Touch QA in Chrome on the synthetic drive at 390 × 844: after an
+  instantaneous 230 px jump and a scripted scroll reset the next tap
+  on «Разом» sent pointerup but no click. A gradual swipe and tap
+  worked on the first attempt. Not checked on physical hardware.
+- **2026-12-19 — Web diagnostics mixed time ranges and sources in the signal picker.**
+  The owner's screenshot has 1,743 series, with 16 hits for `ext` including
+  `[media] text`, antenna bits and fault flags, but no `out_temp` (0x60D).
+  `web/diag/js/app.js` searched the whole loaded dataset regardless of zoom.
+  `decode.js` reads periodic frames and `diagring.js` reads diagnostic replies.
+  A field being present in a reply does not establish that the option is fitted.
+- **2026-12-19 — DDT field names bypassed the Ukrainian RenScan texts.**
+  `web/diag/js/diagring.js` used the raw item name for the label. RenScan
+  uses numeric IDs (`assets/renscan/lang/UK.json`, e.g. 10277). The page's
+  static profile is `DdtIdent.CAR`, with no 2180 match per recording. The
+  climate tooltip listed both files even for reads taken from just one
+  (`tools/gen_webdiag_ddt.py`, 2190 and 21A0 from `Clim_X84_SERIE`).
+- **2026-12-19 — UCH outside temperature 2115 is not a verified °C reading.**
+  `megane2-kb/diag/ddt/md/UCH_84_J84_05_00.md:714,791,1379` gives
+  “exprimée en ???” at byte 9 for the 16-bit item despite its name. 2119
+  byte 3 has x, 21C1 byte 3 has x−40. Keep them separate.
+- **2026-12-19 — Ambiguous DDT names and overlapping fields in the car profile.**
+  Under `megane2-kb/diag/ddt/md/`, `UCH_84_J84_05_00.md:334–335` has the
+  G/D indicator comments reversed and :562–563,675–676 call both SSPP
+  antennas #1. `Clim_X84_SERIE.md:126–127,147,153–155` has overlaps at 21A0
+  bytes 11, 38 and 39. Its 8-bit `corr_dis_Text_141` scale x×0.1−170
+  gives at most −144.5 °C. Identical bit locations for different names also occur
+  in `S3000_A791_Can_1_X84.md:583–584` (21D1 brake/clutch change),
+  `Tdb_BCEKL84_serie_4emeRev.md:163–164` (2182 bus counter/UPC absent)
+  and `ACU4_X84_MK2.md:285–286` (2108 byte 3 bit 0). The page follows
+  the definitions. These pairs do not give independent observations.
+- **2026-12-19 — Commas in DDT names break a saved signal selection.**
+  `web/diag/js/app.js` joins and splits the URL's sig on commas. UCH
+  `Température extérieure (16 bits, °C)` itself contains one.
+- **2026-12-19 — Long graph legends were cut off at phone widths.**
+  `web/diag/js/chart.js` reserved a fixed gutter even on a 390 px display
+  and drew the complete signal name beyond the canvas edge. Its axis range
+  also included the previous recording's last point after the series ended.
+
+- **2026-12-17 — the diagnostic polls never stop after the ignition is off:
+  they keep the car's bus awake.** The only stop is a quiet bus
+  (`Scheduler.h:104` `QUIET_MS` 2 s, `CarDiag.cpp:96`; Companion's
+  `EngineSession` waits for the board's `obd_quiet`), and the ECUs' own
+  replies keep the bus from being quiet. `mo-4580/boot-02163`: ignition off
+  12:44:50, door 12:44:55 (`0x60D` acc 0, on 0), locked 12:45:02; `0x7E0`
+  ~33 requests/s, `0x745` every ~5 s, answered, to the end of the received
+  ring 12:49:02, with `0x181`/`0x551` at 10–100 Hz. `boot-02151` (2.0.1, 15.12)
+  the same with `0x744`/`0x745` after 19:56:10. So no cycle shows the car's
+  network falling asleep by itself, and the polls may hold the ECUs awake
+  (battery). Where: `src/diag/Scheduler.*` (the gates), Companion
+  `diag/poll/EngineSession.kt`, `Poller.kt`; a gate on `0x60D` acc/on
+  (`decode_defaults.inc` `SIG_KEY_ACC`/`SIG_KEY_ON`) is what is missing.
+- **2026-12-17 — a power-on boot loses the end of the run before it.** Each
+  `reason=poweron` boot (`02151`, `02153`, `02157`, `02159`) has `last words 0
+  B` and the app's "not received from segment N on" for the run before
+  (227, 77, 16): the app stops taking the rings when the head unit sleeps
+  (`boot-02163`: the last push 12:49:18, 4 min after locking), the board
+  keeps recording until its power goes, and the PSRAM ring dies with it.
+  The moment the bus sleeps and the board loses power is never in the
+  repository.
+- **2026-12-17 — Companion's codes line names `0638` but not `2502`; LATEST
+  says no codes while two are stored.** `hu-851907/.../run-20261217-122114`
+  12:21:15 `poll: blk_engine codes 2: 2502, 0638 DF079 MOTORISED THROTTLE UNIT
+  CONTROL` (2502 is «Alternateur» in DDT `S3000_A791` `FirstDTC` 9474; the
+  board's `EngStop.cpp:84` has it as "alternator"). `mo-4580/LATEST.md`
+  updated 12:21 shows «Fault codes: None (the engine's stop-frame)» while the
+  ECU answered `57 02 2502 4E 0638 CA` at 12:21:14. Where:
+  `diag/poll/Poller.kt:246` (`codesText`), `latest/` (which source it reads).
 - **2026-12-17 — nothing runs `AppGraph`'s construction before a release
   (#467).** Companion 2.0.4 crashed at every start in the car: `latest`
   (`App.kt`) started `LatestPublisher`, whose first coroutine ran at once on
@@ -3818,3 +3922,74 @@ starts after them. Newest at the bottom.
   ECU, UCH, UPC and the cluster still sending at the ring's end (12:49:03), with the app's
   reads on 0x7E0 / 0x7E8 to the last frame. Not read: the board's and the app's logs of that
   boot, the engine replies' content, other boots. Not a fault review.
+- **2026-12-17** (#469, fault review: misfires, codes, the motorway; method in
+  `docs/diag/METHOD.md`). `mo-4580`: `boot-02151` log (the `[diag]` lines),
+  `02155`, `02157`, `02159`, `02161` CAN rings whole (0x7E8 replies, 0x551,
+  0x181), `02163` CAN ring to `can-000033` (12:33:50) + `log-000000..2`
+  (`W`/`[diag]`/`[obd]` lines). `hu-851907/2026-12-17/run-20261217-122114`
+  `log-000..002` (to 12:23:21). Found: 16.12 16:25:16 and 16:26:29 MIL
+  blinking ~16 s each at warm idle (750 rpm, 0 km/h, no request to 0x7E0
+  then), stored `0300`/`0301` (`DB`, `FF`), cleared 16:29:35; 17.12 `2502`
+  back at 12:25:23 (27 s after the start that followed the 12:23:10 clear),
+  `0638` not back; no `A6` flag, MIL off, no limp flag to 12:33. Not read:
+  `bb/*.bin`, `boot-02151` ring (no engine reads then), GPS (no `gps-*.csv`
+  in the repo yet). Next: `boot-02163` from `can-000034`, the run's
+  `log-003+` and `gps-*.csv`.
+- **2026-12-17** (#469, wake / sleep of the bus, the owner's "ESP does not
+  fall asleep"). `mo-4580` CAN rings `boot-02151` (from uptime 3949 s),
+  `02153`, `02155`, `02157`, `02159`, `02161`, `02163` to `can-000107`
+  (12:49:02): per-second frame counts from STATS, `0x60D` acc/on/doors/lock,
+  `0x551` state, the diagnostic ids; the boots' first and last log lines and
+  `*-end.txt`. Found: every power-on boot starts with the engine already
+  running (nothing before the unlock is recorded); ESP frames (`0x284`,
+  `0x285`, `0x2A0`, `0x0C2`, `0x354`, `0x374`, `0x244`, `0x684`) stop 1–3 s
+  after `0x60D` acc goes 0 and stay up while acc is 1 (16.12 16:34:29 →
+  16:47:20); the polls go on after locking (Findings above). Not read: the
+  `hu` logs' screen/sleep lines, `bb/*.bin`. Next: the first boot after
+  12:49 today (does `02163` go on or a power-on boot come).
+- **2026-12-18** (#469, A/C and demisting). `mo-4580` CAN rings `boot-02151`,
+  `02153`, `02155`, `02157`, `02161`, `02163`, `02165`, `02167`, `02169` whole
+  (A/C request, command, UPC state, pressure, evaporator, outside only;
+  `docs/diag/METHOD.md` section 7). Found: the compressor ran on 16.12
+  17:16:48-17:20:36 and 17.12 12:25:51-12:44:49, at 3-5 C outside; no request
+  in the other boots. Not read: the engine and the codes of 18.12, `02159`.
+  Next: the fault review of `boot-02163` from `can-000034` and of 18.12.
+- **2026-12-19** (#469, outside temperature against the A/C, every capture).
+  `mo-4580/cap/0260` .. `5215` (the v1 pieces `-01`.. joined to their `-00`)
+  and the rings of every 2.0 boot: `0x60D`, `0x35D`, `0x374`, `0x625` only;
+  `status-NNNN.json` `out_temp`. Found: lowest outside -6 C (first
+  2026-11-29 19:37:22, again 12-13 19:38:38); lowest request and compressor
+  (`0x625`) -5 C, 2026-12-01 20:47:36-20:47:46 (`cap/1311/1385`), two bursts of
+  3-4 s; no request at -6 C. This corrects the 12-18 entry's "3-5 C", which
+  covered 15-18.12 only. Not read: the other ids, 51 captures have no clock.
+- **2026-12-19 (cabin temperature, checkout 0a15008d0).** `mo-4580`
+  `boot-02171/can-000000..000017.bin` replayed through the page, inspecting
+  0x744/0x764, speed, ignition, rpm, temperatures and trip bounds.
+  Searched this boot's log-*.txt only for poll/diagnostic mentions.
+  No other boots, captures, HU runs, GPS or blackbox reviewed here.
+  Next for this check: boot 02171 after can-000017 or later boots.
+  The general fault review remains open.
+- **2026-12-20** (#469, Check Injection of 2026-12-19). `mo-4580`
+  `boot-02165` .. `02177` CAN rings (0x7E8 replies, 0x551, 0x181, 0x625, 0x60D)
+  and their `[diag]` lines; every capture since 22.11 for engine stops only
+  (`0x551` b3 bit 2, `0x181` b5 bit 7, requests to 0x7E0); the app's log of
+  19.12 around 18:04 and 18:15. Found: `0638` (DF079). 18:04:19, 0.5 s after
+  the engine stopped, the ECU stored status `E1` (springs check); the next
+  start (18:15:21) ran in limp mode, `21 A7` byte 13 bit 1 «Flag lié à panne
+  ressorts» = 1 (DDT: "permits the degraded mode at key on"); gone at the start
+  of 18:18:05. The same fault at a stop: 9 more since 25.11, 6 of them in the
+  captures of 1.x, 7 with no request to 0x7E0 within -5..+10 s. Not recorded:
+  18:04:52-18:15:21 (no key-on, no crank of the faulty start). Not read: the
+  `bb/*.bin`. Next: the first drive after 2026-12-19 19:18.
+- **2026-12-20** (#488, second opinion by Codex / Astra on the throttle, 0638).
+  All 40 engine stops since 22.11 (9 with positions) and every 0x7E8 reply of
+  boots 2155-2177; reports `D:/mo-build/astra488/work/report.md`, `report2.md`.
+  It corrects the entry above: at 19.12 18:04 the flap (it OPENS to its rest
+  position) had not reached the rest band 0.94 s after the stop, first seen
+  there by 2.84 s; clear stops from the same start were there by 0.39 s and
+  0.17 s; 18.12 20:20 (0.36-0.64 s) overlaps the clear ones. "Sticks" and
+  "carbon" are not shown. The flag came before limp mode in every new case
+  (10 of 10), E1 10 min 50 s before the limp start. MAP, boost and pedal show
+  no lasting fault. The motor's voltage and current and the 5 V feeds are not
+  in any reply. Not read: the `bb/*.bin`. Next: the first drive after
+  2026-12-19 19:18.
