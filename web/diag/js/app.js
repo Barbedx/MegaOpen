@@ -5,20 +5,22 @@
 import { GitHubSource, FilesSource, DevSource, forgetAll } from "./source.js";
 import { inventory, build, loadUnit, loadRun, dur } from "./model.js";
 import { Series } from "./decode.js";
-import { Timeline, clock, day, fmt, unitOf, isDigital } from "./chart.js";
+import { Timeline, clock, day, fmt, unitOf, isDigital, phoneLayout } from "./chart.js";
 import { Pivot, LogView, parseFilter, pivotRows, pivotCsv } from "./table.js";
 import { TrackMap } from "./map.js";
 import { SettingsView } from "./settingsui.js";
+import { signalGroups, labelOf, origin, frameId, temperatureNote, lastReading, displayValue, SOURCES } from "./signals.js";
 
 const $ = id => document.getElementById(id);
-const PALETTE = ["#4c9bff", "#ff7b54", "#3fc380", "#e5c13a", "#c77dff", "#2ec4c6", "#ff5d8f", "#9aa8b8", "#b5d33d", "#f29e4c"];
+const PALETTE = ["#50b9ff", "#ff9d67", "#44d4ae", "#eac34c", "#b295ff", "#39c4d6", "#ff7799", "#9aa8b8", "#b5d33d", "#f29e4c"];
 const DEFAULT = ["rpm", "speed", "throttle", "batt_v", "eng_temp", "key_on", "starter", "brake", "clutch"];
 const BOOTS_FIRST = 6, BYTES_FIRST = 16e6;
+const phone = phoneLayout();
 
 const st = {
     table: null, source: null, inv: null, board: null, read: new Map(), runs: new Map(), ds: null,
-    selected: [], colors: new Map(), overlay: false, tab: "pivot", view: "logs", marker: null, hover: null, raw: [],
-    closed: new Set(),
+    selected: [], colors: new Map(), overlay: false, tab: phone.matches ? "chart" : "pivot", view: "logs", marker: null, hover: null, raw: [],
+    collapsed: new Map(),
 };
 let tl, pivot, logv, map, setv;
 
@@ -40,7 +42,7 @@ function writeHash() {
         if (tl && st.ds) { h.set("t0", Math.round(tl.t0)); h.set("t1", Math.round(tl.t1)); }
         if (st.marker !== null) h.set("c", Math.round(st.marker));
         if (st.overlay) h.set("ov", "1");
-        if (st.tab !== "pivot") h.set("tab", st.tab);
+        if (st.tab !== (phone.matches ? "chart" : "pivot")) h.set("tab", st.tab);
         if (st.view === "settings") h.set("view", "settings");
         if (st.raw.length) h.set("raw", st.raw.join(","));
         const nos = [...st.read.values()].filter(r => String(r.unit).startsWith("boot:")).map(r => r.no);
@@ -144,19 +146,21 @@ function rebuild() {
     if (first) {
         st.selected = (h.sig || DEFAULT).filter(n => st.ds.series.has(n));
         st.overlay = h.ov; st.marker = h.c;
-        if (h.tab) st.tab = h.tab;
+        st.tab = h.tab || (phone.matches ? "chart" : "pivot");
         if (h.step) $("pvStep").value = h.step;
         if (h.filter) $("pvFilter").value = h.filter;
         for (const spec of h.raw) addRaw(spec, false);
         st.selected = (h.sig || st.selected).filter(n => st.ds.series.has(n));
+        tl.showEvents = !phone.matches || !st.selected.length;
+        $("events").setAttribute("aria-pressed", String(tl.showEvents));
     }
-    renderTrips(); renderSignals(); applyPanes(); renderData(); showTab(st.tab);
+    renderTrips(); applyPanes(); renderData();
     if (first && h.t0 && h.t1) tl.setView(h.t0, h.t1);
     else if (first) {
         const tr = h.trip ? st.ds.trips.find(t => t.id === h.trip) : st.ds.trips[st.ds.trips.length - 1];
         if (tr) zoomTrip(tr); else tl.setView(st.ds.t0, st.ds.t1);
     } else if (keep) tl.setView(keep[0], keep[1]);
-    setMarker(st.marker, false);
+    renderSignals(); showTab(st.tab); setMarker(st.marker, false);
 }
 
 // ---- the two views ----
@@ -167,7 +171,6 @@ function showView(name, propose = null, review = false) {
     $("settingsView").hidden = name !== "settings";
     $("viewLogs").classList.toggle("on", name === "logs");
     $("viewSettings").classList.toggle("on", name === "settings");
-    for (const id of ["range", "modeSplit", "modeOver", "prevTrip", "nextTrip", "fit", "older"]) $(id).hidden = name !== "logs";
     if (name === "settings") setv.open(propose, review).catch(fail);
     else tl?.draw();
     writeHash();
@@ -182,7 +185,7 @@ function tripNote(tr) {
     const mis = inTrip("misfire").length;
     if (mis) out.push(["", `пропуски: ${mis}`]);
     const dtc = inTrip("dtc").filter(i => i.kind === "dtc").length;
-    if (dtc) out.push(["w", `коди читались: ${dtc}×`]);
+    if (dtc) out.push(["w", `Читання кодів ×${dtc}`]);
     const dips = inTrip("volt").filter(i => !/стартер/.test(i.text)).length;
     if (dips) out.push(["w", `провали напруги: ${dips}`]);
     return out;
@@ -190,19 +193,31 @@ function tripNote(tr) {
 
 function renderTrips() {
     const box = $("trips");
+    $("tripCount").textContent = st.ds.trips.length;
     if (!st.ds.trips.length) { box.replaceChildren(el("div", "empty", "У прочитаних логах поїздок немає.")); return; }
     box.replaceChildren(...[...st.ds.trips].reverse().map(tr => {
-        const d = el("div", "trip");
+        const d = el("button", "trip");
         d.dataset.id = tr.id;
-        d.append(el("div", "t1", `${day(tr.start)}  ${clock(tr.start).slice(0, 5)}–${clock(tr.end).slice(0, 5)}`));
+        const title = el("span", "t1", `${clock(tr.start).slice(0, 5)} – ${clock(tr.end).slice(0, 5)}`);
+        title.append(el("span", "date", day(tr.start)));
+        d.append(title);
         const parts = [dur(tr.end - tr.start)];
-        if (tr.maxSpeed !== null) parts.push(tr.maxSpeed < 3 ? "на місці" : `до ${Math.round(tr.maxSpeed)} km/h`);
-        if (tr.maxRpm !== null) parts.push(`${Math.round(tr.maxRpm)} rpm`);
+        if (tr.maxSpeed !== null) parts.push(tr.maxSpeed < 3 ? "на місці" : `до ${Math.round(tr.maxSpeed)} км/год`);
+        if (tr.maxRpm !== null) parts.push(`${Math.round(tr.maxRpm)} об/хв`);
         if (tr.fuelL) parts.push(`${tr.fuelL.toFixed(2)} л` + (tr.km >= 1 ? ` · ${(tr.fuelL / tr.km * 100).toFixed(1)} л/100 км` : ""));
-        d.append(el("div", "t2", parts.join(" · ")));
+        const meta = el("span", "t2");
+        for (const part of parts) meta.append(el("span", "", part));
+        d.append(meta);
         const notes = tripNote(tr);
-        if (notes.length) { const n = el("div", "t2"); for (const [c, t] of notes) n.append(el("span", "badge " + c, t)); d.append(n); }
-        d.onclick = () => zoomTrip(tr);
+        if (notes.length) { const n = el("span", "notes"); for (const [c, t] of notes) n.append(el("span", "badge " + c, t)); d.append(n); }
+        d.onclick = () => {
+            if (phone.matches) {
+                $("picker").close();
+                if (st.marker !== null && (st.marker < tr.start || st.marker > tr.end)) setMarker(null);
+                $("timeline").scrollTop = 0;
+            }
+            zoomTrip(tr);
+        };
         return d;
     }));
     markTrip();
@@ -224,27 +239,6 @@ function stepTrip(dir) {
 
 // ---- signals ----
 
-const DIAG_ORDER = { engine: 0, climate: 1, uch: 2, esp: 3, airbag: 4, cluster: 5 };
-const DIAG_TITLE = { engine: "мотор", climate: "клімат", uch: "UCH", esp: "ABS/ESP", airbag: "подушки", cluster: "панель приладів" };
-
-function groupOf(s) {
-    const m = s.meta, n = s.name, u = m.unit, g = m.group;
-    if (m.source === "raw") return [13, "Сирі байти CAN"];
-    if (m.source === "gps") return [12, "GPS"];
-    if (m.source === "log") return [14, "Плата (лічильники з журналу)"];
-    if (m.source === "diag") return [15 + (DIAG_ORDER[m.ecu] ?? 6), "Діагностика: " + (DIAG_TITLE[m.ecu] || m.ecu) + " (з кільця CAN)"];
-    if (n.startsWith("batt") || u === "V") return [0, "Акумулятор і бортмережа"];
-    if (["mil", "mil_lamp", "limp_551", "limp_181", "fuel_low", "oil_press_sw"].includes(n) || n.includes("fault")) return [4, "Лампи й несправності"];
-    if (u === "C" && g !== 4) return [2, "Температури"];
-    if (n.endsWith("_level") || n.startsWith("fuel") || g === 3) return [3, "Рівні та пальне"];
-    if (g === 9) return [1, "Мотор"];
-    if (n.startsWith("wheel") || g === 6) return [8, "Колеса"];
-    if (g === 0 || g === 11) return [5, "Рух"];
-    if (g === 1 || g === 2 || g === 10) return [6, "Кузов, двері, світло"];
-    if (g === 4) return [7, "Клімат"];
-    return [11, "Інше"];
-}
-
 function colorOf(name) {
     if (!st.colors.has(name)) {
         const used = new Set(st.selected.map(n => st.colors.get(n)));
@@ -253,59 +247,131 @@ function colorOf(name) {
     return st.colors.get(name);
 }
 
-function renderSignals() {
-    const q = $("sigSearch").value.trim().toLowerCase();
-    const groups = new Map();
-    let n = 0;
-    for (const s of st.ds.series.values()) {
-        const hex = s.meta.id !== undefined ? "0x" + s.meta.id.toString(16) : "";
-        if (q && !(s.name.toLowerCase().includes(q) || (s.meta.label || "").toLowerCase().includes(q) || hex.includes(q))) continue;
-        const [order, title] = groupOf(s);
-        if (!groups.has(title)) groups.set(title, { order, title, list: [] });
-        groups.get(title).list.push(s);
-        n++;
+function signalInfo(s) {
+    const m = s.meta;
+    $("signalTitle").textContent = labelOf(s);
+    const details = $("signalDetails"), fields = el("dl");
+    const field = (key, value) => fields.append(el("dt", "", key), el("dd", "", value));
+    const descriptions = {
+        can: "Автомобіль передає цей кадр на шині CAN. Сайт читає його з запису за таблицею сигналів MegaOpen.",
+        diag: "Блок відповів на діагностичний запит. Сайт збирає відповідь із кадрів CAN і розбирає за профілем DDT. Наявність поля у відповіді не підтверджує наявність опції в авто.",
+        derived: "Сайт обчислює цей показник із записаних даних про пальне.",
+        log: "Значення з текстового журналу плати.",
+        gps: "Дані GPS із запису Companion.",
+        raw: "Значення окремого байта записаного кадру CAN.",
+    };
+    field("Джерело", origin(s));
+    const last = lastReading(s, st.marker);
+    if (last) field("Останній вимір", fmt(last.v, m) + " " + unitOf(m) + " · " + clock(last.t, true));
+    if (m.source === "diag") {
+        field("Запит → відповідь", "0x" + m.tx + " → " + frameId(m.id));
+        field("Назва DDT", m.original);
     }
+    field("Ключ CSV", s.name);
+    if (m.note) field("Опис", m.note);
+    if (m.hypothesis) field("Перевірка", "Гіпотеза. Розшифрування ще не підтверджене на авто.");
+    field("Усі записи", day(s.start) + " " + clock(s.start) + " – " + day(s.end) + " " + clock(s.end));
+    const note = temperatureNote(s);
+    details.replaceChildren(el("p", "dim", descriptions[m.source]));
+    if (note) details.append(el("p", "explain", note));
+    details.append(fields);
+    $("signalDlg").showModal();
+}
+
+// A single expanded UCH group can have over a thousand fields. Only the rows
+// in and just outside the viewport need updating when the cursor moves.
+const visibleSignals = new Set();
+const signalObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+        if (isIntersecting && target.isConnected) visibleSignals.add(target);
+        else visibleSignals.delete(target);
+    }
+    renderValues();
+}, { root: $("signals"), rootMargin: "100px 0px" });
+
+function renderSignals() {
+    if (!st.ds) return;
+    const query = $("sigSearch").value.trim(), scope = $("sigScope").value, source = $("sigSource").value;
+    const groups = signalGroups(st.ds.series, { query, source, scope, selected: st.selected, a: tl.t0, b: tl.t1 });
+    const n = groups.reduce((sum, g) => sum + g.list.length, 0);
     $("sigCount").textContent = `${n} з ${st.ds.series.size}`;
+    $("chosenCount").textContent = st.selected.length;
+    $("sigNone").disabled = st.selected.length === 0;
+    $("sigNone").textContent = st.selected.length ? `Зняти (${st.selected.length})` : "Зняти";
+    const list = $("signals"), focus = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const frag = document.createDocumentFragment();
-    for (const g of [...groups.values()].sort((a, b) => a.order - b.order)) {
-        const closed = !q && (st.closed.has(g.title) || (g.order >= 14 && !st.closed.has("!" + g.title)));
-        const head = el("div", "grp", `${closed ? "▸" : "▾"} ${g.title} · ${g.list.length}`);
-        head.onclick = () => {
-            if (g.order >= 14) st.closed.has("!" + g.title) ? st.closed.delete("!" + g.title) : st.closed.add("!" + g.title);
-            else st.closed.has(g.title) ? st.closed.delete(g.title) : st.closed.add(g.title);
-            renderSignals();
-        };
+    let refocus;
+    for (const g of groups) {
+        const closed = st.collapsed.get(g.order) ?? (!query && !source && scope !== "selected" && g.order >= 14);
+        const head = el("button", "grp disclosure " + g.source);
+        head.append(el("span", "source", SOURCES[g.source]), document.createTextNode(g.title), el("span", "count", g.list.length));
+        head.setAttribute("aria-expanded", String(!closed));
+        head.dataset.key = "group-" + g.order;
+        if (head.dataset.key === focus) refocus = head;
+        head.onclick = () => { st.collapsed.set(g.order, !closed); renderSignals(); };
         frag.append(head);
         if (closed) continue;
         for (const s of g.list) {
             const on = st.selected.includes(s.name);
-            const row = el("div", "sig" + (on ? " on" : "") + (s.meta.hypothesis ? " hyp" : ""));
+            const row = el("div", "sig" + (on ? " on" : ""));
             row.dataset.name = s.name;
-            const box = el("span", "box");
+            const btn = el("button", "pick"), box = el("span", "box", on ? "✓" : "");
+            btn.setAttribute("aria-pressed", String(on));
+            btn.dataset.key = s.name;
+            if (s.name === focus) refocus = btn;
             if (on) box.style.background = colorOf(s.name);
-            const name = el("span", "name", s.meta.label || s.name);
-            name.append(el("small", "", s.name));
-            row.title = `${s.name}${s.meta.id !== undefined ? " · CAN 0x" + s.meta.id.toString(16).toUpperCase() : ""} · ${s.t.length} точок`
-                + (s.meta.hypothesis ? " · гіпотеза, не виміряно на цій машині" : "") + (s.meta.note ? "\n" + s.meta.note : "");
-            row.append(box, name, el("span", "val", ""));
-            row.onclick = () => toggle(s.name);
+            const name = el("span", "name", labelOf(s));
+            if (s.meta.hypothesis) name.append(el("span", "hyp", " ?"));
+            const sub = s.meta.source === "diag" ? s.meta.request : s.name === unitOf(s.meta) ? "" : s.name;
+            btn.append(box, name, el("small", "", sub), el("span", "val"));
+            btn.title = [labelOf(s), origin(s), temperatureNote(s), s.name, s.meta.hypothesis ? "Гіпотеза" : "", s.meta.note].filter(Boolean).join("\n");
+            btn.onclick = () => toggle(s.name);
+            const info = el("button", "info", "i");
+            info.title = "Джерело й опис";
+            info.setAttribute("aria-label", "Джерело й опис · " + labelOf(s) + " · " + origin(s));
+            info.dataset.key = "info-" + s.name;
+            if (info.dataset.key === focus) refocus = info;
+            info.onclick = () => signalInfo(s);
+            row.append(btn, info);
             frag.append(row);
         }
     }
-    $("signals").replaceChildren(frag);
-    renderValues();
+    if (!n) {
+        const reset = el("button", "", "Усі завантажені показники");
+        reset.onclick = () => {
+            $("sigSearch").value = $("sigSource").value = "";
+            $("sigScope").value = "all";
+            filterSignals();
+        };
+        frag.append(el("p", "empty", "За цими умовами показників немає."), reset);
+    }
+    signalObserver.disconnect();
+    visibleSignals.clear();
+    list.replaceChildren(frag);
+    for (const row of list.querySelectorAll(".sig")) signalObserver.observe(row);
+    refocus?.focus({ preventScroll: true });
+}
+
+function filterSignals() {
+    st.collapsed.clear();
+    $("signals").scrollTop = 0;
+    renderSignals();
 }
 
 function renderValues() {
     if (!st.ds) return;
     const t = st.hover ?? st.marker;
-    for (const row of $("signals").querySelectorAll(".sig")) {
-        const s = st.ds.series.get(row.dataset.name), v = t === null ? null : s.at(t), c = row.lastChild;
-        const u = unitOf(s.meta);
-        c.textContent = v === null ? "—" : fmt(v, s.meta) + (u && !s.meta.bool ? " " + u : "");
-        c.className = "val" + (v === null ? " nil" : "");
+    for (const row of visibleSignals) {
+        const s = st.ds.series.get(row.dataset.name), c = row.firstChild.lastChild;
+        const u = s.meta.bool ? "" : unitOf(s.meta);
+        const point = lastReading(s, t);
+        const v = displayValue(s, t, point);
+        const text = t === null ? u : v === null ? "—" : fmt(v, s.meta) + (u ? " " + u : "") + (point ? "\n" + clock(point.t) : "");
+        if (c.textContent !== text) c.title = c.textContent = text;
+        c.classList.toggle("last-reading", !!point);
+        c.classList.toggle("nil", v === null);
     }
-    $("cursorInfo").textContent = t === null ? "курсор: клацни на графіку" : `${st.hover !== null ? "вказівник" : "курсор"} ${day(t)} ${clock(t, true)}`;
+    $("cursorInfo").textContent = t === null ? "Клацни на графіку, щоб закріпити час" : `${st.hover !== null ? "Вказівник" : "Курсор"}  ${day(t)} ${clock(t, true)}`;
 }
 
 function toggle(name) {
@@ -329,25 +395,37 @@ function applyPanes() {
     tl.setPanes(panes);
     $("modeSplit").classList.toggle("on", !st.overlay);
     $("modeOver").classList.toggle("on", st.overlay);
+    $("modeOver").setAttribute("aria-pressed", String(st.overlay));
 }
 
 // ---- cursor, view ----
 
 function setMarker(t, scroll = true) {
     st.marker = t;
+    $("cursorBar").hidden = t === null;
+    $("pinTime").textContent = t === null ? "" : clock(t, true);
+    $("logDetail").hidden = true;
+    $("eventDetail").hidden = true;
     tl.setMarker(t); map.setMarker(t);
-    pivot.setMarker(t, scroll); logv.setMarker(t, scroll);
+    if (st.tab === "pivot") pivot.setMarker(t, scroll);
+    if (st.tab === "log") logv.setMarker(t, scroll);
     renderValues(); writeHash();
 }
 
 let viewTimer = 0;
 function onView() {
     const a = tl.t0, b = tl.t1;
-    $("range").textContent = `${day(a)} ${clock(a)} – ${day(a) === day(b) ? "" : day(b) + " "}${clock(b)} · ${dur(b - a)}`;
+    $("eventDetail").hidden = true;
+    $("tripDay").textContent = day(a) === day(b) ? day(a) : day(a).slice(5) + " – " + day(b).slice(5);
+    $("tripRange").textContent = clock(a) + " – " + clock(b);
+    $("range").replaceChildren(el("span", "date", day(a)), el("b", "", `${clock(a)} – ${day(a) === day(b) ? "" : day(b) + " "}${clock(b)}`), el("span", "duration", dur(b - a)));
     map.setView(a, b);
     markTrip();
     clearTimeout(viewTimer);
-    viewTimer = setTimeout(() => { refreshPivot(); refreshLog(); }, 120);
+    viewTimer = setTimeout(() => {
+        if (["window", "changes"].includes($("sigScope").value)) renderSignals();
+        refreshPivot(); refreshLog();
+    }, 140);
     writeHash();
 }
 
@@ -362,28 +440,47 @@ function refreshPivot() {
         : mode === "car" ? all.filter(s => s.meta.source !== "log") : all;
     const f = parseFilter($("pvFilter").value, st.ds.series);
     const step = +$("pvStep").value;
-    pvRows = pivotRows(tl.t0, tl.t1, step, pvCols, f.tests, $("pvChanges").checked);
+    $("tab-pivot").querySelector(".filters").classList.toggle("active",
+        !!$("pvFilter").value.trim() || $("pvChanges").checked || mode !== "sel" || step !== 1000);
+    $("noCols").hidden = !!pvCols.length;
+    $("pivot").hidden = !pvCols.length;
+    $("pvCsv").disabled = !pvCols.length;
+    pvRows = pvCols.length ? pivotRows(tl.t0, tl.t1, step, pvCols, f.tests, $("pvChanges").checked) : [];
     pivot.set(pvRows, pvCols);
-    pivot.setMarker(st.marker, true);
-    $("pvInfo").textContent = f.errors.length ? f.errors.join("; ") : `${pvRows.length} рядків × ${pvCols.length} стовпців у вікні графіка`;
+    pivot.setMarker(markerInView(), true);
+    $("pvInfo").textContent = f.errors.length ? f.errors.join("; ") : pvCols.length ? `${pvRows.length} × ${pvCols.length}` : "";
+    $("pvInfo").title = "Рядки × стовпці у вікні графіка";
     $("pvInfo").className = f.errors.length ? "err" : "dim";
 }
 
 function refreshLog() {
     if (!st.ds || st.tab !== "log") return;
     const q = $("lgFilter").value.trim().toLowerCase(), lv = $("lgLevel").value, src = $("lgSrc").value;
+    $("tab-log").querySelector(".filters").classList.toggle("active", !!(q || lv || src));
+    $("logDetail").hidden = true;
     const lines = st.ds.lines.filter(l => l.t >= tl.t0 && l.t <= tl.t1 && (!lv || lv.includes(l.lvl)) && (!src || l.src === src)
         && (!q || l.text.toLowerCase().includes(q) || l.tag.toLowerCase().includes(q)));
     logv.set(lines);
-    logv.setMarker(st.marker, true);
+    logv.setMarker(markerInView(), true);
     $("lgInfo").textContent = `${lines.length} рядків у вікні графіка`;
 }
 
+function markerInView() {
+    return st.marker !== null && st.marker >= tl.t0 && st.marker <= tl.t1 ? st.marker : null;
+}
+
 function showTab(name) {
+    if (!["pivot", "log", "map", "data"].includes(name)) name = phone.matches ? "chart" : "pivot";
     st.tab = name;
-    for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.tab === name);
+    st.hover = tl.hover = null;
+    tl.tip.hidden = true;
+    $("logsView").dataset.tab = name;
+    for (const b of document.querySelectorAll(".tabs button")) {
+        b.classList.toggle("on", b.dataset.tab === name);
+        b.setAttribute("aria-pressed", String(b.dataset.tab === name));
+    }
     for (const t of ["pivot", "log", "map", "data"]) $("tab-" + t).hidden = t !== name;
-    refreshPivot(); refreshLog(); map.draw(); writeHash();
+    refreshPivot(); refreshLog(); map.draw(); tl.draw(); renderValues(); writeHash();
 }
 
 // ---- the data tab ----
@@ -448,6 +545,66 @@ function el(tag, cls = "", text) { const e = document.createElement(tag); if (cl
 
 function fail(e) { console.error(e); status(String(e.message || e), { err: true }); }
 
+// Both layouts share the same lists, filters and chart. On phones the dialog
+// owns the sidebar just while the user is choosing a trip or signals.
+function openPicker(panel) {
+    if (!st.ds) return;
+    const picker = $("picker");
+    picker.dataset.panel = panel;
+    picker.setAttribute("aria-label", panel === "trips" ? "Поїздки" : "Показники");
+    picker.prepend($("sidebar"));
+    if (panel === "trips") $("trips").hidden = false;
+    picker.showModal();
+    if (panel === "trips") $("trips").querySelector(".on")?.scrollIntoView({ block: "nearest" });
+}
+
+function fullChart(on) {
+    $("logsView").classList.toggle("fullscreen", on);
+    $("fullChart").setAttribute("aria-pressed", String(on));
+    $("fullChart").setAttribute("aria-label", on ? "Вийти з повного екрана" : "Графік на весь екран");
+    document.querySelector("header").hidden = on;
+}
+
+function zoom(factor) {
+    if (!st.ds) return;
+    const t = markerInView() ?? (tl.t0 + tl.t1) / 2;
+    tl.setView(t + (tl.t0 - t) * factor, t + (tl.t1 - t) * factor);
+}
+
+function movePin(delta) {
+    if (!st.ds || st.marker === null) return;
+    const t = Math.max(st.ds.t0, Math.min(st.marker + delta, st.ds.t1));
+    const half = (tl.t1 - tl.t0) / 2;
+    if (t < tl.t0 || t > tl.t1) tl.setView(t - half, t + half);
+    setMarker(t);
+}
+
+function bindPhoneControls() {
+    $("pickTrip").onclick = () => openPicker("trips");
+    $("sideToggle").onclick = () => openPicker("signals");
+    $("picker").onclose = () => {
+        $("logsView").prepend($("sidebar"));
+        $("trips").hidden = $("tripToggle").getAttribute("aria-expanded") !== "true";
+    };
+    $("zoomIn").onclick = () => zoom(0.5);
+    $("zoomOut").onclick = () => zoom(2);
+    $("fullChart").onclick = () => fullChart(!$("logsView").classList.contains("fullscreen"));
+    $("clearPin").onclick = () => setMarker(null);
+    $("backSec").onclick = () => movePin(-1000);
+    $("nextSec").onclick = () => movePin(1000);
+    $("pinTime").onclick = () => { showTab("chart"); movePin(0); };
+    for (const button of document.querySelectorAll(".filters")) button.onclick = () => {
+        const open = button.parentElement.classList.toggle("expanded");
+        button.setAttribute("aria-expanded", String(open));
+        if (st.marker !== null) setMarker(st.marker);
+    };
+    phone.addEventListener("change", () => {
+        if ($("picker").open) $("picker").close();
+        fullChart(false);
+        if (st.ds) showTab(phone.matches && st.tab === "pivot" ? "chart" : st.tab);
+    });
+}
+
 function openDialog(err) {
     $("ghRepo").value = localStorage.getItem("mo-diag-repo") || "";
     $("ghToken").value = localStorage.getItem("mo-diag-token") || "";
@@ -460,10 +617,23 @@ async function start() {
     st.table.ddt = await (await fetch("data/ddt.json")).json();
     tl = new Timeline($("timeline"), {
         onView, onHover: t => { st.hover = t; renderValues(); },
-        onClick: t => setMarker(t), onFit: () => tl.setView(st.ds.t0, st.ds.t1),
+        onClick: (t, hit) => {
+            setMarker(t);
+            if (phone.matches && hit) {
+                $("eventDetail").textContent = hit.lane.label + " · " + hit.item.text;
+                $("eventDetail").hidden = false;
+            }
+        },
+        onFit: () => tl.setView(st.ds.t0, st.ds.t1),
     });
     pivot = new Pivot($("pivot"), { onPick: t => setMarker(t, false) });
-    logv = new LogView($("log"), { onPick: t => setMarker(t, false) });
+    logv = new LogView($("log"), { onPick: (t, line) => {
+        setMarker(t, false);
+        if (phone.matches) {
+            $("logDetail").textContent = line.text;
+            $("logDetail").hidden = false;
+        }
+    } });
     map = new TrackMap($("map"), { onPick: t => setMarker(t) });
     setv = new SettingsView($("settingsView"), $("saveDlg"), { source: () => st.source, board: () => st.board, status });
     $("viewLogs").onclick = () => showView("logs");
@@ -486,12 +656,24 @@ async function start() {
         loadMore().then(() => { if (st.view === "settings") setv.open(); }).catch(fail);
     };
     $("older").onclick = () => loadMore().catch(fail);
-    $("fit").onclick = () => tl.setView(st.ds.t0, st.ds.t1);
+    $("fit").onclick = () => { if (st.ds) tl.setView(st.ds.t0, st.ds.t1); };
     $("prevTrip").onclick = () => stepTrip(-1);
     $("nextTrip").onclick = () => stepTrip(1);
     $("modeSplit").onclick = () => { st.overlay = false; applyPanes(); writeHash(); };
-    $("modeOver").onclick = () => { st.overlay = true; applyPanes(); writeHash(); };
-    $("sigSearch").oninput = renderSignals;
+    $("modeOver").onclick = () => { st.overlay = !phone.matches || !st.overlay; applyPanes(); writeHash(); };
+    bindPhoneControls();
+    $("tripToggle").onclick = () => {
+        $("trips").hidden = !$("trips").hidden;
+        $("tripToggle").setAttribute("aria-expanded", String(!$("trips").hidden));
+    };
+    $("events").onclick = () => {
+        $("eventDetail").hidden = true;
+        tl.showEvents = !tl.showEvents;
+        $("events").setAttribute("aria-pressed", String(tl.showEvents));
+        tl.draw();
+    };
+    $("sigSearch").oninput = filterSignals;
+    $("sigScope").onchange = $("sigSource").onchange = filterSignals;
     $("sigNone").onclick = () => { st.selected = []; st.colors.clear(); renderSignals(); applyPanes(); refreshPivot(); writeHash(); };
     for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => showTab(b.dataset.tab);
     for (const id of ["pvStep", "pvCols", "pvChanges"]) $(id).onchange = refreshPivot;
@@ -513,7 +695,8 @@ async function start() {
         addEventListener("pointermove", move); addEventListener("pointerup", up);
     };
     addEventListener("keydown", e => {
-        if (!st.ds || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (!st.ds || document.querySelector("dialog[open]") || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (e.key === "Escape" && $("logsView").classList.contains("fullscreen")) { fullChart(false); return; }
         const span = tl.t1 - tl.t0, mid = (tl.t0 + tl.t1) / 2;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             const d = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10000 : 1000);

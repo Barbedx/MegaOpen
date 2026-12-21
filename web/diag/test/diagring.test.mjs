@@ -6,7 +6,10 @@ import { build, readBoot } from "../js/model.js";
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { table, v1File, here } from "./helpers.mjs";
+import { table, v1File, here, drive } from "./helpers.mjs";
+import { displayValue, lastReading, inWindow } from "../js/signals.js";
+import { visibleRange } from "../js/chart.js";
+import { pivotCsv } from "../js/table.js";
 
 const b = (...x) => Uint8Array.from(x);
 // `61 C1`, 13 bytes: outside r[3] = 45 (5 C), coolant r[5], evaporator r[7] = 90 (5 C), cabin r[8] = 117 (18.5 C), sun r[9] = 20 (60 W/m2)
@@ -67,7 +70,12 @@ test("the climate ECU's 61 C1 and 61 90 from the ring, by DDT: the cabin, the se
     assert.deepEqual(["Mode recirculation", "Consigne Température", "Distribution", "Niveau pulseur", "Mode Voir Clair", "Demande AC"]
         .map(n => at("d.climate.2190.depBA " + n, 2003)), [1, 20, 2, 5, 1, 1]);
     const m = d.series.get(CAB).meta;
-    assert.equal(m.label, "Température intérieure (climate 21C1)");
+    assert.equal(m.label, "Температура в салоні");
+    assert.equal(m.original, "Température intérieure");
+    assert.equal(m.file, "Climatisation_regulee_Redesign_P0_X84_SERIE");
+    assert.equal(m.request, "21C1");
+    assert.equal(d.series.get("d.climate.2190.depBA Temperature Ext").meta.file, "Clim_X84_SERIE");
+    assert.deepEqual(d.series.get("d.climate.2190.depBA Demande AC").meta.states, ["Авто", "Вимкнено", "Увімкнено"]);
     assert.equal(m.source, "diag");
     assert.equal(m.group, 4);
     assert.match(m.note, /21C1 .* байт 9/);
@@ -119,6 +127,56 @@ test("a boot's ring with climate replies: the cabin is a series beside the heate
     assert.equal(s.at(1800000000000 + 5), 10);
     assert.equal(s.at(1800000000000 + 60005), 16);
     assert.equal(ds.replies.get("764 61 C1"), 25);
+});
+
+const wall = 1800000000000;
+function cabinBoot(readings, offset = 0, recs = drive()) {
+    for (const [t, byte] of readings) {
+        const r = [...C1]; r[8] = byte;
+        recs.push({ t: t - 5, id: 0x764, data: ff(r) }, { t, id: 0x764, data: cf(r, 1) });
+    }
+    const can = [v1File(recs.sort((a, b) => a.t - b.t), { wallSec: wall / 1000 + offset })];
+    return readBoot(offset + 1, { can, log: [] });
+}
+
+test("the last cabin reading stays visible after silence and keeps the actual repeat time, without changing CSV", () => {
+    const ds = build(table, [cabinBoot([[12000, 105], [15000, 105], [18000, 105]])]);
+    const s = ds.series.get(CAB), a = wall + 65000, end = ds.trips[0].end;
+    assert.equal(displayValue(s, wall + 11999), null);
+    assert.equal(lastReading(s, wall + 15500).t, wall + 15000);
+    assert.equal(lastReading(s, a).t, wall + 18000);
+    assert.equal(displayValue(s, a), 12.5);
+    assert.deepEqual(visibleRange(s, a, end + 10000), [12.5, 12.5]);
+    assert.equal(inWindow(s, a, end, false), true);
+    assert.equal(inWindow(s, a, end, true), false);
+    assert.equal(displayValue(s, end), 12.5);
+    assert.equal(displayValue(s, end + 1), null);
+    assert.equal(visibleRange(s, end + 1, end + 50000), null);
+    assert.equal(inWindow(s, end + 1, end + 50000, false), false);
+    assert.equal(s.at(a), null);
+    assert.ok(pivotCsv([a], [s]).trimEnd().endsWith(","));
+    assert.equal(displayValue(ds.series.get("d.climate.21C1.Température extérieure"), a), null);
+});
+
+test("an explicit 0xFF ends the cabin hold immediately, including after a long gap", () => {
+    const ds = build(table, [cabinBoot([[12000, 105], [50000, 255], [63000, 110]])]);
+    const s = ds.series.get(CAB);
+    assert.equal(displayValue(s, wall + 49999), 12.5);
+    assert.equal(displayValue(s, wall + 50000), null);
+    assert.equal(visibleRange(s, wall + 50000, wall + 62999), null);
+    assert.equal(displayValue(s, wall + 63000), 15);
+    assert.deepEqual(visibleRange(s, wall + 49000, wall + 65000), [12.5, 15]);
+});
+
+test("a cabin reading never leaks across boots, even when two recordings share a drive", () => {
+    const ds = build(table, [cabinBoot([[79000, 105]]), cabinBoot([], 82)]);
+    const s = ds.series.get(CAB);
+    assert.equal(ds.trips.length, 1);
+    assert.equal(displayValue(s, wall + 80000), 12.5);
+    assert.equal(displayValue(s, wall + 82000), null);
+    const parked = build(table, [cabinBoot([[500, 105]], 0, [])]).series.get(CAB);
+    assert.equal(displayValue(parked, wall + 500), 12.5);
+    assert.equal(displayValue(parked, wall + 501), null);
 });
 
 test("ddt.json is what Companion's DDT asset gives today", t => {

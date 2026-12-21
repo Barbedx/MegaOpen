@@ -2,13 +2,15 @@
 // log lines. Both draw only the rows on screen.
 
 import { clock, day, fmt, unitOf } from "./chart.js";
+import { labelOf, origin, lastReading, displayValue } from "./signals.js";
 
-const ROW = 22;
+const DESKTOP_ROW = 22;
 
 /** A scrolling list of n fixed-height rows; render(i) gives the row's element. */
 export class VirtualList {
-    constructor(host, render) {
-        this.host = host; this.render = render; this.n = 0;
+    constructor(host, render, syncHead) {
+        this.host = host; this.render = render; this.syncHead = syncHead; this.n = 0;
+        this.rowHeight = DESKTOP_ROW;
         this.pad = document.createElement("div"); this.pad.className = "vpad";
         this.body = document.createElement("div"); this.body.className = "vbody";
         this.pad.append(this.body);
@@ -16,21 +18,36 @@ export class VirtualList {
         host.addEventListener("scroll", () => this.paint());
         new ResizeObserver(() => this.paint()).observe(host);
     }
-    set(n) { this.n = n; this.pad.style.height = n * ROW + "px"; this.paint(true); }
-    paint(force) {
-        const first = Math.max(0, Math.floor(this.host.scrollTop / ROW) - 5);
-        const last = Math.min(this.n, first + Math.ceil(this.host.clientHeight / ROW) + 10);
-        if (!force && first === this.first && last === this.last) return;
+    set(n) { this.n = n; this.paint(true); }
+    show(i) { this.paint(true, i); }
+    paint(force, target) {
+        if (force) this.pending = target;
+        const h = this.host.clientHeight;
+        // A hidden tab has no scroll range. Defer both rendering and marker placement.
+        if (!h || !this.host.clientWidth) { this.first = -1; return; }
+        const row = parseFloat(getComputedStyle(this.host).getPropertyValue("--row-height")) || DESKTOP_ROW;
+        const resized = row !== this.rowHeight;
+        if (force || resized || this.first === -1) {
+            const anchor = this.host.scrollTop / this.rowHeight;
+            this.pad.style.height = this.n * row + "px";
+            if (resized) this.host.scrollTop = anchor * row;
+            this.rowHeight = row;
+        }
+        if (this.pending !== undefined) {
+            const top = this.pending * row;
+            if (top < this.host.scrollTop || top > this.host.scrollTop + h - 2 * row)
+                this.host.scrollTop = Math.max(0, top - h / 2);
+            this.pending = undefined;
+        }
+        this.syncHead?.(this.host.scrollLeft, row !== DESKTOP_ROW);
+        const first = Math.max(0, Math.floor(this.host.scrollTop / row) - 5);
+        const last = Math.min(this.n, first + Math.ceil(h / row) + 10);
+        if (!force && !resized && first === this.first && last === this.last) return;
         this.first = first; this.last = last;
-        this.body.style.transform = `translateY(${first * ROW}px)`;
+        this.body.style.transform = `translateY(${first * row}px)`;
         const frag = document.createDocumentFragment();
         for (let i = first; i < last; i++) frag.append(this.render(i));
         this.body.replaceChildren(frag);
-    }
-    show(i) {
-        const top = i * ROW, h = this.host.clientHeight;
-        if (top < this.host.scrollTop || top > this.host.scrollTop + h - 2 * ROW) this.host.scrollTop = Math.max(0, top - h / 2);
-        this.paint(true);
     }
 }
 
@@ -85,20 +102,23 @@ export class Pivot {
         this.head = document.createElement("div"); this.head.className = "prow phead";
         this.scroll = document.createElement("div"); this.scroll.className = "vscroll";
         host.append(this.head, this.scroll);
-        this.list = new VirtualList(this.scroll, i => this._row(i));
-        this.scroll.addEventListener("scroll", () => { this.head.style.transform = `translateX(${-this.scroll.scrollLeft}px)`; });
+        this.list = new VirtualList(this.scroll, i => this._row(i), (left, pinned) => {
+            this.head.style.transform = `translateX(${-left}px)`;
+            const time = this.head.firstElementChild;
+            if (time) time.style.transform = pinned ? `translateX(${left}px)` : "";
+        });
     }
     set(rows, cols) {
         this.rows = rows; this.cols = cols;
         this.head.replaceChildren(cell("Час", "ptime"), ...cols.map(s => {
-            const c = cell(s.meta.label || s.name, "pcell");
-            c.title = s.name + (unitOf(s.meta) ? ", " + unitOf(s.meta) : "");
-            const u = document.createElement("small"); u.textContent = " " + unitOf(s.meta);
+            const c = cell(labelOf(s), "pcell");
+            c.title = labelOf(s) + "\n" + s.name + (unitOf(s.meta) ? ", " + unitOf(s.meta) : "");
+            const u = document.createElement("small"); u.textContent = [origin(s), unitOf(s.meta)].filter(Boolean).join(" · ");
             c.append(u);
             return c;
         }));
-        const w = 96 + cols.length * 112;
-        this.head.style.width = this.list.pad.style.width = w + "px";
+        const w = `calc(var(--time-width) + ${cols.length} * var(--value-width))`;
+        this.head.style.width = this.list.pad.style.width = w;
         this.list.set(rows.length);
     }
     _row(i) {
@@ -106,7 +126,12 @@ export class Pivot {
         r.className = "prow" + (this.marker !== null && this._near(i) ? " cur" : "");
         r.append(cell(clock(t, this.rows.length > 1 && this.rows[1] - this.rows[0] < 1000), "ptime"));
         for (const s of this.cols) {
-            const v = s.at(t), c = cell(fmt(v, s.meta), "pcell");
+            const point = lastReading(s, t);
+            const v = displayValue(s, t, point), c = cell(fmt(v, s.meta), "pcell");
+            if (point) {
+                c.append(cell("о " + clock(point.t), "measured-at"));
+                c.title = "Останній вимір о " + clock(point.t, true);
+            }
             if (v === null) c.classList.add("nil");
             else if (s.meta.bool && v) c.classList.add("on");
             r.append(c);
@@ -145,7 +170,7 @@ export class LogView {
         r.append(cell(clock(l.t, true), "ltime"), cell(l.src === "hu" ? "апка" : l.src === "can" ? "CAN" : "плата", "lsrc"),
                  cell(l.src === "hu" ? "" : l.lvl, "llvl"), cell(l.tag && l.src !== "hu" ? "[" + l.tag + "]" : "", "ltag"), cell(l.text, "ltext"));
         r.title = l.text;
-        r.onclick = () => this.cb.onPick?.(l.t);
+        r.onclick = () => this.cb.onPick?.(l.t, l);
         return r;
     }
     setMarker(t, scroll) {

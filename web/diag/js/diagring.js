@@ -70,12 +70,12 @@ function decimals(d) {
 }
 
 /** The item's states for the chart: the enum's words by raw value (0..63), or null. */
-function statesOf(d) {
+function statesOf(d, texts) {
     if (d.k !== "e" || !d.e) return null;
     const keys = Object.keys(d.e).map(Number);
     if (!keys.length || keys.some(k => !Number.isInteger(k) || k < 0 || k > 63)) return null;
     const a = new Array(Math.max(...keys) + 1).fill("");
-    for (const k of keys) a[k] = d.e[k];
+    for (const k of keys) a[k] = texts.get(d.e[k]) ?? d.e[k];
     return a;
 }
 
@@ -100,6 +100,7 @@ export function valueOf(r, it, d, noneAllOnes = false) {
 export class DiagRing {
     /** [ddt]: data/ddt.json; none: nothing is decoded. */
     constructor(ddt) {
+        this.texts = new Map(Object.entries(ddt?.states || {}));
         this.byRx = new Map();
         for (const e of ddt?.ecus || []) {
             const reqs = new Map();
@@ -129,10 +130,11 @@ export class DiagRing {
             const name = `d.${e.id}.${b}.${it[0]}`;
             let meta = ecu.meta.get(name);
             if (!meta) {
-                const states = statesOf(d), bool = d.k !== "n" && (d.bits ?? 8) === 1 && !states;
+                const states = statesOf(d, this.texts), bool = d.k !== "n" && (d.bits ?? 8) === 1 && !states;
                 meta = { unit: d.k === "n" ? (d.u || "") : "", dec: d.k === "n" ? decimals(d) : 0, bool, states: states || undefined,
-                         group: GROUP[e.id] ?? 15, label: `${it[0]} (${e.id} ${b})`, source: "diag", ecu: e.id, id,
-                         note: `${e.id} ${e.tx}->${e.rx}, ${b} «${q.n}», байт ${it[1]} біт ${it[2]}; DDT ${e.files.join(" / ")}; відповідь з кільця CAN` };
+                         group: GROUP[e.id] ?? 15, label: d.uk || it[0], source: "diag", ecu: e.id, id,
+                         request: b, file: q.file, tx: e.tx, original: it[0],
+                         note: `${b} «${q.n}», байт ${it[1]}, біт ${it[2]} (${d.bits ?? 8} біт) · DDT ${q.file}` };
                 ecu.meta.set(name, meta);
             }
             push(name, meta, t, x.none ? null : x.v);

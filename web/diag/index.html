@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self'; script-src 'self'">
@@ -11,55 +11,112 @@
 </head>
 <body>
 <header>
-  <div class="brand">MegaOpen <span>діагностика з логів</span></div>
-  <button id="srcBtn" class="chip" title="Звідки логи"></button>
-  <select id="device" title="Плата" hidden></select>
-  <div class="seg" role="group" aria-label="Розділ">
+  <div class="brand">
+    <svg viewBox="0 0 36 28" width="36" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 19h5l5-14 6 18 5-14 4 10h6"/>
+      <path d="M2 24h7m18-19h6" opacity=".45"/>
+    </svg>
+    MegaOpen
+  </div>
+  <nav class="sections" aria-label="Розділ">
     <button id="viewLogs" class="on">Логи</button>
-    <button id="viewSettings" title="Файли налаштувань у репозиторії логів">Налаштування</button>
-  </div>
-  <div class="range" id="range"></div>
+    <button id="viewSettings" aria-label="Налаштування" title="Файли налаштувань у репозиторії логів">
+      <svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+      <span>Налаштування</span>
+    </button>
+  </nav>
   <div class="grow"></div>
-  <div class="seg" role="group" aria-label="Графіки">
-    <button id="modeSplit" class="on" title="Кожна одиниця виміру на своїй панелі">Окремо</button>
-    <button id="modeOver" title="Усі графіки на одній панелі, кожен у своєму діапазоні">Разом</button>
-  </div>
-  <button id="prevTrip" title="Попередня поїздка">‹</button>
-  <button id="nextTrip" title="Наступна поїздка">›</button>
-  <button id="fit" title="Уся завантажена історія (F)">Усе</button>
-  <button id="older" title="Дочитати старіші завантаження плати">Старіші…</button>
+  <button id="srcBtn" class="chip" title="Звідки логи"></button>
+  <select id="device" aria-label="Плата" hidden></select>
 </header>
 <div id="status" class="status" hidden></div>
 <section id="settingsView" class="setview" hidden></section>
 <main id="logsView">
-  <aside>
+  <aside id="sidebar">
     <section class="trips">
-      <h2>Поїздки</h2>
+      <div class="section-head">
+        <h2><button class="disclosure" id="tripToggle" aria-expanded="true" aria-controls="trips">Поїздки</button><span class="phone">Поїздки</span> <span id="tripCount" class="dim"></span></h2>
+        <button id="older" title="Дочитати старіші завантаження плати">Старіші…</button>
+      </div>
       <div id="trips" class="list"></div>
     </section>
     <section class="signals">
-      <h2>Показники <span id="sigCount" class="dim"></span></h2>
-      <div class="tools">
-        <input id="sigSearch" type="search" placeholder="Пошук: оберти, rpm, 0x551…" aria-label="Пошук показника">
+      <div class="section-head">
+        <h2>Показники <span id="sigCount" class="dim"></span></h2>
         <button id="sigNone" title="Зняти всі графіки">Зняти</button>
+      </div>
+      <div class="tools">
+        <label class="search">
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+          <input id="sigSearch" type="search" placeholder="Температура, rpm, 0x551…" aria-label="Пошук показника">
+        </label>
+        <select id="sigSource" aria-label="Джерело показників">
+          <option value="">Усі джерела</option><option value="can">Кадри CAN</option>
+          <option value="diag">Діагностика DDT</option><option value="derived">Розрахунки</option>
+          <option value="gps">GPS</option><option value="log">Журнал плати</option><option value="raw">Байти CAN</option>
+        </select>
+        <select id="sigScope" aria-label="Які показники показати">
+          <option value="window">У вікні графіка</option><option value="changes">Зі змінами</option>
+          <option value="selected">Вибрані</option><option value="all">Усі завантажені</option>
+        </select>
       </div>
       <div id="signals" class="list"></div>
     </section>
   </aside>
   <div class="work">
+    <div class="phone phonebar">
+      <button id="pickTrip" aria-haspopup="dialog" aria-controls="picker">
+        <span>Поїздки <span id="tripDay"></span></span>
+        <strong id="tripRange">Вибрати поїздку</strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button id="sideToggle" aria-haspopup="dialog" aria-controls="picker">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h4m-4 7h4m-4 7h4M11 5h10M11 12h10M11 19h10"/></svg>
+        Показники <b id="chosenCount">0</b>
+      </button>
+    </div>
+    <div id="cursorBar" class="phone" hidden>
+      <button id="backSec" aria-label="На секунду назад">−1 с</button>
+      <button id="pinTime" title="Показати час на графіку"></button>
+      <button id="nextSec" aria-label="На секунду вперед">+1 с</button>
+      <button id="clearPin" aria-label="Зняти курсор">×</button>
+    </div>
+    <div id="eventDetail" hidden></div>
+    <div class="plotbar">
+      <button class="phone" id="zoomOut" aria-label="Віддалити">−</button>
+      <button class="phone" id="zoomIn" aria-label="Наблизити">+</button>
+      <div class="stepper">
+        <button id="prevTrip" title="Попередня поїздка" aria-label="Попередня поїздка">‹</button>
+        <button id="nextTrip" title="Наступна поїздка" aria-label="Наступна поїздка">›</button>
+      </div>
+      <div id="range" class="range"></div>
+      <div class="grow"></div>
+      <button id="fit" title="Уся завантажена історія (F)"><span>Увесь час</span><span class="phone">Усе</span></button>
+      <button id="events" aria-pressed="true" title="Показати або сховати події">Події</button>
+      <div class="seg" role="group" aria-label="Графіки">
+        <button id="modeSplit" class="on" title="Кожна одиниця виміру на своїй панелі">Окремо</button>
+        <button id="modeOver" title="Усі графіки на одній панелі, кожен у своєму діапазоні">Разом</button>
+      </div>
+      <button class="phone" id="fullChart" aria-label="Графік на весь екран" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/></svg>
+      </button>
+    </div>
     <div id="timeline" class="timeline"></div>
     <div id="split" class="split" title="Тягни, щоб змінити висоту"></div>
     <div class="bottom" id="bottom">
-      <nav class="tabs">
-        <button data-tab="pivot" class="on">Півот</button>
-        <button data-tab="log">Журнал</button>
-        <button data-tab="map">Карта</button>
-        <button data-tab="data">Дані</button>
+      <nav class="tabs" aria-label="Перегляд логів">
+        <button data-tab="chart" class="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l3-9 4 16 3-10 2 3h3"/></svg>Графік</button>
+        <button data-tab="pivot" class="on"><svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M10 9v11"/></svg>Таблиця</button>
+        <button data-tab="log"><svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 8h4m-4 8h4m3-8h6m-6 4h6m-6 4h3"/></svg>Журнал</button>
+        <button data-tab="map"><svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Карта</button>
+        <button data-tab="data"><svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg>Дані</button>
         <div class="grow"></div>
         <span id="cursorInfo" class="dim"></span>
       </nav>
       <div class="tab" id="tab-pivot">
         <div class="bar">
+          <button class="phone filters" aria-expanded="false">Фільтри</button>
           <label>Крок <select id="pvStep">
             <option value="100">0,1 с</option><option value="1000" selected>1 с</option><option value="5000">5 с</option>
             <option value="10000">10 с</option><option value="60000">1 хв</option></select></label>
@@ -70,15 +127,18 @@
           <div class="grow"></div>
           <button id="pvCsv">CSV</button>
         </div>
+        <p id="noCols" class="empty" hidden>Вибери показники для графіка й таблиці або зміни набір стовпців.</p>
         <div class="tbl" id="pivot"></div>
       </div>
       <div class="tab" id="tab-log" hidden>
         <div class="bar">
+          <button class="phone filters" aria-expanded="false">Фільтри</button>
           <input id="lgFilter" type="search" placeholder="Текст або тег: diag, obd, misfire…" aria-label="Фільтр журналу">
           <label>Рівень <select id="lgLevel"><option value="">усі</option><option value="WE">W і E</option></select></label>
           <label>Звідки <select id="lgSrc"><option value="">усе</option><option value="board">плата</option><option value="hu">Companion</option><option value="can">події з CAN</option></select></label>
           <span id="lgInfo" class="dim"></span>
         </div>
+        <div id="logDetail" class="phone" hidden></div>
         <div class="tbl" id="log"></div>
       </div>
       <div class="tab" id="tab-map" hidden><div class="mapbox" id="map"></div></div>
@@ -87,6 +147,16 @@
   </div>
 </main>
 
+<dialog id="picker">
+  <form method="dialog"><button autofocus>Готово</button></form>
+</dialog>
+<dialog id="signalDlg" aria-labelledby="signalTitle">
+  <form method="dialog">
+    <h2 id="signalTitle"></h2>
+    <div id="signalDetails"></div>
+    <div class="row end"><button>Закрити</button></div>
+  </form>
+</dialog>
 <dialog id="srcDlg">
   <form method="dialog">
     <h2>Звідки логи</h2>

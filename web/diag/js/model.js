@@ -2,7 +2,7 @@
 // A source gives list() -> [{path, sha, size}] and read(path) -> Uint8Array (source.js).
 
 import { readFile, FRAME, KEYFRAME, MARKER, idOf, busOf, extOf, Markers } from "./mocap.js";
-import { Decoder, Series } from "./decode.js";
+import { CABIN, Decoder, Series } from "./decode.js";
 import { parseBoardLog, parseHuLog, parseGps, counters, driveLine, classify, appLine, PERIODIC } from "./logs.js";
 import { bodyEvents, nodeSpans, KIND_COLOR } from "./body.js";
 import { findTrips, summarize, holds, states, voltageDips, fuel, fuelUse } from "./trips.js";
@@ -158,12 +158,14 @@ export function build(table, boots, huRuns = []) {
     }
     for (const b of usable) {
         const off = b.offset;
+        const firstReading = decoder.cabin.length;
         for (let k = 0; k < b.n; k++) {
             const i = b.order[k];
             decoder.frame(b.t[i] + off, b.id[i], b.data.subarray(i * 8, i * 8 + 8), b.len[i]);
         }
         const start = b.n ? b.t[b.order[0]] + off : (b.log.lines.length ? b.log.lines[0].up + off : NaN);
         const endCan = b.n ? b.t[b.order[b.n - 1]] + off : NaN;
+        for (let i = firstReading; i < decoder.cabin.length; i++) decoder.cabin[i].end = endCan;
         const endLog = b.log.lines.length ? b.log.lines[b.log.lines.length - 1].up + off : NaN;
         info.push({ no: b.no, unit: b.unit || "boot:" + b.no, start, end: Math.max(endCan || 0, endLog || 0) || start, canEnd: endCan, frames: b.n, clock: b.clock,
                     fw: b.log.boot?.fw || "", build: b.log.boot?.build || b.build, reason: b.log.boot?.reason || "",
@@ -239,6 +241,20 @@ export function build(table, boots, huRuns = []) {
     lines.sort((a, b) => a.t - b.t);
 
     const trips = findTrips(series);
+    // Keep the display intervals separate from Series.at(), which feeds filters and CSV.
+    // No extension beyond a drive, this recording, or the next reply (including 0xFF).
+    if (series.has(CABIN)) {
+        const samples = decoder.cabin;
+        let j = 0;
+        for (let i = 0; i < samples.length; i++) {
+            const p = samples[i];
+            while (j < trips.length && trips[j].end < p.t) j++;
+            const trip = trips[j];
+            const stop = trip && trip.start <= p.t ? trip.end : p.t;
+            p.end = Math.min(p.end, stop, samples[i + 1]?.t ?? Infinity);
+        }
+        series.get(CABIN).samples = samples;
+    }
     for (const tr of trips) Object.assign(tr, summarize(tr, series));
     const lanes = makeLanes(series, events, f.refuels, trips, body, nodeSpans(decoder.seen));
     let t0 = Infinity, t1 = -Infinity;

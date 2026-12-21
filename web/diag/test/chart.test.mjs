@@ -17,6 +17,7 @@ test("the axis is set by what the window shows, not by the first point past its 
     assert.deepEqual(visibleRange(s, 500, 4000), [18, 215]);      // once it is inside, it is shown
     assert.deepEqual(visibleRange(s, 4500, 6000), [22, 215]);
     assert.equal(visibleRange(s, -500, -100), null);              // before any data
+    assert.equal(visibleRange(s, 6000, 9000), null);              // after the recording
     assert.equal(visibleRange(new Series("e", {}).seal(), 0, 10), null);
 });
 

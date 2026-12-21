@@ -19,7 +19,6 @@ the bottom.
 | W9 | the blackbox files (`bb/*.bin`, `MOBB1`) | not read today |
 | W10 | 1.x `status-NNNN.json` (heap, link) as series; 1.x boots with no capture session placed by their `[time]` line | log-only boots are not offered today |
 | W11 | the frame rate per id from the STATS records (a sender that went quiet, a bus that slowed) | the records are parsed and dropped |
-| W12 | touch: pinch zoom; a phone layout (the list as a drawer) | wheel and drag only today |
 | W13 | two cursors: the difference in time and in each value between them | |
 | W14 | saved views by name (a set of signals, the mode, the filter) besides the address | |
 | W15 | a second drive laid over the first, aligned by engine start | "was it the same last time?" |
@@ -97,3 +96,6 @@ the bottom.
   or appearing (the frames themselves), the data's start and end. Lanes «Двері й багажник»,
   «Замок», «ABS/ESP на шині». Every field from the X84 matrix (`v84.05`), named in the signal's
   note. No frame carries the driver's seat. 66 tests.
+- 2026-12-19 (W12) — The mobile chart supports pinch zoom, one-finger pan
+  and a shared time cursor. The trip and signal lists open separately.
+  The chart, table, log, map and data each get a tab.

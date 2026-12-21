@@ -65,6 +65,7 @@ export function field(row, data, len) {
 }
 
 export const GAP_MS = 12000;      // a keyframe comes every 5 s: longer silence means the bus slept
+export const CABIN = "d.climate.21C1.Température intérieure";
 
 /**
  * One signal over time: only the points where the value changed, plus the last moment each value
@@ -143,6 +144,7 @@ export class Decoder {
         this.ids = new Map();          // id -> frames seen
         this.seen = new Map();         // id -> [[first, last]]: when its frames came (a silence over IDLE_MS splits)
         this.diag = new DiagRing(table.ddt);   // the ECUs' answers to the app's reads, from the same ring (data/ddt.json)
+        this.cabin = []; // Actual replies, including repeats and explicit "no value", before Series compression.
     }
     _s(name, meta) {
         let s = this.series.get(name);
@@ -165,6 +167,7 @@ export class Decoder {
                 .push(t, e.bool ? (v ? 1 : 0) : v / e.scale);
         }
         this.diag.frame(t, id, data, len, (name, meta, at, v) => {
+            if (name === CABIN && (!this.cabin.length || at >= this.cabin.at(-1).t)) this.cabin.push({ t: at, v });
             if (v === null) { this.series.get(name)?.none(at); return; }
             const s = this._s(name, meta);
             s.gapMs = DIAG_GAP_MS;
