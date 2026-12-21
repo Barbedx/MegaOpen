@@ -18,9 +18,9 @@ test("the repository's layout, 2.0 and 1.x", () => {
     ].map(path => ({ path, size: 10 })));
     assert.equal(inv.boards.length, 1);
     const b = inv.boards[0];
-    assert.deepEqual(b.boots.map(x => [x.no, x.can.length, x.log.length]), [[364, 0, 2], [2155, 2, 2]]);
-    assert.deepEqual(b.boots[1].can.map(f => f.path.slice(-10)), ["000000.bin", "000001.bin"]);
-    assert.deepEqual(b.units.map(u => u.id), ["cap:260", "cap:4639", "boot:2155"]);
+    assert.deepEqual(b.boots.map(x => [x.no, x.can.length, x.log.length, x.bb.length]), [[364, 0, 2, 0], [2151, 0, 0, 1], [2155, 2, 2, 0]]);
+    assert.deepEqual(b.boots[2].can.map(f => f.path.slice(-10)), ["000000.bin", "000001.bin"]);
+    assert.deepEqual(b.units.map(u => u.id), ["cap:260", "cap:4639", "boot:2151", "boot:2155"]);   // the blackbox's boot 2151 too
     assert.deepEqual(b.caps[1].can.map(f => f.path.slice(-9)), ["r4639.bin", "r4640.bin"]);
     assert.deepEqual(inv.hus[0].runs.map(r => [r.day, r.run, r.log.length, r.gps.length]), [["2026-12-16", "run-20261216-160353", 2, 1]]);
 });
@@ -108,4 +108,26 @@ test("the pivot: rows by step, the filter, changes only, CSV", () => {
     assert.equal(csv[0], "time,unix_ms,rpm [rpm],mil_lamp");
     assert.match(csv[1], new RegExp(`,${T(40)},2300,2$`));
     assert.equal(lowerBound([10, 20, 30], 25), 1);
+});
+
+test("a blackbox dump belongs to its boot: its segments added, a longer copy replaces the ring's", async () => {
+    const { mergeDumps, powerEvents } = await import("../js/model.js");
+    const inv = inventory(["mo-4580/boot-02179/can-000000.bin", "mo-4580/bb/000011-sleep-boot02179.bin", "mo-4580/bb/000012-sleep-boot02183.bin"]
+        .map(path => ({ path, size: 10 })));
+    const b = inv.boards[0];
+    assert.deepEqual(b.boots.map(x => [x.no, x.can.length, x.bb.length]), [[2179, 1, 1], [2183, 0, 1]]);
+    assert.deepEqual(b.units.map(u => u.id), ["boot:2179", "boot:2183"]);           // a boot only in a dump is shown too
+    const seg = (seq, n) => { const s = new Uint8Array(n); s.set([77, 79, 67, 65, 80, 50]); new DataView(s.buffer).setUint32(68, n, true); new DataView(s.buffer).setUint32(72, seq, true); return s; };
+    const dump = (...segs) => { const h = new Uint8Array(64 + 3); h.set([77, 79, 66, 66, 49]); h[36] = 3; return Uint8Array.from([...h, ...segs.flatMap(s => [...s])]); };
+    const can = [seg(30, 200), seg(31, 100)];
+    mergeDumps(can, [dump(seg(30, 200), seg(31, 150), seg(32, 90)), Uint8Array.of(1, 2, 3)]);
+    assert.deepEqual(can.map(s => [new DataView(s.buffer, s.byteOffset).getUint32(72, true), s.length]), [[30, 200], [31, 150], [32, 90]]);
+    // the board's and the head unit's last moments
+    const boots = [{ no: 2179, offset: 1000, markers: [{ t: 5, text: "bus quiet" }, { t: 6, text: "lock 3" }],
+                     log: { lines: [{ up: 7, tag: "car", text: "asleep (acc and ignition off, the bus quiet): the CAN ring to the blackbox: saving seq 11" },
+                                    { up: 8, tag: "bb", text: "slot 0: dumped seq 11: 1989976 bytes" }, { up: 9, tag: "ui", text: "busyMax=1" }] } }];
+    const ev = powerEvents(boots, [{ no: 2179 }, { no: 2181, reason: "poweron" }], [{ t: 1010, text: "settings set global airplane_mode_on: 0 -> 1" }]);
+    assert.deepEqual(ev.map(e => [e.t, e.text.slice(0, 22)]), [[1005, "Шина CAN затихла (2 с "], [1007, "Плата: машина спить, к"],
+        [1008, "Плата: чорну скриньку "], [1009, "Плата: останній рядок "], [1010, "Магнітола засинає (аві"]]);
+    assert.match(ev[3].text, /після зникнення живлення/);
 });

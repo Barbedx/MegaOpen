@@ -14,6 +14,8 @@ const dec = new TextDecoder("utf-8");
  * runs. Both layouts of the board's folder are read:
  *   2.0:  boot-NNNNN/can-NNNNNN.bin + log-NNNNNN.txt (the rings)
  *   1.x:  boot-NNNNN/NNNN.log + flash-NN.log, the CAN in cap/<session>/*.bin (its header names the boot)
+ *   bb/NNNNNN-<event>-bootNNNNN.bin: a blackbox dump (MOBB1) whose CAN segments belong to that boot
+ *   (2.0.9's `sleep` holds the ring's last segment, the one the board loses with its power)
  * A board's `units` are what can be put on the time axis, oldest first: capture sessions, then
  * the boots with a CAN ring.
  */
@@ -29,8 +31,16 @@ export function inventory(list) {
             const kind = /^can-\d+\.bin$/.test(m[3]) ? "can" : /^(log-\d+\.txt|\d+\.log|flash-\d+\.log|log-end\.txt)$/.test(m[3]) ? "log" : "";
             if (!kind) continue;
             const boots = board(m[1]).boots, no = +m[2];
-            if (!boots.has(no)) boots.set(no, { kind: "boot", id: "boot:" + no, device: m[1], no, can: [], log: [], bytes: 0 });
+            if (!boots.has(no)) boots.set(no, { kind: "boot", id: "boot:" + no, device: m[1], no, can: [], log: [], bb: [], bytes: 0 });
             boots.get(no)[kind].push(f);
+            boots.get(no).bytes += f.size || 0;
+            continue;
+        }
+        m = /^(mo-[^/]+)\/bb\/\d+-[a-z0-9]+-boot(\d+)\.bin$/.exec(f.path);
+        if (m) {
+            const boots = board(m[1]).boots, no = +m[2];
+            if (!boots.has(no)) boots.set(no, { kind: "boot", id: "boot:" + no, device: m[1], no, can: [], log: [], bb: [], bytes: 0 });
+            boots.get(no).bb.push(f);
             boots.get(no).bytes += f.size || 0;
             continue;
         }
@@ -57,8 +67,8 @@ export function inventory(list) {
     const out = { boards: [], hus: [] };
     for (const b of boards.values()) {
         const boots = [...b.boots.values()].sort((x, y) => x.no - y.no), caps = [...b.caps.values()].sort((x, y) => x.session - y.session);
-        for (const u of [...boots, ...caps]) { u.can.sort(byPath); u.log.sort(byPath); }
-        out.boards.push({ name: b.name, boots, caps, config: b.config, units: [...caps, ...boots.filter(x => x.can.length)] });
+        for (const u of [...boots, ...caps]) { u.can.sort(byPath); u.log.sort(byPath); (u.bb || []).sort(byPath); }
+        out.boards.push({ name: b.name, boots, caps, config: b.config, units: [...caps, ...boots.filter(x => x.can.length || x.bb.length)] });
     }
     for (const [name, runs] of hus) {
         const list = [...runs.values()].sort((a, b) => (a.day + a.run < b.day + b.run ? -1 : 1));
@@ -237,6 +247,8 @@ export function build(table, boots, huRuns = []) {
 
     // the body and the power, moment by moment: on the timeline (a lane) and in the journal
     const body = bodyEvents(series, decoder.seen, info.filter(b => b.frames).map(b => [b.start, b.canEnd]));
+    body.push(...powerEvents(usable, info, hu));
+    body.sort((x, y) => x.t - y.t);
     for (const e of body) lines.push({ t: e.t, src: "can", lvl: "I", tag: "кузов", text: e.text });
     lines.sort((a, b) => a.t - b.t);
 
@@ -352,9 +364,42 @@ export async function loadUnit(source, board, unit, progress = () => {}, haveLog
         logs = boot && !haveLog(no) ? boot.log : [];
     }
     await pool(logs.map((f, i) => () => get(f, log, i, true)), 6);
+    const dumps = [];
+    await pool((unit.bb || []).map((f, i) => () => get(f, dumps, i, false)), 6);
+    if (dumps.length) mergeDumps(can, dumps);
     const r = readBoot(no, { can, log });
     r.unit = unit.id;
     return r;
+}
+
+const u16 = (b, i) => b[i] | b[i + 1] << 8;
+const u32 = (b, i) => (b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24) >>> 0;
+const MOCAP2 = [77, 79, 67, 65, 80, 50];
+const isSeg = (b, i) => i + 80 <= b.length && MOCAP2.every((c, k) => b[i + k] === c);
+
+/**
+ * A blackbox dump's CAN segments (MOBB1: a 64-byte header, the stop-frame's reply of u16 at 36
+ * bytes, then whole MOCAP2 segments, segLen at 68 and seq at 72) into a boot's ring files [can],
+ * in place: a segment the ring has whole is skipped, a longer copy (the ring's newest, cut by the
+ * power) replaces it, one the ring never had is added. Pure: model.test.mjs.
+ */
+export function mergeDumps(can, dumps) {
+    const bySeq = new Map();
+    can.forEach((b, i) => { if (isSeg(b, 0)) bySeq.set(u32(b, 72), i); });
+    for (const d of dumps) {
+        if (d.length < 64 || String.fromCharCode(...d.subarray(0, 5)) !== "MOBB1") continue;
+        let at = 64 + u16(d, 36);
+        while (isSeg(d, at)) {
+            const n = u32(d, at + 68);
+            if (n < 80 || at + n > d.length) break;
+            const seg = d.subarray(at, at + n), seq = u32(seg, 72);
+            const i = bySeq.get(seq);
+            if (i === undefined) { bySeq.set(seq, can.length); can.push(seg); }
+            else if (seg.length > can[i].length) can[i] = seg;
+            at += n;
+        }
+    }
+    return can;
 }
 
 export async function loadRun(source, run) {
@@ -368,4 +413,36 @@ export async function pool(jobs, width) {
     let next = 0;
     const run = async () => { while (next < jobs.length) await jobs[next++](); };
     await Promise.all(Array.from({ length: Math.min(width, jobs.length) }, run));
+}
+
+/**
+ * The bus and the board going to sleep, the head unit going off: [{t, kind, text}] for the body's
+ * lane. From the board's markers (2.0.9: `bus quiet`, `bus back`), its log (`[car] asleep`, the
+ * blackbox written, the last line that reached the repository and how the next boot began) and the
+ * head unit's (airplane mode on / off: the head unit sleeps or wakes, the board's power with it).
+ */
+export function powerEvents(boots, info, hu = []) {
+    const ev = [], add = (t, kind, text) => { if (Number.isFinite(t)) ev.push({ t, kind, text }); };
+    for (const b of boots) {
+        for (const m of b.markers) {
+            if (m.text === "bus quiet") add(m.t + b.offset, "node", "Шина CAN затихла (2 с без жодного кадру)");
+            else if (m.text === "bus back") add(m.t + b.offset, "node", "Шина CAN ожила");
+        }
+        for (const l of b.log.lines) {
+            const t = l.up + b.offset;
+            if (l.tag === "car" && /^asleep/.test(l.text)) add(t, "data", "Плата: машина спить, кільце CAN копіюється в чорну скриньку");
+            else if (l.tag === "bb" && /dumped seq/.test(l.text)) add(t, "data", "Плата: чорну скриньку записано");
+        }
+        const last = b.log.lines[b.log.lines.length - 1];
+        if (last) {
+            const next = info.find(x => x.no > b.no);
+            const why = next ? (next.reason === "poweron" ? `; наступний запуск ${next.no} — після зникнення живлення` : `; наступний запуск ${next.no}: ${next.reason || "?"}`) : "";
+            add(last.up + b.offset, "data", `Плата: останній рядок лога, що дійшов (запуск ${b.no})${why}`);
+        }
+    }
+    for (const l of hu) {
+        if (/airplane_mode_on: 0 -> 1/.test(l.text)) add(l.t, "data", "Магнітола засинає (авіарежим), плата лишається без живлення");
+        else if (/airplane_mode_on: 1 -> 0/.test(l.text)) add(l.t, "data", "Магнітола прокинулась");
+    }
+    return ev;
 }
