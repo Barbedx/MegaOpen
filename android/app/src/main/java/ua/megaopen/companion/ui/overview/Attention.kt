@@ -42,6 +42,7 @@ data class Attention(
  *    logs leave the head unit (owner, 2026-12-15) → settings/cloud; first, as nothing else is seen without it;
  *  - [Attention.Kind.NoBoard]: no board up on USB (never while Starting) → service/link (the USB devices the head unit sees);
  *  - [Attention.Kind.Faults]: the poller read fault codes in a block ([blockFaults]) → service/diagnostics, opened on that block;
+ *    codes only stored, with no lamp, come last: a car may keep one for good (2502), and it would hide the rest;
  *  - [Attention.Kind.NoOverlay]: no «over other apps» while the door window or the alert
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
@@ -68,11 +69,12 @@ fun attention(
     fun missing(k: Permissions.Kind) = !perms.has(k) && k !in perms.unavailable
     val link = Dest.Service(ServicePage.Link)
     val permissions = Dest.Settings(SettingsPage.Permissions)
+    fun said(f: BlockFaults) = Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), f.id, f.count, f.tx, f.now,
+        red = f.lamp || f.long > 0, code = f.code, name = f.name)
     return when {
         !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
-        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.id, faults.count, faults.tx, faults.now,
-            red = faults.lamp || faults.long > 0, code = faults.code, name = faults.name)
+        faults != null && (faults.now > 0 || faults.lamp) -> said(faults)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
@@ -80,6 +82,7 @@ fun attention(
         journalPending -> Attention(Attention.Kind.JournalPending, Dest.Service(ServicePage.Journal))
         !carScanned -> Attention(Attention.Kind.CarNotScanned, Dest.Service(ServicePage.Diagnostics))
         update.ready -> Attention(Attention.Kind.UpdateReady, Dest.Settings(SettingsPage.Updates))
+        faults != null -> said(faults)
         else -> null
     }
 }

@@ -30,7 +30,7 @@ class AttentionTest {
 
     /** A block with fault codes: said with its name and count, and the line leads to «Діагностика» on that block. */
     @Test fun aBlocksFaults() {
-        val f = BlockFaults("blk_engine", 2, "7E0")
+        val f = BlockFaults("blk_engine", 2, "7E0", now = 1)
         val a = attention(up, all, s, idle, false, faults = f)!!
         assertEquals(Attention.Kind.Faults, a.kind)
         assertEquals(Dest.Service(ServicePage.Diagnostics), a.dest)
@@ -49,6 +49,20 @@ class AttentionTest {
         assertTrue(!now.storedOnly)
         assertEquals(1, now.now)
         assertTrue(!attention(State.Waiting, all, s, idle, false)!!.storedOnly)
+    }
+
+    /** A code only stored hides nothing: this car keeps 2502 for good. One there now, or the lamp, goes first. */
+    @Test fun aStoredCodeComesAfterTheRest() {
+        val stored = BlockFaults("blk_engine", 1, "7E0", code = "2502")
+        val update = UpdateState.Available(plan, "v1.20.6")
+        fun k(f: BlockFaults, p: Permissions.Status = all, u: UpdateState = idle, journal: Boolean = false, scanned: Boolean = true) =
+            attention(up, p, s, u, false, journalPending = journal, carScanned = scanned, faults = f)?.kind
+        assertEquals(Attention.Kind.Faults, k(stored))
+        assertEquals(Attention.Kind.UpdateReady, k(stored, u = update))
+        assertEquals(Attention.Kind.NoMediaAccess, k(stored, without(Kind.MediaAccess), update))
+        assertEquals(Attention.Kind.JournalPending, k(stored, journal = true))
+        assertEquals(Attention.Kind.CarNotScanned, k(stored, scanned = false))
+        for (f in listOf(stored.copy(now = 1), stored.copy(lamp = true))) assertEquals(Attention.Kind.Faults, k(f, without(Kind.MediaAccess), update, journal = true))
     }
 
     /** Form #514: there now without the lamp is yellow, «present, no lamp»; red with the lamp or two minutes there. */

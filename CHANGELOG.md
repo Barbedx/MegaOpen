@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - **«Діагностика» hid fault codes** (Companion): a code its base does not have (the engine's 2502, the alternator) was dropped, so the page said "no faults" while the overview counted one. Every code the block gives is shown now: named by the base, else by DDT, else by its number with «назви в базі нема». A known code whose status byte the base has no wording for, and several faults under one code, are shown too. «Несправностей немає» only on a reply that is an empty list; a failed or broken read says it was not read.
-- **The overview's fault line names the code**: «Двигун: збережено 2502, генератор», with several the first and «і ще N».
+- **The overview's fault line names the code**: «Двигун: збережено 2502, генератор», with several the first and «і ще N». A code only stored, with no lamp, comes after the permissions, the journal, the scan and the update, and no longer hides them.
 - **2502 with the engine stopped is not a fault present now**: an alternator that does not turn does not charge. The overview says «збережено»; «Діагностика» keeps the block's own status with a note. With the engine running it is shown as before.
 - **920F of the UPC is said as what it is**, a wake-up record and not a fault (DDT), in «Діагностика»; the overview has no line for it.
 - «Фонове читання», the journal and LATEST.md name every block's codes and say when there is no name; the log page no longer says "no codes" on a line with a count but no list.
