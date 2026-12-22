@@ -144,18 +144,22 @@ class Coverage {
 }
 
 /**
- * When the blocks read by event are asked (review of 084f27c8; pure: DriveEventsTest). Three times:
- *  - once at the drive's start: the first link after the board's power-on ([newBoot]), the engine
- *    running or not. Every record so far began with the engine running, and the key goes off
- *    4-7 s after the stop (mo-4580, 17-21.12), so without this they might never be read;
- *  - when the engine is seen not running (the ignition before the start; right after the stop).
- * One exception, for these blocks' automatic read alone: the car already moves at the start's
- * moment ([movedAtStart]): no session is opened for them in the middle of a drive, the next time
- * is taken, and the drive's table says so. A block armed at the start and not read by the time
- * the car moves is left alone too. A new link in the middle of a drive is no start.
+ * When the blocks read by event are asked (reviews of 084f27c8 and 8e4c0eef; pure: DriveEventsTest).
+ *  - once at the drive's start ([Do.Start]): the first link after the board's power-on ([newBoot]),
+ *    the engine running or not. Every record so far began with the engine running, and the key
+ *    goes off 4-7 s after the stop (mo-4580, 17-21.12), so without this they might never be read;
+ *  - when the engine is seen not running ([Do.Arm]: the ignition before the start; right after the stop).
+ * One exception, for these blocks' automatic read alone: at the start's moment the car must be
+ * known to stand. It moves ([movedAtStart]): no session is opened for them in the middle of a
+ * drive, the next time is taken, and the drive's table says so. Its speed is not known yet: the
+ * start waits until it is. A block armed at the start and not read by the time the car moves (or
+ * its speed is lost) is left alone ([Do.Rest]). A new link on the same boot is no start, unless the
+ * link went before the start's read was through: then the blocks not read yet get it again
+ * ([newLink]), on the same condition.
  */
 class DriveEvents {
-    enum class Do { None, Arm, Rest }
+    /** [Start]: the blocks not read on this boot yet; [Arm]: every block; [Rest]: leave them alone. */
+    enum class Do { None, Start, Arm, Rest }
     private var startDue = false
     private var startArmed = false
     private var notRunning = false
@@ -164,19 +168,53 @@ class DriveEvents {
 
     /** The board's boot changed: a drive's start is due. */
     fun newBoot() { startDue = true; startArmed = false; movedAtStart = false; notRunning = false }
-    /** A new link session on the same boot: the engine seen not running arms again, the start does not. */
-    fun newLink() { notRunning = false }
 
-    /** The engine [running] and the car [moving] now (both known): what the blocks read by event do. */
-    fun step(running: Boolean, moving: Boolean): Do {
+    /**
+     * A new link session on the same boot: the engine seen not running arms again. The start does
+     * not, unless the link before went while its read was still under way and [unread] says a block
+     * has no read on this boot yet.
+     */
+    fun newLink(unread: Boolean) {
+        notRunning = false
+        if (startArmed && unread) startDue = true
+        startArmed = false
+    }
+
+    /** The engine [running] and the car [moving] now (null: its speed is not known): what the blocks read by event do. */
+    fun step(running: Boolean, moving: Boolean?): Do {
         var out = Do.None
-        if (startDue) {
+        if (startDue && running && moving != null) {
             startDue = false
-            if (running) { if (moving) movedAtStart = true else { startArmed = true; out = Do.Arm } }
+            if (moving) movedAtStart = true else { startArmed = true; out = Do.Start }
         }
-        if (!running && !notRunning) { notRunning = true; startArmed = false; out = Do.Arm }
+        if (!running && !notRunning) { notRunning = true; startDue = false; startArmed = false; out = Do.Arm }
         if (running && notRunning) { notRunning = false; out = Do.Rest }
-        if (startArmed && moving) { startArmed = false; out = Do.Rest }
+        if (startArmed && moving != false && out != Do.Start) { startArmed = false; out = Do.Rest }
         return out
     }
+}
+
+/**
+ * The running drive's counts on disk ([Poller] writes them every 30 s and when the key goes off):
+ * a killed app or a head unit that slept first loses no table. Written whole beside and renamed;
+ * a torn or foreign file is no file. CoverageFileTest.
+ */
+class CoverageFile(private val file: java.io.File) {
+    class Saved(val boot: Long, val ran: Boolean, val report: Coverage.Report)
+
+    fun save(boot: Long, ran: Boolean, c: Coverage) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = java.io.File(file.path + ".tmp")
+            tmp.writeText(org.json.JSONObject().put("boot", boot).put("ran", ran).put("report", c.json(c.report())).toString())
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        }
+    }
+
+    fun load(): Saved? = runCatching {
+        val j = org.json.JSONObject(file.readText())
+        Saved(j.getLong("boot"), j.optBoolean("ran"), Coverage().parse(j.getString("report")) ?: return null)
+    }.getOrNull()
+
+    fun clear() { runCatching { file.delete() } }
 }

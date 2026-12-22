@@ -28,7 +28,10 @@ where.
   asked for); the drive's counts on disk every 30 s and at the key going
   off, taken up after a kill, the table told at the key going off and ended
   at its last request. The poller's file glue (save, restore) has no test of
-  its own; `Coverage` and `DriveEvents` have. The 51 user slots: the
+  its own; `Coverage` and `DriveEvents` have (since the review of 8e4c0eef
+  the file is `CoverageFile`, with `CoverageFileTest`; a speed not known
+  is not a standing car for the start's read; a start cut short by a lost
+  link is given again to the blocks not read on that boot). The 51 user slots: the
   firmware's own formula set has 15 rows and `test_formulas` passes; the
   car's last stored car file (1.23, `config/car.json`) names no signal of its
   own; a set over the limit is refused with `formula_rows`, not cut.

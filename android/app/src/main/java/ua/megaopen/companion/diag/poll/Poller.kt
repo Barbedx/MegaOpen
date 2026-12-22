@@ -68,10 +68,11 @@ class Poller(
     /** A drive's table is ready (the engine stopped): the log goes out now, before the head unit sleeps. */
     private val onReport: () -> Unit = {},
     /**
-     * The car moves (a fresh speed of 1 km/h or more). Asked for one thing only: the drive's start
-     * read of the blocks read by event ([DriveEvents]). No other read looks at the speed.
+     * The car moves (a fresh speed of 1 km/h or more), null: its speed is not known (then the start
+     * waits). Asked for one thing only: the drive's start read of the blocks read by event
+     * ([DriveEvents]). No other read looks at the speed.
      */
-    private val moving: () -> Boolean = { false },
+    private val moving: () -> Boolean? = { null },
 ) {
     private val climate = ClimateClient(climateReads).also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -120,7 +121,9 @@ class Poller(
     private val coverage = Coverage()
     private val reportFile = File(file.parentFile, "coverage.json")
     /** The running drive's counts, written every [SAVE_MS] and when the key goes off: a killed app or a sleeping head unit loses no table. */
-    private val liveFile = File(file.parentFile, "coverage-live.json")
+    private val liveFile = CoverageFile(File(file.parentFile, "coverage-live.json"))
+    /** The blocks with a faults read on this boot of the board: the start's read is not given twice ([DriveEvents.newLink]). */
+    private val readOnBoot = HashSet<String>()
     private var savedAt = 0L
     private var wasKeyOff = false
     private val events = DriveEvents()
@@ -138,21 +141,13 @@ class Poller(
     init {
         // a drive whose table was never told (the app was killed, the head unit slept): its counts go on if the
         // board's boot is the same, else its table is told at the next link
-        runCatching {
-            val j = org.json.JSONObject(liveFile.readText())
-            coverage.parse(j.getString("report"))?.let { coverage.restore(it); _report.value = it; boot = j.getLong("boot"); reportDone = false; ran = j.optBoolean("ran") }
-        }
+        liveFile.load()?.let { coverage.restore(it.report); _report.value = it.report; boot = it.boot; reportDone = false; ran = it.ran }
     }
 
     private fun saveLive(now: Long) {
         savedAt = now
         if (reportDone || !coverage.any) return
-        runCatching {
-            liveFile.parentFile?.mkdirs()
-            val tmp = File(liveFile.path + ".tmp")
-            tmp.writeText(org.json.JSONObject().put("boot", boot).put("ran", ran).put("report", coverage.json(coverage.report())).toString())
-            if (!tmp.renameTo(liveFile)) { liveFile.delete(); tmp.renameTo(liveFile) }
-        }
+        liveFile.save(boot, ran, coverage)
     }
 
     private fun block(def: Blocks.Def) =
@@ -187,7 +182,7 @@ class Poller(
     /** The drive's table now: to the log, the file and whoever shows it. */
     private fun report() {
         reportDone = true
-        runCatching { liveFile.delete() }
+        liveFile.clear()
         if (!coverage.any) return
         val r = coverage.report()
         r.lines().forEach(say)
@@ -218,6 +213,7 @@ class Poller(
         // codes once now, the ones read by event too; it runs: those are left alone until the next time
         // every block's codes at the drive's start and when the engine is seen not running (DriveEvents)
         when (events.step(running, moving())) {
+            DriveEvents.Do.Start -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes && c.id !in readOnBoot) c.soon(now)
             DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
             DriveEvents.Do.Rest -> for (c in sched.clients) if (c is BlockClient) c.rest()
             DriveEvents.Do.None -> {}
@@ -360,14 +356,18 @@ class Poller(
             apply(now)
             publish(now)
             if (s == null) return@collectLatest
-            linkAt = now; marked = false; events.newLink()
+            linkAt = now; marked = false
             // another boot of the board: another drive (the one before lost its link before its stop)
             val b = hello()?.boot ?: -1L
             if (b != boot) {
                 if (!reportDone) report()
                 boot = b; ran = false; sawStopped = false; stoppedAt = 0L
                 coverage.start(wall()); reportDone = false
+                readOnBoot.clear()
                 events.newBoot()
+            } else {
+                // the same boot: a start's read the lost link cut short is given again to the blocks it did not reach
+                events.newLink(unread = sched.clients.any { it is BlockClient && it.byEvent && it.on && it.present && it.id !in readOnBoot })
             }
             if (!scanned) say("poll: the car is not scanned: no block's codes are read (Діагностика, Сканувати авто)")
             book.resend()
@@ -430,6 +430,7 @@ class Poller(
                 if (r is ua.megaopen.companion.diag.DiagReply.Ok && p.req.tx == EngineWatchClient.TX) mark(now)
             }
             if (c is BlockClient && c.reads != (readsOf.put(c.id, c.reads) ?: 0L)) {
+                readOnBoot += c.id
                 val recs = c.codes.distinct().map { code ->
                     val st = c.codes.indices.filter { c.codes[it] == code }.map { c.statuses.getOrElse(it) { 0 } }
                     CodeTrack.Rec(code, c.name(code).orEmpty(), st, st.any { CarReads.dtcPresent(it, c.uds) })

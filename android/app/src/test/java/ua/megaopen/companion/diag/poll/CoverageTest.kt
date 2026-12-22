@@ -84,6 +84,7 @@ class CoverageTest {
 }
 
 class DriveEventsTest {
+    private val start = DriveEvents.Do.Start
     private val arm = DriveEvents.Do.Arm
     private val rest = DriveEvents.Do.Rest
     private val none = DriveEvents.Do.None
@@ -92,7 +93,7 @@ class DriveEventsTest {
     @Test fun theBlocksAreReadOnceAtTheDrivesStartThoughTheEngineRuns() {
         val e = DriveEvents()
         e.newBoot()
-        assertEquals(arm, e.step(running = true, moving = false))
+        assertEquals(start, e.step(running = true, moving = false))
         assertEquals(none, e.step(running = true, moving = false))        // once
         assertEquals(rest, e.step(running = true, moving = true))         // it moves off: one not read yet is left alone
         assertEquals(none, e.step(running = true, moving = true))
@@ -111,17 +112,91 @@ class DriveEventsTest {
         assertEquals(arm, e.step(running = false, moving = false))
     }
 
+    /** Review of 8e4c0eef: a speed not known is not a standing car. The start waits for the speed; a speed lost after it rests the blocks. */
+    @Test fun anUnknownSpeedIsNotStanding() {
+        val e = DriveEvents()
+        e.newBoot()
+        assertEquals(none, e.step(running = true, moving = null))
+        assertEquals(none, e.step(running = true, moving = null))
+        assertEquals(start, e.step(running = true, moving = false))       // the speed came: it stands
+        assertEquals(rest, e.step(running = true, moving = null))         // the speed is gone: as moving
+        val m = DriveEvents().also { it.newBoot() }
+        assertEquals(none, m.step(running = true, moving = null))
+        assertEquals(none, m.step(running = true, moving = true))         // the speed came: it moves
+        assertTrue(m.movedAtStart)
+        // the engine not running needs no speed (the ignition before the start, the stop)
+        val o = DriveEvents().also { it.newBoot() }
+        assertEquals(arm, o.step(running = false, moving = null))
+    }
+
     /** A new USB link in the middle of a drive is no start; the ignition on before the start arms, the start rests. */
     @Test fun aNewLinkInTheDriveIsNoStart() {
         val e = DriveEvents()
         e.newBoot()
         assertEquals(arm, e.step(running = false, moving = false))        // the ignition, the engine not started
         assertEquals(rest, e.step(running = true, moving = false))        // it starts
-        e.newLink()                                                       // USB dropped and came back, the same boot
+        e.newLink(unread = true)                                          // USB dropped and came back, the same boot
         assertEquals(none, e.step(running = true, moving = false))
         assertEquals(none, e.step(running = true, moving = true))
         e.newBoot()                                                       // the board restarted in the drive, the car moving
         assertEquals(none, e.step(running = true, moving = true))
         assertTrue(e.movedAtStart)
+    }
+
+    /** Review of 8e4c0eef: the link went before the start's read was through: the blocks not read yet get it again, standing; else not. */
+    @Test fun aStartCutShortByALostLinkIsGivenAgainToTheUnreadBlocks() {
+        val e = DriveEvents()
+        e.newBoot()
+        assertEquals(start, e.step(running = true, moving = false))
+        e.newLink(unread = true)                                          // USB went in the middle of it
+        assertEquals(none, e.step(running = true, moving = null))         // no speed yet on the new link: wait
+        assertEquals(start, e.step(running = true, moving = false))
+        e.newLink(unread = false)                                         // every block was read: nothing again
+        assertEquals(none, e.step(running = true, moving = false))
+        // the car moved off before the link went: the start is over, a later link gives none
+        val m = DriveEvents().also { it.newBoot() }
+        assertEquals(start, m.step(running = true, moving = false))
+        assertEquals(rest, m.step(running = true, moving = true))
+        m.newLink(unread = true)
+        assertEquals(none, m.step(running = true, moving = false))
+        // the link went before the start was even given (no rpm yet): it is still due
+        val d = DriveEvents().also { it.newBoot() }
+        d.newLink(unread = true)
+        assertEquals(start, d.step(running = true, moving = false))
+    }
+}
+
+class CoverageFileTest {
+    @get:org.junit.Rule val tmp = org.junit.rules.TemporaryFolder()
+    private val ok = DiagReply.Ok(byteArrayOf(0x61), 0)
+
+    /** Review of 8e4c0eef: the counts written in a drive are there after the process is killed, and the drive goes on from them. */
+    @Test fun theDrivesCountsAreWrittenAndTakenUpAfterAKill() {
+        val f = java.io.File(tmp.root, "sub/coverage-live.json")
+        val a = Coverage()
+        a.start(1_000_000)
+        a.sources(listOf(Triple("engine_watch", "7E0", true), Triple("blk_abs", "740", true)))
+        repeat(10) { a.asked("engine_watch", "7E0", ok, 1_000_000L + it * 250) }
+        a.asked("blk_abs", "740", DiagReply.Timeout, 1_000_100)
+        CoverageFile(f).save(boot = 2184, ran = true, c = a)
+        assertTrue(f.isFile && !java.io.File(f.path + ".tmp").exists())
+        // the process is killed here; the next one reads the file
+        val s = CoverageFile(f).load()!!
+        assertEquals(2184L, s.boot)
+        assertTrue(s.ran)
+        val b = Coverage().also { it.restore(s.report) }
+        b.asked("engine_watch", "7E0", ok, 1_002_500)
+        val r = b.report()
+        assertEquals(11L, r.rows.first { it.id == "engine_watch" }.ok)
+        assertEquals(1L, r.rows.first { it.id == "blk_abs" }.asked)
+        assertEquals("timeout", r.rows.first { it.id == "blk_abs" }.why)
+        assertEquals(1_000_000L, r.fromMs)
+        assertEquals(1_002_500L, r.toMs)
+        // a torn file is no file; a told table's file is gone
+        f.writeText("{\"boot\":21")
+        assertEquals(null, CoverageFile(f).load())
+        CoverageFile(f).clear()
+        assertTrue(!f.exists())
+        assertEquals(null, CoverageFile(f).load())
     }
 }
