@@ -94,7 +94,6 @@ const connChanged = () => [...connListeners].forEach((l) => l());
 export const connLabel = (): string | null => (conn.board && conn.boardStatus?.link ? 'MegaOpen' : null);
 
 /** The car moves (the board's own word): a scan, a clear, a command wait until it stands. */
-export const moving = (): boolean => conn.boardStatus?.standing === false;
 export const STOP_FIRST = 'Авто рухається: зупиніться';
 
 export const boardStateText = (s: BoardStatus): string =>

@@ -260,8 +260,9 @@ whole "no duplication" rule.
   changes). `BlockClient` asks a block only when the car file has it with a
   request, sends that request, counts and names the codes from it
   (`CarReads.dtcCodes`: 3 bytes a code after `57 N`, 4 after `59 02 mask`).
-  #419's behaviour on the wire (the session after `7F xx 80` only for the
-  UCH and only standing, the engine never stopped by silence) is untouched.
+  On the wire since 2026-12-22: the session after `7F xx 80` for every block
+  whose DDT file names `10 C0` the plain session, at any speed; no block
+  stopped by a refusal or a silence (it is asked again later).
 - `Blocks.ALL` stays, as what it really is: the board's signal names by
   request id (`dtc_abs`, `eng_dtc_n`). Which of them exist on the car is the
   car file's word. A block the scan found that has no signal on the board
@@ -342,17 +343,20 @@ Rules, all pure and unit-tested:
    (can-architecture's "sweep"). About a minute.
 4. **The tester's request goes first.** The poller's request in flight
    finishes (at most its timeout), then the tester's whole queue.
-5. **Moving.** Reads are allowed at any speed, as the firewall allows them.
-   Not while the car moves: a scan; any poll that opens a session (`10 C0`) in
-   ABS, steering, airbag or the steering lock. Clear, write and commands:
-   armed and standing, checked by the board, which trusts only the car's own
-   speed. The app's gate is for behaviour, the board's for safety.
+5. **Moving.** Every read goes at any speed: values, fault codes, freeze
+   frames, the plain diagnostic session `10 C0` a read needs, a scan of the
+   car (owner, 2026-12-22: "the check for a standing car is only for a
+   write"). Only what changes something waits for a standing car: clear,
+   write and commands, armed and standing, checked by the board, which trusts
+   only the car's own speed (`src/diag/ObdGate`, the modify tier;
+   `test_obd`: `test_reads_go_on_the_move_and_a_clear_does_not`). The
+   engineering and supplier sessions (`10 86`, `10 FA`) never go. Do not put
+   a speed check on a read again.
 6. **Nothing new on the board.** No protocol change, no firmware work.
 
-As built on rc/2.0.2: the poll's half of rule 5 is the poller's own (#419: a
-client opens a session only while the car stands, `PollClient.standing`), so
-`DiagArbiter` has no moving rule of its own. The tab's half (Scan greyed
-while moving) is stage 4.
+As built since 2026-12-22: the poller has no speed at all (`PollClient.standing`
+of #419 is gone), the tab's Scan is not greyed while moving, and on the move
+the engine's reads go on beside the tab (`DiagArbiter.skip`).
 
 What this fixes that is open today: the indicators poll closes the UCH's
 session with `10 81` every pass, which would end a tester's session in the UCH;

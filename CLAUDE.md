@@ -28,8 +28,15 @@ map; this file is the "where do I look" index for a session in the car.
   the DDT watch; decision 9b) need no switch on the board for the read tier
   on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
   (the engine, the climate and the blocks' fault codes on by default, the
-  cluster and the airbag off; the blocks' codes only while the car stands,
-  owner 2026-12-22, `android/.../diag/poll/PollConfig.kt`). **The engine's session**
+  cluster and the airbag off; `android/.../diag/poll/PollConfig.kt`).
+  **No read waits for a standing car (owner, 2026-12-22).** Values, fault
+  codes, freeze frames and the plain `10 C0` session a read needs go at any
+  speed, in the app's poller, in RenScan and on the board; the climate keeps
+  its session the whole drive (its cabin temperature is read only inside
+  it). A standing car is asked for only by what changes something (clear,
+  write, commands: the board's modify tier). Never add a speed check to a
+  read: `test_reads_go_on_the_move_and_a_clear_does_not` (`test_obd`) and
+  `theClimateKeepsItsSessionThroughTheDriveWithNoStorm` hold it. **The engine's session**
   (owner, 2026-12-16, form #412): the app opens `10 C0` on the S3000 always,
   driving too, keeps it with `3E 01`, and sends it only reads (`21 xx`,
   `17 FF 00`); refusals or silences stop it by themselves with a doubling

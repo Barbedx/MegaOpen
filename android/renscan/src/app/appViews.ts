@@ -4,7 +4,7 @@ import type { VehicleModel, VehicleRef } from '../db/types';
 import { FAMILY_TEXT } from '../diag/families';
 import { canTarget, deleteCar, demoCar, dtcCount, dtcRequest, isoTarget, loadCars, saveCar, scanCar, type Car } from '../diag/scan';
 import {
-  act, boardStateText, fillPoll, moving, STOP_FIRST, confirm, conn, dialog, connListeners, currentLang, db, h, host, langs, log, refreshBoard, setLang,
+  act, boardStateText, fillPoll, confirm, conn, dialog, connListeners, currentLang, db, h, host, langs, log, refreshBoard, setLang,
   message, needDb, needLink, pop, push, refresh, replace, settings, texts, type View,
 } from './core';
 import { openEcu } from './ecuViews';
@@ -63,14 +63,13 @@ export function homeView(): View {
       root.append(list);
       root.append(
         h('div', { class: 'row' },
-          h('button', { class: 'primary', disabled: moving(), onclick: act(() => {
+          h('button', { class: 'primary', onclick: act(() => {
             needDb();
             if (!settings.demo.get()) needLink();
             const { index } = needDb();
             push(index.vehicles.length === 1 ? scanView(index.vehicles[0]) : modelsView());
           }) }, 'Сканувати авто'),
           h('button', { onclick: () => push(settingsView()) }, 'Налаштування')),
-        ...(moving() ? [h('p', { class: 'muted small' }, `${STOP_FIRST}, щоб сканувати.`)] : []),
       );
       const l = () => refresh();
       connListeners.add(l);

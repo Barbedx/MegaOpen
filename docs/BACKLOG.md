@@ -17,6 +17,20 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — The owner's last word on the same day replaces "standing
+  only" in the entry below: no read waits for a standing car.** The poller's
+  clients have no speed (`PollClient.standing` is gone), the climate keeps its
+  `10 C0` session the whole drive, the UCH's and the blocks' sessions open at
+  any speed, RenScan's scan is not greyed on the move; the board's gate was
+  already right (reads and `10 C0` at any speed, a clear only armed and
+  standing, `10 86` / `10 FA` never) and is pinned by `test_obd`. The climate
+  screen's temperature: the hidden spells of `cabin_temp` / `clim_set` in the
+  rings of 17-21.12 began on the move in 13 of 16 cases (`boot-02163`,
+  `02175`, `02183`, `02184`; a value is hidden ~60 s after its last good
+  read); fixed by reading on the move and by holding the last value 2 min
+  (`SigBook.holdOf`). Not checked on a board or in the car. Open: the bus
+  has no cabin temperature or setpoint (0x374's blown-air and evaporator
+  rows are hypotheses), so these two stay diagnostic reads.
 - **2026-12-22 — After the audit, on `fix/diag-audit` (unit-tested; the bench
   check is owed, BenchSim has no ABS / UPC / roof / airbag ECU, so their
   session and freeze-frame paths are tests only).** Built: the blocks' codes
