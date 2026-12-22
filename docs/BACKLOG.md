@@ -17,8 +17,25 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — Windows can lose the link's interface for good.** After an OTA
+  of mo-8428 (2.0.9's recovery, then the new main) Windows set `MI_00` up twice
+  in one second (17:09:11: no driver, then winusb) and its `DeviceInterfaceGUIDs`
+  was gone from the registry (`Enum\USB\VID_303A&PID_80C3&MI_00\...\Device
+  Parameters`; `ExtPropDescSemaphore` = 1, so it is not read again). The board
+  runs and its COM port works, `usb_link.py` says `[Errno 2] Entity not found`;
+  a restart of the board, the ROM and `MO-UsbHealForce` do not help. The likely
+  cause: the MS OS 2.0 descriptor not answered in time in that one enumeration.
+  The way back, as admin: `pnputil /remove-device` of the board's device, then
+  `/scan-devices`; or a build with another USB serial. A PC only; Android does
+  not use the GUID. `usb-heal.ps1` could do it itself.
+- **2026-12-22 — one BB_DATA frame (1016 bytes) of one pull did not come.** The
+  first of 16 pulls of a blackbox dump on mo-8428 by `tools/bench/flashgate.py`;
+  not seen again, also with PINGs and erases beside it, and where it went
+  was not recorded (the script says it now). Companion checks the CRC and
+  leaves such a slot on the board, but does not ask again in that run
+  (`BoardLogs.kt`, `bbSkip`).
 - **2026-12-22 (#464) — the board polling the blocks by the app's filter: not
-  built, the owner's call.** It reverses decisions 4, 5 and 9 of
+  built (owner, 2026-12-22: Companion polls).** It reverses decisions 4, 5 and 9 of
   `megaopen-2.0.md` §14 (the app owns what and when), and the logs show little
   to gain. mo-4580, boots 2150-2184 as far as they are on GitHub: 22 239 s
   up, the app away 1 447 s, of them 1 380 s one gap (boot 2161, on 2.0.4,
@@ -451,8 +468,11 @@ where.
     writes ota_0 only at OTA_END (`src/recovery/OtaFlash.*`). Main's own
     writes (NVS, the blackbox; the log has not gone to flash since 2.0) wait
     for a quiet link since 2026-12-22 (#456, `src/utils/FlashGate.h`; `[usbbus]
-    flashWaits= forced= waitMax=`). Host-tested; on a board: not yet, mo-8428
-    has been off USB since 2026-12-21 00:11.
+    flashWaits= forced= waitMax=`). On mo-8428 (2026-12-22,
+    `tools/bench/flashgate.py`, a CAN ring filled by a bench-only task, PINGs
+    without a pause): a setting saved in 1.03-1.05 s, there after a restart;
+    dumps of 1.78 MB in 35.5 s, 10.0 s of it waiting; no late task, no halted
+    pipe. A real power cut was not made.
   - Main writes the quick-power-on count to NVS 10 s after boot: exactly when
     `rounds2.sh` (8 s after the power-on) talks to it, so the failures there
     cluster after a quick power-on (`src/boot`, `[boot] quick power-on`).
