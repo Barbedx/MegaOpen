@@ -31,3 +31,12 @@ task runs that copy, never the repo's):
 
 Dry run without admin: `powershell -File tools/bench/usb-heal.ps1 -WhatIf`
 (lists what it would restart; console only, no log file).
+
+## flashgate.py: the flash waits for a quiet USB link (#456)
+
+`py -3 tools/bench/flashgate.py` on the bench board with this branch's image
+(about a minute and a half; the car's board is refused). Traffic on the link all
+the while; `GOOD` when: the settings are saved within the limit and are there
+after a restart, `[bb] dumped` waited 10 s at most and its CRC holds, `[usbbus]`
+counts `flashWaits` / `forced` / `waitMax`, no `[sup] late` line, no halted pipe.
+With no CAN on the bench the dump is one page.

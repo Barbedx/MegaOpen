@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.link.Mo
@@ -142,10 +143,10 @@ class PollSchedulerTest {
     @Test fun aClimateReadLandsOnItsPaceBesideTheStartWindow() {
         val engine = EngineWatchClient { ua.megaopen.companion.ddt.DdtAsset.ecu("S3000_A791_Can_1_X84").reads }
         engine.rpm = { 0.0 }
-        val climate = ClimateClient().also { it.session = false }
+        val climate = ClimateClient(DdtAsset::climate).also { it.session = false }
         engine.configure(true, 150L, 0, sink)
         climate.configure(true, 5_000L, 0, sink)
-        val s = PollScheduler(listOf(engine, IndicatorsClient(), climate))
+        val s = PollScheduler(listOf(engine, IndicatorsClient(DdtAsset::uch), climate))
         val c1At = ArrayList<Long>()
         var engines = 0
         var t = 0L
@@ -168,10 +169,10 @@ class PollSchedulerTest {
 
     @Test fun aClimateReadLandsOnItsPaceBesideA150MsEngineWatch() {
         val engine = EngineWatchClient { ua.megaopen.companion.ddt.DdtAsset.ecu("S3000_A791_Can_1_X84").reads }
-        val climate = ClimateClient().also { it.session = false }
+        val climate = ClimateClient(DdtAsset::climate).also { it.session = false }
         engine.configure(true, 150L, 0, sink)
         climate.configure(true, 5_000L, 0, sink)
-        val s = PollScheduler(listOf(engine, IndicatorsClient(), climate))
+        val s = PollScheduler(listOf(engine, IndicatorsClient(DdtAsset::uch), climate))
         val c1At = ArrayList<Long>()
         var engines = 0
         var t = 0L

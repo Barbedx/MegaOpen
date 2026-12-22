@@ -60,7 +60,7 @@ class PollClientsTest {
     }
 
     @Test fun climateReadsTheCabinThenThePanelInItsSession() {
-        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
         assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
         assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
@@ -79,7 +79,7 @@ class PollClientsTest {
     }
 
     @Test fun climateWithoutTheSessionReadsTheCabinOnly() {
-        val c = ClimateClient().also { it.session = false; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5000L, 0, sink) }
         assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
         assertNull(c.due(4999))
         assertSame(ClimateClient.C1, step(c, 5000, ::climateEcu))
@@ -87,7 +87,7 @@ class PollClientsTest {
     }
 
     @Test fun climateReopensTheSessionAfterNotInSession() {
-        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu)
         assertSame(ClimateClient.R90, step(c, 20) { DiagReply.Negative(0x80) })
         assertSame(ClimateClient.C1, step(c, 5020, ::climateEcu))
@@ -119,7 +119,7 @@ class PollClientsTest {
     }
 
     @Test fun aRefusedSessionLeavesThePanelOut() {
-        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu)
         assertSame(ClimateClient.OPEN, step(c, 10) { DiagReply.Negative(0x12) })
         assertSame(ClimateClient.C1, step(c, 5010, ::climateEcu))
@@ -127,7 +127,7 @@ class PollClientsTest {
     }
 
     @Test fun climateBacksOffAfterThreeSilences() {
-        val c = ClimateClient().also { it.session = false; it.configure(true, 2000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 2000L, 0, sink) }
         var t = 0L
         repeat(3) { assertSame(ClimateClient.C1, step(c, t) { DiagReply.Timeout }); t += 2000 }
         assertEquals("backoff", c.state)
@@ -136,7 +136,7 @@ class PollClientsTest {
     }
 
     @Test fun climateOffClosesItsSessionAndClearsItsSignals() {
-        val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu); step(c, 20, ::climateEcu)
         c.configure(false, 5000L, 30, sink)
         assertTrue(sig.filterKeys { it in c.signals }.values.all { it == null })
@@ -147,7 +147,7 @@ class PollClientsTest {
     // ---- the indicators -----------------------------------------------------------------------
 
     @Test fun indicatorsPassAndTheirSignals() {
-        val c = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
         val r14 = ByteArray(22).also { it[0] = 0x61; it[1] = 0x14; it[5] = (0x40 or 0x10).toByte() }
         val ecu = { q: DiagReq ->
             when (q) {
@@ -169,13 +169,13 @@ class PollClientsTest {
 
     @Test fun noSessionIsOpenedWhileTheCarMoves() {
         var standing = false
-        val ind = IndicatorsClient().also { it.standing = { standing }; it.configure(true, 30000L, 0, sink) }
+        val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { standing }; it.configure(true, 30000L, 0, sink) }
         assertNull(ind.due(0))                                   // moving (or no speed): no 10 C0
         standing = true
         assertSame(IndicatorsClient.OPEN, ind.due(10))
         // the climate: its session closes when the car moves off, the cabin read goes on
         standing = true
-        val c = ClimateClient().also { it.standing = { standing }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.standing = { standing }; it.configure(true, 5000L, 0, sink) }
         assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
         assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
         assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
@@ -196,7 +196,7 @@ class PollClientsTest {
     }
 
     @Test fun aRefusedFaultReadStopsTheIndicators() {
-        val c = IndicatorsClient().also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
         step(c, 0) { ok("50C0") }
         step(c, 10) { DiagReply.Negative(0x11) }
         assertEquals("stopped", c.state)

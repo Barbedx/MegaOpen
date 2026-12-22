@@ -1,4 +1,5 @@
 #include "../utils/LogBus.h"
+#include "../utils/FlashGate.h"
 #include "Config.h"
 #include "Migrations.h"
 #include <nvs.h>
@@ -203,6 +204,7 @@ namespace Cfg
 
     void Config::save()
     {
+        FlashGate::wait(FlashGate::SAVE_MS);
         Guard g(*this);
         for (const Field& f : FIELDS) f.save(_p, f.key, _s);
 
@@ -305,6 +307,7 @@ namespace Cfg
         const uint8_t n = p.tuningBlobSize();
         if (n > sizeof(blob)) return;
         p.tuningToBlob(t, blob);
+        FlashGate::wait(FlashGate::SAVE_MS);
         _p.putBytes(p.tuningKey(), blob, n);
     }
 
@@ -348,6 +351,7 @@ namespace Cfg
     {
         uint8_t blob[Knobs::Config::BLOB_SIZE];
         k.toBlob(blob);
+        FlashGate::wait(FlashGate::SAVE_MS);
         _p.putBytes("knobs", blob, sizeof(blob));
     }
 

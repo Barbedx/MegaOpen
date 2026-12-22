@@ -140,7 +140,7 @@ class MisfireWatchTest {
         val s = EngineSession()
         val trip = MisfireWatch().also { it.endTrip() }
         trip.take(DdtDecode.decode(a6With(2), a6), 0, MisfireWatch.Ctx())
-        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, SigSink { _, _ -> }) }
+        val climate = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5_000L, 0, SigSink { _, _ -> }) }
         val sched = PollScheduler(listOf(climate), onQuiet = { if (s.quiet(it)) trip.endTrip() })
         var t = 0L
         while (t < 20_000) {                                             // 20 s of a silent bus: not yet

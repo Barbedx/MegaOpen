@@ -17,6 +17,8 @@
 //     the slot one 4 kB sector every ERASE_GAP_MS, the header's last; while
 //     the car bus has traffic only when no slot is empty (an erase stalls the
 //     flash cache, and the CAN A drain with it: Rings::Bb::Slots::eraseNow).
+//   * every page and erase waits for a quiet USB link first (src/utils/
+//     FlashGate.h), a dump DUMP_HOLD_MS in all, an erase ERASE_PUT_OFF times.
 //   * start reads the slot headers only (one 64-byte read each; a blank
 //     one also its 4 kB sector, see Rings::Bb::blankTrust).
 // No empty slot: the event is counted and logged, nothing the app has not
@@ -28,6 +30,8 @@ namespace App
         constexpr uint8_t  SLOTS = 2;
         constexpr uint32_t PAGE_GAP_MS = 3;       // ~85 kB/s: 4 MB in ~50 s
         constexpr uint32_t ERASE_GAP_MS = 1000;   // one sector a second: a 200 kB dump ~50 s, 4 MB of garbage ~17 min
+        constexpr uint32_t DUMP_HOLD_MS = 10000;  // a dump is at most this much longer for a busy link
+        constexpr uint8_t  ERASE_PUT_OFF = 5;     // a sector waits for a quiet link this many times
         constexpr uint16_t STOP_MAX = 128;        // the stop-frame reply kept (Diag::REPLY_MAX)
 
         enum class Save : uint8_t { Ok, NoSlot, Busy, Off };

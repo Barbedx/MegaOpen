@@ -20,6 +20,7 @@
 #include <esp_timer.h>
 #include "../app/HuBright.h"
 #include "../media/AppBeat.h"
+#include "../utils/FlashGate.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 #include "../utils/WallClock.h"
@@ -529,6 +530,7 @@ namespace Link
             }
             const size_t w = _pipe.write(o.buf + o.at, o.n - o.at);
             if (w) {
+                FlashGate::moved();
                 o.at = (uint16_t)(o.at + w);
                 _txSince = millis();
                 _txRx = _st.rxFrames;
@@ -951,6 +953,7 @@ namespace Link
             size_t r;
             while (!reqWaiting() && (r = _pipe.read(_rx, sizeof(_rx))) > 0) {
                 _st.rxBytes += r;
+                FlashGate::moved();
                 _parser.feed(_rx, r, frameCb, this);
             }
             txService();

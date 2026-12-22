@@ -12,6 +12,7 @@
 #include "../bus/Mcp2518Source.h"
 #include "../diag/ObdGate.h"
 #include "../diag/Scheduler.h"
+#include "../utils/FlashGate.h"
 #include "../utils/LogBus.h"
 #include "../rings/SecretMask.h"
 #include "../vehicle/VehicleState.h"
@@ -316,6 +317,7 @@ namespace App
 
             const char* save(const char* key, bool on)
             {
+                FlashGate::wait(FlashGate::SAVE_MS);
                 Preferences p;
                 if (!p.begin("diag", false)) return "nvs";
                 p.putBool(key, on);

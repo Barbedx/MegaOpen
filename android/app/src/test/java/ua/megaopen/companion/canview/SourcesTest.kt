@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.diag.poll.ClimateClient
 import ua.megaopen.companion.diag.poll.EngineWatchClient
 import ua.megaopen.companion.diag.poll.PollConfig
@@ -15,7 +16,7 @@ class SourcesTest {
     private val sink = SigSink { _, _ -> }
 
     @Test fun aClientsRowCarriesItsIntervalInMsAndItsChips() {
-        val c = ClimateClient().also { it.configure(true, 5_000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5_000L, 0, sink) }
         val v = c.view(0)
         assertEquals("climate", v.id); assertEquals("0x744", v.ecuText); assertTrue(v.switchable)
         assertEquals(5_000L, v.intervalMs)

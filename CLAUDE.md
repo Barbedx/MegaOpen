@@ -139,6 +139,7 @@ gone from the board.
 | `[ui]`, `[media]` | glass policy, now-playing source |
 | `[ota]` | trial / CONFIRMED / rolling back |
 | `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
+| `[usbbus]` | the bus counters; `flashWaits` flash writes that waited for a quiet link, `forced` those whose limit ran out, `waitMax` (`src/utils/FlashGate.h`) |
 | `[link]` | Companion: HELLO, gone, `app via usb` or `none` |
 | `[rings]` | the PSRAM rings: CAN and log segments oldest..newest, lost, acked, the CAN ring's mode, the live stream on/off |
 | `[bb]` | the blackbox: each slot's state/seq, dumps, failed, events with no empty slot, sectors erased |

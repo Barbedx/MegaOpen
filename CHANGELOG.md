@@ -12,6 +12,8 @@ Board and Companion (the rows and the cover on the glass need a board image; the
 - **«Діагностика» opened on the move stopped the engine's record** (21.12 19:37:24, 21 s): on the move the engine's reads go on beside the tab and its scan.
 - **The page's codes lane did not read the app's `codes N, now M` lines** (since 2.0.9).
 - **The same words on two rows of the media screens** (owner, 2026-12-22): a single's album is its title, so `box` ran the title on rows 1 and 3 and `street` ran «artist - title» over «title». The three texts now reach every media screen distinct (`src/media/TrackFields.h`): an artist that repeats the title and an album that repeats the title or the artist are dropped, the row is empty. The street screens' first row is `{media.sub}`: «artist - album» or the one there is, no bare « - ».
+- **The board no longer writes its flash in the middle of a USB transfer** (#456): settings, the odometer, the quick power-on count and the blackbox wait for a pause on the link (30 ms), at most 1 s (a blackbox record at most 10 s in all), so a power cut costs no more than that. The heartbeat's `[usbbus]` line counts the waits.
+- **The climate's and the UCH's DDT files were opened anew on every pass** of the background reading (Companion, about 0.5 s each on a head unit): once now (#442).
 - **The cover never showed on the screens the car uses** (the profile screens `street`, `box`, …): no built-in screen named `scene:cover`, and a profile's own pane never got the cover's bits (only the firmware's pane, which those screens replace). `box` and `box_media_time` now start with the cover over the cassette while the track has one; without one, the cassette as before.
 
 ### Added
@@ -24,6 +26,7 @@ Board and Companion (the rows and the cover on the glass need a board image; the
 - **«Читати постійно» in Сервіс › «Діагностика»** (#444): a tap on a parameter or a state offers it; the app then reads that value by itself in the background (reads only: `21` / `22` requests; up to 6 values). It is shown in «Фонове читання» and its replies are in the logs.
 
 ### Changed
+- **The climate, its panel and the indicators' faults are read by the DDT database's own fields** (#442), not by byte numbers in the code; the values are the same. The indicators themselves stay on the car's broadcast.
 - **Сервіс › «Фонове читання» in place of «Моніторинг»** (#441): each block's switch and pace, its identities switch (VIN, part numbers; off by default), and the values read constantly with their pace and «Не читати».
 
 ### Removed

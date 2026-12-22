@@ -49,7 +49,7 @@ class Poller(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The ECU (null: a client of several) is a tester's now: its client is passed over (DiagArbiter.skip). */
     private val skip: (Int?) -> Boolean = { false },
-    /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
+    /** The climate's and the UCH's DDT files' reads: what cuts their values, and the rest of them in rotation, to [record]. */
     climateReads: () -> List<Ddt.Request> = { emptyList() },
     uchReads: () -> List<Ddt.Request> = { emptyList() },
     /** «Фонове читання»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
@@ -70,11 +70,11 @@ class Poller(
     /** A drive's table is ready (the engine stopped): the log goes out now, before the head unit sleeps. */
     private val onReport: () -> Unit = {},
 ) {
-    private val climate = ClimateClient().also {
+    private val climate = ClimateClient(climateReads).also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
         it.onNote = { l -> record(l) }
     }
-    private val indicators = IndicatorsClient().also {
+    private val indicators = IndicatorsClient(uchReads).also {
         it.rotation = ReadRotation(uchReads, setOf("2114", "2115"), "uch") { "uch" in ids() }
         it.onNote = { l -> record(l) }
     }
