@@ -88,8 +88,8 @@ class Texts(val uk: Boolean) {
     val covOff = s("вимкнено", "off")
     val covNone = s("**жодної відповіді**", "**no answer**")
     fun covWhy(why: String) = when (why) {
-        "read at the drive's start and after the stop only" -> s("читається на початку поїздки і після глушіння", "read at the drive's start and after the stop")
-        "the car already moved when the reads began: next after the stop" -> s("машина вже їхала, коли почалось читання: наступне читання після глушіння", "the car already moved when the reads began: the next read is after the stop")
+        "read with the ignition on before the start and after the stop only" -> s("читається з увімкненим запалюванням до заведення і після глушіння", "read with the ignition on before the start and after the stop")
+        "the engine already ran when the reads began: next after the stop" -> s("мотор уже працював, коли почалось читання: наступне читання після глушіння", "the engine already ran when the reads began: the next read is after the stop")
         "a tester has the block" -> s("блок зайняла «Діагностика»", "«Діагностика» had the block")
         "the key is off" -> s("запалювання вимкнене", "the ignition is off")
         "timeout" -> s("блок мовчав", "the block was silent")

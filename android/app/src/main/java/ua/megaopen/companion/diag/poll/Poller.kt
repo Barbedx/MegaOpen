@@ -68,12 +68,6 @@ class Poller(
     private val wall: () -> Long = System::currentTimeMillis,
     /** A drive's table is ready (the engine stopped): the log goes out now, before the head unit sleeps. */
     private val onReport: () -> Unit = {},
-    /**
-     * The car moves (a fresh speed of 1 km/h or more), null: its speed is not known (then the start
-     * waits). Asked for one thing only: the drive's start read of the blocks read by event
-     * ([DriveEvents]). No other read looks at the speed.
-     */
-    private val moving: () -> Boolean? = { null },
     /** The roof's DDT file ([Roof]), null: not opened; and its words. */
     private val roofFile: () -> Ddt.Ecu? = { null },
     private val roofText: RoofText = RoofText(false),
@@ -98,9 +92,11 @@ class Poller(
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
+    private val events = DriveEvents()
     private val sched = PollScheduler(
         listOf(engineCodes, engine, indicators, climate) + Blocks.ALL.map(::block) + watch,
-        skip = { skip(it.ecu) },
+        // a block read by event only while the engine is known to stand, whatever armed it or is left of its pass
+        skip = { skip(it.ecu) || it is BlockClient && it.byEvent && !events.stands },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
         onQuiet = { quiet(it) },
         only = { engine.takeIf { it.recording } },
@@ -126,11 +122,8 @@ class Poller(
     private val reportFile = File(file.parentFile, "coverage.json")
     /** The running drive's counts, written every [SAVE_MS] and when the key goes off: a killed app or a sleeping head unit loses no table. */
     private val liveFile = CoverageFile(File(file.parentFile, "coverage-live.json"))
-    /** The blocks with a faults read on this boot of the board: the start's read is not given twice ([DriveEvents.newLink]). */
-    private val readOnBoot = HashSet<String>()
     private var savedAt = 0L
     private var wasKeyOff = false
-    private val events = DriveEvents()
     private val _report = MutableStateFlow(coverage.parse(runCatching { reportFile.readText() }.getOrNull()))
     /** The last drive's table (this run's, or the file's after a restart); null before one. */
     val report: StateFlow<Coverage.Report?> = _report
@@ -201,6 +194,7 @@ class Poller(
             c.ddtName = { code -> code.toIntOrNull(16)?.let { DdtDecode.dtcName(roofFile()?.dtcRequest, it) }?.let(roofText::code) }
             c.onMore = { roofRead(c) }
         }
+        for (c in sched.clients) if (c is BlockClient) c.onDenied = { q -> say("poll: ${c.id}: \"$q\" of the car file's flags is not a 21 xx read: never asked") }
         for (c in sched.clients) if (c is BlockClient) c.onFreeze = { code, hex -> say("poll: ${c.id} freeze frame of $code: $hex") }
     }
 
@@ -228,7 +222,15 @@ class Poller(
      * the table. Whether the start itself was seen (the engine not running before) goes in the table.
      */
     private fun drive(now: Long) {
-        val r = rpm() ?: return
+        val v = rpm()
+        // the engine stands (the ignition is on before the start, or it has stopped): every block's codes once
+        // now, the ones read by event too; it turns: those are left alone until the next time
+        when (events.step(v, now)) {
+            DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
+            DriveEvents.Do.Rest -> for (c in sched.clients) if (c is BlockClient) c.rest()
+            DriveEvents.Do.None -> {}
+        }
+        val r = v ?: return
         val running = r > EngineWatchClient.RUNNING_RPM
         engineStopped = !running
         if (!running) sawStopped = true
@@ -241,14 +243,6 @@ class Poller(
             ran = false
             stoppedAt = now
         }
-        // the engine does not run (the ignition is on before the start, or it has just stopped): every block's
-        // codes once now, the ones read by event too; it runs: those are left alone until the next time
-        when (events.step(running, moving())) {
-            DriveEvents.Do.Start -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes && c.id !in readOnBoot) c.soon(now)
-            DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
-            DriveEvents.Do.Rest -> for (c in sched.clients) if (c is BlockClient) c.rest()
-            DriveEvents.Do.None -> {}
-        }
         if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report()
     }
 
@@ -260,7 +254,7 @@ class Poller(
             val why = when {
                 off -> Coverage.KEY_OFF
                 skip(c.ecu) -> Coverage.TESTER
-                c is BlockClient && c.byEvent -> if (events.movedAtStart) Coverage.MOVED else Coverage.EVENT
+                c is BlockClient && c.byEvent -> if (events.stood) Coverage.EVENT else Coverage.RAN
                 else -> continue
             }
             coverage.idle(c.id, ecuOf(c), why)
@@ -394,12 +388,8 @@ class Poller(
                 if (!reportDone) report()
                 boot = b; ran = false; sawStopped = false; engineStopped = false; stoppedAt = 0L
                 coverage.start(wall()); reportDone = false
-                readOnBoot.clear()
                 events.newBoot()
-            } else {
-                // the same boot: a start's read the lost link cut short is given again to the blocks it did not reach
-                events.newLink(unread = sched.clients.any { it is BlockClient && it.byEvent && it.on && it.present && it.id !in readOnBoot })
-            }
+            } else events.newLink()
             if (!scanned) say("poll: the car is not scanned: no block's codes are read (Діагностика, Сканувати авто)")
             book.resend()
             coroutineScope {
@@ -460,7 +450,6 @@ class Poller(
                 coverage.asked(c.id, ecuOf(c), r, wall())
                 if (r is ua.megaopen.companion.diag.DiagReply.Ok && p.req.tx == EngineWatchClient.TX) mark(now)
             }
-            if (c is BlockClient && c.whole) readOnBoot += c.id
             if (c is BlockClient && c.reads != (readsOf.put(c.id, c.reads) ?: 0L)) {
                 val recs = c.codes.distinct().map { code ->
                     val st = c.codes.indices.filter { c.codes[it] == code }.map { c.statuses.getOrElse(it) { 0 } }

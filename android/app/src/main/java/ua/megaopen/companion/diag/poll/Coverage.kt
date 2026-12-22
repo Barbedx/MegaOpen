@@ -137,60 +137,57 @@ class Coverage {
     companion object {
         const val TESTER = "a tester has the block"
         const val KEY_OFF = "the key is off"
-        const val EVENT = "read at the drive's start and after the stop only"
-        const val MOVED = "the car already moved when the reads began: next after the stop"
+        const val EVENT = "read with the ignition on before the start and after the stop only"
+        const val RAN = "the engine already ran when the reads began: next after the stop"
         fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))
     }
 }
 
 /**
- * When the blocks read by event are asked (pure: DriveEventsTest).
- *  - once at the drive's start ([Do.Start]): the first link after the board's power-on ([newBoot]),
- *    the engine running or not. Every record so far began with the engine running, and the key
- *    goes off 4-7 s after the stop (mo-4580, 17-21.12), so without this they might never be read;
- *  - when the engine is seen not running ([Do.Arm]: the ignition before the start; right after the stop).
- * One exception, for these blocks' automatic read alone: at the start's moment the car must be
- * known to stand. It moves ([movedAtStart]): no session is opened for them in the middle of a
- * drive, the next time is taken, and the drive's table says so. Its speed is not known yet: the
- * start waits until it is. A block armed at the start and not read by the time the car moves (or
- * its speed is lost) is left alone ([Do.Rest]). A new link on the same boot is no start, unless the
- * link went before the start's read was through: then the blocks not read yet get it again
- * ([newLink]), on the same condition.
+ * When the blocks read by event are asked (pure: DriveEventsTest): only while the engine stands
+ * ([stands]: its speed is known and has been 0 for [STILL_MS]). [Do.Arm] once when it begins to
+ * (the ignition before the start, the stop), [Do.Rest] at its first turn, the starter's too. A speed
+ * not known holds them ([stands] false) and changes nothing else. A dip is no stop: mo-4580 idled at
+ * 342 rpm and once stood 0.1 s with the engine going on (2026-12-22, boot 2190, 20:57:58), and the
+ * steering was asked then. A record that begins with the engine running gives no read before the stop.
  */
 class DriveEvents {
-    /** [Start]: the blocks not read on this boot yet; [Arm]: every block; [Rest]: leave them alone. */
-    enum class Do { None, Start, Arm, Rest }
-    private var startDue = false
-    private var startArmed = false
-    private var notRunning = false
-    var movedAtStart = false
+    /** [Arm]: every block once now; [Rest]: those read by event are left alone. */
+    enum class Do { None, Arm, Rest }
+    private var zeroAt = -1L
+    private var armed = false
+    /** The engine is known to stand now: a block read by event may be asked. */
+    var stands = false
+        private set
+    /** It has stood since the board's boot: the blocks had their turn before the start. */
+    var stood = false
         private set
 
-    /** The board's boot changed: a drive's start is due. */
-    fun newBoot() { startDue = true; startArmed = false; movedAtStart = false; notRunning = false }
+    /** The board's boot changed: another drive. */
+    fun newBoot() { stood = false; newLink() }
 
-    /**
-     * A new link session on the same boot: the engine seen not running arms again. The start does
-     * not, unless the link before went while its read was still under way and [unread] says a block
-     * has no read on this boot yet.
-     */
-    fun newLink(unread: Boolean) {
-        notRunning = false
-        if (startArmed && unread) startDue = true
-        startArmed = false
+    /** A new link session: the poller's clients started over, an engine that stands arms them again. */
+    fun newLink() { zeroAt = -1L; armed = false; stands = false }
+
+    /** The engine's speed now, null: not known. */
+    fun step(rpm: Double?, now: Long): Do {
+        if (rpm != 0.0) {
+            zeroAt = -1L; stands = false
+            if (rpm == null || !armed) return Do.None
+            armed = false
+            return Do.Rest
+        }
+        if (zeroAt < 0) zeroAt = now
+        if (now - zeroAt < STILL_MS) return Do.None
+        stands = true; stood = true
+        if (armed) return Do.None
+        armed = true
+        return Do.Arm
     }
 
-    /** The engine [running] and the car [moving] now (null: its speed is not known): what the blocks read by event do. */
-    fun step(running: Boolean, moving: Boolean?): Do {
-        var out = Do.None
-        if (startDue && running && moving != null) {
-            startDue = false
-            if (moving) movedAtStart = true else { startArmed = true; out = Do.Start }
-        }
-        if (!running && !notRunning) { notRunning = true; startDue = false; startArmed = false; out = Do.Arm }
-        if (running && notRunning) { notRunning = false; out = Do.Rest }
-        if (startArmed && moving != false && out != Do.Start) { startArmed = false; out = Do.Rest }
-        return out
+    companion object {
+        /** The key goes off 4-7 s after the stop, so not longer. */
+        const val STILL_MS = 1_000L
     }
 }
 

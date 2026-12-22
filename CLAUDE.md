@@ -29,9 +29,9 @@ map; this file is the "where do I look" index for a session in the car.
   on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
   (the engine, the climate and the blocks' fault codes on by default, the
   cluster and the airbag off; the engine, the climate and the UCH on their
-  intervals all the drive, the other blocks' codes by event: at the drive's
-  start (not if the car already moves then), with the ignition on and the
-  engine not running, and after the stop (`DriveEvents`);
+  intervals all the drive, the other blocks' codes by event: once with the
+  ignition on before the start and once after the stop, nothing to them while
+  the engine runs (`DriveEvents`);
   `android/.../diag/poll/PollConfig.kt`, `Blocks.Def.scheduled`).
   **No read waits for a standing car (owner, 2026-12-22).** Values, fault
   codes, freeze frames and the plain `10 C0` session a read needs go at any

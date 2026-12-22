@@ -71,7 +71,6 @@ class RoofTest {
         val asked = run(c) { q -> when (q.hex) { "17FF00" -> ok("5700"); "210F" -> ok("610F1F0F7F03"); "10C0" -> ok("50C0"); else -> ok(general("00", "04", "0123")) } }
         assertEquals(listOf("17FF00", "210F", "10C0", "2104"), asked)
         assertEquals(1, passes)
-        assertTrue(c.whole)
         assertNull(c.due(3_600_000))                                      // once an event
         val r = read(c)
         assertEquals(emptyList<String>(), r.unmet)
@@ -180,7 +179,6 @@ class RoofTest {
         var passes = 0
         val c = client { passes++ }
         c.done(c.due(0)!!, ok("5700"), 0, sink)
-        assertFalse(c.whole)
         c.rest()
         assertEquals(1, passes); assertNull(c.due(10))
         assertEquals(setOf("210F", "2104"), c.missed.keys)
@@ -212,7 +210,7 @@ class RoofTest {
             when (q.hex) { "17FF00" -> ok("570190A160"); "210F" -> ok("610F1F0F7F01"); "10C0" -> ok("50C0"); "2104" -> ok(general("00", "03", "0007")); else -> DiagReply.Timeout }
         }, java.io.File(dir, "poll.json"), { emptyList() }, { emptyList() }, carBlocks = { mapOf(0x74B to block) }, rpm = { 0.0 }, say = { said += it },
             clock = { t.addAndGet(50) }, pollOn = { mapOf(PollConfig.CLIMATE to false, PollConfig.ENGINE_WATCH to false) },
-            moving = { false }, roofFile = { file }, roofText = uk)
+            roofFile = { file }, roofText = uk)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pipe = object : Pipe {
             override fun start(rx: (ByteArray, Int) -> Unit, gone: (String) -> Unit) {}

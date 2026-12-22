@@ -93,6 +93,22 @@ where.
   with the engine not running, so it may stay unread: its two answers in
   `10 C0` (16.12 16:09:35, 22.12 21:05:45) both came with the engine running.
   Owed on the car: `10 C0` with the ignition on before the start.
+- **2026-12-22 — The blocks read by event were asked with the engine running.**
+  mo-4580, 2.0.16, CAN ring: boot 2194 22:13:50.2 / 22:13:53.0 the steering,
+  the roof and the UPC (0x551 b5=02, 700-880 rpm: the board got its power with
+  the engine running, and `DriveEvents` gave a "start" read to a standing car);
+  boot 2190 20:57:58.0 the steering (a dip: 386, 0 for 0.1 s, 435 rpm, counted
+  as a stop). Fixed on `fix/silent-block-session`: they are asked only while
+  the engine is known to stand (rpm 0 for 1 s), the queue itself holds them
+  else; `PollScheduleTest`. Price: a drive whose record begins with the engine
+  running (most so far) has no read of them before the stop, and the steering
+  has answered `10 C0` only with the engine running yet (16.12 16:09:35, 22.12
+  21:05:45): owed on the car, with the ignition on before the start.
+- **2026-12-22 — `poll.dtcReq` of the car file is not checked to be a read.**
+  `BlockClient.dtcReq` sends whatever hex the file names (the engine's alone
+  goes through `EngineSession.readOnly`; the flags' requests are checked since
+  `fix/silent-block-session`). RenScan writes only `17FF00` / `1902AF`; the
+  board's gate still refuses a clear or a write that is not armed. Not done.
 - **2026-12-22 — The diagnostic page does not decode the roof's replies.**
   `web/diag/data/ddt.json` is cut from `DdtIdent.CAR`, which has no roof slot
   (`61 04` / `61 0F` of 0x76B are in the CAN ring). Found on `feat/roof-read`,

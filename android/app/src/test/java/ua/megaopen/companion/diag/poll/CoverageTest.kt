@@ -84,85 +84,61 @@ class CoverageTest {
 }
 
 class DriveEventsTest {
-    private val start = DriveEvents.Do.Start
     private val arm = DriveEvents.Do.Arm
     private val rest = DriveEvents.Do.Rest
     private val none = DriveEvents.Do.None
 
-    /** mo-4580, 17-21.12: every record began with the engine running, and the key went off 4-7 s after the stop. */
-    @Test fun theBlocksAreReadOnceAtTheDrivesStartThoughTheEngineRuns() {
-        val e = DriveEvents()
-        e.newBoot()
-        assertEquals(start, e.step(running = true, moving = false))
-        assertEquals(none, e.step(running = true, moving = false))        // once
-        assertEquals(rest, e.step(running = true, moving = true))         // it moves off: one not read yet is left alone
-        assertEquals(none, e.step(running = true, moving = true))
-        assertEquals(arm, e.step(running = false, moving = false))        // the stop
-        assertEquals(none, e.step(running = false, moving = false))
-        assertTrue(!e.movedAtStart)
+    /** [rpm] every 50 ms for [ms] from [from]: what came of it, and when. */
+    private fun DriveEvents.run(from: Long, ms: Long, rpm: Double?) =
+        (from until from + ms step 50).mapNotNull { t -> step(rpm, t).takeIf { it != none }?.let { it to t } }
+
+    @Test fun onceBeforeTheStartOnceAfterTheStopNothingWhileItRuns() {
+        val e = DriveEvents().also { it.newBoot() }
+        assertEquals(listOf(arm to 1_000L), e.run(0, 5_000, 0.0))        // the ignition
+        assertTrue(e.stands && e.stood)
+        assertEquals(rest, e.step(210.0, 5_000))                         // the starter already
+        assertTrue(!e.stands)
+        assertEquals(emptyList<Any>(), e.run(5_050, 60_000, 800.0))
+        assertEquals(listOf(arm to 101_000L), e.run(100_000, 30_000, 0.0))   // the stop
     }
 
-    /** The one exception: the car already moves when the reads begin. No session in the middle of the drive; the stop is next. */
-    @Test fun aCarAlreadyMovingAtTheStartWaitsForTheStop() {
-        val e = DriveEvents()
-        e.newBoot()
-        assertEquals(none, e.step(running = true, moving = true))
-        assertTrue(e.movedAtStart)
-        assertEquals(none, e.step(running = true, moving = false))        // a traffic light later is no start
-        assertEquals(arm, e.step(running = false, moving = false))
+    /** Boots 2155-2194: the record begins with the engine running, the car standing or not. */
+    @Test fun anEngineAlreadyRunningGivesNoReadBeforeTheStop() {
+        val e = DriveEvents().also { it.newBoot() }
+        assertEquals(emptyList<Any>(), e.run(0, 60_000, 800.0))
+        assertTrue(!e.stands && !e.stood)
+        assertEquals(listOf(arm to 61_000L), e.run(60_000, 5_000, 0.0))
     }
 
-    /** A speed not known is not a standing car. The start waits for the speed; a speed lost after it rests the blocks. */
-    @Test fun anUnknownSpeedIsNotStanding() {
-        val e = DriveEvents()
-        e.newBoot()
-        assertEquals(none, e.step(running = true, moving = null))
-        assertEquals(none, e.step(running = true, moving = null))
-        assertEquals(start, e.step(running = true, moving = false))       // the speed came: it stands
-        assertEquals(rest, e.step(running = true, moving = null))         // the speed is gone: as moving
-        val m = DriveEvents().also { it.newBoot() }
-        assertEquals(none, m.step(running = true, moving = null))
-        assertEquals(none, m.step(running = true, moving = true))         // the speed came: it moves
-        assertTrue(m.movedAtStart)
-        // the engine not running needs no speed (the ignition before the start, the stop)
-        val o = DriveEvents().also { it.newBoot() }
-        assertEquals(arm, o.step(running = false, moving = null))
+    /** 20:57:57.7-58.2, boot 2190: 386, 0 for 0.1 s, 325, 435, with the engine going on. */
+    @Test fun aDipIsNoStop() {
+        val e = DriveEvents().also { it.newBoot() }
+        e.run(0, 10_000, 750.0)
+        for ((k, r) in listOf(386.0, 200.0, 0.0, 0.0, 325.0, 435.0, 1390.0).withIndex()) assertEquals("$r", none, e.step(r, 10_000L + 50 * k))
+        assertTrue(!e.stands)
     }
 
-    /** A new USB link in the middle of a drive is no start; the ignition on before the start arms, the start rests. */
-    @Test fun aNewLinkInTheDriveIsNoStart() {
-        val e = DriveEvents()
-        e.newBoot()
-        assertEquals(arm, e.step(running = false, moving = false))        // the ignition, the engine not started
-        assertEquals(rest, e.step(running = true, moving = false))        // it starts
-        e.newLink(unread = true)                                          // USB dropped and came back, the same boot
-        assertEquals(none, e.step(running = true, moving = false))
-        assertEquals(none, e.step(running = true, moving = true))
-        e.newBoot()                                                       // the board restarted in the drive, the car moving
-        assertEquals(none, e.step(running = true, moving = true))
-        assertTrue(e.movedAtStart)
+    /** A new link while it runs gives nothing; while it stands, the poller's clients started over and are armed again. */
+    @Test fun aNewLinkArmsOnlyAnEngineThatStands() {
+        val e = DriveEvents().also { it.newBoot() }
+        e.run(0, 5_000, 0.0); e.step(800.0, 5_000)
+        e.newLink()
+        assertEquals(emptyList<Any>(), e.run(6_000, 30_000, 800.0))
+        e.run(40_000, 5_000, 0.0)
+        e.newLink()
+        assertTrue(!e.stands)
+        assertEquals(listOf(arm to 51_000L), e.run(50_000, 5_000, 0.0))
     }
 
-    /** The link went before the start's read was through: the blocks not read yet get it again, standing; else not. */
-    @Test fun aStartCutShortByALostLinkIsGivenAgainToTheUnreadBlocks() {
-        val e = DriveEvents()
-        e.newBoot()
-        assertEquals(start, e.step(running = true, moving = false))
-        e.newLink(unread = true)                                          // USB went in the middle of it
-        assertEquals(none, e.step(running = true, moving = null))         // no speed yet on the new link: wait
-        assertEquals(start, e.step(running = true, moving = false))
-        e.newLink(unread = false)                                         // every block was read: nothing again
-        assertEquals(none, e.step(running = true, moving = false))
-        // the car moved off before the link went: the start is over, a later link gives none
-        val m = DriveEvents().also { it.newBoot() }
-        assertEquals(start, m.step(running = true, moving = false))
-        assertEquals(rest, m.step(running = true, moving = true))
-        m.newLink(unread = true)
-        assertEquals(none, m.step(running = true, moving = false))
-        // the link went before the start was even given (no rpm yet): it is still due
-        val d = DriveEvents().also { it.newBoot() }
-        d.newLink(unread = true)
-        assertEquals(start, d.step(running = true, moving = false))
+    /** A speed not known is not a standing engine: nothing may be asked, and it is no second event either. */
+    @Test fun anUnknownSpeedHoldsTheBlocks() {
+        val e = DriveEvents().also { it.newBoot() }
+        assertEquals(emptyList<Any>(), e.run(0, 5_000, null))
+        assertEquals(listOf(arm to 6_000L), e.run(5_000, 3_000, 0.0))
+        assertEquals(none, e.step(null, 8_000)); assertTrue(!e.stands)
+        assertEquals(emptyList<Any>(), e.run(9_000, 3_000, 0.0)); assertTrue(e.stands)
+        assertEquals(none, e.step(null, 12_000))
+        assertEquals(rest, e.step(800.0, 13_000))
     }
 }
 

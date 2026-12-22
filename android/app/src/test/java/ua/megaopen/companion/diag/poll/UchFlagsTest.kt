@@ -96,6 +96,32 @@ class UchFlagsTest {
         assertEquals(2, pass(client(), emptyMap()).size)
     }
 
+    /** Only `21 xx` leaves the app for a flag, whatever the car file says; what does not is said once, and its flag is not "no fault". */
+    @Test fun aFlagsRequestThatIsNoReadIsNeverAsked() {
+        val bad = listOf("14FFFF", "3B1401", "30", "21", "1101", "2114AA", "XY")
+        val j = org.json.JSONObject().put("same", org.json.JSONObject()).put("unique", JSONArray())
+            .put("list", JSONArray((bad + "2114").map { r -> org.json.JSONObject().put("code", "DF$r").put("name", "").put("in", JSONArray(listOf("$r:3:0:1"))).put("on", "1").put("state", "v0") }))
+        val flags = Flags.parse(j)!!
+        assertEquals(bad, flags.denied)
+        assertEquals(listOf("2114"), flags.requests(0x745))
+        val c = BlockClient(Blocks.ALL.first { it.key == "uch" }) { uch.copy(flags = flags) }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val said = ArrayList<String>()
+        c.onDenied = { said += it }
+        val replies = mapOf("2114" to "6114000000000000", "17FF00" to "5700")
+        assertEquals(listOf("2114", "17FF00"), pass(c, replies))
+        assertEquals(listOf("2114", "17FF00"), pass(c, replies, 60_000))
+        assertEquals(bad, said)
+        assertNull(c.view(0).dtc)
+    }
+
+    /** This car's flags by its UCH's DDT file (UCH_84_J84_05_00): each request is there, a read by `21 xx`. */
+    @Test fun theCarsFlagsAreReadsByDdt() {
+        val flags = uch.flags!!
+        assertEquals(emptyList<String>(), flags.denied)
+        val ddt = ua.megaopen.companion.ddt.DdtAsset.uch.map { it.bytes.uppercase() }.toSet()
+        for (r in flags.requests(0x745)) assertTrue("$r in $ddt", r.startsWith("21") && r in ddt)
+    }
+
     @Test fun aFormulaNotUnderstoodTellsNoFlagAtAll() {
         assertNull(Flags.parse(org.json.JSONObject("""{"list":[{"code":"DF1","name":"","in":["2114:3:0:8"],"on":"v0 2 /","state":"1"}],"same":{},"unique":[]}""")))
         assertNull(Flags.parse(null))

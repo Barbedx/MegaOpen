@@ -712,14 +712,18 @@ class BlockClient(
     private var moreOut: DiagReq? = null
     /** The read that answered "not in this session": asked once more, in one. */
     private var moreAgain = ""
-    /** The faults were read since the reset, and all that follows them in the pass. */
-    val whole: Boolean get() = reads > 0 && moreWant.isEmpty()
     private var nextAt = 0L
     /** Failures in a row: the next ask is `intervalMs shl slow` away, at most [SLOW_MAX_MS]. */
     private var slow = 0
     @Volatile private var count: Int? = null
-    /** The ECU wants its session: each pass opens it first. */
+    /** This pass opens the ECU's session first. */
     private var ses = false
+    /** The next passes that begin so with no try outside it, and how many the last try that failed gave ([sesOver]). */
+    private var sesLeft = 0
+    private var sesRun = 0
+    /** A flags request of the car file that is not a read ([ua.megaopen.companion.diag.Flags.denied]): told once, never asked. */
+    var onDenied: (String) -> Unit = {}
+    private val deniedSaid = HashSet<String>()
     /** The pass's `10 C0` was answered. */
     private var opened = false
     /** The pass's flags requests still to ask (null: not begun), the one asked, the positive replies. */
@@ -773,7 +777,7 @@ class BlockClient(
 
     override fun reset(now: Long) {
         identDone = !def.ident; nextAt = now; slow = 0; count = null; nowCount = null; nowLong = null; presentSince.clear()
-        ses = false; opened = false; codes = emptyList(); statuses = emptyList(); seen = emptyList()
+        ses = false; sesLeft = 0; sesRun = 0; opened = false; codes = emptyList(); statuses = emptyList(); seen = emptyList()
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         moreWant.clear(); moreOut = null; flagsOver()
@@ -803,7 +807,19 @@ class BlockClient(
     private fun passEnd(now: Long) {
         if (freezeWant.isNotEmpty() || moreWant.isNotEmpty()) return
         opened = false; armed = false; nextAt = now + intervalMs
+        sesOver()
         if (def.more.isNotEmpty()) onMore()
+    }
+
+    /**
+     * A pass that read the faults is over. One silence is no proof that the block wants a session: the next
+     * pass asks outside it again. Answered there: no session any more. Silent or refused again: 1, 3, 7 .. 15
+     * passes go straight to the session before the next try (the UCH wants it always, [wantsSession]).
+     */
+    private fun sesOver() {
+        if (!ses) sesRun = 0
+        ses = sesLeft > 0
+        if (ses) sesLeft--
     }
 
     /** The first of [moreWant] is over: its reply, or why there is none. */
@@ -839,7 +855,10 @@ class BlockClient(
     /** The next of the pass's flags requests, null: none left (or the block has none). */
     private fun flagReq(): DiagReq? {
         flagOut?.let { return it }
-        val want = flagWant ?: ArrayDeque(block()?.flags?.requests(def.tx).orEmpty()).also { flagWant = it }
+        val want = flagWant ?: block()?.flags.let { f ->
+            f?.denied?.forEach { if (deniedSaid.add(it)) onDenied(it) }
+            ArrayDeque(f?.requests(def.tx).orEmpty()).also { flagWant = it }
+        }
         return want.firstOrNull()?.let { DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(it)!!) }?.also { flagOut = it }
     }
 
@@ -883,7 +902,11 @@ class BlockClient(
         // the codes are read already: a refused session costs the read that wanted it, not the pass
         if (req === open && moreWant.isNotEmpty() && replyTo(r, 0x10) == null) { moreDone(r, now); return }
         // again, after its 10 C0
-        if (req !== open && !ses && wantsSession(r)) { ses = true; lastWhy = why(r); return }
+        if (req !== open && !ses && wantsSession(r)) {
+            ses = true; lastWhy = why(r)
+            sesRun = minOf(maxOf(1, sesRun * 2), SES_MAX); sesLeft = sesRun - 1
+            return
+        }
         if (req === flagOut) {
             // a refusal is that flag not read; a silence leaves the rest of them, the codes say if the block is there
             flagOut = null
@@ -1007,6 +1030,8 @@ class BlockClient(
         const val SLOW_MAX_MS = 600_000L
         /** A block read by event that refused or was silent: asked again this long after, doubled as the others, while its event lasts. */
         const val EVENT_RETRY_MS = 15_000L
+        /** A try outside the session at least once in this many passes ([sesOver]). */
+        const val SES_MAX = 16
         /** Freeze frames asked in one pass at most. */
         const val FREEZE_MAX = 3
     }

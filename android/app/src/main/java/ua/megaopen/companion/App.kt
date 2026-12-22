@@ -207,9 +207,6 @@ class AppGraph(app: Application) {
             // on the move the engine's record goes on beside «Діагностика» (DiagArbiter.skip)
             skip = { ecu -> arbiter.skip(ecu, moving = car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false) },
             hello = { moUp.value?.hello },
-            // only the drive's start read of the blocks read by event asks this (DriveEvents)
-            // no speed from the board (yet): not known, and the start waits for it
-            moving = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.SPEED)?.let { it >= 1.0 } },
             onReport = { huLog.flushSoon(0) },
             roofFile = ddtReads::roof, roofText = roofText)
     }

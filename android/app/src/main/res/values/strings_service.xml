@@ -46,8 +46,8 @@
     <string name="cov_off">%1$s: off</string>
     <string name="cov_none">%1$s: no answer to %2$d requests</string>
     <string name="cov_row">%1$s: %2$d answers of %3$d, %4$.2f a second, longest gap %5$s from %6$s</string>
-    <string name="cov_why_event">read at the drive\'s start and after the stop</string>
-    <string name="cov_why_moved">the car already moved when the reads began: the next read is after the stop</string>
+    <string name="cov_why_event">read with the ignition on before the start and after the stop</string>
+    <string name="cov_why_ran">the engine already ran when the reads began: the next read is after the stop</string>
     <string name="cov_why_tester">«Діагностика» had the block</string>
     <string name="cov_why_key">the ignition is off</string>
     <string name="cov_why_silent">the block was silent</string>

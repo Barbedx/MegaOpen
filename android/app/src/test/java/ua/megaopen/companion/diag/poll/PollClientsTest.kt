@@ -432,7 +432,7 @@ class PollClientsTest {
         assertEquals("10C0", step(c, t) { ok("50C0") }!!.hex)   // never longer than SLOW_MAX_MS, never "never"
         assertEquals("17FF00", step(c, t) { ok("5700") }!!.hex)
         assertEquals("live", c.state)
-        assertEquals("10C0", c.due(t + 10_000)!!.hex)     // a good read: its own interval again
+        assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again, outside the session first
     }
 
     /** The climate's and the UCH's codes are on their interval; the engine's stop asks them at once too ([BlockClient.soon]). */
@@ -447,13 +447,13 @@ class PollClientsTest {
     }
 
     /**
-     * The steering, the ABS, the UPC and the roof get no `10 C0` from the
+     * The steering, the ABS, the UPC, the roof and the airbag get no `10 C0` from the
      * poller's schedule in the middle of a drive. They are read by event: once when the ignition
      * is on with the engine not running, once after it stops; while the engine runs, never.
      * No speed is looked at: it is a schedule («Діагностика» reads them at any speed).
      */
     @Test fun theOtherBlocksAreReadByEventNeverOnASchedule() {
-        for (key in listOf("abs", "dae", "upc", "roof")) {
+        for (key in listOf("abs", "dae", "upc", "roof", "airbag")) {
             val c = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false }; it.configure(true, null, 0, sink) }
             assertTrue(key, c.byEvent)
             assertNull("$key: nothing before an event", c.due(0))
@@ -511,11 +511,11 @@ class PollClientsTest {
             assertEquals(key, listOf("17FF00", "10C0", "17FF00"), ecu.asked)
             assertEquals(key, "live", c.state)
             assertEquals(key, n, sig["dtc_$key"])
-            assertTrue(key, c.whole)
-            // the session is left to lapse; the next event opens it at once, with no silent read first
+            assertEquals(key, 1, c.reads)
+            // the session is left to lapse; one silence is no proof, so the next event tries outside it once more
             ecu.asked.clear(); t = 1_000_000; c.soon(t)
             while (true) { step(c, t) { ecu.reply(it, t) } ?: break; t += 20 }
-            assertEquals(key, listOf("10C0", "17FF00"), ecu.asked)
+            assertEquals(key, listOf("17FF00", "10C0", "17FF00"), ecu.asked)
         }
     }
 
@@ -525,8 +525,40 @@ class PollClientsTest {
         val ecu = SilentOutside("5700").also { it.openedAt = 0 }
         for (t in 0L..620_000L step 50) step(c, t) { ecu.reply(it, t) }
         assertEquals(11, c.reads)
-        assertEquals(listOf("17FF00", "17FF00", "10C0", "17FF00", "10C0", "17FF00"), ecu.asked.take(6))
-        assertEquals(22, ecu.asked.size)
+        // the first in another's session; then silent outside it at the 2nd, 3rd, 5th and 9th pass, straight in it between
+        assertEquals(10, ecu.asked.count { it == "10C0" })
+        assertEquals(11 + 4, ecu.asked.count { it == "17FF00" })
+    }
+
+    /** One stray silence gives a block one session, not a session each pass to the end of the link. */
+    @Test fun aStraySilenceIsForgottenWhenTheBlockAnswersOutsideASession() {
+        for (key in listOf("uch", "climate")) {
+            val c = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+            val asked = ArrayList<String>()
+            for (pass in 0L..9L) {
+                var stray = pass == 3L
+                while (true) step(c, pass * 60_000) { q ->
+                    asked += q.hex
+                    if (stray) { stray = false; DiagReply.Timeout } else if (q.hex == "10C0") ok("50C0") else ok("5700")
+                } ?: break
+            }
+            assertEquals(key, listOf("17FF00", "17FF00", "17FF00", "17FF00", "10C0", "17FF00") + List(6) { "17FF00" }, asked)
+        }
+    }
+
+    /** A block that wanted its session for long, then answers outside it: at most [BlockClient.SES_MAX] passes later the session is gone. */
+    @Test fun aLongKeptSessionIsGivenUpWhenTheBlockAnswersWithoutIt() {
+        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val ecu = SilentOutside("5700")
+        var free = -1L
+        val opens = ArrayList<Long>()
+        for (pass in 0L..99L) while (true) step(c, pass * 60_000) { q ->
+            if (q.hex == "10C0") opens += pass
+            if (pass >= 40 && q.hex == "17FF00") { if (free < 0) free = pass; ok("5700") } else ecu.reply(q, pass * 60_000)
+        } ?: break
+        assertEquals((0L..39L).toList(), opens.filter { it < 40 })
+        assertTrue("$opens", opens.last() < 40 + BlockClient.SES_MAX)
+        assertEquals(100, c.reads)
     }
 
     /** A block with no session in its DDT file gets none for its silence either. */
@@ -637,7 +669,7 @@ class PollClientsTest {
         assertEquals("5031 (40)", c.codesText())
         asked.clear(); ses = false; t = 60_100
         repeat(3) { step(c, t, uch)?.let { asked += it.hex }; t += 10 }
-        assertEquals(listOf("10C0", "17FF00"), asked)
+        assertEquals(listOf("17FF00", "10C0", "17FF00"), asked)
     }
 
     /**

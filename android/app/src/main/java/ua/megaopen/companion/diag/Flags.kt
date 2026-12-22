@@ -30,10 +30,17 @@ class Flags(private val list: List<Flag>, private val same: Map<String, List<Str
     /** [hits], and the flags not set as far as was read, with a reply of theirs missing. */
     class Read(val hits: List<Hit>, val unknown: Set<String>)
 
-    /** The requests, but those the app never lets out (the key's secrets, [KeySecrets]). */
-    fun requests(tx: Int): List<String> = list.flatMap { f -> f.bits.map { it.req } }.distinct().filterNot { secret(tx, it) }
+    private val all = list.flatMap { f -> f.bits.map { it.req } }.distinct()
 
-    private fun secret(tx: Int, req: String) = ObdReq.hexBytes(req)?.let { KeySecrets.read(tx, it) } ?: true
+    /** Not a read by a local identifier (`21 xx`, all that DDT's UCH files have for these bits): a broken or foreign file. Never asked. */
+    val denied: List<String> = all.filterNot(::readsById)
+
+    /** The requests to ask: reads only, and not those the app never lets out (the key's secrets, [KeySecrets]). */
+    fun requests(tx: Int): List<String> = all.filter { readsById(it) && !secret(tx, it) }
+
+    private fun readsById(req: String) = ObdReq.hexBytes(req)?.let { it.size == 2 && it[0].toInt() == 0x21 } ?: false
+
+    private fun secret(tx: Int, req: String) = ObdReq.hexBytes(req)?.let { KeySecrets.read(tx, it) } ?: false
 
     /** The flags by the positive [replies] (request -> reply). A bit not read counts as 0, as on RenScan's page. */
     fun read(tx: Int, replies: Map<String, ByteArray>): Read {
