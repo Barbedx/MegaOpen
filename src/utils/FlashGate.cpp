@@ -1,44 +1,51 @@
 #include "FlashGate.h"
+#ifndef NATIVE
 #include <Arduino.h>
+#endif
 
 namespace FlashGate
 {
-    namespace
+    bool Gate::wait(uint32_t maxMs, uint32_t* took)
     {
-        Quiet s_q;
-        std::atomic<uint32_t> s_waited{0}, s_forced{0}, s_maxMs{0};
-        constexpr uint32_t STEP_MS = 5;
-    }
-
-    void moved() { s_q.moved(millis()); }
-
-    bool wait(uint32_t maxMs)
-    {
-        const uint32_t t0 = millis();
-        if (s_q.open(t0)) return true;
-        s_waited.fetch_add(1, std::memory_order_relaxed);
+        if (took) *took = 0;
+        const uint32_t t0 = _clock();
+        if (_q.open(t0)) return true;
+        _waited.fetch_add(1, std::memory_order_relaxed);
         bool ok = false;
-        uint32_t took = 0;
-        while (!ok && took < maxMs) {
-            vTaskDelay(pdMS_TO_TICKS(STEP_MS));
-            const uint32_t now = millis();
-            took = now - t0;
-            ok = s_q.open(now);
+        uint32_t ms = 0;
+        while (!ok && ms < maxMs) {
+            _nap(STEP_MS);
+            const uint32_t now = _clock();
+            ms = now - t0;
+            ok = _q.open(now);
         }
-        if (took > s_maxMs.load(std::memory_order_relaxed)) s_maxMs.store(took, std::memory_order_relaxed);
+        if (ms > _maxMs.load(std::memory_order_relaxed)) _maxMs.store(ms, std::memory_order_relaxed);
         if (!ok) {
-            s_forced.fetch_add(1, std::memory_order_relaxed);
-            s_q.forced(millis());
+            _forced.fetch_add(1, std::memory_order_relaxed);
+            _q.forced(_clock());
         }
+        if (took) *took = ms;
         return ok;
     }
 
-    Stats stats()
+    Stats Gate::stats() const
     {
         Stats s;
-        s.waited = s_waited.load(std::memory_order_relaxed);
-        s.forced = s_forced.load(std::memory_order_relaxed);
-        s.maxMs = s_maxMs.load(std::memory_order_relaxed);
+        s.waited = _waited.load(std::memory_order_relaxed);
+        s.forced = _forced.load(std::memory_order_relaxed);
+        s.maxMs = _maxMs.load(std::memory_order_relaxed);
         return s;
     }
+
+#ifndef NATIVE
+    namespace
+    {
+        Gate s_gate([]() -> uint32_t { return millis(); }, [](uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); });
+    }
+
+    Gate& gate() { return s_gate; }
+    void  moved() { s_gate.moved(); }
+    bool  wait(uint32_t maxMs) { return s_gate.wait(maxMs); }
+    Stats stats() { return s_gate.stats(); }
+#endif
 }

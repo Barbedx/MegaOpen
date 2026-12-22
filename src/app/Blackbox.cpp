@@ -64,13 +64,13 @@ namespace App
                 uint8_t  segHead[CapFormat::HEADER2_SIZE];
                 uint32_t segs = 0, skipped = 0;
                 uint32_t startMs = 0;
-                uint32_t heldMs = 0;              // waited for a quiet link so far (DUMP_HOLD_MS at most)
+                FlashGate::Hold hold;             // its waits for a quiet link, DUMP_HOLD_MS in all
                 Bb::PageBuf pb;
             };
             Job      s_job;
             uint8_t  s_chunk[Bb::PAGE];
             uint32_t s_lastErase = 0;
-            uint8_t  s_eraseBusy = 0;                 // sectors put off in a row: the link was busy
+            FlashGate::PutOff s_eraseOff;             // a sector put off while the link is busy
             uint32_t s_seqSaved = 0;
             uint32_t s_clean = 0;                     // NVS_CLEAN as stored
             uint32_t s_dumps = 0, s_failed = 0;
@@ -79,14 +79,8 @@ namespace App
 
             bool flashWrite(uint32_t off, const void* p, size_t n, const char* what)
             {
-                // A dump waits DUMP_HOLD_MS in all, then goes on beside the
-                // traffic: the car may cut the power soon after its event.
-                if (!s_job.on) FlashGate::wait(FlashGate::PAGE_MS);
-                else if (s_job.heldMs < DUMP_HOLD_MS) {
-                    const uint32_t t0 = millis();
-                    FlashGate::wait(FlashGate::PAGE_MS);
-                    s_job.heldMs += millis() - t0;
-                }
+                if (s_job.on) s_job.hold.wait(FlashGate::gate(), FlashGate::PAGE_MS, DUMP_HOLD_MS);
+                else FlashGate::wait(FlashGate::PAGE_MS);
                 const esp_err_t e = esp_partition_write(s_part, off, p, n);
                 if (e != ESP_OK) LOGW("bb", "flash write (%s) at 0x%06lX failed: %s", what, (unsigned long)off, esp_err_to_name(e));
                 return e == ESP_OK;
@@ -156,7 +150,7 @@ namespace App
                 s_job.dataEnd = 0;
                 s_job.segs = s_job.skipped = 0;
                 s_job.startMs = millis();
-                s_job.heldMs = 0;
+                s_job.hold.begin();
                 // The ring as it is now. The oldest segment is left out: it is
                 // the next one the ring overwrites, and without it the rest
                 // always fits the slot (ring size = slot size).
@@ -268,7 +262,7 @@ namespace App
                 LOGW("bb", "slot %u: dumped seq %lu: %lu bytes (%u stop, %lu segments, %lu skipped%s) in %lu ms (%lu waiting for a quiet link), crc %08lX",
                      (unsigned)j.slot, (unsigned long)h.seq, (unsigned long)dataLen, (unsigned)j.stopLen,
                      (unsigned long)j.segs, (unsigned long)j.skipped, j.cut ? ", cut" : "",
-                     (unsigned long)(millis() - j.startMs), (unsigned long)j.heldMs, (unsigned long)crc);
+                     (unsigned long)(millis() - j.startMs), (unsigned long)j.hold.heldMs(), (unsigned long)crc);
             }
 
             // The ack mark, then one sector of the erase-ahead when due. True: did one.
@@ -299,8 +293,7 @@ namespace App
                 if (!due) return false;
                 // An erase is the longest stop (~45 ms): put off while the link is
                 // busy, ERASE_PUT_OFF times at most, so the slot gets free.
-                if (!FlashGate::wait(FlashGate::PAGE_MS) && ++s_eraseBusy < ERASE_PUT_OFF) return false;
-                s_eraseBusy = 0;
+                if (!s_eraseOff.go(FlashGate::gate(), FlashGate::PAGE_MS, ERASE_PUT_OFF)) return false;
                 // The header goes with sector 0: its seq is kept first.
                 if (off == 0) keepSeq(next);
                 s_lastErase = now;

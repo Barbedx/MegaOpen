@@ -7,6 +7,7 @@
 #include "link/LinkFrame.h"
 #include "link/UsbFifo.h"
 #include "utils/FlashGate.h"
+#include "app/Blackbox.h"
 
 // The USB link's frames (docs/design/usb-link.md): what the app and the board
 // both have to agree on byte for byte.
@@ -285,6 +286,120 @@ void test_the_flash_waits_for_a_quiet_link()
     TEST_ASSERT_TRUE(w.open(q.QUIET_MS));
 }
 
+// Gate::wait() against a link that moves bytes every g_every ms (0: silent)
+// until g_until, on the test's own clock.
+namespace
+{
+    uint32_t g_now, g_every, g_until;
+    FlashGate::Gate* g_gate;
+    uint32_t gateClock() { return g_now; }
+    void gateNap(uint32_t ms)
+    {
+        while (ms--) {
+            ++g_now;
+            if (g_every && g_now < g_until && g_now % g_every == 0) g_gate->moved();
+        }
+    }
+    void traffic(FlashGate::Gate& g, uint32_t every, uint32_t until)
+    {
+        g_gate = &g; g_now = 1000; g_every = every; g_until = until;
+        if (every) g.moved();
+    }
+}
+
+void test_a_flash_wait_ends_with_the_traffic_or_at_its_limit()
+{
+    using namespace FlashGate;
+    {   // Nothing on the link: at once, not counted.
+        Gate g(gateClock, gateNap);
+        traffic(g, 0, 0);
+        uint32_t took = 99;
+        TEST_ASSERT_TRUE(g.wait(SAVE_MS, &took));
+        TEST_ASSERT_EQUAL_UINT32(0, took);
+        TEST_ASSERT_EQUAL_UINT32(1000, g_now);
+        TEST_ASSERT_EQUAL_UINT32(0, g.stats().waited);
+    }
+    {   // Traffic for 300 ms: QUIET_MS after its last byte, no force.
+        Gate g(gateClock, gateNap);
+        traffic(g, 10, 1300);
+        uint32_t took = 0;
+        TEST_ASSERT_TRUE(g.wait(SAVE_MS, &took));
+        TEST_ASSERT_UINT32_WITHIN(Gate::STEP_MS, 290 + Quiet::QUIET_MS, took);
+        TEST_ASSERT_EQUAL_UINT32(1, g.stats().waited);
+        TEST_ASSERT_EQUAL_UINT32(0, g.stats().forced);
+        TEST_ASSERT_EQUAL_UINT32(took, g.stats().maxMs);
+    }
+    {   // Traffic with no end: the limit, and the next write follows at once.
+        Gate g(gateClock, gateNap);
+        traffic(g, 10, 0xFFFFFFFF);
+        TEST_ASSERT_FALSE(g.wait(SAVE_MS));
+        TEST_ASSERT_EQUAL_UINT32(1000 + SAVE_MS, g_now);
+        TEST_ASSERT_TRUE(g.wait(SAVE_MS));
+        TEST_ASSERT_EQUAL_UINT32(1000 + SAVE_MS, g_now);
+        TEST_ASSERT_EQUAL_UINT32(1, g.stats().forced);
+        TEST_ASSERT_EQUAL_UINT32(SAVE_MS, g.stats().maxMs);
+        // The grace is short: a later write waits again.
+        gateNap(Quiet::GRACE_MS);
+        TEST_ASSERT_FALSE(g.wait(PAGE_MS));
+        TEST_ASSERT_EQUAL_UINT32(2, g.stats().forced);
+    }
+    {   // Across the millis() wrap.
+        Gate g(gateClock, gateNap);
+        traffic(g, 10, 0xFFFFFFFF);
+        g_now = 0xFFFFFF00u;
+        g.moved();
+        TEST_ASSERT_FALSE(g.wait(SAVE_MS));
+        TEST_ASSERT_EQUAL_UINT32(0xFFFFFF00u + SAVE_MS, g_now);
+    }
+}
+
+// The blackbox's own limits (src/app/Blackbox.h), page after page as its task writes.
+void test_a_dump_waits_its_total_and_then_goes_on()
+{
+    using namespace FlashGate;
+    using namespace App::Blackbox;
+    Gate g(gateClock, gateNap);
+    traffic(g, 10, 0xFFFFFFFF);
+    Hold h;
+    h.begin();
+    for (int page = 0; page < 5000; ++page) {
+        h.wait(g, PAGE_MS, DUMP_HOLD_MS);
+        gateNap(PAGE_GAP_MS);
+    }
+    TEST_ASSERT_EQUAL_UINT32(DUMP_HOLD_MS, h.heldMs());
+    // All the time it took: the pages' gaps and the hold, nothing else.
+    TEST_ASSERT_EQUAL_UINT32(1000 + 5000 * PAGE_GAP_MS + DUMP_HOLD_MS, g_now);
+    // The next dump has its own total; a silent link costs it nothing.
+    g_every = 0;
+    gateNap(Quiet::QUIET_MS);
+    h.begin();
+    h.wait(g, PAGE_MS, DUMP_HOLD_MS);
+    TEST_ASSERT_EQUAL_UINT32(0, h.heldMs());
+}
+
+void test_an_erase_is_put_off_a_few_times_only()
+{
+    using namespace FlashGate;
+    using namespace App::Blackbox;
+    Gate g(gateClock, gateNap);
+    traffic(g, 10, 0xFFFFFFFF);
+    PutOff p;
+    for (int sector = 0; sector < 3; ++sector) {
+        for (int i = 1; i < ERASE_PUT_OFF; ++i) {
+            TEST_ASSERT_FALSE(p.go(g, PAGE_MS, ERASE_PUT_OFF));
+            gateNap(ERASE_GAP_MS);
+        }
+        TEST_ASSERT_TRUE(p.go(g, PAGE_MS, ERASE_PUT_OFF));
+        gateNap(ERASE_GAP_MS);
+    }
+    // Quiet: at once.
+    g_every = 0;
+    gateNap(Quiet::QUIET_MS);
+    const uint32_t t0 = g_now;
+    TEST_ASSERT_TRUE(p.go(g, PAGE_MS, ERASE_PUT_OFF));
+    TEST_ASSERT_EQUAL_UINT32(t0, g_now);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -303,6 +418,9 @@ int main(int, char**)
     RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
     RUN_TEST(test_a_restart_waits_for_its_result);
     RUN_TEST(test_the_flash_waits_for_a_quiet_link);
+    RUN_TEST(test_a_flash_wait_ends_with_the_traffic_or_at_its_limit);
+    RUN_TEST(test_a_dump_waits_its_total_and_then_goes_on);
+    RUN_TEST(test_an_erase_is_put_off_a_few_times_only);
     RUN_TEST(test_the_wrap_takes_only_endpoint_requests);
     return UNITY_END();
 }

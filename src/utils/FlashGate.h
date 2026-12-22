@@ -36,15 +36,72 @@ namespace FlashGate
         std::atomic<uint32_t> _movedAt{0}, _forcedAt{0};   // 0: never
     };
 
+    struct Stats { uint32_t waited = 0, forced = 0, maxMs = 0; };
+
+    // Quiet, waited for: the board's one is in FlashGate.cpp (millis(),
+    // vTaskDelay()), test_link gives its own clock.
+    class Gate {
+    public:
+        using Clock = uint32_t (*)();
+        using Nap = void (*)(uint32_t ms);
+        static constexpr uint32_t STEP_MS = 5;
+
+        constexpr Gate(Clock clock, Nap nap) : _clock(clock), _nap(nap) {}
+
+        void moved() { _q.moved(_clock()); }
+        // True: the link is quiet. False: maxMs ran out. took: how long it was.
+        bool wait(uint32_t maxMs, uint32_t* took = nullptr);
+        Stats stats() const;
+
+    private:
+        Clock _clock;
+        Nap   _nap;
+        Quiet _q;
+        std::atomic<uint32_t> _waited{0}, _forced{0}, _maxMs{0};
+    };
+
+    // A run of writes that waits totalMs in all, then goes on beside the
+    // traffic (a blackbox dump: the car may cut the power soon after its
+    // event). One task's.
+    class Hold {
+    public:
+        void begin() { _heldMs = 0; }
+        void wait(Gate& g, uint32_t stepMs, uint32_t totalMs)
+        {
+            if (_heldMs >= totalMs) return;
+            uint32_t took = 0;
+            g.wait(stepMs < totalMs - _heldMs ? stepMs : totalMs - _heldMs, &took);
+            _heldMs += took;
+        }
+        uint32_t heldMs() const { return _heldMs; }
+
+    private:
+        uint32_t _heldMs = 0;
+    };
+
+    // A step that can come later (an erase): put off while the link is busy,
+    // the times-th try in a row goes on whatever the link does. One task's.
+    class PutOff {
+    public:
+        bool go(Gate& g, uint32_t stepMs, uint8_t times)
+        {
+            if (!g.wait(stepMs) && ++_inRow < times) return false;
+            _inRow = 0;
+            return true;
+        }
+
+    private:
+        uint8_t _inRow = 0;
+    };
+
     // The limits. net_svc's is under half its own late limit (TaskPlan.h).
     constexpr uint32_t SAVE_MS = 1000;   // a setting, the odometer: at most this much later
     constexpr uint32_t PAGE_MS = 500;    // a blackbox page or erase, once (its totals: src/app/Blackbox.h)
 
+    Gate& gate();                        // the board's
     void moved();                        // applink: bytes went over the link
     // Any task but applink. False: the limit ran out with the link still busy
     // (write now, or put it off when nothing would be lost).
     bool wait(uint32_t maxMs);
-
-    struct Stats { uint32_t waited = 0, forced = 0, maxMs = 0; };
     Stats stats();
 }
