@@ -191,13 +191,24 @@ class CompactTest {
             assertTrue(none.all { it.number == "—" })   // nothing hidden: «—» in each place
             assertEquals(none.map { it.label }, ExtraPages.slots(page, mapOf(Sig.BOOST to 0.5, Sig.ACCEL_LAT to 0.1)).map { it.label })
         }
-        val engine = ExtraPages.slots(1, mapOf(Sig.INTAKE_TEMP to 31.6, Sig.OIL_LEVEL to 9.0, Sig.THROTTLE to 12.4,
+        val engine = ExtraPages.slots(1, mapOf(Sig.INTAKE_TEMP to 31.6, Sig.OIL_LEVEL to 7.0, Sig.THROTTLE to 12.4,
             Sig.FUEL_RATE to 1.24, Sig.BATT_V to 14.08, Sig.BOOST to 0.571))
-        assertEquals(listOf("32", "9", "12", "1,2", "14,1", "+0,57"), engine.map { it.number })
+        assertEquals(listOf("32", "7", "12", "1,2", "14,1", "+0,57"), engine.map { it.number })
         val trip = ExtraPages.slots(2, mapOf(Sig.CONS_INST to 7.84, Sig.CONS_AVG to 8.1, Sig.AVG_SPEED to 41.6,
             Sig.TRIP_MIN to 23.0, Sig.ACCEL_LAT to -0.123, Sig.YAW_RATE to 4.56))
         assertEquals(listOf("7,8", "8,1", "42", "23", "-0,12", "+4,6"), trip.map { it.number })
         assertEquals(emptyList<ExtraPages.Slot>(), ExtraPages.slots(0, emptyMap()))   // page 0 is the steady column
+    }
+
+    /** 0x715 by DDT: 0 the warning, 1..8 elements, 15 no data. */
+    @Test fun theOilIsOfEightZeroAWarningFifteenNoData() {
+        fun oil(v: Double) = ExtraPages.slots(1, mapOf(Sig.OIL_LEVEL to v))[1]
+        assertEquals("! 0" to true, oil(0.0).let { it.number to it.warn })
+        assertEquals("1" to false, oil(1.0).let { it.number to it.warn })
+        assertEquals("8" to false, oil(8.0).let { it.number to it.warn })
+        assertEquals("—" to false, oil(15.0).let { it.number to it.warn })
+        for (d in listOf("values", "values-uk"))
+            assertTrue(d, "<string name=\"unit_oil\">/8</string>" in java.io.File("src/main/res/$d/strings_overview.xml").readText())
     }
 
     @Test fun pagesTurnRound() {
@@ -207,7 +218,7 @@ class CompactTest {
 
     @Test fun theExtraPagesProbeSampleIsAtLeastAsLongAsAnyValue() {
         // each slot at the top of the board's range for it (Signals.cpp), both signs where it has them
-        val tops = mapOf(Sig.INTAKE_TEMP to -40.0, Sig.OIL_LEVEL to 15.0, Sig.THROTTLE to 100.0, Sig.FUEL_RATE to 999.9,
+        val tops = mapOf(Sig.INTAKE_TEMP to -40.0, Sig.OIL_LEVEL to 0.0, Sig.THROTTLE to 100.0, Sig.FUEL_RATE to 999.9,
             Sig.BATT_V to 15.9, Sig.BOOST to -0.99, Sig.CONS_INST to 999.9, Sig.CONS_AVG to 999.9, Sig.AVG_SPEED to 655.35,
             Sig.TRIP_MIN to 65535.0, Sig.ACCEL_LAT to -1.99, Sig.YAW_RATE to -99.9)
         for (lang in listOf("uk-UA", "en-US")) {

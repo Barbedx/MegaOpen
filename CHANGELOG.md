@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **The oil level was shown of 15; the cluster's scale is 8** (Companion, DDT `DisplayedOilLevel_84`, 0x715): the compact overview says «/8», 0 is a warning («! 0», yellow), 15 is «no data» («—»). The car's journal and LATEST.md take 15 for no reading too, not for a top-up.
+
 ## [2.0.16] - 2026-12-22
 
 Companion only: the board stays on 2.0.15 (no board image in this release).

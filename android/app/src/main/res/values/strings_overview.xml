@@ -47,7 +47,7 @@
     <string name="pg_lat_g">Lateral g</string>
     <string name="pg_yaw">Yaw</string>
     <string name="unit_c">°C</string>
-    <string name="unit_oil">/15</string>
+    <string name="unit_oil">/8</string>
     <string name="unit_pct">%</string>
     <string name="unit_lh">L/h</string>
     <string name="unit_l100">L/100</string>

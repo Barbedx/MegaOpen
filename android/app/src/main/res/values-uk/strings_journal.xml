@@ -37,7 +37,7 @@
     <string name="journal_total">Разом: %1$s грн</string>
     <string name="journal_fact_fuel">Паливо: %1$s → %2$s л</string>
     <string name="journal_fact_range">Запас ходу: %1$s → %2$s км</string>
-    <string name="journal_fact_oil">Рівень масла (щиток, 0–15): %1$s → %2$s</string>
+    <string name="journal_fact_oil">Рівень масла (щиток, 0–8): %1$s → %2$s</string>
     <string name="journal_fact_service">До ТО: %1$s → %2$s км</string>
     <string name="journal_fact_parked">двигун стояв %1$s</string>
     <string name="journal_fact_odo">%1$d км</string>

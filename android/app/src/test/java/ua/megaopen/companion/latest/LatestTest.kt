@@ -55,6 +55,14 @@ class LatestTest {
         assertEquals(TripWatch.Step.End, w.step(t0 + 1_002_000 + TripWatch.GONE_MS, null))
     }
 
+    @Test fun anOilLevelNotGivenIsNoLevelChange() {
+        val w = EventWatch(render::label, texts)
+        assertTrue(w.values(t0, mapOf("oil_level" to 2.0)).isEmpty())
+        assertTrue(w.values(t0 + 2000, mapOf("oil_level" to 15.0)).isEmpty())
+        assertTrue(w.values(t0 + 4000, mapOf("oil_level" to 2.0)).isEmpty())
+        assertEquals(listOf(Trip.Kind.Level), w.values(t0 + 6000, mapOf("oil_level" to 1.0)).map { it.kind })
+    }
+
     @Test fun theJournalSeesLampsLevelsDipsAndCodes() {
         val w = EventWatch(render::label, texts)
         assertTrue(w.values(t0, mapOf("mil" to 0.0, "oil_level" to 7.0, "fuel_level" to 20.0, "batt_v" to 12.6)).isEmpty())

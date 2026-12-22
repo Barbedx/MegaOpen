@@ -119,6 +119,10 @@ class DetectorTest {
         assertTrue(cycle(Detector(), car(800.0, oil = 3.0), parkMs = 12 * 3_600_000).isEmpty())
     }
 
+    @Test fun anOilLevelTheClusterDoesNotGiveIsNoTopUp() {
+        assertTrue(cycle(Detector(), car(800.0, oil = 15.0), parkMs = 12 * 3_600_000).isEmpty())
+    }
+
     @Test fun theFuelSwingIsNoRefuel() {
         // mo-4580 boot 2155/2157 (#467): the raw level swings 46-59 L around 51 while driving
         val swing = listOf(51.0, 49.0, 56.0, 51.0, 50.0, 53.0, 59.0, 51.0, 48.0, 55.0, 51.0, 52.0)

@@ -119,7 +119,9 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
     private val fuel = ArrayDeque<Double>()
     private var fuelLow = Double.NaN
 
-    fun values(at: Long, v: Map<String, Double>): List<Trip.Event> {
+    fun values(at: Long, sample: Map<String, Double>): List<Trip.Event> {
+        // an oil level the cluster does not give (15) is a missing reading, not a level
+        val v = if (ua.megaopen.companion.car.OilLevel.of(sample[OIL]) == null) sample - OIL else sample
         val out = ArrayList<Trip.Event>()
         for (w in WARN) {
             val now = (v[w] ?: continue) != 0.0

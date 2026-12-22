@@ -235,6 +235,8 @@ class EventWatch:
         self.fuel, self.fuel_low = [], None
 
     def values(self, at, v):
+        if v.get("oil_level", 0) > 8:      # 15: not available (car/OilLevel.kt)
+            v = {k: x for k, x in v.items() if k != "oil_level"}
         out = []
         for w in WARN:
             if w not in v:

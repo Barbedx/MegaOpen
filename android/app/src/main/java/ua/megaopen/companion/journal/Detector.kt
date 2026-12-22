@@ -1,6 +1,7 @@
 package ua.megaopen.companion.journal
 
 import org.json.JSONObject
+import ua.megaopen.companion.car.OilLevel
 import ua.megaopen.companion.car.Sig
 
 /**
@@ -12,7 +13,7 @@ import ua.megaopen.companion.car.Sig
  *    median of the running readings ([FUEL_WINDOW_MS] before the stop, the [SETTLE_MS] after the
  *    start): the raw level swings 46-59 L around 51 while driving (mo-4580 boot 2155, #467), so
  *    one reading each side found refuels nobody made (16.12: 50->55, 51->55);
- *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-15) up by [OIL_MIN_STEPS] or more:
+ *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-8, [OilLevel]) up by [OIL_MIN_STEPS] or more:
  *    one step is the hot-vs-cold reading (16.12 16:09 1->0 hot, 17.12 0->1 after the night, no
  *    top-up: owner, #467).
  *    Not compared with the cluster yet (docs/BACKLOG.md 2026-11-30): the card asks, never assumes;
@@ -125,7 +126,7 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
 
         fun snap(v: Map<String, Double>, atMs: Long) = Snap(
             atMs, (v[Sig.ODO_CLUSTER] ?: v[Sig.ODOMETER])?.toLong(), v[Sig.FUEL_LEVEL], v[Sig.RANGE],
-            v[Sig.OIL_LEVEL], v[Sig.SERVICE_KM],
+            OilLevel.of(v[Sig.OIL_LEVEL])?.toDouble(), v[Sig.SERVICE_KM],
         )
 
         /** [s] with what it lacks taken from [old] (a stop frame may miss a slow signal). */

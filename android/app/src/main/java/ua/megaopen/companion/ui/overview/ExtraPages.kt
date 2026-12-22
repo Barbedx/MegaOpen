@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.megaopen.companion.R
+import ua.megaopen.companion.car.OilLevel
 import ua.megaopen.companion.car.Sig
 import ua.megaopen.companion.car.stage.TNUM
 import ua.megaopen.companion.ui.Palette
@@ -38,8 +39,11 @@ internal object ExtraPages {
     /** The page after a swipe by [d] (+1 next, −1 back) from [page]: round, so either way gets everywhere. Pure: CompactTest. */
     fun turn(page: Int, d: Int): Int = Math.floorMod(page + d, COUNT)
 
-    /** A slot as shown: its label, [number] without the unit («—» with none), the unit. */
-    data class Slot(@StringRes val label: Int, val number: String, @StringRes val unit: Int)
+    /** A slot as shown: its label, [number] without the unit («—» with none), the unit; [warn]: a warning, in its colour. */
+    data class Slot(@StringRes val label: Int, val number: String, @StringRes val unit: Int, val warn: Boolean = false)
+
+    /** The cluster's oil level of 8 elements; 0 is its warning: «! 0». */
+    private fun oil(n: Int?) = Slot(R.string.pg_oil, when (n) { null -> DASH; 0 -> "! 0"; else -> n.toString() }, R.string.unit_oil, warn = n == 0)
 
     private fun f(v: Double?, decimals: Int, sign: Boolean = false): String =
         v?.let { (if (sign) "%+.${decimals}f" else "%.${decimals}f").format(it) } ?: DASH
@@ -48,7 +52,7 @@ internal object ExtraPages {
     fun slots(page: Int, values: Map<String, Double>): List<Slot> = when (page) {
         1 -> listOf(
             Slot(R.string.pg_intake, values[Sig.INTAKE_TEMP]?.roundToInt()?.toString() ?: DASH, R.string.unit_c),
-            Slot(R.string.pg_oil, values[Sig.OIL_LEVEL]?.roundToInt()?.toString() ?: DASH, R.string.unit_oil),
+            oil(OilLevel.of(values[Sig.OIL_LEVEL])),
             Slot(R.string.pg_throttle, values[Sig.THROTTLE]?.roundToInt()?.toString() ?: DASH, R.string.unit_pct),
             Slot(R.string.pg_fuel_rate, f(values[Sig.FUEL_RATE], 1), R.string.unit_lh),
             Slot(R.string.pg_batt, f(values[Sig.BATT_V], 1), R.string.unit_volt),
@@ -73,7 +77,7 @@ internal object ExtraPages {
 internal fun ExtraColumn(page: Int, values: Map<String, Double>, modifier: Modifier = Modifier, sample: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (s in ExtraPages.slots(page, values)) {
-            val c = if (s.number == "—") Palette.Muted else Palette.Ink
+            val c = if (s.number == "—") Palette.Muted else if (s.warn) Palette.Warn else Palette.Ink
             Text(stringResource(s.label), color = Palette.InkDim, fontSize = 11.sp, maxLines = 1)
             // sample: the widest a slot's number gets, for the width probe (ExtraPages.SAMPLE)
             Text((if (sample) ExtraPages.SAMPLE else s.number) + " " + stringResource(s.unit), color = c, fontSize = 15.sp, style = TNUM, maxLines = 1,

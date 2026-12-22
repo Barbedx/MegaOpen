@@ -33,6 +33,14 @@ where.
   bit of `21 0F` means "met" (only the items' names say so) and is the state now
   (DDT's request is «Last Error», its screen «Current Error»), and what makes
   «Roof Cycles without Error» start over.
+- **2026-12-22 — The oil level's scale is 0-8, not 0-15 (Companion fixed on
+  `fix/oil-scale`; the board not).** `../ddt-db/ecu.zip`, `DisplayedOilLevel_84`
+  of 0x715 (`v84.05.json` and the other CAN files alike): 0 = warning, 1..8 =
+  bargraph elements, 15 = not available. The board still says "0-15"
+  (`src/vehicle/Signals.cpp:149`, `Signals.h:200`, `CarSim.cpp:279`, and from it
+  `web/diag/data/signals.json`) and shows 15 as a level on the panel: for the
+  next board release. So the 1-2 of 2026-11-30 are 1-2 of 8, and the 0 of 16.12
+  is the cluster's warning.
 - **2026-12-22 — A Companion-only release hides the last board image from an
   older board.** `Releases.plan` looks only at the newest release: a board on
   2.0.9 is told "up to date" once 2.0.16 (no image) is Latest, though 2.0.15 has

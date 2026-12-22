@@ -37,7 +37,7 @@
     <string name="journal_total">Total: %1$s</string>
     <string name="journal_fact_fuel">Fuel: %1$s → %2$s L</string>
     <string name="journal_fact_range">Range: %1$s → %2$s km</string>
-    <string name="journal_fact_oil">Oil level (cluster, 0–15): %1$s → %2$s</string>
+    <string name="journal_fact_oil">Oil level (cluster, 0–8): %1$s → %2$s</string>
     <string name="journal_fact_service">To service: %1$s → %2$s km</string>
     <string name="journal_fact_parked">the engine stood %1$s</string>
     <string name="journal_fact_odo">%1$d km</string>
