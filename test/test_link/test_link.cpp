@@ -6,6 +6,7 @@
 #include <vector>
 #include "link/LinkFrame.h"
 #include "link/UsbFifo.h"
+#include "utils/FlashGate.h"
 
 // The USB link's frames (docs/design/usb-link.md): what the app and the board
 // both have to agree on byte for byte.
@@ -262,6 +263,28 @@ void test_a_restart_waits_for_its_result()
     TEST_ASSERT_FALSE(rebootDue(at - 1, at, true));
 }
 
+void test_the_flash_waits_for_a_quiet_link()
+{
+    FlashGate::Quiet q;
+    TEST_ASSERT_TRUE(q.open(0));                       // no app yet
+    q.moved(1000);
+    TEST_ASSERT_FALSE(q.open(999));                    // stamped after the caller read its clock
+    TEST_ASSERT_FALSE(q.open(1000 + q.QUIET_MS - 1));
+    TEST_ASSERT_TRUE(q.open(1000 + q.QUIET_MS));
+    // The link never quiet: a writer whose limit ran out writes, and its next ones follow.
+    q.moved(2000);
+    q.forced(2000);
+    q.moved(2100);
+    TEST_ASSERT_TRUE(q.open(2100));
+    q.moved(2000 + q.GRACE_MS);
+    TEST_ASSERT_FALSE(q.open(2000 + q.GRACE_MS));
+    // Over the millis() wrap.
+    FlashGate::Quiet w;
+    w.moved(0xFFFFFFF8u);
+    TEST_ASSERT_FALSE(w.open(4));
+    TEST_ASSERT_TRUE(w.open(q.QUIET_MS));
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -279,6 +302,7 @@ int main(int, char**)
     RUN_TEST(test_board_name_is_a_copy);
     RUN_TEST(test_usb_in_fifos_as_the_board_had_them_overlap);
     RUN_TEST(test_a_restart_waits_for_its_result);
+    RUN_TEST(test_the_flash_waits_for_a_quiet_link);
     RUN_TEST(test_the_wrap_takes_only_endpoint_requests);
     return UNITY_END();
 }

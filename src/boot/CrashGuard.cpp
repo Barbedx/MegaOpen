@@ -8,6 +8,7 @@
 #include "BootLogic.h"
 #include "ImageMark.h"
 #include "RecoveryMark.h"
+#include "../utils/FlashGate.h"
 #include "../utils/Log.h"
 
 // BootLogic.h numbers the reasons as the IDF does.
@@ -115,6 +116,7 @@ namespace Boot
             if (!s_quickDone && nowMs >= QUICK_MS) {
                 s_quickDone = true;
                 if (quickClear(s_q.store, nowMs)) {
+                    FlashGate::wait(FlashGate::SAVE_MS);
                     if (Mark::writeQuick(0)) LOGI("boot", "quick power-on count cleared (up %us)", (unsigned)(nowMs / 1000));
                     else LOGW("boot", "quick power-on count: clearing it in NVS failed (boot/quick stays %u)", (unsigned)s_q.store);
                 }

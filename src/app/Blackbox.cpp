@@ -7,6 +7,7 @@
 #include <time.h>
 #include "../Version.h"
 #include "../capture/CapFormat.h"
+#include "../utils/FlashGate.h"
 #include "../utils/Log.h"
 #include "../utils/WallClock.h"
 #include "CarTask.h"
@@ -68,6 +69,7 @@ namespace App
             Job      s_job;
             uint8_t  s_chunk[Bb::PAGE];
             uint32_t s_lastErase = 0;
+            uint8_t  s_eraseBusy = 0;                 // sectors put off in a row: the link was busy
             uint32_t s_seqSaved = 0;
             uint32_t s_clean = 0;                     // NVS_CLEAN as stored
             uint32_t s_dumps = 0, s_failed = 0;
@@ -76,6 +78,7 @@ namespace App
 
             bool flashWrite(uint32_t off, const void* p, size_t n, const char* what)
             {
+                FlashGate::wait(FlashGate::PAGE_MS);
                 const esp_err_t e = esp_partition_write(s_part, off, p, n);
                 if (e != ESP_OK) LOGW("bb", "flash write (%s) at 0x%06lX failed: %s", what, (unsigned long)off, esp_err_to_name(e));
                 return e == ESP_OK;
@@ -84,6 +87,7 @@ namespace App
             void keepSeq(uint32_t next)
             {
                 if (next <= s_seqSaved) return;
+                FlashGate::wait(FlashGate::PAGE_MS);
                 Preferences p;
                 if (!p.begin(NVS_NS, false)) return;
                 p.putUInt(NVS_SEQ, next);
@@ -95,6 +99,7 @@ namespace App
             {
                 const uint32_t bit = 1u << slot;
                 if (s_clean & bit) return;
+                FlashGate::wait(FlashGate::PAGE_MS);
                 Preferences p;
                 if (!p.begin(NVS_NS, false)) return;
                 p.putUInt(NVS_CLEAN, s_clean | bit);
@@ -283,6 +288,10 @@ namespace App
                 next = s_slots.nextSeq();
                 portEXIT_CRITICAL(&s_mux);
                 if (!due) return false;
+                // An erase is the longest stop (~45 ms): put off while the link is
+                // busy, ERASE_PUT_OFF times at most, so the slot gets free.
+                if (!FlashGate::wait(FlashGate::PAGE_MS) && ++s_eraseBusy < ERASE_PUT_OFF) return false;
+                s_eraseBusy = 0;
                 // The header goes with sector 0: its seq is kept first.
                 if (off == 0) keepSeq(next);
                 s_lastErase = now;

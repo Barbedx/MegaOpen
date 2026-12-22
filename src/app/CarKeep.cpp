@@ -2,6 +2,7 @@
 #include "CarTask.h"
 #include "CarTaskOwn.h"
 #include <Preferences.h>
+#include "../utils/FlashGate.h"
 #include "../utils/LogBus.h"
 #include "../utils/Snapshot.h"
 
@@ -135,6 +136,7 @@ namespace App
             static bool tyresDropped = false;
             if (!tyresDropped) {
                 tyresDropped = true;
+                FlashGate::wait(FlashGate::SAVE_MS);
                 Preferences p;
                 p.begin("odo", false);
                 uint8_t n = 0;
@@ -148,6 +150,7 @@ namespace App
             Keep k;
             seen = s_keep.read(k);
             if (k.restored) { w = k; return; }
+            FlashGate::wait(FlashGate::SAVE_MS);
             Preferences p;
             p.begin("odo", false);
             if (k.km > 0 && k.km != w.km) p.putUInt("km", (uint32_t)k.km);

@@ -1,0 +1,50 @@
+#pragma once
+#include <atomic>
+#include <stdint.h>
+
+// When the main image may write its flash (#456). A flash write or erase stops
+// the cache on both cores, and one under USB traffic made the host halt the
+// link's pipes about once in three transfers (#428, docs/BACKLOG.md). So every
+// writer that runs beside the link (the settings, the odometer, the blackbox,
+// the quick power-on count) keeps its data in RAM and calls wait() first: it
+// returns once no byte moved on the link for QUIET_MS, or after the writer's
+// own limit, so a power cut never costs more than that limit.
+//
+// Not gated: setup() (no host talks yet) and a write right before a restart.
+namespace FlashGate
+{
+    // Pure (test_link). One task calls moved() (applink), any task the rest.
+    class Quiet {
+    public:
+        // An answer and the next request of a pull or an update are closer than
+        // this; between the engine poll's cycles (250 ms) there is more.
+        static constexpr uint32_t QUIET_MS = 30;
+        // A limit ran out: the writer's next writes follow without waiting again.
+        static constexpr uint32_t GRACE_MS = 200;
+
+        void moved(uint32_t now)  { _movedAt.store(now ? now : 1, std::memory_order_relaxed); }
+        void forced(uint32_t now) { _forcedAt.store(now ? now : 1, std::memory_order_relaxed); }
+        bool open(uint32_t now) const
+        {
+            // Signed: applink may have stamped after the caller read its clock.
+            const uint32_t m = _movedAt.load(std::memory_order_relaxed), f = _forcedAt.load(std::memory_order_relaxed);
+            if (!m || (int32_t)(now - m) >= (int32_t)QUIET_MS) return true;
+            return f && (int32_t)(now - f) < (int32_t)GRACE_MS;
+        }
+
+    private:
+        std::atomic<uint32_t> _movedAt{0}, _forcedAt{0};   // 0: never
+    };
+
+    // The limits. net_svc's is under half its own late limit (TaskPlan.h).
+    constexpr uint32_t SAVE_MS = 1000;   // a setting, the odometer: at most this much later
+    constexpr uint32_t PAGE_MS = 500;    // a blackbox page: with GRACE_MS ~20 kB/s at worst, faster than the ring fills
+
+    void moved();                        // applink: bytes went over the link
+    // Any task but applink. False: the limit ran out with the link still busy
+    // (write now, or put it off when nothing would be lost).
+    bool wait(uint32_t maxMs);
+
+    struct Stats { uint32_t waited = 0, forced = 0, maxMs = 0; };
+    Stats stats();
+}

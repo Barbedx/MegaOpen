@@ -30,6 +30,7 @@
 #include <esp_core_dump.h>
 #include <esp_partition.h>
 #include "../app/Rings.h"
+#include "../utils/FlashGate.h"
 #include "../utils/Scratch.h"
 #include "../utils/JsonEscape.h"
 #include "../utils/Hex.h"
@@ -335,6 +336,7 @@ void WebUi::routesCrash()
         return out.finish();
     });
     route("/api/coredump/erase", HTTP_POST, [](PsychicRequest* r) {
+        FlashGate::wait(FlashGate::SAVE_MS);
         const esp_err_t e = esp_core_dump_image_erase();
         LOGI("crash", "coredump erased by the app (%s)", esp_err_to_name(e));
         return r->reply(e == ESP_OK ? 200 : 500, "application/json", e == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <new>
 #include "../app/Rt.h"
+#include "../utils/FlashGate.h"
 #include "../utils/LogBus.h"
 #include "../utils/PsHeap.h"
 
@@ -66,9 +67,13 @@ namespace AppLink
             if (Log::statusOn("usbbus", busTag, now)) {
                 UsbPipe::BusStats bs;
                 UsbPipe::bus(bs);
-                Log::write(LogLevel::INF, "usbbus", "mounted=%d sof=%d addr=%d susp=%d busUps=%lu unmounts=%lu suspends=%lu resumes=%lu",
+                // The flash writes that waited for a quiet link, those that ran out of time, the longest wait.
+                const FlashGate::Stats fg = FlashGate::stats();
+                Log::write(LogLevel::INF, "usbbus", "mounted=%d sof=%d addr=%d susp=%d busUps=%lu unmounts=%lu suspends=%lu resumes=%lu "
+                           "flashWaits=%lu forced=%lu waitMax=%lums",
                            bs.mounted, bs.sof, bs.addressed, bs.suspended, (unsigned long)bs.busUps,
-                           (unsigned long)bs.unmounts, (unsigned long)bs.suspends, (unsigned long)bs.resumes);
+                           (unsigned long)bs.unmounts, (unsigned long)bs.suspends, (unsigned long)bs.resumes,
+                           (unsigned long)fg.waited, (unsigned long)fg.forced, (unsigned long)fg.maxMs);
             }
 #endif
         }
