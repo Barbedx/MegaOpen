@@ -176,6 +176,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
 
     fun value(s: Snap.Sig): String {
         val v = s.value ?: return "—"
+        if (s.name == Sig.OIL_LEVEL && ua.megaopen.companion.car.OilLevel.of(v) == null) return "—"   // 15: not available
         if (s.bool) return if (v != 0.0) "✔" else "✘"
         val u = unit(s.unit)
         return num(v, s.decimals) + if (u.isEmpty()) "" else " $u"

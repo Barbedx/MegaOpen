@@ -485,7 +485,7 @@ def page(device, at, tr, past, codes, last, meta, label, full):
         for (_, title), rows in sorted(groups.items()):
             o.append("### %s\n\n| Показник | Значення | Коли | Звідки |\n| --- | --- | --- | --- |" % title)
             for name, v, t, cid, u, dec, boolean in sorted(rows, key=lambda r: label(r[0]).lower()):
-                val = ("✔" if v else "✘") if boolean else ("%.*f" % (dec, v)) + ((" " + unit(u)) if unit(u) else "")
+                val = "—" if name == "oil_level" and v > 8 else ("✔" if v else "✘") if boolean else ("%.*f" % (dec, v)) + ((" " + unit(u)) if unit(u) else "")
                 age = (at - t) // 1000
                 ago = "%d с тому" % age if age < 60 else "%d хв тому" % (age // 60)
                 o.append("| %s <sub>`%s`</sub> | **%s** | %s (%s) | кадр CAN · `A 0x%03X` |" % (cell(label(name)), name, val, clock(t), ago, cid))

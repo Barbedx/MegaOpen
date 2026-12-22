@@ -55,6 +55,14 @@ class LatestTest {
         assertEquals(TripWatch.Step.End, w.step(t0 + 1_002_000 + TripWatch.GONE_MS, null))
     }
 
+    @Test fun theTableShowsNoOilLevelAsADash() {
+        fun oil(v: Double?) = Snap.Sig("oil_level", "0-15", 0, false, 9, v, 100, 'c', true, "A 0x715")
+        assertEquals(listOf("—", "—", "0", "8"), listOf(null, 15.0, 0.0, 8.0).map { render.value(oil(it)) })
+        assertEquals("15", render.value(oil(15.0).copy(name = "ac_pressure")))                // the oil's rule only
+        val row = render.latest(Render.Page("mo-4580", t0, listOf(oil(15.0)), null, null, emptyList())).lines().single { "`oil_level`" in it }
+        assertTrue(row, "| **—** |" in row)
+    }
+
     @Test fun anOilLevelNotGivenIsNoLevelChange() {
         val w = EventWatch(render::label, texts)
         assertTrue(w.values(t0, mapOf("oil_level" to 2.0)).isEmpty())

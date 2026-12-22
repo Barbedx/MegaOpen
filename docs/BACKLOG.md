@@ -44,8 +44,8 @@ where.
 - **2026-12-22 — A Companion-only release hides the last board image from an
   older board.** `Releases.plan` looks only at the newest release: a board on
   2.0.9 is told "up to date" once 2.0.16 (no image) is Latest, though 2.0.15 has
-  one. The car is on 2.0.15 already (HELLO, 22.12 19:59:00), so nothing is lost
-  now. `android/.../update/Releases.kt`.
+  one. Both boards are on 2.0.15 already (HELLO: the car's mo-4580 22.12
+  19:59:00, the bench's mo-8428 22.12 over USB), so nothing is lost now. `android/.../update/Releases.kt`.
 - **2026-12-22 — After the stop the steering (742) and the UPC (74D) were
   silent.** mo-4580, 2.0.15, run-20261222-195900: `blk_dae backoff timeout`
   20:12:28.9, `blk_upc backoff timeout` 20:12:30.0, one ask each. Cause not looked for.
