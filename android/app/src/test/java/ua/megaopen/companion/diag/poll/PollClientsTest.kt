@@ -21,7 +21,7 @@ class PollClientsTest {
     private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
 
     /** [def] as a scan of the car gives it (diag/CarFile): asked with `17 FF 00`, no names. */
-    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }
+    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }.also { it.here = { true } }
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
@@ -459,8 +459,8 @@ class PollClientsTest {
             c.soon(1000)                                             // the ignition, the engine not running
             val asked = ArrayList<String>()
             var t = 1000L
-            repeat(6) { step(c, t) { q -> asked += q.hex; when (q.hex) { "10C0" -> ok("50C0"); "17FF00" -> if ("10C0" in asked || key == "roof") ok("5700") else DiagReply.Negative(0x80); else -> ok("5200") } }; t += 10 }
-            assertEquals(key, if (key == "roof") listOf("17FF00") else listOf("17FF00", "10C0", "17FF00"), asked)
+            repeat(6) { step(c, t) { q -> asked += q.hex; when (q.hex) { "10C0" -> ok("50C0"); "17FF00" -> if ("10C0" in asked || key == "roof") ok("5700") else DiagReply.Negative(0x80); "210F" -> ok("610FFFFFFFFF"); "2104" -> ok("6104" + "00".repeat(17)); else -> ok("5200") } }; t += 10 }
+            assertEquals(key, if (key == "roof") listOf("17FF00", "210F", "2104") else listOf("17FF00", "10C0", "17FF00"), asked)
             for (later in listOf(60_000L, 600_000L, 3_600_000L)) assertNull("$key: once, then nothing all the drive", c.due(later))
             c.soon(4_000_000)                                        // the engine stopped
             assertNotNull(key, c.due(4_000_000))
@@ -513,16 +513,16 @@ class PollClientsTest {
         assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
         assertEquals("live", c.state)
         // a block whose DDT file is not known gets none: it only asks later
-        for (k in listOf("escl", "fpa", "gearbox", "cluster", "roof", "lpg"))
+        for (k in listOf("escl", "fpa", "gearbox", "cluster", "lpg"))
             assertTrue(k, !Blocks.ALL.first { it.key == k }.session)
-        for (k in listOf("abs", "dae", "uch", "upc", "airbag", "climate"))
+        for (k in listOf("abs", "dae", "uch", "upc", "airbag", "climate", "roof"))
             assertTrue(k, Blocks.ALL.first { it.key == k }.session)
         assertTrue(!Blocks.ENGINE.session)
-        val roof = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink); it.soon(0) }
-        step(roof, 0) { DiagReply.Negative(0x80) }
-        assertEquals("backoff", roof.state)
-        assertEquals("7F 80", roof.lastWhy)
-        assertEquals("17FF00", roof.due(1_000_000)!!.hex)
+        val lock = onCar(Blocks.ALL.first { it.key == "escl" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink); it.soon(0) }
+        step(lock, 0) { DiagReply.Negative(0x80) }
+        assertEquals("backoff", lock.state)
+        assertEquals("7F 80", lock.lastWhy)
+        assertEquals("17FF00", lock.due(1_000_000)!!.hex)
     }
 
     /** The UCH as a block: `7F 80` -> `10 C0`, the read again, no `10 81`. */
@@ -618,8 +618,8 @@ class PollClientsTest {
     @Test fun aBlockIsPolledOnlyWhenTheCarFileHasItWithCodesToAsk() {
         val notScanned = BlockClient(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         assertNull(notScanned.due(0)); assertTrue(!notScanned.present)
-        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.configure(true, 60_000L, 0, sink) }
-        assertNull(roof.due(0)); assertTrue(!roof.present)
+        val dae = BlockClient(Blocks.ALL.first { it.key == "dae" }) { car[0x742] }.also { it.configure(true, 60_000L, 0, sink); it.soon(0) }
+        assertNull(dae.due(0)); assertTrue(!dae.present)
         // the UCH's scan names no faults request (pyren's FAILFLAG): its DDT file's `17FF00` is asked
         val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)

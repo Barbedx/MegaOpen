@@ -105,4 +105,15 @@
     <string name="mon_watch_wait">no value yet</string>
     <string name="mon_watch_parked">the ECU does not answer or refuses: switch the group off and on to try again</string>
     <string name="mon_watch_remove">Stop reading</string>
+    <string name="roof_at">Read at %1$s</string>
+    <string name="roof_no_codes">No fault codes</string>
+    <string name="roof_code_now">%1$s %2$s: there now</string>
+    <string name="roof_code_stored">%1$s %2$s: stored, not there now</string>
+    <string name="roof_unmet">Conditions of a roof movement not met: %1$s</string>
+    <string name="roof_unmet_none">none, all met</string>
+    <string name="roof_mode">Block mode: %1$s. Global error: %2$s</string>
+    <string name="roof_yes">yes</string>
+    <string name="roof_no">no</string>
+    <string name="roof_cycles">Roof cycles without an error: %1$s</string>
+    <string name="roof_not_read">not read</string>
 </resources>

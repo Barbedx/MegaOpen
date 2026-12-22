@@ -182,7 +182,7 @@ RenScan copies it (`../pyren-web/src/diag/addr.ts`, `DEFAULT_TX/RX`), cut to
 X84's ECUs on CAN A: confirmed today 0x7E0/7E8 engine (addr 7A), 0x744/764
 climate (29), 0x745/765 UCH (26); the rest (e.g. 0x740/760 addr 01,
 0x742/762 addr 04, 0x752/772 addr 2C) to be checked against the DDT X84 list
-(`../ddt-db`) before they go in. `ATSH` outside the table answers `?`.
+(`../ddt-db/ecu.zip`) before they go in. `ATSH` outside the table answers `?`.
 Never 29-bit. pyren's table also has 11-bit ids under 0x700 (e.g. `60B`,
 `622`, `644`) that are broadcast ids on other cars: excluded, the pairs must
 be 0x700–0x7EF. `0x7DF` (functional OBD) only if the owner allows

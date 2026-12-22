@@ -100,4 +100,15 @@
     <string name="mon_watch_wait">значення ще нема</string>
     <string name="mon_watch_parked">блок не відповідає або відмовляє: вимкніть і ввімкніть групу, щоб спробувати знову</string>
     <string name="mon_watch_remove">Не читати</string>
+    <string name="roof_at">Прочитано о %1$s</string>
+    <string name="roof_no_codes">Помилок немає</string>
+    <string name="roof_code_now">%1$s %2$s: є зараз</string>
+    <string name="roof_code_stored">%1$s %2$s: збережена, зараз немає</string>
+    <string name="roof_unmet">Не виконані умови руху даху: %1$s</string>
+    <string name="roof_unmet_none">немає, усі виконані</string>
+    <string name="roof_mode">Режим блока: %1$s. Загальна помилка: %2$s</string>
+    <string name="roof_yes">є</string>
+    <string name="roof_no">немає</string>
+    <string name="roof_cycles">Циклів даху без помилок: %1$s</string>
+    <string name="roof_not_read">не прочитано</string>
 </resources>

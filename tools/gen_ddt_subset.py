@@ -2,8 +2,9 @@
 """Cut the X84 part of the DDT2000 database down to Companion's «Діагностика» asset.
 
 docs/design/can-architecture.md §2.5 "Diagnostics by the database": the database
-lives in Companion only. This reads DDT4all's JSON files for the Mégane II
-(`../ddt-db/x84/*.json`, data, never code) and writes
+lives in Companion only. This reads DDT4all's JSON files of the Mégane II, the
+ones `tools/ddt_files.txt` names, straight from the whole base
+(`../ddt-db/ecu.zip`, data, never code) and writes
 `android/app/src/main/assets/ddt/x84.json.gzip`, one object (`.gzip`, not
 `.gz`: the Android build unpacks a `.gz` asset and drops the extension, so the
 app's `Ddt.ASSET` would not be in the APK; DdtPackagedTest checks it):
@@ -27,20 +28,22 @@ dropped. CAN files only (the K-line ones have no ids). A data item that no kept
 request uses is dropped. Same request bytes twice in a file: the first wins (as
 tools/gen_s3000.py does).
 
-    python tools/gen_ddt_subset.py ../ddt-db/x84 [--out PATH]
+    py -3 tools/gen_ddt_subset.py [../ddt-db/ecu.zip] [--out PATH]
 
-Stdlib only. Run again only when the database changes; the asset is checked in.
+Stdlib only. Run again only when the database or the list changes; the asset is
+checked in.
 """
 import argparse
-import glob
 import gzip
 import json
 import os
 import re
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'ddt', 'x84.json.gzip')
+LIST = os.path.join(ROOT, 'tools', 'ddt_files.txt')
 READ_SIDS = {'21', '22', '17', '18', '1A', '12'}
 HEX = re.compile(r'^[0-9A-F]+$')
 
@@ -102,8 +105,14 @@ def data_def(dd):
     return out
 
 
-def ecu_of(path):
-    d = json.load(open(path, encoding='utf-8'))
+def listed():
+    """The files of tools/ddt_files.txt: one a line, `#` a comment."""
+    with open(LIST, encoding='utf-8') as f:
+        names = [x.split('#', 1)[0].strip() for x in f]
+    return sorted(x for x in names if x)
+
+
+def ecu_of(file, d):
     obd = d.get('obd') or {}
     if obd.get('protocol') != 'CAN' or not obd.get('send_id') or not obd.get('recv_id'):
         return None, 'not CAN'
@@ -140,7 +149,7 @@ def ecu_of(path):
         ids.append([str(a.get('diagversion', '')), str(a.get('supplier', '')), str(a.get('soft', '')).upper(),
                     str(a.get('version', '')).upper()])
     return {
-        'f': os.path.splitext(os.path.basename(path))[0],
+        'f': os.path.splitext(file)[0],
         'name': d.get('ecuname') or '',
         'fn': obd.get('funcname') or '',
         'tx': obd['send_id'].upper(),
@@ -153,20 +162,21 @@ def ecu_of(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('ddt', nargs='?', default=os.path.join(ROOT, '..', 'ddt-db', 'x84'),
-                    help='the directory of the X84 DDT JSON files')
+    ap.add_argument('ddt', nargs='?', default=os.path.join(ROOT, '..', 'ddt-db', 'ecu.zip'),
+                    help='the DDT base, ecu.zip')
     ap.add_argument('--out', default=OUT)
     a = ap.parse_args()
-    files = sorted(glob.glob(os.path.join(a.ddt, '*.json')))
-    if not files:
-        sys.exit('no *.json in %s' % a.ddt)
     ecus, skipped = [], []
-    for p in files:
-        e, why = ecu_of(p)
-        if e:
-            ecus.append(e)
-        else:
-            skipped.append('%s (%s)' % (os.path.basename(p), why))
+    with zipfile.ZipFile(a.ddt) as z:
+        gone = sorted(set(listed()) - set(z.namelist()))
+        if gone:
+            sys.exit('not in %s: %s' % (a.ddt, ', '.join(gone)))
+        for n in listed():
+            e, why = ecu_of(n, json.loads(z.read(n)))
+            if e:
+                ecus.append(e)
+            else:
+                skipped.append('%s (%s)' % (n, why))
     ecus.sort(key=lambda e: (e['tx'], e['f']))
     doc = {'v': 1, 'src': 'ddt2000 x84', 'ecus': ecus}
     raw = json.dumps(doc, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode('utf-8')

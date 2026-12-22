@@ -35,7 +35,7 @@ data class Attention(
  *    logs leave the head unit (owner, 2026-12-15) → settings/cloud; first, as nothing else is seen without it;
  *  - [Attention.Kind.NoBoard]: no board up on USB (never while Starting) → service/link (the USB devices the head unit sees);
  *  - [Attention.Kind.Faults]: the poller read fault codes in a block ([faults]: the first block with
- *    any, the engine before the rest) → service/diagnostics, opened on that block;
+ *    any, the engine before the rest) → service/diagnostics, opened on that block (the roof → service/background);
  *  - [Attention.Kind.NoOverlay]: no «over other apps» while the door window or the alert
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
@@ -65,6 +65,9 @@ fun attention(
     return when {
         !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
+        // RenScan's base has no roof block: its codes are in «Фонове читання»
+        faults != null && faults.tx.equals("74B", true) -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Background), faults.title, faults.count,
+            now = faults.now, red = faults.long > 0)
         faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx, faults.now,
             red = faults.lamp || faults.long > 0)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->

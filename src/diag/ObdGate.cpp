@@ -7,7 +7,7 @@ namespace Diag
     {
         namespace
         {
-            // Mégane II (X84), DDT send_id / recv_id (../ddt-db/x84): ABS/ESP,
+            // Mégane II (X84), DDT send_id / recv_id (../ddt-db/ecu.zip): ABS/ESP,
             // DAE (steering), cluster, climate, UCH, UCT (the CC's roof; the
             // car's DDT4all scan, pyren addr 1C), UPC, ESCL, airbag, FPA,
             // injection, gearbox, LPG.

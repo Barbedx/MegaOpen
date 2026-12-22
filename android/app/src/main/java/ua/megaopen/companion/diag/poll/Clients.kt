@@ -671,6 +671,9 @@ class EngineWatchClient(
  * itself. A new code in a block whose DDT file has a freeze frame ([Blocks.Def.freeze]) is followed
  * by `12 00 04 <code>`, once per code, in the same pass ([onFreeze]; the frames are in the CAN ring).
  *
+ * A block with reads of its own ([Blocks.Def.more], the roof) gets them after its codes, those its DDT
+ * file denies outside a session after a `10 C0`; one refused or silent is told ([missed]), not retried.
+ *
  * No block leaves by itself (owner, 2026-12-17 and 2026-12-22): a refusal or a silence makes the
  * next ask later, the interval doubled each time up to [SLOW_MAX_MS], and a good read puts it back.
  */
@@ -688,6 +691,22 @@ class BlockClient(
     var idsOk: () -> Boolean = { true }
     /** A freeze frame's reply: the code and the whole reply in hex (the app's log; the frames are in the CAN ring). */
     var onFreeze: (String, String) -> Unit = { _, _ -> }
+    /** A block no scan knows ([Blocks.Def.scan] false): its own frames were on the bus; kept once true. */
+    var here: () -> Boolean = { false }
+    private var wasHere = false
+    /** The DDT file denies [Blocks.Def.more]'s request outside a session. */
+    var inSession: (String) -> Boolean = { false }
+    /** The pass's [Blocks.Def.more] are over: [more] and [missed] are whole. */
+    var onMore: () -> Unit = {}
+    /** The pass's positive replies to [Blocks.Def.more], and why the others gave none. */
+    val more = LinkedHashMap<String, ByteArray>()
+    val missed = LinkedHashMap<String, String>()
+    private val moreWant = ArrayDeque<String>()
+    private var moreOut: DiagReq? = null
+    /** The read that answered "not in this session": asked once more, in one. */
+    private var moreAgain = ""
+    /** The faults were read since the reset, and all that follows them in the pass. */
+    val whole: Boolean get() = reads > 0 && moreWant.isEmpty()
     private var nextAt = 0L
     /** Failures in a row: the next ask is `intervalMs shl slow` away, at most [SLOW_MAX_MS]. */
     private var slow = 0
@@ -719,7 +738,10 @@ class BlockClient(
     val present: Boolean get() = dtcReq() != null
 
     /** The faults request in hex: the car file's (17FF00, or 1902AF for a UDS block), else the block's own by DDT ([Blocks.Def.dtc]). */
-    private fun dtcReq(): String? = block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
+    private fun dtcReq(): String? {
+        if (!def.scan) return def.dtc.takeIf { wasHere || here().also { wasHere = it } }
+        return block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
+    }
 
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
@@ -739,6 +761,7 @@ class BlockClient(
         ses = false; opened = false; codes = emptyList(); statuses = emptyList()
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
+        moreWant.clear(); moreOut = null
         engine?.reset()
     }
 
@@ -754,7 +777,28 @@ class BlockClient(
     }
 
     /** The engine runs: a block read by event is left alone until the next event. */
-    fun rest() { if (byEvent) { armed = false; opened = false; freezeOut = null; freezeWant.clear(); if (on && state != "off") state = "idle" } }
+    fun rest() {
+        if (!byEvent) return
+        armed = false; opened = false; freezeOut = null; freezeWant.clear()
+        if (moreWant.isNotEmpty()) { moreWant.forEach { missed[it] = "the engine runs" }; moreWant.clear(); moreOut = null; onMore() }
+        if (on && state != "off") state = "idle"
+    }
+
+    /** Nothing more to ask in this pass: it ends, the next an interval (or an event) later. */
+    private fun passEnd(now: Long) {
+        if (freezeWant.isNotEmpty() || moreWant.isNotEmpty()) return
+        opened = false; armed = false; nextAt = now + intervalMs
+        if (def.more.isNotEmpty()) onMore()
+    }
+
+    /** The first of [moreWant] is over: its reply, or why there is none. */
+    private fun moreDone(r: DiagReply, now: Long) {
+        val m = moreWant.removeFirst()
+        val b = replyTo(r, m.substring(0, 2).toInt(16), m.substring(2, 4).toInt(16))
+        if (b != null) more[m] = b else missed[m] = why(r)
+        moreOut = null
+        passEnd(now)
+    }
 
     override fun due(now: Long): DiagReq? {
         if (!on || now < nextAt || byEvent && !armed) return null
@@ -768,6 +812,11 @@ class BlockClient(
         if (ses && !opened) return open
         freezeOut?.let { return it }
         freezeWant.firstOrNull()?.let { c -> return freezeReq(c).also { freezeOut = it; freezeCode = c } }
+        moreOut?.let { return it }
+        moreWant.firstOrNull()?.let { m ->
+            if (!opened && (m == moreAgain || inSession(m))) return open
+            return DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(m)!!).also { moreOut = it }
+        }
         // the identities' switch is read each time: switched on, the 21 80 is asked at the next turn
         return if (identDone || !idsOk()) codesReq else ident
     }
@@ -787,6 +836,13 @@ class BlockClient(
             // a timeout: counted once, by the session; the codes ask again on their interval
             if (r is DiagReply.Timeout) { sessionState(e, now); nextAt = now + intervalMs; return }
         }
+        if (req === moreOut) {
+            moreOut = null
+            if (def.session && notInSession(r) && moreAgain != moreWant.first()) { moreAgain = moreWant.first(); opened = false } else moreDone(r, now)
+            return
+        }
+        // the codes are read already: a refused session costs the read that wanted it, not the pass
+        if (req === open && moreWant.isNotEmpty() && replyTo(r, 0x10) == null) { moreDone(r, now); return }
         if (r is DiagReply.Timeout) { later(now, r); return }
         if (req === open) {
             if (replyTo(r, 0x10) != null) opened = true else later(now, r)
@@ -804,7 +860,7 @@ class BlockClient(
             freezeWant.remove(freezeCode)
             val b = replyTo(r, 0x12)
             onFreeze(freezeCode, b?.joinToString("") { "%02X".format(it.toInt() and 0xFF) } ?: why(r))
-            if (freezeWant.isEmpty()) { opened = false; armed = false; nextAt = now + intervalMs }
+            passEnd(now)
             return
         }
         val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
@@ -825,9 +881,11 @@ class BlockClient(
             statuses = st
             readAt = System.currentTimeMillis()
             reads++
-            // the freeze frames in this pass, the next pass an interval after them
-            nextAt = if (freezeWant.isEmpty()) now + intervalMs else now
-            if (freezeWant.isEmpty()) { opened = false; armed = false }
+            more.clear(); missed.clear(); moreAgain = ""
+            moreWant.clear(); moreWant.addAll(def.more)
+            // the freeze frames and the block's own reads in this pass, the next pass an interval after them
+            nextAt = now
+            passEnd(now)
         } else later(now, r)
     }
 

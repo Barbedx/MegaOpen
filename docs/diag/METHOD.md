@@ -31,7 +31,7 @@
   Біти: big-endian, біт 0 = **старший** біт першого байта (як
   `web/diag/js/diagring.js`, `MisfireWatch.kt`). Байт 1 = 0x61.
   Значення = (raw × st + of) / dv.
-- Імена кодів і статусів: `ddt-db/x84/S3000_A791_Can_1_X84.json`,
+- Імена кодів і статусів: `S3000_A791_Can_1_X84.json` у `ddt-db/ecu.zip`,
   `data.FirstDTC.lists` (код у десятковому: 0x2502 = 9474) і
   `data.StatusDTC.lists`. Файл md у `megane2-kb` обрізає списки «...».
 - Робочі скрипти (поза репо): `D:\mo-build\diag-scratch\eng.py` (кільце →

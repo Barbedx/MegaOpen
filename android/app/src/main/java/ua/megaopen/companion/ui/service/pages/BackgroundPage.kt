@@ -38,6 +38,7 @@ fun BackgroundPage(graph: AppGraph) {
     val rows by graph.poller.sources.collectAsStateWithLifecycle()
     val settings by graph.settings.values.collectAsStateWithLifecycle()
     val report by graph.poller.report.collectAsStateWithLifecycle()
+    val roof by graph.poller.roof.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     // the values read constantly are a file of the app's: read again after each change made here
     var rev by remember { mutableIntStateOf(0) }
@@ -57,6 +58,7 @@ fun BackgroundPage(graph: AppGraph) {
         for (s in rows) Group(sourceName(s.id)) {
             val block = Poller.blockOf(s.id)?.takeIf { Poller.readsIds(s.id) }
             SourceRow(s, block?.let { b -> (b in settings.ids) to { v: Boolean -> graph.save { setIds(b, v) } } }) { new -> change(s, new) }
+            if (s.id == Poller.ROOF) roof?.let { RoofLines(it, graph.roofText) }
             if (s.id == PollConfig.DDT_WATCH) {
                 val kept = remember(rev, rows) { graph.watchStore.rows() }
                 if (kept.isEmpty()) Line(stringResource(R.string.mon_watch_none))
@@ -102,6 +104,25 @@ private fun whyText(why: String): String = when (why) {
 @Composable
 private fun span(ms: Long): String =
     if (ms < 60_000) stringResource(R.string.cov_s, ms / 1000.0) else stringResource(R.string.cov_min_s, ms / 60_000, ms / 1000 % 60)
+
+/** The roof's last read (diag/poll/Roof): its codes by name, what a movement waits for, the block's mode, its cycles without an error. */
+@Composable
+private fun RoofLines(r: ua.megaopen.companion.diag.poll.Roof.Read, t: ua.megaopen.companion.diag.poll.RoofText) {
+    val none = stringResource(R.string.roof_not_read)
+    Line(stringResource(R.string.roof_at, ua.megaopen.companion.diag.poll.Coverage.hms(r.atMs)))
+    if (r.codes.isEmpty()) Line(stringResource(R.string.roof_no_codes), color = Palette.Ok)
+    for (c in r.codes) Line(stringResource(if (c.now) R.string.roof_code_now else R.string.roof_code_stored, c.code, c.name),
+        main = true, color = if (c.now) Palette.Bad else Palette.Warn)
+    val unmet = r.unmet
+    Line(stringResource(R.string.roof_unmet, when {
+        unmet == null -> none
+        unmet.isEmpty() -> stringResource(R.string.roof_unmet_none)
+        else -> unmet.joinToString("; ", transform = t::unmet)
+    }), color = if (unmet.isNullOrEmpty()) Palette.InkDim else Palette.Warn)
+    Line(stringResource(R.string.roof_mode, r.mode?.let(t::mode) ?: none,
+        r.error?.let { stringResource(if (it) R.string.roof_yes else R.string.roof_no) } ?: none), color = if (r.error == true) Palette.Bad else Palette.InkDim)
+    Line(stringResource(R.string.roof_cycles, r.cycles?.toString() ?: none))
+}
 
 /** One value read constantly: its name and what it reads now, its pace, «Не читати». */
 @Composable

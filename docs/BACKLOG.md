@@ -17,6 +17,24 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file, and was never
+  read by the poller before (`feat/roof-read`, unit-tested only).** The file:
+  `UCT_E84_SERIE_3.json` in `../ddt-db/ecu.zip`, the base's only one for 74B;
+  it was missed because the 74 files of `../ddt-db/x84` were picked by "X84"
+  in the name and the CC is E84. This car's block, mo-4580 boot 2155,
+  2026-12-16 16:09:35: `21 80` -> diag 4, supplier 330, soft 0005, version 0004
+  (the file lists 0000..0002, so the version is not an exact match), `17 FF 00`
+  -> `57 00`. 2.0.15 would not ask it at all: pyren's base has no UCT, so
+  RenScan's scan leaves it out of `car.json` and `BlockClient.present` was
+  false; now the block's own frame `0x684` says the car has it. Asked twice a
+  drive: `17 FF 00`, `21 0F`, `10 C0`, `21 04`. Owed on the car: that `21 0F` and
+  `21 04` answer, that a set bit of `21 0F` means "met" (only the items' names
+  say so) and is the state now (DDT's request is «Last Error», its screen
+  «Current Error»), and what makes «Roof Cycles without Error» start over.
+- **2026-12-22 — RenScan and the diagnostic page do not know the roof block.**
+  «Діагностика» has no page for 74B (pyren's base), and `web/diag/data/ddt.json`
+  is cut from `DdtIdent.CAR`, which has no roof slot, so the page does not decode
+  `61 04` / `61 0F` of 0x76B. Found on `feat/roof-read`, not done.
 - **2026-12-22 — fix/diag-audit after the review of 084f27c8.** mo-4580,
   rings 17-21.12: the key (0x60D acc and ignition 0) went off 3.9-7.1 s after
   the engine's stop in 6 of 9 stops with both in the ring (82-167 s in three),
@@ -77,8 +95,9 @@ where.
   (`poll: <id> code ...`); the engine's codes every 5 s; the drive's table
   (`coverage:`); the open CAN segment at the drive's end; the start's marks
   (`start:`); the engine read beside «Діагностика» on the move. Left open:
-  (a) the roof (0x74B) has no DDT file in `ddt-db/x84`, so it gets no
-  session: if it answers `7F 17 80` it only backs off; (b) the first frame
+  (a) the roof (0x74B): "no DDT file" here was wrong, it is
+  `UCT_E84_SERIE_3.json` in `ddt-db/ecu.zip` (done on `feat/roof-read`, the
+  entry above); (b) the first frame
   of the bus is not in the `start:` line (the board gives no such time; the
   CAN ring's first record has it); (c) `blk_abs` and `blk_cluster` are
   stored `false` in the owner's settings (`config/app.json`, 17.12), so the
@@ -2651,7 +2670,8 @@ where.
   cluster shows pressures. `../ddt-db` has only the diagnostic side (UCH
   `2166`, the cluster's option `Présence SSPP`, write `3B110B10`); the X84
   broadcast matrix the decode rows came from (commit daa4580, "DDT2000
-  v84.05") is not in `../ddt-db`, `../decode`, `../pyren-web/data` or the
+  v84.05") is `v84.05.json` in `../ddt-db/ecu.zip` (this entry said it was not
+  in `../ddt-db`: wrong, corrected 2026-12-22), not in `../decode`, `../pyren-web/data` or the
   repo. Sending on CAN A is against the listen-only rule as it stands.
 - **2026-11-30 — oil level (`0x715` byte 3, bits 2-5) over all 13 capture
   sessions of mo-4580: 1 or 2 of 15, never more; not compared with the

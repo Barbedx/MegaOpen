@@ -22,4 +22,7 @@ object DdtIdent {
      * (2026-10-28), but its own file ([CAR]) does not list it; the X84 file that does.
      */
     const val CLIMATE_PANEL = "Clim_X84_SERIE"
+
+    /** The CC's roof (UCT, 74B/76B): the base's only file for it (diag/poll/Roof). */
+    const val ROOF = "UCT_E84_SERIE_3"
 }

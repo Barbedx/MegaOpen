@@ -251,8 +251,8 @@ web page gets the same list (one view, two clients).
 **Diagnostics by the database.** The database lives in Companion only; the
 board never parses DDT.
 
-- Companion carries the X84 subset of `../ddt-db/x84` (74 files, 12 MB of
-  JSON), cut to what it needs (request bytes, data items, positions,
+- Companion carries the X84 subset of `../ddt-db/ecu.zip` (the 75 files of
+  `tools/ddt_files.txt`, 12 MB of JSON), cut to what it needs (request bytes, data items, positions,
   scaling, enums, DTC names) and gzipped: ~1.5-2 MB in the APK, opened one ECU
   at a time.
 - **Which ECUs are there**: Companion asks each pair of the table for its

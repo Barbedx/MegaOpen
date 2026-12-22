@@ -73,6 +73,8 @@ class Texts(val uk: Boolean) {
         "blk_engine" -> s("Мотор: коди помилок", "Engine: fault codes")
         "climate" -> s("Клімат: параметри", "Climate: values")
         "indicators" -> s("UCH: поворотники та параметри", "UCH: indicators and values")
+        // the car's scan does not know the roof block, so it has no title
+        "blk_roof" -> (title ?: s("Дах", "Roof")) + s(": коди помилок", ": fault codes")
         "ddt_watch" -> s("«Читати постійно»", "Values read constantly")
         else -> (title ?: id.removePrefix("blk_")) + s(": коди помилок", ": fault codes")
     }

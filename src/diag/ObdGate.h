@@ -25,7 +25,7 @@
 // on a physical pair (appRead()); everything else of theirs, and every ELM
 // session (an external app), only with the adapter on, as above.
 // Addresses: 11-bit physical pairs of the Mégane II (X84) only, from the DDT
-// files (`../ddt-db/x84`, send_id/recv_id); never 29-bit, never an id under
+// files (`../ddt-db/ecu.zip`, send_id/recv_id); never 29-bit, never an id under
 // 0x700 (pyren's table has some: broadcast ids on this car).
 //
 // ISO-TP both ways, up to 4095 bytes: a single frame or first frame plus

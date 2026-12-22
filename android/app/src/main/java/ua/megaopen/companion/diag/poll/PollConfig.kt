@@ -110,7 +110,7 @@ data class PollConfig(
  * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
  * ids; asked `17 FF 00` on their interval ([Def.scheduled]) or by event; the code count into `dtc_<key>`.
  *
- * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/x84), never guessed:
+ * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/ecu.zip), never guessed:
  * `10 C0` is there «Start Diagnostic Session» (the plain after-sales one; `10 86` / `10 FA`, the
  * engineering and supplier sessions, are never sent), `12 00 04 00 00` «ReadFreezeFrame».
  *  - abs: `Esp_X84_Bosch8.0_F05_Vdiag_0A` (the owner's car, ddt/DdtIdent): 10C0, 17FF00, 1200040000
@@ -121,7 +121,9 @@ data class PollConfig(
  *  - airbag: `ACU4_X84_MK2`: 10C0, 17FF00, 1200040000 «Lecture du contexte des défauts»
  *  - climate: `Climatisation_regulee_Redesign_P0_X84_SERIE`: 10C0, 17FF00
  *  - cluster: `Tdb_BCEKL84_serie_4emeRev`: 10C0 «Ouverture de session chaîne et A-V»; off by default
- *  - roof (0x74B): no DDT file in the base: no session, no freeze frame
+ *  - roof: `UCT_E84_SERIE_3` (its ident 4/330/0005 is this car's, mo-4580 boot 2155: version 0004,
+ *    the file knows 0000..0002): 10C0 «assembly, after sales», 17FF00 and 210F outside a session, 2104
+ *    denied outside one ([Roof]); its 1200040000 is not asked
  */
 object Blocks {
     /**
@@ -150,6 +152,13 @@ object Blocks {
         val scheduled: Boolean = false,
         /** The faults request by its DDT file when the car's scan names none (the UCH: pyren's FAILFLAG kind). */
         val dtc: String? = null,
+        /**
+         * The car's scan can know this block. The roof: no (pyren's base has no UCT, so RenScan leaves
+         * it out of car.json though it answers): [BlockClient.here] says whether the car has it.
+         */
+        val scan: Boolean = true,
+        /** Its DDT file's reads asked after the codes, once a pass ([BlockClient.more]). */
+        val more: List<String> = emptyList(),
     ) {
         val signal get() = sig ?: "dtc_$key"
     }
@@ -167,7 +176,7 @@ object Blocks {
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
         Def("climate", 0x744, 0x764, session = true, scheduled = true),
         Def("uch", 0x745, 0x765, session = true, scheduled = true, dtc = "17FF00"),
-        Def("roof", 0x74B, 0x76B),
+        Def("roof", 0x74B, 0x76B, session = true, dtc = "17FF00", scan = false, more = listOf(Roof.CONDITIONS, Roof.GENERAL)),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),
         Def("airbag", 0x752, 0x772, session = true, freeze = true),

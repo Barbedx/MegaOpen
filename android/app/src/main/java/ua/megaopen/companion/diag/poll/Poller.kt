@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import ua.megaopen.companion.canview.Sources
 import ua.megaopen.companion.ddt.Ddt
+import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.ddt.WatchRow
 import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagPort
@@ -73,6 +74,11 @@ class Poller(
      * ([DriveEvents]). No other read looks at the speed.
      */
     private val moving: () -> Boolean? = { null },
+    /** The roof's block is on the bus: its own frame 0x684 came (`UCT_GeneralStatus`, DDT's X84 matrix v84.05). */
+    roofHere: () -> Boolean = { false },
+    /** The roof's DDT file ([Roof]), null: not opened; and its words. */
+    private val roofFile: () -> Ddt.Ecu? = { null },
+    private val roofText: RoofText = RoofText(false),
 ) {
     private val climate = ClimateClient(climateReads).also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -158,6 +164,19 @@ class Poller(
     /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
     val scanned: Boolean get() = carBlocks() != null
 
+    private val _roof = MutableStateFlow<Roof.Read?>(null)
+    /** The roof's last read, kept through a new link session (it is read twice a drive); null: none in this run. */
+    val roof: StateFlow<Roof.Read?> = _roof
+
+    private fun roofRead(c: BlockClient) {
+        val codes = c.codes.indices.groupBy { c.codes[it] }.map { (code, at) ->
+            Roof.Code(code, c.name(code).orEmpty(), at.any { CarReads.dtcPresent(c.statuses.getOrElse(it) { 0 }, c.uds) })
+        }
+        val r = Roof.read(wall(), codes, c.more, c.missed, roofFile()?.reads.orEmpty())
+        _roof.value = r.copy(missed = r.missed.toMap())
+        say(r.line(roofText))
+    }
+
     private val _misfires = MutableSharedFlow<MisfireWatch.Event>(extraBufferCapacity = 32)
     /** Each misfire detection as it comes (latest/LatestPublisher: the drive's journal and map). */
     val misfires: SharedFlow<MisfireWatch.Event> = _misfires
@@ -174,6 +193,12 @@ class Poller(
         for (r in engine.records) { r.rpm = rpm; r.line = { record(it) }; r.say = { say(it) } }
         engine.readIds = { "engine" in ids() }
         for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
+        for (c in sched.clients) if (c is BlockClient && c.id == ROOF) {
+            c.here = roofHere
+            c.inSession = { q -> CarReads.request(roofFile()?.reads.orEmpty(), q)?.session ?: false }
+            c.ddtName = { code -> code.toIntOrNull(16)?.let { DdtDecode.dtcName(roofFile()?.dtcRequest, it) }?.let(roofText::code) }
+            c.onMore = { roofRead(c) }
+        }
         for (c in sched.clients) if (c is BlockClient) c.onFreeze = { code, hex -> say("poll: ${c.id} freeze frame of $code: $hex") }
     }
 
@@ -429,8 +454,8 @@ class Poller(
                 coverage.asked(c.id, ecuOf(c), r, wall())
                 if (r is ua.megaopen.companion.diag.DiagReply.Ok && p.req.tx == EngineWatchClient.TX) mark(now)
             }
+            if (c is BlockClient && c.whole) readOnBoot += c.id
             if (c is BlockClient && c.reads != (readsOf.put(c.id, c.reads) ?: 0L)) {
-                readOnBoot += c.id
                 val recs = c.codes.distinct().map { code ->
                     val st = c.codes.indices.filter { c.codes[it] == code }.map { c.statuses.getOrElse(it) { 0 } }
                     CodeTrack.Rec(code, c.name(code).orEmpty(), st, st.any { CarReads.dtcPresent(it, c.uds) })
@@ -473,6 +498,9 @@ class Poller(
     }
 
     companion object {
+        /** The roof's source ([Blocks]). */
+        val ROOF = PollConfig.block("roof")
+
         /** [id] reads: the owner's switch ([on], Settings.pollOn) or the default (PollConfig). */
         fun isOn(id: String, c: PollConfig, on: Map<String, Boolean>): Boolean = on[id] ?: c.isOn(id)
 
