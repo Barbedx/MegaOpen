@@ -28,7 +28,10 @@ map; this file is the "where do I look" index for a session in the car.
   the DDT watch; decision 9b) need no switch on the board for the read tier
   on a pair (`Obd::appRead`): their opt-ins are the app's per-block switches
   (the engine, the climate and the blocks' fault codes on by default, the
-  cluster and the airbag off; `android/.../diag/poll/PollConfig.kt`).
+  cluster and the airbag off; the engine, the climate and the UCH on their
+  intervals all the drive, the other blocks' codes by event: after the
+  ignition with the engine not running and after the stop;
+  `android/.../diag/poll/PollConfig.kt`, `Blocks.Def.scheduled`).
   **No read waits for a standing car (owner, 2026-12-22).** Values, fault
   codes, freeze frames and the plain `10 C0` session a read needs go at any
   speed, in the app's poller, in RenScan and on the board; the climate keeps

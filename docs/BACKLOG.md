@@ -17,6 +17,24 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — fix/diag-audit after the review of 041ce549, and the bench.**
+  The steering, the ABS, the UPC and the roof are read by event (a schedule,
+  not a speed check: `Blocks.Def.scheduled`), the board got `dtc_climate`
+  (51 user slots), the arbiter keeps one request in flight itself. Bench,
+  mo-8428 with a bench-only build of 036831d4 (USB serial `MOBENCH550A`: the
+  way round Windows' lost interface GUID, flashed through the ROM's port
+  after the 1200 bps touch; that image is still on the board):
+  `tools/bench/flashgate.py` GOOD; Companion in the emulator over
+  `link_bridge` said HELLO and pulled the rings, and every poll was refused
+  `obd_quiet`: the bench has one board, so no car bus and no BenchSim ECU at
+  the same time. Nothing of the diagnostic reads is checked on a board: the
+  sessions, the climate on the move, the events, the drive's table from real
+  replies. With `tools/fake_board.py` the app wrote its `start:` line, the
+  engine's codes and `backoff` (never `stopped`) for the silent blocks. Also
+  seen: `avd_bench.py --headless` loses the emulator seconds after the app
+  starts (three runs; with a window it stays); `tools/car_report.sh` calls
+  `python`, which Git Bash on this PC does not have ("no board on USB");
+  `usb_link.py get` prints only the first ~4.7 kB of a long reply.
 - **2026-12-22 — The owner's last word on the same day replaces "standing
   only" in the entry below: no read waits for a standing car.** The poller's
   clients have no speed (`PollClient.standing` is gone), the climate keeps its
