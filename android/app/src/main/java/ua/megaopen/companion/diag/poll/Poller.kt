@@ -264,7 +264,11 @@ class Poller(
             now = clock()
             book.now = now
             // the start's first: a stop in its 10 s ends it before the stop's own record begins
-            if (p.req.tx == EngineWatchClient.TX) { engine.start.heard(p.req, r, askedAt, now); engine.stop.heard(p.req, r, askedAt, now) }
+            if (p.req.tx == EngineWatchClient.TX) {
+                if (!engine.stop.active) engine.start.heard(p.req, r, askedAt, now)
+                engine.stop.heard(p.req, r, askedAt, now)
+                if (engine.stop.active) engine.start.end(now, "the stop's record")
+            }
             sched.done(r, now, book)
             val c = p.client
             if (stateOf.put(c.id, c.state) != c.state && c.state != "live") say("poll: ${c.id} ${c.state} ${c.lastWhy}".trimEnd())

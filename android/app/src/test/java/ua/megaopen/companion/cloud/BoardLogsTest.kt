@@ -244,6 +244,34 @@ class BoardLogsTest {
     }
 
     /**
+     * Form #514: with the key off the open segment goes though it still grows (the bus talks ~2 min
+     * after locking, the head unit cuts the board's power ~4 min after it, in the board's own dump:
+     * 20.12 16:35), every [BoardLogs.KEYOFF_TAIL_MS]; with the key on, only once it stands still.
+     */
+    @Test fun withTheKeyOffTheOpenCanSegmentGoesWhileItGrows() = runTest {
+        val store = MapStore(tok = "t", dev = "mo-8428").also { it.on += Cloud.Cat.Can }
+        val cloud = Cloud(store, FakeGitHub())
+        val root = tmp.newFolder("out")
+        var off = false
+        val logs = BoardLogs(tmp.newFolder("rings"), cloud, Outbox(root, backgroundScope, cloud, {}), {}, keyOff = { off })
+        store.notes["ring:mo-8428:${Mo.RING_CAN}"] = "5:5:0"
+        val b = Board(5, mutableMapOf(5L to canSeg("a")))
+        var t = 0L
+        suspend fun pass(body: String) { b.segs[5] = canSeg(body); logs.run(b, hello(5, listOf("ring")), CompletableDeferred(""), loop = false, now = { t }) }
+        val f = File(root, "can/mo-8428/boot-00005/can-000005.bin")
+        pass("ab"); pass("abc")
+        assertTrue(!f.exists())                                  // key on, growing: nothing
+        off = true; t = 10_000
+        pass("abcd")
+        assertEquals("abcd", f.readBytes().let { String(it, 80, it.size - 80) })
+        f.delete(); t = 20_000; pass("abcde")
+        assertTrue(!f.exists())                                  // 10 s on: not yet
+        t = 30_000; pass("abcdef")
+        assertEquals("abcdef", f.readBytes().let { String(it, 80, it.size - 80) })
+        assertTrue(b.acks.none { it == "ring ${Mo.RING_CAN} 5" })   // still the board's
+    }
+
+    /**
      * mo-4580 boot 2151: the app took CAN segments 0..156 for its own record while the cloud's CAN
      * was off (acked), then the cloud came on and only 157..226 reached GitHub. Now what the record
      * still keeps of the boot goes once the cloud's CAN is on, once.

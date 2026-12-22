@@ -137,7 +137,8 @@ class AppGraph(app: Application) {
     /** The app's CAN record (capture/CanCapture): the board's CAN ring, the live stream, the holes. */
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
-    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture)
+    val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture,
+        keyOff = { car.frames.value?.takeIf { it.source == "board" }?.let { ua.megaopen.companion.car.Sig.keyOff(it.values) } ?: false })
         .also { it.start(scope, usb.mo); capture.start(scope, usb.mo) }
     /** The app file to GitHub and back (cloud/AppSync). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
@@ -218,7 +219,10 @@ class AppGraph(app: Application) {
             poller.sources.map { l ->
                 l.firstOrNull { it.id.startsWith("blk_") && (it.dtc ?: 0) > 0 }?.let { s ->
                     val tx = s.ecu.orEmpty()
-                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx, s.dtcNow ?: 0)
+                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx, s.dtcNow ?: 0,
+                        long = s.dtcNowLong ?: 0,
+                        // the engine's lamp (0x551: 1 on, 2 blinking; 3 the start's lamp test)
+                        lamp = tx.equals("7E0", true) && car.frames.value?.takeIf { it.source == "board" }?.values?.get("mil").let { it == 1.0 || it == 2.0 })
                 }
             }.distinctUntilChanged(),
         ) { v ->
