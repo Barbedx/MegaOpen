@@ -50,6 +50,8 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
 private fun faultsText(a: Attention): String? = when {
     a.kind != Attention.Kind.Faults -> null
     a.storedOnly -> stringResource(R.string.att_faults_stored, a.what, a.count)
+    a.noLamp && a.count > a.now -> stringResource(R.string.att_faults_nolamp_stored, a.what, a.now, a.count - a.now)
+    a.noLamp -> stringResource(R.string.att_faults_nolamp, a.what, a.now)
     a.count > a.now -> stringResource(R.string.att_faults_now_stored, a.what, a.now, a.count - a.now)
     else -> stringResource(R.string.att_faults, a.what, a.now)
 }
@@ -77,7 +79,8 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, narrow: Boolean = false) {
     if (a == null) return
     // a fault there now in red; codes only stored (no lamp) in grey (owner 2026-12-20: «чого помилки показує, хоч нема ніяких?»)
-    val tone = when { a.storedOnly -> Palette.Muted; a.kind == Attention.Kind.Faults -> Palette.Bad; else -> Palette.Warn }
+    // red: the lamp, or a code there two minutes; yellow: there now, no lamp (form #514); grey: only stored
+    val tone = when { a.storedOnly -> Palette.Muted; a.kind == Attention.Kind.Faults && a.red -> Palette.Bad; else -> Palette.Warn }
     Row(modifier.fillMaxWidth().heightIn(min = height)
         .background(tone.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
         .clickable(role = Role.Button) { go(a) }

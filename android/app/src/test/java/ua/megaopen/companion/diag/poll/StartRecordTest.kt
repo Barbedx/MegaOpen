@@ -88,6 +88,24 @@ class StartRecordTest {
         assertEquals(2, c.startSaid.count { it.startsWith("start-record: start") })
     }
 
+    /**
+     * 21.12 19:45:19: the key off, the engine running down through 522 rpm: no start record over the
+     * stop's (it started twice then). The key on again and the engine running: one.
+     */
+    @Test fun noStartWhileTheKeyIsOffOrTheStopIsRecorded() {
+        val c = car()
+        c.run(12_000)
+        c.key = false
+        c.run(13_000)                                    // ignition off, the engine still turning
+        c.rpm = 0; c.carRpm = 0.0
+        c.run(22_000)
+        assertEquals(1, c.startSaid.count { it.startsWith("start-record: start") })
+        assertEquals(1, c.said.count { it.startsWith("stop-record: start") })
+        c.key = true; c.rpm = 800; c.carRpm = 800.0
+        c.run(26_000)
+        assertEquals(2, c.startSaid.count { it.startsWith("start-record: start") })
+    }
+
     @Test fun aSilentEcuSlowsItThenEndsIt() {
         val c = car()
         c.run(1_000)

@@ -29,7 +29,9 @@ import java.io.IOException
  * segment is kept in [dir] as it comes and goes to the Outbox at most every [PARTIAL_MS].
  */
 class BoardLogs(private val dir: File, private val cloud: Cloud, private val outbox: Outbox,
-                private val say: (String) -> Unit, private val can: CanSink? = null) {
+                private val say: (String) -> Unit, private val can: CanSink? = null,
+                /** 0x60D says the key is off (Sig.keyOff): the open CAN segment goes now, the head unit may sleep any moment. */
+                private val keyOff: () -> Boolean = { false }) {
     /** One request on the session ([ua.megaopen.companion.link.LinkSession.call]). */
     fun interface Call {
         suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean)
@@ -125,7 +127,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         cloud.setNote(key, c.text())
         var grew = false
         while (true) {
-            val (seg, _) = RingPlan.next(c, info) ?: return if (ring == Mo.RING_CAN && !grew) tail(port, device, h, c) else Unit
+            val (seg, _) = RingPlan.next(c, info) ?: return if (ring == Mo.RING_CAN && (!grew || keyOffDue(device, now()))) tail(port, device, h, c, now()) else Unit
             grew = true
             val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
             // The part file is what the app holds of this segment, so the pull resumes at its length,
@@ -193,13 +195,23 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
      * goes now, once for each length; the whole one replaces it if the car wakes. Without it the
      * last seconds of a drive, the engine's stop, never came (mo-4580 boots 2171, 2175, 2177; #488).
      */
-    private suspend fun tail(port: Call, device: String, h: Mo.Hello, c: RingPlan.Cursor) {
+    /**
+     * The key is off and no copy of the open segment went for [KEYOFF_TAIL_MS]: one now, though the
+     * bus still talks (21.12: the head unit cut the board's power ~4 min after locking, in the middle
+     * of the board's own sleep dump; 20.12 16:35's stop never came).
+     */
+    private fun keyOffDue(device: String, t: Long) = keyOff() && t - (tailAt[device] ?: Long.MIN_VALUE / 2) >= KEYOFF_TAIL_MS
+
+    private val tailAt = HashMap<String, Long>()
+
+    private suspend fun tail(port: Call, device: String, h: Mo.Hello, c: RingPlan.Cursor, t: Long) {
         if (!cloudCan() || c.off <= RingPlan.CAN_HEADER || tailSent[device] == c) return
         val part = File(dir, "$device/${RingPlan.name(Mo.RING_CAN, h.boot, c.seg)}")
         if (withContext(Dispatchers.IO) { part.length() } != c.off) return
         header(port, Mo.RING_CAN, c.seg, part)
         outbox.add(Cloud.Cat.Can, device, RingPlan.name(Mo.RING_CAN, h.boot, c.seg), withContext(Dispatchers.IO) { part.readBytes() })
         tailSent[device] = c
+        tailAt[device] = t
     }
 
     /** The open CAN segment's copy already sent ([tail]), by board. */
@@ -359,5 +371,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         const val LW_MS = 5_000L
         /** The board's log segment still growing goes this often (#467: was 5 min). */
         const val PARTIAL_MS = 60_000L
+        /** With the key off, a copy of the open CAN segment this often (the head unit sleeps ~4 min after locking). */
+        const val KEYOFF_TAIL_MS = 20_000L
     }
 }

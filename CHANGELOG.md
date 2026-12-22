@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.14] - 2026-12-21
+
+Companion only: the board stays on 2.0.9 (no board image in this release).
+
+### Changed
+- **A code there now without the lamp is yellow, «present, no lamp»** (owner, form #514; 21.12: `2502` alternator network came and went by itself, 19:29:40-19:40:35 driving, again at the stop): the overview's line is red only with the engine's lamp on (0x551 MIL on or blinking) or a code there now in every read for 2 min; only stored codes stay grey.
+
+### Fixed
+- **The drive's end lost when the head unit sleeps** (form #514; 20.12 16:35: the head unit cut the board's power in the middle of the board's own sleep dump): with the key off (0x60D) the app sends the open CAN segment at once and every 20 s while it grows, not only once the bus is quiet.
+- **The start's record began again at the stop** (21.12 19:45:19: the engine running down through 522 rpm with the key off started it twice over the stop's record): no start record after the ignition goes off until it is on again, nor while the stop's runs.
+
+### Added
+- **Why the app's last run ended**, a line at each start (`app: the run before ended ...: low memory (killed by the system), ...`; Android's own record): 21.12 19:30:25 the app started again 76 s after the first start with no crash line, cause unknown.
+
 ## [2.0.13] - 2026-12-21
 
 Companion only: the board stays on 2.0.9 (no board image in this release).

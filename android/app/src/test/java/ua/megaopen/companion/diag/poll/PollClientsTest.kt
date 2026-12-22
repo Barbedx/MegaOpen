@@ -476,7 +476,13 @@ class PollClientsTest {
         assertEquals(listOf(0xDE, 0x6E, 0xC1, 0xCA), c.current()!!.list.map { it.status })
         step(c, 30_000) { ok("57040638DE25026E0638C10638EA") }
         assertEquals(2, c.dtcNow)
-        step(c, 60_000) { ok("5700") }
+        assertEquals(0, c.dtcNowLong)                                // there now for 30 s only
+        step(c, 160_000) { ok("57040638DE25026E0638C10638EA") }
+        assertEquals(2, c.dtcNowLong)                                // both there since 30 s: two minutes on
+        step(c, 190_000) { ok("57040638DE25024E0638C10638EA") }
+        assertEquals(1, c.dtcNowLong)                                // 2502 went: it starts over
+        assertEquals(1, c.view(190_000).dtcNowLong)
+        step(c, 220_000) { ok("5700") }
         assertEquals(0, c.dtc)
         assertEquals(0, c.dtcNow)
     }
