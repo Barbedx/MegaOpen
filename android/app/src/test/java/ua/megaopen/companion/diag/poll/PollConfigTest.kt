@@ -19,7 +19,8 @@ class PollConfigTest {
         assertEquals(5_000L, c.interval(PollConfig.CLIMATE))
         assertEquals(30_000L, c.interval(PollConfig.INDICATORS))
         assertEquals(250L, c.interval(PollConfig.ENGINE_WATCH))
-        assertEquals(60_000L, c.interval("blk_abs"))
+        assertEquals(60_000L, c.interval("blk_uch"))
+        assertNull("read by event: no interval", c.interval("blk_abs"))
         assertNull(c.interval(PollConfig.DDT_WATCH))
     }
 
@@ -39,16 +40,16 @@ class PollConfigTest {
         assertEquals(listOf(150L, 250L, 500L, 1_000L, 2_000L, 5_000L, 10_000L, 20_000L, 30_000L, 60_000L),
             PollConfig.pace(PollConfig.ENGINE_WATCH)!!.offered)
         assertEquals(listOf(2_000L, 5_000L, 10_000L, 20_000L, 30_000L, 60_000L), PollConfig.pace(PollConfig.CLIMATE)!!.offered)
-        assertTrue(PollConfig.pace("blk_abs")!!.offered.none { it < 10_000 })
+        assertTrue(PollConfig.pace("blk_uch")!!.offered.none { it < 10_000 })
     }
 
     @Test fun theSecondsFileIsReadOnceAsMilliseconds() {
-        val old = """{"on":{"climate":true},"interval":{"climate":10,"engine_watch":2,"blk_abs":600},"climSession":false}"""
+        val old = """{"on":{"climate":true},"interval":{"climate":10,"engine_watch":2,"blk_uch":600},"climSession":false}"""
         assertTrue(PollConfig.oldFormat(old))
         val c = PollConfig.parse(old)
         assertEquals(10_000L, c.interval(PollConfig.CLIMATE))
         assertEquals(2_000L, c.interval(PollConfig.ENGINE_WATCH))
-        assertEquals(600_000L, c.interval("blk_abs"))
+        assertEquals(600_000L, c.interval("blk_uch"))
         assertFalse(c.climSession)
         // written back: the new key only, and it reads the same
         val text = c.json().toString()

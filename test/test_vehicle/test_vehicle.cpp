@@ -1702,6 +1702,7 @@ void test_every_signal_constant_names_its_row()
         {SIG_DTC_FPA, "dtc_fpa"},
         {SIG_DTC_GEARBOX, "dtc_gearbox"},
         {SIG_DTC_LPG, "dtc_lpg"},
+        {SIG_DTC_CLIMATE, "dtc_climate"},
     };
     for (const P& p : kPairs) TEST_ASSERT_EQUAL_STRING_MESSAGE(p.name, meta(p.s).name, p.name);
 }

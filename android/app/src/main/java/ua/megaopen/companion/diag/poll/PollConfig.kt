@@ -6,8 +6,9 @@ import org.json.JSONObject
  * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. On by
  * default: the climate (5 s, with its session), the engine watch (250 ms a cycle), the engine's
- * codes (5 s) and the codes of the other blocks (60 s) but the cluster's and the
- * airbag's; the UCH's indicators and the DDT watch off. Kept in the app's files as JSON. Pure: PollConfigTest.
+ * codes (5 s), the climate's and the UCH's codes (60 s), and the codes of the other blocks by
+ * event (after the ignition, after the stop) but the cluster's and the airbag's; the UCH's
+ * indicators and the DDT watch off. Kept in the app's files as JSON. Pure: PollConfigTest.
  *
  * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
  * keeps them as `intervalMs`; a file of before (`interval`, seconds) is read once as seconds x 1000
@@ -71,7 +72,8 @@ data class PollConfig(
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
             id == ENGINE_WATCH -> Pace(150, 60_000, 250)   // a cycle of A0/A1/A2: 4 Hz each (owner 2026-12-17, #458)
             id == ENGINE_CODES -> Pace(2_000, 3_600_000, 5_000)   // 5 s: a code's moment (owner, 2026-12-22); one request of ~14 a second
-            id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
+            // a block read by event (Blocks.Def.scheduled false) has no interval
+            id.startsWith("blk_") && Blocks.ALL.any { it.scheduled && it.key == id.removePrefix("blk_") } -> Pace(10_000, 3_600_000, 60_000)
             else -> null
         }
 
@@ -106,7 +108,7 @@ data class PollConfig(
 
 /**
  * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
- * ids; asked `17 FF 00` each interval, moving or standing; the code count into `dtc_<key>`.
+ * ids; asked `17 FF 00` on their interval ([Def.scheduled]) or by event; the code count into `dtc_<key>`.
  *
  * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/x84), never guessed:
  * `10 C0` is there «Start Diagnostic Session» (the plain after-sales one; `10 86` / `10 FA`, the
@@ -137,6 +139,15 @@ object Blocks {
         val session: Boolean = false,
         /** Its DDT file has `12 00 04 <code>` (ReadFreezeFrame): asked once for each new code. */
         val freeze: Boolean = false,
+        /**
+         * Read on its interval, all the drive: the engine, the climate and the UCH (the owner's
+         * "the engine, the climate, the UCH": 2026-12-22). Every other block is read by event
+         * only: once after the ignition while the engine does not run yet, and once after the
+         * engine stops (nobody knows what the steering or the ABS does inside `10 C0` on the
+         * move, so the poller's own schedule never opens one there). This is the poller's
+         * schedule, not a speed check: «Діагностика» and a scan read any block at any speed.
+         */
+        val scheduled: Boolean = false,
         /** The faults request by its DDT file when the car's scan names none (the UCH: pyren's FAILFLAG kind). */
         val dtc: String? = null,
     ) {
@@ -148,14 +159,14 @@ object Blocks {
      * (owner, 2026-12-15: a Check Injection must show as the engine's codes). The board's
      * stop-frame reads them once on the fault flags; this reads them whatever the board saw.
      */
-    val ENGINE = Def("engine", 0x7E0, 0x7E8, sig = "eng_dtc_n", ident = false, keep = true)
+    val ENGINE = Def("engine", 0x7E0, 0x7E8, sig = "eng_dtc_n", ident = false, keep = true, scheduled = true)
 
     val ALL = listOf(
         Def("abs", 0x740, 0x760, session = true, freeze = true),
         Def("dae", 0x742, 0x762, session = true, freeze = true),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
-        Def("climate", 0x744, 0x764, session = true),
-        Def("uch", 0x745, 0x765, session = true, dtc = "17FF00"),
+        Def("climate", 0x744, 0x764, session = true, scheduled = true),
+        Def("uch", 0x745, 0x765, session = true, scheduled = true, dtc = "17FF00"),
         Def("roof", 0x74B, 0x76B),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),

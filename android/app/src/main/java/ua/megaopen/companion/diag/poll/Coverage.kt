@@ -116,6 +116,7 @@ class Coverage {
     companion object {
         const val TESTER = "a tester has the block"
         const val KEY_OFF = "the key is off"
+        const val EVENT = "read after the ignition and after the stop only"
         fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))
     }
 }

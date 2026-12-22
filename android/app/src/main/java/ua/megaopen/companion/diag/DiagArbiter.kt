@@ -1,6 +1,7 @@
 package ua.megaopen.companion.diag
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -24,6 +25,11 @@ class DiagArbiter(
     private val port: DiagPort,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /**
+     * One request in flight for the tab and the poller together, whatever the port does: each
+     * caller gets the reply to its own request (on the move both read the engine, [skip]).
+     */
+    private val one = kotlinx.coroutines.sync.Mutex()
     private val tabWaiting = AtomicInteger()
     @Volatile private var tabEcu = 0
     @Volatile private var tabAt = NEVER
@@ -44,7 +50,7 @@ class DiagArbiter(
         tabWaiting.incrementAndGet()
         tabEcu = r.tx
         try {
-            return port.request(r)
+            return one.withLock { port.request(r) }
         } finally {
             tabAt = clock()
             tabWaiting.decrementAndGet()
@@ -60,7 +66,7 @@ class DiagArbiter(
     /** The poller's way to the board: it waits while a tab's request does. */
     val poller = DiagPort { r ->
         while (tabWaiting.get() > 0) delay(YIELD_MS)
-        port.request(r)
+        one.withLock { port.request(r) }
     }
 
     /**

@@ -31,6 +31,41 @@ class DiagArbiterTest {
         assertTrue("only the engine", arb.skip(0x745, moving = true))
     }
 
+    /**
+     * On the move the tab (or its scan) and the poller both read the engine (review of 041ce549):
+     * one request in flight whatever the port does, each caller gets the reply to its own
+     * request, and neither side ever closes the other's session (no `10 81` to 0x7E0: the poller's
+     * EngineSession has no close, RenScan sends none).
+     */
+    @Test fun theTabAndThePollerOnTheEngineNeverMixTheirReplies() = runBlocking {
+        var inFlight = 0
+        var most = 0
+        val wire = ArrayList<String>()
+        val slow = DiagPort { r ->
+            inFlight++; most = maxOf(most, inFlight)
+            wire += r.hex
+            kotlinx.coroutines.delay(3)
+            inFlight--
+            DiagReply.Ok(byteArrayOf((r.bytes[0] + 0x40).toByte(), r.bytes[1]), 0x7E8)
+        }
+        val a = DiagArbiter(slow) { now }
+        fun q(pid: Int) = DiagReq(0x7E0, byteArrayOf(0x21, pid.toByte()))
+        val jobs = ArrayList<kotlinx.coroutines.Deferred<Boolean>>()
+        kotlinx.coroutines.coroutineScope {
+            for (i in 0 until 40) {
+                val pid = 0xA0 + i % 16
+                jobs += async(kotlinx.coroutines.Dispatchers.Default) {
+                    val r = if (i % 2 == 0) a.tab(q(pid)) else a.poller.request(q(pid))
+                    r is DiagReply.Ok && r.bytes[0] == 0x61.toByte() && (r.bytes[1].toInt() and 0xFF) == pid
+                }
+            }
+        }
+        assertTrue("each caller its own reply", jobs.all { it.await() })
+        assertEquals("one request in flight", 1, most)
+        assertEquals(40, wire.size)
+        assertTrue(wire.none { it.startsWith("1081") })
+    }
+
     @Test fun nobodyAroundEveryPollGoes() {
         for (ecu in listOf(0x744, 0x745, 0x7E0, 0x740, null)) assertFalse("$ecu", arb.skip(ecu))
         assertEquals("", arb.holder)

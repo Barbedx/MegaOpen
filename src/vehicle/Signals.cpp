@@ -233,6 +233,7 @@ namespace Vehicle
         {"dtc_fpa",       "",       0,     255, 0, false, GRP_SAFETY},
         {"dtc_gearbox",   "",       0,     255, 0, false, GRP_ENGINE},
         {"dtc_lpg",       "",       0,     255, 0, false, GRP_ENGINE},
+        {"dtc_climate",   "",       0,     255, 0, false, GRP_CLIMATE},
         // SIG_DDT_0..5: named at run time (setDdtSignal); "" while free.
         {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER},
         {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER},

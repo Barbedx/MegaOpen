@@ -659,8 +659,11 @@ class EngineWatchClient(
  * interval -> its signal (the code count) and [codes] (decoded by [dtcReq], the ECU file's
  * `17 FF 00`, when there is one); `21 80` once a link session first, with the identities' switch.
  *
- * The other blocks are asked on their interval, moving or standing (owner, 2026-12-22: a standing
- * car is asked for only by what changes something), and right after the engine stops ([soon]).
+ * The engine's, the climate's and the UCH's codes are asked on their interval, moving or standing
+ * ([Blocks.Def.scheduled]). Every other block is asked by event only ([soon]: once after the
+ * ignition while the engine does not run, once after it stops; [rest] when the engine runs), so
+ * the poller's own schedule opens no session in the steering or the ABS on the move. No speed is
+ * looked at anywhere: this is a schedule.
  *
  * Reads only, and first with no session at all. A block that answers `7F xx 80` / `7F xx 7F` (not
  * in this session) and is allowed one ([Blocks.Def.session]: its DDT file names `10 C0` as the
@@ -734,15 +737,27 @@ class BlockClient(
     override fun reset(now: Long) {
         identDone = !def.ident; nextAt = now; slow = 0; count = null; nowCount = null; nowLong = null; presentSince.clear()
         ses = false; opened = false; codes = emptyList(); statuses = emptyList()
+        armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         engine?.reset()
     }
 
-    /** Asked at the next turn (the engine stopped: the codes it stored at the stop). */
-    fun soon(now: Long) { if (on && slow == 0) nextAt = minOf(nextAt, now) }
+    /** A block read by event is waiting for one ([soon]); it has had its read ([rest], or the read itself). */
+    private var armed = false
+    /** Read by event and not asked now: «Фонове читання» and the drive's table say so. */
+    val byEvent: Boolean get() = !def.scheduled
+
+    /** Asked at the next turn: the ignition is on with the engine not running, or the engine stopped (the codes it stored at the stop). */
+    fun soon(now: Long) {
+        if (!on) return
+        if (byEvent) { armed = true; slow = 0; nextAt = now } else if (slow == 0) nextAt = minOf(nextAt, now)
+    }
+
+    /** The engine runs: a block read by event is left alone until the next event. */
+    fun rest() { if (byEvent) { armed = false; opened = false; freezeOut = null; freezeWant.clear(); if (on && state != "off") state = "idle" } }
 
     override fun due(now: Long): DiagReq? {
-        if (!on || now < nextAt) return null
+        if (!on || now < nextAt || byEvent && !armed) return null
         val want = dtcReq()?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it) } ?: return null
         if (!want.contentEquals(codesReq.bytes)) codesReq = DiagReq(def.tx, want)
         engine?.let { e ->
@@ -789,7 +804,7 @@ class BlockClient(
             freezeWant.remove(freezeCode)
             val b = replyTo(r, 0x12)
             onFreeze(freezeCode, b?.joinToString("") { "%02X".format(it.toInt() and 0xFF) } ?: why(r))
-            if (freezeWant.isEmpty()) { opened = false; nextAt = now + intervalMs }
+            if (freezeWant.isEmpty()) { opened = false; armed = false; nextAt = now + intervalMs }
             return
         }
         val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
@@ -812,7 +827,7 @@ class BlockClient(
             reads++
             // the freeze frames in this pass, the next pass an interval after them
             nextAt = if (freezeWant.isEmpty()) now + intervalMs else now
-            if (freezeWant.isEmpty()) opened = false
+            if (freezeWant.isEmpty()) { opened = false; armed = false }
         } else later(now, r)
     }
 
@@ -821,7 +836,7 @@ class BlockClient(
         lastWhy = why(r)
         opened = false; freezeOut = null; freezeWant.clear()
         if (!def.keep && slow < SLOW_STEPS) slow++      // the engine keeps its interval: it is silent while it starts
-        nextAt = now + minOf(intervalMs shl slow, maxOf(SLOW_MAX_MS, intervalMs))
+        nextAt = now + minOf((if (byEvent) EVENT_RETRY_MS else intervalMs) shl slow, maxOf(SLOW_MAX_MS, intervalMs))
         state = if (r is DiagReply.Refused) "refused" else "backoff"
     }
 
@@ -859,6 +874,8 @@ class BlockClient(
         const val SLOW_STEPS = 4
         /** ... and is never longer than this (or the interval itself, when that is longer). */
         const val SLOW_MAX_MS = 600_000L
+        /** A block read by event that refused or was silent: asked again this long after, doubled as the others, while its event lasts. */
+        const val EVENT_RETRY_MS = 15_000L
         /** Freeze frames asked in one pass at most. */
         const val FREEZE_MAX = 3
     }

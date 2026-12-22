@@ -90,6 +90,7 @@ private fun CoverageLines(r: ua.megaopen.companion.diag.poll.Coverage.Report) {
 @Composable
 private fun whyText(why: String): String = when (why) {
     "" -> ""
+    ua.megaopen.companion.diag.poll.Coverage.EVENT -> " (" + stringResource(R.string.cov_why_event) + ")"
     ua.megaopen.companion.diag.poll.Coverage.TESTER -> " (" + stringResource(R.string.cov_why_tester) + ")"
     ua.megaopen.companion.diag.poll.Coverage.KEY_OFF -> " (" + stringResource(R.string.cov_why_key) + ")"
     "timeout" -> " (" + stringResource(R.string.cov_why_silent) + ")"

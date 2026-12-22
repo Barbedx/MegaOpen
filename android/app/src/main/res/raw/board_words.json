@@ -267,6 +267,7 @@
  "k.sig.dtc_fpa": "Parking brake: number of fault codes",
  "k.sig.dtc_gearbox": "Gearbox: number of fault codes",
  "k.sig.dtc_lpg": "LPG: number of fault codes",
+ "k.sig.dtc_climate": "Climate: number of fault codes",
  "k.sig.dtc_roof": "Roof: number of fault codes",
  "k.sig.dtc_uch": "UCH: number of fault codes",
  "k.sig.dtc_upc": "Fuse box (UPC): number of fault codes",

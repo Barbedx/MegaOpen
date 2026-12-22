@@ -333,10 +333,13 @@ namespace Vehicle
         SIG_DTC_FPA,
         SIG_DTC_GEARBOX,
         SIG_DTC_LPG,
+        // The climate's fault-code count (the app's `blk_climate`, 2026-12-22):
+        // one more id from the user slots (52 -> 51).
+        SIG_DTC_CLIMATE,
         // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
         // their own (owner 2026-12-14), named at run time by the car file's
         // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
-        // ids a byte has left beside the 52 user slots.
+        // ids a byte has left beside the user slots.
         SIG_DDT_0,
         SIG_DDT_LAST = SIG_DDT_0 + 5,
 
@@ -345,7 +348,7 @@ namespace Vehicle
         // not exist: its name is "" and no list shows it. Last: everything
         // saved names a signal by NAME, so their ids may move.
         SIG_USER_0,
-        SIG_USER_LAST = SIG_USER_0 + 51,
+        SIG_USER_LAST = SIG_USER_0 + 50,
 
         SIG_COUNT
     };

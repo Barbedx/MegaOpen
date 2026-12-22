@@ -1,6 +1,7 @@
 package ua.megaopen.companion.diag.poll
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -404,20 +405,20 @@ class PollClientsTest {
     // ---- a block --------------------------------------------------------------------------------
 
     @Test fun aBlockAsksItsIdentOnceThenItsCodesEachInterval() {
-        val def = Blocks.ALL.first { it.key == "upc" }
+        val def = Blocks.ALL.first { it.key == "climate" }
         val c = onCar(def).also { it.configure(true, 60000L, 0, sink) }
         assertEquals("2180", step(c, 0) { ok("6180" + "00".repeat(20)) }!!.hex)
         assertEquals("17FF00", step(c, 10) { ok("5702012340045660") }!!.hex)
-        assertEquals(2, sig["dtc_upc"])
+        assertEquals(2, sig["dtc_climate"])
         assertEquals(2, c.view(10).dtc)
         assertNull(c.due(59_000))
         assertEquals("17FF00", c.due(60_010)!!.hex)
-        assertEquals(0x74D, c.due(60_010)!!.tx)
+        assertEquals(0x744, c.due(60_010)!!.tx)
     }
 
     /** No block leaves by itself (owner, 2026-12-17 and 2026-12-22): a refusal or a silence only makes the next ask later. */
     @Test fun aRefusedOrSilentBlockAsksAgainLaterNeverStops() {
-        val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.configure(true, 10000L, 0, sink) }
+        val c = onCar(Blocks.ALL.first { it.key == "climate" }).also { it.configure(true, 10000L, 0, sink) }
         step(c, 0) { DiagReply.Negative(0x11) }           // 21 80 refused: skipped
         step(c, 0) { DiagReply.Negative(0x11) }           // 17 FF 00 refused: later
         assertEquals("backoff", c.state)
@@ -433,13 +434,53 @@ class PollClientsTest {
         assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again
     }
 
-    /** The engine's stop asks a block at once ([BlockClient.soon]), else its interval. */
-    @Test fun aBlockIsAskedOnItsIntervalAndAtOnceAfterTheStop() {
-        val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+    /** The climate's and the UCH's codes are on their interval; the engine's stop asks them at once too ([BlockClient.soon]). */
+    @Test fun aScheduledBlockIsAskedOnItsIntervalAndAtOnceAfterTheStop() {
+        val c = onCar(Blocks.ALL.first { it.key == "climate" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        assertTrue(!c.byEvent)
         assertEquals("17FF00", step(c, 10) { ok("5700") }!!.hex)
         assertNull(c.due(30_000))
         c.soon(30_000)
         assertEquals("17FF00", c.due(30_000)!!.hex)
+        assertEquals(setOf("climate", "uch"), Blocks.ALL.filter { it.scheduled }.map { it.key }.toSet())
+    }
+
+    /**
+     * Review of 041ce549: the steering, the ABS, the UPC and the roof get no `10 C0` from the
+     * poller's schedule in the middle of a drive. They are read by event: once when the ignition
+     * is on with the engine not running, once after it stops; while the engine runs, never.
+     * No speed is looked at: it is a schedule («Діагностика» reads them at any speed).
+     */
+    @Test fun theOtherBlocksAreReadByEventNeverOnASchedule() {
+        for (key in listOf("abs", "dae", "upc", "roof")) {
+            val c = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false }; it.configure(true, null, 0, sink) }
+            assertTrue(key, c.byEvent)
+            assertNull("$key: nothing before an event", c.due(0))
+            c.soon(1000)                                             // the ignition, the engine not running
+            val asked = ArrayList<String>()
+            var t = 1000L
+            repeat(6) { step(c, t) { q -> asked += q.hex; when (q.hex) { "10C0" -> ok("50C0"); "17FF00" -> if ("10C0" in asked || key == "roof") ok("5700") else DiagReply.Negative(0x80); else -> ok("5200") } }; t += 10 }
+            assertEquals(key, if (key == "roof") listOf("17FF00") else listOf("17FF00", "10C0", "17FF00"), asked)
+            for (later in listOf(60_000L, 600_000L, 3_600_000L)) assertNull("$key: once, then nothing all the drive", c.due(later))
+            c.soon(4_000_000)                                        // the engine stopped
+            assertNotNull(key, c.due(4_000_000))
+            c.rest()                                                 // the engine runs again before it was read
+            assertNull(key, c.due(4_000_010))
+        }
+        assertNull(PollConfig.pace("blk_abs"))                       // no interval to choose
+        assertEquals(60_000L, PollConfig.pace("blk_uch")!!.default)
+    }
+
+    /** A block read by event that is silent is asked again a few times while the event lasts, then left when the engine runs. */
+    @Test fun aSilentBlockReadByEventIsRetriedOnlyUntilTheEngineRuns() {
+        val c = onCar(Blocks.ALL.first { it.key == "upc" }).also { it.idsOk = { false }; it.configure(true, null, 0, sink) }
+        c.soon(0)
+        assertEquals("17FF00", step(c, 0) { DiagReply.Timeout }!!.hex)
+        assertNull(c.due(BlockClient.EVENT_RETRY_MS))
+        assertEquals("17FF00", step(c, 2 * BlockClient.EVENT_RETRY_MS) { DiagReply.Timeout }!!.hex)
+        assertEquals("backoff", c.state)
+        c.rest()
+        assertNull(c.due(10_000_000))
     }
 
     /**
@@ -447,7 +488,7 @@ class PollClientsTest {
      * bytes 4-5): asked once for each new code, in the pass that found it.
      */
     @Test fun aNewCodeOfTheAbsIsFollowedByItsFreezeFrameOnce() {
-        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink); it.soon(0) }
         val frames = ArrayList<String>()
         c.onFreeze = { code, hex -> frames += "$code=$hex" }
         assertEquals("17FF00", step(c, 0) { ok("5702501340504160") }!!.hex)
@@ -455,6 +496,7 @@ class PollClientsTest {
         assertEquals("1200045041", step(c, 20) { DiagReply.Negative(0x12) }!!.hex)
         assertEquals(listOf("5013=5200045013AA", "5041=7F 12"), frames)
         assertNull(c.due(30))
+        c.soon(60_020)                                        // the next event
         assertEquals("17FF00", step(c, 60_020) { ok("5703501340504160505560") }!!.hex)
         assertEquals("1200045055", c.due(60_030)!!.hex)       // the new one alone
     }
@@ -464,7 +506,7 @@ class PollClientsTest {
      * to `21 80` and `17 FF 00`. Until 2026-12-22 it got no session and stopped with that word.
      */
     @Test fun theAbsSaysNotInThisSessionAndGetsItsOwn() {
-        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.configure(true, 60000L, 0, sink) }
+        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.configure(true, 60000L, 0, sink); it.soon(0) }
         val asked = ArrayList<String>()
         // since 2026-12-22 (DDT: its `10 C0` is the plain «Start Diagnostic Session»): the session
         repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; if (q.hex == "10C0") ok("50C0") else if (asked.size <= 1) DiagReply.Negative(0x80) else ok("5700") } }
@@ -476,7 +518,7 @@ class PollClientsTest {
         for (k in listOf("abs", "dae", "uch", "upc", "airbag", "climate"))
             assertTrue(k, Blocks.ALL.first { it.key == k }.session)
         assertTrue(!Blocks.ENGINE.session)
-        val roof = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        val roof = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink); it.soon(0) }
         step(roof, 0) { DiagReply.Negative(0x80) }
         assertEquals("backoff", roof.state)
         assertEquals("7F 80", roof.lastWhy)
@@ -582,7 +624,7 @@ class PollClientsTest {
         val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)
         assertTrue(uch.present); assertEquals("17FF00", uch.due(0)!!.hex)
-        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.configure(true, 60_000L, 0, sink) }
+        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.configure(true, 60_000L, 0, sink); it.soon(0) }
         assertTrue(abs.present)
         assertEquals("2180", abs.due(0)!!.hex)
     }
@@ -602,7 +644,7 @@ class PollClientsTest {
     @Test fun aUdsBlockIsAskedWith1902AndItsCodesCounted() {
         val def = Blocks.ALL.first { it.key == "airbag" }
         val c = BlockClient(def) { CarFile.Block(def.tx, "1", "X", "UDS", "AIRBAG", "1902AF", "GB", mapOf("9A12" to "DF031 Squib")) }
-            .also { it.configure(true, 60_000L, 0, sink) }
+            .also { it.configure(true, 60_000L, 0, sink); it.soon(0) }
         step(c, 0) { ok("6180" + "00".repeat(20)) }
         assertEquals("1902AF", step(c, 10) { ok("5902FF" + "9A1213C9" + "010200 08".replace(" ", "")) }!!.hex)
         assertEquals(2, sig["dtc_airbag"])

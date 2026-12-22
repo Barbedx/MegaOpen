@@ -125,6 +125,8 @@ class Poller(
     private var boot = -1L
     private var linkAt = 0L
     private var marked = false
+    /** The engine is seen not running in this link session (the blocks read by event have been asked for it). */
+    private var notRunning = false
 
     private fun block(def: Blocks.Def) =
         BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }.also { c ->
@@ -182,8 +184,11 @@ class Poller(
         } else if (!running && ran) {
             ran = false
             stoppedAt = now
-            for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
         }
+        // the engine does not run (the ignition is on before the start, or it has just stopped): every block's
+        // codes once now, the ones read by event too; it runs: those are left alone until the next time
+        if (!running && !notRunning) { notRunning = true; for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now) }
+        if (running && notRunning) { notRunning = false; for (c in sched.clients) if (c is BlockClient) c.rest() }
         if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report(wall())
     }
 
@@ -195,6 +200,7 @@ class Poller(
             val why = when {
                 off -> Coverage.KEY_OFF
                 skip(c.ecu) -> Coverage.TESTER
+                c is BlockClient && c.byEvent -> Coverage.EVENT
                 else -> continue
             }
             coverage.idle(c.id, ecuOf(c), why)
@@ -321,7 +327,7 @@ class Poller(
             apply(now)
             publish(now)
             if (s == null) return@collectLatest
-            linkAt = now; marked = false
+            linkAt = now; marked = false; notRunning = false
             // another boot of the board: another drive (the one before lost its link before its stop)
             val b = hello()?.boot ?: -1L
             if (b != boot) {

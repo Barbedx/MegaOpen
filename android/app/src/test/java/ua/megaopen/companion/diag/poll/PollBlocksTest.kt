@@ -39,9 +39,9 @@ class PollBlocksTest {
     /** The blocks' 21 80 (part numbers) only with their identities on; off by default. */
     @Test fun aBlocksIdentIsAskedOnlyWithItsIdentitiesOn() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())
-        val off = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val off = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink); it.soon(0) }
         assertEquals("17FF00", off.due(0)!!.hex)
-        val on = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { true }; it.configure(true, 60_000L, 0, sink) }
+        val on = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { true }; it.configure(true, 60_000L, 0, sink); it.soon(0) }
         assertEquals("2180", on.due(0)!!.hex)
         on.done(on.due(0)!!, DiagReply.Negative(0x11), 0, sink)
         assertEquals("17FF00", on.due(0)!!.hex)
@@ -116,11 +116,12 @@ class PollBlocksTest {
     @Test fun theIdentitiesSwitchActsAtOnce() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())
         var ids = false
-        val c = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { ids }; it.configure(true, 10_000L, 0, sink) }
+        val c = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { ids }; it.configure(true, 10_000L, 0, sink); it.soon(0) }
         val q0 = c.due(0)!!
         assertEquals("17FF00", q0.hex)
         c.done(q0, DiagReply.Ok(byteArrayOf(0x57, 0), 0x760), 0, sink)
         ids = true
+        c.soon(10_000)                                                                    // the block's next event
         val q1 = c.due(10_000)!!
         assertEquals("2180", q1.hex)
         c.done(q1, DiagReply.Ok(byteArrayOf(0x61, 0x80.toByte()) + ByteArray(20), 0x760), 10_000, sink)
