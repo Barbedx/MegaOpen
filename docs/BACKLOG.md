@@ -17,6 +17,48 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — Diagnostic audit (owner: "who polls what, what is really
+  recorded"): only three ECUs are ever asked in a drive.** Every ISO-TP
+  message on 0x7xx of `mo-4580` `boot-02151` .. `02184` (15-21.12): requests
+  go to 0x7E0, 0x744, 0x745 only. The other blocks (ABS 740, DAE 742, cluster
+  743, roof 74B, UPC 74D, airbag 752) were asked once, by RenScan's scan,
+  16.12 16:09:33-35 and 16:29:39-52 (`57 01 90 31 53` airbag, `57 01 92 0F
+  47` UPC; never read again). `config/app.json`: `blk_abs`, `blk_cluster`
+  false, the rest at the default (off). No `12 ..` (freeze frame) request in
+  any ring; DDT has one for the ABS, the airbag and one cluster file
+  (`12 00 04 00 00`), none for `S3000_A791`. Where: `PollConfig.kt`
+  (`ON_BY_DEFAULT`), `Clients.kt` (`BlockClient`: no session but the UCH's, so
+  a block that wants `10 C0` stops at its first `7F 17 80`; three silences
+  stop a block until the next link session, against the owner's "no block
+  leaves by itself"). Report: `dist/diag-audit/` (not in the repo).
+- **2026-12-22 — The climate is not read on the move at all.** In the 2.0.9
+  rings, speed >= 1 km/h: `21 C1` 382 asked, 2 answered `61 C1`, 163 `7F 21
+  80`, the rest silent (boot 02183); `21 C0/C2`, `21 82` silent. Standing:
+  answered. The ECU answers its reads only inside `10 C0`, and the client
+  opens it only standing (`Clients.kt`, `ClimateClient`; "the cabin alone"
+  in its comment does not hold on this car).
+- **2026-12-22 — The climate's `10 C0` / `10 81` storm went on (the 12-19
+  entry): 21.12 19:58:34-20:11:15, 8 700 pairs, ~11 a second for 12.5 min**
+  (`boot-02184`); also 18.12 21:18:42 (28 s), 19.12 18:22:44 (87 s), 20.12
+  15:03:08 (13 s). Every client after the climate in the queue (the blocks,
+  the DDT watch) waits meanwhile. Fixed on `fix/diag-audit`
+  (`ClimateClient.due`: a pending session step ends when the car moves;
+  `PollClientsTest.movingOff*`). Not checked on a board.
+- **2026-12-22 — The page's codes lane does not read the app's `codes`
+  lines since 2.0.9.** `Poller.kt` writes `poll: blk_engine codes 2, now 1:
+  ...`; `web/diag/js/logs.js` `classify` wanted `codes N:`. Fixed on
+  `fix/diag-audit` (`logs.test.mjs`). The lane and the health card still
+  take the engine alone (`diagring.js` 0x7E8, `health.js` `blk_engine`).
+- **2026-12-22 — Every record starts with the engine running and five of
+  thirteen end with it running.** First frame at uptime ~0.6 s has `0x551`
+  state 2 in every power-on boot (02163 .. 02184); rings of 02165, 02171,
+  02177, 02181, 02184 end before the stop. `boot-02183/can-end.txt`: "The
+  board restarted ... before the app took its can ring from segment 96 on".
+  The stop's reads are kept as text by the stop record (`hu-851907`,
+  `stop-record` lines, 21.12 20:11:58), the bus frames are not.
+- **2026-12-22 — Opening «Діагностика» on the move stops the engine watch.**
+  21.12 19:37:24-19:37:45: no `21 A0/A1/A2` for 21 s while RenScan's page
+  started twice (`renscan: # блок 10088`, app log 19:37:23, 19:37:35).
 - **2026-12-22 — The values the app reads constantly never become board
   signals: every `SIG_SET` of them is refused `sig_unknown`.** The app's
   watch (`DdtWatchClient`, «Читати постійно», before it «Взяти в
@@ -4134,3 +4176,14 @@ starts after them. Newest at the bottom.
   GPS, the lines of other tags. Not a fault review. Next for this topic: the
   first drive with the branch's builds, the `media:` and `[media] track` /
   `cover` lines.
+- **2026-12-22** (diagnostic audit: who is polled, what is recorded; clone at
+  `8b778fa`). `mo-4580` `boot-02151` .. `02184`: every CAN ring whole, bus 0,
+  ids 0x700-0x7FF reassembled (requests and replies per ECU and service,
+  rates, gaps over 3 s, every `57` reply), `0x551` state, `0x354` speed; the
+  first three segments' unclocked part; `can-end.txt`, `before.txt` of 02163,
+  the `[boot]`/`[usb]` head of 02183. `hu-851907/2026-12-21`: the `poll:`,
+  `renscan:`, `stop-record`, `cloud:` lines. `config/app.json` and its
+  history. Found: the Findings of this date. Not read: `bb/*.bin`, GPS, the
+  board logs' other tags, `cap/*` of 1.x, the hu logs of 16-20.12 beyond the
+  `poll:` lines. Not a fault review. Next: the first drive after 2026-12-21
+  20:12.

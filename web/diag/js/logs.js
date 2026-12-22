@@ -66,7 +66,7 @@ export function classify(tag, lvl, text) {
     if (tag === "app") { const s = APP_STAMP.exec(text); if (s) body = s[2]; }
     const mis = /misfire: cylinder (\d)/.exec(body);
     if (mis) return { lane: "misfire", kind: "misfire", cyl: +mis[1], text: body };
-    const codes = /poll: (\S+) codes (\d+)\b(?:: ?(.*))?$/.exec(body);
+    const codes = /poll: (\S+) codes (\d+)\b(?:, now \d+)?(?:: ?(.*))?$/.exec(body);
     if (codes) return { lane: "dtc", kind: +codes[2] ? "dtc" : "dtc0", text: codes[1] + ": " + (codes[3] || "кодів немає") };
     if (/renscan: стирання/.test(body) || /<- 14 FF 00/.test(body)) return { lane: "dtc", kind: "clear", text: body };
     if (tag === "diag" && /^engine (flag|stop-frame \(flag|17 FF)/.test(body)) return { lane: "diag", kind: lvl === "W" ? "warn" : "info", text: body };

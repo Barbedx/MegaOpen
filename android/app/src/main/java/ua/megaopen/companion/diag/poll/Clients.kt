@@ -162,6 +162,9 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
         if ((!on || !session || !standing()) && inSes) return CLOSE   // back to the default session
         if (!on) return null
         if (now < backoffUntil) return null
+        // it moved off after the cabin read: no session now, the pass ends (mo-4580 2026-12-21 19:58:34-20:11:15:
+        // 8 700 `10 C0` / `10 81` pairs, the step left pending opened what the line above closed)
+        if (step == 1 && !inSes && !standing()) endPass(now)
         if (step == 1) return if (inSes) R90 else OPEN
         if (step == 2) return extraOut
         if (now >= nextAt) return C1

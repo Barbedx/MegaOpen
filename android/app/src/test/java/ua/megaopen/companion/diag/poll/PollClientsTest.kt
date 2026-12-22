@@ -94,6 +94,30 @@ class PollClientsTest {
         assertSame(ClimateClient.OPEN, step(c, 5030, ::climateEcu))
     }
 
+    @Test fun movingOffAfterTheCabinReadOpensNoSession() {
+        var stands = true
+        val c = ClimateClient().also { it.standing = { stands }; it.configure(true, 5000L, 0, sink) }
+        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
+        assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
+        stands = false                                           // it moves before the panel's read
+        assertSame(ClimateClient.CLOSE, step(c, 20, ::climateEcu))
+        assertNull(c.due(30))                                    // not 10 C0 again: the pass is over
+        assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
+        assertNull(c.due(5040))                                  // moving: the cabin alone, no session
+        stands = true
+        assertSame(ClimateClient.C1, step(c, 10040, ::climateEcu))
+        assertSame(ClimateClient.OPEN, step(c, 10050, ::climateEcu))
+        assertSame(ClimateClient.R90, step(c, 10060, ::climateEcu))
+    }
+
+    @Test fun movingOffBeforeTheSessionOpensNone() {
+        var stands = true
+        val c = ClimateClient().also { it.standing = { stands }; it.configure(true, 5000L, 0, sink) }
+        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
+        stands = false
+        assertNull(c.due(10))
+    }
+
     @Test fun aRefusedSessionLeavesThePanelOut() {
         val c = ClimateClient().also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu)
