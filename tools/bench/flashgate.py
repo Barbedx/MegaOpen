@@ -39,12 +39,17 @@ class Link(U.Link):
 
     def __init__(self):
         self.info, self.data, self.data_end = None, bytearray(), False
+        self.data_at, self.gaps = 0, []
         super().__init__()
 
     def _frame(self, t, flags, chan, p):
         if t == BB_INFO:
             self.info = p
         elif t == BB_DATA:
+            off = struct.unpack("<I", p[4:8])[0]
+            if off != self.data_at:
+                self.gaps.append((self.data_at, off))
+            self.data_at = off + len(p) - 8
             self.data += p[8:]
             self.data_end = bool(flags & U.FIN)
         elif t == U.PONG:
@@ -112,6 +117,11 @@ def main():
     if CAR in name or not re.search(r"-[0-9A-Fa-f]{4}$", name):
         sys.exit("refused: %r is the car's board, or not known" % name)
 
+    st = [s["state"] for s in link.slots()]
+    if 0 not in st:
+        U.close(link)
+        sys.exit("no empty blackbox slot (states %s): an acked one is erased a sector a second, up to 17 min; run again then" % st)
+
     def post(v):
         t = time.time()
         code = link.post_json("/api/settings", {KEY: v})[0].split()[1]
@@ -151,7 +161,8 @@ def main():
             time.sleep(0.01)
         body = bytes(link.data[64:])
         check(len(body) == slot["len"] and zlib.crc32(body) == slot["crc"],
-              "dump read back: %d of %d bytes, CRC %08X (want %08X)" % (len(body), slot["len"], zlib.crc32(body), slot["crc"]))
+              "dump read back: %d of %d bytes, CRC %08X (want %08X), gaps %s, bad frames %d" % (
+                  len(body), slot["len"], zlib.crc32(body), slot["crc"], link.gaps, link.bad))
         link.send(BB_ACK, chan=79, payload=struct.pack("<BBHI", slot["slot"], 0, 0, seq))
         check(U.wait_result(link, 79)[0] == 0, "slot %d given back" % slot["slot"])
     else:
