@@ -68,12 +68,14 @@ class LatestTest {
         assertEquals(t0 + 2000, dip.t)                                                       // when it began
         assertTrue(dip.text, dip.text.contains("10.90 V") && dip.text.contains("4 с"))
 
-        // codes: the first read is the table's; then what appears and what goes
-        assertTrue(w.diag(t0, Snap.Diag("done", listOf(Snap.Dtc("P0300", "", 0)))).isEmpty())
-        val ch = w.diag(t0 + 60_000, Snap.Diag("done", listOf(Snap.Dtc("P0301", "cyl 1", 0))))
-        assertEquals(listOf(Trip.Kind.DtcOn, Trip.Kind.DtcOff), ch.map { it.kind })
-        assertTrue(ch[0].text.contains("P0301 (cyl 1)"))
-        assertTrue(w.diag(t0 + 120_000, Snap.Diag("")).isEmpty())                           // no answer: nothing changes
+        // codes: each change of any block's (the poller's CodeTrack) is a line with the block and the read before
+        val rec = ua.megaopen.companion.diag.poll.CodeTrack.Rec("5013", "wheel sensor", listOf(0xE1), true)
+        val on = w.code(ua.megaopen.companion.diag.poll.CodeTrack.Event(t0 + 60_000, "blk_abs", rec, ua.megaopen.companion.diag.poll.CodeTrack.Kind.Appeared, t0), "ABS")
+        assertEquals(Trip.Kind.DtcOn, on.kind)
+        assertEquals(t0 + 60_000, on.t)
+        assertTrue(on.text, on.text.startsWith("ABS. ") && on.text.contains("5013 (wheel sensor)") && on.text.contains("E1"))
+        val off = w.code(ua.megaopen.companion.diag.poll.CodeTrack.Event(t0 + 90_000, "blk_abs", rec.copy(present = false), ua.megaopen.companion.diag.poll.CodeTrack.Kind.Stored, t0 + 60_000), "ABS")
+        assertEquals(Trip.Kind.DtcOff, off.kind)
     }
 
     @Test fun aRefuelIsTheTanksMinuteNotItsSlosh() {

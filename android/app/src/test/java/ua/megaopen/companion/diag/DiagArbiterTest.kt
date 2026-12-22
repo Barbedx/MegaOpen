@@ -18,6 +18,19 @@ class DiagArbiterTest {
     private val arb = DiagArbiter(port) { now }
     private fun req(tx: Int) = DiagReq(tx, byteArrayOf(0x21, 0x80.toByte()))
 
+    /** mo-4580, 21.12 19:37:24: the tab opened on the move cut 21 s out of the engine's record. */
+    @Test fun onTheMoveTheEngineIsReadBesideTheTabAndItsScan() = runBlocking {
+        assertTrue(arb.tab(req(0x7E0)) is DiagReply.Ok)
+        assertTrue(arb.skip(0x7E0))                          // standing: the tab's ECU is its own
+        assertFalse(arb.skip(0x7E0, moving = true))
+        arb.scan(true)
+        assertFalse(arb.skip(0x7E0, moving = true))
+        assertTrue("the other blocks still wait for the scan", arb.skip(0x744, moving = true))
+        arb.scan(false)
+        assertTrue(arb.tab(req(0x745)) is DiagReply.Ok)
+        assertTrue("only the engine", arb.skip(0x745, moving = true))
+    }
+
     @Test fun nobodyAroundEveryPollGoes() {
         for (ecu in listOf(0x744, 0x745, 0x7E0, 0x740, null)) assertFalse("$ecu", arb.skip(ecu))
         assertEquals("", arb.holder)

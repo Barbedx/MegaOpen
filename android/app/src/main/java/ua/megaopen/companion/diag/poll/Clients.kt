@@ -38,6 +38,8 @@ abstract class PollClient(val id: String, val ecu: Int?) {
      */
     var standing: () -> Boolean = { false }
     open val warn: String? get() = null
+    /** Asked only while the car stands (the UCH's session, the other blocks' codes): the drive's table says so. */
+    open val standingOnly: Boolean get() = false
     /** The different codes in the block's last faults reply, null before one. */
     open val dtc: Int? get() = null
     /** Of [dtc], those whose fault is there now (the rest only stored). */
@@ -261,6 +263,7 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
     private var stopped = false
 
     override val signals = listOf("ind_fault_l", "ind_fault_r", "ind_cur_l", "ind_cur_r")
+    override val standingOnly get() = true
 
     override fun reset(now: Long) {
         step = 0; nextAt = now; backoffUntil = 0; misses = 0; stopped = false
@@ -633,17 +636,22 @@ class EngineWatchClient(
 }
 
 /**
- * One of the other blocks ([Blocks.Def]), or the engine's codes ([Blocks.ENGINE]): `21 80` once a
- * link session (not the engine), then `17 FF 00` each interval -> its signal (the code count) and
- * [codes] (decoded by [dtcReq], the ECU file's `17 FF 00`, when there is one).
+ * One of the other blocks ([Blocks.Def]), or the engine's codes ([Blocks.ENGINE]): `17 FF 00` each
+ * interval -> its signal (the code count) and [codes] (decoded by [dtcReq], the ECU file's
+ * `17 FF 00`, when there is one); `21 80` once a link session first, with the identities' switch.
  *
- * A block allowed a session ([Blocks.Def.session]: the UCH) that answers `7F xx 80` / `7F xx 7F`
- * (not in this session) is read after a `10 C0` from then on, only while the car stands
- * ([standing]); no `10 81`, the session lapses by itself. Any other block that says so stops
- * with that word (mo-4580, 2026-12-15: the ABS answered `7F 80` to `21 80` and `17 FF 00`; no
- * session in the ABS, the steering, the airbag: RenScan architect, 2026-12-15). A refused
- * `10 C0` or `17 FF 00` stops it until switched on again; a refused `21 80` is skipped. Three
- * silences in a row stop it too, except [Blocks.Def.keep] (the engine): it asks each interval.
+ * The other blocks are asked only while the car stands ([standing]): after the ignition, at each
+ * stop when the interval is over, and right after the engine stops ([soon]). The engine's codes
+ * go on driving too, in the engine's session.
+ *
+ * Reads only, and first with no session at all. A block that answers `7F xx 80` / `7F xx 7F` (not
+ * in this session) and is allowed one ([Blocks.Def.session]: its DDT file names `10 C0` as the
+ * plain diagnostic session) is read after a `10 C0` from then on; no `10 81`, the session lapses by
+ * itself. A new code in a block whose DDT file has a freeze frame ([Blocks.Def.freeze]) is followed
+ * by `12 00 04 <code>`, once per code, in the same pass ([onFreeze]; the frames are in the CAN ring).
+ *
+ * No block leaves by itself (owner, 2026-12-17 and 2026-12-22): a refusal or a silence makes the
+ * next ask later, the interval doubled each time up to [SLOW_MAX_MS], and a good read puts it back.
  */
 class BlockClient(
     val def: Blocks.Def,
@@ -657,14 +665,22 @@ class BlockClient(
     private var identDone = false
     /** «Фонове читання» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
     var idsOk: () -> Boolean = { true }
+    /** A freeze frame's reply: the code and the whole reply in hex (the app's log; the frames are in the CAN ring). */
+    var onFreeze: (String, String) -> Unit = { _, _ -> }
     private var nextAt = 0L
-    private var misses = 0
-    private var stopped = false
+    /** Failures in a row: the next ask is `intervalMs shl slow` away, at most [SLOW_MAX_MS]. */
+    private var slow = 0
     @Volatile private var count: Int? = null
     /** The ECU wants its session: each pass opens it first. */
     private var ses = false
     /** The pass's `10 C0` was answered. */
     private var opened = false
+    /** The codes whose freeze frame is still to ask this pass, and the one asked. */
+    private val freezeWant = ArrayDeque<String>()
+    private var freezeOut: DiagReq? = null
+    private var freezeCode = ""
+    /** The codes a freeze frame was asked for since the reset. */
+    private val freezeAsked = HashSet<String>()
 
     /** The codes of the last faults reply, four hex digits each, one per record (a code may have several). */
     @Volatile var codes: List<String> = emptyList()
@@ -674,11 +690,15 @@ class BlockClient(
         private set
     /** Of [count]'s codes, those with a record that says the fault is there now ([CarReads.dtcPresent]). */
     @Volatile private var nowCount: Int? = null
+    /** Good faults reads since the reset: [Poller] tells each new one to the codes' journal. */
+    @Volatile var reads = 0L
+        private set
 
     /** The car has this block and it has a list of codes to ask: only then is it polled. */
     val present: Boolean get() = block()?.dtcReq?.isNotEmpty() == true
 
     override val signals = listOf(def.signal)
+    override val standingOnly get() = !def.keep
     override val warn get() = def.warn
     override val dtc get() = count
     override val dtcNow get() = nowCount
@@ -692,13 +712,17 @@ class BlockClient(
     private val open = DiagReq(def.tx, bytes(0x10, 0xC0))
 
     override fun reset(now: Long) {
-        identDone = !def.ident; nextAt = now; misses = 0; stopped = false; count = null; nowCount = null; nowLong = null; presentSince.clear()
+        identDone = !def.ident; nextAt = now; slow = 0; count = null; nowCount = null; nowLong = null; presentSince.clear()
         ses = false; opened = false; codes = emptyList(); statuses = emptyList()
+        freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         engine?.reset()
     }
 
+    /** Asked at the next turn (the engine stopped: the codes it stored at the stop). */
+    fun soon(now: Long) { if (on && slow == 0) nextAt = minOf(nextAt, now) }
+
     override fun due(now: Long): DiagReq? {
-        if (!on || stopped || now < nextAt) return null
+        if (!on || now < nextAt) return null
         // The faults request is the car file's (17 FF 00, or 19 02 AF for a UDS block).
         val want = block()?.dtcReq?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it) } ?: return null
         if (!want.contentEquals(codesReq.bytes)) codesReq = DiagReq(def.tx, want)
@@ -707,10 +731,16 @@ class BlockClient(
             e.need(now)?.let { return it }
             return codesReq
         }
-        if (ses && !opened) return if (standing()) open else null
+        if (standingOnly && !standing()) return null
+        if (ses && !opened) return open
+        freezeOut?.let { return it }
+        freezeWant.firstOrNull()?.let { c -> return freezeReq(c).also { freezeOut = it; freezeCode = c } }
         // the identities' switch is read each time: switched on, the 21 80 is asked at the next turn
         return if (identDone || !idsOk()) codesReq else ident
     }
+
+    /** `12 00 04 <code>`: DDT's ReadFreezeFrame (FFN 0, by the code in bytes 4-5). */
+    private fun freezeReq(code: String) = DiagReq(def.tx, bytes(0x12, 0x00, 0x04, code.substring(0, 2).toInt(16), code.substring(2, 4).toInt(16)))
 
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
         val e = engine
@@ -724,19 +754,9 @@ class BlockClient(
             // a timeout: counted once, by the session; the codes ask again on their interval
             if (r is DiagReply.Timeout) { sessionState(e, now); nextAt = now + intervalMs; return }
         }
-        if (r is DiagReply.Timeout) {
-            lastWhy = why(r)
-            if (++misses >= MISSES_MAX) {
-                if (def.keep) { misses = 0; state = "backoff" } else { stopped = true; state = "stopped" }
-            }
-            nextAt = now + intervalMs
-            opened = false
-            return
-        }
-        misses = 0
+        if (r is DiagReply.Timeout) { later(now, r); return }
         if (req === open) {
-            if (replyTo(r, 0x10) != null) opened = true
-            else { lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped" }
+            if (replyTo(r, 0x10) != null) opened = true else later(now, r)
             return
         }
         if (def.session && !ses && notInSession(r)) { ses = true; lastWhy = why(r); return }   // again, after its 10 C0
@@ -745,7 +765,15 @@ class BlockClient(
             if (replyTo(r, 0x21, 0x80) != null) ok(now) else lastWhy = why(r)
             return
         }
-        opened = false
+        if (req === freezeOut) {
+            // asked once a code: a refusal is a line, never a retry
+            freezeOut = null
+            freezeWant.remove(freezeCode)
+            val b = replyTo(r, 0x12)
+            onFreeze(freezeCode, b?.joinToString("") { "%02X".format(it.toInt() and 0xFF) } ?: why(r))
+            if (freezeWant.isEmpty()) { opened = false; nextAt = now + intervalMs }
+            return
+        }
         val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
         val list = b?.let { CarReads.dtcCodes(it) }
         if (b != null && list != null) {
@@ -753,19 +781,30 @@ class BlockClient(
             val st = CarReads.dtcStatuses(b) ?: emptyList()
             val uds = (b[0].toInt() and 0xFF) == 0x59
             val n = list.distinct().size
-            ok(now); count = n; sig.put(def.signal, n)
+            ok(now); slow = 0; count = n; sig.put(def.signal, n)
             val present = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.toSet()
             nowCount = present.size
             presentSince.keys.retainAll(present)
             for (c in present) presentSince.putIfAbsent(c, now)
             nowLong = presentSince.values.count { now - it >= LONG_MS }
+            if (def.freeze) for (c in list.distinct()) if (freezeAsked.add(c) && freezeWant.size < FREEZE_MAX) freezeWant.addLast(c)
             codes = list
             statuses = st
             readAt = System.currentTimeMillis()
-            nextAt = now + intervalMs
-        } else {
-            lastWhy = why(r); stopped = true; state = if (r is DiagReply.Refused) "refused" else "stopped"
-        }
+            reads++
+            // the freeze frames in this pass, the next pass an interval after them
+            nextAt = if (freezeWant.isEmpty()) now + intervalMs else now
+            if (freezeWant.isEmpty()) opened = false
+        } else later(now, r)
+    }
+
+    /** A refusal or a silence: the pass is over and the next comes later, doubled each time ([SLOW_MAX_MS] at most). */
+    private fun later(now: Long, r: DiagReply) {
+        lastWhy = why(r)
+        opened = false; freezeOut = null; freezeWant.clear()
+        if (!def.keep && slow < SLOW_STEPS) slow++      // the engine keeps its interval: it is silent while it starts
+        nextAt = now + minOf(intervalMs shl slow, maxOf(SLOW_MAX_MS, intervalMs))
+        state = if (r is DiagReply.Refused) "refused" else "backoff"
     }
 
     /** The codes of the last read, named by the car file, and when ([readAt]); null: none read since the reset. */
@@ -784,7 +823,10 @@ class BlockClient(
     }
 
     /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
-    private fun name(c: String): String? = block()?.names?.get(c) ?: ddtName(c)
+    fun name(c: String): String? = block()?.names?.get(c) ?: ddtName(c)
+
+    /** The block's faults reply is UDS (`59`): a record's "there now" is bit 0x01, not 0x20. */
+    val uds: Boolean get() = (codesReq.bytes[0].toInt() and 0xFF) == 0x19
 
     companion object {
         /** `7F xx 80` (KWP: not in this session), `7F xx 7F` (UDS). */
@@ -795,6 +837,12 @@ class BlockClient(
          * lamp (owner, form #514): `2502` comes and goes by itself (21.12 19:29:40-19:40:35 driving).
          */
         const val LONG_MS = 120_000L
+        /** After failures the interval is doubled this many times at most ... */
+        const val SLOW_STEPS = 4
+        /** ... and is never longer than this (or the interval itself, when that is longer). */
+        const val SLOW_MAX_MS = 600_000L
+        /** Freeze frames asked in one pass at most. */
+        const val FREEZE_MAX = 3
     }
 }
 

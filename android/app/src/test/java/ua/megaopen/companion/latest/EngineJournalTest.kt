@@ -73,6 +73,17 @@ class EngineJournalTest {
         assertTrue(md, md.contains("<sub>Пропуски 1/2/3/4: виявлення, а не кожен пропуск"))
         val en = Render(Texts(uk = false), emptyMap()).latest(Render.Page("mo-4580", t0 + 600_000, emptyList(), null, tr, emptyList()))
         assertTrue(en, en.contains("<sub>Misfires 1/2/3/4: " + MisfireWatch.LIMIT + "</sub>"))
+        // what the drive's polling recorded: a table, a source that gave nothing in bold
+        val cov = ua.megaopen.companion.diag.poll.Coverage().also {
+            it.start(t0); it.sources(listOf(Triple("engine_watch", "7E0", true), Triple("blk_roof", "74B", true)))
+            it.asked("engine_watch", "7E0", ua.megaopen.companion.diag.DiagReply.Ok(byteArrayOf(0x61), 0), t0 + 1000)
+            it.asked("engine_watch", "7E0", ua.megaopen.companion.diag.DiagReply.Ok(byteArrayOf(0x61), 0), t0 + 1250)
+            it.asked("blk_roof", "74B", ua.megaopen.companion.diag.DiagReply.Timeout, t0 + 2000)
+        }.report(t0 + 5000)
+        val withCov = Render(texts, emptyMap()).latest(Render.Page("mo-4580", t0 + 600_000, emptyList(), null, tr, emptyList(), coverage = cov,
+            source = { id -> texts.source(id, "Дах") }))
+        assertTrue(withCov, withCov.contains("## Що записано") && withCov.contains("| Мотор: параметри | 2 / 2 | 4.00 |"))
+        assertTrue(withCov, withCov.contains("| Дах: коди помилок | **жодної відповіді** / 1 | | | | блок мовчав |") && withCov.contains("**не записано**"))
         val none = Render(texts, emptyMap()).latest(Render.Page("mo-4580", t0, emptyList(), null, Trip(t0, 1, "", ""), emptyList()))
         assertTrue(none.contains("**Check Injection блимала:** не читалось"))
     }

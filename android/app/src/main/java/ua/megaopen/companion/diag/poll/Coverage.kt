@@ -1,0 +1,122 @@
+package ua.megaopen.companion.diag.poll
+
+import ua.megaopen.companion.diag.DiagReply
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * What a drive's polling really recorded (owner, 2026-12-22: "do not tell me after the drive that a
+ * block was not read"): for each source its requests, its answers, their real rate, and the longest
+ * time without an answer with why. The poller counts every request here ([asked]) and says why a
+ * source is not asked ([idle]); [report] is the drive's table: shown in «Фонове читання», written to
+ * the log (`coverage:` lines, read by the diagnostic page) and into the drive's page. Times are
+ * the wall clock. Pure: CoverageTest.
+ */
+class Coverage {
+    class Row(val id: String, val ecu: String) {
+        var on = false
+        var asked = 0L
+        var ok = 0L
+        var failed = 0L
+        var firstOk = 0L
+        var lastOk = 0L
+        /** The longest time between two answers (or from the last to the drive's end), when it began, and why. */
+        var gapMs = 0L
+        var gapAt = 0L
+        var gapWhy = ""
+        var why = ""
+            internal set
+        internal var whyFail = false
+
+        /** Answers a second between the first and the last. */
+        val perS: Double get() = if (ok < 2 || lastOk <= firstOk) 0.0 else (ok - 1) * 1000.0 / (lastOk - firstOk)
+    }
+
+    data class Report(val fromMs: Long, val toMs: Long, val startSeen: Boolean, val rows: List<Row>) {
+        /** The log's lines: the drive, then a source each. */
+        fun lines(): List<String> = listOf("coverage: drive ${hms(fromMs)}-${hms(toMs)}, the engine's start " + (if (startSeen) "recorded" else "not recorded (it ran when the reads began)")) +
+            rows.map { r ->
+                "coverage: ${r.id} ${r.ecu} " + when {
+                    !r.on && r.asked == 0L -> "off"
+                    r.ok == 0L -> "no answer, ${r.asked} asked" + (if (r.why.isEmpty()) "" else " (${r.why})")
+                    else -> "${r.ok} answers of ${r.asked}, " + String.format(Locale.ROOT, "%.2f", r.perS) + "/s, longest gap " +
+                        String.format(Locale.ROOT, "%.1f", r.gapMs / 1000.0) + " s at ${hms(r.gapAt)}" + (if (r.gapWhy.isEmpty()) "" else " (${r.gapWhy})")
+                }
+            }
+    }
+
+    private val rows = LinkedHashMap<String, Row>()
+
+    /** The table as a file's text and back ([parse]): «Фонове читання» shows the last drive's after a restart too. */
+    fun json(r: Report): String = org.json.JSONObject().put("from", r.fromMs).put("to", r.toMs).put("start", r.startSeen)
+        .put("rows", org.json.JSONArray().also { a ->
+            for (x in r.rows) a.put(org.json.JSONObject().put("id", x.id).put("ecu", x.ecu).put("on", x.on).put("asked", x.asked).put("ok", x.ok)
+                .put("first", x.firstOk).put("last", x.lastOk).put("gap", x.gapMs).put("gapAt", x.gapAt).put("gapWhy", x.gapWhy).put("why", x.why))
+        }).toString()
+
+    fun parse(text: String?): Report? = runCatching {
+        val j = org.json.JSONObject(text ?: return null)
+        val a = j.getJSONArray("rows")
+        Report(j.getLong("from"), j.getLong("to"), j.getBoolean("start"), (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Row(o.getString("id"), o.getString("ecu")).apply {
+                on = o.getBoolean("on"); asked = o.getLong("asked"); ok = o.getLong("ok"); failed = asked - ok
+                firstOk = o.getLong("first"); lastOk = o.getLong("last"); gapMs = o.getLong("gap"); gapAt = o.getLong("gapAt")
+                gapWhy = o.getString("gapWhy"); why = o.getString("why")
+            }
+        })
+    }.getOrNull()
+    private var fromMs = 0L
+    /** The engine was seen not running before it ran: the start is in the record. */
+    var startSeen = false
+
+    /** A new drive at [atMs]: every count from zero. */
+    @Synchronized
+    fun start(atMs: Long) { rows.clear(); fromMs = atMs; startSeen = false }
+
+    private fun row(id: String, ecu: String) = rows.getOrPut(id) { Row(id, ecu) }
+
+    /** The sources there are and which are switched on (a source never asked still has its row). */
+    @Synchronized
+    fun sources(list: List<Triple<String, String, Boolean>>) { for ((id, ecu, on) in list) row(id, ecu).on = on }
+
+    /** [id]'s request answered [r] at [atMs]. */
+    @Synchronized
+    fun asked(id: String, ecu: String, r: DiagReply, atMs: Long) {
+        if (fromMs == 0L) fromMs = atMs
+        val x = row(id, ecu)
+        x.asked++
+        if (r is DiagReply.Ok) {
+            x.ok++
+            if (x.firstOk == 0L) x.firstOk = atMs else gap(x, x.lastOk, atMs)
+            x.lastOk = atMs
+            x.why = ""; x.whyFail = false
+        } else {
+            x.failed++
+            x.why = PollClient.whyOf(r); x.whyFail = true
+        }
+    }
+
+    /** [id] is not asked now and why ("the car moves", "a tester has the block", "the key is off"); a failure's word stands over it. */
+    @Synchronized
+    fun idle(id: String, ecu: String, why: String) { row(id, ecu).let { if (!it.whyFail) it.why = why } }
+
+    private fun gap(x: Row, from: Long, to: Long) {
+        if (to - from > x.gapMs) { x.gapMs = to - from; x.gapAt = from; x.gapWhy = x.why }
+    }
+
+    /** The drive's table at [atMs] (its end: the time since each source's last answer counts as a gap too). */
+    @Synchronized
+    fun report(atMs: Long): Report {
+        for (x in rows.values) if (x.lastOk != 0L && x.on) gap(x, x.lastOk, atMs)
+        return Report(fromMs, atMs, startSeen, rows.values.toList())
+    }
+
+    companion object {
+        const val MOVES = "the car moves"
+        const val TESTER = "a tester has the block"
+        const val KEY_OFF = "the key is off"
+        fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))
+    }
+}

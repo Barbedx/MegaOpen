@@ -42,7 +42,7 @@ class Poller(
     /** The car stands (a fresh speed under 1 km/h): the only time a client opens a session. */
     standing: () -> Boolean = { false },
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
-    rpm: () -> Double? = { null },
+    private val rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
     /** The app's own log alone (HuLog): the reads' refusals and silences (the values are in the board's CAN ring). */
     private val record: (String) -> Unit = {},
@@ -64,6 +64,11 @@ class Poller(
     private val engineDtcName: (Int) -> String? = { null },
     /** 0x60D: acc and ignition off (Sig.keyOff): nothing is sent (#469: the polls kept the bus awake). */
     private val keyOff: () -> Boolean = { false },
+    /** The board's HELLO_ACK of the session that is up (its boot number, its uptime then): the start's marks. */
+    private val hello: () -> Mo.Hello? = { null },
+    private val wall: () -> Long = System::currentTimeMillis,
+    /** A drive's table is ready (the engine stopped): the log goes out now, before the head unit sleeps. */
+    private val onReport: () -> Unit = {},
 ) {
     private val climate = ClimateClient().also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -98,6 +103,31 @@ class Poller(
     private var keyOffAt = 0L
     val book = SigBook()
 
+    /** When each block's codes came and went (CodeTrack), kept beside the poll file. */
+    private val codeTrack = CodeTrack(object : CodeTrack.Store {
+        private val f = File(file.parentFile, "codes.json")
+        override fun load(): String? = runCatching { f.readText() }.getOrNull()
+        override fun save(text: String) { runCatching { f.parentFile?.mkdirs(); f.writeText(text) } }
+    })
+    private val _codeEvents = MutableSharedFlow<CodeTrack.Event>(extraBufferCapacity = 64)
+    /** Each code that came, went or changed its state, of every block (the drive's journal). */
+    val codeEvents: SharedFlow<CodeTrack.Event> = _codeEvents
+
+    /** What the drive's polling recorded (Coverage) and its last table, kept in a file for «Фонове читання». */
+    private val coverage = Coverage()
+    private val reportFile = File(file.parentFile, "coverage.json")
+    private val _report = MutableStateFlow(coverage.parse(runCatching { reportFile.readText() }.getOrNull()))
+    /** The last drive's table (this run's, or the file's after a restart); null before one. */
+    val report: StateFlow<Coverage.Report?> = _report
+    // the drive, by the engine: it ran, it stopped at, its table is out; the board's boot it was on
+    private var ran = false
+    private var sawStopped = false
+    private var stoppedAt = 0L
+    private var reportDone = true
+    private var boot = -1L
+    private var linkAt = 0L
+    private var marked = false
+
     private fun block(def: Blocks.Def) =
         BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }.also { c ->
             if (def === Blocks.ENGINE) c.ddtName = { code -> code.toIntOrNull(16)?.let(engineDtcName) }
@@ -123,6 +153,77 @@ class Poller(
         for (r in engine.records) { r.rpm = rpm; r.line = { record(it) }; r.say = { say(it) } }
         engine.readIds = { "engine" in ids() }
         for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
+        for (c in sched.clients) if (c is BlockClient) c.onFreeze = { code, hex -> say("poll: ${c.id} freeze frame of $code: $hex") }
+    }
+
+    private fun ecuOf(c: PollClient) = c.ecu?.let { "%03X".format(it) } ?: "-"
+
+    /** The drive's table now: to the log, the file and whoever shows it. */
+    private fun report(atMs: Long) {
+        reportDone = true
+        val r = coverage.report(atMs)
+        r.lines().forEach(say)
+        _report.value = r
+        runCatching { reportFile.parentFile?.mkdirs(); reportFile.writeText(coverage.json(r)) }
+        onReport()
+    }
+
+    /**
+     * The drive by the engine's speed: a start (the table's counts from zero when the one before is
+     * out), a stop (the other blocks' codes at once: what the stop stored), and [REPORT_MS] after it
+     * the table. Whether the start itself was seen (the engine not running before) goes in the table.
+     */
+    private fun drive(now: Long) {
+        val r = rpm() ?: return
+        val running = r > EngineWatchClient.RUNNING_RPM
+        if (!running) sawStopped = true
+        if (running && !ran) {
+            ran = true
+            if (reportDone) { coverage.start(wall()); reportDone = false }
+            coverage.startSeen = sawStopped
+            stoppedAt = 0L
+        } else if (!running && ran) {
+            ran = false
+            stoppedAt = now
+            for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
+        }
+        if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report(wall())
+    }
+
+    /** Why each source that is on is not asked now, once a second, for the table's gaps. */
+    private fun idle(off: Boolean) {
+        val stands = sched.clients.firstOrNull()?.standing?.invoke() ?: false
+        coverage.sources(sched.clients.filter { it !is BlockClient || it.present }.map { Triple(it.id, ecuOf(it), it.on) })
+        for (c in sched.clients) {
+            if (!c.on || c is BlockClient && !c.present) continue
+            val why = when {
+                off -> Coverage.KEY_OFF
+                skip(c.ecu) -> Coverage.TESTER
+                c.standingOnly && !stands -> Coverage.MOVES
+                else -> continue
+            }
+            coverage.idle(c.id, ecuOf(c), why)
+        }
+    }
+
+    /**
+     * The start's marks, once a link session, at the engine's first answer (owner, 2026-12-22: every
+     * record began with the engine running): when the board got its power (now less its uptime),
+     * the link, the first answer, and whether the engine ran by then. The first frame of the bus is
+     * the CAN ring's first record (the board's uptime in it).
+     */
+    private fun mark(now: Long) {
+        if (marked) return
+        marked = true
+        val w = wall()
+        val h = hello()
+        val power = h?.let { w - (now - linkAt) - it.upMs }
+        val r = rpm()
+        fun t(ms: Long) = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(ms))
+        say("start: board power " + (power?.let { t(it) } ?: "?") + " (boot ${h?.boot ?: "?"}, ${h?.reset ?: "?"}), link " + t(w - (now - linkAt)) +
+            (h?.let { " (+%.1f s)".format(java.util.Locale.ROOT, it.upMs / 1000.0) } ?: "") + ", first engine answer " + t(w) +
+            (power?.let { " (+%.1f s)".format(java.util.Locale.ROOT, (w - it) / 1000.0) } ?: "") + ", rpm then " + (r?.let { "%.0f".format(it) } ?: "?") +
+            when { r == null -> ""; r > EngineWatchClient.RUNNING_RPM -> " (the engine already ran: its start is not recorded)"; else -> " (the engine not running yet)" })
     }
 
     private val _config = MutableStateFlow(PollConfig())
@@ -225,6 +326,14 @@ class Poller(
             apply(now)
             publish(now)
             if (s == null) return@collectLatest
+            linkAt = now; marked = false
+            // another boot of the board: another drive (the one before lost its link before its stop)
+            val b = hello()?.boot ?: -1L
+            if (b != boot) {
+                if (!reportDone) report(wall())
+                boot = b; ran = false; sawStopped = false; stoppedAt = 0L
+                coverage.start(wall()); reportDone = false
+            }
             if (!scanned) say("poll: the car is not scanned: no block's codes are read (Діагностика, Сканувати авто)")
             book.resend()
             coroutineScope {
@@ -238,6 +347,7 @@ class Poller(
         var shownAt = 0L
         val stateOf = HashMap<String, String>()
         val codesOf = HashMap<String, String>()
+        val readsOf = HashMap<String, Long>()
         while (true) {
             var now = clock()
             apply(now)
@@ -245,7 +355,9 @@ class Poller(
                 r.tick(now)
                 if (r.active && skip(engine.ecu)) r.end(now, "a tester has the engine")
             }
+            drive(now)
             if (keyOff()) {
+                if (now - shownAt >= 1000) idle(true)
                 engine.records.forEach { it.end(now, "obd_key_off") }
                 // nothing to the car while it sleeps; told as a silent bus every KEY_OFF_TICK_MS
                 if (now - keyOffAt >= KEY_OFF_TICK_MS) { keyOffAt = now; quiet(now) }
@@ -255,7 +367,7 @@ class Poller(
             }
             val p = sched.next(now)
             if (p == null) {
-                if (now - shownAt >= 1000) { publish(now); shownAt = now }
+                if (now - shownAt >= 1000) { idle(false); publish(now); shownAt = now }
                 delay(if (engine.recording) RECORD_IDLE_MS else IDLE_MS)
                 continue
             }
@@ -271,6 +383,19 @@ class Poller(
             }
             sched.done(r, now, book)
             val c = p.client
+            // the reads, not the session's own requests (10 C0, 3E 01, 10 81)
+            val sid = p.req.bytes.firstOrNull()?.toInt()?.and(0xFF)
+            if (sid != 0x10 && sid != 0x3E) {
+                coverage.asked(c.id, ecuOf(c), r, wall())
+                if (r is ua.megaopen.companion.diag.DiagReply.Ok && p.req.tx == EngineWatchClient.TX) mark(now)
+            }
+            if (c is BlockClient && c.reads != (readsOf.put(c.id, c.reads) ?: 0L)) {
+                val recs = c.codes.distinct().map { code ->
+                    val st = c.codes.indices.filter { c.codes[it] == code }.map { c.statuses.getOrElse(it) { 0 } }
+                    CodeTrack.Rec(code, c.name(code).orEmpty(), st, st.any { CarReads.dtcPresent(it, c.uds) })
+                }
+                for (e in codeTrack.read(c.id, wall(), recs)) { say(e.line()); _codeEvents.tryEmit(e) }
+            }
             if (stateOf.put(c.id, c.state) != c.state && c.state != "live") say("poll: ${c.id} ${c.state} ${c.lastWhy}".trimEnd())
             if (c is BlockClient && c.dtc != null) {
                 val t = c.codesText()
@@ -321,6 +446,8 @@ class Poller(
 
         /** The sources that read identities ([blockOf]'s switch in «Фонове читання»): all but the engine's codes and the DDT watch. */
         fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
+        /** The drive's table comes this long after the engine stopped (the stop's record and the blocks' codes first). */
+        const val REPORT_MS = 8_000L
         const val IDLE_MS = 50L
         /** The loop's pace while the engine's start or stop is recorded (16 requests a second do not fit in [IDLE_MS] steps). */
         const val RECORD_IDLE_MS = 5L

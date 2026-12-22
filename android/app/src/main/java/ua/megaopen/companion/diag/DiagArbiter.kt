@@ -63,14 +63,21 @@ class DiagArbiter(
         port.request(r)
     }
 
-    /** The poll client of [ecu] (null: one that reads several) is not asked now. */
-    fun skip(ecu: Int?): Boolean {
+    /**
+     * The poll client of [ecu] (null: one that reads several) is not asked now. [moving]: the car
+     * moves, and then the engine's reads go on beside the tab and its scan (owner, 2026-12-22: the
+     * tab opened on the move cut 21 s out of the engine's record, mo-4580 21.12 19:37:24): the
+     * tab's request still goes first, the poller's reads fill the gaps, both in the same `10 C0`.
+     * An ELM app keeps its ECU as before.
+     */
+    fun skip(ecu: Int?, moving: Boolean = false): Boolean {
         val now = clock()
-        if (scanning) return true
+        val engineOn = moving && ecu == OBD_ENGINE
+        if (scanning) return !engineOn
         val tab = tabWaiting.get() > 0 || now - tabAt < HOLD_MS
         val elm = elmOn || now - elmAt < HOLD_MS
         if (ecu == null) return tab || elm
-        if (tab && ecu == tabEcu) return true
+        if (tab && ecu == tabEcu && !engineOn) return true
         return elm && ecu == elmEcu
     }
 

@@ -37,6 +37,7 @@ fun BackgroundPage(graph: AppGraph) {
     val board by graph.connection.board.collectAsStateWithLifecycle()
     val rows by graph.poller.sources.collectAsStateWithLifecycle()
     val settings by graph.settings.values.collectAsStateWithLifecycle()
+    val report by graph.poller.report.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     // the values read constantly are a file of the app's: read again after each change made here
     var rev by remember { mutableIntStateOf(0) }
@@ -52,6 +53,7 @@ fun BackgroundPage(graph: AppGraph) {
             if (board == null) Line(stringResource(R.string.svc_no_board), main = true)
             if (rows.isEmpty()) Line(stringResource(R.string.mon_loading))
         }
+        report?.let { r -> Group(stringResource(R.string.cov_title)) { CoverageLines(r) } }
         for (s in rows) Group(sourceName(s.id)) {
             val block = Poller.blockOf(s.id)?.takeIf { Poller.readsIds(s.id) }
             SourceRow(s, block?.let { b -> (b in settings.ids) to { v: Boolean -> graph.save { setIds(b, v) } } }) { new -> change(s, new) }
@@ -65,6 +67,40 @@ fun BackgroundPage(graph: AppGraph) {
         }
     }
 }
+
+/**
+ * What the last drive's polling recorded (diag/poll/Coverage): the drive, then each source with its
+ * answers, their rate and the longest time without one and why. A source that gave nothing is red.
+ */
+@Composable
+private fun CoverageLines(r: ua.megaopen.companion.diag.poll.Coverage.Report) {
+    val hms = { ms: Long -> ua.megaopen.companion.diag.poll.Coverage.hms(ms) }
+    Line(stringResource(R.string.cov_drive, hms(r.fromMs), hms(r.toMs)), main = true)
+    Line(stringResource(if (r.startSeen) R.string.cov_start_yes else R.string.cov_start_no), color = if (r.startSeen) Palette.Ok else Palette.Warn)
+    for (x in r.rows) {
+        val name = sourceName(x.id)
+        when {
+            !x.on && x.asked == 0L -> Line(stringResource(R.string.cov_off, name), color = Palette.InkDim)
+            x.ok == 0L -> Line(stringResource(R.string.cov_none, name, x.asked) + whyText(x.why), color = Palette.Bad)
+            else -> Line(stringResource(R.string.cov_row, name, x.ok, x.asked, x.perS, span(x.gapMs), hms(x.gapAt)) + whyText(x.gapWhy))
+        }
+    }
+}
+
+@Composable
+private fun whyText(why: String): String = when (why) {
+    "" -> ""
+    ua.megaopen.companion.diag.poll.Coverage.MOVES -> " (" + stringResource(R.string.cov_why_moves) + ")"
+    ua.megaopen.companion.diag.poll.Coverage.TESTER -> " (" + stringResource(R.string.cov_why_tester) + ")"
+    ua.megaopen.companion.diag.poll.Coverage.KEY_OFF -> " (" + stringResource(R.string.cov_why_key) + ")"
+    "timeout" -> " (" + stringResource(R.string.cov_why_silent) + ")"
+    else -> " ($why)"
+}
+
+/** A gap's length: "4.2 s" under a minute, else "12 min 05 s" by the page's words. */
+@Composable
+private fun span(ms: Long): String =
+    if (ms < 60_000) stringResource(R.string.cov_s, ms / 1000.0) else stringResource(R.string.cov_min_s, ms / 60_000, ms / 1000 % 60)
 
 /** One value read constantly: its name and what it reads now, its pace, «Не читати». */
 @Composable
@@ -132,6 +168,7 @@ internal fun sourceName(id: String): String = when (id) {
     "blk_abs" -> stringResource(R.string.mon_src_blk_abs)
     "blk_dae" -> stringResource(R.string.mon_src_blk_dae)
     "blk_cluster" -> stringResource(R.string.mon_src_blk_cluster)
+    "blk_climate" -> stringResource(R.string.mon_src_blk_climate)
     "blk_uch" -> stringResource(R.string.mon_src_blk_uch)
     "blk_roof" -> stringResource(R.string.mon_src_blk_roof)
     "blk_upc" -> stringResource(R.string.mon_src_blk_upc)

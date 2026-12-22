@@ -48,6 +48,11 @@ class LatestPublisher(
     private val texts: Texts,
     private val say: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Every block's codes as they come and go (the poller's CodeTrack), read when started; [source]: a source's name for a person. */
+    private val codeEvents: () -> Flow<ua.megaopen.companion.diag.poll.CodeTrack.Event> = { kotlinx.coroutines.flow.emptyFlow() },
+    private val source: (String) -> String = { it },
+    /** What the drive's polling recorded (the poller's last table), null before one. */
+    private val coverage: () -> ua.megaopen.companion.diag.poll.Coverage.Report? = { null },
     /** A drive ended (the engine stopped): the app's log and GPS go now, before the head unit loses power. */
     private val driveEnded: () -> Unit = {},
 ) {
@@ -71,6 +76,14 @@ class LatestPublisher(
                 synchronized(lock) {
                     val tr = trip?.takeIf { !it.ended } ?: return@synchronized
                     tr.events += engine.misfire(tr, e, tr.boot)
+                }
+            }
+        }
+        scope.launch {
+            codeEvents().collect { e ->
+                synchronized(lock) {
+                    val tr = trip?.takeIf { !it.ended } ?: return@synchronized
+                    tr.events += events.code(e, source(e.block))
                 }
             }
         }
@@ -107,9 +120,8 @@ class LatestPublisher(
                     diagAt = t
                     readDiag(b)?.let { d ->
                         synchronized(lock) {
-                            // the codes' lines from the app's own reads: the stop-frame's outlive a clear (#467)
-                            val cur = codes()?.let { c -> Snap.Diag("app", c.list) } ?: Snap.Diag("")
-                            trip?.let { tr -> tr.events += events.diag(t, cur); tr.events += engine.diag(tr, t, d, tr.boot) }
+                            // the codes' lines come from the app's own reads as they change (codeEvents), every block's
+                            trip?.let { tr -> tr.events += engine.diag(tr, t, d, tr.boot) }
                         }
                     }
                 }
@@ -167,7 +179,8 @@ class LatestPublisher(
             val tr = trip
             val idx = Index.read(indexFile(device))
             val past = idx.filter { it.id != tr?.id }
-            val page = Render.Page(device, now(), sigs.ifEmpty { lastSigs }, diag, tr, past, codes(), stopAt)
+            val page = Render.Page(device, now(), sigs.ifEmpty { lastSigs }, diag, tr, past, codes(), stopAt,
+                coverage()?.takeIf { c -> tr != null && c.toMs >= tr.startMs }, source)
             if (sigs.isNotEmpty()) lastSigs = sigs
             val out = LinkedHashMap<String, String>()
             out["LATEST.md"] = render.latest(page)

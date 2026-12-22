@@ -20,7 +20,7 @@ class PollClientsTest {
     private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
 
     /** [def] as a scan of the car gives it (diag/CarFile): asked with `17 FF 00`, no names. */
-    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }
+    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }.also { it.standing = { true } }
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
@@ -184,8 +184,12 @@ class PollClientsTest {
         assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
         assertNull(c.due(5040))                                  // no 10 C0 on the move
         // the UCH block: its session only standing
+        // a block's codes: nothing at all on the move, its session standing
         val u = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { standing }; it.configure(true, 60000L, 0, sink) }
+        assertNull(u.due(0))
+        standing = true
         step(u, 0) { DiagReply.Negative(0x80) }                  // 21 80: not in this session
+        standing = false
         assertNull(u.due(10))
         standing = true
         assertEquals("10C0", u.due(20)!!.hex)
@@ -381,45 +385,88 @@ class PollClientsTest {
     // ---- a block --------------------------------------------------------------------------------
 
     @Test fun aBlockAsksItsIdentOnceThenItsCodesEachInterval() {
-        val def = Blocks.ALL.first { it.key == "abs" }
+        val def = Blocks.ALL.first { it.key == "upc" }
         val c = onCar(def).also { it.configure(true, 60000L, 0, sink) }
         assertEquals("2180", step(c, 0) { ok("6180" + "00".repeat(20)) }!!.hex)
         assertEquals("17FF00", step(c, 10) { ok("5702012340045660") }!!.hex)
-        assertEquals(2, sig["dtc_abs"])
+        assertEquals(2, sig["dtc_upc"])
         assertEquals(2, c.view(10).dtc)
         assertNull(c.due(59_000))
         assertEquals("17FF00", c.due(60_010)!!.hex)
-        assertEquals(0x740, c.due(60_010)!!.tx)
+        assertEquals(0x74D, c.due(60_010)!!.tx)
     }
 
-    @Test fun aBlockStopsOnARefusedCodeReadOrThreeSilences() {
+    /** No block leaves by itself (owner, 2026-12-17 and 2026-12-22): a refusal or a silence only makes the next ask later. */
+    @Test fun aRefusedOrSilentBlockAsksAgainLaterNeverStops() {
         val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.configure(true, 10000L, 0, sink) }
         step(c, 0) { DiagReply.Negative(0x11) }           // 21 80 refused: skipped
-        step(c, 0) { DiagReply.Negative(0x11) }           // 17 FF 00 refused: stopped
-        assertEquals("stopped", c.state)
-        assertNull(c.due(1_000_000))
-        val d = onCar(Blocks.ALL.first { it.key == "upc" }).also { it.configure(true, 10000L, 0, sink) }
-        var t = 0L
-        repeat(3) { step(d, t) { DiagReply.Timeout }; t += 10_000 }
-        assertEquals("stopped", d.state)
-        assertNull(d.due(t + 100_000))
+        step(c, 0) { DiagReply.Negative(0x11) }           // 17 FF 00 refused: later
+        assertEquals("backoff", c.state)
+        assertEquals("7F 11", c.lastWhy)
+        assertNull(c.due(19_000))                         // the interval doubled
+        assertEquals("17FF00", step(c, 20_000) { DiagReply.Timeout }!!.hex)
+        assertNull(c.due(59_000))                         // doubled again
+        var t = 60_000L
+        repeat(6) { step(c, t) { DiagReply.Timeout }; t += BlockClient.SLOW_MAX_MS }
+        assertEquals("17FF00", c.due(t)!!.hex)            // never longer than SLOW_MAX_MS, never "never"
+        step(c, t) { ok("5700") }
+        assertEquals("live", c.state)
+        assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again
+    }
+
+    /** Only while the car stands; the engine's stop asks at once ([BlockClient.soon]). */
+    @Test fun aBlockIsAskedOnlyStandingAndAtOnceAfterTheStop() {
+        var stands = false
+        val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.standing = { stands }; it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        assertNull(c.due(0))
+        stands = true
+        assertEquals("17FF00", step(c, 10) { ok("5700") }!!.hex)
+        assertNull(c.due(30_000))
+        c.soon(30_000)
+        assertEquals("17FF00", c.due(30_000)!!.hex)
+        assertTrue(c.standingOnly)
+        assertTrue(!onCar(Blocks.ENGINE).standingOnly)
+    }
+
+    /**
+     * DDT `Esp_X84_Bosch8.0_F05_Vdiag_0A` «*ReadFreezeFrame» `12 00 04 00 00` (FFN byte 2, FirstDTC
+     * bytes 4-5): asked once for each new code, in the pass that found it.
+     */
+    @Test fun aNewCodeOfTheAbsIsFollowedByItsFreezeFrameOnce() {
+        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        val frames = ArrayList<String>()
+        c.onFreeze = { code, hex -> frames += "$code=$hex" }
+        assertEquals("17FF00", step(c, 0) { ok("5702501340504160") }!!.hex)
+        assertEquals("1200045013", step(c, 10) { ok("5200045013AA") }!!.hex)
+        assertEquals("1200045041", step(c, 20) { DiagReply.Negative(0x12) }!!.hex)
+        assertEquals(listOf("5013=5200045013AA", "5041=7F 12"), frames)
+        assertNull(c.due(30))
+        assertEquals("17FF00", step(c, 60_020) { ok("5703501340504160505560") }!!.hex)
+        assertEquals("1200045055", c.due(60_030)!!.hex)       // the new one alone
     }
 
     /**
      * mo-4580, 2026-12-15 18:20:21 UTC (boot 2151): the ABS answered `7F 80` (not in this session)
-     * to `21 80` and `17 FF 00`. The ABS gets no session (nor the steering, the airbag): it stops
-     * with that word for «Фонове читання», standing or not, and never asks `10 C0`.
+     * to `21 80` and `17 FF 00`. Until 2026-12-22 it got no session and stopped with that word.
      */
-    @Test fun theAbsSaysNotInThisSessionAndGetsNone() {
+    @Test fun theAbsSaysNotInThisSessionAndGetsItsOwn() {
         val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
         val asked = ArrayList<String>()
-        repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; DiagReply.Negative(0x80) } }
-        assertEquals(listOf("2180", "17FF00"), asked)
-        assertEquals("stopped", c.state)
-        assertEquals("7F 80", c.lastWhy)
-        for (k in listOf("abs", "dae", "airbag", "escl", "fpa", "gearbox", "cluster", "roof", "upc", "lpg"))
+        // since 2026-12-22 (DDT: its `10 C0` is the plain «Start Diagnostic Session»): the session, standing
+        repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; if (q.hex == "10C0") ok("50C0") else if (asked.size <= 1) DiagReply.Negative(0x80) else ok("5700") } }
+        assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
+        assertEquals("live", c.state)
+        // a block whose DDT file is not known gets none: it only asks later
+        for (k in listOf("escl", "fpa", "gearbox", "cluster", "roof", "lpg"))
             assertTrue(k, !Blocks.ALL.first { it.key == k }.session)
+        for (k in listOf("abs", "dae", "uch", "upc", "airbag", "climate"))
+            assertTrue(k, Blocks.ALL.first { it.key == k }.session)
         assertTrue(!Blocks.ENGINE.session)
+        val roof = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
+        step(roof, 0) { DiagReply.Negative(0x80) }
+        assertEquals("backoff", roof.state)
+        assertEquals("7F 80", roof.lastWhy)
+        assertEquals("17FF00", roof.due(1_000_000)!!.hex)
     }
 
     /** The UCH as a block: `7F 80` -> `10 C0` (standing), the read again, no `10 81`. */
@@ -452,7 +499,7 @@ class PollClientsTest {
      */
     @Test fun theEngineCodesAreOnByDefaultAndKeepAskingThroughSilence() {
         assertTrue(PollConfig().isOn(PollConfig.ENGINE_CODES))
-        assertEquals(30_000L, PollConfig().interval(PollConfig.ENGINE_CODES))
+        assertEquals(5_000L, PollConfig().interval(PollConfig.ENGINE_CODES))   // a code's moment within 5 s (owner, 2026-12-22)
         val c = onCar(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         var t = 0L
         repeat(6) { assertEquals("17FF00", step(c, t) { DiagReply.Timeout }!!.hex); t += 30_000 }
@@ -515,12 +562,12 @@ class PollClientsTest {
     @Test fun aBlockIsPolledOnlyWhenTheCarFileHasItWithCodesToAsk() {
         val notScanned = BlockClient(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         assertNull(notScanned.due(0)); assertTrue(!notScanned.present)
-        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.configure(true, 60_000L, 0, sink) }
+        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         assertNull(roof.due(0)); assertTrue(!roof.present)
         val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)
         assertNull(uch.due(0)); assertTrue(!uch.present)
-        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.configure(true, 60_000L, 0, sink) }
+        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         assertTrue(abs.present)
         assertEquals("2180", abs.due(0)!!.hex)
     }
@@ -540,7 +587,7 @@ class PollClientsTest {
     @Test fun aUdsBlockIsAskedWith1902AndItsCodesCounted() {
         val def = Blocks.ALL.first { it.key == "airbag" }
         val c = BlockClient(def) { CarFile.Block(def.tx, "1", "X", "UDS", "AIRBAG", "1902AF", "GB", mapOf("9A12" to "DF031 Squib")) }
-            .also { it.configure(true, 60_000L, 0, sink) }
+            .also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         step(c, 0) { ok("6180" + "00".repeat(20)) }
         assertEquals("1902AF", step(c, 10) { ok("5902FF" + "9A1213C9" + "010200 08".replace(" ", "")) }!!.hex)
         assertEquals(2, sig["dtc_airbag"])
@@ -552,8 +599,8 @@ class PollClientsTest {
     @Test fun theEngineCodesWithoutTheSharedSessionOpenNone() {
         val c = onCar(Blocks.ENGINE).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
         assertEquals("17FF00", step(c, 0) { DiagReply.Negative(0x80) }!!.hex)
-        assertNull(c.due(1_000_000))
-        assertEquals("stopped", c.state)
+        assertEquals("backoff", c.state)
+        assertEquals("17FF00", c.due(1_000_000)!!.hex)          // again later, never a 10 C0 of its own
     }
 
     // ---- the DDT watch --------------------------------------------------------------------------

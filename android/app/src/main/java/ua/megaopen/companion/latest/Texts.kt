@@ -61,6 +61,35 @@ class Texts(val uk: Boolean) {
     fun dip(minV: Double, secs: Long) = s("Провал напруги до ${n(minV, 2)} V, $secs с", "Voltage dip to ${n(minV, 2)} V, $secs s")
     fun dtcOn(code: String, name: String) = s("Код з'явився", "Code appeared") + ": $code" + if (name.isNotEmpty()) " ($name)" else ""
     fun dtcOff(code: String) = s("Код зник", "Code gone") + ": $code"
+    fun dtcPresent(code: String, name: String) = s("Несправність знову є зараз", "The fault is there again") + ": $code" + if (name.isNotEmpty()) " ($name)" else ""
+    fun dtcStored(code: String, name: String) = s("Несправності зараз немає, код лишився в пам'яті", "The fault is not there now, the code stays stored") + ": $code" + if (name.isNotEmpty()) " ($name)" else ""
+    /** A code's line with its block in front and its status bytes behind; [before]: the block's read before, "" none. */
+    fun ofBlock(block: String, text: String, statuses: String, before: String) = "$block. $text" +
+        (if (statuses.isEmpty()) "" else s(", статус ", ", status ") + statuses) +
+        (if (before.isEmpty()) "" else s("; попереднє читання о ", "; the read before at ") + before)
+    /** A polled source for a person: the block's own title for its codes. */
+    fun source(id: String, title: String?) = when (id) {
+        "engine_watch" -> s("Мотор: параметри", "Engine: values")
+        "blk_engine" -> s("Мотор: коди помилок", "Engine: fault codes")
+        "climate" -> s("Клімат: параметри", "Climate: values")
+        "indicators" -> s("UCH: поворотники та параметри", "UCH: indicators and values")
+        "ddt_watch" -> s("«Читати постійно»", "Values read constantly")
+        else -> (title ?: id.removePrefix("blk_")) + s(": коди помилок", ": fault codes")
+    }
+    val covTitle = s("Що записано", "What was recorded")
+    fun covDrive(from: String, to: String, start: Boolean) = s("Читання блоків $from – $to. Запуск мотора ", "Block reads $from – $to. The engine start ") +
+        if (start) s("записано.", "is recorded.") else s("**не записано** (мотор уже працював, коли почалось читання).", "is **not recorded** (the engine already ran when the reads began).")
+    val covHead = s("| джерело | відповідей / запитів | за секунду | найдовша перерва | від | причина |", "| source | answers / requests | a second | longest gap | from | why |")
+    val covOff = s("вимкнено", "off")
+    val covNone = s("**жодної відповіді**", "**no answer**")
+    fun covWhy(why: String) = when (why) {
+        "the car moves" -> s("авто їде, читається лише стоячи", "the car moves, read only standing")
+        "a tester has the block" -> s("блок зайняла «Діагностика»", "«Діагностика» had the block")
+        "the key is off" -> s("запалювання вимкнене", "the ignition is off")
+        "timeout" -> s("блок мовчав", "the block was silent")
+        else -> why
+    }
+    fun covGap(ms: Long) = if (ms < 60_000) n(ms / 1000.0) + s(" с", " s") else "${ms / 60_000}" + s(" хв ", " min ") + "${ms / 1000 % 60}" + s(" с", " s")
     /** The ECU's lamp's state, as the board names it. */
     fun milState(m: String) = when (m) {
         "off" -> s("вимкнена", "off")

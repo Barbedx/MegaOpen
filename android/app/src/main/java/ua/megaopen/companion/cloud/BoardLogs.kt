@@ -31,7 +31,9 @@ import java.io.IOException
 class BoardLogs(private val dir: File, private val cloud: Cloud, private val outbox: Outbox,
                 private val say: (String) -> Unit, private val can: CanSink? = null,
                 /** 0x60D says the key is off (Sig.keyOff): the open CAN segment goes now, the head unit may sleep any moment. */
-                private val keyOff: () -> Boolean = { false }) {
+                private val keyOff: () -> Boolean = { false },
+                /** The engine runs (a fresh rpm over idle's floor): its stop is the drive's end, the open CAN segment goes at once. */
+                private val engineRuns: () -> Boolean = { false }) {
     /** One request on the session ([ua.megaopen.companion.link.LinkSession.call]). */
     fun interface Call {
         suspend fun call(type: Int, payload: ByteArray, timeoutMs: Long, take: (Frames.Frame) -> Boolean)
@@ -98,8 +100,29 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                 if (cloudCan() || can?.wanted() == true) ring(port, device, h, Mo.RING_CAN, now)
             }
             if (!loop) return
-            delay(POLL_MS)
+            // the next pass in POLL_MS, or at once when the drive ends: the open CAN segment holds the stop
+            var waited = 0L
+            while (waited < POLL_MS && !driveEnd()) { delay(END_STEP_MS); waited += END_STEP_MS }
         }
+    }
+
+    private var ran = false
+    private var wasKeyOff = false
+    /** A drive's end was seen and the open CAN segment's copy has not gone since. */
+    private var endTail = false
+
+    /**
+     * The drive ends now: the engine stopped, or the key went off (owner, 2026-12-22: five records of
+     * thirteen ended with the engine running, mo-4580 boots 2165 .. 2184). True once for each; the
+     * pass that follows sends the open CAN segment whatever the bus does ([endTail]).
+     */
+    internal fun driveEnd(): Boolean {
+        val runs = engineRuns()
+        val off = keyOff()
+        val end = ran && !runs || off && !wasKeyOff
+        ran = runs; wasKeyOff = off
+        if (end) endTail = true
+        return end
     }
 
     private suspend fun lastWords(device: String, h: Mo.Hello, lw: Deferred<String>) {
@@ -127,7 +150,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         cloud.setNote(key, c.text())
         var grew = false
         while (true) {
-            val (seg, _) = RingPlan.next(c, info) ?: return if (ring == Mo.RING_CAN && (!grew || keyOffDue(device, now()))) tail(port, device, h, c, now()) else Unit
+            val (seg, _) = RingPlan.next(c, info) ?: return if (ring == Mo.RING_CAN && (!grew || endTail || keyOffDue(device, now()))) tail(port, device, h, c, now()) else Unit
             grew = true
             val part = File(dir, "$device/${RingPlan.name(ring, h.boot, seg)}")
             // The part file is what the app holds of this segment, so the pull resumes at its length,
@@ -212,6 +235,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         outbox.add(Cloud.Cat.Can, device, RingPlan.name(Mo.RING_CAN, h.boot, c.seg), withContext(Dispatchers.IO) { part.readBytes() })
         tailSent[device] = c
         tailAt[device] = t
+        endTail = false
     }
 
     /** The open CAN segment's copy already sent ([tail]), by board. */
@@ -365,6 +389,8 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         const val PULL_MS = 30_000L
         const val BB_PIECE = 256L * 1024
         const val POLL_MS = 10_000L
+        /** How often the wait between passes looks for the drive's end. */
+        const val END_STEP_MS = 500L
         /** A pass that failed on a live session is tried again after this. */
         const val RETRY_MS = 5_000L
         /** How long the run before's last words are waited for. */

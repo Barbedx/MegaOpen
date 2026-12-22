@@ -53,7 +53,13 @@ data class PollConfig(
 
         val ENGINE_CODES = block(Blocks.ENGINE.key)
         val IDS: List<String> = listOf(CLIMATE, INDICATORS, ENGINE_WATCH, ENGINE_CODES, DDT_WATCH) + Blocks.ALL.map { block(it.key) }
-        private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH, ENGINE_CODES)
+        /**
+         * On unless the owner switched it: the climate, the engine, and the codes of the blocks the
+         * car can have (owner, 2026-12-22: a drive must show every block's faults). Not the cluster
+         * (its polling restarted it: the owner's word) and not the airbag (his word is awaited).
+         */
+        private val ON_BY_DEFAULT = setOf(CLIMATE, ENGINE_WATCH, ENGINE_CODES) +
+            Blocks.ALL.filter { it.key !in setOf("cluster", "airbag") }.map { block(it.key) }
 
         /** The chips, ms: the engine watch's short ones, then the seconds. */
         val CHOICES: List<Long> = listOf(150L, 250L, 500L) +
@@ -63,7 +69,7 @@ data class PollConfig(
             id == CLIMATE -> Pace(2_000, 60_000, 5_000)
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
             id == ENGINE_WATCH -> Pace(150, 60_000, 250)   // a cycle of A0/A1/A2: 4 Hz each (owner 2026-12-17, #458)
-            id == ENGINE_CODES -> Pace(10_000, 3_600_000, 30_000)
+            id == ENGINE_CODES -> Pace(2_000, 3_600_000, 5_000)   // 5 s: a code's moment (owner, 2026-12-22); one request of ~14 a second
             id.startsWith("blk_") && id.removePrefix("blk_") in Blocks.ALL.map { it.key } -> Pace(10_000, 3_600_000, 60_000)
             else -> null
         }
@@ -99,7 +105,20 @@ data class PollConfig(
 
 /**
  * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
- * ids; asked `21 80` once a session and `17 FF 00` each interval; the code count into `dtc_<key>`.
+ * ids; asked `17 FF 00` each interval while the car stands; the code count into `dtc_<key>`.
+ *
+ * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/x84), never guessed:
+ * `10 C0` is there «Start Diagnostic Session» (the plain after-sales one; `10 86` / `10 FA`, the
+ * engineering and supplier sessions, are never sent), `12 00 04 00 00` «ReadFreezeFrame».
+ *  - abs: `Esp_X84_Bosch8.0_F05_Vdiag_0A` (the owner's car, ddt/DdtIdent): 10C0, 17FF00, 1200040000
+ *  - dae: `DAE_X84_Serie_V1`: 10C0 «SDS - Start Diagnostic Mode $C0», 17FF00, 1200040000
+ *  - uch: `UCH_84_J84_05_00`: 10C0, 17FF00 (not denied outside a session)
+ *  - upc: `UPC_84_(v4.1)`: 10C0, 17FF00 denied outside a session; its freeze frame is in `USM_X84_C5_45`
+ *    only, and which file is this car's is not known: none asked
+ *  - airbag: `ACU4_X84_MK2`: 10C0, 17FF00, 1200040000 «Lecture du contexte des défauts»
+ *  - climate: `Climatisation_regulee_Redesign_P0_X84_SERIE`: 10C0, 17FF00
+ *  - cluster: `Tdb_BCEKL84_serie_4emeRev`: 10C0 «Ouverture de session chaîne et A-V»; off by default
+ *  - roof (0x74B): no DDT file in the base: no session, no freeze frame
  */
 object Blocks {
     /**
@@ -115,6 +134,8 @@ object Blocks {
          * codes take none without the owner's word, CLAUDE.md).
          */
         val session: Boolean = false,
+        /** Its DDT file has `12 00 04 <code>` (ReadFreezeFrame): asked once for each new code. */
+        val freeze: Boolean = false,
     ) {
         val signal get() = sig ?: "dtc_$key"
     }
@@ -127,14 +148,15 @@ object Blocks {
     val ENGINE = Def("engine", 0x7E0, 0x7E8, sig = "eng_dtc_n", ident = false, keep = true)
 
     val ALL = listOf(
-        Def("abs", 0x740, 0x760),
-        Def("dae", 0x742, 0x762),
+        Def("abs", 0x740, 0x760, session = true, freeze = true),
+        Def("dae", 0x742, 0x762, session = true, freeze = true),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
+        Def("climate", 0x744, 0x764, session = true),
         Def("uch", 0x745, 0x765, session = true),
         Def("roof", 0x74B, 0x76B),
-        Def("upc", 0x74D, 0x76D),
+        Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),
-        Def("airbag", 0x752, 0x772),
+        Def("airbag", 0x752, 0x772, session = true, freeze = true),
         Def("fpa", 0x755, 0x775),
         Def("gearbox", 0x7E1, 0x7E9),
         Def("lpg", 0x7E2, 0x7EA),

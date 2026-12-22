@@ -20,6 +20,24 @@ import java.util.zip.CRC32
 class BoardLogsTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    /** The engine's stop and the key going off are each a drive's end, once (the open CAN segment goes then). */
+    @Test fun theDrivesEndIsTheEnginesStopOrTheKeyOnce() {
+        var runs = false
+        var off = false
+        val root = tmp.newFolder("end")
+        val cloud = Cloud(MapStore(tok = "t"), FakeGitHub())
+        val logs = BoardLogs(root, cloud, Outbox(root, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()), cloud, {}), {}, keyOff = { off }, engineRuns = { runs })
+        assertFalse(logs.driveEnd())
+        runs = true
+        assertFalse(logs.driveEnd())
+        runs = false
+        assertTrue(logs.driveEnd())
+        assertFalse(logs.driveEnd())
+        off = true
+        assertTrue(logs.driveEnd())
+        assertFalse(logs.driveEnd())
+    }
+
     private class W {
         val o = ByteArrayOutputStream()
         fun u8(v: Int) = apply { o.write(v) }

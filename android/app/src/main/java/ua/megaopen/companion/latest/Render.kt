@@ -26,6 +26,8 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
         val board: String, val at: Long, val sigs: List<Snap.Sig>, val diag: Snap.Diag?,
         val trip: Trip?, val trips: List<Trip.Summary>,
         val codes: Snap.Codes? = null, val stopAt: Long? = null,
+        /** What the drive's polling recorded (diag/poll/Coverage), and a source's name for a person. */
+        val coverage: ua.megaopen.companion.diag.poll.Coverage.Report? = null, val source: (String) -> String = { it },
     )
 
     fun label(name: String) = words["k.sig.$name"] ?: name
@@ -54,6 +56,20 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
             append(" · **${t.milBlinked}:** ").append(if (trip.milBlinks < 0) t.notRead else t.blinks(trip.milBlinks, trip.milBlinkMs / 1000))
             append("\n<sub>${t.misfires}: ${t.misfireHint}</sub>\n\n")
             if (charted(trip).isNotEmpty()) append("### ${t.charts}\n\n![${t.charts}](${tripHere}$CHARTS_FILE)\n\n")
+        }
+
+        p.coverage?.let { r ->
+            val hms = { ms: Long -> ua.megaopen.companion.diag.poll.Coverage.hms(ms) }
+            append("## ${t.covTitle}\n\n${t.covDrive(hms(r.fromMs), hms(r.toMs), r.startSeen)}\n\n${t.covHead}\n| --- | --- | --- | --- | --- | --- |\n")
+            for (x in r.rows) {
+                val name = cell(p.source(x.id))
+                when {
+                    !x.on && x.asked == 0L -> append("| $name | ${t.covOff} | | | | |\n")
+                    x.ok == 0L -> append("| $name | ${t.covNone} / ${x.asked} | | | | ${cell(t.covWhy(x.why))} |\n")
+                    else -> append("| $name | ${x.ok} / ${x.asked} | ${num(x.perS, 2)} | ${t.covGap(x.gapMs)} | ${hms(x.gapAt)} | ${cell(t.covWhy(x.gapWhy))} |\n")
+                }
+            }
+            append("\n")
         }
 
         append("## ${t.codes}\n\n")

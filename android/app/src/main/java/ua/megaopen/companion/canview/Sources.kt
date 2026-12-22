@@ -9,7 +9,7 @@ object Sources {
     const val BROADCAST = "broadcast"
     const val CLIMATE = "climate"
     /** The other blocks (the board's src/diag/Blocks.h): `blk_<key>`, all off by default. */
-    val BLOCKS = listOf("abs", "dae", "cluster", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg")
+    val BLOCKS = listOf("abs", "dae", "cluster", "climate", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg")
     val KNOWN = listOf(BROADCAST, CLIMATE, "indicators", "engine_stop", "engine_watch", "blk_engine", "ddt_watch") + BLOCKS.map { "blk_$it" }
 
     data class Source(

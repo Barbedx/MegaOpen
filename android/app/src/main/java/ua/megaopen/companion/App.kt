@@ -129,7 +129,11 @@ class AppGraph(app: Application) {
         ua.megaopen.companion.latest.LatestPublisher(java.io.File(app.filesDir, "latest"), connection.board, usb.mo, connection.alerts, { poller.misfires },
             { poller.engineCodes.current() },
             outbox, huLog.device, huLog.run, ua.megaopen.companion.latest.Render(texts, words), texts, boardLog::say,
-            driveEnded = { huLog.flushSoon(0); scope.launch { gpsTrack.flush() } })
+            driveEnded = { huLog.flushSoon(0); scope.launch { gpsTrack.flush() } },
+            codeEvents = { poller.codeEvents },
+            source = { id -> texts.source(id, carBlocks.get()?.entries?.firstOrNull { (tx, _) ->
+                ua.megaopen.companion.diag.poll.Blocks.ALL.any { it.tx == tx && ua.megaopen.companion.diag.poll.PollConfig.block(it.key) == id } }?.value?.title) },
+            coverage = { poller.report.value })
             .also { p -> gpsTrack.onKept = p::fix }
     }
     /** The board's USB landing page: that LATEST.md while this app has a token for a private repository (latest/UsbPagePublisher). */
@@ -138,7 +142,8 @@ class AppGraph(app: Application) {
     val capture = ua.megaopen.companion.capture.CanCapture(java.io.File(app.filesDir, "captures"), boardLog::say)
     /** The board's last words, log and CAN rings and blackbox, pulled on each session (cloud/BoardLogs). */
     val boardLogs = ua.megaopen.companion.cloud.BoardLogs(java.io.File(app.filesDir, "rings"), cloud, outbox, boardLog::say, capture,
-        keyOff = { car.frames.value?.takeIf { it.source == "board" }?.let { ua.megaopen.companion.car.Sig.keyOff(it.values) } ?: false })
+        keyOff = { car.frames.value?.takeIf { it.source == "board" }?.let { ua.megaopen.companion.car.Sig.keyOff(it.values) } ?: false },
+        engineRuns = { (car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) ?: 0.0) > ua.megaopen.companion.diag.poll.EngineWatchClient.RUNNING_RPM })
         .also { it.start(scope, usb.mo); capture.start(scope, usb.mo) }
     /** The app file to GitHub and back (cloud/AppSync). */
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
@@ -193,7 +198,10 @@ class AppGraph(app: Application) {
             carBlocks = carBlocks::get,
             standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
-            skip = arbiter::skip)
+            // on the move the engine's record goes on beside «Діагностика» (DiagArbiter.skip)
+            skip = { ecu -> arbiter.skip(ecu, moving = car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false) },
+            hello = { moUp.value?.hello },
+            onReport = { huLog.flushSoon(0) })
     }
     val speaker by lazy { Speaker(app) }
 

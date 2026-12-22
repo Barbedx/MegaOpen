@@ -114,7 +114,6 @@ class TripWatch {
  */
 class EventWatch(private val label: (String) -> String, private val t: Texts) {
     private var prev: Map<String, Double> = emptyMap()
-    private var codes: Set<String>? = null
     private var dipMin = Double.NaN
     private var dipAt = 0L
     private val fuel = ArrayDeque<Double>()
@@ -156,15 +155,21 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
         return out
     }
 
-    fun diag(at: Long, d: Snap.Diag): List<Trip.Event> {
-        if (d.state.isEmpty()) return emptyList()
-        val now = d.dtc.associateBy { it.code }
-        val was = codes
-        codes = now.keys
-        // the first read: the codes already there are the table's, not news
-        if (was == null) return emptyList()
-        return (now.keys - was).map { Trip.Event(at, Trip.Kind.DtcOn, t.dtcOn(it, now.getValue(it).name)) } +
-            (was - now.keys).map { Trip.Event(at, Trip.Kind.DtcOff, t.dtcOff(it)) }
+    /**
+     * A code of any block that came, went or changed its state (the poller's CodeTrack): the
+     * journal's line, with the block ([block]: its name for a person) and the read before it.
+     */
+    fun code(e: ua.megaopen.companion.diag.poll.CodeTrack.Event, block: String): Trip.Event {
+        val r = e.rec
+        val (kind, text) = when (e.kind) {
+            ua.megaopen.companion.diag.poll.CodeTrack.Kind.Appeared -> Trip.Kind.DtcOn to t.dtcOn(r.code, r.name)
+            ua.megaopen.companion.diag.poll.CodeTrack.Kind.Present -> Trip.Kind.DtcOn to t.dtcPresent(r.code, r.name)
+            ua.megaopen.companion.diag.poll.CodeTrack.Kind.Stored -> Trip.Kind.DtcOff to t.dtcStored(r.code, r.name)
+            ua.megaopen.companion.diag.poll.CodeTrack.Kind.Gone -> Trip.Kind.DtcOff to t.dtcOff(r.code)
+        }
+        val before = if (e.beforeMs > 0) Trip.fmt("HH:mm:ss").format(java.util.Date(e.beforeMs)) else ""
+        return Trip.Event(e.atMs, kind, t.ofBlock(block, text, r.statuses.joinToString(" ") { "%02X".format(it) }, before),
+            linkedMapOf("type" to "dtc", "block" to e.block, "code" to r.code, "kind" to e.kind.word))
     }
 
     companion object {
