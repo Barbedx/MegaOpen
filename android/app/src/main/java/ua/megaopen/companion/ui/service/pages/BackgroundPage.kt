@@ -111,7 +111,7 @@ private fun RoofLines(r: ua.megaopen.companion.diag.poll.Roof.Read, t: ua.megaop
     val none = stringResource(R.string.roof_not_read)
     Line(stringResource(R.string.roof_at, ua.megaopen.companion.diag.poll.Coverage.hms(r.atMs)))
     if (r.codes.isEmpty()) Line(stringResource(R.string.roof_no_codes), color = Palette.Ok)
-    for (c in r.codes) Line(stringResource(if (c.now) R.string.roof_code_now else R.string.roof_code_stored, c.code, c.name),
+    for (c in r.codes) Line(stringResource(if (c.now) R.string.roof_code_now else R.string.roof_code_stored, c.code, c.name.ifEmpty { stringResource(R.string.mon_dtc_unnamed) }),
         main = true, color = if (c.now) Palette.Bad else Palette.Warn)
     val unmet = r.unmet
     Line(stringResource(R.string.roof_unmet, when {
@@ -153,6 +153,13 @@ private fun SourceRow(s: Sources.Source, ids: Pair<Boolean, (Boolean) -> Unit>?,
             Sources.Tone.Bad -> Palette.Bad
             Sources.Tone.Idle -> Palette.InkDim
         })
+        // every code the block gave, by its number and name (the roof's are in its own lines: RoofLines)
+        if (s.id != Poller.ROOF) for (c in s.codes) {
+            val name = c.name.ifEmpty { stringResource(R.string.mon_dtc_unnamed) }
+            Line(stringResource(if (c.now) R.string.roof_code_now else R.string.roof_code_stored, c.code, name) +
+                (if (c.rest) " (" + stringResource(R.string.mon_dtc_rest) + ")" else if (c.noFault) " (" + stringResource(R.string.mon_dtc_no_fault) + ")" else ""),
+                color = if (c.rest || c.noFault) Palette.InkDim else if (c.now) Palette.Bad else Palette.Warn)
+        }
         s.warn?.let { Line(warnText(it), color = Palette.Warn) }
         // the engine's misfires this trip, by cylinder: detections of the ECU's flags (MisfireWatch.LIMIT)
         s.misfires?.let { m ->

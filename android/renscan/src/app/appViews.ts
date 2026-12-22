@@ -196,7 +196,7 @@ function carView(id: string): View {
             }
           }) },
             h('span', { class: 'grow' }, h('div', {}, family), h('div', { class: 'muted small' }, `${ecu.doc} · ${ecu.name} · ${ecu.stdType} · ${ecu.bus === 'can' ? 'CAN' : 'K-line'}`)),
-            ecu.dtc === 'N/A' ? null : h('span', { class: `chip ${n > 0 ? 'bad' : ''}` }, n > 0 ? `DTC ${n}` : 'OK'),
+            ecu.dtc === 'N/A' ? null : h('span', { class: `chip ${n > 0 ? 'bad' : ''}` }, Number.isNaN(n) ? 'не прочитано' : n > 0 ? `DTC ${n}` : 'OK'),
             busy),
         );
       }

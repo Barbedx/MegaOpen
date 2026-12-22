@@ -29,6 +29,8 @@ object Sources {
         val dtcNow: Int? = null,
         /** Of [dtcNow], those there now for two minutes or more, read after read. */
         val dtcNowLong: Int? = null,
+        /** The codes of [dtc] themselves, in the block's order. */
+        val codes: List<Code> = emptyList(),
         val state: String,
         val agoMs: Long?,
         /** Frames a second, the broadcast only. */
@@ -49,6 +51,13 @@ object Sources {
         /** "0x744", or null. */
         val ecuText get() = ecu?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("0x", true)) it else "0x" + it.uppercase() }
     }
+
+    /**
+     * A block's fault code: its number and name ("" when no base has one), its fault there now
+     * ([long]: for two minutes or more). [rest]: there now only because the engine does not run
+     * (FaultWords.atRest); [noFault]: not a fault at all (FaultWords.noFault).
+     */
+    data class Code(val code: String, val name: String, val now: Boolean, val long: Boolean = false, val rest: Boolean = false, val noFault: Boolean = false)
 
     /** One value read constantly: its [name] (the key), [state] ("parked", "live", "idle") and the value as text, null before one. */
     data class Row(val name: String, val state: String, val value: String?)

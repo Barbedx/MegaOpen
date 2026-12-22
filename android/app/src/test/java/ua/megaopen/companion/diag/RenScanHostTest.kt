@@ -104,6 +104,17 @@ class RenScanHostTest {
         assertTrue(js[0].readText().contains(".commands()"))
     }
 
+    /** The page in the APK asks the app about the codes its base has not, and for the UCH's list. */
+    @Test fun theCodesOfAReplyAreTheAppsWord() {
+        val h = RenScanHost(arbiter, board, { up }, java.io.File(tmp.root, "car.json"), {}, watch, describe = { tx, b -> org.json.JSONArray().put("%X %d".format(tx, b.size)) })
+        assertEquals("""["7E0 5"]""", h.codes("7E0", "570125024E"))
+        assertEquals("[]", h.codes("7E0", "zz"))
+        assertEquals("17FF00", h.codesRequest("745"))
+        assertEquals("", h.codesRequest("7E0"))
+        val js = java.io.File("src/main/assets/renscan/assets").listFiles()!!.single { it.name.startsWith("index-") && it.name.endsWith(".js") }.readText()
+        assertTrue(js.contains(".codes(") && js.contains(".codesRequest("))
+    }
+
     @Test fun theBlockToOpenIsGivenOnce() {
         val h = host()
         assertEquals("", h.takeTarget())

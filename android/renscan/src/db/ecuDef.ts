@@ -153,6 +153,8 @@ export interface EcuDef {
   identifications: Record<string, Identification>;
   /** By fault code. */
   faults: Record<string, Fault>;
+  /** Every fault of a code: some ECUs have several, told apart by the status (`faults` holds the last). */
+  variants: Record<string, Fault[]>;
   commands: Record<string, Command>;
   dataIds: Record<string, DataId>;
   /** Mnemonic that carries the DTC code in a "read faults" response. */
@@ -426,6 +428,7 @@ export function buildEcuDef(info: EcuInfo, fgXml: string, sg: SgDict, texts: Tex
   }
 
   const faults: Record<string, Fault> = {};
+  const variants: Record<string, Fault[]> = {};
   for (const e of all(doc, 'Default')) {
     const it = item(e);
     const o = sgEl(it.name);
@@ -461,6 +464,7 @@ export function buildEcuDef(info: EcuInfo, fgXml: string, sg: SgDict, texts: Tex
       warnings.push(`несправність ${it.name}: немає в оптимізаторі`);
     }
     faults[f.code] = f;
+    (variants[f.code] ??= []).push(f);
   }
 
   const commands: Record<string, Command> = {};
@@ -527,6 +531,7 @@ export function buildEcuDef(info: EcuInfo, fgXml: string, sg: SgDict, texts: Tex
     states,
     identifications,
     faults,
+    variants,
     commands,
     dataIds,
     dtcMnemo: extractMnemo ? attr(extractMnemo, 'name') : '',

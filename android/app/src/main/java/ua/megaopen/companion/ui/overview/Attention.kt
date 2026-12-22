@@ -1,6 +1,8 @@
 package ua.megaopen.companion.ui.overview
 
 import ua.megaopen.companion.board.BoardConnection
+import ua.megaopen.companion.canview.Sources
+import ua.megaopen.companion.diag.FaultWords
 import ua.megaopen.companion.perm.Permissions
 import ua.megaopen.companion.settings.Settings
 import ua.megaopen.companion.ui.shell.Dest
@@ -15,10 +17,15 @@ import ua.megaopen.companion.update.ready
  */
 data class Attention(
     val kind: Kind, val dest: Dest,
-    /** [Kind.Faults]: the block's name, its different codes, its request id ("7E0": «Діагностика» opens on it), of the codes those there now. */
+    /**
+     * [Kind.Faults]: the block's source ("blk_engine"), its different codes, its request id ("7E0":
+     * «Діагностика» opens on it), of the codes those there now.
+     */
     val what: String = "", val count: Int = 0, val block: String = "", val now: Int = 0,
     /** [Kind.Faults]: a fault for real (red): the lamp is on, or a code has been there now for two minutes. */
     val red: Boolean = false,
+    /** [Kind.Faults]: the code that is said, and its name ("" when no base has one). */
+    val code: String = "", val name: String = "",
 ) {
     /** [Kind.Faults] with codes there now but no lamp, none for two minutes yet: said in yellow, «present, no lamp». */
     val noLamp get() = kind == Kind.Faults && now > 0 && !red
@@ -34,8 +41,7 @@ data class Attention(
  *  - [Attention.Kind.NoCloudToken]: «Хмара» has no GitHub token, so neither the board's nor the app's
  *    logs leave the head unit (owner, 2026-12-15) → settings/cloud; first, as nothing else is seen without it;
  *  - [Attention.Kind.NoBoard]: no board up on USB (never while Starting) → service/link (the USB devices the head unit sees);
- *  - [Attention.Kind.Faults]: the poller read fault codes in a block ([faults]: the first block with
- *    any, the engine before the rest) → service/diagnostics, opened on that block;
+ *  - [Attention.Kind.Faults]: the poller read fault codes in a block ([blockFaults]) → service/diagnostics, opened on that block;
  *  - [Attention.Kind.NoOverlay]: no «over other apps» while the door window or the alert
  *    window is on → settings/permissions;
  *  - [Attention.Kind.NoMediaAccess]: no notification access (now playing) → settings/permissions;
@@ -65,8 +71,8 @@ fun attention(
     return when {
         !cloudToken -> Attention(Attention.Kind.NoCloudToken, Dest.Settings(SettingsPage.Cloud))
         state is BoardConnection.State.Waiting -> Attention(Attention.Kind.NoBoard, link)
-        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.title, faults.count, faults.tx, faults.now,
-            red = faults.lamp || faults.long > 0)
+        faults != null -> Attention(Attention.Kind.Faults, Dest.Service(ServicePage.Diagnostics), faults.id, faults.count, faults.tx, faults.now,
+            red = faults.lamp || faults.long > 0, code = faults.code, name = faults.name)
         missing(Permissions.Kind.Overlay) && (settings.window || settings.car.doorWhen != "off") ->
             Attention(Attention.Kind.NoOverlay, permissions)
         missing(Permissions.Kind.MediaAccess) -> Attention(Attention.Kind.NoMediaAccess, permissions)
@@ -79,14 +85,31 @@ fun attention(
 }
 
 /**
- * A block with fault codes, as the poller read them: its name (the car file's), how many different
- * codes, its request id, and of them how many are there now (the rest only stored).
+ * A block with fault codes, as the poller read them: its source, how many different codes, its
+ * request id, and of them how many are there now (the rest only stored).
  */
-data class BlockFaults(val title: String, val count: Int, val tx: String, val now: Int = 0,
+data class BlockFaults(val id: String, val count: Int, val tx: String, val now: Int = 0,
                        /** Of [now], there now for two minutes or more (Sources.Source.dtcNowLong). */
                        val long: Int = 0,
                        /** The block's lamp is on (the engine: 0x551's MIL on or blinking). */
-                       val lamp: Boolean = false)
+                       val lamp: Boolean = false,
+                       /** The first of the codes, those there now before the stored, and its short name. */
+                       val code: String = "", val name: String = "")
+
+/**
+ * The block the line speaks of: one with a fault there now, else one with a stored code, else one
+ * whose codes are no faults (FaultWords.noFault); among equals the engine's, then the poller's
+ * order. A code there only because the engine does not run (Sources.Code.rest) counts as stored.
+ */
+fun blockFaults(sources: List<Sources.Source>, lamp: Boolean, uk: Boolean): BlockFaults? {
+    fun now(c: Sources.Code) = c.now && !c.rest && !c.noFault
+    fun rank(s: Sources.Source) = if (s.codes.any(::now)) 0 else if (s.codes.any { !it.noFault }) 1 else 2
+    val s = sources.filter { it.codes.isNotEmpty() }.minByOrNull(::rank) ?: return null
+    val first = s.codes.minBy { if (now(it)) 0 else if (!it.noFault) 1 else 2 }
+    val tx = s.ecu.orEmpty()
+    return BlockFaults(s.id, s.codes.size, tx, s.codes.count(::now), long = s.codes.count { now(it) && it.long },
+        lamp = lamp && tx.equals("7E0", true), code = first.code, name = FaultWords.short(tx.toIntOrNull(16) ?: 0, first.code, first.name, uk))
+}
 
 /** How long a board problem must last before the line shows it. */
 const val BOARD_GRACE_MS = 3_000L

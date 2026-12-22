@@ -58,6 +58,9 @@
     <string name="mon_src_blk_gearbox">АКПП</string>
     <string name="mon_src_blk_lpg">ГБО</string>
     <string name="mon_dtc">кодів зараз %1$d, збережених %2$d</string>
+    <string name="mon_dtc_unnamed">назви в базі нема</string>
+    <string name="mon_dtc_rest">мотор заглушено: так і має бути</string>
+    <string name="mon_dtc_no_fault">не несправність</string>
     <string name="mon_misfires">пропуски за поїздку, циліндр 1/2/3/4: %1$d/%2$d/%3$d/%4$d</string>
     <string name="mon_misfire_hint">Це виявлення, а не кожен пропуск: мотор дає прапорець на циліндр, ми читаємо його раз на ~2 с; частіші пропуски рахуються як один.</string>
     <string name="mon_warn_cluster_reboot">Опитування щитка може його перезавантажувати (стрілки й екран гаснуть на мить). Вмикайте, лише якщо треба.</string>

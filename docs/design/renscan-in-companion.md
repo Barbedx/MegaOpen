@@ -30,6 +30,12 @@ text below differs:
   «Опитування блоків» is gone, form #535), and the values read constantly with
   their pace and «Не читати».
 - The bridge is contract 2 (`watch`, `unwatch`, `watched`).
+- Contract 3 (`fix/hidden-codes`): `codes(tx, resp)` gives, for each code of a
+  block's reply, DDT's name, the status in words and a note (2502 with the
+  engine stopped, the UPC's 920F; `diag/FaultWords.kt`); `codesRequest(tx)` the
+  request for the codes of a block whose file has none (the UCH). The page
+  shows every code the block gave, in its base or not
+  (`src/diag/session.ts`, `readFaults`).
 - `android/renscan` is the tab only: the ELM link and its ISO-TP, the BLE /
   TCP / Web Serial transports with the Capacitor packages, the terminal, the
   adapter settings, the log upload and the stored copy of the base are

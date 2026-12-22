@@ -25,4 +25,13 @@ object DdtIdent {
 
     /** The CC's roof (UCT, 74B/76B): the base's only file for it (diag/poll/Roof). */
     const val ROOF = "UCT_E84_SERIE_3"
+
+    /**
+     * The file that names each block's codes: [CAR]'s, the roof's, and the ones of the other blocks
+     * this car has (diag/poll/Blocks). The UPC is `UPC_84_(v4.1)`: its ident is supplier 001, soft
+     * 0202, version 0600 (pyren 10014), the USM file's is 414.
+     */
+    val CODES: Map<Int, String> = CAR.associate { it.tx.toInt(16) to it.file } + mapOf(
+        0x742 to "DAE_X84_Serie_V1", 0x74B to ROOF, 0x74D to "UPC_84_(v4.1)", 0x751 to "Coslad_X84_2_APVU_2256",
+    )
 }

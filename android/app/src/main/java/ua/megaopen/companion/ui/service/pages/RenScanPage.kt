@@ -149,6 +149,8 @@ private class Bridge(
     @JavascriptInterface fun watch(json: String): String = host.watch(json).toString()
     @JavascriptInterface fun unwatch(name: String): Boolean = host.unwatch(name)
     @JavascriptInterface fun watched(): String = host.watched()
+    @JavascriptInterface fun codes(tx: String, resp: String): String = host.codes(tx, resp)
+    @JavascriptInterface fun codesRequest(tx: String): String = host.codesRequest(tx)
     @JavascriptInterface
     fun log(line: String) {
         // Debug builds: the page's log in logcat too (tag MoRenScan), as the bench's MoBench.

@@ -7,7 +7,7 @@ import { browserXml } from '../db/xml';
 import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
-import { demoShape, EcuSession, encodeParam, parseDump, udsStatusBits, type FaultHit, type ParamType } from '../diag/session';
+import { demoShape, EcuSession, encodeParam, parseDump, udsStatusBits, type CodeInfo, type FaultHit, type FaultList, type ParamType } from '../diag/session';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
@@ -113,6 +113,8 @@ export async function openEcu(car: Car, ecu: CarEcu): Promise<void> {
     session = new EcuSession(def, link);
     masks = await session.activeMasks().catch(() => null);
   }
+  session.codeInfo = (rsp) => JSON.parse(host.codes(ecu.tx, rsp)) as CodeInfo[];
+  if (!session.link.demo) session.extraRequest = host.codesRequest(ecu.tx);
   // The same objects, new texts: every view of this ECU, whatever part of the definition it
   // holds, reads its labels from them when it is drawn.
   relang.ecu = async () => graft(def, await loadEcuDef(pack, info, await texts(), browserXml));
@@ -400,20 +402,27 @@ function faultsView(ctx: EcuCtx): View {
       const present = t['16882'] ?? 'ПРИСУТНЯ';
       const memorised = t['646'] ?? "ЗАПАМ'ЯТОВАНА";
       root.append(h('p', { class: 'muted' }, 'Читаю несправності…'));
-      let hits: FaultHit[];
+      let list: FaultList;
       try {
-        hits = await session.readFaults();
+        list = await session.readFaults();
       } catch (e) {
-        root.replaceChildren(h('div', { class: 'error' }, message(e)));
+        if (def.info.stdType !== 'FAILFLAG') {
+          ctx.ecu.dtc = '?';
+          saveCar(ctx.car);
+        }
+        root.replaceChildren(
+          h('div', { class: 'error' }, `Несправності не прочитано: ${message(e)}`),
+          h('div', { class: 'row' }, h('button', { onclick: () => refresh() }, 'Оновити')));
         return;
       }
+      const { hits, warning } = list;
       root.replaceChildren();
       // What this session read stays with the car.
       ctx.ecu.faults = {
         at: new Date().toISOString(),
         list: hits.map((x) => ({ code: x.fault.code, label: x.fault.label || x.fault.name, present: x.present })),
       };
-      if (def.info.stdType !== 'FAILFLAG') ctx.ecu.dtc = String(hits.length);
+      if (def.info.stdType !== 'FAILFLAG') ctx.ecu.dtc = String(new Set(hits.map((x) => x.fault.code)).size);
       saveCar(ctx.car);
       const erase = def.commands[def.eraseCommand];
       const clear = h('button', { class: 'danger', disabled: !erase, onclick: act(async () => {
@@ -428,25 +437,34 @@ function faultsView(ctx: EcuCtx): View {
       root.append(h('div', { class: 'row' }, h('button', { onclick: () => refresh() }, 'Оновити'), clear));
       if (!erase) root.append(h('p', { class: 'muted small' }, 'У цього блока немає команди стирання.'));
       else root.append(...[armRow([{ el: clear }])].filter((x) => x !== null));
+      if (warning) root.append(h('div', { class: 'error' }, warning));
       if (hits.length === 0) {
-        root.append(h('p', { class: 'ok' }, 'Несправностей немає.'));
+        if (!warning) root.append(h('p', { class: 'ok' }, 'Несправностей немає.'));
         return;
       }
-      const list = h('div', { class: 'list' });
+      const rows = h('div', { class: 'list' });
       for (const hit of hits) {
         const f = hit.fault;
         const dtc = def.info.stdType === 'FAILFLAG' ? '' : ` · DTC ${hit.key}`;
-        list.append(
+        rows.append(
           h('button', { class: 'item', onclick: () => push(faultView(ctx, hit)) },
             h('span', { class: 'grow' },
-              h('div', {}, f.label || f.name),
-              h('div', { class: 'muted small' }, `${f.agcdRef}${dtc}${hit.interpretation ? ` · ${hit.interpretation}` : ''}`)),
-            h('span', { class: `chip ${hit.present ? 'bad' : ''}` }, hit.present ? present : memorised)),
+              h('div', {}, faultTitle(hit)),
+              h('div', { class: 'muted small' }, `${f.agcdRef}${dtc}${hit.interpretation ? ` · ${hit.interpretation}` : ''}`.replace(/^ · /, '')),
+              hit.note ? h('div', { class: 'help' }, hit.note) : null),
+            h('span', { class: `chip ${hit.present && !hit.note ? 'bad' : ''}` }, hit.present ? present : hit.stored ? memorised : 'НЕ ПІДТВЕРДЖЕНА')),
         );
       }
-      root.append(list);
+      root.append(rows);
     },
   };
+}
+
+/** A fault's name; a code the database does not have goes with its number. */
+function faultTitle(hit: FaultHit): string {
+  const f = hit.fault;
+  if (hit.inBase) return f.label || f.name;
+  return f.label ? `${f.code} · ${f.label}` : `${f.code} · назви в базі нема`;
 }
 
 function faultView(ctx: EcuCtx, hit: FaultHit): View {
@@ -461,12 +479,17 @@ function faultView(ctx: EcuCtx, hit: FaultHit): View {
   const intro = () => {
     const lines = [...hit.helps.map((l) => l.trim()).filter(Boolean)];
     if (hit.interpretation) lines.unshift(hit.interpretation);
-    if (hit.statusByte) lines.push(`Байт стану ${hit.statusByte}: ${udsStatusBits(hit.statusByte).join(', ') || '—'}`);
+    if (hit.note) lines.unshift(hit.note);
+    if (hit.statusByte) {
+      const uds = ctx.def.info.stdType !== 'STD_A' && ctx.def.info.stdType !== 'FAILFLAG';
+      const bits = uds ? udsStatusBits(hit.statusByte) : [hit.present ? 'присутня' : '', hit.stored ? 'збережена' : ''].filter(Boolean);
+      lines.push(`Байт стану ${hit.statusByte}: ${bits.join(', ') || '—'}`);
+    }
     if (sections.length === 0) lines.push('Для цієї несправності блок не дає додаткових даних.');
     return lines;
   };
   const dtc = ctx.def.info.stdType === 'FAILFLAG' ? undefined : hit.key;
-  return valuesView(() => f.label || f.name, ctx, sections, { intro, dtc });
+  return valuesView(() => faultTitle(hit), ctx, sections, { intro, dtc });
 }
 
 // --- VIN writing scenario (pyren's scen_ecri_codevin) ---------------------------------------

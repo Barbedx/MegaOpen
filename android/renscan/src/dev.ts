@@ -9,7 +9,7 @@ import type { MODiag } from './transport/companionBridge';
 if (import.meta.env.DEV && !window.MODiag) {
   const watched: Record<string, unknown>[] = [];
   const bridge: MODiag = {
-    version: () => 2,
+    version: () => 3,
     request: (id) => setTimeout(() => window.__moDiag?.(id, '{"st":"lost","code":"no_link"}')),
     arm: (id) => setTimeout(() => window.__moDiag?.(id, '{"st":"lost","code":"no_link"}')),
     status: () => '{"link":false,"armed":false,"armLeftS":0,"standing":true,"holder":""}',
@@ -34,6 +34,8 @@ if (import.meta.env.DEV && !window.MODiag) {
       if (i >= 0) watched.splice(i, 1);
       return i >= 0;
     },
+    codes: () => '[]',
+    codesRequest: () => '',
     watched: () => JSON.stringify(watched),
   };
   window.MODiag = bridge;

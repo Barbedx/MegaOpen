@@ -63,6 +63,9 @@
     <string name="mon_src_blk_gearbox">Automatic gearbox</string>
     <string name="mon_src_blk_lpg">LPG</string>
     <string name="mon_dtc">fault codes now %1$d, stored %2$d</string>
+    <string name="mon_dtc_unnamed">no base has its name</string>
+    <string name="mon_dtc_rest">the engine is stopped: as it should be</string>
+    <string name="mon_dtc_no_fault">not a fault</string>
     <string name="mon_misfires">misfires this trip, cylinder 1/2/3/4: %1$d/%2$d/%3$d/%4$d</string>
     <string name="mon_misfire_hint">Detections, not every misfire: the engine gives a flag per cylinder, read every ~2 s; faster misfires count once.</string>
     <string name="mon_warn_cluster_reboot">Polling the cluster can make it reboot (needles and screen go dark for a moment). Switch it on only when you need it.</string>

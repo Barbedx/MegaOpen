@@ -221,6 +221,15 @@ class LatestTest {
         val now = render.latest(Render.Page("mo-4580", t0, emptyList(), null, null, emptyList(),
             Snap.Codes(t0, listOf(Snap.Dtc("0638", "DF079 THROTTLE", 0))), null))
         assertTrue(now.contains("| **0638** | DF079 THROTTLE |"))
+        // every code with its state, one with no name too, and the other blocks' (#554)
+        val all = render.latest(Render.Page("mo-4580", t0, emptyList(), null, null, emptyList(),
+            Snap.Codes(t0, listOf(Snap.Dtc("2502", "Alternateur", 0x6E, note = "Мотор заглушено"), Snap.Dtc("F00D", "", 0x4E))), null,
+            otherCodes = mapOf("blk_upc" to Snap.Codes(t0, listOf(Snap.Dtc("920F", "NOT a default", 0x47))), "blk_uch" to Snap.Codes(t0, emptyList()))))
+        assertTrue(all.contains("| **2502** | Alternateur. Мотор заглушено | є зараз (0x6E) |"))
+        assertTrue(all.contains("| **F00D** | назви в базі нема | збережений (0x4E) |"))
+        assertTrue(all.contains("blk_upc, прочитано о ${Render.clock(t0)}:"))
+        assertTrue(all.contains("| **920F** | NOT a default | збережений (0x47) |"))
+        assertFalse(all.contains("blk_uch"))
         assertTrue(render.latest(Render.Page("mo-4580", t0, emptyList(), null, null, emptyList())).contains("Апка ще не читала коди мотора"))
     }
 

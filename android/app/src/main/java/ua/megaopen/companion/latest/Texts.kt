@@ -34,6 +34,11 @@ class Texts(val uk: Boolean) {
     fun codesAt(at: String) = s("Мотор, прочитано о $at:", "The engine, read at $at:")
     fun stopFrame(at: String?) = s("Стоп-кадр двигуна${at?.let { " $it" } ?: ""}: знімок того моменту, не поточні коди",
         "The engine's stop-frame${at?.let { " of $it" } ?: ""}: a snapshot of that moment, not the current codes")
+    fun blockCodes(block: String, at: String) = s("$block, прочитано о $at:", "$block, read at $at:")
+    val noName get() = s("назви в базі нема", "no base has its name")
+    val state get() = s("Стан", "State")
+    fun codeState(status: Int, uds: Boolean) = (if (ua.megaopen.companion.diag.poll.CarReads.dtcPresent(status, uds)) s("є зараз", "there now")
+        else if (status and (if (uds) 0x08 else 0x40) != 0) s("збережений", "stored") else s("не підтверджений", "not confirmed")) + " (0x%02X)".format(status)
     val code get() = s("Код", "Code")
     val what get() = s("Що це", "What")
     val status get() = s("Статус", "Status")

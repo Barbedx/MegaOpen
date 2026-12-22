@@ -45,15 +45,27 @@ fun attentionText(kind: Attention.Kind): Int = when (kind) {
     Attention.Kind.UpdateReady -> R.string.att_update
 }
 
-/** A block's faults in words: those there now and those only stored; null for any other kind. */
+/** A block's faults in words: the block, whether there now or only stored, the first code with its name, how many more; null for any other kind. */
 @Composable
-private fun faultsText(a: Attention): String? = when {
-    a.kind != Attention.Kind.Faults -> null
-    a.storedOnly -> stringResource(R.string.att_faults_stored, a.what, a.count)
-    a.noLamp && a.count > a.now -> stringResource(R.string.att_faults_nolamp_stored, a.what, a.now, a.count - a.now)
-    a.noLamp -> stringResource(R.string.att_faults_nolamp, a.what, a.now)
-    a.count > a.now -> stringResource(R.string.att_faults_now_stored, a.what, a.now, a.count - a.now)
-    else -> stringResource(R.string.att_faults, a.what, a.now)
+private fun faultsText(a: Attention): String? {
+    if (a.kind != Attention.Kind.Faults) return null
+    val code = a.code + (if (a.name.isEmpty()) "" else ", " + a.name) +
+        if (a.count > 1) " " + stringResource(R.string.att_faults_more, a.count - 1) else ""
+    return stringResource(when {
+        a.storedOnly -> R.string.att_faults_stored
+        a.noLamp -> R.string.att_faults_nolamp
+        else -> R.string.att_faults
+    }, blockName(a.what), code)
+}
+
+/** A block's name for the line, short («Двигун»). */
+@Composable
+private fun blockName(id: String): String = when (id) {
+    "blk_engine" -> stringResource(R.string.att_blk_engine)
+    "blk_climate" -> stringResource(R.string.mon_src_climate)
+    "blk_uch" -> "UCH"
+    "blk_upc" -> stringResource(R.string.att_blk_upc)
+    else -> ua.megaopen.companion.ui.service.pages.sourceName(id)
 }
 
 /** Where the line leads, in words: the page's own name (strings_shell). */
@@ -87,7 +99,9 @@ fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = M
         .padding(horizontal = if (narrow) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else Dimens.Gap)) {
         Icon(Icons.Filled.Warning, null, tint = tone, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
-        Text(faultsText(a) ?: stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body, maxLines = 1,
+        Text(faultsText(a) ?: stringResource(attentionText(a.kind)), color = Palette.Ink, fontSize = if (narrow) Dimens.Label else Dimens.Body,
+            // two lines where there is no marquee: «Двигун: збережено 2502, генератор» is wider than one beside the page's name
+            maxLines = if (narrow) 1 else 2,
             overflow = if (narrow) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).then(if (narrow) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier))
         if (!narrow) Text(stringResource(destText(a.dest)), color = tone, fontSize = Dimens.Label, maxLines = 1)

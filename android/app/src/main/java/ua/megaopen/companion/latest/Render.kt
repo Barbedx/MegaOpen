@@ -28,11 +28,19 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
         val codes: Snap.Codes? = null, val stopAt: Long? = null,
         /** What the drive's polling recorded (diag/poll/Coverage), and a source's name for a person. */
         val coverage: ua.megaopen.companion.diag.poll.Coverage.Report? = null, val source: (String) -> String = { it },
+        /** The other blocks' codes by their source's id (Poller.otherCodes). */
+        val otherCodes: Map<String, Snap.Codes> = emptyMap(),
     )
 
     fun label(name: String) = words["k.sig.$name"] ?: name
 
     // ---- LATEST.md and a drive's page ------------------------------------------------------
+
+    private fun codeRows(list: List<Snap.Dtc>) = buildString {
+        append("| ${t.code} | ${t.what} | ${t.state} |\n| --- | --- | --- |\n")
+        for (x in list) append("| **${x.code}** | ${cell(x.name.ifBlank { t.noName } + if (x.note.isEmpty()) "" else ". " + x.note)} | ${t.codeState(x.status, x.uds)} |\n")
+        append("\n")
+    }
 
     /** `LATEST.md` at the board's folder. */
     fun latest(p: Page): String = page(p, here = "", root = "", full = true) + "\n" + state(p.at, p.sigs) + "\n"
@@ -77,18 +85,15 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
         when {
             c == null -> append("_${t.noAppCodes}_\n\n")
             c.list.isEmpty() -> append("${t.noCodesAt(clock(c.at))}\n\n")
-            else -> {
-                append("${t.codesAt(clock(c.at))}\n\n| ${t.code} | ${t.what} |\n| --- | --- |\n")
-                for (x in c.list) append("| **${x.code}** | ${cell(x.name)} |\n")
-                append("\n")
-            }
+            else -> append("${t.codesAt(clock(c.at))}\n\n").append(codeRows(c.list))
         }
+        for ((id, o) in p.otherCodes) if (o.list.isNotEmpty()) append("${t.blockCodes(cell(p.source(id)), clock(o.at))}\n\n").append(codeRows(o.list))
         // the board's stop-frame: a snapshot of its moment, never the current codes
         val d = p.diag
         if (d != null && d.dtc.isNotEmpty()) {
             append("### ${t.stopFrame(p.stopAt?.let { stamp(it) })}\n\n")
             append("| ${t.code} | ${t.what} | ${t.status} |\n| --- | --- | --- |\n")
-            for (x in d.dtc) append("| **${x.code}** | ${cell(x.name)} | 0x%02X |\n".format(x.status))
+            for (x in d.dtc) append("| **${x.code}** | ${cell(x.name.ifBlank { t.noName })} | 0x%02X |\n".format(x.status))
             append("\n")
         }
 

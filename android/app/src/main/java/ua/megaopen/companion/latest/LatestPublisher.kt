@@ -41,6 +41,8 @@ class LatestPublisher(
     private val misfires: () -> Flow<MisfireWatch.Event>,
     /** The engine's current codes, the app's poller's last read (null: not read); any thread. */
     private val codes: () -> Snap.Codes?,
+    /** The other blocks' (Poller.otherCodes), by their source's id. */
+    private val otherCodes: () -> Map<String, Snap.Codes>,
     private val outbox: Outbox,
     private val huDevice: String,
     private val huRun: String,
@@ -180,7 +182,7 @@ class LatestPublisher(
             val idx = Index.read(indexFile(device))
             val past = idx.filter { it.id != tr?.id }
             val page = Render.Page(device, now(), sigs.ifEmpty { lastSigs }, diag, tr, past, codes(), stopAt,
-                coverage()?.takeIf { c -> tr != null && c.toMs >= tr.startMs }, source)
+                coverage()?.takeIf { c -> tr != null && c.toMs >= tr.startMs }, source, otherCodes())
             if (sigs.isNotEmpty()) lastSigs = sigs
             val out = LinkedHashMap<String, String>()
             out["LATEST.md"] = render.latest(page)

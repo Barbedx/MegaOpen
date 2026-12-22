@@ -26,6 +26,8 @@ class RenScanHost(
     /** The poller's switch of those values on: a value asked for is read at once. */
     private val watchOn: () -> Unit = {},
     private val say: (String) -> Unit = {},
+    /** What the app knows of each code of a faults reply (FaultWords.describe): the block's request id, the reply. */
+    private val describe: (Int, ByteArray) -> org.json.JSONArray = { _, _ -> org.json.JSONArray() },
 ) {
     @Volatile private var obd: JSONObject? = null
 
@@ -135,6 +137,16 @@ class RenScanHost(
         JSONObject().put("name", it.name).put("tx", it.tx).put("req", it.req).put("byte", it.byte).put("bit", it.bit).put("len", it.len)
     }).toString()
 
+    /** Each code of block [tx]'s faults reply [resp] (hex), as the app knows it: the page shows those pyren's base has not. */
+    fun codes(tx: String, resp: String): String {
+        val id = tx.toIntOrNull(16)
+        val b = ObdReq.hexBytes(resp)
+        return if (id == null || b == null) "[]" else describe(id, b).toString()
+    }
+
+    /** The codes' request of a block pyren reads by flags only, by its DDT file (the UCH: the poller's own), "" none. */
+    fun codesRequest(tx: String): String = ua.megaopen.companion.diag.poll.Blocks.ALL.firstOrNull { it.tx == tx.toIntOrNull(16) }?.dtc.orEmpty()
+
     private fun st(w: WatchRow.Why) = when (w) {
         WatchRow.Why.Bad -> "bad"
         WatchRow.Why.NotRead -> "not_read"
@@ -154,7 +166,7 @@ class RenScanHost(
         const val COMMANDS = false
 
         /** The bridge's contract number; the page refuses another one. */
-        const val VERSION = 2
+        const val VERSION = 3
         const val OBD = "/api/obd"
         const val TIMEOUT_MIN = 100
         const val TIMEOUT_MAX = 5000

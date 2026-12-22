@@ -17,6 +17,23 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — RenScan dropped fault codes without a word (fixed on
+  `fix/hidden-codes`; unit tests and the emulator only).** `readFaults()`
+  skipped (1) a code not in the block's file, (2) a known code whose status
+  type does not fit CLIP's formula, (3) all but the last of several faults with
+  one code (airbag 9031, 9034-9036, ABS 50C3), and took an unparsed reply for
+  an empty list. 2502 is not lost by our conversion: CLIP's own file of this
+  engine (10088, `FG0110088`, S3000 A7, ident A791) has 57 codes and no 2502;
+  the shipped `renscan.rsdb` against `pyrendata_236` over the model's 78 block
+  files: 2439 codes, 0 lost, no text differs. DDT's `S3000_A791` has 71 codes
+  and names it «Alternateur», so the names come from DDT where CLIP has none.
+- **2026-12-22 — 2502 is "present" (`6E`) after every engine stop and `4E`
+  while it runs** (hu-851907, see «Log reviews»): normal, the alternator does
+  not charge. Companion does not count it as present with the engine stopped
+  (`FaultWords.atRest`; only this code).
+- **2026-12-22 — The UCH's block-list row has no code count.** 10019 / 10058
+  are FAILFLAG files (faults as flags, no `17 FF 00` in the base), so the scan
+  has nothing to count; the page asks `17 FF 00` for them on opening.
 - **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file (`feat/roof-read`,
   unit tests and the emulator only).** The file: `UCT_E84_SERIE_3.json` in
   `../ddt-db/ecu.zip`, the base's only one for 74B; it was missed because the
@@ -4346,3 +4363,11 @@ starts after them. Newest at the bottom.
   board logs' other tags, `cap/*` of 1.x, the hu logs of 16-20.12 beyond the
   `poll:` lines. Not a fault review. Next: the first drive after 2026-12-21
   20:12.
+- **2026-12-22 (2502 with the engine stopped)**: Companion's own log only,
+  `hu-851907/2026-12-22`, runs `195900`, `201908`, `205925`; only the `poll:`,
+  `stop-record` and `renscan:` lines. Stops about 20:12:26, 20:52:31, 21:09:12:
+  2502 = `6E` at 20:12:27, 20:52:37, 21:09:26; running, `4E` at 20:34:35,
+  20:58:18, 20:59:26. After the clear at 20:56:31 it was back as `6E` at
+  20:57:18. Not read: the board's logs, the CAN rings, the other lines of
+  these runs. Next review: these runs' other lines, then the runs after
+  `205925`.

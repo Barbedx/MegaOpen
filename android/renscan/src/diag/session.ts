@@ -4,21 +4,46 @@
  */
 import type { Command, DataRef, EcuDef, Fault, Mnemonic, Service } from '../db/ecuDef.ts';
 import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
-import { isPositive, type DiagLink } from './link.ts';
+import { isPositive, negativeText, type DiagLink } from './link.ts';
+import { dtcRequest, faultRecords, type FaultRecord } from './scan.ts';
 
 export interface FaultHit {
-  /** Unique key of the entry: DTC + status (STD_A), DTC + type (STD_B/UDS) or the code (FAILFLAG). */
+  /** Key of the entry: DTC + status (STD_A), DTC + type (STD_B/UDS) or the code (FAILFLAG). */
   key: string;
   fault: Fault;
   /** Failure type text ("open circuit"), may be empty. Read from the fault each time: it follows the language. */
   readonly interpretation: string;
   present: boolean;
-  /** UDS status byte, when there is one. */
+  /** The ECU keeps it in memory. */
+  stored: boolean;
+  /** UDS status byte, when there is one; the ECU's own for a fault shown by its bare record. */
   statusByte: string;
   /** The fault's help lines; with [ownHelps], only those of this failure type. Follows the language too. */
   readonly helps: string[];
   ownHelps: boolean;
+  /** The database has this code. */
+  inBase: boolean;
+  /** What the host knows of it ("this is not a fault: ..."), '' nothing. */
+  note: string;
 }
+
+export interface FaultList {
+  hits: FaultHit[];
+  /** What was not read, '' everything was. */
+  warning: string;
+}
+
+/** What the host says of one record of a "read faults" answer (`MODiag.codes`, in the answer's order). */
+export interface CodeInfo {
+  code: string;
+  /** Its name, '' when the host has none either. */
+  name: string;
+  /** The status' failure type in words, '' none. */
+  kind: string;
+  note: string;
+}
+
+const CUT = 'Відповідь блока неповна: частини кодів тут немає.';
 
 export type ParamType = 'HEX' | 'DEC' | 'ASCII' | 'VIN';
 
@@ -143,6 +168,10 @@ export class EcuSession {
   readonly link: DiagLink;
   /** DTC being looked at; used by services that take the DTC as a parameter. */
   curDtc = '000000';
+  /** The host's word on the records of a "read faults" answer. */
+  codeInfo: (rsp: string) => CodeInfo[] = () => [];
+  /** The list of codes of an ECU the database reads by flags only (`17FF00`), '' none. */
+  extraRequest = '';
 
   constructor(def: EcuDef, link: DiagLink) {
     this.def = def;
@@ -324,6 +353,9 @@ export class EcuSession {
       key,
       fault,
       present: status === 1,
+      stored: status !== 1,
+      inBase: true,
+      note: '',
       statusByte,
       ownHelps: false,
       get interpretation() {
@@ -335,52 +367,98 @@ export class EcuSession {
     };
   }
 
-  async readFaults(): Promise<FaultHit[]> {
+  /** A record the database has no fault for, or none its formulas take: shown as the ECU gave it. */
+  private bare(r: FaultRecord, info: CodeInfo | undefined, known: Fault | undefined, uds: boolean): FaultHit {
+    const st = parseInt(r.status, 16);
+    return {
+      key: r.code + (uds ? r.type : r.status),
+      fault: known ?? {
+        name: r.code, agcdRef: '', codeMR: '', mask: '', label: info?.name ?? '', helps: [], code: r.code,
+        current: [], memorised: [], values: {}, computation: '', mnemos: [],
+        infoComp: '', infoCompMnemos: [], infoPeriod: '', infoPeriodMnemos: [],
+      },
+      interpretation: info?.kind ?? '',
+      present: (st & (uds ? 0x01 : 0x20)) !== 0,
+      stored: (st & (uds ? 0x08 : 0x40)) !== 0,
+      statusByte: r.status,
+      helps: known?.helps ?? [],
+      ownHelps: false,
+      inBase: known !== undefined,
+      note: info?.note ?? '',
+    };
+  }
+
+  /** Every record of a "read faults" answer, in the ECU's order; throws when the answer is not a list of codes. */
+  private listed(type: string, rsp: string): { hits: FaultHit[]; whole: boolean } {
+    const got = faultRecords(type, rsp);
+    if (!got) {
+      throw new Error(!rsp ? 'блок не відповів на запит кодів' : rsp.startsWith('7F') ? `блок не віддав коди: ${negativeText(rsp)}` : `відповідь блока не розібрано: ${rsp}`);
+    }
+    const uds = type !== 'STD_A';
+    const infos = this.codeInfo(rsp);
+    const hits = got.records.map((r, i) => {
+      const synthetic = uds ? `5902FF${r.code}${r.type}${r.status}` : `5701${r.code}${r.status}`;
+      const src: ValueSource = (n) => dtcMnemonicHex(this.def.mnemonics[n], synthetic);
+      // Several faults of one code: the one whose formula takes this status; the last wins, as in pyren.
+      for (const fault of [...(this.def.variants[r.code] ?? [])].reverse()) {
+        const h = this.hit(fault, r.code + (uds ? r.type : r.status), uds ? r.status : '', src, false);
+        if (!h) continue;
+        if (uds && h.interpretation) h.ownHelps = true;
+        h.note = infos[i]?.note ?? '';
+        return h;
+      }
+      return this.bare(r, infos[i], this.def.faults[r.code], uds);
+    });
+    return { hits, whole: got.whole };
+  }
+
+  /**
+   * Every fault the ECU gives. Throws when it gave no list: an empty list means the ECU said there is
+   * nothing. `warning`: a part was not read.
+   */
+  async readFaults(): Promise<FaultList> {
     const type = this.def.info.stdType;
     this.link.clearCache();
     const out: FaultHit[] = [];
 
     if (type === 'FAILFLAG') {
       const faults = Object.values(this.def.faults).sort((a, b) => a.code.localeCompare(b.code));
+      const values = new Map<string, string | null>();
       for (const fault of faults) {
-        const names = [...fault.mnemos, ...fault.infoPeriodMnemos, ...fault.infoCompMnemos];
-        const values = new Map<string, string | null>();
-        for (const n of new Set(names)) values.set(n, await this.mnemonic(n));
-        // A flag that cannot be read counts as "no fault", as in pyren.
+        for (const n of new Set([...fault.mnemos, ...fault.infoPeriodMnemos, ...fault.infoCompMnemos])) {
+          if (!values.has(n)) values.set(n, await this.mnemonic(n));
+        }
+        // A flag that cannot be read is not a fault, as in pyren; it is told in the warning.
         const h = this.hit(fault, fault.code, '', (n) => values.get(n) ?? '00', true);
         if (h) out.push(h);
       }
-      return out;
+      const unread = [...values.values()].filter((v) => v === null).length;
+      const warnings = unread ? [`Не прочитано ознак несправностей: ${unread} із ${values.size}.`] : [];
+      let listed = false;
+      if (this.extraRequest) {
+        const rsp = await this.link.slow(() => this.link.request(this.extraRequest, { cache: false }));
+        try {
+          const l = this.listed('STD_A', rsp);
+          out.push(...l.hits);
+          listed = true;
+          if (!l.whole) warnings.push(CUT);
+        } catch (e) {
+          warnings.push(`Список кодів не прочитано: ${(e as Error).message}.`);
+        }
+      }
+      if (!listed && unread === values.size) throw new Error('блок не віддав жодної ознаки несправностей');
+      return { hits: out, warning: warnings.join(' ') };
     }
 
     const m = this.def.mnemonics[this.def.dtcMnemo];
-    if (!m) return out;
     let rsp = '';
     await this.link.slow(async () => {
-      for (const sid of m.serviceIds) {
-        const s = this.def.services[sid];
-        if (s) rsp = (await this.execService(s, '', false)).response;
-      }
+      const services = (m?.serviceIds ?? []).map((sid) => this.def.services[sid]).filter((s) => s !== undefined);
+      for (const s of services) rsp = (await this.execService(s, '', false)).response;
+      if (services.length === 0) rsp = await this.link.request(dtcRequest(type), { cache: false });
     });
-    if (!rsp || !rsp.startsWith(m.positive.toUpperCase()) || rsp.length < 4) return out;
-
-    const udsLike = type !== 'STD_A';
-    const step = udsLike ? 8 : 6;
-    const prefix = udsLike ? '5902FF' : '5701';
-    let rest = rsp.slice(udsLike ? 6 : 4);
-    let left = udsLike ? Infinity : parseInt(rsp.slice(2, 4), 16);
-    for (; rest.length >= step && left > 0; rest = rest.slice(step), left--) {
-      const code = rest.slice(0, 4);
-      const fault = this.def.faults[code];
-      if (!fault) continue;
-      const synthetic = prefix + rest;
-      const src: ValueSource = (n) => dtcMnemonicHex(this.def.mnemonics[n], synthetic);
-      const h = this.hit(fault, code + rest.slice(4, 6), udsLike ? rest.slice(6, 8) : '', src, false);
-      if (!h) continue;
-      if (udsLike && h.interpretation) h.ownHelps = true;
-      out.push(h);
-    }
-    return out;
+    const l = this.listed(type, rsp);
+    return { hits: l.hits, warning: l.whole ? '' : CUT };
   }
 
   // --- commands -------------------------------------------------------------------------

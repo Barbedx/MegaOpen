@@ -92,18 +92,20 @@ describe('EcuSession', () => {
     expect(readDataRef(def, refs[0], { hex: await s.read(refs) })?.text).toBe('34');
   });
 
-  it('reads STD_A faults: skips unknown and inactive ones, tells present from memorised', async () => {
-    // 4 entries: 0101 present/open, 0102 status 0 (ignored), 0999 unknown, 0102 memorised
+  it('reads STD_A faults: every record is there, the unknown and the inactive too; tells present from memorised', async () => {
+    // 4 entries: 0101 present/open, 0102 status 0 (neither present nor stored), 0999 unknown, 0102 memorised
     const link = new DemoLink({ '17FF00': '5704 0101C0 010200 0999FF 010240' });
-    const hits = await new EcuSession(def, link).readFaults();
+    const { hits, warning } = await new EcuSession(def, link).readFaults();
+    expect(warning).toBe('');
     expect(hits.map((h) => [h.key, h.fault.label, h.present, h.interpretation])).toEqual([
       ['0101C0', 'SENSOR', true, ''],
+      ['010200', 'VALVE', false, ''],
+      ['0999FF', '', true, ''],
       ['010240', 'VALVE', false, ''],
     ]);
     const link2 = new DemoLink({ '17FF00': '5701 010142' });
-    const [h] = await new EcuSession(def, link2).readFaults();
+    const [h] = (await new EcuSession(def, link2).readFaults()).hits;
     expect([h.present, h.interpretation]).toEqual([false, 'SHORT']);
-    expect(await new EcuSession(def, new DemoLink({ '17FF00': '7F1712' })).readFaults()).toEqual([]);
   });
 
   it('reads memorised values with the fault code in the request', async () => {
@@ -124,8 +126,11 @@ describe('EcuSession', () => {
       nodeXml,
     );
     const link = new DemoLink({ '1902FF': '5902FF 010102C9 01020008' });
-    const hits = await new EcuSession(udsDef, link).readFaults();
-    expect(hits.map((h) => [h.key, h.present, h.statusByte, h.interpretation])).toEqual([['010102', true, 'C9', 'SHORT']]);
+    const { hits } = await new EcuSession(udsDef, link).readFaults();
+    expect(hits.map((h) => [h.key, h.present, h.statusByte, h.interpretation])).toEqual([
+      ['010102', true, 'C9', 'SHORT'],
+      ['010200', false, '08', ''],
+    ]);
     expect(udsStatusBits('09')).toEqual(['confirmedDTC', 'testFailed']);
   });
 
@@ -303,7 +308,7 @@ describe('scanCar', () => {
 describe('a fault read before a language change', () => {
   it('says its failure type in the language the definition has now', async () => {
     const def = buildEcuDef(info({}), FG, SG_A, {}, nodeXml);
-    const [h] = await new EcuSession(def, new DemoLink({ '17FF00': '5701 010142' })).readFaults();
+    const [h] = (await new EcuSession(def, new DemoLink({ '17FF00': '5701 010142' })).readFaults()).hits;
     const values = def.faults['0101'].values;
     const key = Object.keys(values).find((k) => values[k] === 'SHORT')!;
     values[key] = 'КОРОТКЕ ЗАМИКАННЯ';

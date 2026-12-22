@@ -14,11 +14,12 @@
     <string name="att_no_media">Немає доступу до медіа</string>
     <string name="att_no_mic">Немає мікрофона для ритму</string>
     <string name="att_update">Є оновлення</string>
-    <string name="att_faults">%1$s: несправностей зараз %2$d</string>
-    <string name="att_faults_now_stored">%1$s: несправностей зараз %2$d, збережених %3$d</string>
-    <string name="att_faults_nolamp">%1$s: присутніх без лампи %2$d</string>
-    <string name="att_faults_nolamp_stored">%1$s: присутніх без лампи %2$d, збережених %3$d</string>
-    <string name="att_faults_stored">%1$s: збережені коди %2$d</string>
+    <string name="att_faults">%1$s: несправність %2$s</string>
+    <string name="att_faults_nolamp">%1$s: зараз, без лампи %2$s</string>
+    <string name="att_faults_stored">%1$s: збережено %2$s</string>
+    <string name="att_faults_more">і ще %1$d</string>
+    <string name="att_blk_engine">Двигун</string>
+    <string name="att_blk_upc">Запобіжники</string>
     <string name="att_not_scanned">Авто не скановано: відкрийте Діагностику</string>
     <string name="att_no_token">Хмара: нема токена, логи не йдуть</string>
 

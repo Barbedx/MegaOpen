@@ -59,8 +59,8 @@ class Poller(
     ids: () -> Set<String> = { emptySet() },
     /** The app's settings are read (Settings.Values.loaded): only then is poll.json's old «on» moved. */
     private val settingsLoaded: () -> Boolean = { true },
-    /** The engine's code [Int] named by its DDT file's `17FF00` list; null unknown. */
-    private val engineDtcName: (Int) -> String? = { null },
+    /** A code (four hex digits) of the block at a request id, named by its DDT file (DdtCodes); null unknown. */
+    private val dtcName: (Int, String) -> String? = { _, _ -> null },
     /** 0x60D: acc and ignition off (Sig.keyOff): nothing is sent (#469: the polls kept the bus awake). */
     private val keyOff: () -> Boolean = { false },
     /** The board's HELLO_ACK of the session that is up (its boot number, its uptime then): the start's marks. */
@@ -137,6 +137,9 @@ class Poller(
     // the drive, by the engine: it ran, it stopped at, its table is out; the board's boot it was on
     private var ran = false
     private var sawStopped = false
+    /** The engine was not running when its speed was last known (the bus asleep after it keeps that); false: running, or never known. */
+    @Volatile var engineStopped = false
+        private set
     private var stoppedAt = 0L
     private var reportDone = true
     private var boot = -1L
@@ -156,7 +159,9 @@ class Poller(
 
     private fun block(def: Blocks.Def) =
         BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }.also { c ->
-            if (def === Blocks.ENGINE) c.ddtName = { code -> code.toIntOrNull(16)?.let(engineDtcName) }
+            c.ddtName = { code -> dtcName(def.tx, code) }
+            c.engineStopped = { engineStopped }
+            c.uk = roofText.uk
         }
 
     /** The car is scanned (its file is there): else no block is polled, and Overview says so. */
@@ -199,6 +204,10 @@ class Poller(
         for (c in sched.clients) if (c is BlockClient) c.onFreeze = { code, hex -> say("poll: ${c.id} freeze frame of $code: $hex") }
     }
 
+    /** The other blocks' codes, each block's last read by its source's id; a block not read since the link's start is not in it. */
+    fun otherCodes(): Map<String, ua.megaopen.companion.latest.Snap.Codes> =
+        sched.clients.filter { it is BlockClient && it !== engineCodes }.mapNotNull { c -> (c as BlockClient).current()?.let { c.id to it } }.toMap()
+
     private fun ecuOf(c: PollClient) = c.ecu?.let { "%03X".format(it) } ?: "-"
 
     /** The drive's table now: to the log, the file and whoever shows it. */
@@ -221,6 +230,7 @@ class Poller(
     private fun drive(now: Long) {
         val r = rpm() ?: return
         val running = r > EngineWatchClient.RUNNING_RPM
+        engineStopped = !running
         if (!running) sawStopped = true
         if (running && !ran) {
             ran = true
@@ -383,7 +393,7 @@ class Poller(
             val b = hello()?.boot ?: -1L
             if (b != boot) {
                 if (!reportDone) report()
-                boot = b; ran = false; sawStopped = false; stoppedAt = 0L
+                boot = b; ran = false; sawStopped = false; engineStopped = false; stoppedAt = 0L
                 coverage.start(wall()); reportDone = false
                 readOnBoot.clear()
                 events.newBoot()

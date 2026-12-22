@@ -176,6 +176,8 @@ function fakeBridge(answer: (what: string, tx: string, hex: string) => Record<st
     watch: () => '{"st":"ok","name":"x"}',
     unwatch: () => true,
     watched: () => '[]',
+    codes: () => '[]',
+    codesRequest: () => '',
   };
   return { port: companionPort(bridge, host), seen, host };
 }

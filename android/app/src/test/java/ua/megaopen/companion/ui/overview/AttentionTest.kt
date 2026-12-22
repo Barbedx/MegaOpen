@@ -30,21 +30,21 @@ class AttentionTest {
 
     /** A block with fault codes: said with its name and count, and the line leads to «Діагностика» on that block. */
     @Test fun aBlocksFaults() {
-        val f = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0")
+        val f = BlockFaults("blk_engine", 2, "7E0")
         val a = attention(up, all, s, idle, false, faults = f)!!
         assertEquals(Attention.Kind.Faults, a.kind)
         assertEquals(Dest.Service(ServicePage.Diagnostics), a.dest)
-        assertEquals(listOf("ВПОРСКУВАННЯ", 2, "7E0"), listOf(a.what, a.count, a.block))
+        assertEquals(listOf("blk_engine", 2, "7E0"), listOf(a.what, a.count, a.block))
         assertEquals(Attention.Kind.NoBoard, attention(State.Waiting, all, s, idle, false, faults = f)?.kind)
         assertEquals(Attention.Kind.Faults, attention(up, Permissions.Status(emptySet()), s, idle, true, journalPending = true, faults = f)?.kind)
     }
 
     /** Codes only stored (no fault there now, no lamp) are said quietly; one there now is a fault (owner, 2026-12-20). */
     @Test fun storedCodesAreNotFaultsNow() {
-        val stored = attention(up, all, s, idle, false, faults = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 0))!!
+        val stored = attention(up, all, s, idle, false, faults = BlockFaults("blk_engine", 2, "7E0", now = 0))!!
         assertTrue(stored.storedOnly)
         assertEquals(listOf(2, 0), listOf(stored.count, stored.now))
-        val now = attention(up, all, s, idle, false, faults = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 1))!!
+        val now = attention(up, all, s, idle, false, faults = BlockFaults("blk_engine", 2, "7E0", now = 1))!!
         assertEquals(Attention.Kind.Faults, now.kind)
         assertTrue(!now.storedOnly)
         assertEquals(1, now.now)
@@ -53,7 +53,7 @@ class AttentionTest {
 
     /** Form #514: there now without the lamp is yellow, «present, no lamp»; red with the lamp or two minutes there. */
     @Test fun presentWithoutTheLampIsNotRed() {
-        val f = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0", now = 1)
+        val f = BlockFaults("blk_engine", 2, "7E0", now = 1)
         val a = attention(up, all, s, idle, false, faults = f)!!
         assertTrue(a.noLamp && !a.red && !a.storedOnly)
         assertTrue(attention(up, all, s, idle, false, faults = f.copy(lamp = true))!!.red)

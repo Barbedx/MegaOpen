@@ -1,11 +1,11 @@
 /**
  * The bridge MegaOpen Companion gives the page it hosts (its «Діагностика» tab): `window.MODiag`,
  * strings and numbers only. A call that takes time carries an id and is answered through
- * `window.__moDiag(id, json)`. Contract version 2 (docs/design/renscan-in-companion.md in MegaOpen).
+ * `window.__moDiag(id, json)`. Contract version 3 (docs/design/renscan-in-companion.md in MegaOpen).
  */
 import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
 
 /** What Companion exposes. */
 export interface MODiag {
@@ -39,6 +39,10 @@ export interface MODiag {
   watch(json: string): string;
   /** Stop reading the value named `name`; false: there is none. */
   unwatch(name: string): boolean;
+  /** What the app knows of each code of a "read faults" answer (hex) of block `tx`: CodeInfo[] as JSON, in the answer's order. */
+  codes(tx: string, resp: string): string;
+  /** The request that lists the codes of a block pyren reads by flags only ("17FF00"), '' none. */
+  codesRequest(tx: string): string;
   /** The values read constantly, JSON: [{name, tx, req, byte, bit, len}]. */
   watched(): string;
 }

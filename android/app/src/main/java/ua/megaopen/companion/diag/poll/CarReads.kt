@@ -84,7 +84,7 @@ object CarReads {
     /**
      * The codes of a faults reply, four hex digits each: `57 N` then N x (code, status) for
      * `17 FF 00` (pyren's STD_A); `59 02 mask` then (code, type, status) each for `19 02 AF`
-     * (STD_B, UDS). null: not such a reply.
+     * (STD_B, UDS). null: not such a reply, or records promised and none whole (never "no codes").
      */
     fun dtcCodes(r: ByteArray): List<String>? {
         val (at, size) = when {
@@ -96,7 +96,7 @@ object CarReads {
         return (0 until n).mapNotNull { i ->
             val p = at + size * i
             if (p + size > r.size) null else "%02X%02X".format(u(r, p), u(r, p + 1))
-        }
+        }.takeIf { it.isNotEmpty() || n == 0 && (size == 3 || r.size == at) }
     }
 
     /**

@@ -7,6 +7,7 @@ import ua.megaopen.companion.ddt.WatchRow
 import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
+import ua.megaopen.companion.diag.FaultWords
 import java.text.Normalizer
 
 /**
@@ -42,6 +43,8 @@ abstract class PollClient(val id: String, val ecu: Int?) {
     open val dtcNow: Int? get() = null
     /** Of [dtcNow], those there now in every read for [BlockClient.LONG_MS] or more. */
     open val dtcNowLong: Int? get() = null
+    /** [dtc]'s codes with their names. */
+    protected open val faults: List<Sources.Code> get() = emptyList()
 
     /** The request due at [now], or null. The scheduler sends what it gets (the engine watch counts it out). */
     abstract fun due(now: Long): DiagReq?
@@ -70,7 +73,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         return Sources.Source(
             id = id, ecu = ecu?.let { "%03X".format(it) }, on = on,
             intervalMs = if (p != null) intervalMs else null, intervals = p?.offered ?: emptyList(),
-            warn = warn, dtc = dtc, dtcNow = dtcNow, dtcNowLong = dtcNowLong, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
+            warn = warn, dtc = dtc, dtcNow = dtcNow, dtcNowLong = dtcNowLong, codes = faults, state = state, agoMs = lastOkAt?.let { now - it }, fps = null, signals = signals,
             why = lastWhy.takeIf { state == "refused" && it.isNotBlank() },
             reqPerS = rate(now), replyMs = replyMs,
         )
@@ -686,6 +689,8 @@ class BlockClient(
 ) : PollClient(PollConfig.block(def.key), def.tx) {
     /** A code's name from the block's DDT file (`17FF00`'s code list), for one the car file leaves unnamed. */
     var ddtName: (String) -> String? = { null }
+    /** The engine was last seen not running (Poller): `2502` is then as it should be (FaultWords.atRest). */
+    var engineStopped: () -> Boolean = { false }
     private var identDone = false
     /** «Фонове читання» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
     var idsOk: () -> Boolean = { true }
@@ -745,6 +750,12 @@ class BlockClient(
     /** Since when each code has been there now in every read (a read without it forgets it). */
     private val presentSince = HashMap<String, Long>()
     @Volatile private var nowLong: Int? = null
+    /** The last read's different codes: there now, and for [LONG_MS]. */
+    private class Seen(val code: String, val now: Boolean, val long: Boolean)
+    @Volatile private var seen: List<Seen> = emptyList()
+    override val faults get() = seen.map {
+        Sources.Code(it.code, name(it.code).orEmpty(), it.now, it.long, it.now && FaultWords.atRest(def.tx, it.code, engineStopped()), FaultWords.noFault(def.tx, it.code))
+    }
 
     private val ident = DiagReq(def.tx, bytes(0x21, 0x80))
     private var codesReq = DiagReq(def.tx, bytes(0x17, 0xFF, 0x00))
@@ -752,7 +763,7 @@ class BlockClient(
 
     override fun reset(now: Long) {
         identDone = !def.ident; nextAt = now; slow = 0; count = null; nowCount = null; nowLong = null; presentSince.clear()
-        ses = false; opened = false; codes = emptyList(); statuses = emptyList()
+        ses = false; opened = false; codes = emptyList(); statuses = emptyList(); seen = emptyList()
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
         moreWant.clear(); moreOut = null
@@ -867,9 +878,12 @@ class BlockClient(
             ok(now); slow = 0; count = n; sig.put(def.signal, n)
             val present = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.toSet()
             nowCount = present.size
-            presentSince.keys.retainAll(present)
-            for (c in present) presentSince.putIfAbsent(c, now)
+            // the time a code is there because the engine does not run is not counted
+            val counted = present.filterTo(HashSet()) { !FaultWords.atRest(def.tx, it, engineStopped()) }
+            presentSince.keys.retainAll(counted)
+            for (c in counted) presentSince.putIfAbsent(c, now)
             nowLong = presentSince.values.count { now - it >= LONG_MS }
+            seen = list.distinct().map { c -> Seen(c, c in present, presentSince[c]?.let { now - it >= LONG_MS } == true) }
             if (def.freeze) for (c in list.distinct()) if (freezeAsked.add(c) && freezeWant.size < FREEZE_MAX) freezeWant.addLast(c)
             codes = list
             statuses = st
@@ -895,8 +909,12 @@ class BlockClient(
     /** The codes of the last read, named by the car file, and when ([readAt]); null: none read since the reset. */
     fun current(): ua.megaopen.companion.latest.Snap.Codes? {
         if (count == null) return null
-        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.mapIndexed { i, c -> ua.megaopen.companion.latest.Snap.Dtc(c, name(c).orEmpty(), statuses.getOrElse(i) { 0 }) })
+        return ua.megaopen.companion.latest.Snap.Codes(readAt, codes.mapIndexed { i, c -> ua.megaopen.companion.latest.Snap.Dtc(c, name(c).orEmpty(), statuses.getOrElse(i) { 0 }, uds, note(c, statuses.getOrElse(i) { 0 })) })
     }
+
+    /** What is known of code [c] as it stands ("the engine is stopped: as it should be"), in LATEST.md's language. */
+    var uk = true
+    private fun note(c: String, status: Int) = FaultWords.note(def.tx, c, CarReads.dtcPresent(status, uds), engineStopped(), uk)
 
     /** When [codes] were read (wall clock). */
     @Volatile var readAt = 0L
@@ -909,7 +927,8 @@ class BlockClient(
 
     /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
     fun name(c: String): String? {
-        val car = block()?.names?.get(c)
+        val car = block()?.names?.get(c)?.ifBlank { null }
+        if (car != null && def.more.isEmpty()) return car
         val ddt = ddtName(c)
         // a block read by its DDT file ([Blocks.Def.more]): that file's name, behind the dealer's number
         if (def.more.isNotEmpty() && ddt != null) return listOfNotNull(car?.substringBefore(' ')?.takeIf { it.startsWith("DF") }, ddt).joinToString(" ")

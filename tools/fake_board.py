@@ -119,13 +119,13 @@ class Session:
 
     def diag_req(self, chan, p):
         """DIAG_REQ (mo-protocol-2.0.md §10): the engine (0x7E0) answers its session, its ident and
-        `17 FF 00` with two codes (0235, 0300); any other ECU is silent (status 2, timeout)."""
+        `17 FF 00` with --codes (0235, 0300); any other ECU is silent (status 2, timeout)."""
         tx, _rx, _timeout, n = struct.unpack("<IIHH", p[:12])
         req = p[12:12 + n]
         reply = None
         if tx == 0x7E0:
             if req == b"\x17\xFF\x00":
-                reply = bytes.fromhex("5702023520030060")
+                reply = bytes.fromhex(self.args.codes)
             elif req[:1] == b"\x10":
                 reply = bytes([0x50]) + req[1:2]
             elif req == b"\x21\x80":
@@ -228,6 +228,7 @@ def main():
     ap.add_argument("--last-words", default="fake board: the run before ended cleanly")
     ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
+    ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")
     args = ap.parse_args()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

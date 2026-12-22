@@ -20,7 +20,8 @@ object Snap {
         val value: Double?, val ageMs: Long?, val src: Char, val car: Boolean, val origin: String,
     )
 
-    data class Dtc(val code: String, val name: String, val status: Int)
+    /** [uds]: the status byte is a UDS one (CarReads.dtcPresent). [note]: what the app knows of the code as it stands (FaultWords.note). */
+    data class Dtc(val code: String, val name: String, val status: Int, val uds: Boolean = false, val note: String = "")
 
     /** The engine's codes as the app's poller read them last ([at], wall clock): the current ones. */
     data class Codes(val at: Long, val list: List<Dtc>)

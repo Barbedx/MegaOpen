@@ -19,7 +19,7 @@ export interface CarEcu {
   rx: string;
   brp: string;
   stdType: string;
-  /** Number of stored faults seen during the scan, or "N/A". */
+  /** The different fault codes last read, "?" when they could not be read, or "N/A". */
   dtc: string;
   /** The identification answers the scan matched this ECU by: request -> response. */
   ids?: Record<string, string>;
@@ -139,11 +139,39 @@ export function pollData(
   return { title, dtcReq: dtcRequest(def.info.stdType), lang, names };
 }
 
-/** Number of stored faults from the answer to the standard "read faults" request. */
+/** One record of a "read faults" answer: the code (4 hex digits), the UDS failure type ('' for STD_A), the status byte. */
+export interface FaultRecord {
+  code: string;
+  type: string;
+  status: string;
+}
+
+/**
+ * The records of a "read faults" answer: `57 N (code, status)*` (STD_A), `59 02 mask (code, type, status)*`.
+ * null: not such an answer (no answer, a refusal, records promised and none there): never "no faults".
+ * `whole`: every record the ECU promised is there.
+ */
+export function faultRecords(stdType: string, rsp: string): { records: FaultRecord[]; whole: boolean } | null {
+  const uds = stdType !== 'STD_A';
+  const head = uds ? 6 : 4;
+  const step = uds ? 8 : 6;
+  if (!rsp.startsWith(uds ? '59' : '57') || rsp.length < head) return null;
+  const body = rsp.slice(head);
+  const want = uds ? Math.ceil(body.length / step) : parseInt(rsp.slice(2, 4), 16);
+  const records: FaultRecord[] = [];
+  for (let i = 0; i < want && (i + 1) * step <= body.length; i++) {
+    const r = body.slice(i * step, (i + 1) * step);
+    records.push({ code: r.slice(0, 4), type: uds ? r.slice(4, 6) : '', status: r.slice(-2) });
+  }
+  if (want > 0 && records.length === 0) return null;
+  return { records, whole: records.length === want };
+}
+
+/** The different codes in the answer to the standard "read faults" request; '?': not read. */
 export function dtcCount(stdType: string, rsp: string): string {
   if (stdType === 'FAILFLAG') return 'N/A';
-  if (stdType === 'STD_A') return rsp.startsWith('57') && rsp.length >= 4 ? String(parseInt(rsp.slice(2, 4), 16)) : '0';
-  return rsp.startsWith('59') && rsp.length > 6 ? String(Math.floor((rsp.length - 6) / 8)) : '0';
+  const got = faultRecords(stdType, rsp);
+  return got ? String(new Set(got.records.map((r) => r.code)).size) : '?';
 }
 
 export const dtcRequest = (stdType: string) => (stdType === 'STD_A' ? '17FF00' : stdType === 'FAILFLAG' ? '' : '1902AF');
@@ -179,7 +207,7 @@ export async function scanCar(
     const key = [c.bus, info.dst, c.tx, info.startDiagReq, info.stdType, info.protocol].join('|');
     let got = answers.get(key);
     if (!got) {
-      got = { responses: new Map(), dtc: '0' };
+      got = { responses: new Map(), dtc: '?' };
       answers.set(key, got);
       let alive = true;
       if (c.bus === 'can') {
