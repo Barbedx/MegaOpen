@@ -24,11 +24,23 @@ where.
   E84. This car's block, mo-4580 boot 2155, 2026-12-16 16:09:35: `21 80` ->
   diag 4, supplier 330, soft 0005, version 0004 (the file lists 0000..0002, so
   the version is not an exact match), `17 FF 00` -> `57 00` (inside `10 C0`).
+  With no session this block refuses `17 FF 00` (`7F 80`; mo-4580 boot 2188,
+  2026-12-22 20:12:29, 2.0.15), though the file does not deny it: the pass then
+  goes on inside `10 C0`. Released in 2.0.16, its values but the codes marked
+  "not checked on the car yet", the raw `21 0F` / `21 04` in the app's log.
   Before, only `17 FF 00` was asked; now twice a drive `17 FF 00`, `21 0F`,
   `10 C0`, `21 04`. Owed on the car: that `21 0F` and `21 04` answer, that a set
   bit of `21 0F` means "met" (only the items' names say so) and is the state now
   (DDT's request is «Last Error», its screen «Current Error»), and what makes
   «Roof Cycles without Error» start over.
+- **2026-12-22 — A Companion-only release hides the last board image from an
+  older board.** `Releases.plan` looks only at the newest release: a board on
+  2.0.9 is told "up to date" once 2.0.16 (no image) is Latest, though 2.0.15 has
+  one. The car is on 2.0.15 already (HELLO, 22.12 19:59:00), so nothing is lost
+  now. `android/.../update/Releases.kt`.
+- **2026-12-22 — After the stop the steering (742) and the UPC (74D) were
+  silent.** mo-4580, 2.0.15, run-20261222-195900: `blk_dae backoff timeout`
+  20:12:28.9, `blk_upc backoff timeout` 20:12:30.0, one ask each. Cause not looked for.
 - **2026-12-22 — The diagnostic page does not decode the roof's replies.**
   `web/diag/data/ddt.json` is cut from `DdtIdent.CAR`, which has no roof slot
   (`61 04` / `61 0F` of 0x76B are in the CAN ring). Found on `feat/roof-read`,

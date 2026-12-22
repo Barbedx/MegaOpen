@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.16] - 2026-12-22
+
+Companion only: the board stays on 2.0.15 (no board image in this release).
+
+### Added
+- **The roof block (UCT, 0x74B) by its own DDT file** (`UCT_E84_SERIE_3`), in Сервіс › «Фонове читання» › «Дах (UCT)»: each fault code by name, there now or stored; the conditions of a roof movement that are not met; the block's mode and its global error; the roof's cycles without an error. Read twice a drive, at its start before the car moves and after the engine stops: `17 FF 00`, `21 0F`, `10 C0`, `21 04`, reads only. The conditions, the mode, the global error and the cycles are marked «ще не перевірено на машині»: the car's block is version 0004, the file describes 0000-0002.
+- **The roof's read in the log**, with the raw replies of `21 0F` and `21 04` (`poll: blk_roof read: ... raw 210F: ...`), to check the values after a drive.
+
+### Fixed
+- **The roof's fault codes were not read in the car** (2.0.15, 22.12 20:12:29: `17 FF 00` refused with `7F 17 80`, not in this session): the read is asked again after a plain `10 C0`.
+
 ## [2.0.15] - 2026-12-22
 
 Board and Companion: both change (the board in the car is on 2.0.9; Companion updates it over USB). In short:

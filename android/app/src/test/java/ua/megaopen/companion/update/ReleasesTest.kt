@@ -110,6 +110,17 @@ class ReleasesTest {
         assertTrue(noBoard.nothing)
     }
 
+    /** 2.0.16 is Companion only: a board on 2.0.15 is up to date, before the app's update and after it. */
+    @Test fun aCompanionOnlyReleaseLeavesTheBoardAlone() {
+        val list = JSONArray()
+            .put(fwRel("v2.0.16", false, "megaopen-companion-2.0.16.apk", "SHA256SUMS"))
+            .put(fwRel("v2.0.15", false, "megaopen-companion-2.0.15.apk", "megaopen-t2can-2.0.15.bin", "SHA256SUMS"))
+        val before = Releases.plan(list, false, Releases.mine("2.0.15", "v2.0.15"), "t2can", "v2.0.15")!!
+        assertEquals("v2.0.16", before.app!!.tag); assertNull(before.board)
+        val after = Releases.plan(list, false, Releases.mine("2.0.16", "v2.0.16"), "t2can", "v2.0.15")!!
+        assertTrue(after.nothing)
+    }
+
     @Test fun theAppsLineNamesAMissingOne() {
         assertEquals("tablet apps: com.syu.ms 1.0 (190000000), com.syu.canbus absent",
             ua.megaopen.companion.board.DeviceInfo.apps(listOf("com.syu.ms" to "1.0 (190000000)", "com.syu.canbus" to null)))

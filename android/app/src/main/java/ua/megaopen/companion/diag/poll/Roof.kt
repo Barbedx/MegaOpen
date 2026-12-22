@@ -22,10 +22,13 @@ object Roof {
     /**
      * One pass at [atMs] (wall clock). [unmet]: the conditions not met, by DDT's names; [mode]: the
      * mode's number in DDT's list. Null: that read gave nothing ([missed]: the request and why).
+     * [raw]: the whole replies in hex, by request: the car's block is version 0004, the file describes
+     * 0000..0002, so the log keeps the bytes to check the cut values against.
      */
     data class Read(
         val atMs: Long, val codes: List<Code>, val unmet: List<String>?,
         val mode: Int?, val error: Boolean?, val cycles: Int?, val missed: Map<String, String> = emptyMap(),
+        val raw: Map<String, String> = emptyMap(),
     ) {
         /** The log's line, every pass. */
         fun line(t: RoofText): String = "poll: blk_roof read: " + listOf(
@@ -33,7 +36,8 @@ object Roof {
             "mode " + (mode?.let(t::mode) ?: "?"),
             "global error " + when (error) { null -> "?"; true -> "yes"; false -> "no" },
             "conditions not met: " + (unmet?.let { u -> if (u.isEmpty()) "none" else u.joinToString("; ", transform = t::unmet) } ?: "?"),
-        ).joinToString(", ") + missed.entries.joinToString("") { ", ${it.key} not read (${it.value})" }
+        ).joinToString(", ") + missed.entries.joinToString("") { ", ${it.key} not read (${it.value})" } +
+            raw.entries.joinToString("") { ", raw ${it.key}: ${it.value}" }
     }
 
     /** [replies]: request -> the positive reply; [reads]: the file's requests. */
@@ -51,6 +55,7 @@ object Roof {
             error = raw(GENERAL, "Global Error")?.let { it != 0 },
             cycles = raw(GENERAL, "Roof Cycles without Error"),
             missed = missed,
+            raw = replies.mapValues { (_, b) -> b.joinToString("") { "%02X".format(it.toInt() and 0xFF) } },
         )
     }
 }

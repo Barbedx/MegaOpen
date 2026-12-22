@@ -131,7 +131,7 @@ class RoofTest {
         val r = read(c)
         assertNull(r.cycles); assertEquals(emptyList<String>(), r.unmet)
         assertEquals(mapOf("2104" to "7F 22"), r.missed)
-        assertEquals("poll: blk_roof read: cycles without error ?, mode ?, global error ?, conditions not met: none, 2104 not read (7F 22)", r.line(uk))
+        assertEquals("poll: blk_roof read: cycles without error ?, mode ?, global error ?, conditions not met: none, 2104 not read (7F 22), raw 210F: 610FFFFFFFFF", r.line(uk))
         assertEquals("live", c.state)
     }
 
@@ -139,6 +139,40 @@ class RoofTest {
     @Test fun aReadThatWantsASessionGetsItOnce() {
         val asked = run(client()) { q -> when (q.hex) { "17FF00" -> ok("5700"); "10C0" -> ok("50C0"); else -> DiagReply.Negative(0x80) } }
         assertEquals(listOf("17FF00", "210F", "10C0", "210F", "2104", "10C0", "2104"), asked)
+    }
+
+    /** This car's block (mo-4580, 2026-12-22 20:12:29, 2.0.15): `17 FF 00` with no session gave `7F 17 80`; the whole pass goes in one. */
+    @Test fun theCodesRefusedOutsideASessionAreReadInOne() {
+        var passes = 0
+        val c = client { passes++ }
+        var open = false
+        val asked = run(c) { q -> when {
+            q.hex == "10C0" -> { open = true; ok("50C0") }
+            !open -> DiagReply.Negative(0x80)
+            q.hex == "17FF00" -> ok("5700")
+            q.hex == "210F" -> ok("610F1F0F7F03")
+            else -> ok(general("00", "04", "0123"))
+        } }
+        assertEquals(listOf("17FF00", "10C0", "17FF00", "210F", "2104"), asked)
+        assertEquals(1, passes); assertEquals("live", c.state); assertEquals(0, c.dtc)
+        assertEquals(0x123, read(c).cycles)
+    }
+
+    /** The log has the whole replies, a cut one too: the car's block is 0004, the file 0000..0002. */
+    @Test fun theLogKeepsTheRawReplies() {
+        val r = Roof.read(0, emptyList(), linkedMapOf(Roof.CONDITIONS to DdtAsset.bytes("610FFF"), Roof.GENERAL to DdtAsset.bytes("610400AB")), emptyMap(), file.reads)
+        assertNull(r.unmet); assertNull(r.cycles)
+        assertTrue(r.line(uk), r.line(uk).endsWith(", raw 210F: 610FFF, raw 2104: 610400AB"))
+    }
+
+    /** What the car has not confirmed says so on the screen, each value; the codes do not. */
+    @Test fun theValuesNotCheckedOnTheCarSaySo() {
+        for ((dir, mark) in listOf("values" to "(not checked on the car yet)", "values-uk" to "(ще не перевірено на машині)")) {
+            val xml = java.io.File("src/main/res/$dir/strings_service.xml").readText()
+            fun marks(n: String) = Regex("<string name=\"$n\">(.*?)</string>").find(xml)!!.groupValues[1].split(mark).size - 1
+            assertEquals(dir, listOf(1, 2, 1), listOf("roof_unmet", "roof_mode", "roof_cycles").map(::marks))
+            assertEquals(dir, listOf(0, 0, 0), listOf("roof_no_codes", "roof_code_now", "roof_code_stored").map(::marks))
+        }
     }
 
     /** The engine starts in the middle of a pass: what was read is told, the rest is left. */
@@ -194,7 +228,7 @@ class RoofTest {
             assertEquals(listOf("Precond 4: Rollo closed"), r.unmet)
             assertEquals(3, r.mode); assertEquals(7, r.cycles)
             withTimeout(5_000) { while (said.none { it.startsWith("poll: blk_roof codes") }) kotlinx.coroutines.delay(20) }
-            assertTrue(said.toString(), "poll: blk_roof read: cycles without error 7, mode можна закрити, global error no, conditions not met: шторка багажника не закрита" in said)
+            assertTrue(said.toString(), "poll: blk_roof read: cycles without error 7, mode можна закрити, global error no, conditions not met: шторка багажника не закрита, raw 210F: 610F1F0F7F01, raw 2104: ${general("00", "03", "0007")}" in said)
             assertTrue(said.toString(), "poll: blk_roof codes 1, now 1: 90A1 DF024 Вимикач «дах замкнений» (60)" in said)
             kotlinx.coroutines.delay(300)
             assertEquals(listOf("17FF00", "210F", "10C0", "2104"), asked.toList())
