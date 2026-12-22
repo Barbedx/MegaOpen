@@ -1,21 +1,13 @@
-/** App state shared by all screens: adapter connection, database, settings, log, navigation. */
-import { Capacitor } from '@capacitor/core';
+/** App state shared by all screens: the host's board, the database, settings, log, navigation. */
 import type { Texts } from '../db/ecuDef';
 import { blobSource, Pack } from '../db/pack';
-import { loadPack } from '../db/store';
 import type { DbIndex } from '../db/types';
 import { BoardLink, BoardRefused, needsArm, type BoardStatus } from '../diag/boardLink';
-import { ElmLink } from '../diag/link';
 import { carStore, loadCars, pollData, saveCar, type Car, type ScanLink } from '../diag/scan';
 import { ecuEntries, loadEcuDef } from '../db/ecuDef';
 import { browserXml } from '../db/xml';
 import { FAMILY_TEXT } from '../diag/families';
-import { Elm } from '../elm/elm';
-import { connectBle } from '../transport/ble';
-import { BRIDGE_VERSION, companion, companionPort } from '../transport/companionBridge';
-import { connectTcp } from '../transport/tcp';
-import type { Transport, TransportEvents } from '../transport/types';
-import { connectWebSerial } from '../transport/webserial';
+import { BRIDGE_VERSION, companion, companionPort, type MODiag } from '../transport/companionBridge';
 
 // --- DOM helpers ----------------------------------------------------------------------------
 
@@ -51,16 +43,15 @@ const text = (key: string, def: string) => ({
 
 export const settings = {
   demo: flag('opt.demo'),
-  can2: flag('opt.can2'),
-  slowInit: flag('opt.si'),
   verbose: flag('opt.verbose'),
   lang: text('db.lang', ''),
-  host: text('tcp.host', '192.168.0.10'),
-  port: text('tcp.port', '35000'),
 };
 
-/** MegaOpen Companion, when the page runs in its «Діагностика» tab: the board, the car's file and the log are its. */
-export const host = companion();
+/**
+ * MegaOpen Companion, whose «Діагностика» tab this page is: the board, the car's file and the log are
+ * its. The page has no other way to a car; main.ts stops at once when there is no host.
+ */
+export const host = companion() as MODiag;
 
 // --- log ------------------------------------------------------------------------------------
 
@@ -79,56 +70,17 @@ export function log(msg: string, cls: LogClass = 'info'): void {
   logLines.push(line);
   if (logLines.length > MAX_LOG) logLines.splice(0, 1000);
   logListeners.forEach((l) => l(line));
-  if (host) host.log(msg);
-  else persistSoon();
+  host.log(msg);
 }
 
-// The log is mirrored to storage so that a session that hangs or gets killed can still be
-// read (and uploaded) on the next start.
-const K_LOG = 'log.session';
-const PERSIST_LINES = 2000;
-let persistTimer: ReturnType<typeof setTimeout> | undefined;
-
-export function persistLog(): void {
-  clearTimeout(persistTimer);
-  persistTimer = undefined;
-  try {
-    localStorage.setItem(K_LOG, logLines.slice(-PERSIST_LINES).map((l) => l.text).join('\n'));
-  } catch {
-    /* storage full: keep running without the mirror */
-  }
-}
-
-function persistSoon(): void {
-  if (persistTimer === undefined) persistTimer = setTimeout(persistLog, 500);
-}
-
-/** The log saved by the previous run, removed from storage. Call once, before the first log(). */
-export function takePreviousLog(): string {
-  const text = localStorage.getItem(K_LOG) ?? '';
-  localStorage.removeItem(K_LOG);
-  return text;
-}
-
-export function clearLog(): void {
-  logLines.length = 0;
-  logListeners.forEach((l) => l(null));
-}
-
-export const logText = () => logLines.map((l) => l.text).join('\n');
-
-// --- adapter --------------------------------------------------------------------------------
+// --- the board --------------------------------------------------------------------------------
 
 export const conn: {
-  transport: Transport | null;
-  elm: Elm | null;
   link: ScanLink | null;
-  /** MegaOpen board instead of an ELM: no transport, whole requests through Companion. */
+  /** The MegaOpen board: whole requests through Companion. */
   board: BoardLink | null;
   boardStatus: BoardStatus | null;
 } = {
-  transport: null,
-  elm: null,
   link: null,
   board: null,
   boardStatus: null,
@@ -138,23 +90,11 @@ export const connListeners = new Set<() => void>();
 // and a Set being walked would visit that one too, without end.
 const connChanged = () => [...connListeners].forEach((l) => l());
 
-/** What the adapter is, for the status line; null when nothing is connected (the host's board: not on its link). */
-export const connLabel = (): string | null =>
-  conn.transport?.label ?? (conn.board && conn.boardStatus?.link ? 'MegaOpen' : null);
-
-function dropLink(reason?: string): void {
-  conn.elm?.closed();
-  conn.elm = null;
-  conn.link = null;
-  conn.transport = null;
-  conn.board = null;
-  conn.boardStatus = null;
-  if (reason !== undefined) log(`відключено: ${reason}`, 'err');
-  connChanged();
-}
+/** The board for the status line; null while the app has no link to it. */
+export const connLabel = (): string | null => (conn.board && conn.boardStatus?.link ? 'MegaOpen' : null);
 
 /** The car moves (the board's own word): a scan, a clear, a command wait until it stands. */
-export const moving = (): boolean => !!host && conn.boardStatus?.standing === false;
+export const moving = (): boolean => conn.boardStatus?.standing === false;
 export const STOP_FIRST = 'Авто рухається: зупиніться';
 
 export const boardStateText = (s: BoardStatus): string =>
@@ -173,9 +113,8 @@ export async function refreshBoard(): Promise<BoardStatus> {
   return conn.boardStatus;
 }
 
-/** Inside Companion the adapter is the app's board, there from the start; the cars are the app's file. */
+/** The app's board, there from the start; the cars are the app's file. */
 export async function connectHost(): Promise<void> {
-  if (!host) return;
   if (host.version() !== BRIDGE_VERSION) throw new Error('Оновіть MegaOpen Companion: вкладка і застосунок різних версій');
   for (const [k, v] of Object.entries(JSON.parse(host.theme()) as Record<string, string>)) document.documentElement.style.setProperty(`--${k}`, v);
   document.body.classList.add('host');
@@ -194,8 +133,7 @@ export async function connectHost(): Promise<void> {
 
 /**
  * Before requests that the board only lets through armed (clear, write, actuator tests...): they
- * go only while it is. Arming is a row of the screen ([armRow]), never a question here. Nothing
- * to check for an ELM.
+ * go only while it is. Arming is a row of the screen ([armRow]), never a question here.
  */
 export async function boardArmFor(requests: string[]): Promise<boolean> {
   if (!conn.board || !requests.some(needsArm)) return true;
@@ -207,8 +145,8 @@ export async function boardArmFor(requests: string[]): Promise<boolean> {
 /**
  * The board's arm as a row of a screen that clears, writes or commands: its state in words and
  * the button that arms (10 minutes, standing). The buttons in `guarded` are off until it is armed
- * (`off`: a button's own reason to be off). null outside a host: an ELM has no arm. The row keeps
- * itself up to date while it is on the screen.
+ * (`off`: a button's own reason to be off). The row keeps itself up to date while it is on the
+ * screen.
  */
 export function armRow(guarded: { el: HTMLButtonElement; off?: () => boolean }[]): HTMLElement | null {
   const board = conn.board;
@@ -242,52 +180,10 @@ export function armRow(guarded: { el: HTMLButtonElement; off?: () => boolean }[]
   return row;
 }
 
-export async function connect(kind: 'tcp' | 'ble' | 'serial'): Promise<void> {
-  if (conn.transport || conn.board) return;
-  const open = (ev: TransportEvents): Promise<Transport> => {
-    if (kind === 'ble') return connectBle(ev);
-    if (kind === 'serial') return connectWebSerial(38400, ev);
-    const host = settings.host.get().trim();
-    const port = Number(settings.port.get());
-    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('невірна адреса або порт адаптера');
-    log(`підключення до ${host}:${port}…`);
-    return connectTcp(host, port, ev);
-  };
-  // Data can arrive before open() resolves, so it is routed through a late-bound Elm.
-  let pending: Elm | null = null;
-  const early: Uint8Array[] = [];
-  const t = await open({
-    onData: (b) => (pending ? pending.feed(b) : early.push(b)),
-    onClose: (reason) => dropLink(reason),
-    onInfo: (line) => log(line),
-  });
-  pending = new Elm(t, {
-    tx: (cmd) => log(`> ${cmd}`, 'tx'),
-    rx: (rsp, ms) => log(`${rsp.replace(/\n/g, ' | ')}   [${ms} мс]`, 'rx'),
-    err: (e) => log(e, 'err'),
-  });
-  early.forEach((b) => pending!.feed(b));
-  conn.transport = t;
-  conn.elm = pending;
-  conn.link = new ElmLink(pending);
-  log(`підключено: ${t.label}`);
-  connChanged();
-}
-
-export function disconnect(): void {
-  const t = conn.transport;
-  if (!t && !conn.board) return;
-  dropLink();
-  log('відключено');
-  t?.close().catch((e: unknown) => log(`close: ${message(e)}`, 'err'));
-}
-
 export function needLink(): ScanLink {
-  if (!conn.link) throw new Error('адаптер не підключено');
+  if (!conn.link) throw new Error('плату MegaOpen не підключено');
   return conn.link;
 }
-
-export const isNative = () => Capacitor.isNativePlatform();
 
 // --- database -------------------------------------------------------------------------------
 
@@ -300,7 +196,7 @@ export const db: { pack: Pack | null; index: DbIndex | null; texts: Texts; texts
   fileLangs: [],
 };
 
-export async function openDb(blob: Blob): Promise<void> {
+async function openDb(blob: Blob): Promise<void> {
   const pack = await Pack.open(blobSource(blob));
   db.index = await pack.json<DbIndex>('index');
   db.pack = pack;
@@ -308,27 +204,16 @@ export async function openDb(blob: Blob): Promise<void> {
   db.textsLang = '';
 }
 
-/** Where the database in use came from: picked by the user, or shipped inside the app. */
-export let dbOrigin: 'stored' | 'bundled' | '' = '';
-
+/** The database is the app's own file, beside the page (assets/renscan/renscan.rsdb, lang/). */
 export async function restoreDb(): Promise<void> {
-  // Inside Companion the database is the app's own file, never a stored copy.
-  const blob = host ? null : await loadPack().catch(() => null);
-  if (blob) {
-    await openDb(blob);
-    dbOrigin = 'stored';
-    return;
-  }
-  // A database put into the app bundle with tools/embed-db.ts.
   try {
     const res = await fetch('renscan.rsdb');
     if (!res.ok) return;
     await openDb(await res.blob());
-    dbOrigin = 'bundled';
     const langs = await fetch('lang/index.json');
     if (langs.ok) db.fileLangs = (await langs.json()) as string[];
   } catch {
-    /* no bundled database */
+    /* no database beside the page */
   }
 }
 
@@ -355,10 +240,10 @@ export async function texts(): Promise<Texts> {
 /**
  * The host's background poll reads the faults of the car's blocks by itself: each block gets its
  * faults request and the codes' names in the language on show (CarEcu.poll). After a scan and
- * after a change of language; nothing outside a host.
+ * after a change of language.
  */
 export async function fillPoll(car: Car): Promise<void> {
-  if (!host || !db.pack || !db.index) return;
+  if (!db.pack || !db.index) return;
   const t = await texts();
   const lang = currentLang();
   for (const ecu of car.ecus) {
@@ -384,7 +269,7 @@ export async function setLang(lang: string): Promise<void> {
 }
 
 export function needDb(): { pack: Pack; index: DbIndex } {
-  if (!db.pack || !db.index) throw new Error('база не завантажена (Налаштування → База)');
+  if (!db.pack || !db.index) throw new Error('база не завантажена');
   return { pack: db.pack, index: db.index };
 }
 
@@ -416,7 +301,7 @@ async function show(): Promise<void> {
   root.scrollTop = 0;
   document.getElementById('title')!.textContent = say(top.view.title);
   (document.getElementById('back') as HTMLButtonElement).hidden = stack.length < 2;
-  host?.nav(stack.length);
+  host.nav(stack.length);
   try {
     const c = await top.view.render(root);
     if (my === token) top.cleanup = c ?? undefined;

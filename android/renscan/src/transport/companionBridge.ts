@@ -1,11 +1,11 @@
 /**
  * The bridge MegaOpen Companion gives the page it hosts (its «Діагностика» tab): `window.MODiag`,
  * strings and numbers only. A call that takes time carries an id and is answered through
- * `window.__moDiag(id, json)`. Contract version 1 (docs/design/renscan-in-companion.md in MegaOpen).
+ * `window.__moDiag(id, json)`. Contract version 2 (docs/design/renscan-in-companion.md in MegaOpen).
  */
 import { BoardRefused, type BoardPort, type BoardStatus, type Outcome } from '../diag/boardLink';
 
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 
 /** What Companion exposes. */
 export interface MODiag {
@@ -32,6 +32,15 @@ export interface MODiag {
   commands(): boolean;
   /** How many screens deep the page is (1: its home): the host's own Back leads back inside it. */
   nav(depth: number): void;
+  /**
+   * «Читати постійно»: read this value in the background from now on (a WatchAsk as JSON, diag/watch.ts).
+   * Answers JSON: {st: ok, name} or st = already | full | not_read | bad.
+   */
+  watch(json: string): string;
+  /** Stop reading the value named `name`; false: there is none. */
+  unwatch(name: string): boolean;
+  /** The values read constantly, JSON: [{name, tx, req, byte, bit, len}]. */
+  watched(): string;
 }
 
 interface Reply {

@@ -6,6 +6,7 @@ import { commandsOffered, functionOffered, offeredRefs, screenOffered } from '..
 import { browserXml } from '../db/xml';
 import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
+import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
 import { demoShape, EcuSession, encodeParam, parseDump, udsStatusBits, type FaultHit, type ParamType } from '../diag/session';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
@@ -33,8 +34,33 @@ const SCREEN_NAMES: Record<string, string> = {
   EZ: 'EZSTEP',
 };
 
-/** Commands on this screen at all (diag/offer.ts): inside a host app only when the host asks for them. */
-const commands = (): boolean => commandsOffered(!!host, !!host?.commands());
+/** Commands on this screen at all (diag/offer.ts): only when the host asks for them. */
+const commands = (): boolean => commandsOffered(true, host.commands());
+
+/** The values the host reads constantly now (`MODiag.watched()`). */
+interface Watched {
+  name: string;
+  tx: string;
+  req: string;
+  byte: number;
+  bit: number;
+  len: number;
+}
+function watched(): Watched[] {
+  try {
+    const v = JSON.parse(host.watched());
+    return Array.isArray(v) ? (v as Watched[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+const WATCH_REFUSED: Record<string, string> = {
+  already: 'це значення вже читається постійно',
+  full: 'постійно читаються вже 6 значень: приберіть одне у «Сервіс › Фонове читання»',
+  not_read: 'застосунок читає фоном лише запити читання',
+  bad: 'застосунок не прийняв опис значення',
+};
 
 const dumpKey = (ecuName: string) => `dump.${ecuName}`;
 const favKey = (ecuName: string) => `fav.${ecuName}`;
@@ -77,7 +103,7 @@ export async function openEcu(car: Car, ecu: CarEcu): Promise<void> {
       await link.openCan(canTarget(ecu));
     } else {
       await link.initIso();
-      if (!(await link.openIso(isoTarget(info), settings.slowInit.get()))) {
+      if (!(await link.openIso(isoTarget(info)))) {
         throw new Error('блок не відповів на ініціалізацію K-line. Запалювання увімкнене?');
       }
     }
@@ -139,6 +165,7 @@ export function valuesView(title: Text, ctx: EcuCtx, sections: Section[], opts: 
       } }, 'Пауза');
       const cells = new Map<string, HTMLElement>();
       const favs = loadFavs(ctx.ecu.name);
+      let reading = watched();
       let hasValues = false;
 
       for (const line of opts.intro?.() ?? []) root.append(h('p', { class: 'help' }, line));
@@ -168,15 +195,40 @@ export function valuesView(title: Text, ctx: EcuCtx, sections: Section[], opts: 
             cells.set(`${sec.memorised ? 'm' : 'c'}|${ref.type}|${ref.name}`, value);
             const isFav = () => favs.some((f) => f.name === ref.name && f.type === ref.type);
             const star = h('span', { class: 'star' }, isFav() ? '★' : '');
-            const row = h('div', { class: 'item value-row', onclick: () => {
-              const on = toggleFav(ctx.ecu.name, ref);
-              if (on) favs.push(ref);
-              else favs.splice(favs.findIndex((f) => f.name === ref.name && f.type === ref.type), 1);
-              star.textContent = on ? '★' : '';
-              toast(on ? 'додано в обране' : 'прибрано з обраного');
-            } },
+            // «Читати постійно»: can the host read this value by itself (memorised context: no), does it now
+            const ask: WatchAsk | string = sec.memorised ? 'request' : watchAsk(def, ref, ctx.ecu);
+            const kept = () => (typeof ask === 'string' ? undefined : watchedAs(reading, ask));
+            const mark = h('span', { class: 'watch', title: 'читається постійно' }, kept() ? '⟳' : '');
+            const row = h('div', { class: 'item value-row', onclick: act(async () => {
+              const now = kept();
+              const buttons = [{ label: 'Закрити' }, { label: isFav() ? 'Прибрати з обраного' : 'В обране' }];
+              if (typeof ask !== 'string') buttons.push({ label: now ? 'Не читати постійно' : 'Читати постійно' });
+              const note =
+                typeof ask === 'string'
+                  ? `Читати постійно не можна: ${WATCH_NO[ask as keyof typeof WATCH_NO]}.`
+                  : now
+                    ? 'Читається постійно: застосунок сам питає це значення фоном. Видно у «Сервіс › Фонове читання» і в логах.'
+                    : '«Читати постійно»: застосунок сам читатиме це значення фоном, і коли цю вкладку закрито. Лише читання. Видно у «Сервіс › Фонове читання» і в логах.';
+              const pick = await dialog(r.label || ref.name, [h('p', { class: 'muted small' }, note)], buttons);
+              if (pick === 1) {
+                const on = toggleFav(ctx.ecu.name, ref);
+                if (on) favs.push(ref);
+                else favs.splice(favs.findIndex((f) => f.name === ref.name && f.type === ref.type), 1);
+                star.textContent = on ? '★' : '';
+                toast(on ? 'додано в обране' : 'прибрано з обраного');
+              } else if (pick === 2 && typeof ask !== 'string') {
+                if (now) host.unwatch(now.name);
+                else {
+                  const st = (JSON.parse(host.watch(JSON.stringify(ask))) as { st: string }).st;
+                  if (st !== 'ok') throw new Error(WATCH_REFUSED[st] ?? `застосунок відмовив: ${st}`);
+                }
+                reading = watched();
+                mark.textContent = kept() ? '⟳' : '';
+                toast(now ? 'більше не читається постійно' : 'читається постійно: «Сервіс › Фонове читання»');
+              }
+            }) },
               h('span', { class: 'grow' },
-                h('span', { class: 'code' }, item.codeMR), ' ', r.label || ref.name, ' ', star,
+                h('span', { class: 'code' }, item.codeMR), ' ', r.label || ref.name, ' ', star, mark,
                 settings.verbose.get() && item.helps.length ? h('div', { class: 'help' }, item.helps.join(' ')) : null),
               value);
             list.append(row);
@@ -184,7 +236,7 @@ export function valuesView(title: Text, ctx: EcuCtx, sections: Section[], opts: 
         }
         root.append(list);
       }
-      if (hasValues) root.prepend(h('div', { class: 'row between' }, status, pause));
+      if (hasValues) root.prepend(h('div', { class: 'row between' }, status, pause), h('p', { class: 'muted small' }, 'Торкніться значення: «В обране» або «Читати постійно».'));
       if (root.childElementCount === 0) root.append(h('p', { class: 'muted' }, 'Тут порожньо для цієї комплектації.'));
 
       const prev = session.curDtc;
@@ -236,7 +288,8 @@ export function valuesView(title: Text, ctx: EcuCtx, sections: Section[], opts: 
   };
 }
 
-function menu(title: Text, items: { code?: string; label: Text; note?: string; open: () => void }[]): View {
+/** A list of screens. pyren's screen codes (DE, SP, PRA...) are not shown: this is a car's screen. */
+function menu(title: Text, items: { label: Text; note?: string; open: () => void }[]): View {
   return {
     title,
     render(root) {
@@ -244,8 +297,6 @@ function menu(title: Text, items: { code?: string; label: Text; note?: string; o
       for (const it of items) {
         list.append(
           h('button', { class: 'item', onclick: act(it.open) },
-            // pyren's screen codes (DE, SP, PRA...) are for those who know pyren: not on a car's screen
-            it.code && !host ? h('span', { class: 'code' }, it.code) : null,
             h('span', { class: 'grow' }, say(it.label)),
             h('span', { class: 'chev' }, `${it.note ?? ''} ›`)),
         );
@@ -294,13 +345,12 @@ export function ecuView(ctx: EcuCtx): View {
         if (s.name !== 'DE' && !screenOffered(s, commands())) continue; // nothing of it is offered here
         const title = () => SCREEN_NAMES[s.name] ?? (s.text || s.name);
         items.push({
-          code: s.name,
           label: title,
           open: () => push(s.name === 'DE' ? faultsView(ctx) : screenView(ctx, s, title)),
         });
       }
       if (!def.screens.some((s) => s.name === 'DE') && Object.keys(def.faults).length) {
-        items.unshift({ code: 'DE', label: SCREEN_NAMES.DE, open: () => push(faultsView(ctx)) });
+        items.unshift({ label: SCREEN_NAMES.DE, open: () => push(faultsView(ctx)) });
       }
       const all = (type: string, list: { name: string; codeMR: string; agcdRef: string; mnemos?: string[] }[]) =>
         list
@@ -308,15 +358,15 @@ export function ecuView(ctx: EcuCtx): View {
           .sort(byCode)
           .map((x) => ({ name: x.name, type }));
       const favs = loadFavs(ecu.name);
-      items.push({ code: 'FAV', label: 'Обране', note: String(favs.length), open: () => push(valuesView('Обране', ctx, [{ refs: loadFavs(ecu.name) }])) });
+      items.push({ label: 'Обране', note: String(favs.length), open: () => push(valuesView('Обране', ctx, [{ refs: loadFavs(ecu.name) }])) });
       const pra = all('Parameter', Object.values(def.parameters));
       const eta = all('State', Object.values(def.states));
       const ida = all('Identification', Object.values(def.identifications));
       const ecm = Object.values(def.commands).sort(byCode).map((c) => ({ name: c.name, type: 'Command' }));
-      if (pra.length) items.push({ code: 'PRA', label: 'Усі параметри', note: String(pra.length), open: () => push(valuesView('Усі параметри', ctx, [{ refs: pra }])) });
-      if (eta.length) items.push({ code: 'ETA', label: 'Усі стани', note: String(eta.length), open: () => push(valuesView('Усі стани', ctx, [{ refs: eta }])) });
-      if (ida.length) items.push({ code: 'IDA', label: 'Уся ідентифікація', note: String(ida.length), open: () => push(valuesView('Уся ідентифікація', ctx, [{ refs: ida }])) });
-      if (ecm.length && commands()) items.push({ code: 'ECM', label: 'Усі команди', note: String(ecm.length), open: () => push(valuesView('Усі команди', ctx, [{ refs: ecm }])) });
+      if (pra.length) items.push({ label: 'Усі параметри', note: String(pra.length), open: () => push(valuesView('Усі параметри', ctx, [{ refs: pra }])) });
+      if (eta.length) items.push({ label: 'Усі стани', note: String(eta.length), open: () => push(valuesView('Усі стани', ctx, [{ refs: eta }])) });
+      if (ida.length) items.push({ label: 'Уся ідентифікація', note: String(ida.length), open: () => push(valuesView('Уся ідентифікація', ctx, [{ refs: ida }])) });
+      if (ecm.length && commands()) items.push({ label: 'Усі команди', note: String(ecm.length), open: () => push(valuesView('Усі команди', ctx, [{ refs: ecm }])) });
       void menu('', items).render(root);
 
       if (!session.link.demo) {

@@ -42,7 +42,7 @@ class EngineSession {
     private var quietDone = false
     var stopped = false
         private set
-    /** The last failure's word, for «Моніторинг» and the log ("" none). */
+    /** The last failure's word, for «Фонове читання» and the log ("" none). */
     var why = ""
         private set
 

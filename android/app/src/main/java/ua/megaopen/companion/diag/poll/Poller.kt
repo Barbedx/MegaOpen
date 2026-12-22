@@ -26,7 +26,7 @@ import java.io.IOException
  * The app's poller (decision 5 of megaopen-2.0.md; what the board's CarDiag polled before 2.0):
  * the clients in a [PollScheduler], one request at a time through the app's [DiagPort], and the
  * values pushed to the board with SIG_SET ([SigBook]: on change and every 10 s, at most 10
- * frames a second). [config] is kept in [file]; «Моніторинг» reads [sources] and calls [set].
+ * frames a second). [config] is kept in [file]; «Фонове читання» reads [sources] and calls [set].
  * Runs in CompanionService while a session is up; a new session starts every client over.
  */
 class Poller(
@@ -54,7 +54,7 @@ class Poller(
     uchReads: () -> List<Ddt.Request> = { emptyList() },
     /** «Опитування блоків»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
     private val pollOn: () -> Map<String, Boolean> = { emptyMap() },
-    /** ... and where a switch goes (Settings.setPollOn), from «Моніторинг» too. */
+    /** ... and where a switch goes (Settings.setPollOn), from «Фонове читання» too. */
     private val setPollOn: (String, Boolean) -> Unit = { _, _ -> },
     /** «Опитування блоків»: the blocks whose identities are read (Settings.ids), none by default. */
     ids: () -> Set<String> = { emptySet() },
@@ -136,7 +136,7 @@ class Poller(
     }
 
     private val _sources = MutableStateFlow<List<Sources.Source>>(emptyList())
-    /** Each source's row for «Моніторинг», refreshed after every request and once a second. */
+    /** Each source's row for «Фонове читання», refreshed after every request and once a second. */
     val sources: StateFlow<List<Sources.Source>> = _sources
 
     /** Switch [id] / set its interval; false: the poller has no such id or the interval is out of range. */

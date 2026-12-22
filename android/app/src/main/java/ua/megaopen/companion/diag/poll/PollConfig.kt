@@ -17,7 +17,7 @@ data class PollConfig(
     val intervalMs: Map<String, Long> = emptyMap(),
     val climSession: Boolean = true,
 ) {
-    /** One source's range and default, ms; [choices]: the chips «Моніторинг» offers (in the range). */
+    /** One source's range and default, ms; [choices]: the chips «Фонове читання» offers (in the range). */
     data class Pace(val min: Long, val max: Long, val default: Long, val choices: List<Long> = CHOICES) {
         val offered: List<Long> get() = choices.filter { it in min..max }
     }

@@ -15,7 +15,7 @@ import ua.megaopen.companion.ui.service.pages.sourceName
  * Settings › «Опитування блоків» (owner 2026-12-17): each block the poller can read, «читати»
  * (Settings.pollOn; the engine and the climate on by default, the rest off) and, where the block
  * has them, its identities: VIN, part numbers (Settings.ids, off by default). Each change goes to
- * the settings log and the app's file; «Моніторинг» shows the same switches with their state.
+ * the settings log and the app's file; «Фонове читання» shows the same switches with their state.
  */
 @Composable
 fun PollBlocksPage(graph: AppGraph) {

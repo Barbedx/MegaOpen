@@ -57,6 +57,7 @@ pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font: 12.5px/
 .value-row { cursor: pointer; }
 .row-head { padding: 8px 12px; font-size: var(--small); color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); }
 .star { color: var(--warn); }
+.watch { color: var(--accent); font-weight: 700; }
 .muted { color: var(--muted); }
 .small { font-size: var(--small); }
 .ok { color: var(--ok); }

@@ -12,7 +12,7 @@ import ua.megaopen.companion.link.Mo
  * says "not now" (the board busy, a quiet or faulted bus, the adapter off, the board's other
  * image) or a lost link holds the whole queue for a while; the same request comes again. The
  * client is not handed the reply, but one refused for more than "busy" shows `refused` and the
- * code in «Моніторинг» until it is answered. Any other reply goes to its client. A client [skip]
+ * code in «Фонове читання» until it is answered. Any other reply goes to its client. A client [skip]
  * names is passed over, not waited for (its ECU is a tester's now: diag/DiagArbiter). Pure: PollSchedulerTest.
  */
 class PollScheduler(

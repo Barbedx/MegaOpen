@@ -19,11 +19,6 @@ object DdtDecode {
         val missing get() = raw == null && text.isEmpty()
     }
 
-    data class Dtc(val code: Int, val name: String?, val details: List<Value>, val raw: String) {
-        /** "9101" (four hex digits, as DDT lists them). */
-        val codeText get() = "%04X".format(code)
-    }
-
     fun hex(b: ByteArray, sep: String = " "): String = b.joinToString(sep) { "%02X".format(it.toInt() and 0xFF) }
 
     fun parseHex(s: String): ByteArray? {
@@ -95,32 +90,7 @@ object DdtDecode {
 
     fun decode(reply: ByteArray, req: Ddt.Request): List<Value> = req.items.map { value(reply, it) }
 
-    /** Bytes per DTC in a `57` reply: the code (2) and its status (1), Renault's KWP. */
-    const val DTC_SIZE = 3
-
-    /**
-     * A `17 FF 00` reply (`57 NN` then [DTC_SIZE] bytes each): each code with its name from the
-     * file's `FirstDTC` list and the status items of the file's request (shifted per code). Null:
-     * not a `57` reply. [req] null: the code and the status byte alone.
-     */
     /** [code]'s name in [req]'s `FirstDTC` list (the 16-bit item at byte 3); null: not listed. */
     fun dtcName(req: Ddt.Request?, code: Int): String? =
         req?.items?.firstOrNull { it.byte == 3 && it.data.bits == 16 }?.data?.enum?.get(code.toLong())
-
-    fun dtcs(reply: ByteArray, req: Ddt.Request?): List<Dtc>? {
-        if (reply.size < 2 || reply[0].toInt() and 0xFF != 0x57) return null
-        val want = reply[1].toInt() and 0xFF
-        val codeItem = req?.items?.firstOrNull { it.byte == 3 && it.data.bits == 16 }
-        val details = req?.items?.filter { it.byte >= 3 && it !== codeItem }.orEmpty()
-        val out = ArrayList<Dtc>(want)
-        for (i in 0 until want) {
-            val at = 2 + DTC_SIZE * i
-            if (at + DTC_SIZE > reply.size) break
-            val code = (reply[at].toInt() and 0xFF) shl 8 or (reply[at + 1].toInt() and 0xFF)
-            val name = codeItem?.data?.enum?.get(code.toLong())
-            val shifted = details.map { value(reply, it.copy(byte = it.byte + DTC_SIZE * i)) }
-            out += Dtc(code, name, shifted, hex(reply.copyOfRange(at, at + DTC_SIZE)))
-        }
-        return out
-    }
 }

@@ -384,7 +384,7 @@ class PollClientsTest {
     /**
      * mo-4580, 2026-12-15 18:20:21 UTC (boot 2151): the ABS answered `7F 80` (not in this session)
      * to `21 80` and `17 FF 00`. The ABS gets no session (nor the steering, the airbag): it stops
-     * with that word for «Моніторинг», standing or not, and never asks `10 C0`.
+     * with that word for «Фонове читання», standing or not, and never asks `10 C0`.
      */
     @Test fun theAbsSaysNotInThisSessionAndGetsNone() {
         val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }

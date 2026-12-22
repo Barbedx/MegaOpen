@@ -166,24 +166,16 @@ class AppGraph(app: Application) {
     val obd = ua.megaopen.companion.diag.ElmPipe({
         moUp.value?.session?.let { s -> ua.megaopen.companion.diag.MoElmChannel(s, moUp.map { it?.session }) }
     }, boardLog::say, arbiter)
+    /** The values read constantly («Читати постійно» in «Діагностика»), the app's own (ddt/WatchStore). */
+    val watchStore = ua.megaopen.companion.ddt.WatchStore(java.io.File(app.filesDir, "ddt-watch.json"))
     /** «Діагностика» (diag/RenScanHost): what RenScan's page gets from the app; the car it scanned in car.json. */
     val renscan = ua.megaopen.companion.diag.RenScanHost(arbiter, boardCall, { moUp.value != null },
-        java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME), obd::kick, boardLog::say)
+        java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME), obd::kick, watchStore,
+        watchOn = { scope.launch { settings.setPollOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH, true) } }, say = boardLog::say)
     /** The car as RenScan scanned it (diag/CarFile): the poller's blocks, their faults requests, the codes' names. */
     val carBlocks = ua.megaopen.companion.diag.CarBlocks(java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME))
-    /** «Параметри DDT» (can-architecture §2.5): one DDT read at a time on [diagPort]. */
-    val obdReq by lazy { ua.megaopen.companion.diag.ObdReq(diagPort) }
-    /** The DDT database's X84 subset (assets/ddt), read when the «Параметри DDT» page asks. */
+    /** The DDT database's X84 subset (assets/ddt): the poller's reads and the engine's code names, opened on the first use. */
     val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
-    /** The «Параметри DDT» page's board work: identify, read, codes, the watch. */
-    val ddtClient by lazy {
-        ua.megaopen.companion.ddt.DdtClient(boardCall, obdReq, ddt, watchStore, object : ua.megaopen.companion.ddt.DdtClient.WatchSwitch {
-            override val on get() = poller.config.value.isOn(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH)
-            override fun setOn() = poller.set(ua.megaopen.companion.diag.poll.PollConfig.DDT_WATCH, true, null)
-        })
-    }
-    /** The DDT watch's rows, the app's own (ddt/WatchStore). */
-    val watchStore = ua.megaopen.companion.ddt.WatchStore(java.io.File(app.filesDir, "ddt-watch.json"))
     /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
