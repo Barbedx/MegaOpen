@@ -90,6 +90,22 @@ where.
   - `mo-4580/config/settings.json` in megaopen-logs is of fw 1.23.4 (2.0
     boards no longer upload it): stale, misleading in a review.
 
+- **2026-12-21 — 2502 follows the validity of 0x215's DF byte, not the charge; no line common to 2502 and 0638 is shown.**
+  All 51 records with the engine running, 22.11 - 21.12 (10.9 h): DF is `FF` for 10 % of the running time while
+  `batt_v` stays 13.1-13.6 V. Status `6E` comes 6-26 s after DF turns `FF`, `4E` 14-28 s after it is back
+  (21.12: `FF` 19:29:33, `6E` 19:29:39; valid 19:40:06, `4E` 19:40:34), and `6E` at every stop is the UPC's
+  `FF` of a stopped engine. Two shapes: (a) `FF` from the start until the first rise of rpm through
+  1330-1455 (12 of 22 returns, the first byte then `FE`), (b) lost while driving (13.12 19:39:59,
+  16.12 16:03:35, 21.12 19:29:33: 47.7 % decays to 0 in 0.36 s, `FF` a second later, 633 s). The UPC read
+  inside (b) on 16.12 16:09:35 holds only `920F 47` («NOT a default: bad WakeUp», `UPC_84_(v4.1)`).
+  Against a shared feed: S3000 `21 82` (bus off, mute, absent modules) is one value in 1082 reads, `21 A9`
+  byte 12 (throttle and pedal track faults) and `21 A1` byte 21 are `00` in every read, the board's
+  MCP2518 shows `rec=0 tec=0 hwOvf=0` in 363 samples (a stuff-error flag, `bdiag1` bit 20, in boots 2151
+  and 2155 only), no ring has a GAP record. 146 dips under 12.5 V with the engine running are all at
+  500-700 rpm and 0-5 km/h (parking, to 11.25 V on 16.12 15:59:18); the 0638 stops and the clean stops
+  both follow them. `21 A8` «Compteur resets moteur tournant» reads 0 / 1 / 0 / 1 across boots: not a
+  counter in this layout. Not known: the other blocks' codes after 16.12 16:29 (the app reads the engine
+  only), the 5 V feeds (in no reply). Scripts: `D:/mo-build/diag-scratch/c519`.
 - **2026-12-21 — 0x215 carries the alternator, and it is live; the note «DF
   100 % / rotor 12.04 A is its unregulated value» is wrong (#515).** X84
   matrix (`../ddt-db/ecu.zip`, `v84.05.json`, frame `0215`
@@ -4102,6 +4118,12 @@ starts after them. Newest at the bottom.
   and `21A0`; `hu-851907` 16-20.12 for the `poll: blk_engine codes` lines.
   Found: the Findings entry of 2026-12-21. Not read: `bb/*.bin`, 0x215, the
   drives after 2026-12-20 16:35. Next: the first drive after that.
+- **2026-12-21** (one cause for 2502, 0638 and the network message?). `mo-4580`: every record with
+  CAN, `cap/0260` .. `5215` and `boot-02151` .. `02184` (to 21.12 20:11:53), for 0x215, 0x625, 0x551,
+  0x181, 0x354; every ISO-TP message on 0x7xx of the 2.0 rings (all ECUs, 16.12 16:09 on); the
+  `[can2]` lines of the 2.0 boots; `hu-851907` for the `poll:` lines only. Found: the Findings entry
+  of this date. Not read: `bb/*.bin`, the 7xx ids of the 1.x captures, 51 captures with no clock, GPS.
+  Next: the first drive after 2026-12-21 20:12.
 - **2026-12-22** (the media rows and the cover; a blobless clone at `8b778fa`,
   last push 2026-12-21 20:16). `mo-4580` `boot-02150` .. `02184`: every
   `log-*.txt` grepped for `[media]`, `[ui]`, `splash`, `[app]`, `art`,
