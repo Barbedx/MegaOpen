@@ -17,6 +17,27 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — After the audit, on `fix/diag-audit` (unit-tested; the bench
+  check is owed, BenchSim has no ABS / UPC / roof / airbag ECU, so their
+  session and freeze-frame paths are tests only).** Built: the blocks' codes
+  standing (ABS, steering, roof, UPC, climate; the UCH's on the move too with
+  no session), `10 C0` only after a "not in this session" and only where the
+  block's DDT file names it, the freeze frame `12 00 04 <code>` for the ABS
+  and the steering, no block stopped by itself; each code's coming and going
+  (`poll: <id> code ...`); the engine's codes every 5 s; the drive's table
+  (`coverage:`); the open CAN segment at the drive's end; the start's marks
+  (`start:`); the engine read beside «Діагностика» on the move. Left open:
+  (a) the roof (0x74B) has no DDT file in `ddt-db/x84`, so it gets no
+  session: if it answers `7F 17 80` it only backs off; (b) the first frame
+  of the bus is not in the `start:` line (the board gives no such time; the
+  CAN ring's first record has it); (c) `blk_abs` and `blk_cluster` are
+  stored `false` in the owner's settings (`config/app.json`, 17.12), so the
+  ABS stays off until he switches it on: the drive's table says "off";
+  (d) the UCH's ids are masked in the board's CAN record (key secrets), so
+  its codes are in the app's log lines, maybe not in the ring: not checked;
+  (e) `IndicatorsClient` still stops on a refused `21 14` until switched on
+  again (not a block's codes; left as it was); (f) the climate on the move
+  and the airbag wait for the owner's word.
 - **2026-12-22 — Diagnostic audit (owner: "who polls what, what is really
   recorded"): only three ECUs are ever asked in a drive.** Every ISO-TP
   message on 0x7xx of `mo-4580` `boot-02151` .. `02184` (15-21.12): requests
