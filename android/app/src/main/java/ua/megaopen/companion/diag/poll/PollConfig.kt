@@ -82,7 +82,7 @@ data class PollConfig(
         }
 
         /**
-         * The file's own «on» (before «Опитування блоків», 2026-12-17) moves to the app's settings
+         * The file's own «on» (before the app's settings held the switches, 2026-12-17) moves to the app's settings
          * once: the switches the settings do not have yet ([settingsOn]), and the file without
          * them. Null: nothing to move. Pure: PollBlocksTest.
          */

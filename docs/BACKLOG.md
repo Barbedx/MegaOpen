@@ -34,11 +34,6 @@ where.
   board. To have them as signals the board needs a way to name a slot from
   the app (a protocol step), or the push is dropped from the watch.
 
-- **2026-12-22 — Settings › «Опитування блоків» and Сервіс › «Фонове
-  читання» now hold the same switches** («читати» and the identities, both
-  `Settings.pollOn` / `Settings.ids`). One of the two places is enough; left
-  as it is (#441 asked for the Сервіс page only).
-
 - **2026-12-22 — `can2` and the K-line fields are still in `car.json` and in
   the tab's scan** (`android/renscan/src/diag/scan.ts`): the board reaches
   neither, the scan skips them (`BoardLink.reaches`). Left when the ELM code

@@ -371,7 +371,7 @@ class EngineWatchClient(
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
-    /** «Опитування блоків» › the engine's identities (Settings.ids, off by default): off, 2180/2181/2184 are neither read nor written. */
+    /** «Фонове читання» › the engine's identities (Settings.ids, off by default): off, 2180/2181/2184 are neither read nor written. */
     var readIds: () -> Boolean = { false }
     /** The reads' refusals as lines (the app's own log); the values are in the board's CAN ring. */
     val notes = ReadNotes()
@@ -652,7 +652,7 @@ class BlockClient(
     /** A code's name from the block's DDT file (`17FF00`'s code list), for one the car file leaves unnamed. */
     var ddtName: (String) -> String? = { null }
     private var identDone = false
-    /** «Опитування блоків» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
+    /** «Фонове читання» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
     var idsOk: () -> Boolean = { true }
     private var nextAt = 0L
     private var misses = 0

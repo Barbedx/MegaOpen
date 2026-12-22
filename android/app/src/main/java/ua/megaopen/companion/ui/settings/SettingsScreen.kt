@@ -18,7 +18,6 @@ import ua.megaopen.companion.ui.settings.pages.CarBehaviourPage
 import ua.megaopen.companion.ui.settings.pages.CarLookPage
 import ua.megaopen.companion.ui.settings.pages.CloudPage
 import ua.megaopen.companion.ui.settings.pages.ConnectionPage
-import ua.megaopen.companion.ui.settings.pages.PollBlocksPage
 import ua.megaopen.companion.ui.settings.pages.GraphicsManualPage
 import ua.megaopen.companion.ui.settings.pages.GraphicsPage
 import ua.megaopen.companion.ui.settings.pages.OverviewSetsPage
@@ -67,7 +66,6 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
     ) { p ->
         when (p) {
             SettingsPage.Connection -> ConnectionPage(graph)
-            SettingsPage.PollBlocks -> PollBlocksPage(graph)
             SettingsPage.AlertsVoice -> AlertsVoicePage(graph)
             SettingsPage.Tyres -> TyresPage(graph)
             SettingsPage.CarLook -> CarLookPage(graph)
@@ -95,7 +93,6 @@ private val PermBadge: @Composable () -> Unit = {
 /** A page's name, as the list and the page's header say it. */
 fun title(p: SettingsPage): Int = when (p) {
     SettingsPage.Connection -> R.string.page_connection
-    SettingsPage.PollBlocks -> R.string.page_poll_blocks
     SettingsPage.AlertsVoice -> R.string.page_alerts
     SettingsPage.Tyres -> R.string.page_tyres
     SettingsPage.CarLook -> R.string.page_car_look

@@ -8,7 +8,7 @@ import ua.megaopen.companion.diag.KeySecrets
  * themselves are not written (owner 2026-12-17, #458): the requests and replies are in the board's
  * CAN ring at the rate they are asked, and the diagnostic page decodes them by DDT
  * (web/diag/js/diagring.js). The ECUs' identities ([PRIVATE]: `2180` part numbers, `2181` the VIN,
- * `2184` traceability) are asked only with the block's switch in «Опитування блоків» on
+ * `2184` traceability) are asked only with the block's switch in «Фонове читання» on
  * (Settings.ids, off by default). Requests are matched whatever their case. Pure: ReadNotesTest.
  */
 class ReadNotes(private val noteMs: Long = NOTE_MS) {
@@ -58,7 +58,7 @@ class ReadRotation(
     private val reads: () -> List<ua.megaopen.companion.ddt.Ddt.Request>,
     private val own: Set<String>,
     private val ecu: String,
-    /** «Опитування блоків» › the block's identities: off (the default), they are not in the rotation. */
+    /** «Фонове читання» › the block's identities: off (the default), they are not in the rotation. */
     private val readIds: () -> Boolean = { false },
 ) {
     val log = ReadNotes()

@@ -14,6 +14,7 @@ Companion only.
 - **Сервіс › «Фонове читання» in place of «Моніторинг»** (#441): each block's switch and pace, its identities switch (VIN, part numbers; off by default), and the values read constantly with their pace and «Не читати».
 
 ### Removed
+- **Settings › «Опитування блоків»** (owner, form #535): its switches («читати», the identities) are in Сервіс › «Фонове читання», with each block's state and pace; what was set there is kept (the same stored settings).
 - **Сервіс › «Параметри DDT»** (#445): reading a value is «Діагностика»'s, its «Взяти в спостереження» is «Читати постійно».
 - **RenScan's phone parts in `android/renscan`** (#443): the ELM link, the BLE / TCP / Web Serial transports with the Capacitor packages, the terminal, the adapter settings, the log upload. The page in the APK is 75 kB (was 110 kB and two Capacitor chunks).
 

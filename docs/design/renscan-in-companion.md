@@ -26,8 +26,8 @@ text below differs:
   `22`. On the shipped base 4233 of 8070 parameters and states fit (the
   S3000: 134 of 178).
 - «Сервіс › Фонове читання» is «Моніторинг» renamed and completed: each
-  source's switch and pace, its identities' switch (the same `Settings.ids`
-  as Settings › «Опитування блоків»), and the values read constantly with
+  source's switch and pace, its identities' switch (`Settings.ids`; Settings ›
+  «Опитування блоків» is gone, form #535), and the values read constantly with
   their pace and «Не читати».
 - The bridge is contract 2 (`watch`, `unwatch`, `watched`).
 - `android/renscan` is the tab only: the ELM link and its ISO-TP, the BLE /
