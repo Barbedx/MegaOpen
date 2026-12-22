@@ -2,17 +2,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The DDT watch (docs/design/can-architecture.md §2.5, step 9): parameters
-// Companion took from the DDT database, polled by the board and written into
-// signals like any other. A row is a request (<= 7 bytes, one frame), its
-// ECU, its pace, and how to cut one value out of the raw reply; the database
-// itself stays in Companion. The rows belong to the car (the car file's
-// `watch` section).
+// The DDT watch (docs/design/can-architecture.md §2.5): parameters Companion
+// took from the DDT database, written into signals like any other. A row is a
+// request (<= 7 bytes, one frame), its ECU, its pace, and how to cut one value
+// out of the raw reply; the database itself stays in Companion. The rows belong
+// to the car (the car document's `watch` section, cfg/CarFile). The board
+// polls none of them since 2.0 (the app does): the firmware never runs Watch,
+// the host tests do.
 //
-// Safety: a row rides the app's path (the scheduler's app port), so it is
-// checked by Diag::Obd::check with the READ tier only, never armed; a row
-// the check refuses, or that goes unanswered three times running, is parked.
-// Its own switch (CarDiag::setDdt), and it does not open TCP 35000.
+// Safety: Watch::load checks a row with Diag::Obd::check, READ tier only, never
+// armed; a row the check refuses, or that goes unanswered three times running,
+// is parked.
 //
 // The signals: a range of their own, SIG_DDT_0.. (owner 2026-12-14), named
 // at run time by the rows. Pure: the host tests drive it.
@@ -47,7 +47,7 @@ namespace Diag
             uint8_t  decimals = 0;
         };
 
-        // The car file's rows (CarStore's part "watch").
+        // The car document's rows (part "watch").
         struct RowSet {
             Row     rows[ROWS];
             uint8_t n = 0;

@@ -81,8 +81,8 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 /**
  * The overview's action line (architecture §4.5): only while [a] is not null; the problem and
  * where to fix it, one tap away ([go]: to [Attention.dest]). [height]: Dimens.Target in landscape.
- * [narrow]: the compact overview's line at the bottom (#421, owner 2026-12-16: "помилку — знизу
- * однією лінією, бігущою"): one line at the label's size that runs when it is longer than the
+ * [narrow]: the compact overview's line at the bottom (owner, 2026-12-16): one line
+ * at the label's size that runs when it is longer than the
  * room (a fault's name is read whole, never cut to «INJECTION: fault c…»), no page name before
  * the arrow.
  */
@@ -90,8 +90,8 @@ else if (dest == Dest.Service(ServicePage.Diagnostics)) R.string.page_diagnostic
 @Composable
 fun AttentionLine(a: Attention?, go: (Attention) -> Unit, modifier: Modifier = Modifier, height: Dp = Dimens.Target, narrow: Boolean = false) {
     if (a == null) return
-    // a fault there now in red; codes only stored (no lamp) in grey (owner 2026-12-20: «чого помилки показує, хоч нема ніяких?»)
-    // red: the lamp, or a code there two minutes; yellow: there now, no lamp (form #514); grey: only stored
+    // a fault there now in red; codes only stored (no lamp) in grey (owner, 2026-12-20)
+    // red: the lamp, or a code there two minutes; yellow: there now, no lamp; grey: only stored
     val tone = when { a.storedOnly -> Palette.Muted; a.kind == Attention.Kind.Faults && a.red -> Palette.Bad; else -> Palette.Warn }
     Row(modifier.fillMaxWidth().heightIn(min = height)
         .background(tone.copy(alpha = 0.14f), RoundedCornerShape(12.dp))

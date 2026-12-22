@@ -9,7 +9,7 @@
 // priority. It owns the one Diag::IsoTp, the token bucket (all our frames),
 // the gates (OTA trial, bus fault, quiet bus, a controller that will not
 // transmit), normal mode as a lease, and the per-ECU hold of the OBD
-// adapter (an ECU the app talks to is skipped by our polls).
+// adapter (our own requests to an ECU the app talks to wait).
 //
 // A client holds a Port (start / status / reply / clear): the app's (one
 // request of Diag::ReqSlot at a time) and the board's stop-frame (2.0,
@@ -34,16 +34,14 @@ namespace Diag
             : _app(false), _tx(tx), _rx(rx), _room(room), _cap(cap), _timeoutMs(timeoutMs) {}
         // The OBD adapter's: the pair, the room and the timeout per request.
         Port() : _app(true) {}
-        // An app-path port that does not hold its ECU against our polls (the
-        // DDT watch: a read every second would keep the engine's away for good).
+        // An app-path port that does not hold its ECU against our own requests.
         void noHold() { _holds = false; }
         // Ours, never kept waiting by the app's hold on its ECU: the engine
         // stop-frame, whose moment is the fault's. An app polling the engine
         // renews its hold for good (the bench, 2026-12-15: Check Injection with
         // Companion's engine poll on, no 17 FF 00 in 45 s).
         void urgent() { if (!_app) _urgent = true; }
-        // Ours, another ECU for the next request (the other blocks share one
-        // port); nothing while one waits.
+        // Ours, another ECU for the next request; nothing while one waits.
         void setPair(uint32_t tx, uint32_t rx) { if (!_app && _st != Status::Waiting) { _tx = tx; _rx = rx; } }
         // Our port's reply room, given after construction (CarDiag puts it in PSRAM).
         void setRoom(uint8_t* room, uint16_t cap) { if (!_app && _st != Status::Waiting) { _room = room; _cap = cap; } }

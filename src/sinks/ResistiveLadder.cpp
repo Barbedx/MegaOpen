@@ -5,7 +5,7 @@ namespace Sinks
     void ResistiveLadder::setLeg(uint8_t i, uint16_t ohms)
     {
         if (i >= MAX_LEGS) return;
-        // Clamped, not rejected, so the page shows the value actually stored.
+        // Clamped, not rejected.
         if (ohms && ohms < MIN_OHMS) ohms = MIN_OHMS;
         if (ohms > MAX_OHMS)         ohms = MAX_OHMS;
         _leg[i] = ohms;

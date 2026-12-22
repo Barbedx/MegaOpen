@@ -153,22 +153,22 @@ namespace App
 
             // ---- the track splash ---------------------------------------------
             // On a title change in the pane layouts (8 columns), a fullscreen
-            // title/artist/album takes the glass for g_splashMs. AMS sends
-            // attributes tens of ms apart, so the splash is owed for
+            // title/artist/album takes the glass for g_splashMs. A source may send
+            // its attributes tens of ms apart, so the splash is owed for
             // SPLASH_SETTLE_MS before it is composed.
             extern uint16_t g_splashMs;     // 0 = off; from NVS, editable
             extern uint32_t g_splashDueMs;        // non-zero: owed at this time
             extern uint32_t g_splashUntilMs;        // non-zero: on the glass until then
             extern Ticket s_splashReq;
-            constexpr uint32_t SPLASH_SETTLE_MS = 300;   // AMS sends title, artist, album ~10-70 ms apart
+            constexpr uint32_t SPLASH_SETTLE_MS = 300;   // title, artist, album may come tens of ms apart
             inline bool splashUp(uint32_t now)
             {
                 return g_splashUntilMs && (int32_t)(now - g_splashUntilMs) < 0;
             }
 
-            // A phone notification, drawn as a fullscreen (the popup's frame gets
-            // overwritten by the Text marquee). Rides g_splashUntilMs. Written on
-            // the NimBLE task, drawn on this one: rows cross under g_notifyMux;
+            // A notification (a rule's popup), drawn as a fullscreen (the popup's frame
+            // gets overwritten by the Text marquee). Rides g_splashUntilMs. Written on
+            // another task, drawn on this one: rows cross under g_notifyMux;
             // g_notifySeq detects newer rows.
             constexpr uint32_t NOTIFY_MS = 6000;
             extern portMUX_TYPE g_notifyMux;
@@ -199,16 +199,16 @@ namespace App
                 return (int32_t)(now - g_glassHeldUntilMs) < 0;
             }
 
-            // Push the clock to the panel (NVS, runtime-editable). Sources: the
-            // phone, and the head unit's 0x9D (see postHuClock).
+            // Push the clock to the panel (NVS, runtime-editable). Source: the head
+            // unit's 0x9D (see postHuClock).
             extern bool g_autoTime;
 
             // ---- the clock, as a tracked one-shot -------------------------------
-            // Latest HH:MM from the phone; pending until confirmed drawn.
+            // Latest HH:MM asked for; pending until confirmed drawn.
             extern char g_clockHhmm[5];
             extern bool g_clockPending;
             extern Ticket g_clockReq;
-            // Who set it last, and to what (GET /api/media clockSrc, clockAt).
+            // Who set it last, and to what (UiStatus clockSrc, clockAt).
             extern ClockSrc g_clockSrc;
             extern uint16_t g_clockAt;
             extern uint32_t g_clockSetMs;
@@ -235,8 +235,8 @@ namespace App
             extern OneShot<uint8_t> g_releaseGlassReq;  // hand the glass back to the repaints
             extern OneShot<uint8_t> g_sceneReq;         // a macro's pane scene (MediaPane::Scene)
             extern OneShot<uint16_t> g_clockReqSlot;     // the head unit's 0x9D: hours << 8 | minutes
-            extern OneShot<uint16_t> g_manualClockSlot;  // /api/display/clock, already posted
-            extern OneShot<uint8_t> g_splashNowReq;     // the media page's "splash now"
+            extern OneShot<uint16_t> g_manualClockSlot;  // a time already posted to the panel
+            extern OneShot<uint8_t> g_splashNowReq;     // splashNow()
 
             // ---- the key popup ---------------------------------------------------
             // Shows what was pressed and what the head unit was told.

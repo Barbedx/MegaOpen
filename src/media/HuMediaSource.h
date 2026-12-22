@@ -15,8 +15,8 @@
 // Threading (docs/design/event-tasks.md, Step 2): the hu task feeds onHeard()
 // and onText(); the panel's media screen and httpd read. The strings are
 // std::string, which a reader must never copy while the writer reassigns them,
-// so every reader on another task uses snapshot(), a copy under the mutex, as
-// AmsMediaSource does. The web's setters take the same mutex. Holds are a copy.
+// so every reader on another task uses snapshot(), a copy under the mutex.
+// The web's setters take the same mutex. Holds are a copy.
 //
 // The feed never waits for it: the hu task calls onText() in the middle of its
 // RX drain, with the next frame's ack possibly due. If a reader holds the

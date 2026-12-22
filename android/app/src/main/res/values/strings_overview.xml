@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The overview's words (ui/overview): package P06. -->
+<!-- The overview's words (ui/overview). -->
 <resources>
     <!-- the header -->
     <string name="ov_voice_on">Voice on: tap to mute</string>

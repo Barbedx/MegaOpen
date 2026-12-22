@@ -14,8 +14,8 @@ namespace App
     {
         namespace Own
         {
-            // The rules: httpd stages a set, this task applies it and runs it
-            // after the formulas (the same changed set and tick).
+            // The rules: a staged set, this task applies it and runs it after the
+            // formulas (the same changed set and tick).
             Staged<Vehicle::RuleSet> s_ruleSet;
             Vehicle::Rules           s_rules;
             RuleStats                s_ruleSt;

@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
  * and keeps the last value of each.
  *
  * The codes are the Raise RAV4 profile's (protocol 112, `k0.a3` in com.syu.ms
- * 260929, docs/hu-decoder.md §2b): see [CODES] and CarFrame.fromSyu.
+ * 260929, docs/hu-decoder.md §2b): see [CODES].
  * Steering has no update code (it goes to the reversing lines only): the board's.
  *
  * The IPC is com.syu.ipc's AIDL (IRemoteToolkit / IRemoteModule /

@@ -320,7 +320,7 @@ namespace Knobs
         // The [knobs] line: every STAT_MS, only when a knob did something.
         // Totals since boot, as /api/health `knobs` has them; "lost" = events
         // the keys queue refused. Without it a "the knob does nothing" left no
-        // trace (#292: the menu's steps could not be told from the panel's).
+        // trace.
         constexpr uint32_t STAT_MS = 10000;
         uint32_t statAt = 0, statSum = 0;
 
@@ -330,7 +330,7 @@ namespace Knobs
             const uint32_t passAtUs = micros();
 
             // Try-take only: httpd (core 0, prio 2) holds the lock for a Config
-            // copy and can be preempted there by WiFi/lwIP, which priority
+            // copy and can be preempted there by lwIP, which priority
             // inheritance does not outrank. Held = keep the old Config, _dirty
             // stays set, and the next tick tries again.
             if (_dirty && xSemaphoreTake(_lock, 0) == pdTRUE) {

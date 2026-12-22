@@ -41,7 +41,7 @@ namespace Sinks
             // unit's key repeat deliver the rest. See startNextDetent().
             Hybrid = 2,
         };
-        // Spin's rows for /api/catalog (enums.resSpin), in enum order.
+        // Spin's names, in enum order.
         static constexpr const char* SPIN_TITLES[] = {nullptr, nullptr, nullptr};
 
         struct Timing {

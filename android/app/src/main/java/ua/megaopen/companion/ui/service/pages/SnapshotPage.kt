@@ -16,7 +16,7 @@ import ua.megaopen.companion.ui.ActionRow
 /**
  * Service › Settings snapshot: every Android setting into the board's log, to find what the
  * head unit's own modes write (diag/SettingsSnapshot.kt): press, change the mode, press
- * again. Runs on the app's scope. Copied from the old More screen's snapshot row.
+ * again. Runs on the app's scope.
  */
 @Composable
 fun SnapshotPage(graph: AppGraph) {

@@ -43,7 +43,7 @@ namespace App
                         e.action   = a.action;
                         e.state    = Keys::State::Press;
                         e.tMs      = millis();
-                        e.srcId    = 3;                 // 3 = a rule; 0 matrix, 1 encoder, 2 web
+                        e.srcId    = 3;                 // 3 = a rule; 0 matrix, 1 encoder, 2 literal
                         e.codeHint = a.code;            // 0 = let the sink use its own profile
                         if (Keys::isEncoder(a.action)) App::KeyBus::postEvent(e);   // a detent has no release
                         else                           App::KeyBus::postTap(e);

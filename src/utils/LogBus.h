@@ -4,14 +4,13 @@
 
 // One queue for every log line, and the only place that waits on an output.
 //
-// WHY: logging used to write Serial synchronously on whatever task logged —
-// including the loop task that owns the panel and the keys. 115200 baud is
-// ~11 bytes/ms, so the ten heartbeat lines held the loop ~100 ms every 10 s,
-// and a burst of [disp] lines held it longer.
+// WHY: writing Serial synchronously on whatever task logs would hold the loop
+// task that owns the panel and the keys: 115200 baud is ~11 bytes/ms, so ten
+// heartbeat lines are ~100 ms.
 //
 // line() copies into a RAM ring under a short critical section and returns; a
 // full ring drops the line and counts it (dropped()). A low-priority task drains
-// the ring into the sinks (Serial, the web log, the flash log), and only that
+// the ring into the sinks (Serial, the log ring), and only that
 // task ever blocks on one. Order is preserved; every line carries its uptime.
 //
 // Any task may call line(); not an ISR. Lines are cut at MAX_LINE.
@@ -51,8 +50,8 @@ namespace LogBus
     void onWake(WakeHook h);
 
     // For a reboot (app/LogSetup's shutdown handler): wakes the LogBus task to
-    // drain the ring through every sink and then run the onFlush() hook (the
-    // flash log's sync), and waits for it. Only the LogBus task ever runs a
+    // drain the ring through every sink and then run the onFlush() hook, if
+    // set, and waits for it. Only the LogBus task ever runs a
     // sink. Gives up after timeoutMs (false): a reboot must not hang on its log.
     bool flushAndWait(uint32_t timeoutMs);
     void onFlush(void (*fn)());

@@ -2,7 +2,7 @@
 #include <string.h>
 #include "link/UsbPage.h"
 
-// The WebUSB landing page (src/link/UsbPage.h, #449): only a github.com
+// The WebUSB landing page (src/link/UsbPage.h): only a github.com
 // address, and the descriptor a host reads for it.
 
 void setUp() { UsbPage::set(""); }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings' words (ui/settings, ui/settings/pages except UpdatesPage): package P04. -->
+<!-- Settings' words (ui/settings, ui/settings/pages except UpdatesPage). -->
 <resources>
     <!-- the list's footer -->
     <string name="set_dev">Developer mode</string>

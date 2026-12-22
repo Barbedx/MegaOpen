@@ -48,8 +48,8 @@ namespace Knobs
         if (!d) return 0;
         // Turned with its button held: a page key, and the press is spent (no
         // click, no hold on release); the turn is not the knob's binding, so
-        // it never reaches the head unit. The knob rides in codeHint (#371:
-        // the left one steps the display, the right one its picture).
+        // it never reaches the head unit. The knob rides in codeHint: the left
+        // one steps the display, the right one its picture.
         Button& s = _btn[k];
         if (s.seeded && s.stable && !s.holdFired) {
             s.turned = true;
@@ -95,8 +95,7 @@ namespace Knobs
             } else if (!s.holdFired && !s.turned) {
                 // Held past holdMs with a hold bound = the hold (the right
                 // knob's menu), else a click. With no hold the click is still
-                // on the release (#371, 2026-12-13: it was on the way down,
-                // which left nothing for a held turn of the left knob).
+                // on the release, so a held turn can take the press.
                 if (e.hold.action != Keys::Action::None && (uint32_t)(nowMs - s.downMs) >= e.holdMs) {
                     ++s.holds;
                     note(k, KnobRec::Hold, 0, e.hold.action, nowMs);

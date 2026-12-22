@@ -24,11 +24,10 @@ import ua.megaopen.companion.ui.stateText
 import ua.megaopen.companion.ui.usbText
 
 /**
- * Service › Link: the way to the board in detail, the one place for it (audit §3: the badge
+ * Service › Link: the way to the board in detail, the one place for it (the badge
  * everywhere, the details only here). The connection and its badge, the firmware, the USB
  * link with its frame counters, every USB device the head unit sees, how
- * the menu was last opened (AppGraph.slotLine) and this app's version. Copied from
- * the old home screen's ways and the old More screen's diagnostics (link stats, USB devices).
+ * the menu was last opened (AppGraph.slotLine) and this app's version.
  */
 @Composable
 fun LinkPage(graph: AppGraph) {

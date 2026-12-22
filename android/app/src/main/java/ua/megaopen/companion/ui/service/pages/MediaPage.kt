@@ -40,10 +40,9 @@ import ua.megaopen.companion.ui.toast
 /**
  * Service › Media: what the app can and does see of the music, so a refused access is plain
  * to see. Access, the listener, the sessions, the last track and its position, the board's
- * answer to it (once: the old Home card said it twice, audit §3), the cover as the board gets
+ * answer to it, the cover as the board gets
  * it (48×48 bits) and the adb lines for a head unit without the access screen. The access
- * itself is granted on Settings › Permissions. Copied from the old home screen's media block,
- * MediaSection, CoverView and sentText.
+ * itself is granted on Settings › Permissions.
  */
 @Composable
 fun MediaPage(graph: AppGraph) {

@@ -220,8 +220,6 @@ void test_usb_in_fifos_as_the_board_had_them_overlap()
     TEST_ASSERT_EQUAL_HEX32(0u, UsbFifo::want(250, 1));   // no room: nothing written
 }
 
-// Main restarted 200 ms after REBOOT's RESULT was queued, sent or not: the
-// tool saw no RESULT in 5 s (bench 2026-12-15, mo-8428, main up 42 s).
 // The link's wrap of tud_vendor_control_xfer_cb takes only the standard
 // requests to an endpoint; ClearFeature(HALT) to the link's endpoint resets
 // its toggle. Vendor requests (WebUSB 0xC0/1, MS OS 2.0 0xC0/2) and the
@@ -245,13 +243,15 @@ void test_the_wrap_takes_only_endpoint_requests()
     TEST_ASSERT_FALSE(UsbStd::clearHalt(0x02, 1, 0, 0x00, 0));   // EP0 is not ours
 }
 
+// A restart a fixed 200 ms after REBOOT's RESULT was queued, sent or not, can
+// leave the tool with no RESULT (seen on the bench, mo-8428).
 void test_a_restart_waits_for_its_result()
 {
     using namespace Link;
     const uint32_t at = 5000;
     TEST_ASSERT_FALSE(rebootDue(at + REBOOT_MIN_MS - 1, at, true));
     TEST_ASSERT_TRUE(rebootDue(at + REBOOT_MIN_MS, at, true));
-    // Not out yet: waits past the old 200 ms, up to REBOOT_MAX_MS.
+    // Not out yet: waits past 200 ms, up to REBOOT_MAX_MS.
     TEST_ASSERT_FALSE(rebootDue(at + 200, at, false));
     TEST_ASSERT_FALSE(rebootDue(at + REBOOT_MAX_MS - 1, at, false));
     TEST_ASSERT_TRUE(rebootDue(at + REBOOT_MAX_MS, at, false));

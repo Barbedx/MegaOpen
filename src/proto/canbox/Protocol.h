@@ -9,7 +9,7 @@ namespace Cfg { struct SEntry; }
 
 // A head-unit protocol (docs/design/rules.md, slice 0; hu-mapping.md, step 5):
 // everything the firmware knows about the head unit's wire format sits behind
-// this, and the rest (the hu task, the settings registry, the web, the map)
+// this, and the rest (the hu task, the settings registry, the API, the map)
 // reads it through activeProtocol() and nothing else. Raise 112 (the RAV4
 // profile, Raise112.cpp) is the one there is.
 //
@@ -31,7 +31,7 @@ namespace Canbox
         const char* group;
         const char* name;
         const char* unit;
-        const char* cmd;      // the message that carries it, for the page
+        const char* cmd;      // the message that carries it
         bool        boolean;
         int32_t     min, max;
         uint8_t     dec;
@@ -43,7 +43,7 @@ namespace Canbox
     // onto its own wire): a knob code carries a detent count instead.
     enum : uint8_t { KEY_RELEASE = 0, KEY_PRESS = 1, KEY_LONG = 2 };
 
-    // One key code the protocol knows, for the page's key list.
+    // One key code the protocol knows.
     struct KeyCodeView {
         uint8_t     code;
         const char* name;
@@ -172,7 +172,7 @@ namespace Canbox
         // Abandon a frame in progress (the line went quiet mid-frame).
         virtual void reset() = 0;
         virtual DecoderStats stats() const = 0;
-        // Any task: forget what the text decoding learned (the web's button).
+        // Any task: forget what the text decoding learned (setting huForget).
         virtual void         forgetText() = 0;
         virtual TextChannels textChannels() const = 0;
         // What the unit's own frames say about the profile it is set to:
@@ -185,7 +185,7 @@ namespace Canbox
     class Protocol {
     public:
         virtual ~Protocol() = default;
-        virtual const char* id() const = 0;            // "raise112"; the page's words are k.<words>.<field>
+        virtual const char* id() const = 0;            // "raise112"
 
         // ---- fields: what the head unit can show, each from a car signal ----
         virtual uint8_t     fieldCount() const = 0;
@@ -194,7 +194,7 @@ namespace Canbox
         // shown in use); the owner's map goes over them.
         virtual const FieldMap& defaults() const = 0;
         // Why message `msg` cannot go out with these settings (the protocol's
-        // own tuning switched it away), an e.<code> for the page; else null.
+        // own tuning switched it away), an e.<code>; else null.
         virtual const char* messageBlocked(uint8_t msg, const HuConfig& c) const { (void)msg; (void)c; return nullptr; }
 
         // ---- messages: the emitter's schedule -------------------------------
@@ -230,8 +230,8 @@ namespace Canbox
         virtual int16_t  ackByte() const = 0;
 
         // ---- framing -----------------------------------------------------------
-        // One frame of the wire format around `cmd` and `payload` (the raw
-        // console, macros): its length, 0 when it does not fit.
+        // One frame of the wire format around `cmd` and `payload` (a
+        // rule's Raw action): its length, 0 when it does not fit.
         virtual uint8_t frame(uint8_t cmd, const uint8_t* payload, uint8_t len, uint8_t* out) const = 0;
         // The other way, for the frame ring: a whole frame of ours into its
         // command and payload. False: not a frame (shown raw).

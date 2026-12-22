@@ -32,7 +32,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
         val lastDev: DoubleArray? = null,
         /** A wheel that jumped after a stop and is being watched for [CAND_WINDOWS] windows. */
         val cand: Candidate? = null,
-        /** Each wheel's level when saved: a LOW wheel stays LOW across a restart (it read OK for six windows and was announced again). */
+        /** Each wheel's level when saved: a LOW wheel stays LOW across a restart (else it reads OK for six windows and is announced again). */
         val levels: List<State>? = null,
     )
 
@@ -250,7 +250,7 @@ class ItpmsAuto(private var saved: Saved = Saved(), var config: ItpmsConfig = It
     companion object {
         const val WINDOW_M = 1_000.0
         const val RELEARN_PCT = 1.2
-        /** 6 windows of 1 km = 6 km running (it was 3 windows of 2 km). */
+        /** 6 windows of 1 km = 6 km running. */
         const val STREAK = 6
         /** One wheel off by x shows as 0.75 x against the mean of four. */
         const val DIAG_SHARE = 0.75

@@ -41,7 +41,7 @@ namespace App
 #if FEATURE_DISPLAY_CAN
         // Who else is on the panel bus; /api/health reads it.
         const MegaOpen::PanelBusWatch& panelWatch();
-        // The probe session (Сервіс › «Проби дисплея»): every panel frame both
+        // The probe session: every panel frame both
         // ways into a ring and the capture's bus 1, for ms from now (30 min at
         // most; 0 = off). False: no memory for the ring. Any task.
         bool probeArm(uint32_t ms);

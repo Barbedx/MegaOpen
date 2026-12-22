@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The board's USB landing page (owner, 2026-12-16, #449): the car's LATEST.md with a token for
+ * The board's USB landing page (owner, 2026-12-16): the car's LATEST.md with a token for
  * a private repository and the logs on, the project's page otherwise; never the token itself.
  */
 class UsbPageTest {

@@ -88,7 +88,7 @@ class GitHub(private val repo: String, private val token: String, private val ht
      * The repository is private (GitHub's `private`); null when GitHub did not say it of THIS
      * repository: no network, any answer but 200 (401/403 refused, 404 none, a redirect), or a 200
      * whose `full_name` is another (a renamed or moved repository, the redirect followed). Only a
-     * plain `false` for this very repository is "public" (review of #449: positions are dropped on it).
+     * plain `false` for this very repository is "public" (positions are dropped on it).
      */
     fun isPrivate(): Boolean? {
         val r = http.call("GET", "https://api.github.com/repos/$repo", headers(false), null)

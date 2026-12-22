@@ -5,8 +5,8 @@
 #include "../utils/PsArray.h"
 
 // Signals computed by formulas (docs/design/rules.md, slice 3): the owner's own
-// signals and the factory's computed ones (fuel_pct, range_calc), one row each,
-// edited on the page and kept in the car file.
+// signals and the factory's computed ones (fuel_pct, range_calc), one row each.
+// The image runs the factory rows (cfg/CarDefaults.h).
 //
 // A row's target is a built-in signal (its formula feeds it: the factory rows
 // do this) or a new name, which takes a free user slot (SIG_USER_*) with the
@@ -34,8 +34,7 @@ namespace Vehicle
         // Built-ins the factory computes, and the owner's own.
         static constexpr uint16_t MAX_ROWS = 128;
         PsArray<FormulaRow> rows;
-        // fuel_pct and range_calc: what Derived computed in C++ up to 1.6;
-        // the two driving reminders, Derived's up to 1.12.16.
+        // fuel_pct, range_calc, the climate panel and the driving reminders.
         void factory();
 
         // The driving reminders as rows, from a speed in km/h (0 = the row
@@ -61,8 +60,8 @@ namespace Vehicle
         Formulas(const Formulas&) = delete;
         Formulas& operator=(const Formulas&) = delete;
 
-        // The names a set would give, checked before anything is applied (the
-        // web, a settings file): a target is a built-in signal or a new
+        // The names a set would give, checked before anything is applied:
+        // a target is a built-in signal or a new
         // [a-z_][a-z0-9_]* name of at most USER_NAME characters, no word the
         // language takes (true, and, a function's), once each; at most
         // USER_SIGNALS new ones; every formula compiles, its names being the

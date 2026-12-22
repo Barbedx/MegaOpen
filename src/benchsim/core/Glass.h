@@ -4,7 +4,7 @@
 
 // What the AFFA3 glass shows, rebuilt from the payloads the radio (the DUT)
 // sends on 0x151 / 0x1F1, as a screen description the preview renderer reads
-// (web/benchsim/affa3.js, from the screen editor's web/preview/affa3.js:
+// (web/benchsim/affa3.js, from the screen editor's affa3.js:
 // layouts text77, menu, full, box, info, street, speller, popup74).
 //
 // The byte layouts are AffaDisplay's builders (src/carminat/CarminatDisplay.cpp,

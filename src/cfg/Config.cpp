@@ -158,7 +158,6 @@ namespace Cfg
 
         {
             // isKey first: an absent key costs an IDF error line per boot.
-            // 1.12.16's two switches become this in Migrations::toV8.
             const uint8_t v = _p.isKey("scrMode") ? _p.getUChar("scrMode", 0) : 0;
             _s.screenMode = v < (uint8_t)ScreenMode::_Count ? v : 0;
         }

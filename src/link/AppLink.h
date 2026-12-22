@@ -7,9 +7,8 @@
 
 // The board's link to MegaOpen Companion (docs/design/usb-link.md): the frames
 // over USB (UsbPipe), one session, served by one task, "applink". This is
-// what the rest of the firmware asks: is an app there. Since 2.0 USB is the
-// only way in (no Bluetooth, no WiFi in the main image) and the board has no
-// internet of its own (the NET proxy is gone).
+// what the rest of the firmware asks: is an app there. USB is the only way in,
+// and the board has no internet of its own.
 namespace AppLink
 {
     enum class Via : uint8_t { None, Usb };

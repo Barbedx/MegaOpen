@@ -11,7 +11,7 @@
 #include "../utils/PsHeap.h"
 
 // A screen profile on the glass (docs/screen-profile.md, schema 1): the
-// screen editor's screen, chosen on the page (ScreenStore), in place of the
+// screen editor's screen, chosen with the knob or the menu (ScreenStore), in place of the
 // firmware's own. ScreenProfile builds the calls the editor builds; this
 // file decides when they go:
 //   * the text calls (the screen, then its popup) when what they say changed,

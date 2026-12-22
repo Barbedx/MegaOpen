@@ -32,7 +32,7 @@ import ua.megaopen.companion.ui.Palette
  * hear the music? Start, then the bars should move while music plays through Android
  * (Spotify, a player). Nothing goes to the board but the result, into its log. The microphone
  * permission is granted on Settings › Permissions; without it there is no Start, only the
- * way there. Copied from the old home screen's visualizer test block.
+ * way there.
  */
 @Composable
 fun BeatPage(graph: AppGraph) {

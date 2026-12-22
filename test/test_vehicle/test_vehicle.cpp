@@ -124,7 +124,7 @@ void test_pin_is_clamped_to_the_signal_range()
 
 // Every signal must have a metadata row, because meta() is INDEXED by the enum:
 // a missing row does not fail to compile, it shifts every signal after it and
-// the web UI then edits a different one than the label says.
+// an edit then lands on a different one than the label says.
 void test_every_signal_has_metadata()
 {
     for (uint8_t i = 0; i < SIG_USER_0; ++i) {
@@ -266,7 +266,7 @@ void test_disabled_emitter_is_silent_but_send_now_still_works()
 
     e.tick(s, 1000);
     TEST_ASSERT_EQUAL_INT(0, g_writes);
-    TEST_ASSERT_TRUE(e.sendNow(E::MSG_RPM, s));   // the UI's explicit button
+    TEST_ASSERT_TRUE(e.sendNow(E::MSG_RPM, s));   // an explicit send
     TEST_ASSERT_EQUAL_INT(1, g_writes);
 }
 
@@ -284,7 +284,7 @@ void test_speed_is_little_endian_hundredths()
     TEST_ASSERT_EQUAL_UINT8(6000 >> 8,   g_last[5]);
 }
 
-// ---- corrections that came out of the protocol research ---------------------
+// ---- corrections from the protocol research ---------------------
 void test_rpm_goes_on_the_wire_times_four()
 {
     resetCapture();
@@ -407,16 +407,15 @@ void test_speed_carries_average_in_the_trailing_pair()
     TEST_ASSERT_EQUAL_UINT8(0xA3, g_last[8]);
 }
 
-// THE ONE PLACE THE TWO READINGS PRODUCE DIFFERENT BYTES, and the reason this
-// test changed. The vendor spec describes a 12-bit field whose D1 high nibble is
+// THE ONE PLACE THE TWO READINGS PRODUCE DIFFERENT BYTES. The vendor spec describes a 12-bit field whose D1 high nibble is
 // "ignored"; the document that actually drove this head unit gives the worked
 // example  -26 deg -> 2E 29 02 E6 FF EF,  whose checksum verifies — a full,
 // sign-extended int16 in whole degrees.
 //
 // Sign-extending satisfies both decoders (a 12-bit reader sees 0xFE6, whose bit
-// 11 is the sign, and still reads -26). Zero-extending, which is what this test
-// used to assert, satisfies only the 12-bit one and turns every left-hand angle
-// into a large positive one for the other.
+// 11 is the sign, and still reads -26). Zero-extending satisfies only the
+// 12-bit one and turns every left-hand angle into a large positive one for the
+// other.
 void test_steering_is_signed_int16_lsb_first()
 {
     resetCapture();
@@ -496,7 +495,7 @@ void test_instant_fuel_matches_the_worked_example()
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, g_last, sizeof(want));
 }
 
-// ---- the new half of the protocol -------------------------------------------
+// ---- the rest of the protocol -------------------------------------------
 
 // One 0x28 per tick, 12 bytes: the outside temperature in D5 and, when a
 // panel field is trusted, the panel in D0-D4. The unit's decoder reads both
@@ -736,7 +735,7 @@ void test_a_disabled_message_leaves_the_schedule_but_not_the_button()
     TEST_ASSERT_TRUE(e.sendNow(E::MSG_RPM, s));   // explicit is still explicit
 }
 
-// preview() must produce exactly what sendNow() transmits, or the page shows one
+// preview() must produce exactly what sendNow() transmits, or what is shown is one
 // thing and the wire carries another — which is worse than showing nothing.
 void test_preview_matches_what_is_sent()
 {
@@ -1014,8 +1013,8 @@ void test_the_version_string_follows_the_firmware_unless_the_owner_wrote_one()
 }
 
 
-// ---- RaiseTargets: the page's rows -------------------------------------------
-// The page, /api/map and /api/map/test all address a field by its row: an id
+// ---- RaiseTargets: the field rows -------------------------------------------
+// A field is addressed by its row: an id
 // twice, a row naming no signal, or a "sent" row whose message ignores it would
 // each be a button that silently does nothing.
 
@@ -1027,7 +1026,7 @@ void test_raise_targets_ids_are_unique_and_name_real_signals()
         const Canbox::TargetView t = RT::at(i);
         TEST_ASSERT_NOT_NULL(t.id);
         TEST_ASSERT_TRUE_MESSAGE(t.min <= t.max, t.id);
-        // The name is the page's (k.raise.<id>); a row keeps one only when it is
+        // The name is the app's (k.raise.<id>); a row keeps one only when it is
         // the protocol's own word (AUTO, ECO).
         TEST_ASSERT_TRUE_MESSAGE(t.group && *t.group && t.cmd && *t.cmd, t.id);
         TEST_ASSERT_EQUAL_INT_MESSAGE(i, Canbox::raise112().findField(t.id), t.id);          // unique
@@ -1099,7 +1098,7 @@ void test_every_sent_raise_target_changes_its_message()
         const Canbox::TargetView t = RT::at(i);
         State s;
         // The fields that gate a message (trips ride on the odometer's 0x7D 04):
-        // /api/map/test answers 409 until the gate has a value.
+        // nothing goes out until the gate has a value.
         s.pin(SIG_ODOMETER, 1);
         s.pin(SIG_TPMS_PRESENT, 1);
         s.pin(SIG_HYBRID_PRESENT, 1);
@@ -1127,7 +1126,7 @@ void test_every_sent_raise_target_changes_its_message()
     TEST_ASSERT_TRUE(listed[SIG_FUEL_PCT]);
     TEST_ASSERT_TRUE(listed[SIG_PRND]);
     TEST_ASSERT_TRUE(listed[SIG_BONNET]);
-    TEST_ASSERT_FALSE(listed[SIG_BATT_V]);   // no field: not a row since 1.7.1
+    TEST_ASSERT_FALSE(listed[SIG_BATT_V]);   // no field: not a row
 }
 
 void test_raise_values_place_the_decimal_point()
@@ -1149,7 +1148,7 @@ void test_raise_values_place_the_decimal_point()
     TEST_ASSERT_FALSE(Canbox::toFixed(1e12, 0, v));
 }
 
-// ---- head-unit fields that start off, and the old experiment switches ---------------
+// ---- head-unit fields that start off, and field rules ---------------
 
 static int g_sub09, g_cmd21, g_cmd22, g_cmd23;
 static uint8_t g_odo[16];
@@ -1381,7 +1380,7 @@ void test_diag_signals_have_names()
     TEST_ASSERT_TRUE(fromDiag(SIG_BOOST));
     TEST_ASSERT_EQUAL_INT32(-100, meta(SIG_BOOST).min);
     TEST_ASSERT_EQUAL_UINT8(2, meta(SIG_BOOST).decimals);
-    TEST_ASSERT_EQUAL_UINT8(51, USER_SIGNALS);   // one given to dtc_climate (2026-12-22)
+    TEST_ASSERT_EQUAL_UINT8(51, USER_SIGNALS);   // one slot went to dtc_climate
 }
 
 // CAN architecture step 6: where a value came from, as the writer recorded it.
@@ -1498,8 +1497,8 @@ void test_app_signal_clear_and_the_bus_wins()
 // ---- every SIG_ constant names its own table row (generated) ----
 // The table (Signals.cpp kMeta) is indexed by the enum's order; its size is
 // static_assert'ed, its order is not: a signal added in one place and another
-// dropped elsewhere keeps the count and moves every name in between (2.0.2:
-// boost added, wifi_rssi dropped, on two branches). Each constant against the
+// dropped elsewhere keeps the count and moves every name in between (as two
+// branches can). Each constant against the
 // name it must give. tools/sig_pairs.py writes this list from
 // the two files: run it again when a signal is added, dropped or moved.
 void test_every_signal_constant_names_its_row()

@@ -51,8 +51,8 @@ namespace AppLink
                      (unsigned long)st.fails, ago);
         }
 
-        // The counters /api/status has, in the log too: the flash log is all
-        // a boot that never got online leaves (car boot 291, 2026-11-22).
+        // The counters /api/status has, in the log too: a run that never got a link
+        // leaves only the log (car boot 291, 2026-11-22).
         void status()
         {
             static int8_t linkTag = -1, busTag = -1;

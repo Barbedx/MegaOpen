@@ -4,7 +4,7 @@
     py -3 tools/gen_webdiag_ddt.py --check    exit 1 when the file is stale
 
 The diagnostic page (web/diag) decodes the ECUs' replies in the CAN ring by DDT
-(docs/web-diag/LOG-AUDIT.md W8, #458): the requests Companion asks and the
+(docs/web-diag/LOG-AUDIT.md W8): the requests Companion asks and the
 replies are on the bus, so they are in the ring at the rate they are asked; the
 page cuts them as Companion's DdtDecode does. This takes, from Companion's own
 DDT asset (android/app/src/main/assets/ddt/x84.json.gzip, made by

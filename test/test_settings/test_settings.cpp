@@ -125,7 +125,7 @@ void test_enums_have_ascii_ids_and_names()
         for (uint8_t r = 0; r < n; ++r) {
             TEST_ASSERT_TRUE_MESSAGE(ascii(e.en->id(r)), e.id);
             // A name only where the id is not the word (bauds, rates): the
-            // page has the words (web/i18n k.*), so a name is never Ukrainian.
+            // app has the words, so a name is never Ukrainian.
             if (const char* nm = e.en->name(r)) TEST_ASSERT_TRUE_MESSAGE(*nm && ascii(nm), e.id);
             TEST_ASSERT_TRUE_MESSAGE(ids.insert(e.en->id(r)).second, e.id);
             TEST_ASSERT_EQUAL(r, Registry::enumIndex(e, e.en->id(r)));
@@ -149,7 +149,7 @@ void test_ranges_hold_the_defaults()
 // ---- round trips ------------------------------------------------------------------
 
 // Every writable entry reads back every value it accepts, on top of the
-// defaults: the web form and the menu cannot drift from the storage.
+// defaults: the app's form and the menu cannot drift from the storage.
 void test_every_entry_round_trips()
 {
     for (size_t i = 0; i < Registry::count(); ++i) {
@@ -264,7 +264,7 @@ void test_color_preset_paints_the_zone_and_custom_keeps_it()
         TEST_ASSERT_EQUAL(0, l.g);
     }
     TEST_ASSERT_EQUAL_INT32(red, Registry::get(f.m, *e));
-    // One LED changed on the web: the zone is no preset any more.
+    // One LED changed by hand: the zone is no preset any more.
     f.k.zone[Knobs::ZONE_RIGHT].count = 5;
     f.k.zone[Knobs::ZONE_RIGHT].led[3] = {1, 2, 3};
     TEST_ASSERT_EQUAL_INT32(0, Registry::get(f.m, *e));
@@ -351,10 +351,10 @@ void test_the_radio_code_exists_in_the_extension_role_only()
     TEST_ASSERT_EQUAL_STRING("5321", f.s.radioCode.c_str());
 }
 
-// The USB landing page (link/UsbPage.h, #449): Companion's address of the
-// car's LATEST.md, kept whole (120 characters, past the old 64-byte text
-// buffers), anything but a github.com address left as it was, and served at
-// once (the host reads it at its next enumeration).
+// The USB landing page (link/UsbPage.h): Companion's address of the
+// car's LATEST.md, kept whole (120 characters), anything but a github.com
+// address left as it was, and served at once (the host reads it at its next
+// enumeration).
 void test_the_usb_page_takes_a_github_address_whole()
 {
     Fixture f;
@@ -551,7 +551,7 @@ void test_log_settings_are_saved_and_apply_at_once()
 // a stale copy shows the new value at once.
 void test_menu_volatile_entries_read_their_owner()
 {
-    // None is left (the log level is saved since 1.6.2): a new one needs the
+    // None is left (the log level is saved): a new one needs the
     // property this test held for logLevel, or a Config::touch() test on the board.
     for (size_t i = 0; i < Registry::count(); ++i) {
         const SEntry& x = Registry::at(i);
@@ -658,7 +658,7 @@ static const char* const kNotInRegistry[] = {"mdnsName", "apName", "apPass"};
 // and the board lay the struct out the same way.
 void test_settings_struct_unchanged()
 {
-    TEST_ASSERT_EQUAL_MESSAGE(596, sizeof(Settings),   // 2.0.x: + usbPage (Text<121>); 2.0: - ssid/pass/wifiAuto/logFlash/logPush/bleMode/can2Bitrate/can2Detected; - devMode/ancsPopup/routeAms/routeHid
+    TEST_ASSERT_EQUAL_MESSAGE(596, sizeof(Settings),
                               "Cfg::Settings changed: add a registry entry, then update this size");
     // Every other field: count the entries that write Settings.
     size_t n = 0;
@@ -666,13 +666,13 @@ void test_settings_struct_unchanged()
         const SEntry& e = Registry::at(i);
         if (scalar(e) && !(e.flags & F_VOLATILE) && !(e.apply & (AP_KNOBS | AP_HU))) ++n;
     }
-    // 62 scalar/enum fields in Settings (carSig counts three, gearRatio six, the log six, the screen four), all in the registry.
-    TEST_ASSERT_EQUAL(52, n);   // 2.0: - ancsPopup/routeAms/routeHid (no Bluetooth); - bleMode/wifiAuto/logFlash/logPush/can2Bitrate/can2Detected; + boxPicOnly (AffaDisplay 2.1; the box and street screens are screenMode values), + paneLine/paneValue/menuRowEdit (AffaDisplay 2.0), + splashMode, - mediaScreen/carScreen + screenMode (one choice), + huProtocol, - huTitleCmd/huArtistCmd (now raise.*), + ledHuSleep, - tyreThr/tyreBarF/tyreBarR (the app's), + huBright*, - remindLightsKmh/remindBrakeKmh (formula rows)
+    // The registry entries that write Settings (carSig counts three, gearRatio six, the log six, the screen four).
+    TEST_ASSERT_EQUAL(52, n);
     (void)kNotInRegistry;
 }
 
 
-// ---- the settings file (SettingsJson; GET/POST /api/config) ------------------
+// ---- the settings file (SettingsJson) ------------------
 
 // Every value a file carries comes back the same on a fresh board: changed
 // scalars and a text, through JSON text and back.
@@ -800,7 +800,7 @@ void test_a_settings_file_leaves_out_what_is_not_a_setting()
     Fixture f;
     JsonDocument d;
     SettingsJson::write(f.m, d.to<JsonObject>(), true);
-    TEST_ASSERT_TRUE(d["logLevel"].is<const char*>());            // saved since 1.6.2: in the file
+    TEST_ASSERT_TRUE(d["logLevel"].is<const char*>());            // saved: in the file
     TEST_ASSERT_TRUE(d["uartBaud"].is<const char*>());
     JsonDocument in;
     in["logLevel"] = "TRC";

@@ -283,8 +283,7 @@ void test_ota_write_error_closes_and_timeout_closes()
     // The recovery link samples its pass's `now` before it waits for a packet,
     // and the frame handler stamps OTA_BEGIN with millis() after it: the pass's
     // tick then sees a `now` a few ms before the last frame. That is not 30 s
-    // of silence (mo-4580, 2026-12-14: every OTA over USB closed at once, the
-    // first chunk answered `state`).
+    // of silence (else every OTA over USB closes at once).
     TEST_ASSERT_TRUE(o.begin(L, 100, sha, 5000).ok());
     TEST_ASSERT_FALSE(o.tick(4998));
     TEST_ASSERT_TRUE(o.open());
@@ -476,7 +475,7 @@ void test_a_finish_that_broke_is_mended_by_the_next_transfer()
     TEST_ASSERT_TRUE(rp.restart() == RecoveryProto::Restart::Main);
 }
 
-// #428: the link broke in the middle of an OTA (Windows halted the pipes, the
+// The link broke in the middle of an OTA (Windows halted the pipes, the
 // board left the bus to free them); the app reconnects, says HELLO, begins
 // the same image and is told where to go on. Another image starts over.
 void test_a_transfer_goes_on_after_a_new_hello()
@@ -630,8 +629,8 @@ void test_liveness_probes_and_goes_stale()
     TEST_ASSERT_TRUE(k.pass(4990, 0, false) == Do::Nothing);
 }
 
-// Boot 301 (mo-8428, 2026-12-15): the host's frames went in, nothing came
-// out, for 8 minutes, and no watchdog fired.
+// A deaf link: the host's frames go in and nothing comes out (seen for
+// 8 minutes with no watchdog firing, mo-8428 boot 301).
 void test_a_deaf_link_is_seen_both_ways()
 {
     using namespace RecoveryGuard;
@@ -656,7 +655,7 @@ void test_a_deaf_link_is_seen_both_ways()
     TEST_ASSERT_EQUAL_STRING("in", r.side(500 + LINK_DEAF_MS));
 }
 
-// #428: a transfer open and no OUT packet for WEDGE_MS: leave the bus; again
+// A transfer open and no OUT packet for WEDGE_MS: leave the bus; again
 // only after another WEDGE_MS; never with no transfer, never while packets come.
 void test_a_wedged_link_under_a_transfer_leaves_the_bus()
 {
@@ -770,7 +769,7 @@ void test_ota_timeout_counts_from_the_last_chunk()
     TEST_ASSERT_FALSE(o.tick(t + 2 * OtaSession::TIMEOUT_MS));   // said once
 }
 
-// ---- quick power cycles (owner, form #379) -------------------------------------------
+// ---- quick power cycles (owner) -------------------------------------------
 
 void test_three_quick_power_ons_go_to_recovery()
 {
@@ -947,8 +946,8 @@ void test_boot_counters_together_nvs_write_fails()
     TEST_ASSERT_TRUE(b.inRecovery);
 }
 
-// The car, 2026-12-15: `crashes=1630` on a healthy 2.0.1 was the lifetime count.
-// The boot line now says the crashes since this image; the lifetime stays as `all`.
+// The boot line says the crashes since this image (a healthy board can have a
+// large lifetime count); the lifetime stays as `all`.
 void test_crash_tally_counts_since_the_image()
 {
     using namespace Boot::CrashTally;

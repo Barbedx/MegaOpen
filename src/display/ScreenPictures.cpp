@@ -24,17 +24,16 @@ namespace MegaOpen
             for (const I& i : kIcons)
                 if (!strcmp(src, i.src)) { CarIcon::draw(i.icon, daySecs, out); return true; }
             if (!strcmp(src, "bmp:arrow") || !strcmp(src, "bmp:arrow_offroad")) {
-                // The OEM's navi-start arrow (the former web probe card's PB_ARROW): the
-                // image's own Block 96 under Block 100, which writes OFF ROAD in
-                // rows 40..; bmp:arrow is the arrow alone (PB_ARROW_CLEAN).
+                // The OEM's navi-start arrow: the image's own Block 96 under Block 100, which
+                // writes OFF ROAD in rows 40..; bmp:arrow is the arrow alone (PB_ARROW_CLEAN).
                 memset(out, 0, MediaPane::BYTES);
                 affa::carminat::oemPicture(affa::carminat::PictureSet::Block, 96, out, affa::carminat::Blend::Copy);
                 affa::carminat::oemPicture(affa::carminat::PictureSet::Block, 100, out, affa::carminat::Blend::Or);
                 if (!strcmp(src, "bmp:arrow")) memset(out + 240, 0, MediaPane::BYTES - 240);
                 return true;
             }
-            // #369's stills (PaneArt.h), as a bitmap or a scene name; #368's
-            // calibration pictures (CaptionTail), scene names captail_x<n>_<m|z|p>.
+            // The stills of PaneArt.h, as a bitmap or a scene name; the calibration
+            // pictures (CaptionTail), scene names captail_x<n>_<m|z|p>.
             {
                 struct A { const char* name; const uint8_t* bits; };
                 static const A kArt[] = {{"cow_ufo", PaneArt::kCowUfo}, {"sunflower", PaneArt::kSunflower},

@@ -25,8 +25,8 @@ namespace MegaOpen
     const MediaPane::Glyph MediaPane::kVolt  = {{0x88, 0x88, 0x88, 0x88, 0x50, 0x50, 0x20}};
 
     // ---- names -----------------------------------------------------------
-    // One table, walked both ways and served by /api/catalog; the static_assert
-    // keeps it in step with the enum.
+    // One table, walked both ways; the static_assert keeps it in step with the
+    // enum.
     static const UiName kScenes[] = {
         {"off",    nullptr},
         {"media",  nullptr},
@@ -89,7 +89,7 @@ namespace MegaOpen
     MediaPane::Scene MediaPane::carouselNext(Scene s)
     {
         uint8_t i = (uint8_t)((uint8_t)s + 1);
-        // The clock face is not a stop either (#330, one clock per view): the
+        // The clock face is not a stop either (one clock per view): the
         // rows beside the pane carry the time already. Picked on its own, it
         // shows, and the rows drop theirs (MediaScreen::setClockHidden).
         if (i == (uint8_t)Scene::Clock) ++i;
@@ -126,8 +126,8 @@ namespace MegaOpen
 
     void MediaPane::px(uint8_t* b, int x, int y)
     {
-        // Bounds-checked here: coordinates derive from phone-supplied position
-        // and duration (AMS can report elapsed > duration across a seek).
+        // Bounds-checked here: coordinates derive from source-supplied position
+        // and duration (elapsed can pass duration across a seek).
         if (x < 0 || x >= (int)W || y < 0 || y >= (int)H) return;
         b[y * STRIDE + (x >> 3)] |= (uint8_t)(0x80 >> (x & 7));
     }

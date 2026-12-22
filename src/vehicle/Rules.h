@@ -6,8 +6,8 @@
 #include "../keys/GestureEngine.h"
 #include "../utils/PsArray.h"
 
-// Rules (docs/design/rules.md, slice 4): one event mechanism for what the panel
-// alerts and the key macros did up to 1.6. A rule is WHEN -> DO, with a pause
+// Rules (docs/design/rules.md, slice 4): one event mechanism for panel alerts
+// and key macros. A rule is WHEN -> DO, with a pause
 // and an on/off switch:
 //
 //   * a SIGNAL rule's trigger is a boolean formula (Expr.h) over the car's
@@ -28,8 +28,7 @@
 // popup itself (one pending, when the glass is free) and posts the rest to
 // the task that owns each (App::RuleActions::perform, by Keys::effectRoute).
 //
-// The rows live in the car file (/cfg/car.json "rules", CarFile) and in
-// PSRAM. Portable: env:native tests it (test_rules).
+// The image runs the factory rows (cfg/CarDefaults.h), kept in PSRAM. Portable: env:native tests it (test_rules).
 namespace Vehicle
 {
     constexpr uint8_t RULE_NAME = 31;
@@ -89,17 +88,16 @@ namespace Vehicle
         // with its row index, so one seen between the keys task's new table
         // and the car task's new set cannot fire another row.
         uint16_t gen = 0;
-        // The three alerts 1.6 shipped: the cluster's low-fuel lamp, driving
-        // without lights, driving with the handbrake up (names the apps know),
-        // and a door or the boot open (2.0, DOOR_OPEN_WHEN).
+        // The cluster's low-fuel lamp, driving without lights, driving with the
+        // handbrake up (names the apps know), and a door or the boot open
+        // (DOOR_OPEN_WHEN).
         void factory();
 
         // The low-fuel lamp as the owner asked (2026-12-11): it flickers in a
         // low tank (the fuel sloshes in turns), so the rule takes the lamp
         // averaged over a minute, on once it has stayed near 1 for two
         // minutes, off only when it is back near 0 (a refill), and says it
-        // once per 30 min at most. Up to 1.12.16 the factory row was
-        // `rises(fuel_low)`, pause 300 s (CarFile::upgrade, version 3).
+        // once per 30 min at most.
         static constexpr const char* FUEL_LOW_WHEN =
             "rises(latch(held(avg(fuel_low, 60) >= 0.8, 120), avg(fuel_low, 60) <= 0.2))";
         static constexpr uint16_t FUEL_LOW_PAUSE_S = 1800;

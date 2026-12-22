@@ -101,10 +101,9 @@ namespace App
             }
 
             // Every car frame, on the car task (App::Car's tap), after the decode: the
-            // frame ring, the counter and the web's raw stream. The sniffer table and the
-            // recorder are the car task's own. CAN A and the TWAI on env:direct both
-            // arrive here; the TWAI owner (this loop) only hands its frames over
-            // (TwaiVehicleSource).
+            // frame ring and the counter. The sniffer table is the car task's own.
+            // CAN A and the TWAI on env:direct both arrive here; the TWAI owner (this
+            // loop) only hands its frames over (TwaiVehicleSource).
             void carTapImpl(const Frame& f)
             {
                 ++g_canRx;
@@ -158,9 +157,9 @@ namespace App
             // (RX FIFO overrun, registration never latches).
 #define AFFA_TRACE_ON() Log::enabled(LogLevel::TRC)
 
-            // ---- the probe session (Сервіс › «Проби дисплея», docs/affa3-protocol.md §4)
-            // Only while the page has armed it (a deadline, so it lapses on its own):
-            // every panel frame both ways into a ring the page reads, unfiltered.
+            // ---- the probe session (docs/affa3-protocol.md §4)
+            // Only while armed (a deadline, so it lapses on its own): every panel frame
+            // both ways into a ring, unfiltered.
             // Off, it costs one branch.
             // The ring is PSRAM, allocated by the first arm (httpd), never freed.
             static MegaOpen::ProbeTrace g_probe;
@@ -237,9 +236,9 @@ namespace App
 #endif
 
             // ---- loop timing ------------------------------------------------------------
-            // Everything that touches the panel runs on this loop; keys no longer do (they
-            // are the keys task's, and [key] times them), and since Step 4 neither does
-            // deciding what to draw (the ui task's, timed by [ui]). A slow pass is a late
+            // Everything that touches the panel runs on this loop; keys are the keys
+            // task's ([key] times them), deciding what to draw the ui task's ([ui]).
+            // A slow pass is a late
             // poll(). lap() charges the time since the previous lap to a named
             // section; the slowest pass per heartbeat window is reported with its worst
             // section, and any pass over STALL_MS is logged on the spot.
@@ -264,7 +263,7 @@ namespace App
             // immune to millis() granularity). The pass itself is not in it — that is what
             // [loop] times — so all that should be there is the wait for the next CAN
             // frame, at most 2 ms. Anything far above that is time this task was not given
-            // the CPU at all: a flash erase freezing both caches (a log flush), or a
+            // the CPU at all: a flash erase freezing both caches, or a
             // higher-priority task hogging core 1. [loop] cannot show either, because the
             // loop is not running to time it.
             static int64_t  g_loopDoneAtUs = 0;
@@ -327,22 +326,22 @@ namespace App
 #if FEATURE_DISPLAY_CAN
                 App::Panel::logWindow();
 #endif
-                // The L2 baseline (flash erases freezing both cores): read it during a
-                // log rotate. at= is the uptime of the worst gap in this window.
+                // The L2 baseline (flash erases freeze both cores). at= is the uptime of
+                // the worst gap in this window.
                 LOGS("stall", "loopGapMax=%u us at=%u ms", (unsigned)g_stallWinMaxUs,
                      (unsigned)g_stallWinAtMs);
                 g_stallWinMaxUs = 0;
                 g_stallWinAtMs = 0;
-                // Slowest loop pass and its worst section: this window's maximum. Keys no
-                // longer wait for it. The media source's mutex is the ui task's to wait
-                // for now: its misses are in [ui] mediaBusy.
+                // Slowest loop pass and its worst section: this window's maximum. Keys do
+                // not wait for it. Waits for the media source's mutex are the ui task's:
+                // its misses are in [ui] mediaBusy.
                 LOGS("loop", "max=%u ms (%s %u ms)", (unsigned)(g_loopWinMaxUs / 1000),
                      g_loopWinWhere, (unsigned)(g_loopWinWhereUs / 1000));
                 g_loopWinMaxUs = 0; g_loopWinWhere = "-"; g_loopWinWhereUs = 0;
             }
 
             // ---- the sleep between passes ---------------------------------------------------
-            // Not delay(2) any more: the loop sleeps in twai_receive() (TwaiLink::waitRx), so
+            // The loop sleeps in twai_receive() (TwaiLink::waitRx), so
             // the frame that carries a panel key wakes it at once and goes to poll() in the
             // same pass (the link keeps it for the next recv()).
             //
@@ -431,7 +430,7 @@ namespace App
 #endif
 
                 // The head-unit UART (RX, acks, telemetry) is the hu task's, and every
-                // key deadline the keys task's: neither waits for this loop any more.
+                // key deadline the keys task's: neither waits for this loop.
 #if FEATURE_DISPLAY_CAN
                 affaTraceDrain();
 #endif
@@ -465,7 +464,7 @@ namespace App
 
                 logLoopWindow(now);
                 lap("heartbeat");
-                // WiFi, the web, the heartbeat and the OTA verdict are net_svc's.
+                // The heartbeat is net_svc's.
 
                 // Charge this pass to the window, and name a stall the moment it happens.
                 {
@@ -490,9 +489,8 @@ namespace App
         void registerTask()
         {
             // The registry, from its first entries. This task is the loop (setup()
-            // runs on it) and it is critical: it owns the panel and the CAN driver,
-            // and net_svc's OTA verdict reads its age. The LogBus is not: a stuck log
-            // costs evidence, not keys.
+            // runs on it) and it is critical: it owns the panel and the CAN driver.
+            // The LogBus is not: a stuck log costs evidence, not keys.
             g_loopTaskId = App::Tasks::add("loop", true);
             g_loopTask = xTaskGetCurrentTaskHandle();
             App::Tasks::setHandle(g_loopTaskId, g_loopTask);
@@ -526,8 +524,8 @@ namespace App
 #endif
 
 #if FEATURE_DISPLAY_CAN
-            // Through the LogBus like every other line: Serial, the flash log and the
-            // web log. Runs inside poll(): LogBus::line only
+            // Through the LogBus like every other line: Serial and the
+            // log ring. Runs inside poll(): LogBus::line only
             // copies into its ring.
             g_affaLog.begin([](const char* line) { LogBus::line(line); });
 
@@ -617,8 +615,8 @@ namespace App
             //   6  knobs, scan (core 1) — 1 kHz samplers, posting to the KeyBus
             //   5  loop (this task)  — panel protocol: poll(), TX gate
             //   2  ui (core 1)       — the render policy; renders through PanelOps
-            //   2  httpd, ble_svc (core 0) — web requests; BLE services and AMS writes
-            //   1  net_svc (core 0)  — web, WiFi, heartbeat, the OTA verdict
+            //   2  httpd, applink (core 0) — web requests; the app link
+            //   1  net_svc (core 0)  — heartbeat, menu and screen commits
             //   1  logbus            — log output
             // It sleeps in twai_receive() between passes (loopWait), so a panel frame
             // wakes it and everything below it on this core runs while it waits.

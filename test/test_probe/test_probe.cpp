@@ -1,5 +1,5 @@
 // The probe session's frame ring (display/ProbeTrace.h): it records only
-// while armed, lapses by itself, and the page's since/next/lost reading
+// while armed, lapses by itself, and the since/next/lost reading
 // never repeats or skips a frame silently.
 #include <unity.h>
 #include <stdint.h>

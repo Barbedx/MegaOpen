@@ -235,7 +235,7 @@ void test_submenu_and_back_keep_the_cursor()
 }
 
 // The ends stop the cursor (the Carminat's menus, MeganeCAN's "no wrap"): a
-// fast turn cannot lap the list (#292).
+// fast turn cannot lap the list.
 void test_cursor_stops_at_the_ends()
 {
     Fixture f;
@@ -342,7 +342,7 @@ void test_enum_wraps_while_editing()
     f.e.key(Cmd::Select);
     f.e.key(Cmd::Prev);
     TEST_ASSERT_EQUAL(Out::Commit, f.e.key(Cmd::Select));
-    // The last style the menu offers (the page has more after it).
+    // The last style the menu offers (the settings have more after it).
     TEST_ASSERT_EQUAL_INT32(Cfg::Registry::enumIndex(*find("mediaStyle"), "tape"), f.e.commitValue());
 }
 
@@ -684,7 +684,7 @@ void test_signal_value_forms()
     TEST_ASSERT_EQUAL_STRING("14.12V", b);
     MenuUi::signalValue(b, sizeof(b), v, -5, true, true);
     TEST_ASSERT_EQUAL_STRING("-0.05V", b);
-    // The picture's five cells: fewer decimals, the unit kept (1.20.4's bare "13.62").
+    // The picture's five cells: fewer decimals, the unit kept (not a bare "13.62").
     char c[6];
     MenuUi::signalValue(c, sizeof(c), v, 1362, true, true);
     TEST_ASSERT_EQUAL_STRING("13.6V", c);
@@ -705,7 +705,7 @@ void test_signal_row_is_exactly_the_width()
     const Vehicle::Meta t{"eng_temp", "C", -40, 215, 0, false, 0};
     MenuUi::signalRow(b, sizeof(b), 22, t, 92, true, true);
     TEST_ASSERT_EQUAL(22, strlen(b));
-    TEST_ASSERT_EQUAL(0, strncmp(b, "Coolant ", 8));     // the label, not the id (#330)
+    TEST_ASSERT_EQUAL(0, strncmp(b, "Coolant ", 8));     // the label, not the id
     TEST_ASSERT_EQUAL_STRING("92C", b + 19);
     // A name too long for the value gives way; the value is never cut.
     const Vehicle::Meta l{"a_very_long_signal_name_x", "km", 0, 999999, 0, false, 0};
@@ -778,8 +778,7 @@ void test_car_preset_in_the_registry()
 }
 
 // The panel shows ASCII only: every row of every settings menu is a tag, a
-// value id or a number, never the web's words (the registry has no labels;
-// the page's are in web/i18n).
+// value id or a number, never the app's words (the registry has no labels).
 void test_every_menu_row_is_ascii_or_a_glyph()
 {
     Fixture f;
@@ -826,7 +825,7 @@ void test_service_test_screen()
     TEST_ASSERT_FALSE(f.e.isOpen());
 }
 
-// ---- one op in flight (MenuSender, #292) --------------------------------------------
+// ---- one op in flight (MenuSender) --------------------------------------------
 // A fake panel: each accepted op gets a ticket and is "on the glass" only when
 // its verdict comes. What the glass shows is replayed in verdict order.
 using Sender = MenuUi::Sender;
@@ -982,7 +981,7 @@ void test_sender_row_only_when_nothing_else_changed()
     TEST_ASSERT_FALSE(Sender::onlyCursorRow(a, a));  // nothing changed
 }
 
-// ---- #330: the screens' rules -------------------------------------------------------
+// ---- the screens' rules -------------------------------------------------------
 
 // Auto: the car screen once nothing has played for 3 s, never within 5 s of a
 // new track; not a car screen by itself (showsCar), our screens on (showsMedia).
@@ -1052,7 +1051,7 @@ void test_pane_rows_inactive_full_width()
     TEST_ASSERT_TRUE(f.e.editing());
 }
 
-// The menu steps through five styles; the page offers all fifteen.
+// The menu steps through five styles; the settings offer all fifteen.
 void test_menu_steps_five_styles()
 {
     Fixture f;
@@ -1067,7 +1066,7 @@ void test_menu_steps_five_styles()
     }
     TEST_ASSERT_EQUAL_STRING("minimal bigtitle plain tape classic ", seen.c_str());
     TEST_ASSERT_EQUAL(15, Cfg::Registry::maxOf(*find("mediaStyle")) + 1);
-    // A style the page chose shows; the next step leaves it for a menu one.
+    // A style set elsewhere shows; the next step leaves it for a menu one.
     f.e.key(Cmd::Close);
     f.s.mediaStyle = "winamp";
     f.e.open();
@@ -1113,7 +1112,7 @@ void test_next_screen_walks_the_one_list()
     TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::BoxMedia), Cfg::nextScreen(u(ScreenMode::Street), 1, media, nullptr));
     // From Clock (not a stop) the knob still moves on.
     TEST_ASSERT_EQUAL_UINT8(u(ScreenMode::Street), Cfg::nextScreen(u(ScreenMode::Clock), 1, nullptr, nullptr));
-    // Every id is the page's and the menu's (one list).
+    // Every id is the settings' and the menu's (one list).
     for (uint8_t m = 0; m < u(ScreenMode::_Count); ++m) TEST_ASSERT_TRUE(strlen(Cfg::screenModeId(m)) > 0);
     TEST_ASSERT_EQUAL_STRING("street", Cfg::screenModeId(u(ScreenMode::Street)));
     TEST_ASSERT_EQUAL_STRING("box_engine", Cfg::screenModeId(u(ScreenMode::BoxEngine)));

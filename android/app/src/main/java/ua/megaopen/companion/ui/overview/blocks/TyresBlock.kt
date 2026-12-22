@@ -30,7 +30,7 @@ import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.overview.Live
 import kotlin.math.abs
 
-/** The tyre states' colours: the telemetry's severity scale (copied from the old car/Telemetry.kt, GOOD … CRITICAL). */
+/** The tyre states' colours: the telemetry's severity scale (GOOD … CRITICAL). */
 private val GOOD = Color(0xFF0AAC23)
 private val WARNING = Color(0xFFFBB315)
 private val SERIOUS = Color(0xFFF18A59)
@@ -40,9 +40,8 @@ private val CRITICAL = Color(0xFFDC3C3D)
 internal class WheelView(@StringRes val word: Int, val color: Color, val dev: Double?)
 
 /**
- * Wheel [i] (FL, FR, RL, RR): the app's own tyre check once it has learned (the board has none
- * since 1.12.16), the ABS slip on top of it; before that, the slip alone. Copied from
- * the old car/Telemetry.kt's Wheel / wheelStatus.
+ * Wheel [i] (FL, FR, RL, RR): the app's own tyre check once it has learned (the board has
+ * none), the ABS slip on top of it; before that, the slip alone.
  */
 internal fun wheel(i: Int, live: Live): WheelView {
     val slip = live.values?.let { slips(it)[i] }
@@ -73,7 +72,7 @@ internal fun learning(tyres: ItpmsAuto.View?): Int? = tyres?.takeIf { it.learned
 
 /**
  * The landscape tyres block (two places): the four tyres from above round the car's outline,
- * each its colour, its word and its deviation (copied from the old car/Telemetry.kt's Wheels), and the
+ * each its colour, its word and its deviation, and the
  * learning's progress while it learns.
  */
 @Composable
@@ -105,8 +104,8 @@ private fun BigWheel(i: Int, live: Live) {
 }
 
 /**
- * The compact overview's tyres (#421, owner 2026-12-16: "шини — намалювати машинку і написи біля
- * коліс"): the car from above, front up, and by each wheel its deviation in its state's colour
+ * The compact overview's tyres (owner, 2026-12-16): the car from above, front up,
+ * and by each wheel its deviation in its state's colour
  * (the colour's word is the description), the learning's progress under it while it learns.
  */
 @Composable

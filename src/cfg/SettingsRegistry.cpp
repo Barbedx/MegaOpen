@@ -103,7 +103,7 @@ namespace Cfg
                 return n;
             },
             [](uint8_t i) { return i ? Vehicle::meta(sigOfRow(i)).name : "none"; },
-            [](uint8_t) -> const char* { return nullptr; },   // k.sig / k.raise (web/i18n)
+            [](uint8_t) -> const char* { return nullptr; },   // words: k.sig / k.raise
             "sig",
         };
 
@@ -162,7 +162,7 @@ namespace Cfg
         const SEnum kHuProtocols = {
             [] { return Canbox::Protocols::count(); },
             [](uint8_t i) { return Canbox::Protocols::at(i).id(); },
-            [](uint8_t) -> const char* { return nullptr; },   // k.proto.<id> (web/i18n)
+            [](uint8_t) -> const char* { return nullptr; },   // words: k.proto.<id>
             "proto",
         };
         const SEnum kPanels   = { Catalog::panelCount,   Catalog::panelId,   Catalog::panelName, "panel" };
@@ -203,7 +203,7 @@ namespace Cfg
         const SEnum kBaudRates = { [] { return BAUDS; }, baudId, baudId };
 
         // Knob colours: a whole zone in one colour, the menu's way to pick one.
-        // Row 0 is whatever the web set LED by LED; it is shown, and choosing
+        // Row 0 is whatever was set LED by LED; it is shown, and choosing
         // it changes nothing.
         struct Preset { const char* id; const char* name; Knobs::Rgb c; };
         const Preset kPresets[] = {
@@ -346,15 +346,14 @@ namespace Cfg
             // ---- the screen ------------------------------------------------
             // The panel menu shows this tree as it stands (MenuEngine): Display
             // › Screen (the one choice of what the glass shows) and its three
-            // groups, then Sources. The owner's menu audit, 2026-12-11.
+            // groups, then Sources.
             G("display", "Display", nullptr, WM),
             {"screenMode", "Screen", "display", SType::Enum, WM, AP_UI,
              0, 0, 0, nullptr, &kScreenModes, S_GET(s.screenMode), S_PUT(s.screenMode = (uint8_t)v)},
             // The panel menu reads it from its own copy; nothing to apply.
             {"menuRowEdit", "Row rewrite", "display", SType::Bool, W, AP_NONE,
              0, 1, 0, nullptr, nullptr, S_GET(s.menuRowEdit), S_PUT(s.menuRowEdit = v != 0)},
-            // Display › Picture: the screens with the 48x48 picture (owner,
-            // 2026-12-12: every one of them on the glass too, not the web only).
+            // Display › Picture: the screens with the 48x48 picture.
             // The box screens (BoxPages), the two-row street (B3 52), the line
             // beside the picture and its own text (Cfg::PaneLine, PaneValue).
             G("display.pic", "Picture", "display", WM),
@@ -375,7 +374,7 @@ namespace Cfg
             {"mediaPane", "Scene", "display.music", SType::Enum, WM | F_PANE, AP_UI,
              0, 0, 0, nullptr, &kPanes, S_GET(rowOf(kPanes, s.mediaPane)),
              S_PUT(s.mediaPane = kPanes.id((uint8_t)v))},
-            // 5..600 s per stop (the /api/media rule).
+            // 5..600 s per stop.
             {"paneCycleS", "Carousel", "display.music", SType::Int, WM | F_PANE, AP_UI,
              5, 600, 5, "s", nullptr, S_GET(s.paneCycleS), S_PUT(s.paneCycleS = (uint16_t)v)},
             // 1..6: past that it stops reading as motion at two images a second.
@@ -453,7 +452,7 @@ namespace Cfg
              0, 0, 0, nullptr, &kColors, K_GET(zoneColor(k.zone[Knobs::ZONE_LEFT])),
              K_PUT(setZoneColor(k.zone[Knobs::ZONE_LEFT], v))},
 
-            // ---- keys and the head-unit link (web only) ----------------------
+            // ---- keys and the head-unit link (not in the panel menu) ----------------------
             // The timing ranges are wide on purpose: the debouncer had no bounds
             // before, so they only stop nonsense.
             G("keys", "Keys", nullptr, W),
@@ -521,9 +520,6 @@ namespace Cfg
             {"usbPage", "USB page", "system", SType::Str, W, AP_NONE,
              0, 0, 0, nullptr, nullptr, nullptr, nullptr, nullptr, &kUsbPage},
 
-            // ---- service: RAM only ------------------------------------------
-            // TRC costs the CAN path real time, so the level is never saved:
-            // every boot starts at INF.
             // The gear table (src/vehicle/Derived.h): km/h per 1000 rpm x10,
             // live, the car task takes it within a heartbeat (hkBeat).
             G("gears", "Gears", nullptr, W),

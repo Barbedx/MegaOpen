@@ -115,7 +115,7 @@ class DetectorTest {
     }
 
     @Test fun oneOilStepIsNothing() {
-        // hot at the stop, cold after the night: the cluster's level 0 -> 1 (17.12, #467)
+        // hot at the stop, cold after the night: the cluster's level 0 -> 1 (17.12)
         assertTrue(cycle(Detector(), car(800.0, oil = 3.0), parkMs = 12 * 3_600_000).isEmpty())
     }
 
@@ -124,7 +124,7 @@ class DetectorTest {
     }
 
     @Test fun theFuelSwingIsNoRefuel() {
-        // mo-4580 boot 2155/2157 (#467): the raw level swings 46-59 L around 51 while driving
+        // mo-4580 boot 2155/2157: the raw level swings 46-59 L around 51 while driving
         val swing = listOf(51.0, 49.0, 56.0, 51.0, 50.0, 53.0, 59.0, 51.0, 48.0, 55.0, 51.0, 52.0)
         val d = Detector()
         var t = 1_000_000L

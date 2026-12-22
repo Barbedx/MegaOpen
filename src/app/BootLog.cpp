@@ -106,9 +106,9 @@ namespace App
             if (t.brownouts != was.brownouts) p.putUInt("boNow", t.brownouts);
             if (t.all != was.all) p.putUInt("crashes", t.all);
             p.end();
-            // key=value, one line, the build first: the flash log keeps a file per
-            // boot, and this is the line that says which image wrote it and why the
-            // board came up. psram=0 on a board that should have it is a wrong image.
+            // key=value, one line, the build first: this is the line that says which
+            // image wrote the log and why the board came up. psram=0 on a board that
+            // should have it is a wrong image.
             LOGI("boot", "build=%s fw=" MEGAOPEN_VERSION " board=%s reason=%s boots=%u crashes=%u brownouts=%u "
                          "(since this image) abnormal=%u (in all) psram=%u",
                  MegaOpen::buildId(), Board::NAME, why, (unsigned)boots, (unsigned)t.crashes, (unsigned)t.brownouts,

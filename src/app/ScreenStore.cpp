@@ -32,7 +32,7 @@ namespace App
             // The state below; net_svc writes it.
             Locks::Mutex g_lock;
             constexpr uint32_t LOCK_WAIT_MS = 500;
-            Id      g_active = "";         // the choice, for this run (no file since 2.0)
+            Id      g_active = "";         // the choice, for this run (not saved)
             Id      g_mode = "";           // the firmware's screen on the glass (Cfg::screenModeId)
             Id      g_shown = "";          // the profile staged for the ui task
             Id      g_ids[LIST_MAX];       // the knob's displays: the built-in file's own screens
@@ -151,7 +151,7 @@ namespace App
                 if (!why && !found) why = "no_profile";
             }
             if (!why) {
-                // The choice lives until the reboot (no file since 2.0).
+                // The choice lives until the reboot (not saved).
                 snprintf(g_active, sizeof(g_active), "%s", id);
                 LOGI("screen", "choice: %s", *id ? id : "none (the firmware's screens)");
                 refresh(doc.isNull() ? JsonVariantConst() : doc.as<JsonVariantConst>());

@@ -18,7 +18,7 @@ namespace App
     namespace StockRadio
     {
         // The setting is read here and again on the panel task whenever the
-        // page saves (Config::generation(), tryLock: never blocking).
+        // settings are saved (Config::generation(), tryLock: never blocking).
         void begin(Cfg::Config& cfg);
         // begin() was called: this board extends a stock radio.
         bool active();

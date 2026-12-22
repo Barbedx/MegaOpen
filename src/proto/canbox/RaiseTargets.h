@@ -3,14 +3,12 @@
 #include "Rav4Emitter.h"
 #include "Protocol.h"   // TargetView, NO_MSG
 
-// Every field the RAV4 profile can carry to the head unit, one row each
-// (docs/design/web-ui.md, slice 7; docs/design/event-tasks.md §5b, the mapping
-// page). /api/catalog serves it as `raise`, /api/map binds each row to the
-// car, and /api/map/test sends one row's message with a typed value.
+// Every field the RAV4 profile can carry to the head unit, one row each.
+// GET /api/map shows each row's binding and value.
 //
 // A row names its Vehicle::Sig and the Rav4Emitter message that carries it;
 // name, unit, range and decimals come from the signal's own metadata
-// (Signals.cpp), so only the wire command is here; the page has the words (k.raise.*).
+// (Signals.cpp), so only the wire command is here.
 // ADDING A TOYOTA FUNCTION: a Sig, a builder in Rav4Emitter, and one row here.
 namespace Canbox
 {

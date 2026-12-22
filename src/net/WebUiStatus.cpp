@@ -10,7 +10,7 @@
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
 #include <driver/twai.h>
-#include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
+#include <soc/twai_struct.h>
 #include <driver/gpio.h>
 #include "../diag/CanBench.h"
 #include "../board/BoardProfile.h"

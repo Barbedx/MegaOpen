@@ -15,7 +15,7 @@ namespace Knobs
         feetColor = Rgb{255, 80, 0};
 
         // Bezel engravings: right = PAUSE / PREV / NEXT, left = VOL. Disabled
-        // until enabled on /knobs.
+        // until enabled.
         enc[ENC_RIGHT].cw    = Binding{Keys::Action::EncCw,   0};
         enc[ENC_RIGHT].ccw   = Binding{Keys::Action::EncCcw,  0};
         enc[ENC_RIGHT].click = Binding{Keys::Action::Ok,      0};
@@ -28,7 +28,7 @@ namespace Knobs
         // Behind a PCF8574 (T-2CAN) nothing floats: an open line reads high
         // through the expander's own pull-up, and with the expander unplugged
         // there are no samples at all. So both encoders come up ON there and a
-        // fresh board's knobs work without a visit to /knobs. The LEDs stay OFF
+        // fresh board's knobs work without being enabled. The LEDs stay OFF
         // everywhere: the chain's length and supply are the owner's to state.
         if (Board::KNOBS_I2C) {
             enc[ENC_RIGHT].enabled = true;

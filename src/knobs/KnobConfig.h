@@ -4,7 +4,7 @@
 #include "../utils/UiList.h"
 
 // The two front-panel knobs and their backlight, as one document. Portable so
-// the web page, NVS and the native tests share the structure.
+// the settings, NVS and the native tests share the structure.
 //
 //   RIGHT  a quadrature encoder with a push button (S1, S2, KEY)
 //   LEFT   a second encoder (was a potentiometer; pot fields kept for old blobs)
@@ -81,7 +81,7 @@ namespace Knobs
         uint8_t r = 0, g = 0, b = 0;
     };
 
-    inline constexpr uint8_t ZONE_LEFT  = 0;    // the pot
+    inline constexpr uint8_t ZONE_LEFT  = 0;    // the left knob
     inline constexpr uint8_t ZONE_RIGHT = 1;    // the encoder
     inline constexpr uint8_t ZONES      = 2;
     inline constexpr uint8_t ZONE_LEDS  = 8;    // behind one knob
@@ -218,12 +218,12 @@ namespace Knobs
 
     const char* potModeName(PotMode m);
     PotMode     potModeFromName(const char* s);
-    // The names the API stores and /api/catalog serves; row i = enum value i.
+    // The names the API stores; row i = enum value i.
     // Sized here, so a row missing from the .cpp is a compile error.
     extern const UiName REACT_NAMES[(size_t)React::_Count];
     extern const UiName ANIM_NAMES[(size_t)Anim::_Count];
     extern const UiName ORDER_NAMES[(size_t)Order::_Count];
-    // The knobs as /api/catalog panelKeys, in enc[] order.
+    // The knobs' names, in enc[] order.
     extern const UiName KNOB_KEYS[ENCODERS];
 
     const char* reactName(React r);

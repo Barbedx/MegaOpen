@@ -100,7 +100,7 @@ object RingPlan {
         return null
     }
     /**
-     * A blackbox dump without the CAN segments the cloud already has (#458: the same frames twice
+     * A blackbox dump without the CAN segments the cloud already has (the same frames twice
      * when «Хмара › CAN» is on): the header, the engine's stop-frame reply (`stopLen` at 36), then
      * only the v2 segments (`MOCAP2`, boot at 24, segLen at 68, seq at 72) past the last one
      * [sentNote] (the `cansent` note, "boot:seg") says went for its boot; the header's dataLen

@@ -40,7 +40,7 @@ class ResolveTest {
     }
 
     @Test fun midIsTheDefaultParams() {
-        // the view's default (FilamentCarView.gfx) is what Auto gives on an unknown GPU: today's MID
+        // the view's default (FilamentCarView.gfx) is what Auto gives on an unknown GPU: MID
         assertEquals(GfxParams(), Resolve.resolve(presets, scenes, GfxConfig(), GpuClass.UNKNOWN))
         assertEquals(GfxParams(), presets[Preset.MID].copy(tone = Tone.ACES, scene = "studio"))
     }
@@ -66,7 +66,7 @@ class ResolveTest {
     }
 
     @Test fun theSceneTableIsComplete() {
-        // G0 ships the studio; every scene names a cube that exists
+        // the studio is there; every scene names a cube that exists
         assertTrue(scenes.has("studio"))
         for (s in scenes.list) s.ibl.ktx?.let { assertTrue(it, File("src/main/assets/$it").isFile) }
         assertEquals(Tone.ACES, scenes["studio"].tone)

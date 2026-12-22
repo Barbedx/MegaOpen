@@ -67,7 +67,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, note
 
 fun toast(ctx: Context, text: String) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
 
-/** The connection in one line: the headline on Home, the notification, Diagnostics. */
+/** The connection in one line: the notification, Service › Link. */
 fun stateText(ctx: Context, s: BoardConnection.State): String = when (s) {
     BoardConnection.State.Starting -> ctx.getString(R.string.state_starting)
     is BoardConnection.State.Usb -> ctx.getString(R.string.state_usb, s.name)

@@ -52,8 +52,8 @@ namespace App
 #endif
             }
 
-            // The failed-alloc hook's line, here on a task (R1). The hook was WiFi's
-            // pass until 2.0 (no WiFi in the main image).
+            // The failed-alloc hook's line, here on a task (R1); it runs in the Hooks'
+            // `wifi` slot.
             static void hkWifi(uint32_t now)
             {
                 AllocWatch::report(now);
@@ -157,9 +157,7 @@ namespace App
 
         void start()
         {
-            // Started after every attach(): it calls into g_web immediately. The web,
-            // WiFi, the heartbeat and the OTA verdict: none of them on the
-            // panel's task any more (src/app/Housekeeping.h).
+            // Started after every attach(): it calls into g_web immediately.
             {
                 App::Housekeeping::Hooks h;
                 h.web      = hkWeb;

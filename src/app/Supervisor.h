@@ -8,7 +8,7 @@
 //   W [sup] late task=<name> age=<ms> limit=<ms>
 //   I [sup] task=<name> back after <ms> ms
 //
-// It only logs: 1.12 reboots nothing (FEATURE_TASK_WDT is the opt-in). It runs
+// It only logs (rebooting is the task watchdog's, FEATURE_TASK_WDT). It runs
 // on the logbus task, not on net_svc, which it watches: main.cpp calls tick()
 // from LogBus's wake hook (every drain, and at least every 100 ms).
 namespace App

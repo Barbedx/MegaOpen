@@ -20,8 +20,8 @@ import ua.megaopen.companion.ui.Palette
 import kotlin.math.roundToInt
 
 /**
- * The compact overview's two extra pages (owner, 2026-12-16: "ще два екранчики поверх машинки з
- * цікавими показниками"): what the right column shows on page 1 («Мотор») and 2 («Поїздка»);
+ * The compact overview's two extra pages (owner, 2026-12-16): what
+ * the right column shows on page 1 («Мотор») and 2 («Поїздка»);
  * page 0 is the steady column (the tyres and [ua.megaopen.companion.car.stage.Statics]). Each page
  * is always the same six slots in the same order; a signal the frame lacks is «—» in its place.
  */

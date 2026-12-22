@@ -10,12 +10,11 @@
 //
 //   Emulator  — there is no stock radio. The board IS the radio: it syncs,
 //               registers its functions (FUNCSREG), ACKs, draws every screen
-//               and gets the panel's keys. (Up to 1.8: «Реєструвати щиток» on.)
+//               and gets the panel's keys.
 //   Extension — the stock radio stays and owns the bus. The board never
 //               syncs, registers or ACKs (AffaDisplay's passive mode): it
 //               listens, draws over the radio's screens, injects keys, and
 //               types the radio's code when the radio asks (app/StockRadio).
-//               (Up to 1.8: «Реєструвати щиток» off.)
 //
 // The role is not detected and never switched by what the bus says. A stock
 // radio syncing beside an Emulator, or no radio beside an Extension, is

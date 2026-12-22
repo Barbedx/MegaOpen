@@ -289,7 +289,7 @@ class PollClientsTest {
         assertEquals(50L, v.replyMs)
         // a cycle each 250 ms: A0, A1, A2 (60 ms each: 50 reply + 10 gap) and one owed read in its spare time = 16 a second
         assertEquals(16.0, v.reqPerS!!, 0.5)
-        assertEquals(250L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default: A0/A1/A2 at 4 Hz (#458)
+        assertEquals(250L, PollConfig().interval(PollConfig.ENGINE_WATCH))   // the default: A0/A1/A2 at 4 Hz
     }
 
     @Test fun engineBatteryByItsDdtName() {
@@ -359,7 +359,7 @@ class PollClientsTest {
     }
 
     /**
-     * #458 (owner 2026-12-17): `21 A0/A1/A2` at 4 Hz or more each at the default 250 ms cycle, on a
+     * Owner 2026-12-17: `21 A0/A1/A2` at 4 Hz or more each at the default 250 ms cycle, on a
      * virtual clock, while the S3000 and the link answer within 50 ms; never two requests out, never
      * a request sooner than GAP_MS after the reply before it (never faster than the ECU answers);
      * A6 and the rest still come round in the spare time. Slower (70 ms: the three take 240 of the
@@ -446,7 +446,7 @@ class PollClientsTest {
     }
 
     /**
-     * Review of 041ce549: the steering, the ABS, the UPC and the roof get no `10 C0` from the
+     * The steering, the ABS, the UPC and the roof get no `10 C0` from the
      * poller's schedule in the middle of a drive. They are read by event: once when the ignition
      * is on with the engine not running, once after it stops; while the engine runs, never.
      * No speed is looked at: it is a schedule («Діагностика» reads them at any speed).
@@ -503,12 +503,12 @@ class PollClientsTest {
 
     /**
      * mo-4580, 2026-12-15 18:20:21 UTC (boot 2151): the ABS answered `7F 80` (not in this session)
-     * to `21 80` and `17 FF 00`. Until 2026-12-22 it got no session and stopped with that word.
+     * to `21 80` and `17 FF 00`.
      */
     @Test fun theAbsSaysNotInThisSessionAndGetsItsOwn() {
         val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.configure(true, 60000L, 0, sink); it.soon(0) }
         val asked = ArrayList<String>()
-        // since 2026-12-22 (DDT: its `10 C0` is the plain «Start Diagnostic Session»): the session
+        // it opens the session and asks again (DDT: its `10 C0` is the plain «Start Diagnostic Session»)
         repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; if (q.hex == "10C0") ok("50C0") else if (asked.size <= 1) DiagReply.Negative(0x80) else ok("5700") } }
         assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
         assertEquals("live", c.state)

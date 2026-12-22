@@ -27,7 +27,7 @@ class Trip(val startMs: Long, val boot: Long, val huDevice: String, val huRun: S
     val samples = ArrayList<Sample>()
     val track = ArrayList<GpsTrack.Fix>()
     val events = ArrayList<Event>()
-    /** This drive's misfire detections by cylinder (1..4 at 0..3, the app's `21 A6`, task #452). */
+    /** This drive's misfire detections by cylinder (1..4 at 0..3, the app's `21 A6`). */
     val misfires = IntArray(4)
     /** The ECU's MIL blinking this drive (the board's 0x551 count): how many times, for how long; -1: never read. */
     var milBlinks = -1
@@ -130,7 +130,7 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
             if (!now && was && w in prev) out += Trip.Event(at, Trip.Kind.WarningOff, t.gone(label(w)))
         }
         v[OIL]?.let { o -> prev[OIL]?.let { p -> if (o != p) out += Trip.Event(at, Trip.Kind.Level, t.level(label(OIL), p, o)) } }
-        // the tank sloshes +-5 L in the car's frames (mo-4580, 2026-12-15/16): its minute's median, standing
+        // the tank sloshes +-5 L in the car's frames (mo-4580): its minute's median, standing
         v[FUEL]?.let { f ->
             fuel.addLast(f)
             if (fuel.size > FUEL_WINDOW) fuel.removeFirst()
@@ -194,7 +194,7 @@ class EventWatch(private val label: (String) -> String, private val t: Texts) {
 }
 
 /**
- * The engine's misfires and its MIL in the drive (task #452). Pure. [misfire]: one detection
+ * The engine's misfires and its MIL in the drive. Pure. [misfire]: one detection
  * of the app's `21 A6` watch (MisfireWatch); [diag]: one `/api/diag` read, whose `mil`,
  * `milBlinks`, `milBlinkMs` are the board's state of the ECU's lamp (0x551) at its last change
  * and its blinking this boot: a change of the lamp is a journal line, the drive's count is the

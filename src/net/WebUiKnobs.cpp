@@ -5,10 +5,7 @@
 #include "../utils/LogBus.h"
 #include <ArduinoJson.h>
 
-// ---- /api/knobs: the two front-panel knobs and their LEDs ----
-// Config document built once; live document polled (raw pot, encoder errors).
-// POST applies first and saves only unless "save": false — a colour picker
-// drag would otherwise burn NVS write cycles.
+// ---- the knob configuration as JSON ----
 
 using namespace Knobs;
 
@@ -38,8 +35,6 @@ static void knobBindOut(JsonObject parent, const char* key, const Binding& b)
     o["code"]   = b.code;
 }
 
-// The knob configuration as GET /api/knobs sends it (and the settings file
-// carries it, GET /api/config).
 void WebUi::knobsJson(const Config& c, JsonObject d) const
 {
     d["board"] = Board::NAME;
@@ -59,7 +54,7 @@ void WebUi::knobsJson(const Config& c, JsonObject d) const
     pu["keyb"] = Board::PIN_KNOB2_KEY >= 0 && Board::hasPullup(Board::PIN_KNOB2_KEY);
     d["maxLeds"] = MAX_LEDS;
 
-    // `enc` = right knob, `enc2` = left; objects, not an array, for API compat.
+    // `enc` = right knob, `enc2` = left.
     static const char* const kEncKey[ENCODERS] = {"enc", "enc2"};
     for (uint8_t k = 0; k < ENCODERS; ++k) {
         const Enc& en = c.enc[k];
@@ -125,12 +120,11 @@ void WebUi::knobsJson(const Config& c, JsonObject d) const
 
 }
 
-// What POST /api/knobs (and a settings file) sets, onto `c`: keys not sent
-// keep their values; limits are enforced here (sanitize), not in the page.
-// With `err` (a settings file) a name that is no row (an action, a reaction,
+// Applies `d` to `c`: keys not sent keep their values; limits are enforced
+// here (sanitize). With `err` a name that is no row (an action, a reaction,
 // an animation, a strip type, a pot mode) is a refusal there and leaves the
-// field as it was; without it (POST /api/knobs) it falls back as it always
-// has. Returns sanitize()'s Config::CLAMP_* bits.
+// field as it was; without it the field takes the fallback (None, Off).
+// Returns sanitize()'s Config::CLAMP_* bits.
 uint16_t WebUi::knobsFromJson(JsonVariantConst d, Config& c, Cfg::SettingsJson::Errors* err) const
 {
     // A name the table has, or a refusal: false = leave the field alone.

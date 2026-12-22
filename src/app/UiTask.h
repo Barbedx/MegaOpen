@@ -20,7 +20,7 @@ namespace MegaOpen { class PanelOps; }
 
 // The ui task: what goes on the glass, and when (docs/design/event-tasks.md,
 // Step 4). The now-playing screen, the 48x48 pane and its carousel, the track
-// splash, phone notifications, the clock, the popup's take-down, the glass
+// splash, notifications, the clock, the popup's take-down, the glass
 // hold, the render breaker, the bring-up probe, the 30 s stuck resync, and the
 // phase and registration watch.
 //
@@ -28,7 +28,7 @@ namespace MegaOpen { class PanelOps; }
 // into its dispatch ring and the panel task admits it, then answers through
 // the UiQ (a Completion per ticket) and through PanelStatus, which this task
 // reads every pass. That lets it run at priority 2, below everything a key or
-// the panel's timing depends on: a 5 ms wait for the AMS mutex, or a slow
+// the panel's timing depends on: a 5 ms wait for the media mutex, or a slow
 // compose, now costs a late repaint and nothing else.
 //
 // It owns the render state, and nothing outside this file can write it:
@@ -41,7 +41,7 @@ namespace App
 {
     namespace Ui
     {
-        // A one-off edit of what is on screen (the media page's test fields).
+        // A one-off edit of what is on screen (test fields).
         // Holds until the next update from the source. Latest wins.
         struct MediaPoke {
             enum : uint8_t {
@@ -92,9 +92,9 @@ namespace App
             uint16_t pokeSeq = 0;           // moves with each poke
         };
 
-        // The Custom scene's picture (POST /api/media bits=), staged apart from
-        // MediaSettings so the settings copies on the httpd stack stay small.
-        // `set` is false until a picture was drawn (or loaded from NVS).
+        // The Custom scene's picture, staged apart from MediaSettings so the settings
+        // copies on the httpd stack stay small. `set` is false until a picture was
+        // drawn (or loaded from NVS).
         struct PaneBits {
             uint8_t bits[MegaOpen::MediaPane::BYTES] = {0};
             bool    set = false;
@@ -127,7 +127,6 @@ namespace App
             AppMediaSource*         app    = nullptr;     // the head unit's app: its clock and its cover
             const Keys::KeyEngine*  engine = nullptr;     // events(): the pane's key-quiet gate
             const Vehicle::State*   car    = nullptr;     // the car screen's values; null: none
-            // The phone, without the BLE headers. Null in an image with no radio.
         };
 
         // setup(): the settings from NVS, the objects it draws from, and the
@@ -156,17 +155,17 @@ namespace App
         void stepDisplay(int8_t dir);
         void stepPicture(int8_t dir);
         void postHuClock(uint16_t hm);     // the head unit's 0x9D: hours << 8 | minutes
-        // /api/display/clock already posted this time to the panel: record it
-        // as the clock and its source, without drawing it again.
+        // A time already posted to the panel: record it as the clock and its
+        // source, without drawing it again.
         void noteManualClock(uint16_t hm);
         // Sender on row 1, body wrapped over rows 2-3; drawn as a fullscreen.
         void queueNotification(const char* sender, const char* text);
-        // The same, polite: it also waits out a glass hold, which a phone
-        // notification or an alert does not. The board's address on connect.
+        // The same, polite: it also waits out a glass hold, which an alert does
+        // not.
         void queueNotice(const char* sender, const char* text);
         // The active media source changed; the screen refills on the next pass.
         void mediaChanged();
-        // Fire the track splash now, for the current title (the media page).
+        // Fire the track splash now, for the current title.
         void splashNow();
 
         // The key popup, for the keys task (its settings have one writer, httpd).

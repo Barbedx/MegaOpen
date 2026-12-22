@@ -29,12 +29,12 @@ data class CarLook(
     /** "estate", "sedan" or "cc" (the CC, roof down). */
     val body: String = "estate",
     /**
-     * The car over every app while a door or the boot is open: "always" (the default, the
-     * owner 2026-12-12: first always, then we see), "auto" (only while the car screen is not
+     * The car over every app while a door or the boot is open: "always" (the default),
+     * "auto" (only while the car screen is not
      * really on screen: CarActivity's visibility) or "off".
      */
     val doorWhen: String = "always",
-    /** The door window's height, % of the screen's: 70, 85 or 100 (about 1.3x, 1.6x, 1.8x the first version). */
+    /** The door window's height, % of the screen's: 70, 85 or 100. */
     val doorSize: Int = 100,
     /** The door window shows only the car: no road, sky or fog behind it. */
     val doorCarOnly: Boolean = false,

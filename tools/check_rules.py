@@ -8,11 +8,11 @@ on one task and a stuck key on another. So they are checked, not remembered.
 
 Rules, by where they bite:
 
-  task files     (src/app/KeysTask.cpp, HuTask.cpp, KeyBus.cpp, the BLE proxy,
-                 and from Step 3 the panel task's PanelOwner.cpp, UiPolicy.cpp
+  task files     (src/app/KeysTask.cpp, HuTask.cpp, KeyBus.cpp,
+                 PanelOwner.cpp, LoopTask.cpp, UiPolicy.cpp
                  and diag/CanBench.cpp)
                  - no portMAX_DELAY : a hot-path task never waits for ever.
-  the panel      (Step 3) the library object is reached through App::Panel::lib()
+  the panel      the library object is reached through App::Panel::lib()
                  only from the panel task's files: PanelOwner.cpp, StockRadio.cpp
                  (the extension role's keys, stepped from loop), LoopTask.cpp
                  (the loop) and main.cpp (setup, never a keys or hu function). Every other task
@@ -25,14 +25,14 @@ Rules, by where they bite:
                  PanelKeys, RuleActions, LoopTask) functions that run on the car task (carTap, performAction,
                  onSignalsRenamed) never take the settings lock: a copy or
                  tryLock (Cfg::Config). Functions that run on the keys or hu task must not write the
-                 render state (App::Ui's since Step 3: they may only ask, through
+                 render state (App::Ui's: they may only ask, through
                  armPopup, requestScene, stepDisplay, stepPicture, postHuClock and the key popup calls),
                  must not reach the panel (App::Panel::lib), must not touch the
                  emitter (the hu task's).
   WebUi*.cpp     httpd posts, stages and reads: it never writes the UART, never
                  runs the sink chain, never drives the emitter or the ladder,
-                 and reads the matrix map only through its staged copy. Since
-                 Step 3 it never calls twai_* or reinstalls the driver, and never
+                 and reads the matrix map only through its staged copy. It
+                 never calls twai_* or reinstalls the driver, and never
                  calls the panel library except through PanelOps.
 
 foreign        (R1, docs/design/stabilisation-1-12.md) code on a stack that is
@@ -200,7 +200,7 @@ TASK_FILES = [
     'src/app/KeysTask.cpp',
     'src/app/HuTask.cpp',
     'src/app/KeyBus.cpp',
-    'src/app/PanelOwner.cpp',        # Step 3: the panel task
+    'src/app/PanelOwner.cpp',        # the panel task
     'src/app/LoopTask.cpp',          # ...and its loop (main-split.md)
     'src/app/UiPolicy.cpp',
     'src/diag/CanBench.cpp',
@@ -243,9 +243,9 @@ KEYS_TASK_FUNCS = [
 HU_TASK_FUNCS = [
     'onHuFrame', 'onHuClock', 'onHuJunk', 'huWake', 'huDrainSerial', 'uartTap', 'huRecord',
 ]
-# Render state: App::Ui's (src/app/UiPolicy.cpp) since Step 3, the ui task's
-# from Step 4. The state is file-static there, so the compiler keeps other
-# files out of it; what is left to check is which of its calls they make.
+# Render state: App::Ui's (src/app/UiPolicy.cpp). The state is file-static there,
+# so the compiler keeps other files out of it; what is left to check is which of
+# its calls they make.
 UI_ASKS = ('armPopup', 'releaseGlass', 'requestScene', 'stepDisplay', 'stepPicture', 'postHuClock', 'queueNotification',
            'mediaChanged', 'keyPopupWanted', 'keyPopupMs', 'keyPopupShown')
 RENDER_WRITES = [
@@ -279,7 +279,7 @@ for fn in CAR_TASK_FUNCS:
           '%s: the settings are httpd\'s: a copy (trySnapshot) or tryLock on the car task' % fn, at, src)
     check(rel, body, r'Config::Guard', '%s: never the blocking settings lock on the car task' % fn, at, src)
 
-# ---- the panel library: one owner (Step 3, §3.6) --------------------------------
+# ---- the panel library: one owner (§3.6) --------------------------------
 for m in re.finditer(r'\bg_(display|carminat)\b', main):
     problems.append('%s:%d: g_%s  (the panel library is App::Panel\'s, not a global)'
                     % (main_rel, line_of(main, m.start()), m.group(1)))
@@ -312,15 +312,14 @@ for rel in sorted('src/net/' + f for f in os.listdir(os.path.join(ROOT, 'src', '
           'the resistive sink is the keys task\'s: resAllOff / resLearn')
     check(rel, src, r'\b_resMap\b', 'the ladder map is the keys task\'s: stage it (resMap)')
     check(rel, src, r'\b_map\s*->\s*\w+', 'the matrix map is the scan task\'s: _st.keymap->peek()')
-    # The CAN controller and the panel are the loop's (Step 3).
+    # The CAN controller and the panel are the loop's.
     check(rel, src, r'\btwai_\w+\s*\(', 'httpd never calls the TWAI driver: Diag::CanBench')
     check(rel, src, r'\b_disp\b', 'httpd reads the panel\'s snapshot (_panel), never the library')
 
 # ---- the log: one leveled API (docs/design/logging.md) ---------------------------
 # Every line goes through LOGE..LOGT: a level and a tag, gated before it is
 # formatted. LogBus is the bus under it. LogBus::line stays only where a line is
-# built in pieces, until the status providers (step 3) and the head-unit UART in
-# the capture (step 4) replace those builders.
+# built in pieces.
 # The glue builds its lines in pieces (the [hu] echo, [panelkey], [key]); the
 # IDF tap (LogSetup) hands on a line the IDF formatted.
 RAW_LINE_ALLOWED = set(GLUE_FILES) | {'src/app/LogSetup.cpp'}
@@ -416,7 +415,7 @@ for sec in _pio.sections():
                         'only env:t2can_canprobe and the emulator, env:benchsim, take it)' % sec)
 
 # ... and every env that builds the USB link wraps the core's vendor control
-# callback: src/link/UsbPipe.cpp's ClearFeature(HALT) toggle reset (#428)
+# callback: src/link/UsbPipe.cpp's ClearFeature(HALT) toggle reset
 # lives in __wrap_tud_vendor_control_xfer_cb, which nothing calls without it.
 def _opt(sec, key, depth=0):
     if _pio.has_option(sec, key):

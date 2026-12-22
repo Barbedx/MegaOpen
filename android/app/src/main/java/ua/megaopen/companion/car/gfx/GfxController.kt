@@ -236,7 +236,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
 
     /**
      * What a view on one surface draws now, for the graphics pages' status line and «зараз:
-     * Висока, клас B» (G4's rememberGfxNow): the params, the preset drawn, the class, the
+     * Висока, клас B»: the params, the preset drawn, the class, the
      * governor's level and top, the thermal status, the frame-time p90.
      */
     data class Now(

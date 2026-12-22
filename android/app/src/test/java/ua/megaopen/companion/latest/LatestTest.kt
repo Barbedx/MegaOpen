@@ -10,7 +10,7 @@ import ua.megaopen.companion.gps.GpsTrack
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * The board's page in the logs repository (#449): the values with where and when they came
+ * The board's page in the logs repository: the values with where and when they came
  * from, the drive's journal with links to its point on the map and its raw logs, the map
  * itself as GeoJSON GitHub draws, and the charts.
  */
@@ -175,7 +175,7 @@ class LatestTest {
         assertFalse(md.contains("radar_fl"))                                                   // the head unit's only
     }
 
-    /** #471: the machine's block, the file's last line, for Home Assistant. */
+    /** The machine's block, the file's last line, for Home Assistant. */
     @Test fun latestEndsWithTheBodysStateForHomeAssistant() {
         fun sig(name: String, v: Double?) = Snap.Sig(name, "", 0, false, 0, v, 100, 'c', true, "")
         val sigs = listOf(sig("locked", 3.0), sig("door_fl", 0.0), sig("door_fr", 1.0), sig("door_rl", 0.0), sig("door_rr", 0.0),
@@ -192,7 +192,7 @@ class LatestTest {
         assertEquals(2, JSONObject(render.state(t0, listOf(sig("key_on", 1.0), sig("key_acc", 1.0))).removePrefix("<!-- mo-state ").removeSuffix(" -->")).getInt("key"))
     }
 
-    /** #471: a change of the lock, a door, the boot or the key sends the page ~10 s later, once. */
+    /** A change of the lock, a door, the boot or the key sends the page ~10 s later, once. */
     @Test fun theBodysChangesSendThePageAfterTenSeconds() {
         val w = LatestPublisher.BodyWatch()
         val parked = mapOf("locked" to 0.0, "door_fl" to 0.0, "key_on" to 0.0, "key_acc" to 1.0, "speed" to 0.0)
@@ -209,7 +209,7 @@ class LatestTest {
     }
 
     @Test fun theCurrentCodesAreTheAppsAndTheStopFrameIsASnapshot() {
-        // #467: cleared at 12:23:10, the board's stop-frame of 12:22:42 still held two codes
+        // cleared at 12:23:10, the board's stop-frame of 12:22:42 still held two codes
         val stop = Snap.Diag("done", listOf(Snap.Dtc("P0638", "throttle", 0x4E)))
         val clear = render.latest(Render.Page("mo-4580", t0 + 120_000, emptyList(), stop, null, emptyList(),
             Snap.Codes(t0 + 60_000, emptyList()), t0))

@@ -11,7 +11,7 @@ class NavLaunchTest {
 
     private fun order(choice: NavApp, installed: Set<String>) = NavLaunch.plan(choice, installed, pt).map { it.app }
 
-    // Task #410 (the owner, 2026-12-15): Waze first, Google Maps when Waze is missing.
+    // The owner, 2026-12-15: Waze first, Google Maps when Waze is missing.
     @Test fun autoTakesWazeThenGoogleThenGeo() {
         assertEquals(listOf(NavApp.Waze, NavApp.Google, NavApp.Geo), order(NavApp.Auto, setOf(GMAPS, WAZE)))
         assertEquals(listOf(NavApp.Waze, NavApp.Geo), order(NavApp.Auto, setOf(WAZE)))

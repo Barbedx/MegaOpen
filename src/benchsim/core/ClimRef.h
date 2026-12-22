@@ -4,9 +4,8 @@
 #include "../../diag/EngStop.h"   // ENG_REQ / ENG_RESP, EngDtc, decodeEngDtc
 
 // The emulator's reference decoders for the climate ECU and the UCH replies
-// (1.23.x's src/diag/ClimDiag.*, gone from MegaOpen in 2.0, which reads only
-// the engine's stop-frame). test_benchsim checks the emulated ECUs' replies
-// against them. Pure (no Arduino).
+// (the board does not decode them: the app does). test_benchsim checks the
+// emulated ECUs' replies against them. Pure (no Arduino).
 namespace Diag
 {
     constexpr uint32_t CLIM_REQ  = 0x744;

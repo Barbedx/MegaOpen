@@ -9,9 +9,10 @@
 #include "../vehicle/Rules.h"
 #include "../diag/DdtWatch.h"
 
-// The car's configuration as one JSON document (docs/design/rules.md, slice 1):
-// what /cfg/car.json in LittleFS holds (CarStore) and what a settings file
-// carries (/api/config). Every reference to a signal is its NAME, so a
+// The car's configuration as one JSON document (docs/design/rules.md, slice 1).
+// The board's own configuration is built into the image (cfg/CarDefaults.h):
+// no firmware code reads or writes this document now, the host tests do.
+// Every reference to a signal is its NAME, so a
 // firmware that adds, removes or reorders signals reads the same file; a row
 // whose name this firmware does not know is skipped and counted, never
 // guessed at.
@@ -34,10 +35,10 @@
 // Portable: env:native tests it (test_carfile).
 namespace CarFile
 {
-    // 2 (audit step 6b): the formulas hold the driving reminders.
+    // 2: the formulas hold the driving reminders.
     // 3 (1.12.17): the low-fuel rule waits for a steady lamp (RuleSet::FUEL_LOW_WHEN).
     // 4 (2.0): a saved rule set gains the door rule (RuleSet::doorOpen).
-    // 5 (2.0.3): the handbrake reminder warns on the gas, not on a gear (#447).
+    // 5 (2.0.3): the handbrake reminder warns on the gas, not on a gear.
     constexpr int VERSION = 5;
 
     // ---- an older file brought up to VERSION -----------------------------------
@@ -50,7 +51,7 @@ namespace CarFile
     // and, with the factory's 300 s, FUEL_LOW_PAUSE_S; a rule the owner changed
     // is left alone. Before 4, a saved `rules` set without a row named
     // door_open gains RuleSet::doorOpen(). Before 5, a saved drive_handbrake
-    // row whose formula is the one the factory wrote (#317's, a gear going
+    // row whose formula is the one the factory wrote (a gear going
     // in) takes FormulaSet::handbrake() at its speed; one the owner changed
     // is left alone. Sets "v". True: changed.
     bool upgrade(JsonObject car, int16_t lightsKmh, int16_t brakeKmh);
@@ -76,7 +77,7 @@ namespace CarFile
     // `car["formulas"]`, as written; checked by the caller (Formulas::check).
     // nullptr = read; "formulas: missing" = none (the caller's factory set).
     const char* getFormulas(JsonObjectConst car, Vehicle::FormulaSet& set);
-    // One row both ways, for /api/formulas too.
+    // One row both ways.
     void        formulaRowTo(JsonObject o, const Vehicle::FormulaRow& r);
     const char* formulaRowFrom(JsonObjectConst o, Vehicle::FormulaRow& r);
 
@@ -85,12 +86,12 @@ namespace CarFile
     // `car["rules"]`, as written; checked by the caller (Rules::check).
     // nullptr = read; "rules: missing" = none (the caller's factory set).
     const char* getRules(JsonObjectConst car, Vehicle::RuleSet& set);
-    // One row both ways, for /api/rules too. An action: {effect, and the field
+    // One row both ways. An action: {effect, and the field
     // Keys::EFFECTS[].field names: action | codeHex | codeHex+data | arg}.
     void        ruleRowTo(JsonObject o, const Vehicle::RuleRow& r);
     const char* ruleRowFrom(JsonObjectConst o, Vehicle::RuleRow& r);
 
-    // ---- the DDT watch (Diag::Ddt, CAN architecture step 9) -----------------------
+    // ---- the DDT watch (Diag::Ddt) -----------------------
     // `car["watch"]`: [{"tx":"7E0","req":"21A0","ms":1000,"byte":3,"bit":0,
     // "len":16,"signed":false,"mul":1,"div":100,"add":0,"name":"ddt_batt",
     // "unit":"V","dec":2}], at most Diag::Ddt::ROWS.
@@ -100,7 +101,7 @@ namespace CarFile
     void        watchRowTo(JsonObject o, const Diag::Ddt::Row& r);
     const char* watchRowFrom(JsonObjectConst o, Diag::Ddt::Row& r);
 
-    // ---- one field rule, as /api/hu/fields and the file write it ----------------
+    // ---- one field rule, as the file writes it ----------------
     // {"from":"own"|"sig"|"k"|"off","src","mul","div","add"}; the length written.
     int ruleJson(char* b, size_t cap, const Canbox::FieldRule& r);
     // The same back, for field `field`. `from` "auto" = no rule (`clear` set).

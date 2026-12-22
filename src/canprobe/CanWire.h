@@ -209,8 +209,8 @@ namespace CanWire
     // 15:0 are EFMSGCNT, the error-free message count, NOT flags; the flags are
     // 16 NBIT0ERR, 17 NBIT1ERR, 18 NACKERR, 19 NFORMERR, 20 NSTUFERR,
     // 21 NCRCERR, 23 TXBOERR, 24 DBIT0ERR, 25 DBIT1ERR, 27 DFORMERR,
-    // 28 DSTUFERR, 29 DCRCERR, 30 ESI, 31 DLCMM. The 1.23.7 cantest read bits
-    // 0-7 as the flags (BACKLOG 2026-12-15): its "NBIT0" was a message count.
+    // 28 DSTUFERR, 29 DCRCERR, 30 ESI, 31 DLCMM. Bits 15:0 are a count: do not
+    // read them as flags.
     // "EFMSG=682 NBIT1 NFORM NSTUFF NCRC"; returns `out`.
     inline const char* bdiag1Text(uint32_t v, char* out, size_t cap)
     {

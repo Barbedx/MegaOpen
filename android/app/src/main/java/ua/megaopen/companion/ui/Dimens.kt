@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The sizes every new screen draws with, written once (architecture §2: a driver at the
+ * The sizes every screen draws with, written once (architecture §2: a driver at the
  * wheel). Colours are [Palette]. No text under [Label].
  */
 object Dimens {

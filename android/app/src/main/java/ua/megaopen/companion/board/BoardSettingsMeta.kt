@@ -67,8 +67,8 @@ object BoardSettingsMeta {
     }
 
     /**
-     * The words for the settings (res/raw/board_words.json, per language; the keys the board's
-     * web page used: `k.set.<id>`, `k.set.<id>.h`, `k.<dom>.<v>`, `k.unit.<unit>`). A key with
+     * The words for the settings (res/raw/board_words.json, per language; keys `k.set.<id>`,
+     * `k.set.<id>.h`, `k.<dom>.<v>`, `k.unit.<unit>`). A key with
      * no word falls back to the board's own text, then to the id.
      */
     class Words(private val w: Map<String, String> = emptyMap()) {

@@ -5,9 +5,7 @@
 // A request slot one task posts and one owner task takes (docs/design/event-
 // tasks.md, Step 2). It is how a task asks for something done to state it does
 // not own — "arm the popup for 2 s", "show this pane scene", "the head unit
-// says it is 14:05" — without writing that state itself, which is what used
-// to happen: the keys path and httpd stored straight into the loop's render
-// state while the loop was in the middle of using it.
+// says it is 14:05" — without writing that state itself.
 //
 // One slot, latest wins: a newer request replaces one the owner has not taken
 // yet (counted, so it shows if it ever matters). Every request here is a

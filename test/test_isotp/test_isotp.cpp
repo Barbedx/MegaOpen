@@ -5,7 +5,7 @@
 
 // Diag::IsoTp, the one ISO-TP (docs/design/can-architecture.md, step 1): what
 // test_diag pins for CarDiag's reads (Exchange) and test_obd for the adapter
-// (Obd::Transfer), against the core itself, no policy.
+// (Obd), against the core itself, no policy.
 
 using Diag::IsoTp;
 using St = IsoTp::Status;

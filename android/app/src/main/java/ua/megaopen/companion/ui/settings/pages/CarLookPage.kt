@@ -31,7 +31,7 @@ import ua.megaopen.companion.ui.gfx.GfxLinkRow
 
 /**
  * Settings › Car: look (`car-look`, architecture §3.8): colour, finish, wheels, lamps, the
- * plate (the CC), body, road, and the way to Settings › Graphics. Copied from the old car settings sheet. The shell puts the
+ * plate (the CC), body, road, and the way to Settings › Graphics. The shell puts the
  * scene beside this page (StageSlot Side / Top), so a change shows on the car at once; the
  * page itself knows nothing of it.
  */

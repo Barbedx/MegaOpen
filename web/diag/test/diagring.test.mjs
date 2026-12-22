@@ -66,7 +66,7 @@ test("the climate ECU's 61 C1 and 61 90 from the ring, by DDT: the cabin, the se
     assert.equal(at(CAB, 3010), null);
     assert.equal(d.series.get(CAB).max, 18.5);
     assert.equal(at("d.climate.21C1.Sonde d'ensoleillement", 1010), 60);
-    // what the hand-written layout gave before (LOG-AUDIT W8: the file's words now)
+    // the 2190 values by the file's names
     assert.deepEqual(["Mode recirculation", "Consigne Température", "Distribution", "Niveau pulseur", "Mode Voir Clair", "Demande AC"]
         .map(n => at("d.climate.2190.depBA " + n, 2003)), [1, 20, 2, 5, 1, 1]);
     const m = d.series.get(CAB).meta;

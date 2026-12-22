@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The flash waits for a quiet USB link (#456), checked on a bench board in about a minute.
+"""The flash waits for a quiet USB link, checked on a bench board in about a minute.
 
     py -3 tools/bench/flashgate.py [--dump-s 60]
 

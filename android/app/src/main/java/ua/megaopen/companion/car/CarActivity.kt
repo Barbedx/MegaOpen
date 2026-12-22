@@ -150,8 +150,8 @@ class CarActivity : ComponentActivity() {
 
     // Really on screen, for the door window's «Auto» (CarLook.doorWhen): resumed (full screen,
     // the launcher's slot while it is the page shown), or in PiP and not stashed at the edge.
-    // onStart/onStop alone said "shown" for a PiP tucked away or a slot on another launcher page
-    // (owner, 2026-12-12: the window never came while the car sat in PiP).
+    // Resumed, not onStart/onStop: those say "shown" for a PiP tucked away at the edge or a slot
+    // on another launcher page, and the door window would never come.
     private var resumed = false
     private var stashed = false
     private fun visibility() {

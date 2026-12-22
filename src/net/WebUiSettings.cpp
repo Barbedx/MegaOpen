@@ -30,11 +30,11 @@
 using namespace Keys;
 #include "WebUiKit.h"
 
-// ---- settings: the registry, the keypad map ------------------------------------
+// ---- settings: the registry ----------------------------------------------------
 
-// Every destination the catalog lists (Keys::DEST_IDS), from the staged
+// Every destination in Keys::DEST_IDS, from the staged
 // routing: its mask, whether it can take a key at all (`live`, and `code` when
-// it cannot: the page has the words, kb.why.<code>), and `state`. For the keys
+// it cannot), and `state`. For the keys
 // chain of /api/health.
 void WebUi::putDests(JsonObject out, const App::KeysTask::Routing& k) const
 {
@@ -85,7 +85,7 @@ void WebUi::settingsOut(JsonObject d, bool forFile)
     Cfg::SettingsJson::write(m, d, forFile);
 }
 
-// POST /api/settings and the settings half of POST /api/config: check every
+// POST /api/settings: check every
 // key, then (unless `dry`) apply and hand each part to the task that owns it.
 // `file`: a settings file, whose volatile entries are skipped. Returns the
 // HTTP status; `out`/`type` are the body.
@@ -123,8 +123,8 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         // missing: retry before anything is read or applied.
         if (file && _d.emitter && !huOk) { out = "busy"; return 503; }
 
-        // Everything that can be refused is checked before anything is applied
-        // (the /api/map rule): a 400 lists every refusal and leaves the
+        // Everything that can be refused is checked before anything is applied:
+        // a 400 lists every refusal and leaves the
         // settings as they were. Keys the registry does not know (apPass,
         // huForget, a newer file's) are not refused. The ~5 kB of working
         // space lives only for this request, in PSRAM where there is some
@@ -257,8 +257,7 @@ int WebUi::settingsPost(JsonObjectConst d, bool dry, bool file, String& out, con
         LOGI("cfg", "settings saved: %u value(s)%s%s", (unsigned)rd.n, file ? " from a file" : "",
                        restart ? ", pending reboot" : "");
         // A file reports a part that did not take as part of a 200, so its
-        // caller still applies the knobs and the page says exactly what
-        // stayed behind; the form keeps its statuses.
+        // caller still applies the rest; a plain POST keeps its statuses.
         if (file) {
             JsonDocument o(&PsramJson::instance());
             o["ok"] = true;
@@ -285,8 +284,8 @@ void WebUi::routesSettings()
     // ---- every setting the registry describes (src/cfg/SettingsRegistry.h) ----
     // The same table the panel menu draws: a key here is a registry id, a
     // Bool is true/false, an Int a number, an Enum its stored id. A Table is
-    // a list of rows, each a list of cells in column order (the catalog's
-    // `cols`), cells as above; a scaled Int has its decimal point placed.
+    // a list of rows, each a list of cells in column order
+    // (/api/settings/meta's `cols`), cells as above; a scaled Int has its decimal point placed.
     route("/api/settings", HTTP_GET, [this](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         settingsOut(d.to<JsonObject>(), false);

@@ -11,7 +11,7 @@ import ua.megaopen.companion.diag.KeySecrets
 /**
  * The rotations' reads (the engine's, the climate's, the UCH's) and what the app says about them:
  * the identities only with the block's switch, the key's secrets never, a refusal a line when new.
- * The values themselves are not written (#458): they are in the board's CAN ring.
+ * The values themselves are not written: they are in the board's CAN ring.
  */
 class ReadNotesTest {
     private val files = mapOf(
@@ -36,7 +36,7 @@ class ReadNotesTest {
 
     /**
      * A refused read stays in the rotation, but its line is written when new, then at most every
-     * 5 min (with the count), again at once after an answer or another word (review 2026-12-17:
+     * 5 min (with the count), again at once after an answer or another word (else
      * a `refused` line every ~150 ms).
      */
     @Test fun aRefusalIsALineWhenNewThenEvery5Minutes() {
@@ -72,7 +72,7 @@ class ReadNotesTest {
         assertEquals(1, (0 until 100).sumOf { rot.done(q, DiagReply.Timeout, it * 150L).size })
     }
 
-    /** A file's or a caller's request in lower case is the same request: the switches hold (review 2026-12-17). */
+    /** A file's or a caller's request in lower case is the same request: the switches hold. */
     @Test fun lowerCaseRequestsAreMatchedLikeUpperCase() {
         fun lower(rs: List<Ddt.Request>) = rs.map { it.copy(bytes = it.bytes.lowercase()) }
         val uch = lower(files.getValue("745").requests)
@@ -113,7 +113,7 @@ class ReadNotesTest {
         repeat(20) { i -> val again = rotation(180_000); assertEquals("run ${i + 2}", first, again) }
         val asked = first
         assertEquals(want, asked.keys)
-        // invariants: A0 every cycle (4/s at the default 250 ms, #458), A6 a third of it, the others round robin
+        // invariants: A0 every cycle (4/s at the default 250 ms), A6 a third of it, the others round robin
         val a0 = asked.getValue("21A0")
         assertTrue("A0 $a0 in 180 s", a0 / 180.0 in 3.95..4.01)
         for (r in listOf("21A1", "21A2")) assertTrue("$r ${asked[r]} vs A0 $a0", kotlin.math.abs(asked.getValue(r) - a0) <= 1)   // a cycle cut at the end

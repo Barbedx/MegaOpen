@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The poller's config (defaults as the board's 1.23.7) and the replies it decodes. */
+/** The poller's config, its defaults, and the replies it decodes. */
 class PollConfigTest {
     @Test fun defaults() {
         val c = PollConfig()

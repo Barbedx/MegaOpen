@@ -7,7 +7,7 @@
 // from a starved or hung one (docs/design/event-tasks.md, Step 1):
 //
 //   lastAliveMs  when its loop last came round. A critical task more than 2 s
-//                stale fails the OTA verdict.
+//                stale counts as hung (criticalAlive).
 //   wakes        how many times its loop has run since boot.
 //   busyMaxUs    the longest single pass this heartbeat window.
 //

@@ -77,7 +77,7 @@ namespace Catalog
 
         // The settings registry (Cfg::Registry), in table order so a group
         // comes before its children: what GET/POST /api/settings carry and how
-        // the page draws each one. `menu`: also in the panel menu. `reboot`:
+        // the app draws each one. `menu`: also in the panel menu. `reboot`:
         // applied at the next boot. Enum rows inline, `v` = what is sent. A
         // table: `rows` and its `cols`, each like a value (id, label, type,
         // min/max or enum).

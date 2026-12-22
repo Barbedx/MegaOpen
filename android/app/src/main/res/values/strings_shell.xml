@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The shell's words (ui/shell, ui/overview/BlockSets, perm/Permissions): package P01. -->
+<!-- The shell's words (ui/shell, ui/overview/BlockSets, perm/Permissions). -->
 <resources>
     <!-- the four sections -->
     <string name="sec_overview">Overview</string>

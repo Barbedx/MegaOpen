@@ -24,7 +24,7 @@ import kotlin.random.Random
 
 /**
  * The session over a fake board: the board's bytes come back cut at random
- * places (as BLE notifications or USB reads may cut them), on another thread.
+ * places (as USB reads may cut them), on another thread.
  */
 class LinkSessionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -108,7 +108,7 @@ class LinkSessionTest {
             }
         }
 
-        // One frame back, in pieces of 1..60 bytes, as notifications would come.
+        // One frame back, in pieces of 1..60 bytes, as USB reads may bring them.
         private fun reply(type: Int, chan: Int, p: ByteArray, fin: Boolean = true) {
             val frame = Frames.encode(type, if (fin) Frames.FIN else 0, chan, p)
             out.execute {

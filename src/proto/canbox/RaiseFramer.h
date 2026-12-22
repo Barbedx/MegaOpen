@@ -5,7 +5,7 @@
 //
 //   [0x2E][cmd][len][payload ...][cs]
 //   cs = (cmd + len + sum(payload)) XOR 0xFF
-//   38400 8N1, fire and forget — the unit never acknowledges.
+//   38400 8N1; a frame is acknowledged with a bare 0xFF.
 //
 // Portable and allocation-free; covered by golden-vector tests.
 namespace Canbox

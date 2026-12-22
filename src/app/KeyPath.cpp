@@ -40,7 +40,7 @@ namespace App
             static Sinks::CanboxUartSink g_keySink;
 #if FEATURE_RESISTIVE_KEYS
             // Analog twin of g_keySink: same KeyEngine and routing, different wire. Both run
-            // at once, so which one the head unit answers is a page switch, not a rebuild.
+            // at once, so which one the head unit answers is a setting, not a rebuild.
             static Sinks::ResistiveMap     g_resMap;
             static Sinks::ResistiveKeySink g_resSink;
 #endif
@@ -49,9 +49,9 @@ namespace App
             static uint32_t g_encSteps = 0;
 
             // ---- what the web edits, and the task that applies it ------------------------
-            // Staged<T> (docs/design/event-tasks.md §3.1): httpd writes the staged copy under
-            // a mutex; the owner swaps it in with a try-take on its own schedule, so a web
-            // request never writes into a table a key is being looked up in.
+            // Staged<T> (docs/design/event-tasks.md §3.1): the writer fills the staged
+            // copy under a mutex; the owner swaps it in with a try-take on its own
+            // schedule, so an edit never writes into a table a key is being looked up in.
             //   routing, macros, stalk map  -> the keys task
             //   matrix map and timing       -> the scan task (the keys task without a matrix)
             static Staged<App::KeysTask::Routing>   g_routingCfg;
@@ -59,10 +59,10 @@ namespace App
             static Staged<Keys::GestureTable>         g_gestureCfg;
 #if FEATURE_RESISTIVE_KEYS
             // Asked of the keys task: release every ladder rung (a class mask changed, or
-            // the page stopped a learn hold).
+            // a learn hold ended).
             static OneShot<uint8_t>                 g_resAllOffReq;
-            // The ladder's ohms, rungs and timing, and the page's learn hold: the keys
-            // task drives the rung pins, so the web stages and asks, never calls.
+            // The ladder's ohms, rungs and timing, and the learn hold: the keys task
+            // drives the rung pins, so others stage and ask, never call.
             static Staged<Sinks::ResistiveMap>      g_resMapCfg;
             static OneShot<App::KeysTask::ResLearn> g_resLearnReq;
 #endif
@@ -76,8 +76,7 @@ namespace App
             static Keys::AffaMap         g_affaMap;      // stalk key -> action + head-unit code; keys task
             static Staged<Keys::AffaMap> g_affaCfg;      // ...as the web edits it
 
-            // The last panel key and where it went, for the wiring check on the page
-            // (/api/affamap?live=1). The keys task publishes; httpd copies.
+            // The last panel key and where it went. The keys task publishes.
             static Snapshot<Keys::PanelKeyLast> g_keyLast;
             static void publishKeyLast(const Keys::AffaKeySource::Report& r, bool uartSends);
 
@@ -184,8 +183,8 @@ namespace App
             // no log, and the only lock is the snapshot's microsecond copy, released
             // before any sink runs. `dests` is where the key is routed: mask, switched on,
             // and the sink's own verdict where it has one (UART: a code; ladder: a rung).
-            // Not seen here: a macro that swallows the key, a phone or USB host that is
-            // not connected (the BLE worker and the USB sink drop those later).
+            // Not seen here: a macro that swallows the key, a USB host that is not
+            // connected (the USB sink drops it later).
             static void publishKeyLast(const Keys::AffaKeySource::Report& r, bool uartSends)
             {
                 Keys::PanelKeyLast k;
@@ -430,7 +429,7 @@ namespace App
                 if (g_resLearnReq.take(q)) {
                     const uint32_t now = millis();
                     if (q.op == App::KeysTask::ResLearn::Op::Action) {
-                        // The page checked the rung against the staged map; this is the
+                        // The poster checked the rung against the staged map; this is the
                         // map that is live now, which can only differ by a racing edit.
                         if (!g_resSink.learnAction((Keys::Action)q.action, q.ms, now))
                             LOGI("res", "learn %s: no rung now - the map changed",

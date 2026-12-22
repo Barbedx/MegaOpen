@@ -83,7 +83,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val car: CarLook = CarLook(),
         /** The 3D graphics the user chose (key `gfx`, one JSON line; docs/design/companion-graphics.md §2). Nothing stored: Auto. */
         val gfx: GfxConfig = GfxConfig(),
-        /** The device's graphics class as measured (key `gfx_class`); null: not yet, measure it (G3). */
+        /** The device's graphics class as measured (key `gfx_class`); null: not yet, measure it. */
         val gfxClass: DeviceClass.Stored? = null,
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
@@ -169,8 +169,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     }
 
     /**
-     * Where each change is told (AppGraph: the board's log and the app's own, owner 2026-12-15:
-     * "what did he change, did it apply" could not be read from the logs): one line per key,
+     * Where each change is told (AppGraph: the board's log and the app's own, so the logs show
+     * what was changed and whether it applied): one line per key,
      * `app setting <key>: <was> -> <now> (<from>, stored)`, or `NOT stored` with the error.
      */
     @Volatile var log: (String) -> Unit = {}

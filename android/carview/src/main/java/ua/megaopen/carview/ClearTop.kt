@@ -2,7 +2,7 @@ package ua.megaopen.carview
 
 /**
  * Fits the car between boxes laid over the scene (the compact overview's column at the top, its
- * action line and CarHud's chips at the bottom; #421, owner 2026-12-16: the cards must not cover
+ * action line and CarHud's chips at the bottom; owner 2026-12-16: the cards must not cover
  * the car): the car's bounding box projected with the camera's matrices (Filament's, column-major),
  * then the projection's scale (never above 1, never below [MIN_SCALE]) and its vertical shift that
  * put the car's top at least [top] + [MARGIN] below the viewport's top and its bottom at least

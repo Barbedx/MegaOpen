@@ -7,7 +7,7 @@
 #include "app/TaskAge.h"
 #include "app/OneShot.h"
 
-// The runtime scaffolding of docs/design/event-tasks.md, Step 1. Every one of
+// The runtime scaffolding of docs/design/event-tasks.md. Every one of
 // these is a promise another task relies on without being able to check it:
 // a snapshot that is never half-written, an owner that never waits on httpd, a
 // p99 that is never optimistic, and a web request that, once it gave up, can
@@ -472,7 +472,7 @@ void test_an_empty_registry_is_alive()
     TEST_ASSERT_EQUAL_INT(-1, App::Tasks::firstLateCritical((const FakeTask*)nullptr, 0, 10000, 2000));
 }
 
-// ---- OneShot (Step 2) ------------------------------------------------------------
+// ---- OneShot ------------------------------------------------------------
 // How a task asks the render owner for something: one slot, latest wins.
 
 static void test_a_one_shot_is_taken_once()
@@ -499,7 +499,7 @@ static void test_a_newer_request_replaces_one_not_yet_taken()
     TEST_ASSERT_EQUAL(1u, o.overwritten());
 }
 
-// The web's in-place read: it sees the newest edit, applied or not.
+// The in-place read: it sees the newest edit, applied or not.
 static void test_staged_read_sees_the_newest_edit_in_place()
 {
     Staged<int> s;
@@ -513,7 +513,7 @@ static void test_staged_read_sees_the_newest_edit_in_place()
     TEST_ASSERT_EQUAL(1, s.live());          // not applied yet
 }
 
-// ---- RR: a request's own buffer, counted (CAN architecture step 3) ----------------
+// ---- RR: a request's own buffer, counted ----------------
 
 static RR::Args withBuf(RR::Payload* b) { RR::Args a = args(1, 0); a.buf = b; return a; }
 

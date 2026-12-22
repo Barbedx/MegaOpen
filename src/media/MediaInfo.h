@@ -2,11 +2,9 @@
 #include <stdint.h>
 #include <string>
 
-// Source-neutral now-playing model (ARCHITECTURE-V2 §6.1): AMS or the head unit.
+// Source-neutral now-playing model.
 // No Arduino dependency, so it builds in the native test env.
 struct MediaInfo {
-    // Values mirror AMS's wire encoding so AmsMediaSource can static_cast; the HU
-    // source maps its own states onto these.
     enum class PlaybackState : uint8_t {
         Paused = 0,
         Playing = 1,

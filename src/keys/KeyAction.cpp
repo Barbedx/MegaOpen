@@ -3,7 +3,7 @@
 
 namespace Keys
 {
-    // Ids are stored in NVS and the API; names are what /api/catalog shows.
+    // Ids are stored in NVS and the API; names are for display.
     // The phases are matrix positions, never offered as an action, so unnamed.
     static const UiName kNames[] = {
         {"None",      "—"},

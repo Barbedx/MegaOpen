@@ -18,7 +18,7 @@ import java.util.Collections
 
 /**
  * The positions (the GPS rows, the drive's maps, the car's pages) go only into a repository
- * GitHub says is private (orchestrator's review of #448/#449): a public one never gets them,
+ * GitHub says is private: a public one never gets them,
  * one GitHub did not answer for keeps them waiting; the rest of the logs go as before.
  */
 class OutboxPrivacyTest {
@@ -94,7 +94,7 @@ class OutboxPrivacyTest {
     private val repo = Cloud.DEFAULT_REPO
     private fun resp(code: Int, body: String) = GitHub.Resp(code, body.toByteArray())
 
-    /** Only GitHub's plain "private": false for this very repository reads as public (review of #449). */
+    /** Only GitHub's plain "private": false for this very repository reads as public. */
     @Test fun onlyAPlainFalseForThisRepositoryIsPublic() {
         assertEquals(false, GitHub.answer(repo, resp(200, """{"full_name":"$repo","private":false}""")))
         assertEquals(false, GitHub.answer(repo, resp(200, """{"full_name":"${repo.uppercase()}","private":false}""")))
@@ -142,7 +142,7 @@ class OutboxPrivacyTest {
         gh.private = false
         assertEquals(true, cloud.repoPrivate(1_000 + Cloud.PRIVATE_KEEP_MS - 1))
         assertEquals(false, cloud.repoPrivate(1_000 + Cloud.PRIVATE_KEEP_MS))
-        // made public: seen within 5 min, not an hour (review of #448)
+        // made public: seen within 5 min, not an hour
         assertEquals(5 * 60_000L, Cloud.PRIVATE_KEEP_MS)
     }
 }

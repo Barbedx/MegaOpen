@@ -581,11 +581,8 @@ void test_car_controls_drive_the_decoded_frames()
                              strstr(j, "\"key\":0") && strstr(j, "\"engine\":0"), j);
 }
 
-// 2.0.0 bench: the glass said `Set 27.5C`, the emulator's page 20 - the page
-// showed its sliders' first values, not the ECU's. The ECU now says what it
-// answers (`clim`, the poll's "clim"), the same as its 21 90 reply decodes.
-// 2.0.0 bench: ELM `0100` through the board went out as `7DF 02 01 00` and
-// ended NO DATA - the engine model answered only its KWP reads. J1979 on the
+// ELM `0100` through the board goes out as `7DF 02 01 00`: the engine model
+// answers J1979, not only its KWP reads. J1979 on the
 // functional id (and on 0x7E0), the flow control of a long reply to 0x7E0.
 void test_engine_answers_j1979()
 {
@@ -621,6 +618,8 @@ void test_engine_answers_j1979()
     TEST_ASSERT_TRUE(r.ask(0x7DF, 0, {0x01, 0x42}, 300) != St::Ok);
 }
 
+// The ECU says what it answers (`clim`, the poll's "clim"), the same as its
+// 21 90 reply decodes, so the emulator's page does not show its own values.
 void test_climate_panel_state_is_reported()
 {
     Rig r;

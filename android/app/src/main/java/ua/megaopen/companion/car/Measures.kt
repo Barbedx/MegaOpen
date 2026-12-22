@@ -4,8 +4,8 @@ import androidx.annotation.StringRes
 import ua.megaopen.companion.R
 
 /**
- * The measures the app graphs and shows as numbers, data only (no Compose): moved out of
- * Telemetry for the overview's blocks (architecture §4.7). Each its own fixed range: a
+ * The measures the app graphs and shows as numbers, data only (no Compose).
+ * Each has its own fixed range: a
  * graph never rescales mid-drive.
  */
 data class Measure(
@@ -20,7 +20,7 @@ data class Measure(
     val scale: Float = 1f,
 )
 
-/** Every measure, in the old telemetry pages' order. [CarHistory] keeps a series of each. */
+/** Every measure. [CarHistory] keeps a series of each. */
 val MEASURES: List<Measure> = listOf(
     Measure(Sig.SPEED, R.string.tel_speed, "km/h", 0f, 160f),
     Measure(Sig.RPM, R.string.tel_rpm, "rpm", 0f, 7000f),

@@ -12,7 +12,7 @@
 // else in this firmware reads it.
 //
 // The controller's counters are sampled here every 100 ms and published as a
-// snapshot, so /api/can and the heartbeat read a copy.
+// snapshot, so the heartbeat and other tasks read a copy.
 namespace Diag
 {
     // One sample of the controller, for readers on any task.

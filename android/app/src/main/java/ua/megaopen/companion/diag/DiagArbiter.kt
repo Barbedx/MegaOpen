@@ -16,9 +16,6 @@ import java.util.concurrent.atomic.AtomicInteger
  *    others go on;
  *  - a scan of the whole car ([scan]) stops every poll.
  *
- * Whether a poll may open a session while the car moves is the poller's own rule (its clients'
- * `standing`), not this one's.
- *
  * Reads are the board's to allow or refuse; this only keeps the app's users apart. Pure: DiagArbiterTest.
  */
 class DiagArbiter(
@@ -72,7 +69,7 @@ class DiagArbiter(
     /**
      * The poll client of [ecu] (null: one that reads several) is not asked now. [moving]: the car
      * moves, and then the engine's reads go on beside the tab and its scan (owner, 2026-12-22: the
-     * tab opened on the move cut 21 s out of the engine's record, mo-4580 21.12 19:37:24): the
+     * tab must not cut the engine's record): the
      * tab's request still goes first, the poller's reads fill the gaps, both in the same `10 C0`.
      * An ELM app keeps its ECU as before.
      */

@@ -16,9 +16,10 @@ namespace App
             // The LogBus sinks. They run on the LogBus task, so blocking here is allowed.
             //
             // Every line also stays in the LogBus ring, which is the web log
-            // (GET /api/logs?since=); these sinks are Serial, the flash log and the push.
-            // Each takes a line by its level alone (Log::sinkTakes, the settings logSerial /
-            // logFlash / logPush): no sink looks at what a line says (docs/design/logging.md).
+            // (GET /api/logs?since=); the sinks are Serial and, with FEATURE_RINGS, the
+            // log ring and the last words. Serial takes a line by its level alone
+            // (Log::sinkTakes, the setting logSerial): no sink looks at what a line says
+            // (docs/design/logging.md).
             // The head unit's frames are in the capture (bus 2), not text, below TRC.
             // IDF/library lines from the esp_log tap (logTapVprintf). Where the IDF
             // console is Serial itself (UART0: the DevKit) they are already on it, so the
@@ -43,7 +44,7 @@ namespace App
             }
 
             // esp_log tap: IDF/library log lines into the LogBus as "[idf] ...", so they
-            // reach the flash log and the web (and USB serial where the IDF console is not
+            // reach the log ring and the web (and USB serial where the IDF console is not
             // Serial already; see serialSink). The console write itself is unchanged.
             static int (*s_idfVprintf)(const char*, va_list) = nullptr;
 
@@ -57,13 +58,11 @@ namespace App
 
             static int logTapVprintf(const char* fmt, va_list ap)
             {
-                // Lines logged by the LogBus task itself (a sink: LittleFS) are not fed
-                // back into the LogBus: the console only. That is the
-                // whole re-entry guard: LogBus::line never logs and never blocks, so no
-                // other task can loop through here. (The shared s_tapOwner it replaces was
-                // one global for every task, and any logging task cleared another's claim.)
-                // Also skipped on a task without the room for the buffer plus vsnprintf
-                // (NimBLE's host task runs this too).
+                // Lines logged by the LogBus task itself (a sink) are not fed back into
+                // the LogBus: the console only. That is the whole re-entry guard:
+                // LogBus::line never logs and never blocks, so no other task can loop
+                // through here.
+                // Also skipped on a task without the room for the buffer plus vsnprintf.
                 const TaskHandle_t self = xTaskGetCurrentTaskHandle();
                 if (self != LogBus::task() && stackLeft() > 1536) {
                     char b[160];

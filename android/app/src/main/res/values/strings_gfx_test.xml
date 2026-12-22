@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Service › Graphics test (car/gfx/GfxTest.kt): package G3. -->
+<!-- Service › Graphics test (car/gfx/GfxTest.kt). -->
 <resources>
     <string name="gfxtest_page">Graphics test</string>
     <string name="gfxtest_note">The demo drive through every preset and scene, 10 s each. Writes gfx-report.json and a picture of each run; the report and one picture per preset go to the Cloud through the board by themselves. Keep the screen on.</string>

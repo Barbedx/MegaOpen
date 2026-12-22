@@ -11,7 +11,7 @@ void tearDown() {}
 
 // The "general" picture is numbers inside a bitmap, so here a wrong pixel IS
 // the bug: golden.h holds the pictures the previewer draws for the same tiles
-// (web/preview/genpics.js, written by tools/gen_screens.mjs), and the board
+// (written by tools/gen_screens.mjs), and the board
 // must send the same 288 bytes the owner looked at at home.
 
 static int ones(const uint8_t* b)

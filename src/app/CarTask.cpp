@@ -92,7 +92,7 @@ namespace App
                                st->has(SIG_ODOMETER) ? (long)(st->ageMs(SIG_ODOMETER, millis()) / 1000) : -1L,
                                g(SIG_ODO_CLUSTER), g(SIG_FUEL_LEVEL), g(SIG_FUEL_LEVEL_APV), g(SIG_FUEL_LOW));
             }
-            // The formulas: httpd stages a set, this task applies and runs it.
+            // The formulas: a staged set, this task applies and runs it.
             Staged<Vehicle::FormulaSet> s_formulaSet;
             Vehicle::Formulas           s_formulas;
             Snapshot<Expr::SigSet>      s_targetsPub;
@@ -143,7 +143,7 @@ namespace App
                 // Worked out here, then written once per signal: the hu task
                 // reads these bits from the other core, and a formula target
                 // briefly false (set by the first pass, fixed by the second)
-                // flipped the 0x28 climate bytes (audit 2026-12-12).
+                // flipped the 0x28 climate bytes.
                 static bool ok[Vehicle::SIG_COUNT];   // the car task's alone
                 const Vehicle::DecodeTable& t = s_table.live();
                 auto pinned = [](uint8_t s) { return s_s.state && s_s.state->pinned(s); };
@@ -387,8 +387,6 @@ namespace App
             bool post(const Cmd& c)
             {
                 if (!s_s.state) return false;
-                // No task: the loop drains the queue (service()), so State
-                // keeps one writer.
                 if (!s_cmd || xQueueSend(s_cmd, &c, 0) != pdTRUE) {
                     s_cmdDrops.fetch_add(1, std::memory_order_relaxed);
                     return false;
@@ -405,7 +403,7 @@ namespace App
                 return new (m) Vehicle::DecodeTable();
             }
 
-            // The car file's table, else the factory's. Setup only.
+            // The given table, else the factory's. Setup only.
             void loadTable(const Vehicle::DecodeTable* from, const char* fromName)
             {
                 const bool ps = psramFound();
@@ -527,7 +525,7 @@ namespace App
                 bool more = false;
                 uint8_t busyRun = 0;
                 // The bus heard, then silent for BUS_SILENT_MS: its values are
-                // no longer the car's (key off, a connector, a rate search).
+                // no longer the car's (key off, a connector).
                 uint32_t heardAt = 0;
                 bool heard = false;
 
@@ -545,7 +543,7 @@ namespace App
                     const uint32_t now = millis();
 
                     chores(now);
-                    // A web reset/baseline lands here when no frame arrives.
+                    // The sniffer's pending requests land here when no frame arrives.
                     if (s_s.sniffer) s_s.sniffer->applyRequests();
 
                     more = false;
@@ -560,7 +558,6 @@ namespace App
                         if (got >= DRAIN_MAX) more = true;
                         if (got) { heard = true; heardAt = now; }
 
-                        // A rate found (or set): the recorder's file header says it.
                         const uint32_t bps = src->bitrate();
                         if (bps && bps != s_rate[i]) {
                             s_rate[i] = bps;
@@ -622,8 +619,8 @@ namespace App
                 applyRules();
             }
             if (s_s.sniffer) {
-                // Off where the capture recorder is the tool (T-2CAN): a busy car
-                // bus then costs no table search per frame. /api/can/sniff.
+                // Off on the T-2CAN: a busy car bus then costs no table search per
+                // frame. /api/can/sniff switches it.
                 s_s.sniffer->setEnabled(!FEATURE_CAN2);
             }
         }

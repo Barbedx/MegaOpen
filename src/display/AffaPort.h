@@ -13,7 +13,7 @@ namespace MegaOpen
         uint32_t millis() const override { return ::millis(); }
     };
 
-    // `type` is the string the web UI and NVS store. `carminat` is set only when
+    // `type` is the string NVS stores. `carminat` is set only when
     // the panel built is a CarminatDisplay (for setTextStyled/showMessageBox/
     // selectBoxButton/showNavPicture); an out-param because -fno-rtti rules out
     // dynamic_cast at the call site.

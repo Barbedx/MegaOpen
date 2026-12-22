@@ -283,7 +283,7 @@ void test_parse_level_and_tag()
     TEST_ASSERT_EQUAL_STRING("KEY", tagOf("W [USB] bonded", &lv, &m));
     TEST_ASSERT_EQUAL_UINT8((uint8_t)LogLevel::WRN, lv);
     TEST_ASSERT_EQUAL_UINT16(2, m);
-    // No Bluetooth and no recorder since 2.0: their tags are in no row.
+    // No Bluetooth and no recorder: their tags are in no row.
     TEST_ASSERT_EQUAL_STRING("SYS", tagOf("I [BT] x"));
     TEST_ASSERT_EQUAL_STRING("SYS", tagOf("E [AMS] x"));
     TEST_ASSERT_EQUAL_STRING("NET", tagOf("I [web] log level -> DBG"));

@@ -180,8 +180,8 @@ namespace Canbox
                 d._dialect.onFrame(cmd);
                 if (in.frame) in.frame(cmd, p, len, d._rx.lastTotalLen(), in.ctx);
                 // 0x9D = [hours][minutes][00], once a minute, unprompted
-                // (verified against wall time; docs/raise-protocol.md §3 says
-                // there is none). Range-checked: other units may use 0x9D
+                // (verified against wall time; docs/raise-protocol.md
+                // §3a). Range-checked: other units may use 0x9D
                 // differently.
                 if (cmd == 0x9D && len >= 2 && p[0] <= 23 && p[1] <= 59 && in.clock)
                     in.clock(p[0], p[1], in.ctx);

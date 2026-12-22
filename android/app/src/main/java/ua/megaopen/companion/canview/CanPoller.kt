@@ -13,9 +13,9 @@ import ua.megaopen.companion.board.Board
 
 /**
  * The CAN view's data: the board's own routes polled while the screen is up
- * (GETs only; one POST, the sniffer switch, is the user's button). Nothing
- * here needs new firmware: /api/map (values, ages, bindings), /api/can/ids
- * (the frames' last bytes), /api/messages and /api/canbox/last (what is sent
+ * (GETs only; one POST, the sniffer switch, is the user's button):
+ * /api/map (values, ages, bindings), /api/can/ids (the frames' last bytes),
+ * /api/messages and /api/canbox/last (what is sent
  * to the head unit). The app's side comes from AppGraph.car and .tyres.
  */
 class CanPoller(private val graph: AppGraph) {

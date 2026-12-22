@@ -306,7 +306,7 @@ internal class CarScene(
     /**
      * Boxes over the scene reach this far in from its top and its bottom (shares of the viewport's
      * height; 0: none): the car is fitted between them ([ClearTop]) by the projection's scale and
-     * shift, so the perspective and the orbit stay as they are. The compact overview (#421).
+     * shift, so the perspective and the orbit stay as they are. The compact overview.
      */
     var clearTop = 0f
     var clearBottom = 0f
@@ -589,7 +589,7 @@ internal class CarScene(
         setLamps(mask)
     }
 
-    /** The rig built its lights again (G2's scene change calls this): [Post] sets their shadow maps again. */
+    /** The rig built its lights again (a scene change): [Post] sets their shadow maps again. */
     fun relight() = post.relight()
 
     /** [Post.still]: the adaptive AA's SSAA frame before the view sleeps. */

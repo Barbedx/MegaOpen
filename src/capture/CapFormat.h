@@ -6,9 +6,9 @@
 // The capture file format and the change-only filter (docs/design/event-tasks.md,
 // Step 5b). Portable on purpose: no Arduino, no FreeRTOS, so test/test_capture
 // round-trips it on the host and tools/can_dump.py is checked against the same
-// numbers. CanRecorder.cpp is the only firmware user.
+// numbers. The firmware writes it through rings/CanLog (app/Rings).
 //
-// A FILE (/cap/NNNN.bin) is a 64-byte header followed by 18-byte records, all
+// A v1 FILE is a 64-byte header followed by 18-byte records, all
 // little-endian, no padding, no trailer. A file cut short by a power cut is
 // still valid up to its last whole record.
 //
@@ -56,14 +56,14 @@
 // ---- VERSION 2 (docs/design/stabilisation-1-12.md S4) -------------------------
 // The same record stream, re-encoded: a v2 record decodes to exactly the v1 Rec
 // it was made from (test/test_capture holds the round trip). What the board
-// keeps in RAM, pushes and spills is v2; v1 files on flash stay v1, and every
-// reader takes both (tools/can_dump.py, tools/cap_fetch.py).
+// keeps and the app pulls is v2; every reader takes both v1 and v2
+// (tools/can_dump.py, tools/cap_fetch.py).
 //
 // A SEGMENT (64 kB or 60 s at most, SegEncoder) is SELF-CONTAINED: its header,
 // the whole id table, an absolute base time, and every id's first record in it
-// carries the full data. A pushed, spilled or lost segment never breaks
-// another; one cut short decodes up to its last whole record. A file or a
-// pushed object is one or more segments back to back.
+// carries the full data. A pulled or lost segment never breaks another; one cut
+// short decodes up to its last whole record. A file or a pulled object is one
+// or more segments back to back.
 //
 // HEADER (80 bytes): the v1 header with magic "MOCAP2", length 80 and byte 15
 // = 0 (variable-length records), then
@@ -106,7 +106,7 @@ namespace CapFormat
 
     enum Kind : uint8_t { FRAME = 0, KEYFRAME = 1, MARKER = 2, STATS = 3, GAP = 4, BITRATE = 5, MODE = 6 };
     enum Mode : uint8_t { MODE_CHANGE = 0, MODE_FULL = 1 };
-    // The API's names for Mode (/api/cap, /api/catalog capModes); row i = Mode i.
+    // Names for Mode; row i = Mode i.
     inline constexpr UiName MODE_NAMES[] = {{"change", nullptr}, {"full", nullptr}};
 
     constexpr uint32_t ID_MASK   = 0x1FFFFFFFu;
@@ -283,7 +283,7 @@ namespace CapFormat
         // out. Returns the bytes it spans (h.segLen when whole; less when cut
         // short, up to its last whole record), 0 when it is not a v2 segment.
         size_t segment(const uint8_t* in, size_t n, Header& h, Out out, void* ctx, uint32_t* recs = nullptr);
-        // Segments back to back (a file, a pushed object); records decoded.
+        // Segments back to back (a file, a pulled object); records decoded.
         uint32_t stream(const uint8_t* in, size_t n, Out out, void* ctx, uint32_t* segs = nullptr);
 
     private:

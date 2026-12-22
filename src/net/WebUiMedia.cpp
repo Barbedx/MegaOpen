@@ -11,7 +11,7 @@
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
 #include <driver/twai.h>
-#include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
+#include <soc/twai_struct.h>
 #include <driver/gpio.h>
 #include "../diag/CanBench.h"
 #include "../board/BoardProfile.h"
@@ -34,7 +34,7 @@ using namespace Keys;
 
 #if FEATURE_DISPLAY_CAN
 // ---- the now-playing screen ---------------------------------------------------
-// The newest settings, applied or not: what the page should show.
+// The newest settings, applied or not: what a reader should see.
 bool WebUi::mediaSettings(App::Ui::MediaSettings& out) const
 {
     return _d.ui.settings && _d.ui.settings->peek(out);
@@ -46,7 +46,7 @@ void WebUi::routesMedia()
 
     // ---- now playing from the head unit's app (docs/design/companion-media.md)
     // MegaOpen Companion posts what plays on the head unit, on every change
-    // and every 20 s; the same over USB, BLE and WiFi (it is plain HTTP).
+    // and every 20 s; plain HTTP over the link.
     route("/api/app/media", HTTP_POST, [this](PsychicRequest* r) {
         if (!_d.appMedia) return r->reply(503, "text/plain", "not_built media");
         JsonDocument d(&PsramJson::instance());
@@ -94,8 +94,8 @@ void WebUi::routesMedia()
         return r->reply(200, "application/json", "{\"ok\":true}");
     });
 
-    // The music's level and bands over WiFi (USB and BLE carry the link's
-    // BEAT frame instead): {"l":0..255,"b":[8 x 0..255]}, ~8 a second.
+    // The music's level and bands as HTTP (the link's BEAT frame is the other
+    // way): {"l":0..255,"b":[8 x 0..255]}, ~8 a second.
     route("/api/app/beat", HTTP_POST, [](PsychicRequest* r) {
         JsonDocument d(&PsramJson::instance());
         if (deserializeJson(d, r->body())) return r->reply(400, "text/plain", "bad_json");

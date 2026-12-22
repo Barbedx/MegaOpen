@@ -567,9 +567,9 @@ void test_bb_event_ack_erase_cycle()
     TEST_ASSERT_EQUAL_UINT32(3 * Bb::SECTOR, off);
 }
 
-// 2.0.0 bench: an ack erased the whole 4 MB slot, one sector a second (~17
-// min), though a dump writes only its header + data (~200 kB); an event in
-// that time found no slot and was lost. Only the dump's sectors are erased.
+// Only the dump's sectors are erased: a dump writes its header + data (~200
+// kB), and erasing the whole 4 MB slot, one sector a second, takes ~17 min in
+// which an event finds no slot and is lost.
 void test_bb_ack_erases_only_the_dumps_sectors()
 {
     constexpr uint32_t BIG = 64 * Bb::SECTOR;
@@ -837,7 +837,7 @@ static void test_secret_mask_blanks_the_uchs_key_reads()
     for (uint8_t r : {0x06, 0x14, 0x15, 0xA9, 0x80}) TEST_ASSERT_FALSE(SecretMask::secretRead(r));
 }
 
-// #470: the 17.12 evening as 0x60D said it: ignition off, door, lock, the bus quiet.
+// The 17.12 evening as 0x60D said it: ignition off, door, lock, the bus quiet.
 void test_body_marks_say_each_change_and_the_sleep_once()
 {
     using BM = Rings::BodyMarks;

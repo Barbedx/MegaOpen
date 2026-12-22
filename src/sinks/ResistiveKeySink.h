@@ -2,7 +2,7 @@
 #include "../keys/IKeySink.h"
 #include "ResistiveMap.h"
 
-// KEY1/KEY2 resistive keys (ARCHITECTURE.md §6.2): a resistance on the line
+// KEY1/KEY2 resistive keys: a resistance on the line
 // that the head unit's key-study page learns like a real wheel. Protocol-free,
 // so it can run beside the UART sink.
 //
@@ -59,7 +59,7 @@ namespace Sinks
         // Documented 3 s plus 1 s margin.
         static constexpr uint32_t LEARN_MS = 4000;
 
-        // What this event would do; shares onKey()'s resolver so the page
+        // What this event would do; shares onKey()'s resolver so it
         // can't disagree with the wire.
         struct Explain {
             bool     acts  = false;
@@ -83,7 +83,7 @@ namespace Sinks
         // Presses that took the long rung.
         uint32_t longs()    const { return _longs; }
 
-        // Live readout for the settings page.
+        // Live readout of a channel.
         uint8_t  liveMask(uint8_t ch) const { return ch < ResistiveMap::CHANNELS ? _ch[ch].mask : 0; }
         uint16_t liveOhms(uint8_t ch) const;
         uint8_t  queued(uint8_t ch)   const { return ch < ResistiveMap::CHANNELS ? _ch[ch].queue : 0; }

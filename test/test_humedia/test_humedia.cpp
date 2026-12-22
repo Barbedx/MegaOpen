@@ -38,7 +38,7 @@ struct Rig {
     static void put(HuText f, const char* t, void* c) { Rig& r = *static_cast<Rig*>(c); r.media.onText(f, t, r.now); }
     // The hu task's configure(): new channels clear what is shown.
     void setChannels(uint8_t t, uint8_t a) { if (text.setChannels(t, a)) media.onText(HuText::Clear, nullptr, now); }
-    // The web's button: both forget.
+    // "Forget" (the huForget setting): both forget.
     void forget() { text.forget(); media.forget(); }
     uint8_t  learnedTitleCmd() const  { return text.learnedTitleCmd(); }
     uint8_t  learnedArtistCmd() const { return text.learnedArtistCmd(); }
@@ -395,9 +395,8 @@ static void test_explain_transmits_nothing()
 // ---- the structured 0x99 form, from a real DUDU7 on 2026-08-12 -------------
 //
 // Every vector below is bytes this project actually captured, not bytes it
-// invented. That matters more here than usual: the whole message was sitting in
-// a log for a session reading ".L.o.s.t. .C.o.n.t.r.o.l" and looking like
-// corruption, because it is UTF-16 and everything upstream assumed ASCII.
+// invented. The text is UTF-16: read as ASCII it looks like corruption
+// (".L.o.s.t. .C.o.n.t.r.o.l").
 
 // `83 02` + "Lost Control" in UTF-16LE, NUL-padded to the fixed 32-byte field.
 static const uint8_t kTitleFrame[34] = {
@@ -425,9 +424,8 @@ static void test_the_fixed_width_padding_is_trimmed()
     TEST_ASSERT_EQUAL_STRING("BALZAM", out);
 }
 
-// The bug this whole change exists to fix, stated as a test: the half-printable
-// rule that keeps status frames off the panel throws the track title away with
-// them, because UTF-16 is half NUL by construction.
+// The half-printable rule that keeps status frames off the panel would throw
+// the track title away with them: UTF-16 is half NUL by construction.
 static void test_the_structured_frame_would_fail_the_ascii_heuristic()
 {
     TEST_ASSERT_FALSE(RaiseText::looksLikeText(kTitleFrame, 34));
@@ -455,8 +453,8 @@ static void test_latin_extended_folds_to_its_base_letter()
     TEST_ASSERT_EQUAL_STRING("Wieze Fabryk", out);
 }
 
-// Cyrillic was folded to '?' (2026-10-19, in the car): it must come out as
-// UTF-8, for the web as is and for the panel's transliteration.
+// Cyrillic must come out as UTF-8, not '?', for the panel's
+// transliteration.
 static void test_cyrillic_decodes_to_utf8()
 {
     const uint8_t p[] = { 0x1F,0x04, 0x40,0x04, 0x38,0x04, ' ',0, '1',0 };   // "При 1"
@@ -545,7 +543,7 @@ static void test_a_pinned_channel_still_filters_the_structured_form()
     TEST_ASSERT_EQUAL_STRING("Lost Control", hu.current().title.c_str());
 }
 
-// ---- the snapshot (Step 2) -----------------------------------------------------
+// ---- the snapshot -----------------------------------------------------
 // The hu task writes; the panel's media screen and httpd read on other tasks.
 // Strings cross only as a copy taken under the source's mutex.
 
@@ -614,7 +612,7 @@ static void test_a_frame_that_finds_the_mutex_held_is_applied_later_in_order()
     TEST_ASSERT_EQUAL(0u, s.stashDropped());
 }
 
-// ---- the panel task's read (Step 3) ---------------------------------------------
+// ---- the panel task's read ---------------------------------------------
 // The media screen refills on the panel task, which must not wait on a reader
 // or the hu task: it asks with a bounded wait, and a busy mutex is a "not now"
 // that changes nothing, so the refill simply happens on a later pass.

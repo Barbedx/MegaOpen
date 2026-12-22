@@ -206,8 +206,8 @@ void test_a_rule_reads_like_the_api_sends_it()
 
 // ArduinoJson takes a `const char (&)[N]` for a string literal and keeps the
 // pointer. A const struct's char[] member put into the car document that way
-// dangles once the struct is gone (1.6.9's formulas, 1.7.0's first rules): the
-// next save wrote garbage into /cfg/car.json. Every string in the document is
+// dangles once the struct is gone, and the
+// next save writes garbage into the car file. Every string in the document is
 // the document's own, and the text survives the struct.
 namespace
 {
@@ -278,7 +278,7 @@ void test_the_document_owns_its_strings()
     TEST_ASSERT_EQUAL_STRING("a|b|c", back.act[0].arg);
 }
 
-// Version 2 (audit step 6b): an older file's formulas gain the driving
+// Version 2: an older file's formulas gain the driving
 // reminders' rows from the speeds the settings carried; a row the owner already
 // has is left alone; a file with no formulas stays without, unless a speed was
 // the owner's; a version-2 file is not touched.
@@ -318,7 +318,7 @@ void test_an_older_file_gains_the_reminder_rows()
     TEST_ASSERT_TRUE(off);
 }
 
-// Version 3 (1.12.17): the low-fuel rule as the factory wrote it waits for a
+// Version 3: the low-fuel rule as the factory wrote it waits for a
 // steady lamp now; one the owner changed stays as it is.
 void test_the_factory_fuel_rule_waits_for_a_steady_lamp()
 {
@@ -379,7 +379,7 @@ void test_a_saved_rule_set_gains_the_door_rule()
     TEST_ASSERT_FALSE(f["rules"].is<JsonArray>());
 }
 
-// Version 5 (#447): a saved drive_handbrake row with the formula the factory
+// Version 5: a saved drive_handbrake row with the formula the factory
 // wrote up to 2.0.2 (a gear going in) takes the new one at its speed, on or
 // off as it was; the owner's own edit of it stays as written.
 void test_the_factory_handbrake_row_warns_on_the_gas()
@@ -415,7 +415,7 @@ void test_the_factory_handbrake_row_warns_on_the_gas()
     TEST_ASSERT_NOT_NULL(strstr(c2["formulas"][0]["f"].as<const char*>(), "|| clutch == 1)"));
 }
 
-// The DDT watch's rows (CAN architecture step 9): both ways, and what is refused.
+// The DDT watch's rows: both ways, and what is refused.
 void test_the_watch_section_round_trips_and_refuses()
 {
     JsonDocument d;

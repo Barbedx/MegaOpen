@@ -136,7 +136,7 @@ namespace App
             s_tx = tx;
             s_router.begin(h.route);
 
-            // Critical: dead keys are the one fault the OTA trial must catch.
+            // Critical: dead keys must be caught.
             TaskSpec spec;
             spec.name     = "keys";
             spec.fn       = run;

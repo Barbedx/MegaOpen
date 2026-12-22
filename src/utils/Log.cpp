@@ -17,7 +17,7 @@ namespace Log
         const char        LVL_CH[5]   = {'E', 'W', 'I', 'D', 'T'};
         LogTags           g_tags;
         portMUX_TYPE      g_tagMux = portMUX_INITIALIZER_UNLOCKED;
-        // web TRC, flash DBG, push TRC, serial INF (the settings' defaults)
+        // web TRC, serial INF
         volatile uint8_t  g_sink[SINK_COUNT] = {4, 2};
         // Status lines: when each tag last wrote one, and how often at INF.
         uint32_t          g_statusAt[LogTags::MAX] = {};

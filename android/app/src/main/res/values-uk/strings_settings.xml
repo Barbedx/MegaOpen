@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Слова Налаштувань (ui/settings, ui/settings/pages крім UpdatesPage): пакет P04. -->
+<!-- Слова Налаштувань (ui/settings, ui/settings/pages крім UpdatesPage). -->
 <resources>
     <string name="set_dev">Режим розробника</string>
     <string name="set_dev_note">Машинка вручну й лічильник fps, у Сервісі</string>

@@ -23,7 +23,7 @@ import ua.megaopen.companion.ui.overview.blocks.miniText
 import java.io.File
 import java.util.Locale
 
-/** The compact dashboard's logic (#421): the zones the scene fits the car between, the reading chips, the tyres' texts, the units. */
+/** The compact dashboard's logic: the zones the scene fits the car between, the reading chips, the tyres' texts, the units. */
 class CompactTest {
     private val was = Locale.getDefault()
     @Before fun ua() = Locale.setDefault(Locale.forLanguageTag("uk-UA"))

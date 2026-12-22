@@ -359,7 +359,7 @@ extern "C" uint8_t const* tud_descriptor_device_cb(void)
 // function is wrapped (-Wl,--wrap in platformio.ini) so this sees the
 // standard requests to the link's endpoints first.
 //
-// The same wrap serves the WebUSB landing page (#449, src/link/UsbPage.h):
+// The same wrap serves the WebUSB landing page (src/link/UsbPage.h):
 // the core copies its URL once when USB starts in app_main, before any
 // setting is read; the page set from the setting usbPage is answered here,
 // and with none set (the recovery never sets one) the core answers its own.

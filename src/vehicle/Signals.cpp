@@ -289,7 +289,7 @@ namespace Vehicle
 
     namespace
     {
-        // The DDT watch's slots: written when a car file's watch rows are
+        // The DDT watch's slots: written when the watch rows are
         // applied (rare), read by anyone; a name is bounded and ends in 0.
         struct DdtSlot { char name[24]; char unit[8]; Meta m; };
         // In PSRAM, taken at the first name (most boots have no watch row).

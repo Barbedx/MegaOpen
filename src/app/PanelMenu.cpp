@@ -135,7 +135,7 @@ namespace App
 
             constexpr uint32_t REFRESH_MS = 1000;   // live values, at most this often
             constexpr uint32_t RETRY_MS   = 100;
-            // A menu left open holds the glass: no media screen, no phone
+            // A menu left open holds the glass: no media screen, no
             // notification, no car alert. It closes itself after this long
             // without a key (an edit in progress is dropped).
             constexpr uint32_t IDLE_MS    = 45000;
@@ -469,7 +469,7 @@ namespace App
         }
 
         // Another task's setting (the knob's screen step, from the ui task): the
-        // latest wins, applied on net_svc like a menu commit, so the page and the
+        // latest wins, applied on net_svc like a menu commit, so the app and the
         // menu read the same stored value.
         static std::atomic<const Cfg::SEntry*> s_reqEntry{nullptr};
         static std::atomic<int32_t> s_reqValue{0};

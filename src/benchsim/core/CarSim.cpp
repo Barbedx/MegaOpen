@@ -106,7 +106,7 @@ namespace Bsim
             any = true;
         }
         if (!any) return false;
-        // Outside the table: what CarDiag's engine watch reads (src/app/CarDiag.cpp engWatch).
+        // Outside the table: what the stop-frame's trigger reads (src/diag/EngStop.h).
         if (id == 0x181 && _checkInj) m.d[5] |= 0x80;   // b5 bit7: limp flag
         if (id == 0x551) {
             m.d[5] = (uint8_t)((m.d[5] & ~3) | (_run & 3));   // run state

@@ -10,7 +10,7 @@
 #include "../utils/Snapshot.h"
 
 // The car's bus on the T-2CAN: CAN A, an MCP2518FD on SPI (docs/design/event-
-// tasks.md, Step 5). It replaces Mcp2518Bus:
+// tasks.md, Step 5).
 //
 // LISTEN-ONLY, IN THE CHIP. The controller's own ListenOnly mode never drives
 // the bus — no ACK, no error frames, no TX — so a firmware bug cannot touch the

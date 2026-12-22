@@ -29,7 +29,7 @@ namespace Cfg
     //   Car       the three car rows, full width
     //   CarIcon   the car rows beside the first row's picture (CarIcon.h)
     //   Clock     nothing of ours: the panel's own clock
-    //   Auto      Music while something plays, Car once it stopped (#330)
+    //   Auto      Music while something plays, Car once it stopped
     //   Street    two rows of now-playing beside the picture, the panel's clock
     //             and temperature cells under them and our text in the right
     //             cell (Cfg::PaneValue): the OEM guidance screen (`B3 52`, glass rc2)
@@ -171,10 +171,10 @@ namespace Cfg
         // What the rows are: a CarPreset (0 = carSig, 1 = the trip rows).
         uint8_t  carPreset = 0;
 
-        // Three-row primitive for now-playing: "fullscreen" (0x21 mode 0x05) or
-        // "menu" (mode 0x01). Persisted because leaving fullscreen needs an
-        // explicit hide; a forgotten fullscreen swallows every later setText
-        // while returning Ok (AffaDisplay WIRE-SPEC 8.6 [CAP]).
+        // The now-playing layout by id (MediaScreen::Layout): "fullscreen" (0x21
+        // mode 0x05), "menu" (mode 0x01) and others. Persisted because leaving
+        // fullscreen needs an explicit hide; a forgotten fullscreen swallows every
+        // later setText while returning Ok (AffaDisplay WIRE-SPEC 8.6 [CAP]).
         Text<16> mediaLayout = "fullscreen";
 
         // Text style, stored by name (see MediaScreen::Style).
@@ -182,11 +182,11 @@ namespace Cfg
 
         // The 48x48 graphic layer (see MediaPane); covered under "menu"/"fullscreen".
         // Off by default for bus budget: 304 wire bytes (~44 ACKed CAN frames)
-        // vs 14 for a text screen (see the BUS_OFF circuit breaker in main.cpp).
+        // vs 14 for a text screen.
         // Stored by name; "auto" = carousel, paneCycleS apart.
         Text<16> mediaPane = "off";
 
-        // Seconds per carousel stop. WebUi floors it at 5.
+        // Seconds per carousel stop. The registry floors it at 5.
         uint16_t paneCycleS = 30;
 
         // Animation steps per delivered image; the pane is bus-bound at ~2
@@ -248,8 +248,8 @@ namespace Cfg
         // KEY1/KEY2: none by default, for safety. It puts a real voltage on a
         // wire into the head unit; an untaught rung is a phantom button press.
         uint8_t  routeRes  = Keys::CLASS_NONE;
-        // The wired keyboard (FEATURE_USB_HID): the phone has AMS for transport,
-        // the head unit's USB takes both.
+        // The wired keyboard (FEATURE_USB_HID): the head unit's USB takes transport
+        // and volume.
         uint8_t  routeUsb  = Keys::CLASS_TRANSPORT | Keys::CLASS_VOLUME;
 
         // head-unit link

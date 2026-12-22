@@ -1,6 +1,6 @@
 #pragma once
 // The page a PC's Chrome offers when the board is plugged in (the WebUSB
-// landing page, #449): the car's LATEST.md in the owner's private logs
+// landing page): the car's LATEST.md in the owner's private logs
 // repository when Companion has a GitHub token there, else the build's
 // USB_WEBUSB_URL (the project's page). Companion sets it as the setting
 // `usbPage` (src/cfg/SettingsRegistry.cpp); only an address goes, never the

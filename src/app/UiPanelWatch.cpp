@@ -12,7 +12,7 @@ namespace App
         {
             // ---- what the panel task did since the last pass ----------------------
             // Counts, not events, so nothing is lost however long this task was
-            // away; each one stands for a callback the old inline policy got.
+            // away.
             void watchPanel(const MegaOpen::PanelStatus& ps, uint32_t now)
             {
                 // Sync changed (either edge): re-owe the clock, and resend the

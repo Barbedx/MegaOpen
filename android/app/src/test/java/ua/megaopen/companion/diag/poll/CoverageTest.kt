@@ -55,7 +55,7 @@ class CoverageTest {
     }
 
     /**
-     * Review of 084f27c8: the table must survive a head unit that sleeps before it is told, or a
+     * The table must survive a head unit that sleeps before it is told, or a
      * killed app. The counts written to the disk are taken up again and go on; the drive ends at
      * its last request, so the night's parking is in no source's longest gap.
      */
@@ -112,7 +112,7 @@ class DriveEventsTest {
         assertEquals(arm, e.step(running = false, moving = false))
     }
 
-    /** Review of 8e4c0eef: a speed not known is not a standing car. The start waits for the speed; a speed lost after it rests the blocks. */
+    /** A speed not known is not a standing car. The start waits for the speed; a speed lost after it rests the blocks. */
     @Test fun anUnknownSpeedIsNotStanding() {
         val e = DriveEvents()
         e.newBoot()
@@ -143,7 +143,7 @@ class DriveEventsTest {
         assertTrue(e.movedAtStart)
     }
 
-    /** Review of 8e4c0eef: the link went before the start's read was through: the blocks not read yet get it again, standing; else not. */
+    /** The link went before the start's read was through: the blocks not read yet get it again, standing; else not. */
     @Test fun aStartCutShortByALostLinkIsGivenAgainToTheUnreadBlocks() {
         val e = DriveEvents()
         e.newBoot()
@@ -170,7 +170,7 @@ class CoverageFileTest {
     @get:org.junit.Rule val tmp = org.junit.rules.TemporaryFolder()
     private val ok = DiagReply.Ok(byteArrayOf(0x61), 0)
 
-    /** Review of 8e4c0eef: the counts written in a drive are there after the process is killed, and the drive goes on from them. */
+    /** The counts written in a drive are there after the process is killed, and the drive goes on from them. */
     @Test fun theDrivesCountsAreWrittenAndTakenUpAfterAKill() {
         val f = java.io.File(tmp.root, "sub/coverage-live.json")
         val a = Coverage()

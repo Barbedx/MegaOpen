@@ -3,7 +3,7 @@ package ua.megaopen.companion.diag.poll
 import org.json.JSONObject
 
 /**
- * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
+ * What the app's poller reads (docs/design/can-architecture.md §2.5; decision 5
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. On by
  * default: the climate (5 s, with its session), the engine watch (250 ms a cycle), the engine's
  * codes (5 s), the climate's and the UCH's codes (60 s), and the codes of the other blocks by
@@ -70,7 +70,7 @@ data class PollConfig(
         fun pace(id: String): Pace? = when {
             id == CLIMATE -> Pace(2_000, 60_000, 5_000)
             id == INDICATORS -> Pace(5_000, 600_000, 30_000)
-            id == ENGINE_WATCH -> Pace(150, 60_000, 250)   // a cycle of A0/A1/A2: 4 Hz each (owner 2026-12-17, #458)
+            id == ENGINE_WATCH -> Pace(150, 60_000, 250)   // a cycle of A0/A1/A2: 4 Hz each (owner 2026-12-17)
             id == ENGINE_CODES -> Pace(2_000, 3_600_000, 5_000)   // 5 s: a code's moment (owner, 2026-12-22); one request of ~14 a second
             // a block read by event (Blocks.Def.scheduled false) has no interval
             id.startsWith("blk_") && Blocks.ALL.any { it.scheduled && it.key == id.removePrefix("blk_") } -> Pace(10_000, 3_600_000, 60_000)
@@ -107,7 +107,7 @@ data class PollConfig(
 }
 
 /**
- * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
+ * The other blocks of the car: DDT's send/recv
  * ids; asked `17 FF 00` on their interval ([Def.scheduled]) or by event; the code count into `dtc_<key>`.
  *
  * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/ecu.zip), never guessed:
@@ -134,9 +134,8 @@ object Blocks {
         val key: String, val tx: Int, val rx: Int, val warn: String? = null,
         val sig: String? = null, val ident: Boolean = true, val keep: Boolean = false,
         /**
-         * Its `10 C0` session when it answers "not in this session": the UCH only (RenScan
-         * architect, 2026-12-15: sessions in the engine, the climate and the UCH; the engine's
-         * codes take none without the owner's word, CLAUDE.md).
+         * Its `10 C0` session when it answers "not in this session". The engine has its own
+         * ([EngineSession]).
          */
         val session: Boolean = false,
         /** Its DDT file has `12 00 04 <code>` (ReadFreezeFrame): asked once for each new code. */

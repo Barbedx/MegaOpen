@@ -93,7 +93,7 @@ const connChanged = () => [...connListeners].forEach((l) => l());
 /** The board for the status line; null while the app has no link to it. */
 export const connLabel = (): string | null => (conn.board && conn.boardStatus?.link ? 'MegaOpen' : null);
 
-/** The car moves (the board's own word): a scan, a clear, a command wait until it stands. */
+/** The car moves (the board's own word): a clear, a write, a command wait until it stands. */
 export const STOP_FIRST = 'Авто рухається: зупиніться';
 
 export const boardStateText = (s: BoardStatus): string =>

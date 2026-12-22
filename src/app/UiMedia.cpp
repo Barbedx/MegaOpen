@@ -62,7 +62,7 @@ namespace App
 
             // Three rows as a fullscreen. The library's showFullscreenText
             // sends the OEM geometry on a Carminat (0x69 / 0x49, rows read
-            // from byte 32, ~22 columns) since AffaDisplay v1.1.0.
+            // from byte 32, ~22 columns).
             void fullscreenReq(PanelOps::Req& r, const char* l1, const char* l2, const char* l3)
             {
                 auto put = [](char* dst, const char* s) {
@@ -73,8 +73,7 @@ namespace App
                 r.deliberate = false;
             }
 
-            // MediaInfo -> the three rows. Not BLE-gated: the head unit is also
-            // a source.
+            // MediaInfo -> the three rows.
             void fillMediaScreen(const MediaInfo& m, uint32_t nowMs, bool linkUp)
             {
                 // Fold to ASCII before MediaScreen, which measures the marquee in
@@ -86,7 +85,7 @@ namespace App
                 static char a[MegaOpen::MediaScreen::ROW_MAX * 2];
 
                 // Which source the router reads, said once per change (auto moves
-                // between the app, the head unit and the phone: a jump on the glass
+                // between the app and the head unit: a jump on the glass
                 // from one track to another is then in the log).
                 {
                     static char s_src[12] = "";
@@ -103,7 +102,7 @@ namespace App
                     // Show the missing source rather than leaving a stale track up.
                     affa::toAscii(s_d.router->statusText(), t, sizeof(t));
                     const IMediaSource* const as = s_d.router->activeSource();
-                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO SOURCE";   // no phone source since 2.0
+                    const char* none = as == s_d.hu ? "NO HEAD UNIT" : (s_d.app && as == s_d.app) ? "NO APP" : "NO SOURCE";
                     g_media3.setTitle(t[0] ? t : none);
                     g_media3.setArtist("");
                     g_media3.setAlbum("");
@@ -112,7 +111,7 @@ namespace App
                     return;
                 }
 
-                // AMS puts the video tag on the artist too.
+                // The video tag comes on the artist too.
                 static char pre[MegaOpen::MediaScreen::ROW_MAX * 4];
                 MegaOpen::preFold(m.title.c_str(), pre, sizeof(pre));
                 affa::normalizeTitle(pre, t, sizeof(t));
@@ -125,7 +124,7 @@ namespace App
                 // No two rows the same, on any media screen (TrackFields.h).
                 MegaOpen::TrackFields::distinct(t, a, al);
 
-                // Empty title is normal for a freshly paired phone (nothing played yet).
+                // Empty title is normal before anything has played.
                 g_media3.setTitle(t[0] ? t : "---");
                 g_media3.setArtist(a);
                 g_media3.setAlbum(al);
@@ -145,7 +144,7 @@ namespace App
 
             // The only place MediaScreen is written from the sources. Refills when:
             //   1. the track changed (g_mediaPending);
-            //   2. once a second, the position (AMS only reports changes;
+            //   2. once a second, the position (a source only reports changes;
             //      elapsedAt() extrapolates; a bar cell is ~18 s of a 3-minute track);
             //   3. the router's active source or its liveness changed.
             void serviceMediaScreen(uint32_t now)
@@ -180,8 +179,8 @@ namespace App
                 }
 
                 if (g_mediaPending || src != s_wasSrc || s_wasLive != (int8_t)live) {
-                    // The copy is taken under the source's mutex, which the AMS
-                    // writer (NimBLE) or a web reader may hold: at most 5 ms, and
+                    // The copy is taken under the source's mutex, which a source's writer
+                    // (httpd, the hu task) or a web reader may hold: at most 5 ms, and
                     // only this task waits for it now, at priority 2. A miss
                     // consumes nothing, so the refill happens on a later pass.
                     MediaInfo fresh;

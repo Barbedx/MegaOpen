@@ -151,8 +151,7 @@ class SettingsFileTest {
     /**
      * AppSync takes GitHub's copy through [SettingsFile.decode] on the device's own values, then
      * Settings.replace writes poll_* / ids_* from what it gave: a copy without «poll» / «ids» (an
-     * older app's) keeps the device's switches; one with them is the owner's synced choice
-     * (review 2026-12-17).
+     * older app's) keeps the device's switches; one with them is the owner's synced choice.
      */
     @Test fun aCopyWithoutTheBlocksSwitchesKeepsTheDevices() {
         val cur = base.copy(pollOn = mapOf("indicators" to true, "engine_watch" to false), ids = setOf("engine", "uch"))

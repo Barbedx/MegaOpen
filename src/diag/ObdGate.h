@@ -6,7 +6,7 @@
 // The board as an OBD adapter (docs/design/obd-adapter.md, the owner's
 // decisions of 2026-12-13): any request a diagnostic app asks for, to any ECU
 // of the pair table, checked here before a single frame leaves. CarDiag owns
-// the bus and runs one of these at a time beside its own reads (one queue);
+// the bus and runs one of these at a time beside its own stop-frame (one queue);
 // nothing here touches the hardware.
 //
 // The policy (owner, form #325; decision 9b of megaopen-2.0.md §14):
@@ -16,7 +16,7 @@
 //   * modify tier, only armed (10 minutes) and standing: `14` and mode 04
 //     (clear), `2E`, `3B`, `30`, `2F`, `31`, `32`, `33`, `27`, `11`, mode
 //     08, and `23` (read memory by address: a read, but of any address,
-//     RAM and calibration included; review 2026-12-13, under the arm);
+//     RAM and calibration included);
 //   * never: everything else, by name 34-37 (flashing), programming sessions
 //     (`10 02` / `10 85` / `10 86` / `10 FA` ...), `28`, `85`, `11 40`;
 //   * functional 0x7DF only for modes 01, 03, 07, 09.
@@ -85,10 +85,9 @@ namespace Diag
         };
 
         // Standing, for the modify tier: a speed the car said (fromCar: its
-        // origin is a CAN A frame or a diagnostic read; never a value pinned
-        // in the web UI, nor one the app set over SIG_SET or a formula: the
-        // party that sends the modify request must not certify standing),
-        // under 1 km/h (speedX100 < 100, km/h x100 as
+        // origin is a CAN A frame or a diagnostic read; never a pinned value, nor
+        // one the app set over SIG_SET or a formula: the party that sends the modify request
+        // must not certify standing), under 1 km/h (speedX100 < 100, km/h x100 as
         // SIG_SPEED), set within SPEED_MAX_AGE_MS, and the bus alive within
         // that time too (State::busSilent writes a fresh 0 when the bus stops:
         // the bus's own last frame tells it apart). stampMs / lastFrameMs 0:

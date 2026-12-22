@@ -171,7 +171,7 @@ static void test_an_ack_never_waits_behind_more_than_one_vehicle_frame()
 
 static void test_the_old_reserve_gate_would_have_broken_the_promise()
 {
-    // The gate this replaced wrote a vehicle frame while 24 bytes stayed free:
+    // A gate that writes a vehicle frame while 24 bytes stay free allows
     // up to 104 bytes, 27 ms, in front of an ack. Kept as a number so the
     // reason for the empty-FIFO rule is in the tests, not only in a comment.
     TEST_ASSERT_GREATER_THAN(10000u, wireUs(FIFO_BYTES - 24));

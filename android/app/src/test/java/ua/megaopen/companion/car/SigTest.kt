@@ -26,7 +26,7 @@ class SigTest {
     }
 
     @Test fun theKeyIsOffOnlyWhenBothAreKnownAndZero() {
-        // #469: 0x60D acc 0 and on 0 after locking; unknown (a silent bus drops them) is not off
+        // 0x60D acc 0 and on 0 after locking; unknown (a silent bus drops them) is not off
         org.junit.Assert.assertTrue(Sig.keyOff(mapOf(Sig.KEY_ON to 0.0, Sig.KEY_ACC to 0.0)))
         org.junit.Assert.assertFalse(Sig.keyOff(mapOf(Sig.KEY_ON to 0.0, Sig.KEY_ACC to 1.0)))
         org.junit.Assert.assertFalse(Sig.keyOff(mapOf(Sig.KEY_ON to 1.0, Sig.KEY_ACC to 0.0)))

@@ -12,7 +12,7 @@ class UartTx;
 //
 // It owns Serial1 RX (the parser, and the ack the moment a frame ends), every
 // non-key byte written to Serial1 (0x90 replies, vehicle telemetry, raw frames
-// from the web and macros), the protocol's emitter and its schedule, and the HU frame
+// from post()), the protocol's emitter and its schedule, and the HU frame
 // ring. Keys are the keys task's and go straight to UartTx; nothing else on any
 // other task writes the port, and nothing off core 1 ever takes its mutex.
 //
@@ -40,8 +40,8 @@ namespace App
 
         // Before any producer: creates the queues and the emitter's staging,
         // seeded with `cfg`. start() creates the task.
-        // `cfg` is the emitter's settings as the web edits them (Canbox::HuConfig;
-        // its field map is in the car file, CarStore); the hu task applies each edit.
+        // `cfg` is the emitter's settings (Canbox::HuConfig; the field map is the
+        // built-in one, CarDefaults::fields); the hu task applies each staged edit.
         // `inbound`: what the head unit's frames mean, for the caller (its
         // ackDue is the hu task's own and is replaced).
         void begin(const Setup& s, const Canbox::HuConfig& cfg, const Canbox::HuInbound& inbound);

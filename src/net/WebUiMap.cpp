@@ -21,39 +21,30 @@
 #include "../utils/Fixed.h"
 
 // ---------------------------------------------------------------------------
-// /api/map — the RAV4 map (docs/design/web-ui.md, slice 7)
+// /api/map — the RAV4 map and the live signals
 // ---------------------------------------------------------------------------
-// One row per field of the head-unit protocol (Canbox::activeProtocol(), served
-// by /api/catalog as `raise`): what binds it on the car, its value now, and a
-// test send. The protocol's own settings (units, forms) are its registry rows
+// One row per field of the head-unit protocol (Canbox::activeProtocol()):
+// what binds it on the car and its value now. The protocol's own settings (units, forms) are its registry rows
 // (raise.*, /api/settings), not here.
 //
-// Ownership: the decode map is the car task's (Car::decodeTable(), staged);
-// pins and tests are commands to it; the emitter and the UART are the hu
-// task's (Hu::emitterCfg() staged, Hu::sendNowWait() a request). This file
+// Ownership: the decode map is the car task's (Car::decodeTable(), staged),
+// the emitter's config the hu task's (Hu::emitterCfg(), staged). This file
 // reads State (single aligned words) and the sniffer's copies, nothing else.
-//
-// Replaces /api/signals, /api/signals/unpinall, /api/emitter, POST /api/canbox
-// and the scale fields of the old /api/canbox/tuning (now raise.* in
-// /api/settings); those went with the old pages in
-// slice 8.
 
 using Canbox::TargetView;
 
 namespace
 {
     constexpr uint32_t TEST_MS      = 30000;
-    constexpr uint8_t  MAX_EDITS    = 16;     // rows in one POST
-    constexpr uint32_t APPLY_WAIT_MS = 300;   // a test's pin reaching State
+    constexpr uint8_t  MAX_EDITS    = 16;
+    constexpr uint32_t APPLY_WAIT_MS = 300;
 
-    // One row of a POST, checked before anything is changed.
     using Edit = Vehicle::DecodeEdit;
 
     // snprintf's count, cut to what is in the buffer.
     size_t fit(int n, size_t cap) { return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1; }
 
-    // A signal as every reply writes it (the live page, the app's feed, the
-    // pushed snapshot, the formulas): its value in its own units, "null"
+    // A signal as the replies write it (the app's feed, /api/map): its value in its own units, "null"
     // without one; its age, ms since CAN last set it, "null" when never set
     // or pinned (a pin is not a reading).
     const char* valText(char* b, size_t cap, const Vehicle::State* st, uint8_t s)
@@ -116,10 +107,8 @@ namespace
                                 (unsigned long)as.fired, (unsigned long)as.shown, (unsigned long)as.dropped), sizeof(b)));
     }
 
-    // ?meta=1: what the live page needs once — every signal's name, unit,
-    // decimals, yes/no, group, range, and an empty slot where its Ukrainian
-    // label was (the page has the words: k.sig, k.raise). The alert rules are a settings-registry
-    // table: GET/POST /api/settings `alerts`, described by the catalog.
+    // ?meta=1: what the app needs once: every signal's name, unit, decimals,
+    // yes/no, group, range, and an empty last element.
     void putMeta(ChunkOut& out)
     {
         char b[224], lo[16], hi[16];
@@ -129,7 +118,7 @@ namespace
             out.put(b, fit(snprintf(b, sizeof(b), "%s[\"%s\",\"%s\",%u,%d,%u,%s,%s,\"%s\"]", s ? "," : "", m.name, m.unit,
                                     (unsigned)m.decimals, m.boolean ? 1 : 0, (unsigned)m.group,
                                     Fixed::text(lo, sizeof(lo), m.min, m.decimals), Fixed::text(hi, sizeof(hi), m.max, m.decimals),
-                                    ""),   // the name: the page's (k.sig / k.raise in web/i18n)
+                                    ""),   // always empty
                            sizeof(b)));
         }
         out.put("]");
@@ -138,9 +127,8 @@ namespace
 
 void WebUi::routesMap()
 {
-    // {send, uart, rows:[{id, src, can, k, v, how, left, raw}]}.
-    // The field's name, unit, range and fw are the catalog's (`raise`); the
-    // page joins the two by id. Values have the decimal point placed.
+    // {send, uart, rows:[{id, src, k, v, how, left, calc, can, raw}]}.
+    // Values have the decimal point placed.
     route("/api/map", HTTP_GET, [this](PsychicRequest* r) {
         // ~450 B with the field map: per request (Scratch), not on httpd's 4 kB stack.
         Scratch<Canbox::HuConfig> cfgBox;
@@ -148,11 +136,11 @@ void WebUi::routesMap()
         Canbox::HuConfig& cfg = *cfgBox;
         if (!App::Hu::emitterCfg().peek(cfg)) return r->reply(503, "text/plain", "busy");
         const uint32_t now = millis();
-        // ?live=1: the live-car page's poll, every signal and no Raise rows;
+        // ?live=1: the app's poll, every signal and no Raise rows;
         // ?meta=1: the signals' descriptions, once.
         const bool live = r->hasParam("live"), meta = r->hasParam("meta");
-        // ?sig=<name>: that one car signal's binding (the signals page's
-        // editor), as one row; any signal, not only a head-unit field.
+        // ?sig=<name>: that one car signal's binding, as one row; any signal,
+        // not only a head-unit field.
         const String one = r->hasParam("sig") ? r->getParam("sig")->value() : String();
         const uint8_t oneSig = one.length() ? Vehicle::sigByName(one.c_str()) : (uint8_t)Vehicle::SIG_COUNT;
         if (one.length() && oneSig >= Vehicle::SIG_COUNT) return r->reply(404, "text/plain", "not_found");
@@ -190,8 +178,7 @@ void WebUi::routesMap()
                                 Fixed::text(k, sizeof(k), kv, t.dec),
                                 has ? Fixed::text(v, sizeof(v), _d.state->get(t.sig), t.dec) : "null", how), sizeof(b)));
             if (left) out.put(b, fit(snprintf(b, sizeof(b), ",\"left\":%lu", (unsigned long)((left + 999) / 1000)), sizeof(b)));
-            // Computed by the board (avg speed, trip time, gear...): unbound, the
-            // page says "board -> HU"; bound, its editor offers that to go back.
+            // Computed by the board (avg speed, trip time, gear...).
             if (t.sig < Vehicle::SIG_COUNT) {
                 const uint8_t* in = nullptr;
                 if (Vehicle::Derived::inputs(t.sig, in)) out.put(",\"calc\":true");
@@ -257,7 +244,7 @@ void WebUi::routesDiag()
         if (v.run != Diag::Eng::RUN_UNKNOWN) d["run"] = v.run;
         else d["run"] = nullptr;
         // the ECU's MIL at its last change ("off", "on", "blinking", "lamp test", "?")
-        // and its blinking this boot as of then (#452: the app's journal, LATEST.md)
+        // and its blinking this boot as of then (for the app's journal, LATEST.md)
         d["mil"] = Diag::Eng::milName(v.mil);
         d["milBlinks"] = v.milBlinks;
         d["milBlinkMs"] = v.milBlinkMs;
@@ -355,12 +342,11 @@ void WebUi::routesDiag()
 void WebUi::routesAlerts()
 {
     // GET /api/live?names=speed,door_fl,...: the app's live feed (Companion's
-    // CarFeed, 1.12.18): only the signals asked for, by name, as
+    // CarFeed): only the signals asked for, by name, as
     // {"t":ms,"v":{"speed":[value|null, ageMs|null], ...}} (value in the
     // signal's own units; age null while pinned or never set). A name this
-    // firmware does not have is left out. Replaces /api/signal and the app's
-    // use of the 242-signal /api/map?live=1 (which stays for the
-    // CAN screen).
+    // firmware does not have is left out. The CAN screen reads all of
+    // /api/map?live=1.
     route("/api/live", HTTP_GET, [this](PsychicRequest* r) {
         if (!r->hasParam("names")) return r->reply(400, "text/plain", "param names");
         char want[640];

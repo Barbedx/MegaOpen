@@ -160,7 +160,7 @@ class RenScanHost(
         /**
          * Are commands offered in the tab (actuator tests, resets of adaptations, configuration,
          * the VIN write)? Off: the tab reads, and clears faults, and has no menu item and no button
-         * for the rest (the owner, 2026-12-15, for 2.0.2). The page's code for them stays; this is
+         * for the rest (the owner, 2026-12-15). The page's code for them stays; this is
          * the one switch (the page asks it: MODiag.commands, android/renscan/src/diag/offer.ts).
          */
         const val COMMANDS = false

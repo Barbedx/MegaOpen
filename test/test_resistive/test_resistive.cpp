@@ -91,7 +91,7 @@ static void test_a_leg_below_the_floor_is_clamped_not_ignored(void)
 {
     ResistiveLadder l;
     l.setLegCount(1);
-    l.setLeg(0, 5);                       // somebody typing in the web UI
+    l.setLeg(0, 5);                       // a typed value
     TEST_ASSERT_EQUAL_UINT16(ResistiveLadder::MIN_OHMS, l.leg(0));
 }
 
@@ -102,9 +102,8 @@ static void test_four_buttons_on_four_legs_get_one_leg_each(void)
 {
     ResistiveLadder l;
     l.setLegCount(4);
-    // All four INSIDE the window. An earlier version of this test used 10k for
-    // the top leg and passed, which is precisely the mistake the window check
-    // now catches: it is above the ~5k ceiling, so it is not a rung at all.
+    // All four INSIDE the window. 10k for the top leg would be above the ~5k
+    // ceiling, so not a rung at all: the window check catches that.
     l.setLeg(0, 220); l.setLeg(1, 560); l.setLeg(2, 1500); l.setLeg(3, 3900);
 
     uint8_t m[8];
@@ -202,7 +201,7 @@ static void test_two_actions_on_one_rung_report_zero_separation(void)
     l.setLeg(0, 560); l.setLeg(1, 1500);
     const uint8_t same[2] = {0x01, 0x01};
     // Not "a very small percentage" — a collision, which has to be visibly
-    // different from a tight-but-workable gap on the settings page.
+    // different from a tight-but-workable gap.
     TEST_ASSERT_EQUAL_UINT8(0, l.worstSeparationPct(same, 2));
 }
 
@@ -585,7 +584,7 @@ static void test_a_leg_above_the_window_is_flagged_not_silently_accepted(void)
     ResistiveLadder l;
     l.setLegCount(2);
     l.setLeg(0, 560);
-    l.setLeg(1, 10000);                  // the value an earlier draft shipped
+    l.setLeg(1, 10000);                  // above the usable window
     TEST_ASSERT_FALSE(l.inUsableWindow());
 }
 
@@ -726,7 +725,7 @@ static void test_a_long_rung_equal_to_the_short_one_is_refused(void)
     m.loadDefaults();
     m.setSlot(Action::Mode, ResistiveMap::Slot{0, 0x02, 0x02});
     // Otherwise the button would simply become slower, with nothing to show
-    // for it, and the settings page would report it as configured.
+    // for it, and it would be reported as configured.
     TEST_ASSERT_EQUAL_UINT8(0, m.slot(Action::Mode).longMask);
 }
 

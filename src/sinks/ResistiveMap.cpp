@@ -8,7 +8,7 @@ namespace Sinks
     // an open line. (The 6.8k-22k forum ladders are Pioneer's; do not port.)
     // Floor: rungs need ~93 Ω separation to survive cabin thermal drift; the
     // smallest gap here is 240 Ω.
-    // Editable on the settings page to match whatever is actually fitted.
+    // The blob in NVS (resmap) overrides them.
     static constexpr uint16_t kDefaultLegs[ResistiveLadder::MAX_LEGS] =
         { 150, 390, 820, 1800, 3300 };
 

@@ -8,9 +8,8 @@
 // puts the queues under a portMUX and wakes the keys task; everything that can
 // be got wrong lives here, where the host tests can drive it.
 //
-// Why there is one dispatcher at all: before this, the loop, the scan task and
-// httpd all ran the sink chain at once, and the UART sink's release table and
-// the macro state were written by whichever got there first.
+// There is one dispatcher so that the sinks, the UART release table and the
+// macro state are written by one task only.
 namespace Keys
 {
     // One item on the bus. Plain bytes only — no affa::Key, no <AffaDisplay.h>
@@ -18,9 +17,9 @@ namespace Keys
     struct KeyMsg {
         enum class Kind : uint8_t {
             Event = 0,   // one event as the source produced it (a matrix edge, a detent)
-            Tap,         // a press AND its release, as one item (knob button, web test)
+            Tap,         // a press AND its release, as one item (knob button, a rule)
             PanelKey,    // the panel's raw key: AffaKeySource maps it on the keys task
-            Literal,     // a literal RAV4 code straight to the UART sink (web)
+            Literal,     // a literal RAV4 code straight to the UART sink (a rule)
         };
         Kind     kind = Kind::Event;
         // PanelKey: 1 = hold. Literal: the state byte.
@@ -41,8 +40,8 @@ namespace Keys
         Event    ev;
     };
 
-    // Release first, then presses, then the web. A release is never stuck
-    // behind a spin of detents, and web traffic can never starve the keys.
+    // Release first, then presses, then literals (Lane::Web). A release is never
+    // stuck behind a spin of detents, and literals can never starve the keys.
     // A release does not jump a real key's press that arrived before it, so
     // keys keep their order among themselves (a combo still sees both down).
     enum class Lane : uint8_t { Rel = 0, Tap = 1, Web = 2 };

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The 3D graphics settings' words (docs/design/companion-graphics.md): packages G0-G5. -->
+<!-- The 3D graphics settings' words (docs/design/companion-graphics.md). -->
 <resources>
     <!-- pages: Settings › Graphics, its manual page, the car's compare -->
     <string name="gfx_page">Graphics</string>
@@ -18,7 +18,7 @@
     <string name="gfx_of_high">High</string>
     <string name="gfx_of_ultra">Ultra</string>
 
-    <!-- Settings › Graphics (G4) -->
+    <!-- Settings › Graphics -->
     <string name="gfx_engine">Engine</string>
     <string name="gfx_engine_gles">OpenGL ES</string>
     <string name="gfx_engine_vulkan">Vulkan</string>

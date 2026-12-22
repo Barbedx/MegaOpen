@@ -8,7 +8,7 @@ import org.json.JSONObject
  * megaopen-companion-X.Y.Z.apk next to the firmware). Pure: unit-tested.
  *
  * An rc's APK carries its final's version, so the tag an install came from
- * is remembered (Settings.installedTag), as the board does (NVS fw/tag); an
+ * is remembered (Settings.installedTag); an
  * APK put on by hand falls back to the tag it was built for (BuildConfig.RELEASE_TAG).
  */
 object Releases {
@@ -46,7 +46,7 @@ object Releases {
 
     fun isNewer(r: Release, mine: List<Int>?): Boolean = mine == null || compare(order(r.tag)!!, mine) > 0
 
-    /** The board's image [f] against what the board runs (its /api/status `tag`): by the full tag, rc1 < rc2 < final. */
+    /** The board's image [f] against what the board runs (the `tag` of its HELLO): by the full tag, rc1 < rc2 < final. */
     fun isNewerFirmware(f: Firmware, boardTag: String): Boolean {
         val mine = order(boardTag) ?: return true
         return compare(order(f.tag)!!, mine) > 0

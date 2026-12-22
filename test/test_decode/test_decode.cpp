@@ -228,7 +228,7 @@ void test_all_ones_is_no_value_where_the_sender_means_it()
     TEST_ASSERT_TRUE(s.has(SIG_BACKLIGHT));
     TEST_ASSERT_EQUAL_INT32(255, s.get(SIG_BACKLIGHT));
 
-    // The flag travels with the row: the page's JSON and back.
+    // The flag travels with the row: the row's JSON and back.
     uint16_t n = 0;
     const DecodeRow* d = CanDecode::defaults(n);
     for (uint16_t i = 0; i < n; ++i) {
@@ -373,7 +373,7 @@ void test_measured_means_every_row_and_not_a_hypothesis()
     TEST_ASSERT_FALSE(t.measured(SIG_TPMS_FL));                 // not bound
     TEST_ASSERT_TRUE(t.bindConst(SIG_DOOR_FR, 1));
     TEST_ASSERT_FALSE(t.measured(SIG_DOOR_FR));                 // a constant is not CAN
-    // The page re-saving the same field is the same field; a changed one is not.
+    // Re-saving the same field is the same field; a changed one is not.
     const DecodeRow& fuel = t.row[t.rowOf(SIG_FUEL_LEVEL)];
     DecodeRow same = fuel;
     same.flags = 0;
@@ -584,7 +584,7 @@ static bool sameRow(const DecodeRow& a, const DecodeRow& b)
            a.add == b.add && a.sig == b.sig && a.flags == b.flags && a.holdMs == b.holdMs;
 }
 
-// Writes build/decode.json for the simulator: the factory map in /api/map's
+// Writes build/decode.json: the factory map in /api/map's
 // `can` shape (the firmware's own canJson), and the signal names (a field
 // with a signal can be bound, fw or not).
 static void writeForTheSimulator(const DecodeTable& t)
@@ -598,8 +598,8 @@ static void writeForTheSimulator(const DecodeTable& t)
     }
     j += "],\"const\":[],\"sigs\":[";
     for (uint8_t i = 0; i < SIG_COUNT; ++i) j += std::string(i ? "," : "") + "\"" + meta(i).name + "\"";
-    // GET /api/map?meta=1's rows, min and max still scaled (the mock places
-    // the point), and which signals are derived.
+    // GET /api/map?meta=1's rows, min and max still scaled, and which signals
+    // are derived.
     j += "],\"meta\":[";
     for (uint8_t i = 0; i < SIG_COUNT; ++i) {
         const Meta& m = meta(i);
@@ -642,7 +642,7 @@ void test_the_factory_table_loads_with_its_constants()
     TEST_ASSERT_TRUE(dec.load(a.row.data(), a.row.size()));
 }
 
-// The owner's ✓ on the live page: a hypothesis goes measured, can be taken
+// The owner's ✓: a hypothesis goes measured, can be taken
 // back, and factory() brings the hypothesis back.
 void test_a_confirm_flips_the_flag()
 {
@@ -656,13 +656,13 @@ void test_a_confirm_flips_the_flag()
     const int ri = a.rowOf(SIG_ACCEL_LAT);
     const uint8_t keep = a.row[ri].flags | DF_HYPOTHESIS;
     TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LONG));              // only that signal
-    TEST_ASSERT_TRUE(a.setMeasured(SIG_ACCEL_LAT, false));      // ↺
+    TEST_ASSERT_TRUE(a.setMeasured(SIG_ACCEL_LAT, false));
     TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LAT));
     TEST_ASSERT_EQUAL_HEX8(keep, a.row[a.rowOf(SIG_ACCEL_LAT)].flags);   // nothing else moved
     TEST_ASSERT_FALSE(a.setMeasured(SIG_RANGE, true));          // no CAN row: refused
-    a.factory();                                                // «Заводські прив'язки»
+    a.factory();
     TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LAT));
-    // ↺ is each row's factory flag, not "hypothesis" across the board: a
+    // Unconfirm restores each row's factory flag, not "hypothesis" across the board: a
     // factory-measured row stays measured, a row of the user's own goes back.
     TEST_ASSERT_TRUE(a.setMeasured(SIG_DOOR_FL, false));
     TEST_ASSERT_TRUE(a.measured(SIG_DOOR_FL));
@@ -786,7 +786,7 @@ void test_the_can_object_reads_back_what_it_writes()
         DecodeRow r{};
         TEST_ASSERT_NULL(DecodeJson::canFrom(d.as<JsonObjectConst>(), r));
         // The whole row but its signal: the car file keeps it this way. (A
-        // page edit still takes latch, key and state2 from the old row:
+        // an edit still takes latch, key and state2 from the old row:
         // DecodeTable::apply.)
         const DecodeRow& o = t.row[i];
         TEST_ASSERT_TRUE_MESSAGE(r.canId == o.canId && r.startByte == o.startByte && r.numBytes == o.numBytes &&
@@ -796,7 +796,7 @@ void test_the_can_object_reads_back_what_it_writes()
     }
     const char* bad[] = {
         "{\"id\":\"zz\",\"byte\":0,\"mask\":\"FF\"}",
-        "{\"id\":\"0x354\",\"mask\":\"FF\"}",                 // no byte: was stored as 255, and the whole table refused
+        "{\"id\":\"0x354\",\"mask\":\"FF\"}",                 // no byte
         "{\"id\":\"0x354\",\"byte\":8,\"mask\":\"FF\"}",
         "{\"id\":\"0x354\",\"byte\":6,\"len\":3,\"mask\":\"FF\"}",
         "{\"id\":\"0x354\",\"byte\":0,\"mask\":\"0\"}",
@@ -915,7 +915,7 @@ void test_fuel_rate_consumption_and_trip()
     TEST_ASSERT_EQUAL_INT32(144, s.get(SIG_CONS_AVG));
     TEST_ASSERT_EQUAL_INT32(50, s.get(SIG_TRIP_KM));            // 181 s at 100 km/h
     TEST_ASSERT_EQUAL_INT32(72, s.get(SIG_TRIP_FUEL));          // 9050 counts = 0.724 L
-    TEST_ASSERT_FALSE(s.has(SIG_RANGE_CALC));                   // a factory formula now (test_formulas)
+    TEST_ASSERT_FALSE(s.has(SIG_RANGE_CALC));                   // a factory formula (test_formulas)
     // The trip computer: 3 min 1 s with the engine on, all of it at 100 km/h.
     TEST_ASSERT_EQUAL_INT32(3, s.get(SIG_TRIP_ELAPSED));        // minutes
     TEST_ASSERT_INT32_WITHIN(5, 10000, s.get(SIG_AVG_SPEED));   // km/h x100 (mm truncated a step)

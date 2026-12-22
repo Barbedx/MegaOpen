@@ -1,8 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// The body's and the power's moments as MARKER records in the CAN ring (#470,
-// owner's form #435): the accessories, the ignition, the lock, the doors, the
+// The body's and the power's moments as MARKER records in the CAN ring: the accessories, the ignition, the lock, the doors, the
 // boot lid (0x60D, docs/diag/METHOD.md §6) and the bus falling quiet or
 // coming back. Each change is one short text ("acc 0", "lock 3", "door fl 1",
 // "bus quiet"); a value first known says itself, a value lost (the car task

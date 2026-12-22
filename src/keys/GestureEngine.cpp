@@ -10,7 +10,7 @@ namespace Keys
     static inline uint32_t bitOf(Action a) { return 1u << (uint8_t)a; }
 
     // Row i is the enum value i. `taps`: the trigger counts presses; `field`:
-    // the one Gesture member the effect reads ("" none) — the page shows only that.
+    // the one Gesture member the effect reads ("" none).
     const TriggerRow TRIGGERS[] = {
         {"off",      nullptr,      false},
         {"combo",    nullptr,     false},
@@ -70,8 +70,7 @@ namespace Keys
         }
     }
 
-    // Whether a row can ever fire; an invalid macro never matches. Shown per row
-    // in the UI.
+    // Whether a row can ever fire; an invalid macro never matches.
     bool Gesture::valid() const
     {
         if (effect == Effect::None) return false;
@@ -125,7 +124,7 @@ namespace Keys
             _m[i].lastMs = last;
         }
         // Drop half-collected sequences and mutes from the old table, or a key
-        // muted by a deleted macro stays muted until released.
+        // muted by a removed macro stays muted until released.
         reset();
     }
 

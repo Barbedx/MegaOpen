@@ -19,8 +19,8 @@ static inline int replyJson(PsychicRequest* r, const String& out)
 #include "../display/PanelBusWatch.h"
 
 // A JSON body streamed in chunks from one static buffer rather than built as
-// one String: httpd serves one request at a time. /api/catalog, /api/logs?since=,
-// /api/map. s_buf is defined in WebUi.cpp.
+// one String: httpd serves one request at a time. /api/settings/meta,
+// /api/logs?since=, /api/map. s_buf is defined in WebUi.cpp.
 class ChunkOut final : public Catalog::Out
 {
 public:
@@ -56,7 +56,7 @@ public:
     // 2 kB a chunk, each after the first in ONE write: httpd's own chunk call
     // writes the size line, the data and the CRLF separately, three TCP
     // segments with TCP_NODELAY. Over the USB link the peer is lwIP itself
-    // (127.0.0.1), and 512 B chunks that way made /api/catalog 3-11 s
+    // (127.0.0.1), and 512 B chunks that way made a long reply take 3-11 s
     // (docs/design/usb-link.md). The first chunk goes through httpd, which
     // writes the status line and the headers with it.
     static constexpr size_t HEAD = 8;       // "7ff\r\n", right-aligned before the data
@@ -96,8 +96,8 @@ private:
 };
 
 // A document straight into the chunked reply: no String of the whole body
-// in internal heap (75 routes built one, 2 kB realloc steps each, under the
-// settings lock: most of httpd's heap churn). The status is 200, so decide
+// in internal heap (it grows in 2 kB realloc steps under the settings lock:
+// heap churn). The status is 200, so decide
 // the refusals before building the document. The document's pools are in
 // PSRAM (PsramJson): declare it `JsonDocument d(&PsramJson::instance())`.
 static inline esp_err_t replyDoc(PsychicRequest* r, JsonDocument& d)
@@ -153,7 +153,7 @@ static inline esp_err_t replyDoc(PsychicRequest* r, JsonVariantConst v)
 #include "../vehicle/CanSniffer.h"
 #endif
 
-// HTTP surface: the page, the JSON API and OTA. Holds no state of its own.
+// HTTP surface: the JSON API the app reaches over the link. Holds no state of its own.
 //
 // It runs on httpd (core 0, priority 2), never on a task that owns anything a
 // key or the head-unit link uses (docs/design/event-tasks.md, Step 2): it posts
@@ -177,12 +177,12 @@ public:
 
 #if FEATURE_DISPLAY_CAN
     // The render policy: the now-playing screen, the 48x48 pane, the splash,
-    // the clock push and the glass hold, all the ui task's (App::Ui, Step 4).
+    // the clock push and the glass hold, all the ui task's (App::Ui).
     // httpd never touches the live objects: it edits the staged settings
-    // (applied by the ui task on its next pass), reads the ui's counters, and
-    // composes its previews from the copies the ui refreshes every pass.
+    // (applied by the ui task on its next pass), and reads the ui's
+    // counters and the copies the ui refreshes every pass.
     // The key popup and the glass-hold length are single-writer words (httpd
-    // writes, the keys and ui tasks read), as since Step 2.
+    // writes, the keys and ui tasks read).
     struct UiView {
         Staged<App::Ui::MediaSettings>*      settings = nullptr;
         const Snapshot<App::Ui::UiStatus>*   status   = nullptr;
@@ -201,10 +201,6 @@ public:
         // Ask the keys task to let go of every ladder rung (and end a learn).
         void (*resAllOff)() = nullptr;
 #if FEATURE_RESISTIVE_KEYS
-        // The ladder's ohms, rungs and timing: the keys task applies them, and
-        // releases every rung as it does (a held key must not resolve its
-        // Release against a different rung).
-        // A learn hold, run by the keys task (it drives the rung pins).
 #endif
     };
 
@@ -212,32 +208,24 @@ public:
         const uint32_t* ghosts = nullptr;
         const uint32_t* encSteps = nullptr;
         Staging         st;
-        // Ungated: the CAN diagnostics page reports it too.
         const uint32_t* canRx = nullptr;
         // Read-only counters for /api/health, each written by one task.
         const uint32_t* keyEvents = nullptr;
-        // The keypad page works with no CAN transceiver: the canbox console sends
-        // 0x20 key frames and reports what the head unit sent back. `emitter`:
-        // the head-unit protocol's live one, null when none was made.
+        // `emitter`: the head-unit protocol's live one, null when none was made.
         Vehicle::State*        state = nullptr;
         const Canbox::Emitter* emitter = nullptr;
         Canbox::Decoder*       huRx = nullptr;   // the protocol's, inbound (forgetText from here)
         // The head-unit UART ring as JSON, streamed; app/HuLink owns the storage.
         HuDumpFn               huDump = nullptr;
-        // Arm the popup's take-down `ms` from now (the ui's render state; this only asks).
-        // /api/display/clear.
         // Who else is on the panel bus (health `panel`).
         const MegaOpen::PanelBusWatch* panelWatch = nullptr;
 #if FEATURE_DISPLAY_CAN
-        // The OEM display: httpd renders through PanelOps and reads the status
-        // the panel task publishes after every poll(), never the library's own.
+        // The OEM display: the status the panel task publishes after every
+        // poll(), never the library's own.
         const Snapshot<MegaOpen::PanelStatus>* panel = nullptr;   // a copy, never the library
-        // The stalk mapping, the source that reports codes with no row, and the
-        // last key as the keys task resolved it (a snapshot, copied).
         UiView                 ui;
-        // Phone connected, for /api/media status; the router between the sources.
+        // The router between the media sources.
         MediaRouter*           router = nullptr;
-        // BLE status string and bond reset.
         // The head unit and the app as media sources, changeable live.
         HuMediaSource*         hu = nullptr;
         AppMediaSource*        appMedia = nullptr;
@@ -246,12 +234,12 @@ public:
         Vehicle::CanSniffer*   sniffer = nullptr;
 #endif
 #if FEATURE_CAN2
-        // CAN A (/api/can2): the car task's snapshot, and a hand-set rate passed
-        // to it (0 = find it). The SPI is the car task's; httpd only reads copies.
+        // CAN A: the car task's snapshot. The SPI is the car task's; httpd only
+        // reads copies.
         const Snapshot<Mcp2518Source::Status>* can2 = nullptr;
 #endif
 #if FEATURE_RESISTIVE_KEYS
-        // KEY1/KEY2: the sink, read only (its live state, for /api/res/live).
+        // KEY1/KEY2: the sink, read only.
         const Sinks::ResistiveKeySink* res = nullptr;
 #endif
 #if FEATURE_KNOBS
@@ -261,7 +249,6 @@ public:
     };
     void attach(const Deps& d) { _d = d; }
 
-    // Not feature-gated: App::RuleActions reports effects this build lacks.
 
     PsychicHttpServer& server() { return _server; }
     // GET /api/status and /api/health, into `d`. Reads the same copies the
@@ -317,13 +304,12 @@ private:
     void putDests(JsonObject out, const App::KeysTask::Routing& k) const;
     // The registry's values (GET /api/settings).
     void settingsOut(JsonObject out, bool forFile);
-    // POST /api/settings and POST /api/config's settings: the HTTP status,
-    // body in out/type. dry: check and preview only; file: skip RAM-only keys.
+    // POST /api/settings: the HTTP status, body in out/type. dry: check and preview only; file: skip RAM-only keys.
     // `extra`: the caller's own refusals, listed with the registry's.
     int settingsPost(JsonObjectConst d, bool dry, bool file, String& out, const char*& type,
                      const Cfg::SettingsJson::Errors* extra = nullptr);
 #if FEATURE_KNOBS
-    // GET /api/knobs's document, and what POST /api/knobs (or a file) sets.
+    // The knob configuration as JSON, both ways.
     void knobsJson(const Knobs::Config& c, JsonObject out) const;
     uint16_t knobsFromJson(JsonVariantConst in, Knobs::Config& c,
                            Cfg::SettingsJson::Errors* err = nullptr) const;

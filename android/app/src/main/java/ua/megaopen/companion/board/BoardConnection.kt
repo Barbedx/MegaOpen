@@ -16,7 +16,7 @@ import ua.megaopen.companion.alerts.Alert
 import ua.megaopen.companion.link.UsbLink
 
 /**
- * The board on the head unit's USB, the one way in since 2.0 (docs/design/megaopen-2.0.md
+ * The board on the head unit's USB, the one way in (docs/design/megaopen-2.0.md
  * §14, decision 3: no WiFi and no Bluetooth in the main image). The screens and the voice
  * read [state], [board] and [alerts]; while the link is not up, [state] is [State.Waiting]
  * and [UsbLink.state] says why.

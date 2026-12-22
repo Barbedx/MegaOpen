@@ -41,7 +41,7 @@ namespace Keys
     {
         // BEFORE the event counter and before the log tap, because a consumed
         // event did not happen as far as the rest of the system is concerned —
-        // and a WS line for a press no sink ever saw is exactly the kind of
+        // and a log line for a press no sink ever saw is exactly the kind of
         // evidence that sends somebody looking at the head unit.
         if (_filter && _filter(e, _filterCtx)) {
             _filtered.fetch_add(1, std::memory_order_relaxed);

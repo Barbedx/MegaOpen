@@ -280,7 +280,7 @@ void test_a_current_board_runs_nothing()
     TEST_ASSERT_FALSE(f.has("panelRole"));
 }
 
-// usbPage (#449, 2.0.4) is a new key, not a changed one: no step. A 2.0.3
+// usbPage (2.0.4) is a new key, not a changed one: no step. A 2.0.3
 // board's NVS (version 16, no usbPage) runs nothing and keeps every key; Config
 // reads the absent key as its default "" (the build's page), as it does any
 // key a board never wrote (Config.cpp: isKey first).
@@ -295,7 +295,7 @@ void test_a_board_without_the_usb_page_needs_no_step()
     TEST_ASSERT_FALSE(f.has("usbPage"));
 }
 
-// v14 (2.0 F2): the settings of WiFi, Bluetooth, the flash log, the log
+// v14: the settings of WiFi, Bluetooth, the flash log, the log
 // push and autobaud go; the retired modules' namespaces are erased; "sys"
 // keeps the boot counter. The recovery AP's settings and the name stay.
 void test_v14_drops_the_radio_and_flash_settings()
@@ -320,7 +320,7 @@ void test_v14_drops_the_radio_and_flash_settings()
     TEST_ASSERT_TRUE(again.erased.empty() && again.removed.empty());
 }
 
-// v15 (2.0 F4): the ECU polls' switches leave NVS "diag"; the stop-frame's
+// v15: the ECU polls' switches leave NVS "diag"; the stop-frame's
 // and the adapter's stay. Nothing in Config's namespace changes.
 void test_v15_drops_the_ecu_polls_switches()
 {

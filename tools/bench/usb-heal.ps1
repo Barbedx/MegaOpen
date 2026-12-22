@@ -3,7 +3,7 @@ usb-heal.ps1 - restart the bench's hung USB devices.
 
   (no switch)        what follows: only devices Windows shows in error.
   -Force             task MO-UsbHealForce: the board may look "OK" to Windows
-                     and still be dead (2026-12-16, #428: EP0 answering STALL
+                     and still be dead (2026-12-16: EP0 answering STALL
                      to every request after enumeration). Restarts EVERY
                      present VID_303A device (and "Unknown USB Device"), then
                      the nearest external hub above it (0BDA:5409 on the

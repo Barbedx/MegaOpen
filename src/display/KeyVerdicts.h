@@ -2,8 +2,8 @@
 #include <stdint.h>
 #include <atomic>
 
-// The verdicts of keys posted from another task (the web console's
-// /api/display/key). Off the poll owner pressKey() hands back a ticket at once;
+// The verdicts of keys posted from another task (PanelOps::postKey).
+// Off the poll owner pressKey() hands back a ticket at once;
 // the owner applies the key inside its next poll() and its verdict, Ok or why
 // not (NotSupported, NoSync, LinkDown, SendFailed), arrives through onComplete
 // under that ticket. This says which tickets are keys, so the verdict is

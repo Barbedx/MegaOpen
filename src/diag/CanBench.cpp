@@ -13,7 +13,7 @@ namespace Diag
             Snapshot<CanStatus> s_status;
             uint32_t            s_sampleAtMs = 0;
 
-            // One writer (the owner); httpd reads the word.
+            // One writer (the owner); other tasks read the word.
             volatile bool s_listenOnly = true;
 
             const affa::TwaiLink* s_link = nullptr;
@@ -49,8 +49,7 @@ namespace Diag
         {
             s_listenOnly = s.listenOnly;
             s_link = s.link;
-            // A first sample now, so a page opened before the first pass reads
-            // something real.
+            // A first sample now, so a reader before the first pass gets something real.
             sample(millis());
             s_sampleAtMs = millis();
         }

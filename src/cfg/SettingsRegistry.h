@@ -4,8 +4,8 @@
 #include "Settings.h"
 #include "../knobs/KnobConfig.h"
 
-// Every setting the user can change, described once: the web form and the
-// panel menu are both drawn from this table, so they cannot disagree on a
+// Every setting the user can change, described once: Companion's Settings and
+// the panel menu are both drawn from this table, so they cannot disagree on a
 // range, a name or which values exist. It wraps the storage that already
 // exists (Cfg::Settings, the knobs blob); it stores nothing of its own and
 // changes no NVS key.
@@ -14,21 +14,18 @@
 //
 // Values travel as int32_t. A Bool is 0/1; an Enum is its row index, whatever
 // the field stores (a String id or an enum class), so the menu can step it.
-// Strings the panel cannot edit (SSID, passwords, the board's name) are not here.
+// Strings the panel cannot edit (passwords, the board's name) are not here.
 //
-// A Table is a grid of such cells (the panel alerts: 16 rules x 5), read and
-// written a cell at a time; the table's own put() is the check, so a cell
-// whose range depends on another (a threshold on its row's signal) is
-// refused by the code that knows why. A Str is short printable ASCII (the
-// canbox version string). Tables and Strs are web-only.
+// A Table is a grid of such cells (huMessages), read and written a cell at a
+// time; the table's own put() is the check, so a cell whose range depends on
+// another is refused by the code that knows why. A Str is short printable
+// ASCII (the canbox version string). Tables and Strs are not in the panel menu.
 namespace Cfg
 {
     // What a registry entry reads and writes. `k` is null on a board without
-    // knobs, `a` where the caller has no
-    // alert rules at hand, `hu`/`msg` (the head-unit protocol's tuning,
-    // Canbox::HuConfig::tuning, which only its own rows read, and its message
-    // switches, together) without the emitter; their entries then report
-    // unavailable.
+    // knobs; `hu`/`msg` (the head-unit protocol's tuning, Canbox::HuConfig::tuning,
+    // which only its own rows read, and its message switches, together) without the
+    // emitter; their entries then report unavailable.
     struct Model {
         Settings*            s = nullptr;
         Knobs::Config*       k = nullptr;

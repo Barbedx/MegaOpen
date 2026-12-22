@@ -28,7 +28,7 @@ object Snap {
 
     /**
      * `/api/diag`: the engine's stop-frame codes and its state ("" when the board did not answer);
-     * the ECU's MIL ([mil] "off", "on", "blinking", "lamp test", "?"; "" an older board) at its
+     * the ECU's MIL ([mil] "off", "on", "blinking", "lamp test", "?"; "" not read) at its
      * last change, and its blinking this boot as of then.
      */
     data class Diag(val state: String = "", val dtc: List<Dtc> = emptyList(),

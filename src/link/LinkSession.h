@@ -7,7 +7,7 @@
 // to the board's own web server on 127.0.0.1, the alerts pushed as events.
 // What moves the bytes is a Pipe (UsbPipe, the vendor interface). The
 // session is served by the one "applink" task (AppLink.cpp). The board has
-// no internet of its own since 2.0: the app's NET frames are gone.
+// no internet of its own.
 namespace Link
 {
     // The link's protocol (docs/design/usb-link.md), said in HELLO; the app
@@ -130,7 +130,7 @@ namespace Link
 
         // A channel's request bytes are its own: the parser's buffer is
         // reused by the next frame. While any are unsent the pipe is not
-        // read (USB NAKs, BLE fills its buffer), so one frame's payload plus
+        // read (USB NAKs), so one frame's payload plus
         // what was left of that read is the most a channel holds.
         struct Chan {
             int      fd = -1;

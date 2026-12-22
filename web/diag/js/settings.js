@@ -7,8 +7,8 @@
 //                  10 min and 60 s after a change in the app. GitHub's copy is taken unless the
 //                  app's own settings changed too since the last agreement (then the app's win).
 //                  A file broken anywhere changes nothing (settings/SettingsFile.kt decode).
-//   settings.json  the board's NVS settings: written by the board itself over WiFi up to 1.23.x
-//                  (src/net/CfgSync, gone in 2.0). Since 2.0 nobody writes or reads it.
+//   settings.json  the board's NVS settings as a board before 2.0 wrote them; nobody writes
+//                  or reads it now.
 //   car.json       the same: the car file left the board in 2.0.
 
 export const FILES = [

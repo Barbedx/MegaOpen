@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Слова каркаса (ui/shell, ui/overview/BlockSets, perm/Permissions): пакет P01. -->
+<!-- Слова каркаса (ui/shell, ui/overview/BlockSets, perm/Permissions). -->
 <resources>
     <string name="sec_overview">Огляд</string>
     <string name="sec_car">Машинка</string>

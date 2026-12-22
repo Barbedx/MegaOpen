@@ -2,8 +2,7 @@
 #include <stdint.h>
 #include "KeyAction.h"
 
-// Where a key went: the routing destinations by the ids the catalog, the
-// routing endpoint and the key report all use. Portable (native-tested).
+// Where a key went: the routing destinations. Portable (native-tested).
 namespace Keys
 {
     enum Dest : uint8_t { DEST_UART, DEST_RES, DEST_USB, DEST_COUNT };
@@ -49,7 +48,7 @@ namespace Keys
     }
 
     // The last panel key, as the keys task resolved it: published through a
-    // Snapshot<PanelKeyLast> for the wiring check (/api/affamap?live=1).
+    // Snapshot<PanelKeyLast> for a wiring check.
     struct PanelKeyLast {
         uint16_t wire   = 0;       // the raw wire code
         bool     hold   = false;

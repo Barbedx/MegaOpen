@@ -66,16 +66,16 @@ object Sig {
     /** The ABS's four wheel speeds, in the order FL, FR, RL, RR (the tyre check's wheel 0…3). */
     val WHEELS = listOf("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr")
 
-    /** What the live feed asks the board for (`/api/live?names=`): every board signal the app reads. */
     /** 0x60D's key: ignition on, accessories on (src/vehicle/Signals.cpp `key_on`, `key_acc`). */
     const val KEY_ON = "key_on"
     const val KEY_ACC = "key_acc"
     /** 0x60D: 0 unlocked, 3 the doors and the boot locked (1, 2 in between). */
     const val LOCKED = "locked"
 
-    /** Both known and both 0: the car is off and the polls send nothing (#469). Pure. */
+    /** Both known and both 0: the car is off and the polls send nothing. Pure. */
     fun keyOff(v: Map<String, Double>): Boolean = v[KEY_ON] == 0.0 && v[KEY_ACC] == 0.0
 
+    /** What the live feed asks the board for (`/api/live?names=`): every board signal the app reads. */
     val FEED: List<String> = listOf(
         SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
@@ -91,14 +91,14 @@ object Sig {
     /**
      * `roof_pos` as the car view takes it: where the roof is going. 0 up (closed) and 2 closing: up;
      * 1 stowed and 3 opening: stowed; null: unknown. The moving states start the view's fold at once
-     * (the owner, rc3: it only began at "stowed"); the car's own start-of-fold bit is still to be found.
+     * (waiting for "stowed" would be late); the car's own start-of-fold bit is still to be found.
      */
     fun roofUp(v: Double?): Boolean? = when (v?.toInt()) { 0, 2 -> true; 1, 3 -> false; else -> null }
 
     /**
      * The board's `steering` (0x0C2, degrees) as the car view takes it: the board's is negative to the
      * left (test_decode: 10 deg left = -10.0), the view's positive to the left (CarState, the Raise
-     * convention), so it is turned over here, once. The owner, rc3: the wheels turned the wrong way.
+     * convention), so it is turned over here, once.
      */
     fun steeringDeg(v: Double?): Float = -(v ?: 0.0).toFloat()
 

@@ -6,19 +6,17 @@
 #include "../utils/UiList.h"
 #include "../utils/PsArray.h"
 
-// The user's decode map: what POST /api/map edits, what the car file keeps
-// (CarFile, by signal name), and what the car task loads into CanDecode
-// (staged, no reboot). Portable and native-tested (test_decode).
+// The decode map: what the car task loads into CanDecode (staged, no reboot),
+// and what CarFile reads and writes (by signal name). Portable and native-tested (test_decode).
 //
 // A signal is bound one of three ways:
 //   can    one or more CanDecode rows (the extraction in CanDecode.h);
 //   const  a fixed value, applied as a pin (State: a pin wins over CAN);
 //   off    neither: the emitter stays silent about it.
-// decode_defaults.inc is the factory content, used when the car file holds no
-// `decode`; "back to factory" drops it.
+// decode_defaults.inc is the factory content (factory(), cfg/CarDefaults.h).
 namespace Vehicle
 {
-    // /api/map rows' `src`, served as the catalog's enums.mapSrc.
+    // /api/map rows' `src`.
     inline constexpr UiName MAP_SRC[] = {{"can", "CAN A"}, {"const", nullptr}, {"off", nullptr}};
     enum MapSrc : uint8_t { SRC_CAN = 0, SRC_CONST, SRC_OFF };
 
@@ -27,7 +25,7 @@ namespace Vehicle
         int32_t value;
     };
 
-    // One field of a POST /api/map, already checked: what binds `sig` now.
+    // One edit, already checked: what binds `sig` now.
     struct DecodeEdit {
         uint8_t   sig;
         uint8_t   src;               // MapSrc
@@ -35,7 +33,7 @@ namespace Vehicle
         DecodeRow row;
     };
 
-    // The map part of one POST /api/map: back to factory first, then the
+    // One change to the map: back to factory first, then the
     // edits, then the ✓ (on the new rows).
     struct DecodeChange {
         bool              reset   = false;
@@ -48,7 +46,7 @@ namespace Vehicle
 
     struct DecodeTable {
         // Sanity caps, not sizes: the arrays grow as a car needs (PsArray,
-        // in PSRAM). The factory has 68 rows.
+        // in PSRAM).
         static constexpr uint16_t MAX_ROWS   = CanDecode::MAX_ROWS;   // 512
         static constexpr uint16_t MAX_CONSTS = 128;
 
@@ -82,7 +80,7 @@ namespace Vehicle
         // the factory's, not one to take back.
         static bool factoryMeasured(uint8_t sig);
         // The same bytes, bits and scale: an edit that changes nothing a
-        // measurement could have confirmed (the page re-saving a row).
+        // measurement could have confirmed (a row saved again as it was).
         static bool sameField(const DecodeRow& a, const DecodeRow& b);
         // Replace whatever binds `sig`. False, with nothing changed, when the
         // table has no room. Rows stay sorted by id (CanDecode needs it).
@@ -97,7 +95,7 @@ namespace Vehicle
         void sortRows();
     };
 
-    // The `can` object of /api/map, both ways: one writer, one reader.
+    // The `can` object of /api/map and the car file: one writer, one reader.
     namespace DecodeJson
     {
         // {"id":"0x354","byte":0,"len":2,"shift":0,"mask":"FFFF","mul":1,

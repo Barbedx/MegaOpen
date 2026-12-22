@@ -25,8 +25,7 @@ import ua.megaopen.companion.ui.StatusRow
 /**
  * Settings › Board (architecture §3.8): the board's status from its HELLO (the image, the
  * boot, the last words, the restart buttons: [BoardStatusCard]), its parts from
- * `/api/health` and every setting ([BoardSettingsRows]). Native since 2.0: the board's web
- * page went with WiFi.
+ * `/api/health` and every setting ([BoardSettingsRows]). Native: the board has no web page.
  */
 @Composable
 fun BoardPage(graph: AppGraph) {

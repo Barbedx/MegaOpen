@@ -7,7 +7,7 @@
 // WS2812B (or SK6812 RGBW: Order::GRBW) on one RMT channel. Not Adafruit_NeoPixel: on this core it installs
 // the RMT driver in every show() (malloc/free per frame) and blocks. This
 // installs once, allocates nothing afterwards and returns while the frame is
-// on the wire. RMT timing is immune to WiFi/BLE interrupts.
+// on the wire. The RMT hardware times the bits.
 namespace Knobs
 {
     class LedStrip {

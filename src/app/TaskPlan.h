@@ -6,10 +6,7 @@
 
 // Every task's priority, core and stack in one table (docs/design/event-tasks.md
 // §2.1). Read this before adding a task or moving one: who preempts whom is
-// what decides key latency, and it used to be scattered over six files.
-//
-// The table says what runs TODAY. Where the plan moves a task in a later step,
-// the comment says which step and to what, so the two cannot be confused.
+// what decides key latency.
 //
 // Stacks are per chip. The DevKit (classic ESP32, env:direct) values are the
 // tight ones: its idle free heap is ~80 kB. The S3 has room to spare.
@@ -70,7 +67,7 @@ namespace App
         constexpr UBaseType_t HU_PRIO   = 6;  constexpr int HU_CORE   = 1;
 
         // The Arduino loop task is the panel task (src/app/PanelOwner.h): the
-        // owner of AffaDisplay's poll() and of the TWAI driver. Since Step 4 it
+        // owner of AffaDisplay's poll() and of the TWAI driver. It
         // only pumps; the render policy is `ui`'s. 5: below the keys, the hu
         // task and the 1 kHz samplers, above everything that only renders or
         // talks to the network. It sleeps in twai_receive(), so a panel frame
@@ -89,21 +86,19 @@ namespace App
         constexpr UBaseType_t UI_PRIO   = 2;  constexpr int UI_CORE   = 1;
         constexpr uint32_t    UI_STACK   = stack(6144, 4096);
 
-        // net_svc, the housekeeping task (src/app/Housekeeping.h): the web
-        // servicing, the heartbeat and the OTA verdict. On core 0 and below
+        // net_svc, the housekeeping task (src/app/Housekeeping.h): the menu and
+        // screen commits, the heartbeat. On core 0 and below
         // everything; 6144 for the heartbeat's lines.
         constexpr UBaseType_t NET_PRIO  = 1;
         constexpr int         NET_CORE  = 0;
         constexpr uint32_t    NET_STACK = 6144;
-        // Its pass when no heartbeat is due sooner (S7, 1.12). The web and
-        // the verdict work in seconds; the 20 ms it had was for the heap
-        // sampling, an esp_timer now. Under the supervisor's 2 s.
+        // Its pass when no heartbeat is due sooner (S7). The heap is sampled by
+        // an esp_timer, not by this pass. Under the supervisor's 2 s.
         constexpr uint32_t    NET_PASS_MS = 250;
 
-        // The OBD adapter's ELM327 task (src/app/ObdElm.h): there only while
-        // the adapter is switched on; runs Companion's commands
-        // (/api/obd/elm), each waiting on CarDiag's gate (up to ~10 s with a
-        // pending ECU). 4096: the engine's lines.
+        // The OBD adapter's ELM327 task (src/app/ObdElm.h): created at the first
+        // ELM_OPEN; runs the app's ELM lines, each request waiting on CarDiag's gate
+        // (up to ~10 s with a pending ECU). 4096: the engine's lines.
         constexpr UBaseType_t ELM_PRIO  = 1;
         constexpr int         ELM_CORE  = 0;
         constexpr uint32_t    ELM_STACK = 4096;
@@ -140,7 +135,7 @@ namespace App
         constexpr UBaseType_t HTTPD_PRIO = 2;
         constexpr int         HTTPD_CORE = 0;
         // Every route runs on it. HTTPD_DEFAULT_CONFIG's 4096 left 256 B after
-        // a settings-file import (POST /api/config, gone in 2.0) on the
+        // a settings-file import on the
         // T-2CAN (1.6.3, [stk] httpd=); kept at 6144 until the [stk] lines of a
         // 2.0 drive say how deep the app's routes go.
         constexpr uint32_t    HTTPD_STACK = stack(6144, 4096);
@@ -151,8 +146,8 @@ namespace App
         // network. Woken by CAN A's INT or every 2 ms for a polled source.
         // CORE 0 FOR NOW, and to be decided by measurement (plan Step 5): the
         // chip service masks interrupts on its core for the whole FIFO drain
-        // ([can2] maskMaxUs). Over 200 us, or BLE links dropping while CAN A
-        // is busy, moves it to core 1 at priority 3, below the panel and keys.
+        // ([can2] maskMaxUs). Over 200 us moves it to core 1 at priority 3, below
+        // the panel and keys.
         // Not created on a board with no car source.
         constexpr UBaseType_t CAR_PRIO  = 4;  constexpr int CAR_CORE  = 0;
         // 6144 (was 4096): the formulas and the rules compile HERE when a
@@ -162,12 +157,8 @@ namespace App
 
         // ---- the supervisor (src/app/Supervisor.h) ---------------------------------
         // How long each task may go without a beat before `W [sup] late`. The
-        // hot ones wake every few ms (keys 100 ms at most, knobs 1 ms), the
-        // render and car ones every 50 ms; applink and ble_svc can be held by
-        // a socket or a GATT round trip; net_svc's 2 s is the OTA verdict's
-        // own limit for a critical task (Housekeeping.cpp, healthy()). netjob
-        // runs one job for as long as it takes: not watched, nor is any task
-        // missing here (logbus runs the supervisor; scan, capwr).
+        // render and car ones every 50 ms; applink can be held by a socket. A
+        // task missing here is not watched (logbus runs the supervisor; scan).
         struct LateLimit { const char* task; uint32_t ms; };
         inline constexpr LateLimit LATE_LIMITS[] = {
             {"keys", 500}, {"hu", 500}, {"loop", 500}, {"knobs", 500},

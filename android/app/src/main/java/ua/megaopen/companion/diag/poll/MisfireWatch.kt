@@ -3,7 +3,7 @@ package ua.megaopen.companion.diag.poll
 import ua.megaopen.companion.ddt.DdtDecode
 
 /**
- * The engine's misfires by cylinder (task #452, owner 2026-12-16: "how often they come back").
+ * The engine's misfires by cylinder (owner, 2026-12-16: "how often they come back").
  * The S3000 gives no counter, only flags (DDT S3000_A791 `21 A6` byte 4, «Détection Misfire
  * cylindre 1..4», bit offsets 0..3 from the MSB: cylinder 1 = 0x80; byte 27's «... au GAZ» are
  * the LPG's, not counted); a flag that rises is one detection. Each is kept with the engine's
@@ -11,8 +11,8 @@ import ua.megaopen.companion.ddt.DdtDecode
  * trip and the last minute.
  *
  * LIMIT: a flag, not a counter. The S3000 says only that a cylinder misfired (its flag up) when
- * `21 A6` is read; misfires faster than the read (every third cycle: ~2 s at the 150 ms floor,
- * ~1 s in the minute after one, ~0.8 s in the start window) count as one, and one that comes and
+ * `21 A6` is read (every third cycle, every cycle for a while after a detection): misfires faster
+ * than the read count as one, and one that comes and
  * goes between two reads is not seen. The count is "detections", a lower bound ([LIMIT]).
  *
  * The trip is the ignition's, not the link's: a USB reconnect ([linkReset]) keeps the counts, and
@@ -109,7 +109,7 @@ class MisfireWatch(private val store: Store = Store.NONE, private val wall: () -
     companion object {
         const val MINUTE_MS = 60_000L
         /**
-         * What the count is, for the log and the hint beside the counter (the journal's, #449):
+         * What the count is, for the log and the hint beside the counter (the journal's):
          * the ECU gives a flag, not a count.
          */
         const val LIMIT = "detections, not every misfire: the engine gives a flag per cylinder, read every ~2 s " +

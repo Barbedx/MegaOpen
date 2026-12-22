@@ -8,7 +8,7 @@ namespace App
 {
     namespace Ui
     {
-        // Who set the panel's clock last (GET /api/media clockSrc).
+        // Who set the panel's clock last (UiStatus::clockSrc).
         enum class ClockSrc : uint8_t { None = 0, Hu, Cts, Manual };
 
         // The head unit sends 0x9D every minute: one missed is fine, three

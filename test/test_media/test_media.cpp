@@ -298,8 +298,8 @@ void test_progress_alone_makes_it_dirty()
 }
 
 // The buffer's last byte is never written, so it keeps its initial NUL forever.
-// That is the bound a reader on another task relies on: the web preview composes
-// on the HTTP task while the loop task is replacing a title, and copyBounded
+// That is the bound a reader on another task relies on: a reader composes
+// on another task while the owner is replacing a title, and copyBounded
 // writes the terminator LAST — so mid-copy there is no terminator in the middle
 // of the buffer at all. Only the reserved final byte stops strlen() there.
 void test_the_last_byte_of_the_buffer_stays_a_terminator()
@@ -753,7 +753,7 @@ void test_the_clock_accepts_both_spellings_and_rejects_junk()
     s.setClock(nullptr); TEST_ASSERT_EQUAL_STRING("", s.clock());
 }
 
-// One clock per view (#330): hidden, the rows draw no time, the time is kept
+// One clock per view: hidden, the rows draw no time, the time is kept
 // (clock()), and a new minute while hidden stays hidden until shown again.
 void test_the_clock_hides_and_comes_back()
 {
@@ -777,9 +777,8 @@ void test_the_clock_hides_and_comes_back()
 }
 
 // The clock costs eight columns off the front of the row. At the default bar
-// width of 10 there is no longer room for it, and the bar used to be all-or-
-// nothing — so it silently disappeared the moment the phone first reported the
-// time. It shrinks now.
+// width of 10 there is no longer room for the bar: it shrinks rather than
+// disappearing.
 void test_the_bar_shrinks_to_fit_rather_than_disappearing()
 {
     MediaScreen s;
@@ -820,7 +819,7 @@ void test_the_clock_alone_makes_it_dirty()
 // ---------------------------------------------------------------------------
 // MediaInfo::elapsedAt — the extrapolation, and its three bounds
 // ---------------------------------------------------------------------------
-// AMS reports the position when it CHANGES, which during steady playback is
+// A source reports the position when it CHANGES, which during steady playback is
 // never. Everything the progress bar shows between updates is this function's
 // guess, and nothing ever comes back to correct it.
 

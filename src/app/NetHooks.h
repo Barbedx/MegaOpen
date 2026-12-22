@@ -9,9 +9,8 @@ namespace Knobs { class Service; }
 #endif
 
 // What net_svc runs (App::Housekeeping, Housekeeping.h stays the generic
-// task): the web server's pass (the app's routes over the USB link; no WiFi
-// in the main image since 2.0), and the heartbeat lines no task owns
-// ([stk], [can2], [media], [hb]).
+// task): the commits of the panel menu and the screens, the failed-alloc
+// report, and the heartbeat lines no task owns ([stk], [can2], [media], [hb]).
 namespace App
 {
     namespace NetHooks

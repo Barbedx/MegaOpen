@@ -10,7 +10,7 @@ import kotlin.math.round
  * A raw reply cut and shown as DDT4all does (docs/design/can-architecture.md §2.5). Bits are DDT's:
  * byte 1 is the reply's first (the positive SID); a big-endian item's bit 0 is its first byte's
  * MSB, a little-endian item's bit 0 the LSB of its bytes taken in reverse (the UCH's flags: byte 6
- * bit 4 = mask 0x10, as the firmware's `decode2114`). value = (raw · step + offset) / divideby.
+ * bit 4 = mask 0x10). value = (raw · step + offset) / divideby.
  * Pure: DdtDecodeTest.
  */
 object DdtDecode {

@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The board on the head unit's USB (docs/design/usb-link.md), the only way to it since 2.0. -->
+    <!-- The board on the head unit's USB (docs/design/usb-link.md), the only way to it. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Налаштування › Оновлення (ui/settings/pages/UpdatesPage, update/UpdateRunner): пакет P03. -->
+<!-- Налаштування › Оновлення (ui/settings/pages/UpdatesPage, update/UpdateRunner). -->
 <resources>
     <string name="update_app">Апка %1$s</string>
     <string name="update_board">Плата %1$s</string>

@@ -27,7 +27,7 @@ sealed interface Dest {
         override val path get() = Section.Car.id
     }
 
-    /** «Порівняти» from «Машинка»: A | B and the grid of scenes × presets (graphics G5). Back: the car. */
+    /** «Порівняти» from «Машинка»: A | B and the grid of scenes × presets. Back: the car. */
     data object CarCompare : Dest {
         override val section get() = Section.Car
         override val path get() = Section.Car.id + "/" + COMPARE
@@ -114,7 +114,7 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     /** «Огляд»: which block sets and in which order. */
     OverviewSets("overview"),
     Updates("updates"),
-    /** «Хмара» (docs/design/cloud-sync.md): what the board keeps on GitHub, the app's file too. */
+    /** «Хмара»: what the app keeps on GitHub (ui/settings/pages/CloudPage). */
     Cloud("cloud"),
     /** «Маршрут з телефону» (docs/design/share-route.md): a route shared on the phone opens in the navigation app. */
     ShareRoute("share-route"),
@@ -145,6 +145,6 @@ enum class ServicePage(val id: String) {
     Snapshot("snapshot"),
     /** «Мікрофон і голос»: the microphone tests and the voice-assistant snapshot (voice/VoiceDiag). */
     Voice("voice"),
-    /** «Тест графіки»: the demo drive through presets × scenes, gfx-report.json and pictures (G3). */
+    /** «Тест графіки»: the demo drive through presets × scenes, gfx-report.json and pictures. */
     GfxTest("gfx-test"),
 }

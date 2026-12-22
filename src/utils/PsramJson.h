@@ -3,8 +3,8 @@
 #include <esp_heap_caps.h>
 
 // An ArduinoJson allocator that puts a document's pools in PSRAM, internal
-// RAM when there is none (heap_caps_free frees either). For documents built
-// beside a TLS job, where the internal heap is what the handshake needs.
+// RAM when there is none (heap_caps_free frees either). Keeps large
+// documents out of the internal heap.
 struct PsramJson final : ArduinoJson::Allocator {
     static constexpr uint32_t kPs = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     static constexpr uint32_t kIn = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;

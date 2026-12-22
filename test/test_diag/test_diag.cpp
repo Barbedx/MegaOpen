@@ -69,10 +69,10 @@ void test_the_board_asks_only_10_c0_and_17_ff_00_of_the_engine()
 {
     const uint8_t dtc[] = {0x17, 0xFF, 0x00};
     TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, dtc, 3));
-    // its session (owner, form #412: boot 2155's S3000 answers 7F 17 80 without it)
+    // its session (boot 2155's S3000 answers 7F 17 80 without it)
     const uint8_t ses[] = {0x10, 0xC0};
     TEST_ASSERT_TRUE(Diag::allowed(ENG_REQ, ses, 2));
-    // the 1.x reads are the app's now: no 21 xx, no other session, no tester, nothing that writes
+    // no 21 xx, no other session, no tester, nothing that writes
     for (int p = 0; p < 256; ++p) { const uint8_t r[] = {0x21, (uint8_t)p}; TEST_ASSERT_FALSE(Diag::allowed(ENG_REQ, r, 2)); }
     for (int p = 0; p < 256; ++p) {
         const uint8_t r[] = {0x10, (uint8_t)p};
@@ -256,8 +256,7 @@ void test_trigger_at_most_max_reads_a_boot_and_drop()
     TEST_ASSERT_EQUAL(0, d.reads());
 }
 
-// ---- the stop-frame's ISO-TP, as the one IsoTp gives it (pinned 2026-12-14
-// for the 1.x reads, kept for the one read the board still makes).
+// ---- the stop-frame's ISO-TP, as Diag::IsoTp gives it
 
 void test_pin_a_reply_over_the_room_is_bad_and_gets_no_flow_control()
 {
@@ -354,8 +353,8 @@ void test_pin_it_reads_only_its_reply_id_and_flows_to_its_own()
 // The car, 2026-12-15, boot 2151 (blackbox dump 8, CAN A): the ignition at
 // 656.6 s, cranking at 656.8, running at 657.4 with 0x551 byte 3 = 0x64 (the
 // lamp bit 0x04 already up from the key); it stayed up the whole 7-min run.
-// The one read went at the crank -> run frame and timed out; nothing read the
-// codes again. Now a failed read waits GAP_MS and goes again while the flag stays.
+// The one read at the crank -> run frame can time out: a failed read waits
+// GAP_MS and goes again while the flag stays.
 void test_trigger_retries_a_failed_read_while_the_flag_stays_car_2151()
 {
     struct F { uint32_t t; uint16_t id; uint8_t d[8]; };

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сервіс › Тест графіки (car/gfx/GfxTest.kt): пакет G3. -->
+<!-- Сервіс › Тест графіки (car/gfx/GfxTest.kt). -->
 <resources>
     <string name="gfxtest_page">Тест графіки</string>
     <string name="gfxtest_note">Демо-їзда по всіх пресетах і сценах, по 10 с. Пише gfx-report.json і знімок кожного прогону; звіт і по знімку на пресет самі йдуть у Хмару через плату. Не вимикайте екран.</string>

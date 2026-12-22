@@ -1,7 +1,6 @@
 #pragma once
 
-// One hex digit to its value, -1 for anything else. Five copies used to
-// exist (the web routes, the car file, the pane picture, the release sums).
+// One hex digit to its value, -1 for anything else.
 // Pure: the host tests use it too.
 namespace Hex
 {

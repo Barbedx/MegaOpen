@@ -8,9 +8,8 @@ namespace MegaOpen
     static const char kGap[] = "   -   ";
     static constexpr uint8_t kGapLen = sizeof(kGap) - 1;
 
-    // The last byte of the buffer is never written, so it keeps its initial NUL.
-    // Written by the loop task only, but read by the web handler (/api/media);
-    // a racing strlen() can see torn text but can never run past the buffer.
+    // The last byte of the buffer is never written, so it keeps its initial NUL:
+    // a racing reader can see torn text but can never run past the buffer.
     static void copyBounded(char* dst, size_t cap, const char* src)
     {
         if (cap == 0) return;
@@ -27,7 +26,7 @@ namespace MegaOpen
 
     // Validated rather than copied: anything but four valid digits leaves the
     // clock unset, so a bad time shows no clock instead of a plausible 00:00.
-    // Accepts "1234" (firmware) and "12:34" (web console).
+    // Accepts "1234" and "12:34".
     void MediaScreen::setClock(const char* hhmm)
     {
         parseClock(hhmm);
@@ -110,8 +109,7 @@ namespace MegaOpen
     }
 
     // ---- the style and layout tables ----------------------------------------
-    // NVS and the web UI store ids, not indexes; /api/catalog serves these rows
-    // as they are. Order must match the enum.
+    // NVS stores ids, not indexes. Order must match the enum.
     static const UiName kStyles[] = {
         {"classic",  nullptr},
         {"minimal",  nullptr},
@@ -132,7 +130,7 @@ namespace MegaOpen
     static_assert(sizeof(kStyles) / sizeof(kStyles[0]) == MediaScreen::STYLE_COUNT,
                   "style names and the Style enum have drifted apart");
 
-    // The settings each layout reads, as the page's form. Text draws no style
+    // The settings each layout reads. Text draws no style
     // (compose() ignores it); only Menu carries the scroll-arrow byte.
     static constexpr UiField kStyle  = uiEnum("style", nullptr, "styles");
     static constexpr UiField kScroll = uiEnum("scroll", nullptr, "arrows");
@@ -677,7 +675,7 @@ namespace MegaOpen
     }
 
     // ---- 9. vu (animated) ---------------------------------------------------
-    // A fake level meter: there is no audio here (AMS carries metadata only).
+    // A fake level meter: there is no audio here (the sources carry metadata only).
     // A deterministic wobble seeded from time and title; still when paused.
     // ---- plain --------------------------------------------------------------
     // Title, artist, album, each on its own row; the album row uses the

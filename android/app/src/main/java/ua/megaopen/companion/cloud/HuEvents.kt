@@ -50,7 +50,7 @@ object HuEvents {
         say(startLine(BuildConfig.VERSION_NAME, me?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L,
             BuildConfig.DEBUG, log.device, log.run))
         scope.launch(Dispatchers.IO) { DeviceInfo.lines(ctx).forEach(say) }
-        // why the run before ended (21.12 19:30:25: a second start 76 s after the first, no crash line)
+        // why the run before ended
         lastExit(ctx)?.let(say)
         say(cloudLine(cloud.config))
         log.flushSoon()

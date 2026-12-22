@@ -89,7 +89,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /**
      * After a scene is built: how long it took, ms, all on the main thread (the engine, the materials,
      * the models' loading). Above 5 s an activity of the same process that gets a focus event meanwhile
-     * is not responding (seen on a cold emulator: 6.5 s, Findings 2026-12-16).
+     * is not responding (seen on a cold emulator: 6.5 s).
      */
     var onBuilt: ((Long) -> Unit)? = null
 
@@ -403,7 +403,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     /**
      * Out of sight on purpose (the door window parked at 1 x 1 px, alpha 0): no
      * frames at all, though the window system still calls the view visible.
-     * The loop ran there for the whole drive otherwise (audit 2026-12-12).
+     * The loop ran there for the whole drive otherwise.
      */
     var paused = false
         set(v) {

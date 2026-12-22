@@ -35,7 +35,7 @@ import ua.megaopen.companion.ui.shell.LocalNav
 import ua.megaopen.companion.ui.shell.SettingsPage
 
 /*
- * What every Settings page shares (package P04): the page's column, a group's heading, the
+ * What every Settings page shares: the page's column, a group's heading, the
  * write and the link to the Permissions page.
  */
 

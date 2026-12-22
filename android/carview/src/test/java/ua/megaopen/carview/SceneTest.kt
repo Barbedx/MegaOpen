@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * models.json "scene" (the WebView page's numbers) against Motion (Filament's): one change, both
+ * models.json "scene" (the PC viewer's numbers) against Motion (Filament's): one change, both
  * engines, or this fails.
  */
 class SceneTest {

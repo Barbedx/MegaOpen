@@ -274,7 +274,7 @@ object Mo {
     data class BbSlot(val slot: Int, val state: Int, val event: Int, val seq: Long, val boot: Long, val wall: Long,
                       val upMs: Long, val dataLen: Long, val crc32: Long) {
         val dumped: Boolean get() = state == BB_DUMPED
-        /** The event's name: eng181, eng551, menu, app, sleep (the car went to sleep: the ring before the power goes, #470). */
+        /** The event's name: eng181, eng551, menu, app, sleep (the car went to sleep: the ring before the power goes). */
         val eventName: String get() = when (event) { 1 -> "eng181"; 2 -> "eng551"; 3 -> "menu"; 4 -> "app"; 5 -> "sleep"; else -> "ev$event" }
         /** Bytes BB_PULL returns: the 64-byte header, then the data. */
         val pullLen: Long get() = BB_HEADER + dataLen
@@ -333,7 +333,7 @@ object Mo {
 
     /**
      * HELLO_ACK's payload as JSON: UTF-8 with bad bytes replaced (a board's name is its own
-     * bytes; 2.0-rc1 sent stack garbage there), and an empty object for a payload that is no JSON.
+     * bytes), and an empty object for a payload that is no JSON.
      */
     fun helloJson(p: ByteArray): JSONObject =
         try { JSONObject(String(p, Charsets.UTF_8)) } catch (e: Exception) { JSONObject() }

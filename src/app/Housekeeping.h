@@ -2,36 +2,29 @@
 #include <Arduino.h>
 
 // net_svc: everything that is neither a key nor the panel (docs/design/event-
-// tasks.md, Step 3). Priority 1 on core 0, with WiFi, lwIP and httpd, woken
-// every Plan::NET_PASS_MS (250 ms; 20 ms before 1.12). The heap is sampled
-// every 20 ms all the same, by an esp_timer that only samples (S7).
+// tasks.md, Step 3). Priority 1 on core 0, with lwIP and httpd, woken every
+// Plan::NET_PASS_MS. The heap is sampled every 20 ms all the same, by an
+// esp_timer that only samples (S7).
 //
-// It used to be the second half of loop(): the WiFi state machine, the
-// heartbeat (whose WiFi.SSID() and String work allocate) and the OTA
-// verdict (App::OtaTrial) all ran on the task that owns the panel, between two poll()s.
-// Here a slow WiFi call costs a late heartbeat line, not a late panel frame.
-//
-// The verdict moved with it, which is what makes it honest: it now runs on a
-// different task from the loop, so a hung loop (a critical task in the
-// registry) is seen as late and the trial does not confirm. On the loop it
-// could only ever see itself alive.
+// It runs apart from the loop, so a slow call here costs a late heartbeat
+// line, not a late panel frame.
 //
 // What is generic lives here: the pacing, the heap low-water sampling and its
-// [win] line, the [task] line, and the verdict. What each line says about the
-// rest of the firmware comes from app/NetHooks through the hooks.
+// [win] line and the [task] line. What each line says about the rest of the
+// firmware comes from app/NetHooks through the hooks.
 namespace App
 {
     namespace Housekeeping
     {
         struct Hooks {
-            // Every pass (Plan::NET_PASS_MS): the web server (ElegantOTA).
+            // Every pass (Plan::NET_PASS_MS): the panel menu's and screens' commits.
             void (*web)(uint32_t nowMs) = nullptr;
-            // Every pass: the WiFi state machine.
+            // Every pass: the failed-alloc report.
             void (*wifi)(uint32_t nowMs) = nullptr;
             // Every 10 s, after [win] and [task]: the heartbeat lines that have
             // no other owner.
             void (*beat)(uint32_t nowMs) = nullptr;
-            // Once a minute, and on the first pass: the String-heavy [net] line.
+            // Once a minute, and on the first pass.
             void (*beatSlow)(uint32_t nowMs) = nullptr;
             // At each new [win] minimum: what was going on (the CTX_* bits),
             // for `[win] ... at=<ms> ctx=http`. Plain reads of flags and counters only:
@@ -42,8 +35,7 @@ namespace App
             CTX_HTTP = 1u << 1,   // httpd is serving a request
         };
 
-        // Creates net_svc. Critical: it serves the web, which is how the next
-        // OTA arrives, and it now gives the verdict.
+        // Creates net_svc. Critical.
         void start(const Hooks& h);
 
         TaskHandle_t task();

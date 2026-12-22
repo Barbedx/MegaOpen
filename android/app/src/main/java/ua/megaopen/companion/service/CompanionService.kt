@@ -123,8 +123,8 @@ class CompanionService : LifecycleService() {
                     val real = f.source != "demo" && !f.byHand
                     if (real && DoorWindow.wanted(mode, shownCar, f.state.speedKmh)) doors.update(f.state) else doors.dismiss()
                 }
-                // Why it would not come up, said once per change into the board's log (the owner:
-                // "the overlay does not always start"): the record that leaves the car.
+                // Why it would not come up, said once per change into the board's log: the record that
+                // leaves the car.
                 val why = DoorWindow.whyNot(mode, AlertWindow.allowed(this@CompanionService),
                     f.source != "demo" && !f.byHand, shownCar, f.state.speedKmh)
                 if (why != doorWhy) {
@@ -221,8 +221,7 @@ class CompanionService : LifecycleService() {
     /**
      * Foreground as a connected device, plus every type whose permission is granted:
      * the microphone (Android 11+ gives a background app's Visualizer only silence
-     * otherwise; 1.20.4 on the car: the Home check heard the music, the service sent
-     * no beat) and the location (the GPS track, gps/GpsRecorder: a while-in-use grant
+     * otherwise, and there is no beat) and the location (the GPS track, gps/GpsRecorder: a while-in-use grant
      * reaches a service only through this type). Android 14 refuses these types from
      * the background (a boot start): then the widest set it takes, down to the
      * connected device alone, until [retype] (the app on screen, a grant).

@@ -1,14 +1,14 @@
 package ua.megaopen.companion.canview
 
 /**
- * «Фонове читання» (docs/design/can-architecture.md §2.5, step 10a): what the car's CAN is read for,
- * one row per source of the app's poller (diag/poll, since 2.0). Pure: SourcesTest.
+ * «Фонове читання» (docs/design/can-architecture.md §2.5): what the car's CAN is read for,
+ * one row per source of the app's poller (diag/poll). Pure: SourcesTest.
  */
 object Sources {
     /** The ids the app has words for; any other is shown as the board says it. */
     const val BROADCAST = "broadcast"
     const val CLIMATE = "climate"
-    /** The other blocks (the board's src/diag/Blocks.h): `blk_<key>`, all off by default. */
+    /** The blocks' keys (diag/poll/PollConfig.Blocks): sources `blk_<key>`. */
     val BLOCKS = listOf("abs", "dae", "cluster", "climate", "uch", "roof", "upc", "escl", "airbag", "fpa", "gearbox", "lpg")
     val KNOWN = listOf(BROADCAST, CLIMATE, "indicators", "engine_stop", "engine_watch", "blk_engine", "ddt_watch") + BLOCKS.map { "blk_$it" }
 

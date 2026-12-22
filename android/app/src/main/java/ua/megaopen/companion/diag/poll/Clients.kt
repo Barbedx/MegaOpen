@@ -11,7 +11,7 @@ import ua.megaopen.companion.diag.FaultWords
 import java.text.Normalizer
 
 /**
- * One source of the app's poller (what the board's CarDiag did before 2.0): a small state machine
+ * One source of the app's poller: a small state machine
  * the [PollScheduler] asks for its next request ([due], which changes nothing) and tells the
  * reply ([done]). Each keeps its own pace, gaps and back-off; the scheduler keeps one request in
  * flight. Pure: PollClientsTest.
@@ -171,8 +171,8 @@ class ClimateClient(
         if ((!on || !session) && inSes) return CLOSE   // back to the default session
         if (!on) return null
         if (now < backoffUntil) return null
-        // it moved off after the cabin read: no session now, the pass ends (mo-4580 2026-12-21 19:58:34-20:11:15:
-        // 8 700 `10 C0` / `10 81` pairs, the step left pending opened what the line above closed)
+        // no session wanted now (switched off, or waiting after a refused `10 C0`) and none open: the
+        // pass ends, or the step left pending would open what the line above closed
         if (step == 1 && !inSes && !wantSes(now)) endPass(now)
         if (step == 1) return if (inSes) R90 else OPEN
         if (step == 2) return extraOut
@@ -357,7 +357,7 @@ class IndicatorsClient(
 /**
  * The engine watch (S3000, 0x7E0, in its `10 C0` session: [EngineSession], shared with the
  * engine's codes; `3E 01` between reads): a cycle of `21 A0`, `21 A1`, `21 A2` every interval
- * (owner 2026-12-17, #458: the three at 4 Hz or more; the interval counts from the cycle's
+ * (owner 2026-12-17: the three at 4 Hz or more; the interval counts from the cycle's
  * start, 250 ms by default), the three one after another, each [GAP_MS] after the reply before
  * it (one request out: never faster than the S3000 answers); then, in the time the cycle has
  * left, `21 A6` when due and the next of the file's other `21 xx` reads (what does not fit goes
@@ -477,7 +477,7 @@ class EngineWatchClient(
 
     /** A read at [now] fits in this cycle: its reply is expected before the next cycle starts. */
     private fun fits(now: Long): Boolean = now + (lastReplyMs ?: 0L) + GAP_MS < cycleAt + pace(now)
-    // the start window: A6 after the three every third cycle as before (a misfire at the start), spare time or not
+    // the start window: A6 after the three every third cycle (a misfire at the start), spare time or not
     private fun misfireNow(start: Boolean, now: Long) = misfireDue && (start || misfireWait >= LATE_CYCLES || fits(now))
     private fun restNow(start: Boolean, now: Long) = restDue && !start && (restWait >= LATE_CYCLES || fits(now))
 
@@ -617,7 +617,7 @@ class EngineWatchClient(
         const val RUNNING_RPM = 400.0
         /** Read every cycle: the general frame (battery, pressures, boost), the injection, the throttle. */
         val HEAD = listOf("21A0", "21A1", "21A2")
-        /** The OBD misfire frame: its flags by cylinder ([misfire], task #452). */
+        /** The OBD misfire frame: its flags by cylinder ([misfire]). */
         const val MISFIRE = "21A6"
         /** A6 every this many cycles (A0/A1/A2 lose ~7 %, not a fifth) ... */
         const val MISFIRE_EVERY = 3L
@@ -925,7 +925,7 @@ class BlockClient(
         c + (name(c)?.let { " $it" } ?: "") + " (" + codes.indices.filter { codes[it] == c }.joinToString(" ") { "%02X".format(statuses.getOrElse(it) { 0 }) } + ")"
     }
 
-    /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
+    /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur»). */
     fun name(c: String): String? {
         val car = block()?.names?.get(c)?.ifBlank { null }
         if (car != null && def.more.isEmpty()) return car
@@ -944,7 +944,7 @@ class BlockClient(
 
         /**
          * A code there now this long, read after read, is a fault on the overview's line even with no
-         * lamp (owner, form #514): `2502` comes and goes by itself (21.12 19:29:40-19:40:35 driving).
+         * lamp (owner, form #514): `2502` comes and goes by itself.
          */
         const val LONG_MS = 120_000L
         /** After failures the interval is doubled this many times at most ... */
@@ -960,8 +960,8 @@ class BlockClient(
 
 /**
  * The values read constantly («Читати постійно» in the «Діагностика» tab; the DDT watch of
- * can-architecture §2.5, in the app now): each row of [rows] read at its own
- * pace (>= 500 ms), the value cut out of the reply as the board's DdtWatch did and set as the
+ * can-architecture §2.5): each row of [rows] read at its own
+ * pace (>= 500 ms), the value cut out of the reply and set as the
  * row's signal. A refused or 3x unanswered row is parked until the watch is switched on again.
  */
 class DdtWatchClient(private val rows: () -> List<WatchRow.Row>) : PollClient(PollConfig.DDT_WATCH, null) {

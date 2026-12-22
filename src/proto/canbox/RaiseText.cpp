@@ -28,7 +28,7 @@ namespace Canbox
     // One UTF-16 code unit -> UTF-8 bytes in out (up to 3), or 0 to drop it.
     // Latin Extended-A folds to its base letter here; everything else (Cyrillic
     // above all) stays as UTF-8 for the display layer's transliteration and for
-    // the web, which shows it as is. Surrogate halves (emoji) are dropped.
+    // the app, which shows it as is. Surrogate halves (emoji) are dropped.
     static uint8_t foldWide(uint16_t u, char* out)
     {
         if (u < 0x20)  return 0;                       // controls, including the NUL pad

@@ -89,7 +89,7 @@ class RenScanHostTest {
     }
 
     /**
-     * 2.0.2: the tab reads and clears faults, nothing else. The page lists no command (actuator
+     * The tab reads and clears faults, nothing else. The page lists no command (actuator
      * tests, resets, configuration, the VIN write) while the app answers false here; what the page
      * does with the answer is android/renscan/tests/offer.test.ts.
      */

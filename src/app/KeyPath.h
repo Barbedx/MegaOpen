@@ -22,8 +22,8 @@
 
 // Every key object and what the keys and scan tasks run on them
 // (docs/design/event-tasks.md, Step 2): the engine, the matrix map and its
-// scanner, the sinks (UART, USB HID, the ladder, the BLE proxies), the gesture
-// rules' engine and filter, the panel's keys, the web's staged edits, and the
+// scanner, the sinks (UART, USB HID, the ladder), the gesture rules' engine
+// and filter, the panel's keys, the web's staged edits, and the
 // keys task's hooks (KeysTask.h stays the generic task). Everyone else posts
 // to the KeyBus or stages.
 namespace App

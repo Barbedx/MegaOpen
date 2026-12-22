@@ -12,7 +12,7 @@ void tearDown() {}
 
 // The calibration screen is looked at on glass pixel by pixel, so the board
 // must send exactly the pictures the previewer shows: golden.h is the
-// previewer's (web/preview/genpics.js, written by tools/gen_screens.mjs).
+// previewer's (written by tools/gen_screens.mjs).
 
 void test_the_board_draws_the_previewers_calibration_pictures(void)
 {

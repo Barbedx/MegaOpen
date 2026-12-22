@@ -1,6 +1,6 @@
 // What the ECUs answered, read back from the CAN ring: the app's diagnostic reads (Companion's
 // poller, RenScan) go over the same bus, so their requests and replies are in the ring as ISO-TP
-// frames, at the rate they were asked (docs/web-diag/LOG-AUDIT.md W8, #458: the one copy of them;
+// frames, at the rate they were asked (docs/web-diag/LOG-AUDIT.md W8: the one copy of them;
 // Companion writes no values). Reassembled here and cut by DDT as Companion's ddt/DdtDecode.kt
 // does: data/ddt.json (tools/gen_webdiag_ddt.py) holds each of the car's ECUs (Companion's
 // DdtIdent.CAR) with its file's `21 xx` reads. Byte 1 is the reply's 0x61; a big-endian item's
@@ -131,7 +131,7 @@ export class DiagRing {
             this.reads.push({ t, lane: "dtc", kind: records.length ? "dtc" : "dtc0", records,
                               text: "S3000: " + (list || "кодів немає") });
         }
-        // the other blocks' 17 FF 00 (Companion reads them standing since 2026-12-22): a read each, no `records`
+        // the other blocks' 17 FF 00 (Companion reads them by event; the climate's and the UCH's on an interval): a read each, no `records`
         // (the health card's codes are the engine's)
         if (CODE_ECUS[id] && r[0] === 0x57 && r.length >= 2 + 3 * r[1]) {
             const list = [];

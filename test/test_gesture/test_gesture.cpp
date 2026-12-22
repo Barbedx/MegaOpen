@@ -242,9 +242,8 @@ static void test_three_taps_inside_the_window_fire_and_mute_nothing()
     TEST_ASSERT_EQUAL(0, g_outN);
 }
 
-// valid() accepts up to 10 taps, so the hold must keep 9 of them: at 12
-// events a 10-tap macro overflowed on tap 7, replayed its taps in a burst and
-// never fired.
+// valid() accepts up to 10 taps, so the hold must keep 9 of them: a smaller
+// hold overflows, replays the taps in a burst and never fires.
 static void test_the_longest_valid_sequence_fires_and_mutes_nothing()
 {
     GestureEngine m; reset(m); armSequence(m, 10, 500, true);
@@ -439,7 +438,7 @@ static void test_a_hold_macro_re_arms()
     TEST_ASSERT_EQUAL(2, m.fired());
 }
 
-// ---- validity, which is what the page shows next to each row ---------------
+// ---- validity ---------------
 
 static void test_a_combo_needs_two_distinct_holdable_keys()
 {
@@ -503,9 +502,9 @@ static void test_the_names_round_trip()
     TEST_ASSERT_EQUAL_STRING("key", effectName(Effect::KeyCode));
 }
 
-// ---- one task, a staged table (Step 2) ---------------------------------------
-// The engine has no lock any more: the keys task is its only caller, and the
-// web edits a GestureTable that the keys task swaps in with setTable().
+// ---- one task, a staged table ---------------------------------------
+// The engine has no lock: the keys task is its only caller, and a staged
+// GestureTable is swapped in with setTable().
 
 static void test_a_new_table_keeps_each_rows_fire_count()
 {
@@ -516,8 +515,8 @@ static void test_a_new_table_keeps_each_rows_fire_count()
 
     GestureTable t;
     m.table(t);
-    t.m[0].code = 0x08;                     // an edit from the page
-    t.m[0].fires = 99;                      // whatever the page had: not configuration
+    t.m[0].code = 0x08;                     // an edit
+    t.m[0].fires = 99;                      // whatever the editor had: not configuration
     m.setTable(t);
     TEST_ASSERT_EQUAL(0x08, m.at(0).code);
     TEST_ASSERT_EQUAL(1, m.at(0).fires);

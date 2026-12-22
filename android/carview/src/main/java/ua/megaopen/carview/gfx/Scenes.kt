@@ -48,7 +48,7 @@ data class SceneDef(
     /** Added to the preset's bloom (clamped 0…1); a bloom of 0 stays off. */
     val bloomBias: Float,
 ) {
-    /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama (G2) or null. Rotation in degrees about Y. */
+    /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama or null. Rotation in degrees about Y. */
     data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
 
     data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
@@ -68,7 +68,7 @@ data class SceneDef(
         override fun hashCode() = ((mode.hashCode() * 31 + color.contentHashCode()) * 31 + tall.contentHashCode()) * 31 + horizon.contentHashCode()
     }
 
-    /** [kind]: "road" (road.glb, today's); [roughness] null: the model's own; [mirror]: the floor may reflect the car. */
+    /** [kind]: "road" (road.glb); [roughness] null: the model's own; [mirror]: the floor may reflect the car. */
     data class Floor(val kind: String, val roughness: Float?, val mirror: Boolean)
 
     /** Filament's height fog; its colour is the background's. */

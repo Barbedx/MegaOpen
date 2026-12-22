@@ -253,7 +253,7 @@ internal class SceneRig(
         /**
          * Floor kinds of scenes.json: linear base colour, alpha (how much of the mirrored car shows
          * through when the scene has `mirror`), roughness (the scene's `roughness` wins). "road" is
-         * road.glb's own asphalt (tools/carview_assets.js), today's look.
+         * road.glb's own asphalt (tools/carview_assets.js).
          */
         val FLOORS: Map<String, FloatArray> = mapOf(
             "road" to floatArrayOf(0.010f, 0.011f, 0.013f, 0.90f, 0.9f),

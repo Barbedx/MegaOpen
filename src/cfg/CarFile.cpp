@@ -15,11 +15,9 @@ namespace CarFile
 
         // A char[N] member of a const struct reaches ArduinoJson as a `const char
         // (&)[N]`, which 7.x takes for a string literal: the document keeps the
-        // POINTER (StringAdapter<const char(&)[N]>, "static"), and the car
-        // document (CarStore, alive for the whole boot) reads freed memory once
-        // the struct is gone: 1.6.9 put the formulas in that way, 1.7.0's first
-        // bench boot wrote sixteen garbage rule names. Through a plain pointer
-        // the text is copied (test_carfile: the document owns its strings).
+        // POINTER (StringAdapter<const char(&)[N]>, "static") and reads freed memory
+        // once the struct is gone. Through a plain pointer the text is copied
+        // (test_carfile: the document owns its strings).
         const char* copied(const char* s) { return s; }
     }
 
@@ -198,8 +196,8 @@ namespace CarFile
             for (JsonObjectConst o : a) there |= !strcmp(o["name"] | "", Vehicle::RuleSet::DOOR_OPEN);
             if (!there && a.size() < Vehicle::RuleSet::MAX_ROWS) ruleRowTo(a.add<JsonObject>(), Vehicle::RuleSet::doorOpen());
         }
-        // 5: the handbrake row as the factory wrote it up to 2.0.2 (#317: a
-        // gear going in) is the factory's new one (#447) at the same speed.
+        // 5: the handbrake row as the factory wrote it up to 2.0.2 (a
+        // gear going in) is the factory's new one at the same speed.
         if (v < 5 && car["formulas"].is<JsonArray>()) {
             const JsonArray rows = car["formulas"].as<JsonArray>();
             for (JsonObject o : rows) {

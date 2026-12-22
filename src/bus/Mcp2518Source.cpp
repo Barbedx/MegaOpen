@@ -71,7 +71,7 @@ bool Mcp2518Source::start(uint32_t nowMs)
     stop();
     ACAN2517FDSettings s(ACAN2517FDSettings::OSC_40MHz, Bus::TxGate::BITRATE, DataBitRateFactor::x1);
     // Listen-only, the board's way on the car bus. Normal mode (classic 2.0B)
-    // only for the diagnostic read the owner switched on (setTransmit()).
+    // only while CarDiag has something to send (setTransmit()).
     s.mRequestedMode = _tx ? ACAN2517FDSettings::Normal20B : ACAN2517FDSettings::ListenOnly;
     // The car bus runs ~1500 frames/s; 256 is ~170 ms of slack against a
     // stalled car task, and the chip's own FIFO is behind that.
@@ -131,8 +131,8 @@ void Mcp2518Source::service(uint32_t nowMs)
 {
     // Normal mode watched every ERR_CHECK_MS: the transmit error counter past
     // the warning level (96), error passive or bus off is a bus our frames
-    // trouble: back to listen-only at once, and latched until the owner
-    // switches the read on again. A dead controller, too.
+    // trouble: back to listen-only at once, and latched until clearTxFault().
+    // A dead controller, too.
     if (_tx && (uint32_t)(nowMs - _txCheckAtMs) >= ERR_CHECK_MS) {
         _txCheckAtMs = nowMs;
         const uint32_t trec = _live ? g_can.errorCounters() : 0;

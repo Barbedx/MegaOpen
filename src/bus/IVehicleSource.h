@@ -11,7 +11,7 @@
 //   TwaiVehicleSource  env:direct (no panel): frames the TWAI owner hands over
 //
 // Every method runs on the car task, which owns whatever is behind the source
-// (an SPI chip, a UART), so none of it needs a lock. Nothing here blocks.
+// (an SPI chip, a ring), so none of it needs a lock. Nothing here blocks.
 struct IVehicleSource {
     struct Stats {
         uint32_t frames  = 0;   // handed to the car task since boot
@@ -26,8 +26,8 @@ struct IVehicleSource {
     // start; the source logs why, and may retry from service().
     virtual bool begin() = 0;
 
-    // Every wake, before drain(): whatever is not a frame (a rate search, a
-    // link greeting, a retry).
+    // Every wake, before drain(): whatever is not a frame (a retry, a status
+    // check).
     virtual void service(uint32_t nowMs) { (void)nowMs; }
 
     // Up to `max` frames into `out`; how many. `max` back means there may be
@@ -38,7 +38,7 @@ struct IVehicleSource {
     // car task polls it every 2 ms.
     virtual bool notifies() const { return false; }
 
-    // The bus rate when known (the capture file header says it), else 0.
+    // The bus rate when known, else 0.
     virtual uint32_t bitrate() const { return 0; }
 
     virtual Stats stats() const = 0;

@@ -11,11 +11,11 @@ import ua.megaopen.companion.car.Sig
  *
  *  - refuel: `fuel_level` (0x5C5, the cluster's litres) up by [FUEL_MIN_L] or more, each side the
  *    median of the running readings ([FUEL_WINDOW_MS] before the stop, the [SETTLE_MS] after the
- *    start): the raw level swings 46-59 L around 51 while driving (mo-4580 boot 2155, #467), so
- *    one reading each side found refuels nobody made (16.12: 50->55, 51->55);
+ *    start): the raw level swings 46-59 L around 51 while driving (mo-4580 boot 2155), so
+ *    one reading each side found refuels nobody made;
  *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-8, [OilLevel]) up by [OIL_MIN_STEPS] or more:
  *    one step is the hot-vs-cold reading (16.12 16:09 1->0 hot, 17.12 0->1 after the night, no
- *    top-up: owner, #467).
+ *    top-up: owner).
  *    Not compared with the cluster yet (docs/BACKLOG.md 2026-11-30): the card asks, never assumes;
  *  - service: `service_km` (0x715 b5, x150 km) up by [SERVICE_MIN_KM] or more: the counter was
  *    reset. Also caught while the engine runs (a reset done with it running).

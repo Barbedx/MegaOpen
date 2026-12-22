@@ -1,5 +1,5 @@
 // Drives and what happened in them, from the series. The drive's bounds and the refuel rule are
-// Companion's (android/.../latest/Trip.kt: TripWatch, EventWatch; f75a3897) and
+// Companion's (android/.../latest/Trip.kt: TripWatch, EventWatch) and
 // tools/latest_from_logs.py's, so a drive here is the same drive as on LATEST.md.
 
 export const SAMPLE_MS = 2000, RPM_ON = 400, SPEED_ON = 3, STILL_MS = 5 * 60000;

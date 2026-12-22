@@ -15,7 +15,7 @@ void setUp() {}
 void tearDown() {}
 
 // The firmware knows a head-unit protocol only through Canbox::Protocol and
-// Canbox::Emitter (docs/design/rules.md, slice 0): a second protocol is a
+// Canbox::Emitter (docs/design/rules.md): a second protocol is a
 // module with its own fields, messages, settings and frame, and the field
 // map, FieldView, HuConfig and the settings registry work on it unchanged.
 // The stub has a one-byte frame and one message.
@@ -331,7 +331,7 @@ void test_raise_112_through_the_interface_sends_the_same_bytes()
     TEST_ASSERT_EQUAL_UINT8(3, d.tuningAs<Tuning>().histLen);
     TEST_ASSERT_EQUAL_UINT8(0, d.tuningAs<Tuning>().titleCmd);
     TEST_ASSERT_FALSE(p.tuningFromBlob(d.tuning, blob, sizeof(v1)));   // version 2 with layout 1's length
-    // 0x28 is one message (1.7.2): no form blocks a field.
+    // 0x28 is one message: no form blocks a field.
     TEST_ASSERT_NULL(p.messageBlocked(Rav4Emitter::MSG_CLIMATE, c));
     TEST_ASSERT_NULL(p.messageBlocked(Rav4Emitter::MSG_SPEED, c));
 }

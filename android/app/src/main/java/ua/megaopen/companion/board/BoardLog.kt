@@ -11,8 +11,8 @@ import kotlinx.coroutines.launch
  * The app's lines go to its own log only ([tee], cloud/HuLog: `hu-XXXXXX/<day>/<run>/`), whole and
  * stamped to the millisecond. The board's log gets one `[app]` line a connection (`POST
  * /api/app/info`): which app it is and where its log is ([hello]), so a reader of the board's log
- * finds the other half (#458, LOG-AUDIT R1: every line was written twice, the board's copy cut
- * to 200 characters).
+ * finds the other half. Lines are not copied into the board's log: each would be written twice,
+ * and the board cuts them to 200 characters.
  */
 class BoardLog(scope: CoroutineScope, private val connection: BoardConnection) {
     /** Every line said, board or none: the app's own log (cloud/HuLog). */

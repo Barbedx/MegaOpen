@@ -79,7 +79,7 @@ namespace Cfg
                 drop(s, {"mediaScr", "carScr"});
             }
 
-            // v8 -> v9 (#330): the track splash gets its own «where»
+            // v8 -> v9: the track splash gets its own «where»
             // ("splMode", Cfg::SplashMode). Before, "splashMs" 0 meant off and
             // any other value showed it whenever now-playing's layout was a
             // narrow one ("medLay" info or text: then also over the car

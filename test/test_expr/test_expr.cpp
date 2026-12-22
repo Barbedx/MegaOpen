@@ -6,7 +6,7 @@
 void setUp() {}
 void tearDown() {}
 
-// The formula language (src/vehicle/Expr.h): what the owner types on the page
+// The formula language (src/vehicle/Expr.h): what the owner types
 // for a user signal, a rule's condition, a head-unit binding.
 using namespace Expr;
 

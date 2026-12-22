@@ -48,7 +48,7 @@ static void test_no_ticket_is_never_a_key()
 }
 
 // Poster and owner on two threads, the owner sometimes first: every ticket is
-// reported exactly once. One key in flight at a time (a person at a web page
+// reported exactly once. One key in flight at a time (a person
 // posts no faster), so the slots are never all taken.
 static void test_racing_poster_and_owner_report_each_key_once()
 {

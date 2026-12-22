@@ -5,7 +5,7 @@
 #include "diag/EngStop.h"
 
 // CAN A's scheduler (src/diag/Scheduler.h): priority, one request in flight,
-// the app's hold, the lease, the gates, the bucket. 2.0: two kinds of client,
+// the app's hold, the lease, the gates, the bucket. Two kinds of client,
 // the app's ports (Diag::Obd::check) and the board's stop-frame (Diag::allowed:
 // 17 FF 00 to 0x7E0 only).
 

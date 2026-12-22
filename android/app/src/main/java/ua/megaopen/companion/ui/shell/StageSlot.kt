@@ -7,7 +7,7 @@ package ua.megaopen.companion.ui.shell
  * NavHost cross-fades two screens. [None]: no scene, its drawing loop stands still.
  *
  * The rule: overview — [Side] (scene on the left, cards on the right) on a rail, [Under] on a
- * bar; car — [Full]; car › compare — [None] (its tiles are its own views, graphics G5); Settings ›
+ * bar; car — [Full]; car › compare — [None] (its tiles are its own views); Settings ›
  * car look, graphics and graphics › manual — [Side] on the right on a rail, [Top] on a bar (the
  * graphics pages' live preview, surface `side`); Service › car by hand — [Top]; every other page — [None].
  *

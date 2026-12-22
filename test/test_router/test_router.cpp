@@ -65,7 +65,7 @@ static void test_mode_strings_round_trip()
     TEST_ASSERT_EQUAL_STRING("app",  MediaRouter::modeStr(MediaRouter::Mode::App));
 }
 
-// Junk, and the iPhone's old "ams" (no Bluetooth since 2.0), land on the head unit.
+// Junk, and "ams" (no Bluetooth), land on the head unit.
 static void test_junk_and_null_fall_back_to_the_head_unit()
 {
     TEST_ASSERT_EQUAL(MediaRouter::Mode::Hu, MediaRouter::modeFromStr("ams"));

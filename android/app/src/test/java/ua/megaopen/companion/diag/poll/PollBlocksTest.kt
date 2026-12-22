@@ -88,7 +88,7 @@ class PollBlocksTest {
 
     /**
      * The settings store asynchronously: poll.json keeps its «on» until they show every switch
-     * moved, so an app stopped in between loses nothing (review 2026-12-17).
+     * moved, so an app stopped in between loses nothing.
      */
     @Test fun theFileKeepsItsSwitchesUntilTheSettingsHoldThem() {
         val file = PollConfig(on = mapOf("indicators" to true, "engine_watch" to false))

@@ -27,7 +27,7 @@ namespace App
             TaskHandle_t s_task = nullptr;
 
             // Heap low-water marks per heartbeat window (ESP.getMinFreeHeap()
-            // is since boot). DMA free is separate: WiFi buffers live there.
+            // is since boot). DMA-capable free is kept apart.
             // `at` = when the free minimum was taken, `ctx` = what ran then
             // (Hooks::ctx), so a dip names its cause (stabilisation 1.12, S3).
             struct Win { uint32_t min, dma, big, at, ctx; };
@@ -67,7 +67,7 @@ namespace App
                 return w;
             }
 
-            // "job,http,ble1,join", or "-".
+            // "http", or "-".
             void ctxText(uint32_t c, char* out, size_t n)
             {
                 int k = 0;
@@ -125,7 +125,7 @@ namespace App
                     // Signed: the task may have beaten after `now` was read.
                     const int32_t age = (int32_t)(now - e->lastAliveMs);
                     char one[96];
-                    // `*` marks a critical task: its age gates the OTA verdict.
+                    // `*` marks a critical task: TaskLine::notable watches its age.
                     const int m = snprintf(one, sizeof(one), " %s%s:stk=%u,w=%u,busy=%uus,age=%ums",
                                            e->name, e->critical ? "*" : "", stk, (unsigned)dw,
                                            (unsigned)e->busyMaxUs, (unsigned)(age < 0 ? 0 : age));
@@ -180,8 +180,7 @@ namespace App
                     }
                     Tasks::beat(s_id, micros() - t0);
                     // To the next deadline: the heartbeat, the slow line, or
-                    // NET_PASS_MS for the web, WiFi and the verdict (S7; it
-                    // was 20 ms, for the heap sampling the timer does now).
+                    // NET_PASS_MS (S7).
                     const uint32_t after = millis();
                     int32_t wait = (int32_t)Plan::NET_PASS_MS;
                     const int32_t toBeat = (int32_t)(BEAT_MS - (after - beatAt));
@@ -247,10 +246,10 @@ namespace App
             // registered as its first 15 characters.
             static const char* const NAMES[] = {"nimble_host", "arduino_usb_eve", "arduino_events",
                                                 "usbd", "wifi", "tiT",
-                                                "elm"};            // ours, but gone with the adapter off
+                                                "elm"};            // ours, there only after the first ELM_OPEN
             for (const char* name : NAMES) {
                 // By name every time, never a kept handle: a task the core
-                // deletes (BLE or WiFi deinit) must not be read through one.
+                // deletes must not be read through one.
                 const TaskHandle_t h = xTaskGetHandle(name);
                 if (h) stackGuard(name, (uint32_t)uxTaskGetStackHighWaterMark(h));
             }

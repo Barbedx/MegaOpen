@@ -44,8 +44,8 @@ import ua.megaopen.companion.ui.toast
 /**
  * Settings › Alerts and voice (architecture §3.8): the voice (on, language, volume, the TTS
  * engine), what to say (each known alert: on, the phrase, ▶, the repeat), the notification
- * and the window over other apps. Copied from the old voice screen without the tyre check (Settings ›
- * Tyres) and without the permission button (a link to Settings › Permissions instead).
+ * and the window over other apps. The tyre check is on Settings › Tyres, the permission on
+ * Settings › Permissions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

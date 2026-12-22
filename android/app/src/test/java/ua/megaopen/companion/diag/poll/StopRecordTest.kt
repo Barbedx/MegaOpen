@@ -12,7 +12,7 @@ import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.link.Mo
 
 /**
- * The engine's stop read closely (#488), through the real scheduler and engine watch against a
+ * The engine's stop read closely, through the real scheduler and engine watch against a
  * small S3000: replies cut from the car's own (mo-4580 boot 2173, 2026-12-19 18:04).
  */
 class StopRecordTest {
@@ -237,7 +237,7 @@ class StopRecordTest {
         assertTrue(d.asked.last().second === d.other.req)
     }
 
-    /** The board's word that the key is off (#469: the car may sleep) ends it: nothing more is asked of the ECU for it. */
+    /** The board's word that the key is off (the car may sleep) ends it: nothing more is asked of the ECU for it. */
     @Test fun theKeyOffEndsIt() {
         val c = running()
         c.stopEngine(); c.run(3_000)

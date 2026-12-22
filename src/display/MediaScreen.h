@@ -40,8 +40,8 @@ namespace MegaOpen
         static const char* layoutName(Layout l);
         static Layout layoutFromName(const char* s);
 
-        // One row per layout for /api/catalog: id, name (nullptr: k.layout.*), and the
-        // settings it reads as the page's form fields.
+        // One row per layout: id, name (nullptr: k.layout.*), and the settings it
+        // reads, as form fields.
         struct LayoutRow {
             Layout         layout;
             const char*    id;
@@ -53,7 +53,7 @@ namespace MegaOpen
 
         // ---- styles: runtime-switchable, each a pure fn of (content, geometry, nowMs)
         // Animated styles repaint on their own (~14 frames each); the panel
-        // sustains ~5 screens/s, and main.cpp's repaint gate limits them.
+        // sustains ~5 screens/s, and the ui task's repaint gate limits them.
         enum class Style : uint8_t {
             Classic = 0,   // 12:34 > 1:23/3:45 [#-] / title / artist
             Minimal,       // clock only, then title and artist. Nothing that moves.
@@ -88,7 +88,7 @@ namespace MegaOpen
         void setStyle(Style s) { _style = (uint8_t)s < STYLE_COUNT ? s : Style::Classic; }
         Style style() const { return _style; }
 
-        // The name, not the number, is stored (web UI, NVS).
+        // The name, not the number, is stored (settings, NVS).
         static const char* styleName(Style s);
         static const char* styleTitle(Style s);      // nullptr: the page's k.style.*
         static Style styleFromName(const char* s);
@@ -102,7 +102,7 @@ namespace MegaOpen
 
         void setTitle(const char* s);
         void setArtist(const char* s);
-        // Only Flow draws it; often empty (the head unit never sends one).
+        // Often empty (the head unit never sends one).
         void setAlbum(const char* s);
         const char* album() const { return _album; }
 
@@ -118,7 +118,7 @@ namespace MegaOpen
         // "1234" or "12:34"; null, empty or anything not four digits clears it.
         void setClock(const char* hhmm);
         const char* clock() const { return _clockSet; }     // the time known, drawn or not
-        // One clock per view (#330): hidden while the pane beside the rows
+        // One clock per view: hidden while the pane beside the rows
         // shows a clock of its own; the time is kept and comes back with it.
         void setClockHidden(bool hidden);
         bool clockHidden() const { return _clockHidden; }
@@ -128,9 +128,9 @@ namespace MegaOpen
             _elapsed = elapsedSec; _duration = durationSec;
         }
 
-        // Whether the source reports play state and position. AMS does; the Raise
-        // UART head unit does not, so with false row 1 is the clock alone instead
-        // of a wrong `|| 0:00`.
+        // Whether the source reports play state and position. The app's media does;
+        // the Raise UART head unit does not, so with false row 1 is the clock alone
+        // instead of a wrong `|| 0:00`.
         void setHasTransport(bool on) { _hasTransport = on; }
         bool hasTransport() const { return _hasTransport; }
 
@@ -146,7 +146,7 @@ namespace MegaOpen
         uint16_t scrollMsTitle() const  { return _scrollMsTitle; }
         uint16_t scrollMsArtist() const { return _scrollMsArtist; }
 
-        // Both rows; what the stored setting and older API field mean.
+        // Both rows at once.
         void setScrollMs(uint16_t ms) { _scrollMsTitle = ms; _scrollMsArtist = ms; }
         // A new track restarts every marquee at its first character and holds it
         // there for MARQUEE_LEAD_MS. Without it the offset runs off the wall
@@ -195,7 +195,7 @@ namespace MegaOpen
                            uint8_t cols = COLS_DEFAULT) const;
 
         // Wrap over two rows (at a space if possible, else mid-word). False and
-        // nothing written if it does not fit. Used by the notification screen.
+        // nothing written if it does not fit.
         static bool wrapTwo(const char* s, uint8_t cols, char* a, char* b);
 
     private:

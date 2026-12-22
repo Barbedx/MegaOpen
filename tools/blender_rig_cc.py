@@ -271,7 +271,7 @@ def plate(name, at, facing, parent):
 
 
 bpy.context.view_layer.update()
-# measured on the source (tools/probe: the flats facing out): front y 85.8 in, z -10.5..-7.3; rear y -85.9 in, z -10..-3.5
+# measured on the source (the flats facing out): front y 85.8 in, z -10.5..-7.3; rear y -85.9 in, z -10..-3.5
 plate_F = plate("plate_F", B(0, 85.95, -8.9), 1, body)
 plate_R = plate("plate_R", B(0, -86.05, -6.6), -1, body)
 

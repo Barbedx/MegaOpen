@@ -8,7 +8,7 @@ class UartTx;
 
 // The one task that turns keys into output (docs/design/event-tasks.md, Step 2).
 // Priority 7 on core 1, above everything that renders: a key never waits for
-// a panel repaint, a BLE write, a web request or a telemetry frame.
+// a panel repaint, a web request or a telemetry frame.
 //
 // It owns KeyEngine dispatch, GestureEngine, the panel key mapping, the UART key
 // sink and its release table, USB HID and the resistive ladder. Everyone else
@@ -32,9 +32,8 @@ namespace App
             uint8_t  usbCls  = 0;        // FEATURE_USB_HID only
         };
 
-        // A learn hold on the resistive ladder, asked by the web. The keys task
-        // drives the rungs, so the page only posts this; it has already checked
-        // the rung exists, so it can answer 409 itself.
+        // A learn hold on the resistive ladder. The keys task drives the rungs, so
+        // others only post this, after checking that the rung exists.
         struct ResLearn {
             enum class Op : uint8_t { Action, Assert };
             Op       op     = Op::Action;

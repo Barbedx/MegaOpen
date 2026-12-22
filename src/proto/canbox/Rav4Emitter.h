@@ -6,30 +6,26 @@
 #include "FieldView.h"
 #include "Protocol.h"
 
-// Everything this firmware can tell a RAV4-profile head unit, on a schedule
-// (ARCHITECTURE.md §7.3). Portable: frames leave through a write callback, time
+// Everything this firmware can tell a RAV4-profile head unit, on a schedule.
+// Portable: frames leave through a write callback, time
 // arrives as nowMs, so the schedule is testable natively.
 //
-// A message is emitted only when its signals exist, decoded from CAN or pinned
-// by hand; pinning lets a unit be probed without any vehicle CAN.
+// A message is emitted only when its signals exist, decoded from CAN or pinned;
+// pinning lets a unit be probed without any vehicle CAN.
 //
-// A table: adding a message is a builder plus a row; the web UI picks it up.
+// A table: adding a message is a builder plus a row; /api/messages lists it.
 // The Emitter of Raise 112 (Raise112.cpp): the rest of the firmware sees it
 // only through Canbox::Emitter.
 namespace Canbox
 {
-    // Tuning::fuelUnit and tripUnit as the wire carries them, for /api/catalog.
+    // Tuning::fuelUnit and tripUnit as the wire carries them.
     struct UnitRow { uint8_t v; const char* name; };
     inline constexpr UnitRow FUEL_UNITS[] = {{2, nullptr}, {1, nullptr}, {0, "mpg"}};
     inline constexpr UnitRow TRIP_UNITS[] = {{2, nullptr}, {1, nullptr}, {0, nullptr}};
 
-    // Every value the protocol sources disagree on, settable from the web UI and
+    // Every value the protocol sources disagree on, a setting (raise.*),
     // persisted (they get resolved in a car). Defaults are the best-attested reading.
     struct Tuning {
-        // (Blob byte 1 was cmd28, the choice between two 0x28 forms, up to
-        // 1.7.1; one 12-byte frame carries both since 1.7.2. The byte stays 0
-        // so an OTA rollback reads the outside-temperature form.)
-
         // len 2, D1 = 0: the head unit's decoder reads D1 unconditionally (b7 =
         // bonnet), so with len 1 it reads the checksum byte there and shows the
         // bonnet open (docs/hu-decoder.md §2a). len 1 stays selectable.
@@ -61,9 +57,6 @@ namespace Canbox
         // One reference emits the inverse. If the bars fill as you back AWAY, flip.
         uint8_t radarInvert  = 0;
 
-        // 0x30, exactly 16 ASCII bytes on the wire; identifies the build on the
-        // head unit's screen. Defaulted from Version.h; a booted board keeps
-        // what it stored.
         // 0x30's 16 ASCII bytes. Empty (or all spaces) = the firmware's own
         // MEGAOPEN_VERSION_WIRE, so the string the head unit shows under
         // «CANBUS Info» follows every update; a text typed here is the owner's
@@ -91,7 +84,7 @@ namespace Canbox
     class Rav4Emitter final : public Emitter {
     public:
 
-        // Message table index, public: the web UI and tests address messages by it.
+        // Message table index, public: /api/messages and tests address messages by it.
         enum Msg : uint8_t {
             MSG_DOORS = 0,   // 0x24        doors (+ ignition, see setDoorsWithIgnition)
             MSG_CLIMATE,     // 0x28  12 B  the climate panel (D0-D4) + the outside temperature (D5)
@@ -127,7 +120,7 @@ namespace Canbox
         void setEnabled(bool on) { _enabled = on; }
         bool enabled() const { return _enabled; }
 
-        // The uncertain-value block: what the web UI edits and NVS stores.
+        // The uncertain-value block: what raise.* edits and NVS stores.
         void setTuning(const Tuning& t) { _t = t; }
         const Tuning& tuning() const { return _t; }
 
@@ -150,7 +143,7 @@ namespace Canbox
         // Run every scheduler against the current state.
         void tick(const FieldView& s, uint32_t nowMs) override;
 
-        // Emit one message now, regardless of schedule (web UI "send now").
+        // Emit one message now, regardless of schedule.
         bool sendNow(uint8_t msgIndex, const FieldView& s) override;
 
         // The 0x90 responder: the head unit names a box->HU command it wants
@@ -166,7 +159,7 @@ namespace Canbox
         static uint8_t lightsMask(const FieldView& s);
 
         uint32_t framesSent() const override { return _framesSent; }
-        // climateChanges, for /api/status.
+        // climateChanges, for /api/health.
         uint8_t     statCount() const override { return 1; }
         EmitterStat stat(uint8_t) const override { return {"climateChanges", _climateChanges}; }
         // 0x28 frames sent whose payload differed from the 0x28 before: each
@@ -189,8 +182,8 @@ namespace Canbox
 
         // The fields that start off (FieldMap rules FK_OFF): ones the head unit
         // decodes but no capture has shown in use (docs/hu-decoder.md §2b, §6),
-        // so only the tablet can say what they show. The owner turns one on by
-        // mapping it («свій сигнал», or another signal) on the map page.
+        // so only the tablet can say what they show. A field-map rule turns one on
+        // (the image has none, cfg/CarDefaults.h).
         //   eng_temp  0x7D 09 [00][78 - t]       (1049 idx 2)
         //   prnd      0x7D 06 [00][prnd & 0x0F]  (1049 idx 4), the PRND probe
         //   fuel_pct  0x7D 04 D4-D5, LE x10      (1049 idx 5): F2 08 while off

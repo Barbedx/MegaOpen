@@ -16,7 +16,7 @@ namespace Sinks
     // ready() lives on USBHID, which is only a handle on TinyUSB's one HID.
     static USBHID g_hid;
 
-    // The press is held this long before the zero report, as on BLE; some head
+    // The press is held this long before the zero report; some head
     // units ignore a key whose release arrives in the same poll.
     static constexpr uint32_t KEY_HOLD_MS = 30;
     // A host that has not collected a report in this long is gone (unplugged):

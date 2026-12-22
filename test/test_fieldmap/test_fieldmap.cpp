@@ -95,7 +95,7 @@ void test_a_value_the_car_stopped_sending_is_not_sent()
     r.field = SIG_RANGE; r.kind = FK_SIGNAL; r.src = SIG_OUT_TEMP; r.mul = 1; r.div = 1; r.add = 0;
     TEST_ASSERT_TRUE(m.set(r));
 
-    FieldView noClock(s, &m);                          // no clock: as before
+    FieldView noClock(s, &m);                          // no clock: not aged
     TEST_ASSERT_TRUE(noClock.has(SIG_OUT_TEMP));
     TEST_ASSERT_TRUE(FieldView(s, &m, 1000 + STALE_MS).has(SIG_OUT_TEMP));
 

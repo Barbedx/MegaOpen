@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings › Updates (ui/settings/pages/UpdatesPage, update/UpdateRunner): package P03. -->
+<!-- Settings › Updates (ui/settings/pages/UpdatesPage, update/UpdateRunner). -->
 <resources>
     <string name="update_app">App %1$s</string>
     <string name="update_board">Board %1$s</string>

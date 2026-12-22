@@ -10,7 +10,7 @@
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
 #include <driver/twai.h>
-#include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
+#include <soc/twai_struct.h>
 #include <driver/gpio.h>
 #include "../diag/CanBench.h"
 #include "../board/BoardProfile.h"
@@ -32,7 +32,7 @@ using namespace Keys;
 #include "WebUiKit.h"
 
 #if FEATURE_VEHICLE_CAN
-// ---- CAN status + sniffer ------------------------------------------------------
+// ---- CAN sniffer ---------------------------------------------------------------
 void WebUi::routesCan()
 {
 
@@ -65,7 +65,7 @@ void WebUi::routesCan()
 
 
     // The per-id table on or off (?on=1|0). Off by default on the T-2CAN, where
-    // the recorder is the tool and a busy car bus would pay a table search per
+    // the CAN ring records the bus and a busy car bus would pay a table search per
     // frame; on elsewhere. Not saved: every boot starts at the default.
     route("/api/can/sniff", HTTP_POST, [this](PsychicRequest* r) {
         if (!_d.sniffer) return r->reply(503, "text/plain", "not_built can");
@@ -80,12 +80,11 @@ void WebUi::routesCan()
 
 // ---- the head unit's Raise link --------------------------------------------
 //
-// Profile messages with their bytes, arbitrary frames, keys, and what the head
-// unit says back.
+// Profile messages with their bytes and what the head unit says back.
 void WebUi::routesCanbox()
 {
     // The emitter is the hu task's: its settings are read from the staged copy
-    // (the newest edit) and previews are built on this handler's stack.
+    // (the newest edit); previews come from a scratch emitter (App::Hu::preview).
     route("/api/messages", HTTP_GET, [this](PsychicRequest* r) {
         Scratch<Canbox::HuConfig> cfgBox;   // ~450 B: not on httpd's 4 kB stack
         if (!cfgBox) return r->reply(503, "text/plain", "no_memory");

@@ -66,7 +66,7 @@ namespace LogBus
         }
 
         // Lines the ring refused since the last notice, as a line of their own,
-        // so the flash log shows where it has a gap.
+        // so the log shows where it has a gap.
         void sayDropped()
         {
             const uint32_t d = g_dropped;

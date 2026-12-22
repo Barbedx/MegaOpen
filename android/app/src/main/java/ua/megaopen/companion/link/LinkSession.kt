@@ -214,7 +214,7 @@ class LinkSession(
         free.close()
         for (ch in chans) synchronized(ch) { ch.waiter?.completeExceptionally(IOException(why)); ch.waiter = null }
         // Not cancel(): a cancelled wait throws CancellationException out of open(), which ends
-        // the caller's coroutine (the connection loop stopped for good, BACKLOG 2026-12-14).
+        // the caller's coroutine (the connection loop would stop for good).
         helloWait?.completeExceptionally(IOException(why))
         for (c in calls.values) c.done.completeExceptionally(IOException(why))
         calls.clear()

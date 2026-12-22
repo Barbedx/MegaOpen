@@ -3,7 +3,7 @@
 #include <initializer_list>
 #include "diag/DdtWatch.h"
 
-// The DDT watch (src/diag/DdtWatch.h, CAN architecture step 9).
+// The DDT watch (src/diag/DdtWatch.h).
 
 using namespace Diag::Ddt;
 

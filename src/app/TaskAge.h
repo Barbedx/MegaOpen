@@ -1,10 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-// The liveness rule behind the OTA verdict, apart from the registry (which
-// needs millis() and a portMUX) so the host tests can reach it. An image whose
-// critical task stops coming round is rolled back on the strength of this, so
-// it is the one rule in the registry that must not be wrong.
+// The liveness rule for critical tasks, apart from the registry (which needs
+// millis() and a portMUX) so the host tests can reach it.
 namespace App
 {
     namespace Tasks

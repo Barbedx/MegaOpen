@@ -8,10 +8,9 @@
 // log, no allocation, no blocking there (rule R1). A plain malloc under 4096
 // bytes that finds no internal RAM falls back to PSRAM first and is no
 // failure; what lands here found nothing at all, or asked for internal RAM
-// explicitly (WiFi, lwIP's DMA side, BT, a heap_caps_malloc of ours).
+// explicitly (lwIP's DMA side, a heap_caps_malloc of ours).
 //
-// Read back by get() (/api/status "allocFail", the [win] line of S6 may print
-// it), and said in the log by report() from net_svc: one line when the count
+// Read back by get() (/api/status "allocFail"), and said in the log by report() from net_svc: one line when the count
 // moved, at most every REPORT_MS:
 //   I [mem] alloc failed n=<total> (+<new>) last size=<B> caps=0x<hex> task=<name> at=<ms>
 namespace AllocWatch

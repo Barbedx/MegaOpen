@@ -33,8 +33,8 @@ namespace Vehicle { class State; }
 //     its reply goes first in the blackbox event (decision 6a, App::Blackbox),
 //     and stays in HELLO and /api/diag until the next read. A flag that is
 //     not read (switched off, a quiet bus, a fault) still makes the event.
-// Every poll of 1.x (climate, UCH, the engine watch, the other blocks, the
-// DDT watch, the sweep) is the app's now (decision 4).
+// The board polls no ECU of its own accord: the polls are the app's
+// (decision 4).
 //
 // Everything that touches the bus runs on the car task (frame(), loop()).
 namespace App

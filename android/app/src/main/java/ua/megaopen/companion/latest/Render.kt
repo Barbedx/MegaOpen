@@ -19,7 +19,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
     /**
      * The page's inputs. [trips]: the earlier drives, newest first. [at]: when the board was read.
      * [codes]: the engine's current codes (the app's poller), null not read yet; [diag]'s codes are
-     * the board's last stop-frame, a snapshot from [stopAt] (#467: shown as current, they outlived a
+     * the board's last stop-frame, a snapshot from [stopAt] (never shown as current: they outlive a
      * clear).
      */
     data class Page(
@@ -135,7 +135,7 @@ class Render(private val t: Texts, private val words: Map<String, String>) {
     }
 
     /**
-     * The machine's block at the end of LATEST.md (#471, Home Assistant reads it instead of the
+     * The machine's block at the end of LATEST.md (Home Assistant reads it instead of the
      * table): `<!-- mo-state {"t":"2026-12-21T15:12:25+01:00","locked":3,"doors":[0,0,0,0],"boot":0,"key":0,"batt_v":12.5} -->`.
      * [t] when the page was made (local time with its offset); `locked` the board's `locked`
      * (0x60D, 0 open, 3 doors and boot locked; 1/2 in between); `doors` driver's, passenger's,

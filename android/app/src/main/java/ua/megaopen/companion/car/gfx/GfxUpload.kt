@@ -81,7 +81,7 @@ class GfxUpload(
 
     /** A picture small enough for one file: JPEG, at most [MAX_BYTES]. Pure but for the encoder. */
     object JpegFit {
-        /** A picture of the test: its base64 stays under 64 kB (the board's old cap, kept as the size of a test). */
+        /** A picture of the test: its base64 stays under 64 kB. */
         const val MAX_BYTES = 48 * 1024
 
         /** Width and quality, tried in turn until a picture fits. */

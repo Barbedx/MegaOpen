@@ -28,7 +28,7 @@ import kotlin.concurrent.thread
 /**
  * The connection loop over the bench's way in (UsbLink.bench, a socket on this JVM): a pipe
  * that dies while the app waits for HELLO ends that attempt only; the loop tries again and
- * comes up when the board answers (BACKLOG 2026-12-14: it used to stop for good).
+ * comes up when the board answers.
  */
 class BoardConnectionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

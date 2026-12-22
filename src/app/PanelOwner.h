@@ -22,15 +22,15 @@
 //   * between passes the loop sleeps in the link's waitRx(), so a panel key
 //     frame wakes it at once, paced by affa::WakePacer (LoopTask.cpp, loopWait).
 //
-// Not AffaTask, which now sleeps in the link the same way: this loop also
-// runs the TWAI status sample, the frame trace and the heartbeat, publishes
-// PanelStatus after every poll() and beats the task registry the OTA trial
-// watches. AffaTask has no per-pass hook for that work, and an owner loop on
+// Not AffaTask, which sleeps in the link the same way: this loop also runs
+// the TWAI status sample, the frame trace and the heartbeat, publishes
+// PanelStatus after every poll() and beats the task registry.
+// AffaTask has no per-pass hook for that work, and an owner loop on
 // waitRx() + affa::WakePacer is the library's supported shape, with the same
 // wake.
 //
 // The library's callbacks (onSync, onComplete) arrive here, on this task, and
-// since Step 4 they end here: the render policy is the ui task's. What it needs
+// they end here: the render policy is the ui task's. What it needs
 // from them leaves in two ways:
 //   * every ticket's verdict, as a Completion handed to Hooks::onCompletion,
 //     which queues it for the ui task without waiting (the ui ignores the

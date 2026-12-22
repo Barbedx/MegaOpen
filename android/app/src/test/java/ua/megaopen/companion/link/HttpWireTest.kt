@@ -39,7 +39,7 @@ class HttpWireTest {
     }
 
     @Test(expected = IllegalStateException::class) fun misalignedChunkIsAnError() {
-        // Bytes lost mid-stream: what used to be read as a short valid answer.
+        // Bytes lost mid-stream: not a short valid answer.
         parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nab\r\n0\r\n\r\n".toByteArray())
     }
 

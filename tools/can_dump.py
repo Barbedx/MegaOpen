@@ -3,9 +3,8 @@
 
 The format is src/capture/CapFormat.h; this file is its second reader and is
 checked against the same layout by `selftest`. Python stdlib only. It reads
-both versions: v1 (MOCAP1, 18-byte records, the files of 1.11 and before) and
-v2 (MOCAP2, self-contained segments of variable-length records: what 1.12
-keeps in RAM, pushes as cap/<session>/rNNNN.bin and spills to flash).
+both versions: v1 (MOCAP1, 18-byte records) and v2 (MOCAP2, self-contained
+segments of variable-length records: the board's CAN ring).
 
     can_dump.py info     FILE...
     can_dump.py convert  FILE... [--to gvret|candump] [-o OUT]
@@ -715,7 +714,7 @@ def track(recs, cid, byte, bus=None):
     return out
 
 
-# Bus 2 is the head unit's UART (src/main.cpp huRecord): a frame of up to 64
+# Bus 2 is the head unit's UART (src/app/HuLink.cpp huRecord): a frame of up to 64
 # bytes in records of 8, id = cmd | dir << 8 | piece << 11 | len << 15, dir 0 T
 # (to the head unit), 1 V (car data to it), 2 R (from it), 3 J (bytes outside
 # a frame). Change-only works per piece, so a frame is the newest of its pieces.
@@ -950,7 +949,7 @@ def selftest_v2(tmp):
 
 
 def selftest_real(paths):
-    """Real v2 files (the log repo's can-NNNNNN.bin, the board's /cap): each
+    """Real v2 files (the log repo's can-NNNNNN.bin): each
     is read to its end, whatever segLen its headers say. Companion 2.0.1 took
     a segment's first bytes while it grew, so 90 of mo-4580's 175 files
     (boots 2151-2157) say less than they hold (boot 2153 can-000000: 9243 of

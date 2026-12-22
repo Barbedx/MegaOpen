@@ -5,7 +5,7 @@
 #include "freertos/semphr.h"
 #include "UartLanes.h"
 
-// Sole owner of the head-unit UART (ARCHITECTURE.md §8). Two tasks write it,
+// Sole owner of the head-unit UART. Two tasks write it,
 // both on core 1 (docs/design/event-tasks.md §2.1, §3.5): the keys task (keys)
 // and the hu task (acks, replies, vehicle and raw frames). One mutex keeps
 // frames from interleaving; it is held only for a FIFO copy.

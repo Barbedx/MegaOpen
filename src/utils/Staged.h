@@ -3,8 +3,8 @@
 #include "Locks.h"
 
 // A config that httpd edits and one owner task uses (docs/design/event-tasks.md
-// §3.1, rule 3). It exists because the web handlers used to write straight
-// into objects a key or render was reading at that moment, Strings included.
+// §3.1, rule 3). A web handler must not write straight
+// into objects a key or a render may be reading, Strings included.
 //
 // Two preallocated buffers: `live`, which only the owner reads, and `staged`,
 // which writers fill under the mutex. The owner calls applyIfDirty() on its own

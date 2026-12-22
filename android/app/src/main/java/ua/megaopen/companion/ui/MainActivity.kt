@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
     /**
      * In the launcher's slot (a small window, ui/slot) with Settings › car_slotCar on: hand the window
      * to the car's dashboard and finish. Started from here with no launch display, so it opens on this
-     * activity's display, the slot's (CarActivity's own task; seen on the emulator 2026-12-15). The
+     * activity's display, the slot's (CarActivity's own task). The
      * figures go to the board's log.
      */
     private fun toCarIfSlot(): Boolean {

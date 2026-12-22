@@ -33,11 +33,8 @@ namespace MenuUi
         }
     }
 
-    // name left, value flush right, on exactly `width` columns (cut to cap-1);
-    // the value wins over the name.
-
-    // The words on the glass (#330): what the driver reads, at most LABEL_MAX
-    // ASCII characters, by the signal's name (its id stays the web's). A
+    // The words on the glass: what the driver reads, at most LABEL_MAX
+    // ASCII characters, by the signal's name (its id stays the API's). A
     // signal with none here (a user signal, a rare one) shows its name.
     const char* label(const Vehicle::Meta& m)
     {
@@ -65,6 +62,9 @@ namespace MenuUi
         for (const Row& r : kRows) if (!strcmp(r.name, m.name)) return r.label;
         return m.name;
     }
+
+    // Name left, value flush right, on exactly `width` columns (cut to cap-1);
+    // the value wins over the name.
     static void lay(char* out, size_t cap, size_t width, const char* name, const char* val)
     {
         const size_t w = cap - 1 < width ? cap - 1 : width;

@@ -13,9 +13,9 @@ import ua.megaopen.companion.diag.DiagReq
  * stop's own record takes over) and on the same safeguards; a new link with the engine running
  * starts one too.
  *
- * [Kind.STOP]: the engine's stop, read closely (#488: DF079 / 0638 "spring check" is stored within half a second
- * of the stop, and the ordinary round read the throttle 3 times a second then and `21 A7`, the
- * spring bit, never): from the ignition going off (`21 A1` +APC) or the rpm reaching zero, until
+ * [Kind.STOP]: the engine's stop, read closely (DF079 / 0638 "spring check" is stored within half a second
+ * of the stop, and the ordinary round is too slow to show what happens then, the throttle and the
+ * spring bit in `21 A7`): from the ignition going off (`21 A1` +APC) or the rpm reaching zero, until
  * [AFTER_STOP_MS] after zero, only [PLAN] is read, everything else waits. Reads only; no session
  * beyond the engine watch's own, nothing to wake or hold an ECU.
  *
@@ -111,8 +111,8 @@ class EngineRecord(val kind: Kind, private val wall: () -> Long = System::curren
     }
 
     private fun heardStart(req: DiagReq, r: DiagReply, speed: Int?, apc: Boolean?, askedAt: Long, now: Long) {
-        // the ignition off: no start until it is on again (21.12 19:45:19: the engine running down at
-        // 522 rpm after the key started one over the stop's record)
+        // the ignition off: no start until it is on again (the engine running down after the key must
+        // not start one over the stop's record)
         if (apc == false) ignOff = true else if (apc == true) ignOff = false
         if (!active) {
             if (speed == 0 || apc == false) armed = false

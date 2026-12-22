@@ -2,9 +2,8 @@
 #include "KeyAction.h"
 
 // A destination for key events (ARCHITECTURE.md §6): CanboxUartSink (Raise 0x20
-// over the head-unit UART), ResistiveKeySink (KEY1/KEY2), WebSink (live debug
-// stream). Sinks are registered with KeyRouter under a bit and can be enabled
-// per action class from the web UI.
+// over the head-unit UART), ResistiveKeySink (KEY1/KEY2), UsbHidKeySink. Sinks
+// are registered with KeyRouter under a bit and can be enabled per action class.
 //
 // THE TIME CONTRACT (docs/design/event-tasks.md §3.4). Event.tMs is when the key
 // happened at its source — the panel's decode, the knob's sample, the matrix
@@ -35,7 +34,7 @@ namespace Keys
         // the highest-priority traffic in the system. Queue and return.
         virtual void onKey(const Event& e) = 0;
 
-        // Short stable id used in config and in the UI ("uart", "res", "web").
+        // Short stable id used in config and in the UI ("uart", "res", "usb").
         virtual const char* id() const = 0;
     };
 }

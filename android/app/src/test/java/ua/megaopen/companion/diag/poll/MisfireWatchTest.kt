@@ -7,7 +7,7 @@ import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtDecode
 import ua.megaopen.companion.diag.DiagReply
 
-/** Task #452: the misfires by cylinder from `21 A6`, with the engine's state, counted for the trip and the minute. */
+/** The misfires by cylinder from `21 A6`, with the engine's state, counted for the trip and the minute. */
 class MisfireWatchTest {
     private val engine = DdtAsset.ecu("S3000_A791_Can_1_X84")
     private val a6 = DdtAsset.req(engine, "21A6")
@@ -82,7 +82,7 @@ class MisfireWatchTest {
 
     /**
      * A flag still up in the ECU after an app restart or a USB reconnect is the one already counted:
-     * the first read only learns it (review of cd7d2f7d). One that rises after it counts.
+     * the first read only learns it. One that rises after it counts.
      */
     @Test fun aFlagStillUpAfterARestartOrAReconnectIsNotCountedAgain() {
         var wall = 1_000_000L
@@ -157,7 +157,7 @@ class MisfireWatchTest {
 
     /**
      * The S3000 of boot 2155 answers in ~3 ms (its 61 Ax whole within 3-4 ms of the request, every
-     * Ax of the ring). The cycle counts from its start (owner 2026-12-17, #458): A0/A1/A2 at 4 Hz
+     * Ax of the ring). The cycle counts from its start (owner 2026-12-17): A0/A1/A2 at 4 Hz
      * at the default 250 ms whether A6 comes every third cycle or every cycle, A6 and the rest in
      * the cycle's spare time. Modelled: 5 ms ECU + 30 ms link a read, 60 s; the start window
      * (the three alone) faster still.

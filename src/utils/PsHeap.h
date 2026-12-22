@@ -4,8 +4,7 @@
 
 // The one way to say "PSRAM, else internal RAM": the big, long-lived or
 // request-scoped things (tables, scratch documents, a file's text) go to
-// PSRAM where the board has it, and still work on a board without. Ten
-// copies of these three lines used to exist, each a little different.
+// PSRAM where the board has it, and still work on a board without.
 // heap_caps_free frees either, so the caller never needs to know which.
 // Pure on the host (NATIVE): plain malloc.
 #ifdef NATIVE

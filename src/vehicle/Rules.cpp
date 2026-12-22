@@ -24,9 +24,7 @@ namespace Vehicle
             return false;
         }
 
-        // A signal's own integer with its decimal point placed: 1180, 2 -> "11.8"
-        // (trailing zeros dropped), as a formula reads it.
-        // What 1.6's alerts said on the glass for the two reminders; the rest
+        // The glass text of the two driving reminders; the rest
         // have the default text (the signal, its value and unit).
         const char* reminderText(uint8_t sig)
         {
@@ -330,7 +328,7 @@ namespace Vehicle
             b[n] = 0;
             return (int)n;
         }
-        // The default: the formula's first input, as 1.6's alerts said it.
+        // The default: the formula's first input.
         const uint8_t s = subject(r, inputs);
         if (s >= SIG_COUNT) return snprintf(b, cap, "%s", r.name);
         const Meta& m = meta(s);

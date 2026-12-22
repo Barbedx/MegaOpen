@@ -13,13 +13,13 @@
 // meaning. NOT for a new setting (Config::begin reads it with its default) and
 // NOT for a changed default (change it in Config::begin and Settings.h; a
 // stored value is the owner's and stays). When the owner can simply set it
-// again on the page, prefer no carry-over at all.
+// again in Settings, prefer no carry-over at all.
 //
 // NO LEFTOVERS: a step removes every key it replaces, in the same step, and
 // every key no firmware reads any more. Nothing is kept "for later": a key
 // left for a later step is a key nobody remembers. The price: a rollback (the
 // OTA trial failing, or flashing an older release) finds those settings at
-// their defaults, and the owner sets them again on the page.
+// their defaults, and the owner sets them again.
 //
 // HOW to add one:
 //   1. Config (load and save) and the registry use the NEW key only.

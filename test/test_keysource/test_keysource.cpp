@@ -190,7 +190,7 @@ void test_unknown_key_is_counted_and_not_forwarded()
     TEST_ASSERT_EQUAL_UINT32(0, g.src.events());
 }
 
-// The whole point of the table: remapping from the web UI changes what the head
+// The whole point of the table: remapping changes what the head
 // unit is told, with no reflash and without touching any code.
 void test_a_remapped_row_changes_what_reaches_the_sink()
 {
@@ -242,7 +242,7 @@ void test_every_key_has_a_name_and_round_trips_through_its_index()
     }
 }
 
-// ---- the key as plain bytes (Step 2) ------------------------------------------
+// ---- the key as plain bytes ------------------------------------------
 // The panel's callback posts the wire code and the hold flag as integers; the
 // keys task maps them here. The source time travels with them, so the sink
 // schedules a release from when the key was decoded, not when it was mapped.

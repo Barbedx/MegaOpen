@@ -18,7 +18,7 @@ class JournalTest {
         assertEquals("20261214-204215_refuel", id)
         val p = Journal.path(Entry(id, Kind.Refuel, at, Status.Confirmed, rev = 2))
         assertEquals("journal/2026-12/20261214-204215_refuel_r2.json", p)
-        // src/net/Cloud.h upPathCheck: two segments of [A-Za-z0-9_.-], at most 63 characters
+        // two segments of [A-Za-z0-9_.-], at most 63 characters
         assertTrue(p.length <= 63)
         assertTrue(Regex("journal/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\\.json").matches(p))
         assertTrue(Journal.path(Entry(Journal.id(Kind.Service, at, kyiv), Kind.Service, at, rev = 999)).length <= 63)

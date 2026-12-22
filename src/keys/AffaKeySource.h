@@ -5,7 +5,7 @@
 
 // The OEM display as a key source: AffaDisplay decodes stalk keys from the
 // multimedia CAN and they feed the same KeyEngine pipeline as the matrix.
-// Key meaning comes from AffaMap (web-editable, NVS). This class only:
+// Key meaning comes from AffaMap (NVS). This class only:
 //   * synthesises press/release pairs (AFFA sends clicks + hold flag, no release);
 //   * passes wheel detents as single events (the sink makes a rotary frame).
 //
@@ -16,7 +16,7 @@ namespace Keys
 {
     class AffaKeySource {
     public:
-        // One stalk press and what it mapped to, for display (popup, web log).
+        // One stalk press and what it mapped to, for display (popup, log).
         // Emitted for every press, including unknown codes and emptied rows.
         struct Report {
             affa::Key key    = affa::Key::Load;  // the raw wire code, always

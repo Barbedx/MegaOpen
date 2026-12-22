@@ -15,7 +15,7 @@ namespace Boot
             uint32_t image = 0;      // the image the two "since" counts are of (its ELF sha's first word)
             uint32_t crashes = 0;    // since that image
             uint32_t brownouts = 0;  // since that image
-            uint32_t all = 0;        // every abnormal reset ever (the old `crashes` key)
+            uint32_t all = 0;        // every abnormal reset ever (the NVS `crashes` key)
         };
 
         // This boot, of `image`, after reset `k`: a new image starts its counts at 0.

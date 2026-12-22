@@ -41,8 +41,7 @@
 // 1-3): the partition table has a recovery image in `factory` (env:recovery,
 // src/recovery/) and one main slot. The main image counts fast crash resets
 // and starts recovery at the third (src/boot/CrashGuard.h); "Recovery mode"
-// restarts into it by hand. The main image never writes a flash image: no
-// ElegantOTA, no GitHub update in it.
+// restarts into it by hand. The main image never writes a flash image.
 #ifndef FEATURE_RECOVERY
 #define FEATURE_RECOVERY 0
 #endif

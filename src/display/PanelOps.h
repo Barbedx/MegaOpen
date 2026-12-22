@@ -17,7 +17,7 @@
 // and begin() (Resync) are posted by the library the same way.
 //
 // What stays here is policy:
-//   * a person's screen (the web console, a macro) moves deliberateSeq() when
+//   * a person's screen (a rule's text) moves deliberateSeq() when
 //     accepted, and the ui task holds the glass on each new value;
 //   * an automatic repaint (`yields`) carries the deliberateSeq() its poster had
 //     seen; if a person's screen was accepted since, it is refused Aborted here
@@ -28,9 +28,8 @@ namespace MegaOpen
 {
     class PanelOps {
     public:
-        // Every rendering call the library offers, so the web console can
-        // exercise the whole surface. The popup is the only overlay and the
-        // only screen with a hide; every other screen is replaced by the next
+        // Every rendering call the library offers. The popup is the only overlay
+        // and the only screen with a hide; every other screen is replaced by the next
         // render (see KeyPath.cpp, after onAffaKeyReport).
         enum class Op : uint8_t {
             Text, TextStyled, Time, Power,
@@ -98,8 +97,7 @@ namespace MegaOpen
             // the ui task's own screens pass false, or the hold would starve
             // the pane. Defaults true (safe side).
             bool     deliberate = true;
-            // Per-op extra bytes: popup icon, source icon, format — exposed so
-            // the console can sweep them.
+            // Per-op extra bytes: popup icon, source icon, format.
             uint8_t  p[4] = {0, 0, 0, 0};
 
             // An automatic repaint: refused Aborted if a deliberate screen was
@@ -192,15 +190,14 @@ namespace MegaOpen
         affa::AffaDisplayBase* _d = nullptr;
         affa::CarminatDisplay* _carminat = nullptr;
 
-        // Every task posts: the loop, httpd, the keys task (popups, macros),
-        // the hu task (head-unit text) and the ui task.
+        // Every task that renders posts here.
         std::atomic<uint32_t> _posted{0}, _refused{0};
         std::atomic<uint32_t> _clears{0}, _resyncs{0};
         // Keys posted from another task, until their verdict arrives.
         KeyVerdicts           _keys;
 
         // The glass check's lock: a FreeRTOS mutex (priority inheritance, so a
-        // keys-task macro waiting on the ui task is not inverted), held for
+        // keys-task rule waiting on the ui task is not inverted), held for
         // one ring push.
         static constexpr uint32_t GLASS_WAIT_MS = 20;
         struct GlassLock {

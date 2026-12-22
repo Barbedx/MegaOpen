@@ -175,7 +175,7 @@ void test_a_bad_or_empty_setting_is_off()
     typeAll(rc, 1000);
     TEST_ASSERT_EQUAL(0, g_n);
     TEST_ASSERT_EQUAL((int)RadioCode::Event::None, (int)rc.takeEvent());
-    // Set later (the page): on from the next prompt.
+    // Set later: on from the next prompt.
     rc.setCode("5321");
     TEST_ASSERT_TRUE(rc.enabled());
     TEST_ASSERT_EQUAL_STRING("5321", rc.code());

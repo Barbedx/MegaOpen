@@ -6,7 +6,7 @@
 #include "../media/HuMediaSource.h"
 #include "../media/AppMediaSource.h"   // the head unit's Android apps, posted by MegaOpen Companion
 
-// Now-playing, source-neutral: the phone (AMS, added by the BLE start) and the
+// Now-playing, source-neutral: the head unit's app (AppMediaSource) and the
 // head unit (HuMediaSource); `mediaSource` picks which one reaches the glass.
 namespace App
 {

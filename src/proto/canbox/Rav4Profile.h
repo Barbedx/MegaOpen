@@ -8,8 +8,8 @@
 //   cmd 0x20, payload [code, state], state 0 = release, 1 = press, 2 = long
 //
 // Full documented set (docs/raise-protocol.md §5). Gaps (0x05, 0x06, 0x0C-0x12,
-// 0x17-0x80) are unallocated; the unit discards them. Defaults only: the web UI
-// can override any position's code.
+// 0x17-0x80) are unallocated; the unit discards them. Defaults only: a keymap
+// row can name another code.
 namespace Canbox
 {
     static constexpr uint8_t CMD_KEY = 0x20;

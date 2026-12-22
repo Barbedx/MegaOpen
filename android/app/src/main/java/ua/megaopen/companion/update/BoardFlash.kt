@@ -48,8 +48,8 @@ object BoardFlash {
         /**
          * One request WRITTEN by the time this returns (so requests posted one after the other
          * reach the board in that order), its RESULT waited for by [Sent.result]. The chunks go
-         * this way: concurrent [result]s may reach the board in any order (2026-12-15: the
-         * recovery refused them `ota_offset` until the window gave up).
+         * this way: concurrent [result]s may reach the board in any order (the recovery then
+         * refuses them `ota_offset` until the window gives up).
          */
         suspend fun post(type: Int, payload: ByteArray, timeoutMs: Long): Sent
         /**
@@ -91,9 +91,8 @@ object BoardFlash {
      * (the app's log). Throws [Refused] when the board says no, IOException when the link fails
      * under a step [TRIES] times.
      *
-     * A busy host can miss an answer or have the USB link break under the transfer (bench
-     * 2026-12-15/16, `tools/usb_link.py ota` on a loaded PC: 7 restarts' answers missed, 2 chunks
-     * refused by the link, in 26 rounds). So, as that tool does: a restart whose answer did not
+     * A busy host can miss an answer or have the USB link break under the transfer (seen on the
+     * bench with a loaded PC). So, as `tools/usb_link.py ota` does: a restart whose answer did not
      * come is judged by the session that comes back, and a transfer the link broke starts again
      * from OTA_BEGIN once the recovery answers again (it restarts itself 10-30 s after such a
      * break), [TRIES] times in all.

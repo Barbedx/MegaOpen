@@ -14,7 +14,7 @@ class GfxUploadTest {
 
     @Test
     fun theBoardsLimitIsItsBodyCapInBase64() {
-        // src/net/Cloud.h: UP_FILE_MAX = 64 kB / 4 * 3; its base64 is exactly the server's cap
+        // 64 kB / 4 * 3: its base64 is exactly 64 kB
         assertEquals(49152, JpegFit.MAX_BYTES)
         assertEquals(65536, (JpegFit.MAX_BYTES + 2) / 3 * 4)
     }

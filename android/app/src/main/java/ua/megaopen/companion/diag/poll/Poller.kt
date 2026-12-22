@@ -24,7 +24,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * The app's poller (decision 5 of megaopen-2.0.md; what the board's CarDiag polled before 2.0):
+ * The app's poller (decision 5 of megaopen-2.0.md):
  * the clients in a [PollScheduler], one request at a time through the app's [DiagPort], and the
  * values pushed to the board with SIG_SET ([SigBook]: on change and every 10 s, at most 10
  * frames a second). [config] is kept in [file]; «Фонове читання» reads [sources] and calls [set].
@@ -61,7 +61,7 @@ class Poller(
     private val settingsLoaded: () -> Boolean = { true },
     /** A code (four hex digits) of the block at a request id, named by its DDT file (DdtCodes); null unknown. */
     private val dtcName: (Int, String) -> String? = { _, _ -> null },
-    /** 0x60D: acc and ignition off (Sig.keyOff): nothing is sent (#469: the polls kept the bus awake). */
+    /** 0x60D: acc and ignition off (Sig.keyOff): nothing is sent (the polls would keep the bus awake). */
     private val keyOff: () -> Boolean = { false },
     /** The board's HELLO_ACK of the session that is up (its boot number, its uptime then): the start's marks. */
     private val hello: () -> Mo.Hello? = { null },
@@ -243,7 +243,6 @@ class Poller(
         }
         // the engine does not run (the ignition is on before the start, or it has just stopped): every block's
         // codes once now, the ones read by event too; it runs: those are left alone until the next time
-        // every block's codes at the drive's start and when the engine is seen not running (DriveEvents)
         when (events.step(running, moving())) {
             DriveEvents.Do.Start -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes && c.id !in readOnBoot) c.soon(now)
             DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)

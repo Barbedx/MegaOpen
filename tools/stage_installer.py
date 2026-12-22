@@ -85,7 +85,7 @@ def split_around_nvs(img, name, d):
     """Write the factory image as two parts that leave the nvs partition alone.
 
     The merged image pads the gap between the partition table and otadata with
-    0xFF, i.e. over nvs: flashed whole at 0x0 it wipes the WiFi and every
+    0xFF, i.e. over nvs: flashed whole at 0x0 it wipes every stored
     setting even with "Erase" unticked. The two parts are the image's own
     bytes, before and after nvs.
     """

@@ -100,7 +100,7 @@ void test_one_request_in_flight_shared_by_diag_and_elm()
     TEST_ASSERT_EQUAL(Refusal::None, b.submit({0x21, 0xA2}, 0x7E0, 0, Who::Elm));   // now free
 }
 
-// #469: after locking, the polls kept the car's network awake. Key off: refused, nothing on the bus.
+// After locking, the polls kept the car's network awake. Key off: refused, nothing on the bus.
 void test_the_key_off_refuses_every_request_and_sends_nothing()
 {
     Board b;

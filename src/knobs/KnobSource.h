@@ -12,7 +12,7 @@ namespace Knobs
 {
     class Source {
     public:
-        // srcId of every event made here. 0 matrix, 1 wheel, 2 web, 3 panel/macro.
+        // srcId of every event made here. 0 matrix, 1 wheel, 2 literal, 3 panel/macro.
         static constexpr uint8_t SRC_ID = 4;
 
         // `pair` = follow this Press with a Release. Not for wheel actions: the

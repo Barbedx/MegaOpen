@@ -112,8 +112,8 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
     private var endTail = false
 
     /**
-     * The drive ends now: the engine stopped, or the key went off (owner, 2026-12-22: five records of
-     * thirteen ended with the engine running, mo-4580 boots 2165 .. 2184). True once for each; the
+     * The drive ends now: the engine stopped, or the key went off (the CAN record must not end
+     * with the engine still running). True once for each; the
      * pass that follows sends the open CAN segment whatever the bus does ([endTail]).
      */
     internal fun driveEnd(): Boolean {
@@ -183,8 +183,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
             }
             if (closed) {
                 // A CAN segment's header (segLen, records) is patched by the board as the segment grows:
-                // a copy whose first bytes came while it grew holds a stale one (mo-4580 boot 2151:
-                // 69 of 70 pushed segments said 13001 of 65515 bytes). Taken again once it is closed.
+                // a copy whose first bytes came while it grew holds a stale one. Taken again once it is closed.
                 if (ring == Mo.RING_CAN && !(off == 0L && firstClosed == true)) header(port, ring, seg, part)
                 val all = withContext(Dispatchers.IO) { part.readBytes() }
                 if (ring == Mo.RING_LOG || cloudCan()) {
@@ -213,20 +212,20 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
     }
 
     /**
-     * The newest CAN segment stopped growing for a whole pass: the bus sleeps, and the board may
-     * lose its power before the segment is ever closed (a segment closes only when full). A copy
-     * goes now, once for each length; the whole one replaces it if the car wakes. Without it the
-     * last seconds of a drive, the engine's stop, never came (mo-4580 boots 2171, 2175, 2177; #488).
-     */
-    /**
      * The key is off and no copy of the open segment went for [KEYOFF_TAIL_MS]: one now, though the
-     * bus still talks (21.12: the head unit cut the board's power ~4 min after locking, in the middle
-     * of the board's own sleep dump; 20.12 16:35's stop never came).
+     * bus still talks (the head unit cuts the board's power ~4 min after locking, which can be in
+     * the middle of the board's own sleep dump).
      */
     private fun keyOffDue(device: String, t: Long) = keyOff() && t - (tailAt[device] ?: Long.MIN_VALUE / 2) >= KEYOFF_TAIL_MS
 
     private val tailAt = HashMap<String, Long>()
 
+    /**
+     * The newest CAN segment stopped growing for a whole pass: the bus sleeps, and the board may
+     * lose its power before the segment is ever closed (a segment closes only when full). A copy
+     * goes now, once for each length; the whole one replaces it if the car wakes. Without it the
+     * last seconds of a drive, the engine's stop, never came.
+     */
     private suspend fun tail(port: Call, device: String, h: Mo.Hello, c: RingPlan.Cursor, t: Long) {
         if (!cloudCan() || c.off <= RingPlan.CAN_HEADER || tailSent[device] == c) return
         val part = File(dir, "$device/${RingPlan.name(Mo.RING_CAN, h.boot, c.seg)}")
@@ -261,8 +260,8 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
     }
 
     /**
-     * The cloud's CAN switched on after the app took segments for its own record only (mo-4580,
-     * boot 2151: 0..156 acked, 157..226 on GitHub): what the record still keeps of this boot and
+     * The cloud's CAN switched on after the app took segments for its own record only: what the
+     * record still keeps of this boot and
      * the Outbox never got goes now, so the start of the drive is not lost.
      */
     private suspend fun backfill(device: String, h: Mo.Hello) {
@@ -365,7 +364,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
                     say("board logs: blackbox slot ${s.slot} seq ${s.seq} did not read whole ($bad): kept on the board")
                     continue
                 }
-                // The CAN segments the cloud already has (Хмара › CAN) are not sent twice (#458).
+                // The CAN segments the cloud already has (Хмара › CAN) are not sent twice.
                 val out = if (cloudCan()) RingPlan.bbTrim(all, cloud.note(sentKey(device))) else all
                 outbox.add(Cloud.Cat.Blackbox, device, RingPlan.bbName(s), out)
                 ack(port, Frames.BB_ACK, Mo.bbAck(s.slot, s.seq))
@@ -395,7 +394,7 @@ class BoardLogs(private val dir: File, private val cloud: Cloud, private val out
         const val RETRY_MS = 5_000L
         /** How long the run before's last words are waited for. */
         const val LW_MS = 5_000L
-        /** The board's log segment still growing goes this often (#467: was 5 min). */
+        /** The board's log segment still growing goes this often. */
         const val PARTIAL_MS = 60_000L
         /** With the key off, a copy of the open CAN segment this often (the head unit sleeps ~4 min after locking). */
         const val KEYOFF_TAIL_MS = 20_000L

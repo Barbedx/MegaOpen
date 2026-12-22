@@ -142,10 +142,8 @@ void test_a_repaint_under_a_popup_is_held_then_sent()
     TEST_ASSERT_EQUAL_UINT32(4000, sent[1]);
 }
 
-// ---- the dev route's info row: the library's showInfoRow ------------------------
-// /api/display/inforaw sends showInfoRow(text, offset, prefix, len - 3). It used to
-// build the frame itself (display/InfoRaw.h, deleted; this test proved the library's
-// bytes equal before it went). The layout it built, kept here as the reference:
+// ---- the library's showInfoRow ---------------------------------------------------
+// showInfoRow(text, offset, prefix, len - 3) against the reference layout:
 //   10 <len> 76 <prefix> <offset> + (len - 3) cells, the text cut or space-padded.
 // A real CarminatDisplay over a loopback link, a session opened the way the panel
 // opens it, then the one row reassembled from its ISO-TP frames.
@@ -191,7 +189,7 @@ namespace
         while (link.takeSent(f)) {}
     }
 
-    // InfoRaw.h's frame, as the reference.
+    // The reference layout's frame.
     size_t infoRawFrame(uint8_t* out, uint8_t len, uint8_t prefix, uint8_t offset, const char* text)
     {
         const size_t tl = strlen(text);

@@ -5,7 +5,7 @@ import ua.megaopen.companion.diag.KeySecrets
 /**
  * What the poll clients say about their reads in the app's own log, besides the values: a read
  * refused or not answered ([note]), a line when it is new, then at most every [NOTE_MS]. The values
- * themselves are not written (owner 2026-12-17, #458): the requests and replies are in the board's
+ * themselves are not written (owner 2026-12-17): the requests and replies are in the board's
  * CAN ring at the rate they are asked, and the diagnostic page decodes them by DDT
  * (web/diag/js/diagring.js). The ECUs' identities ([PRIVATE]: `2180` part numbers, `2181` the VIN,
  * `2184` traceability) are asked only with the block's switch in «Фонове читання» on

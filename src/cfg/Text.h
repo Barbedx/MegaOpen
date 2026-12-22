@@ -4,11 +4,8 @@
 
 // A short text that lives inside the struct that holds it: no heap. A copy
 // of Settings is a plain copy, and a reader on another task can never find a
-// freed buffer behind a field. The Arduino String it replaces freed its old
-// buffer on every assignment, so every read of a Settings String off httpd
-// without the settings lock was a use-after-free waiting for its moment
-// (the car task's resolveCarSigs, WifiManager on net_svc), and the lock had
-// to be held around every route for it.
+// freed buffer behind a field (Arduino's String frees its old buffer on every
+// assignment, a use-after-free for a reader without the settings lock).
 //
 // N counts the NUL: Text<33> holds 32 characters. Longer input is cut.
 // Pure (no Arduino): the host tests use it as the board does.

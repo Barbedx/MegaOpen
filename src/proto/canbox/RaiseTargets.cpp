@@ -10,8 +10,7 @@ namespace Canbox
 
     namespace
     {
-        // The page's sections, in the order they first appear.
-        // Ids: the page has the words (web/i18n "k.rgroup.<id>").
+        // The section ids (TargetView::group), in the order they first appear.
         const char* const kGroups[] = {"doors", "drive", "trip", "fuel", "engine", "climate", "lights", "radar", "tyres", "audio", "settings", "hybrid"};
 
         enum : uint8_t { G_DOORS, G_DRIVE, G_TRIP, G_FUEL, G_ENGINE, G_CLIMATE, G_LIGHTS, G_RADAR, G_TYRES, G_AUDIO, G_SETTINGS, G_HYBRID };
@@ -173,7 +172,7 @@ namespace Canbox
             v.sig     = r.sig;
             v.msg     = r.msg;
             v.id      = m.name;
-            v.unit    = m.unit;   // English and terse; the page has the words (k.unit.<unit>)
+            v.unit    = m.unit;   // English and terse
             v.boolean = m.boolean;
             v.min     = m.min;
             v.max     = m.max;

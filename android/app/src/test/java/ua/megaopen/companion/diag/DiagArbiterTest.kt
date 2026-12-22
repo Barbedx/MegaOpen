@@ -32,7 +32,7 @@ class DiagArbiterTest {
     }
 
     /**
-     * On the move the tab (or its scan) and the poller both read the engine (review of 041ce549):
+     * On the move the tab (or its scan) and the poller both read the engine:
      * one request in flight whatever the port does, each caller gets the reply to its own
      * request, and neither side ever closes the other's session (no `10 81` to 0x7E0: the poller's
      * EngineSession has no close, RenScan sends none).

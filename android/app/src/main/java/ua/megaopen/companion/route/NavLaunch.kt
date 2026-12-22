@@ -25,7 +25,7 @@ data class LaunchSpec(val app: NavApp, val uri: String, val pkg: String?)
  * the Android side (route/ShareRoute.kt) only builds the Intent, resolves and starts it.
  *
  * The rule: the chosen app first when it is installed; then, with [NavApp.Auto] or the chosen
- * app missing, Waze, then Google Maps (the owner, 2026-12-15, task #410: Waze first), each only
+ * app missing, Waze, then Google Maps (the owner, 2026-12-15: Waze first), each only
  * when installed; last a `geo:` intent to whoever takes it (the head unit's NaviFilter, com.syu,
  * may be the one). [NavApp.Geo] chosen: `geo:` alone. The named apps go by explicit package so
  * NaviFilter cannot step between. Waze gets its official deep link (`https://waze.com/ul?ll=…

@@ -89,7 +89,7 @@ class DdtDecodeTest {
     }
 
     @Test fun theEnginesFileNamesTheCodesPyrenLeavesBare() {
-        // #469: 57 02 2502 4E 0638 CA (17.12): 2502 has no name in the car file, DDT has «Alternateur»
+        // 57 02 2502 4E 0638 CA (17.12): 2502 has no name in the car file, DDT has «Alternateur»
         val req = DdtAsset.ecu(DdtIdent.CAR.first { it.id == "engine" }.file).dtcRequest
         org.junit.Assert.assertTrue(DdtDecode.dtcName(req, 0x2502).orEmpty().contains("Alternateur", ignoreCase = true))
         org.junit.Assert.assertNotNull(DdtDecode.dtcName(req, 0x0638))

@@ -8,11 +8,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * The car journal (the owner, 2026-12-14: "when did I top the oil up and refuel"): refuels,
+ * The car journal ("when did I top the oil up and refuel"): refuels,
  * oil top-ups and services, each an [Entry]. The app finds them by itself ([Detector]: the
  * tank, the cluster's oil level, the km to the service before the stop and after the start) or
  * the owner adds one by hand; a found one waits as [Status.Pending] until he confirms it.
- * A confirmed entry goes to GitHub through the board ([JournalUpload]) as one new file per
+ * A confirmed entry goes to GitHub ([CarJournal], the app's Outbox) as one new file per
  * revision: an edit is the next revision, nothing is ever rewritten. Pure: JournalTest.
  */
 enum class Kind(val id: String) {
@@ -56,7 +56,7 @@ data class Span(val before: Double?, val after: Double?) {
  * [Detector.NOISE_PARK_MS] standing, so it may be the gauge's own (the card says so).
  * [litres] / [pricePerL]: a refuel; [oilMl]: a top-up; [note]: free text.
  * [rev]: this content's revision (1 at the first confirm, +1 per change), [sentRev]: the last
- * revision the board took (0: none).
+ * revision handed to the Outbox (0: none).
  */
 data class Entry(
     val id: String,
@@ -81,7 +81,7 @@ data class Entry(
     /** The refuel's cost, when both are known. */
     val total: Double? get() = if (litres != null && pricePerL != null) litres * pricePerL else null
 
-    /** A revision the board has not taken yet. */
+    /** A revision not yet handed to the Outbox. */
     val unsent: Boolean get() = status != Status.Pending && rev > sentRev
 }
 
@@ -94,8 +94,8 @@ object Journal {
         fmt("yyyyMMdd-HHmmss", tz).format(Date(atMs)) + "_" + kind.id
 
     /**
-     * The board's path for [e]'s revision (src/net/Cloud.h `upPathCheck`: journal/<folder>/<name>.json,
-     * [A-Za-z0-9_.-]): `journal/2026-12/20261214-204215_refuel_r1.json`. The month is the id's.
+     * The path of [e]'s revision in the board's folder: `journal/2026-12/20261214-204215_refuel_r1.json`.
+     * The month is the id's.
      */
     fun path(e: Entry): String = "journal/${e.id.substring(0, 4)}-${e.id.substring(4, 6)}/${e.id}_r${e.rev}.json"
 

@@ -23,7 +23,7 @@ import java.security.MessageDigest
 
 /**
  * The app's settings file kept in step with its copy on GitHub, `<repo>/<device>/config/app.json`
- * (the board's folder, as before 2.0), straight from the app through [Cloud] (megaopen-2.0.md §0:
+ * (the board's folder), straight from the app through [Cloud] (megaopen-2.0.md §0:
  * GitHub only from Android; the board holds no token and no file).
  *
  * The rule. AppSync remembers the last point both sides agreed on ([Agreed]: the file text as
@@ -131,7 +131,7 @@ class AppSync(
 
     companion object {
         private const val TAG = "AppSync"
-        /** In the board's folder, where the board kept it before 2.0 (src/net/CfgSync.cpp). */
+        /** In the board's folder. */
         const val PATH = "config/app.json"
         const val DEBOUNCE_MS = 60_000L
         const val CHECK_MS = 10 * 60_000L

@@ -1,9 +1,9 @@
 #pragma once
 #include "MediaInfo.h"
 
-// A provider of now-playing state (ARCHITECTURE-V2 §6.1). Implementations:
-// AmsMediaSource (iPhone over BLE AMS), HuMediaSource (the head unit over the
-// Raise UART). Portable interface — function-pointer callback, no <functional>.
+// A provider of now-playing state. Implementations: HuMediaSource (the head
+// unit over the Raise UART), AppMediaSource (the head unit's apps). Portable
+// interface — function-pointer callback, no <functional>.
 class IMediaSource {
 public:
     using ChangeCb = void (*)(IMediaSource& source, void* ctx);
@@ -12,7 +12,7 @@ public:
 
     virtual void poll() {}                          // per-loop pump (optional)
 
-    // Only safe on the writing task (AMS writes from the NimBLE host task).
+    // Only safe on the writing task.
     virtual const MediaInfo& current() const = 0;
 
     // Safe from any task: sources written from another task override this
@@ -31,7 +31,7 @@ public:
 
     virtual bool active() const = 0;                // link up / source usable now
     virtual const char* statusText() const { return ""; }  // short line for the display
-    virtual const char* name() const = 0;           // "ams" | "hu"
+    virtual const char* name() const = 0;           // "hu" | "app"
 
     void setChangeCallback(ChangeCb cb, void* ctx) { _cb = cb; _ctx = ctx; }
 

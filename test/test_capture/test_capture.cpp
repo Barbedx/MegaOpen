@@ -572,10 +572,9 @@ static void test_v2_segments_back_to_back_are_one_stream()
 }
 
 // ---- the replay: a car-like stream, v1 against v2 ------------------------------
-// No v1 capture from the car exists on this machine (the megaopen-logs clone
-// has none), so the stream is synthesised from the car's own numbers (boot
-// 292, [cap] lines): ~830 frames/s, 45 ids, about half of them changing, at
-// 10 ms .. 1 s. The bytes per record are printed for the report.
+// The stream is synthesised from the car's own numbers (boot 292, [cap]
+// lines): ~830 frames/s, 45 ids, about half of them changing, at 10 ms .. 1 s.
+// The test prints the bytes per record.
 namespace replay
 {
     uint32_t s_rng = 12345;

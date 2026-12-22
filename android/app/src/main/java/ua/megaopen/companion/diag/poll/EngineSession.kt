@@ -116,7 +116,7 @@ class EngineSession {
     private fun fail(now: Long, r: DiagReply, start: Boolean) {
         why = PollClient.whyOf(r)
         if (start) {
-            // the start window: short waits, no rounds, no stop (the reviewer, 2026-12-16)
+            // the start window: short waits, no rounds, no stop
             if (++fails >= FAILS_MAX) { fails = 0; startWaitUntil = now + START_WAIT_MS }
             return
         }
@@ -142,7 +142,7 @@ class EngineSession {
         const val QUIET_GAP_MS = 10_000L
         const val BACKOFF_MS = 30_000L
         const val ROUNDS_MAX = 4
-        /** Stopped: one probe this often (the reviewer: rarely, never "never"). */
+        /** Stopped: one probe this often (rarely, but never "never"). */
         const val PROBE_MS = 300_000L
         private const val NEVER = Long.MIN_VALUE / 2
 

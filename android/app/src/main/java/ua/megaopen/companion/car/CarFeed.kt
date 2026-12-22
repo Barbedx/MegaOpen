@@ -206,7 +206,7 @@ class CarFeed(
         /**
          * How long the last answer is still shown ("held") while the board is late: a late answer
          * (a request may take [LIVE_TIMEOUT_MS], a failed one waits 1 s more) never drops the car's
-         * lamps, doors and speed to the defaults for a moment (boot 2151, the scene blinked).
+         * lamps, doors and speed to the defaults for a moment (the scene would blink).
          */
         const val HOLD_MS = 10_000L
 
@@ -226,7 +226,7 @@ class CarFeed(
         /**
          * Night for the «Як надворі» scene (position or dipped lamps on); null when [f] says nothing
          * about the lamps: no frame, or no data (source "none", its values empty). The scene keeps the
-         * last known value then (owner, 2026-12-15, boot 2151: the picture blinked to day).
+         * last known value then, or the picture would blink to day.
          */
         fun night(f: Frame?): Boolean? =
             if (f == null || (f.source == "none" && !f.byHand)) null else f.state.lamps.let { it.dipped || it.position }

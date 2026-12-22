@@ -11,14 +11,14 @@ namespace App
     {
         namespace
         {
-            // Source-neutral now-playing: phone (AMS) and head unit (HuMediaSource);
+            // Source-neutral now-playing: the head unit's app and the head unit (HuMediaSource);
             // `mediaSource` in NVS picks which one reaches the glass.
             MediaRouter   s_router;
             HuMediaSource s_hu;
             // Now playing from the head unit's Android, posted by MegaOpen Companion.
             AppMediaSource s_app;
 
-            // Only the router's active source reaches the screen. May run on the NimBLE host
+            // Only the router's active source reaches the screen. May run on httpd or the hu
             // task, so it only sets a flag: MediaScreen is touched only by its owner (the
             // ui task, App::Ui; a concurrent copy would let compose()'s strlen run past an
             // unterminated title).

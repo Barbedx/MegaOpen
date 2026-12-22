@@ -11,7 +11,6 @@
 // queue a newer screen overtook the highlights waiting behind it, and the
 // glass showed the new window with the old window's highlight (the row
 // "jumped"), then drained the rest late ("nothing, then suddenly again").
-// Since f079b6f (2026-11-24, the panel's highlight).
 //
 // So: nothing new goes out while the last op waits for its verdict (the
 // ticket's completion, or TIMEOUT_MS without one). Then the next op is chosen
@@ -46,7 +45,7 @@ namespace MenuUi
         // An op waits for its verdict.
         bool busy(uint32_t nowMs) const;
 
-        // Off: a changed row is drawn as a new screen, as before setMenuRow
+        // Off: a changed row is drawn as a new screen
         // (the menuRowEdit setting; the row rewrite is not yet seen on glass).
         void setRowEdit(bool on) { _rowEdit = on; }
 

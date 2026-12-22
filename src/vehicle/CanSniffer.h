@@ -44,8 +44,8 @@ namespace Vehicle
 
         // Off: ingest() returns at once and counts nothing, so a busy car bus
         // costs no table search per frame (docs/design/event-tasks.md Step 5:
-        // off by default on the T-2CAN, where the capture recorder is the
-        // tool). Any task may flip it; the owner reads it per frame. Turning it
+        // off by default on the T-2CAN, where the CAN ring records the
+        // bus). Any task may flip it; the owner reads it per frame. Turning it
         // on keeps whatever the table held.
         void setEnabled(bool on) { _enabled = on; }
         bool enabled() const { return _enabled; }

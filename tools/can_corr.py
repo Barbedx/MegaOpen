@@ -14,7 +14,7 @@ it. Python stdlib only; the capture reader is can_dump.py's.
     can_corr.py glossary [--fill --ddt ecu.zip] [--md OUT]
     can_corr.py selftest
 
-Record the session in FULL mode (/car: capture "усі кадри"). A change-only
+Record the session in FULL mode (POST /api/rings mode=full). A change-only
 capture drops a reply identical to the last frame on its id, and its keyframes
 would replay old ISO-TP frames; this tool ignores KEYFRAME records on the
 diagnostic ids, so change-only still works, with fewer samples.

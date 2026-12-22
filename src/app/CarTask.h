@@ -15,27 +15,24 @@
 // now: the core is decided by measurement (TaskPlan.h, CAR_CORE).
 //
 // It owns the vehicle sources and everything behind them (the MCP2518FD's SPI),
-// the decode into Vehicle::State, the sniffer table and the
-// capture hook. Per frame: CanDecode, the loop task's tap (raw ring, counters,
-// the web's raw stream), the sniffer when it is on, the recorder.
+// the decode into Vehicle::State and the sniffer table. Per frame: CanDecode,
+// the loop task's tap (raw ring, counter), the sniffer when it is on.
 //
 // WAKES on a task notify from the MCP2518FD's INT (T-2CAN), or every 2 ms when
 // a polled source is in the list (the TWAI on env:direct), else every
 // 20 ms. Each wake drains up to 64 frames per source; a source that filled
 // them gets the CPU back after a yield, not after the next wake.
 //
-// THE ONLY WRITER OF Vehicle::State. Decoded values are written here; the web's
-// pins come here as commands (pin()/unpin()) and are applied between two
-// frames. Readers (the hu task's emitter, httpd) read single aligned words, so
-// a reader can see one signal's value a frame older than its neighbour's but
-// never a torn number. What is still not here: the Rav4 emitter stays on the
-// hu task (HuTask.h), reading State the same way; moving it and the 0x90 reply
-// path is a later step.
+// THE ONLY WRITER OF Vehicle::State. Decoded values are written here; pins
+// come here as commands (pin()/unpin()) and are applied between two frames.
+// Readers (the hu task's emitter, httpd) read single aligned words, so a
+// reader can see one signal's value a frame older than its neighbour's but
+// never a torn number. The Rav4 emitter is on the hu task (HuTask.h), reading
+// State the same way.
 //
-// THE DECODE MAP is its too: the NVS blob `decode` (else decode_defaults.inc)
-// is loaded at begin(); the web stages edits (decodeTable()) and the task
-// applies them between two frames, no reboot. A constant binding is a pin it
-// keeps. Its two buffers are in PSRAM where there is some.
+// THE DECODE MAP is its too: built into the image (cfg/CarDefaults.h) and
+// copied at begin(). A constant binding is a pin it keeps. Its two buffers
+// are in PSRAM where there is some.
 //
 // Created in every build, with no source too: the commands, the staging and
 // the test expiry have one home, so State has one writer.
@@ -53,22 +50,20 @@ namespace App
             // Null = no table in this image.
             Vehicle::CanSniffer* sniffer = nullptr;
             // Every frame, on the car task, after the decode: the loop task's frame
-            // ring, its counter and the web's raw stream. Must not block.
+            // ring and its counter. Must not block.
             void (*tap)(const Frame& f) = nullptr;
-            // The decode map as the car file holds it (CarStore::loadDecode),
-            // copied; null = the factory table. `decodeFrom` says which, for the log.
+            // The decode map (CarDefaults::decode), copied; null = the factory
+            // table. `decodeFrom` says which, for the log.
             const Vehicle::DecodeTable* decode = nullptr;
             const char*                 decodeFrom = "factory";
-            // The formulas as the car file holds them (CarStore::loadFormulas),
-            // copied; null = the factory's.
+            // The formulas (CarDefaults::formulas), copied; null = the factory's.
             const Vehicle::FormulaSet*  formulas = nullptr;
             // After a set of formulas is applied (the user signals renamed): on
             // the car task, must not block (main: the car screen's names).
             // false: it could not now (a lock was busy); asked again on the
             // next chores pass.
             bool (*signalsRenamed)() = nullptr;
-            // The rules as the car file holds them (CarStore::loadRules),
-            // copied; null = the factory's.
+            // The rules (CarDefaults::rules), copied; null = the factory's.
             const Vehicle::RuleSet*     rules = nullptr;
             // A rule's popup, once the glass is free (the ui task's
             // notification). Null = no panel in this image: evaluated, not shown.
@@ -108,37 +103,35 @@ namespace App
         // A fresh bus value and a pin win. Zero wait; false = the queue was full.
         bool appSet(uint8_t sig, int32_t value);
         bool appClear(uint8_t sig);
-        // /api/map/test: pin `value` for `forMs`, then give the signal back to
+        // A test: pin `value` for `forMs`, then give the signal back to
         // its binding (CAN, or its constant). RAM only.
         void test(uint8_t sig, int32_t value, uint32_t forMs);
         // Any task: what is left of a test on `sig`, 0 = none.
         uint32_t testLeftMs(uint8_t sig, uint32_t nowMs);
 
         // ---- the decode map ------------------------------------------------------
-        // httpd edits it (stage/edit); the car task applies it.
-        // Persisting it is the caller's (CarStore::saveDecode).
+        // The table in force; a staged one is applied by the car task.
         Staged<Vehicle::DecodeTable, true>& decodeTable();
 
         // ---- the formulas (Vehicle::Formulas) -----------------------------------------
-        // httpd stages a set (checked first: Formulas::check) and persists it
-        // (CarStore::saveFormulas); the car task applies it between two passes
-        // and runs it after each pass's frames, the timed rows every FORMULA_TICK_MS.
+        // A staged set (checked first: Formulas::check); the car task applies it
+        // between two passes and runs it after each pass's frames, the timed rows
+        // every FORMULA_TICK_MS.
         constexpr uint32_t FORMULA_TICK_MS = 100;
         Staged<Vehicle::FormulaSet>& formulaSet();
         // Which signals a formula feeds now: any task (a copy).
         Expr::SigSet formulaTargets();
 
         // ---- the rules (Vehicle::Rules) -----------------------------------------------
-        // httpd stages a set (checked first: Rules::check) and persists it
-        // (CarStore::saveRules); the car task applies it between two passes
-        // and runs it after each pass's formulas (the same changed set and
-        // tick). One popup is pending at a time, newest wins: it waits for the
-        // glass and is dropped if its rule no longer holds by then.
+        // A staged set (checked first: Rules::check); the car task applies it
+        // between two passes and runs it after each pass's formulas (the same changed
+        // set and tick). One popup is pending at a time, newest wins: it waits for
+        // the glass and is dropped if its rule no longer holds by then.
         Staged<Vehicle::RuleSet>& ruleSet();
         // A gesture rule GestureEngine detected on the keys task: the car task
         // checks its "only if" and pause and performs its actions. Any task.
         void fireRule(uint16_t row, uint16_t gen);
-        // The page's «Спробувати»: the row's actions now, no trigger, no pause.
+        // A try: the row's actions now, no trigger, no pause.
         void testRule(uint16_t row);
         // A row's state from the engine (plain fields of a row that stays
         // put). Any task.

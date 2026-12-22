@@ -22,9 +22,8 @@ namespace Link
         HTTP_REQ   = 0x10,
         HTTP_CLOSE = 0x11,
         BEAT       = 0x20,   // the music's level and bands (media/AppBeat.h), no answer
-        // 0x40-0x42 and 0xC0-0xC3: the board's NET proxy (the app's internet),
-        // retired in 2.0 (no GitHub client on the board). Never reused; a
-        // frame of them is ignored as unknown.
+        // 0x40-0x42 and 0xC0-0xC3 were the NET proxy (the app's internet), retired.
+        // Never reused; a frame of them is ignored as unknown.
         OTA_BEGIN  = 0x50,   // recovery only (mo-protocol-2.0.md §6): u32 size, sha256[32]
         OTA_CHUNK  = 0x51,   //   u32 offset, 1..1020 data bytes
         OTA_END    = 0x52,   //   check, boot main
@@ -124,10 +123,8 @@ namespace Link
     constexpr size_t USB_PACKET = 64;
     constexpr size_t usbFiller(size_t n) { return n && n % USB_PACKET == 0 ? 1 : 0; }
 
-    // The board's name for HELLO_ACK, owned: a copy, never the caller's
-    // pointer (2.0-rc: setup() built the name in a stack buffer and the
-    // session kept the pointer, so HELLO_ACK sent whatever later reused that
-    // stack). Cut to fit, always terminated.
+    // The board's name for HELLO_ACK, owned: a copy, never the caller's pointer
+    // (setup() builds the name in a stack buffer). Cut to fit, always terminated.
     class BoardName {
     public:
         static constexpr size_t CAP = 40;   // "MegaOpen-XXXX", an apName up to 34

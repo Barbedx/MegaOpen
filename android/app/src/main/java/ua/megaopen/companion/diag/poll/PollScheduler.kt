@@ -5,9 +5,9 @@ import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.link.Mo
 
 /**
- * The app's poller's one queue (decision 9; can-architecture §2.2 moved to the app): [clients]
- * in priority order (engine, UCH, climate, the blocks, the DDT watch, as the board's
- * scheduler), one request in flight, each client at its own pace. [next] gives the request to
+ * The app's poller's one queue (decision 9; can-architecture §2.2): [clients]
+ * in priority order (engine, UCH, climate, the blocks, the DDT watch),
+ * one request in flight, each client at its own pace. [next] gives the request to
  * send now (the highest client with one due) and holds the queue until [done]. A refusal that
  * says "not now" (the board busy, a quiet or faulted bus, the adapter off, the board's other
  * image) or a lost link holds the whole queue for a while; the same request comes again. The

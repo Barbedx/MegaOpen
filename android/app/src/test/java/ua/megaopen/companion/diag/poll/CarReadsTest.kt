@@ -6,7 +6,7 @@ import org.junit.Test
 import ua.megaopen.companion.ddt.Ddt
 import ua.megaopen.companion.ddt.DdtAsset
 
-/** The climate's and the UCH's replies cut by the packaged DDT files' own items (#442). */
+/** The climate's and the UCH's replies cut by the packaged DDT files' own items. */
 class CarReadsTest {
     private fun q(reads: List<Ddt.Request>, b: String) = CarReads.request(reads, b)!!
     private val c1 = q(DdtAsset.climate, "21C1")

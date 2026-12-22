@@ -6,8 +6,7 @@ import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.companion.car.CarLook
 
 /**
- * The one place a [CarLook] reaches a [FilamentCarView] (architecture §5.1, §6: it was applied
- * twice, in CarActivity and in the door window). [diff] says which parts of the look changed
+ * The one place a [CarLook] reaches a [FilamentCarView] (architecture §5.1, §6). [diff] says which parts of the look changed
  * (pure: LookApplierTest), [apply] puts those parts on a view. The model ([Part.Model], the body)
  * is the caller's: it rebuilds the scene ([CarStage]) or the whole window (DoorWindow), so
  * [apply] never touches it. Also the one place graphics params reach a view ([gfx]).

@@ -4,14 +4,15 @@
 
 // The owner's head-unit field map (docs/design/hu-mapping.md, step 2): which
 // value each protocol field sends. A field with no rule sends the car signal of
-// its own id (the identity, as before); a rule makes it:
+// its own id (the identity); a rule makes it:
 //   SIGNAL  another signal, scaled: value * mul / div (to the nearest) + add
 //   CONST   a fixed value
 //   OFF     nothing (the field reads as absent: its message leaves it out)
 // Fields and signals are Vehicle::Sig ids (the RAV4 fields are Sigs today).
 //
-// Pure: env:native tests it. The car file keeps it (CarFile), the emitter's
-// config carries a copy (Canbox::HuConfig).
+// Pure: env:native tests it. CarFile reads and writes it, the emitter's config
+// carries a copy (Canbox::HuConfig); the image has no override
+// (cfg/CarDefaults.h).
 namespace Canbox
 {
     enum FieldKind : uint8_t { FK_SIGNAL = 1, FK_CONST = 2, FK_OFF = 3 };

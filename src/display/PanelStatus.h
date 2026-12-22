@@ -7,8 +7,8 @@
 // event-tasks.md, Step 3). Any task may render, but the library's observers
 // are one consistent moment only on the task that calls poll(); this is what
 // everyone else reads instead. The panel task publishes it after every poll()
-// through a Snapshot<PanelStatus> (App::Panel::status()): httpd's /api/display,
-// /api/health and /api/media, and since Step 4 the ui task's render policy,
+// through a Snapshot<PanelStatus> (App::Panel::status()): httpd's routes
+// (/api/health), and since Step 4 the ui task's render policy,
 // all read the copy.
 //
 // Plain bytes, no library types, so the struct stays a POD that can be copied

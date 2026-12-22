@@ -29,7 +29,7 @@ namespace App
             // The head-unit protocol's decoder (inbound), made at boot like the emitter.
             Canbox::Decoder* s_huRx = nullptr;
 
-            // A ring of recent head-unit frames, so traffic is kept without a page open
+            // A ring of recent head-unit frames, so traffic is kept with nobody reading
             // (track-change text, 0x90 "send me command X" requests). 24 entries.
             struct HuEntry {
                 char     dir;            // 'T' ours, 'R' a framed reply, 'J' junk
@@ -47,7 +47,7 @@ namespace App
             uint32_t g_huCount = 0;
             // The head unit's own frames (R, J) again, apart: ours go out every 200 ms
             // and push its rare ones (track text, 0x90, the clock) out of the shared
-            // ring within seconds. The web's exchange log reads this one.
+            // ring within seconds. /api/canbox/last?in=1 reads this one.
             constexpr uint8_t kHuInLen = 12;
             HuEntry  g_huIn[kHuInLen] = {};
             uint8_t  g_huInHead = 0;
@@ -189,8 +189,8 @@ namespace App
             }
 
             // Newest first, same as the CAN ring. `inOnly`: the head unit's frames alone.
-            // Streamed into the reply (ChunkOut): 24 rows of ~300 characters used to be
-            // one String grown by += on httpd, in internal heap, under the settings lock.
+            // Streamed into the reply (ChunkOut), not built as one String: 24 rows of
+            // ~300 characters are too much for internal heap.
             void lastFramesJsonImpl(bool inOnly, Catalog::Out& out)
             {
                 char h[64];
@@ -214,7 +214,7 @@ namespace App
                     first = false;
                     for (uint8_t k = 0; k < e.len; ++k)
                         n += snprintf(b + n, sizeof(b) - n, "%02X", e.data[k]);
-                    // The text column, decoded here so the browser need not.
+                    // The text column, decoded here so the reader need not.
 
                     n += snprintf(b + n, sizeof(b) - n, "\",\"ascii\":\"");
                     {
@@ -414,7 +414,7 @@ namespace App
             static uint32_t g_junkAtMs = 0;
 
             // The hu task. Junk goes in the ring (its shape identifies a foreign dialect),
-            // and the ring's echo shows it on Serial and the web.
+            // and the ring's echo shows it in the log.
             static void onHuJunk(uint8_t b, void*)
             {
                 g_junk[g_junkLen++] = b;

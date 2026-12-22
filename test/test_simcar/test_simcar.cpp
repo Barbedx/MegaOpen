@@ -12,7 +12,7 @@
 #include "diag/EngStop.h"
 #include "diag/ObdGate.h"
 
-// 2.0.3 on a simulated car (the bench has one board, so no BenchSim board can
+// A simulated car (the bench has one board, so no BenchSim board can
 // play the car): the board's own code (Diag::IsoTp, Diag::Obd, the stop-frame's
 // Trigger / Steps / allowed, CanDecode, the factory formulas) against the bench
 // emulator's car and engine ECU (src/benchsim/core), which answers as this
@@ -141,7 +141,7 @@ void test_engine_session_reads_through_the_board()
     s.set("engine", "1");
     s.set("rpm", "2100");
     s.run(500);
-    // Outside the session the car's S3000 says `7F 21 80` (why #419 exists).
+    // Outside the session the car's S3000 says `7F 21 80`.
     TEST_ASSERT_TRUE(s.app({0x21, 0xA0}) == St::Negative);
     TEST_ASSERT_EQUAL_HEX8(0x80, s.tp.nrc());
     // The session, then 21 A0 (a long reply: first frame, our flow control, consecutive frames).
@@ -213,7 +213,7 @@ void test_stop_frame_reads_the_codes_in_the_session()
     TEST_ASSERT_FALSE(Diag::allowed(0x7E0, a0, 2));
     TEST_ASSERT_FALSE(Diag::allowed(0x7E0, clr, 3));
     TEST_ASSERT_FALSE(Diag::allowed(0x7E0, tp1, 2));
-    // 2.0.2's stop-frame (17 FF 00 alone) gets `7F 17 80` from this ECU: the bug 2.0.3 fixes.
+    // 17 FF 00 without the session gets `7F 17 80` from this ECU.
     s.run(Ecu::SESSION_MS + 500);
     const uint8_t codes[] = {0x17, 0xFF, 0x00};
     TEST_ASSERT_TRUE(s.ask(codes, 3) == St::Negative);
@@ -234,7 +234,7 @@ void test_handbrake_on_the_cars_frames()
     s.run(1500);
     TEST_ASSERT_EQUAL_INT32(0, s.warn());
 
-    // A stop in gear, the clutch down, idling (the gas 0-2 %): quiet (2.0.2 warned here).
+    // A stop in gear, the clutch down, idling (the gas 0-2 %): quiet.
     s.set("clutch", "1");
     s.set("gear", "D");
     s.set("throttle", "1.5");

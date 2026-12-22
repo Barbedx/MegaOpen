@@ -72,7 +72,7 @@ namespace Knobs
             if (rmt_config(&c) != ESP_OK) return false;
         }
         // IRAM interrupt: the refill ISR (toItems, ~20 refills per 160-LED
-        // frame) must keep running while flash is busy (the LittleFS log, NVS
+        // frame) must keep running while flash is busy (NVS
         // saves), or the RMT wraps and clocks out stale items as a garbled
         // frame. toItems is IRAM_ATTR and s_wire is DRAM. Plain interrupt as a
         // fallback rather than no LEDs (uninstall first: a half install would

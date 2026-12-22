@@ -18,7 +18,7 @@ namespace Canbox
     // ---- key codes ----------------------------------------------------------
     // The whole documented set; spec table and RZC_ToyotaSeriesProtocol.java agree,
     // hence `High`. No reference emitter sends 0x20, so effect on our unit is
-    // untested; see the trials below.
+    // untested.
     static const KeyCode kKeys[] = {
         {0x01, "VOL+",              Conf::High, ""},
         {0x02, "VOL-",              Conf::High, ""},

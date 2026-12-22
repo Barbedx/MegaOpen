@@ -949,7 +949,7 @@ namespace Link
         if (up) {
             sockService(now);
             // Not while a request waits for the server: the pipe holds the
-            // rest (USB NAKs the host; BLE's buffer fills, `overflow` counts).
+            // rest (USB NAKs the host).
             size_t r;
             while (!reqWaiting() && (r = _pipe.read(_rx, sizeof(_rx))) > 0) {
                 _st.rxBytes += r;

@@ -29,7 +29,7 @@ object WatchRow {
         val mul: Long, val div: Long, val add: Long,
         /** The board signal's name (`rs_7e0_pr035`); the row's key. */
         val name: String, val unit: String, val dec: Int,
-        /** The value's name as the tab showed it, in its language; "" for a row of before it. */
+        /** The value's name as the tab showed it, in its language; "" for a row saved without it. */
         val label: String = "",
         /** A state: the cut value -> its text in the tab's language (at most [TEXTS_MAX]); empty for a number. */
         val texts: Map<Int, String> = emptyMap(),
@@ -139,8 +139,8 @@ object WatchRow {
 
     /**
      * [row]'s value in [reply] (byte 1 = the positive SID; bit 0 = the MSB; big-endian across
-     * bytes; up to 32 bits), scaled as raw · mul / div + add in 64 bits and cut to int32: the
-     * board's DdtWatch::cut before 2.0. Null: the reply is too short or the row cannot cut.
+     * bytes; up to 32 bits), scaled as raw · mul / div + add in 64 bits and cut to int32.
+     * Null: the reply is too short or the row cannot cut.
      */
     fun cut(reply: ByteArray, row: Row): Int? {
         if (row.byte < 1 || row.bit !in 0..7 || row.len !in 1..32 || row.div == 0L) return null

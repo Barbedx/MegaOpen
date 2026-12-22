@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Слова налаштувань 3D-графіки (docs/design/companion-graphics.md): пакети G0-G5. -->
+<!-- Слова налаштувань 3D-графіки (docs/design/companion-graphics.md). -->
 <resources>
     <string name="gfx_page">Графіка</string>
     <string name="gfx_manual_page">Ручні параметри</string>

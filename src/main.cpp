@@ -4,11 +4,10 @@
 //   app/LogSetup, app/BootLog   the log's sinks, the boot and crash evidence
 //   app/KeyPath                 every key object; the keys and scan tasks' hooks
 //   app/HuLink                  the head unit's UART, frames and ring
-//   app/Media                   now-playing (head unit, phone)
+//   app/Media                   now-playing (head unit, app)
 //   app/LoopTask                the loop: TWAI, the panel's construction, the pass
 //   app/RuleActions             what a rule does, from the car task
 //   app/NetHooks                net_svc: the web server's pass, the heartbeat lines
-//   ble/BleService              the phone side and ble_svc
 #include <Arduino.h>
 #include "Features.h"
 #include "Version.h"
@@ -152,7 +151,7 @@ void setup()
 #endif
 
     memMark("boot");
-    // Tap the system log first, so boot output reaches the browser too.
+    // Tap the system log first, so boot output reaches the web log too.
     App::LogSetup::tapIdf();
     Log::setLevel(LogLevel::INF);
 
@@ -367,21 +366,21 @@ void setup()
         Vehicle::DecodeTable decode;
         CarDefaults::decode(decode);
         cs.decode = &decode;
-        // The formulas (none in the file: the factory's, fuel_pct and range_calc).
+        // The factory formulas (fuel_pct, range_calc, ...).
         Vehicle::FormulaSet formulas;
         CarDefaults::formulas(formulas);
         cs.formulas = &formulas;
         // Once the user signals have their names: the car screen's rows,
         // saved by name, find them.
         cs.signalsRenamed = onSignalsRenamed;
-        // The rules (none in the file: the factory's three), and the hand that
+        // The factory rules, and the hand that
         // performs their actions (popups the car task queues itself).
         Vehicle::RuleSet rules;
         CarDefaults::rules(rules);
         cs.rules = &rules;
         cs.perform = App::RuleActions::perform;
 #if FEATURE_DISPLAY_CAN
-        // As a phone notification is drawn, but only while nothing holds the
+        // As a notification is drawn, but only while nothing holds the
         // glass: an alert never covers a menu (CarTask waits, newest wins).
         cs.alert = App::Ui::queueNotification;
         cs.glassFree = []() {

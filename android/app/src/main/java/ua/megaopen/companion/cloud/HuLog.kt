@@ -18,8 +18,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * The app's own log, to GitHub with or without a board (owner, 2026-12-15: in the car the board
- * on USB showed nothing and the app had never sent a line, so nobody could see why). Every line
+ * The app's own log, to GitHub with or without a board (owner, 2026-12-15): a board that shows
+ * nothing on USB must not leave the app silent. Every line
  * the app says ([ua.megaopen.companion.board.BoardLog.say] and the USB, link, network and cloud
  * events [HuEvents] feeds in) goes to `filesDir/hu-log/<run>/log-NNN.txt` first, then through the
  * [Outbox] (category Logs, the same token and switch as the board's logs) to
@@ -131,8 +131,7 @@ class HuLog(private val dir: File, private val outbox: Outbox, val device: Strin
         const val PART_MAX = 256L * 1024
         const val LINE_MAX = 400
         /**
-         * The routine flush while lines come (#467, owner 2026-12-17: "as soon as there is data";
-         * 15 min lost a 14 min drive's log). One a minute: the board's CAN ring already takes a
+         * The routine flush while lines come (owner 2026-12-17: "as soon as there is data"). One a minute: the board's CAN ring already takes a
          * commit every ~10 s (360 an hour) and GitHub refuses past 500 content writes an hour, so
          * this log and the GPS track at 60 each stay under it; at 30 s they would not.
          */

@@ -6,12 +6,12 @@
 // One value per signal, plus where it came from:
 //   * unknown      — never decoded, not pinned: the emitter stays silent about it;
 //   * decoded      — a CAN frame set it, with a timestamp so staleness is visible;
-//   * pinned       — a value typed in the web UI, which WINS over CAN.
+//   * pinned       — a fixed value (a decode-map constant), which WINS over CAN.
 // Pinning lets the head-unit side be tested without any decoded CAN.
 namespace Vehicle
 {
-    // Where a signal's value came from, recorded by whoever set it (CAN
-    // architecture §2.3, step 6): a frame of CAN A and its id, a diagnostic
+    // Where a signal's value came from, recorded by whoever set it:
+    // a frame of CAN A and its id, a diagnostic
     // read and the ECU's request id, a formula, Derived's math, the board's
     // own numbers, a value kept in NVS. A pin is State::pinned(), not an origin.
     struct Origin {
@@ -104,7 +104,7 @@ namespace Vehicle
         // dropped. Pinned signals stay.
         void busSilent(uint32_t nowMs);
 
-        // --- from the web UI --------------------------------------------------
+        // --- pins --------------------------------------------------------------
         void pin(uint8_t s, int32_t v);      // clamped to the signal's range
         void unpin(uint8_t s);
         bool pinned(uint8_t s) const { return s < SIG_COUNT && _pinned[s]; }

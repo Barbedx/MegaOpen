@@ -20,7 +20,7 @@ import ua.megaopen.companion.link.MoUp
 import java.io.File
 
 /**
- * The board's page in the logs repository (#449, docs/design/latest-page.md): `LATEST.md`
+ * The board's page in the logs repository (docs/design/latest-page.md): `LATEST.md`
  * and the drive's files in the board's folder, through the [Outbox] (category Logs: the same
  * token and switch as the logs, the private repository only).
  *
@@ -37,7 +37,7 @@ class LatestPublisher(
     private val board: StateFlow<Board?>,
     private val mo: StateFlow<MoUp?>,
     private val alerts: SharedFlow<Alert>,
-    /** The engine's misfire detections (the poller's `21 A6` watch, task #452); read when started. */
+    /** The engine's misfire detections (the poller's `21 A6` watch); read when started. */
     private val misfires: () -> Flow<MisfireWatch.Event>,
     /** The engine's current codes, the app's poller's last read (null: not read); any thread. */
     private val codes: () -> Snap.Codes?,
@@ -114,8 +114,8 @@ class LatestPublisher(
                     TripWatch.Step.End -> { say("latest: drive ${trip?.id} ended"); driveEnded(); publish(b, final = true); continue }
                     TripWatch.Step.None -> {}
                 }
-                // the lock, a door, the boot or the key changed: the page goes ~10 s later, drive or not (#471:
-                // after a drive the last page said "not locked" and Home Assistant warned for nothing)
+                // the lock, a door, the boot or the key changed: the page goes ~10 s later, drive or not (else
+                // after a drive the last page would say "not locked" and Home Assistant warned for nothing)
                 if (bodyWatch.step(t, v)) { publish(b, final = false); if (watch.running) publishedAt = t }
                 if (b == null) continue
                 if (watch.running && t - diagAt >= DIAG_MS) {
@@ -204,7 +204,7 @@ class LatestPublisher(
     }
 
     /**
-     * The body's state for Home Assistant (#471): [step] is true once, [DELAY_MS] after the lock, a
+     * The body's state for Home Assistant: [step] is true once, [DELAY_MS] after the lock, a
      * door, the boot or the key changed (later changes in that time go with it). The first sample
      * only learns; a sample without the board (null) changes nothing. Pure: LatestTest.
      */
@@ -262,9 +262,9 @@ class LatestPublisher(
     }
 
     companion object {
-        /** LATEST.md and the drive's files (four commits) during a drive (#467: was 15 min). */
+        /** LATEST.md and the drive's files (four commits) during a drive. */
         const val PUBLISH_MS = 5 * 60_000L
-        /** The codes and the ECU's lamp while driving: a ~15 s blink is caught within this (task #452). */
+        /** The codes and the ECU's lamp while driving: a ~15 s blink is caught within this. */
         const val DIAG_MS = 4_000L
         /** The drive's values: the charts', the map's and the journal's. */
         val NAMES = (Render.CHARTS.map { it.name } + EventWatch.NAMES + BodyWatch.BODY).distinct()

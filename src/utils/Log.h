@@ -4,11 +4,11 @@
 enum class LogLevel : uint8_t { ERR = 0, WRN = 1, INF = 2, DBG = 3, TRC = 4 };
 
 namespace Log {
-    // Row i = LogLevel i; the settings registry (logLevel) and /api/catalog
-    // (logLevels) read it.
+    // Row i = LogLevel i; the settings registry (logLevel) reads
+    // it.
     inline constexpr uint8_t LEVELS = 5;
     inline constexpr const char* LEVEL_NAMES[LEVELS] = {"ERR", "WRN", "INF", "DBG", "TRC"};
-    // The web log's tag groups (/api/catalog logTags, /api/logs `tag`): the
+    // The web log's tag groups (/api/logs `tag`): the
     // [cat] a line starts with, looked up in `cats` (lower case, space-separated;
     // LogLine::parse in LogRing.cpp). A new [cat] goes in a row here; one in no
     // row, or a line with no [cat], is the last row.
@@ -64,7 +64,7 @@ namespace Log {
 //
 // Format: "<L> [<cat>] <message>", L = E/W/I/D/T. Log::emit -> LogBus::line ->
 // the LogBus ring, which fans out to
-// Serial and the flash log and keeps sent lines for the web log
+// Serial and the log ring and keeps sent lines for the web log
 // (GET /api/logs?since=, LogRing.h).
 //
 //   ERR  failure; WRN  unexpected but handled; INF  state transitions;
@@ -72,7 +72,7 @@ namespace Log {
 //
 // Runtime threshold (default INF) via the settings registry's logLevel
 // (/api/settings, the panel menu; saved), per tag via logTags, per sink via
-// logWeb / logFlash / logPush / logSerial (docs/design/logging.md).
+// logWeb / logSerial (docs/design/logging.md).
 // Gated-out lines return before formatting; guard costly payload builds with
 // Log::enabled(). Fixed stack buffer, no String: safe in the CAN callback.
 // ============================================================================
@@ -93,8 +93,7 @@ namespace Log {
     uint8_t     tagOverride(uint8_t i);
 
     // The lowest level a sink takes; a line goes to it when it passed its
-    // tag's threshold AND its level is at most the sink's. The flash log never
-    // takes TRC (every frame would erase sectors): asked for, it gets DBG.
+    // tag's threshold AND its level is at most the sink's.
     void     setSinkLevel(Sink s, LogLevel lvl);
     LogLevel sinkLevel(Sink s);
     // For a sink: does this line ("<L> [tag] ...", or a legacy line = INF) go?

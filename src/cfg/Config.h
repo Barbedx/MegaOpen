@@ -26,8 +26,7 @@
 #include "../keys/GestureEngine.h"
 #include "Settings.h"
 
-// Everything the user can change, in NVS. Small values only; the CAN decode
-// table goes to the filesystem as JSON (ARCHITECTURE.md §7).
+// Everything the user can change, in NVS. Small values only.
 namespace Cfg
 {
     class Config {
@@ -72,16 +71,13 @@ namespace Cfg
 #endif
         void factoryReset();
 
-        // net_svc: the detected CAN A rate, only that key. Not save(): one NVS
-        // write, and nothing else in Settings is touched from that task.
-
         // THE SETTINGS HAVE ONE LOCK, for the writers. Settings holds no heap
         // (its texts are Cfg::Text), so a reader on another task sees at worst
-        // a torn value, never a freed buffer. Writers are the web (httpd: every
+        // a torn value, never a freed buffer. Writers are the web routes (httpd: every
         // request runs under the lock, WebUi::dispatch) and the panel menu
         // (net_svc, applyPending: under tryLock, retried next pass). save() takes
         // it too. A reader that needs a consistent set takes the lock or a copy
-        // (trySnapshot()); a single word may be read bare (hkBeat's reminders).
+        // (trySnapshot()); a single word may be read bare (hkBeat's gears).
         // Recursive: a request handler calls save().
         // save() BLOCKS for the lock: never call it while holding another lock
         // a web handler may wait on (KnobService, a staging mutex, LogBus).

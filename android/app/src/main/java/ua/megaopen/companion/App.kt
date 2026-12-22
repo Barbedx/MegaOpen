@@ -190,7 +190,7 @@ class AppGraph(app: Application) {
     private val ddtReads = ua.megaopen.companion.ddt.DdtReads(boardLog::say) { ddt.ecu(it) }
     /** The roof's codes, modes and conditions in the app's language (diag/poll/Roof). */
     val roofText = ua.megaopen.companion.diag.poll.RoofText(app.resources.configuration.locales[0].language in setOf("uk", "ru"))
-    /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
+    /** The poller (diag/poll/Poller): the ECU reads, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
             engineReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.reads ?: emptyList() },
@@ -251,7 +251,7 @@ class AppGraph(app: Application) {
 
     init {
         // Started here, not where it is built: its misfires read [poller], declared after it
-        // (2.0.4 started it in its initialiser: an NPE on the lazy's null delegate at every start, #467)
+        // (started in its initialiser it throws an NPE on the lazy's null delegate).
         latest.start(scope)
         // The app's own log from the start, with or without the service: USB comings and goings too.
         ua.megaopen.companion.cloud.HuEvents.start(app, scope, huLog, cloud, outbox, usbSeen, usb, connection, moUp)

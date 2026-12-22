@@ -21,19 +21,17 @@ static_assert(sizeof(MEGAOPEN_VERSION_WIRE) == 17,
 // every file and library every build. "unknown" when the script did not run.
 // THE RELEASE TAG this image was built for ("v1.12.16-rc1"), from the release
 // workflow's RELEASE_TAG through tools/version.py; "" for any other build. An rc
-// carries its final's version, so only this tells rc1 from rc2 when the image
-// was not installed from GitHub (GhOta, GhRelease::runningTag).
+// carries its final's version, so only this tells rc1 from rc2.
 namespace MegaOpen
 {
     const char* releaseTag();
     const char* buildId();
-    // PlatformIO's env this image was built as ("t2can"): the GitHub update
-    // fetches megaopen-<env>-<ver>.bin. Stamped the same way as buildId().
+    // PlatformIO's env this image was built as ("t2can"). Stamped the same way
+    // as buildId().
     const char* envName();
     // WHICH BOOT this is: the NVS boot counter, the N of the log's "[boot]
-    // ... boots=N" and of the pushed log's folder boot-NNNNN. Set once by
-    // main's logBootReason(); shown with the address on the panel, in the
-    // page's footer and in /api/status, so a report can name the boot.
+    // ... boots=N". Set once at boot (App::Boot::logReason); also in HELLO and
+    // /api/status, so a report can name the boot.
     uint32_t bootNo();
     void     setBootNo(uint32_t n);
 }

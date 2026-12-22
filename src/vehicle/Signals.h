@@ -1,19 +1,18 @@
 #pragma once
 #include <stdint.h>
 
-// Vehicle signal vocabulary. Each signal comes from decoded CAN or a value pinned
-// from the web UI (ARCHITECTURE.md §7.3). The web page builds itself from the
-// metadata table, so a new signal needs no HTML change.
+// Vehicle signal vocabulary. A signal's value is decoded from CAN, read by a
+// diagnostic, computed or pinned. The app reads the metadata table
+// (/api/map?meta=1).
 //
 // Covers the whole RAV4/Toyota half of the Raise protocol (docs/raise-protocol.md
 // §2a); signals with no Mégane source (TPMS, radar) stay silent until pinned.
 //
-// Raw-byte signals: A/C setpoints and TPMS pressures are the literal wire byte,
-// because their encodings are CONFLICT in the protocol notes. /canbox offers
-// °C / bar helpers.
+// Raw-byte signals: TPMS pressures are the literal wire byte, because their
+// encoding is CONFLICT in the protocol notes.
 namespace Vehicle
 {
-    // Web page sections only.
+    // The sections of the signal lists.
     enum Group : uint8_t {
         GRP_DRIVE = 0,   // speed, rpm, steering, odometer
         GRP_BODY,        // doors, ignition, brakes, temperature
@@ -28,11 +27,11 @@ namespace Vehicle
         GRP_SAFETY,      // belts, airbag, locks, roof
         GRP_DYNAMICS,    // accelerations, yaw
         GRP_USER,        // the owner's own (formulas)
-        GRP_BOARD,       // the board itself: memory, uptime, WiFi (after GRP_USER: the page knows that one by its number)
+        GRP_BOARD,       // the board itself: memory, uptime, head-unit silence (after GRP_USER: groups are known by number)
         GRP_COUNT
     };
 
-    // A group's id (the catalog's `sigGroups`, the page's k.grp.<id>) and its
+    // A group's id (groupId) and its
     // English tag (the panel menu): one table, in the enum's order (Signals.cpp).
     const char* groupId(uint8_t g);
     const char* groupTag(uint8_t g);
@@ -81,7 +80,7 @@ namespace Vehicle
         SIG_FOG_REAR,
 
         // ---- trip computer ---------------------------------------------------
-        // Pin-only until a CAN decode exists.
+        // avg_speed and trip_elapsed are computed (Derived.h); trip1/2 are pin-only.
         SIG_AVG_SPEED,     // km/h x100 — the trailing field of 0x7D 03
         SIG_TRIP1,         // 0.1 km
         SIG_TRIP2,         // 0.1 km
@@ -188,10 +187,9 @@ namespace Vehicle
                                // b4 batt->motor, b5 regen
 
         // ---- Mégane II broadcast (X84 matrix), 2026-10 -----------------------
-        // APPENDED, never inserted: the NVS decode blob stores signals by
-        // index. Positions are in decode_defaults.inc; every one is a
-        // hypothesis until the car confirms it. Most have no Raise field and
-        // are for the web page and the panel alerts only.
+        // Positions are in decode_defaults.inc; DF_HYPOTHESIS marks the ones
+        // the car has not confirmed. Most have no Raise field and
+        // are for the app and the panel alerts only.
         SIG_FUEL_LEVEL,        // litres, the cluster's (0x5C5)
         SIG_FUEL_LOW,          // the cluster's low-fuel warning
         SIG_FUEL_GAUGE_DIAG,   // 0 ok, 1 open circuit, 2 short
@@ -244,22 +242,21 @@ namespace Vehicle
         SIG_TRIP_FUEL,         // L x100, since boot
         SIG_TRIP_KM,           // km x10, since boot
         // A head-unit probe, not a car value: 0x7D 06 D2's low nibble, set by
-        // hand from the map page to find PRND (its field is off by default).
+        // hand (a constant) to find PRND (its field is off by default).
         SIG_PRND,
         // 0x24 D1 b7 on the head unit (docs/hu-decoder.md §2a). The X84
         // broadcast matrix has no bonnet contact, so no factory row: bind it
-        // by hand if a car has one. Last, so the saved map's indices hold.
+        // by hand if a car has one.
         SIG_BONNET,
         // 0x061 (ECM_to_GCU) b7 - 40: the intake air, per the X84 broadcast matrix
-        // (v84.05). Last, like SIG_BONNET, so the saved map's indices hold.
+        // (v84.05).
         SIG_INTAKE_TEMP,
         // From the climate ECU's `21 C1` (src/app/CarDiag.h), not a broadcast
         // frame: the cabin, °C x10, and the sun sensor, W/m².
         SIG_CABIN_TEMP,
         SIG_CLIM_SUN,
-        // Safety, derived (Vehicle::Derived): moving at 10 km/h or more with neither
-        // the dipped nor the main beam on; moving at 5 km/h or more with the
-        // handbrake up. Yes/no, for the panel alerts.
+        // The driving reminders (factory formulas, Formulas.h): moving with no
+        // beam on; driving with the handbrake up. Yes/no, for the panel alerts.
         SIG_DRIVE_NO_LIGHTS,
         SIG_DRIVE_HANDBRAKE,
         // The tank in per cent x10: the factory formula fuel_level * 100 / 60
@@ -301,8 +298,7 @@ namespace Vehicle
         // for the cabin's PTC heater (ТЕН); 31 (3100 W) is the matrix's invalid.
         // Steps 300 / 600 / 1000 W on cold starts only (docs/BACKLOG.md, 2026-12-11).
         SIG_HEATER_W,
-        // Diagnostic reads as signals (CAN architecture step 7; owner
-        // 2026-12-14: named like the others, not sent to the head unit by
+        // Diagnostic reads as signals (owner 2026-12-14: named like the others, not sent to the head unit by
         // default). The UCH (0x745, 21 14 / 21 15): the indicators' faults,
         // bit 0 open or short to earth, bit 1 lamp out (DF013 left, DF012
         // right), and their currents as the UCH counts them (raw, no unit in
@@ -317,11 +313,9 @@ namespace Vehicle
         // The boost over the atmosphere, bar x100: the S3000's 21 A0
         // «Pression de suralimentation» less its atmosphere (1047 - 3.7 x
         // «Dépression altimétrique»), set by the app's engine watch (2026-12-15).
-        // One id taken from the user slots (53 -> 52).
         SIG_BOOST,
         // The other blocks' fault-code counts (owner 2026-12-14; since 2.0
-        // the app polls them and sets these). Eleven ids taken from the user
-        // slots (64 -> 53).
+        // the app polls them and sets these).
         SIG_DTC_ABS,
         SIG_DTC_DAE,
         SIG_DTC_CLUSTER,
@@ -336,9 +330,9 @@ namespace Vehicle
         // The climate's fault-code count (the app's `blk_climate`, 2026-12-22):
         // one more id from the user slots (52 -> 51).
         SIG_DTC_CLIMATE,
-        // The DDT watch's signals (src/diag/DdtWatch.h, step 9): a range of
-        // their own (owner 2026-12-14), named at run time by the car file's
-        // watch rows (setDdtSignal); an unnamed one does not exist. Six: the
+        // The DDT watch's signals (src/diag/DdtWatch.h): a range of
+        // their own (owner 2026-12-14), named at run time by the watch
+        // rows (setDdtSignal); an unnamed one does not exist. Six: the
         // ids a byte has left beside the user slots.
         SIG_DDT_0,
         SIG_DDT_LAST = SIG_DDT_0 + 5,

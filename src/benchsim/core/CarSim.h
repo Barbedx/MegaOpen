@@ -6,7 +6,7 @@
 // decode table (src/vehicle/decode_defaults.inc): each row is inverted, so a
 // signal set here reads back as the same value on the board under test, and a
 // row added there is emulated here with no change. The few bits MegaOpen
-// reads outside the table (CarDiag's engine watch: 0x181 b5 bit7, 0x551 b3
+// reads outside the table (the engine flags: 0x181 b5 bit7, 0x551 b3
 // bit2 and b5 bits 0-1) are added by hand in encode().
 namespace Bsim
 {

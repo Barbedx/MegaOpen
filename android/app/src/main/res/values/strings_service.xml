@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Service section's words (ui/service/pages): package P05. -->
+<!-- The Service section's words (ui/service/pages). -->
 <resources>
     <string name="svc_perm_missing">Not granted: this page needs it</string>
     <string name="svc_perm_open">Permissions</string>

@@ -44,7 +44,7 @@ namespace Keys
     };
 
     // One event as it travels through the core. srcId identifies the producer
-    // (0 = matrix, 1 = encoder, 2 = web/test injection, 3 = OEM panel or macro,
+    // (0 = matrix, 1 = encoder, 2 = a literal code (a rule), 3 = OEM panel or macro,
     // 4 = the front-panel knobs) for diagnostics.
     struct Event {
         Action   action = Action::None;
@@ -60,7 +60,7 @@ namespace Keys
     // Sinks subscribe to classes, not keys, so routing survives remapping.
     // Classes follow device ownership: transport -> the player (phone), volume ->
     // the head unit (amp), phone/voice -> handset, UI -> head-unit screen.
-    // Here rather than in a sink header: the UART sink is host-tested, no BLE includes.
+    // Here rather than in a sink header: the UART sink is host-tested.
     enum : uint8_t {
         CLASS_NONE      = 0x00,
         CLASS_TRANSPORT = 0x01,   // play/pause, next/prev, source, wheel detents
@@ -73,7 +73,7 @@ namespace Keys
 
     // Encoder phases are CLASS_NONE: matrix positions, never events.
     uint8_t classOf(Action a);
-    const char* classTitle(uint8_t bit);     // single bit -> its name, for /api/catalog
+    const char* classTitle(uint8_t bit);     // single bit -> its name
 
     inline constexpr bool isVolume(Action a) {
         return a == Action::VolUp || a == Action::VolDown;
@@ -89,7 +89,7 @@ namespace Keys
         return a == Action::EncPhaseA || a == Action::EncPhaseB || a == Action::EncPhaseC;
     }
 
-    const char* name(Action a);        // for the web UI and the log
+    const char* name(Action a);        // for the UI and the log
     const char* title(Action a);       // nullptr unless a non-word (OK, MODE); words: k.action.*
     Action      fromName(const char* s);
 }

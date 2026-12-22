@@ -112,12 +112,11 @@ fun OverviewScreen(graph: AppGraph) {
  * The overview over the scene when there is little room: MainActivity's overview in portrait
  * ([StageSlot.Under]) and the car in the launcher's slot (CarActivity), the same in both (owner,
  * 2026-12-15: a small screen is always this one dashboard). Laid out in zones round the car,
- * nothing shown twice (owner, 2026-12-16: "забрати заголовок … вийде компактно і без
- * дублювання"):
+ * nothing shown twice (owner, 2026-12-16: no header, compact):
  *  - top left: the link badge and the speed (CarHud's), the engine speed as a small line under
  *    it, the boost's 30 s under them (BoostGraph);
  *  - the right edge, one column of what is always there, each in its place, nothing coming or
- *    going (owner, 2026-12-16: "поділити, де статичні, а де звичайні … воно ж усе скаче"): the
+ *    going, so nothing jumps (owner, 2026-12-16): the
  *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
  *    the battery, the cabin and outside ([Statics]; «—» where the frame has none); swiped, two more
  *    pages of six fixed slots each ([ExtraPages]: «Мотор», «Поїздка й динаміка»), dots by the buttons;
@@ -161,12 +160,12 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
         remember(tallPx, widePx) { leftBottom = Float.NaN; rightLeft = Float.NaN; lowTop = Float.NaN; 0 }
         fun share(px: Float) = if (tallPx > 0) (px / tallPx).coerceIn(0f, 1f) else 0f
         LaunchedEffect(leftBottom, rightLeft, lowTop) { CompactZones.clear(leftBottom, rightLeft, lowTop)?.let { (t, b, r) -> report(t, b, r) } }
-        // The grid (owner, 2026-12-16: "вирівняти … ніби я надристав зверху"): [EDGE] margins on both
+        // The grid (owner, 2026-12-16: keep it aligned): [EDGE] margins on both
         // sides, one top line for both columns, [GAP] between everything; the left column's items all on
         // its left edge, the right column's all as wide. The widths are measured, not assumed: the right
         // column as wide as its content, never under RIGHT_W while the left has room for its words; on a
         // narrower window the words go first (units, the boost's title, the badge's text), then everything
-        // is drawn smaller; a number is never cut (CompactFit; seen at 441, 360, 320, 240 dp, font 1.0-1.5).
+        // is drawn smaller; a number is never cut (CompactFit).
         // sample: the widest the column ever is («888», «8888», «немає плати»), for the width probe
         val left: @Composable (Boolean, Boolean, Modifier) -> Unit = { short, sample, m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(GAP)) {
@@ -314,8 +313,7 @@ internal object CompactZones {
      * A zone's edge as kept: within one window size it only moves to give the zone more room
      * ([larger]: a bottom edge moves down, else a left / top edge moves up or left), so a chip whose
      * digits change (980 -> 2500 об/хв), the boost strip's note or the action line coming and going
-     * never make the car jump while driving (seen on the emulator 2026-12-16: the right column
-     * 0.30 -> 0.28 -> 0.30 in 40 s). NaN (not measured): [now].
+     * never make the car jump while driving. NaN (not measured): [now].
      */
     fun keep(old: Float, now: Float, larger: Boolean): Float =
         if (old.isNaN()) now else if (larger) maxOf(old, now) else minOf(old, now)

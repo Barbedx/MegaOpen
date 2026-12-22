@@ -6,12 +6,10 @@
 
 // What a head-unit protocol's emitter reads (docs/design/hu-mapping.md): its
 // fields, by field id, each taken from the car's State through the owner's
-// field map (FieldMap.h). A field with no rule is the signal of its own id, so
-// with an empty map the bytes on the wire are exactly what they were when the
-// emitter read State itself.
+// field map (FieldMap.h). A field with no rule is the signal of its own id.
 //
-// A State converts to a FieldView on its own (no map, no clock), so every
-// caller and test that hands the emitter a State keeps working; the emitter
+// A State converts to a FieldView on its own (no map, no clock), so a caller
+// or a test can hand the emitter a State; the emitter
 // puts its own map and its clock on at its entry points.
 //
 // With a clock (nowMs != 0) a value the car stopped sending is not had: the
@@ -62,7 +60,7 @@ namespace Canbox
             if (!live(r->src)) return fallback;
             return Vehicle::State::clamp(field, FieldMap::scale(*r, _s.get(r->src)));
         }
-        // Always fresh: a value typed on the page, or a constant.
+        // Always fresh: a pinned value or a constant.
         bool pinned(uint8_t field) const
         {
             const FieldRule* r = rule(field);

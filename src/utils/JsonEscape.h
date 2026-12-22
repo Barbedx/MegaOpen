@@ -6,9 +6,8 @@
 
 // One JSON string escape for every hand-built document (the log lines, the
 // head-unit ring, the catalog): plain runs, UTF-8 included, go as they are;
-// '"' and '\' get a backslash; a byte under 0x20 goes as \u00XX. Three copies
-// used to exist and two of them let a control byte through, which is a
-// document the page cannot parse. Pure: the host tests use it too.
+// '"' and '\' get a backslash; a byte under 0x20 goes as \u00XX (a raw
+// control byte makes a document the reader cannot parse). Pure: the host tests use it too.
 namespace Json
 {
     using Put = void (*)(const char* s, size_t n, void* ctx);

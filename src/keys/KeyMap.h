@@ -3,12 +3,12 @@
 #include "KeyAction.h"
 
 // What each of the 9 matrix positions means, plus the raw head-unit code to send.
-// Portable: shared by the web UI, NVS and the native tests.
+// Portable: shared by NVS and the native tests.
 //
 // Megane display connector (6 wires):
 //   rows    = connector wires 4, 5, 6   (driven low one at a time)
 //   columns = connector wires 1, 3, 2   (read with pull-ups)
-// Factory layout (from a working implementation; re-assignable from /learn):
+// Factory layout (from a working implementation):
 //
 //   pos 0 (r0c0) VOL-      pos 1 (r0c1) MODE      pos 2 (r0c2) VOL+
 //   pos 3 (r1c0) SOURCE    pos 4 (r1c1) RADIO     pos 5 (r1c2) MUTE

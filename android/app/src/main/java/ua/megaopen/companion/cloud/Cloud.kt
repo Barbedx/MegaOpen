@@ -163,13 +163,13 @@ class Cloud internal constructor(private val store: Store, private val http: Git
     }
 
     companion object {
-        /** The logs repository the board pushed to until 2.0. */
+        /** The default logs repository. */
         const val DEFAULT_REPO = "Barbedx/megaopen-logs"
-        /** Review of #448: a repository made public is seen within this (one GET a send at most this often). */
+        /** A repository made public is seen within this (one GET a send at most this often). */
         const val PRIVATE_KEEP_MS = 5 * 60_000L
         const val PUBLIC_KEEP_MS = 5 * 60_000L
 
-        /** "MegaOpen-8428" → "mo-8428" (the board's folder since 1.6, src/net/LogPush.cpp); "" for anything else. */
+        /** "MegaOpen-8428" → "mo-8428" (the board's folder); "" for anything else. */
         fun deviceOf(name: String): String {
             val m = Regex("""-([0-9A-Fa-f]{4})$""").find(name.trim()) ?: return ""
             return "mo-" + m.groupValues[1].uppercase()

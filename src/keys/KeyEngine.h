@@ -17,8 +17,7 @@ namespace Keys
 {
     class KeyEngine {
     public:
-        // UART, USB HID, the ladder, AMS and BLE HID can all be live at once on
-        // one board; 4 left no room, and the fifth was refused without a word.
+        // Sinks in the chain at once: UART, USB HID and the ladder, with room to spare.
         static constexpr uint8_t MAX_SINKS = 6;
 
         // Every dispatched logical event, for the log stream.
@@ -51,7 +50,7 @@ namespace Keys
         // hand it to the emit hook when one is set.
         void poll(uint32_t nowMs);
 
-        // Inject an event that did not come from the matrix (web test button).
+        // Inject an event that did not come from the matrix.
         void dispatch(const Event& e);
         // Same, skipping the filter: for the filter's own emissions.
         void dispatchRaw(const Event& e);

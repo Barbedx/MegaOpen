@@ -2,8 +2,8 @@
 #include "../keys/IKeySink.h"
 #include "../proto/canbox/Protocol.h"
 
-// Key events -> the head-unit protocol's key frames on the UART (Raise: 0x20;
-// ARCHITECTURE.md §6.1). What a key is on the wire (its code, knob or button,
+// Key events -> the head-unit protocol's key frames on the UART (Raise: 0x20).
+// What a key is on the wire (its code, knob or button,
 // mute as a long press) is the protocol's; the timing here is every
 // protocol's. Portable (write callback + tick()) for native tests.
 //
@@ -64,14 +64,13 @@ namespace Sinks
         // The earliest scheduled release; false when none is pending.
         bool nextDue(uint32_t& dueMs) const;
 
-        // Arbitrary code/state pair (web test button, vehicle emitter). False
+        // Arbitrary code/state pair (a KeyCode action). False
         // when nothing was written (link off, or the write was refused).
         bool sendKey(uint8_t code, uint8_t state);
 
         // `state` now and, unless it is a knob code (a detent count) or a
         // release, the release scheduled MIN_GAP_MS later rather than on the
-        // heels of the press (IKeySink.h). For the web literal and the KeyCode
-        // macro.
+        // heels of the press (IKeySink.h). For a KeyCode action.
         void sendTap(uint8_t code, uint8_t state);
 
         uint32_t framesSent() const { return _framesSent; }

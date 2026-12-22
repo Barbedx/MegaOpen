@@ -1,7 +1,7 @@
 #pragma once
 #include "IMediaSource.h"
 
-// Picks the active media source (ARCHITECTURE-V2 §6.1). Config media_source:
+// Picks the active media source. Config media_source:
 // "hu" | "app" | "auto" (auto: the app on the head unit while it plays, else
 // the head unit's own text). Portable — native tests drive it with fake sources.
 class MediaRouter {

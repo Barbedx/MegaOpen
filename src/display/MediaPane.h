@@ -17,10 +17,6 @@
 // visible meanwhile. Use a compatible layout: MediaScreen::Layout, sharesWithPane().
 //
 // Pure (no Arduino include, no allocation, no clock) so it runs on the host tests.
-//
-// The library borrows the bytes, it does not copy them: showNavPicture() hands
-// the pointer to enqueueSplit(), so the buffer must stay valid and unchanged
-// until the ticket completes. See the double buffer in main.cpp.
 namespace MegaOpen
 {
     class MediaPane {
@@ -59,7 +55,7 @@ namespace MegaOpen
             TryzubClock, // a smaller tryzub with the board voltage ("13.4V") under it; with a track, its position, play/pause and progress — REAL DATA
             Renault,   // the Renault losange, still
             Cover,     // the track's cover from the head unit's app (AppMediaSource); Media until there is one — REAL DATA
-            Custom,    // the owner's own 48x48 picture (POST /api/media bits=), still
+            Custom,    // the owner's own 48x48 picture, still
             _Count
         };
         static constexpr uint8_t SCENE_COUNT = (uint8_t)Scene::_Count;
@@ -107,7 +103,7 @@ namespace MegaOpen
         void setHasTransport(bool on) { _hasTransport = on; }
 
         // The Custom scene's picture, BYTES in the pane's own format, copied:
-        // a copy of the pane (the web's Mirror, composing previews on httpd)
+        // a copy of the pane (the ui task's Mirror)
         // is then whole, with no pointer into the ui task's staging buffer
         // that the next apply swaps under it. Null draws dark.
         void setCustom(const uint8_t* bits)
@@ -209,8 +205,8 @@ namespace MegaOpen
         void drawTunnel(uint8_t* b) const;
         void drawGMeter(uint8_t* b) const;
 
-        // The spectrum is fake: there is no audio (AMS sends metadata, the head
-        // unit sends text). A per-bar random walk with decaying peaks.
+        // The spectrum is fake: the pane gets no audio here. A per-bar random walk
+        // with decaying peaks.
         // Deterministic (xorshift32, fixed seed) for the host tests.
         static constexpr uint8_t kBars   = 8;
         static constexpr uint8_t kBarMax = 21;

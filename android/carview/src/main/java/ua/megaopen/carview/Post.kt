@@ -73,7 +73,7 @@ internal class Post(
         view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
             enabled = p.ao != Ao.OFF; radius = 0.35f; intensity = 1.1f; power = 1.2f
             val high = p.ao == Ao.HIGH
-            // LOW: Filament's defaults (what «Середня» always drew)
+            // LOW: Filament's defaults
             quality = if (high) View.QualityLevel.HIGH else View.QualityLevel.LOW
             lowPassFilter = if (high) View.QualityLevel.HIGH else View.QualityLevel.MEDIUM
             upsampling = if (high) View.QualityLevel.HIGH else View.QualityLevel.LOW

@@ -3,7 +3,7 @@
     py -3 tools/latest_from_logs.py LOGS_CHECKOUT mo-4580 OUT [--days 3]
 
 Owner, 2026-12-16: "we sent everything to GitHub anyway, build it from that". Companion writes
-these files itself from 2.0.4 on (android/.../latest/, docs/design/latest-page.md); this is
+these files itself (android/.../latest/, docs/design/latest-page.md); this is
 the same page, in the same place and the same words, made on the PC from the board's rings:
 
   - its CAN ring (`boot-NNNNN/can-*.bin`, tools/can_dump.py) decoded with the board's own
@@ -13,9 +13,8 @@ the same page, in the same place and the same words, made on the PC from the boa
   - the ECU's MIL from 0x551 byte 4 bits 6-5 (src/diag/EngStop.cpp): its blinking, the sign of
     a misfire bad enough for the catalyst.
 
-Not here (the board and the app do not have them yet in 2.0.3): the GPS track (no map),
-the misfire flags by cylinder (`21 A6`, feat/misfire-watch), the derived signals (gear,
-consumption, range: the board's Derived, not a table row), the board's alerts.
+Not here: the GPS track (no map), the misfire flags by cylinder (`21 A6`), the derived
+signals (gear, consumption, range: the board's Derived, not a table row), the board's alerts.
 
 Writes OUT/<device>/LATEST.md and OUT/<device>/trips/<yyyy-MM>/trip-<start>/README.md, charts.svg.
 Pure Python, no packages; `selftest` checks the decoding and the drive logic on made-up frames.

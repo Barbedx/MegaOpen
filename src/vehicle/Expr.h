@@ -5,8 +5,8 @@
 
 // The formula language (docs/design/rules.md, slice 2): one small language for
 // user signals (`fuel_level * 100 / 60`), rule conditions (`speed > 10 &&
-// !lights_dipped`) and head-unit bindings. Typed on the board's page, so it is
-// parsed on the board: once, on save, into a bytecode a stack machine runs
+// !lights_dipped`) and head-unit bindings. It is text, parsed on the board:
+// once, when a set is applied, into a bytecode a stack machine runs
 // whenever an input changed (inputs()) or, for the functions of time, on a
 // tick (timed()).
 //

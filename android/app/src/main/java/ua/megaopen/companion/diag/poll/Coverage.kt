@@ -81,7 +81,7 @@ class Coverage {
 
     /**
      * The counts of a table kept on disk ([json]), taken up again: the app was killed or the head unit
-     * slept in the middle of a drive, and the drive's table must not be lost (review of 084f27c8).
+     * slept in the middle of a drive, and the drive's table must not be lost.
      */
     @Synchronized
     fun restore(r: Report) {
@@ -144,7 +144,7 @@ class Coverage {
 }
 
 /**
- * When the blocks read by event are asked (reviews of 084f27c8 and 8e4c0eef; pure: DriveEventsTest).
+ * When the blocks read by event are asked (pure: DriveEventsTest).
  *  - once at the drive's start ([Do.Start]): the first link after the board's power-on ([newBoot]),
  *    the engine running or not. Every record so far began with the engine running, and the key
  *    goes off 4-7 s after the stop (mo-4580, 17-21.12), so without this they might never be read;

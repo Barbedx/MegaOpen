@@ -49,10 +49,9 @@ import kotlin.math.roundToInt
  * Service › Car by hand (developer mode; the shell puts the scene over this page,
  * StageSlot.Top). Touching a control takes the car over by hand ([ua.megaopen.companion.car.CarFeed.manual])
  * from what it shows now; «Car data» gives it back; «Auto drive» is the demo (CarLook.demo,
- * the one demo switch, audit §3). Leaving the page gives the car back to the board (here and
+ * the one demo switch). Leaving the page gives the car back to the board (here and
  * in ServiceScreen). Under the controls: where the frame comes from and the «Dynamics» set's
- * graphs (AppGraph.history); the scene's fps when there is a stage (LocalCarStage). Copied from the
- * old car controls and CarActivity.hand.
+ * graphs (AppGraph.history); the scene's fps when there is a stage (LocalCarStage).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

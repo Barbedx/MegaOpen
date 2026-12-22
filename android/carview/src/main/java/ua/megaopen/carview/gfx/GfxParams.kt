@@ -8,7 +8,7 @@ import org.json.JSONObject
  * viewer's applyGfx). The same keys and ids in Kotlin, in gfx.json and in gfx-vectors.json; no
  * Android here.
  *
- * The defaults are the preset «Середня» in the studio, which is the old Quality.MID.
+ * The defaults are the preset «Середня» in the studio.
  */
 data class GfxParams(
     /** Render scale, 0.5…2.0; below 1 with the FSR upscaler. */

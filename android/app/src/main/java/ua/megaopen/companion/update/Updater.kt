@@ -46,8 +46,7 @@ class Updater(private val ctx: Context) {
     /**
      * One look at GitHub for both: the newest release (an rc with [pre]) and
      * what of it is newer than this app ([appMine]) and the board ([board],
-     * null when none is connected). The board's image is the one for the
-     * build it names itself (/api/fw `env`), as its own GitHub update does.
+     * null when none is connected). The board's image is the one for [BoardIs.env].
      */
     suspend fun plan(pre: Boolean, appMine: List<Int>?, board: BoardIs?): Releases.Plan? = withContext(Dispatchers.IO) {
         Releases.plan(JSONArray(text("$api/releases?per_page=10")), pre, appMine, board?.env ?: "", board?.tag)
@@ -79,9 +78,8 @@ class Updater(private val ctx: Context) {
     }
 
     /**
-     * The board's image, downloaded and checked against SHA256SUMS. The board
-     * in a car has too little memory left for the TLS download (docs/BACKLOG.md,
-     * 2026-11-25); this device has plenty, and hands the file over the link.
+     * The board's image, downloaded and checked against SHA256SUMS. The board has no
+     * network: this device hands it the file over the link.
      * [progress] gets 0..100.
      */
     suspend fun firmwareBytes(f: Releases.Firmware, progress: (Int) -> Unit): ByteArray = withContext(Dispatchers.IO) {

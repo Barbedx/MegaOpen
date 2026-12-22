@@ -8,7 +8,7 @@ import ua.megaopen.companion.diag.poll.MisfireWatch
 import ua.megaopen.companion.gps.GpsTrack
 
 /**
- * Misfires and the ECU's MIL in the drive's journal (task #452): each detection a line and a
+ * Misfires and the ECU's MIL in the drive's journal: each detection a line and a
  * pin with its data, the lamp's blinking counted for the drive from the board's counts (as on
  * 2026-12-16: twice, ~15 s each, at idle), the lamp test of each start left out.
  */

@@ -3,12 +3,12 @@
     <string name="app_name">MegaOpen Companion</string>
     <string name="channel_name">Connection to the board</string>
 
-    <!-- The connection, in the notification, on Home and in Diagnostics -->
+    <!-- The connection, in the notification and on Service › Link -->
     <string name="state_starting">Starting…</string>
     <string name="state_usb">On USB: %1$s</string>
 
 
-    <!-- Home -->
+    <!-- Service › Link and Test alerts -->
     <string name="home_fw">Firmware %1$s</string>
     <string name="home_test_note">The board raises the alert as if the car had (the panel does not show it); this app says it.</string>
     <string name="home_test_sent">Sent to %1$s, listen</string>

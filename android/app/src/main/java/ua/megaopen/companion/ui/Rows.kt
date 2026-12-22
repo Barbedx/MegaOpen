@@ -38,8 +38,7 @@ import androidx.compose.ui.unit.dp
 
 /*
  * The settings' rows, for every page of Settings and Service (architecture §2: a row at
- * least Dimens.Row tall, text from Dimens.Label up). Copied from the old car settings sheet's private
- * Choice / PctChoice / Swatch, which go with it in P07. A row takes words, not ids: the
+ * least Dimens.Row tall, text from Dimens.Label up). A row takes words, not ids: the
  * page calls stringResource.
  */
 
@@ -156,5 +155,5 @@ fun StatusRow(label: String, state: RowState, text: String? = null, action: Stri
     }
 }
 
-/** The ring of a picked swatch (the old car settings sheet's blue). */
+/** The ring of a picked swatch. */
 private val SELECTED = Color(0xFF3D7BFF)

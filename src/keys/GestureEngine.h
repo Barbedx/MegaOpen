@@ -11,8 +11,8 @@
 // names the effect and calls back, the executor lives with the hardware.
 //
 // One task only (docs/design/event-tasks.md, Step 2): the keys task runs
-// observe(), tick() and run(), so there is no lock. The web edits a staged
-// GestureTable and the keys task applies it with setTable().
+// observe(), tick() and run(), so there is no lock. A new table comes staged
+// (GestureTable) and the keys task applies it with setTable().
 namespace Keys
 {
     enum class Trigger : uint8_t {
@@ -40,8 +40,8 @@ namespace Keys
     const char* effectName(Effect e);
     Effect      effectFromName(const char* s);
 
-    // The names the API stores and /api/catalog serves (macroTriggers,
-    // macroEffects); row i = enum value i, sized so a missing row won't compile.
+    // The names of triggers and effects; row i = enum value i, sized so a missing
+    // row won't compile.
     struct TriggerRow { const char* id; const char* name; bool taps; };
     struct EffectRow  { const char* id; const char* name; const char* field; };
     extern const TriggerRow TRIGGERS[(size_t)Trigger::_Count];
@@ -103,7 +103,7 @@ namespace Keys
         bool valid() const;
     };
 
-    // The configuration, as the web edits it and the keys task applies it.
+    // The configuration the keys task applies.
     struct GestureTable {
         static constexpr uint8_t COUNT = 8;
         Gesture m[COUNT];
@@ -140,8 +140,8 @@ namespace Keys
         void setTable(const GestureTable& t);
         void table(GestureTable& out) const;
 
-        // Call after editing the table from the web UI: drops half-finished
-        // sequences and any mute left over from a macro that no longer exists.
+        // Drops half-finished sequences and any mute left over from a macro that no
+        // longer exists.
         void reset();
 
         // True when the event was consumed and must NOT reach the sinks.
@@ -155,7 +155,7 @@ namespace Keys
         uint32_t fired() const     { return _fired; }
         uint32_t swallowed() const { return _swallowed; }
         uint32_t replayed() const  { return _replayed; }
-        // Bit per Action currently held; the page draws it live.
+        // Bit per Action currently held.
         uint32_t downMask() const  { return _down; }
         uint8_t  progress(uint8_t i) const;
 

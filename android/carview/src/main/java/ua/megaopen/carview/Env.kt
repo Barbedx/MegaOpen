@@ -27,7 +27,7 @@ import kotlin.math.sqrt
  * makes 256 px cubes only (IBLPrefilterContext.cpp: width(256)), and the owner's decision is 512.
  */
 internal object Env {
-    /** A KTX1 cube from cmgen (the format before G2); scenes.json may still name one in "ktx". */
+    /** A KTX1 cube from cmgen; scenes.json may name one in "ktx". */
     fun isKtx(path: String) = path.endsWith(".ktx")
 
     /** A scene's light, decoded off the render thread. [faces]: +X −X +Y −Y +Z −Z, RGB float, [size]² each, mirrored as Filament wants. */

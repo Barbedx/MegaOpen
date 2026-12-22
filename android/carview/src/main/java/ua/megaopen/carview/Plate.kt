@@ -13,7 +13,7 @@ import kotlin.math.sin
 
 /**
  * A number plate as the view shows it: the owner's text on an EU plate (white, the blue band with
- * the stars and the country code). The WebView page draws the same layout ([render] and the page's
+ * the stars and the country code). The PC viewer (tools/ccview/view) draws the same layout ([render] and the page's
  * drawPlate keep the same numbers).
  */
 data class Plate(val text: String = "", val country: String = "") {

@@ -11,7 +11,7 @@ class AlertMarkTest {
         // the link drops; alert 2 rises; on HELLO the board sends 1 and 2 again
         assertFalse(m.take(1, 9_000, 19_000))
         assertTrue(m.take(2, 3_000, 19_000))
-        assertFalse(m.take(2, 4_000, 20_000))          // the same alert by WiFi too
+        assertFalse(m.take(2, 4_000, 20_000))          // the same alert again
     }
 
     @Test fun anOldAlertIsNotSaidButMarked() {

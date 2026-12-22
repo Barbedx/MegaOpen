@@ -37,13 +37,9 @@ static_assert(UiWaits::Waits::LIB_WORST_MS >=
 static_assert(UiWaits::Waits::TIMEOUT_MS > UiWaits::Waits::LIB_WORST_MS,
               "Waits::TIMEOUT_MS needs a margin over the library's worst case");
 
-// The render policy, moved off the panel task (it was loop() until Step 3, then
-// UiPolicy inline on the panel task). The rules are the same; what changed is
-// that the library call now runs here and the panel task admits it, so the
-// call says only whether it was taken (and its ticket), and the panel's answer
-// arrives later, as a Completion or as a count in PanelStatus.
-// The state keeps its old names, so the history of each rule still reads
-// across the moves.
+// The render policy. The library call runs here and the panel task admits it,
+// so the call says only whether it was taken (and its ticket), and the panel's
+// answer arrives later, as a Completion or as a count in PanelStatus.
 namespace App
 {
     namespace Ui
@@ -61,8 +57,8 @@ namespace App
             OneShot<uint8_t>  g_releaseGlassReq;  // hand the glass back to the repaints
             OneShot<uint8_t>  g_sceneReq;         // a macro's pane scene (MediaPane::Scene)
             OneShot<uint16_t> g_clockReqSlot;     // the head unit's 0x9D: hours << 8 | minutes
-            OneShot<uint16_t> g_manualClockSlot;  // /api/display/clock, already posted
-            OneShot<uint8_t>  g_splashNowReq;     // the media page's "splash now"
+            OneShot<uint16_t> g_manualClockSlot;  // a time already posted to the panel
+            OneShot<uint8_t>  g_splashNowReq;     // splashNow()
             uint32_t g_resyncs = 0;         // times registration was lost since boot
             bool                  g_mediaAuto = false;
             bool     g_carScreen = false;
@@ -191,9 +187,9 @@ namespace App
             }
 
             // The knob's step (held and turned): the next screen of the same list
-            // the page and the panel menu choose from (Cfg::nextScreen), at once on
+            // the app and the panel menu choose from (Cfg::nextScreen), at once on
             // the glass, and stored as the setting itself (PanelMenu::requestSet),
-            // so the page and the menu show it too.
+            // so the app and the menu show it too.
             void stepScreen(int8_t dir, uint32_t now)
             {
                 struct Ctx { MegaOpen::BoxPages::Car car; } ctx{boxCar(now)};
@@ -208,7 +204,7 @@ namespace App
                 static App::Screens::Id ids[App::Screens::LIST_MAX];
                 App::Screens::Id wanted = "";
                 uint8_t n = 0;
-                if (!App::Screens::list(ids, n, wanted)) return;   // the file is being written: dropped
+                if (!App::Screens::list(ids, n, wanted)) return;   // busy: dropped
                 // The menu's test screen is not on the list: a step leaves it.
                 if (!strcmp(wanted, App::Screens::TEST_ID)) {
                     App::Screens::requestSelect("");
@@ -271,13 +267,13 @@ namespace App
                 LOGI("ui", "picture: %s (knob)", MediaPane::sceneName(s));
             }
 
-            // ---- the web's settings and pokes, applied here --------------------------
+            // ---- staged settings and pokes, applied here ----------------------------
             void applySettings()
             {
-                // The picture before the settings: a POST that sets both stages
-                // the picture first, so the Custom scene never shows the old one
-                // for longer than a pass. The pane borrows the live buffer; the
-                // swap made the old one the staging buffer, so re-point it now.
+                // The picture before the settings: with both staged, the Custom scene
+                // never shows the old one for longer than a pass. The pane borrows the
+                // live buffer; the swap made the old one the staging buffer, so re-point
+                // it now.
                 if (s_paneBits.applyIfDirty()) g_pane.setCustom(s_paneBits.live().bits);
                 if (!s_settings.applyIfDirty()) return;
                 const MediaSettings& m = s_settings.live();
@@ -329,13 +325,13 @@ namespace App
                     g_pane.ensureSeeded();
                 }
 
-                // The media page's test fields: they hold until the source's next update.
+                // Test fields: they hold until the source's next update.
                 if (m.pokeSeq != s_pokeSeqSeen) {
                     s_pokeSeqSeen = m.pokeSeq;
                     const MediaPoke& p = m.poke;
                     if (p.has & MediaPoke::TITLE)  g_media3.setTitle(p.title);
                     if (p.has & MediaPoke::ARTIST) g_media3.setArtist(p.artist);
-                    // The phone overwrites it on the next minute.
+                    // The source overwrites it on the next minute.
                     if (p.has & MediaPoke::CLOCK)  g_media3.setClock(p.clock);
                     if (p.has & MediaPoke::STATE)
                         g_media3.setState((MegaOpen::MediaScreen::State)p.state);
@@ -373,7 +369,7 @@ namespace App
                     }
                     if (g_autoTime) clockFrom(ClockSrc::Hu, hm);
                 }
-                // Drawn by the web already: only the record and the header.
+                // Already posted to the panel: only the record and the header.
                 if (g_manualClockSlot.take(hm)) {
                     snprintf(g_clockHhmm, sizeof(g_clockHhmm), "%02u%02u",
                              (unsigned)(hm >> 8), (unsigned)(hm & 0xFF));
@@ -587,7 +583,7 @@ namespace App
                 }
 
                 // ---- a screen profile (docs/screen-profile.md, UiProfile.cpp) -------
-                // The screen editor's screen, chosen on the page, in place of the
+                // The screen editor's screen, in place of the
                 // firmware's own: nothing below draws while one is on (the splash,
                 // now-playing, the car screen, the pane), only the popup comes down.
                 if (profileScreen(ps, now, listenOnly, busy())) {
@@ -836,7 +832,7 @@ namespace App
                     const uint8_t cols = g_carIcon ? MegaOpen::MediaScreen::COLS_INFO : MegaOpen::FS_COLS;
                     char* rows[3] = {r.a, r.b, r.c};
                     // No "?" for an unverified decode on this screen (#330: the driver
-                    // cannot act on it; Live data and the page keep it).
+                    // cannot act on it; Live data and /api/map keep it).
                     auto val = [&](uint8_t sg) {
                         return MenuUi::TripVal{s_d.car->get(sg),
                                                s_d.car->has(sg) && s_d.car->ageMs(sg, now) <= MenuUi::STALE_MS,
@@ -1027,7 +1023,7 @@ namespace App
                     }
 
                     // The clock face needs seconds. Timeout 0: the default getLocalTime()
-                    // blocks up to 5 s. With no phone time, the head unit's minute
+                    // blocks up to 5 s. With no system time, the head unit's minute
                     // plus the time since it came (the face counts from :00).
                     // False: no time known (the face keeps the last one it was given).
                     auto daySecs = [&](uint32_t& secs) {
@@ -1286,7 +1282,7 @@ namespace App
                 u.clockAt          = g_clockAt;
                 u.clockSetMs       = g_clockSetMs;
                 s_status.publish(u);
-                // The web composes its previews from these copies. A reader
+                // Copies for other tasks (the status reads the rows). A reader
                 // holding one only delays its refresh to the next pass.
                 s_mediaMirror.publish(g_media3);
                 s_paneMirror.publish(g_pane);
@@ -1432,9 +1428,8 @@ namespace App
 
         void start()
         {
-            // Critical: a dead ui is a dead screen, which the OTA trial should
-            // see; it wakes at least every 50 ms, so it is never stale for 2 s
-            // unless something is wrong.
+            // Critical: a dead ui is a dead screen. It wakes at least every 50 ms, so
+            // it is never stale for 2 s unless something is wrong.
             TaskSpec spec;
             spec.name     = "ui";
             spec.fn       = run;
@@ -1562,7 +1557,7 @@ namespace App
                                                     : MediaPane::sceneFromName(s.mediaPane.c_str());
             const bool ok = s_settings.edit([&](MediaSettings& m) {
                 m.mediaAuto = Cfg::showsMedia(s.screenMode);
-                // Width follows the layout, as POST /api/media does.
+                // Width follows the layout.
                 if (m.layout != layout) { m.layout = layout; m.cols = MediaScreen::colsFor(layout); }
                 m.boxPicOnly = s.boxPicOnly;
                 m.style = MediaScreen::styleFromName(s.mediaStyle.c_str());

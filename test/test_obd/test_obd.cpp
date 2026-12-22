@@ -11,9 +11,8 @@ using namespace Diag::Obd;
 
 namespace
 {
-    // CAN architecture step 4: Obd::Transfer is gone; the app holds a Port on
-    // the scheduler (src/diag/Scheduler.h). This keeps Transfer's call shape,
-    // so every assertion below reads as it did.
+    // The app holds a Port on the scheduler (src/diag/Scheduler.h), here behind
+    // one start / rx / tick call shape.
     bool txOk(bool, uint32_t, void*) { return true; }
     class Transfer {
     public:
@@ -89,7 +88,7 @@ void test_reads_pass_on_any_pair()
     TEST_ASSERT_EQUAL(Verdict::Ok, chk(0x7E0, {0x12, 0x00}));
 }
 
-// 23 reads any address (RAM, calibration): under the arm (review 2026-12-13).
+// 23 reads any address (RAM, calibration): under the arm.
 void test_read_memory_by_address_needs_the_arm()
 {
     TEST_ASSERT_EQUAL(Verdict::Arm, chk(0x7E0, {0x23, 0x00, 0x10, 0x00, 0x04}));
@@ -107,7 +106,7 @@ void test_standing_needs_a_fresh_decoded_speed()
     TEST_ASSERT_FALSE(standing(false, true, now - 50, 100, now - 5, now));          // 1 km/h: moving
     TEST_ASSERT_FALSE(standing(false, true, now - 50, 5000, now - 5, now));
     TEST_ASSERT_FALSE(standing(false, true, 0, 0, now - 5, now));                   // never decoded
-    TEST_ASSERT_FALSE(standing(true, true, now - 50, 0, now - 5, now));             // pinned in the web UI
+    TEST_ASSERT_FALSE(standing(true, true, now - 50, 0, now - 5, now));             // pinned by hand
     TEST_ASSERT_TRUE(standing(false, true, now - SPEED_MAX_AGE_MS, 0, now - 5, now));
     TEST_ASSERT_FALSE(standing(false, true, now - SPEED_MAX_AGE_MS - 1, 0, now - 5, now));   // the speed frame stopped
     // State::busSilent wrote a fresh 0, but the bus itself has been quiet.
@@ -421,8 +420,7 @@ void test_reply_over_the_room_is_bad()
 }
 
 
-// ---- pinned before the CAN redesign (2026-12-14): the adapter's ISO-TP as it
-// behaves today, beyond the cases above.
+// ---- the adapter's ISO-TP, beyond the cases above.
 
 void test_pin_a_7f_to_our_first_frame_ends_the_request()
 {

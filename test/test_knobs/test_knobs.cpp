@@ -264,7 +264,7 @@ void test_config_blob_round_trip()
     TEST_ASSERT_TRUE(b.zone[0].anim == Anim::Rainbow);
     TEST_ASSERT_TRUE(b.zone[1].react == React::Spin);
     // The eighth colour of a zone showing three. It is not on the glass and it
-    // still has to come back, or 3 -> 1 -> 3 on the page would lose it.
+    // still has to come back, or 3 -> 1 -> 3 would lose it.
     TEST_ASSERT_EQUAL_UINT8(30, b.zone[0].led[7].b);
     TEST_ASSERT_EQUAL_UINT8(100, b.feetCount);
     TEST_ASSERT_TRUE(b.feetAnim == Anim::Breathe);
@@ -422,7 +422,7 @@ static void hold(Source& s, bool down, uint32_t& now, uint32_t ms)
 
 void test_button_without_hold_clicks_on_the_release()
 {
-    // #371: a press may still become a held turn, so even a knob with no hold
+    // A press may still become a held turn, so even a knob with no hold
     // waits for the release; held long, it is still the click.
     Tape t; Source s; s.begin(Tape::emit, &t);
     Config c = liveConfig();
@@ -540,7 +540,7 @@ void test_knob_press_and_turn_pages_and_spends_the_press()
 
 void test_knob_without_a_hold_pages_too()
 {
-    // #371: a held turn is a page key on any knob, bound hold or not; the
+    // A held turn is a page key on any knob, bound hold or not; the
     // press is spent, the binding (the head unit's) never sees the turn.
     Tape t; Source s; s.begin(Tape::emit, &t);
     Config c = pageConfig();
@@ -557,7 +557,7 @@ void test_knob_without_a_hold_pages_too()
     TEST_ASSERT_EQUAL_UINT8(1, t.n);                  // no click after it
 }
 
-// ---- #371: both knobs, the board's own bindings -------------------------------
+// ---- both knobs, the board's own bindings -------------------------------
 static void holdK(Source& s, uint8_t k, bool down, uint32_t& now, uint32_t ms)
 {
     for (uint32_t i = 0; i < ms; ++i) s.sampleButton(k, down, ++now);
@@ -1111,7 +1111,7 @@ void test_feet_rainbow_runs_the_length_of_the_strip()
 
 void test_config_reads_a_v3_blob_with_one_encoder()
 {
-    // The bench board was saved under v3. Its right knob must come back exactly,
+    // A v3 blob: its right knob must come back exactly,
     // and the new left one must come up OFF rather than as garbage.
     Config a;
     a.enc[0].enabled = true; a.enc[0].ppd = 2; a.enc[0].cw = Binding{Keys::Action::VolUp, 0x14};
@@ -1147,7 +1147,7 @@ void test_the_two_encoders_are_independent()
     TEST_ASSERT_EQUAL_UINT32(0, s.encoder(0).detents());              // the right did not move
     for (uint8_t i = 0; i < 5;  ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }  // seed: released
     for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, true, ++now);  s.sampleButton(0, false, now); }
-    for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }   // the click on the release (#371)
+    for (uint8_t i = 0; i < 30; ++i) { s.sampleButton(1, false, ++now); s.sampleButton(0, false, now); }   // the click on the release
     TEST_ASSERT_EQUAL_UINT8(2, t.n);
     TEST_ASSERT_TRUE(t.items[1].e.action == Keys::Action::Radio);
     TEST_ASSERT_EQUAL_UINT32(1, s.clicks(1));

@@ -107,7 +107,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
     /**
      * The compact overview's boxes over the scene reach [top] of its height down from the top,
      * [bottom] up from the bottom and [right] of its width in from the right: the car is drawn
-     * inside them (FilamentCarView.clearTop), so they never cover it (#421); all 0: none.
+     * inside them (FilamentCarView.clearTop), so they never cover it; all 0: none.
      */
     fun clear(top: Float, bottom: Float, right: Float = 0f) {
         if (top == clearTop && bottom == clearBottom && right == clearRight) return

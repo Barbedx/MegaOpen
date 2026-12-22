@@ -96,7 +96,7 @@ namespace HeapSentinel
         const uintptr_t a = addrIn(text);
         if (a) hexDump(a);
         else   LOGW("heap", "no address in the checker's text: the ROM putc hook saw nothing");
-        LogBus::flushAndWait(800);   // the flash log, before the coredump
+        LogBus::flushAndWait(800);   // the log sinks, before the coredump
         char msg[128];
         snprintf(msg, sizeof(msg), "HEAP corrupt at %s on %s: %.72s", where, task ? task : "?", text);
         esp_system_abort(msg);

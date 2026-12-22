@@ -41,7 +41,7 @@ namespace App
             // After the bus went silent (State::busSilent dropped every
             // decoded value): the last known odometers stand in again, as at
             // start, until the car sends its own. The head unit's odometer
-            // was blank until the next km otherwise (audit 2026-12-12).
+            // was blank until the next km otherwise.
             void odoReseed(uint32_t now)
             {
                 if (!s_s.state) return;
@@ -130,9 +130,9 @@ namespace App
         {
             static uint32_t seen = 0;
             static Keep     w;          // what NVS holds, as far as this task knows
-            // The board's own tyre check is gone (the app's ItpmsAuto took it,
-            // 2026-12-11): its calibration, "odo" tyK / ty0..ty3, goes once
-            // (no leftovers, as src/cfg/Migrations.h asks of Config's keys).
+            // The calibration of the board's former tyre check ("odo" tyK / ty0..ty3;
+            // the app's ItpmsAuto does the check) is removed once: no leftovers, as
+            // src/cfg/Migrations.h asks of Config's keys.
             static bool tyresDropped = false;
             if (!tyresDropped) {
                 tyresDropped = true;

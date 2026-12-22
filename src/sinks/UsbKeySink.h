@@ -4,8 +4,8 @@
 #include "../keys/IKeySink.h"
 
 // Keys -> the head unit as a WIRED keyboard: HID consumer control over the S3's
-// own USB, plugged into the head unit's USB port. Same usages as the BLE
-// HidKeySink, so Android treats both alike; nothing to pair, nothing to install.
+// own USB, plugged into the head unit's USB port; nothing to pair, nothing to
+// install.
 //
 // The device is composite (TinyUSB): the CDC console stays on the same cable.
 namespace Sinks
@@ -30,8 +30,7 @@ namespace Sinks
         uint32_t dropped() const { return _dropped; }   // host not ready / not plugged
 
     private:
-        // Wired to the head unit, and the phone has AMS for transport: default to
-        // both, unlike BLE HID's volume only.
+        // Wired to the head unit: transport and volume by default.
         uint8_t  _mask = Keys::CLASS_TRANSPORT | Keys::CLASS_VOLUME;
         bool     _releasePending = false;
         uint32_t _pressedMs = 0;

@@ -3,11 +3,11 @@
 //
 //   pio test -e native -f test_screens
 //
-// vectors.h is the editor's own output (tools/screen_vectors.mjs: web/preview
+// vectors.h is the editor's own output (tools/screen_vectors.mjs: the editor
 // played each profile and sent its calls through AffaDisplay as WebAssembly).
 // Here the same profile goes through src/display/ScreenProfile and the same
-// library natively, on a loopback panel opened as the editor's is
-// (tools/affa_wasm/affa_bytes.cpp), and every payload must match.
+// library natively, on a loopback panel opened as the editor's is, and every
+// payload must match.
 #include <unity.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,13 +153,13 @@ namespace
         }
         return false;
     }
-    // The editor draws these two with its own line and circle (web/preview/affa3.js
+    // The editor draws these two with its own line and circle (its
     // Pic.line: Bresenham; Pic.circle: floating sine), not MediaPane's: its
     // preview of them is a few pixels off the board's (docs/BACKLOG.md
     // Findings 2026-12-13). Kept here so the day the editor is fixed this
     // test says so.
     // #369's four stills (PaneArt.h, checked by test_musicviz) the previewer
-    // does not know yet: it draws them empty (d509964).
+    // does not know yet: it draws them empty.
     bool editorDrawsOtherwise(const char* src)
     {
         static const char* const kOther[] = {"icon:fuel", "icon:gauge", "bmp:cow_ufo", "bmp:sunflower", "bmp:night_road",
@@ -405,14 +405,11 @@ static void test_the_examples_load()
     TEST_ASSERT_TRUE(Screen::moving(p.pics[0]));
 }
 
-// mo-4580's boot loop (1.22.0 .. 2.0, 2026-12-14): its screenMode is street,
-// so at boot net_svc (a 6 kB stack, Plan::NET_STACK) loads the built-in
-// "street" profile into the ui task's buffer (ScreenStore refresh). load()
-// began with `p = Profile();`: a 53 kB temporary on net_svc's stack, zeroed by
-// a memset that ran down past the stack's end over the knobs, hu and ui stacks
-// and the panel's CarminatDisplay (panic text: "Stack canary watchpoint
-// triggered (net_svc)", memset(0x3fcaa1c8, 0, 53540) called from
-// Screen::load). Here: the stack load() itself uses, painted and measured.
+// With screenMode street, net_svc (a 6 kB stack, Plan::NET_STACK) loads the
+// built-in profile into the ui task's buffer (ScreenStore refresh). A whole
+// Profile temporary on that stack (`p = Profile();`, 53 kB) runs past its end
+// over other tasks' stacks and boot-loops the board. Here: the stack load()
+// itself uses, painted and measured.
 namespace
 {
     constexpr size_t STACK_PROBE = 256 * 1024;
@@ -466,10 +463,9 @@ static void test_loading_a_profile_fits_net_svcs_stack()
     delete p;
 }
 
-// The car, 2026-12-15 (boot 2151): the knob onto box_drive left the profiles
-// ("profile: off") because the built-in file's box_drive (and box_trip) were
-// not on the redraw list. Every firmware screen the built-in file defines is
-// redrawn by it.
+// A firmware screen missing from the redraw list leaves the profiles
+// ("profile: off") when the knob lands on it: every one the built-in file
+// defines must be on the list.
 void test_every_builtin_firmware_screen_is_redrawn()
 {
     static const char kFile[] =
@@ -530,8 +526,8 @@ namespace
     }
 }
 
-// The fault: a single (album = title) ran its title on two rows of `box`, and
-// `street` ran "artist - title" over "title". Every built-in media screen,
+// A single (album = title) must not run its title on two rows of `box`, nor
+// `street` "artist - title" over "title". Every built-in media screen,
 // every way a player repeats itself: no text on two rows, no row that is a
 // bare separator.
 static void test_no_built_in_media_screen_says_a_text_on_two_rows()

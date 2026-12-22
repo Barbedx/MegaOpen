@@ -118,7 +118,7 @@ private fun <P> EntryList(
     }
 }
 
-/** A page not built yet: the line «ще не перенесено» (the stubs of package P01). */
+/** A page not built yet: the line «ще не перенесено». */
 @Composable
 fun NotMovedYet() {
     Box(Modifier.fillMaxSize().padding(Dimens.Pad), contentAlignment = Alignment.Center) {

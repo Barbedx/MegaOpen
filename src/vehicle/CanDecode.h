@@ -66,8 +66,8 @@ namespace Vehicle
 
     class CanDecode {
     public:
-        // A sanity cap, not a size: the user's map (DecodeTable) is capped at
-        // this too; the factory has 68.
+        // A sanity cap, not a size: the decode map (DecodeTable) is capped at
+        // this too.
         static constexpr uint16_t MAX_ROWS = 512;
 
         // A DF_KEY row's value changed. Runs on the decoding task: post, never

@@ -1,7 +1,7 @@
 #pragma once
 #include "Bench.h"
 
-// The three ECUs MegaOpen reads on CAN A (1.23.x; decoders in ClimRef.h), as servers:
+// The three ECUs of CAN A (decoders in ClimRef.h), as servers:
 //   clim  0x744 -> 0x764  10 C0 / 10 81 / 3E, 21 C1, 21 90 (only in the 10 C0
 //                         session, as the car's), 21 80 / C0 / C2 / A0
 //   uch   0x745 -> 0x765  10 C0 / 10 81, 21 14 (indicator faults), 21 15

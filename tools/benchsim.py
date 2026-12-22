@@ -458,7 +458,7 @@ def cmd_test(a):
         s = w.wait(r"^STATS panel=.*keyacks=([0-9]+)", 3, n)
         check("key acknowledged by the DUT (5C1 74)", bool(s and int(re.search(r"keyacks=(\d+)", s).group(1)) > 0), s or "")
 
-    # The ECUs: the DUT's stop-frame runs once a boot, seconds after it sees 0x551.
+    # The ECUs: the DUT sends the stop-frame seconds after the fault flags rise on 0x551.
     if not a.quick:
         req = w.wait(r"^REQ (eng|clim|uch) ", 60, 0)
         check("the DUT reads an ECU", req is not None, req or "no request in 60 s (diag off on the DUT?)")

@@ -24,7 +24,7 @@ namespace App
                 return s.result == affa::Result::Ok;
             }
 
-            // The setting as the page last saved it. A torn read of five
+            // The setting as last saved. A torn read of five
             // bytes is the worst case (Cfg::Text): the next pass reads it
             // whole; never the blocking lock on this task.
             void readSetting(uint32_t now)

@@ -2,15 +2,14 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// The panel bus during a probe session (docs/affa3-protocol.md §4, the
-// «Проби дисплея» page on Сервіс): every frame both ways, numbered, kept in a
-// ring the page reads with /api/display/probe?since=<seq>, and only while a
-// session is armed. Armed = a deadline in the future, so a page that is closed
-// or a phone that sleeps cannot leave it on: it lapses by itself.
+// The panel bus during a probe session (docs/affa3-protocol.md §4): every
+// frame both ways, numbered, kept in a ring read by sequence number, and only
+// while a session is armed. Armed = a deadline in the future, so whoever armed
+// it going away cannot leave it on: it lapses by itself.
 //
 // Pure (no Arduino, no lock, no allocation): the ring is the caller's memory,
-// and the caller holds its own lock around onFrame() and read() (LoopTask:
-// the panel task writes, httpd reads). Host-tested in test/test_probe.
+// and the caller holds its own lock around onFrame() and read() (LoopTask).
+// Host-tested in test/test_probe.
 namespace MegaOpen
 {
     class ProbeTrace {

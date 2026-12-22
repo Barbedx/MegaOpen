@@ -98,7 +98,7 @@ class ItpmsMonitorTest {
 
     @Test fun aHigherThresholdKeepsItQuiet() {
         val m = ItpmsMonitor(learned, ItpmsConfig(watchPct = 1.0, lowPct = 2.0))
-        assertTrue(drive(m, 20.0, bias(3, 0.006)).flatMap { it.events }.isEmpty())   // 0.45 % over: under the new yellow
+        assertTrue(drive(m, 20.0, bias(3, 0.006)).flatMap { it.events }.isEmpty())   // 0.45 % over: under yellow
     }
 }
 
@@ -122,7 +122,7 @@ class ItpmsExcessTest {
     }
 
     @Test fun theThresholdsAreInThoseUnits() {
-        // 0.4 % faster is over the default yellow (0.35) and under orange (0.7); it was 0.3 % on the old scale
+        // 0.4 % faster is over the default yellow (0.35) and under orange (0.7)
         val m = ItpmsMonitor(learned)
         repeat(810 * 4) { m.update(frame(2, 0.004), 0.1) }
         assertEquals(ItpmsAuto.State.WATCH, m.view().state[2])

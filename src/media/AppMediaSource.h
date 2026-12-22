@@ -10,7 +10,7 @@
 // the player's name, play state, position and a 48x48 one-bit cover.
 //
 // The app posts it over HTTP (POST /api/app/media, /api/app/art), so it comes
-// the same way over USB, BLE and WiFi. It posts on every change and every
+// over the USB link. It posts on every change and every
 // 20 s while a session exists; a source not heard for LIVE_MS is gone.
 //
 // Threading: httpd writes (post, putArt); the ui task and httpd read through

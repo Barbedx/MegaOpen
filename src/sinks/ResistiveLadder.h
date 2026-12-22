@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// The analog half of KEY1/KEY2, as arithmetic (ARCHITECTURE.md §6.2).
+// The analog half of KEY1/KEY2, as arithmetic.
 //
 // The head unit's steering-wheel input is an ADC with its own pull-up; a button
 // is a resistor to ground, learned on the unit's key-study page by its voltage.
@@ -34,8 +34,7 @@ namespace Sinks
         static constexpr uint16_t MAX_OHMS = 60000;
 
         // What the head unit resolves (from forum/blog reports, not a datasheet):
-        // above ~5 kΩ reads as open; the floor is thermal drift. Advisory only,
-        // shown as a warning on the settings page.
+        // above ~5 kΩ reads as open; the floor is thermal drift. Advisory only.
         static constexpr uint16_t USABLE_MIN_OHMS = 100;
         static constexpr uint16_t USABLE_MAX_OHMS = 5000;
 

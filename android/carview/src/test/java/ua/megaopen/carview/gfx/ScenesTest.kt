@@ -21,7 +21,7 @@ class ScenesTest {
     }
 
     @Test fun theGradientsSecondColour() {
-        // studio keeps G2's look: dark at the top, the horizon as light as its tall backdrop
+        // studio: dark at the top, the horizon as light as its tall backdrop
         val studio = scenes["studio"].background
         assertEquals("gradient", studio.mode)
         assertTrue(studio.horizon.contentEquals(floatArrayOf(0.05f, 0.052f, 0.056f)))
@@ -55,7 +55,7 @@ class ScenesTest {
         val named = scenes.list.mapNotNull { it.ibl.hdr ?: it.ibl.ktx }.map { it.substringAfterLast('/') }.toSet()
         val files = assets.resolve("carview/ibl").listFiles()!!.map { it.name }.toSet()
         assertEquals(named, files)
-        // the APK budget (§7 G2: +12 MB at most; the old 8.4 MB ktx is gone)
+        // the APK budget (§7: +12 MB at most)
         val bytes = assets.resolve("carview/ibl").listFiles()!!.sumOf { it.length() }
         assertTrue("environments: $bytes bytes", bytes < 5_000_000)
         assertTrue("studio_ibl.ktx is back", !assets.resolve("carview/studio_ibl.ktx").exists())

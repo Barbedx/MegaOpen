@@ -159,8 +159,8 @@ static void test_setting_a_scene_out_of_range_falls_back_to_off()
 
 static void test_only_media_tape_and_cover_claim_to_use_media()
 {
-    // The page says "оздоблення" on the strength of this. A scene that wrongly
-    // claimed real data would be inviting somebody to read a level off a random
+    // A scene that wrongly claimed real data (rather than decoration) would be
+    // inviting somebody to read a level off a random
     // walk. Tape's packs are the real position; the Cover is the track's own;
     // TryzubClock shows the track's position while there is one.
     for (uint8_t i = 0; i < MediaPane::SCENE_COUNT; ++i) {
@@ -194,8 +194,8 @@ static void test_no_scene_writes_outside_the_pane()
 
 static void test_a_pane_composed_before_it_was_ever_stepped_is_safe()
 {
-    // The web page composes a preview copy, and it may do so before the loop
-    // task has stepped the pane even once. compose() is const and cannot seed,
+    // A copy may be composed before the pane has been stepped even once.
+    // compose() is const and cannot seed,
     // so the zero-initialised starfield has to survive its own perspective
     // divide rather than divide by zero.
     for (uint8_t i = 0; i < MediaPane::SCENE_COUNT; ++i) {
@@ -285,7 +285,7 @@ static void test_a_source_with_no_transport_drops_the_bands_it_cannot_fill()
 
 static void test_a_position_past_the_end_of_the_track_cannot_overrun_the_bar()
 {
-    // AMS really does report an elapsed past the duration across a seek. The
+    // A source really does report an elapsed past the duration across a seek. The
     // fill is clamped, so the bar tops out rather than drawing off the end of
     // its box — which would look like a stray line through the transport glyph.
     //
@@ -383,8 +383,8 @@ static void test_the_carousel_visits_every_scene_but_off_and_custom_and_wraps()
 {
     // Each stop once, never Off, GMeter, the pictures or Custom, and back to
     // the start — the ui task trusts this for the ring and only supplies the clock.
-    // Everything before GMeter but Off and the clock face (#330: the rows
-    // beside the pane carry the time).
+    // Everything before GMeter but Off and the clock face (the rows beside the
+    // pane carry the time).
     constexpr uint8_t STOPS = (uint8_t)MediaPane::Scene::GMeter - 2;
     bool seen[MediaPane::SCENE_COUNT] = {false};
     MediaPane::Scene s = MediaPane::Scene::Media;
@@ -446,7 +446,7 @@ static void test_the_cover_scene_shows_the_cover_or_media()
     TEST_ASSERT_EQUAL_MEMORY(b, a, MediaPane::BYTES);
 }
 
-// ---- the custom picture (POST /api/media bits=) ---------------------------
+// ---- the custom picture ---------------------------
 static void test_the_custom_scene_draws_the_stored_picture_and_holds_still()
 {
     // Byte for byte what was set, through the same compose the wire uses, and
@@ -464,7 +464,7 @@ static void test_the_custom_scene_draws_the_stored_picture_and_holds_still()
     composeGuarded(p, b);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, memcmp(pic, b, MediaPane::BYTES), "not the stored picture");
     // A copy, not a borrow: a change in the caller's buffer is not the
-    // pane's until it is set again (a copy of the pane, the web's Mirror,
+    // pane's until it is set again (a copy of the pane
     // is then whole, with no pointer into the ui task's staging buffer).
     const uint8_t was = pic[0];
     pic[0] ^= 0xFF;
@@ -489,7 +489,7 @@ static void test_the_picture_survives_a_round_trip_through_hex()
     TEST_ASSERT_EQUAL_STRING_LEN("fffefdfc", hex, 8);
     TEST_ASSERT_TRUE(MediaPane::fromHex(hex, back));
     TEST_ASSERT_EQUAL_INT(0, memcmp(pic, back, MediaPane::BYTES));
-    // Upper case is accepted; the page sends lower.
+    // Upper case is accepted too.
     for (char* c = hex; *c; ++c) if (*c >= 'a' && *c <= 'f') *c = (char)(*c - 32);
     memset(back, 0, sizeof(back));
     TEST_ASSERT_TRUE(MediaPane::fromHex(hex, back));
@@ -786,7 +786,7 @@ static void test_the_tape_winds_with_the_position()
     composeGuarded(p, b);
     TEST_ASSERT_TRUE(litIn(a, 0, 8) > litIn(b, 0, 8));
     TEST_ASSERT_TRUE(litIn(b, 39, 47) > litIn(a, 39, 47));
-    // Past the end (a seek, AMS rounding) is the end, not beyond it.
+    // Past the end (a seek, rounding) is the end, not beyond it.
     p.setProgress(500, 200);
     uint8_t c[MediaPane::BYTES];
     composeGuarded(p, c);
@@ -817,9 +817,9 @@ static void test_life_reseeds_rather_than_freezing()
 
 static void test_compose_does_not_advance_the_animation()
 {
-    // The web preview composes a copy every refresh. If compose() stepped
-    // anything, an open browser would run the pane faster than the panel sees
-    // it — and the preview would then be showing a frame the glass never got.
+    // If compose() stepped anything, a second caller composing a copy would run
+    // the pane faster than the panel sees it, and show a frame the glass never
+    // got.
     MediaPane p;
     p.setScene(MediaPane::Scene::Media);
     p.setPlaying(true);
@@ -868,12 +868,9 @@ static void test_the_clock_wraps_a_day_rather_than_running_off_the_face()
 // ---- the times band -----------------------------------------------------
 static void test_a_two_digit_remaining_time_is_not_truncated()
 {
-    // THE BUG THIS WAS WRITTEN FOR. The remaining field was drawn at a hard
-    // x = 26, which fits "M:SS" (21 columns) and not "MM:SS" (27): 26 + 27 = 53
-    // on a 48-column pane, so px() clipped the seconds-units glyph and 12:34
-    // reached the glass as 12:3. A wrong number, silently, on the one scene
-    // whose purpose is real data — and every track with ten minutes left showed
-    // it.
+    // The remaining field must not sit at a fixed x: "M:SS" is 21 columns, "MM:SS"
+    // 27, and px() silently clips the last digit of a field that runs off the
+    // 48-column pane (12:34 would read 12:3).
     //
     // The observable form: the last drawn column of the remaining field must be
     // inside the pane, so the rightmost lit pixel of the times band is < 48 AND
@@ -937,8 +934,7 @@ static void test_two_long_times_drop_the_second_rather_than_overlapping()
 static void test_an_absurd_progress_ratio_does_not_iterate_millions_of_pixels()
 {
     // The clamp on the fill is invisible in the PIXELS — px() clips, so an
-    // over-long bar lights the same columns as a full one — which is what made
-    // an earlier version of the overrun test pass with the clamp deleted. What
+    // over-long bar lights the same columns as a full one. What
     // an unclamped fill actually costs is work: 46 * 65535 / 1 is three million
     // hline iterations inside a compose() that runs on the task owning the
     // panel's deadlines. hline/vline/rect now clip their own spans, so the loop
@@ -961,11 +957,9 @@ static void test_an_absurd_progress_ratio_does_not_iterate_millions_of_pixels()
 
 static void test_the_clock_ring_is_closed_rather_than_dashed()
 {
-    // circle() stepped a fixed 4 degrees, whose chord at the clock's radius is
-    // 1.54 px — so the ring skipped pixels where the curve is steepest and drew
-    // as a dashed circle broken at four points, while its comment claimed the
-    // opposite. The step follows the radius now. Every row the ring passes
-    // through must contain at least one lit pixel.
+    // circle()'s step follows the radius: a fixed 4 degrees is a 1.54 px chord at
+    // the clock's radius and leaves gaps where the curve is steepest. Every row
+    // the ring passes through must contain at least one lit pixel.
     MediaPane p;
     p.setScene(MediaPane::Scene::Clock);
     p.setClockSecs(0);
@@ -1329,7 +1323,7 @@ static void test_street_keeps_only_moving_textless_scenes()
     using S = MegaOpen::MediaPane::Scene;
     for (S s : {S::Vu, S::Wave, S::Stars, S::Rings, S::Tunnel})
         TEST_ASSERT_TRUE(MegaOpen::MediaPane::movesWithoutText(s));
-    // Still, or writing times / a clock: the VU instead (1.20.4's still tryzub, "0:59" twice).
+    // Still, or writing times / a clock: the VU instead (not the still tryzub, nor "0:59" twice).
     for (S s : {S::Off, S::Tryzub, S::TryzubClock, S::Renault, S::Custom, S::Clock, S::Media, S::Cover, S::GMeter})
         TEST_ASSERT_FALSE(MegaOpen::MediaPane::movesWithoutText(s));
 }

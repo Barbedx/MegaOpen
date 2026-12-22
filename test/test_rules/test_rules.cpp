@@ -9,9 +9,8 @@
 void setUp() {}
 void tearDown() {}
 
-// Rules (src/vehicle/Rules.h): the signal rules that took over the panel
-// alerts, the gesture rules that took over the macros, and 1.6's tables
-// carried into them.
+// Rules (src/vehicle/Rules.h): signal rules (the panel popups) and gesture
+// rules (the key macros).
 using namespace Vehicle;
 
 namespace
@@ -56,9 +55,9 @@ namespace
     }
 }
 
-// The three alerts 1.6 shipped are three rules. The low-fuel one waits for a
-// steady lamp (RuleSet::FUEL_LOW_WHEN, the owner's ask of 2026-12-11). 2.0
-// adds the door rule (the owner, 2026-12-15).
+// The factory rules: the three alerts and the door rule (the owner,
+// 2026-12-15). The low-fuel one waits for a steady lamp
+// (RuleSet::FUEL_LOW_WHEN, the owner's ask of 2026-12-11).
 void test_the_factory_rules_are_the_old_alerts()
 {
     RuleSet set;
@@ -240,7 +239,7 @@ void test_a_saved_set_does_not_refire_what_already_holds()
     s.set(SIG_SPEED, 12000, 1);
     pass(r, s, 1000);
     TEST_ASSERT_EQUAL_UINT8(1, g_nFired);          // boot's set: true at first sight
-    TEST_ASSERT_TRUE(r.apply(set, p));             // the page saved the rules
+    TEST_ASSERT_TRUE(r.apply(set, p));             // the rules were saved
     pass(r, s, 2000);
     TEST_ASSERT_EQUAL_UINT8(1, g_nFired);          // still above 100: nothing
     s.set(SIG_SPEED, 5000, 3000);
@@ -463,7 +462,7 @@ void test_check_says_which_row_and_why()
     TEST_ASSERT_EQUAL_UINT8(2, g_nFired);            // rows 0 and 1
 }
 
-// The popup's words: placeholders, or the first input as 1.6's alerts said it.
+// The popup's words: placeholders, or the first input's value.
 void test_the_popup_text()
 {
     RuleSet set;

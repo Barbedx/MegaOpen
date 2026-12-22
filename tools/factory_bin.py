@@ -17,7 +17,7 @@ Nothing is written or erased between the end of the first part and 0xe000:
 that is nvs (0x9000, 0x5000). check_layout() asserts it on every build, and
 tools/check_partitions.py runs the same check on the table without a build.
 
-A table without a `factory` partition (env:direct) keeps the old single file
+A table without a `factory` partition (env:direct) gets a single file
 for 0x0 (`firmware-factory.bin`), which covers nvs with 0xFF: a full wipe.
 
 THE OFFSETS AND FLAGS ARE THE PLATFORM'S, not written here: FLASH_EXTRA_IMAGES
@@ -163,7 +163,7 @@ def _factory(target, source, env):
     rows = parse_table(env.subst("$PARTITIONS_TABLE_CSV"))
 
     if not find(rows, "app", "factory"):
-        # The old single file for 0x0 (it covers nvs: a full wipe).
+        # One file for 0x0 (it covers nvs: a full wipe).
         out = os.path.join(build, prog + "-factory.bin")
         parts = [(int(o, 0), p) for o, p in extra] + [(int(env.subst("$ESP32_APP_OFFSET"), 0), main_bin)]
         return _merge(env, out, 0, parts, flash_size)

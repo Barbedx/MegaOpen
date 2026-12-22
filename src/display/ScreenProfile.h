@@ -88,8 +88,8 @@ namespace MegaOpen
             uint8_t cursor = 0;                // speller, code
         };
 
-        // The 48 x 48 picture and its header. Its own struct so a screen can
-        // hold several (#368: switched on the panel) once a schema says how;
+        // The 48 x 48 picture and its header. Its own struct so a profile can
+        // hold several (schema 2's `pictures`, switched on the panel);
         // schema 1 has one. A layer the library does not draw comes from the
         // caller's Bits (picture()), so a generated picture (live values,
         // the music's beat) is one more `src` there.

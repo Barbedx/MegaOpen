@@ -36,7 +36,7 @@ namespace App
         // The panel's raw key, mapped on the keys task. pollGapUs: time since
         // the previous poll() started (how long the frame could have waited).
         bool postPanelKey(uint16_t code, bool hold, uint32_t tMs, uint32_t pollGapUs);
-        // Web: a literal RAV4 code, optionally with its release.
+        // A literal RAV4 code, optionally with its release.
         bool postLiteral(uint8_t code, uint8_t state, bool release);
 
         // Wake the keys task with nothing queued: a staged config changed and

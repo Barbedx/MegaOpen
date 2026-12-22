@@ -3,7 +3,7 @@
 
 namespace Keys
 {
-    // Order is stored in NVS and used by the web UI: append only, never reorder.
+    // Order is stored in NVS: append only, never reorder.
     static const affa::Key kKeys[AffaMap::KEYS] = {
         affa::Key::Load,
         affa::Key::SrcNext,
@@ -15,7 +15,7 @@ namespace Keys
         affa::Key::RollDown,
     };
 
-    // Ids as the API stores them; names as /api/catalog shows them.
+    // Stored ids, and names for display.
     static const UiName kKeyNames[AffaMap::KEYS] = {
         {"Load",     nullptr},
         {"SrcNext",  nullptr},

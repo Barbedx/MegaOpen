@@ -9,8 +9,8 @@ import ua.megaopen.companion.itpms.ItpmsConfig
 import ua.megaopen.companion.ui.overview.BlockSets
 
 /**
- * The app's settings as the file the board keeps on GitHub (`<device>/config/app.json`,
- * docs/design/cloud-sync.md §2.4): [Settings.Values] ↔ JSON, pure.
+ * The app's settings as the file it keeps on GitHub (`<device>/config/app.json`,
+ * cloud/AppSync): [Settings.Values] ↔ JSON, pure.
  *
  * The file is about the car, not the device: [DEVICE_KEYS] (`installedTag`, `pendingTag`, `gfx_class`, the shared route's `routeOn`, `routeTopic`, `routeApp`, the OBD bridge's `obdBridge`) never go in, and on the way back they keep the
  * device's own values. Shape (version [VERSION]):

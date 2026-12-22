@@ -11,9 +11,8 @@
 //    A DNS-rebinding page reaches the board under ITS domain, so its reads
 //    are refused. A router's name for the board (megaopen.fritz.box) is not
 //    accepted: use the IP or .local.
-//  * Writes carry `X-MegaOpen: 1`: every method but GET/HEAD, and the two
-//    GETs that change something (/ota/start starts an update, /api/cap/mark
-//    writes into the capture). Every other GET is side-effect-free. A
+//  * Writes carry `X-MegaOpen: 1`: every method but GET/HEAD, and the GETs
+//    in WRITE_GETS. Every other GET is side-effect-free. A
 //    browser cannot send a custom header cross-site without a CORS
 //    preflight, and the board never allows one, so
 //    a page on another site cannot reboot, reset or flash it. Companion adds it
@@ -87,9 +86,8 @@ namespace RequestGate
     }
 
     // `host` is the Host header (port and all); `mdns` the board's name
-    // ("megaopen" when empty, as WifiManager does), `alt` another name it
-    // still answers to (the one announced at boot, until a restart re-announces
-    // a renamed one), or null.
+    // ("megaopen" when empty), `alt` another name it still answers to (the
+    // one copied at boot), or null.
     inline bool hostAllowed(const char* host, const char* mdns, const char* alt = nullptr)
     {
         if (!host || !*host) return false;

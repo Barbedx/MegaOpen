@@ -14,11 +14,11 @@ import kotlinx.coroutines.launch
 import ua.megaopen.companion.board.BoardConnection
 
 /**
- * The music's beat to the board (1.20.4, the street screen's picture in time
+ * The music's beat to the board (the street screen's picture in time
  * with it): while a board is reached and something plays, Android's
  * Visualizer on the output mix ([VisualizerProbe]), its level and 8 bands
- * sent ~15 a second (the link's BEAT frame). Nothing is sent without RECORD_AUDIO (the Home
- * check asks it), while the Visualizer refuses (tried again a minute later),
+ * sent ~15 a second (the link's BEAT frame). Nothing is sent without RECORD_AUDIO (granted on
+ * Settings › Permissions), while the Visualizer refuses (tried again a minute later),
  * or in silence: the board then falls back by itself a second later.
  */
 class BeatSender(private val ctx: Context, private val scope: CoroutineScope, private val watch: MediaWatch,
@@ -59,8 +59,7 @@ class BeatSender(private val ctx: Context, private val scope: CoroutineScope, pr
                             if (ok) { sent++; sentAt = now } else failed = true
                         }
                     }
-                    // Why there is a beat or not, into the board's log on each change
-                    // (the car, 1.20.4: the Home check heard the music, the board saw no beat, nothing said why).
+                    // Why there is a beat or not, into the board's log on each change.
                     val playing = watch.now.value?.playing == true
                     val why = when {
                         sentAt != 0L && now - sentAt < SILENCE_MS -> "sending"

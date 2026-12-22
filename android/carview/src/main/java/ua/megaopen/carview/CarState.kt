@@ -12,7 +12,7 @@ data class CarState(
     val indicatorLeft: Boolean = false,
     val indicatorRight: Boolean = false,
     val hazard: Boolean = false,
-    /** The CC's roof: true up (closed), false stowed, null not known. The host picks the model by it (the roof does not fold in the view yet). */
+    /** The CC's roof: true up (closed), false stowed, null not known. A model with roof steps folds it ([CarModel.roof]); else the host picks the model by it. */
     val roofUp: Boolean? = null,
     /** Side glass: true down, false up; a window not here goes with the roof (down while it folds or is stowed). */
     val windows: Map<Window, Boolean> = emptyMap(),

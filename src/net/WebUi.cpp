@@ -10,7 +10,7 @@
 #include "../utils/AllocWatch.h"
 #include <ArduinoJson.h>
 #include <driver/twai.h>
-#include <soc/twai_struct.h>   // TWAI.error_code_capture_reg, for /api/can/ecc
+#include <soc/twai_struct.h>
 #include <driver/gpio.h>
 #include "../diag/CanBench.h"
 #include "../board/BoardProfile.h"
@@ -39,9 +39,7 @@ using namespace Keys;
 #include "WebUiKit.h"
 
 
-// One /api/health verdict: a stable code for the page, an English why for people.
-
-// The only restarts httpd does (/api/reboot, /api/factory): the
+// The only restarts httpd does (/api/reboot): the
 // reply goes out first, the 300 ms lets it leave, then the restart.
 static esp_err_t replyAndRestart(PsychicRequest* r, const char* json)
 {
@@ -58,12 +56,12 @@ uint8_t* ChunkOut::s_buf = nullptr;
 // boot}. The lines after N from the LogBus ring; `lost` lines were evicted
 // before this reader got to them; `dropped` = lines the full ring refused since
 // boot (LogBus::dropped()). At most 200 lines or ~8 kB a reply: `more` says the
-// page should ask again at once. `boot` changes every boot: the page restarts
+// reader should ask again at once. `boot` changes every boot: the reader restarts
 // at since=0 instead of reading a new boot's numbers as the old one's.
 static esp_err_t logLines(PsychicRequest* r, uint32_t since)
 {
     static char s_line[LogBus::MAX_LINE + 1];
-    static const uint32_t s_boot = esp_random();   // first call: WiFi is up, the RNG is real
+    static const uint32_t s_boot = esp_random();
     ChunkOut out(r);
     LogBus::Cursor c = LogBus::after(since);
     uint32_t ms = 0, lost = 0, bytes = 0;
@@ -185,7 +183,7 @@ static void huntCheck(const char* when, const char* path)
 
 esp_err_t WebUi::dispatch(PsychicRequest* r)
 {
-    // Path without the query, method exact. Linear over ~100 rows is microseconds.
+    // Path without the query, method exact. Linear over a few dozen rows is microseconds.
     const String path = r->path();
     const http_method m = r->method();
     // Every handler runs under the settings lock (Cfg::Config::lock): the
@@ -229,13 +227,13 @@ void WebUi::routes()
 {
     // The app's routes only (MegaOpen 2.0, docs/design/megaopen-2.0.md §14):
     // no page, no config editors. The log threshold is the registry's
-    // `logLevel` (RAM only, boot is INF): GET/POST /api/settings, and the
+    // `logLevel` (saved; INF by default): GET/POST /api/settings, and the
     // panel menu's Service group.
 
     // What the head unit is, as MegaOpen Companion says it once per
     // connection (android board/DeviceInfo.kt): model, Android, the firmware
-    // build's date, its own apps' versions. One [app] line each; the log push
-    // carries it out of the car. Folded and cut like a page error.
+    // build's date, its own apps' versions. One [app] line each, folded
+    // to one line and cut.
     route("/api/app/info", HTTP_POST, [](PsychicRequest* r) {
         static uint32_t s_lastMs = 0;
         const uint32_t now = millis();

@@ -6,8 +6,8 @@
 void setUp() {}
 void tearDown() {}
 
-// Signals computed by formulas (src/vehicle/Formulas.h): the factory's, which
-// took over fuel_pct and range_calc from Derived, and the owner's own.
+// Signals computed by formulas (src/vehicle/Formulas.h): the factory's
+// (fuel_pct, range_calc, the reminders) and the owner's own.
 using namespace Vehicle;
 
 namespace
@@ -31,7 +31,7 @@ namespace
     }
 }
 
-// The factory rows give what Derived gave: 31 L of 60 is 51.7 %, and 40 L at
+// The factory rows: 31 L of 60 is 51.7 %, and 40 L at
 // 14.4 L/100km goes 277 km.
 void test_the_factory_formulas_replace_derived()
 {
@@ -266,9 +266,8 @@ void test_check_says_which_row()
     TEST_ASSERT_FALSE(s.has(sigByName("first")));
 }
 
-// The driving reminders as factory rows (were Derived::safety up to 1.12.16).
-// The same cases as the C++ had: each speed band with its half, and the
-// handbrake on the gas below it (#447).
+// The driving reminders as factory rows: each speed band with its half, and
+// the handbrake on the gas below it.
 namespace
 {
     struct Drive {
@@ -356,7 +355,7 @@ void test_reminder_speeds_are_the_rows()
     TEST_ASSERT_EQUAL_INT32(0, d.lights());
 }
 
-// #447, boot 2155 (2026-12-16): stopped, a gear in, the clutch down, then the
+// Boot 2155 (2026-12-16): stopped, a gear in, the clutch down, then the
 // handbrake up. And boot 2153: reverse in before the lever goes down. Neither
 // is driving: no warning, however long.
 void test_handbrake_quiet_when_parking()
@@ -381,7 +380,7 @@ void test_handbrake_quiet_when_parking()
     TEST_ASSERT_EQUAL_INT32(0, d.brake());
 }
 
-// #447: the board starts while the car moves, the handbrake already down.
+// The board starts while the car moves, the handbrake already down.
 // Nothing until the handbrake is known, then 0: no warning at any point.
 void test_handbrake_quiet_when_the_board_starts_on_the_move()
 {
@@ -393,7 +392,7 @@ void test_handbrake_quiet_when_the_board_starts_on_the_move()
     TEST_ASSERT_EQUAL_INT32(0, d.brake());
 }
 
-// #447: pulling away with the handbrake up warns: the gas held 0.5 s, or
+// Pulling away with the handbrake up warns: the gas held 0.5 s, or
 // moving past the reminder speed. A blip of gas does not; nor gas with the
 // engine off.
 void test_handbrake_warns_on_the_gas()
@@ -424,7 +423,7 @@ void test_handbrake_warns_on_the_gas()
     TEST_ASSERT_EQUAL_INT32(-1, off.brake());
 }
 
-// #447: a handbrake not heard for 2 s is not known, nor a speed: no warning
+// A handbrake not heard for 2 s is not known, nor a speed: no warning
 // on an old value.
 void test_handbrake_quiet_on_a_stale_value()
 {
@@ -450,7 +449,7 @@ void test_handbrake_quiet_on_a_stale_value()
 }
 
 // Steady inputs keep coming (the same value each frame): the target is as fresh
-// as they are, so the panel does not show "--" on a current range (1.12.18).
+// as they are, so the panel does not show "--" on a current range.
 void test_a_target_is_as_fresh_as_its_inputs()
 {
     FormulaSet set;

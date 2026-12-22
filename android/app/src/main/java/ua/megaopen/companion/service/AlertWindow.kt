@@ -18,7 +18,7 @@ import android.widget.TextView
  * the board's text, large, gone by itself after [SHOWN_MS]. A newer alert
  * takes the window over. It takes no touches and no focus.
  *
- * Needs "display over other apps" (Android asks once, from the Voice page)
+ * Needs "display over other apps" (Settings › Permissions)
  * and Android 8; without either nothing is shown. Main thread only.
  */
 class AlertWindow(private val ctx: Context) {

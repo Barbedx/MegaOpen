@@ -3,8 +3,8 @@
 #include <stdint.h>
 
 // The music's level and bands from Companion (Android's Visualizer on the
-// head unit's output mix), ~15 a second: the link's BEAT frame (USB, BLE) or
-// POST /api/app/beat (WiFi). Payload: level, then BANDS bands, a byte each
+// head unit's output mix), ~15 a second: the link's BEAT frame or
+// POST /api/app/beat. Payload: level, then BANDS bands, a byte each
 // (0..255). The street screen's picture takes the loudest since its last
 // picture, so a beat between two pictures is not lost. Any task.
 namespace AppBeat

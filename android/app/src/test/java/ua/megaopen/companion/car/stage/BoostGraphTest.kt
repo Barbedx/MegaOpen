@@ -26,7 +26,7 @@ class BoostGraphTest {
     }
 
     @Test fun noDataIsOneShortRowWithADash() {
-        // PiP 138 dp wide wrapped the old long text into four lines over the car (2.0.3)
+        // PiP is 138 dp wide: a long text wraps into four lines over the car
         assertEquals(R.string.boost_no_source to "—", boostRow(null, null, bare = false, small = false, decimals = 2))
         assertEquals(R.string.tel_boost to "—", boostRow(null, null, bare = false, small = true, decimals = 2))   // PiP: «Наддув —»
         assertEquals(null to "—", boostRow(null, null, bare = true, small = true, decimals = 2))

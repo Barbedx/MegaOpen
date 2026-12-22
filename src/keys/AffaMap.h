@@ -6,7 +6,7 @@
 // OEM stalk key map, indexed by AFFA wire code (KeyMap is the separate one
 // indexed by matrix position; the two input paths compile independently).
 // Sixteen rows: eight keys x click/hold.
-//   * `action` — logical meaning; reaches every sink, including BLE.
+//   * `action` — logical meaning; reaches every sink.
 //   * `code`   — literal RAV4 wire byte, or 0 = profile default for the action;
 //     for RAV4 codes with no logical name.
 namespace Keys

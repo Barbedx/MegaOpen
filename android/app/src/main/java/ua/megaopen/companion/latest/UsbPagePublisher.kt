@@ -15,7 +15,7 @@ import ua.megaopen.companion.cloud.Cloud
 import ua.megaopen.companion.link.MoUp
 
 /**
- * The page a PC offers when the board is plugged in (owner, 2026-12-16, #449): the car's
+ * The page a PC offers when the board is plugged in (owner, 2026-12-16): the car's
  * LATEST.md when this app has a GitHub token for a private logs repository with the logs on,
  * else the project's page as before. Only the address goes to the board (its setting
  * `usbPage`, src/link/UsbPage.h), never the token. Set at each session and when the cloud's

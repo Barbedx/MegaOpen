@@ -44,7 +44,7 @@ import kotlin.coroutines.resume
  * - the report: `Download/MegaOpen/gfx/gfx-report-<stamp>.json` (API 29+; older: beside the
  *   pictures) and the latest in the app's files, [latest] (for the settings snapshot);
  * - to the cloud, by itself ([upload], [GfxUpload]): the report and one picture per preset (its
- *   first scene, as JPEG), through the board to `<repo>/mo-XXXX/gfx/<stamp>/`.
+ *   first scene, as JPEG), through the app's Outbox to `<repo>/mo-XXXX/gfx/<stamp>/`.
  */
 class GfxTest(private val ctx: Context, private val ctl: GfxController, private val upload: GfxUpload? = null) {
     /** One run's numbers. */
