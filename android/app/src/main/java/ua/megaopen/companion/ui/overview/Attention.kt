@@ -97,15 +97,16 @@ data class BlockFaults(val id: String, val count: Int, val tx: String, val now: 
                        val code: String = "", val name: String = "")
 
 /**
- * The block the line speaks of: one with a fault there now, else one with a stored code, else one
- * whose codes are no faults (FaultWords.noFault); among equals the engine's, then the poller's
- * order. A code there only because the engine does not run (Sources.Code.rest) counts as stored.
+ * The block the line speaks of: one with a fault there now, else one with a stored code; among
+ * equals the engine's, then the poller's order. A code there only because the engine does not run
+ * (Sources.Code.rest) counts as stored. One that is no fault (Sources.Code.noFault: the UPC's 920F)
+ * is not counted at all: the line would hide what comes after it for as long as the block keeps it.
  */
 fun blockFaults(sources: List<Sources.Source>, lamp: Boolean, uk: Boolean): BlockFaults? {
-    fun now(c: Sources.Code) = c.now && !c.rest && !c.noFault
-    fun rank(s: Sources.Source) = if (s.codes.any(::now)) 0 else if (s.codes.any { !it.noFault }) 1 else 2
-    val s = sources.filter { it.codes.isNotEmpty() }.minByOrNull(::rank) ?: return null
-    val first = s.codes.minBy { if (now(it)) 0 else if (!it.noFault) 1 else 2 }
+    fun now(c: Sources.Code) = c.now && !c.rest
+    val s = sources.map { it.copy(codes = it.codes.filter { c -> !c.noFault }) }.filter { it.codes.isNotEmpty() }
+        .minByOrNull { if (it.codes.any(::now)) 0 else 1 } ?: return null
+    val first = s.codes.minBy { if (now(it)) 0 else 1 }
     val tx = s.ecu.orEmpty()
     return BlockFaults(s.id, s.codes.size, tx, s.codes.count(::now), long = s.codes.count { now(it) && it.long },
         lamp = lamp && tx.equals("7E0", true), code = first.code, name = FaultWords.short(tx.toIntOrNull(16) ?: 0, first.code, first.name, uk))

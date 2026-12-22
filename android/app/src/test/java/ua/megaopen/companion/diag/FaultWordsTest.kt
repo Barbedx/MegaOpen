@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.board.BoardConnection
 import ua.megaopen.companion.canview.Sources
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtIdent
@@ -12,8 +13,14 @@ import ua.megaopen.companion.diag.poll.BlockClient
 import ua.megaopen.companion.diag.poll.Blocks
 import ua.megaopen.companion.diag.poll.CarReads
 import ua.megaopen.companion.diag.poll.SigSink
+import ua.megaopen.companion.perm.Permissions
+import ua.megaopen.companion.settings.Settings
+import ua.megaopen.companion.ui.overview.Attention
 import ua.megaopen.companion.ui.overview.BlockFaults
+import ua.megaopen.companion.ui.overview.attention
 import ua.megaopen.companion.ui.overview.blockFaults
+import ua.megaopen.companion.update.Releases
+import ua.megaopen.companion.update.UpdateState
 
 /** Every code a block gives has its number, its name and its state: the replies of mo-4580, 16-22.12.2026 (#554). */
 class FaultWordsTest {
@@ -98,14 +105,20 @@ class FaultWordsTest {
         assertEquals(listOf("F00D", ""), listOf(f.code, f.name))
     }
 
-    /** `920F` of the UPC (16.12 16:09:35): said with its explanation, never as present, and never before a real code. */
+    /** `920F` of the UPC (16.12 16:09:35): explained in «Діагностика», no line on the overview, not counted beside a real code. */
     @Test fun the920FOfTheFuseBoxIsNoFault() {
         val d = describe(0x74D, "5701920F47").single()
         assertEquals("Не несправність", d.getString("name"))
         assertTrue(d.getString("note").contains("bad WakeUp"))
         val upc = client("upc").also { it.reply("5701920F67", 0) }.view(0)
-        val f = line(upc, lamp = true)!!
-        assertEquals(listOf<Any>("blk_upc", 0, false, "920F"), listOf(f.id, f.now, f.lamp, f.code))
+        assertEquals("920F", upc.codes.single().code)
+        assertNull(line(upc, lamp = true))
+        // the line goes to what comes after the faults
+        val update = UpdateState.Available(Releases.Plan("v2.0.17", null, null), "v2.0.16")
+        assertEquals(Attention.Kind.UpdateReady, attention(BoardConnection.State.Usb("mo", "2.0.15"), Permissions.Status.ALL,
+            Settings.Values(loaded = true), update, false, faults = line(upc))?.kind)
+        val both = line(client("upc").also { it.reply("5702920F679210" + "61", 0) }.view(0))!!
+        assertEquals(listOf<Any>("blk_upc", 1, "9210"), listOf(both.id, both.count, both.code))
         val airbag = client("airbag").also { it.reply("5701903153", 0) }.view(0)
         assertEquals("blk_airbag", line(upc, airbag)!!.id)
         assertTrue(airbag.codes.single().name.isNotEmpty())
