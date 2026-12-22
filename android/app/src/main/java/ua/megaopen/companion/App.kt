@@ -177,6 +177,12 @@ class AppGraph(app: Application) {
     val carBlocks = ua.megaopen.companion.diag.CarBlocks(java.io.File(app.filesDir, ua.megaopen.companion.diag.CarFile.NAME))
     /** The DDT database's X84 subset (assets/ddt): the poller's reads and the engine's code names, opened on the first use. */
     val ddt by lazy { ua.megaopen.companion.ddt.DdtStore { app.assets.open(ua.megaopen.companion.ddt.Ddt.ASSET) } }
+    /** Each once: the store keeps one file open, and the climate's and the UCH's reads are asked every pass. */
+    private val climateReads by lazy {
+        ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "climate" }.file)?.reads.orEmpty() +
+            ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CLIMATE_PANEL)?.reads.orEmpty().filter { it.bytes == "2190" }
+    }
+    private val uchReads by lazy { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "uch" }.file)?.reads.orEmpty() }
     /** The poller (diag/poll/Poller): what the board's CarDiag read before 2.0, run by the service. */
     val poller: ua.megaopen.companion.diag.poll.Poller by lazy {
         ua.megaopen.companion.diag.poll.Poller(arbiter.poller, java.io.File(app.filesDir, "poll.json"),
@@ -184,8 +190,8 @@ class AppGraph(app: Application) {
             keyOff = { car.frames.value?.takeIf { it.source == "board" }?.let { ua.megaopen.companion.car.Sig.keyOff(it.values) } ?: false },
             engineDtcName = { c -> ua.megaopen.companion.ddt.DdtDecode.dtcName(
                 ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "engine" }.file)?.dtcRequest, c) }, watchRows = watchStore::rows, say = boardLog::say, record = { huLog.line(it) },
-            climateReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "climate" }.file)?.reads ?: emptyList() },
-            uchReads = { ddt.ecu(ua.megaopen.companion.ddt.DdtIdent.CAR.first { it.id == "uch" }.file)?.reads ?: emptyList() },
+            climateReads = { climateReads },
+            uchReads = { uchReads },
             pollOn = { settings.values.value.pollOn },
             setPollOn = { id, on -> scope.launch { settings.setPollOn(id, on) } },
             ids = { settings.values.value.ids },

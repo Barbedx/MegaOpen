@@ -155,7 +155,7 @@ class EngineSessionTest {
     @Test fun ignitionOffStartsItOver() {
         val s = EngineSession()
         val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
-        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        val climate = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5_000L, 0, sink) }
         val sched = PollScheduler(listOf(w, climate), onQuiet = { s.quiet(it) })
         run(S3000().also { it.refuseOpen = true }, listOf(w), 0, 220_000)
         assertTrue(s.stopped)
@@ -193,7 +193,7 @@ class EngineSessionTest {
     /** Only DIAG_RESP's obd_quiet is the silent bus; a RESULT's refusal (mo_*) with the same number is not. */
     @Test fun onlyTheBoardsObdQuietIsTheSilentBus() {
         var quiet = 0
-        val climate = ClimateClient().also { it.session = false; it.configure(true, 5_000L, 0, sink) }
+        val climate = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5_000L, 0, sink) }
         val sched = PollScheduler(listOf(climate), onQuiet = { quiet++ })
         sched.next(0)!!
         sched.done(DiagReply.Refused(ua.megaopen.companion.link.Mo.OBD_QUIET, "mo_busy"), 0, sink)

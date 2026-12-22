@@ -16,4 +16,10 @@ object DdtIdent {
         Slot("airbag", "752", "772", "ACU4_X84_MK2"),
         Slot("cluster", "743", "763", "Tdb_BCEKL84_serie_4emeRev"),
     )
+
+    /**
+     * The climate panel's `21 90`: the car's climate answers it in its `10 C0` session
+     * (2026-10-28), but its own file ([CAR]) does not list it; the X84 file that does.
+     */
+    const val CLIMATE_PANEL = "Clim_X84_SERIE"
 }

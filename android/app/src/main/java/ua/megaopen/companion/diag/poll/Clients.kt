@@ -134,7 +134,12 @@ abstract class PollClient(val id: String, val ecu: Int?) {
  * passes in a row: 30 s back-off. The session only while the car stands ([standing]); it moves:
  * `10 81`, the cabin alone.
  */
-class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
+class ClimateClient(
+    /** The climate's DDT reads: what cuts `21 C1` and `21 90` (asked until they are there, then kept). */
+    private val reads: () -> List<Ddt.Request>,
+) : PollClient(PollConfig.CLIMATE, TX) {
+    private var q21C1: Ddt.Request? = null
+    private var q2190: Ddt.Request? = null
     var session = true
     /** The climate file's other reads, one a pass after its own ([ReadRotation]); null: none. */
     var rotation: ReadRotation? = null
@@ -172,7 +177,8 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
     override fun done(req: DiagReq, r: DiagReply, now: Long, sig: SigSink) {
         when (req) {
             C1 -> {
-                val c = replyTo(r, 0x21, 0xC1)?.let { CarReads.clim21C1(it) }
+                val q = q21C1 ?: CarReads.request(reads(), "21C1").also { q21C1 = it }
+                val c = replyTo(r, 0x21, 0xC1)?.let { b -> q?.let { CarReads.clim21C1(b, it) } }
                 if (c != null) {
                     ok(now); misses = 0
                     sig.put("cabin_temp", c.cabinX10); sig.put("clim_sun", c.sunWm2)
@@ -186,7 +192,8 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
                 endPass(now)
             }
             R90 -> {
-                val p = replyTo(r, 0x21, 0x90)?.let { CarReads.clim2190(it) }
+                val q = q2190 ?: CarReads.request(reads(), "2190").also { q2190 = it }
+                val p = replyTo(r, 0x21, 0x90)?.let { b -> q?.let { CarReads.clim2190(b, it) } }
                 if (p != null) {
                     sig.put("clim_set", p.setX10); sig.put("clim_blower", p.blower); sig.put("clim_dist", p.dist)
                     sig.put("clim_recirc", p.recirc); sig.put("clim_ac_req", p.ac); sig.put("clim_clear", p.clear)
@@ -245,7 +252,12 @@ class ClimateClient : PollClient(PollConfig.CLIMATE, TX) {
  * 2026-12-15). A refused `21 14` stops it until switched on again; three silent passes: 30 s
  * back-off.
  */
-class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
+class IndicatorsClient(
+    /** The UCH's DDT reads: what cuts `21 14` and `21 15` (asked until they are there, then kept). */
+    private val reads: () -> List<Ddt.Request>,
+) : PollClient(PollConfig.INDICATORS, TX) {
+    private var q2114: Ddt.Request? = null
+    private var q2115: Ddt.Request? = null
     /** The UCH file's other reads, one a pass inside the pass's session ([ReadRotation]); null: none. */
     var rotation: ReadRotation? = null
     var onNote: (String) -> Unit = {}
@@ -282,7 +294,8 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
                 endPass(now)
             }
             R14 -> {
-                val ind = replyTo(r, 0x21, 0x14)?.let { CarReads.uch2114(it) }
+                val q = q2114 ?: CarReads.request(reads(), "2114").also { q2114 = it }
+                val ind = replyTo(r, 0x21, 0x14)?.let { b -> q?.let { CarReads.uch2114(b, it) } }
                 if (ind != null) {
                     ok(now); misses = 0
                     sig.put("ind_fault_l", ind.left); sig.put("ind_fault_r", ind.right)
@@ -295,7 +308,8 @@ class IndicatorsClient : PollClient(PollConfig.INDICATORS, TX) {
                 }
             }
             R15 -> {
-                CarReads.uch2115(replyTo(r, 0x21, 0x15) ?: ByteArray(0))?.let { (l, rr) ->
+                val cur = q2115 ?: CarReads.request(reads(), "2115").also { q2115 = it }
+                replyTo(r, 0x21, 0x15)?.let { b -> cur?.let { CarReads.uch2115(b, it) } }?.let { (l, rr) ->
                     sig.put("ind_cur_l", l); sig.put("ind_cur_r", rr)
                 }
                 // one of the UCH's other reads, in the session the pass opened (no new session),

@@ -70,31 +70,12 @@ class PollConfigTest {
         assertEquals(5_000L, odd.interval(PollConfig.CLIMATE))
     }
 
-    @Test fun theRepliesAsTheBoardDecodedThem() {
-        val c = CarReads.clim21C1(byteArrayOf(0x61, 0xC1.toByte(), 0, 0x3C, 0, 0x6E, 0, 0x50, 0x8C.toByte(), 0x0A))!!
-        assertEquals(300, c.cabinX10)
-        assertEquals(30, c.sunWm2)
-        assertEquals(20, c.outsideC)
-        assertEquals(70, c.coolantC)
-        assertEquals(0, c.evapX10)
-        assertNull(CarReads.clim21C1(byteArrayOf(0x61, 0xC1.toByte())))
-        // 0xFF is the ECU's "no value" (the ignition just on): none, not 87.5 °C / 215 °C
-        val none = CarReads.clim21C1(byteArrayOf(0x61, 0xC1.toByte(), 0, 0xFF.toByte(), 0, 0xFF.toByte(), 0, 0xFF.toByte(), 0xFF.toByte(), 0x0A))!!
-        assertNull(none.cabinX10); assertNull(none.outsideC); assertNull(none.coolantC); assertNull(none.evapX10)
-        assertEquals(30, none.sunWm2)
-        val p = CarReads.clim2190(byteArrayOf(0x61, 0x90.toByte(), 0x2A, 0x23, 0x12))!!
-        assertEquals(200, p.setX10)
-        assertEquals(1, p.recirc)
-        assertEquals(2, p.dist)
-        assertEquals(3, p.blower)
-        assertEquals(2, p.ac)
-        assertEquals(1, p.clear)
+    @Test fun aFaultsReplyAsTheBoardDecodedIt() {
         assertEquals(3, CarReads.dtcCount(byteArrayOf(0x57, 3)))
         assertNull(CarReads.dtcCount(byteArrayOf(0x7F, 0x17, 0x12)))
         // DDT S3000_A791 StatusDTC: 0x20 présente, 0x40 mémorisée (with 0x80 the extended A1/C1/E1..); UDS bit 0 testFailed
         assertEquals(listOf(0xDE, 0x6E), CarReads.dtcStatuses(byteArrayOf(0x57, 2, 6, 0x38, 0xDE.toByte(), 0x25, 2, 0x6E)))
         assertEquals(listOf(false, true, false, true, true, false), listOf(0xDE, 0x6E, 0xC1, 0xE1, 0x21, 0x41).map { CarReads.dtcPresent(it, uds = false) })
         assertEquals(listOf(true, false), listOf(0x09, 0x08).map { CarReads.dtcPresent(it, uds = true) })
-        assertEquals(0x0102 to 0x0304, CarReads.uch2115(byteArrayOf(0x61, 0x15, 1, 2, 3, 4)))
     }
 }

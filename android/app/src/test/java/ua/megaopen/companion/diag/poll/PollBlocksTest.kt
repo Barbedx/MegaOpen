@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 
@@ -30,7 +31,7 @@ class PollBlocksTest {
         val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }
         abs.configure(Poller.isOn("blk_abs", PollConfig(), emptyMap()), 60_000L, 0, sink)
         assertNull(abs.due(0))
-        val clim = ClimateClient().also { it.configure(Poller.isOn(PollConfig.CLIMATE, PollConfig(), mapOf(PollConfig.CLIMATE to false)), 5_000L, 0, sink) }
+        val clim = ClimateClient(DdtAsset::climate).also { it.configure(Poller.isOn(PollConfig.CLIMATE, PollConfig(), mapOf(PollConfig.CLIMATE to false)), 5_000L, 0, sink) }
         assertNull(clim.due(0))
     }
 
