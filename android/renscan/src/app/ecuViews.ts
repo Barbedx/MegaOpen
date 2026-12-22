@@ -415,7 +415,7 @@ function faultsView(ctx: EcuCtx): View {
           h('div', { class: 'row' }, h('button', { onclick: () => refresh() }, 'Оновити')));
         return;
       }
-      const { hits, warning } = list;
+      const { hits, warning, same } = list;
       root.replaceChildren();
       // What this session read stays with the car.
       ctx.ecu.faults = {
@@ -456,6 +456,7 @@ function faultsView(ctx: EcuCtx): View {
         );
       }
       root.append(rows);
+      if (same.length > 0) root.append(h('p', { class: 'muted small' }, `У списку кодів блока ці самі несправності: ${same.join(', ')}.`));
     },
   };
 }

@@ -33,7 +33,13 @@ where.
   (`FaultWords.atRest`; only this code).
 - **2026-12-22 — The UCH's block-list row has no code count.** 10019 / 10058
   are FAILFLAG files (faults as flags, no `17 FF 00` in the base), so the scan
-  has nothing to count; the page asks `17 FF 00` for them on opening.
+  has nothing to count; the page asks `17 FF 00` for them on opening. Its codes
+  tell the same faults as the flags: `UCH_84_J84_05_00` and `UCH_84P2_85` have
+  one code, 9500 «UCH DTC unique», for all of them, `UCH_84_J84_03_60` a code
+  per fault (9501..950E, 9209). A code a flag explains is named under the list,
+  not a second row (`FLAGS_OF`, `session.ts`). Not seen on the car: every read
+  of 22.12 gave 0 codes, and its soft 0450 is between those files. The overview
+  counts the list, the page the flags, so for the UCH they may still differ.
 - **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file (`feat/roof-read`,
   unit tests and the emulator only).** The file: `UCT_E84_SERIE_3.json` in
   `../ddt-db/ecu.zip`, the base's only one for 74B; it was missed because the

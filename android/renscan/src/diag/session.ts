@@ -31,6 +31,43 @@ export interface FaultList {
   hits: FaultHit[];
   /** What was not read, '' everything was. */
   warning: string;
+  /** Codes of the list that repeat a flag's row ([repeats]), with their status: `9500 4E`. */
+  same: string[];
+}
+
+/**
+ * The UCH's codes (`17FF00`) and the flags that tell the same fault, by the devices of its DDT files:
+ * `UCH_84_J84_03_60` and `UCH_84_0B_xx_serie` list a code per fault. 9501 (INJ) has no flag in the base.
+ */
+const FLAGS_OF: Record<string, string[]> = {
+  '9500': ['DF001'],
+  '9502': ['DF011'],
+  '9503': ['DF010'],
+  '9504': ['DF013'],
+  '9505': ['DF012'],
+  '9506': ['DF014'],
+  '9507': ['DF003'],
+  '9508': ['DF004'],
+  '9509': ['DF015'],
+  '950A': ['DF005'],
+  '950D': ['DF020', 'DF021', 'DF022', 'DF023', 'DF024', 'DF025', 'DF026', 'DF032', 'DF033', 'DF034', 'DF035'],
+  '950E': ['DF027'],
+  '9209': ['DF002', 'DF029', 'DF030', 'DF147'],
+};
+
+/**
+ * What 9500 alone stands for: `UCH_84_J84_05_00`'s and `UCH_84P2_85`'s «UCH DTC unique», one code for these
+ * flags. Not the cards' batteries (DF005) nor the tyres' sensors, which that device does not list.
+ */
+const UNIQUE = [...Object.entries(FLAGS_OF).flatMap(([c, f]) => (c === '950A' ? [] : f)), 'DF031', 'DF072', 'DF073', 'DF074', 'DF075'];
+
+/**
+ * Whether the code [h] of the list `codes` tells a fault the flags already show. A code there now with
+ * its flags only stored is another fault, and stays.
+ */
+function repeats(h: FaultHit, codes: string[], flags: FaultHit[]): boolean {
+  const of = codes.every((c) => c === '9500') ? UNIQUE : (FLAGS_OF[h.fault.code] ?? []);
+  return flags.some((f) => of.includes(f.fault.code) && (f.present || !h.present));
 }
 
 /** What the host says of one record of a "read faults" answer (`MODiag.codes`, in the answer's order). */
@@ -434,12 +471,18 @@ export class EcuSession {
       }
       const unread = [...values.values()].filter((v) => v === null).length;
       const warnings = unread ? [`Не прочитано ознак несправностей: ${unread} із ${values.size}.`] : [];
+      const same: string[] = [];
       let listed = false;
       if (this.extraRequest) {
         const rsp = await this.link.slow(() => this.link.request(this.extraRequest, { cache: false }));
         try {
           const l = this.listed('STD_A', rsp);
-          out.push(...l.hits);
+          const codes = l.hits.map((h) => h.fault.code);
+          const flags = [...out];
+          for (const h of l.hits) {
+            if (repeats(h, codes, flags)) same.push(`${h.fault.code} ${h.statusByte}`);
+            else out.push(h);
+          }
           listed = true;
           if (!l.whole) warnings.push(CUT);
         } catch (e) {
@@ -447,7 +490,7 @@ export class EcuSession {
         }
       }
       if (!listed && unread === values.size) throw new Error('блок не віддав жодної ознаки несправностей');
-      return { hits: out, warning: warnings.join(' ') };
+      return { hits: out, warning: warnings.join(' '), same };
     }
 
     const m = this.def.mnemonics[this.def.dtcMnemo];
@@ -458,7 +501,7 @@ export class EcuSession {
       if (services.length === 0) rsp = await this.link.request(dtcRequest(type), { cache: false });
     });
     const l = this.listed(type, rsp);
-    return { hits: l.hits, warning: l.whole ? '' : CUT };
+    return { hits: l.hits, warning: l.whole ? '' : CUT, same: [] };
   }
 
   // --- commands -------------------------------------------------------------------------
