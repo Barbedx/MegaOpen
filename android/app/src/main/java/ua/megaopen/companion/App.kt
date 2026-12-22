@@ -202,6 +202,8 @@ class AppGraph(app: Application) {
             // on the move the engine's record goes on beside «Діагностика» (DiagArbiter.skip)
             skip = { ecu -> arbiter.skip(ecu, moving = car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false) },
             hello = { moUp.value?.hello },
+            // only the drive's start read of the blocks read by event asks this (DriveEvents)
+            moving = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false },
             onReport = { huLog.flushSoon(0) })
     }
     val speaker by lazy { Speaker(app) }

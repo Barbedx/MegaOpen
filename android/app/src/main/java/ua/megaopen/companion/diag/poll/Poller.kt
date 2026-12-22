@@ -67,6 +67,11 @@ class Poller(
     private val wall: () -> Long = System::currentTimeMillis,
     /** A drive's table is ready (the engine stopped): the log goes out now, before the head unit sleeps. */
     private val onReport: () -> Unit = {},
+    /**
+     * The car moves (a fresh speed of 1 km/h or more). Asked for one thing only: the drive's start
+     * read of the blocks read by event ([DriveEvents]). No other read looks at the speed.
+     */
+    private val moving: () -> Boolean = { false },
 ) {
     private val climate = ClimateClient(climateReads).also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -114,6 +119,11 @@ class Poller(
     /** What the drive's polling recorded (Coverage) and its last table, kept in a file for «Фонове читання». */
     private val coverage = Coverage()
     private val reportFile = File(file.parentFile, "coverage.json")
+    /** The running drive's counts, written every [SAVE_MS] and when the key goes off: a killed app or a sleeping head unit loses no table. */
+    private val liveFile = File(file.parentFile, "coverage-live.json")
+    private var savedAt = 0L
+    private var wasKeyOff = false
+    private val events = DriveEvents()
     private val _report = MutableStateFlow(coverage.parse(runCatching { reportFile.readText() }.getOrNull()))
     /** The last drive's table (this run's, or the file's after a restart); null before one. */
     val report: StateFlow<Coverage.Report?> = _report
@@ -125,8 +135,25 @@ class Poller(
     private var boot = -1L
     private var linkAt = 0L
     private var marked = false
-    /** The engine is seen not running in this link session (the blocks read by event have been asked for it). */
-    private var notRunning = false
+    init {
+        // a drive whose table was never told (the app was killed, the head unit slept): its counts go on if the
+        // board's boot is the same, else its table is told at the next link
+        runCatching {
+            val j = org.json.JSONObject(liveFile.readText())
+            coverage.parse(j.getString("report"))?.let { coverage.restore(it); _report.value = it; boot = j.getLong("boot"); reportDone = false; ran = j.optBoolean("ran") }
+        }
+    }
+
+    private fun saveLive(now: Long) {
+        savedAt = now
+        if (reportDone || !coverage.any) return
+        runCatching {
+            liveFile.parentFile?.mkdirs()
+            val tmp = File(liveFile.path + ".tmp")
+            tmp.writeText(org.json.JSONObject().put("boot", boot).put("ran", ran).put("report", coverage.json(coverage.report())).toString())
+            if (!tmp.renameTo(liveFile)) { liveFile.delete(); tmp.renameTo(liveFile) }
+        }
+    }
 
     private fun block(def: Blocks.Def) =
         BlockClient(def, if (def === Blocks.ENGINE) engineSession else null) { carBlocks()?.get(def.tx) }.also { c ->
@@ -158,9 +185,11 @@ class Poller(
     private fun ecuOf(c: PollClient) = c.ecu?.let { "%03X".format(it) } ?: "-"
 
     /** The drive's table now: to the log, the file and whoever shows it. */
-    private fun report(atMs: Long) {
+    private fun report() {
         reportDone = true
-        val r = coverage.report(atMs)
+        runCatching { liveFile.delete() }
+        if (!coverage.any) return
+        val r = coverage.report()
         r.lines().forEach(say)
         _report.value = r
         runCatching { reportFile.parentFile?.mkdirs(); reportFile.writeText(coverage.json(r)) }
@@ -187,9 +216,13 @@ class Poller(
         }
         // the engine does not run (the ignition is on before the start, or it has just stopped): every block's
         // codes once now, the ones read by event too; it runs: those are left alone until the next time
-        if (!running && !notRunning) { notRunning = true; for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now) }
-        if (running && notRunning) { notRunning = false; for (c in sched.clients) if (c is BlockClient) c.rest() }
-        if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report(wall())
+        // every block's codes at the drive's start and when the engine is seen not running (DriveEvents)
+        when (events.step(running, moving())) {
+            DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
+            DriveEvents.Do.Rest -> for (c in sched.clients) if (c is BlockClient) c.rest()
+            DriveEvents.Do.None -> {}
+        }
+        if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report()
     }
 
     /** Why each source that is on is not asked now, once a second, for the table's gaps. */
@@ -200,7 +233,7 @@ class Poller(
             val why = when {
                 off -> Coverage.KEY_OFF
                 skip(c.ecu) -> Coverage.TESTER
-                c is BlockClient && c.byEvent -> Coverage.EVENT
+                c is BlockClient && c.byEvent -> if (events.movedAtStart) Coverage.MOVED else Coverage.EVENT
                 else -> continue
             }
             coverage.idle(c.id, ecuOf(c), why)
@@ -327,13 +360,14 @@ class Poller(
             apply(now)
             publish(now)
             if (s == null) return@collectLatest
-            linkAt = now; marked = false; notRunning = false
+            linkAt = now; marked = false; events.newLink()
             // another boot of the board: another drive (the one before lost its link before its stop)
             val b = hello()?.boot ?: -1L
             if (b != boot) {
-                if (!reportDone) report(wall())
+                if (!reportDone) report()
                 boot = b; ran = false; sawStopped = false; stoppedAt = 0L
                 coverage.start(wall()); reportDone = false
+                events.newBoot()
             }
             if (!scanned) say("poll: the car is not scanned: no block's codes are read (Діагностика, Сканувати авто)")
             book.resend()
@@ -357,7 +391,12 @@ class Poller(
                 if (r.active && skip(engine.ecu)) r.end(now, "a tester has the engine")
             }
             drive(now)
-            if (keyOff()) {
+            val off = keyOff()
+            // the key went off: nothing more is asked, so the drive's table is told now (the head unit may sleep any moment)
+            if (off && !wasKeyOff && !reportDone) report()
+            wasKeyOff = off
+            if (now - savedAt >= SAVE_MS) saveLive(now)
+            if (off) {
                 if (now - shownAt >= 1000) idle(true)
                 engine.records.forEach { it.end(now, "obd_key_off") }
                 // nothing to the car while it sleeps; told as a silent bus every KEY_OFF_TICK_MS
@@ -449,6 +488,8 @@ class Poller(
         fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         /** The drive's table comes this long after the engine stopped (the stop's record and the blocks' codes first). */
         const val REPORT_MS = 8_000L
+        /** The running drive's counts go to the disk this often. */
+        const val SAVE_MS = 30_000L
         const val IDLE_MS = 50L
         /** The loop's pace while the engine's start or stop is recorded (16 requests a second do not fit in [IDLE_MS] steps). */
         const val RECORD_IDLE_MS = 5L

@@ -17,6 +17,21 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — fix/diag-audit after the review of 084f27c8.** mo-4580,
+  rings 17-21.12: the key (0x60D acc and ignition 0) went off 3.9-7.1 s after
+  the engine's stop in 6 of 9 stops with both in the ring (82-167 s in three),
+  and the stop's record holds the queue 5 s, so "after the stop" alone would
+  often read nothing; whether the blocks answer with the key off is not
+  known (nothing is asked then). Added: a read at the drive's start
+  (`DriveEvents`: the first link of a board's boot, engine running or not;
+  not when the car already moves, and that is the only place a speed is
+  asked for); the drive's counts on disk every 30 s and at the key going
+  off, taken up after a kill, the table told at the key going off and ended
+  at its last request. The poller's file glue (save, restore) has no test of
+  its own; `Coverage` and `DriveEvents` have. The 51 user slots: the
+  firmware's own formula set has 15 rows and `test_formulas` passes; the
+  car's last stored car file (1.23, `config/car.json`) names no signal of its
+  own; a set over the limit is refused with `formula_rows`, not cut.
 - **2026-12-22 — fix/diag-audit after the review of 041ce549, and the bench.**
   The steering, the ABS, the UPC and the roof are read by event (a schedule,
   not a speed check: `Blocks.Def.scheduled`), the board got `dtc_climate`

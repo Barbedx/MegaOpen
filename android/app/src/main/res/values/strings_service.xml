@@ -33,7 +33,7 @@
     <string name="svc_manual_doors">Doors</string>
     <string name="svc_manual_lights">Lights</string>
     <!-- «Фонове читання» (can-architecture.md §2.5): the poller's sources -->
-    <string name="mon_note">What the app reads from the car\'s ECUs by itself through the board. Reads only, one request at a time: nothing is written to an ECU and no fault is cleared. The engine, the climate and the UCH are read all the time, moving too. The other blocks\' fault codes (ABS, steering, roof, UPC) are read twice: after the ignition while the engine is not started, and after it stops. The cluster and the airbag are off. You switch each block.</string>
+    <string name="mon_note">What the app reads from the car\'s ECUs by itself through the board. Reads only, one request at a time: nothing is written to an ECU and no fault is cleared. The engine, the climate and the UCH are read all the time, moving too. The other blocks\' fault codes (ABS, steering, roof, UPC) are read at the start of a drive (if the car does not move yet) and after the engine stops. The cluster and the airbag are off. You switch each block.</string>
     <string name="mon_loading">Starting…</string>
     <string name="mon_refused">Not taken: %1$s</string>
     <string name="mon_src_blk_abs">ABS / ESP</string>
@@ -46,7 +46,8 @@
     <string name="cov_off">%1$s: off</string>
     <string name="cov_none">%1$s: no answer to %2$d requests</string>
     <string name="cov_row">%1$s: %2$d answers of %3$d, %4$.2f a second, longest gap %5$s from %6$s</string>
-    <string name="cov_why_event">read after the ignition and after the stop</string>
+    <string name="cov_why_event">read at the drive\'s start and after the stop</string>
+    <string name="cov_why_moved">the car already moved when the reads began: the next read is after the stop</string>
     <string name="cov_why_tester">«Діагностика» had the block</string>
     <string name="cov_why_key">the ignition is off</string>
     <string name="cov_why_silent">the block was silent</string>

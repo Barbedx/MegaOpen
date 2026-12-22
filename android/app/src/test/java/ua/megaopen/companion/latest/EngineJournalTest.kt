@@ -79,7 +79,7 @@ class EngineJournalTest {
             it.asked("engine_watch", "7E0", ua.megaopen.companion.diag.DiagReply.Ok(byteArrayOf(0x61), 0), t0 + 1000)
             it.asked("engine_watch", "7E0", ua.megaopen.companion.diag.DiagReply.Ok(byteArrayOf(0x61), 0), t0 + 1250)
             it.asked("blk_roof", "74B", ua.megaopen.companion.diag.DiagReply.Timeout, t0 + 2000)
-        }.report(t0 + 5000)
+        }.report()
         val withCov = Render(texts, emptyMap()).latest(Render.Page("mo-4580", t0 + 600_000, emptyList(), null, tr, emptyList(), coverage = cov,
             source = { id -> texts.source(id, "Дах") }))
         assertTrue(withCov, withCov.contains("## Що записано") && withCov.contains("| Мотор: параметри | 2 / 2 | 4.00 |"))

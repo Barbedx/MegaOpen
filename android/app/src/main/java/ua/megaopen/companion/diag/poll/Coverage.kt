@@ -68,12 +68,27 @@ class Coverage {
         })
     }.getOrNull()
     private var fromMs = 0L
+    /** The last request's time: the drive's end in [report] (the parking after it is no gap). */
+    private var lastAt = 0L
+    /** A request was counted since [start]: there is a table to tell. */
+    val any: Boolean @Synchronized get() = rows.values.any { it.asked > 0 }
     /** The engine was seen not running before it ran: the start is in the record. */
     var startSeen = false
 
     /** A new drive at [atMs]: every count from zero. */
     @Synchronized
-    fun start(atMs: Long) { rows.clear(); fromMs = atMs; startSeen = false }
+    fun start(atMs: Long) { rows.clear(); fromMs = atMs; lastAt = 0L; startSeen = false }
+
+    /**
+     * The counts of a table kept on disk ([json]), taken up again: the app was killed or the head unit
+     * slept in the middle of a drive, and the drive's table must not be lost (review of 084f27c8).
+     */
+    @Synchronized
+    fun restore(r: Report) {
+        rows.clear()
+        for (x in r.rows) rows[x.id] = x
+        fromMs = r.fromMs; lastAt = r.toMs; startSeen = r.startSeen
+    }
 
     private fun row(id: String, ecu: String) = rows.getOrPut(id) { Row(id, ecu) }
 
@@ -85,6 +100,7 @@ class Coverage {
     @Synchronized
     fun asked(id: String, ecu: String, r: DiagReply, atMs: Long) {
         if (fromMs == 0L) fromMs = atMs
+        lastAt = maxOf(lastAt, atMs)
         val x = row(id, ecu)
         x.asked++
         if (r is DiagReply.Ok) {
@@ -106,17 +122,61 @@ class Coverage {
         if (to - from > x.gapMs) { x.gapMs = to - from; x.gapAt = from; x.gapWhy = x.why }
     }
 
-    /** The drive's table at [atMs] (its end: the time since each source's last answer counts as a gap too). */
+    /**
+     * The drive's table. Its end is the last request counted, not the clock: with the key off
+     * nothing is asked, so the parking is in no source's longest gap. The time from a source's
+     * last answer to that end counts as a gap too.
+     */
     @Synchronized
-    fun report(atMs: Long): Report {
-        for (x in rows.values) if (x.lastOk != 0L && x.on) gap(x, x.lastOk, atMs)
-        return Report(fromMs, atMs, startSeen, rows.values.toList())
+    fun report(): Report {
+        val end = if (lastAt != 0L) lastAt else fromMs
+        for (x in rows.values) if (x.lastOk != 0L && x.on) gap(x, x.lastOk, end)
+        return Report(fromMs, end, startSeen, rows.values.toList())
     }
 
     companion object {
         const val TESTER = "a tester has the block"
         const val KEY_OFF = "the key is off"
-        const val EVENT = "read after the ignition and after the stop only"
+        const val EVENT = "read at the drive's start and after the stop only"
+        const val MOVED = "the car already moved when the reads began: next after the stop"
         fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))
+    }
+}
+
+/**
+ * When the blocks read by event are asked (review of 084f27c8; pure: DriveEventsTest). Three times:
+ *  - once at the drive's start: the first link after the board's power-on ([newBoot]), the engine
+ *    running or not. Every record so far began with the engine running, and the key goes off
+ *    4-7 s after the stop (mo-4580, 17-21.12), so without this they might never be read;
+ *  - when the engine is seen not running (the ignition before the start; right after the stop).
+ * One exception, for these blocks' automatic read alone: the car already moves at the start's
+ * moment ([movedAtStart]): no session is opened for them in the middle of a drive, the next time
+ * is taken, and the drive's table says so. A block armed at the start and not read by the time
+ * the car moves is left alone too. A new link in the middle of a drive is no start.
+ */
+class DriveEvents {
+    enum class Do { None, Arm, Rest }
+    private var startDue = false
+    private var startArmed = false
+    private var notRunning = false
+    var movedAtStart = false
+        private set
+
+    /** The board's boot changed: a drive's start is due. */
+    fun newBoot() { startDue = true; startArmed = false; movedAtStart = false; notRunning = false }
+    /** A new link session on the same boot: the engine seen not running arms again, the start does not. */
+    fun newLink() { notRunning = false }
+
+    /** The engine [running] and the car [moving] now (both known): what the blocks read by event do. */
+    fun step(running: Boolean, moving: Boolean): Do {
+        var out = Do.None
+        if (startDue) {
+            startDue = false
+            if (running) { if (moving) movedAtStart = true else { startArmed = true; out = Do.Arm } }
+        }
+        if (!running && !notRunning) { notRunning = true; startArmed = false; out = Do.Arm }
+        if (running && notRunning) { notRunning = false; out = Do.Rest }
+        if (startArmed && moving) { startArmed = false; out = Do.Rest }
+        return out
     }
 }
