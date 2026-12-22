@@ -560,6 +560,23 @@ class PollClientsTest {
         assertEquals("stopped", c.state)
     }
 
+    @Test fun aParkedValueTakenAwayAndTakenAgainIsReadAgain() {
+        var rows = listOf(row("ddt_a", 1000))
+        val c = DdtWatchClient { rows }.also { it.configure(true, null, 0, sink) }
+        step(c, 0) { DiagReply.Refused(7, "obd_addr") }
+        assertEquals("parked", c.rowState("ddt_a"))
+        rows = emptyList()                                  // «Не читати»
+        assertNull(c.due(2_000))
+        assertEquals("idle", c.rowState("ddt_a"))
+        rows = listOf(row("ddt_a", 1000))                   // «Читати постійно» again
+        val q = c.due(3_000)!!
+        assertEquals("idle", c.state)
+        c.done(q, ok("61C1" + "00".repeat(6) + "8C00"), 3_000, sink)
+        assertEquals("live", c.rowState("ddt_a"))
+        assertEquals("live", c.state)
+        assertEquals(300, sig["ddt_a"])
+    }
+
     @Test fun watchCutIsTheBoardsCut() {
         // byte 9, 8 bits, x0.5 - 40 as x10: 0x8C -> 300
         assertEquals(300, WatchRow.cut(DdtDecode.parseHex("61C10000000000008C")!!, row("x", 1000)))

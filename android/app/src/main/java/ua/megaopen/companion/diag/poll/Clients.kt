@@ -822,10 +822,14 @@ class DdtWatchClient(private val rows: () -> List<WatchRow.Row>) : PollClient(Po
         if (!on) return null
         var best: WatchRow.Row? = null
         var bestAt = Long.MAX_VALUE
-        for (row in rows()) {
+        val all = rows()
+        // a value taken away («Не читати») leaves nothing behind: taken again, it is read again, not parked
+        st.keys.retainAll(all.mapTo(HashSet()) { it.name })
+        for (row in all) {
             val s = st.getOrPut(row.name) { S(now) }
             if (!s.parked && s.nextAt <= now && s.nextAt < bestAt) { best = row; bestAt = s.nextAt }
         }
+        if (state == "stopped" && all.any { st[it.name]?.parked != true }) { state = "idle"; lastWhy = "" }
         val row = best ?: return null
         val tx = row.tx.toIntOrNull(16) ?: return null
         val b = ua.megaopen.companion.diag.ObdReq.hexBytes(row.req) ?: return null
