@@ -1381,7 +1381,7 @@ void test_diag_signals_have_names()
     TEST_ASSERT_TRUE(fromDiag(SIG_BOOST));
     TEST_ASSERT_EQUAL_INT32(-100, meta(SIG_BOOST).min);
     TEST_ASSERT_EQUAL_UINT8(2, meta(SIG_BOOST).decimals);
-    TEST_ASSERT_EQUAL_UINT8(52, USER_SIGNALS);
+    TEST_ASSERT_EQUAL_UINT8(51, USER_SIGNALS);   // one given to dtc_climate (2026-12-22)
 }
 
 // CAN architecture step 6: where a value came from, as the writer recorded it.
