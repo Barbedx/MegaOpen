@@ -47,6 +47,15 @@ test("what a line means for the lanes", () => {
     assert.deepEqual(classify("app", "I", "2026-12-21 19:29:40.138+0100 poll: blk_engine codes 2, now 1: 0638 DF079 X (DE C1 CA), 2502 Alternateur (6E)"),
         { lane: "dtc", kind: "dtc", text: "blk_engine: 0638 DF079 X (DE C1 CA), 2502 Alternateur (6E)" });
     assert.equal(classify("", "I", "poll: blk_abs codes 0, now 0").kind, "dtc0");
+    // a code's coming and going, any block's
+    assert.deepEqual(classify("", "I", "poll: blk_engine code 2502 Alternateur present now (6E)"),
+        { lane: "dtc", kind: "on", block: "blk_engine", code: "2502", text: "blk_engine: 2502 Alternateur — несправність є зараз (6E)" });
+    assert.deepEqual(classify("", "I", "poll: blk_abs code 5013 gone"),
+        { lane: "dtc", kind: "off", block: "blk_abs", code: "5013", text: "blk_abs: 5013 — зник" });
+    assert.equal(classify("", "I", "poll: blk_abs code 5013 wheel sensor appeared (E1)").kind, "on");
+    // the drive's table
+    assert.equal(classify("", "I", "coverage: blk_roof 74B no answer, 3 asked (timeout)").kind, "covbad");
+    assert.deepEqual(classify("", "I", "coverage: blk_airbag 752 off"), { lane: "app", kind: "cov", text: "Записано: blk_airbag 752 off" });
     assert.equal(classify("obd", "W", "7E0 <- 14 FF 00 (armed: clear / write / actuator)").kind, "clear");
     assert.deepEqual(classify("app", "I", "misfire: cylinder 3 (4 this trip, 2 in the last minute); trip by cylinder 0/0/4/0"),
         { lane: "misfire", kind: "misfire", cyl: 3, text: "misfire: cylinder 3 (4 this trip, 2 in the last minute); trip by cylinder 0/0/4/0" });

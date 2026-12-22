@@ -327,12 +327,12 @@ export function makeLanes(series, events, refuels, trips, body = [], nodes = [],
 
     const pick = (id, colors) => events.filter(e => e.lane === id).map(e => ({ ...e, t0: e.t, t1: e.t, color: colors[e.kind] || "#7b8794", text: e.text, kind: e.kind }));
     lane("misfire", "Пропуски запалювання", pick("misfire", { misfire: "#e0392b" }));
-    lane("dtc", "Коди несправностей", pick("dtc", { dtc: "#e0392b", dtc0: "#2e9e5b", clear: "#3b6fd4" }));
+    lane("dtc", "Коди несправностей", pick("dtc", { dtc: "#e0392b", dtc0: "#2e9e5b", clear: "#3b6fd4", on: "#a3122a", off: "#1f7a45" }));
     lane("diag", "ЕБУ двигуна (плата)", pick("diag", { warn: "#e0392b", info: "#3b6fd4", state: "#7b8794" }));
     lane("fuel", "Заправки", refuels.map(r => ({ t0: r.t, t1: r.t, color: "#2e9e5b", text: `Заправка: ${r.from} → ${r.to} L` })));
     lane("rule", "Правила плати", pick("rule", { rule: "#c9882b" }));
     lane("mark", "Мітки", pick("mark", { mark: "#3b6fd4" }));
-    lane("app", "Companion", pick("app", { app: "#3b6fd4" }));
+    lane("app", "Companion", pick("app", { app: "#3b6fd4", cov: "#7b5bd1", covbad: "#e0392b" }));
     lane("log", "Журнал плати (W/E)", pick("log", { err: "#e0392b", warn: "#c9882b", boot: "#3b6fd4" }));
     return lanes;
 }

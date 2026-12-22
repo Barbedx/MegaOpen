@@ -184,3 +184,14 @@ test("ddt.json is what Companion's DDT asset gives today", t => {
     if (r.error) return t.skip("no Python launcher here");
     assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test("the other blocks' 17 FF 00 replies are reads on the codes lane, the engine's keep their records", () => {
+    const d = new DiagRing({ ecus: [] });
+    const sf = b => { const a = new Uint8Array(8); a[0] = b.length; a.set(b, 1); return a; };
+    d.frame(1000, 0x76D, sf([0x57, 0x01, 0x92, 0x0F, 0x47]), 8);     // mo-4580, 16.12 16:09:35: the UPC
+    d.frame(2000, 0x760, sf([0x57, 0x00]), 8);
+    d.frame(3000, 0x7E8, sf([0x57, 0x01, 0x25, 0x02, 0x6E]), 8);
+    d.frame(4000, 0x76F, sf([0x57, 0x00]), 8);                       // not a block of the car's
+    assert.deepEqual(d.reads.map(r => [r.t, r.kind, r.text, !!r.records]), [
+        [1000, "dtc", "UPC: 920F (47)", false], [2000, "dtc0", "ABS / ESP: кодів немає", false], [3000, "dtc", "S3000: 2502 (6E)", true]]);
+});

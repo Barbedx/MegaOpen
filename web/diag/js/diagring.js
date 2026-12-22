@@ -97,6 +97,10 @@ export function valueOf(r, it, d, noneAllOnes = false) {
 }
 
 /** Feeds a decoder's frames; push(name, meta, t, value) gets each decoded value (null: no value). */
+/** The reply ids of the blocks whose `17 FF 00` Companion reads (diag/poll/PollConfig.kt, Blocks), by name. */
+const CODE_ECUS = { 0x760: "ABS / ESP", 0x762: "Підсилювач керма", 0x763: "Щиток", 0x764: "Клімат", 0x765: "UCH", 0x76B: "Дах",
+                    0x76D: "UPC", 0x772: "Подушки" };
+
 export class DiagRing {
     /** [ddt]: data/ddt.json; none: nothing is decoded. */
     constructor(ddt) {
@@ -113,7 +117,7 @@ export class DiagRing {
     }
     frame(t, id, data, len, push) {
         const ecu = this.byRx.get(id);
-        if (!ecu && id !== 0x7E8) return;
+        if (!ecu && id !== 0x7E8 && !CODE_ECUS[id]) return;
         let s = this.streams.get(id);
         if (!s) { s = new IsoTp(); this.streams.set(id, s); }
         const r = s.feed(data, len);
@@ -126,6 +130,14 @@ export class DiagRing {
             const list = records.map(x => x.code + " (" + x.status + ")").join(", ");
             this.reads.push({ t, lane: "dtc", kind: records.length ? "dtc" : "dtc0", records,
                               text: "S3000: " + (list || "кодів немає") });
+        }
+        // the other blocks' 17 FF 00 (Companion reads them standing since 2026-12-22): a read each, no `records`
+        // (the health card's codes are the engine's)
+        if (CODE_ECUS[id] && r[0] === 0x57 && r.length >= 2 + 3 * r[1]) {
+            const list = [];
+            for (let i = 2; i < 2 + 3 * r[1]; i += 3) list.push(hex2(r[i]) + hex2(r[i + 1]) + " (" + hex2(r[i + 2]) + ")");
+            this.reads.push({ t, lane: "dtc", kind: list.length ? "dtc" : "dtc0", ecu: CODE_ECUS[id],
+                              text: CODE_ECUS[id] + ": " + (list.join(", ") || "кодів немає") });
         }
         if (!ecu || r[0] !== 0x61) return;
         const b = "21" + hex2(r[1]), q = ecu.reqs.get(b);

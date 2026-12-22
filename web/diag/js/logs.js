@@ -66,6 +66,17 @@ export function classify(tag, lvl, text) {
     if (tag === "app") { const s = APP_STAMP.exec(text); if (s) body = s[2]; }
     const mis = /misfire: cylinder (\d)/.exec(body);
     if (mis) return { lane: "misfire", kind: "misfire", cyl: +mis[1], text: body };
+    // a code that came, went or changed its state (Companion's CodeTrack), any block's
+    const ev = /poll: (\S+) code (\S+) ?(.*?) ?(appeared|gone|present now|stored only)(?: \(([0-9A-F ]+)\))?$/.exec(body);
+    if (ev) {
+        const on = ev[4] === "appeared" || ev[4] === "present now";
+        const word = { "appeared": "з'явився", "gone": "зник", "present now": "несправність є зараз", "stored only": "несправності зараз немає" }[ev[4]];
+        return { lane: "dtc", kind: on ? "on" : "off", block: ev[1], code: ev[2],
+                 text: ev[1] + ": " + ev[2] + (ev[3] ? " " + ev[3] : "") + " — " + word + (ev[5] ? " (" + ev[5] + ")" : "") };
+    }
+    // what the drive's polling recorded (Companion's Coverage): a source that gave nothing stands out
+    const cov = /coverage: (.*)$/.exec(body);
+    if (cov) return { lane: "app", kind: / no answer,/.test(cov[1]) ? "covbad" : "cov", text: "Записано: " + cov[1] };
     const codes = /poll: (\S+) codes (\d+)\b(?:, now \d+)?(?:: ?(.*))?$/.exec(body);
     if (codes) return { lane: "dtc", kind: +codes[2] ? "dtc" : "dtc0", text: codes[1] + ": " + (codes[3] || "кодів немає") };
     if (/renscan: стирання/.test(body) || /<- 14 FF 00/.test(body)) return { lane: "dtc", kind: "clear", text: body };

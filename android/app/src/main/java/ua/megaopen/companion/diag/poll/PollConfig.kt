@@ -4,9 +4,10 @@ import org.json.JSONObject
 
 /**
  * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
- * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. Defaults
- * as the board's 1.23.7: the climate (5 s, with its session) and the engine watch (150 ms) on, and
- * the engine's codes (30 s); everything else off. Kept in the app's files as JSON. Pure: PollConfigTest.
+ * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. On by
+ * default: the climate (5 s, with its session), the engine watch (250 ms a cycle), the engine's
+ * codes (5 s) and the codes of the other blocks (60 s, standing) but the cluster's and the
+ * airbag's; the UCH's indicators and the DDT watch off. Kept in the app's files as JSON. Pure: PollConfigTest.
  *
  * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
  * keeps them as `intervalMs`; a file of before (`interval`, seconds) is read once as seconds x 1000
