@@ -113,7 +113,7 @@ data class PollConfig(
  * engineering and supplier sessions, are never sent), `12 00 04 00 00` «ReadFreezeFrame».
  *  - abs: `Esp_X84_Bosch8.0_F05_Vdiag_0A` (the owner's car, ddt/DdtIdent): 10C0, 17FF00, 1200040000
  *  - dae: `DAE_X84_Serie_V1`: 10C0 «SDS - Start Diagnostic Mode $C0», 17FF00, 1200040000
- *  - uch: `UCH_84_J84_05_00`: 10C0, 17FF00 (not denied outside a session)
+ *  - uch: `UCH_84_J84_05_00`: 10C0, 17FF00 (not denied outside a session: asked on the move too, with none)
  *  - upc: `UPC_84_(v4.1)`: 10C0, 17FF00 denied outside a session; its freeze frame is in `USM_X84_C5_45`
  *    only, and which file is this car's is not known: none asked
  *  - airbag: `ACU4_X84_MK2`: 10C0, 17FF00, 1200040000 «Lecture du contexte des défauts»
@@ -137,6 +137,14 @@ object Blocks {
         val session: Boolean = false,
         /** Its DDT file has `12 00 04 <code>` (ReadFreezeFrame): asked once for each new code. */
         val freeze: Boolean = false,
+        /**
+         * Its codes are asked on the move too, with no session (never one opened on the move): the
+         * UCH only (owner's side, 2026-12-22; DDT `UCH_84_J84_05_00` «ReadDTC» `17FF00` is not
+         * denied outside a session).
+         */
+        val moving: Boolean = false,
+        /** The faults request by its DDT file when the car's scan names none (the UCH: pyren's FAILFLAG kind). */
+        val dtc: String? = null,
     ) {
         val signal get() = sig ?: "dtc_$key"
     }
@@ -153,7 +161,7 @@ object Blocks {
         Def("dae", 0x742, 0x762, session = true, freeze = true),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
         Def("climate", 0x744, 0x764, session = true),
-        Def("uch", 0x745, 0x765, session = true),
+        Def("uch", 0x745, 0x765, session = true, moving = true, dtc = "17FF00"),
         Def("roof", 0x74B, 0x76B),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),

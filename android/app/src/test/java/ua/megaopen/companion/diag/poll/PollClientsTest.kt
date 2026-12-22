@@ -184,9 +184,9 @@ class PollClientsTest {
         assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
         assertNull(c.due(5040))                                  // no 10 C0 on the move
         // the UCH block: its session only standing
-        // a block's codes: nothing at all on the move, its session standing
+        // the UCH's codes: no session on the move, its session standing
         val u = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { standing }; it.configure(true, 60000L, 0, sink) }
-        assertNull(u.due(0))
+        assertEquals("17FF00", u.due(0)!!.hex)
         standing = true
         step(u, 0) { DiagReply.Negative(0x80) }                  // 21 80: not in this session
         standing = false
@@ -414,6 +414,22 @@ class PollClientsTest {
         assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again
     }
 
+    /** The UCH's codes go on the move too while it asks for no session; once it does, only standing (no session opened on the move). */
+    @Test fun theUchCodesAreReadOnTheMoveWithoutASession() {
+        var stands = false
+        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { stands }; it.idsOk = { true }; it.configure(true, 60000L, 0, sink) }
+        assertTrue(!c.standingOnly)
+        assertEquals("17FF00", step(c, 0) { ok("5701503140") }!!.hex)      // no 21 80 on the move
+        assertEquals(1, sig["dtc_uch"])
+        assertEquals("17FF00", step(c, 60_000) { DiagReply.Negative(0x80) }!!.hex)
+        assertTrue(c.standingOnly)
+        assertNull(c.due(60_010))                                          // it wants its session: not on the move
+        stands = true
+        assertEquals("10C0", c.due(60_020)!!.hex)
+        val abs = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { false }; it.configure(true, 60000L, 0, sink) }
+        assertNull(abs.due(0))
+    }
+
     /** Only while the car stands; the engine's stop asks at once ([BlockClient.soon]). */
     @Test fun aBlockIsAskedOnlyStandingAndAtOnceAfterTheStop() {
         var stands = false
@@ -564,9 +580,10 @@ class PollClientsTest {
         assertNull(notScanned.due(0)); assertTrue(!notScanned.present)
         val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         assertNull(roof.due(0)); assertTrue(!roof.present)
-        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
+        // the UCH's scan names no faults request (pyren's FAILFLAG): its DDT file's `17FF00` is asked
+        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.standing = { true }; it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)
-        assertNull(uch.due(0)); assertTrue(!uch.present)
+        assertTrue(uch.present); assertEquals("17FF00", uch.due(0)!!.hex)
         val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
         assertTrue(abs.present)
         assertEquals("2180", abs.due(0)!!.hex)

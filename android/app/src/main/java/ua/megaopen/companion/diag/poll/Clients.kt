@@ -695,10 +695,13 @@ class BlockClient(
         private set
 
     /** The car has this block and it has a list of codes to ask: only then is it polled. */
-    val present: Boolean get() = block()?.dtcReq?.isNotEmpty() == true
+    val present: Boolean get() = dtcReq() != null
+
+    /** The faults request in hex: the car file's (17FF00, or 1902AF for a UDS block), else the block's own by DDT ([Blocks.Def.dtc]). */
+    private fun dtcReq(): String? = block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
 
     override val signals = listOf(def.signal)
-    override val standingOnly get() = !def.keep
+    override val standingOnly get() = !def.keep && (!def.moving || ses)
     override val warn get() = def.warn
     override val dtc get() = count
     override val dtcNow get() = nowCount
@@ -723,15 +726,15 @@ class BlockClient(
 
     override fun due(now: Long): DiagReq? {
         if (!on || now < nextAt) return null
-        // The faults request is the car file's (17 FF 00, or 19 02 AF for a UDS block).
-        val want = block()?.dtcReq?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it) } ?: return null
+        val want = dtcReq()?.let { ua.megaopen.companion.diag.ObdReq.hexBytes(it) } ?: return null
         if (!want.contentEquals(codesReq.bytes)) codesReq = DiagReq(def.tx, want)
         engine?.let { e ->
             if (!EngineSession.readOnly(want) || e.blocked(now)) return null
             e.need(now)?.let { return it }
             return codesReq
         }
-        if (standingOnly && !standing()) return null
+        // on the move: the codes alone and only with no session ([Blocks.Def.moving]); no identities, no freeze frame
+        if (!def.keep && !standing()) return if (standingOnly) null else codesReq
         if (ses && !opened) return open
         freezeOut?.let { return it }
         freezeWant.firstOrNull()?.let { c -> return freezeReq(c).also { freezeOut = it; freezeCode = c } }
