@@ -5,7 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-Board and Companion (the rows and the cover on the glass need a board image; the log lines need both).
+## [2.0.15] - 2026-12-22
+
+Board and Companion: both change (the board in the car is on 2.0.9; Companion updates it over USB). In short:
+
+- **The car's blocks are really read in a drive.** The engine, the climate and the UCH all the time, moving too; ABS / ESP, the steering, the roof and the UPC at the start of a drive and after the engine stops. The cluster and the airbag stay off.
+- **The cabin temperature stays on the climate screen** the whole drive: it no longer comes and goes.
+- **When each fault code came and went**, for every block, with the time; the engine's codes every 5 s.
+- **«Що записано за останню поїздку»** in Сервіс › «Фонове читання»: after each drive, what every block gave and where the gaps were.
+- **Reading never waits for a standing car**; only clearing faults, writing and commands do.
+- The media screens: no doubled rows, the cover shows on the profile screens.
+
+After the update switch «ABS / ESP» on in «Фонове читання» if it is off (a stored switch is not overwritten).
 
 ### Fixed
 - **The temperature on the climate screen came and went** (owner, 2026-12-22): the climate's values are the app's reads (`cabin_temp`, `clim_set`: no such value on the bus), the board hides one 30 s after its last update, and the app stopped updating 30 s after its last good read, so they went about a minute into every stretch of driving and came back at the next stop (mo-4580, 19.12: nine times in 36 min). Now the read goes on moving, and the last known value is held steadily for 2 min through refusals, silences and the ECU's "no value" (never cleared and shown again); it goes once only when the read has really been away that long.
