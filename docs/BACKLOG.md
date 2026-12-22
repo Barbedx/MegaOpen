@@ -48,7 +48,8 @@ where.
     `docs/screen-profiles.default.json` from `web/preview/profiles.js`
     (feat/screen-editor), and the file was edited by hand here. Carry
     `{media.sub}` and the `scene:cover` layers into `profiles.js` and the
-    editor, then regenerate `test/test_screens/vectors.h`; else the
+    editor (with `resolve`'s rule for a « - » at a line's end after an empty
+    `{media.*}`), then regenerate `test/test_screens/vectors.h`; else the
     generator wipes them.
   - The firmware's own street row 2 (`UiTask.cpp`, the branch with no
     profile) turns from the artist to the album by `now - s_lineSinceMs`,

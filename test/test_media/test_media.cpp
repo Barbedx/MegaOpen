@@ -1241,6 +1241,11 @@ void test_a_title_that_opens_with_its_artist_keeps_the_artist_in_the_title_only(
     MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a, al);
     TEST_ASSERT_EQUAL_STRING("", a);
     TEST_ASSERT_EQUAL_STRING("The Works", al);
+    // The album named like the track ("Artist - Track" by a single): the track on one row only.
+    char a3[32] = "Queen", al3[32] = "Radio Ga Ga";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a3, al3);
+    TEST_ASSERT_EQUAL_STRING("", a3);
+    TEST_ASSERT_EQUAL_STRING("", al3);
     // Whatever the case and the spaces; the album still measured against the artist given.
     char a2[32] = "QUEEN ", al2[32] = "Queen";
     MegaOpen::TrackFields::distinct(" queen  -  Radio Ga Ga", a2, al2);

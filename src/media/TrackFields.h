@@ -35,29 +35,35 @@ namespace MegaOpen
         // `title` opens with `artist` and a dash set off by spaces: "Queen - Radio
         // Ga Ga". Not a name that is part of a word ("Blink-182 hits" by "Blink")
         // nor one further in ("Live - Queen").
-        inline bool leads(const char* title, const char* artist)
+        // What follows "Artist - " in such a title ("Radio Ga Ga"); null when the
+        // title does not open so.
+        inline const char* afterArtist(const char* title, const char* artist)
         {
             auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; };
-            if (!title || !artist) return false;
+            if (!title || !artist) return nullptr;
             while (*title == ' ') ++title;
             while (*artist == ' ') ++artist;
-            if (!*artist) return false;
+            if (!*artist) return nullptr;
             bool spaced = false;                 // a space before the dash (the artist's own last one counts)
             while (*artist && lower(*artist) == lower(*title)) { spaced = *title == ' '; ++artist; ++title; }
             while (*artist == ' ') ++artist;
-            if (*artist) return false;
+            if (*artist) return nullptr;
             if (*title == ' ') spaced = true;
-            if (!spaced) return false;
+            if (!spaced) return nullptr;
             while (*title == ' ') ++title;
-            return title[0] == '-' && title[1] == ' ';
+            return (title[0] == '-' && title[1] == ' ') ? title + 2 : nullptr;
         }
+        inline bool leads(const char* title, const char* artist) { return afterArtist(title, artist) != nullptr; }
 
         // In place. `title` is not changed.
         inline void distinct(const char* title, char* artist, char* album)
         {
             // Against the artist as the player gave it, also when its row goes.
-            if (album && album[0] && (same(album, title) || same(album, artist))) album[0] = 0;
-            if (artist && artist[0] && (same(artist, title) || leads(title, artist))) artist[0] = 0;
+            // The track's own name in "Artist - Track" counts as the title too.
+            const char* track = afterArtist(title, artist);
+            if (album && album[0] && (same(album, title) || same(album, artist) || (track && same(album, track))))
+                album[0] = 0;
+            if (artist && artist[0] && (same(artist, title) || track)) artist[0] = 0;
         }
 
         // The firmware's street screen, row 2: the artist and the album take

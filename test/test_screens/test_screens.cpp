@@ -546,6 +546,7 @@ static void test_no_built_in_media_screen_says_a_text_on_two_rows()
         {"Only a title", "", ""},                        // the head unit's own player
         {"Queen - Radio Ga Ga", "Queen", "The Works"},   // Bluetooth / radio: the title says its artist
         {"Queen - Radio Ga Ga", "Queen", ""},
+        {"Queen - Radio Ga Ga", "Queen", "Radio Ga Ga"}, // and the album is the track
         {"Bohemian Rhapsody", "Queen", "A Night at the Opera"},
     };
     for (const char* id : {"street", "street_progress", "box", "box_media_time"}) {
@@ -575,6 +576,28 @@ static void test_no_built_in_media_screen_says_a_text_on_two_rows()
     TEST_ASSERT_EQUAL_STRING("Bohemian Rhapsody", full[1].c_str());
     TEST_ASSERT_EQUAL_STRING("Molchat Doma", linesOf("street", "Sudno", "Molchat Doma", "Sudno")[0].c_str());
     TEST_ASSERT_EQUAL_STRING("", linesOf("street", "Only a title", "", "")[0].c_str());
+}
+
+// A profile of the owner's own with "{media.artist} - {media.album}": an empty
+// field leaves no separator at an end of the line. Other text is not touched.
+static void test_an_empty_media_field_leaves_no_separator_at_the_lines_end()
+{
+    static Screen::Units u;
+    auto line = [&](const char* text, const char* artist, const char* album) {
+        Screen::Ctx c;
+        c.title = "Track"; c.artist = artist; c.album = album;
+        Screen::resolve(text, 15, c, u);
+        static Screen::Calls k;
+        k.used = 0;
+        return std::string(k.text(u));
+    };
+    TEST_ASSERT_EQUAL_STRING("Album", line("{media.artist} - {media.album}", "", "Album").c_str());
+    TEST_ASSERT_EQUAL_STRING("Artist", line("{media.artist} - {media.album}", "Artist", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("", line("{media.artist} - {media.album}", "", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("Artist - Album", line("{media.artist} - {media.album}", "Artist", "Album").c_str());
+    // Nothing of media empty: a dash at an end is the author's.
+    TEST_ASSERT_EQUAL_STRING("- Artist -", line("- {media.artist} -", "Artist", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("-5 Album", line("-5 {media.album}{media.artist}", "", "Album").c_str());
 }
 
 // `scene:cover` over a picture: the cover while the track has one, else the
@@ -628,6 +651,7 @@ int main(int, char**)
     RUN_TEST(test_every_profile_gives_the_editors_frames);
     RUN_TEST(test_every_builtin_firmware_screen_is_redrawn);
     RUN_TEST(test_no_built_in_media_screen_says_a_text_on_two_rows);
+    RUN_TEST(test_an_empty_media_field_leaves_no_separator_at_the_lines_end);
     RUN_TEST(test_the_box_screens_show_the_cover_when_the_track_has_one);
     return UNITY_END();
 }

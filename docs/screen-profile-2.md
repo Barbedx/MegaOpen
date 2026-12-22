@@ -89,6 +89,11 @@ podcast). Compared as the glass shows them, whatever the case. So
 `{media.artist}` and `{media.album}` may be empty where the player gave a
 text: the row is then empty, not a repeat.
 
+A line of one's own such as `"{media.artist} - {media.album}"`: when a
+`{media.*}` in it comes out empty, the board drops a « - » left at the line's
+start or end («Album», not « - Album»; `ScreenProfile.cpp` `resolve`). One in
+the middle of a line stays. The editor's preview does not do this yet.
+
 ## The screens of #368 (`docs/screen-profiles.default.json`)
 
 | id | mode | what | schema |
