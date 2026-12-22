@@ -425,13 +425,14 @@ class PollClientsTest {
         assertEquals("7F 11", c.lastWhy)
         assertNull(c.due(19_000))                         // the interval doubled
         assertEquals("17FF00", step(c, 20_000) { DiagReply.Timeout }!!.hex)
+        assertEquals("10C0", step(c, 20_000) { DiagReply.Timeout }!!.hex)   // silent: once more, in its session
         assertNull(c.due(59_000))                         // doubled again
         var t = 60_000L
         repeat(6) { step(c, t) { DiagReply.Timeout }; t += BlockClient.SLOW_MAX_MS }
-        assertEquals("17FF00", c.due(t)!!.hex)            // never longer than SLOW_MAX_MS, never "never"
-        step(c, t) { ok("5700") }
+        assertEquals("10C0", step(c, t) { ok("50C0") }!!.hex)   // never longer than SLOW_MAX_MS, never "never"
+        assertEquals("17FF00", step(c, t) { ok("5700") }!!.hex)
         assertEquals("live", c.state)
-        assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again
+        assertEquals("10C0", c.due(t + 10_000)!!.hex)     // a good read: its own interval again
     }
 
     /** The climate's and the UCH's codes are on their interval; the engine's stop asks them at once too ([BlockClient.soon]). */
@@ -476,11 +477,102 @@ class PollClientsTest {
         val c = onCar(Blocks.ALL.first { it.key == "upc" }).also { it.idsOk = { false }; it.configure(true, null, 0, sink) }
         c.soon(0)
         assertEquals("17FF00", step(c, 0) { DiagReply.Timeout }!!.hex)
+        assertEquals("10C0", step(c, 0) { DiagReply.Timeout }!!.hex)
         assertNull(c.due(BlockClient.EVENT_RETRY_MS))
-        assertEquals("17FF00", step(c, 2 * BlockClient.EVENT_RETRY_MS) { DiagReply.Timeout }!!.hex)
+        assertEquals("10C0", step(c, 2 * BlockClient.EVENT_RETRY_MS) { DiagReply.Timeout }!!.hex)
         assertEquals("backoff", c.state)
         c.rest()
         assertNull(c.due(10_000_000))
+    }
+
+    /**
+     * A block as mo-4580's CAN ring has it on 2026-12-22: a read is answered only while its `10 C0`
+     * session is open, and that lapses by itself (the UCH answered `17 FF 00` 5.4 s after the
+     * last `10 C0`, boot 2190 21:08:40, and not 7.2 s after it, 20:57:44); outside it: silence.
+     */
+    private inner class SilentOutside(val codes: String, val opens: Boolean = true) {
+        var openedAt = -1_000_000L
+        val asked = ArrayList<String>()
+        fun reply(q: DiagReq, now: Long): DiagReply {
+            asked += q.hex
+            if (q.hex == "10C0" && opens) { openedAt = now; return ok("50C0") }
+            if (q.hex == "17FF00" && now - openedAt < 5_500) return ok(codes)
+            return DiagReply.Timeout
+        }
+    }
+
+    /** The steering and the UPC: silent to a plain `17 FF 00` (22:13:50, 22:13:53, the engine running), answering after `10 C0` (21:05:45). */
+    @Test fun aBlockSilentWithNoSessionIsReadInsideOne() {
+        for ((key, codes, n) in listOf(Triple("dae", "5700", 0), Triple("upc", "5701920F47", 1))) {
+            val c = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false }; it.configure(true, null, 0, sink); it.soon(0) }
+            val ecu = SilentOutside(codes)
+            var t = 0L
+            while (true) { step(c, t) { ecu.reply(it, t) } ?: break; t += 20 }
+            assertEquals(key, listOf("17FF00", "10C0", "17FF00"), ecu.asked)
+            assertEquals(key, "live", c.state)
+            assertEquals(key, n, sig["dtc_$key"])
+            assertTrue(key, c.whole)
+            // the session is left to lapse; the next event opens it at once, with no silent read first
+            ecu.asked.clear(); t = 1_000_000; c.soon(t)
+            while (true) { step(c, t) { ecu.reply(it, t) } ?: break; t += 20 }
+            assertEquals(key, listOf("10C0", "17FF00"), ecu.asked)
+        }
+    }
+
+    /** The UCH's codes on their interval: silent whenever the indicators' session had lapsed, now read each time. */
+    @Test fun theUchsCodesAreReadEachIntervalNotOnlyInAnothersSession() {
+        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val ecu = SilentOutside("5700").also { it.openedAt = 0 }
+        for (t in 0L..620_000L step 50) step(c, t) { ecu.reply(it, t) }
+        assertEquals(11, c.reads)
+        assertEquals(listOf("17FF00", "17FF00", "10C0", "17FF00", "10C0", "17FF00"), ecu.asked.take(6))
+        assertEquals(22, ecu.asked.size)
+    }
+
+    /** A block with no session in its DDT file gets none for its silence either. */
+    @Test fun aSilentBlockWithNoKnownSessionIsNotGivenOne() {
+        for (key in listOf("escl", "fpa", "gearbox", "cluster", "lpg")) {
+            val c = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false }; it.configure(true, null, 0, sink); it.soon(0) }
+            val asked = ArrayList<String>()
+            for (t in 0L..300_000L step 1000) step(c, t) { asked += it.hex; DiagReply.Timeout }
+            assertEquals(key, setOf("17FF00"), asked.toSet())
+        }
+    }
+
+    /**
+     * A block silent to `10 C0` too (the steering with the ignition off, boot 2190 21:10:37) costs
+     * one request more in all, then one a pass; the blocks beside it are asked just what they were.
+     */
+    @Test fun aBlockSilentInItsSessionTooNeitherFloodsTheBusNorHoldsTheOthers() {
+        fun run(withSilent: Boolean): Triple<List<String>, List<Long>, Long> {
+            fun block(key: String) = onCar(Blocks.ALL.first { it.key == key }).also { it.idsOk = { false } }
+            val climate = block("climate").also { it.configure(true, 10_000L, 0, sink) }
+            val roof = block("roof").also { it.configure(true, null, 0, sink); it.soon(0) }
+            val dae = block("dae").also { if (withSilent) { it.configure(true, null, 0, sink); it.soon(0) } }
+            val s = PollScheduler(listOf(dae, climate, roof))
+            val others = ArrayList<String>(); val silentAt = ArrayList<Long>()
+            var t = 0L
+            while (t < 1_800_000) {
+                val p = s.next(t)
+                if (p == null) { t += 50; continue }
+                val r = when {
+                    p.client === dae -> { silentAt += t; t += 1_000; DiagReply.Timeout }
+                    p.req.hex == "17FF00" -> { t += 20; ok("5700") }
+                    else -> { t += 20; ok("61" + p.req.hex.substring(2) + "00".repeat(17)) }
+                }
+                if (p.client !== dae) others += "%03X %s".format(p.req.tx, p.req.hex)
+                s.done(r, t, sink)
+            }
+            return Triple(others, silentAt, climate.reads)
+        }
+        val (alone, _, readsAlone) = run(false)
+        val (beside, silentAt, readsBeside) = run(true)
+        assertEquals(alone.filter { it.startsWith("74B") }, beside.filter { it.startsWith("74B") })
+        assertEquals(setOf("744 17FF00"), beside.filter { it.startsWith("744") }.toSet())
+        assertTrue("$readsAlone alone, $readsBeside beside", readsAlone - readsBeside <= 1)
+        // 0 s twice (17FF00, 10C0), then 30, 60, 120, 240 s apart and 240 s from then on
+        assertEquals(listOf(1_000L), silentAt.zipWithNext { a, b -> b - a }.filter { it < 30_000 })
+        assertTrue("$silentAt", silentAt.size <= 12)
     }
 
     /**

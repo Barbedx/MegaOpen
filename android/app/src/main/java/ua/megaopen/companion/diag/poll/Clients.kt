@@ -669,10 +669,11 @@ class EngineWatchClient(
  * looked at anywhere: this is a schedule.
  *
  * Reads only, and first with no session at all. A block that answers `7F xx 80` / `7F xx 7F` (not
- * in this session) and is allowed one ([Blocks.Def.session]: its DDT file names `10 C0` as the
- * plain diagnostic session) is read after a `10 C0` from then on; no `10 81`, the session lapses by
- * itself. A new code in a block whose DDT file has a freeze frame ([Blocks.Def.freeze]) is followed
- * by `12 00 04 <code>`, once per code, in the same pass ([onFreeze]; the frames are in the CAN ring).
+ * in this session) or nothing ([wantsSession]) and is allowed one ([Blocks.Def.session]: its DDT file
+ * names `10 C0` as the plain diagnostic session) is read after a `10 C0` from then on; no `10 81`, the
+ * session lapses by itself. One silent to the `10 C0` too ends its pass there: each later pass is that
+ * one request until it answers. A new code in a block whose DDT file has a freeze frame
+ * ([Blocks.Def.freeze]) is followed by `12 00 04 <code>`, once per code, in the same pass ([onFreeze]; the frames are in the CAN ring).
  *
  * A block with reads of its own ([Blocks.Def.more], the roof) gets them after its codes, those its DDT
  * file denies outside a session after a `10 C0`; one refused or silent is told ([missed]), not retried.
@@ -843,17 +844,18 @@ class BlockClient(
         }
         if (req === moreOut) {
             moreOut = null
-            if (def.session && notInSession(r) && moreAgain != moreWant.first()) { moreAgain = moreWant.first(); opened = false } else moreDone(r, now)
+            if (wantsSession(r) && moreAgain != moreWant.first()) { moreAgain = moreWant.first(); opened = false } else moreDone(r, now)
             return
         }
         // the codes are read already: a refused session costs the read that wanted it, not the pass
         if (req === open && moreWant.isNotEmpty() && replyTo(r, 0x10) == null) { moreDone(r, now); return }
+        // again, after its 10 C0
+        if (req !== open && !ses && wantsSession(r)) { ses = true; lastWhy = why(r); return }
         if (r is DiagReply.Timeout) { later(now, r); return }
         if (req === open) {
             if (replyTo(r, 0x10) != null) opened = true else later(now, r)
             return
         }
-        if (def.session && !ses && notInSession(r)) { ses = true; lastWhy = why(r); return }   // again, after its 10 C0
         if (req === ident) {
             identDone = true
             if (replyTo(r, 0x21, 0x80) != null) ok(now) else lastWhy = why(r)
@@ -896,6 +898,13 @@ class BlockClient(
             passEnd(now)
         } else later(now, r)
     }
+
+    /**
+     * [r] is how a block with a session of its own ([Blocks.Def.session]) refuses a read outside it: by a
+     * word, or by silence with no session open. This car's UCH, UPC and steering are silent
+     * (mo-4580, 2026-12-22, boots 2188-2194: the UCH to every `17 FF 00` 7 s or more after its last `10 C0`).
+     */
+    private fun wantsSession(r: DiagReply) = def.session && (notInSession(r) || r is DiagReply.Timeout && !opened)
 
     /** A refusal or a silence: the pass is over and the next comes later, doubled each time ([SLOW_MAX_MS] at most). */
     private fun later(now: Long, r: DiagReply) {

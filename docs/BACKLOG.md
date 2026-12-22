@@ -72,9 +72,20 @@ where.
   2.0.9 is told "up to date" once 2.0.16 (no image) is Latest, though 2.0.15 has
   one. Both boards are on 2.0.15 already (HELLO: the car's mo-4580 22.12
   19:59:00, the bench's mo-8428 22.12 over USB), so nothing is lost now. `android/.../update/Releases.kt`.
-- **2026-12-22 — After the stop the steering (742) and the UPC (74D) were
-  silent.** mo-4580, 2.0.15, run-20261222-195900: `blk_dae backoff timeout`
-  20:12:28.9, `blk_upc backoff timeout` 20:12:30.0, one ask each. Cause not looked for.
+- **2026-12-22 — The steering (742), the UPC (74D) and the UCH (745) say nothing
+  to a read outside a session (fixed on `fix/silent-block-session`, unit tests
+  only).** mo-4580's CAN rings, boots 2188-2194: the UCH answered `17 FF 00` up
+  to 5.4 s after its last `10 C0` (sent by the indicators) and never 7.2 s or
+  more after it; the steering and the UPC never answered one without a session
+  (22:13:50, engine running: silent) and answered at once after `10 C0`
+  (21:05:45). The poller opened a session only on `7F xx 80`; now on a silence
+  too, for every block whose DDT file has `10 C0` (`BlockClient.wantsSession`).
+  Still open: the steering was silent to `10 C0` too at 21:10:37, and the airbag
+  at 21:10:32, the ignition off since 21:09:06 (0x60D); the UPC answered then.
+  Asleep with the ignition off is a guess. The poller asks the steering only
+  with the engine not running, so it may stay unread: its two answers in
+  `10 C0` (16.12 16:09:35, 22.12 21:05:45) both came with the engine running.
+  Owed on the car: `10 C0` with the ignition on before the start.
 - **2026-12-22 — The diagnostic page does not decode the roof's replies.**
   `web/diag/data/ddt.json` is cut from `DdtIdent.CAR`, which has no roof slot
   (`61 04` / `61 0F` of 0x76B are in the CAN ring). Found on `feat/roof-read`,

@@ -134,7 +134,7 @@ object Blocks {
         val key: String, val tx: Int, val rx: Int, val warn: String? = null,
         val sig: String? = null, val ident: Boolean = true, val keep: Boolean = false,
         /**
-         * Its `10 C0` session when it answers "not in this session". The engine has its own
+         * Its `10 C0` session when it answers "not in this session" or nothing. The engine has its own
          * ([EngineSession]).
          */
         val session: Boolean = false,
