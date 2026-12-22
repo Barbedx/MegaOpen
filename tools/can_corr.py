@@ -4,14 +4,14 @@
 A capture taken while a diagnostic tool (DDT4all + ELM327) polls the car holds
 both: the ECUs' broadcast frames and the request/response pairs on 7xx. This
 tool reassembles the ISO-TP replies, decodes them with the DDT2000 definitions
-(the DDT4all database, outside git: Renault's data; --ddt DIR), and for
+(the DDT4all database, outside git: Renault's data; --ddt ecu.zip), and for
 every decoded value looks for the broadcast byte, word or bit that moves with
 it. Python stdlib only; the capture reader is can_dump.py's.
 
-    can_corr.py ecus     --ddt DIR
-    can_corr.py diag     FILE... --ddt DIR [--item RE] [-o OUT.csv]
-    can_corr.py corr     FILE... --ddt DIR [--item RE] [--top N] [--min-n N]
-    can_corr.py glossary [--fill --ddt DIR] [--md OUT]
+    can_corr.py ecus     --ddt ecu.zip
+    can_corr.py diag     FILE... --ddt ecu.zip [--item RE] [-o OUT.csv]
+    can_corr.py corr     FILE... --ddt ecu.zip [--item RE] [--top N] [--min-n N]
+    can_corr.py glossary [--fill --ddt ecu.zip] [--md OUT]
     can_corr.py selftest
 
 Record the session in FULL mode (/car: capture "усі кадри"). A change-only
@@ -40,6 +40,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -173,16 +174,24 @@ class Ecu:
         return best
 
 
+def read_ecu(ddt, name):
+    """One DDT file's JSON; [ddt]: the base itself (ecu.zip) or a folder of its JSON files."""
+    if os.path.isfile(ddt):
+        with zipfile.ZipFile(ddt) as z:
+            return json.loads(z.read(name + ".json").decode("utf-8"))
+    with open(os.path.join(ddt, name + ".json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def load_ecus(ddt, names=None):
-    if not os.path.isdir(ddt):
+    if not os.path.exists(ddt):
         raise SystemExit("no DDT definitions at %s (see --ddt; the database lives outside git)" % ddt)
     if names is None:
         names = list(load_glossary()["ecus"])
     out = []
     for n in names:
-        p = os.path.join(ddt, n if n.endswith(".json") else n + ".json")
-        with open(p, encoding="utf-8") as f:
-            e = Ecu(os.path.basename(p)[:-5], json.load(f))
+        n = n[:-5] if n.endswith(".json") else n
+        e = Ecu(n, read_ecu(ddt, n))
         if e.tx is None:
             print("note: %s has no CAN ids (K-line?), skipped" % e.name, file=sys.stderr)
             continue
@@ -539,13 +548,11 @@ def cmd_corr(a):
 def cmd_glossary(a):
     g = load_glossary()
     if a.fill and not a.ddt:
-        raise SystemExit("glossary --fill needs --ddt DIR: the DDT2000 JSON folder (outside git)")
+        raise SystemExit("glossary --fill needs --ddt ../ddt-db/ecu.zip (outside git)")
     if a.fill:
         ecus = {}
         for name in g["ecus"]:
-            p = os.path.join(a.ddt, name + ".json")
-            with open(p, encoding="utf-8") as f:
-                j = json.load(f)
+            j = read_ecu(a.ddt, name)
             ecus[name] = j
             o = j.get("obd") or {}
             if o.get("send_id"):
@@ -741,7 +748,7 @@ def main(argv=None):
         if files:
             s.add_argument("files", nargs="+")
             s.add_argument("--bus", type=int, default=0, help="the car's bus (default 0)")
-        s.add_argument("--ddt", required=True, help="DDT2000 JSON folder (the X84 ECU files)")
+        s.add_argument("--ddt", required=True, help="the DDT base, ../ddt-db/ecu.zip (or a folder of its JSON files)")
         s.add_argument("--ecu", action="append", help="ECU file name; default: the glossary's ECUs")
 
     s = sub.add_parser("ecus", help="the definitions in use and their ids")
@@ -761,7 +768,7 @@ def main(argv=None):
     s = sub.add_parser("glossary", help="fill the glossary's encodings, render its Markdown")
     s.add_argument("--fill", action="store_true", help="copy encodings from the DDT files into the JSON")
     s.add_argument("--md", help="write the Markdown here (default: print it)")
-    s.add_argument("--ddt", help="DDT2000 JSON folder, needed by --fill")
+    s.add_argument("--ddt", help="the DDT base, ../ddt-db/ecu.zip, needed by --fill")
     s.set_defaults(fn=cmd_glossary)
     s = sub.add_parser("selftest", help="a synthetic polled capture through every step")
     s.set_defaults(fn=cmd_selftest)

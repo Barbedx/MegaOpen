@@ -20,7 +20,7 @@ a judgement from definitions and documents, and a capture is still owed.
 - `derived`: computed in MegaOpen (trip average, range, elapsed time).
 
 ```
-py -3.12 tools/can_corr.py glossary --fill --ddt <x84 folder>  # encodings from the DDT JSON into ours
+py -3.12 tools/can_corr.py glossary --fill --ddt ../ddt-db/ecu.zip  # encodings from the DDT JSON into ours
 py -3.12 tools/can_corr.py glossary --md docs/signal-glossary.md
 py -3.12 tools/can_corr.py corr 0007.bin 0008.bin              # a capture -> candidates + decode rows
 py -3.12 tools/can_corr.py selftest
