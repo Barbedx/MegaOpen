@@ -33,7 +33,7 @@
     <string name="svc_manual_doors">Doors</string>
     <string name="svc_manual_lights">Lights</string>
     <!-- «Фонове читання» (can-architecture.md §2.5): the poller's sources -->
-    <string name="mon_note">What the app reads from the car\'s ECUs by itself through the board. Reads only, one request at a time: nothing is written to an ECU and no fault is cleared. The engine and the climate are on by default; you switch the rest on, and set how often each is read.</string>
+    <string name="mon_note">What the app reads from the car\'s ECUs by itself through the board. Reads only, one request at a time: nothing is written to an ECU and no fault is cleared. It reads moving and standing alike. The engine, the climate and the other blocks\' fault codes are on by default; the cluster and the airbag are off. You switch each block and set how often it is read.</string>
     <string name="mon_loading">Starting…</string>
     <string name="mon_refused">Not taken: %1$s</string>
     <string name="mon_src_blk_abs">ABS / ESP</string>
