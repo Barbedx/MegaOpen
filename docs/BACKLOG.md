@@ -93,6 +93,19 @@ where.
   with the engine not running, so it may stay unread: its two answers in
   `10 C0` (16.12 16:09:35, 22.12 21:05:45) both came with the engine running.
   Owed on the car: `10 C0` with the ignition on before the start.
+- **2026-12-22 — The time after a stop is often too short for the other blocks.**
+  mo-4580, CAN rings of boots 2188-2194, seven stops, from 0x181 = 0 to the key
+  off (0x60D acc and ignition 0): 1.7, 1.9, 2.4, 9.0, 102, 156, 496 s. The
+  stop's record (0638) holds the queue to about +6 s (first block asked +5.75
+  .. +6.4), so after three stops of seven nobody is asked, and the record must
+  not be cut. With the ignition off the steering is silent (0 of 16 requests),
+  the ABS (once), the UPC and the roof answer. Done on
+  `fix/silent-block-session`: UPC, roof, ABS, airbag, steering in turn
+  (`Blocks.TURNS`), before the UCH's and the climate's codes; who had no turn
+  is "not read" and goes first next time (`EventTurns`, `turns.txt`). Left: a
+  car always parked in under 6 s with the board waking to a running engine
+  never has these blocks read; only the owner's word can trade the record's
+  last seconds for them.
 - **2026-12-22 — The blocks read by event were asked with the engine running.**
   mo-4580, 2.0.16, CAN ring: boot 2194 22:13:50.2 / 22:13:53.0 the steering,
   the roof and the UPC (0x551 b5=02, 700-880 rpm: the board got its power with

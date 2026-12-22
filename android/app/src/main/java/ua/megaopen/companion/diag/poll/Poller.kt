@@ -100,7 +100,21 @@ class Poller(
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
         onQuiet = { quiet(it) },
         only = { engine.takeIf { it.recording } },
+        order = { queue },
     )
+    private val turnsFile = File(file.parentFile, "turns.txt")
+    private val turns = EventTurns(runCatching { turnsFile.readText() }.getOrNull()) { t ->
+        runCatching { turnsFile.parentFile?.mkdirs(); turnsFile.writeText(t) }
+    }
+    /** The clients as they are asked: the blocks whose turn it is ([turns]) before the ones the drive reads anyway. */
+    private var queue: List<PollClient> = sched.clients
+
+    private fun requeue() {
+        val now = turns.waiting.mapNotNull { id -> sched.clients.firstOrNull { it.id == id } }
+        val (head, blocks) = sched.clients.partition { it !is BlockClient || it === engineCodes }
+        val rest = blocks.filter { it !in now }
+        queue = head.filter { it !== watch } + now + rest + watch
+    }
 
     /** The ignition is off (a silent bus, or 0x60D): the engine starts over and the trip's misfires end, once. */
     private fun quiet(now: Long) { if (engineSession.quiet(now)) misfire.endTrip() }
@@ -209,6 +223,7 @@ class Poller(
         reportDone = true
         liveFile.clear()
         if (!coverage.any) return
+        for (c in sched.clients) if (unread(c)) coverage.idle(c.id, ecuOf(c), Coverage.UNREAD)
         val r = coverage.report()
         r.lines().forEach(say)
         _report.value = r
@@ -226,7 +241,12 @@ class Poller(
         // the engine stands (the ignition is on before the start, or it has stopped): every block's codes once
         // now, the ones read by event too; it turns: those are left alone until the next time
         when (events.step(v, now)) {
-            DriveEvents.Do.Arm -> for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
+            DriveEvents.Do.Arm -> {
+                for (c in sched.clients) if (c is BlockClient && c !== engineCodes) c.soon(now)
+                turns.arm(sched.clients.filterIsInstance<BlockClient>().filter { it.waits && it.present }
+                    .sortedBy { c -> Blocks.TURNS.indexOf(c.def.key).let { if (it < 0) Blocks.TURNS.size else it } }.map { it.id })
+                requeue()
+            }
             DriveEvents.Do.Rest -> for (c in sched.clients) if (c is BlockClient) c.rest()
             DriveEvents.Do.None -> {}
         }
@@ -243,8 +263,11 @@ class Poller(
             ran = false
             stoppedAt = now
         }
-        if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= REPORT_MS) report()
+        if (!reportDone && !ran && stoppedAt != 0L && now - stoppedAt >= (if (events.stands && turns.waiting.isNotEmpty()) 2 * REPORT_MS else REPORT_MS)) report()
     }
+
+    /** The last event ended before [c]'s turn, or its turn has not come yet. */
+    private fun unread(c: PollClient) = c.on && c.id in turns.waiting
 
     /** Why each source that is on is not asked now, once a second, for the table's gaps. */
     private fun idle(off: Boolean) {
@@ -252,6 +275,7 @@ class Poller(
         for (c in sched.clients) {
             if (!c.on || c is BlockClient && !c.present) continue
             val why = when {
+                unread(c) -> Coverage.UNREAD
                 off -> Coverage.KEY_OFF
                 skip(c.ecu) -> Coverage.TESTER
                 c is BlockClient && c.byEvent -> if (events.stood) Coverage.EVENT else Coverage.RAN
@@ -369,7 +393,10 @@ class Poller(
 
     private fun publish(now: Long) {
         // A block the car does not have (or has no codes to ask) is not a source.
-        _sources.value = sched.clients.filter { it !is BlockClient || it.present }.map { it.view(now) }
+        _sources.value = sched.clients.filter { it !is BlockClient || it.present }.map { c ->
+            // what it said before is not what the last event found: no "0" of then
+            c.view(now).let { v -> if (unread(c)) v.copy(state = "unread", dtc = v.dtc.takeUnless { it == 0 }) else v }
+        }
     }
 
     /** Poll while [sessions] has one up; cancel to stop. */
@@ -444,6 +471,7 @@ class Poller(
             }
             sched.done(r, now, book)
             val c = p.client
+            if (c is BlockClient && c.byEvent && !c.waits && c.id in turns.waiting) { turns.had(c.id); requeue() }
             // the reads, not the session's own requests (10 C0, 3E 01, 10 81)
             val sid = p.req.bytes.firstOrNull()?.toInt()?.and(0xFF)
             if (sid != 0x10 && sid != 0x3E) {

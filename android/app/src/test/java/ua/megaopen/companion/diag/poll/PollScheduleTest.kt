@@ -36,12 +36,14 @@ class PollScheduleTest {
     /** Blocks answer only in a session 5.5 s old at most ([mute]: not even `10 C0`); a silence costs 1 s, a reply [rtt]. */
     private fun drive(
         until: Long, mute: Set<Int> = emptySet(), rtt: Long = 73, relink: Set<Long> = emptySet(),
-        on: Map<String, Boolean> = emptyMap(), pace: Map<String, Long> = emptyMap(), rpm: (Long) -> Double?,
+        on: Map<String, Boolean> = emptyMap(), pace: Map<String, Long> = emptyMap(),
+        dir: java.io.File = java.nio.file.Files.createTempDirectory("sched").toFile(), keyOffAt: Long = Long.MAX_VALUE,
+        /** The ignition off ([event] blocks but the steering answer still): the S3000's `21 A1` says so. */
+        ignOffAt: Long = Long.MAX_VALUE, look: (Poller) -> Unit = {}, rpm: (Long) -> Double?,
     ): List<Sent> {
         val sent = ArrayList<Sent>()
         runTest(timeout = 5.minutes) {
             val opened = HashMap<Int, Long>()
-            val dir = java.nio.file.Files.createTempDirectory("sched").toFile()
             suspend fun ecu(q: DiagReq): DiagReply {
                 val now = currentTime
                 sent += Sent(now, q.tx, q.hex, rpm(now))
@@ -51,11 +53,17 @@ class PollScheduleTest {
                 delay(if (q.tx == 0x7E0) rtt else 20)
                 opened[q.tx] = currentTime
                 val head = byteArrayOf((sid + 0x40).toByte())
+                if (q.tx == 0x7E0 && ignOffAt != Long.MAX_VALUE && sid == 0x21) {
+                    val b = head + q.bytes.copyOfRange(1, 2) + ByteArray(60)
+                    if (q.hex == "21A0") (rpm(currentTime) ?: 0.0).toInt().let { b[8] = (it shr 8).toByte(); b[9] = it.toByte() }
+                    if (q.hex == "21A1" && currentTime < ignOffAt) b[2] = 0xF0.toByte()
+                    return DiagReply.Ok(b, 0)
+                }
                 return DiagReply.Ok(if (sid == 0x17) head + 0 else head + q.bytes.copyOfRange(1, 2) + ByteArray(60), 0)
             }
             val poller = Poller({ ecu(it) }, java.io.File(dir, "poll.json"), { engine.reads }, { emptyList() }, carBlocks = { car },
                 rpm = { rpm(currentTime) }, clock = { currentTime }, wall = { currentTime }, climateReads = { DdtAsset.climate }, uchReads = { DdtAsset.uch },
-                pollOn = { mapOf(PollConfig.block("airbag") to true) + on }, roofFile = { null })
+                pollOn = { mapOf(PollConfig.block("airbag") to true) + on }, roofFile = { null }, keyOff = { currentTime >= keyOffAt })
             for ((id, ms) in pace) assertTrue(id, poller.set(id, null, ms))
             fun session() = LinkSession(backgroundScope, object : Pipe {
                 override fun start(rx: (ByteArray, Int) -> Unit, gone: (String) -> Unit) {}
@@ -67,7 +75,7 @@ class PollScheduleTest {
             launch { for (t in relink.sorted()) { delay(t - currentTime); link.value = null; delay(300); link.value = session() } }
             delay(until)
             job.cancel()
-            dir.deleteRecursively()
+            look(poller)
         }
         return sent
     }
@@ -117,6 +125,51 @@ class PollScheduleTest {
             }
         }
         assertTrue("$lastBefore", lastBefore.containsAll(listOf("17FF00", "10C0")))     // both were cut there
+    }
+
+    /** A stop at 60 s, the key off [window] later, as mo-4580's of 2026-12-22: the steering silent, the others not. */
+    private fun stop(window: Long, dir: java.io.File, on: Map<String, Boolean> = emptyMap(), look: (Poller) -> Unit = {}) =
+        drive(60_000 + window + 5_000, mute = setOf(0x742, 0x752), rtt = 15, dir = dir, ignOffAt = 59_450, keyOffAt = 60_000 + window,
+            on = mapOf(PollConfig.block("airbag") to false) + on, look = look) { if (it < 60_000) 800.0 else 0.0 }
+
+    /** The blocks that answered `17 FF 00` or were silent to all: whose turn it was, in order. */
+    private fun List<Sent>.asked() = others().map { it.tx }.distinct()
+
+    private fun Poller.unread() = sources.value.filter { it.state == "unread" }.map { it.id.removePrefix("blk_") }
+
+    /**
+     * The windows of 2026-12-22 from the engine's stop to the key off: 1.7, 1.9, 2.4, 9.0 s, then minutes. The
+     * stop's record has the queue alone first, and whole: the same reads as with no other block at all.
+     */
+    @Test fun afterAStopTheRecordIsWholeAndThoseWhoAnswerComeFirst() {
+        val off = event.associate { tx -> PollConfig.block(Blocks.ALL.first { it.tx == tx }.key) to false }
+        fun List<Sent>.record() = filter { it.at in 59_450..66_000L && it.tx == 0x7E0 }.map { it.at to it.hex }
+        for ((window, asked, unread) in listOf(
+            Triple(1_700L, emptyList<Int>(), listOf("abs", "dae", "roof", "upc")), Triple(1_900L, emptyList(), listOf("abs", "dae", "roof", "upc")),
+            Triple(2_400L, emptyList(), listOf("abs", "dae", "roof", "upc")),
+            Triple(9_000L, listOf(0x74D, 0x74B, 0x740, 0x742), listOf("dae")), Triple(30_000L, listOf(0x74D, 0x74B, 0x740, 0x742), emptyList()))) {
+            val dir = java.nio.file.Files.createTempDirectory("stop").toFile()
+            var left = listOf("?")
+            val s = stop(window, dir) { left = it.unread() }
+            val alone = stop(window, java.nio.file.Files.createTempDirectory("stop").toFile(), off)
+            val first = s.others().firstOrNull()?.at ?: Long.MAX_VALUE
+            println("window %.1f s: first block at %+.2f, last request %+.2f, asked %s, unread %s".format(window / 1000.0, (first - 60_000) / 1000.0,
+                ((s.others().lastOrNull()?.at ?: 60_000) - 60_000) / 1000.0, s.asked().joinToString { "%03X".format(it) }, left))
+            assertTrue("$window: $first", first > 65_000)
+            assertEquals("$window", alone.record().filter { it.first < first }, s.record().filter { it.first < first })
+            assertEquals("$window", asked, s.asked())
+            assertEquals("$window", unread, left.sorted())
+        }
+    }
+
+    /** What the key cut short goes first at the next stop, by another run of the app; read, the usual order is back. */
+    @Test fun whatWasCutShortGoesFirstNextTime() {
+        val dir = java.nio.file.Files.createTempDirectory("stop").toFile()
+        assertEquals(listOf(0x74D), stop(6_000, dir).asked())
+        assertEquals(listOf(0x74D), stop(6_000, dir).asked())             // cut in the middle: still first
+        assertEquals(listOf(0x74D, 0x74B, 0x740), stop(8_000, dir).asked())
+        assertEquals(listOf(0x740, 0x742, 0x74D, 0x74B), stop(30_000, dir).asked())
+        assertEquals(listOf(0x74D, 0x74B, 0x740, 0x742), stop(30_000, dir).asked())
     }
 
     /** The UCH on the move: how often its session opens, and what its reads take from the engine's. */

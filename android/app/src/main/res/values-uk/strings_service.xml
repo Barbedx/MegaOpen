@@ -42,6 +42,7 @@
     <string name="cov_none">%1$s: жодної відповіді з %2$d запитів</string>
     <string name="cov_row">%1$s: відповідей %2$d із %3$d, %4$.2f за секунду, найдовша перерва %5$s від %6$s</string>
     <string name="cov_why_event">читається з увімкненим запалюванням до заведення і після глушіння</string>
+    <string name="cov_why_unread">не прочитано: запалювання згасло або мотор завели раніше; наступного разу перший</string>
     <string name="cov_why_ran">мотор уже працював, коли почалось читання: наступне читання після глушіння</string>
     <string name="cov_why_tester">блок зайняла «Діагностика»</string>
     <string name="cov_why_key">запалювання вимкнене</string>
@@ -88,6 +89,7 @@
     <string name="mon_st_idle">чекає</string>
     <string name="mon_st_waiting">чекає відповіді</string>
     <string name="mon_st_quiet">тиша</string>
+    <string name="mon_st_unread">не прочитано</string>
     <string name="mon_st_backoff">пауза після помилок</string>
     <string name="mon_st_stopped">зупинено</string>
     <string name="mon_st_fault">збій</string>

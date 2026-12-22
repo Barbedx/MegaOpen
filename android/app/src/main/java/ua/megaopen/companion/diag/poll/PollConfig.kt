@@ -164,6 +164,13 @@ object Blocks {
      */
     val ENGINE = Def("engine", 0x7E0, 0x7E8, sig = "eng_dtc_n", ident = false, keep = true, scheduled = true)
 
+    /**
+     * The turns of the blocks read by event ([EventTurns]): those that answer with the ignition off first
+     * (the UPC, the roof, the ABS: mo-4580, 2026-12-22), the steering, silent then (0 of 16), last: it costs
+     * two timeouts, and the key went off 1.7-9 s after four stops of seven. Any other comes after them.
+     */
+    val TURNS = listOf("upc", "roof", "abs", "airbag", "dae")
+
     val ALL = listOf(
         Def("abs", 0x740, 0x760, session = true, freeze = true),
         Def("dae", 0x742, 0x762, session = true, freeze = true),

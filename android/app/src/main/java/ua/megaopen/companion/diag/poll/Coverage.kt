@@ -138,6 +138,7 @@ class Coverage {
         const val TESTER = "a tester has the block"
         const val KEY_OFF = "the key is off"
         const val EVENT = "read with the ignition on before the start and after the stop only"
+        const val UNREAD = "not read: the key went off or the engine started before its turn"
         const val RAN = "the engine already ran when the reads began: next after the stop"
         fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))
     }
@@ -186,9 +187,31 @@ class DriveEvents {
     }
 
     companion object {
-        /** The key goes off 4-7 s after the stop, so not longer. */
+        /**
+         * The stop's record holds the queue 5 s after the engine's zero anyway ([EngineRecord]), so this second
+         * takes nothing from the time after a stop.
+         */
         const val STILL_MS = 1_000L
     }
+}
+
+/**
+ * Whose turn it is among the blocks read by event, and who had none: the time after a stop is short (the
+ * stop's record holds the queue for its first 6 s, and the key may go off sooner). Those left from the last
+ * event come first at the next, in another drive too ([save]: the text to keep). Pure: EventTurnsTest.
+ */
+class EventTurns(saved: String?, private val save: (String) -> Unit) {
+    /** The blocks still to be read, the next first: not read at this event, or at the last one. */
+    @Volatile var waiting: List<String> = saved.orEmpty().split(' ').filter { it.isNotEmpty() }
+        private set
+
+    /** An event: every block of [ids] (in their usual order) gets a turn. */
+    fun arm(ids: List<String>) = set(waiting.filter { it in ids } + ids.filter { it !in waiting })
+
+    /** [id] was read, or was asked and is silent. */
+    fun had(id: String) { if (id in waiting) set(waiting - id) }
+
+    private fun set(l: List<String>) { waiting = l; save(l.joinToString(" ")) }
 }
 
 /**

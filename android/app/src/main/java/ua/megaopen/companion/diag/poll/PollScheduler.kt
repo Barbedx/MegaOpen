@@ -22,6 +22,8 @@ class PollScheduler(
     private val onQuiet: (Long) -> Unit = {},
     /** The one client asked now, the others waiting (the engine's stop record), null: all in turn. */
     private val only: () -> PollClient? = { null },
+    /** [clients] in the order they are asked now, when it is another. */
+    private val order: () -> List<PollClient> = { clients },
 ) {
     class Pick(val client: PollClient, val req: DiagReq)
 
@@ -39,7 +41,7 @@ class PollScheduler(
         if (out != null || now < holdUntil) return null
         held = ""
         val one = only()
-        for (c in clients) {
+        for (c in order()) {
             if (skip(c) || one != null && c !== one) continue
             val r = c.due(now) ?: continue
             return Pick(c, r).also { out = it }

@@ -786,13 +786,17 @@ class BlockClient(
 
     /** A block read by event is waiting for one ([soon]); it has had its read ([rest], or the read itself). */
     private var armed = false
+    /** ... and was silent or refused since: asked again while the event lasts, but its turn is over. */
+    private var tried = false
+    /** Its turn of the event is not over ([EventTurns]). */
+    val waits: Boolean get() = armed && !tried
     /** Read by event and not asked now: «Фонове читання» and the drive's table say so. */
     val byEvent: Boolean get() = !def.scheduled
 
     /** Asked at the next turn: the ignition is on with the engine not running, or the engine stopped (the codes it stored at the stop). */
     fun soon(now: Long) {
         if (!on) return
-        if (byEvent) { armed = true; slow = 0; nextAt = now } else if (slow == 0) nextAt = minOf(nextAt, now)
+        if (byEvent) { armed = true; tried = false; slow = 0; nextAt = now } else if (slow == 0) nextAt = minOf(nextAt, now)
     }
 
     /** The engine runs: a block read by event is left alone until the next event. */
@@ -975,7 +979,7 @@ class BlockClient(
 
     /** A refusal or a silence: the pass is over and the next comes later, doubled each time ([SLOW_MAX_MS] at most). */
     private fun later(now: Long, r: DiagReply) {
-        lastWhy = why(r)
+        lastWhy = why(r); tried = true
         opened = false; freezeOut = null; freezeWant.clear(); flagsOver()
         if (!def.keep && slow < SLOW_STEPS) slow++      // the engine keeps its interval: it is silent while it starts
         nextAt = now + minOf((if (byEvent) EVENT_RETRY_MS else intervalMs) shl slow, maxOf(SLOW_MAX_MS, intervalMs))

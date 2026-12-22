@@ -67,7 +67,7 @@ object Sources {
 
     fun tone(state: String): Tone = when (state) {
         "live", "pass", "obd" -> Tone.Ok
-        "waiting", "sweep", "idle" -> Tone.Busy
+        "waiting", "sweep", "idle", "unread" -> Tone.Busy
         "off", "quiet" -> Tone.Idle
         "backoff", "stopped", "fault", "refused" -> Tone.Bad
         else -> Tone.Idle

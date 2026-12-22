@@ -142,6 +142,22 @@ class DriveEventsTest {
     }
 }
 
+class EventTurnsTest {
+    @Test fun whoHadNoTurnGoesFirstNextTimeInAnotherRunToo() {
+        var kept = ""
+        val a = EventTurns(null) { kept = it }
+        a.arm(listOf("upc", "roof", "abs", "dae"))
+        a.had("upc"); a.had("roof"); a.had("cluster")
+        assertEquals("abs dae", kept)
+        val b = EventTurns(kept) { kept = it }                            // the next drive, the app started again
+        assertEquals(listOf("abs", "dae"), b.waiting)
+        b.arm(listOf("upc", "roof", "abs"))                              // the steering is switched off since
+        assertEquals(listOf("abs", "upc", "roof"), b.waiting)
+        for (id in b.waiting) b.had(id)
+        assertEquals("", kept)
+    }
+}
+
 class CoverageFileTest {
     @get:org.junit.Rule val tmp = org.junit.rules.TemporaryFolder()
     private val ok = DiagReply.Ok(byteArrayOf(0x61), 0)

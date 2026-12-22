@@ -90,6 +90,7 @@ class Texts(val uk: Boolean) {
     fun covWhy(why: String) = when (why) {
         "read with the ignition on before the start and after the stop only" -> s("читається з увімкненим запалюванням до заведення і після глушіння", "read with the ignition on before the start and after the stop")
         "the engine already ran when the reads began: next after the stop" -> s("мотор уже працював, коли почалось читання: наступне читання після глушіння", "the engine already ran when the reads began: the next read is after the stop")
+        "not read: the key went off or the engine started before its turn" -> s("не прочитано: запалювання згасло або мотор завели раніше; наступного разу перший", "not read: the key went off or the engine started first; it goes first next time")
         "a tester has the block" -> s("блок зайняла «Діагностика»", "«Діагностика» had the block")
         "the key is off" -> s("запалювання вимкнене", "the ignition is off")
         "timeout" -> s("блок мовчав", "the block was silent")

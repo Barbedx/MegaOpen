@@ -93,6 +93,7 @@ private fun CoverageLines(r: ua.megaopen.companion.diag.poll.Coverage.Report) {
 private fun whyText(why: String): String = when (why) {
     "" -> ""
     ua.megaopen.companion.diag.poll.Coverage.EVENT -> " (" + stringResource(R.string.cov_why_event) + ")"
+    ua.megaopen.companion.diag.poll.Coverage.UNREAD -> " (" + stringResource(R.string.cov_why_unread) + ")"
     ua.megaopen.companion.diag.poll.Coverage.RAN -> " (" + stringResource(R.string.cov_why_ran) + ")"
     ua.megaopen.companion.diag.poll.Coverage.TESTER -> " (" + stringResource(R.string.cov_why_tester) + ")"
     ua.megaopen.companion.diag.poll.Coverage.KEY_OFF -> " (" + stringResource(R.string.cov_why_key) + ")"
@@ -217,6 +218,7 @@ private fun stateWord(state: String): String = when (state) {
     "waiting" -> stringResource(R.string.mon_st_waiting)
     "quiet" -> stringResource(R.string.mon_st_quiet)
     "backoff" -> stringResource(R.string.mon_st_backoff)
+    "unread" -> stringResource(R.string.mon_st_unread)
     "stopped" -> stringResource(R.string.mon_st_stopped)
     "fault" -> stringResource(R.string.mon_st_fault)
     "refused" -> stringResource(R.string.mon_st_refused)
