@@ -2,115 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { buildEcuDef } from '../src/db/ecuDef';
 import type { DbIndex, EcuInfo, VehicleModel } from '../src/db/types';
 import { readDataRef } from '../src/db/values';
-import { DemoLink, ElmLink, isoTpFrames, isoTpPayloads, negativeText } from '../src/diag/link';
+import { DemoLink, negativeText } from '../src/diag/link';
 import { BoardLink, BoardRefused } from '../src/diag/boardLink';
-import { scanCar, pollData } from '../src/diag/scan';
+import { scanCar, pollData, type ScanLink } from '../src/diag/scan';
 import { demoShape, encodeParam, EcuSession, packData, parseDump, udsStatusBits, vinWithCrc } from '../src/diag/session';
 import { nodeXml } from '../tools/node-io';
-import { FakeElm } from './fakeElm';
 
-describe('ISO-TP framing', () => {
-  it('splits requests into frames', () => {
-    expect(isoTpFrames('2180')).toEqual(['022180']);
-    expect(isoTpFrames('2E010203040506070809')).toEqual(['100A2E0102030405', '2106070809']);
-  });
-  it('reassembles answers, cutting padding and keeping message order', () => {
-    expect(isoTpPayloads(['037F2178', '101A618082003096', '21914C3030310000', '2232040203220460', '2300002D32140060'])).toEqual([
-      '7F2178',
-      '618082003096914C30303100003204020322046000002D321400',
-    ]);
-    expect(isoTpPayloads(['0250C0'])).toEqual(['50C0']);
-    expect(isoTpPayloads(['1008610102030405', '2206070809'])).toEqual([]); // lost frame
-  });
-  it('explains negative responses', () => {
+describe('negative responses', () => {
+  it('are explained', () => {
     expect(negativeText('7F2112')).toContain('12');
     expect(negativeText('6180')).toBe('');
   });
 });
 
 const UCH = '618082003096914C30303100003204020322046000002D321400';
-
-describe('ElmLink on CAN', () => {
-  it('talks raw ISO-TP, sets addresses and reads a multi-frame answer', async () => {
-    const elm = new FakeElm({ '745': (r) => (r === '10C0' ? '50C0' : r === '2180' ? UCH : '') });
-    const link = new ElmLink(elm);
-    await link.initCan();
-    await link.openCan({ dst: '26', tx: '745', rx: '765', brp: '0' });
-    expect(await link.startSession('10C0')).toBe('50C0');
-    expect(await link.request('2180')).toBe(UCH);
-    expect(elm.log).toEqual(expect.arrayContaining(['ATCAF0', 'ATSH 745', 'ATFCSH 745', 'ATSP 6', 'ATCRA 765', '0210C0', '022180']));
-    expect(await link.request('2199')).toBe('');
-  });
-
-  it('caches reads, never caches writes, and sends long requests in several frames', async () => {
-    let reads = 0;
-    const seen: string[] = [];
-    const elm = new FakeElm({
-      '745': (r) => {
-        seen.push(r);
-        if (r === '2101') return `6101${String(++reads).padStart(2, '0')}`;
-        return `6E${r.slice(2, 6)}`;
-      },
-    });
-    const link = new ElmLink(elm);
-    await link.initCan();
-    await link.openCan({ dst: '26', tx: '745', rx: '765', brp: '0' });
-    expect(await link.request('2101')).toBe('610101');
-    expect(await link.request('2101')).toBe('610101');
-    link.clearCache();
-    expect(await link.request('2101')).toBe('610102');
-    expect(await link.request('2E0102AABBCCDDEEFF0011')).toBe('6E0102');
-    expect(seen).toContain('2E0102AABBCCDDEEFF0011');
-  });
-
-  it('retries a busy ECU, waits out "pending", remembers unsupported requests and blocks 1140', async () => {
-    let busy = 2;
-    let unsupported = 0;
-    const elm = new FakeElm({
-      '745': (r) => {
-        if (r === '2101') return busy-- > 0 ? '7F2121' : '6101AA';
-        if (r === '2102') return ['7F2178', '6102BB'];
-        if (r === '2103') {
-          unsupported++;
-          return '7F2112';
-        }
-        return '';
-      },
-    });
-    const link = new ElmLink(elm);
-    await link.initCan();
-    await link.openCan({ dst: '26', tx: '745', rx: '765', brp: '0' });
-    expect(await link.request('2101')).toBe('6101AA');
-    expect(await link.request('2102')).toBe('6102BB');
-    expect(await link.request('2103')).toBe('7F2112');
-    expect(await link.request('2103')).toBe('7F2112');
-    expect(unsupported).toBe(1);
-    expect(await link.request('1140')).toBe('7F1111');
-    expect(elm.log).not.toContain('021140');
-  }, 10000);
-
-  it('uses 29-bit addressing and probes the speed when the model allows both', async () => {
-    const elm = new FakeElm({});
-    const link = new ElmLink(elm);
-    await link.initCan();
-    await link.openCan({ dst: '0B', tx: '18DA0BF1', rx: '18DAF10B', brp: '01' });
-    expect(elm.log).toEqual(expect.arrayContaining(['ATCP 18', 'ATSH DA0BF1', 'ATSP 9', 'ATCRA 18DAF10B']));
-  });
-});
-
-describe('ElmLink on K-line', () => {
-  it('does a fast init, falls back from slow init and reports a dead address', async () => {
-    const elm = new FakeElm({}, { '7A': (r) => (r === '81' ? 'C1EF8F' : r === '10C0' ? '50C0' : r === '2180' ? '6180AABB' : '') });
-    const link = new ElmLink(elm);
-    await link.initIso();
-    expect(await link.openIso({ dst: '7A', protocol: 'KWP2000 FastInit MonoPoint', fastInit: '7A', slowInit: '' })).toBe(true);
-    expect(await link.startSession('10C0')).toBe('50C0');
-    expect(await link.request('2180')).toBe('6180AABB');
-    expect(elm.log).toEqual(expect.arrayContaining(['ATSH 81 7A F1', 'ATSP 5', 'ATFI']));
-    expect(await link.openIso({ dst: '11', protocol: '', fastInit: '11', slowInit: '' })).toBe(false);
-    await expect(link.request('2180')).rejects.toThrow();
-  });
-});
 
 const info = (over: Partial<EcuInfo>): EcuInfo =>
   ({ name: 'E1', stdType: 'STD_A', modelId: 'FG1.XML', optimizerId: 'SG1.XML', dst: '26', protocol: '', startDiagReq: '10C0', ids: [], ...over }) as EcuInfo;
@@ -338,26 +243,43 @@ describe('scanCar', () => {
   } as unknown as VehicleModel;
 
   it('finds one ECU per family on CAN and K-line, asking each address once', async () => {
-    const elm = new FakeElm(
-      { '745': (r) => (r === '10C0' ? '50C0' : r === '2180' ? UCH : r === '17FF00' ? '5702AAAA01BBBB02' : '') },
-      { '7A': (r) => (r === '81' ? 'C1EF8F' : r === '10C0' ? '50C0' : r === '2180' ? '6180000000000077' : r === '17FF00' ? '5700' : '') },
-    );
+    const asked: string[] = [];
+    let at = '';
+    const answers: Record<string, (r: string) => string> = {
+      '745': (r) => (r === '10C0' ? '50C0' : r === '2180' ? UCH : r === '17FF00' ? '5702AAAA01BBBB02' : ''),
+      '7A': (r) => (r === '10C0' ? '50C0' : r === '2180' ? '6180000000000077' : r === '17FF00' ? '5700' : ''),
+    };
+    const link: ScanLink = {
+      demo: false,
+      async request(req) {
+        asked.push(`${at}:${req}`);
+        return answers[at]?.(req) ?? '';
+      },
+      clearCache() {},
+      startSession(req) {
+        return this.request(req);
+      },
+      slow: (fn) => fn(),
+      async initCan() {},
+      async openCan(t) {
+        at = t.tx;
+      },
+      async initIso() {},
+      async openIso(t) {
+        at = t.dst;
+        return t.dst === '7A';
+      },
+      async closeProtocol() {},
+    };
     const progress: number[] = [];
-    const found = await scanCar(model, index, new ElmLink(elm), { onProgress: (d) => progress.push(d) });
+    const found = await scanCar(model, index, link, { onProgress: (d) => progress.push(d) });
     expect(found.map((e) => [e.idf, e.name, e.bus, e.dtc])).toEqual([
       ['1', 'C1', 'iso', '0'],
       ['4', 'A2', 'can', '2'],
     ]);
     expect(found[1]).toMatchObject({ tx: '745', rx: '765', doc: 'UCH N3', stdType: 'STD_A' });
-    expect(elm.log.filter((c) => c === '022180')).toHaveLength(1);
-    expect(elm.log.filter((c) => c === 'ATFI')).toHaveLength(2);
+    expect(asked.filter((c) => c === '745:2180')).toHaveLength(1);
     expect(progress[progress.length - 1]).toBe(6);
-  });
-
-  it('scans only the second CAN line when asked', async () => {
-    const elm = new FakeElm({});
-    expect(await scanCar(model, index, new ElmLink(elm), { can2: true })).toEqual([]);
-    expect(elm.log).not.toContain('ATFI');
   });
 
   it('through the MegaOpen board: skips K-line, treats an address the board does not know as absent', async () => {

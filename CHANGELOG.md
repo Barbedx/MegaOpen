@@ -13,6 +13,15 @@ Board and Companion (the rows and the cover on the glass need a board image; the
 
 ### Added
 - **Where a cover stops, in the logs.** Companion, once a track: `media: Spotify: "title" / "artist" / "album"; picture: ALBUM_ART 640x640 -> cover 1a2b3c4d` (or `none (the session gives no bitmap, only ART_URI)`), then `media: cover 1a2b3c4d sent to MegaOpen-4580` or `refused`. The board: `[media] track (app): title … cover 1a2b3c4d` and `[media] cover 1a2b3c4d: on the pane`.
+- **«Читати постійно» in Сервіс › «Діагностика»** (#444): a tap on a parameter or a state offers it; the app then reads that value by itself in the background (reads only: `21` / `22` requests; up to 6 values). It is shown in «Фонове читання» and its replies are in the logs.
+
+### Changed
+- **Сервіс › «Фонове читання» in place of «Моніторинг»** (#441): each block's switch and pace, its identities switch (VIN, part numbers; off by default), and the values read constantly with their pace and «Не читати».
+
+### Removed
+- **Settings › «Опитування блоків»** (owner, form #535): its switches («читати», the identities) are in Сервіс › «Фонове читання», with each block's state and pace; what was set there is kept (the same stored settings).
+- **Сервіс › «Параметри DDT»** (#445): reading a value is «Діагностика»'s, its «Взяти в спостереження» is «Читати постійно».
+- **RenScan's phone parts in `android/renscan`** (#443): the ELM link, the BLE / TCP / Web Serial transports with the Capacitor packages, the terminal, the adapter settings, the log upload. The page in the APK is 75 kB (was 110 kB and two Capacitor chunks).
 
 ## [2.0.14] - 2026-12-21
 

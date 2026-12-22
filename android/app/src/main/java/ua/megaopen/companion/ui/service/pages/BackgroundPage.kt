@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -11,22 +14,32 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.canview.Sources
+import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.diag.poll.PollConfig
+import ua.megaopen.companion.diag.poll.Poller
+import ua.megaopen.companion.ui.ActionRow
 import ua.megaopen.companion.ui.ChoiceRow
 import ua.megaopen.companion.ui.Palette
 import ua.megaopen.companion.ui.ToggleRow
+import ua.megaopen.companion.ui.settings.pages.save
 import ua.megaopen.companion.ui.toast
 
 /**
- * Service › «Моніторинг» (docs/design/can-architecture.md §2.5; the poller is the app's since
- * 2.0, diag/poll/Poller): what the app asks the car's ECUs for through the board, each source
- * with its switch and pace, its state from the poller. A change is saved at once; the poller
- * takes it on its next turn.
+ * Service › «Фонове читання» (docs/design/can-architecture.md §2.5; the poller is the app's since
+ * 2.0, diag/poll/Poller): what the app asks the car's ECUs for by itself through the board. Each
+ * source with its switch, its pace and, where the block has them, its identities (VIN, part
+ * numbers: Settings.ids, off by default), its state from the poller; then the values taken with
+ * «Читати постійно» in «Діагностика», each with its pace and the way out. Reads only, one request
+ * at a time. A change is saved at once; the poller takes it on its next turn.
  */
 @Composable
-fun MonitoringPage(graph: AppGraph) {
+fun BackgroundPage(graph: AppGraph) {
     val board by graph.connection.board.collectAsStateWithLifecycle()
     val rows by graph.poller.sources.collectAsStateWithLifecycle()
+    val settings by graph.settings.values.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    // the values read constantly are a file of the app's: read again after each change made here
+    var rev by remember { mutableIntStateOf(0) }
 
     fun change(old: Sources.Source, new: Sources.Source) {
         val ok = graph.poller.set(old.id, new.on.takeIf { it != old.on }, new.intervalMs.takeIf { it != old.intervalMs })
@@ -34,18 +47,37 @@ fun MonitoringPage(graph: AppGraph) {
     }
 
     ServicePageColumn {
-        Group(stringResource(R.string.page_monitoring), first = true) {
+        Group(stringResource(R.string.page_background), first = true) {
             Line(stringResource(R.string.mon_note))
             if (board == null) Line(stringResource(R.string.svc_no_board), main = true)
             if (rows.isEmpty()) Line(stringResource(R.string.mon_loading))
         }
-        for (s in rows) Group(sourceName(s.id)) { SourceRow(s) { new -> change(s, new) } }
+        for (s in rows) Group(sourceName(s.id)) {
+            val block = Poller.blockOf(s.id)?.takeIf { Poller.readsIds(s.id) }
+            SourceRow(s, block?.let { b -> (b in settings.ids) to { v: Boolean -> graph.save { setIds(b, v) } } }) { new -> change(s, new) }
+            if (s.id == PollConfig.DDT_WATCH) {
+                val kept = remember(rev, rows) { graph.watchStore.rows() }
+                if (kept.isEmpty()) Line(stringResource(R.string.mon_watch_none))
+                for (r in kept) WatchLine(r, s.rows.firstOrNull { it.name == r.name },
+                    setMs = { ms -> graph.watchStore.setMs(r.name, ms); rev++ },
+                    remove = { graph.watchStore.remove(r.name); rev++ })
+            }
+        }
     }
 }
 
-/** One source: its state line, the switch (not for the broadcast), the climate's interval, its signals. */
+/** One value read constantly: its name and what it reads now, its pace, «Не читати». */
 @Composable
-private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
+private fun WatchLine(r: WatchRow.Row, live: Sources.Row?, setMs: (Int) -> Unit, remove: () -> Unit) {
+    val value = live?.value ?: stringResource(if (live?.state == "parked") R.string.mon_watch_parked else R.string.mon_watch_wait)
+    ActionRow(r.label.ifEmpty { r.name }, stringResource(R.string.mon_watch_remove),
+        stringResource(R.string.mon_watch_where, value, r.tx, r.req.chunked(2).joinToString(" ")), onClick = remove)
+    ChoiceRow(stringResource(R.string.mon_interval), (WatchRow.INTERVALS + r.ms).distinct().sorted(), r.ms, { interval(it.toLong()) }, pick = setMs)
+}
+
+/** One source: its state line, the switch (not for the broadcast), its pace, its identities' switch ([ids]: on now, and the setter), its signals. */
+@Composable
+private fun SourceRow(s: Sources.Source, ids: Pair<Boolean, (Boolean) -> Unit>?, set: (Sources.Source) -> Unit) {
     val facts = listOfNotNull(
         s.ecuText?.let { stringResource(R.string.mon_ecu, it) },
         stateWord(s.state),
@@ -75,7 +107,8 @@ private fun SourceRow(s: Sources.Source, set: (Sources.Source) -> Unit) {
             ChoiceRow(stringResource(R.string.mon_interval), Sources.intervals(cur, s.intervals), cur,
                 { interval(it) }) { set(s.copy(intervalMs = it)) }
         }
-        if (s.signals.isNotEmpty()) Line(s.signals.joinToString(", "))
+        ids?.let { (on, setIds) -> ToggleRow(stringResource(R.string.pb_ids), on, stringResource(R.string.pb_ids_note), setIds) }
+        if (s.signals.isNotEmpty() && s.id != PollConfig.DDT_WATCH) Line(s.signals.joinToString(", "))
     }
 }
 

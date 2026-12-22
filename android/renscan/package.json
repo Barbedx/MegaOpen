@@ -15,17 +15,8 @@
     "db:ecu": "node tools/ecu-dump.ts",
     "db:check": "node tools/ecu-check.ts"
   },
-  "dependencies": {
-    "@capacitor-community/bluetooth-le": "^8.4.0",
-    "@capacitor/core": "^8.6.3",
-    "@capacitor/ios": "^8.6.3",
-    "capacitor-tcp-socket": "^8.0.0"
-  },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.3",
     "@types/node": "^26.6.11",
-    "@types/w3c-web-serial": "^1.0.9",
-    "@types/web-bluetooth": "^0.0.22",
     "@xmldom/xmldom": "^0.9.12",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

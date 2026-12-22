@@ -1,7 +1,7 @@
 package ua.megaopen.companion.canview
 
 /**
- * «Моніторинг» (docs/design/can-architecture.md §2.5, step 10a): what the car's CAN is read for,
+ * «Фонове читання» (docs/design/can-architecture.md §2.5, step 10a): what the car's CAN is read for,
  * one row per source of the app's poller (diag/poll, since 2.0). Pure: SourcesTest.
  */
 object Sources {
@@ -19,7 +19,7 @@ object Sources {
         val on: Boolean,
         /** Milliseconds; null when the row has no interval. */
         val intervalMs: Long?,
-        /** The chips «Моніторинг» offers, ms (the poller's PollConfig.Pace.offered). */
+        /** The chips «Фонове читання» offers, ms (the poller's PollConfig.Pace.offered). */
         val intervals: List<Long> = emptyList(),
         /** A warning to show beside the switch, the board's key (`cluster_reboot`); null for none. */
         val warn: String? = null,
@@ -41,12 +41,17 @@ object Sources {
         val replyMs: Long? = null,
         /** The engine watch: the trip's misfire detections by cylinder 1..4 (flags: a lower bound), null for the others. */
         val misfires: List<Int>? = null,
+        /** The values read constantly («Читати постійно»), the watch only: each row with what it reads now. */
+        val rows: List<Row> = emptyList(),
     ) {
         /** A switch: every source but the passive broadcast. */
         val switchable get() = id != BROADCAST
         /** "0x744", or null. */
         val ecuText get() = ecu?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("0x", true)) it else "0x" + it.uppercase() }
     }
+
+    /** One value read constantly: its [name] (the key), [state] ("parked", "live", "idle") and the value as text, null before one. */
+    data class Row(val name: String, val state: String, val value: String?)
 
     /** How a state looks: its colour class (the words are the page's). */
     enum class Tone { Ok, Busy, Idle, Bad }

@@ -13,7 +13,7 @@ package ua.megaopen.companion.diag
  *
  * The app never asks them: a request's raw reply crosses the car's bus, so it lands in the
  * board's CAN ring, the tablet's copy of it and the cloud, and no filter on the text helps
- * there. [MoDiagPort] refuses them for every caller (the poller, «Діагностика», «Параметри DDT»,
+ * there. [MoDiagPort] refuses them for every caller (the poller, «Діагностика»,
  * RenScan). The same bytes to another ECU are other reads (the engine's `21AA` is its throttle
  * curve, the climate's `210A`-`210C` its configuration) and go. Pure: KeySecretsTest.
  */

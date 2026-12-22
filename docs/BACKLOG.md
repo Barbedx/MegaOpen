@@ -17,6 +17,29 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — The values the app reads constantly never become board
+  signals: every `SIG_SET` of them is refused `sig_unknown`.** The app's
+  watch (`DdtWatchClient`, «Читати постійно», before it «Взяти в
+  спостереження») puts each value under a name of its own (`rs_7e0_pr055`,
+  before `ddt_...`). The board takes a `SIG_SET` only for a name
+  `Vehicle::sigByName` knows (`src/link/MoData.cpp` `parseSigSet`), and the
+  six slots kept for them (`SIG_DDT_0..5`) get a name only from
+  `Vehicle::setDdtSignal`, which nothing calls since 2.0 (grep: only its
+  definition in `src/vehicle/Signals.cpp`; before 2.0 the board's own
+  `DdtWatch` named them from the car file). So the value is read (its reply
+  is in the CAN ring and the logs, the app shows it in «Фонове читання») but
+  is not on the board's map, the panel or in a rule; `SigBook` stops
+  resending after the second refusal and the log gets one `poll: SIG_SET
+  sig_unknown` line a session. Found reading the code for #444, not seen on a
+  board. To have them as signals the board needs a way to name a slot from
+  the app (a protocol step), or the push is dropped from the watch.
+
+- **2026-12-22 — `can2` and the K-line fields are still in `car.json` and in
+  the tab's scan** (`android/renscan/src/diag/scan.ts`): the board reaches
+  neither, the scan skips them (`BoardLink.reaches`). Left when the ELM code
+  was cut (#443): they are pyren's model of the car and part of the file's
+  format; the «CAN2» and «slow init» switches of the settings screen are gone.
+
 - **2026-12-22 — the media rows and the cover (fix/media-rows-and-cover).**
   FIXED on the branch: (1) the same text on two rows: the built-in `box`
   gives title / artist / album a row each and `street` «artist - album» over
@@ -442,7 +465,8 @@ where.
   adapter settings (`src/app/appViews.ts`), the log upload to another GitHub
   repo (`src/logUpload.ts`), K-line. They are in the bundle the APK packs
   (110 kB in all). Kept on purpose in the move, so the build could be shown
-  to be the released code; cutting them is its own change. 2.0.2's page was
+  to be the released code; cutting them is its own change (done 2026-12-22,
+  #443: all of the list but K-line in the scan; the bundle is 75 kB). 2.0.2's page was
   built with packages linked from another checkout, which changed the hashed
   file names (not the code): never build a kept artefact through a link.
   Also: `ci.yml` job `diag-page` compares the kept build with a fresh one

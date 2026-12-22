@@ -4,12 +4,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
+import ua.megaopen.companion.ddt.WatchRow
+import ua.megaopen.companion.ddt.WatchStore
 import java.io.File
 
 /**
  * What the «Діагностика» tab's page (RenScan, `android/renscan`) gets from the app through
  * `window.MODiag` (docs/design/renscan-in-companion.md §2.1): whole requests to the car as the
- * tester of [DiagArbiter], the board's arm, the state the page shows, and the car's file. The
+ * tester of [DiagArbiter], the board's arm, the state the page shows, the car's file, and the
+ * values to read constantly («Читати постійно»: [watch]). The
  * WebView part is ui/service/pages/RenScanPage.kt; this has no Android in it: RenScanHostTest.
  */
 class RenScanHost(
@@ -18,6 +21,10 @@ class RenScanHost(
     private val linkUp: () -> Boolean,
     private val carFile: File,
     private val kickElm: () -> Unit,
+    /** The values read constantly: the poller reads them, «Фонове читання» shows them. */
+    private val watchRows: WatchStore,
+    /** The poller's switch of those values on: a value asked for is read at once. */
+    private val watchOn: () -> Unit = {},
     private val say: (String) -> Unit = {},
 ) {
     @Volatile private var obd: JSONObject? = null
@@ -99,6 +106,42 @@ class RenScanHost(
         _scanned.value = CarFile.parse(json) != null
     }
 
+    /**
+     * «Читати постійно»: the value the page describes (WatchRow.from) joins the values the poller
+     * reads, and their switch goes on. `{"st":"ok","name"}`, or `st` = `already`, `full`,
+     * `not_read` (not a `21` or `22` request: nothing else is read in the background), `bad`.
+     */
+    fun watch(json: String): JSONObject {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return JSONObject().put("st", "bad")
+        val row = when (val b = WatchRow.from(o, watchRows.rows().map { it.name })) {
+            is WatchRow.Built.Ok -> b.row
+            is WatchRow.Built.No -> return JSONObject().put("st", st(b.why))
+        }
+        watchRows.add(row)?.let { return JSONObject().put("st", st(it)) }
+        watchOn()
+        say("renscan: read constantly ${row.name} (${row.tx} ${row.req} byte ${row.byte} bit ${row.bit} len ${row.len}): ${row.label}")
+        return JSONObject().put("st", "ok").put("name", row.name)
+    }
+
+    /** No longer read constantly; false: no such value. */
+    fun unwatch(name: String): Boolean {
+        if (watchRows.rows().none { it.name == name }) return false
+        say("renscan: no longer read constantly $name")
+        return watchRows.remove(name)
+    }
+
+    /** The values read constantly, for the page to mark them: `[{"name","tx","req","byte","bit","len"}]`. */
+    fun watched(): String = org.json.JSONArray(watchRows.rows().map {
+        JSONObject().put("name", it.name).put("tx", it.tx).put("req", it.req).put("byte", it.byte).put("bit", it.bit).put("len", it.len)
+    }).toString()
+
+    private fun st(w: WatchRow.Why) = when (w) {
+        WatchRow.Why.Bad -> "bad"
+        WatchRow.Why.NotRead -> "not_read"
+        WatchRow.Why.Full -> "full"
+        WatchRow.Why.Already -> "already"
+    }
+
     fun log(line: String) = say("renscan: $line")
 
     companion object {
@@ -111,7 +154,7 @@ class RenScanHost(
         const val COMMANDS = false
 
         /** The bridge's contract number; the page refuses another one. */
-        const val VERSION = 1
+        const val VERSION = 2
         const val OBD = "/api/obd"
         const val TIMEOUT_MIN = 100
         const val TIMEOUT_MAX = 5000

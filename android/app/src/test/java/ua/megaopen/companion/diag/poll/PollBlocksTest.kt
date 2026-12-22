@@ -8,7 +8,7 @@ import org.junit.Test
 import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 
-/** «Опитування блоків» (owner 2026-12-17): which blocks are read, and their identities. */
+/** «Фонове читання» (owner 2026-12-17): which blocks are read, and their identities. */
 class PollBlocksTest {
     private val sink = SigSink { _, _ -> }
 

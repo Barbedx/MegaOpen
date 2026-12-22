@@ -20,7 +20,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         private set
     var intervalMs = 1000L
         protected set
-    /** The state word of «Моніторинг» (canview/Sources: off, idle, waiting, live, backoff, stopped, refused). */
+    /** The state word of «Фонове читання» (canview/Sources: off, idle, waiting, live, backoff, stopped, refused). */
     var state = "off"
         protected set
     /** The last positive reply's time, null before one. */
@@ -85,7 +85,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
 
     protected fun ok(now: Long) { lastOkAt = now; state = "live"; lastWhy = "" }
 
-    /** The board refused this client's request and the queue is held ([PollScheduler]): «Моніторинг» says so and why. */
+    /** The board refused this client's request and the queue is held ([PollScheduler]): «Фонове читання» says so and why. */
     fun refused(why: String) { if (on) { state = "refused"; lastWhy = why; held = true } }
 
     /** A reply of the board's reaches this client again: the queue's refusal is over (its own word follows). */
@@ -95,7 +95,7 @@ abstract class PollClient(val id: String, val ecu: Int?) {
 
     protected fun why(r: DiagReply): String = whyOf(r)
 
-    /** The engine's session failed or waits: «Моніторинг» says so ([EngineSession]). */
+    /** The engine's session failed or waits: «Фонове читання» says so ([EngineSession]). */
     protected fun sessionState(s: EngineSession, now: Long) {
         lastWhy = s.why
         if (s.stopped) state = "stopped" else if (s.backingOff(now)) state = "backoff"
@@ -356,7 +356,7 @@ class EngineWatchClient(
     private var lastReplyMs: Long? = null
     private val sentAt = ArrayDeque<Long>()
 
-    /** «Моніторинг»: the trip's misfire detections by cylinder beside the watch's state. */
+    /** «Фонове читання»: the trip's misfire detections by cylinder beside the watch's state. */
     override fun view(now: Long): Sources.Source = super.view(now).copy(misfires = misfire.counts)
 
     override val replyMs: Long? get() = lastReplyMs
@@ -371,7 +371,7 @@ class EngineWatchClient(
     val live = LinkedHashMap<String, DdtDecode.Value>()
 
     var onMisfire: (MisfireWatch.Event) -> Unit = {}
-    /** «Опитування блоків» › the engine's identities (Settings.ids, off by default): off, 2180/2181/2184 are neither read nor written. */
+    /** «Фонове читання» › the engine's identities (Settings.ids, off by default): off, 2180/2181/2184 are neither read nor written. */
     var readIds: () -> Boolean = { false }
     /** The reads' refusals as lines (the app's own log); the values are in the board's CAN ring. */
     val notes = ReadNotes()
@@ -652,7 +652,7 @@ class BlockClient(
     /** A code's name from the block's DDT file (`17FF00`'s code list), for one the car file leaves unnamed. */
     var ddtName: (String) -> String? = { null }
     private var identDone = false
-    /** «Опитування блоків» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
+    /** «Фонове читання» › the block's identities (Settings.ids): off, its `21 80` is not asked. */
     var idsOk: () -> Boolean = { true }
     private var nextAt = 0L
     private var misses = 0
@@ -796,7 +796,8 @@ class BlockClient(
 }
 
 /**
- * The DDT watch (can-architecture §2.5, in the app now): each row of [rows] read at its own
+ * The values read constantly («Читати постійно» in the «Діагностика» tab; the DDT watch of
+ * can-architecture §2.5, in the app now): each row of [rows] read at its own
  * pace (>= 500 ms), the value cut out of the reply as the board's DdtWatch did and set as the
  * row's signal. A refused or 3x unanswered row is parked until the watch is switched on again.
  */
@@ -812,16 +813,23 @@ class DdtWatchClient(private val rows: () -> List<WatchRow.Row>) : PollClient(Po
     fun rowState(name: String): String = st[name]?.let { if (it.parked) "parked" else if (it.value != null) "live" else "idle" } ?: "idle"
     fun rowValue(name: String): Int? = st[name]?.value
 
+    override fun view(now: Long): Sources.Source =
+        super.view(now).copy(rows = rows().map { r -> Sources.Row(r.name, rowState(r.name), rowValue(r.name)?.let { WatchRow.text(it, r) }) })
+
     override fun reset(now: Long) { st.clear() }
 
     override fun due(now: Long): DiagReq? {
         if (!on) return null
         var best: WatchRow.Row? = null
         var bestAt = Long.MAX_VALUE
-        for (row in rows()) {
+        val all = rows()
+        // a value taken away («Не читати») leaves nothing behind: taken again, it is read again, not parked
+        st.keys.retainAll(all.mapTo(HashSet()) { it.name })
+        for (row in all) {
             val s = st.getOrPut(row.name) { S(now) }
             if (!s.parked && s.nextAt <= now && s.nextAt < bestAt) { best = row; bestAt = s.nextAt }
         }
+        if (state == "stopped" && all.any { st[it.name]?.parked != true }) { state = "idle"; lastWhy = "" }
         val row = best ?: return null
         val tx = row.tx.toIntOrNull(16) ?: return null
         val b = ua.megaopen.companion.diag.ObdReq.hexBytes(row.req) ?: return null

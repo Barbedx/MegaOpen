@@ -384,7 +384,7 @@ class PollClientsTest {
     /**
      * mo-4580, 2026-12-15 18:20:21 UTC (boot 2151): the ABS answered `7F 80` (not in this session)
      * to `21 80` and `17 FF 00`. The ABS gets no session (nor the steering, the airbag): it stops
-     * with that word for «Моніторинг», standing or not, and never asks `10 C0`.
+     * with that word for «Фонове читання», standing or not, and never asks `10 C0`.
      */
     @Test fun theAbsSaysNotInThisSessionAndGetsNone() {
         val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
@@ -558,6 +558,23 @@ class PollClientsTest {
         assertEquals("parked", c.rowState("ddt_a"))
         assertNull(c.due(10_000))
         assertEquals("stopped", c.state)
+    }
+
+    @Test fun aParkedValueTakenAwayAndTakenAgainIsReadAgain() {
+        var rows = listOf(row("ddt_a", 1000))
+        val c = DdtWatchClient { rows }.also { it.configure(true, null, 0, sink) }
+        step(c, 0) { DiagReply.Refused(7, "obd_addr") }
+        assertEquals("parked", c.rowState("ddt_a"))
+        rows = emptyList()                                  // «Не читати»
+        assertNull(c.due(2_000))
+        assertEquals("idle", c.rowState("ddt_a"))
+        rows = listOf(row("ddt_a", 1000))                   // «Читати постійно» again
+        val q = c.due(3_000)!!
+        assertEquals("idle", c.state)
+        c.done(q, ok("61C1" + "00".repeat(6) + "8C00"), 3_000, sink)
+        assertEquals("live", c.rowState("ddt_a"))
+        assertEquals("live", c.state)
+        assertEquals(300, sig["ddt_a"])
     }
 
     @Test fun watchCutIsTheBoardsCut() {

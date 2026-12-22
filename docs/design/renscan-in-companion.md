@@ -7,6 +7,39 @@ phone app RenScan and moved here whole; that repo is no longer needed to build
 or change the tab. Where the text below says "pyren-web", read
 `android/renscan`. How it is built: §2.3.
 
+**2026-12-22 (#441, #443, #444, #445; the owner's form #416): two pages in
+Сервіс, the tab cut down to what Companion uses.** What is true now, where the
+text below differs:
+
+- «Сервіс › Параметри DDT» is gone (`DiagnosticsPage.kt`, `DdtClient`, the
+  `21 80` file pick of `DdtIdent`, `DdtDecode.dtcs`, `ObdReq`'s requests). The
+  DDT subset stays as the poller's data (the engine's, the climate's and the
+  UCH's reads, the engine's code names), with nothing on a screen.
+- «Читати постійно» replaces its «Взяти в спостереження»: a tap on a value of
+  the tab (a parameter or a state) offers it. The page describes the value
+  (`src/diag/watch.ts`: the request, the first bit, the width, the scale as
+  whole numbers, a state's texts), the app checks it and keeps it
+  (`MODiag.watch`, `ddt/WatchRow.from`, `ddt-watch.json`, 6 values), the
+  poller reads it (`DdtWatchClient`). Only a value of one mnemonic with a
+  straight-line formula read by a plain `21 xx` / `22 xx xx` fits; the page
+  says why another does not. The app refuses any request that is not `21` or
+  `22`. On the shipped base 4233 of 8070 parameters and states fit (the
+  S3000: 134 of 178).
+- «Сервіс › Фонове читання» is «Моніторинг» renamed and completed: each
+  source's switch and pace, its identities' switch (`Settings.ids`; Settings ›
+  «Опитування блоків» is gone, form #535), and the values read constantly with
+  their pace and «Не читати».
+- The bridge is contract 2 (`watch`, `unwatch`, `watched`).
+- `android/renscan` is the tab only: the ELM link and its ISO-TP, the BLE /
+  TCP / Web Serial transports with the Capacitor packages, the terminal, the
+  adapter settings, the log upload and the stored copy of the base are
+  removed (the phone app stays in `../pyren-web`). The page stops with a
+  line of text when it is opened without `window.MODiag`; `npm run dev` has
+  a stand-in bridge (`src/dev.ts`, not in the build). The bundle is 75 kB
+  (was 110 kB and two Capacitor chunks). Left on purpose: K-line in the scan
+  and in `car.json` (pyren's model of the car; the board skips those blocks),
+  the commands' code behind `RenScanHost.COMMANDS`, the demo mode.
+
 Status: 2026-12-15. Design accepted (form #382); stages 0-4 are written (this
 branch on rc/2.0.2, and `feat/companion` in `../pyren-web`), unit-tested,
 built as CI does and run in the emulator with no board; never run against a
@@ -128,7 +161,7 @@ As built:
   the list and the time.
 - `tools/subset.ts <pack> TCOM_086 <out> GB,RU`: one model's pack and its
   texts as files (§3.3).
-- The Capacitor iPhone build stays as it is.
+- The Capacitor iPhone build stays as it is (in `../pyren-web`; `android/renscan` has none since 2026-12-22).
 
 ### 2.3 How the bundle reaches the APK
 

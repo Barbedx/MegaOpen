@@ -80,24 +80,6 @@ class DdtDecodeTest {
         assertTrue(DdtDecode.value(bytes("61 01 12"), Ddt.Item("x", 3, 0, false, d)).missing)
     }
 
-    @Test fun dtcsWithTheirNames() {
-        val e = ecu("Climatisation_regulee_Redesign_P0_X84_SERIE")
-        val r = e.dtcRequest!!
-        // two codes: 9101 (cabin sensor, present, open circuit), 9106 (recirculation motor, stored)
-        val got = DdtDecode.dtcs(bytes("57 02 91 01 21 91 06 40"), r)!!
-        assertEquals(listOf("9101", "9106"), got.map { it.codeText })
-        assertEquals("Capteur température intérieure", got[0].name)
-        assertEquals("Moteur de recyclage", got[1].name)
-        val st0 = got[0].details.associateBy { it.item.name }
-        assertEquals(1L, st0.getValue("Panne présente").raw)
-        assertEquals("Circuit ouvert", st0.getValue("Statut panne").text)
-        val st1 = got[1].details.associateBy { it.item.name }
-        assertEquals(1L, st1.getValue("Panne mémorisée").raw)
-        assertEquals(0L, st1.getValue("Panne présente").raw)
-        assertEquals(emptyList<DdtDecode.Dtc>(), DdtDecode.dtcs(bytes("57 00"), r))
-        assertNull(DdtDecode.dtcs(bytes("61 80"), r))
-    }
-
     @Test fun assetKeepsReadsOnly() {
         val sids = setOf("21", "22", "17", "18", "1A", "12")
         for (h in DdtAsset.store.heads()) assertTrue(h.file, h.tx.isNotEmpty())

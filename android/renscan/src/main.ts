@@ -1,12 +1,17 @@
-import { Capacitor } from '@capacitor/core';
+import './dev';
 import { homeView, openCar } from './app/appViews';
-import { act, connectHost, connLabel, connListeners, currentLang, db, dbOrigin, host, langs, log, message, persistLog, pop, push, restoreDb, setLang, settings, takePreviousLog } from './app/core';
-import { logPushSettings, uploadLog } from './logUpload';
+import { act, connectHost, connLabel, connListeners, currentLang, db, host, langs, log, message, pop, push, restoreDb, setLang, settings } from './app/core';
+
+// This page is MegaOpen Companion's «Діагностика» tab: without the app there is no way to a car.
+if (!host) {
+  document.getElementById('page')!.textContent = 'Ця сторінка працює лише у вкладці «Діагностика» застосунку MegaOpen Companion.';
+  throw new Error('no host');
+}
 
 const status = document.getElementById('status')!;
 function showStatus(): void {
   const demo = settings.demo.get();
-  status.textContent = demo ? 'демо' : (connLabel() ?? (host ? 'немає плати' : 'не підключено'));
+  status.textContent = demo ? 'демо' : (connLabel() ?? 'немає плати');
   status.classList.toggle('on', demo || connLabel() !== null);
 }
 connListeners.add(showStatus);
@@ -28,35 +33,18 @@ langButton.onclick = act(async () => {
   await setLang(all[(all.indexOf(currentLang()) + 1) % all.length]);
   showLang();
 });
-document.body.classList.toggle('native', Capacitor.isNativePlatform());
-
-const previousLog = takePreviousLog();
-document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && persistLog());
-window.addEventListener('pagehide', persistLog);
-
-log(`RenScan ${__APP_VERSION__} · ${Capacitor.getPlatform()}`);
+log(`RenScan ${__APP_VERSION__}`);
 log(navigator.userAgent);
 window.addEventListener('unhandledrejection', (e) => log(`помилка: ${message(e.reason)}`, 'err'));
 
 showStatus();
 restoreDb()
-  .then(() => log(db.index ? `база: ${db.index.source}${dbOrigin === 'bundled' ? ' (вшита в апку)' : ''}` : 'база не завантажена'))
+  .then(() => log(db.index ? `база: ${db.index.source}` : 'база не завантажена'))
   .catch((e: unknown) => log(`база: ${message(e)}`, 'err'))
   .then(() => connectHost())
   .catch((e: unknown) => log(message(e), 'err'))
   .finally(() => {
     showLang();
     push(homeView());
-    if (host) void openCar(host.target()).catch((e: unknown) => log(message(e), 'err'));
+    void openCar(host.target()).catch((e: unknown) => log(message(e), 'err'));
   });
-
-// The previous run's log goes to GitHub on its own, so a session that froze is not lost.
-if (host) {
-  // Companion keeps the log.
-} else if (previousLog && logPushSettings().hasToken) {
-  uploadLog(previousLog, 'prev-session')
-    .then((path) => log(`лог попереднього запуску надіслано: ${path}`))
-    .catch((e: unknown) => log(`лог попереднього запуску не надіслано: ${message(e)}`, 'err'));
-} else if (previousLog) {
-  log('є лог попереднього запуску, але токен для GitHub не задано (Налаштування → Логи на GitHub)');
-}

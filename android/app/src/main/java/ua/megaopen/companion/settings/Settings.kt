@@ -104,7 +104,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
          */
         val obdOn: Boolean = false,
         /**
-         * «Опитування блоків» (owner 2026-12-17): the owner's «читати» per poll source
+         * «Фонове читання» (owner 2026-12-17): the owner's «читати» per poll source
          * (diag/poll/PollConfig.IDS, keys `poll_<id>`); a source not in it has its default
          * (PollConfig: the engine and the climate on, the rest off).
          */
@@ -202,9 +202,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setRepeat(sig: String, seconds: Int) = edit { it[intPreferencesKey(REP + sig)] = seconds.coerceIn(0, 600) }
     suspend fun setNotify(v: Boolean) = edit { it[NOTIFY] = v }
     suspend fun setWindow(v: Boolean) = edit { it[WINDOW] = v }
-    /** «Опитування блоків»: [id]'s «читати» (a PollConfig id). */
+    /** «Фонове читання»: [id]'s «читати» (a PollConfig id). */
     suspend fun setPollOn(id: String, v: Boolean) = edit { it[booleanPreferencesKey(POLL + id)] = v }
-    /** «Опитування блоків»: [block]'s identities read and written, or not. */
+    /** «Фонове читання»: [block]'s identities read and written, or not. */
     suspend fun setIds(block: String, v: Boolean) = edit { it[booleanPreferencesKey(IDS + block)] = v }
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
     suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }

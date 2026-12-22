@@ -28,7 +28,9 @@ class RenScanHostTest {
         if (method == "GET") HttpWire.Response(200, emptyMap(), obd.toByteArray())
         else HttpWire.Response(postCode, emptyMap(), postText.toByteArray())
     }
-    private fun host() = RenScanHost(arbiter, board, { up }, java.io.File(tmp.root, "car.json"), { kicked++ })
+    private val watch by lazy { ua.megaopen.companion.ddt.WatchStore(java.io.File(tmp.root, "watch.json")) }
+    private var watchOn = 0
+    private fun host() = RenScanHost(arbiter, board, { up }, java.io.File(tmp.root, "car.json"), { kicked++ }, watch, { watchOn++ })
     private fun same(expected: String, o: JSONObject) = assertEquals(JSONObject(expected).toString(), o.toString())
 
     @Test fun aRequestGoesAsTheTesterAndItsReplyComesBackInHex() = runBlocking {
@@ -128,5 +130,37 @@ class RenScanHostTest {
         h.saveCar("[]")
         assertEquals("[]", h.loadCar())
         assertFalse(java.io.File(tmp.root, "car.json.tmp").exists())
+    }
+
+    private val temp = """{"tx":"744","req":"21C1","byte":9,"bit":0,"len":8,"signed":false,"mul":5,"div":1,"add":-400,"dec":1,"code":"PR001","label":"Температура в салоні","unit":"°C"}"""
+
+    @Test fun readConstantlyKeepsTheValueSwitchesTheReadingOnAndNothingGoesToTheCar() {
+        val h = host()
+        same("""{"st":"ok","name":"rs_744_pr001"}""", h.watch(temp))
+        assertEquals(1, watchOn)
+        assertEquals("Температура в салоні", watch.rows().single().label)
+        same("""{"st":"already"}""", h.watch(temp))
+        assertEquals(1, watchOn)
+        same("""{"name":"rs_744_pr001","tx":"744","req":"21C1","byte":9,"bit":0,"len":8}""", org.json.JSONArray(h.watched()).getJSONObject(0))
+        assertTrue(h.unwatch("rs_744_pr001"))
+        assertFalse(h.unwatch("rs_744_pr001"))
+        assertEquals("[]", h.watched())
+        assertTrue("asking for a value sends nothing", sent.isEmpty() && calls.isEmpty())
+    }
+
+    @Test fun onlyAReadIsEverReadConstantly() {
+        val h = host()
+        for (req in listOf("14FF00", "3B8101", "2E0101", "10C0", "17FF00"))
+            same("""{"st":"not_read"}""", h.watch(temp.replace("21C1", req)))
+        same("""{"st":"bad"}""", h.watch("not json"))
+        same("""{"st":"bad"}""", h.watch(temp.replace("\"byte\":9", "\"byte\":1")))
+        assertTrue(watch.rows().isEmpty())
+        assertEquals(0, watchOn)
+    }
+
+    @Test fun theSeventhValueIsRefused() {
+        val h = host()
+        for (i in 1..6) same("""{"st":"ok","name":"rs_744_pr00$i"}""", h.watch(temp.replace("PR001", "PR00$i").replace("\"byte\":9", "\"byte\":${9 + i}")))
+        same("""{"st":"full"}""", h.watch(temp.replace("PR001", "PR099").replace("\"byte\":9", "\"byte\":40")))
     }
 }

@@ -17,7 +17,7 @@ data class PollConfig(
     val intervalMs: Map<String, Long> = emptyMap(),
     val climSession: Boolean = true,
 ) {
-    /** One source's range and default, ms; [choices]: the chips «Моніторинг» offers (in the range). */
+    /** One source's range and default, ms; [choices]: the chips «Фонове читання» offers (in the range). */
     data class Pace(val min: Long, val max: Long, val default: Long, val choices: List<Long> = CHOICES) {
         val offered: List<Long> get() = choices.filter { it in min..max }
     }
@@ -82,7 +82,7 @@ data class PollConfig(
         }
 
         /**
-         * The file's own «on» (before «Опитування блоків», 2026-12-17) moves to the app's settings
+         * The file's own «on» (before the app's settings held the switches, 2026-12-17) moves to the app's settings
          * once: the switches the settings do not have yet ([settingsOn]), and the file without
          * them. Null: nothing to move. Pure: PollBlocksTest.
          */

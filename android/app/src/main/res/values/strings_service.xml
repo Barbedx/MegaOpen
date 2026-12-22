@@ -32,8 +32,8 @@
     <string name="svc_manual_drive">Driving</string>
     <string name="svc_manual_doors">Doors</string>
     <string name="svc_manual_lights">Lights</string>
-    <!-- Monitoring (can-architecture.md §2.5): /api/sources -->
-    <string name="mon_note">What the app asks the car\'s ECUs for through the board. Reads only; one request at a time.</string>
+    <!-- «Фонове читання» (can-architecture.md §2.5): the poller's sources -->
+    <string name="mon_note">What the app reads from the car\'s ECUs by itself through the board. Reads only, one request at a time: nothing is written to an ECU and no fault is cleared. The engine and the climate are on by default; you switch the rest on, and set how often each is read.</string>
     <string name="mon_loading">Starting…</string>
     <string name="mon_refused">Not taken: %1$s</string>
     <string name="mon_src_blk_abs">ABS / ESP</string>
@@ -70,7 +70,7 @@
     <string name="mon_src_engine_stop">Engine: at stop</string>
     <string name="mon_src_engine_watch">Engine: live</string>
     <string name="mon_src_blk_engine">Engine: fault codes</string>
-    <string name="mon_src_ddt_watch">DDT watch (read only)</string>
+    <string name="mon_src_ddt_watch">Values from Diagnostics («Читати постійно»)</string>
     <string name="mon_st_off">off</string>
     <string name="mon_st_idle">idle</string>
     <string name="mon_st_waiting">waiting</string>
@@ -84,55 +84,10 @@
     <string name="mon_st_live">live</string>
     <string name="mon_st_obd">adapter</string>
 
-    <!-- «Діагностика» (can-architecture §2.5, step 10b): the DDT database's reads, codes and the watch -->
-    <string name="ddt_note">Reads any parameter of an ECU by the DDT database: identify the ECU, read a request once, read its fault codes, take an item into the board\'s watch. Reads only; the board checks every request.</string>
-    <string name="ddt_ecu">ECU</string>
-    <string name="ddt_slot_engine">Engine 0x7E0</string>
-    <string name="ddt_slot_climate">Climate 0x744</string>
-    <string name="ddt_slot_uch">UCH 0x745</string>
-    <string name="ddt_slot_esp">ESP 0x740</string>
-    <string name="ddt_slot_airbag">Airbag 0x752</string>
-    <string name="ddt_slot_cluster">Cluster 0x743</string>
-    <string name="ddt_loading">Opening the database…</string>
-    <string name="ddt_no_file">The database has no file %1$s.</string>
-    <string name="ddt_file_none">Not identified yet: the file named for this car, %1$s.</string>
-    <string name="ddt_file_exact">Identified: %1$s.</string>
-    <string name="ddt_file_close">Closest file: %1$s (same software, another version).</string>
-    <string name="ddt_file_default">No file matches this ECU\'s identification: the file named for this car, %1$s.</string>
-    <string name="ddt_ident_ids">Identification: diag %1$s, supplier %2$s, software %3$s, version %4$s.</string>
-    <string name="ddt_identify">Identify</string>
-    <string name="ddt_identify_note">Sends 21 80 and picks the DDT file by the reply</string>
-    <string name="ddt_busy">Asking…</string>
-    <string name="ddt_reads">Read requests</string>
-    <string name="ddt_reads_none">The file has no read requests.</string>
-    <string name="ddt_read">Read</string>
-    <string name="ddt_hide">Hide</string>
-    <string name="ddt_session">session</string>
-    <string name="ddt_session_sent">10 C0 sent first.</string>
-    <string name="ddt_raw">Reply: %1$s</string>
-    <string name="ddt_item_raw">raw %1$s</string>
-    <string name="ddt_item_missing">not in the reply</string>
-    <string name="ddt_watch">Watch</string>
-    <string name="ddt_f_obd_off">The board\'s OBD adapter is off.</string>
-    <string name="ddt_adapter_on">Turn on</string>
-    <string name="ddt_f_busy">The board is busy with another request: try again.</string>
-    <string name="ddt_f_quiet">The car\'s CAN is quiet (ignition off?).</string>
-    <string name="ddt_f_refused">The board refused: %1$s</string>
-    <string name="ddt_f_negative">The ECU refused: NRC %1$s</string>
-    <string name="ddt_f_no_answer">The ECU did not answer.</string>
-    <string name="ddt_f_bad">The reply could not be read.</string>
-    <string name="ddt_f_lost">No answer from the board (%1$s).</string>
-    <string name="ddt_w_text">Text cannot be watched: only numbers.</string>
-    <string name="ddt_w_wide">Wider than 32 bits: the board cannot cut it.</string>
-    <string name="ddt_w_little">A little-endian item over several bytes: the board cannot cut it.</string>
-    <string name="ddt_w_request">The request is longer than 7 bytes.</string>
-    <string name="ddt_w_scale">Not a linear scale the board can keep in whole numbers.</string>
-    <string name="ddt_w_full">The watch has 6 rows already: remove one on the board first.</string>
-    <string name="ddt_w_taken">No free name for it.</string>
-    <string name="ddt_w_already">Already watched.</string>
-    <string name="ddt_w_refused">The board did not take the row: %1$s</string>
-    <string name="ddt_w_ok">Watched as %1$s.</string>
-    <string name="ddt_w_off">The DDT watch is off: the row waits for it.</string>
-    <string name="ddt_w_on">Turn on</string>
-    <string name="ddt_w_on_ok">The DDT watch is on.</string>
+    <!-- The values read constantly («Читати постійно» in «Діагностика») -->
+    <string name="mon_watch_none">Nothing yet. Open Diagnostics, tap a parameter and choose «Читати постійно» (read constantly). Up to 6 values.</string>
+    <string name="mon_watch_where">%1$s · ECU 0x%2$s, request %3$s</string>
+    <string name="mon_watch_wait">no value yet</string>
+    <string name="mon_watch_parked">the ECU does not answer or refuses: switch the group off and on to try again</string>
+    <string name="mon_watch_remove">Stop reading</string>
 </resources>

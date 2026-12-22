@@ -23,7 +23,7 @@ class SettingsLogTest {
         ), Settings.changes(before, after, Settings.PAGE))
     }
 
-    /** «Опитування блоків»: a block's «читати» and its identities switched, each one line, was -> now. */
+    /** «Фонове читання»: a block's «читати» and its identities switched, each one line, was -> now. */
     @Test fun theBlockSwitchesAreLoggedWasNow() {
         assertEquals(listOf("app setting ids_engine: (none) -> true (page, stored)", "app setting poll_indicators: (none) -> true (page, stored)"),
             Settings.changes(emptyMap(), mapOf("poll_indicators" to true, "ids_engine" to true), Settings.PAGE))

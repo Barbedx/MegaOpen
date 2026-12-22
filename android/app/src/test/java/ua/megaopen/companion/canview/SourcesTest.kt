@@ -10,7 +10,7 @@ import ua.megaopen.companion.diag.poll.EngineWatchClient
 import ua.megaopen.companion.diag.poll.PollConfig
 import ua.megaopen.companion.diag.poll.SigSink
 
-/** «Моніторинг»'s rows as the app's poller makes them: ids, tones, the interval chips in ms. */
+/** «Фонове читання»'s rows as the app's poller makes them: ids, tones, the interval chips in ms. */
 class SourcesTest {
     private val sink = SigSink { _, _ -> }
 

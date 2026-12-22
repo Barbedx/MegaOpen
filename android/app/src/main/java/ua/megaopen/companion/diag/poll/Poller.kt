@@ -26,7 +26,7 @@ import java.io.IOException
  * The app's poller (decision 5 of megaopen-2.0.md; what the board's CarDiag polled before 2.0):
  * the clients in a [PollScheduler], one request at a time through the app's [DiagPort], and the
  * values pushed to the board with SIG_SET ([SigBook]: on change and every 10 s, at most 10
- * frames a second). [config] is kept in [file]; «Моніторинг» reads [sources] and calls [set].
+ * frames a second). [config] is kept in [file]; «Фонове читання» reads [sources] and calls [set].
  * Runs in CompanionService while a session is up; a new session starts every client over.
  */
 class Poller(
@@ -52,11 +52,11 @@ class Poller(
     /** The climate's and the UCH's DDT files' reads: the rest of them in rotation, to [record]. */
     climateReads: () -> List<Ddt.Request> = { emptyList() },
     uchReads: () -> List<Ddt.Request> = { emptyList() },
-    /** «Опитування блоків»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
+    /** «Фонове читання»: the owner's «читати» per source (Settings.pollOn); an id not in it has its default. */
     private val pollOn: () -> Map<String, Boolean> = { emptyMap() },
-    /** ... and where a switch goes (Settings.setPollOn), from «Моніторинг» too. */
+    /** ... and where a switch goes (Settings.setPollOn), from «Фонове читання» too. */
     private val setPollOn: (String, Boolean) -> Unit = { _, _ -> },
-    /** «Опитування блоків»: the blocks whose identities are read (Settings.ids), none by default. */
+    /** «Фонове читання»: the blocks whose identities are read (Settings.ids), none by default. */
     ids: () -> Set<String> = { emptySet() },
     /** The app's settings are read (Settings.Values.loaded): only then is poll.json's old «on» moved. */
     private val settingsLoaded: () -> Boolean = { true },
@@ -136,7 +136,7 @@ class Poller(
     }
 
     private val _sources = MutableStateFlow<List<Sources.Source>>(emptyList())
-    /** Each source's row for «Моніторинг», refreshed after every request and once a second. */
+    /** Each source's row for «Фонове читання», refreshed after every request and once a second. */
     val sources: StateFlow<List<Sources.Source>> = _sources
 
     /** Switch [id] / set its interval; false: the poller has no such id or the interval is out of range. */
@@ -144,7 +144,7 @@ class Poller(
         if (id !in PollConfig.IDS) return false
         var c = _config.value
         if (intervalMs != null) c = c.withInterval(id, intervalMs) ?: return false
-        // «читати» lives in the app's settings («Опитування блоків»: its log, its file), the interval here
+        // «читати» lives in the app's settings («Фонове читання»: its log, its file), the interval here
         if (on != null) setPollOn(id, on)
         if (intervalMs != null) save(c)
         return true
@@ -319,7 +319,7 @@ class Poller(
             else -> null
         }
 
-        /** The sources that read identities ([blockOf]'s switch in «Опитування блоків»): all but the engine's codes and the DDT watch. */
+        /** The sources that read identities ([blockOf]'s switch in «Фонове читання»): all but the engine's codes and the DDT watch. */
         fun readsIds(id: String): Boolean = blockOf(id) != null && id != PollConfig.ENGINE_CODES
         const val IDLE_MS = 50L
         /** The loop's pace while the engine's start or stop is recorded (16 requests a second do not fit in [IDLE_MS] steps). */
