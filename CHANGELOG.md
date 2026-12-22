@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Board and Companion (the rows and the cover on the glass need a board image; the log lines need both).
+
+### Fixed
+- **The same words on two rows of the media screens** (owner, 2026-12-22): a single's album is its title, so `box` ran the title on rows 1 and 3 and `street` ran «artist - title» over «title». The three texts now reach every media screen distinct (`src/media/TrackFields.h`): an artist that repeats the title and an album that repeats the title or the artist are dropped, the row is empty. The street screens' first row is `{media.sub}`: «artist - album» or the one there is, no bare « - ».
+- **The cover never showed on the screens the car uses** (the profile screens `street`, `box`, …): no built-in screen named `scene:cover`, and a profile's own pane never got the cover's bits (only the firmware's pane, which those screens replace). `box` and `box_media_time` now start with the cover over the cassette while the track has one; without one, the cassette as before.
+
+### Added
+- **Where a cover stops, in the logs.** Companion, once a track: `media: Spotify: "title" / "artist" / "album"; picture: ALBUM_ART 640x640 -> cover 1a2b3c4d` (or `none (the session gives no bitmap, only ART_URI)`), then `media: cover 1a2b3c4d sent to MegaOpen-4580` or `refused`. The board: `[media] track (app): title … cover 1a2b3c4d` and `[media] cover 1a2b3c4d: on the pane`.
+
 ## [2.0.14] - 2026-12-21
 
 Companion only: the board stays on 2.0.9 (no board image in this release).

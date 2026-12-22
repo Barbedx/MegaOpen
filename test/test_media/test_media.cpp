@@ -3,6 +3,7 @@
 #include "display/MediaScreen.h"
 #include "display/TextFold.h"
 #include "media/MediaInfo.h"
+#include "media/TrackFields.h"
 #include "app/ClockHealth.h"
 
 using MegaOpen::MediaScreen;
@@ -1192,6 +1193,108 @@ static void test_the_clock_chain_takes_the_head_unit_as_a_source()
     TEST_ASSERT_EQUAL_STRING("clock_off", h.code);
 }
 
+// ---- no two rows the same (TrackFields.h; owner, 2026-12-22) ----------------
+// Every media screen gives the title, the artist and the album a row each, so
+// a player that repeats itself put the same words on two rows at once.
+void test_a_single_whose_album_is_its_title_keeps_the_title_only()
+{
+    char a[32] = "Molchat Doma", al[32] = "Sudno";
+    MegaOpen::TrackFields::distinct("Sudno", a, al);
+    TEST_ASSERT_EQUAL_STRING("Molchat Doma", a);
+    TEST_ASSERT_EQUAL_STRING("", al);
+}
+
+void test_an_artist_or_album_that_repeats_another_row_is_dropped()
+{
+    // A radio app: the station as the title and as the artist.
+    char a[32] = "Radio ROKS", al[32] = "";
+    MegaOpen::TrackFields::distinct("Radio ROKS", a, al);
+    TEST_ASSERT_EQUAL_STRING("", a);
+    // A podcast: the show as the artist and as the album.
+    char a2[32] = "The Show", al2[32] = "The Show";
+    MegaOpen::TrackFields::distinct("Episode 12", a2, al2);
+    TEST_ASSERT_EQUAL_STRING("The Show", a2);
+    TEST_ASSERT_EQUAL_STRING("", al2);
+    // All three the same: the title alone.
+    char a3[32] = "Intro", al3[32] = "Intro";
+    MegaOpen::TrackFields::distinct("Intro", a3, al3);
+    TEST_ASSERT_EQUAL_STRING("", a3);
+    TEST_ASSERT_EQUAL_STRING("", al3);
+}
+
+void test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends()
+{
+    using MegaOpen::TrackFields::same;
+    TEST_ASSERT_TRUE(same("Blinding Lights", "BLINDING LIGHTS "));
+    TEST_ASSERT_TRUE(same("  Sudno", "sudno"));
+    TEST_ASSERT_TRUE(same("", nullptr));
+    TEST_ASSERT_FALSE(same("Sudno", "Sudno 2"));
+    TEST_ASSERT_FALSE(same("ab c", "abc"));
+    TEST_ASSERT_FALSE(same("Sudno", ""));
+}
+
+// A Bluetooth or radio source: the title is "Artist - Track" and the artist comes
+// again on its own. The street screen then said the artist on both rows.
+void test_a_title_that_opens_with_its_artist_keeps_the_artist_in_the_title_only()
+{
+    char a[32] = "Queen", al[32] = "The Works";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a, al);
+    TEST_ASSERT_EQUAL_STRING("", a);
+    TEST_ASSERT_EQUAL_STRING("The Works", al);
+    // The album named like the track ("Artist - Track" by a single): the track on one row only.
+    char a3[32] = "Queen", al3[32] = "Radio Ga Ga";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a3, al3);
+    TEST_ASSERT_EQUAL_STRING("", a3);
+    TEST_ASSERT_EQUAL_STRING("", al3);
+    // Whatever the case and the spaces; the album still measured against the artist given.
+    char a2[32] = "QUEEN ", al2[32] = "Queen";
+    MegaOpen::TrackFields::distinct(" queen  -  Radio Ga Ga", a2, al2);
+    TEST_ASSERT_EQUAL_STRING("", a2);
+    TEST_ASSERT_EQUAL_STRING("", al2);
+}
+
+void test_an_artists_name_inside_a_title_is_not_a_repeat()
+{
+    using MegaOpen::TrackFields::leads;
+    TEST_ASSERT_TRUE(leads("Queen - Radio Ga Ga", "Queen"));
+    TEST_ASSERT_FALSE(leads("Blink-182 hits", "Blink"));          // part of a word
+    TEST_ASSERT_FALSE(leads("Queens of the Stone Age - No One Knows", "Queen"));
+    TEST_ASSERT_FALSE(leads("Queen -Live", "Queen"));              // no space after the dash
+    TEST_ASSERT_FALSE(leads("Queen-Live", "Queen"));
+    TEST_ASSERT_FALSE(leads("Live - Queen", "Queen"));             // not at the start
+    TEST_ASSERT_FALSE(leads("Queen", "Queen"));                    // the same text: same()'s case
+    TEST_ASSERT_FALSE(leads("Queen - ", ""));
+    TEST_ASSERT_FALSE(leads(" - Radio Ga Ga", ""));
+    char a[32] = "Blink", al[32] = "";
+    MegaOpen::TrackFields::distinct("Blink-182 hits", a, al);
+    TEST_ASSERT_EQUAL_STRING("Blink", a);
+}
+
+// The firmware's street screen, row 2: the artist and the album by turns. With the
+// artist dropped as a repeat the row went empty every other turn.
+void test_the_street_rows_second_text_is_never_empty_while_there_is_one()
+{
+    using MegaOpen::TrackFields::second;
+    TEST_ASSERT_EQUAL_STRING("Queen", second("Queen", "The Works", false));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("Queen", "The Works", true));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("", "The Works", false));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("", "The Works", true));
+    TEST_ASSERT_EQUAL_STRING("Queen", second("Queen", "", true));
+    TEST_ASSERT_EQUAL_STRING("", second("", "", true));
+    // As the screen gets them: a title that says its artist, and an album.
+    char a[32] = "Queen", al[32] = "The Works";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a, al);
+    for (bool turn : {false, true}) TEST_ASSERT_EQUAL_STRING("The Works", second(a, al, turn));
+}
+
+void test_three_different_texts_stay_as_they_are()
+{
+    char a[32] = "Queen", al[32] = "A Night at the Opera";
+    MegaOpen::TrackFields::distinct("Bohemian Rhapsody", a, al);
+    TEST_ASSERT_EQUAL_STRING("Queen", a);
+    TEST_ASSERT_EQUAL_STRING("A Night at the Opera", al);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1268,5 +1371,12 @@ int main(int, char**)
     RUN_TEST(test_the_tape_never_runs_past_the_glass);
     RUN_TEST(test_classic_at_the_glass_width_keeps_the_clock_the_time_and_a_bar);
     RUN_TEST(test_the_clock_chain_takes_the_head_unit_as_a_source);
+    RUN_TEST(test_a_single_whose_album_is_its_title_keeps_the_title_only);
+    RUN_TEST(test_an_artist_or_album_that_repeats_another_row_is_dropped);
+    RUN_TEST(test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends);
+    RUN_TEST(test_three_different_texts_stay_as_they_are);
+    RUN_TEST(test_a_title_that_opens_with_its_artist_keeps_the_artist_in_the_title_only);
+    RUN_TEST(test_an_artists_name_inside_a_title_is_not_a_repeat);
+    RUN_TEST(test_the_street_rows_second_text_is_never_empty_while_there_is_one);
     return UNITY_END();
 }

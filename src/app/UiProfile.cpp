@@ -168,6 +168,13 @@ namespace App
                         }
                         return true;
                     }
+                    // The track's cover (the app's, UiMedia keeps it on g_pane). None:
+                    // no layer, so what the picture has under it shows (Screen::picture).
+                    if (!strcmp(s, "cover")) {
+                        const uint8_t* c = g_pane.cover();
+                        if (c) memcpy(out, c, MediaPane::BYTES);
+                        return c != nullptr;
+                    }
                     if (!strcmp(s, "beat")) {
                         S.beat.compose(out);
                         S.beatUsed = true;

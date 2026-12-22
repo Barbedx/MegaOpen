@@ -11,7 +11,7 @@ R"json({
    "mode": "street",
    "lines": [
     {
-     "text": "{media.artist} - {media.album}",
+     "text": "{media.sub}",
      "anim": "left",
      "stepMs": 1400
     },
@@ -44,7 +44,7 @@ R"json({
    "mode": "street",
    "lines": [
     {
-     "text": "{media.artist} - {media.album}",
+     "text": "{media.sub}",
      "anim": "left",
      "stepMs": 1400
     },
@@ -183,6 +183,10 @@ R"json({
      "layers": [
       {
        "src": "scene:tape"
+      },
+      {
+       "src": "scene:cover",
+       "blend": "copy"
       }
      ]
     },
@@ -270,6 +274,10 @@ R"json({
     "layers": [
      {
       "src": "scene:tape"
+     },
+     {
+      "src": "scene:cover",
+      "blend": "copy"
      }
     ]
    }

@@ -123,6 +123,8 @@ namespace MegaOpen
             _cover = bits ? _coverBits : nullptr;
         }
         bool hasCover() const { return _cover != nullptr; }
+        // The cover's BYTES, null without one: a screen profile's `scene:cover` layer.
+        const uint8_t* cover() const { return _cover; }
 
         // The G-meter's input, in milli-g, drawn as the force a driver feels:
         // a left turn pushes the dot right, braking up, speeding up down. Not

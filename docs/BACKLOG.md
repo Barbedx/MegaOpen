@@ -17,6 +17,56 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 — the media rows and the cover (fix/media-rows-and-cover).**
+  FIXED on the branch: (1) the same text on two rows: the built-in `box`
+  gives title / artist / album a row each and `street` «artist - album» over
+  the title, nothing compared them, and a profile's `left` line moves even
+  when it fits, so a single (album = title) ran its title twice
+  (`docs/screen-profiles.default.json`, `ScreenProfile.cpp` `placeholder`);
+  now `src/media/TrackFields.h` in `UiMedia.cpp`, `{media.sub}`. (2) the cover
+  on the glass: the car's screens are profiles (`[ui] screen profile:
+  street / street_progress / box / box_media_time`, boots 02151-02184), none
+  named `scene:cover`, and `UiProfile.cpp` `bits()` drew a `cover` scene on a
+  pane of its own that `setCover` never reached (only `g_pane`, `UiMedia.cpp`).
+  Left open, found on the way:
+  - Whether Spotify's session on the DUDU gives a bitmap at all is in no log:
+    Companion logged nothing of its media (its own log and the board's `[app]`
+    lines, 16-21.12), the board only `[media] source:`. The new lines say it
+    on the next drive; if the session gives only an address (`ART_URI`),
+    `MediaWatch` needs a loader, not written.
+  - Companion shows the cover only as the board's 48 × 48 one-bit picture
+    (`MediaBlock.kt`, `TrackRow.kt`, `MediaPage.kt`), a dark square without
+    one: the owner may have expected the colour cover there.
+  - A profile line with `anim: left` moves although its text fits the row
+    (`ScreenProfile.cpp` `animLine`: `L = n + pad + 3`, as the editor's
+    `modes.js`): «The Weeknd» runs on `street`. The editor's contract, so not
+    touched.
+  - The street screens have no cover: their picture carries the position's
+    tail (`scene:pos_tail`, OR-ed over the bottom rows), which a dithered
+    cover would make unreadable. The owner's call.
+  - TO DO before anyone runs `node tools/gen_screens.mjs`: it writes
+    `docs/screen-profiles.default.json` from `web/preview/profiles.js`
+    (feat/screen-editor), and the file was edited by hand here. Carry
+    `{media.sub}` and the `scene:cover` layers into `profiles.js` and the
+    editor (with `resolve`'s rule for a « - » at a line's end after an empty
+    `{media.*}`), then regenerate `test/test_screens/vectors.h`; else the
+    generator wipes them.
+  - The firmware's own street row 2 (`UiTask.cpp`, the branch with no
+    profile) turns from the artist to the album by `now - s_lineSinceMs`,
+    and the turn itself changes `s_lineSrc`, which resets `s_lineSinceMs`:
+    the album shows for one pass and the artist is back. Read in the code,
+    not seen on glass (a board with its built-in profiles redraws `street`
+    through the profile). Only the empty-row case was fixed here
+    (`TrackFields::second`).
+  - `test/test_screens/vectors.h` holds the `default …` cases of the built-in
+    file as it was (they carry their own file text, the test passes); the
+    editor (`web/preview`, `feat/screen-editor`, not in this checkout) does
+    not know `{media.sub}` nor the cover layer's "no cover, no layer" yet:
+    its `signals.js`, `modes.js` and `profiles.js` need the same, then
+    `tools/screen_vectors.mjs` again.
+  - `mo-4580/config/settings.json` in megaopen-logs is of fw 1.23.4 (2.0
+    boards no longer upload it): stale, misleading in a review.
+
 - **2026-12-21 — 0x215 carries the alternator, and it is live; the note «DF
   100 % / rotor 12.04 A is its unregulated value» is wrong (#515).** X84
   matrix (`../ddt-db/ecu.zip`, `v84.05.json`, frame `0215`
@@ -4028,3 +4078,13 @@ starts after them. Newest at the bottom.
   and `21A0`; `hu-851907` 16-20.12 for the `poll: blk_engine codes` lines.
   Found: the Findings entry of 2026-12-21. Not read: `bb/*.bin`, 0x215, the
   drives after 2026-12-20 16:35. Next: the first drive after that.
+- **2026-12-22** (the media rows and the cover; a blobless clone at `8b778fa`,
+  last push 2026-12-21 20:16). `mo-4580` `boot-02150` .. `02184`: every
+  `log-*.txt` grepped for `[media]`, `[ui]`, `splash`, `[app]`, `art`,
+  `cover` (found: only `[media] source:` / `hu frames`, and which screens
+  were up); `hu-851907` 16-21.12, every run's `log-*.txt` grepped for media,
+  cover, track, spotify (found: nothing, Companion logged none of it);
+  `config/settings.json`, `app.json`. Not read: the CAN rings, `bb/*.bin`,
+  GPS, the lines of other tags. Not a fault review. Next for this topic: the
+  first drive with the branch's builds, the `media:` and `[media] track` /
+  `cover` lines.

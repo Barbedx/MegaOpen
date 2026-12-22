@@ -435,6 +435,14 @@ namespace MegaOpen
                 if (!strcmp(name, "clock")) { out.utf8(ctx.clock && *ctx.clock ? ctx.clock : "--"); return true; }
                 if (!strncmp(name, "media.", 6)) {
                     const char* f = name + 6;
+                    // The row beside the title: "artist - album", or the one there is.
+                    if (!strcmp(f, "sub")) {
+                        const bool a = ctx.artist && *ctx.artist, al = ctx.album && *ctx.album;
+                        if (a) out.utf8(ctx.artist);
+                        if (a && al) out.ascii(" - ");
+                        if (al) out.utf8(ctx.album);
+                        return true;
+                    }
                     const char* v = !strcmp(f, "title") ? ctx.title : !strcmp(f, "artist") ? ctx.artist
                                   : !strcmp(f, "album") ? ctx.album : !strcmp(f, "pos") ? ctx.pos
                                   : !strcmp(f, "dur") ? ctx.dur : nullptr;
@@ -660,6 +668,7 @@ namespace MegaOpen
             Units& in = w->in;
             units(text, in);
             out.n = 0;
+            bool emptyMedia = false;   // a {media.*} that came out empty
             for (uint16_t i = 0; i < in.n;) {
                 // /\{([a-z_][a-z0-9_.]*)(?::([a-z0-9]+))?\}/
                 if (in.c[i] == '{' && i + 1 < in.n && nameStart(in.c[i + 1])) {
@@ -677,13 +686,36 @@ namespace MegaOpen
                     form[nf] = 0;
                     if (j < in.n && in.c[j] == '}') {
                         // the whole placeholder is in.c[i..j]
+                        const uint16_t was = out.n;
                         if (!fits || !placeholder(name, form, width, ctx, out))
                             out.append(in, i, j + 1);
+                        else if (out.n == was && !strncmp(name, "media.", 6))
+                            emptyMedia = true;
                         i = j + 1;
                         continue;
                     }
                 }
                 out.push(in.c[i++]);
+            }
+            // "{media.artist} - {media.album}" with one of them empty: no " - " left at
+            // an end of the line (the board's own; the editor keeps it: screen-profile-2.md §5).
+            if (emptyMedia) {
+                uint16_t a = 0, b = out.n;
+                while (a < b && out.c[a] == ' ') ++a;
+                if (a + 1 < b && out.c[a] == '-' && out.c[a + 1] == ' ') {
+                    a += 2;
+                    while (a < b && out.c[a] == ' ') ++a;
+                    for (uint16_t k = a; k < b; ++k) out.c[k - a] = out.c[k];
+                    out.n = b = (uint16_t)(b - a);
+                } else if (a == b - 1 && out.c[a] == '-') {
+                    out.n = b = 0;                              // the separator alone
+                }
+                while (b && out.c[b - 1] == ' ') --b;
+                if (b >= 2 && out.c[b - 1] == '-' && out.c[b - 2] == ' ') {
+                    b -= 2;
+                    while (b && out.c[b - 1] == ' ') --b;
+                    out.n = b;
+                }
             }
         }
 
@@ -1008,7 +1040,11 @@ namespace MegaOpen
                     TilePane::draw(tl, l.nTiles, mine);
                     src = mine;
                 } else if (!l.raw) {
-                    if (!bits || !bits(user, l.src, t, mine)) memset(mine, 0, BITMAP);
+                    if (!bits || !bits(user, l.src, t, mine)) {
+                        // The cover over a picture: no cover, no layer (the picture stays).
+                        if (i && !strcmp(l.src, "scene:cover")) continue;
+                        memset(mine, 0, BITMAP);
+                    }
                     src = mine;
                 }
                 for (uint16_t k = 0; k < BITMAP; ++k) {

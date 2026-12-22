@@ -21,6 +21,7 @@
 #include "display/ScreenProfile.h"
 #include "display/ScreenPictures.h"
 #include "display/ScreenRedraws.h"
+#include "media/TrackFields.h"
 #include "cfg/Settings.h"
 #include "vectors.h"
 
@@ -490,6 +491,153 @@ void test_every_builtin_firmware_screen_is_redrawn()
     TEST_ASSERT_FALSE(ScreenRedraws::has("music"));          // a reference, not redrawn
 }
 
+// ---- the media screens: no two rows the same, the cover (owner, 2026-12-22) ----
+namespace
+{
+    std::string utf8Of(const Screen::Units& u)
+    {
+        static Screen::Calls c;
+        c.used = 0;
+        std::string s = c.text(u);
+        while (!s.empty() && s.back() == ' ') s.pop_back();
+        while (!s.empty() && s.front() == ' ') s.erase(0, 1);
+        return s;
+    }
+    // A built-in profile's lines for a track as UiMedia hands it over
+    // (TrackFields::distinct first), each whole (before its animation window).
+    std::vector<std::string> linesOf(const char* id, const char* title, const char* artist, const char* album)
+    {
+        static const char kFile[] =
+#include "display/ScreenDefaults.inc"
+            ;
+        JsonDocument doc;
+        TEST_ASSERT_FALSE(deserializeJson(doc, kFile));
+        static Screen::Profile p;
+        TEST_ASSERT_TRUE_MESSAGE(Screen::load(doc.as<JsonVariantConst>(), id, p), id);
+        char a[64], al[64];
+        snprintf(a, sizeof(a), "%s", artist);
+        snprintf(al, sizeof(al), "%s", album);
+        TrackFields::distinct(title, a, al);
+        Screen::Ctx c;
+        c.title = title; c.artist = a; c.album = al; c.pos = "1:23"; c.dur = "3:45";
+        std::vector<std::string> out;
+        static Screen::Units u;
+        for (uint8_t i = 0; i < p.nLines; ++i) {
+            Screen::resolve(p.lines[i].text, 15, c, u);
+            out.push_back(utf8Of(u));
+        }
+        return out;
+    }
+}
+
+// The fault: a single (album = title) ran its title on two rows of `box`, and
+// `street` ran "artist - title" over "title". Every built-in media screen,
+// every way a player repeats itself: no text on two rows, no row that is a
+// bare separator.
+static void test_no_built_in_media_screen_says_a_text_on_two_rows()
+{
+    struct Track { const char* t; const char* a; const char* al; };
+    const Track tracks[] = {
+        {"Sudno", "Molchat Doma", "Sudno"},             // a single
+        {"Radio ROKS", "Radio ROKS", ""},                // a radio app
+        {"Episode 12", "The Show", "The Show"},          // a podcast
+        {"Intro", "Intro", "Intro"},
+        {"Track 7", "", "Track 7"},                      // no artist, the album repeats the title
+        {"Only a title", "", ""},                        // the head unit's own player
+        {"Queen - Radio Ga Ga", "Queen", "The Works"},   // Bluetooth / radio: the title says its artist
+        {"Queen - Radio Ga Ga", "Queen", ""},
+        {"Queen - Radio Ga Ga", "Queen", "Radio Ga Ga"}, // and the album is the track
+        {"Bohemian Rhapsody", "Queen", "A Night at the Opera"},
+    };
+    for (const char* id : {"street", "street_progress", "box", "box_media_time"}) {
+        for (const Track& k : tracks) {
+            const std::vector<std::string> L = linesOf(id, k.t, k.a, k.al);
+            char m[96];
+            snprintf(m, sizeof(m), "%s / %s", id, k.t);
+            for (size_t i = 0; i < L.size(); ++i) {
+                TEST_ASSERT_TRUE_MESSAGE(L[i] != "-" && L[i].rfind("- ", 0) != 0, m);              // no " - " left over
+                TEST_ASSERT_TRUE_MESSAGE(L[i].size() < 2 || L[i].compare(L[i].size() - 2, 2, " -") != 0, m);
+                for (size_t j = i + 1; j < L.size(); ++j) {
+                    if (L[i].empty() || L[j].empty()) continue;
+                    TEST_ASSERT_TRUE_MESSAGE(L[i] != L[j], m);
+                    // nor one row's text whole inside another ("Artist - Sudno" over "Sudno")
+                    TEST_ASSERT_TRUE_MESSAGE(L[i].find(L[j]) == std::string::npos && L[j].find(L[i]) == std::string::npos, m);
+                }
+            }
+        }
+    }
+    // What is left is what the track has.
+    const std::vector<std::string> single = linesOf("box", "Sudno", "Molchat Doma", "Sudno");
+    TEST_ASSERT_EQUAL_STRING("Sudno", single[0].c_str());
+    TEST_ASSERT_EQUAL_STRING("Molchat Doma", single[1].c_str());
+    TEST_ASSERT_EQUAL_STRING("", single[2].c_str());
+    const std::vector<std::string> full = linesOf("street", "Bohemian Rhapsody", "Queen", "A Night at the Opera");
+    TEST_ASSERT_EQUAL_STRING("Queen - A Night at the Opera", full[0].c_str());
+    TEST_ASSERT_EQUAL_STRING("Bohemian Rhapsody", full[1].c_str());
+    TEST_ASSERT_EQUAL_STRING("Molchat Doma", linesOf("street", "Sudno", "Molchat Doma", "Sudno")[0].c_str());
+    TEST_ASSERT_EQUAL_STRING("", linesOf("street", "Only a title", "", "")[0].c_str());
+}
+
+// A profile of the owner's own with "{media.artist} - {media.album}": an empty
+// field leaves no separator at an end of the line. Other text is not touched.
+static void test_an_empty_media_field_leaves_no_separator_at_the_lines_end()
+{
+    static Screen::Units u;
+    auto line = [&](const char* text, const char* artist, const char* album) {
+        Screen::Ctx c;
+        c.title = "Track"; c.artist = artist; c.album = album;
+        Screen::resolve(text, 15, c, u);
+        static Screen::Calls k;
+        k.used = 0;
+        return std::string(k.text(u));
+    };
+    TEST_ASSERT_EQUAL_STRING("Album", line("{media.artist} - {media.album}", "", "Album").c_str());
+    TEST_ASSERT_EQUAL_STRING("Artist", line("{media.artist} - {media.album}", "Artist", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("", line("{media.artist} - {media.album}", "", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("Artist - Album", line("{media.artist} - {media.album}", "Artist", "Album").c_str());
+    // Nothing of media empty: a dash at an end is the author's.
+    TEST_ASSERT_EQUAL_STRING("- Artist -", line("- {media.artist} -", "Artist", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("-5 Album", line("-5 {media.album}{media.artist}", "", "Album").c_str());
+}
+
+// `scene:cover` over a picture: the cover while the track has one, else the
+// picture under it (not a dark pane). The box screens carry it by default.
+namespace
+{
+    bool s_haveCover = false;
+    bool coverBits(void*, const char* src, uint32_t, uint8_t* out)
+    {
+        if (!strcmp(src, "scene:cover")) {
+            if (s_haveCover) memset(out, 0xC3, Screen::BITMAP);
+            return s_haveCover;
+        }
+        memset(out, 0x18, Screen::BITMAP);      // any other layer: the scene under it
+        return true;
+    }
+}
+static void test_the_box_screens_show_the_cover_when_the_track_has_one()
+{
+    static const char kFile[] =
+#include "display/ScreenDefaults.inc"
+        ;
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, kFile));
+    static Screen::Profile p;
+    Screen::Ctx c;
+    uint8_t bmp[Screen::BITMAP];
+    for (const char* id : {"box", "box_media_time"}) {
+        TEST_ASSERT_TRUE(Screen::load(doc.as<JsonVariantConst>(), id, p));
+        const Screen::Picture& first = Screen::pictureOf(p, 0);   // the one a new screen starts with
+        s_haveCover = true;
+        Screen::picture(first, 0, c, coverBits, nullptr, bmp);
+        for (uint16_t i = 0; i < Screen::BITMAP; ++i) TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xC3, bmp[i], id);
+        s_haveCover = false;
+        Screen::picture(first, 0, c, coverBits, nullptr, bmp);
+        for (uint16_t i = 0; i < Screen::BITMAP; ++i) TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x18, bmp[i], id);
+        TEST_ASSERT_TRUE(Screen::moving(first));                  // made again every pictureMs: a cover that comes late shows
+    }
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -502,5 +650,8 @@ int main(int, char**)
     RUN_TEST(test_our_still_pictures_are_the_editors);
     RUN_TEST(test_every_profile_gives_the_editors_frames);
     RUN_TEST(test_every_builtin_firmware_screen_is_redrawn);
+    RUN_TEST(test_no_built_in_media_screen_says_a_text_on_two_rows);
+    RUN_TEST(test_an_empty_media_field_leaves_no_separator_at_the_lines_end);
+    RUN_TEST(test_the_box_screens_show_the_cover_when_the_track_has_one);
     return UNITY_END();
 }

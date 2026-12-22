@@ -18,6 +18,7 @@
 #include "../media/HuMediaSource.h"
 #include "../media/AppMediaSource.h"
 #include "../media/AppBeat.h"
+#include "../media/TrackFields.h"
 #include "../utils/LogBus.h"
 #include "../ui/SignalText.h"
 #include "../vehicle/VehicleState.h"
@@ -917,11 +918,10 @@ namespace App
                     MegaOpen::PaneText::twoRows(r1, r2, line);
                 } else if (lineOn && streetMode) {
                     const char* t = g_media3.title();
-                    const char* a = g_media3.artist();
-                    // Row 2 takes turns: the artist, then the album (when there is one).
-                    if (g_media3.album()[0] &&
-                        ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2)
-                        a = g_media3.album();
+                    // Row 2 takes turns: the artist, then the album; the one there is, alone.
+                    const char* a = MegaOpen::TrackFields::second(
+                        g_media3.artist(), g_media3.album(),
+                        ((now - s_lineSinceMs) / (2 * MegaOpen::PaneText::PAGE_MS)) % 2);
                     if (!strcmp(t, "---")) t = "";     // the head unit's placeholder
                     char src[sizeof(s_lineSrc)];
                     snprintf(src, sizeof(src), "%s\n%s", t, a);

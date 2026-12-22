@@ -39,6 +39,9 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
     private val _diag = MutableStateFlow(MediaDiag())
     /** For the «Музика з планшета» block: access, listener, sessions, the last track. */
     val diag: StateFlow<MediaDiag> = _diag
+    /** The app's log (BoardLog.say): a line a track, with what became of its cover. */
+    var log: (String) -> Unit = {}
+    private var said = ""
 
     /** [MediaListener]'s binding: the system calls it once the access is on and it is bound. */
     fun listenerConnected(on: Boolean) {
@@ -112,8 +115,10 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
         if (c == null) { _now.value = null; return }
         val md = c.metadata
         val st = c.playbackState
-        val art = md?.let { it.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON) }
+        val artKey = md?.let { m -> BITMAP_KEYS.firstOrNull { m.getBitmap(it) != null } }
+        val art = artKey?.let { md.getBitmap(it) }
+        val artText = if (art != null) "${shortKey(artKey)} ${art.width}x${art.height}" else ""
+        val uris = md?.let { m -> URI_KEYS.filter { !m.getString(it).isNullOrEmpty() }.map(::shortKey) }.orEmpty()
         val base = NowPlaying(
             app = label(c.packageName), pkg = c.packageName,
             title = md?.text(MediaMetadata.METADATA_KEY_TITLE) ?: md?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty(),
@@ -130,13 +135,22 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
             _diag.value = _diag.value.copy(lastTrack = MediaDiag.trackText(base), lastAtMs = System.currentTimeMillis(),
                 positionMs = base.positionMs, durationMs = base.durationMs)
         val known = coverOf?.takeIf { art != null && it.first === art }?.second
-        if (art == null || known != null) { _now.value = base.copy(cover = known); return }
+        if (art == null || known != null) { publish(base.copy(cover = known), artText, uris); return }
         job = scope.launch {
             val cover = withContext(Dispatchers.Default) { coverFrom(art) }
             if (cover != null) coverOf = art to cover
-            _now.value = base.copy(cover = cover)
+            publish(base.copy(cover = cover), artText, uris)
         }
     }
+
+    private fun publish(np: NowPlaying, artText: String, uris: List<String>) {
+        _now.value = np
+        if (np.title.isEmpty() && np.artist.isEmpty()) return
+        val line = MediaDiag.trackLine(np, artText, uris)
+        if (line != said) { said = line; log(line) }
+    }
+
+    private fun shortKey(key: String) = key.removePrefix("android.media.metadata.")
 
     private fun MediaMetadata.text(key: String): String? = getString(key)?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -159,6 +173,10 @@ class MediaWatch(private val ctx: Context, private val scope: CoroutineScope) {
 
     private companion object {
         const val TAG = "MediaWatch"
+        val BITMAP_KEYS = listOf(MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_ALBUM_ART,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val URI_KEYS = listOf(MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
         val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING,
             PlaybackState.STATE_FAST_FORWARDING, PlaybackState.STATE_REWINDING,
             PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
