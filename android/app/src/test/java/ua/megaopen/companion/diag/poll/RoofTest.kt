@@ -227,7 +227,7 @@ class RoofTest {
             assertEquals(listOf("Precond 4: Runtime Hydraulic Pump OK"), Roof.read(0, emptyList(), mapOf(Roof.CONDITIONS to DdtAsset.bytes("610F1F0F7F02")), emptyMap(), file.reads).unmet)
             assertEquals(listOf("Precond 4: Rollo closed"), r.unmet)
             assertEquals(3, r.mode); assertEquals(7, r.cycles)
-            withTimeout(5_000) { while (said.none { it.startsWith("poll: blk_roof codes") }) kotlinx.coroutines.delay(20) }
+            withTimeout(5_000) { while (listOf("codes", "read:").any { w -> said.toList().none { it.startsWith("poll: blk_roof $w") } }) kotlinx.coroutines.delay(20) }
             assertTrue(said.toString(), "poll: blk_roof read: cycles without error 7, mode можна закрити, global error no, conditions not met: шторка багажника не закрита, raw 210F: 610F1F0F7F01, raw 2104: ${general("00", "03", "0007")}" in said)
             assertTrue(said.toString(), "poll: blk_roof codes 1, now 1: 90A1 DF024 Вимикач «дах замкнений» (60)" in said)
             kotlinx.coroutines.delay(300)
