@@ -329,7 +329,6 @@ describe('what a background reader of the faults gets (CarEcu.poll)', () => {
     expect(Object.keys(p.names).sort()).toEqual(Object.keys(def.faults).filter((c) => /^[0-9A-F]{4}$/.test(c)).sort());
     const f = def.faults['0101'];
     expect(p.names['0101']).toBe(`${f.codeMR} ${f.label}`.trim());
-    expect(pollData({ info: { stdType: 'UDS' }, faults: {} }, 'UK').dtcReq).toBe('1902AF');
-    expect(pollData({ info: { stdType: 'FAILFLAG' }, faults: { X: { code: 'DF012', codeMR: 'DF012', label: 'L' } } }, 'UK')).toEqual({ title: '', dtcReq: '', lang: 'UK', names: {} });
+    expect(pollData({ info: { stdType: 'UDS' }, faults: {}, mnemonics: {} }, 'UK').dtcReq).toBe('1902AF');
   });
 });

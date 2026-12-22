@@ -713,7 +713,7 @@ class PollClientsTest {
         val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.configure(true, 60_000L, 0, sink) }
         assertNull(roof.due(0)); assertTrue(!roof.present)
         // the UCH's scan names no faults request (pyren's FAILFLAG): its DDT file's `17FF00` is asked
-        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745]!!.copy(flags = null) }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)
         assertTrue(uch.present); assertEquals("17FF00", uch.due(0)!!.hex)
         val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.configure(true, 60_000L, 0, sink); it.soon(0) }

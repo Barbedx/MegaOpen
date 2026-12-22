@@ -675,6 +675,10 @@ class EngineWatchClient(
  * one request until it answers. A new code in a block whose DDT file has a freeze frame
  * ([Blocks.Def.freeze]) is followed by `12 00 04 <code>`, once per code, in the same pass ([onFreeze]; the frames are in the CAN ring).
  *
+ * A block pyren reads by flags ([CarFile.Block.flags], the UCH) is asked for them before its codes, in the
+ * same pass, and each flag set is a code of the read like any other (a status of 0x60 there now, 0x40
+ * stored); a code that repeats a flag is left out ([Flags.repeats]).
+ *
  * A block with reads of its own ([Blocks.Def.more], the roof) gets them after its codes, those its DDT
  * file denies outside a session after a `10 C0`; one refused or silent is told ([missed]), not retried.
  *
@@ -718,6 +722,10 @@ class BlockClient(
     private var ses = false
     /** The pass's `10 C0` was answered. */
     private var opened = false
+    /** The pass's flags requests still to ask (null: not begun), the one asked, the positive replies. */
+    private var flagWant: ArrayDeque<String>? = null
+    private var flagOut: DiagReq? = null
+    private val flagGot = HashMap<String, ByteArray>()
     /** The codes whose freeze frame is still to ask this pass, and the one asked. */
     private val freezeWant = ArrayDeque<String>()
     private var freezeOut: DiagReq? = null
@@ -745,7 +753,8 @@ class BlockClient(
 
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
-    override val dtc get() = count
+    /** A block that does not answer now is not one with no faults: its last 0 is not said again. */
+    override val dtc get() = count.takeUnless { it == 0 && (state == "backoff" || state == "refused") }
     override val dtcNow get() = nowCount
     override val dtcNowLong get() = nowLong
     /** Since when each code has been there now in every read (a read without it forgets it). */
@@ -767,7 +776,7 @@ class BlockClient(
         ses = false; opened = false; codes = emptyList(); statuses = emptyList(); seen = emptyList()
         armed = false
         freezeWant.clear(); freezeOut = null; freezeAsked.clear(); reads = 0
-        moreWant.clear(); moreOut = null
+        moreWant.clear(); moreOut = null; flagsOver()
         engine?.reset()
     }
 
@@ -785,7 +794,7 @@ class BlockClient(
     /** The engine runs: a block read by event is left alone until the next event. */
     fun rest() {
         if (!byEvent) return
-        armed = false; opened = false; freezeOut = null; freezeWant.clear()
+        armed = false; opened = false; freezeOut = null; freezeWant.clear(); flagsOver()
         if (moreWant.isNotEmpty()) { moreWant.forEach { missed[it] = "the engine runs" }; moreWant.clear(); moreOut = null; onMore() }
         if (on && state != "off") state = "idle"
     }
@@ -824,7 +833,31 @@ class BlockClient(
             return DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(m)!!).also { moreOut = it }
         }
         // the identities' switch is read each time: switched on, the 21 80 is asked at the next turn
-        return if (identDone || !idsOk()) codesReq else ident
+        return if (identDone || !idsOk()) flagReq() ?: codesReq else ident
+    }
+
+    /** The next of the pass's flags requests, null: none left (or the block has none). */
+    private fun flagReq(): DiagReq? {
+        flagOut?.let { return it }
+        val want = flagWant ?: ArrayDeque(block()?.flags?.requests(def.tx).orEmpty()).also { flagWant = it }
+        return want.firstOrNull()?.let { DiagReq(def.tx, ua.megaopen.companion.diag.ObdReq.hexBytes(it)!!) }?.also { flagOut = it }
+    }
+
+    private fun flagsOver() { flagWant = null; flagOut = null; flagGot.clear() }
+
+    /**
+     * The faults of a read: the flags set, then the list's codes that repeat none. [whole] false: a flag was not
+     * read; it stays as the read before had it, and an empty list is then not "no faults".
+     */
+    private class Faults(val codes: List<String>, val statuses: List<Int>, val whole: Boolean)
+
+    private fun withFlags(list: List<String>, st: List<Int>): Faults {
+        val flags = block()?.flags ?: return Faults(list, st, true)
+        val r = flags.read(def.tx, flagGot)
+        val was = codes.indices.filter { codes[it] in r.unknown }
+        val out = r.hits.map { it.code to if (it.now) 0x60 else 0x40 } + was.map { codes[it] to statuses[it] } +
+            list.indices.map { list[it] to st[it] }.filterNot { (c, s) -> flags.repeats(c, CarReads.dtcPresent(s, false), list, r.hits) }
+        return Faults(out.map { it.first }, out.map { it.second }, r.unknown.isEmpty())
     }
 
     /** `12 00 04 <code>`: DDT's ReadFreezeFrame (FFN 0, by the code in bytes 4-5). */
@@ -851,6 +884,14 @@ class BlockClient(
         if (req === open && moreWant.isNotEmpty() && replyTo(r, 0x10) == null) { moreDone(r, now); return }
         // again, after its 10 C0
         if (req !== open && !ses && wantsSession(r)) { ses = true; lastWhy = why(r); return }
+        if (req === flagOut) {
+            // a refusal is that flag not read; a silence leaves the rest of them, the codes say if the block is there
+            flagOut = null
+            val q = flagWant!!.removeFirst()
+            replyTo(r, req.bytes[0].toInt() and 0xFF, req.bytes[1].toInt() and 0xFF)?.let { flagGot[q] = it }
+            if (r is DiagReply.Timeout) flagWant!!.clear()
+            return
+        }
         if (r is DiagReply.Timeout) { later(now, r); return }
         if (req === open) {
             if (replyTo(r, 0x10) != null) opened = true else later(now, r)
@@ -871,13 +912,16 @@ class BlockClient(
             return
         }
         val b = replyTo(r, codesReq.bytes[0].toInt() and 0xFF)
-        val list = b?.let { CarReads.dtcCodes(it) }
-        if (b != null && list != null) {
+        val read = b?.let { CarReads.dtcCodes(it) }
+        if (b != null && read != null) {
             // the codes, not the records: S3000's 0638 comes as up to three records, one a status (mo-4580, 2026-12-20)
-            val st = CarReads.dtcStatuses(b) ?: emptyList()
+            val f = withFlags(read, CarReads.dtcStatuses(b) ?: emptyList())
+            flagsOver()
+            val list = f.codes
+            val st = f.statuses
             val uds = (b[0].toInt() and 0xFF) == 0x59
             val n = list.distinct().size
-            ok(now); slow = 0; count = n; sig.put(def.signal, n)
+            ok(now); slow = 0; count = n.takeIf { it > 0 || f.whole }; sig.put(def.signal, count)
             val present = list.indices.filter { st.getOrNull(it)?.let { s -> CarReads.dtcPresent(s, uds) } == true }.map { list[it] }.toSet()
             nowCount = present.size
             // the time a code is there because the engine does not run is not counted
@@ -886,7 +930,7 @@ class BlockClient(
             for (c in counted) presentSince.putIfAbsent(c, now)
             nowLong = presentSince.values.count { now - it >= LONG_MS }
             seen = list.distinct().map { c -> Seen(c, c in present, presentSince[c]?.let { now - it >= LONG_MS } == true) }
-            if (def.freeze) for (c in list.distinct()) if (freezeAsked.add(c) && freezeWant.size < FREEZE_MAX) freezeWant.addLast(c)
+            if (def.freeze) for (c in read.distinct()) if (freezeAsked.add(c) && freezeWant.size < FREEZE_MAX) freezeWant.addLast(c)
             codes = list
             statuses = st
             readAt = System.currentTimeMillis()
@@ -909,7 +953,7 @@ class BlockClient(
     /** A refusal or a silence: the pass is over and the next comes later, doubled each time ([SLOW_MAX_MS] at most). */
     private fun later(now: Long, r: DiagReply) {
         lastWhy = why(r)
-        opened = false; freezeOut = null; freezeWant.clear()
+        opened = false; freezeOut = null; freezeWant.clear(); flagsOver()
         if (!def.keep && slow < SLOW_STEPS) slow++      // the engine keeps its interval: it is silent while it starts
         nextAt = now + minOf((if (byEvent) EVENT_RETRY_MS else intervalMs) shl slow, maxOf(SLOW_MAX_MS, intervalMs))
         state = if (r is DiagReply.Refused) "refused" else "backoff"
@@ -936,6 +980,7 @@ class BlockClient(
 
     /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur»). */
     fun name(c: String): String? {
+        block()?.flags?.name(c)?.let { return it }
         val car = block()?.names?.get(c)?.ifBlank { null }
         if (car != null && def.more.isEmpty()) return car
         val ddt = ddtName(c)

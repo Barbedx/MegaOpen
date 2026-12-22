@@ -235,6 +235,7 @@ by its identification, reads the code count. Its result is the car. `car.json`:
   "blocks": [ { "key": "abs", "name": "ABS/ESP", "tx": "740", "rx": "760",
                 "session": "10C0",            // "" : default session
                 "dtcReq": "17FF00", "dtcFormat": "A",   // A: 3 bytes a code; B: 4 (UDS, 1902AF)
+                "flags": { ... },   // a FAILFLAG block (the UCH): its faults as bits and formulas, src/diag/flags.ts
                 "dtc": { "5001": "Wheel speed sensor front left", ... } } ] }
 ```
 

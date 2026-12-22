@@ -4,6 +4,8 @@
  */
 import type { Command, DataRef, EcuDef, Fault, Mnemonic, Service } from '../db/ecuDef.ts';
 import { evalFormula, mnemonicHex, type ValueSource } from '../db/values.ts';
+import { BoardRefused } from './boardLink.ts';
+import { FLAGS_OF, UNIQUE } from './flags.ts';
 import { isPositive, negativeText, type DiagLink } from './link.ts';
 import { dtcRequest, faultRecords, type FaultRecord } from './scan.ts';
 
@@ -31,35 +33,11 @@ export interface FaultList {
   hits: FaultHit[];
   /** What was not read, '' everything was. */
   warning: string;
+  /** The flags not asked for: their reply holds the key's secrets, which the host refuses to read. */
+  withheld: string[];
   /** Codes of the list that repeat a flag's row ([repeats]), with their status: `9500 4E`. */
   same: string[];
 }
-
-/**
- * The UCH's codes (`17FF00`) and the flags that tell the same fault, by the devices of its DDT files:
- * `UCH_84_J84_03_60` and `UCH_84_0B_xx_serie` list a code per fault. 9501 (INJ) has no flag in the base.
- */
-const FLAGS_OF: Record<string, string[]> = {
-  '9500': ['DF001'],
-  '9502': ['DF011'],
-  '9503': ['DF010'],
-  '9504': ['DF013'],
-  '9505': ['DF012'],
-  '9506': ['DF014'],
-  '9507': ['DF003'],
-  '9508': ['DF004'],
-  '9509': ['DF015'],
-  '950A': ['DF005'],
-  '950D': ['DF020', 'DF021', 'DF022', 'DF023', 'DF024', 'DF025', 'DF026', 'DF032', 'DF033', 'DF034', 'DF035'],
-  '950E': ['DF027'],
-  '9209': ['DF002', 'DF029', 'DF030', 'DF147'],
-};
-
-/**
- * What 9500 alone stands for: `UCH_84_J84_05_00`'s and `UCH_84P2_85`'s «UCH DTC unique», one code for these
- * flags. Not the cards' batteries (DF005) nor the tyres' sensors, which that device does not list.
- */
-const UNIQUE = [...Object.entries(FLAGS_OF).flatMap(([c, f]) => (c === '950A' ? [] : f)), 'DF031', 'DF072', 'DF073', 'DF074', 'DF075'];
 
 /**
  * Whether the code [h] of the list `codes` tells a fault the flags already show. A code there now with
@@ -78,6 +56,18 @@ export interface CodeInfo {
   /** The status' failure type in words, '' none. */
   kind: string;
   note: string;
+}
+
+/** The host's refusal of a read whose reply holds the key's secrets (Companion's KeySecrets). */
+const KEY_SECRET = 'key_secret';
+
+/**
+ * What a block's row in a list says of [l]: the different codes on its page, and how many of them are there
+ * now and a fault as they stand. '?': nothing found, but not everything was read.
+ */
+export function faultCount(l: FaultList): { dtc: string; dtcNow: number } {
+  const codes = (h: FaultHit[]) => new Set(h.map((x) => x.fault.code)).size;
+  return { dtc: l.hits.length === 0 && l.warning ? '?' : String(codes(l.hits)), dtcNow: codes(l.hits.filter((x) => x.present && !x.note)) };
 }
 
 const CUT = 'Відповідь блока неповна: частини кодів тут немає.';
@@ -268,7 +258,21 @@ export class EcuSession {
     return m;
   }
 
+  /** The requests the host refused for the key's secrets. */
+  private readonly secret = new Set<string>();
+
   private async mnemonic(name: string): Promise<string | null> {
+    try {
+      return await this.readMnemonic(name);
+    } catch (e) {
+      // One read the host never lets out must not take the rest of the page with it.
+      if (!(e instanceof BoardRefused && e.code === KEY_SECRET)) throw e;
+      this.secret.add(name);
+      return null;
+    }
+  }
+
+  private async readMnemonic(name: string): Promise<string | null> {
     const base = this.def.mnemonics[name];
     if (!base) return null;
     const m = this.resolve(base);
@@ -469,7 +473,8 @@ export class EcuSession {
         const h = this.hit(fault, fault.code, '', (n) => values.get(n) ?? '00', true);
         if (h) out.push(h);
       }
-      const unread = [...values.values()].filter((v) => v === null).length;
+      const unread = [...values].filter(([n, v]) => v === null && !this.secret.has(n)).length;
+      const withheld = faults.filter((f) => [...f.mnemos, ...f.infoPeriodMnemos].some((n) => this.secret.has(n))).map((f) => f.code);
       const warnings = unread ? [`Не прочитано ознак несправностей: ${unread} із ${values.size}.`] : [];
       const same: string[] = [];
       let listed = false;
@@ -489,8 +494,8 @@ export class EcuSession {
           warnings.push(`Список кодів не прочитано: ${(e as Error).message}.`);
         }
       }
-      if (!listed && unread === values.size) throw new Error('блок не віддав жодної ознаки несправностей');
-      return { hits: out, warning: warnings.join(' '), same };
+      if (!listed && [...values.values()].every((v) => v === null)) throw new Error('блок не віддав жодної ознаки несправностей');
+      return { hits: out, warning: warnings.join(' '), withheld, same };
     }
 
     const m = this.def.mnemonics[this.def.dtcMnemo];
@@ -501,7 +506,7 @@ export class EcuSession {
       if (services.length === 0) rsp = await this.link.request(dtcRequest(type), { cache: false });
     });
     const l = this.listed(type, rsp);
-    return { hits: l.hits, warning: l.whole ? '' : CUT, same: [] };
+    return { hits: l.hits, warning: l.whole ? '' : CUT, withheld: [], same: [] };
   }
 
   // --- commands -------------------------------------------------------------------------

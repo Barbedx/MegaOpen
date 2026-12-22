@@ -31,15 +31,22 @@ where.
   while it runs** (hu-851907, see «Log reviews»): normal, the alternator does
   not charge. Companion does not count it as present with the engine stopped
   (`FaultWords.atRest`; only this code).
-- **2026-12-22 — The UCH's block-list row has no code count.** 10019 / 10058
-  are FAILFLAG files (faults as flags, no `17 FF 00` in the base), so the scan
-  has nothing to count; the page asks `17 FF 00` for them on opening. Its codes
-  tell the same faults as the flags: `UCH_84_J84_05_00` and `UCH_84P2_85` have
-  one code, 9500 «UCH DTC unique», for all of them, `UCH_84_J84_03_60` a code
-  per fault (9501..950E, 9209). A code a flag explains is named under the list,
-  not a second row (`FLAGS_OF`, `session.ts`). Not seen on the car: every read
-  of 22.12 gave 0 codes, and its soft 0450 is between those files. The overview
-  counts the list, the page the flags, so for the UCH they may still differ.
+- **2026-12-22 — The UCH's stored DF027 was seen nowhere in the app (fixed on
+  `fix/silent-block-session`; unit tests only, not seen on the car).** 10058 is a
+  FAILFLAG file (faults as flags of `21 xx`, no `17 FF 00` in the base). Its
+  `21 14` had byte 19 = 25 in every reply of boots 2155 and 2188-2194: DF027,
+  the outside temperature sensor's circuit, stored, not present; `17 FF 00` says
+  0 codes. The overview counted the list only, the block list had no number, and
+  the page failed whole: DF002 needs `21 AA`, which the app refuses
+  (`KeySecrets`), and the refusal ended the read (boot 2190, 21:05:08: `21 10`,
+  `21 13`, `21 C0`, `21 14`, then nothing). So 2.0.17 did not show it either. Now
+  one refused read costs its own flags (DF002, DF029, DF030: named on the page
+  as not asked), and the page, the block list and the poller count by the same
+  formulas (`flags.ts` -> `car.json` `poll.flags` -> `Flags.kt`; both sides are
+  tested on `uch-flags.json`). A code of the list that repeats a flag is one
+  fault: `UCH_84_J84_05_00` and `UCH_84P2_85` have one code, 9500 «UCH DTC
+  unique», for all the flags, `UCH_84_J84_03_60` a code per fault (9501..950E,
+  9209).
 - **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file (`feat/roof-read`,
   unit tests and the emulator only).** The file: `UCT_E84_SERIE_3.json` in
   `../ddt-db/ecu.zip`, the base's only one for 74B; it was missed because the
@@ -4388,3 +4395,9 @@ starts after them. Newest at the bottom.
   20:57:18. Not read: the board's logs, the CAN rings, the other lines of
   these runs. Next review: these runs' other lines, then the runs after
   `205925`.
+- **2026-12-22 (the silent blocks)**: mo-4580 boots 2155, 2188, 2190, 2192, 2194
+  (the last one as far as segment 30: still being sent), only 0x742/762, 0x74D/76D,
+  0x745/765, 0x744/764, 0x74B/76B, 0x60D and 0x551 of the CAN rings;
+  hu-851907 of the day: `poll:`, `coverage:`, `renscan:`, `start:`. Found: the
+  Findings of this date. Not read: the other ids, the board logs' other tags.
+  Next: the first drive on the release with `fix/silent-block-session`.

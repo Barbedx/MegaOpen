@@ -17,11 +17,12 @@ object CarFile {
     /**
      * One block on the car's CAN. [title] its name for a person in [lang] ("ВПОРСКУВАННЯ"). [dtcReq] the faults request in hex (`17FF00`, `1902AF`), ""
      * when the block has no list of codes (pyren's FAILFLAG kind); [names] code (four hex
-     * digits) -> the dealer's number and text in [lang].
+     * digits) -> the dealer's number and text in [lang]. [flags] the faults of a FAILFLAG block, null none.
      */
     data class Block(
         val tx: Int, val name: String, val doc: String, val std: String, val title: String,
         val dtcReq: String, val lang: String, val names: Map<String, String>,
+        val flags: Flags? = null,
     )
 
     /** The newest car's CAN blocks by request id; null: no car (never scanned, or not a car file). */
@@ -40,6 +41,7 @@ object CarFile {
                 title = poll?.optString("title").orEmpty().ifEmpty { e.optString("doc") },
                 dtcReq = poll?.optString("dtcReq").orEmpty().uppercase(), lang = poll?.optString("lang").orEmpty(),
                 names = names?.keys()?.asSequence()?.associate { it.uppercase() to names.optString(it) } ?: emptyMap(),
+                flags = Flags.parse(poll?.optJSONObject("flags")),
             )
         }
         return out

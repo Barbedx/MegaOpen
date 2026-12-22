@@ -1,6 +1,6 @@
 import './dev';
 import { homeView, openCar } from './app/appViews';
-import { act, connectHost, connLabel, connListeners, currentLang, db, host, langs, log, message, pop, push, restoreDb, setLang, settings } from './app/core';
+import { act, connectHost, connLabel, connListeners, currentLang, db, fillFlags, host, langs, log, message, pop, push, restoreDb, setLang, settings } from './app/core';
 
 // This page is MegaOpen Companion's «Діагностика» tab: without the app there is no way to a car.
 if (!host) {
@@ -42,6 +42,7 @@ restoreDb()
   .then(() => log(db.index ? `база: ${db.index.source}` : 'база не завантажена'))
   .catch((e: unknown) => log(`база: ${message(e)}`, 'err'))
   .then(() => connectHost())
+  .then(() => fillFlags())
   .catch((e: unknown) => log(message(e), 'err'))
   .finally(() => {
     showLang();

@@ -253,6 +253,12 @@ export async function fillPoll(car: Car): Promise<void> {
   saveCar(car);
 }
 
+/** The newest car as a Companion before 2.0.18 saved it knows no flags: filled once, at the start, with no new scan. */
+export async function fillFlags(): Promise<void> {
+  const car = loadCars()[0];
+  if (car?.ecus.some((e) => e.stdType === 'FAILFLAG' && e.poll && !e.poll.flags)) await fillPoll(car);
+}
+
 /** What an open ECU does when the language changes (ecuViews: its texts are read again). */
 export const relang: { ecu: (() => Promise<void>) | null } = { ecu: null };
 

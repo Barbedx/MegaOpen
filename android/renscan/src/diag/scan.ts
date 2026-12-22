@@ -3,9 +3,11 @@
  * asked for its identification, one ECU per functional family is kept.
  */
 import { ecuMatches } from '../db/identify.ts';
+import type { EcuDef } from '../db/ecuDef.ts';
 import type { DbIndex, EcuInfo, VehicleModel } from '../db/types.ts';
 import { DEFAULT_RX, DEFAULT_TX } from './addr.ts';
 import { BoardRefused } from './boardLink.ts';
+import { flagData, type FlagData } from './flags.ts';
 import type { CanTarget, DiagLink, IsoTarget } from './link.ts';
 
 export interface CarEcu {
@@ -19,8 +21,10 @@ export interface CarEcu {
   rx: string;
   brp: string;
   stdType: string;
-  /** The different fault codes last read, "?" when they could not be read, or "N/A". */
+  /** The different fault codes last read, "?" when they could not be read, "N/A": flags, not read yet. */
   dtc: string;
+  /** Of them, those there now; the rest are only stored. */
+  dtcNow?: number;
   /** The identification answers the scan matched this ECU by: request -> response. */
   ids?: Record<string, string>;
   /**
@@ -124,11 +128,13 @@ export interface PollData {
   lang: string;
   /** Fault code as the ECU gives it (4 hex digits) -> the dealer's number and text. */
   names: Record<string, string>;
+  /** The faults of an ECU read by flags (FAILFLAG). */
+  flags?: FlagData;
 }
 
 /** What a background reader of [def]'s faults needs, with the texts [def] was built with. */
 export function pollData(
-  def: { info: { stdType: string }; faults: Record<string, { code: string; codeMR: string; label: string }> },
+  def: Pick<EcuDef, 'mnemonics'> & { info: { stdType: string }; faults: EcuDef['faults'] },
   lang: string,
   title = '',
 ): PollData {
@@ -136,7 +142,9 @@ export function pollData(
   for (const f of Object.values(def.faults)) {
     if (/^[0-9A-F]{4}$/i.test(f.code)) names[f.code.toUpperCase()] = `${f.codeMR} ${f.label}`.trim();
   }
-  return { title, dtcReq: dtcRequest(def.info.stdType), lang, names };
+  const poll: PollData = { title, dtcReq: dtcRequest(def.info.stdType), lang, names };
+  if (def.info.stdType === 'FAILFLAG') poll.flags = flagData(def);
+  return poll;
 }
 
 /** One record of a "read faults" answer: the code (4 hex digits), the UDS failure type ('' for STD_A), the status byte. */

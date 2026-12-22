@@ -1,11 +1,16 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEcuDef, type EcuDef } from '../src/db/ecuDef';
 import { Pack } from '../src/db/pack';
 import type { DbIndex } from '../src/db/types';
+import { calculate, postfix } from '../src/db/calc';
+import { BoardRefused } from '../src/diag/boardLink';
+import { flagData } from '../src/diag/flags';
 import { DemoLink } from '../src/diag/link';
 import { dtcCount, faultRecords } from '../src/diag/scan';
-import { EcuSession, type CodeInfo } from '../src/diag/session';
+import { EcuSession, faultCount, type CodeInfo } from '../src/diag/session';
+import uchFlags from '../../app/src/test/resources/uch-flags.json';
 import { fileSource, nodeXml } from '../tools/node-io';
 
 /** The owner's car (mo-4580) by the base the app ships: what its blocks answered, 16-22.12.2026. */
@@ -64,7 +69,7 @@ describe('every code the block gives is shown', () => {
 
 describe('no faults is said only when the block said so', () => {
   it('an empty list', async () => {
-    expect(await read('10088', '5700')).toEqual({ hits: [], warning: '', same: [] });
+    expect(await read('10088', '5700')).toEqual({ hits: [], warning: '', withheld: [], same: [] });
     expect(dtcCount('STD_A', '5700')).toBe('0');
   });
 
@@ -132,5 +137,90 @@ describe('a block read by flags (the UCH)', () => {
   });
   it('with nothing read it is an error, not "no faults"', async () => {
     await expect(session({}).readFaults()).rejects.toThrow('жодної ознаки');
+  });
+});
+
+const vectors = uchFlags as { name: string; replies: Record<string, string>; faults: string[]; count: number | null }[];
+
+/** The UCH as the app lets it be read: `21AA` (the key's secrets) is refused, a request with no reply is silence. */
+class CarLink extends DemoLink {
+  constructor(private readonly replies: Record<string, string>) {
+    super(replies);
+  }
+  override async request(req: string): Promise<string> {
+    if (req === '21AA') throw new BoardRefused('key_secret');
+    return this.replies[req] ?? '';
+  }
+}
+
+describe('the UCH of the car (uch-flags.json: mo-4580\'s CAN ring, boot 2190, 22.12.2026)', () => {
+  const page = async (replies: Record<string, string>) => {
+    const s = new EcuSession(defs['10058'], new CarLink(replies));
+    s.extraRequest = '17FF00';
+    return s.readFaults();
+  };
+  const car = vectors.find((v) => v.name === 'the car')!;
+
+  it('DF027, stored, is on the page though 21AA is refused, and the list counts it as stored', async () => {
+    const l = await page(car.replies);
+    expect(l.hits.map((h) => [h.fault.code, h.present, h.stored])).toEqual([['DF027', false, true]]);
+    expect(l.warning).toBe('');
+    expect(l.withheld).toEqual(['DF002', 'DF029', 'DF030']);
+    expect(faultCount(l)).toEqual({ dtc: '1', dtcNow: 0 });
+  });
+
+  // The same file is the poller's test (UchFlagsTest.kt): both must find the same faults.
+  it.each(vectors)('the page and the poller agree: $name', async (v) => {
+    const l = await page(v.replies);
+    expect(l.hits.map((h) => `${h.fault.code}${h.present ? '!' : ''}`)).toEqual(v.faults);
+    expect(faultCount(l).dtc).toBe(v.count === null ? '?' : String(v.count));
+  });
+
+  it('silence is "not read"', async () => {
+    await expect(page({})).rejects.toThrow('жодної ознаки');
+  });
+});
+
+describe('what the poller gets of the flags', () => {
+  it('every FAILFLAG ECU of the base has its formulas in postfix', async () => {
+    const pack = await Pack.open(fileSource(path.join(import.meta.dirname, '../../app/src/main/assets/renscan/renscan.rsdb')));
+    const index = await pack.json<DbIndex>('index');
+    const all = Object.values(index.ecus).filter((e) => e.stdType === 'FAILFLAG');
+    expect(all.length).toBeGreaterThan(5);
+    const run = (p: string, v: number[]): number => {
+      const st: number[] = [];
+      for (const t of p.split(' ')) {
+        if (/^\d+$/.test(t)) st.push(Number(t));
+        else if (t[0] === 'v') st.push(v[Number(t.slice(1))]);
+        else {
+          const b = st.pop()!;
+          const a = st.pop()!;
+          if (t === '?') st.push(st.pop() ? a : b);
+          else st.push({ '||': a || b ? 1 : 0, '&&': a && b ? 1 : 0, '==': a === b ? 1 : 0, '!=': a !== b ? 1 : 0, '&': a & b, '#': (a >> b) & 1 }[t]!);
+        }
+      }
+      return st[0];
+    };
+    let seed = 1;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (const e of all) {
+      const def = await loadEcuDef(pack, e, {}, nodeXml);
+      expect(flagData(def).list.length, e.name).toBeGreaterThan(0);
+      for (const f of Object.values(def.faults)) {
+        for (const [c, names] of [[f.computation, f.mnemos], [f.infoPeriod, f.infoPeriodMnemos]] as const) {
+          if (!c) continue;
+          for (let i = 0; i < 20; i++) {
+            const v = names.map((n) => (rnd(2) ? rnd(2) : rnd(2 ** def.mnemonics[n].bits)));
+            expect(run(postfix(c, names), v), `${e.name} ${f.code}`).toBe(calculate(c, Object.fromEntries(names.map((n, k) => [n, v[k]]))).value);
+          }
+        }
+      }
+    }
+  });
+
+  it('is in the fixture the poller is tested with', () => {
+    const [c] = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../app/src/test/resources/car-x84.json'), 'utf8')) as { ecus: { name: string; poll?: { flags?: { list: { code: string; in: string[]; on: string; state: string }[] } } }[] }[];
+    const strip = (l: { code: string; in: string[]; on: string; state: string }[]) => l.map(({ code, in: i, on, state }) => ({ code, in: i, on, state }));
+    expect(strip(c.ecus.find((x) => x.name === '10058')!.poll!.flags!.list)).toEqual(strip(flagData(defs['10058']).list));
   });
 });

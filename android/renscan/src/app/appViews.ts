@@ -1,8 +1,11 @@
 /** Screens around the car: home, model choice, scan, ECU list, settings. */
-import { ecuEntries } from '../db/ecuDef';
+import { ecuEntries, loadEcuDef } from '../db/ecuDef';
 import type { VehicleModel, VehicleRef } from '../db/types';
+import { browserXml } from '../db/xml';
+import { BoardRefused } from '../diag/boardLink';
 import { FAMILY_TEXT } from '../diag/families';
-import { canTarget, deleteCar, demoCar, dtcCount, dtcRequest, isoTarget, loadCars, saveCar, scanCar, type Car } from '../diag/scan';
+import { canTarget, deleteCar, demoCar, isoTarget, loadCars, saveCar, scanCar, type Car } from '../diag/scan';
+import { EcuSession, faultCount, type CodeInfo } from '../diag/session';
 import {
   act, boardStateText, fillPoll, confirm, conn, dialog, connListeners, currentLang, db, h, host, langs, log, refreshBoard, setLang,
   message, needDb, needLink, pop, push, refresh, replace, settings, texts, type View,
@@ -152,6 +155,7 @@ function scanView(ref: VehicleRef): View {
           };
           saveCar(car);
           await fillPoll(car);
+          if (!settings.demo.get()) await readCounts(car, (doc) => (line.textContent = `Читаю помилки: ${doc}`)).catch((e: unknown) => log(message(e), 'err'));
           replace(carView(car.id));
         } catch (e) {
           line.textContent = `Помилка: ${message(e)}`;
@@ -165,6 +169,39 @@ function scanView(ref: VehicleRef): View {
       };
     },
   };
+}
+
+/**
+ * Each block's faults read as its own page reads them (flags too), so the list says what the page
+ * shows. One that did not answer is "not read", never "none".
+ */
+async function readCounts(car: Car, onEcu: (doc: string) => void): Promise<void> {
+  const link = needLink();
+  const { pack, index } = needDb();
+  const t = await texts();
+  let bus = '';
+  for (const ecu of car.ecus) {
+    const info = index.ecus[ecu.name];
+    if (!info || !ecuEntries(pack, info) || (link.reaches && !link.reaches(ecu.bus, ecu.tx, ecu.brp))) continue;
+    onEcu(ecu.doc);
+    ecu.dtc = '?';
+    delete ecu.dtcNow;
+    if (ecu.bus !== bus) await (ecu.bus === 'can' ? link.initCan() : link.initIso());
+    bus = ecu.bus;
+    if (ecu.bus === 'can') await link.openCan(canTarget(ecu));
+    else if (!(await link.openIso(isoTarget(info)))) continue;
+    if (!(await link.startSession(info.startDiagReq)) && info.startDiagReq) continue;
+    const session = new EcuSession(await loadEcuDef(pack, info, t, browserXml), link);
+    session.codeInfo = (rsp) => JSON.parse(host.codes(ecu.tx, rsp)) as CodeInfo[];
+    session.extraRequest = host.codesRequest(ecu.tx);
+    try {
+      Object.assign(ecu, faultCount(await session.readFaults()));
+    } catch (e) {
+      if (e instanceof BoardRefused) throw e; // the board, not the block
+      log(`${ecu.doc}: ${message(e)}`, 'err');
+    }
+  }
+  saveCar(car);
 }
 
 function carView(id: string): View {
@@ -196,29 +233,14 @@ function carView(id: string): View {
             }
           }) },
             h('span', { class: 'grow' }, h('div', {}, family), h('div', { class: 'muted small' }, `${ecu.doc} · ${ecu.name} · ${ecu.stdType} · ${ecu.bus === 'can' ? 'CAN' : 'K-line'}`)),
-            ecu.dtc === 'N/A' ? null : h('span', { class: `chip ${n > 0 ? 'bad' : ''}` }, Number.isNaN(n) ? 'не прочитано' : n > 0 ? `DTC ${n}` : 'OK'),
+            h('span', { class: `chip ${n > 0 && ecu.dtcNow !== 0 ? 'bad' : ''}` }, Number.isNaN(n) ? 'не прочитано' : n === 0 ? 'OK' : ecu.dtcNow === 0 ? `збережено ${n}` : `DTC ${n}`),
             busy),
         );
       }
       const recount = h('button', { onclick: act(async () => {
-        const link = needLink();
-        const { index } = needDb();
         recount.disabled = true;
         try {
-          let bus = '';
-          for (const ecu of car.ecus) {
-            const info = index.ecus[ecu.name];
-            const req = dtcRequest(ecu.stdType);
-            if (!info || !req || (link.reaches && !link.reaches(ecu.bus, ecu.tx, ecu.brp))) continue;
-            recount.textContent = `Читаю: ${ecu.doc}`;
-            if (ecu.bus !== bus) await (ecu.bus === 'can' ? link.initCan() : link.initIso());
-            bus = ecu.bus;
-            if (ecu.bus === 'can') await link.openCan(canTarget(ecu));
-            else if (!(await link.openIso(isoTarget(info)))) continue;
-            await link.startSession(info.startDiagReq);
-            ecu.dtc = dtcCount(ecu.stdType, await link.slow(() => link.request(req, { cache: false })));
-          }
-          saveCar(car);
+          await readCounts(car, (doc) => (recount.textContent = `Читаю: ${doc}`));
         } finally {
           recount.disabled = false;
           refresh();

@@ -296,6 +296,31 @@ function evalNode(n: Node, vars: Record<string, CalcValue>): V {
   }
 }
 
+/**
+ * [expression] over [names] in postfix, for an evaluator with no parser (Companion's poller): integers,
+ * `v<index in names>`, the operators, and `?` for "c a b" -> c ? a : b. Throws on what is not plain
+ * integer arithmetic (texts, fractions, functions).
+ */
+export function postfix(expression: string, names: string[]): string {
+  const out: string[] = [];
+  const walk = (n: Node): void => {
+    if (n.k === 'num' && !n.v.f) out.push(String(n.v.n));
+    else if (n.k === 'var') out.push(`v${names.indexOf(n.name)}`);
+    else if (n.k === 'bin' && ['||', '&&', '&', '==', '!=', '#'].includes(n.op)) {
+      walk(n.a);
+      walk(n.b);
+      out.push(n.op);
+    } else if (n.k === 'cond') {
+      walk(n.c);
+      walk(n.a);
+      walk(n.b);
+      out.push('?');
+    } else throw new CalcError(`"${expression}" не ціла арифметика`);
+  };
+  walk(parse(tokenize(expression, names)));
+  return out.join(' ');
+}
+
 const cache = new Map<string, Node>();
 
 /**

@@ -7,7 +7,7 @@ import { browserXml } from '../db/xml';
 import { DemoLink, negativeText } from '../diag/link';
 import { canTarget, isoTarget, type Car, type CarEcu, saveCar } from '../diag/scan';
 import { WATCH_NO, watchAsk, watchedAs, type WatchAsk } from '../diag/watch';
-import { demoShape, EcuSession, encodeParam, parseDump, udsStatusBits, type CodeInfo, type FaultHit, type FaultList, type ParamType } from '../diag/session';
+import { demoShape, EcuSession, encodeParam, faultCount, parseDump, udsStatusBits, type CodeInfo, type FaultHit, type FaultList, type ParamType } from '../diag/session';
 import { act, armRow, boardArmFor, confirm, db, dialog, h, host, log, message, needDb, needLink, push, refresh, relang, say, settings, sleep, texts, toast, type Text, type View } from './core';
 
 export interface EcuCtx {
@@ -406,23 +406,21 @@ function faultsView(ctx: EcuCtx): View {
       try {
         list = await session.readFaults();
       } catch (e) {
-        if (def.info.stdType !== 'FAILFLAG') {
-          ctx.ecu.dtc = '?';
-          saveCar(ctx.car);
-        }
+        ctx.ecu.dtc = '?';
+        saveCar(ctx.car);
         root.replaceChildren(
           h('div', { class: 'error' }, `Несправності не прочитано: ${message(e)}`),
           h('div', { class: 'row' }, h('button', { onclick: () => refresh() }, 'Оновити')));
         return;
       }
-      const { hits, warning, same } = list;
+      const { hits, warning, withheld, same } = list;
       root.replaceChildren();
       // What this session read stays with the car.
       ctx.ecu.faults = {
         at: new Date().toISOString(),
         list: hits.map((x) => ({ code: x.fault.code, label: x.fault.label || x.fault.name, present: x.present })),
       };
-      if (def.info.stdType !== 'FAILFLAG') ctx.ecu.dtc = String(new Set(hits.map((x) => x.fault.code)).size);
+      Object.assign(ctx.ecu, faultCount(list));
       saveCar(ctx.car);
       const erase = def.commands[def.eraseCommand];
       const clear = h('button', { class: 'danger', disabled: !erase, onclick: act(async () => {
@@ -438,6 +436,7 @@ function faultsView(ctx: EcuCtx): View {
       if (!erase) root.append(h('p', { class: 'muted small' }, 'У цього блока немає команди стирання.'));
       else root.append(...[armRow([{ el: clear }])].filter((x) => x !== null));
       if (warning) root.append(h('div', { class: 'error' }, warning));
+      if (withheld.length > 0) root.append(h('p', { class: 'muted small' }, `Не питаємо: ${withheld.join(', ')}. У тій самій відповіді блока секрети ключа.`));
       if (hits.length === 0) {
         if (!warning) root.append(h('p', { class: 'ok' }, 'Несправностей немає.'));
         return;

@@ -1,0 +1,104 @@
+package ua.megaopen.companion.diag.poll
+
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.megaopen.companion.ddt.DdtDecode
+import ua.megaopen.companion.diag.CarFile
+import ua.megaopen.companion.diag.DiagReply
+import ua.megaopen.companion.diag.DiagReq
+import ua.megaopen.companion.diag.Flags
+import ua.megaopen.companion.ui.overview.blockFaults
+import java.io.File
+
+/**
+ * The UCH's faults, which are flags of its `21 xx` replies. uch-flags.json: the replies of the car's own UCH
+ * (mo-4580's CAN ring, boot 2190, 2026-12-22) and variants of them; RenScan's page is tested on the same file
+ * (android/renscan/tests/faults.test.ts), so the page and the overview find the same faults.
+ */
+class UchFlagsTest {
+    private class Case(val name: String, val replies: Map<String, String>, val faults: List<String>, val count: Int?)
+
+    private val cases = JSONArray(File("src/test/resources/uch-flags.json").readText()).let { a ->
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val r = o.getJSONObject("replies")
+            val f = o.getJSONArray("faults")
+            Case(o.getString("name"), r.keys().asSequence().associateWith(r::getString), (0 until f.length()).map(f::getString), if (o.isNull("count")) null else o.getInt("count"))
+        }
+    }
+    private val theCar = cases.first { it.name == "the car" }
+    private val uch = CarFile.parse(File("src/test/resources/car-x84.json").readText())!![0x745]!!
+    private val sig = HashMap<String, Int?>()
+    private val sink = SigSink { n, v -> sig[n] = v }
+
+    private fun client() = BlockClient(Blocks.ALL.first { it.key == "uch" }) { uch }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+
+    /** One pass from [t], answered by [replies] (no reply: silence); the requests asked. */
+    private fun pass(c: BlockClient, replies: Map<String, String>, t: Long = 0): List<String> {
+        val asked = ArrayList<String>()
+        while (true) {
+            val q: DiagReq = c.due(t) ?: return asked
+            asked += q.hex
+            val hex = if (q.hex == "10C0" && replies.isNotEmpty()) "50C0" else replies[q.hex]
+            c.done(q, hex?.let { DiagReply.Ok(DdtDecode.parseHex(it)!!, 0x765) } ?: DiagReply.Timeout, t, sink)
+        }
+    }
+
+    private fun seen(c: BlockClient) = c.view(0).codes.map { it.code + if (it.now) "!" else "" }
+
+    @Test fun theOverviewFindsWhatThePageShows() {
+        for (k in cases) {
+            val c = client()
+            pass(c, k.replies)
+            assertEquals(k.name, k.faults, seen(c))
+            assertEquals(k.name, k.count, c.view(0).dtc)
+            assertEquals(k.name, k.count, sig["dtc_uch"])
+        }
+    }
+
+    /** The outside temperature sensor's circuit, stored: counted, named, stored, and last on the overview's line, not red. */
+    @Test fun theCarsStoredSensorFaultIsSaidQuietly() {
+        val c = client()
+        // the key's secrets (21AA) are never asked for
+        val asked = pass(c, theCar.replies)
+        assertEquals(setOf("2110", "2113", "2114", "2161", "2162"), asked.dropLast(1).toSet())
+        assertEquals(6, asked.size)
+        assertEquals("17FF00", asked.last())
+        val v = c.view(0)
+        assertEquals(1, v.dtc); assertEquals(0, v.dtcNow)
+        assertEquals("ЦЕПЬ ДАТЧИКА НАРУЖНОЙ ТЕМПЕРАТУРЫ", v.codes.single().name)
+        assertEquals("DF027 ЦЕПЬ ДАТЧИКА НАРУЖНОЙ ТЕМПЕРАТУРЫ (40)", c.codesText())
+        val f = blockFaults(listOf(v), lamp = false, uk = true)!!
+        assertEquals(listOf<Any>("blk_uch", 1, 0, "745", "DF027"), listOf(f.id, f.count, f.now, f.tx, f.code))
+    }
+
+    /** One read that fails keeps what it could have told; the block's silence keeps the last faults, but no "0". */
+    @Test fun whatWasNotReadIsNotGone() {
+        val c = client()
+        pass(c, theCar.replies)
+        pass(c, theCar.replies - "2114", 60_000)
+        assertEquals(listOf("DF027"), seen(c))
+        assertEquals(1, c.view(0).dtc)
+
+        val clean = client()
+        pass(clean, cases.first { it.name == "nothing" }.replies)
+        assertEquals(0, clean.view(0).dtc)
+        pass(clean, emptyMap(), 60_000)
+        assertEquals("backoff", clean.state)
+        assertNull(clean.view(0).dtc)
+    }
+
+    /** A silent UCH costs two requests, not one for each of its flags. */
+    @Test fun aSilentUchIsNotAskedForEachFlag() {
+        assertEquals(2, pass(client(), emptyMap()).size)
+    }
+
+    @Test fun aFormulaNotUnderstoodTellsNoFlagAtAll() {
+        assertNull(Flags.parse(org.json.JSONObject("""{"list":[{"code":"DF1","name":"","in":["2114:3:0:8"],"on":"v0 2 /","state":"1"}],"same":{},"unique":[]}""")))
+        assertNull(Flags.parse(null))
+        assertTrue(uch.flags!!.requests(0x745).none { it == "21AA" })
+    }
+}
