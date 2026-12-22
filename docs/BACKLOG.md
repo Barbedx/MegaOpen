@@ -17,8 +17,8 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-22 — RenScan dropped fault codes without a word (fixed on
-  `fix/hidden-codes`; unit tests and the emulator only).** `readFaults()`
+- **2026-12-22 — RenScan dropped fault codes without a word (fixed in
+  2.0.17; unit tests and the emulator only).** `readFaults()`
   skipped (1) a code not in the block's file, (2) a known code whose status
   type does not fit CLIP's formula, (3) all but the last of several faults with
   one code (airbag 9031, 9034-9036, ABS 50C3), and took an unparsed reply for

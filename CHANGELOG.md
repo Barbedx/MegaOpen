@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.17] - 2026-12-22
+
+Companion only: the board stays on 2.0.15 (no board image in this release).
+
 ### Fixed
 - **«Діагностика» hid fault codes** (Companion): a code its base does not have (the engine's 2502, the alternator) was dropped, so the page said "no faults" while the overview counted one. Every code the block gives is shown now: named by the base, else by DDT, else by its number with «назви в базі нема». A known code whose status byte the base has no wording for, and several faults under one code, are shown too. «Несправностей немає» only on a reply that is an empty list; a failed or broken read says it was not read.
 - **The overview's fault line names the code**: «Двигун: збережено 2502, генератор», with several the first and «і ще N». A code only stored, with no lamp, comes after the permissions, the journal, the scan and the update, and no longer hides them.
