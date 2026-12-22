@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.megaopen.companion.ddt.DdtAsset
 import ua.megaopen.companion.ddt.DdtIdent
+import ua.megaopen.companion.diag.CarFile
 import ua.megaopen.companion.diag.DiagReply
 import ua.megaopen.companion.diag.DiagReq
 import ua.megaopen.companion.link.LinkSession
@@ -30,13 +31,17 @@ class RoofTest {
     private val uk = RoofText(true)
     private val sink = SigSink { _, _ -> }
 
+    /** The block as this car's scan has it (mo-4580, 2026-12-16: 10037, `UCT_E84PSP_0004_04_A`), one of its names. */
+    private val block = CarFile.Block(0x74B, "10037", "UCT_E84PSP_0004_04_A", "STD_A", "БЛОК КЕРУВАННЯ ЛЮКОМ", "17FF00", "UK",
+        mapOf("90A1" to "DF024 ВИМИКАЧ ЗАБЛОКОВАНОГО ДАХУ"))
+
     private fun ok(hex: String) = DiagReply.Ok(DdtAsset.bytes(hex), 0x76B)
 
     /** `61 04`, 19 bytes: the mode at byte 16, the global error at 15, the cycles at 18-19. */
     private fun general(error: String, mode: String, cycles: String) = "6104" + "00".repeat(12) + error + mode + "00" + cycles
 
-    private fun client(more: () -> Unit = {}) = BlockClient(Blocks.ALL.first { it.key == "roof" }).also { c ->
-        c.here = { true }; c.idsOk = { false }
+    private fun client(more: () -> Unit = {}) = BlockClient(Blocks.ALL.first { it.key == "roof" }) { block }.also { c ->
+        c.idsOk = { false }
         c.inSession = { q -> CarReads.request(file.reads, q)!!.session }
         c.onMore = more
         c.configure(true, null, 0, sink); c.soon(0)
@@ -94,7 +99,7 @@ class RoofTest {
         val q = c.due(0)!!
         c.done(q, ok("570290A160909140"), 0, sink)
         assertEquals(2, c.dtc); assertEquals(1, c.dtcNow)
-        assertEquals("90A1 Вимикач «дах замкнений» (60), 9091 Датчик Холла «дах відкритий» (40)", c.codesText())
+        assertEquals("90A1 DF024 Вимикач «дах замкнений» (60), 9091 Датчик Холла «дах відкритий» (40)", c.codesText())
     }
 
     /** Every code, condition and mode of the file has its Ukrainian words. */
@@ -147,17 +152,6 @@ class RoofTest {
         assertEquals(setOf("210F", "2104"), c.missed.keys)
     }
 
-    /** RenScan's scan does not know this block: the car has it when its own frame 0x684 was on the bus. */
-    @Test fun theRoofIsAskedWhenItsFrameIsOnTheBusWhateverTheScanSays() {
-        var here = false
-        val c = client().also { it.here = { here } }
-        assertNull(c.due(0)); assertFalse(c.present)
-        here = true
-        assertEquals("17FF00", c.due(10)!!.hex)
-        here = false
-        assertTrue(c.present)                                              // once seen, it is the car's
-    }
-
     /** Reads and the plain session, nothing else, whatever the block answers. */
     @Test fun nothingButReadsGoesToTheRoof() {
         val replies = listOf(ok("5701909160"), ok("50C0"), DiagReply.Negative(0x80), DiagReply.Negative(0x11), DiagReply.Timeout, ok(general("01", "00", "0000")))
@@ -172,7 +166,7 @@ class RoofTest {
 
     /**
      * The chain App.kt builds, run by the poller's own loop with the ignition on and the engine not
-     * running: the roof is asked with a scan that does not list it, and the line goes to the log.
+     * running: the roof is asked, and what it said goes to the log.
      */
     @Test fun thePollerReadsTheRoofAtTheIgnitionAndSaysIt() = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("roof").toFile()
@@ -182,9 +176,9 @@ class RoofTest {
         val poller = Poller({ q ->
             if (q.tx == 0x74B) asked += q.hex
             when (q.hex) { "17FF00" -> ok("570190A160"); "210F" -> ok("610F1F0F7F01"); "10C0" -> ok("50C0"); "2104" -> ok(general("00", "03", "0007")); else -> DiagReply.Timeout }
-        }, java.io.File(dir, "poll.json"), { emptyList() }, { emptyList() }, carBlocks = { emptyMap() }, rpm = { 0.0 }, say = { said += it },
+        }, java.io.File(dir, "poll.json"), { emptyList() }, { emptyList() }, carBlocks = { mapOf(0x74B to block) }, rpm = { 0.0 }, say = { said += it },
             clock = { t.addAndGet(50) }, pollOn = { mapOf(PollConfig.CLIMATE to false, PollConfig.ENGINE_WATCH to false) },
-            moving = { false }, roofHere = { true }, roofFile = { file }, roofText = uk)
+            moving = { false }, roofFile = { file }, roofText = uk)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pipe = object : Pipe {
             override fun start(rx: (ByteArray, Int) -> Unit, gone: (String) -> Unit) {}
@@ -195,13 +189,13 @@ class RoofTest {
         try {
             scope.launch { poller.run(MutableStateFlow(session)) }
             val r = withTimeout(20_000) { poller.roof.first { it != null } }!!
-            assertEquals(listOf(Roof.Code("90A1", "Вимикач «дах замкнений»", true)), r.codes)
+            assertEquals(listOf(Roof.Code("90A1", "DF024 Вимикач «дах замкнений»", true)), r.codes)
             assertEquals(listOf("Precond 4: Runtime Hydraulic Pump OK"), Roof.read(0, emptyList(), mapOf(Roof.CONDITIONS to DdtAsset.bytes("610F1F0F7F02")), emptyMap(), file.reads).unmet)
             assertEquals(listOf("Precond 4: Rollo closed"), r.unmet)
             assertEquals(3, r.mode); assertEquals(7, r.cycles)
             withTimeout(5_000) { while (said.none { it.startsWith("poll: blk_roof codes") }) kotlinx.coroutines.delay(20) }
             assertTrue(said.toString(), "poll: blk_roof read: cycles without error 7, mode можна закрити, global error no, conditions not met: шторка багажника не закрита" in said)
-            assertTrue(said.toString(), "poll: blk_roof codes 1, now 1: 90A1 Вимикач «дах замкнений» (60)" in said)
+            assertTrue(said.toString(), "poll: blk_roof codes 1, now 1: 90A1 DF024 Вимикач «дах замкнений» (60)" in said)
             kotlinx.coroutines.delay(300)
             assertEquals(listOf("17FF00", "210F", "10C0", "2104"), asked.toList())
         } finally { scope.cancel(); dir.deleteRecursively() }

@@ -21,7 +21,7 @@ class PollClientsTest {
     private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
 
     /** [def] as a scan of the car gives it (diag/CarFile): asked with `17 FF 00`, no names. */
-    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }.also { it.here = { true } }
+    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
@@ -618,8 +618,8 @@ class PollClientsTest {
     @Test fun aBlockIsPolledOnlyWhenTheCarFileHasItWithCodesToAsk() {
         val notScanned = BlockClient(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         assertNull(notScanned.due(0)); assertTrue(!notScanned.present)
-        val dae = BlockClient(Blocks.ALL.first { it.key == "dae" }) { car[0x742] }.also { it.configure(true, 60_000L, 0, sink); it.soon(0) }
-        assertNull(dae.due(0)); assertTrue(!dae.present)
+        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.configure(true, 60_000L, 0, sink) }
+        assertNull(roof.due(0)); assertTrue(!roof.present)
         // the UCH's scan names no faults request (pyren's FAILFLAG): its DDT file's `17FF00` is asked
         val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)

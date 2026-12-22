@@ -691,9 +691,6 @@ class BlockClient(
     var idsOk: () -> Boolean = { true }
     /** A freeze frame's reply: the code and the whole reply in hex (the app's log; the frames are in the CAN ring). */
     var onFreeze: (String, String) -> Unit = { _, _ -> }
-    /** A block no scan knows ([Blocks.Def.scan] false): its own frames were on the bus; kept once true. */
-    var here: () -> Boolean = { false }
-    private var wasHere = false
     /** The DDT file denies [Blocks.Def.more]'s request outside a session. */
     var inSession: (String) -> Boolean = { false }
     /** The pass's [Blocks.Def.more] are over: [more] and [missed] are whole. */
@@ -738,10 +735,7 @@ class BlockClient(
     val present: Boolean get() = dtcReq() != null
 
     /** The faults request in hex: the car file's (17FF00, or 1902AF for a UDS block), else the block's own by DDT ([Blocks.Def.dtc]). */
-    private fun dtcReq(): String? {
-        if (!def.scan) return def.dtc.takeIf { wasHere || here().also { wasHere = it } }
-        return block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
-    }
+    private fun dtcReq(): String? = block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
 
     override val signals = listOf(def.signal)
     override val warn get() = def.warn
@@ -914,7 +908,13 @@ class BlockClient(
     }
 
     /** [c]'s name: the car file's, else the DDT file's (2502: pyren has none, DDT `S3000_A791` FirstDTC «Alternateur», #469). */
-    fun name(c: String): String? = block()?.names?.get(c) ?: ddtName(c)
+    fun name(c: String): String? {
+        val car = block()?.names?.get(c)
+        val ddt = ddtName(c)
+        // a block read by its DDT file ([Blocks.Def.more]): that file's name, behind the dealer's number
+        if (def.more.isNotEmpty() && ddt != null) return listOfNotNull(car?.substringBefore(' ')?.takeIf { it.startsWith("DF") }, ddt).joinToString(" ")
+        return car ?: ddt
+    }
 
     /** The block's faults reply is UDS (`59`): a record's "there now" is bit 0x01, not 0x20. */
     val uds: Boolean get() = (codesReq.bytes[0].toInt() and 0xFF) == 0x19

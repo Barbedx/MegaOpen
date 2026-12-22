@@ -152,12 +152,7 @@ object Blocks {
         val scheduled: Boolean = false,
         /** The faults request by its DDT file when the car's scan names none (the UCH: pyren's FAILFLAG kind). */
         val dtc: String? = null,
-        /**
-         * The car's scan can know this block. The roof: no (pyren's base has no UCT, so RenScan leaves
-         * it out of car.json though it answers): [BlockClient.here] says whether the car has it.
-         */
-        val scan: Boolean = true,
-        /** Its DDT file's reads asked after the codes, once a pass ([BlockClient.more]). */
+        /** Its DDT file's reads asked after the codes, once a pass ([BlockClient.more]); its codes are named by that file. */
         val more: List<String> = emptyList(),
     ) {
         val signal get() = sig ?: "dtc_$key"
@@ -176,7 +171,7 @@ object Blocks {
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
         Def("climate", 0x744, 0x764, session = true, scheduled = true),
         Def("uch", 0x745, 0x765, session = true, scheduled = true, dtc = "17FF00"),
-        Def("roof", 0x74B, 0x76B, session = true, dtc = "17FF00", scan = false, more = listOf(Roof.CONDITIONS, Roof.GENERAL)),
+        Def("roof", 0x74B, 0x76B, session = true, more = listOf(Roof.CONDITIONS, Roof.GENERAL)),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),
         Def("airbag", 0x752, 0x772, session = true, freeze = true),

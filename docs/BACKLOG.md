@@ -17,24 +17,22 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file, and was never
-  read by the poller before (`feat/roof-read`, unit-tested only).** The file:
-  `UCT_E84_SERIE_3.json` in `../ddt-db/ecu.zip`, the base's only one for 74B;
-  it was missed because the 74 files of `../ddt-db/x84` were picked by "X84"
-  in the name and the CC is E84. This car's block, mo-4580 boot 2155,
-  2026-12-16 16:09:35: `21 80` -> diag 4, supplier 330, soft 0005, version 0004
-  (the file lists 0000..0002, so the version is not an exact match), `17 FF 00`
-  -> `57 00`. 2.0.15 would not ask it at all: pyren's base has no UCT, so
-  RenScan's scan leaves it out of `car.json` and `BlockClient.present` was
-  false; now the block's own frame `0x684` says the car has it. Asked twice a
-  drive: `17 FF 00`, `21 0F`, `10 C0`, `21 04`. Owed on the car: that `21 0F` and
-  `21 04` answer, that a set bit of `21 0F` means "met" (only the items' names
-  say so) and is the state now (DDT's request is «Last Error», its screen
-  «Current Error»), and what makes «Roof Cycles without Error» start over.
-- **2026-12-22 — RenScan and the diagnostic page do not know the roof block.**
-  «Діагностика» has no page for 74B (pyren's base), and `web/diag/data/ddt.json`
-  is cut from `DdtIdent.CAR`, which has no roof slot, so the page does not decode
-  `61 04` / `61 0F` of 0x76B. Found on `feat/roof-read`, not done.
+- **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file (`feat/roof-read`,
+  unit tests and the emulator only).** The file: `UCT_E84_SERIE_3.json` in
+  `../ddt-db/ecu.zip`, the base's only one for 74B; it was missed because the
+  74 files of `../ddt-db/x84` were picked by "X84" in the name and the CC is
+  E84. This car's block, mo-4580 boot 2155, 2026-12-16 16:09:35: `21 80` ->
+  diag 4, supplier 330, soft 0005, version 0004 (the file lists 0000..0002, so
+  the version is not an exact match), `17 FF 00` -> `57 00` (inside `10 C0`).
+  Before, only `17 FF 00` was asked; now twice a drive `17 FF 00`, `21 0F`,
+  `10 C0`, `21 04`. Owed on the car: that `21 0F` and `21 04` answer, that a set
+  bit of `21 0F` means "met" (only the items' names say so) and is the state now
+  (DDT's request is «Last Error», its screen «Current Error»), and what makes
+  «Roof Cycles without Error» start over.
+- **2026-12-22 — The diagnostic page does not decode the roof's replies.**
+  `web/diag/data/ddt.json` is cut from `DdtIdent.CAR`, which has no roof slot
+  (`61 04` / `61 0F` of 0x76B are in the CAN ring). Found on `feat/roof-read`,
+  not done.
 - **2026-12-22 — fix/diag-audit after the review of 084f27c8.** mo-4580,
   rings 17-21.12: the key (0x60D acc and ignition 0) went off 3.9-7.1 s after
   the engine's stop in 6 of 9 stops with both in the ring (82-167 s in three),

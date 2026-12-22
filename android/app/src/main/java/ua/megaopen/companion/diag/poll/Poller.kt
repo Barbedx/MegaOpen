@@ -74,8 +74,6 @@ class Poller(
      * ([DriveEvents]). No other read looks at the speed.
      */
     private val moving: () -> Boolean? = { null },
-    /** The roof's block is on the bus: its own frame 0x684 came (`UCT_GeneralStatus`, DDT's X84 matrix v84.05). */
-    roofHere: () -> Boolean = { false },
     /** The roof's DDT file ([Roof]), null: not opened; and its words. */
     private val roofFile: () -> Ddt.Ecu? = { null },
     private val roofText: RoofText = RoofText(false),
@@ -194,7 +192,6 @@ class Poller(
         engine.readIds = { "engine" in ids() }
         for (c in sched.clients) if (c is BlockClient && c.def.ident) c.idsOk = { c.def.key in ids() }
         for (c in sched.clients) if (c is BlockClient && c.id == ROOF) {
-            c.here = roofHere
             c.inSession = { q -> CarReads.request(roofFile()?.reads.orEmpty(), q)?.session ?: false }
             c.ddtName = { code -> code.toIntOrNull(16)?.let { DdtDecode.dtcName(roofFile()?.dtcRequest, it) }?.let(roofText::code) }
             c.onMore = { roofRead(c) }

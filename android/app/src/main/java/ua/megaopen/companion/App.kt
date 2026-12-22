@@ -208,7 +208,6 @@ class AppGraph(app: Application) {
             // no speed from the board (yet): not known, and the start waits for it
             moving = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.SPEED)?.let { it >= 1.0 } },
             onReport = { huLog.flushSoon(0) },
-            roofHere = { car.frames.value?.takeIf { it.source == "board" }?.values?.containsKey(ua.megaopen.companion.car.Sig.ROOF_POS) == true },
             roofFile = ddtReads::roof, roofText = roofText)
     }
     val speaker by lazy { Speaker(app) }
@@ -227,8 +226,7 @@ class AppGraph(app: Application) {
             poller.sources.map { l ->
                 l.firstOrNull { it.id.startsWith("blk_") && (it.dtc ?: 0) > 0 }?.let { s ->
                     val tx = s.ecu.orEmpty()
-                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title
-                        ?: if (s.id == ua.megaopen.companion.diag.poll.Poller.ROOF) app.getString(R.string.mon_src_blk_roof) else tx, s.dtc ?: 0, tx, s.dtcNow ?: 0,
+                    ua.megaopen.companion.ui.overview.BlockFaults(carBlocks.get()?.get(tx.toIntOrNull(16) ?: -1)?.title ?: tx, s.dtc ?: 0, tx, s.dtcNow ?: 0,
                         long = s.dtcNowLong ?: 0,
                         // the engine's lamp (0x551: 1 on, 2 blinking; 3 the start's lamp test)
                         lamp = tx.equals("7E0", true) && car.frames.value?.takeIf { it.source == "board" }?.values?.get("mil").let { it == 1.0 || it == 2.0 })

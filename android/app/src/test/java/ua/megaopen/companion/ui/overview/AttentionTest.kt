@@ -29,14 +29,6 @@ class AttentionTest {
     @Test fun nothingWrong() = assertNull(kind())
 
     /** A block with fault codes: said with its name and count, and the line leads to «Діагностика» on that block. */
-    /** RenScan has no roof block: a tap leads to «Фонове читання», with no block to open. */
-    @Test fun theRoofsFaultsLeadToTheBackgroundPage() {
-        val a = attention(up, all, s, idle, false, faults = BlockFaults("Дах (UCT)", 1, "74B", now = 1))!!
-        assertEquals(Dest.Service(ServicePage.Background), a.dest)
-        assertEquals("", a.block)
-        assertEquals("Дах (UCT)", a.what)
-    }
-
     @Test fun aBlocksFaults() {
         val f = BlockFaults("ВПОРСКУВАННЯ", 2, "7E0")
         val a = attention(up, all, s, idle, false, faults = f)!!
