@@ -42,6 +42,8 @@ class MediaSender(private val scope: CoroutineScope, private val watch: MediaWat
 
     private val _status = MutableStateFlow<Status?>(null)
     val status: StateFlow<Status?> = _status
+    /** The app's log (BoardLog.say): a cover sent, or refused. */
+    var log: (String) -> Unit = {}
 
     private var job: Job? = null
     private var told: NowPlaying? = null
@@ -99,12 +101,15 @@ class MediaSender(private val scope: CoroutineScope, private val watch: MediaWat
                     if (ra.code == 200) {
                         artSent = true
                         staleRetried = false
+                        log("media: cover ${cover.hash} sent to ${b.label}")
                         ""
                     } else {
+                        val refusal = errorOf(ra.code, ra.text())
+                        log("media: cover ${cover.hash} refused by ${b.label}: $refusal")
                         // 409 art_stale: the board's last media post named another cover: post it again.
                         // Once: a board that keeps refusing waits for the next change or keepalive.
                         if (ra.code == 409 && !staleRetried) { staleRetried = true; resend = true; kicks.trySend(Unit) }
-                        errorOf(ra.code, ra.text())
+                        refusal
                     }
                 } else ""
             }

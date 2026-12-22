@@ -56,6 +56,10 @@ does not know draws nothing. The board's scenes are `MediaPane::sceneName()`:
 `media` `vu` `wave` `clock` `stars` `bounce` `rings` `spiral` `scope` `rain`
 `radar` `life` `tape` `tunnel` `gmeter` `tryzub` `tryzubclock` `renault`
 `cover` `custom` (`MediaPane::sceneFromName`), and `beat` (`BeatPane`).
+`scene:cover` is the track's cover from Companion (48 × 48, one bit); laid
+over a picture (`"blend": "copy"`), it shows while the track has one and is no
+layer at all while it has none, so the picture under it stays (`box` and
+`box_media_time` start with it over the cassette; owner, 2026-12-22).
 Schema 1's `spectrum` is the spectrum of `media`; its `bmp:tryzub`,
 `bmp:tryzub_clock`, `bmp:renault` are the scenes `tryzub`, `tryzubclock`,
 `renault`. More scenes and still pictures (#369) are new names, nothing else.
@@ -72,14 +76,27 @@ Two of them carry the media screens of #368:
 
 The track's length, `m:ss`, beside `{media.pos}`: `"{media.pos} / {media.dur}"`.
 
+### 5. `{media.sub}` and no text twice (2026-12-22, the board ahead of the editor)
+
+`{media.sub}` is the row beside the title: «artist - album», or the one the
+track has, or nothing; never a bare « - ». The street screens use it.
+
+The three texts reach every media screen already distinct
+(`src/media/TrackFields.h`, applied where the sources fill the screen,
+`UiMedia.cpp`): an artist that repeats the title is empty, an album that
+repeats the title or the artist is empty (a single, a radio station, a
+podcast). Compared as the glass shows them, whatever the case. So
+`{media.artist}` and `{media.album}` may be empty where the player gave a
+text: the row is then empty, not a repeat.
+
 ## The screens of #368 (`docs/screen-profiles.default.json`)
 
 | id | mode | what | schema |
 | --- | --- | --- | --- |
-| `street` | street | «artist - album» / «track», the position as the picture's caption, `scene:beat` | 1 |
+| `street` | street | «artist - album» (`{media.sub}`) / «track», the position as the picture's caption, `scene:beat` | 1 |
 | `street_progress` | street | the same rows; pictures: `media` (both times and the bar), `beat`, `tape`, and #369's `waterfall`, `pulse`, `fireworks`, `abduction` | 2 |
-| `box` | box | track / artist / album, each row moving its own way; pictures: `tape`, `vu`, `media`, `beat`, and #369's `scope`, `ring`, `fire`, `warp` | 2 |
-| `box_media_time` | box | track / artist / «1:23 / 3:45», `scene:tape` | 2 |
+| `box` | box | track / artist / album, each row moving its own way; pictures: `tape` (the cover over it when the track has one), `vu`, `media`, `beat`, and #369's `scope`, `ring`, `fire`, `warp` | 2 |
+| `box_media_time` | box | track / artist / «1:23 / 3:45», `scene:tape` (the cover over it when the track has one) | 2 |
 | `box_climate` | box | «CLIMATE -1C» (outside, in the title) · «Cabin now 21.5C» (the cabin sensor) · «Set 21.5C Fan 4» (the setpoint), the big thermometer (`icon:thermometer`) | 1 |
 | `box_fuel` | box | FUEL · «Left 31L 420km» · «L/100 7.2/6.8», `icon:fuel` | 1 |
 | `box_engine` | box | ENGINE · «Eng 88C In 24C» · «Battery 13.62V», `icon:battery` | 1 |

@@ -3,6 +3,7 @@
 #include "display/MediaScreen.h"
 #include "display/TextFold.h"
 #include "media/MediaInfo.h"
+#include "media/TrackFields.h"
 #include "app/ClockHealth.h"
 
 using MegaOpen::MediaScreen;
@@ -1192,6 +1193,54 @@ static void test_the_clock_chain_takes_the_head_unit_as_a_source()
     TEST_ASSERT_EQUAL_STRING("clock_off", h.code);
 }
 
+// ---- no two rows the same (TrackFields.h; owner, 2026-12-22) ----------------
+// Every media screen gives the title, the artist and the album a row each, so
+// a player that repeats itself put the same words on two rows at once.
+void test_a_single_whose_album_is_its_title_keeps_the_title_only()
+{
+    char a[32] = "Molchat Doma", al[32] = "Sudno";
+    MegaOpen::TrackFields::distinct("Sudno", a, al);
+    TEST_ASSERT_EQUAL_STRING("Molchat Doma", a);
+    TEST_ASSERT_EQUAL_STRING("", al);
+}
+
+void test_an_artist_or_album_that_repeats_another_row_is_dropped()
+{
+    // A radio app: the station as the title and as the artist.
+    char a[32] = "Radio ROKS", al[32] = "";
+    MegaOpen::TrackFields::distinct("Radio ROKS", a, al);
+    TEST_ASSERT_EQUAL_STRING("", a);
+    // A podcast: the show as the artist and as the album.
+    char a2[32] = "The Show", al2[32] = "The Show";
+    MegaOpen::TrackFields::distinct("Episode 12", a2, al2);
+    TEST_ASSERT_EQUAL_STRING("The Show", a2);
+    TEST_ASSERT_EQUAL_STRING("", al2);
+    // All three the same: the title alone.
+    char a3[32] = "Intro", al3[32] = "Intro";
+    MegaOpen::TrackFields::distinct("Intro", a3, al3);
+    TEST_ASSERT_EQUAL_STRING("", a3);
+    TEST_ASSERT_EQUAL_STRING("", al3);
+}
+
+void test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends()
+{
+    using MegaOpen::TrackFields::same;
+    TEST_ASSERT_TRUE(same("Blinding Lights", "BLINDING LIGHTS "));
+    TEST_ASSERT_TRUE(same("  Sudno", "sudno"));
+    TEST_ASSERT_TRUE(same("", nullptr));
+    TEST_ASSERT_FALSE(same("Sudno", "Sudno 2"));
+    TEST_ASSERT_FALSE(same("ab c", "abc"));
+    TEST_ASSERT_FALSE(same("Sudno", ""));
+}
+
+void test_three_different_texts_stay_as_they_are()
+{
+    char a[32] = "Queen", al[32] = "A Night at the Opera";
+    MegaOpen::TrackFields::distinct("Bohemian Rhapsody", a, al);
+    TEST_ASSERT_EQUAL_STRING("Queen", a);
+    TEST_ASSERT_EQUAL_STRING("A Night at the Opera", al);
+}
+
 int main(int, char**)
 {
     UNITY_BEGIN();
@@ -1268,5 +1317,9 @@ int main(int, char**)
     RUN_TEST(test_the_tape_never_runs_past_the_glass);
     RUN_TEST(test_classic_at_the_glass_width_keeps_the_clock_the_time_and_a_bar);
     RUN_TEST(test_the_clock_chain_takes_the_head_unit_as_a_source);
+    RUN_TEST(test_a_single_whose_album_is_its_title_keeps_the_title_only);
+    RUN_TEST(test_an_artist_or_album_that_repeats_another_row_is_dropped);
+    RUN_TEST(test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends);
+    RUN_TEST(test_three_different_texts_stay_as_they_are);
     return UNITY_END();
 }

@@ -42,6 +42,23 @@ data class MediaDiag(
             }
         }
 
+        /**
+         * The app's log line for a track ("media: …"): the three texts, and how far the
+         * cover got on the head unit: which bitmap the session gave ([bitmap]: its key and
+         * size, "" for none), the picture addresses it named instead ([uris], keys only),
+         * and the 48×48 cover made of it. Said once a change by [MediaWatch].
+         */
+        fun trackLine(np: NowPlaying, bitmap: String, uris: List<String>): String {
+            val cover = np.cover
+            val picture = when {
+                bitmap.isEmpty() && uris.isEmpty() -> "none (the session gives no bitmap and no address)"
+                bitmap.isEmpty() -> "none (the session gives no bitmap, only " + uris.joinToString(", ") + ")"
+                cover == null -> "$bitmap, not converted"
+                else -> "$bitmap -> cover ${cover.hash}"
+            }
+            return "media: ${np.app}: \"${np.title}\" / \"${np.artist}\" / \"${np.album}\"; picture: $picture"
+        }
+
         fun trackText(np: NowPlaying): String {
             val song = listOf(np.artist, np.title).filter { it.isNotEmpty() }.joinToString(" - ")
             return if (song.isEmpty()) np.app else "${np.app} — $song"

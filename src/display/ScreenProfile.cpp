@@ -435,6 +435,14 @@ namespace MegaOpen
                 if (!strcmp(name, "clock")) { out.utf8(ctx.clock && *ctx.clock ? ctx.clock : "--"); return true; }
                 if (!strncmp(name, "media.", 6)) {
                     const char* f = name + 6;
+                    // The row beside the title: "artist - album", or the one there is.
+                    if (!strcmp(f, "sub")) {
+                        const bool a = ctx.artist && *ctx.artist, al = ctx.album && *ctx.album;
+                        if (a) out.utf8(ctx.artist);
+                        if (a && al) out.ascii(" - ");
+                        if (al) out.utf8(ctx.album);
+                        return true;
+                    }
                     const char* v = !strcmp(f, "title") ? ctx.title : !strcmp(f, "artist") ? ctx.artist
                                   : !strcmp(f, "album") ? ctx.album : !strcmp(f, "pos") ? ctx.pos
                                   : !strcmp(f, "dur") ? ctx.dur : nullptr;
@@ -1008,7 +1016,11 @@ namespace MegaOpen
                     TilePane::draw(tl, l.nTiles, mine);
                     src = mine;
                 } else if (!l.raw) {
-                    if (!bits || !bits(user, l.src, t, mine)) memset(mine, 0, BITMAP);
+                    if (!bits || !bits(user, l.src, t, mine)) {
+                        // The cover over a picture: no cover, no layer (the picture stays).
+                        if (i && !strcmp(l.src, "scene:cover")) continue;
+                        memset(mine, 0, BITMAP);
+                    }
                     src = mine;
                 }
                 for (uint16_t k = 0; k < BITMAP; ++k) {

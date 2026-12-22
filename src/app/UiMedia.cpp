@@ -1,6 +1,7 @@
 #include "../Features.h"
 #if FEATURE_DISPLAY_CAN
 #include "UiTaskOwn.h"
+#include "../media/TrackFields.h"
 
 // The ui task's now-playing screen (App::Ui, UiTask.cpp runs it): the rows
 // composed from the media sources and rendered, the splash fed.
@@ -118,13 +119,16 @@ namespace App
                 MegaOpen::preFold(m.artist.c_str(), pre, sizeof(pre));
                 affa::normalizeTitle(pre, a, sizeof(a));
 
+                static char al[MegaOpen::MediaScreen::ROW_MAX * 2];
+                MegaOpen::preFold(m.album.c_str(), pre, sizeof(pre));
+                affa::normalizeTitle(pre, al, sizeof(al));
+                // No two rows the same, on any media screen (TrackFields.h).
+                MegaOpen::TrackFields::distinct(t, a, al);
+
                 // Empty title is normal for a freshly paired phone (nothing played yet).
                 g_media3.setTitle(t[0] ? t : "---");
                 g_media3.setArtist(a);
-                // Only the `flow` style draws it. Reuses `a`: setArtist() already copied.
-                MegaOpen::preFold(m.album.c_str(), pre, sizeof(pre));
-                affa::normalizeTitle(pre, a, sizeof(a));
-                g_media3.setAlbum(a);
+                g_media3.setAlbum(al);
 
                 switch (m.playbackState) {
                     case MediaInfo::PlaybackState::Playing:
@@ -166,7 +170,12 @@ namespace App
                     if (want != s_coverHash) {
                         static uint8_t s_cover[MegaOpen::MediaPane::BYTES];
                         if (!want)                       { g_pane.setCover(nullptr);  s_coverHash = 0; }
-                        else if (s_d.app->art(s_cover))  { g_pane.setCover(s_cover);  s_coverHash = want; }
+                        else if (s_d.app->art(s_cover))  {
+                            g_pane.setCover(s_cover);
+                            s_coverHash = want;
+                            // The cover's last step on the board (the track's line below names its hash).
+                            LOGI("media", "cover %08x: on the pane", (unsigned)want);
+                        }
                     }
                 }
 
@@ -193,6 +202,11 @@ namespace App
                         snprintf(s_lastTitle, sizeof(s_lastTitle), "%s", g_media3.title());
                         g_media3.restartMarquee(now);
                         g_trackMs = now;                // Auto shows a new track (AUTO_TRACK_MS)
+                        // What the rows got, once a track: the source, the three texts as the
+                        // glass shows them, and the cover the app named (0: it has none).
+                        LOGI("media", "track (%s): title \"%s\" artist \"%s\" album \"%s\" cover %08x",
+                             s_d.router->sourceName(), g_media3.title(), g_media3.artist(), g_media3.album(),
+                             (unsigned)((s_d.app && src == s_d.app) ? s_d.app->artHash() : 0));
                         if (g_splashMs && strcmp(s_lastTitle, "---") != 0)
                             g_splashDueMs = now + SPLASH_SETTLE_MS;
                     }

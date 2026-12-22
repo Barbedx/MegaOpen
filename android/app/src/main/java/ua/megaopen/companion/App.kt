@@ -63,7 +63,7 @@ class AppGraph(app: Application) {
     val connection = BoardConnection(scope, usb)
     val media = MediaWatch(app, scope)
     val mediaSender = MediaSender(scope, media, connection)
-    val boardLog = BoardLog(scope, connection).also { settings.log = it::say }
+    val boardLog = BoardLog(scope, connection).also { settings.log = it::say; media.log = it::say; mediaSender.log = it::say }
     /** The music's beat to the board's street screen (Visualizer), run by the service. */
     val beatSender = BeatSender(app, scope, media, connection) { boardLog.say(it) }
     val snapshot = SettingsSnapshot(app, boardLog, settings)
