@@ -135,6 +135,28 @@ void test_unknown_ids_are_refused()
     }
 }
 
+// Owner, 2026-12-22: a standing car is asked for only by what changes something. Every read, the
+// plain diagnostic session it needs (10 C0) and a freeze frame go at any speed, armed or not; a
+// clear, a write or a command on the move is refused even armed; the engineering and supplier
+// sessions (10 86, 10 FA) never go. Do not put a speed check on a read again.
+void test_reads_go_on_the_move_and_a_clear_does_not()
+{
+    const bool moving = false;   // chk's last argument is "standing"
+    const std::initializer_list<uint8_t> reads[] = {
+        {0x21, 0xC1}, {0x17, 0xFF, 0x00}, {0x19, 0x02, 0xAF}, {0x12, 0x00, 0x04, 0x50, 0x13}, {0x10, 0xC0}, {0x10, 0x81}, {0x3E, 0x01},
+    };
+    for (uint32_t tx : {0x7E0u, 0x744u, 0x745u, 0x740u, 0x742u, 0x74Du})
+        for (const auto& r : reads) {
+            TEST_ASSERT_EQUAL(Verdict::Ok, chk(tx, r, false, moving));
+            TEST_ASSERT_EQUAL(Verdict::Ok, chk(tx, r, true, moving));
+        }
+    TEST_ASSERT_EQUAL(Verdict::Moving, chk(0x7E0, {0x14, 0xFF, 0x00}, true, moving));   // a clear, armed, on the move
+    TEST_ASSERT_EQUAL(Verdict::Arm, chk(0x7E0, {0x14, 0xFF, 0x00}, false, moving));
+    TEST_ASSERT_EQUAL(Verdict::Moving, chk(0x744, {0x30, 0x01, 0x00}, true, moving));   // a command to an output
+    TEST_ASSERT_EQUAL(Verdict::Never, chk(0x745, {0x10, 0x86}, true, true));            // engineering session
+    TEST_ASSERT_EQUAL(Verdict::Never, chk(0x745, {0x10, 0xFA}, true, true));            // supplier session
+}
+
 void test_modify_needs_the_arm_and_standing()
 {
     const std::initializer_list<uint8_t> mods[] = {
@@ -504,6 +526,7 @@ int main(int, char**)
     RUN_TEST(test_bucket_after_a_long_idle);
     RUN_TEST(test_modify_checked_again_at_the_send);
     RUN_TEST(test_unknown_ids_are_refused);
+    RUN_TEST(test_reads_go_on_the_move_and_a_clear_does_not);
     RUN_TEST(test_modify_needs_the_arm_and_standing);
     RUN_TEST(test_never_even_armed);
     RUN_TEST(test_functional_only_modes_01_03_07_09);

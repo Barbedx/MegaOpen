@@ -29,7 +29,7 @@ class PollBlocksTest {
     /** A block switched off is not asked at all. */
     @Test fun aBlockSwitchedOffIsNotAsked() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())
-        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.standing = { true } }
+        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }
         abs.configure(Poller.isOn("blk_abs", PollConfig(), mapOf("blk_abs" to false)), 60_000L, 0, sink)
         assertNull(abs.due(0))
         val clim = ClimateClient(DdtAsset::climate).also { it.configure(Poller.isOn(PollConfig.CLIMATE, PollConfig(), mapOf(PollConfig.CLIMATE to false)), 5_000L, 0, sink) }
@@ -39,9 +39,9 @@ class PollBlocksTest {
     /** The blocks' 21 80 (part numbers) only with their identities on; off by default. */
     @Test fun aBlocksIdentIsAskedOnlyWithItsIdentitiesOn() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())
-        val off = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.standing = { true }; it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val off = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("17FF00", off.due(0)!!.hex)
-        val on = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.standing = { true }; it.idsOk = { true }; it.configure(true, 60_000L, 0, sink) }
+        val on = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { true }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("2180", on.due(0)!!.hex)
         on.done(on.due(0)!!, DiagReply.Negative(0x11), 0, sink)
         assertEquals("17FF00", on.due(0)!!.hex)
@@ -116,7 +116,7 @@ class PollBlocksTest {
     @Test fun theIdentitiesSwitchActsAtOnce() {
         val block = CarFile.Block(0x740, "10073", "ABS", "STD_A", "ABS", "17FF00", "GB", emptyMap())
         var ids = false
-        val c = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.standing = { true }; it.idsOk = { ids }; it.configure(true, 10_000L, 0, sink) }
+        val c = BlockClient(Blocks.ALL.first { it.key == "abs" }) { block }.also { it.idsOk = { ids }; it.configure(true, 10_000L, 0, sink) }
         val q0 = c.due(0)!!
         assertEquals("17FF00", q0.hex)
         c.done(q0, DiagReply.Ok(byteArrayOf(0x57, 0), 0x760), 0, sink)

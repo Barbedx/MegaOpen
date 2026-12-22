@@ -20,7 +20,7 @@ class PollClientsTest {
     private fun ok(hex: String) = DiagReply.Ok(DdtDecode.parseHex(hex)!!, 0)
 
     /** [def] as a scan of the car gives it (diag/CarFile): asked with `17 FF 00`, no names. */
-    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }.also { it.standing = { true } }
+    private fun onCar(def: Blocks.Def) = BlockClient(def) { CarFile.Block(def.tx, "10000", "X", "STD_A", "X", "17FF00", "GB", emptyMap()) }
     /** The car file RenScan's own code made from the Mégane II base (engine 10088, ABS, UCH), texts in Russian. */
     private val car = CarFile.parse(java.io.File("src/test/resources/car-x84.json").readText())!!
 
@@ -60,7 +60,7 @@ class PollClientsTest {
     }
 
     @Test fun climateReadsTheCabinThenThePanelInItsSession() {
-        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
         assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
         assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
         assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
@@ -87,39 +87,77 @@ class PollClientsTest {
     }
 
     @Test fun climateReopensTheSessionAfterNotInSession() {
-        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu)
         assertSame(ClimateClient.R90, step(c, 20) { DiagReply.Negative(0x80) })
         assertSame(ClimateClient.C1, step(c, 5020, ::climateEcu))
         assertSame(ClimateClient.OPEN, step(c, 5030, ::climateEcu))
     }
 
-    @Test fun movingOffAfterTheCabinReadOpensNoSession() {
-        var stands = true
-        val c = ClimateClient().also { it.standing = { stands }; it.configure(true, 5000L, 0, sink) }
-        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
-        assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
-        stands = false                                           // it moves before the panel's read
-        assertSame(ClimateClient.CLOSE, step(c, 20, ::climateEcu))
-        assertNull(c.due(30))                                    // not 10 C0 again: the pass is over
-        assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
-        assertNull(c.due(5040))                                  // moving: the cabin alone, no session
-        stands = true
-        assertSame(ClimateClient.C1, step(c, 10040, ::climateEcu))
-        assertSame(ClimateClient.OPEN, step(c, 10050, ::climateEcu))
-        assertSame(ClimateClient.R90, step(c, 10060, ::climateEcu))
+    /**
+     * Owner, 2026-12-22: no read waits for a standing car. The poll clients have no speed at all:
+     * the climate keeps its session and reads the cabin every pass (mo-4580, 21.12: 2 answers of 382
+     * on the move without it, and the 10 C0 / 10 81 storm of 19:58:34-20:11:15 when it closed it).
+     */
+    @Test fun theClimateKeepsItsSessionThroughTheDriveWithNoStorm() {
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
+        val asked = ArrayList<DiagReq>()
+        var t = 0L
+        while (t < 60_000) { step(c, t, ::climateEcu)?.let { asked += it }; t += 100 }
+        assertEquals(1, asked.count { it === ClimateClient.OPEN })
+        assertEquals(0, asked.count { it === ClimateClient.CLOSE })
+        assertEquals(12, asked.count { it === ClimateClient.C1 })
+        assertEquals(12, asked.count { it === ClimateClient.R90 })
+        assertEquals(300, sig["cabin_temp"])
     }
 
-    @Test fun movingOffBeforeTheSessionOpensNone() {
-        var stands = true
-        val c = ClimateClient().also { it.standing = { stands }; it.configure(true, 5000L, 0, sink) }
-        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
-        stands = false
-        assertNull(c.due(10))
+    /** The session lost on the way (`7F 21 80`) is opened again in the same pass; a refused `10 C0` is asked again only after its pause. */
+    @Test fun aLostClimateSessionIsReopenedAndARefusedOneWaits() {
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
+        step(c, 0, ::climateEcu); step(c, 10, ::climateEcu); step(c, 20, ::climateEcu)       // C1, OPEN, R90
+        assertSame(ClimateClient.C1, step(c, 5020) { DiagReply.Negative(0x80) })
+        assertSame(ClimateClient.OPEN, step(c, 5030) { DiagReply.Negative(0x22) })           // refused
+        var opens = 0
+        var t = 5040L
+        while (t < 5030 + ClimateClient.SES_WAIT_MS) { if (step(c, t) { q -> if (q === ClimateClient.OPEN) { opens++; DiagReply.Negative(0x22) } else DiagReply.Negative(0x80) } != null) Unit; t += 100 }
+        assertEquals("no 10 C0 inside the pause", 0, opens)
+        while (t < 5030 + ClimateClient.SES_WAIT_MS + 6000) { step(c, t) { q -> if (q === ClimateClient.OPEN) { opens++; ok("50C0") } else climateEcu(q) }; t += 100 }
+        assertEquals(1, opens)
+        assertEquals(300, sig["cabin_temp"])
+    }
+
+    /**
+     * Owner, 2026-12-22: «на екрані клімату температура то з'являється, то пропадає». The board hides
+     * an app's value 30 s after its last SIG_SET, and the app stopped refreshing one 30 s after its
+     * last good read: every run of refusals made it go and come (mo-4580, 19.12 boot 2175: nine
+     * times in 36 min). An answer, a refusal, a silence, the ECU's "no value", an answer: the last
+     * known cabin temperature is refreshed all the way, never cleared, and goes once only after
+     * [SigBook.HOLD_MS] with no read at all.
+     */
+    @Test fun theCabinTemperatureStandsThroughARefusalASilenceAndNoValue() {
+        val book = SigBook(holdOf = { n -> SigBook.HOLD_MS.takeIf { n.startsWith("cabin") || n.startsWith("clim") } })
+        val c = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5000L, 0, book) }
+        val noValue = "61C1" + "00".repeat(6) + "FF" + "64" + "00"
+        val warmer = "61C1" + "00".repeat(6) + "8E" + "64" + "00"                       // 31.0
+        val replies = listOf<(DiagReq) -> DiagReply>({ ok(c1) }, { DiagReply.Negative(0x80) }, { DiagReply.Timeout }, { ok(noValue) },
+            { DiagReply.Negative(0x80) }, { DiagReply.Timeout }, { DiagReply.Negative(0x80) }, { ok(warmer) })
+        val seen = ArrayList<Int?>()
+        var t = 0L
+        for (r in replies) {
+            book.now = t
+            c.due(t)?.let { q -> c.done(q, r(q), t, book) }
+            for (s in book.due(t)) if (s.name == "cabin_temp") seen += if (s.clear) null else s.value
+            t += 10_000
+        }
+        assertTrue("never cleared: $seen", seen.none { it == null })
+        assertEquals("refreshed every 10 s with the last known, then the new one", listOf(300, 300, 300, 300, 300, 300, 300, 310), seen)
+        // no read at all for longer than the hold: it is not refreshed any more (the board shows "--" once), still no clear
+        val late = book.due(t + SigBook.HOLD_MS).filter { it.name == "cabin_temp" }
+        assertTrue(late.toString(), late.isEmpty())
     }
 
     @Test fun aRefusedSessionLeavesThePanelOut() {
-        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu)
         assertSame(ClimateClient.OPEN, step(c, 10) { DiagReply.Negative(0x12) })
         assertSame(ClimateClient.C1, step(c, 5010, ::climateEcu))
@@ -136,7 +174,7 @@ class PollClientsTest {
     }
 
     @Test fun climateOffClosesItsSessionAndClearsItsSignals() {
-        val c = ClimateClient(DdtAsset::climate).also { it.standing = { true }; it.configure(true, 5000L, 0, sink) }
+        val c = ClimateClient(DdtAsset::climate).also { it.configure(true, 5000L, 0, sink) }
         step(c, 0, ::climateEcu); step(c, 10, ::climateEcu); step(c, 20, ::climateEcu)
         c.configure(false, 5000L, 30, sink)
         assertTrue(sig.filterKeys { it in c.signals }.values.all { it == null })
@@ -147,7 +185,7 @@ class PollClientsTest {
     // ---- the indicators -----------------------------------------------------------------------
 
     @Test fun indicatorsPassAndTheirSignals() {
-        val c = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30000L, 0, sink) }
         val r14 = ByteArray(22).also { it[0] = 0x61; it[1] = 0x14; it[5] = (0x40 or 0x10).toByte() }
         val ecu = { q: DiagReq ->
             when (q) {
@@ -167,36 +205,17 @@ class PollClientsTest {
         assertSame(IndicatorsClient.OPEN, c.due(30_030))
     }
 
-    @Test fun noSessionIsOpenedWhileTheCarMoves() {
-        var standing = false
-        val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { standing }; it.configure(true, 30000L, 0, sink) }
-        assertNull(ind.due(0))                                   // moving (or no speed): no 10 C0
-        standing = true
-        assertSame(IndicatorsClient.OPEN, ind.due(10))
-        // the climate: its session closes when the car moves off, the cabin read goes on
-        standing = true
-        val c = ClimateClient(DdtAsset::climate).also { it.standing = { standing }; it.configure(true, 5000L, 0, sink) }
-        assertSame(ClimateClient.C1, step(c, 0, ::climateEcu))
-        assertSame(ClimateClient.OPEN, step(c, 10, ::climateEcu))
-        assertSame(ClimateClient.R90, step(c, 20, ::climateEcu))
-        standing = false
-        assertSame(ClimateClient.CLOSE, step(c, 30, ::climateEcu))
-        assertSame(ClimateClient.C1, step(c, 5030, ::climateEcu))
-        assertNull(c.due(5040))                                  // no 10 C0 on the move
-        // the UCH block: its session only standing
-        // the UCH's codes: no session on the move, its session standing
-        val u = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { standing }; it.configure(true, 60000L, 0, sink) }
-        assertEquals("17FF00", u.due(0)!!.hex)
-        standing = true
+    /** No client knows the car's speed: the UCH's indicators and a block's session are asked whenever they are due. */
+    @Test fun theUchIsReadWithItsSessionWhateverTheSpeed() {
+        val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30000L, 0, sink) }
+        assertSame(IndicatorsClient.OPEN, ind.due(0))
+        val u = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.configure(true, 60000L, 0, sink) }
         step(u, 0) { DiagReply.Negative(0x80) }                  // 21 80: not in this session
-        standing = false
-        assertNull(u.due(10))
-        standing = true
-        assertEquals("10C0", u.due(20)!!.hex)
+        assertEquals("10C0", u.due(10)!!.hex)
     }
 
     @Test fun aRefusedFaultReadStopsTheIndicators() {
-        val c = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30000L, 0, sink) }
+        val c = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30000L, 0, sink) }
         step(c, 0) { ok("50C0") }
         step(c, 10) { DiagReply.Negative(0x11) }
         assertEquals("stopped", c.state)
@@ -414,34 +433,13 @@ class PollClientsTest {
         assertEquals("17FF00", c.due(t + 10_000)!!.hex)   // a good read: its own interval again
     }
 
-    /** The UCH's codes go on the move too while it asks for no session; once it does, only standing (no session opened on the move). */
-    @Test fun theUchCodesAreReadOnTheMoveWithoutASession() {
-        var stands = false
-        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { stands }; it.idsOk = { true }; it.configure(true, 60000L, 0, sink) }
-        assertTrue(!c.standingOnly)
-        assertEquals("17FF00", step(c, 0) { ok("5701503140") }!!.hex)      // no 21 80 on the move
-        assertEquals(1, sig["dtc_uch"])
-        assertEquals("17FF00", step(c, 60_000) { DiagReply.Negative(0x80) }!!.hex)
-        assertTrue(c.standingOnly)
-        assertNull(c.due(60_010))                                          // it wants its session: not on the move
-        stands = true
-        assertEquals("10C0", c.due(60_020)!!.hex)
-        val abs = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { false }; it.configure(true, 60000L, 0, sink) }
-        assertNull(abs.due(0))
-    }
-
-    /** Only while the car stands; the engine's stop asks at once ([BlockClient.soon]). */
-    @Test fun aBlockIsAskedOnlyStandingAndAtOnceAfterTheStop() {
-        var stands = false
-        val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.standing = { stands }; it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
-        assertNull(c.due(0))
-        stands = true
+    /** The engine's stop asks a block at once ([BlockClient.soon]), else its interval. */
+    @Test fun aBlockIsAskedOnItsIntervalAndAtOnceAfterTheStop() {
+        val c = onCar(Blocks.ALL.first { it.key == "roof" }).also { it.idsOk = { false }; it.configure(true, 60000L, 0, sink) }
         assertEquals("17FF00", step(c, 10) { ok("5700") }!!.hex)
         assertNull(c.due(30_000))
         c.soon(30_000)
         assertEquals("17FF00", c.due(30_000)!!.hex)
-        assertTrue(c.standingOnly)
-        assertTrue(!onCar(Blocks.ENGINE).standingOnly)
     }
 
     /**
@@ -466,9 +464,9 @@ class PollClientsTest {
      * to `21 80` and `17 FF 00`. Until 2026-12-22 it got no session and stopped with that word.
      */
     @Test fun theAbsSaysNotInThisSessionAndGetsItsOwn() {
-        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
+        val c = onCar(Blocks.ALL.first { it.key == "abs" }).also { it.configure(true, 60000L, 0, sink) }
         val asked = ArrayList<String>()
-        // since 2026-12-22 (DDT: its `10 C0` is the plain «Start Diagnostic Session»): the session, standing
+        // since 2026-12-22 (DDT: its `10 C0` is the plain «Start Diagnostic Session»): the session
         repeat(4) { i -> step(c, i * 10L) { q -> asked += q.hex; if (q.hex == "10C0") ok("50C0") else if (asked.size <= 1) DiagReply.Negative(0x80) else ok("5700") } }
         assertEquals(listOf("2180", "10C0", "2180", "17FF00"), asked)
         assertEquals("live", c.state)
@@ -485,9 +483,9 @@ class PollClientsTest {
         assertEquals("17FF00", roof.due(1_000_000)!!.hex)
     }
 
-    /** The UCH as a block: `7F 80` -> `10 C0` (standing), the read again, no `10 81`. */
+    /** The UCH as a block: `7F 80` -> `10 C0`, the read again, no `10 81`. */
     @Test fun theUchBlockReadsInItsSessionWithoutClosingIt() {
-        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.standing = { true }; it.configure(true, 60000L, 0, sink) }
+        val c = onCar(Blocks.ALL.first { it.key == "uch" }).also { it.configure(true, 60000L, 0, sink) }
         var ses = false
         val uch: (DiagReq) -> DiagReply = { q ->
             when (q.hex) {
@@ -578,13 +576,13 @@ class PollClientsTest {
     @Test fun aBlockIsPolledOnlyWhenTheCarFileHasItWithCodesToAsk() {
         val notScanned = BlockClient(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         assertNull(notScanned.due(0)); assertTrue(!notScanned.present)
-        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
+        val roof = BlockClient(Blocks.ALL.first { it.key == "roof" }) { car[0x74B] }.also { it.configure(true, 60_000L, 0, sink) }
         assertNull(roof.due(0)); assertTrue(!roof.present)
         // the UCH's scan names no faults request (pyren's FAILFLAG): its DDT file's `17FF00` is asked
-        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.standing = { true }; it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
+        val uch = BlockClient(Blocks.ALL.first { it.key == "uch" }) { car[0x745] }.also { it.idsOk = { false }; it.configure(true, 60_000L, 0, sink) }
         assertEquals("FAILFLAG", car[0x745]!!.std)
         assertTrue(uch.present); assertEquals("17FF00", uch.due(0)!!.hex)
-        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
+        val abs = BlockClient(Blocks.ALL.first { it.key == "abs" }) { car[0x740] }.also { it.configure(true, 60_000L, 0, sink) }
         assertTrue(abs.present)
         assertEquals("2180", abs.due(0)!!.hex)
     }
@@ -604,7 +602,7 @@ class PollClientsTest {
     @Test fun aUdsBlockIsAskedWith1902AndItsCodesCounted() {
         val def = Blocks.ALL.first { it.key == "airbag" }
         val c = BlockClient(def) { CarFile.Block(def.tx, "1", "X", "UDS", "AIRBAG", "1902AF", "GB", mapOf("9A12" to "DF031 Squib")) }
-            .also { it.standing = { true }; it.configure(true, 60_000L, 0, sink) }
+            .also { it.configure(true, 60_000L, 0, sink) }
         step(c, 0) { ok("6180" + "00".repeat(20)) }
         assertEquals("1902AF", step(c, 10) { ok("5902FF" + "9A1213C9" + "010200 08".replace(" ", "")) }!!.hex)
         assertEquals(2, sig["dtc_airbag"])
@@ -614,7 +612,7 @@ class PollClientsTest {
 
     /** The engine's codes never open a session of their own: only through the shared one (EngineSessionTest). */
     @Test fun theEngineCodesWithoutTheSharedSessionOpenNone() {
-        val c = onCar(Blocks.ENGINE).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        val c = onCar(Blocks.ENGINE).also { it.configure(true, 30_000L, 0, sink) }
         assertEquals("17FF00", step(c, 0) { DiagReply.Negative(0x80) }!!.hex)
         assertEquals("backoff", c.state)
         assertEquals("17FF00", c.due(1_000_000)!!.hex)          // again later, never a 10 C0 of its own

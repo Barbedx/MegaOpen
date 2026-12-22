@@ -17,7 +17,16 @@ fun interface SigSink {
  * `busy`, the car task's full queue, and those must not stay unsent). Pure and
  * thread-safe: SigBookTest.
  */
-class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Long = STALE_MS) : SigSink {
+class SigBook(
+    private val refreshMs: Long = REFRESH_MS, private val staleMs: Long = STALE_MS,
+    /**
+     * A name's own time to stay refreshed after its last read, null: [staleMs]. The climate's values
+     * are held [HOLD_MS] (owner, 2026-12-22: the temperature on the climate screen came and went with
+     * every refusal and silence): the last known value stands through a few missed reads, steadily,
+     * and goes once when the read has really been away that long; never back and forth.
+     */
+    private val holdOf: (String) -> Long? = { null },
+) : SigSink {
     private class E(var value: Int?, var putAt: Long) {
         var dirty = true
         var sentAt = Long.MIN_VALUE / 2
@@ -47,7 +56,7 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
             val send = when {
                 e.dirty -> !e.refused
                 v == null -> false
-                else -> !e.refused && now - e.putAt < staleMs && now - e.sentAt >= refreshMs
+                else -> !e.refused && now - e.putAt < (holdOf(name) ?: staleMs) && now - e.sentAt >= refreshMs
             }
             if (!send) continue
             out += if (v == null) Mo.Sig(name, clear = true) else Mo.Sig(name, value = v)
@@ -97,5 +106,7 @@ class SigBook(private val refreshMs: Long = REFRESH_MS, private val staleMs: Lon
     companion object {
         const val REFRESH_MS = 10_000L
         const val STALE_MS = 30_000L
+        /** How long a held value ([holdOf]) is still refreshed with no new read. */
+        const val HOLD_MS = 120_000L
     }
 }

@@ -39,8 +39,6 @@ class Poller(
      * polled, their faults request and the codes' names. null: the car is not scanned, no block is.
      */
     private val carBlocks: () -> Map<Int, CarFile.Block>? = { null },
-    /** The car stands (a fresh speed under 1 km/h): the only time a client opens a session. */
-    standing: () -> Boolean = { false },
     /** The engine's rpm now (fresh from the board), null: not known; the engine watch's start window. */
     private val rpm: () -> Double? = { null },
     private val say: (String) -> Unit = {},
@@ -101,7 +99,7 @@ class Poller(
     /** The ignition is off (a silent bus, or 0x60D): the engine starts over and the trip's misfires end, once. */
     private fun quiet(now: Long) { if (engineSession.quiet(now)) misfire.endTrip() }
     private var keyOffAt = 0L
-    val book = SigBook()
+    val book = SigBook(holdOf = { n -> SigBook.HOLD_MS.takeIf { n in climate.signals } })
 
     /** When each block's codes came and went (CodeTrack), kept beside the poll file. */
     private val codeTrack = CodeTrack(object : CodeTrack.Store {
@@ -141,7 +139,6 @@ class Poller(
     val misfires: SharedFlow<MisfireWatch.Event> = _misfires
 
     init {
-        sched.clients.forEach { it.standing = standing }
         engine.rpm = rpm
         // each misfire to the log (the board's [app] lines, GitHub): cylinder, counts, the engine then;
         // and to whoever listens (the drive's journal)
@@ -192,14 +189,12 @@ class Poller(
 
     /** Why each source that is on is not asked now, once a second, for the table's gaps. */
     private fun idle(off: Boolean) {
-        val stands = sched.clients.firstOrNull()?.standing?.invoke() ?: false
         coverage.sources(sched.clients.filter { it !is BlockClient || it.present }.map { Triple(it.id, ecuOf(it), it.on) })
         for (c in sched.clients) {
             if (!c.on || c is BlockClient && !c.present) continue
             val why = when {
                 off -> Coverage.KEY_OFF
                 skip(c.ecu) -> Coverage.TESTER
-                c.standingOnly && !stands -> Coverage.MOVES
                 else -> continue
             }
             coverage.idle(c.id, ecuOf(c), why)

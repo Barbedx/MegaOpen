@@ -46,7 +46,6 @@
     <string name="cov_off">%1$s: off</string>
     <string name="cov_none">%1$s: no answer to %2$d requests</string>
     <string name="cov_row">%1$s: %2$d answers of %3$d, %4$.2f a second, longest gap %5$s from %6$s</string>
-    <string name="cov_why_moves">the car moves, the block is read only standing</string>
     <string name="cov_why_tester">«Діагностика» had the block</string>
     <string name="cov_why_key">the ignition is off</string>
     <string name="cov_why_silent">the block was silent</string>

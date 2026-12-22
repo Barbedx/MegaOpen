@@ -36,8 +36,8 @@ class ReadRotationTest {
         assertTrue("$lines", lines.isEmpty())                                           // answered: no line, the values are in the ring
     }
 
-    @Test fun theUchReadsOneMoreInsideThePassSessionOnlyStanding() {
-        val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+    @Test fun theUchReadsOneMoreInsideThePassSession() {
+        val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30_000L, 0, sink) }
         ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch") { false }
         val asked = ArrayList<String>()
         var t = 0L
@@ -51,9 +51,6 @@ class ReadRotationTest {
         assertEquals(4, asked.count { it == "10C0" })
         assertEquals(asked.count { it == "10C0" } * 4, asked.size)
         assertTrue(asked.none { it == "1081" || it in ReadNotes.PRIVATE })
-        val moving = IndicatorsClient(DdtAsset::uch).also { it.standing = { false }; it.configure(true, 30_000L, 0, sink) }
-        moving.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")
-        assertEquals(null, moving.due(0))                                                 // driving: no session, no reads
     }
 
     /**
@@ -63,7 +60,7 @@ class ReadRotationTest {
      */
     @Test fun theUchExtraOnlyWhileItsSessionLives() {
         fun pass(r15: (DiagReq) -> DiagReply, extra: (DiagReq) -> DiagReply = { ok(it) }): List<String> {
-            val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+            val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30_000L, 0, sink) }
             ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch") { false }
             val asked = ArrayList<String>()
             var t = 0L
@@ -78,7 +75,7 @@ class ReadRotationTest {
         assertEquals(listOf("10C0", "2114", "2115"), pass({ DiagReply.Timeout }))
         assertEquals(listOf("10C0", "2114", "2115"), pass({ DiagReply.Negative(0x80) }))
         // the extra says 7F 80: the pass ends, the read stays (two reads in turn: it comes again two passes on)
-        val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30_000L, 0, sink) }
         ind.rotation = ReadRotation({ uch.reads.filter { it.bytes in setOf("2103", "210A") } }, setOf("2114", "2115"), "uch")
         val asked = ArrayList<String>()
         var t = 0L
@@ -126,7 +123,7 @@ class ReadRotationTest {
         }
         assertEquals(c1.size, extras)                                                      // one extra a pass
         c1.zipWithNext { a, b -> b - a }.forEach { assertTrue("C1 gap $it", it <= 5_000 + timeout + 30 + 20) }
-        val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+        val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30_000L, 0, sink) }
         ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")
         val r14 = ArrayList<Long>(); var uchExtras = 0
         t = 0
@@ -146,7 +143,7 @@ class ReadRotationTest {
         fun a0(withRest: Boolean): Int {
             val w = EngineWatchClient(EngineSession()) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
             val c = ClimateClient(DdtAsset::climate).also { it.session = false; it.configure(true, 5_000L, 0, sink) }
-            val ind = IndicatorsClient(DdtAsset::uch).also { it.standing = { true }; it.configure(true, 30_000L, 0, sink) }
+            val ind = IndicatorsClient(DdtAsset::uch).also { it.configure(true, 30_000L, 0, sink) }
             if (withRest) {
                 c.rotation = ReadRotation({ clim.reads }, setOf("21C1", "2190"), "climate")
                 ind.rotation = ReadRotation({ uch.reads }, setOf("2114", "2115"), "uch")

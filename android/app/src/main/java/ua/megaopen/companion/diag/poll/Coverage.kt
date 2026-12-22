@@ -98,7 +98,7 @@ class Coverage {
         }
     }
 
-    /** [id] is not asked now and why ("the car moves", "a tester has the block", "the key is off"); a failure's word stands over it. */
+    /** [id] is not asked now and why ("a tester has the block", "the key is off"); a failure's word stands over it. */
     @Synchronized
     fun idle(id: String, ecu: String, why: String) { row(id, ecu).let { if (!it.whyFail) it.why = why } }
 
@@ -114,7 +114,6 @@ class Coverage {
     }
 
     companion object {
-        const val MOVES = "the car moves"
         const val TESTER = "a tester has the block"
         const val KEY_OFF = "the key is off"
         fun hms(ms: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(ms))

@@ -79,7 +79,7 @@ class DdtReadsTest {
                 else -> "7E"
             }), 0x764L)
         }, java.io.File(dir, "poll.json"), { emptyList() }, { emptyList() },
-            standing = { true }, clock = { t.addAndGet(200) },
+            clock = { t.addAndGet(200) },
             climateReads = reads::climate, uchReads = reads::uch,
             pollOn = { mapOf(PollConfig.CLIMATE to true, PollConfig.INDICATORS to true, PollConfig.ENGINE_WATCH to false, PollConfig.ENGINE_CODES to false) })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

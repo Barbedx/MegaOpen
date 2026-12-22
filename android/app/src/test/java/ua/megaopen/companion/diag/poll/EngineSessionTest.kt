@@ -55,7 +55,7 @@ class EngineSessionTest {
 
     @Test fun theSessionIsOpenedFirstDrivingToo() {
         val s = EngineSession()
-        val w = EngineWatchClient(s) { engine.reads }.also { it.standing = { false }; it.configure(true, 150L, 0, sink) }
+        val w = EngineWatchClient(s) { engine.reads }.also { it.configure(true, 150L, 0, sink) }
         val ecu = S3000()
         run(ecu, listOf(w), 0, 2_000)
         assertEquals("10C0", ecu.sent.first())                          // not standing: opened all the same

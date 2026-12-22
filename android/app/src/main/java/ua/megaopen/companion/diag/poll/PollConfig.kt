@@ -6,7 +6,7 @@ import org.json.JSONObject
  * What the app's poller reads (docs/design/can-architecture.md §2.5, now in the app: decision 5
  * of megaopen-2.0.md): each source's switch and pace, and the climate's `10 C0` session. On by
  * default: the climate (5 s, with its session), the engine watch (250 ms a cycle), the engine's
- * codes (5 s) and the codes of the other blocks (60 s, standing) but the cluster's and the
+ * codes (5 s) and the codes of the other blocks (60 s) but the cluster's and the
  * airbag's; the UCH's indicators and the DDT watch off. Kept in the app's files as JSON. Pure: PollConfigTest.
  *
  * Intervals are milliseconds (the engine watch goes down to 150 ms, owner 2026-12-15). The file
@@ -106,14 +106,14 @@ data class PollConfig(
 
 /**
  * The other blocks of the car (the board's `src/diag/Blocks.cpp` before 2.0): DDT's send/recv
- * ids; asked `17 FF 00` each interval while the car stands; the code count into `dtc_<key>`.
+ * ids; asked `17 FF 00` each interval, moving or standing; the code count into `dtc_<key>`.
  *
  * [Def.session] and [Def.freeze] are read from the block's DDT file (ddt-db/x84), never guessed:
  * `10 C0` is there «Start Diagnostic Session» (the plain after-sales one; `10 86` / `10 FA`, the
  * engineering and supplier sessions, are never sent), `12 00 04 00 00` «ReadFreezeFrame».
  *  - abs: `Esp_X84_Bosch8.0_F05_Vdiag_0A` (the owner's car, ddt/DdtIdent): 10C0, 17FF00, 1200040000
  *  - dae: `DAE_X84_Serie_V1`: 10C0 «SDS - Start Diagnostic Mode $C0», 17FF00, 1200040000
- *  - uch: `UCH_84_J84_05_00`: 10C0, 17FF00 (not denied outside a session: asked on the move too, with none)
+ *  - uch: `UCH_84_J84_05_00`: 10C0, 17FF00 (not denied outside a session)
  *  - upc: `UPC_84_(v4.1)`: 10C0, 17FF00 denied outside a session; its freeze frame is in `USM_X84_C5_45`
  *    only, and which file is this car's is not known: none asked
  *  - airbag: `ACU4_X84_MK2`: 10C0, 17FF00, 1200040000 «Lecture du contexte des défauts»
@@ -137,12 +137,6 @@ object Blocks {
         val session: Boolean = false,
         /** Its DDT file has `12 00 04 <code>` (ReadFreezeFrame): asked once for each new code. */
         val freeze: Boolean = false,
-        /**
-         * Its codes are asked on the move too, with no session (never one opened on the move): the
-         * UCH only (owner's side, 2026-12-22; DDT `UCH_84_J84_05_00` «ReadDTC» `17FF00` is not
-         * denied outside a session).
-         */
-        val moving: Boolean = false,
         /** The faults request by its DDT file when the car's scan names none (the UCH: pyren's FAILFLAG kind). */
         val dtc: String? = null,
     ) {
@@ -161,7 +155,7 @@ object Blocks {
         Def("dae", 0x742, 0x762, session = true, freeze = true),
         Def("cluster", 0x743, 0x763, "cluster_reboot"),
         Def("climate", 0x744, 0x764, session = true),
-        Def("uch", 0x745, 0x765, session = true, moving = true, dtc = "17FF00"),
+        Def("uch", 0x745, 0x765, session = true, dtc = "17FF00"),
         Def("roof", 0x74B, 0x76B),
         Def("upc", 0x74D, 0x76D, session = true),
         Def("escl", 0x751, 0x771),

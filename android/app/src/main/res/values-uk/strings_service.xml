@@ -41,7 +41,6 @@
     <string name="cov_off">%1$s: вимкнено</string>
     <string name="cov_none">%1$s: жодної відповіді з %2$d запитів</string>
     <string name="cov_row">%1$s: відповідей %2$d із %3$d, %4$.2f за секунду, найдовша перерва %5$s від %6$s</string>
-    <string name="cov_why_moves">авто їде, блок читається лише стоячи</string>
     <string name="cov_why_tester">блок зайняла «Діагностика»</string>
     <string name="cov_why_key">запалювання вимкнене</string>
     <string name="cov_why_silent">блок мовчав</string>

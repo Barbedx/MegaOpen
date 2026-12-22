@@ -8,7 +8,7 @@ import ua.megaopen.companion.diag.DiagReply
 class CoverageTest {
     private val ok = DiagReply.Ok(byteArrayOf(0x61), 0)
 
-    /** The engine at 4 a second with a 21 s hole (a tester), the ABS read once and then the car moves, the roof silent, the airbag off. */
+    /** The engine at 4 a second with a 21 s hole (a tester), the ABS read once and then the key is off, the roof silent, the airbag off. */
     @Test fun theDrivesTableCountsAnswersRateAndTheLongestGapWithItsWhy() {
         val c = Coverage()
         c.start(1_000_000)
@@ -19,7 +19,7 @@ class CoverageTest {
         t += 21_000
         repeat(40) { c.asked("engine_watch", "7E0", ok, t); t += 250 }
         c.asked("blk_abs", "740", ok, 1_000_500)
-        c.idle("blk_abs", "740", Coverage.MOVES)
+        c.idle("blk_abs", "740", Coverage.KEY_OFF)
         repeat(3) { c.asked("blk_roof", "74B", DiagReply.Timeout, 1_001_000L + it) }
         val r = c.report(t)
         val e = r.rows.first { it.id == "engine_watch" }
@@ -28,7 +28,7 @@ class CoverageTest {
         assertEquals(Coverage.TESTER, e.gapWhy)
         assertTrue("${e.perS}", e.perS > 1.9 && e.perS < 2.0)                      // 80 intervals in 41 s: the hole counts
         val a = r.rows.first { it.id == "blk_abs" }
-        assertEquals(Coverage.MOVES, a.gapWhy)                                    // from its one read to the drive's end
+        assertEquals(Coverage.KEY_OFF, a.gapWhy)                                    // from its one read to the drive's end
         assertEquals(t - 1_000_500, a.gapMs)
         val lines = r.lines()
         assertTrue(lines[0], lines[0].startsWith("coverage: drive ") && lines[0].contains("not recorded"))
@@ -45,7 +45,7 @@ class CoverageTest {
         val c = Coverage()
         c.asked("climate", "744", ok, 1000)
         c.asked("climate", "744", DiagReply.Negative(0x80), 2000)
-        c.idle("climate", "744", Coverage.MOVES)
+        c.idle("climate", "744", Coverage.KEY_OFF)
         c.asked("climate", "744", ok, 9000)
         assertEquals("7F 80", c.report(9000).rows[0].gapWhy)
         c.start(10_000)

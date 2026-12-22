@@ -198,7 +198,6 @@ class AppGraph(app: Application) {
             ids = { settings.values.value.ids },
             settingsLoaded = { settings.values.value.loaded },
             carBlocks = carBlocks::get,
-            standing = { car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 99.0) < 1.0 } ?: false },
             rpm = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.RPM) },
             // on the move the engine's record goes on beside «Діагностика» (DiagArbiter.skip)
             skip = { ecu -> arbiter.skip(ecu, moving = car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false) },

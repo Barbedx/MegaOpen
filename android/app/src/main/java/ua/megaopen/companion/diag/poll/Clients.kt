@@ -31,15 +31,11 @@ abstract class PollClient(val id: String, val ecu: Int?) {
         protected set
     /** The board signals it writes. */
     abstract val signals: List<String>
-    /**
-     * The car stands (a fresh speed under 1 km/h; unknown is not standing). No client opens a
-     * diagnostic session (`10 C0`) otherwise: on the move only the default session (the RenScan
-     * architect's rule, 2026-12-15). The poller sets it; never standing until it does.
-     */
-    var standing: () -> Boolean = { false }
+    // No client looks at the car's speed (owner, 2026-12-22): every read, the plain `10 C0` session
+    // it needs and a freeze frame go on the move as standing. Only what changes something (a clear,
+    // a write, a command, the engineering and supplier sessions) waits for a standing car, and that
+    // is the board's gate (src/diag/ObdGate: the modify tier), never the poller's: it sends none.
     open val warn: String? get() = null
-    /** Asked only while the car stands (the UCH's session, the other blocks' codes): the drive's table says so. */
-    open val standingOnly: Boolean get() = false
     /** The different codes in the block's last faults reply, null before one. */
     open val dtc: Int? get() = null
     /** Of [dtc], those whose fault is there now (the rest only stored). */
@@ -131,10 +127,12 @@ abstract class PollClient(val id: String, val ecu: Int?) {
 /**
  * The climate ECU (0x744): `21 C1` each interval -> `cabin_temp`, `clim_sun`; with [session]
  * the panel's `21 90` in a `10 C0` session (tester present `3E 01` every 2 s between passes, as
- * the board did) -> `clim_set` and the panel's state. A refused `10 C0` leaves the setpoint out
- * until the next link session; `7F 21 80` reopens the session on the next pass. Three silent
- * passes in a row: 30 s back-off. The session only while the car stands ([standing]); it moves:
- * `10 81`, the cabin alone.
+ * the board did) -> `clim_set` and the panel's state. The session is kept open the whole drive,
+ * moving too (owner, 2026-12-22: the cabin's temperature must be there all the drive; this ECU
+ * answers `21 C1` only inside it: mo-4580, 15-16.12 373 of 373 on the move in the session, 2 of
+ * 382 on 21.12 without). A refused `10 C0` is asked again after [SES_WAIT_MS], doubled each time
+ * up to [SES_WAIT_MAX_MS]; `7F 21 80` reopens the session at once. Three silent passes in a row:
+ * 30 s back-off. `10 81` only when the client or its session is switched off.
  */
 class ClimateClient(
     /** The climate's DDT reads: what cuts `21 C1` and `21 90` (asked until they are there, then kept). */
@@ -153,25 +151,26 @@ class ClimateClient(
     private var backoffUntil = 0L
     private var misses = 0
     private var inSes = false
-    private var sesRefused = false
+    private var sesWaitUntil = 0L
+    private var sesWait = SES_WAIT_MS
     private var tpAt = 0L
 
     override val signals = listOf("cabin_temp", "clim_sun", "clim_set", "clim_blower", "clim_dist", "clim_recirc", "clim_ac_req", "clim_clear")
 
     override fun reset(now: Long) {
-        step = 0; nextAt = now; backoffUntil = 0; misses = 0; inSes = false; sesRefused = false
+        step = 0; nextAt = now; backoffUntil = 0; misses = 0; inSes = false; sesWaitUntil = 0; sesWait = SES_WAIT_MS
         extra = null; extraOut = null; rotation?.reset()
     }
 
-    private val wantSes get() = session && !sesRefused
+    private fun wantSes(now: Long) = session && now >= sesWaitUntil
 
     override fun due(now: Long): DiagReq? {
-        if ((!on || !session || !standing()) && inSes) return CLOSE   // back to the default session
+        if ((!on || !session) && inSes) return CLOSE   // back to the default session
         if (!on) return null
         if (now < backoffUntil) return null
         // it moved off after the cabin read: no session now, the pass ends (mo-4580 2026-12-21 19:58:34-20:11:15:
         // 8 700 `10 C0` / `10 81` pairs, the step left pending opened what the line above closed)
-        if (step == 1 && !inSes && !standing()) endPass(now)
+        if (step == 1 && !inSes && !wantSes(now)) endPass(now)
         if (step == 1) return if (inSes) R90 else OPEN
         if (step == 2) return extraOut
         if (now >= nextAt) return C1
@@ -186,13 +185,16 @@ class ClimateClient(
                 val c = replyTo(r, 0x21, 0xC1)?.let { b -> q?.let { CarReads.clim21C1(b, it) } }
                 if (c != null) {
                     ok(now); misses = 0
-                    sig.put("cabin_temp", c.cabinX10); sig.put("clim_sun", c.sunWm2)
+                    // the ECU's "no value" (0xFF) is no new reading: the last known one stands its time (SigBook.holdOf)
+                    c.cabinX10?.let { sig.put("cabin_temp", it) }; sig.put("clim_sun", c.sunWm2)
                 } else miss(r)
-                if (on && wantSes && r !is DiagReply.Timeout && (inSes || standing())) step = 1
+                if (BlockClient.notInSession(r)) inSes = false             // the session went: opened again in this pass
+                if (on && r !is DiagReply.Timeout && (inSes || wantSes(now))) step = 1
                 else if (r !is DiagReply.Timeout) extraOrEnd(now) else endPass(now)
             }
-            OPEN -> if (replyTo(r, 0x10) != null) { inSes = true; tpAt = now } else {
-                if (r !is DiagReply.Timeout) sesRefused = true
+            OPEN -> if (replyTo(r, 0x10) != null) { inSes = true; tpAt = now; sesWait = SES_WAIT_MS } else {
+                // refused or silent: again after a pause, never a storm, never "not until the next link session"
+                sesWaitUntil = now + sesWait; sesWait = minOf(sesWait * 2, SES_WAIT_MAX_MS)
                 lastWhy = why(r)
                 endPass(now)
             }
@@ -242,6 +244,10 @@ class ClimateClient(
     companion object {
         const val TX = 0x744
         const val TP_MS = 2000L
+        /** A refused or silent `10 C0`: the next after this, doubled each time ... */
+        const val SES_WAIT_MS = 30_000L
+        /** ... up to this. */
+        const val SES_WAIT_MAX_MS = 300_000L
         val C1 = DiagReq(TX, bytes(0x21, 0xC1))
         val R90 = DiagReq(TX, bytes(0x21, 0x90))
         val OPEN = DiagReq(TX, bytes(0x10, 0xC0))
@@ -251,8 +257,8 @@ class ClimateClient(
 }
 
 /**
- * The UCH's indicator faults (0x745, DF012/DF013): each interval, while the car stands
- * ([standing]), `10 C0`, `21 14` -> `ind_fault_l/r`, `21 15` -> `ind_cur_l/r`. No `10 81`: the
+ * The UCH's indicator faults (0x745, DF012/DF013): each interval, moving or standing (owner,
+ * 2026-12-22), `10 C0`, `21 14` -> `ind_fault_l/r`, `21 15` -> `ind_cur_l/r`. No `10 81`: the
  * UCH's session lapses by itself (closing it each pass is not needed, RenScan architect
  * 2026-12-15). A refused `21 14` stops it until switched on again; three silent passes: 30 s
  * back-off.
@@ -275,7 +281,6 @@ class IndicatorsClient(
     private var stopped = false
 
     override val signals = listOf("ind_fault_l", "ind_fault_r", "ind_cur_l", "ind_cur_r")
-    override val standingOnly get() = true
 
     override fun reset(now: Long) {
         step = 0; nextAt = now; backoffUntil = 0; misses = 0; stopped = false
@@ -285,7 +290,7 @@ class IndicatorsClient(
     override fun due(now: Long): DiagReq? {
         if (!on || stopped || now < backoffUntil) return null
         return when (step) {
-            0 -> if (now >= nextAt && standing()) OPEN else null
+            0 -> if (now >= nextAt) OPEN else null
             1 -> R14
             2 -> R15
             else -> extraOut
@@ -654,9 +659,8 @@ class EngineWatchClient(
  * interval -> its signal (the code count) and [codes] (decoded by [dtcReq], the ECU file's
  * `17 FF 00`, when there is one); `21 80` once a link session first, with the identities' switch.
  *
- * The other blocks are asked only while the car stands ([standing]): after the ignition, at each
- * stop when the interval is over, and right after the engine stops ([soon]). The engine's codes
- * go on driving too, in the engine's session.
+ * The other blocks are asked on their interval, moving or standing (owner, 2026-12-22: a standing
+ * car is asked for only by what changes something), and right after the engine stops ([soon]).
  *
  * Reads only, and first with no session at all. A block that answers `7F xx 80` / `7F xx 7F` (not
  * in this session) and is allowed one ([Blocks.Def.session]: its DDT file names `10 C0` as the
@@ -715,7 +719,6 @@ class BlockClient(
     private fun dtcReq(): String? = block()?.let { b -> b.dtcReq.ifEmpty { def.dtc.orEmpty() } }?.takeIf { it.isNotEmpty() }
 
     override val signals = listOf(def.signal)
-    override val standingOnly get() = !def.keep && (!def.moving || ses)
     override val warn get() = def.warn
     override val dtc get() = count
     override val dtcNow get() = nowCount
@@ -747,8 +750,6 @@ class BlockClient(
             e.need(now)?.let { return it }
             return codesReq
         }
-        // on the move: the codes alone and only with no session ([Blocks.Def.moving]); no identities, no freeze frame
-        if (!def.keep && !standing()) return if (standingOnly) null else codesReq
         if (ses && !opened) return open
         freezeOut?.let { return it }
         freezeWant.firstOrNull()?.let { c -> return freezeReq(c).also { freezeOut = it; freezeCode = c } }
