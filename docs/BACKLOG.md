@@ -17,6 +17,27 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-22 (#464) — the board polling the blocks by the app's filter: not
+  built, the owner's call.** It reverses decisions 4, 5 and 9 of
+  `megaopen-2.0.md` §14 (the app owns what and when), and the logs show little
+  to gain. mo-4580, boots 2150-2184 as far as they are on GitHub: 22 239 s
+  up, the app away 1 447 s, of them 1 380 s one gap (boot 2161, on 2.0.4,
+  cause not looked at); the rest is the 2.1-2.8 s from power-on to HELLO in
+  most boots (7-15 s in three). Every engine start the board saw came with the app
+  connected; in most boots the engine ran before the board had power. Not
+  covered: the boots with no log there (most even numbers).
+  The filter is not a flat list either: the S3000's session with its back-off,
+  the start and stop records (16 requests a second), the climate's and the
+  UCH's sessions only standing, `21 A6` after a misfire. All of it would be a
+  second poller beside the app's (1.x had it: `ClimDiag`, `Blocks`, `Sources`,
+  deleted in 2.0), and the app needs the replies anyway (misfires, codes, the
+  journal).
+- **2026-12-22 (#442) — the indicators' state on the bus has an "invalid" the
+  board does not check.** X84 matrix v84.05, `0x60D` «Etats Clignotants» b2.0/3:
+  000 none, 001 left, 010 right, 011 both, 111 invalid. `decode_defaults.inc`
+  reads two single bits, so 111 would show both arrows. Never seen: 17 646
+  recorded frames of mo-4580 (boots 215x-218x) hold 0, 1, 2, 3 only. The blink
+  there is 320 ms on, 320 ms off, inside the 500 ms latch. Left as it is.
 - **2026-12-22 — The values the app reads constantly never become board
   signals: every `SIG_SET` of them is refused `sig_unknown`.** The app's
   watch (`DdtWatchClient`, «Читати постійно», before it «Взяти в
@@ -428,7 +449,10 @@ where.
     dead, the host's ClearFeature never arrives) until the recovery restarts
     30 s later. Taken (form #409): the recovery keeps the image in PSRAM and
     writes ota_0 only at OTA_END (`src/recovery/OtaFlash.*`). Main's own
-    flash writes during USB (logs, NVS) are not covered.
+    writes (NVS, the blackbox; the log has not gone to flash since 2.0) wait
+    for a quiet link since 2026-12-22 (#456, `src/utils/FlashGate.h`; `[usbbus]
+    flashWaits= forced= waitMax=`). Host-tested; on a board: not yet, mo-8428
+    has been off USB since 2026-12-21 00:11.
   - Main writes the quick-power-on count to NVS 10 s after boot: exactly when
     `rounds2.sh` (8 s after the power-on) talks to it, so the failures there
     cluster after a quick power-on (`src/boot`, `[boot] quick power-on`).
@@ -1816,6 +1840,9 @@ where.
   nav-sweep cards (audit section 4).
 
 - **2026-12-13 — DDT's UCH `21 14` byte 22 names the indicator sides the other way from byte 6.**
+  (2026-12-22, #442: only in `UCH_84P2_85_V9_3`. The car's own file,
+  `UCH_84_J84_05_00`, has byte 22 as byte 6 and pyren: 22.3 left, 22.6 right.
+  The app reads byte 6 only, by that file.)
   `megane2-kb/diag/ddt/md/UCH_84P2_85_V9_3.md:497-500` (byte 6, LE bits:
   6.3 left CO/CC, 6.4 left lamp, 6.6 right CO/CC, 6.7 right lamp) agrees with
   pyren (`megane2-faults.md` UCH 10019: `_PPRIGHTOPENLOAD=2114:b6.1` = 0x40,
