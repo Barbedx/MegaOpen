@@ -1233,6 +1233,55 @@ void test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends()
     TEST_ASSERT_FALSE(same("Sudno", ""));
 }
 
+// A Bluetooth or radio source: the title is "Artist - Track" and the artist comes
+// again on its own. The street screen then said the artist on both rows.
+void test_a_title_that_opens_with_its_artist_keeps_the_artist_in_the_title_only()
+{
+    char a[32] = "Queen", al[32] = "The Works";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a, al);
+    TEST_ASSERT_EQUAL_STRING("", a);
+    TEST_ASSERT_EQUAL_STRING("The Works", al);
+    // Whatever the case and the spaces; the album still measured against the artist given.
+    char a2[32] = "QUEEN ", al2[32] = "Queen";
+    MegaOpen::TrackFields::distinct(" queen  -  Radio Ga Ga", a2, al2);
+    TEST_ASSERT_EQUAL_STRING("", a2);
+    TEST_ASSERT_EQUAL_STRING("", al2);
+}
+
+void test_an_artists_name_inside_a_title_is_not_a_repeat()
+{
+    using MegaOpen::TrackFields::leads;
+    TEST_ASSERT_TRUE(leads("Queen - Radio Ga Ga", "Queen"));
+    TEST_ASSERT_FALSE(leads("Blink-182 hits", "Blink"));          // part of a word
+    TEST_ASSERT_FALSE(leads("Queens of the Stone Age - No One Knows", "Queen"));
+    TEST_ASSERT_FALSE(leads("Queen -Live", "Queen"));              // no space after the dash
+    TEST_ASSERT_FALSE(leads("Queen-Live", "Queen"));
+    TEST_ASSERT_FALSE(leads("Live - Queen", "Queen"));             // not at the start
+    TEST_ASSERT_FALSE(leads("Queen", "Queen"));                    // the same text: same()'s case
+    TEST_ASSERT_FALSE(leads("Queen - ", ""));
+    TEST_ASSERT_FALSE(leads(" - Radio Ga Ga", ""));
+    char a[32] = "Blink", al[32] = "";
+    MegaOpen::TrackFields::distinct("Blink-182 hits", a, al);
+    TEST_ASSERT_EQUAL_STRING("Blink", a);
+}
+
+// The firmware's street screen, row 2: the artist and the album by turns. With the
+// artist dropped as a repeat the row went empty every other turn.
+void test_the_street_rows_second_text_is_never_empty_while_there_is_one()
+{
+    using MegaOpen::TrackFields::second;
+    TEST_ASSERT_EQUAL_STRING("Queen", second("Queen", "The Works", false));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("Queen", "The Works", true));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("", "The Works", false));
+    TEST_ASSERT_EQUAL_STRING("The Works", second("", "The Works", true));
+    TEST_ASSERT_EQUAL_STRING("Queen", second("Queen", "", true));
+    TEST_ASSERT_EQUAL_STRING("", second("", "", true));
+    // As the screen gets them: a title that says its artist, and an album.
+    char a[32] = "Queen", al[32] = "The Works";
+    MegaOpen::TrackFields::distinct("Queen - Radio Ga Ga", a, al);
+    for (bool turn : {false, true}) TEST_ASSERT_EQUAL_STRING("The Works", second(a, al, turn));
+}
+
 void test_three_different_texts_stay_as_they_are()
 {
     char a[32] = "Queen", al[32] = "A Night at the Opera";
@@ -1321,5 +1370,8 @@ int main(int, char**)
     RUN_TEST(test_an_artist_or_album_that_repeats_another_row_is_dropped);
     RUN_TEST(test_the_same_text_is_told_whatever_the_case_and_the_spaces_at_the_ends);
     RUN_TEST(test_three_different_texts_stay_as_they_are);
+    RUN_TEST(test_a_title_that_opens_with_its_artist_keeps_the_artist_in_the_title_only);
+    RUN_TEST(test_an_artists_name_inside_a_title_is_not_a_repeat);
+    RUN_TEST(test_the_street_rows_second_text_is_never_empty_while_there_is_one);
     return UNITY_END();
 }

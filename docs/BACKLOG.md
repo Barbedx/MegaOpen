@@ -44,6 +44,19 @@ where.
   - The street screens have no cover: their picture carries the position's
     tail (`scene:pos_tail`, OR-ed over the bottom rows), which a dithered
     cover would make unreadable. The owner's call.
+  - TO DO before anyone runs `node tools/gen_screens.mjs`: it writes
+    `docs/screen-profiles.default.json` from `web/preview/profiles.js`
+    (feat/screen-editor), and the file was edited by hand here. Carry
+    `{media.sub}` and the `scene:cover` layers into `profiles.js` and the
+    editor, then regenerate `test/test_screens/vectors.h`; else the
+    generator wipes them.
+  - The firmware's own street row 2 (`UiTask.cpp`, the branch with no
+    profile) turns from the artist to the album by `now - s_lineSinceMs`,
+    and the turn itself changes `s_lineSrc`, which resets `s_lineSinceMs`:
+    the album shows for one pass and the artist is back. Read in the code,
+    not seen on glass (a board with its built-in profiles redraws `street`
+    through the profile). Only the empty-row case was fixed here
+    (`TrackFields::second`).
   - `test/test_screens/vectors.h` holds the `default …` cases of the built-in
     file as it was (they carry their own file text, the test passes); the
     editor (`web/preview`, `feat/screen-editor`, not in this checkout) does

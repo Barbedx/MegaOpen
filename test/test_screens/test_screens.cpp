@@ -544,6 +544,8 @@ static void test_no_built_in_media_screen_says_a_text_on_two_rows()
         {"Intro", "Intro", "Intro"},
         {"Track 7", "", "Track 7"},                      // no artist, the album repeats the title
         {"Only a title", "", ""},                        // the head unit's own player
+        {"Queen - Radio Ga Ga", "Queen", "The Works"},   // Bluetooth / radio: the title says its artist
+        {"Queen - Radio Ga Ga", "Queen", ""},
         {"Bohemian Rhapsody", "Queen", "A Night at the Opera"},
     };
     for (const char* id : {"street", "street_progress", "box", "box_media_time"}) {
