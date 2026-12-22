@@ -64,6 +64,7 @@ namespace App
                 uint8_t  segHead[CapFormat::HEADER2_SIZE];
                 uint32_t segs = 0, skipped = 0;
                 uint32_t startMs = 0;
+                uint32_t heldMs = 0;              // waited for a quiet link so far (DUMP_HOLD_MS at most)
                 Bb::PageBuf pb;
             };
             Job      s_job;
@@ -78,7 +79,14 @@ namespace App
 
             bool flashWrite(uint32_t off, const void* p, size_t n, const char* what)
             {
-                FlashGate::wait(FlashGate::PAGE_MS);
+                // A dump waits DUMP_HOLD_MS in all, then goes on beside the
+                // traffic: the car may cut the power soon after its event.
+                if (!s_job.on) FlashGate::wait(FlashGate::PAGE_MS);
+                else if (s_job.heldMs < DUMP_HOLD_MS) {
+                    const uint32_t t0 = millis();
+                    FlashGate::wait(FlashGate::PAGE_MS);
+                    s_job.heldMs += millis() - t0;
+                }
                 const esp_err_t e = esp_partition_write(s_part, off, p, n);
                 if (e != ESP_OK) LOGW("bb", "flash write (%s) at 0x%06lX failed: %s", what, (unsigned long)off, esp_err_to_name(e));
                 return e == ESP_OK;
@@ -148,6 +156,7 @@ namespace App
                 s_job.dataEnd = 0;
                 s_job.segs = s_job.skipped = 0;
                 s_job.startMs = millis();
+                s_job.heldMs = 0;
                 // The ring as it is now. The oldest segment is left out: it is
                 // the next one the ring overwrites, and without it the rest
                 // always fits the slot (ring size = slot size).
@@ -256,10 +265,10 @@ namespace App
                 portEXIT_CRITICAL(&s_mux);
                 ++s_dumps;
                 j.on = false;
-                LOGW("bb", "slot %u: dumped seq %lu: %lu bytes (%u stop, %lu segments, %lu skipped%s) in %lu ms, crc %08lX",
+                LOGW("bb", "slot %u: dumped seq %lu: %lu bytes (%u stop, %lu segments, %lu skipped%s) in %lu ms (%lu waiting for a quiet link), crc %08lX",
                      (unsigned)j.slot, (unsigned long)h.seq, (unsigned long)dataLen, (unsigned)j.stopLen,
                      (unsigned long)j.segs, (unsigned long)j.skipped, j.cut ? ", cut" : "",
-                     (unsigned long)(millis() - j.startMs), (unsigned long)crc);
+                     (unsigned long)(millis() - j.startMs), (unsigned long)j.heldMs, (unsigned long)crc);
             }
 
             // The ack mark, then one sector of the erase-ahead when due. True: did one.

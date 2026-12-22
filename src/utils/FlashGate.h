@@ -38,7 +38,7 @@ namespace FlashGate
 
     // The limits. net_svc's is under half its own late limit (TaskPlan.h).
     constexpr uint32_t SAVE_MS = 1000;   // a setting, the odometer: at most this much later
-    constexpr uint32_t PAGE_MS = 500;    // a blackbox page: with GRACE_MS ~20 kB/s at worst, faster than the ring fills
+    constexpr uint32_t PAGE_MS = 500;    // a blackbox page or erase, once (its totals: src/app/Blackbox.h)
 
     void moved();                        // applink: bytes went over the link
     // Any task but applink. False: the limit ran out with the link still busy
