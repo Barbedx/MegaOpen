@@ -71,8 +71,8 @@ map; this file is the "where do I look" index for a session in the car.
 - **A new byte or signal is read from DDT / pyren, not guessed (owner,
   2026-12-17).** Before decoding bytes of a diagnostic reply or a CAN frame,
   check them in DDT / pyren (`megane2-kb/MAP.md`, `megane2-kb/diag/ddt/md`,
-  `ddt-db`). **The one DDT source is `../ddt-db/ecu.zip`** (`x84/` and the
-  `md/` pages are only a part of it): say "no DDT file" only after a search in
+  `ddt-db`). **The one DDT source is `../ddt-db/ecu.zip`** (the
+  `md/` pages of megane2-kb are only a part of it): say "no DDT file" only after a search in
   it by the block's address (its `db.json`). Byte 1 = the reply's service byte (0x61); DDT counts bits from the
   LSB, pyren from the MSB. The source (DDT file, byte, formula) goes in the
   signal's note.

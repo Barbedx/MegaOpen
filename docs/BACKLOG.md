@@ -20,7 +20,7 @@ where.
 - **2026-12-22 — The roof (UCT, 0x74B) is read by its DDT file (`feat/roof-read`,
   unit tests and the emulator only).** The file: `UCT_E84_SERIE_3.json` in
   `../ddt-db/ecu.zip`, the base's only one for 74B; it was missed because the
-  74 files of `../ddt-db/x84` were picked by "X84" in the name and the CC is
+  74 files unpacked for Companion before were picked by "X84" in the name and the CC is
   E84. This car's block, mo-4580 boot 2155, 2026-12-16 16:09:35: `21 80` ->
   diag 4, supplier 330, soft 0005, version 0004 (the file lists 0000..0002, so
   the version is not an exact match), `17 FF 00` -> `57 00` (inside `10 C0`).
@@ -33,6 +33,9 @@ where.
   bit of `21 0F` means "met" (only the items' names say so) and is the state now
   (DDT's request is «Last Error», its screen «Current Error»), and what makes
   «Roof Cycles without Error» start over.
+- **2026-12-22 — `tools/gen_ddt_subset.py --out` on another drive ends in a
+  traceback.** The file is written whole; only the closing line fails
+  (`os.path.relpath` across C: and D:, line 190).
 - **2026-12-22 — The oil level's scale is 0-8, not 0-15 (Companion fixed on
   `fix/oil-scale`; the board not).** `../ddt-db/ecu.zip`, `DisplayedOilLevel_84`
   of 0x715 (`v84.05.json` and the other CAN files alike): 0 = warning, 1..8 =
