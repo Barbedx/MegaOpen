@@ -334,6 +334,6 @@ class Settings(ctx: Context, scope: CoroutineScope) {
 /**
  * The overview's settings. [sets]: the block sets shown, in order, never empty (BlockSets.parse
  * gives BlockSets.DEFAULT for nothing stored or nothing known). Key `overview_sets`, a comma
- * list ("trip,tyres,engine").
+ * list ("trip,tyres,engine,climate").
  */
 data class OverviewPrefs(val sets: List<String> = BlockSets.DEFAULT)

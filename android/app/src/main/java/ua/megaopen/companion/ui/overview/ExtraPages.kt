@@ -20,8 +20,8 @@ import ua.megaopen.companion.ui.Palette
 import kotlin.math.roundToInt
 
 /**
- * The compact overview's two extra pages (owner, 2026-12-16): what
- * the right column shows on page 1 («Мотор») and 2 («Поїздка»);
+ * The compact overview's extra pages (owner, 2026-12-16; the climate 2026-12-23): what
+ * the right column shows on page 1 («Мотор»), 2 («Поїздка») and 3 («Клімат»);
  * page 0 is the steady column (the tyres and [ua.megaopen.companion.car.stage.Statics]). Each page
  * is always the same six slots in the same order; a signal the frame lacks is «—» in its place.
  */
@@ -34,7 +34,7 @@ internal object ExtraPages {
     const val SAMPLE = "-88,88"
 
     /** Pages in all, the steady one first. */
-    const val COUNT = 3
+    const val COUNT = 4
 
     /** The page after a swipe by [d] (+1 next, −1 back) from [page]: round, so either way gets everywhere. Pure: CompactTest. */
     fun turn(page: Int, d: Int): Int = Math.floorMod(page + d, COUNT)
@@ -48,7 +48,7 @@ internal object ExtraPages {
     private fun f(v: Double?, decimals: Int, sign: Boolean = false): String =
         v?.let { (if (sign) "%+.${decimals}f" else "%.${decimals}f").format(it) } ?: DASH
 
-    /** The slots of [page] (1 or 2) from the frame's [values]. Pure: CompactTest. */
+    /** The slots of [page] (1 to 3) from the frame's [values]. Pure: CompactTest. */
     fun slots(page: Int, values: Map<String, Double>): List<Slot> = when (page) {
         1 -> listOf(
             Slot(R.string.pg_intake, values[Sig.INTAKE_TEMP]?.roundToInt()?.toString() ?: DASH, R.string.unit_c),
@@ -65,6 +65,14 @@ internal object ExtraPages {
             Slot(R.string.pg_trip_time, values[Sig.TRIP_MIN]?.roundToInt()?.toString() ?: DASH, R.string.unit_min),
             Slot(R.string.pg_lat_g, f(values[Sig.ACCEL_LAT], 2, sign = true), R.string.unit_g),
             Slot(R.string.pg_yaw, f(values[Sig.YAW_RATE], 1, sign = true), R.string.unit_dps),
+        )
+        3 -> listOf(
+            Slot(R.string.tel_cabin, f(values[Sig.CABIN_TEMP], 1), R.string.unit_c),
+            Slot(R.string.tel_clim_set, f(values[Sig.CLIM_SET], 1), R.string.unit_c),
+            Slot(R.string.tel_outside, values[Sig.OUT_TEMP]?.roundToInt()?.toString() ?: DASH, R.string.unit_c),
+            Slot(R.string.tel_sun, values[Sig.CLIM_SUN]?.roundToInt()?.toString() ?: DASH, R.string.unit_wm2),
+            Slot(R.string.tel_eng_temp, values[Sig.ENG_TEMP]?.roundToInt()?.toString() ?: DASH, R.string.unit_c),
+            Slot(R.string.tel_heater, Sig.heaterW(values[Sig.HEATER_W])?.toString() ?: DASH, R.string.unit_w),
         )
         else -> emptyList()
     }

@@ -29,6 +29,10 @@ val MEASURES: List<Measure> = listOf(
     Measure(Sig.ENG_TEMP, R.string.tel_eng_temp, "°C", 20f, 120f),
     Measure(Sig.BATT_V, R.string.tel_batt, "V", 11f, 15f, 1),
     Measure(Sig.HEATER_W, R.string.tel_heater, "W", 0f, 1000f),
+    Measure(Sig.CABIN_TEMP, R.string.tel_cabin, "°C", 0f, 50f, 1),
+    Measure(Sig.CLIM_SET, R.string.tel_clim_set, "°C", 15f, 31f, 1),
+    Measure(Sig.OUT_TEMP, R.string.tel_outside, "°C", -20f, 45f),
+    Measure(Sig.CLIM_SUN, R.string.tel_sun, "W/m²", 0f, 765f),           // the sensor's whole range (a byte x 3)
     Measure(Sig.ACCEL_LAT, R.string.tel_accel_lat, "g", -1f, 1f, 2),
     Measure(Sig.YAW_RATE, R.string.tel_yaw, "°/s", -40f, 40f, 1),        // the ESP yaw sensor
     Measure(Sig.WHEEL_SPREAD, R.string.tel_spread, "%", 0f, 6f, 1),      // the ABS wheel speeds: fastest vs slowest

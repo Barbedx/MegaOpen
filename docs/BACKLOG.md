@@ -17,6 +17,25 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-23 — The climate's sun sensor answers but reads very little.**
+  `clim_sun` (0x764 `61 C1`, byte 10 x 3 W/m², DDT `Climatisation_regulee_Redesign_P0_X84_SERIE`
+  and `Clim_X84_SERIE`) in every record of `mo-4580` so far: 0 after dark (one
+  sample of 9 on 23.12 18:37:50), 6-9 on 17.12 11:58-12:44, the only one in
+  daylight. It follows the light: 6 at `sun_lux` 46-58 klx, 9 at 65-74 klx, 0
+  where `sun_lux` falls to 0. That is a raw byte of 2-3 of 255. Were both scales
+  right, 50 klx would be some hundreds of W/m²; `sun_lux`'s scale is itself a
+  hypothesis, so a weak sensor, a covered one and a wrong scale are not told
+  apart. The climate had no fault code in the checks of 22-23.12 (DDT has 9102
+  for this sensor). The effect of the sun on the climate: no data. To record: a
+  sunny summer day, the climate on AUTO at one setpoint, 10 min in the sun, 10 in
+  the shade, the sensor covered by a hand and lit by a lamp; look at `clim_sun`,
+  `sun_lux`, `clim_air_set`, `clim_evap`, `cabin_temp`.
+- **2026-12-23 — Companion's live feed is 7 characters under the board's URI
+  limit.** `/api/live?names=` with `Sig.FEED` is 505 characters now; the board's
+  server takes 512 (`CONFIG_HTTPD_MAX_URI_LEN`) and refuses a longer one whole,
+  so one more name would leave the car view with no data. `CarFrameTest` holds
+  the limit. The next signal needs the feed split in two requests or a short form
+  on the board. Where: `car/Sig.kt`, `src/net/WebUiMap.cpp` (`want[640]`).
 - **2026-12-22 — RenScan dropped fault codes without a word (fixed in
   2.0.17; unit tests and the emulator only).** `readFaults()`
   skipped (1) a code not in the block's file, (2) a known code whose status
@@ -4440,3 +4459,9 @@ starts after them. Newest at the bottom.
   hu-851907 of the day: `poll:`, `coverage:`, `renscan:`, `start:`. Found: the
   Findings of this date. Not read: the other ids, the board logs' other tags.
   Next: the first drive on the release with `fix/silent-block-session`.
+- **2026-12-23 (the climate's sun sensor)** (repo at its last push, 2026-12-23
+  23:26). `mo-4580`: every capture with a `61 C1` reply (`cap/2143`, `2271`,
+  `boot-02151` .. `02204`), only `clim_sun`, `cabin_temp`, `sun_lux`, `out_temp`,
+  `clim_air_set`, `clim_evap`. `hu-851907` 21-23.12: the `blk_climate` lines only.
+  Not read: everything else. Next review of this sensor: the first records in
+  daylight after `boot-02204`.

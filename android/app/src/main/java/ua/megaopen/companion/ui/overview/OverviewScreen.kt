@@ -118,8 +118,8 @@ fun OverviewScreen(graph: AppGraph) {
  *  - the right edge, one column of what is always there, each in its place, nothing coming or
  *    going, so nothing jumps (owner, 2026-12-16): the
  *    voice switch and the update mark ([HeaderActions]), the tyres ([TyresMini]), the coolant,
- *    the battery, the cabin and outside ([Statics]; «—» where the frame has none); swiped, two more
- *    pages of six fixed slots each ([ExtraPages]: «Мотор», «Поїздка й динаміка»), dots by the buttons;
+ *    the battery, the cabin, outside and the sun ([Statics]; «—» where the frame has none); swiped, three more
+ *    pages of six fixed slots each ([ExtraPages]: «Мотор», «Поїздка й динаміка», «Клімат»), dots by the buttons;
  *  - the bottom: what switches on and off, one row (the lamps, the heater while it heats, a door:
  *    CarHud's chips; its height kept even when empty), and under it the action line, one line
  *    that runs only when it does not fit;
@@ -145,7 +145,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
     val stage = LocalCarStage.current
     val note = stage?.let { stageNote(it, frame) }
     val report by rememberUpdatedState(onClear)
-    // the page of the right column (0: the steady readings; 1, 2: ExtraPages), kept while the window lives
+    // the page of the right column (0: the steady readings; 1 to 3: ExtraPages), kept while the window lives
     var page by rememberSaveable { mutableIntStateOf(0) }
     val onPage: (Int) -> Unit = { d -> page = ExtraPages.turn(page, d) }
     // NaN until measured: no fit is said before all three zones have their place (no jump at start)
@@ -219,7 +219,7 @@ fun CompactOverview(graph: AppGraph, modifier: Modifier = Modifier, onClear: (to
                     subcompose(slot to key, part).maxOfOrNull { it.maxIntrinsicWidth(cs.maxHeight) }?.toDp()?.value ?: 0f
                 CompactFit.decide(
                     avail = cs.maxWidth.toDp().value,
-                    // the widest of the three pages: turning a page never refits the car
+                    // the widest of the pages: turning a page never refits the car
                     rightNeed = (0 until ExtraPages.COUNT).maxOf { p -> need("right$p") { right(p, true, Modifier) } },
                     leftFull = need("leftFull") { left(false, true, Modifier) },
                     leftShort = need("leftShort") { left(true, true, Modifier) },

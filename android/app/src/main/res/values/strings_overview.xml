@@ -55,6 +55,8 @@
     <string name="unit_min">min</string>
     <string name="unit_g">g</string>
     <string name="unit_dps">°/s</string>
+    <string name="unit_w">W</string>
+    <string name="unit_wm2">W/m²</string>
     <string name="pg_engine">Engine</string>
     <string name="pg_trip">Trip and dynamics</string>
     <string name="pg_main">Main</string>

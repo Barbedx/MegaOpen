@@ -61,6 +61,8 @@ class CarFrameTest {
         assertEquals(mapOf("speed" to 12.34, "heater_w" to 600.0), CarFrame.live(live))
         assertEquals(emptyMap<String, Double>(), CarFrame.live(JSONObject("{}")))
         assertTrue(CarFrame.query().startsWith("/api/live?names=speed,"))
+        // the board's server refuses a longer URI whole (CONFIG_HTTPD_MAX_URI_LEN): the car would have no data at all
+        assertTrue("${CarFrame.query().length} characters", CarFrame.query().length <= 512)
     }
 
     @Test fun aReminderReadsOnlyAFreshBoardFrame() {

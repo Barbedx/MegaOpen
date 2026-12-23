@@ -232,7 +232,7 @@ Side(частка) | Top(частка) | Under`; екран розділу ма�
 ### 4.2 Зміни в `Settings.Values`
 
 - **Нове:** `overview: OverviewPrefs(sets: List<String>)` — увімкнені набори в
-  порядку показу; ключ `overview_sets`, типово `trip,tyres,engine`.
+  порядку показу; ключ `overview_sets`, типово `trip,tyres,engine,climate`.
 - **Нове значення:** `car.pageOpacity` — прозорість карток Огляду в портреті
   (ключ і межі ті самі).
 - **Геть:** читання `car_doorWindow`

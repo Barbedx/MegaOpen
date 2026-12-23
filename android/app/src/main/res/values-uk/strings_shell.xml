@@ -32,6 +32,7 @@
     <string name="set_trip">Поїздка</string>
     <string name="set_tyres">Шини</string>
     <string name="set_engine">Двигун</string>
+    <string name="set_climate">Клімат</string>
     <string name="set_dynamics">Динаміка</string>
 
     <string name="perm_notifications">Сповіщення</string>

@@ -193,6 +193,8 @@
     <string name="tel_batt">Battery</string>
     <string name="tel_cabin">Cabin</string>
     <string name="tel_outside">Outside</string>
+    <string name="tel_clim_set">Set</string>
+    <string name="tel_sun">Sun</string>
     <string name="tel_accel_lat">Lateral g</string>
     <string name="tel_yaw">Yaw rate (ESP)</string>
     <string name="tel_spread">Wheel spread (ABS)</string>

@@ -38,6 +38,9 @@ object Sig {
     /** The climate's: the cabin (the climate ECU's `21 C1`, °C) and outside (`0x60D`, °C). */
     const val CABIN_TEMP = "cabin_temp"
     const val OUT_TEMP = "out_temp"
+    /** The sun sensor (the same `21 C1`, byte 10 x 3, W/m²) and the panel's setpoint (`21 90`, °C). */
+    const val CLIM_SUN = "clim_sun"
+    const val CLIM_SET = "clim_set"
     /** The compact overview's extra pages: the intake air (°C), the fuel flow (L/h), the trip computer's. */
     const val INTAKE_TEMP = "intake_temp"
     const val FUEL_RATE = "fuel_rate"
@@ -75,11 +78,14 @@ object Sig {
     /** Both known and both 0: the car is off and the polls send nothing. Pure. */
     fun keyOff(v: Map<String, Double>): Boolean = v[KEY_ON] == 0.0 && v[KEY_ACC] == 0.0
 
-    /** What the live feed asks the board for (`/api/live?names=`): every board signal the app reads. */
+    /**
+     * What the live feed asks the board for (`/api/live?names=`): every board signal the app reads.
+     * The board's server takes a URI of at most 512 characters (CarFrameTest).
+     */
     val FEED: List<String> = listOf(
         SPEED, RPM, STEERING, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, BOOT, BONNET,
         LIGHT_POS, LIGHT_DIP, LIGHT_MAIN, FOG_FRONT, FOG_REAR, BRAKE, IND_LEFT, IND_RIGHT,
-        REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V, CABIN_TEMP, OUT_TEMP,
+        REVERSE, REVERSE_UPC, GEAR, HANDBRAKE, ROOF_POS, THROTTLE, ENG_TEMP, BATT_V, CABIN_TEMP, OUT_TEMP, CLIM_SUN, CLIM_SET,
         INTAKE_TEMP, FUEL_RATE, CONS_INST, CONS_AVG, AVG_SPEED, TRIP_MIN,
         ACCEL_LAT, YAW_RATE, HEATER_W, DRIVE_NO_LIGHTS, DRIVE_HANDBRAKE, FUEL_LOW,
         FUEL_LEVEL, RANGE, OIL_LEVEL, SERVICE_KM, ODO_CLUSTER, ODOMETER, KEY_ON, KEY_ACC,

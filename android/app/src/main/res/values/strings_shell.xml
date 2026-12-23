@@ -36,6 +36,7 @@
     <string name="set_trip">Trip</string>
     <string name="set_tyres">Tyres</string>
     <string name="set_engine">Engine</string>
+    <string name="set_climate">Climate</string>
     <string name="set_dynamics">Dynamics</string>
 
     <!-- the permissions -->

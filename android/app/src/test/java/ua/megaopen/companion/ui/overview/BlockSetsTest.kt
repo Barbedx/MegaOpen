@@ -5,9 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BlockSetsTest {
-    @Test fun theFourSets() {
-        assertEquals(listOf("trip", "tyres", "engine", "dynamics"), BlockSets.ALL.map { it.id })
-        assertEquals(listOf("trip", "tyres", "engine"), BlockSets.DEFAULT)
+    @Test fun theFiveSets() {
+        assertEquals(listOf("trip", "tyres", "engine", "climate", "dynamics"), BlockSets.ALL.map { it.id })
+        assertEquals(listOf("trip", "tyres", "engine", "climate"), BlockSets.DEFAULT)
         assertTrue(BlockSets.DEFAULT.all { BlockSets.byId(it) != null })
     }
 

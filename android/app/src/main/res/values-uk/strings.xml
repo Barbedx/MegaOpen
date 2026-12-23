@@ -185,6 +185,8 @@
     <string name="tel_batt">Акумулятор</string>
     <string name="tel_cabin">Салон</string>
     <string name="tel_outside">Назовні</string>
+    <string name="tel_clim_set">Задано</string>
+    <string name="tel_sun">Сонце</string>
     <string name="tel_accel_lat">Бокове прискорення</string>
     <string name="tel_yaw">Рискання (ESP)</string>
     <string name="tel_spread">Розбіг коліс (ABS)</string>

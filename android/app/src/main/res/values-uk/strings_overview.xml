@@ -55,6 +55,8 @@
     <string name="unit_min">хв</string>
     <string name="unit_g">g</string>
     <string name="unit_dps">°/с</string>
+    <string name="unit_w">Вт</string>
+    <string name="unit_wm2">Вт/м²</string>
     <string name="pg_engine">Мотор</string>
     <string name="pg_trip">Поїздка й динаміка</string>
     <string name="pg_main">Головне</string>

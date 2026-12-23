@@ -55,13 +55,16 @@ object BlockSets {
         BlockSet("engine", R.string.set_engine, listOf(
             Block.Value(measure(Sig.ENG_TEMP)), Block.Value(measure(Sig.BATT_V)),
             Block.Value(measure(Sig.BOOST)), Block.Value(measure(Sig.HEATER_W)))),
+        BlockSet("climate", R.string.set_climate, listOf(
+            Block.Value(measure(Sig.CABIN_TEMP)), Block.Value(measure(Sig.CLIM_SET)),
+            Block.Value(measure(Sig.OUT_TEMP)), Block.Value(measure(Sig.CLIM_SUN)))),
         BlockSet("dynamics", R.string.set_dynamics, listOf(
             Block.Value(measure(Sig.ACCEL_LAT)), Block.Value(measure(Sig.YAW_RATE)),
             Block.Value(measure(Sig.THROTTLE)), Block.Value(measure(Sig.WHEEL_SPREAD)))),
     )
 
     /** On, in this order, when the owner chose nothing (or switched every set off). */
-    val DEFAULT: List<String> = listOf("trip", "tyres", "engine")
+    val DEFAULT: List<String> = listOf("trip", "tyres", "engine", "climate")
 
     /** The set of [id]; null for an unknown one. */
     fun byId(id: String): BlockSet? = ALL.firstOrNull { it.id == id }
@@ -70,7 +73,7 @@ object BlockSets {
     fun sets(ids: List<String>): List<BlockSet> = ids.mapNotNull(::byId)
 
     /**
-     * The stored value (`overview_sets`, "trip,tyres,engine") to the ids shown, in order:
+     * The stored value (`overview_sets`, "trip,tyres,engine,climate") to the ids shown, in order:
      * blanks, unknown ids and repeats are dropped; nothing left (or nothing stored) → [DEFAULT].
      */
     fun parse(stored: String?): List<String> {

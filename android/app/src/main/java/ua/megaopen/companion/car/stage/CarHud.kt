@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
 import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
@@ -193,25 +194,26 @@ private fun Chip(icon: ImageVector, what: String, c: Color, value: String?, smal
 }
 
 /** A steady reading of the compact overview's right column, in its fixed order. */
-internal enum class Reading { Coolant, Battery, Cabin, Outside }
+internal enum class Reading { Coolant, Battery, Cabin, Outside, Sun }
 /** A reading's colour: the usual ink, grey (cold, or no value), yellow (low), red (hot). */
 internal enum class Level { Normal, Muted, Warn, Bad }
 /** A reading as shown: [number] without its unit, «—» when the frame has none. */
 internal data class ReadingChip(val kind: Reading, val number: String, val level: Level)
 
 /**
- * The steady readings of [values], always all four in this order: the coolant, the battery, the cabin,
- * outside; one the frame lacks reads «—» in its place, never hidden (owner, 2026-12-16: the right
+ * The steady readings of [values], always all five in this order: the coolant, the battery, the cabin,
+ * outside, the sun; one the frame lacks reads «—» in its place, never hidden (owner, 2026-12-16: the right
  * column must not jump). Pure: CompactTest.
  */
 internal fun statics(values: Map<String, Double>): List<ReadingChip> {
-    fun temp(kind: Reading, v: Double?) = v?.roundToInt()?.let { ReadingChip(kind, "$it", Level.Normal) } ?: ReadingChip(kind, DASH, Level.Muted)
+    fun whole(kind: Reading, v: Double?) = v?.roundToInt()?.let { ReadingChip(kind, "$it", Level.Normal) } ?: ReadingChip(kind, DASH, Level.Muted)
     val coolant = values[Sig.ENG_TEMP]?.roundToInt()?.let { c ->
         ReadingChip(Reading.Coolant, "$c", when { c >= HOT_C -> Level.Bad; c < WARM_C -> Level.Muted; else -> Level.Normal })
     } ?: ReadingChip(Reading.Coolant, DASH, Level.Muted)
     val batt = values[Sig.BATT_V]?.let { v -> ReadingChip(Reading.Battery, "%.1f".format(v), if (v < LOW_V) Level.Warn else Level.Normal) }
         ?: ReadingChip(Reading.Battery, DASH, Level.Muted)
-    return listOf(coolant, batt, temp(Reading.Cabin, values[Sig.CABIN_TEMP]), temp(Reading.Outside, values[Sig.OUT_TEMP]))
+    return listOf(coolant, batt, whole(Reading.Cabin, values[Sig.CABIN_TEMP]), whole(Reading.Outside, values[Sig.OUT_TEMP]),
+        whole(Reading.Sun, values[Sig.CLIM_SUN]))
 }
 
 /** The engine speed as the compact overview's small line under the speed: the number, «—» without one. */
@@ -221,8 +223,8 @@ private const val DASH = "—"
 
 /**
  * The compact overview's steady readings ([statics]) as one panel, two by two: the coolant and the
- * battery, the cabin and outside; each a symbol and its number (tabular, in a slot as wide as
- * «-00°» / «00,0 В»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
+ * battery, the cabin and outside, the sun under them; each a symbol and its number (tabular, in a slot as wide as
+ * «-00°» / «00,0 В» / «0000 Вт/м²»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
  * якось компактніше"). [modifier] gives the panel its width and background.
  */
 @Composable
@@ -230,6 +232,7 @@ internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier)
     val r = statics(values)
     val tempW = reserved("-00°", 13.sp)
     val voltW = reserved("00,0 В", 13.sp)
+    val sunW = reserved("0000 " + stringResource(R.string.unit_wm2), 13.sp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (pair in r.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -239,13 +242,18 @@ internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier)
                     Reading.Battery -> Icons.Filled.BatteryStd to R.string.tel_batt
                     Reading.Cabin -> Icons.Filled.AirlineSeatReclineNormal to R.string.tel_cabin
                     Reading.Outside -> Icons.Filled.Park to R.string.tel_outside
+                    Reading.Sun -> Icons.Filled.WbSunny to R.string.tel_sun
                 }
                 val c = when (x.level) { Level.Normal -> Palette.Ink; Level.Muted -> Palette.Muted; Level.Warn -> Palette.Warn; Level.Bad -> Palette.Bad }
-                val text = if (x.kind == Reading.Battery) "${x.number} " + stringResource(R.string.unit_volt) else "${x.number}°"
+                val (text, width) = when (x.kind) {
+                    Reading.Battery -> "${x.number} " + stringResource(R.string.unit_volt) to voltW
+                    Reading.Sun -> "${x.number} " + stringResource(R.string.unit_wm2) to sunW
+                    else -> "${x.number}°" to tempW
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, stringResource(name), tint = c, modifier = Modifier.size(16.dp))
                     Text(text, color = c, fontSize = 13.sp, style = TNUM, maxLines = 1, textAlign = TextAlign.End,
-                        modifier = Modifier.width(if (x.kind == Reading.Battery) voltW else tempW))
+                        modifier = Modifier.width(width))
                 }
             }
         }
