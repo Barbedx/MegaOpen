@@ -71,6 +71,9 @@ class Poller(
     /** The roof's DDT file ([Roof]), null: not opened; and its words. */
     private val roofFile: () -> Ddt.Ecu? = { null },
     private val roofText: RoofText = RoofText(false),
+    /** The coolant, °C, and the cabin heater's commanded power, W (fresh from the board), null: not known ([HeaterOutputsClient]). */
+    coolant: () -> Double? = { null },
+    heaterW: () -> Double? = { null },
 ) {
     private val climate = ClimateClient(climateReads).also {
         it.rotation = ReadRotation(climateReads, setOf("21C1", "2190"), "climate") { "climate" in ids() }
@@ -92,9 +95,11 @@ class Poller(
     val watch = DdtWatchClient(watchRows)
     /** The engine's codes, first in the queue: a 150 ms engine watch never starves them. */
     val engineCodes = block(Blocks.ENGINE)
+    /** The UCH's outputs to the heater's relays: for the CAN ring alone, in no list and no table. */
+    private val heater = HeaterOutputsClient(rpm, coolant, heaterW) { carBlocks()?.containsKey(HeaterOutputsClient.TX) == true }
     private val events = DriveEvents()
     private val sched = PollScheduler(
-        listOf(engineCodes, engine, indicators, climate) + Blocks.ALL.map(::block) + watch,
+        listOf(engineCodes, engine, heater, indicators, climate) + Blocks.ALL.map(::block) + watch,
         // a block read by event only while the engine is known to stand, whatever armed it or is left of its pass
         skip = { skip(it.ecu) || it is BlockClient && it.byEvent && !events.stands },
         // a silent bus 30 s on end (ignition off): the engine starts over and the trip's misfires end
@@ -271,9 +276,9 @@ class Poller(
 
     /** Why each source that is on is not asked now, once a second, for the table's gaps. */
     private fun idle(off: Boolean) {
-        coverage.sources(sched.clients.filter { it !is BlockClient || it.present }.map { Triple(it.id, ecuOf(it), it.on) })
+        coverage.sources(sched.clients.filter { it !== heater && (it !is BlockClient || it.present) }.map { Triple(it.id, ecuOf(it), it.on) })
         for (c in sched.clients) {
-            if (!c.on || c is BlockClient && !c.present) continue
+            if (!c.on || c === heater || c is BlockClient && !c.present) continue
             val why = when {
                 unread(c) -> Coverage.UNREAD
                 off -> Coverage.KEY_OFF
@@ -388,12 +393,13 @@ class Poller(
         appliedOn = on
         book.now = now
         climate.session = c.climSession
-        for (cl in sched.clients) cl.configure(isOn(cl.id, c, on), c.interval(cl.id), now, book)
+        // the heater's outputs are the UCH's: its switch
+        for (cl in sched.clients) cl.configure(isOn(if (cl === heater) PollConfig.block("uch") else cl.id, c, on), c.interval(cl.id), now, book)
     }
 
     private fun publish(now: Long) {
         // A block the car does not have (or has no codes to ask) is not a source.
-        _sources.value = sched.clients.filter { it !is BlockClient || it.present }.map { c ->
+        _sources.value = sched.clients.filter { it !== heater && (it !is BlockClient || it.present) }.map { c ->
             // what it said before is not what the last event found: no "0" of then
             c.view(now).let { v -> if (unread(c)) v.copy(state = "unread", dtc = v.dtc.takeUnless { it == 0 }) else v }
         }
@@ -475,7 +481,7 @@ class Poller(
             // the reads, not the session's own requests (10 C0, 3E 01, 10 81)
             val sid = p.req.bytes.firstOrNull()?.toInt()?.and(0xFF)
             if (sid != 0x10 && sid != 0x3E) {
-                coverage.asked(c.id, ecuOf(c), r, wall())
+                if (c !== heater) coverage.asked(c.id, ecuOf(c), r, wall())
                 if (r is ua.megaopen.companion.diag.DiagReply.Ok && p.req.tx == EngineWatchClient.TX) mark(now)
             }
             if (c is BlockClient && c.reads != (readsOf.put(c.id, c.reads) ?: 0L)) {

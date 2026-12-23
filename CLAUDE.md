@@ -33,6 +33,9 @@ map; this file is the "where do I look" index for a session in the car.
   ignition on before the start and once after the stop, nothing to them while
   the engine runs (`DriveEvents`);
   `android/.../diag/poll/PollConfig.kt`, `Blocks.Def.scheduled`).
+  The UCH's outputs to the cabin heater's relays (`21 12`, once a second while
+  the heater can work, for the CAN ring only: `HeaterOutputs.kt`) go with the
+  UCH's switch.
   **No read waits for a standing car (owner, 2026-12-22).** Values, fault
   codes, freeze frames and the plain `10 C0` session a read needs go at any
   speed, in the app's poller, in RenScan and on the board; the climate keeps

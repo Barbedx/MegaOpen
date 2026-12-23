@@ -208,7 +208,9 @@ class AppGraph(app: Application) {
             skip = { ecu -> arbiter.skip(ecu, moving = car.frames.value?.let { f -> f.source == "board" && (f.values[ua.megaopen.companion.car.Sig.SPEED] ?: 0.0) >= 1.0 } ?: false) },
             hello = { moUp.value?.hello },
             onReport = { huLog.flushSoon(0) },
-            roofFile = ddtReads::roof, roofText = roofText)
+            roofFile = ddtReads::roof, roofText = roofText,
+            coolant = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.ENG_TEMP) },
+            heaterW = { car.frames.value?.takeIf { it.source == "board" }?.values?.get(ua.megaopen.companion.car.Sig.HEATER_W) })
     }
     val speaker by lazy { Speaker(app) }
 

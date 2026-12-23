@@ -31,6 +31,16 @@ where.
   while it runs** (hu-851907, see «Log reviews»): normal, the alternator does
   not charge. Companion does not count it as present with the engine stopped
   (`FaultWords.atRest`; only this code).
+- **2026-12-23 — The heater's relay outputs are recorded; what they show is to
+  be seen on the car.** `diag/poll/HeaterOutputs.kt` asks the UCH `21 12` once a
+  second while the heater can work (unit tests only). In the records before it
+  the 11 replies all came at 0 W: no CTP bit was ever seen set. To check on a
+  cold start: the UCH answers every second with its `10 C0` renewed each 4 s,
+  and which of CTP 1..3 are on at 300, 600 and 1000 W
+  (`tools/drive_chart.py`, METHOD.md §9). Not read: the first 10 s of the
+  engine (its start's record holds the queue). Without power the read lasts at
+  most 5 min of a cold start, in summer too: no outside temperature the heater
+  stays off at is known (it never came on in one drive at 8 °C, 21.12 19:26).
 - **2026-12-22 — The UCH's stored DF027 was seen nowhere in the app (fixed on
   `fix/silent-block-session`; unit tests only, not seen on the car).** 10058 is a
   FAILFLAG file (faults as flags of `21 xx`, no `17 FF 00` in the base). Its

@@ -39,7 +39,7 @@ class PollScheduleTest {
         on: Map<String, Boolean> = emptyMap(), pace: Map<String, Long> = emptyMap(),
         dir: java.io.File = java.nio.file.Files.createTempDirectory("sched").toFile(), keyOffAt: Long = Long.MAX_VALUE,
         /** The ignition off ([event] blocks but the steering answer still): the S3000's `21 A1` says so. */
-        ignOffAt: Long = Long.MAX_VALUE, look: (Poller) -> Unit = {}, rpm: (Long) -> Double?,
+        ignOffAt: Long = Long.MAX_VALUE, coolant: (Long) -> Double? = { null }, watts: (Long) -> Double? = { null }, look: (Poller) -> Unit = {}, rpm: (Long) -> Double?,
     ): List<Sent> {
         val sent = ArrayList<Sent>()
         runTest(timeout = 5.minutes) {
@@ -63,7 +63,8 @@ class PollScheduleTest {
             }
             val poller = Poller({ ecu(it) }, java.io.File(dir, "poll.json"), { engine.reads }, { emptyList() }, carBlocks = { car },
                 rpm = { rpm(currentTime) }, clock = { currentTime }, wall = { currentTime }, climateReads = { DdtAsset.climate }, uchReads = { DdtAsset.uch },
-                pollOn = { mapOf(PollConfig.block("airbag") to true) + on }, roofFile = { null }, keyOff = { currentTime >= keyOffAt })
+                pollOn = { mapOf(PollConfig.block("airbag") to true) + on }, roofFile = { null }, keyOff = { currentTime >= keyOffAt },
+                coolant = { coolant(currentTime) }, heaterW = { watts(currentTime) })
             for ((id, ms) in pace) assertTrue(id, poller.set(id, null, ms))
             fun session() = LinkSession(backgroundScope, object : Pipe {
                 override fun start(rx: (ByteArray, Int) -> Unit, gone: (String) -> Unit) {}
@@ -187,5 +188,24 @@ class PollScheduleTest {
             assertTrue("$ind: ${opens(with)}", opens(with) - opens(without) <= 1.05)
             assertTrue("$ind: $a of $b", a >= 0.98 * b)
         }
+    }
+
+    /** The heater's outputs beside the rest: once a second, in no list, off with the UCH, and the others lose nothing. */
+    @Test fun theHeatersOutputsTakeNothingFromTheOthers() {
+        val rpm = { t: Long -> if (t < 5_000) 0.0 else 800.0 }
+        val watts = { t: Long -> if (t in 60_000L..120_000L) 600.0 else 0.0 }
+        var rows = emptyList<String>()
+        val with = drive(200_000, coolant = { 30.0 }, watts = watts, look = { p -> rows = p.sources.value.map { it.id } }, rpm = rpm)
+        val without = drive(200_000, rpm = rpm)
+        fun List<Sent>.outputs() = filter { it.hex == "2112" }
+        assertTrue(without.outputs().isEmpty())
+        assertTrue(with.outputs().all { it.rpm == 800.0 && it.at < 151_000 })
+        val heating = with.outputs().filter { it.at in 60_000..120_000 }
+        assertTrue("${heating.size}", heating.size in 50..60)
+        assertTrue("$rows", rows.isNotEmpty() && HeaterOutputsClient.ID !in rows)
+        fun List<Sent>.n(tx: Int, hex: String) = count { it.tx == tx && it.hex == hex && it.at in 60_000..120_000 }
+        for ((tx, hex) in listOf(0x7E0 to "21A0", 0x7E0 to "21A1", 0x7E0 to "17FF00", 0x744 to "21C1", 0x745 to "17FF00"))
+            assertTrue("%03X %s: %d of %d".format(tx, hex, with.n(tx, hex), without.n(tx, hex)), with.n(tx, hex) >= without.n(tx, hex) * 0.95)
+        assertTrue(drive(60_000, coolant = { 30.0 }, on = mapOf(PollConfig.block("uch") to false), rpm = rpm).outputs().isEmpty())
     }
 }
