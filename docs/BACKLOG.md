@@ -41,8 +41,8 @@ where.
   engine (its start's record holds the queue). Without power the read lasts at
   most 5 min of a cold start, in summer too: no outside temperature the heater
   stays off at is known (it never came on in one drive at 8 °C, 21.12 19:26).
-- **2026-12-22 — The UCH's stored DF027 was seen nowhere in the app (fixed on
-  `fix/silent-block-session`; unit tests only, not seen on the car).** 10058 is a
+- **2026-12-22 — The UCH's stored DF027 was seen nowhere in the app (fixed in
+  2.0.18; unit tests only, not seen on the car).** 10058 is a
   FAILFLAG file (faults as flags of `21 xx`, no `17 FF 00` in the base). Its
   `21 14` had byte 19 = 25 in every reply of boots 2155 and 2188-2194: DF027,
   the outside temperature sensor's circuit, stored, not present; `17 FF 00` says
@@ -90,7 +90,7 @@ where.
   one. Both boards are on 2.0.15 already (HELLO: the car's mo-4580 22.12
   19:59:00, the bench's mo-8428 22.12 over USB), so nothing is lost now. `android/.../update/Releases.kt`.
 - **2026-12-22 — The steering (742), the UPC (74D) and the UCH (745) say nothing
-  to a read outside a session (fixed on `fix/silent-block-session`, unit tests
+  to a read outside a session (fixed in 2.0.18, unit tests
   only).** mo-4580's CAN rings, boots 2188-2194: the UCH answered `17 FF 00` up
   to 5.4 s after its last `10 C0` (sent by the indicators) and never 7.2 s or
   more after it; the steering and the UPC never answered one without a session

@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.18] - 2026-12-23
+
+Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and on the car's records; **not yet checked in the car**.
+
+### Fixed
+- **The steering, the UPC and the UCH were not read**: they are silent outside a diagnostic session. A silent block is now read again inside its own `10 C0`. After the engine stops the UPC, the roof and the ABS are asked first, the steering last; a block that had no turn is said as "not read" and goes first the next time. Whether the steering answers with the ignition on before the start is still to be seen.
+- **The UCH's stored faults were seen nowhere** (DF027, the outside temperature sensor's circuit): this block tells faults by flags. They are now on its page in «Діагностика», in the block list and on the overview.
+
+### Added
+- **The UCH's outputs to the cabin heater's relays in the log** (`21 12`, once a second from a cold start until the heater is off): which of CTP 1-3 is on at 300, 600 and 1000 W. These are the UCH's outputs, not the relays' contacts. No new screen; `tools/drive_chart.py` draws them.
+
 ## [2.0.17] - 2026-12-22
 
 Companion only: the board stays on 2.0.15 (no board image in this release).
