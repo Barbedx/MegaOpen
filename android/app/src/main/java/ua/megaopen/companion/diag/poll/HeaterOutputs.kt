@@ -31,18 +31,25 @@ class HeaterOutputsClient(
     private var sesAt: Long? = null
     private var misses = 0
     private var runningSince: Long? = null
+    /** The speed is that of a stopped engine since; one that dips and comes back has not stopped ([STOP_MS]). */
+    private var lowSince: Long? = null
     /** The power was last commanded at; null: not since the engine's start. */
     private var heatedAt: Long? = null
 
     override val signals = emptyList<String>()
 
     override fun reset(now: Long) {
-        nextAt = now; sesAt = null; misses = 0; runningSince = null; heatedAt = null
+        nextAt = now; sesAt = null; misses = 0; runningSince = null; lowSince = null; heatedAt = null
     }
 
     private fun wanted(now: Long): Boolean {
         val r = rpm() ?: return false
-        if (r <= EngineWatchClient.RUNNING_RPM) { runningSince = null; heatedAt = null; return false }
+        if (r > EngineWatchClient.RUNNING_RPM) lowSince = null
+        else {
+            if (runningSince == null) return false
+            val low = lowSince ?: now.also { lowSince = it }
+            if (now - low >= STOP_MS) { runningSince = null; heatedAt = null; lowSince = null; return false }
+        }
         val since = runningSince ?: now.also { runningSince = it }
         if ((watts() ?: 0.0) > 0) { heatedAt = now; return true }
         heatedAt?.let { return now - it < TAIL_MS }
@@ -74,6 +81,8 @@ class HeaterOutputsClient(
         const val COLD_C = 65.0
         const val COLD_MS = 300_000L
         const val TAIL_MS = 30_000L
+        /** Under [EngineWatchClient.RUNNING_RPM] this long is a stop; an idle dipped to 342 for 0.4 s (boot 2190). */
+        const val STOP_MS = 2_000L
         /** The UCH answered in 14-22 ms in every record: a silence holds the queue this long, not a second. */
         const val TIMEOUT_MS = 300
         val OPEN = DiagReq(TX, bytes(0x10, 0xC0), TIMEOUT_MS)

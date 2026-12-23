@@ -57,8 +57,8 @@ class HeaterOutputsTest {
         coolant = 65.0; assertTrue(run(10_000, 20_000).isEmpty())
         coolant = 30.0
         assertTrue(run(20_000, 400_000).last().first < HeaterOutputsClient.COLD_MS)
-        rpm = 0.0; run(400_000, 401_000)                       // a new start: its own five minutes
-        rpm = 800.0; assertTrue(run(401_000, 410_000).isNotEmpty())
+        rpm = 0.0; run(400_000, 403_000)                       // a new start: its own five minutes
+        rpm = 800.0; assertTrue(run(403_000, 410_000).isNotEmpty())
     }
 
     @Test fun whileItHeatsWhateverTheCoolantAndHalfAMinuteAfter() {
@@ -70,6 +70,24 @@ class HeaterOutputsTest {
         // cold again by the word of the sensor: this start's heating is over all the same
         coolant = 30.0; assertTrue(run(700_000, 710_000).isEmpty())
         watts = 300.0; assertTrue(run(710_000, 712_000).isNotEmpty())
+    }
+
+    @Test fun aDipOfTheSpeedIsNoStop() {
+        // in the tail: it goes on through the dip and ends when it would have
+        watts = 600.0; run(0, 10_000)
+        watts = 0.0; run(10_000, 20_000)
+        rpm = 342.0; assertTrue(run(20_000, 21_500).isNotEmpty())
+        rpm = 800.0; coolant = 70.0
+        assertTrue(run(21_500, 60_000).last().first in 38_000..40_000)
+        // in the cold window: its five minutes are not counted anew
+        c.reset(100_000); coolant = 30.0; run(100_000, 300_000)
+        rpm = 0.0; run(300_000, 301_000)
+        rpm = 800.0; assertTrue(run(301_000, 500_000).last().first < 400_000)
+        // two dips apart do not add up; a stop is one, and nothing is asked after it
+        c.reset(600_000); run(600_000, 610_000)
+        rpm = 342.0; run(610_000, 611_500); rpm = 800.0; run(611_500, 612_000)
+        rpm = 342.0; assertTrue(run(612_000, 613_500).isNotEmpty())
+        rpm = 0.0; assertTrue(run(613_500, 630_000).all { it.first < 614_100 })
     }
 
     @Test fun threeSilencesInARowAreHalfAMinuteOfQuiet() {
