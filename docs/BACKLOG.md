@@ -35,9 +35,6 @@ where.
   41 in the blackbox dumps have no 0xFF in byte 10 (nor in the cabin's byte 9;
   only the evaporator's byte 8 has it). So `CarReads.clim21C1` takes 0xFF for 765
   W/m², the sensor's top; look again once a record has it.
-- **2026-12-24 — The compact overview drops the degree sign of a coolant of
-  100 °C and more** («120», red; the emulator, 441x808 dp, font 1.25): the slot is
-  as wide as «-00°». Older than the sun's row. Where: `CarHud.kt`, `Statics` (`tempW`).
 - **2026-12-23 — Companion's live feed is 7 characters under the board's URI
   limit.** `/api/live?names=` with `Sig.FEED` is 505 characters now; the board's
   server takes 512 (`CONFIG_HTTPD_MAX_URI_LEN`) and refuses a longer one whole,

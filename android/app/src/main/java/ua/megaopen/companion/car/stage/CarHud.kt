@@ -224,13 +224,13 @@ private const val DASH = "—"
 /**
  * The compact overview's steady readings ([statics]) as one panel, two by two: the coolant and the
  * battery, the cabin and outside, the sun under them; each a symbol and its number (tabular, in a slot as wide as
- * «-00°» / «00,0 В» / «0000 Вт/м²»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
+ * «000°» / «00,0 В» / «0000 Вт/м²»), «—» in place without a value (owner, 2026-12-16: "температури й вольтаж
  * якось компактніше"). [modifier] gives the panel its width and background.
  */
 @Composable
 internal fun Statics(values: Map<String, Double>, modifier: Modifier = Modifier) {
     val r = statics(values)
-    val tempW = reserved("-00°", 13.sp)
+    val tempW = reserved("000°", 13.sp)   // the coolant from 100 °C; a digit is wider than the minus
     val voltW = reserved("00,0 В", 13.sp)
     val sunW = reserved("0000 " + stringResource(R.string.unit_wm2), 13.sp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
