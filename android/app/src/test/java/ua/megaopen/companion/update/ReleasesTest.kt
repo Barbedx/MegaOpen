@@ -110,16 +110,17 @@ class ReleasesTest {
         assertTrue(noBoard.nothing)
     }
 
-    /** 2.0.18 is Companion only, as 2.0.17 and 2.0.16 were: a board on 2.0.15 is up to date, before the app's update and after it. */
+    /** 2.0.19 is Companion only, as 2.0.16 to 2.0.18 were: a board on 2.0.15 is up to date, before the app's update and after it. */
     @Test fun aCompanionOnlyReleaseLeavesTheBoardAlone() {
         val list = JSONArray()
+            .put(fwRel("v2.0.19", false, "megaopen-companion-2.0.19.apk", "SHA256SUMS"))
             .put(fwRel("v2.0.18", false, "megaopen-companion-2.0.18.apk", "SHA256SUMS"))
             .put(fwRel("v2.0.17", false, "megaopen-companion-2.0.17.apk", "SHA256SUMS"))
             .put(fwRel("v2.0.16", false, "megaopen-companion-2.0.16.apk", "SHA256SUMS"))
             .put(fwRel("v2.0.15", false, "megaopen-companion-2.0.15.apk", "megaopen-t2can-2.0.15.bin", "SHA256SUMS"))
         val before = Releases.plan(list, false, Releases.mine("2.0.15", "v2.0.15"), "t2can", "v2.0.15")!!
-        assertEquals("v2.0.18", before.app!!.tag); assertNull(before.board)
-        val after = Releases.plan(list, false, Releases.mine("2.0.18", "v2.0.18"), "t2can", "v2.0.15")!!
+        assertEquals("v2.0.19", before.app!!.tag); assertNull(before.board)
+        val after = Releases.plan(list, false, Releases.mine("2.0.19", "v2.0.19"), "t2can", "v2.0.15")!!
         assertTrue(after.nothing)
     }
 

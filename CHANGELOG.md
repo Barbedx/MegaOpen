@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [2.0.19] - 2026-12-24
+
+Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet checked in the car**.
+
 ### Added
 - **The sun sensor and the climate's setpoint on the overview** (Companion): the sun (`clim_sun`, W/m²) under the cabin and outside temperatures over the car (portrait, the launcher's slot); a swiped page «Клімат» there: the cabin, the setpoint, outside, the sun, the engine's temperature, the heater; in the wide overview a set «Клімат»: the cabin, the setpoint, outside, the sun, each with its graph. The set is on by default; with a choice of sets already stored it is switched on in Settings › Overview. Both values were read already (`21 C1`, `21 90`): nothing new on the bus. No value reads «—», the dark reads 0.
 
