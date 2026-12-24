@@ -53,6 +53,12 @@ where.
   `openjdk/jdk-21.0.8`, which this PC no longer has. `--apk` works.
 - **2026-12-25 — Compare view: tile B follows tile A's skyline** (`background.skyline`): the drawn city is one
   entity for both tiles, so «Нічний дощ» in B shows A's while driving.
+- **2026-12-24 — A found refuel is easy to miss on the screen.** The window over
+  the other apps («Заправка? Підтвердіть у журналі») is there for 2.5 s and takes
+  no touch; after it only the overview's action line says so, and a fault there
+  now goes before it. The log has the `journal: found` line but none that the
+  window was shown. Where: `service/AlertWindow.kt` (`SHOWN_MS`),
+  `service/CompanionService.kt` (`journal.onFound`), `ui/overview/Attention.kt`.
 - **2026-12-23 — The climate's sun sensor answers but reads very little.**
   `clim_sun` (0x764 `61 C1`, byte 10 x 3 W/m², DDT `Climatisation_regulee_Redesign_P0_X84_SERIE`
   and `Clim_X84_SERIE`) in every record of `mo-4580` so far: 0 after dark (one
@@ -4506,3 +4512,12 @@ starts after them. Newest at the bottom.
   `clim_air_set`, `clim_evap`. `hu-851907` 21-23.12: the `blk_climate` lines only.
   Not read: everything else. Next review of this sensor: the first records in
   daylight after `boot-02204`.
+- **2026-12-24 (the refuel «not noticed»)** (repo at its push of 15:48).
+  `hu-851907/2026-12-24/run-20261224-153950` (`log-000` .. `009`: `journal:`,
+  `update:`, `usb`, `poll:` lines), the `update:` / `journal:` lines of 22-23.12;
+  `mo-4580` `can-*.bin` of `boot-02151` .. `02206` (up to `can-000198`), only 0x5C5
+  byte 8 and 0x181's rpm. The refuel was found: stop 15:41:57 at 27 L, start
+  15:45:23 at 59 L from the first frame, card at 15:46:23 (the settle minute),
+  confirmed by the owner at 15:48:08. Fixed: a rise of 20 L or more is said 10 s
+  after the start (`journal/Detector.kt`). Replayed over these boots (6.1 h with
+  the engine running): this refuel only. Not read: the other ids and lines.

@@ -138,6 +138,64 @@ class DetectorTest {
         assertTrue(f.isEmpty())
     }
 
+    /** 24.12.2026 (mo-4580 boot 2206): 27 L at the stop 15:41:57, 59 L from the start 15:45:23 on. */
+    private fun refuel2412(d: Detector): Long {
+        var t = 1_000_000L
+        val before = listOf(27.0, 26.0, 27.0, 28.0, 26.0, 25.0, 27.0, 26.0, 29.0, 25.0, 26.0, 27.0, 28.0, 27.0, 28.0, 27.0)
+        for (x in before) { d.step(car(800.0, fuel = x), t); t += 500 }
+        d.step(car(0.0, fuel = 27.0), t)
+        return t + 206_000
+    }
+
+    @Test fun aLargeRefuelIsSaidTenSecondsAfterTheStartAndOnce() {
+        val d = Detector()
+        val start = refuel2412(d)
+        val f = ArrayList<Pair<Long, Detector.Found>>()
+        // 59 L, 56-58 for a moment 21 s after the start
+        for (i in 0 until 180) {
+            val x = when (i) { 42, 43 -> 56.0; 44, 45 -> 58.0; else -> 59.0 }
+            val t = start + i * 500L
+            d.step(car(800.0, fuel = x), t).forEach { f += t - start to it }
+        }
+        assertEquals(1, f.size)
+        assertEquals(10_000L, f[0].first)
+        assertEquals(Kind.Refuel, f[0].second.kind)
+        assertEquals(27.0, f[0].second.before.fuelL!!, 0.0)
+        assertEquals(59.0, f[0].second.after.fuelL!!, 0.0)
+        assertEquals(206_000L, f[0].second.parkedMs)
+        assertFalse(f[0].second.noise)
+    }
+
+    @Test fun aLargeRefuelSaidEarlyIsNotSaidAgainAfterARestart() {
+        val d = Detector()
+        var t = refuel2412(d)
+        var n = 0
+        repeat(30) { n += d.step(car(800.0, fuel = 59.0), t).size; t += 500 }
+        assertEquals(1, n)
+        val back = Detector.load(d.save())            // the app restarts inside the settle time
+        val f = ArrayList<Detector.Found>()
+        repeat(180) { f += back.step(car(800.0, fuel = 59.0, oil = 4.0), t); t += 500 }
+        assertEquals(listOf(Kind.Oil), f.map { it.kind })   // the oil is still compared
+        assertEquals(59.0, back.before!!.fuelL!!, 0.0)      // and the next refuel has its level
+    }
+
+    @Test fun aSwingAfterTheStartIsNotSaidEarly() {
+        // the largest 10 s swing on record: +16 L over the level (mo-4580 boot 2183, 217 s into the drive)
+        val d = Detector()
+        var t = refuel2412(d)
+        val f = ArrayList<Detector.Found>()
+        repeat(40) { f += d.step(car(800.0, fuel = 43.0), t); t += 500 }
+        repeat(100) { f += d.step(car(800.0, fuel = 27.0), t); t += 500 }
+        assertTrue(f.isEmpty())
+    }
+
+    @Test fun aFewReadingsAfterAGapAreNotSaidEarly() {
+        val d = Detector()
+        val t = refuel2412(d)
+        d.step(car(800.0, fuel = 27.0), t)
+        assertTrue(d.step(car(800.0, fuel = 59.0), t + 12_000).isEmpty())
+    }
+
     @Test fun aBrokenSaveIsAFreshStart() {
         assertEquals(null, Detector.load("nope").before)
         assertEquals(null, Detector.load(null).before)

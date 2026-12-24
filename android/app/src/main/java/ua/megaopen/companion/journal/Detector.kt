@@ -12,7 +12,8 @@ import ua.megaopen.companion.car.Sig
  *  - refuel: `fuel_level` (0x5C5, the cluster's litres) up by [FUEL_MIN_L] or more, each side the
  *    median of the running readings ([FUEL_WINDOW_MS] before the stop, the [SETTLE_MS] after the
  *    start): the raw level swings 46-59 L around 51 while driving (mo-4580 boot 2155), so
- *    one reading each side found refuels nobody made;
+ *    one reading each side found refuels nobody made. A rise of [FUEL_EARLY_L] or more is said
+ *    [FUEL_EARLY_MS] after the start: the driver looks for it before the minute is over;
  *  - oil: `oil_level` (0x715 b4.2/4, the level the cluster shows, 0-8, [OilLevel]) up by [OIL_MIN_STEPS] or more:
  *    one step is the hot-vs-cold reading (16.12 16:09 1->0 hot, 17.12 0->1 after the night, no
  *    top-up: owner).
@@ -77,12 +78,18 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
         val now = level(raw)
         val b = before
         if (armed) {
-            if (nowMs - runSince < SETTLE_MS) return emptyList()
+            val parked = (runSince - (b?.atMs ?: runSince)).coerceAtLeast(0)
+            val noise = parked < NOISE_PARK_MS
+            if (nowMs - runSince < SETTLE_MS) {
+                if (b == null || nowMs - runSince < FUEL_EARLY_MS || fuels.size < FUEL_EARLY_N ||
+                    up(b.fuelL, now.fuelL) < FUEL_EARLY_L) return emptyList()
+                // said once: no fuel left to compare for this start, the oil and the service wait for the settle time
+                before = b.copy(fuelL = null)
+                return listOf(Found(Kind.Refuel, b, now, parked, noise))
+            }
             armed = false
             before = now
             if (b == null) return emptyList()
-            val parked = (runSince - b.atMs).coerceAtLeast(0)
-            val noise = parked < NOISE_PARK_MS
             return buildList {
                 if (up(b.fuelL, now.fuelL) >= FUEL_MIN_L) add(Found(Kind.Refuel, b, now, parked, noise))
                 if (up(b.oil, now.oil) >= OIL_MIN_STEPS) add(Found(Kind.Oil, b, now, parked, noise))
@@ -115,6 +122,14 @@ class Detector(var before: Snap? = null, var armed: Boolean = before != null) {
         const val NOISE_PARK_MS = 120_000L
         /** The tank is 60 L; the gauge swings ~2 L in turns. */
         const val FUEL_MIN_L = 4.0
+        /**
+         * A rise this large needs no [SETTLE_MS]: over 6 h of drives (mo-4580 boots 2151-2206) the
+         * median of any 10 s was at most 16 L over a minute's median before it.
+         */
+        const val FUEL_EARLY_L = 20.0
+        const val FUEL_EARLY_MS = 10_000L
+        /** Not on fewer readings than this (a gap in the frames right after the start). */
+        const val FUEL_EARLY_N = 10
         /** One step of `service_km` is 150 km; a reset adds thousands. */
         const val SERVICE_MIN_KM = 1500.0
 
