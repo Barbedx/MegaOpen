@@ -28,6 +28,8 @@ object Floors {
             puddles = 0.35f, dryAlpha = 0.93f, dryRoughness = 0.5f),
         "rain" to FloorKind(floatArrayOf(0.012f, 0.012f, 0.015f), 0.62f, 0.12f, grain = 0.9f, bump = 0.14f, roughVary = 0.2f,
             puddles = 0.42f, dryAlpha = 0.9f, dryRoughness = 0.42f),
+        "quay" to FloorKind(floatArrayOf(0.045f, 0.045f, 0.05f), 0.86f, 0.18f, grain = 0.9f, bump = 0.16f, roughVary = 0.2f,
+            puddles = 0.38f, dryAlpha = 0.94f, dryRoughness = 0.5f),
         "concrete" to FloorKind(floatArrayOf(0.10f, 0.095f, 0.09f), 0.95f, 0.7f, grain = 0.45f, bump = 0.12f, roughVary = 0.25f),
     )
 

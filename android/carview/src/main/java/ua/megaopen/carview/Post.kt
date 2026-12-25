@@ -42,8 +42,7 @@ import kotlin.math.sin
  *   entity, colour, intensity, direction): the rig's sun stays the rig's. A rig that builds its
  *   lights again has CarScene call [relight].
  * - `ao`: SAO; [Ao.HIGH] at high quality, bilateral upsampling and bent normals.
- * - `reflect`: [Reflect.SSR] adds screen-space reflections on top of the floor's mirrored car
- *   (CarScene shows that for both FLOOR and SSR).
+ * - `reflect`: [Reflect.SSR] adds screen-space reflections on top of the floor's picture ([Planar], the rig's).
  */
 internal class Post(
     private val engine: Engine,
@@ -197,6 +196,7 @@ internal class Post(
             val i = rm.getInstance(e)
             rm.setCastShadows(i, false); rm.setReceiveShadows(i, false)
             rm.setPriority(i, BLOB_PRIORITY)   // after the floor
+            rm.setLayerMask(i, 0xff, CarScene.FLOOR_BIT)
         }
         blob = a
         return a

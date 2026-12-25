@@ -65,7 +65,7 @@ fun GraphicsManualPage(graph: AppGraph) {
             GfxStatusLine(now)
             PageNote(stringResource(R.string.gfx_manual_head))
             ResetRow(graph)
-            Text(descLine(describe(now.params, model, graph.gfx.scenes[now.params.scene].rain > 0f)), color = Palette.Muted, fontSize = Dimens.Label,
+            Text(descLine(describe(now.params, model, graph.gfx.scenes[now.params.scene].alive)), color = Palette.Muted, fontSize = Dimens.Label,
                 modifier = Modifier.padding(vertical = Dimens.Gap))
 
             GroupTitle(R.string.gfx_g_picture)

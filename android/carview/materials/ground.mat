@@ -47,6 +47,12 @@ material {
         // the marks: the dashes' and the edges' brightness, the edges' z, half a mark's width
         { type : float4, name : marks },
         { type : float3, name : markColor },
+        // the light the water throws up (none: black), and where the water beside the road begins, z (0: nowhere)
+        { type : float3, name : caustics },
+        { type : float, name : shore },
+        // 1: what the floor mirrors is a picture of its own (Planar.kt), by mips the more blurred
+        { type : float, name : planar },
+        { type : sampler2d, name : reflection },
         { type : sampler2d, name : noise }
     ],
 }
@@ -153,6 +159,36 @@ fragment {
         return max(dash * m.x, edge * m.y) * (1.0 - 0.35 * smoothstep(0.1, 0.35, grain));
     }
 
+    // the net of light under moving water, about a metre a cell; sharp lines, 0..1 and above. Its clock wraps unseen
+    float caustic(highp vec2 at, highp float t) {
+        highp vec2 p = mod(at * 5.0, 6.28318531) - 250.0;
+        highp vec2 i = p;
+        highp float c = 1.0;
+        for (int n = 1; n <= 4; n++) {
+            highp float a = t * (1.0 - 3.5 / float(n));
+            i = p + vec2(cos(a - i.x) + sin(a + i.y), sin(a - i.y) + cos(a + i.x));
+            c += 1.0 / length(vec2(p.x / (sin(i.x + a) / 0.005), p.y / (cos(i.y + a) / 0.005)));
+        }
+        c = 1.17 - pow(c / 4.0, 1.4);
+        return min(pow(abs(c), 8.0), 1.5);
+    }
+
+    // the picture from under the floor at this place, moved by the slope and blurred by the roughness
+    vec3 mirrored(vec2 slope, float rough, float far) {
+        vec2 uv = getNormalizedViewportCoord().xy;
+        uv.y = 1.0 - uv.y;
+        uv += slope * vec2(0.22, 0.30) / max(far, 1.0);
+        float lod = clamp(rough * 9.0 - 0.5, 0.0, 5.0);
+        vec2 px = exp2(lod) / vec2(textureSize(materialParams_reflection, 0));
+        uv = clamp(uv, px, 1.0 - px);
+        vec3 c = textureLod(materialParams_reflection, uv, lod).rgb * 0.4;
+        c += textureLod(materialParams_reflection, uv + px * vec2(0.9, 0.4), lod).rgb * 0.15;
+        c += textureLod(materialParams_reflection, uv + px * vec2(-0.4, 0.9), lod).rgb * 0.15;
+        c += textureLod(materialParams_reflection, uv + px * vec2(-0.9, -0.4), lod).rgb * 0.15;
+        c += textureLod(materialParams_reflection, uv + px * vec2(0.4, -0.9), lod).rgb * 0.15;
+        return min(c, vec3(30.0));
+    }
+
     void material(inout MaterialInputs material) {
         highp vec3 w = getUserWorldPosition();
         highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * w.x * w.x);
@@ -195,6 +231,16 @@ fragment {
                 slope += (rings(p * 4.0, t * 1.5) + rings(p.yx * 3.0 + 0.5, t * 1.25)) * materialParams.ripples * near * water;
             }
         }
+        // the water beside the road: waves, dark, all mirror
+        float sea = materialParams.shore > 0.0 ? step(materialParams.shore, w.z) : 0.0;
+        if (sea > 0.5) {
+            highp float t = getUserTimeMod(64.0);
+            vec2 a = texture(materialParams_noise, vec2(w.x * 0.125 + t / 32.0, w.z * 0.0625 + t / 64.0)).gb;
+            vec2 b = texture(materialParams_noise, vec2(w.z * 0.25 - t / 32.0, w.x * 0.1875 + t / 16.0)).gb;
+            slope = (a + b.yx - 1.0) * 0.5 * smoothstep(60.0, 12.0, length(w.xz));
+            water = 1.0; rough = 0.08; shade = 0.5; grain = 0.0;
+            alpha = materialParams.planar > 0.5 ? 0.45 : 1.0;
+        }
         // the slope is in the world's x and z, the material wants the tangent frame
         vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
         material.normal = normalize(normal * getWorldTangentFrame());
@@ -207,13 +253,27 @@ fragment {
         float calm = mix(0.35, 1.0, water);
         vec3 pool;
         vec3 streak = lampLight(w, normalize(vec3(-slope.x * calm, 1.0, -slope.y * calm)), getWorldViewVector(), rough, pool);
-        float paint = marks(vec2(w.x + materialParams.markTravel, p.y), grain) * (1.0 - 0.6 * water);
+        vec3 thrown = vec3(0.0);
+        if (sea < 0.5 && dot(materialParams.caustics, vec3(1.0)) > 0.0) {
+            // strongest at the shore, gone past our lane
+            float at = 1.0 - smoothstep(0.0, 11.0, materialParams.shore - w.z);
+            thrown = materialParams.caustics * (caustic(p * 0.8, getUserTimeMod(150.79644737)) * at);
+        }
+        float paint = sea > 0.5 ? 0.0 : marks(vec2(w.x + materialParams.markTravel, p.y), grain) * (1.0 - 0.6 * water);
         // stones scatter the lamps' light, water lets it through
         vec3 stone = (vec3(0.13) + materialParams.color * 1.5) * shade * (1.0 - 0.72 * water) * (1.0 + 2.5 * min(paint * 2.0, 1.0));
         alpha = mix(alpha, 1.0, min(paint * 2.0, 1.0));
-        material.baseColor = vec4(materialParams.color * shade * open * alpha, alpha);
+        vec3 mirror = vec3(0.0);
+        float cover = alpha;
+        if (materialParams.planar > 0.5) {
+            // what would show through the see-through floor is the picture; the sky's own reflection is in it
+            mirror = mirrored(slope, rough, length(getWorldPosition() - getWorldCameraPosition())) * (1.0 - alpha) * open;
+            material.reflectance = 0.5 * clamp((alpha - 0.75) * 4.0, 0.0, 1.0);
+            cover = 1.0;
+        }
+        material.baseColor = vec4(materialParams.color * shade * open * alpha, cover);
         material.ambientOcclusion = open;
-        material.emissive = vec4((stone * pool + materialParams.markColor * paint) * open + streak, 0.0) / max(alpha, 0.2);
+        material.emissive = vec4((stone * (pool + thrown * 3.0) + materialParams.markColor * paint) * open + streak + mirror, 0.0) / max(cover, 0.2);
         material.metallic = 0.0;
         material.roughness = rough;
     }

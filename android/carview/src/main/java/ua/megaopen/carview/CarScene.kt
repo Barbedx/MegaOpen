@@ -151,6 +151,7 @@ internal class CarScene(
 
         view.scene = scene
         view.camera = camera
+        layer(ground, FLOOR_BIT)
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
         floor = Ground(engine, assets)
         post = Post(engine, view, camera, scene, loader, resources, asset.boundingBox)
@@ -181,6 +182,8 @@ internal class CarScene(
         val i = tm.getInstance(e)
         return Part(e, tm.getTransform(i, FloatArray(16)))
     }
+
+    private fun layer(e: Int, bits: Int) { if (e != 0 && rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, bits) }
 
     private fun shadows(e: Int, cast: Boolean, receive: Boolean) {
         if (!rm.hasComponent(e)) return
@@ -220,12 +223,12 @@ internal class CarScene(
         if (d == shownDrive) return
         shownDrive = d
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0 && rig.def.background.skyline) 1 else 0)
-        val mirrorOn = d < 2 && params.reflect != Reflect.OFF && rig.def.floor.mirror
+        val mirrorOn = d < 2 && params.reflect == Reflect.FLOOR && rig.def.floor.mirror
         // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
         val others = mirrorOthers
         val mask = if (others == null) (if (mirrorOn) 1 else 0) else (if (mirrorOn) MIRROR_BIT else 0) or (if (d < 2) others else 0)
         for (e in mirror.entities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, mask)
-        view.setVisibleLayers(0xff, if (others == null) 1 else 1 or MIRROR_BIT)
+        view.setVisibleLayers(0xff, FLOOR_BIT or if (others == null) 1 else 1 or MIRROR_BIT)
     }
 
     /**
@@ -336,6 +339,9 @@ internal class CarScene(
         /** The mirrored car's layer bit for [view] while compared ([mirrorOthers]); a tile's bits are higher. */
         const val MIRROR_BIT = 2
 
+        /** The layer of what the floor does not reflect: itself, the light in the air. Every view but [Planar]'s shows it. */
+        const val FLOOR_BIT = 0x20
+
         /** What lights a lamp, by its bit in [setLamps]' mask. */
         private val BITS = listOf("position", "dipped", "main", "fogFront", "fogRear", "brake", "reverse", "left", "right")
 
@@ -441,7 +447,7 @@ internal class CarScene(
             rig.road(travel, k, markTravel, speed); onRoad?.invoke(travel, k, markTravel, speed)
             shownTravel = travel; shownBend = k
         }
-        if (rig.raining) moving = true
+        if (rig.alive) moving = true
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive

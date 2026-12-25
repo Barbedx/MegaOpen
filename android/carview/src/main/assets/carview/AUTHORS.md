@@ -53,6 +53,7 @@ against api.polyhaven.com) and turned into RGBM WebP by `tools/ccview/make_env.p
 | `ibl/dusk.webp` | Venice Sunset | Greg Zaal | https://polyhaven.com/a/venice_sunset |
 | `ibl/night.webp` | Moonless Golf | Greg Zaal | https://polyhaven.com/a/moonless_golf |
 | `ibl/rain.webp` | Shanghai Bund | Greg Zaal | https://polyhaven.com/a/shanghai_bund |
+| `ibl/quay.webp` | Venice Dawn 1 | Greg Zaal, Rico Cilliers | https://polyhaven.com/a/venice_dawn_1 |
 | `ibl/garage.webp` | Autoshop 01 | Oliksiy Yakovlyev | https://polyhaven.com/a/autoshop_01 |
 
 `rain.webp` was added 2026-12-25 the same way.

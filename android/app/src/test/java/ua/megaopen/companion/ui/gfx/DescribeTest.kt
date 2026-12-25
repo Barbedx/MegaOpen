@@ -67,7 +67,7 @@ class DescribeTest {
 
     @Test fun rainNeverSleeps() {
         val p = params(GfxConfig(preset = Preset.MID, scene = "rain"))
-        assertFalse(Desc.Sleeps in describe(p, null, rains = scenes["rain"].rain > 0f))
+        assertFalse(Desc.Sleeps in describe(p, null, rains = scenes["rain"].alive))
     }
 
     @Test fun ultraHasTaaAndSsr() {

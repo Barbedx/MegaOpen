@@ -385,7 +385,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             val began = ui.isReadyToRender && sc.renderer.beginFrame(s, 0L)
             if (began) {
                 val x = extra
-                if (x != null) x.render(sc) else sc.renderer.render(sc.view)
+                if (x != null) x.render(sc) else { sc.rig.reflect(); sc.renderer.render(sc.view) }
                 sc.renderer.endFrame()
                 if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
                 fpsCount++

@@ -40,6 +40,10 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         s.anisotropy = 4f
         instance = material.createInstance("ground")
         instance.setParameter("noise", noise, s)
+        // a sampler must have a texture: any will do until there is a picture
+        instance.setParameter("reflection", noise, s)
+        plain(instance)
+        water(instance, FloatArray(3), 0f)
         move(instance, 0f, 0f, 0f, 0f)
         under(instance, 1.4f to -1.3f)
         lights(instance, CarLights.Road(), false)
@@ -70,6 +74,14 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
             mi.setParameter("grain", l.grain); mi.setParameter("bump", l.bump); mi.setParameter("roughVary", l.roughVary)
             mi.setParameter("puddles", l.puddles); mi.setParameter("ripples", l.ripples)
         }
+
+        /** The water beside the road: the [color] of the light it throws, the z where it begins (0: none). */
+        fun water(mi: MaterialInstance, color: FloatArray, shore: Float) {
+            mi.setParameter("caustics", color[0], color[1], color[2]); mi.setParameter("shore", shore)
+        }
+
+        /** Without [Planar]'s picture. */
+        fun plain(mi: MaterialInstance) = mi.setParameter("planar", 0f)
 
         /** The lamps on the road; [streaks]: and in its wet. */
         fun lights(mi: MaterialInstance, r: CarLights.Road, streaks: Boolean) {

@@ -57,7 +57,12 @@ data class SceneDef(
     val lampGain: Float = 1f,
     /** The rim light's colour: the car's outline lit from behind. */
     val rim: FloatArray = FloatArray(3),
+    /** Water beside the road; null: none. */
+    val caustics: Caustics? = null,
 ) {
+    /** Something in it moves by itself: the view keeps drawing while the car stands. */
+    val alive: Boolean get() = rain > 0f || caustics != null
+
     /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama or null. Rotation in degrees about Y. */
     data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
 
@@ -66,6 +71,9 @@ data class SceneDef(
 
     /** A lamp every [spacing] m, the two sides by turns, its head [height] m up, [side] m from the lane's middle; [candela] as [Lamp]'s. */
     class Street(val spacing: Float, val height: Float, val side: Float, val color: FloatArray, val candela: Float)
+
+    /** The [color] of the light the water throws up, and the z where the water begins, m. */
+    class Caustics(val color: FloatArray, val shore: Float)
 
     data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
         override fun equals(other: Any?) = other is LightDef && dir.contentEquals(other.dir) && color.contentEquals(other.color) &&
@@ -118,6 +126,7 @@ data class SceneDef(
                 },
                 lampGain = o.optDouble("lampGain", 1.0).toFloat(),
                 rim = o.optJSONArray("rim")?.let { vec(it) } ?: FloatArray(3),
+                caustics = o.optJSONObject("caustics")?.let { Caustics(vec(it.getJSONArray("color")), it.getDouble("shore").toFloat()) },
             )
         }
 

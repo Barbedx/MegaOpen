@@ -77,7 +77,7 @@ fun GraphicsPage(graph: AppGraph) {
             heatName(now.thermal)?.let {
                 Text(stringResource(R.string.gfx_auto_heat, it), color = Palette.Warn, fontSize = Dimens.Body)
             }
-            Text(descLine(describe(now.params, model, graph.gfx.scenes[now.params.scene].rain > 0f)), color = Palette.Muted, fontSize = Dimens.Label,
+            Text(descLine(describe(now.params, model, graph.gfx.scenes[now.params.scene].alive)), color = Palette.Muted, fontSize = Dimens.Label,
                 modifier = Modifier.padding(vertical = Dimens.Gap))
         }
         if (c.custom) ResetRow(graph)

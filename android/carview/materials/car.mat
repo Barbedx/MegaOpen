@@ -1,7 +1,7 @@
 // The car's opaque materials (CarBody.kt): the paint, the plastic, the metal, the tyres, the cabin. The
 // parameters are glTF's own by name, so the code that turns a lamp on or paints a body does not care which
 // material a part has. What is a view's and not the car's comes in the view's globals (SceneRig):
-// 0: the rim light's colour; 1: x the paint's flakes. Compiled by tools/carview_matc.py like ground.mat.
+// 0: the rim light's colour; 1: x the paint's flakes; 2: the light the water beside the road throws up. Compiled by tools/carview_matc.py like ground.mat.
 material {
     name : car,
     shadingModel : lit,
@@ -9,6 +9,7 @@ material {
     culling : none,
     doubleSided : true,
     specularAntiAliasing : true,
+    reflections : screenspace,
     variantFilter : [ skinning, stereo ],
     parameters : [
         { type : float4, name : baseColorFactor },
@@ -27,6 +28,20 @@ fragment {
         p = fract(p * vec3(0.1031, 0.1030, 0.0973));
         p += dot(p, p.yxz + 33.33);
         return fract((p.xxy + p.yxx) * p.zyx);
+    }
+
+    // the net of light under moving water, about a metre a cell; sharp lines, 0..1 and above. Its clock wraps unseen
+    float caustic(highp vec2 at, highp float t) {
+        highp vec2 p = mod(at * 5.0, 6.28318531) - 250.0;
+        highp vec2 i = p;
+        highp float c = 1.0;
+        for (int n = 1; n <= 4; n++) {
+            highp float a = t * (1.0 - 3.5 / float(n));
+            i = p + vec2(cos(a - i.x) + sin(a + i.y), sin(a - i.y) + cos(a + i.x));
+            c += 1.0 / length(vec2(p.x / (sin(i.x + a) / 0.005), p.y / (cos(i.y + a) / 0.005)));
+        }
+        c = 1.17 - pow(c / 4.0, 1.4);
+        return min(pow(abs(c), 8.0), 1.5);
     }
 
     void material(inout MaterialInputs material) {
@@ -55,7 +70,15 @@ fragment {
         material.clearCoatRoughness = materialParams.clearCoatRoughnessFactor;
         // the rim: the outline lit from behind, most from above
         vec3 rim = getMaterialGlobal0().rgb * (pow(1.0 - NoV, 4.5) * materialParams.paint * (0.25 + 0.75 * clamp(n.y * 0.7 + 0.4, 0.0, 1.0)));
-        material.emissive = vec4(materialParams.emissiveFactor + rim, 0.0);
+        vec3 thrown = vec3(0.0);
+        if (dot(getMaterialGlobal2().rgb, vec3(1.0)) > 0.0) {
+            // from the water's side and from below, on what looks that way
+            float to = clamp(n.z * 0.8 - n.y * 0.35 + 0.1, 0.0, 1.0);
+            highp vec3 w = getUserWorldPosition();
+            thrown = getMaterialGlobal2().rgb * (to * caustic(vec2(w.x, w.y * 0.7 + w.z * 0.5), getUserTimeMod(150.79644737)));
+            thrown *= c.rgb * 0.7 + 0.12 * materialParams.clearCoatFactor;
+        }
+        material.emissive = vec4(materialParams.emissiveFactor + rim + thrown, 0.0);
     }
 
     // GGX with its visibility, held under what a phone's half floats carry

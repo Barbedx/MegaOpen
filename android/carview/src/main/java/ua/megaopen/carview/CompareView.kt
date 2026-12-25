@@ -149,6 +149,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
 
     override fun render(sc: CarScene) {
         sc.rig.clear()
+        sc.rig.reflect()
         sc.renderer.render(sc.view)
         b?.let { t ->
             t.camera.setModelMatrix(sc.camera.getModelMatrix(m))
@@ -195,7 +196,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         scene.addEntities(sc.shared())
         view.scene = scene
         view.camera = camera
-        view.setVisibleLayers(0xff, 1 or bit)
+        view.setVisibleLayers(0xff, 1 or CarScene.FLOOR_BIT or bit)
         target?.let { view.renderTarget = it }
         val rm = engine.renderableManager
         val g = sc.ground
@@ -223,9 +224,9 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         post.apply(p, rig.def)
     }
 
-    /** A scene asked for swapped in, or rain falling: true (a frame is needed). */
+    /** A scene asked for swapped in, or one that moves by itself: true (a frame is needed). */
     fun step(): Boolean {
-        if (!rig.poll()) return rig.raining
+        if (!rig.poll()) return rig.alive
         waiting = rig.def.id != params.scene || rig.px != params.ibl.px
         post.relight()
         post.apply(params, rig.def)
@@ -236,7 +237,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     fun lights(l: List<Lit>) = rig.lights(l)
 
     /** This tile's bit when its params and scene show the floor's reflection, else 0. */
-    fun mirrorBits(): Int = if (params.reflect != Reflect.OFF && rig.def.floor.mirror) bit else 0
+    fun mirrorBits(): Int = if (params.reflect == Reflect.FLOOR && rig.def.floor.mirror) bit else 0
 
     /** [Post.still]: the adaptive AA's SSAA frame. */
     fun still(on: Boolean): Boolean = post.still(on)
@@ -255,6 +256,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         rig.clear()
         camera.getPosition(eye)
         rig.eye(eye[0], eye[1], eye[2])
+        rig.reflect()
         sc.renderer.render(view)
         for (f in floor) rm.setMaterialInstanceAt(f.instance, f.primitive, f.shared)
     }

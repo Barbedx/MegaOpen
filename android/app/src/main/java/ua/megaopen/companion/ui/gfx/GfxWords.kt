@@ -51,6 +51,7 @@ fun sceneName(id: String): String = when (id) {
     "dusk" -> stringResource(R.string.gfx_scene_dusk)
     "night" -> stringResource(R.string.gfx_scene_night)
     "rain" -> stringResource(R.string.gfx_scene_rain)
+    "quay" -> stringResource(R.string.gfx_scene_quay)
     "garage" -> stringResource(R.string.gfx_scene_garage)
     GfxConfig.AUTO_SCENE -> stringResource(R.string.gfx_scene_auto)
     else -> id.replaceFirstChar { it.uppercase() }

@@ -18,6 +18,7 @@ import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.Lamps
 import ua.megaopen.carview.gfx.Noise
+import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Scenes
 import ua.megaopen.carview.gfx.Switch
@@ -69,6 +70,7 @@ internal class SceneRig(
     /** The scene's coloured lamps ([SceneDef.neon]). */
     private val neon = ArrayList<Int>()
     private var rain: Rain? = null
+    private var planar: Planar? = null
     private var ibl: IndirectLight? = null
     private var envTexture: Texture? = null
     private var sky: Skybox? = null
@@ -203,8 +205,8 @@ internal class SceneRig(
         neon.clear()
     }
 
-    /** Rain falls now: the view keeps drawing. */
-    val raining: Boolean get() = rain != null
+    /** Something in the scene moves by itself (rain, water): the view keeps drawing. */
+    val alive: Boolean get() = def.alive && !carOnly
 
     private fun applyRain() {
         rain?.destroy()
@@ -270,7 +272,7 @@ internal class SceneRig(
     private fun applyFloor() {
         val color = (Floors.KINDS[def.floor.kind] ?: Floors.KINDS.getValue("road")).color
         val look = Floors.look(def, params)
-        for (mi in floorMis) Ground.show(mi, color, look)
+        for (mi in floorMis) { Ground.show(mi, color, look); Ground.water(mi, water(), def.caustics?.shore ?: 0f) }
         roadLights()
     }
 
@@ -296,6 +298,16 @@ internal class SceneRig(
 
     private var fogOn = true
 
+    /** The floor's reflection picture ([Planar]) for the camera as it stands: right before [view] is drawn. */
+    fun reflect() {
+        val on = params.reflect >= Reflect.PLANAR && def.floor.mirror && !carOnly && floorMis.isNotEmpty()
+        val p = planar ?: if (on) Planar(engine, renderer, scene, view).also { planar = it } else return
+        if (on) { p.draw(floorMis); return }
+        for (mi in floorMis) Ground.plain(mi)
+        planar = null
+        p.destroy()
+    }
+
     /** The keys the rig draws: the surface effects on the floor; fog off draws none whatever the scene says. */
     fun apply(p: GfxParams) {
         params = p
@@ -314,7 +326,12 @@ internal class SceneRig(
         val r = if (params.rim == Switch.ON) def.rim else FloatArray(3)
         view.setMaterialGlobal(0, floatArrayOf(r[0], r[1], r[2], if (params.sss == Switch.ON) 1f else 0f))
         view.setMaterialGlobal(1, floatArrayOf(when (params.noise) { Noise.OFF -> 0f; Noise.LOW -> 0.5f; Noise.HIGH -> 1f }, 0f, 0f, 0f))
+        val c = water()
+        view.setMaterialGlobal(2, floatArrayOf(c[0], c[1], c[2], 0f))
     }
+
+    /** The light the water throws up: none without the effect. */
+    private fun water(): FloatArray = def.caustics?.color?.takeIf { params.caustics == Switch.ON } ?: FloatArray(3)
 
     /** The colour at the horizon: the fog's (and the clear colour's, behind the sky). */
     private fun horizon(): FloatArray {
@@ -376,7 +393,7 @@ internal class SceneRig(
         ibl?.let { engine.destroyIndirectLight(it) }
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
-        rain?.destroy()
+        rain?.destroy(); planar?.destroy()
         street?.destroy(); flares.destroy(); beams.destroy()
         dropNeon()
         generation++   // a decode still running is dropped

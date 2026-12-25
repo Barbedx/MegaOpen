@@ -110,7 +110,7 @@ class ScenesTest {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
             assertEquals(o.getString("id"), setOf("id", "ibl", "sun", "fill", "background", "floor", "fog", "tone", "exposure", "bloomBias"),
-                o.keySet() + "fill" - setOf("neon", "rain", "street", "lampGain", "rim"))
+                o.keySet() + "fill" - setOf("neon", "rain", "street", "lampGain", "rim", "caustics"))
             assertTrue(o.getString("id"), idOf<Tone>(o.getString("tone")) != null)
         }
     }

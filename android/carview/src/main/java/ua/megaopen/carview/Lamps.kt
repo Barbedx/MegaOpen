@@ -18,7 +18,7 @@ import java.nio.ByteOrder
 
 /** A mesh of our own: positions (and custom0) as floats, triangles; one material; no shadows. */
 internal class Mesh(private val engine: Engine, vertices: FloatArray, private val stride: Int, triangles: ShortArray,
-                    val material: MaterialInstance, box: Box, priority: Int = 4, fog: Boolean = true) {
+                    val material: MaterialInstance, box: Box, priority: Int = 4, fog: Boolean = true, layer: Int = 1) {
     val entity = EntityManager.get().create()
     private val vb: VertexBuffer
     private val ib: IndexBuffer
@@ -38,7 +38,7 @@ internal class Mesh(private val engine: Engine, vertices: FloatArray, private va
         ib = IndexBuffer.Builder().indexCount(triangles.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         ib.setBuffer(engine, i)
         RenderableManager.Builder(1).geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib).material(0, material)
-            .boundingBox(box).culling(false).castShadows(false).receiveShadows(false).priority(priority).fog(fog).build(engine, entity)
+            .boundingBox(box).culling(false).castShadows(false).receiveShadows(false).priority(priority).fog(fog).layerMask(0xff, layer).build(engine, entity)
     }
 
     fun destroy() {
@@ -111,7 +111,7 @@ internal class Beams(private val engine: Engine, assets: AssetManager, private v
         init {
             val v = FloatArray(24) { i -> (((i / 3) shr (i % 3)) and 1).toFloat() }
             val h = FloatArray(3) { (high[it] - low[it]) / 2 }
-            mesh = Mesh(engine, v, 3, BOX, mi, Box(low[0] + h[0], low[1] + h[1], low[2] + h[2], h[0], h[1], h[2]), Mesh.LIGHT_PRIORITY, fog = false)
+            mesh = Mesh(engine, v, 3, BOX, mi, Box(low[0] + h[0], low[1] + h[1], low[2] + h[2], h[0], h[1], h[2]), Mesh.LIGHT_PRIORITY, fog = false, layer = CarScene.FLOOR_BIT)
             engine.transformManager.create(mesh.entity)
             mi.setParameter("boxMin", low[0], low[1], low[2]); mi.setParameter("boxMax", high[0], high[1], high[2])
             mi.setParameter("travel", 0f)
