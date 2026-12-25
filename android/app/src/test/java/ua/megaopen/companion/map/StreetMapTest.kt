@@ -56,10 +56,10 @@ class StreetMapTest {
         assertTrue(z.first() - z.last() > 2)
     }
 
-    @Test fun theDemoStaysOnItsStreetAndTurnsBack() {
+    @Test fun theDemoGoesRoundItsTenKilometres() {
         val d = DemoDrive()
-        val seen = (0 until 400).map { d.step(25f, 1f, it * 1000L) }
-        assertTrue(seen.all { it.lat in 52.227..52.255 && it.lon in 20.98..21.003 })
+        val seen = (0 until 800).map { d.step(25f, 1f, it * 1000L) }
+        assertTrue(seen.all { it.lat in 52.217..52.256 && it.lon in 20.98..21.006 })
         assertTrue(seen.first().course > 300)
         assertTrue(seen.any { it.course in 120f..180f })
         for ((a, b) in seen.zipWithNext()) assertTrue(Math.abs(a.lat - b.lat) * 111_320 < 26)

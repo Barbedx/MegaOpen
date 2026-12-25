@@ -42,7 +42,7 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         s.anisotropy = 4f
         instance = material.createInstance("ground")
         instance.setParameter("noise", noise, s)
-        plain(instance)
+        plain(instance); noCity(instance)
         water(instance, FloatArray(3), 0f)
         move(instance, 0f, 0f, 0f, 0f)
         under(instance, 1.4f to -1.3f)
@@ -55,6 +55,9 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
      * that lives: a destroyed picture still named here ends the process at the next frame.
      */
     fun plain(mi: MaterialInstance) { mi.setParameter("reflection", noise, s); mi.setParameter("planar", 0f) }
+
+    /** [mi] without the map's streets; their picture must be a texture that lives, as [plain]'s. */
+    fun noCity(mi: MaterialInstance) { mi.setParameter("cityMap", noise, s); mi.setParameter("city", 0f); mi.setParameter("cityAt", 0f, 0f, 0f, 0f) }
 
     /** After every renderable and every duplicate that used the material is gone. */
     fun destroy() {

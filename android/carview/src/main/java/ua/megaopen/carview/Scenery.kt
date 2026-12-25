@@ -50,7 +50,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
                 // tall and wide enough for the bend too
                 .boundingBox(Box(RoadGen.LENGTH / 2, 25f, 0f, RoadGen.LENGTH / 2 + 1, 26f, 300f))
                 .fog(fog).castShadows(false).receiveShadows(false).build(engine, entity)
-            scene.addEntity(entity)
+            if (!hidden) scene.addEntity(entity)
         }
 
         fun place(at: Float) {
@@ -92,7 +92,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
     /** Segments are still being made: a frame is needed soon. */
     val building: Boolean get() = waiting > 0
     /** The road under the car is roofed: no street lamps there. */
-    val roofed: Boolean get() = level != World.OFF && window.here?.biome == Biome.TUNNEL
+    val roofed: Boolean get() = level != World.OFF && !hidden && window.here?.biome == Biome.TUNNEL
 
     /** Draw [d]'s world at [w] ([World.OFF]: none), lit by the sky's harmonics [sh] times the scene's intensity. */
     fun show(d: SceneDef, w: World, sh: FloatArray) {
@@ -114,6 +114,10 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
     }
 
     fun lights(l: List<Lit>) { lit = l; if (level != World.OFF) beams(mi) }
+
+    /** Out of sight while the map's own town is drawn. */
+    var hidden = false
+        set(v) { if (v != field) { field = v; for (p in pieces.values) if (v) scene.removeEntity(p.entity) else scene.addEntity(p.entity) } }
 
     /** The road moved: [travel] m (it wraps at [Motion.ROAD]), [bend] as [Motion.curvature], [speed] m/s. */
     fun road(travel: Float, bend: Float, speed: Float) {
@@ -161,7 +165,8 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         }
     }
 
-    private fun light(mi: MaterialInstance) {
+    /** The scene's light on [mi], a scenery.mat. */
+    fun light(mi: MaterialInstance) {
         val d = def ?: return
         val n = kotlin.math.sqrt(d.sun.dir.fold(0f) { a, v -> a + v * v })
         mi.setParameter("reach", level.reach)
@@ -176,10 +181,12 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         mi.setParameter("lampColor", (s?.color?.get(0) ?: 0f) * c, (s?.color?.get(1) ?: 0f) * c, (s?.color?.get(2) ?: 0f) * c)
         mi.setParameter("lampGrid", s?.spacing ?: 32f, s?.height ?: 6f, s?.side ?: 6f)
         mi.setParameter("lampStart", 0f, 0f)
+        mi.setParameter("grow", 1f); mi.setParameter("night", 0f)
+        mi.setParameter("spots", MaterialInstance.FloatElement.FLOAT4, FloatArray(16), 0, 4)
         beams(mi)
     }
 
-    private fun beams(mi: MaterialInstance) {
+    fun beams(mi: MaterialInstance) {
         val gain = def?.lampGain ?: 0f
         for ((what, name) in listOf("dipped" to "near_beam", "main" to "far_beam")) {
             val l = lit.firstOrNull { it.what == what && it.x > 0 }
@@ -206,7 +213,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
 
     companion object {
         private const val SEED = 20261225L
-        private const val STRIDE = 20
+        const val STRIDE = 20
         /** The road behind the car, m. */
         private const val BEHIND = 70f
         private const val PI = Math.PI.toFloat()
@@ -227,21 +234,25 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         /** [m] as the material takes it: the place in floats, the normal and the colour in bytes ([STRIDE] a vertex). */
         fun pack(m: MeshOut): Pair<ByteBuffer, ByteBuffer> {
             val v = ByteBuffer.allocateDirect(m.vertexCount * STRIDE).order(ByteOrder.nativeOrder())
-            val a = m.vertices
-            for (n in 0 until m.vertexCount) {
-                val o = n * 10
-                v.putFloat(a[o]).putFloat(a[o + 1]).putFloat(a[o + 2])
-                for (k in 3..5) v.put(Math.round(a[o + k] * 127f).toByte())
-                v.put(0)
-                // the palette is written by eye, a square root of the light: as linear it was all pastel
-                val lit = a[o + 9]
-                for (k in 6..8) v.put(Math.round((a[o + k] * (lit + (1f - lit) * a[o + k])).coerceIn(0f, 1f) * 255f).toByte())
-                v.put(Math.round(lit * 255f).toByte())
-            }
+            pack(m.vertices, m.vertexCount, v, house = false)
             val i = ByteBuffer.allocateDirect(m.triangleCount * 12).order(ByteOrder.nativeOrder())
             for (n in 0 until m.triangleCount * 3) i.putInt(m.indices[n])
             v.flip(); i.flip()
             return v to i
+        }
+
+        /** [count] vertices of [a] into [v]; [house]: the last number is the share of lit windows, not a glow. */
+        fun pack(a: FloatArray, count: Int, v: ByteBuffer, house: Boolean) {
+            for (n in 0 until count) {
+                val o = n * 10
+                v.putFloat(a[o]).putFloat(a[o + 1]).putFloat(a[o + 2])
+                for (k in 3..5) v.put(Math.round(a[o + k] * 127f).toByte())
+                v.put(if (house) 127 else 0)
+                // the palette is written by eye, a square root of the light: as linear it was all pastel
+                val lit = if (house) 0f else a[o + 9]
+                for (k in 6..8) v.put(Math.round((a[o + k] * (lit + (1f - lit) * a[o + k])).coerceIn(0f, 1f) * 255f).toByte())
+                v.put(Math.round(a[o + 9] * 255f).toByte())
+            }
         }
     }
 }

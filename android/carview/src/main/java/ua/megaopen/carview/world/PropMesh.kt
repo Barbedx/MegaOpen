@@ -58,6 +58,15 @@ internal class Point(val x: Float, val y: Float, val z: Float) {
 object PropMesh {
     fun add(out: MeshOut, p: Prop, night: Boolean) = Builder(out, p, night).build()
 
+    /** A street lamp of the map: its post, its arm to the head, the head's lit lower face. */
+    fun lamp(out: MeshOut, l: Streets.Lamp, height: Float) {
+        val dx = l.headX - l.x; val dz = l.headZ - l.z
+        val r = sqrt(dx * dx + dz * dz)
+        // along x of its own: from the post to the head
+        val p = Prop(PropKind.LAMP, l.x, l.z, kotlin.math.atan2(-dz, dx), r, height, 0f, 0)
+        Builder(out, p, true).build()
+    }
+
     fun segment(s: Segment, night: Boolean): MeshOut {
         val out = MeshOut()
         for (p in s.props) add(out, p, night)
@@ -343,6 +352,13 @@ private class Builder(val out: MeshOut, val p: Prop, val night: Boolean) {
                 strip(0x899199, d, 0f, .2f, h)
                 strip(0x939699, .2f, h, -.15f, h * .9f)
                 strip(0x738095, -.15f, h * .9f, -d, 0f)
+            }
+            LAMP -> {
+                val dark = 0x1c1e22
+                box(dark, -.06f, 0f, -.06f, .06f, h + .1f, .06f)
+                box(dark, 0f, h + .05f, -.035f, p.width, h + .12f, .035f)
+                box(dark, p.width - .3f, h + .02f, -.14f, p.width + .3f, h + .13f, .14f)
+                box(0xffd9a0, p.width - .26f, h - .03f, -.11f, p.width + .26f, h + .02f, .11f, 1f)
             }
             BENCH -> {
                 for (x in listOf(-w * .7f, w * .7f)) box(steel, x - .05f, 0f, -.23f, x + .05f, .43f, .23f)

@@ -4,7 +4,9 @@ import kotlin.math.*
 
 data class RoadHere(val cls: String, val brunnel: String?, val distance: Float, val heading: Float, val bend: Float, val aheadM: FloatArray,
                     /** The road at each point of [aheadM]. */
-                    val ahead: List<Road>)
+                    val ahead: List<Road>,
+                    /** The road's line from the nearest point to the car on: metres east and south of the car, two by two. */
+                    val path: FloatArray)
 
 /** Match the direction as well as the position so crossing streets do not swap at a junction. */
 object Roads {
@@ -64,6 +66,7 @@ object Roads {
         val used = mutableSetOf(matched)
         val ahead = FloatArray(24)
         val along = ArrayList<Road>()
+        val path = ArrayList<Float>().apply { add(x.toFloat()); add(z.toFloat()) }
         val sin = sin(direction * PI / 180)
         val cos = cos(direction * PI / 180)
         var count = 0
@@ -96,6 +99,7 @@ object Roads {
                 travelled += length
                 x = ex
                 z = ez
+                path += x.toFloat(); path += z.toFloat()
                 continue
             }
 
@@ -125,6 +129,6 @@ object Roads {
             z = tile.dz() + current.line[next - step + 1]
         }
         val curvature = if (travelled > 0) bend / min(100.0, travelled) else 0.0
-        return RoadHere(matched.cls, matched.brunnel, distance.toFloat(), direction.toFloat(), curvature.toFloat(), ahead.copyOf(count), along)
+        return RoadHere(matched.cls, matched.brunnel, distance.toFloat(), direction.toFloat(), curvature.toFloat(), ahead.copyOf(count), along, path.toFloatArray())
     }
 }

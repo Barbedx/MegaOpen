@@ -41,7 +41,8 @@ object Floors {
         val k = KINDS[d.floor.kind] ?: KINDS.getValue("road")
         val on = p.noise != Noise.OFF
         val puddles = if (on) k.puddles else 0f
-        val rough = d.floor.roughness ?: k.roughness
+        // the puddles not drawn: damp all over, else the sun lies on the road as on glass
+        val rough = d.floor.roughness ?: if (k.puddles > 0f && !on) k.roughness + (k.dryRoughness - k.roughness) * 0.7f else k.roughness
         // not mirrored: an opaque floor, the sky's lower half must not show through
         fun see(a: Float) = if (d.floor.mirror) a else 1f
         return FloorLook(

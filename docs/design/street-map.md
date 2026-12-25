@@ -26,7 +26,7 @@ Nothing of Rockstar's is in it: no picture, no font, no name.
 - Dark with the car's side lights or beams on, as the scene «Як надворі».
 - The car is the last fix of the receiver (`AppGraph.here`, `map/Here.kt`), once a second; the arrow and the camera glide
   to where the car will be in a second. Slower than 1.5 m/s the course holds still.
-- The demo (dev mode, `--ez demo true` in a debug build) drives up and down a street in Warsaw's middle.
+- The demo (dev mode, `--ez demo true` in a debug build) drives round ten kilometres of Warsaw's middle.
 - Frames: 30 a second big, 15 round, 8 with the head unit too hot (SEVERE). **Not measured on a head unit: fps, memory, heat.**
 
 ## 3. The file

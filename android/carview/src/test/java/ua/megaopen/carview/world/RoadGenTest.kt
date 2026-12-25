@@ -112,7 +112,7 @@ class RoadGenTest {
             assertTrue(mesh.vertexCount <= 12000 && mesh.triangleCount <= 6000)
             checkTriangles(mesh)
         }
-        assertEquals(PropKind.values().toSet(), seen)
+        assertEquals(PropKind.values().toSet() - PropKind.LAMP, seen) // the lamps of the map: Streets
     }
 
     private fun checkTriangles(mesh: MeshOut) {

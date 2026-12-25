@@ -54,6 +54,11 @@ material {
         { type : float, name : shore },
         // 1: what the floor mirrors is a picture of its own (Planar.kt), by mips the more blurred
         { type : float, name : planar },
+        // the map's streets from above (CityGround.kt): r across the kerb, g across the middle line, b 0 paving, 0.5 grass, 1 water, on a road its dashes
+        { type : float, name : city },
+        // the car on that picture: the heading's sine and cosine a metre, then its place
+        { type : float4, name : cityAt, precision : high },
+        { type : sampler2d, name : cityMap },
         { type : sampler2d, name : reflection },
         { type : sampler2d, name : noise }
     ],
@@ -208,6 +213,12 @@ fragment {
     void material(inout MaterialInputs material) {
         highp vec3 w = getUserWorldPosition();
         highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * bow(w.x));
+        highp vec2 plan = vec2(0.0);
+        if (materialParams.city > 0.0) {
+            highp vec4 c = materialParams.cityAt;
+            plan = vec2(w.x * c.x + w.z * c.y, -w.x * c.y + w.z * c.x) + c.zw;
+            p = plan * 384.0;
+        }
         float shade = 1.0;
         float water = 0.0;
         float rough = materialParams.roughness;
@@ -247,8 +258,38 @@ fragment {
                 slope += (rings(p * 4.0, t * 1.5) + rings(p.yx * 3.0 + 0.5, t * 1.25)) * materialParams.ripples * near * water;
             }
         }
+        float road = 1.0;
+        float grass = 0.0;
+        float lines = 0.0;
+        float lake = 0.0;
+        float kerb = 0.0;
+        if (materialParams.city > 0.0) {
+            vec3 m = texture(materialParams_cityMap, plan).rgb;
+            // past the picture's edge: paving
+            vec2 off = abs(vec2(plan) - 0.5);
+            m *= smoothstep(0.5, 0.45, max(off.x, off.y));
+            float px = 0.6 * (fwidth(p.x) + fwidth(p.y)) + 1e-3;
+            // metres inside the carriageway, metres from its middle line
+            float inside = (m.r - 0.5) * 2.4;
+            float mid = abs(m.g - 0.5) * 2.4;
+            road = clamp(inside / px + 0.5, 0.0, 1.0);
+            kerb = clamp((inside + 0.22) / px + 0.5, 0.0, 1.0) * (1.0 - road);
+            float edge = clamp((0.07 - abs(inside - 0.45)) / px + 0.5, 0.0, 1.0) * min(0.14 / px, 1.0) * step(0.12, m.g);
+            float dash = clamp((0.07 - mid) / px + 0.5, 0.0, 1.0) * min(0.14 / px, 1.0) * smoothstep(0.35, 0.65, m.b) * step(0.98, m.r);
+            lines = max(edge, dash) * (1.0 - 0.35 * smoothstep(0.1, 0.35, grain));
+            lake = smoothstep(0.65, 0.85, m.b) * (1.0 - road);
+            grass = smoothstep(0.15, 0.4, m.b) * (1.0 - lake) * (1.0 - road);
+            // the slabs' joints, half a metre by one, while a pixel shows them
+            vec2 slab = abs(fract(p * vec2(2.0, 1.0)) - 0.5);
+            float joint = smoothstep(0.47, 0.5, max(slab.x, slab.y + 0.012)) * smoothstep(0.06, 0.015, px);
+            shade *= 1.0 - 0.3 * joint * (1.0 - road) * (1.0 - kerb) * (1.0 - grass);
+            // off the road it is dry and rough
+            rough = mix(rough, 0.92, (1.0 - road) * (1.0 - 0.5 * water) * 0.8 + 0.2 * grass);
+            alpha = mix(alpha, 1.0, grass);
+            water *= 1.0 - max(grass, 0.6 * (1.0 - road));
+        }
         // the water beside the road: waves, dark, all mirror
-        float sea = materialParams.shore > 0.0 ? step(materialParams.shore, w.z) : 0.0;
+        float sea = materialParams.shore > 0.0 ? step(materialParams.shore, w.z) : step(0.5, lake);
         if (sea > 0.5) {
             highp float t = getUserTimeMod(64.0);
             vec2 a = texture(materialParams_noise, vec2(w.x * 0.125 + t / 32.0, w.z * 0.0625 + t / 64.0)).gb;
@@ -275,9 +316,9 @@ fragment {
             float at = 1.0 - smoothstep(0.0, 11.0, materialParams.shore - w.z);
             thrown = materialParams.caustics * (caustic(p * 0.8, getUserTimeMod(150.79644737)) * at);
         }
-        float paint = sea > 0.5 ? 0.0 : marks(vec2(w.x + materialParams.markTravel, p.y), grain) * (1.0 - 0.6 * water);
+        float paint = sea > 0.5 ? 0.0 : materialParams.city > 0.0 ? lines * (1.0 - 0.6 * water) : marks(vec2(w.x + materialParams.markTravel, p.y), grain) * (1.0 - 0.6 * water);
         // stones scatter the lamps' light, water lets it through
-        vec3 stone = (vec3(0.13) + materialParams.color * 1.5) * shade * (1.0 - 0.72 * water) * (1.0 + 2.5 * min(paint * 2.0, 1.0));
+        vec3 stone = mix(vec3(0.13 + 0.05 * (1.0 - road) + 0.16 * kerb) + materialParams.color * 1.5, vec3(0.06, 0.12, 0.03), grass) * shade * (1.0 - 0.72 * water) * (1.0 + 2.5 * min(paint * 2.0, 1.0));
         alpha = mix(alpha, 1.0, min(paint * 2.0, 1.0));
         vec3 mirror = vec3(0.0);
         float cover = alpha;
@@ -287,7 +328,10 @@ fragment {
             material.reflectance = 0.5 * clamp((alpha - 0.75) * 4.0, 0.0, 1.0);
             cover = 1.0;
         }
-        material.baseColor = vec4(materialParams.color * shade * open * alpha, cover);
+        vec3 color = materialParams.color;
+        color = mix(color * 1.8 + 0.035 + 0.09 * kerb, color, road);
+        color = mix(color, vec3(0.035, 0.06, 0.018), grass);
+        material.baseColor = vec4(color * shade * open * alpha, cover);
         material.ambientOcclusion = open;
         material.emissive = vec4((stone * (pool + thrown * 3.0) + materialParams.markColor * paint + materialParams.grid * (materialParams.grid.r > 0.0 ? gridLines(p) : 0.0)) * open + streak + mirror, 0.0) / max(cover, 0.2);
         material.metallic = 0.0;

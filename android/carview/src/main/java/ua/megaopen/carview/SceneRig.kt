@@ -62,6 +62,7 @@ internal class SceneRig(
     private val beams = Beams(engine, assets, scene)
     private var street: Street? = null
     private val scenery = Scenery(engine, assets, scene, worker)
+    private val city = CityWorld(engine, assets, scene, worker)
     /** The car drives (the chase view): the scene's world shows. */
     private var driving = false
     /** A part of the world came in with the last [poll]: this frame is to be drawn. */
@@ -130,6 +131,7 @@ internal class SceneRig(
         // nothing asked before the first frame: the default size (a failed first build is not retried each frame)
         if (ibl == null) { if (wantId.isEmpty()) want(def, 512); return ibl != null }
         grew = scenery.poll()
+        if (city.poll()) { grew = true; road(travel, bend, markTravel, 0f) }
         val r = ready.getAndSet(null) ?: return false
         if (r.gen != generation) return false
         pending = false
@@ -222,10 +224,10 @@ internal class SceneRig(
     }
 
     /** Something in the scene moves by itself (rain, water): the view keeps drawing. */
-    val alive: Boolean get() = def.alive && !carOnly || scenery.building || grew
+    val alive: Boolean get() = def.alive && !carOnly || building || grew
 
     /** The world beside the road is still being made: a picture of it would lack a part. */
-    val building: Boolean get() = scenery.building
+    val building: Boolean get() = scenery.building || city.building
 
     /** The car drives or stands: most scenes show their world only on the go. */
     fun drive(on: Boolean) {
@@ -238,12 +240,14 @@ internal class SceneRig(
     fun skyline(e: Int) { skyline = e; if (ibl != null) applyWorld() }
 
     /** Where the car is on the map (null: not known): the world beside the road follows it. */
-    fun place(p: Place?) { scenery.place = p }
+    fun place(p: Place?) { scenery.place = p; city.take(p) }
 
     private fun applyWorld() {
         val w = def.world
         val on = if (carOnly || w == null || !(driving || w.always)) World.OFF else params.world
         scenery.show(def, on, sky4)
+        // a standing car's town is only put away: it is there again at once
+        city.show(def, if (carOnly) World.OFF else params.world, on != World.OFF, scenery::light)
         if (skyline != 0 && !carOnly) if (on != World.OFF) scene.removeEntity(skyline) else scene.addEntity(skyline)
     }
 
@@ -254,15 +258,21 @@ internal class SceneRig(
 
     /** What the road does this frame: the floor, the street lamps and the rain follow it (metres travelled, [Motion.curvature], the marks' own travel, m/s). */
     fun road(travel: Float, bend: Float, marks: Float, speed: Float) {
-        this.travel = travel; this.bend = bend; markTravel = marks
+        this.travel = travel; markTravel = marks; this.bend = bend
+        city.road(travel, speed, near)
+        val town = city.town
+        // in a town of the map the road bends by the map, not by the wheel
+        val bend = if (town) 0f else bend
+        scenery.hidden = town
+        city.ground(floorMis) { ground?.noCity(it) }
         val rush = ((kotlin.math.abs(speed) - 3f) / 12f).coerceIn(0f, 1f)
         for (mi in floorMis) Ground.move(mi, travel, bend, marks, rush)
         rain?.lean(speed)
         scenery.road(travel, bend, speed)
         val s = street ?: return beams.road(travel, null, near)
-        CarLights.near(s.def, travel, bend, near)
+        if (!town) CarLights.near(s.def, travel, bend, near)
         s.road(travel, bend, near)
-        s.posts(!scenery.roofed)
+        s.posts(!scenery.roofed && !town)
         beams.road(travel, s.def, near)
         roadLights()
     }
@@ -270,7 +280,7 @@ internal class SceneRig(
     /** The car's lamps that are lit now ([CarLights.lit]). */
     fun lights(l: List<Lit>) {
         lit = l
-        scenery.lights(l)
+        scenery.lights(l); city.beams(scenery::beams)
         if (ibl != null) applyLights()
     }
 
@@ -307,7 +317,7 @@ internal class SceneRig(
     /** The floor's material instances (ground.mat): the scene's floor kind and [params] set how it looks. */
     fun floor(mis: List<MaterialInstance>, axles: Pair<Float, Float>, ground: Ground) {
         // a duplicate names the picture of the rig it was made from
-        mis.forEach(ground::plain)
+        mis.forEach { ground.plain(it); ground.noCity(it) }
         floorMis = mis; this.ground = ground
         for (mi in mis) Ground.under(mi, axles)
         if (ibl != null) applyFloor()
@@ -439,7 +449,7 @@ internal class SceneRig(
         ibl?.let { engine.destroyIndirectLight(it) }
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
-        scenery.destroy(); rain?.destroy(); planar?.destroy(); gone?.destroy()
+        scenery.destroy(); city.destroy(); rain?.destroy(); planar?.destroy(); gone?.destroy()
         street?.destroy(); flares.destroy(); beams.destroy()
         dropNeon()
         generation++   // a decode still running is dropped

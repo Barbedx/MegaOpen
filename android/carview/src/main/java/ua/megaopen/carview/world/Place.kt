@@ -11,18 +11,30 @@ import kotlin.math.sin
  * Where the car is on the offline map: the [tiles] round it, its metres [east] and [south] of the first
  * tile's corner, its [course], the [road] it is on (null: none near), and what the road is like ahead.
  */
-class Place(val tiles: List<CityTile>, val east: Double, val south: Double, val course: Float, val road: RoadHere?, private val steps: List<RoadContext>) {
+class Place internal constructor(val tiles: List<CityTile>, val east: Double, val south: Double, val course: Float, val road: RoadHere?, private val steps: List<RoadContext>,
+                              /** The houses within [ROUND] m, within [WILD] m, and the mean height of the first. */
+                              private val close: Int, private val far: Int, private val height: Float) {
     /** The road [metres] ahead; past the known road, or off it: by the speed alone. */
     fun at(metres: Float, speedKmh: Float): RoadContext {
         val s = steps.getOrNull((metres / STEP).toInt()) ?: return RoadContext(speedKmh)
         return RoadContext(speedKmh, s.biome, s.bridge, s.tunnel)
     }
 
+    private val under: Boolean get() = steps.firstOrNull()?.tunnel == true
+    /** Houses stand round the car: the map's own streets are drawn. */
+    val town: Boolean get() = close >= 3 && !under
+    /** Not one house far and wide: out of the town again. Between the two a town stays what it was. */
+    val wild: Boolean get() = far == 0 || under
+    /** Low houses in gardens, not blocks. */
+    val green: Boolean get() = height < 9f
+
     companion object {
         /** [Roads.match] tells the road ahead by so many metres. */
         const val STEP = 25f
         /** Houses this near make a place a town, m. */
         private const val NEAR = 70
+        private const val ROUND = 160
+        private const val WILD = 260
 
         /** What stands beside [r] with the houses of [near] round it: their number, their mean height. */
         fun biome(r: Road, houses: Int, height: Float): Biome = when {
@@ -34,7 +46,17 @@ class Place(val tiles: List<CityTile>, val east: Double, val south: Double, val 
         }
 
         fun of(tiles: List<CityTile>, east: Double, south: Double, course: Float, last: RoadHere?): Place {
-            val r = Roads.match(tiles, east, south, course, last) ?: return Place(tiles, east, south, course, null, emptyList())
+            var close = 0; var far = 0; var height = 0f
+            for (t in tiles) {
+                val tx = (t.x - tiles[0].x) * tiles[0].size - east; val tz = (t.y - tiles[0].y) * tiles[0].size - south
+                for (b in t.buildings) {
+                    val d = hypot(tx + b.outline[0], tz + b.outline[1])
+                    if (d < WILD) far++
+                    if (d < ROUND) { close++; height += b.height }
+                }
+            }
+            if (close > 0) height /= close
+            val r = Roads.match(tiles, east, south, course, last) ?: return Place(tiles, east, south, course, null, emptyList(), close, far, height)
             val sin = sin(Math.toRadians(r.heading.toDouble())); val cos = cos(Math.toRadians(r.heading.toDouble()))
             val steps = r.ahead.mapIndexed { i, road ->
                 val f = r.aheadM[i * 2]; val a = r.aheadM[i * 2 + 1]
@@ -46,7 +68,7 @@ class Place(val tiles: List<CityTile>, val east: Double, val south: Double, val 
                 }
                 RoadContext(0f, biome(road, n, if (n > 0) h / n else 0f), road.brunnel == "bridge", road.brunnel == "tunnel")
             }
-            return Place(tiles, east, south, course, r, steps)
+            return Place(tiles, east, south, course, r, steps, close, far, height)
         }
     }
 }

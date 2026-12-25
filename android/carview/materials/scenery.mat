@@ -8,7 +8,7 @@ material {
     variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting ],
     // custom0: the normal; color: the linear colour, alpha: how much it glows by itself
     requires : [ custom0, color ],
-    variables : [ normal, place ],
+    variables : [ normal, place, { name : wall, precision : high } ],
     parameters : [
         { type : float, name : bend, precision : high },
         // where the world ends ahead, m: things rise out of the ground there
@@ -20,6 +20,12 @@ material {
         { type : float, name : glow },
         // 1: snow lies on what looks up
         { type : float, name : snow },
+        // 0..1: how far it has risen out of the ground
+        { type : float, name : grow },
+        // 1: the walls of the map's houses have lit windows
+        { type : float, name : night },
+        // the lamps near the car, one by one: where, w 1: lit (a town of the map has no grid of them)
+        { type : float4[4], name : spots, precision : high },
         // the street lamps: the colour times candela (black: none), spacing, height, side, the two sides' starts
         { type : float3, name : lampColor },
         { type : float3, name : lampGrid, precision : high },
@@ -36,12 +42,14 @@ vertex {
         highp vec3 w = (getWorldFromModelMatrix() * vec4(getPosition().xyz, 1.0)).xyz;
         highp vec3 p = (getUserWorldFromWorldMatrix() * vec4(w, 1.0)).xyz;
         highp float sunk = p.y;
-        p.y *= smoothstep(materialParams.reach, materialParams.reach * 0.8, length(p.xz));
+        p.y *= materialParams.grow * smoothstep(materialParams.reach, materialParams.reach * 0.8, length(p.xz));
         // as the marks bend (ground.mat bow)
         highp float a = abs(p.x);
         highp float bow = materialParams.bend * (a < 60.0 ? a * a : 120.0 * a - 3600.0);
         material.worldPosition.xyz = w + vec3(0.0, p.y - sunk, bow);
-        material.normal = vec4(mat3(getWorldFromModelMatrix()) * getCustom0().xyz, 0.0);
+        material.normal = vec4(mat3(getWorldFromModelMatrix()) * getCustom0().xyz, getCustom0().w);
+        // along the wall of a house, and up it
+        material.wall = vec4(dot(getPosition().xz, vec2(-getCustom0().z, getCustom0().x)), getPosition().y, 0.0, 0.0);
         // before the bend: the lamps stand along the straight road
         material.place = vec4(p, 0.0);
     }
@@ -60,6 +68,20 @@ fragment {
         return max(dot(n, l) / sqrt(d2), 0.0) / d2 * down;
     }
 
+    // the windows of a wall: x how much of the pixel is glass, y how much of it is lit
+    vec2 windows(highp vec2 at, float share) {
+        highp vec2 g = vec2(at.x / 2.9, at.y / 3.1);
+        highp vec2 cell = floor(g);
+        vec2 f = vec2(g - cell);
+        vec2 px = fwidth(at) / vec2(2.9, 3.1) + 1e-4;
+        vec2 in2 = clamp((f - vec2(0.26, 0.28)) / px + 0.5, 0.0, 1.0) * clamp((vec2(0.74, 0.80) - f) / px + 0.5, 0.0, 1.0);
+        // too far to tell them apart: the wall's mean
+        float sharp = smoothstep(0.7, 0.25, max(px.x, px.y));
+        highp float h = sin(dot(mod(cell, 97.0), vec2(12.9898, 78.233))) * 43758.5453;
+        float glass = mix(0.25, in2.x * in2.y, sharp);
+        return vec2(glass, glass * mix(share, step(fract(h), share), sharp));
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 n = normalize(variable_normal.xyz);
@@ -70,7 +92,7 @@ fragment {
         // the foot of everything is darker: nothing hangs over the ground
         light *= n.y > 0.7 ? 1.0 : 0.55 + 0.45 * smoothstep(0.0, 2.5, p.y);
         light += materialParams.sunColor * max(-dot(n, materialParams.sunDir), 0.0);
-        if (materialParams.lampColor.r > 0.0)
+        if (materialParams.lampColor.r > 0.0 && materialParams.spots[0].w < 0.5)
             light += materialParams.lampColor * (lamp(p, n, -1.0, materialParams.lampStart.x) + lamp(p, n, 1.0, materialParams.lampStart.y));
         // the beams: a cone ahead of the car, the dipped one cut at the height of a bonnet
         float ahead = p.x - 2.0;
@@ -79,6 +101,18 @@ fragment {
             float cone = exp(-z * z) * exp(-ahead * 0.03) * smoothstep(0.0, 4.0, ahead)
                 * max(dot(n, normalize(vec3(-ahead, 0.7 - p.y, -p.z))), 0.0);
             light += (materialParams.near_beam * smoothstep(1.6, 0.4, p.y) + materialParams.far_beam) * cone;
+        }
+        for (int i = 0; i < 4; i++) {
+            highp vec4 s = materialParams.spots[i];
+            if (s.w < 0.5) break;
+            highp vec3 l = s.xyz - p;
+            highp float d2 = dot(l, l) + 0.3;
+            light += materialParams.lampColor * (max(dot(n, l) / sqrt(d2), 0.0) / d2 * smoothstep(-0.5, 1.5, l.y));
+        }
+        if (variable_normal.w > 0.5) {
+            vec2 w = abs(n.y) < 0.5 ? windows(variable_wall.xy, c.a) : vec2(0.0);
+            w.y *= materialParams.night;
+            c = vec4(mix(c.rgb, mix(vec3(0.02, 0.03, 0.05), vec3(1.0, 0.62, 0.26), w.y / max(w.x, 1e-3)), w.x), w.y);
         }
         vec3 color = c.rgb * light * (1.0 - c.a) + c.rgb * c.a * materialParams.glow;
         material.baseColor = vec4(color * getExposure(), 1.0);

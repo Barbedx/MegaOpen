@@ -7,12 +7,15 @@ data class Building(val outline: FloatArray, val base: Float, val height: Float)
     internal var cuts = 0
 }
 class Road(val cls: String, val brunnel: String?, val oneway: Boolean, val line: FloatArray)
-class CityTile(val x: Int, val y: Int, val size: Float, val buildings: List<Building>, val roads: List<Road>)
+/** Grass and woods, or [water]: rings, the holes among them. */
+class Area(val water: Boolean, val rings: List<FloatArray>)
+class CityTile(val x: Int, val y: Int, val size: Float, val buildings: List<Building>, val roads: List<Road>, val areas: List<Area> = emptyList())
 class CityMesh(val vertices: FloatArray, val indices: IntArray)
 
 /** Work in local metres so even small façades keep their shape far from the map origin. */
 object City {
-    private val layers = setOf("building", "transportation")
+    private val layers = setOf("building", "transportation", "landcover", "landuse", "water")
+    private val green = setOf("cemetery", "pitch", "stadium", "playground")
     private val walls = intArrayOf(0x95816b, 0x918a7f, 0x82766c, 0x947061, 0xa6977e, 0x7b807b, 0x88816e, 0xa18b79)
 
     fun of(tile: ByteArray, x: Int, y: Int): CityTile {
@@ -58,7 +61,14 @@ object City {
                 }
             }
         }
-        return CityTile(x, y, size, buildings, roads)
+        val areas = mutableListOf<Area>()
+        for (name in listOf("landcover", "landuse", "water")) decoded[name]?.let { layer ->
+            for (f in layer.features) {
+                if (f.type != 3 || name == "landuse" && f.str("class") !in green || f.str("class") == "sand" || f.str("brunnel") == "tunnel") continue
+                areas.add(Area(name == "water", f.parts.map { p -> FloatArray(p.size) { p[it] / layer.extent * size } }))
+            }
+        }
+        return CityTile(x, y, size, buildings, roads, areas)
     }
 
     private fun clip(a: FloatArray, axis: Int, edge: Float, lower: Boolean): FloatArray {
@@ -130,7 +140,8 @@ object City {
             hash = (hash xor (hash ushr 30)) * -4658895280553007687L
             hash = (hash xor (hash ushr 27)) * -7723592293110705685L
             val colour = walls[hash.toInt() and 7]
-            val glow = 0.15f + (hash ushr 48) / 65535f * 0.35f
+            // nobody lives in a kiosk or a garage
+            val glow = if (weight < 160 && b.height < 9) 0f else 0.15f + (hash ushr 48) / 65535f * 0.35f
             for (i in p.indices step 2) {
                 val j = (i + 2) % p.size
                 val dx = p[j] - p[i]

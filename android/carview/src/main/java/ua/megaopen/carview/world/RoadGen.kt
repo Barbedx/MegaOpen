@@ -10,7 +10,7 @@ class RoadContext(val speedKmh: Float, val biome: Biome? = null, val bridge: Boo
 
 enum class PropKind {
     BLOCK, TOWER, HOUSE, TREE, FIR, BUSH, RAIL, SIGN, BILLBOARD, TUNNEL_RING, BRIDGE_ARCH,
-    PYRAMID, PALM, SNOWBANK, BENCH, BARRIER, GANTRY
+    PYRAMID, PALM, SNOWBANK, BENCH, BARRIER, GANTRY, LAMP
 }
 
 /** Centre from the start of the segment, size along x, y, z in metres, turn about y in radians. */
