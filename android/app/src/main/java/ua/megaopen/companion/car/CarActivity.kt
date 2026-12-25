@@ -235,6 +235,7 @@ class CarActivity : ComponentActivity() {
             }
             CarHud(frame, link, compact = false, modifier = Modifier.fillMaxSize(), note = stageNote(stage, frame),
                 history = graph.history)
+            ua.megaopen.companion.ui.map.MiniMap(graph, Modifier.align(Alignment.CenterStart).padding(start = Dimens.Pad)) { openMenu(fullScreen = false, dest = Dest.CarMap) }
             Column(Modifier.align(Alignment.TopEnd).padding(Dimens.Pad), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
                 StageButton(Icons.Filled.Apps, stringResource(R.string.car_menu)) { openMenu(fullScreen = false) }
                 if (Build.VERSION.SDK_INT >= 26) StageButton(Icons.Filled.PictureInPictureAlt, stringResource(R.string.car_pip)) { enterPip() }

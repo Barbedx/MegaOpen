@@ -74,8 +74,9 @@ line up on one axis. `gdt` tells when the head unit's clock itself was wrong.
   refuses it from a boot start: the service retakes its types whenever the app
   comes on screen (`CompanionService.retype`).
 - The track goes only to the logs repository (private, megaopen-logs) and the
-  app's private storage. No coordinate is ever written into a log line, sent
-  to the board or shown on a screen; the log has only state lines (`gps: track
+  app's private storage. No coordinate is ever written into a log line or sent
+  to the board; on the screen the place shows only as the arrow of the street map
+  (`street-map.md`; owner, 2026-12-25), which keeps it in memory. The log has only state lines (`gps: track
   on`, `first fix after N s, ±A m`, `receiver off`, `refused`).
 - Before any GPS row, map or car page leaves, the Outbox asks GitHub
   (`GET /repos/<repo>`) that the repository is private (`Outbox.positions`,

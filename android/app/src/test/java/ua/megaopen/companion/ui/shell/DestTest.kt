@@ -60,7 +60,7 @@ class DestTest {
     }
 
     @Test fun everyAddressRoundTrips() {
-        val all = listOf(Dest.Overview, Dest.Car, Dest.CarCompare, Dest.Settings(), Dest.Service()) +
+        val all = listOf(Dest.Overview, Dest.Car, Dest.CarCompare, Dest.CarMap, Dest.Settings(), Dest.Service()) +
             SettingsPage.entries.map { Dest.Settings(it) } + ServicePage.entries.map { Dest.Service(it) }
         for (d in all) assertEquals(d.path, d, Dest.parse(d.path))
         assertEquals("settings/updates", Dest.Settings(SettingsPage.Updates).path)

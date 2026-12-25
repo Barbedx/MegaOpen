@@ -48,6 +48,8 @@ fun CarPaneScreen(graph: AppGraph) {
             StageButton(Icons.Filled.Refresh, stringResource(R.string.car_reset_view)) { stage?.resetView() }
             StageButton(Icons.Filled.Settings, stringResource(R.string.stage_look)) { nav.go(Dest.Settings(SettingsPage.CarLook)) }
         }
+        // the round street map at the left, between the speed and the lamps
+        ua.megaopen.companion.ui.map.MiniMap(graph, Modifier.align(Alignment.CenterStart).padding(start = Dimens.Pad)) { nav.go(Dest.CarMap) }
         // the scene chip «Сцена: Студія ▾» and «Порівняти» (car/compare), bottom right: the lamp chips are bottom left
         SceneAndCompare(graph, Modifier.align(Alignment.BottomEnd).padding(Dimens.Pad))
     }

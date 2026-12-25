@@ -165,6 +165,7 @@ private fun Sections(nav: NavHostController, graph: AppGraph) {
         composable(Section.Overview.id) { OverviewScreen(graph) }
         composable(Section.Car.id) { CarPaneScreen(graph) }
         composable(Dest.CarCompare.path) { CompareScreen(graph) }
+        composable(Dest.CarMap.path) { ua.megaopen.companion.ui.map.MapScreen(graph) }
         composable(Section.Settings.id) { SettingsScreen(graph, null) }
         composable("${Section.Settings.id}/{$ARG}", listOf(navArgument(ARG) { type = NavType.StringType })) { e ->
             SettingsScreen(graph, (destOf(e.destination.route, e.arguments?.getString(ARG)) as? Dest.Settings)?.page)
@@ -199,7 +200,7 @@ private class ShellNav(private val nav: NavHostController) : Nav {
         val deeper = when (dest) {
             is Dest.Settings -> dest.page != null
             is Dest.Service -> dest.page != null
-            Dest.CarCompare -> true
+            Dest.CarCompare, Dest.CarMap -> true
             else -> false
         }
         if (deeper) nav.navigate(dest.path) {

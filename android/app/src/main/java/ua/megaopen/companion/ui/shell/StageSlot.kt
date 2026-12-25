@@ -7,7 +7,7 @@ package ua.megaopen.companion.ui.shell
  * NavHost cross-fades two screens. [None]: no scene, its drawing loop stands still.
  *
  * The rule: overview — [Side] (scene on the left, cards on the right) on a rail, [Under] on a
- * bar; car — [Full]; car › compare — [None] (its tiles are its own views); Settings ›
+ * bar; car — [Full]; car › compare — [None] (its tiles are its own views), car › map — [None]; Settings ›
  * car look, graphics and graphics › manual — [Side] on the right on a rail, [Top] on a bar (the
  * graphics pages' live preview, surface `side`); Service › car by hand — [Top]; every other page — [None].
  *
@@ -50,7 +50,7 @@ sealed interface StageSlot {
         fun of(dest: Dest, layout: OverviewLayout): StageSlot = when (dest) {
             Dest.Overview -> if (layout == OverviewLayout.Rail) Side(OVERVIEW_SIDE, atStart = true) else Under
             Dest.Car -> Full
-            Dest.CarCompare -> None
+            Dest.CarCompare, Dest.CarMap -> None
             is Dest.Settings -> when (dest.page) {
                 SettingsPage.CarLook, SettingsPage.Graphics, SettingsPage.GraphicsManual ->
                     if (layout == OverviewLayout.Rail) Side(LOOK_SIDE, atStart = false) else Top(LOOK_TOP)

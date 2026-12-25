@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -112,11 +113,30 @@ class AppGraph(app: Application) {
             boardLog.hello = { "companion ${BuildConfig.VERSION_NAME}; its log: ${l.device}/" + ua.megaopen.companion.cloud.HuLog.remote(l.run, ua.megaopen.companion.cloud.HuLog.runTime(l.run), 0).substringBeforeLast('/') }
             l.start(scope)
         }
+    private val _here = MutableStateFlow<ua.megaopen.companion.map.Here?>(null)
+    /** Where the car is, for the street map: every fix of the track's receiver, in memory only. */
+    val here: StateFlow<ua.megaopen.companion.map.Here?> = _here
+    private fun demoOn() = settings.values.value.car.demo || demo.value
+    init {
+        // the demo drives on the map too
+        scope.launch {
+            combine(settings.values, demo) { s, d -> s.car.demo || d }.distinctUntilChanged().collectLatest { on ->
+                if (!on) return@collectLatest
+                val drive = ua.megaopen.companion.map.DemoDrive()
+                while (true) {
+                    _here.value = drive.step((car.frames.value?.state?.speedKmh ?: 0f) / 3.6f, 1f, System.currentTimeMillis())
+                    kotlinx.coroutines.delay(1000)
+                }
+            }
+        }
+    }
+    /** The street map's file on this head unit (map/MapFile). */
+    val mapFile = ua.megaopen.companion.map.MapFile(app, scope, boardLog::say)
     /** The GPS track next to [huLog]'s run (gps/GpsTrack), while the location permission is granted. */
     val gpsTrack = ua.megaopen.companion.gps.GpsTrack(java.io.File(app.filesDir, "hu-gps"), outbox, huLog.device, huLog.run)
         .also { t ->
             t.start(scope)
-            ua.megaopen.companion.gps.GpsRecorder(app, t, boardLog::say)
+            ua.megaopen.companion.gps.GpsRecorder(app, t, boardLog::say) { f -> if (!demoOn()) _here.value = ua.megaopen.companion.map.Here.of(f, _here.value) }
                 .start(scope, permissions.status.map { it.has(Permissions.Kind.Location) })
         }
     /** The board's page in the logs repository: LATEST.md, the drive's map, charts and journal (latest/LatestPublisher). */

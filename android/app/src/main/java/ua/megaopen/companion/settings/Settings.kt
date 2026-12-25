@@ -99,6 +99,9 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val routeOn: Boolean = false,
         val routeTopic: String = "",
         val routeApp: String = "auto",
+        /** The round street map over the 3D car, and north up instead of the way up (docs/design/street-map.md); this device's own. */
+        val mapMini: Boolean = true,
+        val mapNorth: Boolean = false,
         /** The overview's deck (ui/overview/BlockSets). */
         val overview: OverviewPrefs = OverviewPrefs(),
         /**
@@ -169,6 +172,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             routeApp = p[ROUTE_APP] ?: "auto",
             overview = OverviewPrefs(BlockSets.parse(p[OVERVIEW_SETS])),
             obdOn = p[OBD_ON] ?: false,
+            mapMini = p[MAP_MINI] ?: true,
+            mapNorth = p[MAP_NORTH] ?: false,
         )
     }
 
@@ -230,6 +235,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun newRouteTopic() = edit { it[ROUTE_TOPIC] = Ntfy.newTopic() }
     suspend fun setRouteApp(v: NavApp) = edit { it[ROUTE_APP] = v.key }
     suspend fun setObdOn(v: Boolean) = edit { it[OBD_ON] = v }
+    suspend fun setMapMini(v: Boolean) = edit { it[MAP_MINI] = v }
+    suspend fun setMapNorth(v: Boolean) = edit { it[MAP_NORTH] = v }
 
     /**
      * The overview's block sets that show, in this order (ids of BlockSets.ALL). Unknown ids
@@ -329,6 +336,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val ROUTE_TOPIC = stringPreferencesKey("routeTopic")
         val ROUTE_APP = stringPreferencesKey("routeApp")
         val OBD_ON = booleanPreferencesKey("obdBridge")
+        val MAP_MINI = booleanPreferencesKey("map_mini")
+        val MAP_NORTH = booleanPreferencesKey("map_north")
         const val OFF = "off_"
         const val SAY = "say_"
         const val REP = "rep_"

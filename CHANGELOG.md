@@ -14,6 +14,8 @@ Companion's 3D car. Checked by unit tests and in the emulator; **not yet measure
 - **Paint with metal flakes**, darker where it turns away, clear lacquer over it.
 - **A light model of the car** (about half the triangles) for «Низька» and «Середня»; «Модель авто» in Manual.
 
+- **The street map** (`docs/design/street-map.md`): a round map over the 3D car and a big one, tilted, with houses in 3D, turned the way the car goes; dark with the lights on. Mazowieckie, without the internet: the 143 MB file comes once, by Settings › «Карта» (the release with it is not published yet; a file from a USB stick works).
+
 ### Changed
 - **«Авто» raises quality by itself** where the head unit has room, remembers what it found, and gives a step to the heat. A parked car in a living scene (rain, water) draws 20 frames a second after a minute.
 - **The car is loaded once**: its mirror image is the same model.

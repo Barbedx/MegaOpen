@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The street map (ui/map, Settings › Map). -->
+<resources>
+    <string name="map_page">Map</string>
+    <string name="map_region">Masovian Voivodeship</string>
+    <string name="map_ready">on the head unit, %1$s MB</string>
+    <string name="map_none">No map on the head unit yet.</string>
+    <string name="map_getting">Getting it: %1$d %%</string>
+    <string name="map_open">Open</string>
+    <string name="map_stop">Stop</string>
+    <string name="map_download">Download the map</string>
+    <string name="map_download_go">Download</string>
+    <string name="map_download_note">%1$s MB, once. A broken download goes on where it stopped. From then on the map works without the internet.</string>
+    <string name="map_from_file">Take it from a file</string>
+    <string name="map_from_file_go">Choose</string>
+    <string name="map_from_file_note">A .pmtiles file, from a USB stick for example.</string>
+    <string name="map_no_picker">This head unit has no file picker.</string>
+    <string name="map_delete">Delete the map from the head unit</string>
+    <string name="map_delete_go">Delete</string>
+    <string name="map_f_room">Not enough room on the head unit.</string>
+    <string name="map_f_network">The download broke off. Press again: it goes on from there.</string>
+    <string name="map_f_not_published">The map file is not on GitHub yet. Take it from a USB stick.</string>
+    <string name="map_f_broken">The file is damaged, download it again.</string>
+    <string name="map_f_not_a_map">This is not a map file.</string>
+    <string name="map_mini">Small map over the car</string>
+    <string name="map_mini_note">The round map at the left of the car screen. A tap opens the big one.</string>
+    <string name="map_north_up">North up</string>
+    <string name="map_way_up">The way up</string>
+    <string name="map_north_note">Off: the map turns with the car.</string>
+    <string name="map_privacy">Where the car is shows only on this screen. The map asks nothing on the network.</string>
+    <string name="map_credits">© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap</string>
+    <string name="map_no_permission">No location permission.</string>
+    <string name="map_no_fix">Looking for satellites…</string>
+    <string name="map_lost">GPS lost</string>
+    <string name="map_to_settings">Map settings</string>
+    <string name="map_back">Back</string>
+    <string name="map_closer">Closer</string>
+    <string name="map_further">Further</string>
+    <string name="map_to_car">To the car</string>
+</resources>

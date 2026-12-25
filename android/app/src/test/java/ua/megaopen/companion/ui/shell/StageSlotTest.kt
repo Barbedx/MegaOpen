@@ -36,6 +36,7 @@ class StageSlotTest {
 
     /** Compare draws its own tiles: the shell's scene stands still there. */
     @Test fun compareHasNoStage() {
+        assertEquals(StageSlot.None, StageSlot.of(Dest.CarMap, rail))
         assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, rail))
         assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, bar))
     }

@@ -16,11 +16,12 @@ import gzip
 import json
 import sys
 
-DROP_LAYERS = {"housenumber", "mountain_peak", "aerodrome_label"}
-# layer -> the classes that stay
+# park: protected areas as wide as a county; a town's parks are in landcover
+DROP_LAYERS = {"housenumber", "mountain_peak", "aerodrome_label", "park"}
+# layer -> the classes (or subclasses) that stay
 KEEP_CLASS = {
-    "landcover": {"wood", "sand"},
-    "poi": {"fuel", "hospital", "parking", "railway", "car", "police", "bus"},
+    "landcover": {"wood", "sand", "park", "garden", "golf_course", "village_green", "recreation_ground"},
+    "poi": {"fuel", "hospital", "railway", "police"},
 }
 KEEP_KEYS = {
     "transportation": {"class", "subclass", "brunnel", "ramp", "oneway", "layer", "surface"},
@@ -31,8 +32,7 @@ KEEP_KEYS = {
     "water_name": {"name", "class"},
     "waterway": {"name", "class", "brunnel"},
     "water": {"class", "brunnel"},
-    "park": {"class", "name"},
-    "landcover": {"class"},
+    "landcover": {"class", "subclass"},
     "landuse": {"class"},
 }
 
@@ -104,7 +104,7 @@ def layer(b):
     classes, wanted = KEEP_CLASS.get(name), KEEP_KEYS.get(name)
     new_keys, new_values, out = {}, {}, []
     for f in feats:
-        cls, tags, other = None, [], b""
+        cls, tags, other = set(), [], b""
         for num, kind, v in fields(f):
             if num == 2:
                 i, pair = 0, []
@@ -113,14 +113,14 @@ def layer(b):
                     pair.append(n)
                 for k, val in zip(pair[::2], pair[1::2]):
                     key = keys[k]
-                    if key == "class":
-                        cls = values[val]
+                    if key in ("class", "subclass"):
+                        cls.add(values[val][2:].decode())
                     if key.startswith("name:") or key.startswith("name_") or (wanted is not None and key not in wanted):
                         continue
                     tags.append((key, values[val]))
             elif num != 1:   # the id: nothing asks for it
                 other += field(num, kind, v)
-        if classes is not None and (cls is None or cls[2:].decode() not in classes):
+        if classes is not None and not cls & classes:
             continue
         packed = b"".join(enc(new_keys.setdefault(k, len(new_keys))) + enc(new_values.setdefault(v, len(new_values))) for k, v in tags)
         out.append((field(2, 2, packed) if packed else b"") + other)

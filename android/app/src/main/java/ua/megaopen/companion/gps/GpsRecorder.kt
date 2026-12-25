@@ -21,7 +21,9 @@ import kotlinx.coroutines.launch
  * stop. The log gets only state lines (on, off, the first fix's wait and accuracy, the
  * receiver switched off): never a coordinate.
  */
-class GpsRecorder(private val ctx: Context, private val track: GpsTrack, private val say: (String) -> Unit) {
+class GpsRecorder(private val ctx: Context, private val track: GpsTrack, private val say: (String) -> Unit,
+                  /** Every fix, unthinned: the street map's position. */
+                  private val seen: (GpsTrack.Fix) -> Unit = {}) {
     private val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     @Volatile private var onAt = 0L
     @Volatile private var fixed = false
@@ -33,7 +35,9 @@ class GpsRecorder(private val ctx: Context, private val track: GpsTrack, private
                 say("gps: first fix after ${(SystemClock.elapsedRealtime() - onAt) / 1000} s" +
                     (if (l.hasAccuracy()) ", ±${l.accuracy.toInt()} m" else ""))
             }
-            track.offer(fixOf(l))
+            val f = fixOf(l)
+            track.offer(f)
+            seen(f)
         }
         // abstract before Android 10: every one is written out
         override fun onProviderEnabled(provider: String) = say("gps: receiver on")

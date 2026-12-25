@@ -7,7 +7,7 @@ package ua.megaopen.companion.ui.shell
  * the car's ⚙ (MainActivity with the extra [EXTRA]), the service's notification, adb
  * (`am start … --es dest settings/updates`).
  *
- * Addresses: `overview`, `car`, `car/compare`, `settings`, `settings/<page>`, `service`,
+ * Addresses: `overview`, `car`, `car/compare`, `car/map`, `settings`, `settings/<page>`, `service`,
  * `service/<page>`; the page ids are [SettingsPage.id] and [ServicePage.id], a sub-page's id has its
  * parent's in front (`settings/graphics/manual`). [path] writes one, [parse] reads it.
  * Pure: DestTest.
@@ -33,6 +33,12 @@ sealed interface Dest {
         override val path get() = Section.Car.id + "/" + COMPARE
     }
 
+    /** The street map, full screen (docs/design/street-map.md). Back: the car. */
+    data object CarMap : Dest {
+        override val section get() = Section.Car
+        override val path get() = Section.Car.id + "/" + MAP
+    }
+
     /** Settings; [page] null: the list alone (portrait) or the list with no page open (landscape). */
     data class Settings(val page: SettingsPage? = null) : Dest {
         override val section get() = Section.Settings
@@ -54,6 +60,8 @@ sealed interface Dest {
 
         /** [CarCompare]'s page under `car`. */
         const val COMPARE = "compare"
+        /** [CarMap]'s page under `car`. */
+        const val MAP = "map"
 
         /**
          * An address to a [Dest]: case and surrounding blanks and slashes do not matter.
@@ -68,7 +76,7 @@ sealed interface Dest {
             val page = parts.getOrNull(1)
             return when (parts[0]) {
                 Section.Overview.id -> Overview
-                Section.Car.id -> if (page == COMPARE) CarCompare else Car
+                Section.Car.id -> if (page == COMPARE) CarCompare else if (page == MAP) CarMap else Car
                 Section.Settings.id -> Settings(SettingsPage.entries.firstOrNull { it.id == sub } ?: SettingsPage.entries.firstOrNull { it.id == page })
                 Section.Service.id -> Service(ServicePage.entries.firstOrNull { it.id == page })
                 else -> null
@@ -111,6 +119,8 @@ enum class SettingsPage(val id: String, val parent: SettingsPage? = null) {
     Graphics("graphics"),
     /** «Графіка › Ручні параметри»: every GfxParams key, «Скинути до пресета»; the scene beside it too. */
     GraphicsManual("graphics/manual", Graphics),
+    /** «Карта» (docs/design/street-map.md): the offline file, the round map over the car. */
+    Map("map"),
     /** «Огляд»: which block sets and in which order. */
     OverviewSets("overview"),
     Updates("updates"),

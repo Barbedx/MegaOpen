@@ -72,6 +72,7 @@ fun SettingsScreen(graph: AppGraph, page: SettingsPage?) {
             SettingsPage.CarBehaviour -> CarBehaviourPage(graph)
             SettingsPage.Graphics -> GraphicsPage(graph)
             SettingsPage.GraphicsManual -> GraphicsManualPage(graph)
+            SettingsPage.Map -> ua.megaopen.companion.ui.settings.pages.MapPage(graph)
             SettingsPage.OverviewSets -> OverviewSetsPage(graph)
             SettingsPage.Updates -> UpdatesPage(graph)
             SettingsPage.Cloud -> CloudPage(graph)
@@ -99,6 +100,7 @@ fun title(p: SettingsPage): Int = when (p) {
     SettingsPage.CarBehaviour -> R.string.page_car_behaviour
     SettingsPage.Graphics -> R.string.gfx_page
     SettingsPage.GraphicsManual -> R.string.gfx_manual_page
+    SettingsPage.Map -> R.string.map_page
     SettingsPage.OverviewSets -> R.string.page_overview_sets
     SettingsPage.Updates -> R.string.page_updates
     SettingsPage.Cloud -> R.string.cl_page

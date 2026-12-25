@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The street map (ui/map, Settings › Map). -->
+<resources>
+    <string name="map_page">Карта</string>
+    <string name="map_region">Мазовецьке воєводство</string>
+    <string name="map_ready">на магнітолі, %1$s МБ</string>
+    <string name="map_none">Карти на магнітолі ще немає.</string>
+    <string name="map_getting">Завантаження: %1$d %%</string>
+    <string name="map_open">Відкрити</string>
+    <string name="map_stop">Зупинити</string>
+    <string name="map_download">Завантажити карту</string>
+    <string name="map_download_go">Завантажити</string>
+    <string name="map_download_note">%1$s МБ, один раз. Обірване завантаження продовжиться з того ж місця. Далі карта працює без інтернету.</string>
+    <string name="map_from_file">Узяти з файлу</string>
+    <string name="map_from_file_go">Вибрати</string>
+    <string name="map_from_file_note">Файл .pmtiles, наприклад із флешки.</string>
+    <string name="map_no_picker">На цій магнітолі немає вибору файлів.</string>
+    <string name="map_delete">Видалити карту з магнітоли</string>
+    <string name="map_delete_go">Видалити</string>
+    <string name="map_f_room">Бракує місця на магнітолі.</string>
+    <string name="map_f_network">Завантаження обірвалося. Натисни ще раз: продовжить з того ж місця.</string>
+    <string name="map_f_not_published">Файлу карти на GitHub ще немає. Візьми його з флешки.</string>
+    <string name="map_f_broken">Файл пошкоджено, завантаж ще раз.</string>
+    <string name="map_f_not_a_map">Це не файл карти.</string>
+    <string name="map_mini">Мінікарта над машинкою</string>
+    <string name="map_mini_note">Кругла карта ліворуч на екрані машини. Дотик відкриває велику.</string>
+    <string name="map_north_up">Північ угорі</string>
+    <string name="map_way_up">Дорогою вгору</string>
+    <string name="map_north_note">Вимкнено: карта повертається за машиною.</string>
+    <string name="map_privacy">Місце машини показується лише на цьому екрані. Карта нічого не питає в мережі.</string>
+    <string name="map_credits">© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap</string>
+    <string name="map_no_permission">Немає дозволу на місцезнаходження.</string>
+    <string name="map_no_fix">Шукаю супутники…</string>
+    <string name="map_lost">GPS загублено</string>
+    <string name="map_to_settings">Налаштування карти</string>
+    <string name="map_back">Назад</string>
+    <string name="map_closer">Ближче</string>
+    <string name="map_further">Далі</string>
+    <string name="map_to_car">До машини</string>
+</resources>

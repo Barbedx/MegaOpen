@@ -12,7 +12,7 @@ import ua.megaopen.companion.ui.overview.BlockSets
  * The app's settings as the file it keeps on GitHub (`<device>/config/app.json`,
  * cloud/AppSync): [Settings.Values] ↔ JSON, pure.
  *
- * The file is about the car, not the device: [DEVICE_KEYS] (`installedTag`, `pendingTag`, `gfx_class`, `gfx_auto`, the shared route's `routeOn`, `routeTopic`, `routeApp`, the OBD bridge's `obdBridge`) never go in, and on the way back they keep the
+ * The file is about the car, not the device: [DEVICE_KEYS] (`installedTag`, `pendingTag`, `gfx_class`, `gfx_auto`, the shared route's `routeOn`, `routeTopic`, `routeApp`, the OBD bridge's `obdBridge`, the street map's `map_mini`, `map_north`) never go in, and on the way back they keep the
  * device's own values. Shape (version [VERSION]):
  *
  * ```
@@ -39,7 +39,9 @@ object SettingsFile {
         // has it can send the head unit somewhere); the switch and the app go with it
         "routeOn", "routeTopic", "routeApp",
         // «OBD-міст»: a server on this head unit
-        "obdBridge")
+        "obdBridge",
+        // the street map: its file is on this head unit
+        "map_mini", "map_north")
 
     /** [v] as the file's text; the same values always give the same text (sorted sets and maps). */
     fun encode(v: Settings.Values): String {

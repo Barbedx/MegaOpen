@@ -112,6 +112,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation(project(":carview"))   // the 3D car (Filament)
+    // the street map (docs/design/street-map.md); 13.0 is the last built with a Kotlin this project reads; OpenGL as Filament
+    implementation("org.maplibre.gl:android-sdk-opengl:13.0.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
