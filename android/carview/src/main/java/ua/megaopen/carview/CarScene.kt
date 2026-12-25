@@ -218,6 +218,14 @@ internal class CarScene(
         for ((n, e) in a.nodes()) if (n.substringAfter('|', "") == kind) eachMaterial(e, f)
     }
 
+    /** The race drives the view; null: the car's data. */
+    var pilot: Pilot? = null
+        set(p) {
+            field = p
+            if (p != null && rivals == null && p.others.isNotEmpty()) rivals = Rivals(engine, loader, resources, scene, assets, p.others.size)
+        }
+    private var rivals: Rivals? = null
+
     private var shownDrive = -1
 
     /** The city while driving; the floor's reflection while parked (car.js hides its Reflector past 0.6), when the params and the scene allow it. */
@@ -323,7 +331,7 @@ internal class CarScene(
     fun look(eye: FloatArray, offset: FloatArray) {
         val a = Motion.smooth(drive)
         // driving, the finger still turns the view: the chase camera swung by the orbit's offset
-        val yaw = Math.toRadians(offset[0].toDouble()).toFloat()
+        val yaw = Math.toRadians(offset[0].toDouble() + (pilot?.lean ?: 0f)).toFloat()
         // a tall slot: the chase camera closer, the car from behind fills about two thirds of the width
         val pull = if (slotBackdrop) SLOT_CHASE_PULL else 1f
         val rel = Motion.lerp(floatArrayOf(0f, 0f, 0f), floatArrayOf((CHASE_EYE[0] - CHASE_TARGET[0]) * pull, (CHASE_EYE[1] - CHASE_TARGET[1]) * pull + offset[1] * 0.12f, (CHASE_EYE[2] - CHASE_TARGET[2]) * pull), offset[2])
@@ -456,7 +464,13 @@ internal class CarScene(
         // everything on the road repeats every [Motion.ROAD] m
         travel = CarLights.mod(travel + speed * dt, Motion.ROAD)
         markTravel = CarLights.mod(markTravel + speed * dt * roadStyle.move, Motion.ROAD)
-        if (travel != shownTravel || k != shownBend) {
+        val p = pilot
+        if (p != null) {
+            moving = true
+            rig.hold(p.place, p.pose.east.toDouble(), p.pose.south.toDouble(), p.pose.heading)
+            rivals?.place(p.pose, p.others, dt)
+        }
+        if (travel != shownTravel || k != shownBend || p != null) {
             rig.road(travel, k, markTravel, speed); onRoad?.invoke(travel, k, markTravel, speed)
             shownTravel = travel; shownBend = k
         }
@@ -464,7 +478,7 @@ internal class CarScene(
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive
-        drive = Motion.driveMode(drive, s.speedKmh, stoppedFor, dt)
+        drive = if (p != null) 1f else Motion.driveMode(drive, s.speedKmh, stoppedFor, dt)
         if (drive != was || was == 0f && drive == 0f && city != 0 && shownDrive < 0) {
             if (drive in 0.001f..0.999f) moving = true
             showDriving()
@@ -586,6 +600,7 @@ internal class CarScene(
 
     fun destroy() {
         post.destroy()   // first: the blob is the loader's asset
+        rivals?.destroy()
         for (a in listOf(asset, road)) { scene.removeEntities(a.entities); loader.destroyAsset(a) }
         body.destroy()
         materials.destroyMaterials(); materials.destroy()

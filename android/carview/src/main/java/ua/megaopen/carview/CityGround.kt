@@ -52,17 +52,17 @@ internal object CityGround {
             }
         }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-        fun strokes(color: Int, only: (Road) -> Boolean, width: (String) -> Float) = each { t ->
+        fun strokes(color: Int, only: (Road) -> Boolean, width: (Road) -> Float) = each { t ->
             line.color = color
             for (r in t.roads) if (r.brunnel != "tunnel" && only(r)) {
-                line.strokeWidth = width(r.cls)
+                line.strokeWidth = width(r)
                 c.drawPath(Path().apply { ring(this, r.line, false) }, line)
             }
         }
         val drive = { r: Road -> Streets.drivable(r.cls) }
         val big = { r: Road -> r.cls in Streets.MARKED }
         // green: a painted edge past the kerb, then the way across from the middle
-        strokes(Color.rgb(0, 64, 0), big) { Streets.width(it) + 2 * REACH }
+        strokes(Color.rgb(0, 64, 0), big) { it.width + 2 * REACH }
         val across = Paint()
         val turn = Matrix()
         val fade = LinearGradient(-REACH, 0f, REACH, 0f, Color.rgb(0, 0, 0), Color.rgb(0, 255, 0), Shader.TileMode.CLAMP)
@@ -90,13 +90,13 @@ internal object CityGround {
             for (a in t.areas) if (a.water == water) c.drawPath(Path().apply { fillType = Path.FillType.EVEN_ODD; for (r in a.rings) ring(this, r, true) }, fill)
         }
         line.xfermode = LEAST
-        strokes(Color.rgb(255, 255, 0), drive) { Streets.width(it) + 6f }
+        strokes(Color.rgb(255, 255, 0), drive) { it.width + 6f }
         strokes(Color.rgb(255, 255, 0), { it.cls == "path" }) { 2.4f }
         line.xfermode = MOST
         // red: how far inside the carriageway
         for (n in 1..STEPS) {
             val v = n.toFloat() / STEPS
-            strokes(Color.rgb((v * 255).toInt(), 0, 0), drive) { Streets.width(it) + 2 * REACH * (1 - 2 * v) }
+            strokes(Color.rgb((v * 255).toInt(), 0, 0), drive) { it.width + 2 * REACH * (1 - 2 * v) }
         }
         // blue on a road: where the middle line is painted
         line.strokeCap = Paint.Cap.BUTT

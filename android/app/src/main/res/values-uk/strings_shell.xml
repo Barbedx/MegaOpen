@@ -3,6 +3,7 @@
 <resources>
     <string name="sec_overview">Огляд</string>
     <string name="sec_car">Машинка</string>
+    <string name="sec_game">Гра</string>
     <string name="sec_settings">Налаштування</string>
     <string name="sec_service">Сервіс</string>
 

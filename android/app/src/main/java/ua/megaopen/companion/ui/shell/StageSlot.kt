@@ -50,7 +50,7 @@ sealed interface StageSlot {
         fun of(dest: Dest, layout: OverviewLayout): StageSlot = when (dest) {
             Dest.Overview -> if (layout == OverviewLayout.Rail) Side(OVERVIEW_SIDE, atStart = true) else Under
             Dest.Car -> Full
-            Dest.CarCompare, Dest.CarMap -> None
+            Dest.CarCompare, Dest.CarMap, Dest.Game -> None
             is Dest.Settings -> when (dest.page) {
                 SettingsPage.CarLook, SettingsPage.Graphics, SettingsPage.GraphicsManual ->
                     if (layout == OverviewLayout.Rail) Side(LOOK_SIDE, atStart = false) else Top(LOOK_TOP)

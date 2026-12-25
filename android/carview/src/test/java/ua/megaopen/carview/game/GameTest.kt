@@ -126,7 +126,7 @@ class GameTest {
 
     @Test fun mesh() {
         val t = Track(17)
-        for (mesh in listOf(TrackMesh.road(t),TrackMesh.kerbs(t),TrackMesh.line(t))) {
+        for (mesh in listOf(TrackMesh.kerbs(t),TrackMesh.line(t))) {
             assertTrue(mesh.chunks.isNotEmpty())
             for (chunk in mesh.chunks) {
                 val v = chunk.vertices
@@ -196,5 +196,29 @@ class GameTest {
             assertTrue(corners >= 5)
             for (i in -60..90) assertEquals(t.heading(0f),t.heading(i.toFloat()),.002f)
         }
+    }
+
+    @Test fun theTownKeepsOffTheTrack() {
+        for (seed in 1L..12L) {
+            val t = Track(seed); val w = RaceWorld.tile(t); val m = RaceWorld.MIDDLE
+            assertTrue(w.buildings.size > 100)
+            for (b in w.buildings) for (i in b.outline.indices step 2) assertTrue(abs(t.nearest(b.outline[i]-m,b.outline[i+1]-m).side) > 13)
+            for (l in w.dress!!.things.lamps) assertTrue(abs(t.nearest(l.x-m,l.z-m).side) > 11.5f)
+            for (x in w.dress!!.things.trees) assertTrue(abs(t.nearest(x.x-m,x.z-m).side) > 12)
+        }
+    }
+
+    @Test fun theDriveHoldsTheRaceUntilItStarts() {
+        val r = Race(Track(1),1); val d = RaceDrive(r,ua.megaopen.carview.world.Place.of(RaceWorld.tile(r.track)))
+        d.night = true
+        d.gas = 1f
+        repeat(100) { d.step(.05f) }
+        assertEquals(Phase.COUNTDOWN,r.phase)
+        d.paused = false
+        val s = List(100) { d.step(.05f) }.last()
+        assertEquals(Phase.RUN,r.phase)
+        assertTrue(s.speedKmh > 20 && s.lamps.dipped && !s.lamps.brake)
+        assertEquals(3,d.others.size)
+        assertEquals(90f,RaceWorld.north(0f),.001f)
     }
 }

@@ -17,6 +17,9 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): turned by the finger, the camera can end up inside a tree or
+  a house (seen in the emulator with the made-up world, same here); bridges and flyovers lie flat on the ground; the
+  carriageway's width goes by the road's class, the map's file has no lanes. Speed, memory and heat on the DUDU not measured.
 - **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,
   beams), no road marks, puddles, planar reflection or street lamps. A scene looks different there than in the app.
 - **2026-12-25 — Filament names a material instance's textures only in `beginFrame`** (1.74.0): a texture replaced

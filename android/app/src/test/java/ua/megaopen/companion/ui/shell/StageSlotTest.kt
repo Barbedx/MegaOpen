@@ -39,6 +39,7 @@ class StageSlotTest {
         assertEquals(StageSlot.None, StageSlot.of(Dest.CarMap, rail))
         assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, rail))
         assertEquals(StageSlot.None, StageSlot.of(Dest.CarCompare, bar))
+        assertEquals(StageSlot.None, StageSlot.of(Dest.Game, rail))
     }
 
     @Test fun manualHasTheSceneOnTop() {

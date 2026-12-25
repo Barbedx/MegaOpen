@@ -6,10 +6,14 @@ data class Building(val outline: FloatArray, val base: Float, val height: Float)
     // A real façade can sit exactly on a tile edge. Only omit walls on sides we clipped.
     internal var cuts = 0
 }
-class Road(val cls: String, val brunnel: String?, val oneway: Boolean, val line: FloatArray)
+class Road(val cls: String, val brunnel: String?, val oneway: Boolean, val line: FloatArray, val width: Float = Streets.width(cls))
 /** Grass and woods, or [water]: rings, the holes among them. */
 class Area(val water: Boolean, val rings: List<FloatArray>)
-class CityTile(val x: Int, val y: Int, val size: Float, val buildings: List<Building>, val roads: List<Road>, val areas: List<Area> = emptyList())
+class CityTile(val x: Int, val y: Int, val size: Float, val buildings: List<Building>, val roads: List<Road>, val areas: List<Area> = emptyList(),
+               /** What stands along the roads; null: as [Streets.things] finds it. */
+               val dress: Dress? = null)
+/** A made-up place's own things, and [paint]: flat quads on the ground, four vertices of a [CityMesh] each. */
+class Dress(val things: Streets.Things, val props: List<Prop>, val paint: List<FloatArray>)
 class CityMesh(val vertices: FloatArray, val indices: IntArray)
 
 /** Work in local metres so even small façades keep their shape far from the map origin. */

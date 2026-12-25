@@ -186,6 +186,10 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     var place: ua.megaopen.carview.world.Place? = null
         set(v) { field = v; scene?.rig?.place(v) }
 
+    /** Drives the view instead of [set] and [place] while it is not null (the race): a frame each display callback. */
+    var pilot: Pilot? = null
+        set(v) { field = v; scene?.pilot = v; wake() }
+
     fun set(s: CarState) {
         if (s == state) return
         state = s
@@ -314,7 +318,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private fun setUp(sc: CarScene, b: Backend) {
         backend = b
         still = Still.NONE
-        sc.apply(gfx); sc.carOnly(carOnly); sc.rig.place(place)
+        sc.apply(gfx); sc.carOnly(carOnly); sc.rig.place(place); sc.pilot = pilot
     }
 
     private fun stopScene() {
@@ -357,7 +361,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     /** The frame cap: [GfxParams.fps], the highest of the extra views' too. */
     private fun fpsCap() = idleFps(maxOf(gfx.fps, extra?.params?.maxOfOrNull { it.fps } ?: 0),
-        if (state.speedKmh > 1f) 0L else android.os.SystemClock.elapsedRealtime() - quietSince)
+        if (state.speedKmh > 1f || pilot != null) 0L else android.os.SystemClock.elapsedRealtime() - quietSince)
 
     // --- the loop ---
     private val frame = object : Choreographer.FrameCallback {
@@ -371,7 +375,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
             t += dt
-            val moving = sc.step(state, dt, t) or (extra?.step(sc) == true)
+            val moving = sc.step(pilot?.step(dt) ?: state, dt, t) or (extra?.step(sc) == true)
             if (moving) { wakeFrames = maxOf(wakeFrames, tail(2)); settled = 0 }
             if (wakeFrames > 0 && still != Still.NONE) { sc.still(false); extra?.still(false); still = Still.NONE }
             if (wakeFrames <= 0) {

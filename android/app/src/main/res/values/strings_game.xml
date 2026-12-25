@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_start">Start</string>
+    <string name="game_again">Again</string>
+    <string name="game_other">Track %1$d</string>
+    <string name="game_best">Best lap %1$s · race %2$s</string>
+    <string name="game_nobest">No time on this track yet</string>
+    <string name="game_place">You are %1$d of %2$d</string>
+    <string name="game_lap">Lap</string>
+    <string name="game_gas">Gas</string>
+    <string name="game_brake">Brake</string>
+    <string name="game_steer">Steer: slide the finger left and right</string>
+    <string name="game_wrong">Wrong way</string>
+    <string name="game_reset">Back on the track</string>
+    <string name="game_stop">Leave the race</string>
+    <string name="game_next">Next track</string>
+    <string name="game_prev">Previous track</string>
+    <string name="game_record">A new record!</string>
+    <string name="game_gfx">Graphics</string>
+    <string name="game_how">Three laps against three cars. The scene and the graphics are the ones of Settings › Graphics.</string>
+    <string name="game_you">You</string>
+    <string name="game_car">Car %1$d</string>
+</resources>

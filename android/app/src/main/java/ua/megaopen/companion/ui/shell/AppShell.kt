@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -55,7 +56,7 @@ import ua.megaopen.companion.ui.settings.SettingsScreen
 
 /**
  * MainActivity's frame (architecture §3.2, §3.3): the rail (landscape) or the bar
- * (portrait, [OverviewLayout]), the NavHost of the four sections, and the one scene,
+ * (portrait, [OverviewLayout]), the NavHost of the five sections, and the one scene,
  * which the shell itself puts where [StageSlot.of] says; a section's screen draws only
  * its own part and never the scene.
  *
@@ -166,6 +167,7 @@ private fun Sections(nav: NavHostController, graph: AppGraph) {
         composable(Section.Car.id) { CarPaneScreen(graph) }
         composable(Dest.CarCompare.path) { CompareScreen(graph) }
         composable(Dest.CarMap.path) { ua.megaopen.companion.ui.map.MapScreen(graph) }
+        composable(Section.Game.id) { ua.megaopen.companion.ui.game.GameScreen(graph) }
         composable(Section.Settings.id) { SettingsScreen(graph, null) }
         composable("${Section.Settings.id}/{$ARG}", listOf(navArgument(ARG) { type = NavType.StringType })) { e ->
             SettingsScreen(graph, (destOf(e.destination.route, e.arguments?.getString(ARG)) as? Dest.Settings)?.page)
@@ -218,6 +220,7 @@ private class Item(val section: Section, @StringRes val label: Int, val icon: Im
 private val ITEMS = listOf(
     Item(Section.Overview, R.string.sec_overview, Icons.Filled.Dashboard),
     Item(Section.Car, R.string.sec_car, Icons.Filled.DirectionsCar),
+    Item(Section.Game, R.string.sec_game, Icons.Filled.SportsEsports),
     Item(Section.Settings, R.string.sec_settings, Icons.Filled.Settings),
     Item(Section.Service, R.string.sec_service, Icons.Filled.Build),
 )

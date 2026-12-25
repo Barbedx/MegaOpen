@@ -29,6 +29,9 @@ class Place internal constructor(val tiles: List<CityTile>, val east: Double, va
     val green: Boolean get() = height < 9f
 
     companion object {
+        /** A made-up town, the only one there is: the race's. */
+        fun of(tile: CityTile) = Place(listOf(tile), 0.0, 0.0, 0f, null, emptyList(), 9, 9, 12f)
+
         /** [Roads.match] tells the road ahead by so many metres. */
         const val STEP = 25f
         /** Houses this near make a place a town, m. */

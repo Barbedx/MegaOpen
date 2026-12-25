@@ -24,7 +24,7 @@ changes were made to both, so the roof state can be switched without the car jum
 `megane.glb` here (authored materials: `tools/glb_author_materials.js`) is the
 estate for both engines (Filament, WebView).
 
-`megane_l1.glb` and `megane_cc_l1.glb` are `megane.glb` and `megane_cc.glb` (below) thinned for weaker head units
+`megane_l1.glb`, `megane_cc_l1.glb` and `megane_cc_l2.glb` (the race's other cars) are `megane.glb` and `megane_cc.glb` (below) thinned for weaker head units
 by `tools/glb_decimate.mjs` (2026-12-25; what is seen gave up less than the cabin and the underside; nodes, pivots
 and materials unchanged): modified copies under the same terms as their originals.
 

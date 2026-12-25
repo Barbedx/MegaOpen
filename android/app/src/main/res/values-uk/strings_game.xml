@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_start">Старт</string>
+    <string name="game_again">Ще раз</string>
+    <string name="game_other">Траса %1$d</string>
+    <string name="game_best">Найкраще коло %1$s · гонка %2$s</string>
+    <string name="game_nobest">На цій трасі ще нема часу</string>
+    <string name="game_place">Ви %1$d з %2$d</string>
+    <string name="game_lap">Коло</string>
+    <string name="game_gas">Газ</string>
+    <string name="game_brake">Гальмо</string>
+    <string name="game_steer">Кермо: ведіть палець ліворуч і праворуч</string>
+    <string name="game_wrong">Не в той бік</string>
+    <string name="game_reset">На трасу</string>
+    <string name="game_stop">Вийти з гонки</string>
+    <string name="game_next">Наступна траса</string>
+    <string name="game_prev">Попередня траса</string>
+    <string name="game_record">Новий рекорд!</string>
+    <string name="game_gfx">Графіка</string>
+    <string name="game_how">Три кола проти трьох машин. Сцена й графіка ті самі, що в «Налаштування › Графіка».</string>
+    <string name="game_you">Ви</string>
+    <string name="game_car">Машина %1$d</string>
+</resources>

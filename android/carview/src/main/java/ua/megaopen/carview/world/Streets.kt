@@ -21,7 +21,7 @@ object Streets {
     val MARKED = setOf("motorway", "trunk", "primary", "secondary", "tertiary")
 
     /** Where our lane is, metres to the right of the line: a one-way street with no marks is driven in its middle. */
-    fun lane(r: Road): Double = if (r.oneway && r.cls !in MARKED) 0.0 else width(r.cls) / 4.0
+    fun lane(r: Road): Double = if (r.oneway && r.cls !in MARKED) 0.0 else r.width / 4.0
 
     /** Cars drive on it. */
     fun drivable(cls: String) = cls !in setOf("path", "track", "rail", "transit", "ferry", "pier")
@@ -35,11 +35,12 @@ object Streets {
     fun things(t: CityTile, west: Float, north: Float, east: Float, south: Float): Things {
         val lamps = ArrayList<Lamp>(); val trees = ArrayList<Tree>()
         fun inside(x: Float, z: Float) = x >= west && x < east && z >= north && z < south
+        t.dress?.let { d -> return Things(d.things.lamps.filter { inside(it.x, it.z) }, d.things.trees.filter { inside(it.x, it.z) }) }
         val houses = t.buildings.filter { it.outline[0] in west - 200..east + 200 && it.outline[1] in north - 200..south + 200 }
         val roads = t.roads.filter { drivable(it.cls) && near(it.line, west, north, east, south) }
         for (r in roads) {
             if (r.cls == "service" || r.brunnel != null) continue
-            val half = width(r.cls) / 2
+            val half = r.width / 2
             val dice = Dice((r.line[0] * 8).toLong() * 73856093L + (r.line[1] * 8).toLong())
             var next = 12f
             var n = 0
@@ -81,7 +82,7 @@ object Streets {
     }
 
     private fun clear(x: Float, z: Float, room: Float, own: Road, roads: List<Road>, houses: List<Building>): Boolean {
-        for (r in roads) if (r !== own && distance(r.line, x, z, false) < width(r.cls) / 2 + room) return false
+        for (r in roads) if (r !== own && distance(r.line, x, z, false) < r.width / 2 + room) return false
         for (h in houses) {
             if (hypot(h.outline[0] - x, h.outline[1] - z) > 150) continue
             if (holds(h.outline, x, z) || distance(h.outline, x, z, true) < room) return false

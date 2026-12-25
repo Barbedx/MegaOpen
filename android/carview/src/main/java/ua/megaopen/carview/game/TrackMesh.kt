@@ -5,28 +5,9 @@ import kotlin.math.*
 class MeshChunk(val vertices: FloatArray, val indices: IntArray)
 class MeshData(val chunks: List<MeshChunk>)
 
-/** Position, up, linear RGB and glow. Each chunk has its own indices. */
+/** The kerbs of the bends and the start line, flat quads: position, up, colour (the square root of the light) and glow. */
 object TrackMesh {
     private const val WHITE = 0xeeeeee
-
-    fun road(t: Track): MeshData {
-        val b = Builder(t)
-        val x = t.points.x
-        val z = t.points.z
-        val l = x.min()-40
-        val r = x.max()+40
-        val a = z.min()-40
-        val c = z.max()+40
-        b.quad(Point(l,a),Point(l,c),Point(r,c),Point(r,a),-.05f,0x214710)
-        val w = t.width/2
-        for (i in x.indices) {
-            val s = i*t.spacing
-            b.band(s,s+t.spacing,-w,w,0f,0x242529)
-            b.band(s,s+t.spacing,-w,-w+.16f,.01f,WHITE)
-            b.band(s,s+t.spacing,w-.16f,w,.01f,WHITE)
-        }
-        return b.build()
-    }
 
     fun kerbs(t: Track): MeshData {
         val b = Builder(t)
@@ -36,8 +17,8 @@ object TrackMesh {
             if (abs(k) <= 1f/90) continue
             val edge = sign(k)*t.width/2
             val l = min(edge,edge+sign(k)*.9f)
-            b.band(s,s+t.spacing/2,l,l+.9f,.015f,0xc80a06)
-            b.band(s+t.spacing/2,s+t.spacing,l,l+.9f,.015f,WHITE)
+            b.band(s,s+t.spacing/2,l,l+.9f,.03f,0xc80a06)
+            b.band(s+t.spacing/2,s+t.spacing,l,l+.9f,.03f,WHITE)
         }
         return b.build()
     }
@@ -48,7 +29,7 @@ object TrackMesh {
         val size = t.width/columns
         for (i in 0 until columns) for (j in 0..1) {
             val l = i*size-t.width/2
-            b.band((j-1)*size,j*size,l,l+size,.02f,if ((i+j)%2 == 0) WHITE else 0x060606)
+            b.band((j-1)*size,j*size,l,l+size,.03f,if ((i+j)%2 == 0) WHITE else 0x060606)
         }
         return b.build()
     }

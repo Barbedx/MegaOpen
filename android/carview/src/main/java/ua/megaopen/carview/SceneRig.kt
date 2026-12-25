@@ -242,6 +242,9 @@ internal class SceneRig(
     /** Where the car is on the map (null: not known): the world beside the road follows it. */
     fun place(p: Place?) { scenery.place = p; city.take(p) }
 
+    /** The race: the car is right there in [p]'s made-up town ([CityWorld.hold]). */
+    fun hold(p: Place, east: Double, south: Double, heading: Float) = city.hold(p, east, south, heading)
+
     private fun applyWorld() {
         val w = def.world
         val on = if (carOnly || w == null || !(driving || w.always)) World.OFF else params.world

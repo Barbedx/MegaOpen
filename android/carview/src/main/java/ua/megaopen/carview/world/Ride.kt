@@ -52,6 +52,12 @@ class Ride {
         if (hypot(t[0] - east, t[1] - south) > LOST) jump = true
     }
 
+    /** The car is right there on [tile], whatever the wheels say. */
+    fun put(tile: CityTile, east: Double, south: Double, heading: Float) {
+        tileX = tile.x; tileY = tile.y; size = tile.size
+        this.east = east; this.south = south; this.heading = heading
+    }
+
     /** The car went [d] m at [speed] m/s. */
     fun move(d: Float, speed: Float) {
         this.speed = speed

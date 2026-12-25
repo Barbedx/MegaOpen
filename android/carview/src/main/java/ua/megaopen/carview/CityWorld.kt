@@ -123,6 +123,13 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
         decide()
     }
 
+    /** The race: the car is at [east], [south] of [p]'s tile, and the wheels do not move it. */
+    fun hold(p: Place, east: Double, south: Double, heading: Float) {
+        ride.put(p.tiles[0], east, south, heading)
+        if (p !== place) { clear(); held = true; place = p; decide(); grow = 1f; mi.setParameter("grow", 1f) }
+    }
+    private var held = false
+
     private fun decide() {
         val was = inTown
         inTown = level != World.OFF && place.let { it != null && (it.town || was && !it.wild) }
@@ -135,7 +142,7 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
         var d = if (this.travel.isNaN()) 0f else travel - this.travel
         if (d > Motion.ROAD / 2) d -= Motion.ROAD else if (d < -Motion.ROAD / 2) d += Motion.ROAD
         this.travel = travel
-        ride.move(d, speed)
+        if (!held) ride.move(d, speed)
         if (!town) return
         if (grow < 1f && cells.isNotEmpty()) { grow = (grow + kotlin.math.abs(d) / RISE).coerceAtMost(1f); mi.setParameter("grow", grow) }
         take()
@@ -283,6 +290,10 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
             val things = Streets.things(t, west, north, west + cell, north + cell)
             val out = MeshOut()
             for (x in things.trees) PropMesh.add(out, Prop(PropKind.TREE, x.x, x.z, x.variant % 6f, x.size, x.size * 1.65f, x.size, x.variant), false)
+            t.dress?.let { d ->
+                for (p in d.props) if (p.x >= west && p.x < west + cell && p.z >= north && p.z < north + cell) PropMesh.add(out, p, false)
+                for (q in d.paint) for (n in q.indices step 40) if (q[n] >= west && q[n] < west + cell && q[n + 2] >= north && q[n + 2] < north + cell) out.quad(q, n)
+            }
             if (street != null) for (l in things.lamps) PropMesh.lamp(out, l, street.height)
             val nv = houses.vertices.size / 10 + out.vertexCount
             val ni = houses.indices.size + out.triangleCount * 3

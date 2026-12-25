@@ -38,6 +38,15 @@ class MeshOut {
         vertices[i] = glow
     }
 
+    /** Four ready vertices of [v] from [at] on. */
+    internal fun quad(v: FloatArray, at: Int) {
+        val i = vertexCount * 10
+        if (i + 40 > vertices.size) vertices = vertices.copyOf((i + 40) * 2)
+        v.copyInto(vertices, i, at, at + 40)
+        triangle(vertexCount, vertexCount + 1, vertexCount + 2); triangle(vertexCount, vertexCount + 2, vertexCount + 3)
+        vertexCount += 4
+    }
+
     internal fun triangle(a: Int, b: Int, c: Int) {
         val i = triangleCount++ * 3
         if (i + 3 > indices.size) indices = indices.copyOf((i + 3) * 2)

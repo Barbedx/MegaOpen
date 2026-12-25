@@ -1,13 +1,13 @@
 package ua.megaopen.companion.ui.shell
 
 /**
- * Where the app is: one of the four sections, and inside Settings or Service one page
+ * Where the app is: one of the five sections, and inside Settings or Service one page
  * (docs/design/companion-architecture.md §3.10). One address format for everything that
  * leads somewhere: the overview's action line ([ua.megaopen.companion.ui.overview.Attention.dest]),
  * the car's ⚙ (MainActivity with the extra [EXTRA]), the service's notification, adb
  * (`am start … --es dest settings/updates`).
  *
- * Addresses: `overview`, `car`, `car/compare`, `car/map`, `settings`, `settings/<page>`, `service`,
+ * Addresses: `overview`, `car`, `car/compare`, `car/map`, `game`, `settings`, `settings/<page>`, `service`,
  * `service/<page>`; the page ids are [SettingsPage.id] and [ServicePage.id], a sub-page's id has its
  * parent's in front (`settings/graphics/manual`). [path] writes one, [parse] reads it.
  * Pure: DestTest.
@@ -37,6 +37,12 @@ sealed interface Dest {
     data object CarMap : Dest {
         override val section get() = Section.Car
         override val path get() = Section.Car.id + "/" + MAP
+    }
+
+    /** «Гра»: the race (docs/design/game.md). */
+    data object Game : Dest {
+        override val section get() = Section.Game
+        override val path get() = Section.Game.id
     }
 
     /** Settings; [page] null: the list alone (portrait) or the list with no page open (landscape). */
@@ -77,6 +83,7 @@ sealed interface Dest {
             return when (parts[0]) {
                 Section.Overview.id -> Overview
                 Section.Car.id -> if (page == COMPARE) CarCompare else if (page == MAP) CarMap else Car
+                Section.Game.id -> Game
                 Section.Settings.id -> Settings(SettingsPage.entries.firstOrNull { it.id == sub } ?: SettingsPage.entries.firstOrNull { it.id == page })
                 Section.Service.id -> Service(ServicePage.entries.firstOrNull { it.id == page })
                 else -> null
@@ -87,16 +94,18 @@ sealed interface Dest {
         fun of(section: Section): Dest = when (section) {
             Section.Overview -> Overview
             Section.Car -> Car
+            Section.Game -> Game
             Section.Settings -> Settings()
             Section.Service -> Service()
         }
     }
 }
 
-/** The four sections, in the rail's and the bar's order. */
+/** The five sections, in the rail's and the bar's order. */
 enum class Section(val id: String) {
     Overview("overview"),
     Car("car"),
+    Game("game"),
     Settings("settings"),
     Service("service"),
 }
