@@ -291,13 +291,17 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
         fun latest(ctx: Context): File = File(ctx.filesDir, "gfx/gfx-report.json")
 
         /** At the app's start: a run the app died in is sent with what it had (its pictures stay on the unit). */
-        fun recover(ctx: Context, upload: GfxUpload) {
-            val f = latest(ctx)
+        fun recover(ctx: Context, upload: GfxUpload) =
+            recover(latest(ctx), { latest(ctx).writeText(it) }, upload::note) { at, text -> upload.add(at, text, emptyList()) }
+
+        /** The same on a file. Never throws: a full storage must not end the app at its start (the report is sent all the same). */
+        internal fun recover(f: File, write: (String) -> Unit, note: (String) -> Unit, send: (at: String, text: String) -> Unit) {
             val r = killed(try { if (f.exists()) f.readText() else return } catch (_: Exception) { return }) ?: return
+            val at = r.optString("at")
             val text = r.toString(2)
-            f.writeText(text)
-            upload.note("gfx test: the app ended during ${r.optString("at")}, sending what it measured")
-            upload.add(r.optString("at"), text, emptyList())
+            try { write(text) } catch (e: Exception) { note("gfx test: the report is not marked as ended: $e") }
+            note("gfx test: the app ended during $at, sending what it measured")
+            send(at, text)
         }
 
         /** [text] marked [State.KILLED] when its run was still going; null: finished, stopped, sent before, or not a report. Pure. */

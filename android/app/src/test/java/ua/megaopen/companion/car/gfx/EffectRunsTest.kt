@@ -75,4 +75,19 @@ class EffectRunsTest {
         for (t in listOf(r.toString(), """{"state":"done",$rows}""", """{"state":"stopped",$rows}""", "{$rows}", "", "{\"at\":"))
             assertEquals(t, null, GfxTest.killed(t))
     }
+
+    @Test
+    fun aFullStorageAtTheStartDoesNotEndTheApp() {
+        val f = java.io.File.createTempFile("gfx-report", ".json").apply { writeText("""{"at":"s","state":"running"}""") }
+        try {
+            val notes = ArrayList<String>(); val sent = ArrayList<Pair<String, String>>()
+            GfxTest.recover(f, { throw java.io.IOException("No space left on device") }, { notes += it }) { at, text -> sent += at to text }
+            assertEquals("s", sent.single().first)   // sent all the same
+            assertEquals("killed", org.json.JSONObject(sent.single().second).getString("state"))
+            assertTrue(notes.first(), "No space left" in notes.first())
+            // with room again: marked, so the next start sends nothing
+            GfxTest.recover(f, f::writeText, {}) { _, _ -> }
+            GfxTest.recover(f, f::writeText, {}) { at, _ -> org.junit.Assert.fail("sent $at twice") }
+        } finally { f.delete() }
+    }
 }
