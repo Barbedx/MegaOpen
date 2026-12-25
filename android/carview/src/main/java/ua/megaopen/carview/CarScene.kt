@@ -102,8 +102,17 @@ internal class CarScene(
     private val doorOpen = HashMap<Door, Float>()
     /** The roof's fold, 0 up … 1 stowed; null until the first step. */
     private var roofPos: Float? = null
-    private var travel = 0f
+    private var speed = Float.NaN
+    private var steering = Float.NaN
     private var spin = 0f
+    private var shownSpin = Float.NaN
+    private var shownWheel = Float.NaN
+    private var shownTravel = Float.NaN
+    private var shownBend = Float.NaN
+    private val wheelM = FloatArray(16)
+    private val transform = FloatArray(16)
+    /** Includes the delay before the camera starts back to the parked view. */
+    internal val parking: Boolean get() = drive > 0f && stoppedFor > 0f
     private var shownLamps = -1
 
     init {
@@ -420,31 +429,41 @@ internal class CarScene(
             if (next != target) moving = true
         }
         // wheels and road
-        val v = Motion.groundSpeed(s.speedKmh, s.lamps.reverse)
-        travel += v * dt
+        val targetSpeed = Motion.groundSpeed(s.speedKmh, s.lamps.reverse)
+        speed = if (speed.isNaN()) targetSpeed else Motion.ease(speed, targetSpeed, dt, 0.25f, 0.02f)
+        steering = if (steering.isNaN()) s.steeringDeg else Motion.ease(steering, s.steeringDeg, dt, 0.15f, 0.1f)
+        if (speed != targetSpeed || steering != s.steeringDeg || kotlin.math.abs(speed) > 0.05f) moving = true
         // The rims turn no more than 0.3 rad a frame: faster, the spokes strobe
         // (they seem to stand or turn back); capped, they read as "fast".
-        spin -= Motion.spinStep(v * dt / model.wheelRadius)
-        if (travel > 1e4f) travel -= Motion.DASH_SPACING * Motion.DASHES * 100
-        if (travel < -1e4f) travel += Motion.DASH_SPACING * Motion.DASHES * 100
+        spin -= Motion.spinStep(speed * dt / model.wheelRadius)
         spin %= (2 * Math.PI).toFloat()
-        val wheel = Motion.wheelAngle(s.steeringDeg)
-        wheelParts.forEachIndexed { i, p ->
-            val steer = if (i < 2) Motion.rotation('y', wheel) else Motion.identity()
-            val m = Motion.mul(steer, Motion.rotation('z', spin))
-            for (q in p) tm.setTransform(tm.getInstance(q.entity), Motion.mul(q.base, m))
+        val wheel = Motion.wheelAngle(steering)
+        if (spin != shownSpin || wheel != shownWheel) {
+            for (i in wheelParts.indices) {
+                if (i >= 2 && spin == shownSpin) break
+                Motion.wheelInto(wheelM, if (i < 2) wheel else 0f, spin)
+                val parts = wheelParts[i]
+                for (j in parts.indices) {
+                    val q = parts[j]
+                    Motion.mulInto(transform, q.base, wheelM)
+                    tm.setTransform(tm.getInstance(q.entity), transform)
+                }
+            }
+            shownSpin = spin; shownWheel = wheel
         }
-        val k = Motion.curvature(s.steeringDeg, model.wheelbase) * roadStyle.bend
-        markTravel += Motion.groundSpeed(s.speedKmh, s.lamps.reverse) * dt * roadStyle.move
+        val k = Motion.curvature(steering, model.wheelbase) * roadStyle.bend
+        markTravel += speed * dt * roadStyle.move
         if (kotlin.math.abs(markTravel) > 1e4f) markTravel %= Motion.DASH_SPACING * Motion.DASHES
-        for (mk in marks) {
-            // the style's lanes: the solid pieces run along our lane's sides instead of the road's edges
-            val z0 = if (mk.edge && roadStyle.lanes) kotlin.math.sign(mk.z0) * Motion.LANE_HALF else mk.z0
-            val (x, z, yaw) = Motion.mark(mk.i, z0, markTravel, k, mk.spacing)
-            tm.setTransform(tm.getInstance(mk.entity), Motion.mul(Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw)),
-                Motion.identity().also { it[10] = roadStyle.width }))   // the style's width: the marks narrower across
+        if (markTravel != shownTravel || k != shownBend) {
+            for (i in marks.indices) {
+                val mk = marks[i]
+                // the style's lanes: the solid pieces run along our lane's sides instead of the road's edges
+                val z0 = if (mk.edge && roadStyle.lanes) kotlin.math.sign(mk.z0) * Motion.LANE_HALF else mk.z0
+                Motion.markInto(transform, mk.i, z0, markTravel, k, mk.spacing, roadStyle.width)
+                tm.setTransform(tm.getInstance(mk.entity), transform)
+            }
+            shownTravel = markTravel; shownBend = k
         }
-        if (kotlin.math.abs(v) > 0.05f) moving = true
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive
@@ -537,6 +556,7 @@ internal class CarScene(
     /** The road's look while driving ([CarModel.RoadStyle], Settings). */
     fun road(style: CarModel.RoadStyle) {
         roadStyle = style
+        shownTravel = Float.NaN
         for (mk in marks) if (rm.hasComponent(mk.entity))
             rm.setLayerMask(rm.getInstance(mk.entity), 0xff, if (if (mk.edge) style.edges else style.dashes) 1 else 0)
         val c = CarModel.lineColor

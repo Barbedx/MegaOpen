@@ -111,12 +111,14 @@ class SettingsSnapshot(
         val f = GfxTest.latest(ctx)
         val r = try { if (f.exists()) JSONObject(f.readText()) else null } catch (_: Exception) { null }
         if (r == null) { log.say("settings gfx test: none"); return }
-        val runs = r.optJSONArray("runs")
+        val effects = r.optJSONArray("effects")
+        val runs = effects ?: r.optJSONArray("runs")
         log.say("settings gfx test ${r.optString("at")} app=${r.optString("app")} class=${r.optString("class")} " +
-            "frames=${r.optString("frameSource")} runs=${runs?.length() ?: 0}")
+            "frames=${r.optString("frameSource")} ${if (effects == null) "runs" else "effects"}=${runs?.length() ?: 0}")
         if (runs != null) pack((0 until runs.length()).map { i ->
             val o = runs.getJSONObject(i)
-            "${o.optString("preset")}/${o.optString("scene")} fps ${num(o, "fpsP50")}/${num(o, "fpsP90")} ms ${num(o, "frameMsP50")}/${num(o, "frameMsP90")}"
+            if (effects != null) "${o.optString("effect")} ms ${num(o, "offMsMean")}/${num(o, "onMsMean")} delta=${num(o, "deltaMs")}"
+            else "${o.optString("preset")}/${o.optString("scene")} fps ${num(o, "fpsP50")}/${num(o, "fpsP90")} ms ${num(o, "frameMsP50")}/${num(o, "frameMsP90")}"
         })
     }
 

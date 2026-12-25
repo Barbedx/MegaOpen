@@ -103,6 +103,9 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes) {
         fun surfaceOf(own: Surface, othersLive: Boolean, focused: Boolean): Surface =
             if (othersLive && !focused && own != Surface.TILE) Surface.SMALL else own
 
+        /** First live sample, then at most once a minute (elapsed time, ms). */
+        fun logDue(now: Long, last: Long?): Boolean = last == null || now - last >= 60_000L
+
         /** The log line every 5 s: `gfx level= fps= p90= scale= thermal=` and then who it is. */
         fun logLine(name: String, tuner: GfxTuner, fps: Int, surface: Surface, thermal: Thermal, preset: Preset, loadMs: Int, backend: Backend?): String {
             val p = tuner.params

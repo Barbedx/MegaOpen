@@ -20,7 +20,7 @@ car.paint(Color.rgb(28, 56, 112), Finish.METALLIC, rims = Color.rgb(70, 72, 76))
 car.lampTint(LampTint.COLD, position = LampTint.WARM)
 car.onFps = { fps -> /* frames drawn in the last second */ }
 
-// as often as the data comes; equal states cost nothing
+// as often as the data comes; an equal state leaves the loop alone
 car.set(CarState(
     speedKmh = 57f,
     steeringDeg = -30f,                     // the steering wheel, positive = left
@@ -31,6 +31,9 @@ car.set(CarState(
 ))
 car.resetView()                             // the camera home (a double tap does it too)
 ```
+
+Speed and steering ease between samples. Once motion and anti-aliasing settle and
+pending work finishes, the view stops requesting display callbacks until a change.
 
 Quality (`CarState.kt`): LOW 0.6 scale, no shadows, bloom or MSAA, 30 fps; MID 0.8 with them, 30 fps; HIGH full, 60 fps.
 `paint` and `lampTint` apply at once; the host keeps the look (Companion: `CarLook`).

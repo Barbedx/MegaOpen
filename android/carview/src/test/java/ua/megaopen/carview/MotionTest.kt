@@ -1,11 +1,59 @@
 package ua.megaopen.carview
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
 class MotionTest {
+    @Test fun easingFollowsElapsedTimeAndLandsExactly() {
+        val one = Motion.ease(10f, -10f, 0.25f, 0.25f, 0.02f)
+        assertEquals(-2.642411f, one, 1e-5f)
+        var v = 10f
+        repeat(15) { v = Motion.ease(v, -10f, 1f / 60, 0.25f, 0.02f) }
+        assertEquals(one, v, 1e-5f)
+        assertEquals(0f, Motion.ease(-0.2f, 0f, 0.15f, 0.15f, 0.1f), 0f)
+        assertEquals(2f, Motion.ease(2f, 10f, 0f, 0.25f, 0.02f), 0f)
+    }
+
+    @Test fun reusedMatricesMatchTheProducts() {
+        val m = FloatArray(16)
+        val out = FloatArray(16)
+        val base = Motion.mul(Motion.translation(1f, 2f, -3f), Motion.rotation('x', 0.4f))
+        for (a in listOf(-0.3f, 0f, 0.5f)) for (spin in listOf(2f, -4f, 0f)) {
+            val wheel = Motion.mul(Motion.rotation('y', a), Motion.rotation('z', spin))
+            Motion.wheelInto(m, a, spin)
+            Motion.mulInto(out, base, m)
+            assertArrayEquals(Motion.mul(base, wheel), out, 1e-6f)
+            for (spacing in listOf(2f, 4f)) {
+                val width = 1f + a
+                val k = a / 10f
+                val travel = spin * 23f
+                val (x, z, yaw) = Motion.mark(13, -1.75f, travel, k, spacing)
+                val pose = Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw))
+                val mark = Motion.mul(pose, Motion.identity().also { it[10] = width })
+                Motion.markInto(m, 13, -1.75f, travel, k, spacing, width)
+                assertArrayEquals(mark, m, 1e-6f)
+            }
+        }
+    }
+
+    @Test fun sleepsOnlyAfterTheLastDrawAndPoll() {
+        fun sleep(moving: Boolean = false, frames: Int = 0, still: Boolean = false, fence: Boolean = false,
+                  scene: Boolean = false, extra: Boolean = false, parking: Boolean = false) =
+            canSleep(moving, frames, still, fence, scene, extra, parking)
+        assertTrue(sleep())
+        assertFalse(sleep(moving = true))
+        assertFalse(sleep(frames = 1))
+        assertFalse(sleep(still = true))
+        assertFalse(sleep(fence = true))
+        assertFalse(sleep(scene = true))
+        assertFalse(sleep(extra = true))
+        assertFalse(sleep(parking = true))
+    }
+
     @Test fun dashesWrapInsideTheSpan() {
         val span = Motion.DASH_SPACING * Motion.DASHES
         for (travel in listOf(0f, 1.3f, 63.9f, 64f, 1000.5f)) for (i in 0 until Motion.DASHES) {

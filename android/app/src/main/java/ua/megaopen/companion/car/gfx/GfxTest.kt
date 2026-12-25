@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import android.view.PixelCopy
+import android.view.TextureView
 import android.view.Window
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import ua.megaopen.carview.CarState
 import ua.megaopen.carview.FilamentCarView
+import ua.megaopen.carview.Lamps
+import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Thermal
@@ -35,16 +39,13 @@ import kotlin.coroutines.resume
 
 /**
  * Service › «Тест графіки» (docs/design/companion-graphics.md §7, «Тест графіки на пристрої»):
- * the demo drive through every preset × scene, [RUN_MS] each after [WARM_MS] to settle, on the
- * test page's own view. Writes `gfx-report.json` (the device, GL_RENDERER, the class, per run
- * fps p50/p90 and frame time p50/p90, the thermal status) and a picture of each run:
+ * the demo drive through every preset × scene or each effect off and on at night.
  *
- * - pictures: `Pictures/MegaOpen/gfx/<stamp>/<preset>_<scene>.png` (API 29+; older: the app's
- *   own Pictures folder, `Android/data/<app>/files/Pictures/MegaOpen/gfx/<stamp>/`);
+ * - pictures: PNGs in `Pictures/MegaOpen/gfx/<stamp>/` (API 29+; older: the app's Pictures);
  * - the report: `Download/MegaOpen/gfx/gfx-report-<stamp>.json` (API 29+; older: beside the
  *   pictures) and the latest in the app's files, [latest] (for the settings snapshot);
- * - to the cloud, by itself ([upload], [GfxUpload]): the report and one picture per preset (its
- *   first scene, as JPEG), through the app's Outbox to `<repo>/mo-XXXX/gfx/<stamp>/`.
+ * - to the cloud, by itself ([upload], [GfxUpload]): the report and JPEGs (the first scene per
+ *   preset or both pictures per effect), through the app's Outbox to `<repo>/mo-XXXX/gfx/<stamp>/`.
  */
 class GfxTest(private val ctx: Context, private val ctl: GfxController, private val upload: GfxUpload? = null) {
     /** One run's numbers. */
@@ -73,27 +74,59 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
     /** What a finished test left: the report and where it went. */
     data class Result(val report: JSONObject, val pictures: String, val reportAt: String)
 
-    /**
-     * Runs every preset × scene on [view] (its [handle] forced to each config), [window] for
-     * the pictures; [progress] gets (done, total, the run just finished or null at a run's
-     * start). Cancel to stop: the handle goes back to the stored config either way.
-     */
+    enum class Mode(val id: String, val warmMs: Long, val runMs: Long) {
+        PRESETS("presets", WARM_MS, RUN_MS),
+        EFFECTS("effects", 1_000L, 4_000L)
+    }
+
+    /** [progress] gets the one-based run number, total and the preset or effect being drawn. */
     suspend fun run(
         view: FilamentCarView,
         handle: GfxController.View,
         window: Window?,
-        progress: (Int, Int, Preset, String) -> Unit,
+        mode: Mode,
+        progress: (Int, Int, GfxConfig, Effect?) -> Unit,
     ): Result = coroutineScope {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date())
         val presets = listOf(Preset.LOW, Preset.MID, Preset.HIGH, Preset.ULTRA)
         val scenes = ctl.scenes.ids
-        val total = presets.size * scenes.size
-        val runs = ArrayList<Run>()
-        // one picture per preset (its first scene) for the cloud
-        val picks = ArrayList<Pair<String, Bitmap>>()
+        val effects = mode == Mode.EFFECTS
+        val pairs = if (effects) effectRuns(handle.params) else emptyList()
+        val total = if (effects) pairs.size * 2 else presets.size * scenes.size
+        val rows = JSONArray()
+        val picks = ArrayList<Pair<String, ByteArray>>()
+        val parked = CarState(lamps = Lamps(dipped = true))
+        var index = 0
+
+        suspend fun measure(config: GfxConfig, name: String, effect: Effect? = null): Pair<Run, Bitmap?> {
+            progress(++index, total, config, effect)
+            handle.force(config)
+            if (effects) view.set(parked.copy(hazard = true))
+            delay(mode.warmMs)
+            val frames = ArrayList<Float>()
+            val seconds = ArrayList<Int>()
+            var tMax = ctl.thermal.value
+            handle.onFrame = { frames += it }
+            handle.onSecond = { seconds += it; tMax = maxOf(tMax, ctl.thermal.value) }
+            delay(mode.runMs)
+            handle.onFrame = null; handle.onSecond = null
+            val thermal = ctl.thermal.value
+            val bmp = if (effects) {
+                view.set(parked)
+                delay(700)
+                // The whole preview, even if the page is scrolled. TextureView also works on API 24–25.
+                (view.getChildAt(0) as? TextureView)?.bitmap
+            } else window?.let { picture(view, it) }
+            val pic = if (bmp != null && savePicture(bmp, stamp, "$name.png")) "$name.png" else null
+            if (bmp != null && (effects || config.scene == scenes.first())) {
+                val jpg = "$name.jpg"
+                upload?.encode(jpg, bmp)?.let { picks += jpg to it }
+            }
+            return Run(config.preset, config.scene, seconds, frames, thermal, maxOf(tMax, thermal), pic) to bmp
+        }
+
         val t0 = System.nanoTime()
-        // the demo drive on the test view only (not the app's car stream)
-        val drive = launch {
+        val drive = if (effects) null else launch {
             while (isActive) {
                 view.set(CarDemo.state((System.nanoTime() - t0) / 1e9))
                 delay(DRIVE_STEP_MS)
@@ -101,40 +134,40 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
         }
         Log.i(TAG, "gfx test: start, $total runs ($stamp)")
         try {
-            for (p in presets) for (sc in scenes) {
-                progress(runs.size, total, p, sc)
-                handle.force(GfxConfig(preset = p, scene = sc, backend = ctl.configBackend()))
-                delay(WARM_MS)
-                val frames = ArrayList<Float>()
-                val seconds = ArrayList<Int>()
-                var tMax = ctl.thermal.value
-                handle.onFrame = { frames += it }
-                handle.onSecond = { seconds += it; if (ctl.thermal.value > tMax) tMax = ctl.thermal.value }
-                delay(RUN_MS)
-                handle.onFrame = null; handle.onSecond = null
-                val name = "${p.id}_$sc.png"
-                val bmp = window?.let { w -> picture(view, w) }
-                val pic = bmp?.let { if (savePicture(it, stamp, name)) name else null }
-                if (bmp != null && sc == scenes.first()) picks += "${p.id}_$sc.jpg" to bmp
-                val r = Run(p, sc, seconds.toList(), frames.toList(), ctl.thermal.value, maxOf(tMax, ctl.thermal.value), pic)
-                runs += r
-                Log.i(TAG, "gfx test: ${p.id}/$sc fps p50=${r.toJson().opt("fpsP50")} p90=${r.toJson().opt("fpsP90")} thermal=${r.thermalMax.id}")
+            if (effects) {
+                for ((effect, off, on) in pairs) {
+                    val (a, first) = measure(off, "${effect.id}_off", effect)
+                    val (b, second) = measure(on, "${effect.id}_on", effect)
+                    val share = if (first != null && second != null && first.width == second.width && first.height == second.height)
+                        withContext(Dispatchers.Default) { changedShare(first.pixels(), second.pixels()) }
+                    else null
+                    rows.put(effectRow(effect, a, b, share))
+                }
+            } else {
+                for (p in presets) for (sc in scenes) {
+                    val config = GfxConfig(preset = p, scene = sc, backend = ctl.configBackend())
+                    val row = measure(config, "${p.id}_$sc").first.toJson()
+                    rows.put(row)
+                    Log.i(TAG, "gfx test: ${p.id}/$sc fps p50=${row.opt("fpsP50")} p90=${row.opt("fpsP90")} thermal=${row.opt("thermalMax")}")
+                }
             }
-            progress(runs.size, total, presets.last(), scenes.last())
-            val report = report(ctl, stamp, runs)
+            val report = report(stamp, mode).put(if (effects) "effects" else "runs", rows)
             val text = report.toString(2)
             val at = withContext(Dispatchers.IO) { saveReport(text, stamp) }
             Log.i(TAG, "gfx test: done, report $at")
             upload?.add(stamp, text, picks)
             Result(report, picturesDir(stamp), at)
         } finally {
-            drive.cancel()
+            drive?.cancel()
             handle.onFrame = null; handle.onSecond = null
             handle.force(null)
+            view.set(CarState())
         }
     }
 
-    private fun report(ctl: GfxController, stamp: String, runs: List<Run>): JSONObject {
+    private fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+
+    private fun report(stamp: String, mode: Mode): JSONObject {
         val c = ctl.deviceClass.value
         return JSONObject().put("v", 1).put("at", stamp)
             .put("app", BuildConfig.VERSION_NAME)
@@ -143,8 +176,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
             .put("gl", c?.renderer ?: JSONObject.NULL)
             .put("class", c?.cls?.id ?: "unknown")
             .put("frameSource", FrameFeed.SOURCE)
-            .put("runMs", RUN_MS)
-            .put("runs", JSONArray(runs.map { it.toJson() }))
+            .put("mode", mode.id).put("runMs", mode.runMs)
     }
 
     /** The view's pixels from the window (the TextureView's frame is in it); null below API 26 or on a failure. */
