@@ -88,7 +88,7 @@ internal class Thumbs(private val assets: AssetManager) {
         val s = sc ?: return
         val rt = target ?: return
         // its scene still decoding: wait (a failed decode keeps the old one: drawn after WAIT_MS)
-        if (t.waiting && SystemClock.elapsedRealtime() - since < WAIT_MS) return
+        if ((t.waiting || t.pending) && SystemClock.elapsedRealtime() - since < WAIT_MS) return
         t.render()
         if (++drawn < frames(j.p)) return
         cur = null

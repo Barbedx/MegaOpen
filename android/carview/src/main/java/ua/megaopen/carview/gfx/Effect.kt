@@ -28,7 +28,9 @@ enum class Effect(
     /** Off is the neutral mapper: a picture always needs one. */
     ACES("aces", setOf("tone"), { it.copy(tone = Tone.NEUTRAL) }, { it.copy(tone = Tone.ACES) }),
     /** Not one of the twelve: the lamps the owner asked for on the first pictures (2026-12-25). */
-    LAMPS("lamps", setOf("lamps"), { it.copy(lamps = Lamps.SIMPLE) }, { it.copy(lamps = Lamps.FULL) });
+    LAMPS("lamps", setOf("lamps"), { it.copy(lamps = Lamps.SIMPLE) }, { it.copy(lamps = Lamps.FULL) }),
+    /** Nor this one: the road's own world (#648). */
+    WORLD("world", setOf("world"), { it.copy(world = World.OFF) }, { it.copy(world = World.FAR) });
 
     fun without(p: GfxParams): GfxParams = off(p)
     fun with(p: GfxParams): GfxParams = on(p)

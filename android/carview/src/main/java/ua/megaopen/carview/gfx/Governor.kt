@@ -45,6 +45,8 @@ object Ladder {
         /** One layer of noise, no scattering: what is left between «Висока» and «Середня». */
         FINE_DOWN("fine_down"),
         SCALE_DOWN("scale_down"), BLOOM_OFF("bloom_off"),
+        /** The world beside the road: half as far. */
+        WORLD_NEAR("world_near"),
         /** The surface effects at once: no normal map, no caustics (roughness and the rim cost next to nothing: kept). */
         SURFACE_DOWN("surface_down"),
         /** The lamps: no light in the air, pools on the road only. */
@@ -85,6 +87,7 @@ object Ladder {
         take(Notch.AO_DOWN)
         repeat(SCALE_NOTCHES_MAX) { take(Notch.SCALE_DOWN) }
         take(Notch.BLOOM_OFF)
+        take(Notch.WORLD_NEAR)
         take(Notch.SURFACE_DOWN)
         take(Notch.LIGHTS_DOWN)
         take(Notch.MSAA_OFF)
@@ -113,6 +116,7 @@ object Ladder {
             if (next >= floor - 1e-4f) p.copy(scale = next) else p
         }
         Notch.BLOOM_OFF -> if (p.bloom > 0f) p.copy(bloom = 0f) else p
+        Notch.WORLD_NEAR -> p.copy(world = minOf(p.world, World.NEAR))
         Notch.SURFACE_DOWN -> p.copy(normal = Switch.OFF, caustics = Switch.OFF)
         Notch.LIGHTS_DOWN -> p.copy(lamps = Lamps.SIMPLE, fog = minOf(p.fog, Fog.SIMPLE))
         Notch.MSAA_OFF -> if (p.aa != Aa.OFF && p.aa != Aa.FXAA) p.copy(aa = Aa.FXAA) else p

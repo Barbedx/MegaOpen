@@ -21,6 +21,7 @@ import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.Shadows
 import ua.megaopen.carview.gfx.Switch
 import ua.megaopen.carview.gfx.Tone
+import ua.megaopen.carview.gfx.World
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.ui.Dimens
@@ -45,6 +46,7 @@ import ua.megaopen.companion.ui.gfx.rememberGfxNow
 import ua.megaopen.companion.ui.gfx.rememberModelInfo
 import ua.megaopen.companion.ui.gfx.shadowsName
 import ua.megaopen.companion.ui.gfx.switchName
+import ua.megaopen.companion.ui.gfx.worldName
 import ua.megaopen.companion.ui.gfx.toneName
 
 /**
@@ -96,6 +98,7 @@ fun GraphicsManualPage(graph: AppGraph) {
             PinRow(stringResource(R.string.gfx_k_ibl), Ibl.entries, o.ibl, b.ibl, { iblName(it) }) { v -> set { it.copy(ibl = v) } }
             PinRow(effectName(Effect.RIM), Switch.entries, o.rim, b.rim, { switchName(it) }) { v -> set { it.copy(rim = v) } }
             PinRow(effectName(Effect.LAMPS), Lamps.entries, o.lamps, b.lamps, { lampsName(it) }) { v -> set { it.copy(lamps = v) } }
+            PinRow(effectName(Effect.WORLD), World.entries, o.world, b.world, { worldName(it) }) { v -> set { it.copy(world = v) } }
             GroupTitle(R.string.gfx_g_surface)
             PinRow(effectName(Effect.NOISE), Noise.entries, o.noise, b.noise, { noiseName(it) }) { v -> set { it.copy(noise = v) } }
             PinRow(effectName(Effect.NORMAL), Switch.entries, o.normal, b.normal, { switchName(it) }) { v -> set { it.copy(normal = v) } }

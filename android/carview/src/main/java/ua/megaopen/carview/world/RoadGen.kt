@@ -74,7 +74,9 @@ class RoadGen(val seed: Long) {
                 val size = dice.between(3f, 5f)
                 add(kind, x, side * z, size, size * (if (kind == FIR) 2.4f else 1.65f), size, dice.between(0f, 6f))
             }
-            fun rail() = add(RAIL, 16f, side * 6.7f, LENGTH, .85f, .32f)
+            // in pieces: the road bends each corner, not the middle of a long side
+            fun line(kind: PropKind, z: Float, h: Float, d: Float) = repeat(4) { add(kind, 4f + it * 8, side * z, 8f, h, d) }
+            fun rail() = line(RAIL, 6.7f, .85f, .32f)
             fun sign() = add(SIGN, dice.between(3f, 29f), side * 6.94f, .1f, 3f, 1f)
             when (biome) {
                 CITY -> {
@@ -97,7 +99,7 @@ class RoadGen(val seed: Long) {
                         tree(x, 11f, if (biome == WINTER) FIR else TREE)
                         if (biome == SUBURB) add(BUSH, x + 5f, side * 10f, 3f, 1.5f, 2f)
                     }
-                    if (biome == WINTER) add(SNOWBANK, 16f, side * 6.9f, LENGTH, .8f, 1.2f)
+                    if (biome == WINTER) line(SNOWBANK, 6.9f, .8f, 1.2f)
                 }
                 HIGHWAY -> {
                     rail()
@@ -112,7 +114,7 @@ class RoadGen(val seed: Long) {
                     tree(dice.between(0f, LENGTH), dice.between(11f, 45f), if (dice.pick(2) == 0) FIR else TREE)
                 }
                 TUNNEL -> {
-                    add(BARRIER, 16f, side * 6.55f, LENGTH, .8f, .5f)
+                    line(BARRIER, 6.55f, .8f, .5f)
                     if (side > 0) repeat(4) { add(TUNNEL_RING, 4f + it * 8, 0f, 8f, 6f, 14.6f) }
                 }
                 BRIDGE -> {

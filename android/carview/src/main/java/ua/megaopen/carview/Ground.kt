@@ -6,6 +6,7 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import ua.megaopen.carview.gfx.FloorKind
 import ua.megaopen.carview.gfx.FloorLook
 import ua.megaopen.carview.gfx.NoiseTile
 import java.nio.ByteBuffer
@@ -71,7 +72,9 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         /** Start counting the texture early, beside the model's loading; more calls are free. */
         fun prepare() = Thread(tile, "carview-noise").start()
 
-        fun show(mi: MaterialInstance, color: FloatArray, l: FloorLook) {
+        fun show(mi: MaterialInstance, k: FloorKind, l: FloorLook) {
+            val color = k.color; val g = k.grid
+            mi.setParameter("grid", g?.get(0) ?: 0f, g?.get(1) ?: 0f, g?.get(2) ?: 0f)
             mi.setParameter("color", color[0], color[1], color[2])
             mi.setParameter("alpha", l.alpha); mi.setParameter("roughness", l.roughness)
             mi.setParameter("dryAlpha", l.dryAlpha); mi.setParameter("dryRoughness", l.dryRoughness)

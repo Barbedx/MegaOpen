@@ -10,6 +10,8 @@ class FloorKind(
     val color: FloatArray, val alpha: Float, val roughness: Float,
     val grain: Float = 0f, val bump: Float = 0f, val roughVary: Float = 0f,
     val puddles: Float = 0f, val dryAlpha: Float = alpha, val dryRoughness: Float = roughness,
+    /** Glowing lines every 4 m, this colour; null: none. */
+    val grid: FloatArray? = null,
 )
 
 /** The floor's numbers for the ground material: a scene's floor under a view's params. */
@@ -30,6 +32,8 @@ object Floors {
             puddles = 0.42f, dryAlpha = 0.9f, dryRoughness = 0.42f),
         "quay" to FloorKind(floatArrayOf(0.045f, 0.045f, 0.05f), 0.86f, 0.18f, grain = 0.9f, bump = 0.16f, roughVary = 0.2f,
             puddles = 0.38f, dryAlpha = 0.94f, dryRoughness = 0.5f),
+        "grid" to FloorKind(floatArrayOf(0.006f, 0.003f, 0.014f), 0.75f, 0.22f, grain = 0.3f, roughVary = 0.05f, grid = floatArrayOf(1f, 0.12f, 0.75f)),
+        "snow" to FloorKind(floatArrayOf(0.30f, 0.32f, 0.36f), 1f, 0.8f, grain = 0.5f, bump = 0.22f, roughVary = 0.3f),
         "concrete" to FloorKind(floatArrayOf(0.10f, 0.095f, 0.09f), 0.95f, 0.7f, grain = 0.45f, bump = 0.12f, roughVary = 0.25f),
     )
 

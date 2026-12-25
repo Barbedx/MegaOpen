@@ -47,6 +47,8 @@ material {
         // the marks: the dashes' and the edges' brightness, the edges' z, half a mark's width
         { type : float4, name : marks },
         { type : float3, name : markColor },
+        // glowing lines every 4 m (none: black)
+        { type : float3, name : grid },
         // the light the water throws up (none: black), and where the water beside the road begins, z (0: nowhere)
         { type : float3, name : caustics },
         { type : float, name : shore },
@@ -58,6 +60,9 @@ material {
 }
 
 fragment {
+    // the road's bend: a parabola near, straight on from 60 m (scenery.mat bends the same)
+    highp float bow(highp float x) { highp float a = abs(x); return a < 60.0 ? a * a : 120.0 * a - 3600.0; }
+
     float hash(highp vec2 c) { highp float s = sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453; return fract(s); }
 
     // the slope of one layer of rings: a drop in each cell, over and over, each at its own place
@@ -159,6 +164,15 @@ fragment {
         return max(dash * m.x, edge * m.y) * (1.0 - 0.35 * smoothstep(0.1, 0.35, grain));
     }
 
+    // glowing lines, thin near and never thinner than a pixel, with a halo; 0..1 and above
+    float gridLines(highp vec2 p) {
+        highp vec2 q = abs(p - 4.0 * floor(p / 4.0 + 0.5));
+        vec2 px = fwidth(p) + 1e-4;
+        vec2 line = clamp((0.035 - q) / px + 0.5, 0.0, 1.0) * min(0.07 / px, vec2(1.0));
+        vec2 halo = exp(-q * 9.0) * 0.12 * smoothstep(1.5, 0.3, px);
+        return max(line.x + halo.x, line.y + halo.y);
+    }
+
     // the net of light under moving water, about a metre a cell; sharp lines, 0..1 and above. Its clock wraps unseen
     float caustic(highp vec2 at, highp float t) {
         highp vec2 p = mod(at * 5.0, 6.28318531) - 250.0;
@@ -193,7 +207,7 @@ fragment {
 
     void material(inout MaterialInputs material) {
         highp vec3 w = getUserWorldPosition();
-        highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * w.x * w.x);
+        highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * bow(w.x));
         float shade = 1.0;
         float water = 0.0;
         float rough = materialParams.roughness;
@@ -275,7 +289,7 @@ fragment {
         }
         material.baseColor = vec4(materialParams.color * shade * open * alpha, cover);
         material.ambientOcclusion = open;
-        material.emissive = vec4((stone * (pool + thrown * 3.0) + materialParams.markColor * paint) * open + streak + mirror, 0.0) / max(cover, 0.2);
+        material.emissive = vec4((stone * (pool + thrown * 3.0) + materialParams.markColor * paint + materialParams.grid * (materialParams.grid.r > 0.0 ? gridLines(p) : 0.0)) * open + streak + mirror, 0.0) / max(cover, 0.2);
         material.metallic = 0.0;
         material.roughness = rough;
     }

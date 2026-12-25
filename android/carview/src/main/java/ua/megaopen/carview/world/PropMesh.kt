@@ -6,7 +6,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import ua.megaopen.carview.world.PropKind.*
 
-/** Ten floats per vertex: position, unit normal, linear colour and glow. [toArrays] trims unused space. */
+/** Ten floats per vertex: position, unit normal, colour (the square root of the light) and glow. [toArrays] trims unused space. */
 class MeshOut {
     var vertices = FloatArray(2560)
         private set
@@ -65,7 +65,7 @@ object PropMesh {
     }
 }
 
-/** Build in the object's own space. Colours are packed linear red, green and blue. */
+/** Build in the object's own space. Colours are packed red, green and blue, square roots of the light. */
 private class Builder(val out: MeshOut, val p: Prop, val night: Boolean) {
     private val w = p.width / 2
     private val h = p.height
@@ -114,7 +114,7 @@ private class Builder(val out: MeshOut, val p: Prop, val night: Boolean) {
 
     private fun window(x: Float, y: Float, half: Float, height: Float, shop: Boolean) {
         val lit = night && (shop || dice.pick(5) < 2)
-        val colour = if (!lit) 0x101d2b else if (dice.pick(3) == 0) 0xc8e4ff else 0xffca83
+        val colour = if (!lit) 0x101d2b else if (dice.pick(6) == 0) 0xb0d0ff else 0xffca83
         val z = -side * (d + .02f)
         val r = half * side
         face(colour, Point(x + r, y, z), Point(x - r, y, z), Point(x - r, y + height, z),

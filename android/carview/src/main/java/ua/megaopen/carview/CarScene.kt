@@ -159,6 +159,7 @@ internal class CarScene(
         post = Post(engine, view, camera, scene, loader, resources, asset.boundingBox)
         ground.takeIf { it != 0 && rm.hasComponent(it) }?.let { rm.setMaterialInstanceAt(rm.getInstance(it), 0, floor.instance) }
         rig.floor(listOf(floor.instance), axles, floor)
+        rig.skyline(city)
         setLamps(0)
     }
 
@@ -225,6 +226,7 @@ internal class CarScene(
         if (d == shownDrive) return
         shownDrive = d
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0 && rig.def.background.skyline) 1 else 0)
+        rig.drive(d > 0); onDrive?.invoke(d > 0)
         val mirrorOn = d < 2 && params.reflect == Reflect.FLOOR && rig.def.floor.mirror
         // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
         val others = mirrorOthers
@@ -251,6 +253,15 @@ internal class CarScene(
 
     /** The road moved (travel, bend, the marks' travel, speed): a compare tile's rig follows it. */
     internal var onRoad: ((Float, Float, Float, Float) -> Unit)? = null
+
+    /** The car went from standing to driving or back: a compare tile's rig follows it. */
+    internal var onDrive: ((Boolean) -> Unit)? = null
+
+    /** The road's drawn skyline (0: none). */
+    internal val skyline: Int get() = city
+
+    /** Moving, as the chase view has it. */
+    internal val driving: Boolean get() = shownDrive > 0
 
     /** The road's ground (0: none): a compare tile draws it with its own floor material. */
     internal val ground: Int get() = road.getFirstEntityByName("ground")

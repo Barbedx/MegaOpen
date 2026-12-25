@@ -13,7 +13,9 @@ material {
     parameters : [
         { type : float3, name : color },
         // how far a drop falls back per metre of its fall: the car's speed
-        { type : float, name : lean }
+        { type : float, name : lean },
+        // 1: flakes of snow, slow and round
+        { type : float, name : snow }
     ],
 }
 
@@ -24,17 +26,21 @@ vertex {
         vec3 box = vec3(24.0, 7.0, 18.0);
         vec3 at = vec3((seed.x - 0.5) * box.x, 0.0, (seed.z - 0.5) * box.z);
         // a whole number of falls in 7 s: the clock's wrap is not seen
-        float falls = floor(8.0 + seed.w * 5.0);
+        float snow = materialParams.snow;
+        float falls = snow > 0.5 ? floor(1.0 + seed.w * 2.99) : floor(8.0 + seed.w * 5.0);
         float y = fract(seed.y - getUserTimeMod(7.0) / 7.0 * falls) * box.y;
         // over the car the drops end on its roof
         float roof = (abs(at.x) < 2.4 && abs(at.z) < 1.0) ? 1.6 : 0.0;
         vec3 dir = normalize(vec3(materialParams.lean, 1.0, 0.0));
-        float len = 0.22 + 0.16 * seed.w;
+        float width = snow > 0.5 ? 0.012 + 0.008 * seed.w : 0.0025;
+        float len = snow > 0.5 ? 2.0 * width : 0.22 + 0.16 * seed.w;
+        // a flake drifts
+        if (snow > 0.5) at.xz += vec2(sin(y * 1.7 + seed.x * 40.0), cos(y * 1.3 + seed.z * 40.0)) * 0.35;
         vec3 q = at + dir * (y + corner.y * len) / dir.y - vec3(materialParams.lean * box.y * 0.5, 0.0, 0.0);
         vec3 world = mulMat4x4Float3(getWorldFromModelMatrix(), q).xyz;
         vec3 view = getWorldCameraPosition() - world;
         float far = length(view);
-        world += normalize(cross(dir, view)) * corner.x * (0.0025 + 0.0007 * far);
+        world += normalize(cross(dir, view)) * corner.x * (width + 0.0007 * far);
         material.worldPosition.xyz = world;
         float fade = smoothstep(2.0, 5.0, far) * step(roof, y);
         material.streak = vec4(corner, fade * (0.5 + 0.5 * seed.w), 0.0);

@@ -32,6 +32,7 @@ class Presets(
         val caustics: Switch = Switch.OFF,
         val fog: Fog = Fog.SIMPLE,
         val lamps: Lamps = Lamps.SIMPLE,
+        val world: World = World.NEAR,
     ) {
         fun on(p: GfxParams): GfxParams = p.copy(
             fps = minOf(p.fps, fps),
@@ -46,6 +47,7 @@ class Presets(
             caustics = minOf(p.caustics, caustics),
             fog = minOf(p.fog, fog),
             lamps = minOf(p.lamps, lamps),
+            world = minOf(p.world, world),
         )
     }
 
@@ -75,6 +77,7 @@ class Presets(
                 caustics = idOf<Switch>(e.optString("caustics")) ?: d.caustics,
                 fog = idOf<Fog>(e.optString("fog")) ?: d.fog,
                 lamps = idOf<Lamps>(e.optString("lamps")) ?: d.lamps,
+                world = idOf<World>(e.optString("world")) ?: d.world,
             )
             val t = o.optJSONObject("thermal") ?: JSONObject()
             return Presets(

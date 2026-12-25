@@ -12,8 +12,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Random
 
-/** The falling rain of a scene with `rain` > 0 (rain.mat moves the drops by the clock): one draw call. */
-internal class Rain(private val engine: Engine, assets: AssetManager, private val scene: Scene, amount: Float) {
+/** The falling rain of a scene with `rain` > 0, or its [snow] (rain.mat moves the drops by the clock): one draw call. */
+internal class Rain(private val engine: Engine, assets: AssetManager, private val scene: Scene, amount: Float, private val snow: Boolean = false) {
     private val material = material(engine, assets, "rain")
     private val instance = material.createInstance()
     private val entity = EntityManager.get().create()
@@ -42,7 +42,8 @@ internal class Rain(private val engine: Engine, assets: AssetManager, private va
         vb.setBufferAt(engine, 0, v)
         ib = IndexBuffer.Builder().indexCount(n * 6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         ib.setBuffer(engine, i)
-        instance.setParameter("color", 0.16f, 0.18f, 0.24f)
+        instance.setParameter("snow", if (snow) 1f else 0f)
+        if (snow) instance.setParameter("color", 0.75f, 0.8f, 0.9f) else instance.setParameter("color", 0.16f, 0.18f, 0.24f)
         lean(0f)
         RenderableManager.Builder(1)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib).material(0, instance)
@@ -51,8 +52,8 @@ internal class Rain(private val engine: Engine, assets: AssetManager, private va
         scene.addEntity(entity)
     }
 
-    /** The drops fall back at [speed] m/s of the car; 9 m/s is a drop's own. */
-    fun lean(speed: Float) = instance.setParameter("lean", (-speed / 9f).coerceIn(-1.2f, 1.2f))
+    /** The drops fall back at [speed] m/s of the car; 9 m/s is a drop's own, 2 a flake's. */
+    fun lean(speed: Float) = instance.setParameter("lean", (-speed / (if (snow) 2f else 9f)).coerceIn(-1.2f, 1.2f))
 
     fun destroy() {
         scene.removeEntity(entity)

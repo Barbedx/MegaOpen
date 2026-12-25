@@ -13,7 +13,7 @@ class ScenesTest {
     private val scenes = Scenes.parse(assets.resolve(Scenes.FILE).readText())
 
     @Test fun theScenesAndAuto() {
-        assertEquals(listOf("studio", "day", "dusk", "night", "rain", "quay", "garage"), scenes.ids)
+        assertEquals(listOf("studio", "day", "dusk", "night", "rain", "quay", "garage", "tunnel", "synth", "winter"), scenes.ids)
         // «Як надворі» picks these two (Resolve.scene)
         val cfg = GfxConfig(scene = GfxConfig.AUTO_SCENE)
         assertEquals("night", Resolve.scene(scenes, cfg, night = true))
@@ -57,7 +57,7 @@ class ScenesTest {
         assertEquals(named, files)
         // the APK budget (§7: +12 MB at most)
         val bytes = assets.resolve("carview/ibl").listFiles()!!.sumOf { it.length() }
-        assertTrue("environments: $bytes bytes", bytes < 5_000_000)
+        assertTrue("environments: $bytes bytes", bytes < 6_000_000)
         assertTrue("studio_ibl.ktx is back", !assets.resolve("carview/studio_ibl.ktx").exists())
     }
 
@@ -102,6 +102,8 @@ class ScenesTest {
             assertTrue("$id: lampGain", s.lampGain in 0f..1f)
             assertTrue("$id: rim", s.rim.size == 3 && s.rim.all { it in 0f..1f })
             assertTrue("$id: rain", s.rain in 0f..1f)
+            assertTrue("$id: snow", s.snow in 0f..1f)
+            assertTrue("$id: a world that stands has a biome", s.world?.always != true || s.world?.biome != null)
             assertTrue("$id: exposure", s.exposure in 0.25f..4f)
             assertTrue("$id: bloomBias", s.bloomBias in -0.2f..0.2f)
         }
@@ -110,7 +112,7 @@ class ScenesTest {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
             assertEquals(o.getString("id"), setOf("id", "ibl", "sun", "fill", "background", "floor", "fog", "tone", "exposure", "bloomBias"),
-                o.keySet() + "fill" - setOf("neon", "rain", "street", "lampGain", "rim", "caustics"))
+                o.keySet() + "fill" - setOf("neon", "rain", "street", "lampGain", "rim", "caustics", "world", "snow"))
             assertTrue(o.getString("id"), idOf<Tone>(o.getString("tone")) != null)
         }
     }

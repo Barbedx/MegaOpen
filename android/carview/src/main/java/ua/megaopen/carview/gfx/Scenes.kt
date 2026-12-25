@@ -2,6 +2,7 @@ package ua.megaopen.carview.gfx
 
 import org.json.JSONArray
 import org.json.JSONObject
+import ua.megaopen.carview.world.Biome
 
 /**
  * assets/carview/scenes.json as data (§2.3): the light, backdrop and floor of each scene. Pure;
@@ -59,9 +60,13 @@ data class SceneDef(
     val rim: FloatArray = FloatArray(3),
     /** Water beside the road; null: none. */
     val caustics: Caustics? = null,
+    /** What stands beside the road; null: nothing. */
+    val world: World? = null,
+    /** Falling snow, 0 (none) to 1; the view keeps drawing while it falls. */
+    val snow: Float = 0f,
 ) {
     /** Something in it moves by itself: the view keeps drawing while the car stands. */
-    val alive: Boolean get() = rain > 0f || caustics != null
+    val alive: Boolean get() = rain > 0f || snow > 0f || caustics != null
 
     /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama or null. Rotation in degrees about Y. */
     data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
@@ -70,10 +75,15 @@ data class SceneDef(
     class Lamp(val at: FloatArray, val color: FloatArray, val candela: Float, val reach: Float)
 
     /** A lamp every [spacing] m, the two sides by turns, its head [height] m up, [side] m from the lane's middle; [candela] as [Lamp]'s. */
-    class Street(val spacing: Float, val height: Float, val side: Float, val color: FloatArray, val candela: Float)
+    class Street(val spacing: Float, val height: Float, val side: Float, val color: FloatArray, val candela: Float,
+                 /** False: the lamps' light alone, what holds them is the world's. */
+                 val posts: Boolean = true)
 
     /** The [color] of the light the water throws up, and the z where the water begins, m. */
     class Caustics(val color: FloatArray, val shore: Float)
+
+    /** [biome] null: by the speed. [always]: while the car stands too. [night]: lit windows. */
+    data class World(val biome: Biome?, val always: Boolean, val night: Boolean)
 
     data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
         override fun equals(other: Any?) = other is LightDef && dir.contentEquals(other.dir) && color.contentEquals(other.color) &&
@@ -122,11 +132,16 @@ data class SceneDef(
                 rain = o.optDouble("rain", 0.0).toFloat(),
                 street = o.optJSONObject("street")?.let { s ->
                     Street(s.getDouble("spacing").toFloat(), s.getDouble("height").toFloat(), s.getDouble("side").toFloat(),
-                        vec(s.getJSONArray("color")), s.getDouble("candela").toFloat())
+                        vec(s.getJSONArray("color")), s.getDouble("candela").toFloat(), s.optBoolean("posts", true))
                 },
                 lampGain = o.optDouble("lampGain", 1.0).toFloat(),
                 rim = o.optJSONArray("rim")?.let { vec(it) } ?: FloatArray(3),
                 caustics = o.optJSONObject("caustics")?.let { Caustics(vec(it.getJSONArray("color")), it.getDouble("shore").toFloat()) },
+                world = o.optJSONObject("world")?.let { w ->
+                    val b = w.getString("biome")
+                    World(if (b == "auto") null else Biome.valueOf(b.uppercase()), w.optBoolean("always"), w.optBoolean("night"))
+                },
+                snow = o.optDouble("snow", 0.0).toFloat(),
             )
         }
 

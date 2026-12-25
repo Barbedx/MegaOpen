@@ -45,6 +45,8 @@ data class GfxParams(
     val fog: Fog = Fog.CONES,
     /** The car's own light and the street's: on the road, in the wet, round the lamps. */
     val lamps: Lamps = Lamps.FULL,
+    /** What stands beside the road. */
+    val world: World = World.FAR,
     /** The car's mesh. Another one is another file: the view loads its scene again, so no governor touches it. */
     val detail: Detail = Detail.MID,
     /** The lighting scene drawn (scenes.json id; never "auto": [Resolve] picks day or night). */
@@ -59,7 +61,7 @@ data class GfxParams(
         .put("ao", ao.id).put("bloom", bloom.toDouble()).put("tone", tone.id).put("ev", ev.toDouble())
         .put("reflect", reflect.id).put("ibl", ibl.id)
         .put("noise", noise.id).put("normal", normal.id).put("rough", rough.id).put("sss", sss.id)
-        .put("caustics", caustics.id).put("rim", rim.id).put("fog", fog.id).put("lamps", lamps.id).put("detail", detail.id).put("scene", scene)
+        .put("caustics", caustics.id).put("rim", rim.id).put("fog", fog.id).put("lamps", lamps.id).put("world", world.id).put("detail", detail.id).put("scene", scene)
 
     /** Every key in range ([LIMITS]): what [Resolve] always returns. */
     fun clamped(): GfxParams = copy(
@@ -133,6 +135,12 @@ enum class Fog(override val id: String) : Id { OFF("off"), SIMPLE("simple"), CON
 
 /** [SIMPLE]: the lamps' pools of light on the road. [FULL]: and their streaks in the wet, shadowed by the car. */
 enum class Lamps(override val id: String) : Id { SIMPLE("simple"), FULL("full") }
+
+/**
+ * The world beside the road, [reach] m ahead. [OFF]: none, the road's drawn skyline. [NEAR]: without the
+ * street lamps' light on it. [FAR]: and lit by them.
+ */
+enum class World(override val id: String, val reach: Float) : Id { OFF("off", 0f), NEAR("near", 96f), FAR("far", 192f) }
 
 /**
  * The car's mesh: [FULL] as modelled, [MID] the same body with fewer triangles (models.json "mid";

@@ -110,6 +110,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
         b = Tile(sc, assets, bParams, BIT_B)
         sc.onRoad = { t, k, m, v -> b?.road(t, k, m, v) }
         sc.onLights = { b?.lights(it) }
+        sc.onDrive = { b?.drive(it) }
         thumbs.attach(sc) { mirrors() }
         mirrors()
         if (w > 0) resize(sc, w, h)
@@ -120,7 +121,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
         b?.destroy()
         b = null
         sc.mirrorOthers = null
-        sc.onRoad = null; sc.onLights = null
+        sc.onRoad = null; sc.onLights = null; sc.onDrive = null
         this.sc = null
     }
 
@@ -178,7 +179,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
     private val rig: SceneRig
-    val pending: Boolean get() = rig.pending
+    val pending: Boolean get() = rig.pending || rig.building
     private val post: Post
 
     /** The ground's primitives: the car's material instance and this tile's copy of it. */
@@ -212,6 +213,8 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         rig.floor(floor.map { it.own }, sc.axles, sc.floor)
         rig.style(sc.roadStyle)
         rig.lights(sc.lit)
+        rig.skyline(sc.skyline)
+        rig.drive(sc.driving)
         apply(p)
     }
 
@@ -235,6 +238,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
 
     fun road(travel: Float, bend: Float, marks: Float, speed: Float) = rig.road(travel, bend, marks, speed)
     fun lights(l: List<Lit>) = rig.lights(l)
+    fun drive(on: Boolean) = rig.drive(on)
 
     /** This tile's bit when its params and scene show the floor's reflection, else 0. */
     fun mirrorBits(): Int = if (params.reflect == Reflect.FLOOR && rig.def.floor.mirror) bit else 0

@@ -13,6 +13,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.Texture
 import com.google.android.filament.View
+import ua.megaopen.carview.gfx.World
 import ua.megaopen.carview.gfx.Floors
 import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxParams
@@ -59,6 +60,14 @@ internal class SceneRig(
     private val flares = Flares(engine, assets, scene)
     private val beams = Beams(engine, assets, scene)
     private var street: Street? = null
+    private val scenery = Scenery(engine, assets, scene, worker)
+    /** The car drives (the chase view): the scene's world shows. */
+    private var driving = false
+    /** A part of the world came in with the last [poll]: this frame is to be drawn. */
+    private var grew = false
+    /** The road's drawn skyline (0: none): in this scene only without the world. */
+    private var skyline = 0
+    private var sky4 = FloatArray(12)
     /** The car's lamps that are lit ([lights]) and all that light the road. */
     private var lit: List<Lit> = emptyList()
     private val roadLamps = CarLights.Road()
@@ -119,6 +128,7 @@ internal class SceneRig(
     fun poll(): Boolean {
         // nothing asked before the first frame: the default size (a failed first build is not retried each frame)
         if (ibl == null) { if (wantId.isEmpty()) want(def, 512); return ibl != null }
+        grew = scenery.poll()
         val r = ready.getAndSet(null) ?: return false
         if (r.gen != generation) return false
         pending = false
@@ -148,11 +158,13 @@ internal class SceneRig(
         val oldIbl = ibl; val oldTex = envTexture; val oldSkyTex = skyTexture
         ibl = light; envTexture = tex
         skyTexture = newSky
+        r.data?.sh?.copyInto(sky4, 0, 0, 12)
         def = d; px = if (r.data != null) r.px else tex.getWidth(0)
         scene.indirectLight = light
         lights()
         applyFloor()
         applyRain()
+        applyWorld()
         applyStreet()
         applyBackdrop()
         applyFog()
@@ -209,11 +221,31 @@ internal class SceneRig(
     }
 
     /** Something in the scene moves by itself (rain, water): the view keeps drawing. */
-    val alive: Boolean get() = def.alive && !carOnly
+    val alive: Boolean get() = def.alive && !carOnly || scenery.building || grew
+
+    /** The world beside the road is still being made: a picture of it would lack a part. */
+    val building: Boolean get() = scenery.building
+
+    /** The car drives or stands: most scenes show their world only on the go. */
+    fun drive(on: Boolean) {
+        if (on == driving) return
+        driving = on
+        if (ibl != null) { applyWorld(); road(travel, bend, markTravel, 0f) }
+    }
+
+    /** The road's drawn skyline: this scene shows it only while it has no world of its own. */
+    fun skyline(e: Int) { skyline = e; if (ibl != null) applyWorld() }
+
+    private fun applyWorld() {
+        val w = def.world
+        val on = if (carOnly || w == null || !(driving || w.always)) World.OFF else params.world
+        scenery.show(def, on, sky4)
+        if (skyline != 0 && !carOnly) if (on != World.OFF) scene.removeEntity(skyline) else scene.addEntity(skyline)
+    }
 
     private fun applyRain() {
         rain?.destroy()
-        rain = if (def.rain > 0f && !carOnly) Rain(engine, assets, scene, def.rain) else null
+        rain = if (carOnly) null else if (def.rain > 0f) Rain(engine, assets, scene, def.rain) else if (def.snow > 0f) Rain(engine, assets, scene, def.snow, snow = true) else null
     }
 
     /** What the road does this frame: the floor, the street lamps and the rain follow it (metres travelled, [Motion.curvature], the marks' own travel, m/s). */
@@ -222,9 +254,11 @@ internal class SceneRig(
         val rush = ((kotlin.math.abs(speed) - 3f) / 12f).coerceIn(0f, 1f)
         for (mi in floorMis) Ground.move(mi, travel, bend, marks, rush)
         rain?.lean(speed)
+        scenery.road(travel, bend, speed)
         val s = street ?: return beams.road(travel, null, near)
         CarLights.near(s.def, travel, bend, near)
         s.road(travel, bend, near)
+        s.posts(!scenery.roofed)
         beams.road(travel, s.def, near)
         roadLights()
     }
@@ -232,6 +266,7 @@ internal class SceneRig(
     /** The car's lamps that are lit now ([CarLights.lit]). */
     fun lights(l: List<Lit>) {
         lit = l
+        scenery.lights(l)
         if (ibl != null) applyLights()
     }
 
@@ -275,9 +310,9 @@ internal class SceneRig(
     }
 
     private fun applyFloor() {
-        val color = (Floors.KINDS[def.floor.kind] ?: Floors.KINDS.getValue("road")).color
+        val kind = Floors.KINDS[def.floor.kind] ?: Floors.KINDS.getValue("road")
         val look = Floors.look(def, params)
-        for (mi in floorMis) { Ground.show(mi, color, look); Ground.water(mi, water(), def.caustics?.shore ?: 0f) }
+        for (mi in floorMis) { Ground.show(mi, kind, look); Ground.water(mi, water(), def.caustics?.shore ?: 0f) }
         roadLights()
     }
 
@@ -291,7 +326,7 @@ internal class SceneRig(
     /** Only the car (the door popup): a transparent backdrop, no sky and no fog. */
     fun carOnly(on: Boolean) {
         carOnly = on
-        if (ibl != null) { applyRain(); applyStreet(); applyBackdrop(); applyFog() }
+        if (ibl != null) { applyRain(); applyWorld(); applyStreet(); applyBackdrop(); applyFog() }
     }
 
     /** The road's style: its marks, and its share of the fog's density. */
@@ -324,6 +359,7 @@ internal class SceneRig(
         applyFloor()
         applyLights()
         applyCar()
+        applyWorld()
         if (refog) applyFog()
     }
 
@@ -399,7 +435,7 @@ internal class SceneRig(
         ibl?.let { engine.destroyIndirectLight(it) }
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
-        rain?.destroy(); planar?.destroy(); gone?.destroy()
+        scenery.destroy(); rain?.destroy(); planar?.destroy(); gone?.destroy()
         street?.destroy(); flares.destroy(); beams.destroy()
         dropNeon()
         generation++   // a decode still running is dropped

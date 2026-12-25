@@ -33,6 +33,8 @@ internal fun shotOf(e: Effect): Shot = when (e) {
     Effect.BLOOM -> Shot("night", 200f, 8f, 4.8f, Lamps(position = true, brake = true))
     Effect.ACES -> Shot("day", 310f, 8f, 7f)
     Effect.LAMPS -> Shot("night", 120f, 14f, 7.5f, Lamps(dipped = true, brake = true))
+    // its world stands while the car does
+    Effect.WORLD -> Shot("synth", 150f, 7f, 8f)
 }
 
 internal fun effectRuns(params: GfxParams): List<EffectRun> {

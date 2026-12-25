@@ -20,6 +20,7 @@ import ua.megaopen.carview.gfx.Small
 import ua.megaopen.carview.gfx.Switch
 import ua.megaopen.carview.gfx.Thermal
 import ua.megaopen.carview.gfx.Tone
+import ua.megaopen.carview.gfx.World
 import ua.megaopen.companion.R
 import java.util.Locale
 import kotlin.math.abs
@@ -53,6 +54,9 @@ fun sceneName(id: String): String = when (id) {
     "night" -> stringResource(R.string.gfx_scene_night)
     "rain" -> stringResource(R.string.gfx_scene_rain)
     "quay" -> stringResource(R.string.gfx_scene_quay)
+    "tunnel" -> stringResource(R.string.gfx_scene_tunnel)
+    "synth" -> stringResource(R.string.gfx_scene_synth)
+    "winter" -> stringResource(R.string.gfx_scene_winter)
     "garage" -> stringResource(R.string.gfx_scene_garage)
     GfxConfig.AUTO_SCENE -> stringResource(R.string.gfx_scene_auto)
     else -> id.replaceFirstChar { it.uppercase() }
@@ -142,6 +146,13 @@ fun fogName(f: Fog): String = stringResource(when (f) {
 @Composable
 fun lampsName(l: Lamps): String = stringResource(if (l == Lamps.FULL) R.string.gfx_v_lamps_full else R.string.gfx_v_lamps_simple)
 
+@Composable
+fun worldName(w: World): String = stringResource(when (w) {
+    World.OFF -> R.string.gfx_v_off
+    World.NEAR -> R.string.gfx_v_world_near
+    World.FAR -> R.string.gfx_v_world_far
+})
+
 /** An effect's name: its row on the manual page, its run in «Тест графіки». */
 @Composable
 fun effectName(e: Effect): String = stringResource(when (e) {
@@ -158,6 +169,7 @@ fun effectName(e: Effect): String = stringResource(when (e) {
     Effect.BLOOM -> R.string.gfx_k_bloom
     Effect.ACES -> R.string.gfx_e_aces
     Effect.LAMPS -> R.string.gfx_e_lamps
+    Effect.WORLD -> R.string.gfx_e_world
 })
 
 @Composable

@@ -232,7 +232,7 @@ internal class Street(private val engine: Engine, assets: AssetManager, private 
         mi.setParameter("post", 0.012f, 0.013f, 0.016f)
         mi.setParameter("light", def.color[0] * HEAD, def.color[1] * HEAD, def.color[2] * HEAD)
         mi.setParameter("spacing", def.spacing)
-        scene.addEntity(mesh.entity)
+        posts(true)
         // on the car only: the floor counts them itself, with the car's shadow
         for (e in lights) {
             LightManager.Builder(LightManager.Type.POINT).position(0f, def.height, 0f).color(def.color[0], def.color[1], def.color[2])
@@ -240,6 +240,16 @@ internal class Street(private val engine: Engine, assets: AssetManager, private 
                 .lightChannel(0, false).lightChannel(CarScene.FILL_CHANNEL, true).build(engine, e)
             scene.addEntity(e)
         }
+    }
+
+    private var standing = false
+
+    /** The posts and their heads stand along the road; false: only their light (a tunnel's own lamps give it). */
+    fun posts(on: Boolean) {
+        val show = on && def.posts
+        if (show == standing) return
+        standing = show
+        if (show) scene.addEntity(mesh.entity) else scene.removeEntity(mesh.entity)
     }
 
     fun road(travel: Float, bend: Float, near: FloatArray) {

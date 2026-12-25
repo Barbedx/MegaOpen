@@ -68,7 +68,7 @@ fun describe(p: GfxParams, model: ModelInfo?, rains: Boolean = false): List<Desc
 }
 
 /** The effects [describe] says as [Desc.Extra]; the others have parts of their own. */
-private val SURFACE_EFFECTS = listOf(Effect.NOISE, Effect.NORMAL, Effect.ROUGH, Effect.SSS, Effect.CAUSTICS, Effect.RIM, Effect.LAMPS)
+private val SURFACE_EFFECTS = listOf(Effect.NOISE, Effect.NORMAL, Effect.ROUGH, Effect.SSS, Effect.CAUSTICS, Effect.RIM, Effect.LAMPS, Effect.WORLD)
 
 /** How many keys the user pinned by hand. */
 fun pinnedCount(o: GfxOver): Int = o.toJson().length()

@@ -42,6 +42,9 @@
     <string name="gfx_scene_night">Night</string>
     <string name="gfx_scene_rain">Night rain</string>
     <string name="gfx_scene_quay">Embankment</string>
+    <string name="gfx_scene_tunnel">Tunnel</string>
+    <string name="gfx_scene_synth">Synthwave</string>
+    <string name="gfx_scene_winter">Winter</string>
     <string name="gfx_scene_garage">Garage</string>
     <string name="gfx_scene_auto">As outside</string>
     <string name="gfx_scene_auto_note">As outside: night with the dipped beams or the side lights on, else day. Night rain and Embankment keep drawing while the car stands.</string>
@@ -140,5 +143,8 @@
     <string name="gfx_v_lamps_simple">Pools on the road</string>
     <string name="gfx_v_lamps_full">Pools and streaks</string>
     <string name="gfx_e_lamps">Lamps</string>
+    <string name="gfx_e_world">World beside the road</string>
+    <string name="gfx_v_world_near">Up to 100 m</string>
+    <string name="gfx_v_world_far">Up to 200 m, lamp-lit</string>
     <string name="gfx_d_planar">mirror reflection of the whole scene</string>
 </resources>

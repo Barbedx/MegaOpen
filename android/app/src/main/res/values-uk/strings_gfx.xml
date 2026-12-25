@@ -38,6 +38,9 @@
     <string name="gfx_scene_night">Ніч</string>
     <string name="gfx_scene_rain">Нічний дощ</string>
     <string name="gfx_scene_quay">Набережна</string>
+    <string name="gfx_scene_tunnel">Тунель</string>
+    <string name="gfx_scene_synth">Синтвейв</string>
+    <string name="gfx_scene_winter">Зима</string>
     <string name="gfx_scene_garage">Гараж</string>
     <string name="gfx_scene_auto">Як надворі</string>
     <string name="gfx_scene_auto_note">Як надворі: з ближнім або габаритами Ніч, інакше Вулиця вдень. Нічний дощ і Набережна малюються й на стоянці.</string>
@@ -132,5 +135,8 @@
     <string name="gfx_v_lamps_simple">Плями на дорозі</string>
     <string name="gfx_v_lamps_full">Плями й відблиски</string>
     <string name="gfx_e_lamps">Фари й ліхтарі</string>
+    <string name="gfx_e_world">Світ обабіч дороги</string>
+    <string name="gfx_v_world_near">До 100 м</string>
+    <string name="gfx_v_world_far">До 200 м, з ліхтарями</string>
     <string name="gfx_d_planar">дзеркальне відбиття всієї сцени</string>
 </resources>

@@ -1,0 +1,86 @@
+// What stands beside the road (Scenery.kt): houses, trees, rails, a tunnel. Low triangles with a colour
+// each and light counted here, not by Filament's lit model: it fills half the screen and must stay cheap.
+// Compiled by tools/carview_matc.py like ground.mat.
+material {
+    name : scenery,
+    shadingModel : unlit,
+    culling : back,
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting ],
+    // custom0: the normal; color: the linear colour, alpha: how much it glows by itself
+    requires : [ custom0, color ],
+    variables : [ normal, place ],
+    parameters : [
+        // the segment's start ahead of the car, m
+        { type : float, name : begins, precision : high },
+        { type : float, name : bend, precision : high },
+        // where the world ends ahead, m: things rise out of the ground there
+        { type : float, name : reach, precision : high },
+        { type : float3, name : sunDir },
+        { type : float3, name : sunColor },
+        // the sky's light: its four first harmonics
+        { type : float3[4], name : sky },
+        { type : float, name : glow },
+        // 1: snow lies on what looks up
+        { type : float, name : snow },
+        // the street lamps: the colour times candela (black: none), spacing, height, side, the two sides' starts
+        { type : float3, name : lampColor },
+        { type : float3, name : lampGrid, precision : high },
+        { type : float2, name : lampStart, precision : high },
+        // the car's own beams: dipped, main
+        { type : float3, name : near_beam },
+        { type : float3, name : far_beam }
+    ],
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp vec3 p = getPosition().xyz;
+        highp float x = p.x + materialParams.begins;
+        p.y *= smoothstep(materialParams.reach, materialParams.reach * 0.8, x);
+        // as the marks bend (ground.mat bow)
+        highp float a = abs(x);
+        highp float bow = materialParams.bend * (a < 60.0 ? a * a : 120.0 * a - 3600.0);
+        material.worldPosition.xyz = mulMat4x4Float3(getWorldFromModelMatrix(), vec3(p.x, p.y, p.z + bow)).xyz;
+        material.normal = vec4(getCustom0().xyz, 0.0);
+        // before the bend: the lamps stand along the straight road
+        material.place = vec4(x, p.y, p.z, 0.0);
+    }
+}
+
+fragment {
+    // one side's nearest street lamp
+    float lamp(highp vec3 p, vec3 n, float side, highp float start) {
+        highp vec3 g = materialParams.lampGrid;
+        highp float dx = start - p.x;
+        dx -= g.x * floor(dx / g.x + 0.5);
+        highp vec3 l = vec3(dx, g.y - p.y, side * g.z - p.z);
+        highp float d2 = dot(l, l) + 0.3;
+        // a street's head shines down
+        float down = smoothstep(-0.5, 1.5, l.y);
+        return max(dot(n, l) / sqrt(d2), 0.0) / d2 * down;
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 n = normalize(variable_normal.xyz);
+        highp vec3 p = variable_place.xyz;
+        vec4 c = getColor();
+        if (materialParams.snow > 0.5) c.rgb = mix(c.rgb, vec3(0.62, 0.66, 0.72), smoothstep(0.15, 0.55, n.y) * (1.0 - c.a));
+        vec3 light = max(materialParams.sky[0] + materialParams.sky[1] * n.y + materialParams.sky[2] * n.z + materialParams.sky[3] * n.x, vec3(0.0));
+        // the foot of everything is darker: nothing hangs over the ground
+        light *= n.y > 0.7 ? 1.0 : 0.55 + 0.45 * smoothstep(0.0, 2.5, p.y);
+        light += materialParams.sunColor * max(-dot(n, materialParams.sunDir), 0.0);
+        if (materialParams.lampColor.r > 0.0)
+            light += materialParams.lampColor * (lamp(p, n, -1.0, materialParams.lampStart.x) + lamp(p, n, 1.0, materialParams.lampStart.y));
+        // the beams: a cone ahead of the car, the dipped one cut at the height of a bonnet
+        float ahead = p.x - 2.0;
+        if (ahead > 0.0 && materialParams.near_beam.r + materialParams.far_beam.r > 0.0) {
+            float z = p.z / (1.2 + 0.42 * ahead);
+            float cone = exp(-z * z) * exp(-ahead * 0.03) * smoothstep(0.0, 4.0, ahead)
+                * max(dot(n, normalize(vec3(-ahead, 0.7 - p.y, -p.z))), 0.0);
+            light += (materialParams.near_beam * smoothstep(1.6, 0.4, p.y) + materialParams.far_beam) * cone;
+        }
+        vec3 color = c.rgb * light * (1.0 - c.a) + c.rgb * c.a * materialParams.glow;
+        material.baseColor = vec4(color * getExposure(), 1.0);
+    }
+}
