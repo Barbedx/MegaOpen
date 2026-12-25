@@ -314,6 +314,9 @@ internal class SceneRig(
         for (mi in floorMis) Ground.lights(mi, roadLamps, params.lamps == Lamps.FULL)
     }
 
+    /** The share of the way from the car at [a] to the eye at [b] (the car's space) with nothing of the world in it. */
+    fun free(a: FloatArray, b: FloatArray): Float = if (city.town) city.free(a, b) else scenery.free(a, b)
+
     /** The eye's place before a draw (the car's space): the light in the air is drawn from within when it is there. */
     fun eye(x: Float, y: Float, z: Float) = beams.eye(x, y, z)
 

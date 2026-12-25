@@ -23,6 +23,7 @@ import ua.megaopen.carview.world.Prop
 import ua.megaopen.carview.world.PropKind
 import ua.megaopen.carview.world.PropMesh
 import ua.megaopen.carview.world.Ride
+import ua.megaopen.carview.world.Solid
 import ua.megaopen.carview.world.Streets
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -39,7 +40,7 @@ import kotlin.math.sin
  */
 internal class CityWorld(private val engine: Engine, private val assets: AssetManager, private val scene: Scene, private val worker: Executor) {
     private class Made(val generation: Int, val key: Long, val vertices: ByteBuffer, val indices: ByteBuffer, val nv: Int, val ni: Int,
-                       val box: FloatArray, val k: Float, val lamps: FloatArray)
+                       val box: FloatArray, val k: Float, val lamps: FloatArray, val solids: List<Solid>)
     private class Picture(val generation: Int, val px: ByteBuffer, val east: Double, val south: Double)
 
     private inner class Cell(val m: Made) {
@@ -181,6 +182,23 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
     }
     private val spots = FloatArray(16)
 
+    /** The share of the way from [a] to [b] (the car's space) before a house or a tree of the town. */
+    fun free(a: FloatArray, b: FloatArray): Float {
+        val h = Math.toRadians(ride.heading.toDouble())
+        val s = sin(h).toFloat(); val c = cos(h).toFloat()
+        var best = 1f
+        for (cell in cells.values) {
+            val k = cell.m.k
+            val e = (ride.east - tileEast(cell.m.key)).toFloat(); val so = (ride.south - tileSouth(cell.m.key)).toFloat()
+            fun there(p: FloatArray) = floatArrayOf((e + s * p[0] + c * p[2]) / k, p[1], (so - c * p[0] + s * p[2]) / k)
+            val x = there(a); val y = there(b)
+            val o = cell.m.box
+            if (minOf(x[0], y[0]) > o[3] || maxOf(x[0], y[0]) < o[0] || minOf(x[2], y[2]) > o[5] || maxOf(x[2], y[2]) < o[2]) continue
+            for (q in cell.m.solids) best = minOf(best, q.free(x, y))
+        }
+        return best
+    }
+
     /** The ground under [floor]: the streets from above once their picture is in, else plain ([Ground.noCity] says so). */
     fun ground(floor: List<MaterialInstance>, plain: (MaterialInstance) -> Unit) {
         val at = pictureAt; val t = ground
@@ -247,7 +265,7 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
                 val far = hypot(maxOf(i - i0, i0 - i - 1, 0.0), maxOf(j - j0, j0 - j - 1, 0.0)) * cell
                 val k = key(t, i, j)
                 if (far > reach || !asked.add(k)) continue
-                worker.execute { if (g == generation) made += try { make(g, k, t, i, j, ride.size / t.size, street) } catch (x: Throwable) { Log.w("carview", "city cell: $x"); Made(g, k, NONE, NONE, 0, 0, NOTHING, 1f, NOTHING) } }
+                worker.execute { if (g == generation) made += try { make(g, k, t, i, j, ride.size / t.size, street) } catch (x: Throwable) { Log.w("carview", "city cell: $x"); Made(g, k, NONE, NONE, 0, 0, NOTHING, 1f, NOTHING, emptyList()) } }
             }
         }
         // the far ones go
@@ -297,7 +315,9 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
             if (street != null) for (l in things.lamps) PropMesh.lamp(out, l, street.height)
             val nv = houses.vertices.size / 10 + out.vertexCount
             val ni = houses.indices.size + out.triangleCount * 3
-            if (ni == 0) return Made(g, key, NONE, NONE, 0, 0, NOTHING, k, NOTHING)
+            if (ni == 0) return Made(g, key, NONE, NONE, 0, 0, NOTHING, k, NOTHING, emptyList())
+            val solids = t.buildings.filter { it.outline.size >= 6 }.map { Solid.house(it.outline, it.base, it.height) }
+                .filter { it.touches(west, north, west + cell, north + cell) } + things.trees.map { Solid.tree(it.x, it.z, it.size) }
             val v = ByteBuffer.allocateDirect(nv * Scenery.STRIDE).order(ByteOrder.nativeOrder())
             val ix = ByteBuffer.allocateDirect(ni * 4).order(ByteOrder.nativeOrder())
             Scenery.pack(houses.vertices, houses.vertices.size / 10, v, house = true)
@@ -311,7 +331,7 @@ internal class CityWorld(private val engine: Engine, private val assets: AssetMa
                 if (x < box[d]) box[d] = x
                 if (x > box[d + 3]) box[d + 3] = x
             }
-            return Made(g, key, v, ix, nv, ni, box, k, if (street == null) NOTHING else things.lamps.flatMap { listOf(it.headX, it.headZ) }.toFloatArray())
+            return Made(g, key, v, ix, nv, ni, box, k, if (street == null) NOTHING else things.lamps.flatMap { listOf(it.headX, it.headZ) }.toFloatArray(), solids)
         }
     }
 }

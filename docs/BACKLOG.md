@@ -17,8 +17,11 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): turned by the finger, the camera can end up inside a tree or
-  a house (seen in the emulator with the made-up world, same here); bridges and flyovers lie flat on the ground; the
+- **2026-12-25 — The exposure works backwards** (`Post.kt`: `camera.setExposure(scene.exposure * 2^ev)`): Filament's
+  one-argument `setExposure` gets darker with a bigger number. Seen in the emulator on the scene `day`: 1.7 darker than 1.0,
+  0.6 lighter. So the user's `ev` (Manual › exposure) most likely goes the wrong way, and the scenes above 1 are darker than their number
+  says; they were tuned by eye. A fix is one division, then every scene's number has to be turned over with it.
+- **2026-12-25 — The 3D town, known gaps** (`CityWorld.kt`): bridges and flyovers lie flat on the ground; the
   carriageway's width goes by the road's class, the map's file has no lanes. Speed, memory and heat on the DUDU not measured.
 - **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,
   beams), no road marks, puddles, planar reflection or street lamps. A scene looks different there than in the app.

@@ -23,8 +23,8 @@ object Dimens {
     /** A colour swatch's circle. */
     val Swatch = 40.dp
 
-    /** The rail's width (landscape). */
-    val RailWidth = 96.dp
+    /** The rail's width (landscape): «Налаштування» in one line. */
+    val RailWidth = 104.dp
     /** The bar's height (portrait). */
     val BarHeight = 80.dp
     /** ListDetail's list column in landscape. */

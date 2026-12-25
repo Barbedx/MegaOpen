@@ -122,11 +122,7 @@ class AppGraph(app: Application) {
         scope.launch {
             combine(settings.values, demo) { s, d -> s.car.demo || d }.distinctUntilChanged().collectLatest { on ->
                 if (!on) return@collectLatest
-                val drive = ua.megaopen.companion.map.DemoDrive()
-                while (true) {
-                    _here.value = drive.step((car.frames.value?.state?.speedKmh ?: 0f) / 3.6f, 1f, System.currentTimeMillis())
-                    kotlinx.coroutines.delay(1000)
-                }
+                ua.megaopen.companion.map.DemoDrive().run(_here) { (car.frames.value?.state?.speedKmh ?: 0f) / 3.6f }
             }
         }
     }

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -225,13 +226,17 @@ private val ITEMS = listOf(
     Item(Section.Service, R.string.sec_service, Icons.Filled.Build),
 )
 
+/** One line always, with no spacing between the letters: a word is not broken in two. */
+@Composable
+private fun Label(t: Item) = Text(stringResource(t.label), fontSize = Dimens.Label, letterSpacing = 0.sp, softWrap = false, maxLines = 1)
+
 @Composable
 private fun NavUi(layout: OverviewLayout, current: Section, go: (Section) -> Unit) {
     if (layout == OverviewLayout.Rail) {
         NavigationRail(Modifier.width(Dimens.RailWidth).fillMaxHeight()) {
             for (t in ITEMS) NavigationRailItem(
                 selected = current == t.section, onClick = { go(t.section) },
-                icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label), fontSize = Dimens.Label) },
+                icon = { Icon(t.icon, null) }, label = { Label(t) },
                 modifier = Modifier.heightIn(min = Dimens.Target),
             )
         }
@@ -239,7 +244,7 @@ private fun NavUi(layout: OverviewLayout, current: Section, go: (Section) -> Uni
         NavigationBar(Modifier.fillMaxWidth().heightIn(min = Dimens.BarHeight)) {
             for (t in ITEMS) NavigationBarItem(
                 selected = current == t.section, onClick = { go(t.section) },
-                icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label), fontSize = Dimens.Label) },
+                icon = { Icon(t.icon, null) }, label = { Label(t) },
             )
         }
     }

@@ -21,6 +21,7 @@ import ua.megaopen.carview.world.RoadContext
 import ua.megaopen.carview.world.RoadGen
 import ua.megaopen.carview.world.RoadWindow
 import ua.megaopen.carview.world.Segment
+import ua.megaopen.carview.world.Solid
 import ua.megaopen.carview.world.SynthSun
 import ua.megaopen.carview.world.Verge
 import java.nio.ByteBuffer
@@ -140,6 +141,19 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         d.street?.let { mi.setParameter("lampStart", CarLights.start(it, 0) - travel, CarLights.start(it, 1) - travel) }
     }
 
+    /** The share of the way from [a] to [b] (the car's space) before a house, a tree or a tunnel's wall. */
+    fun free(a: FloatArray, b: FloatArray): Float {
+        if (level == World.OFF || hidden) return 1f
+        var best = 1f
+        for (s in window.all) {
+            val at = window.start(s.index)
+            if (at > NEAR || at + RoadGen.LENGTH < -NEAR) continue
+            // aside as scenery.mat bends the road
+            for (p in s.props) for (q in Solid.of(p, at) { x -> bend * x * x }) best = minOf(best, q.free(a, b))
+        }
+        return best
+    }
+
     /** What the worker made since the last frame; true: something new stands. */
     fun poll(): Boolean {
         if (waiting == 0 || made.isEmpty()) return false
@@ -214,6 +228,8 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
     companion object {
         private const val SEED = 20261225L
         const val STRIDE = 20
+        /** The camera is never further from the car, m. */
+        private const val NEAR = 20f
         /** The road behind the car, m. */
         private const val BEHIND = 70f
         private const val PI = Math.PI.toFloat()

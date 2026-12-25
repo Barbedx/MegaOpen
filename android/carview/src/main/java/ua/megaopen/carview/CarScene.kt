@@ -21,6 +21,7 @@ import com.google.android.filament.gltfio.UbershaderProvider
 import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.SceneDef
+import ua.megaopen.carview.world.Solid
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -327,6 +328,10 @@ internal class CarScene(
     private val projM = DoubleArray(16)
     private val viewM = DoubleArray(16)
 
+    /** The share of the camera's distance that is free of the world, and the one drawn. */
+    private var free = 1f
+    private var sight = 1f
+
     /** The camera: the orbit's [eye] parked, behind the car driving (car.js: from (-8.3, 3.1, 0) to (4.5, 0.6, 0)). */
     fun look(eye: FloatArray, offset: FloatArray) {
         val a = Motion.smooth(drive)
@@ -337,7 +342,11 @@ internal class CarScene(
         val rel = Motion.lerp(floatArrayOf(0f, 0f, 0f), floatArrayOf((CHASE_EYE[0] - CHASE_TARGET[0]) * pull, (CHASE_EYE[1] - CHASE_TARGET[1]) * pull + offset[1] * 0.12f, (CHASE_EYE[2] - CHASE_TARGET[2]) * pull), offset[2])
         val c = kotlin.math.cos(yaw); val s = kotlin.math.sin(yaw)
         val chase = floatArrayOf(CHASE_TARGET[0] + rel[0] * c - rel[2] * s, CHASE_TARGET[1] + rel[1].coerceAtLeast(0.4f), CHASE_TARGET[2] + rel[0] * s + rel[2] * c)
-        val e = Motion.lerp(eye, chase, a)
+        val far = Motion.lerp(eye, chase, a)
+        // before the first wall or crown on the way: at once closer, slowly back ([step])
+        free = Solid.keep(model.center, far, rig.free(model.center, far))
+        sight = minOf(sight, free)
+        val e = Motion.lerp(model.center, far, sight)
         // turned away from behind, look at the car itself, not the road ahead of it
         val toCar = (kotlin.math.abs(offset[0]) / 60f).coerceIn(0f, 1f)
         val t = Motion.lerp(model.center, Motion.lerp(CHASE_TARGET, model.center, toCar), a)
@@ -475,6 +484,7 @@ internal class CarScene(
             shownTravel = travel; shownBend = k
         }
         if (rig.alive) moving = true
+        if (sight < free - 0.002f) { sight += (free - sight) * (1f - kotlin.math.exp(-dt / 0.8f)); moving = true }
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive

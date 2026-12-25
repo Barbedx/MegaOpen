@@ -1,5 +1,7 @@
 package ua.megaopen.companion.map
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -10,6 +12,13 @@ import kotlin.math.hypot
  */
 class DemoDrive {
     private var metres = 0.0
+
+    /** Drives [here] once a second until cancelled; then the car is nowhere until the receiver's first fix, not where the demo left it. */
+    suspend fun run(here: MutableStateFlow<Here?>, speedMs: () -> Float) {
+        try {
+            while (true) { here.value = step(speedMs(), 1f, System.currentTimeMillis()); delay(1000) }
+        } finally { here.value = null }
+    }
 
     /** The place after [dt] more seconds at [speedMs]. */
     fun step(speedMs: Float, dt: Float, now: Long): Here {
