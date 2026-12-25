@@ -25,6 +25,11 @@ where.
   the head unit: `Pictures/MegaOpen/gfx/<stamp>/`, a finished report in `Download/MegaOpen/gfx/`.
 - **2026-12-25 — Suspicion: a day/night switch of the head unit stops «Тест графіки»**: `MainActivity` does not
   handle `uiMode` in `configChanges`, so it is recreated and the page's run is cancelled (now saved as stopped).
+- **2026-12-25 — The car screen builds its 3D scene twice at a cold start**: `CarActivity` with no board logs `engine
+  OPENGL` at about 1 s and again at about 5 s of the same process and the same activity (the view blinks empty for
+  half a second). On the emulator, the same before the graphics wave (d5081945's view code). Cause not looked for.
+- **2026-12-25 — «Тест графіки» › «Ефекти»: bloom and soft shadows hardly show in the test's picture** (under
+  0.5 % of the pixels at dusk, emulator): the cost is measured, the look is not. For wave 2 (bloom, shadows).
 - **2026-12-25 — Car view: the model is loaded twice** (the car and its mirrored copy, `CarScene.init`
   `load(model.car)` x2): twice the parse, the textures and the GPU memory. `AssetLoader.createInstancedAsset`
   would share them. Found while planning the graphics waves; planned for wave 2.

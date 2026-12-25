@@ -40,7 +40,7 @@ import kotlin.coroutines.resume
 
 /**
  * Service › «Тест графіки» (docs/design/companion-graphics.md §7, «Тест графіки на пристрої»):
- * the demo drive through every preset × scene or each effect off and on at night.
+ * the demo drive through every preset × scene or each effect off and on at dusk (a wet floor, a low sun, light enough to see each).
  *
  * - pictures: PNGs in `Pictures/MegaOpen/gfx/<stamp>/` (API 29+; older: the app's Pictures);
  * - the report: `Download/MegaOpen/gfx/gfx-report-<stamp>.json` (API 29+; older: beside the

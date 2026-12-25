@@ -47,7 +47,7 @@ internal class CarScene(
     /** The lighting scene of [view] (a compare tile sets its clear colour again before this view draws). */
     internal val rig: SceneRig
     private val post: Post
-    private val floor = Ground(engine, assets)
+    private val floor: Ground
 
     private val materials = UbershaderProvider(engine)
     /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
@@ -117,6 +117,7 @@ internal class CarScene(
     private var shownLamps = -1
 
     init {
+        Ground.prepare()
         car = load(model.car)
         mirror = load(model.car)
         tm.setTransform(tm.getInstance(mirror.root), floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f))
@@ -181,6 +182,7 @@ internal class CarScene(
         view.scene = scene
         view.camera = camera
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
+        floor = Ground(engine, assets)
         post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
         ground.takeIf { it != 0 && rm.hasComponent(it) }?.let { rm.setMaterialInstanceAt(rm.getInstance(it), 0, floor.instance) }
         rig.floor(listOf(floor.instance))

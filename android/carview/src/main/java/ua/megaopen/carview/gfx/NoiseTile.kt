@@ -23,9 +23,11 @@ object NoiseTile {
             val x = (i % n).toFloat() / n; val y = (i / n).toFloat() / n
             0.60f * lattice(x, y, 5, 4) + 0.28f * lattice(x, y, 11, 5) + 0.12f * lattice(x, y, 23, 6)
         }
-        // evenly spread: each height becomes its rank
-        val rank = FloatArray(n * n)
-        broad.indices.sortedBy { broad[it] }.forEachIndexed { at, i -> rank[i] = at / (n * n - 1f) }
+        // evenly spread: each height becomes the share of the tile below it (counted in BINS steps)
+        val below = IntArray(BINS + 1)
+        for (h in broad) below[bin(h) + 1]++
+        for (b in 1..BINS) below[b] += below[b - 1]
+        val rank = FloatArray(n * n) { below[bin(broad[it])] / (n * n).toFloat() }
         val out = ByteArray(n * n * 4)
         val k = n / 64f / 2f / SLOPE
         for (y in 0 until n) for (x in 0 until n) {
@@ -39,6 +41,9 @@ object NoiseTile {
         }
         return out
     }
+
+    private const val BINS = 4096
+    private fun bin(h: Float) = (h * BINS).toInt().coerceIn(0, BINS - 1)
 
     private fun byte(v: Float) = (v.coerceIn(0f, 1f) * 255f).roundToInt().toByte()
 

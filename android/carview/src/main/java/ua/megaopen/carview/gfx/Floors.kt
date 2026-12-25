@@ -24,9 +24,9 @@ object Floors {
         "road" to FloorKind(floatArrayOf(0.010f, 0.011f, 0.013f), 0.90f, 0.9f, grain = 1.0f, bump = 0.12f, roughVary = 0.2f),
         "gloss" to FloorKind(floatArrayOf(0.016f, 0.016f, 0.018f), 0.82f, 0.35f, grain = 0.15f, roughVary = 0.08f),
         "asphalt" to FloorKind(floatArrayOf(0.035f, 0.035f, 0.038f), 0.97f, 0.85f, grain = 1.1f, bump = 0.18f, roughVary = 0.25f),
-        "wet" to FloorKind(floatArrayOf(0.010f, 0.010f, 0.012f), 0.80f, 0.25f, grain = 0.8f, bump = 0.07f, roughVary = 0.25f,
+        "wet" to FloorKind(floatArrayOf(0.010f, 0.010f, 0.012f), 0.80f, 0.25f, grain = 0.8f, bump = 0.14f, roughVary = 0.25f,
             puddles = 0.35f, dryAlpha = 0.93f, dryRoughness = 0.5f),
-        "rain" to FloorKind(floatArrayOf(0.012f, 0.012f, 0.015f), 0.62f, 0.12f, grain = 0.9f, bump = 0.07f, roughVary = 0.2f,
+        "rain" to FloorKind(floatArrayOf(0.012f, 0.012f, 0.015f), 0.62f, 0.12f, grain = 0.9f, bump = 0.14f, roughVary = 0.2f,
             puddles = 0.42f, dryAlpha = 0.9f, dryRoughness = 0.42f),
         "concrete" to FloorKind(floatArrayOf(0.10f, 0.095f, 0.09f), 0.95f, 0.7f, grain = 0.45f, bump = 0.12f, roughVary = 0.25f),
     )

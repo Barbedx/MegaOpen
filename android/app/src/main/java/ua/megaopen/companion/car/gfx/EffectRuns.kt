@@ -14,7 +14,7 @@ internal data class EffectRun(val effect: Effect, val off: GfxConfig, val on: Gf
 
 internal fun effectRuns(params: GfxParams): List<EffectRun> {
     // GPU times round up to a display frame. At twice the scale more of the cost shows.
-    val base = params.copy(fps = 30, scale = 2f, scene = "night")
+    val base = params.copy(fps = 30, scale = 2f, scene = "dusk")
     fun config(p: GfxParams) = GfxConfig(Preset.MID, p.scene, p.backend, GfxOver.fromJson(p.toJson()), Small.SAME)
     return Effect.READY.map { EffectRun(it, config(it.without(base)), config(it.with(base))) }
 }
