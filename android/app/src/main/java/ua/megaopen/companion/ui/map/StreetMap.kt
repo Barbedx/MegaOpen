@@ -83,8 +83,15 @@ fun StreetMap(graph: AppGraph, file: File, mini: Boolean, night: Boolean, north:
                 isRotateGesturesEnabled = false
             }
             m.setMinZoomPreference(6.0); m.setMaxZoomPreference(18.5)
-            // the file is at hand: tiles kept or fetched for later only take memory
-            m.tileCacheEnabled = false; m.prefetchZoomDelta = 0
+            // the file is at hand: tiles kept or fetched for later only take memory. The cache is the renderer's,
+            // made with the first surface: asked before that, MapLibre dies (SIGSEGV, 2026-12-25)
+            m.prefetchZoomDelta = 0
+            view.addOnDidFinishRenderingMapListener(object : MapView.OnDidFinishRenderingMapListener {
+                override fun onDidFinishRenderingMap(fully: Boolean) {
+                    view.removeOnDidFinishRenderingMapListener(this)
+                    m.tileCacheEnabled = false
+                }
+            })
             // tilted, the far tiles coarser and sooner than MapLibre's own 60 degrees and three tiles
             m.tileLodPitchThreshold = Math.toRadians(30.0); m.tileLodMinRadius = 1.5
             m.cameraPosition = CameraPosition.Builder().target(START).zoom(10.0).build()
