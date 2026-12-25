@@ -15,6 +15,7 @@ import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.World
 import ua.megaopen.carview.world.Biome
 import ua.megaopen.carview.world.MeshOut
+import ua.megaopen.carview.world.Place
 import ua.megaopen.carview.world.PropMesh
 import ua.megaopen.carview.world.RoadContext
 import ua.megaopen.carview.world.RoadGen
@@ -34,9 +35,8 @@ import java.util.concurrent.Executor
 internal class Scenery(private val engine: Engine, private val assets: AssetManager, private val scene: Scene, private val worker: Executor) {
     private class Made(val generation: Int, val index: Int, val vertices: ByteBuffer, val indices: ByteBuffer, val nv: Int, val ni: Int)
 
-    private inner class Piece(m: Made, fog: Boolean = true) {
+    private inner class Piece(m: Made, mi: MaterialInstance, fog: Boolean = true) {
         val entity = EntityManager.get().create()
-        val mi: MaterialInstance = material.createInstance()
         private val vb = VertexBuffer.Builder().vertexCount(m.nv).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, STRIDE)
             .attribute(VertexBuffer.VertexAttribute.CUSTOM0, 0, VertexBuffer.AttributeType.BYTE4, 12, STRIDE).normalized(VertexBuffer.VertexAttribute.CUSTOM0)
@@ -46,7 +46,6 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
 
         init {
             vb.setBufferAt(engine, 0, m.vertices); ib.setBuffer(engine, m.indices)
-            light(mi)
             RenderableManager.Builder(1).geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib).material(0, mi)
                 // tall and wide enough for the bend too
                 .boundingBox(Box(RoadGen.LENGTH / 2, 25f, 0f, RoadGen.LENGTH / 2 + 1, 26f, 300f))
@@ -54,21 +53,22 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
             scene.addEntity(entity)
         }
 
-        fun place(at: Float, bend: Float) {
+        fun place(at: Float) {
             val tm = engine.transformManager
             tm.setTransform(tm.getInstance(entity), Motion.translation(at, 0f, 0f))
-            mi.setParameter("begins", at); mi.setParameter("bend", bend)
         }
 
         fun destroy() {
             scene.removeEntity(entity)
             engine.destroyEntity(entity); EntityManager.get().destroy(entity)
-            engine.destroyVertexBuffer(vb); engine.destroyIndexBuffer(ib); engine.destroyMaterialInstance(mi)
+            engine.destroyVertexBuffer(vb); engine.destroyIndexBuffer(ib)
         }
     }
 
     private val lazyMaterial: Lazy<Material> = lazy { material(engine, assets, "scenery") }
     private val material: Material by lazyMaterial
+    private val lazyInstance: Lazy<MaterialInstance> = lazy { material.createInstance() }
+    private val mi: MaterialInstance by lazyInstance
     private var window = RoadWindow(SEED)
     private val pieces = HashMap<Int, Piece>()
     private val made = ConcurrentLinkedQueue<Made>()
@@ -77,6 +77,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
     @Volatile private var generation = 0
     /** The sun on the horizon ([Biome.SYNTH]). */
     private var sun: Piece? = null
+    private var sunMi: MaterialInstance? = null
 
     private var def: SceneDef? = null
     private var level = World.OFF
@@ -85,6 +86,8 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
     private var travel = 0f
     private var bend = 0f
     private var speed = 0f
+    /** Where the car is on the map; null: not known. */
+    var place: Place? = null
 
     /** Segments are still being made: a frame is needed soon. */
     val building: Boolean get() = waiting > 0
@@ -98,17 +101,19 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         for (i in 0 until 12) this.sh[i] = sh[i] * d.ibl.intensity
         if (!same) clear()
         if (w == World.OFF) return
-        for (p in pieces.values) light(p.mi)
+        light(mi)
         if (d.world?.biome == Biome.SYNTH && sun == null) {
             val m = SynthSun.mesh()
             val (v, i) = pack(m)
-            sun = Piece(Made(generation, 0, v, i, m.vertexCount, m.triangleCount * 3), fog = false)
+            val own = material.createInstance().also { sunMi = it }
+            light(own)
+            own.setParameter("glow", 0.6f); own.setParameter("reach", 1000f); own.setParameter("bend", 0f)
+            sun = Piece(Made(generation, 0, v, i, m.vertexCount, m.triangleCount * 3), own, fog = false).also { it.place(SynthSun.FAR) }
         }
-        sun?.let { light(it.mi); it.mi.setParameter("glow", 0.6f); it.mi.setParameter("reach", 1000f); it.place(SynthSun.FAR, 0f) }
         road(travel, bend, speed)
     }
 
-    fun lights(l: List<Lit>) { lit = l; for (p in pieces.values) beams(p.mi) }
+    fun lights(l: List<Lit>) { lit = l; if (level != World.OFF) beams(mi) }
 
     /** The road moved: [travel] m (it wraps at [Motion.ROAD]), [bend] as [Motion.curvature], [speed] m/s. */
     fun road(travel: Float, bend: Float, speed: Float) {
@@ -117,16 +122,18 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         val d = def ?: return
         val w = d.world
         if (level == World.OFF || w == null) return
-        val c = RoadContext(kotlin.math.abs(speed) * 3.6f, w.biome)
-        for (s in window.fill(BEHIND, level.reach, { c })) ask(s, w.night, d.caustics?.shore)
+        val kmh = kotlin.math.abs(speed) * 3.6f
+        val on = place
+        // a scene with a world of its own keeps it wherever the car is
+        val ctx: (Float) -> RoadContext = if (w.biome != null || on == null) { _ -> RoadContext(kmh, w.biome) } else { m -> on.at(m, kmh) }
+        for (s in window.fill(BEHIND, level.reach, ctx)) ask(s, w.night, d.caustics?.shore)
         take()
         val stand = window.all.mapTo(HashSet()) { it.index }
         val out = pieces.iterator()
         while (out.hasNext()) { val e = out.next(); if (e.key !in stand) { e.value.destroy(); out.remove() } }
-        for ((i, p) in pieces) {
-            p.place(window.start(i), bend)
-            d.street?.let { p.mi.setParameter("lampStart", CarLights.start(it, 0) - travel, CarLights.start(it, 1) - travel) }
-        }
+        for ((i, p) in pieces) p.place(window.start(i))
+        mi.setParameter("bend", bend)
+        d.street?.let { mi.setParameter("lampStart", CarLights.start(it, 0) - travel, CarLights.start(it, 1) - travel) }
     }
 
     /** What the worker made since the last frame; true: something new stands. */
@@ -141,7 +148,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
             val m = made.poll() ?: return
             if (m.generation != generation) continue
             waiting--
-            if (m.ni > 0 && m.index !in pieces) pieces[m.index] = Piece(m)
+            if (m.ni > 0 && m.index !in pieces) pieces[m.index] = Piece(m, mi)
         }
     }
 
@@ -185,6 +192,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
         generation++
         waiting = 0
         sun?.destroy(); sun = null
+        sunMi?.let { engine.destroyMaterialInstance(it) }; sunMi = null
         for (p in pieces.values) p.destroy()
         pieces.clear()
         window.clear()
@@ -192,6 +200,7 @@ internal class Scenery(private val engine: Engine, private val assets: AssetMana
 
     fun destroy() {
         clear()
+        if (lazyInstance.isInitialized()) engine.destroyMaterialInstance(mi)
         if (lazyMaterial.isInitialized()) engine.destroyMaterial(material)
     }
 

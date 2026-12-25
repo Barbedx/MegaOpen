@@ -182,6 +182,10 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     /** The car's news. Cheap: call it as often as the source gives data. */
+    /** Where the car is on the offline map ([ua.megaopen.carview.world.Around]); null: not known. The world beside the road follows it. */
+    var place: ua.megaopen.carview.world.Place? = null
+        set(v) { field = v; scene?.rig?.place(v) }
+
     fun set(s: CarState) {
         if (s == state) return
         state = s
@@ -310,7 +314,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private fun setUp(sc: CarScene, b: Backend) {
         backend = b
         still = Still.NONE
-        sc.apply(gfx); sc.carOnly(carOnly)
+        sc.apply(gfx); sc.carOnly(carOnly); sc.rig.place(place)
     }
 
     private fun stopScene() {

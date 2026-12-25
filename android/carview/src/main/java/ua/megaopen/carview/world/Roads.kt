@@ -2,7 +2,9 @@ package ua.megaopen.carview.world
 
 import kotlin.math.*
 
-data class RoadHere(val cls: String, val brunnel: String?, val distance: Float, val heading: Float, val bend: Float, val aheadM: FloatArray)
+data class RoadHere(val cls: String, val brunnel: String?, val distance: Float, val heading: Float, val bend: Float, val aheadM: FloatArray,
+                    /** The road at each point of [aheadM]. */
+                    val ahead: List<Road>)
 
 /** Match the direction as well as the position so crossing streets do not swap at a junction. */
 object Roads {
@@ -61,6 +63,7 @@ object Roads {
         var current = matched
         val used = mutableSetOf(matched)
         val ahead = FloatArray(24)
+        val along = ArrayList<Road>()
         val sin = sin(direction * PI / 180)
         val cos = cos(direction * PI / 180)
         var count = 0
@@ -86,6 +89,7 @@ object Roads {
                     if (offset > length) break
                     val sx = x + dx * (offset / length)
                     val sz = z + dz * (offset / length)
+                    along += current
                     ahead[count++] = (sx * sin - sz * cos).toFloat()
                     ahead[count++] = (sx * cos + sz * sin).toFloat()
                 }
@@ -121,6 +125,6 @@ object Roads {
             z = tile.dz() + current.line[next - step + 1]
         }
         val curvature = if (travelled > 0) bend / min(100.0, travelled) else 0.0
-        return RoadHere(matched.cls, matched.brunnel, distance.toFloat(), direction.toFloat(), curvature.toFloat(), ahead.copyOf(count))
+        return RoadHere(matched.cls, matched.brunnel, distance.toFloat(), direction.toFloat(), curvature.toFloat(), ahead.copyOf(count), along)
     }
 }

@@ -132,6 +132,9 @@ class AppGraph(app: Application) {
     }
     /** The street map's file on this head unit (map/MapFile). */
     val mapFile = ua.megaopen.companion.map.MapFile(app, scope, boardLog::say)
+
+    /** The road under the car and the houses round it, for the 3D world. */
+    val place by lazy { ua.megaopen.companion.map.places(here, mapFile.state, scope, boardLog::say) }
     /** The GPS track next to [huLog]'s run (gps/GpsTrack), while the location permission is granted. */
     val gpsTrack = ua.megaopen.companion.gps.GpsTrack(java.io.File(app.filesDir, "hu-gps"), outbox, huLog.device, huLog.run)
         .also { t ->

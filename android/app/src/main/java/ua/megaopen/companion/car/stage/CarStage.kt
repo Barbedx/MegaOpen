@@ -99,6 +99,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
                 }
             }
         }
+        scope.launch { activity.repeatOnLifecycle(Lifecycle.State.STARTED) { graph.place.collect { _view.value?.place = it } } }
     }
 
     /** Back to the default view of the car. */
@@ -180,6 +181,7 @@ class CarStage(private val activity: ComponentActivity, private val graph: AppGr
         }
         LookApplier.apply(v, l, assets, graphics.params)
         graph.car.frames.value?.let { v.set(it.state) }
+        v.place = graph.place.value
         _view.value = v
     }
 

@@ -23,6 +23,7 @@ import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Scenes
 import ua.megaopen.carview.gfx.Switch
+import ua.megaopen.carview.world.Place
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
@@ -235,6 +236,9 @@ internal class SceneRig(
 
     /** The road's drawn skyline: this scene shows it only while it has no world of its own. */
     fun skyline(e: Int) { skyline = e; if (ibl != null) applyWorld() }
+
+    /** Where the car is on the map (null: not known): the world beside the road follows it. */
+    fun place(p: Place?) { scenery.place = p }
 
     private fun applyWorld() {
         val w = def.world

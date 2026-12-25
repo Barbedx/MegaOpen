@@ -10,8 +10,6 @@ material {
     requires : [ custom0, color ],
     variables : [ normal, place ],
     parameters : [
-        // the segment's start ahead of the car, m
-        { type : float, name : begins, precision : high },
         { type : float, name : bend, precision : high },
         // where the world ends ahead, m: things rise out of the ground there
         { type : float, name : reach, precision : high },
@@ -34,16 +32,18 @@ material {
 
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        highp vec3 p = getPosition().xyz;
-        highp float x = p.x + materialParams.begins;
-        p.y *= smoothstep(materialParams.reach, materialParams.reach * 0.8, x);
+        // in the car's space: x ahead of it
+        highp vec3 w = (getWorldFromModelMatrix() * vec4(getPosition().xyz, 1.0)).xyz;
+        highp vec3 p = (getUserWorldFromWorldMatrix() * vec4(w, 1.0)).xyz;
+        highp float sunk = p.y;
+        p.y *= smoothstep(materialParams.reach, materialParams.reach * 0.8, length(p.xz));
         // as the marks bend (ground.mat bow)
-        highp float a = abs(x);
+        highp float a = abs(p.x);
         highp float bow = materialParams.bend * (a < 60.0 ? a * a : 120.0 * a - 3600.0);
-        material.worldPosition.xyz = mulMat4x4Float3(getWorldFromModelMatrix(), vec3(p.x, p.y, p.z + bow)).xyz;
-        material.normal = vec4(getCustom0().xyz, 0.0);
+        material.worldPosition.xyz = w + vec3(0.0, p.y - sunk, bow);
+        material.normal = vec4(mat3(getWorldFromModelMatrix()) * getCustom0().xyz, 0.0);
         // before the bend: the lamps stand along the straight road
-        material.place = vec4(x, p.y, p.z, 0.0);
+        material.place = vec4(p, 0.0);
     }
 }
 
