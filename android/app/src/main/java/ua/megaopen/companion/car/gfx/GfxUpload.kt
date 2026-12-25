@@ -39,7 +39,7 @@ class GfxUpload(
     }
 
     /**
-     * A finished run: [report] (its JSON text) and [pictures] (name → JPEG) go
+     * A run, finished or stopped: [report] (its JSON text) and [pictures] (name → JPEG) go
      * to the Outbox. Returns at once; the work is in the app's scope.
      */
     fun add(stamp: String, report: String, pictures: List<Pair<String, ByteArray>>) {
@@ -59,7 +59,7 @@ class GfxUpload(
         }
     }
 
-    private fun note(line: String) {
+    internal fun note(line: String) {
         Log.i(TAG, line)
         say(line)
     }

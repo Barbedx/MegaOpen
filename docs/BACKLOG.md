@@ -17,6 +17,14 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-25 — FIXED (graphics wave 1): a stopped «Тест графіки» lost everything it measured.** The report was
+  written only after the last run (about 4 min), so leaving the page, a crash or an update left pictures and no
+  numbers; start and per-run lines went to logcat only. No `gfx/` path and no `gfx test: upload` line ever came to
+  megaopen-logs from the car, though the owner remembers running it; the one trace is `settings gfx test: none`
+  (`mo-4580/boot-02151/log-000013.txt:55`, about 2026-12-15 19:43, 2.0.1). Pictures of a stopped run may still be on
+  the head unit: `Pictures/MegaOpen/gfx/<stamp>/`, a finished report in `Download/MegaOpen/gfx/`.
+- **2026-12-25 — Suspicion: a day/night switch of the head unit stops «Тест графіки»**: `MainActivity` does not
+  handle `uiMode` in `configChanges`, so it is recreated and the page's run is cancelled (now saved as stopped).
 - **2026-12-25 — Car view: the model is loaded twice** (the car and its mirrored copy, `CarScene.init`
   `load(model.car)` x2): twice the parse, the textures and the GPU memory. `AssetLoader.createInstancedAsset`
   would share them. Found while planning the graphics waves; planned for wave 2.

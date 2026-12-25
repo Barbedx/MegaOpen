@@ -149,6 +149,7 @@ class AppGraph(app: Application) {
     val appSync = ua.megaopen.companion.cloud.AppSync(app, scope, settings, cloud, boardLog::say).also { it.start() }
     /** «Тест графіки» to the cloud (car/gfx/GfxUpload, through the Outbox). */
     val gfxUpload = ua.megaopen.companion.car.gfx.GfxUpload(scope, outbox, cloud, boardLog::say)
+        .also { u -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { ua.megaopen.companion.car.gfx.GfxTest.recover(app, u) } }
     /** The car journal (journal/CarJournal): refuels, oil, services; found by the service's frames, sent through the Outbox. */
     val journal = ua.megaopen.companion.journal.CarJournal(app, scope, outbox, cloud, boardLog::say).also { it.start() }
     /** «Маршрут з телефону» (route/ShareRoute): run by the service, shown by its Settings page. */

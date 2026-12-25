@@ -65,4 +65,14 @@ class EffectRunsTest {
         for (key in listOf("offMsMean", "deltaMs", "onMsP50", "onFps", "changedShare", "offPicture", "onPicture"))
             assertTrue(key, row.isNull(key))
     }
+
+    @Test fun onlyARunTheAppDiedInIsSentAgain() {
+        val rows = """"runs":[{"preset":"low","scene":"studio","fpsP50":30}]"""
+        val r = GfxTest.killed("""{"at":"s","state":"running",$rows}""")!!
+        assertEquals("killed", r.getString("state"))
+        assertEquals(1, r.getJSONArray("runs").length())
+        // sent once: what recover wrote back is no longer running
+        for (t in listOf(r.toString(), """{"state":"done",$rows}""", """{"state":"stopped",$rows}""", "{$rows}", "", "{\"at\":"))
+            assertEquals(t, null, GfxTest.killed(t))
+    }
 }

@@ -14,6 +14,7 @@ import android.view.TextureView
 import android.view.Window
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -46,6 +47,10 @@ import kotlin.coroutines.resume
  *   pictures) and the latest in the app's files, [latest] (for the settings snapshot);
  * - to the cloud, by itself ([upload], [GfxUpload]): the report and JPEGs (the first scene per
  *   preset or both pictures per effect), through the app's Outbox to `<repo>/mo-XXXX/gfx/<stamp>/`.
+ *
+ * A run is about 5 minutes, and until 2.0.19 only a finished one left a report: leaving the page lost every number
+ * (2026-12-25, none ever came from the car). Now [latest] is written after every row; a stopped run is
+ * saved and sent as it stands ([State.STOPPED]), one the app died in is sent at the next start ([recover]).
  */
 class GfxTest(private val ctx: Context, private val ctl: GfxController, private val upload: GfxUpload? = null) {
     /** One run's numbers. */
@@ -73,6 +78,9 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
 
     /** What a finished test left: the report and where it went. */
     data class Result(val report: JSONObject, val pictures: String, val reportAt: String)
+
+    /** The report's `state`: how much of the run it holds. */
+    enum class State(val id: String) { RUNNING("running"), DONE("done"), STOPPED("stopped"), KILLED("killed") }
 
     enum class Mode(val id: String, val warmMs: Long, val runMs: Long) {
         PRESETS("presets", WARM_MS, RUN_MS),
@@ -132,7 +140,12 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
                 delay(DRIVE_STEP_MS)
             }
         }
-        Log.i(TAG, "gfx test: start, $total runs ($stamp)")
+        fun text(state: State) = report(stamp, mode).put("state", state.id).put("total", if (effects) pairs.size else total)
+            .put(if (effects) "effects" else "runs", rows)
+        suspend fun keep() = withContext(Dispatchers.IO) { writeLatest(text(State.RUNNING).toString()) }
+        var done = false
+        note("gfx test: start, ${mode.id}, $total runs ($stamp)")
+        view.keepScreenOn = true
         try {
             if (effects) {
                 for ((effect, off, on) in pairs) {
@@ -141,29 +154,48 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
                     val share = if (first != null && second != null && first.width == second.width && first.height == second.height)
                         withContext(Dispatchers.Default) { changedShare(first.pixels(), second.pixels()) }
                     else null
-                    rows.put(effectRow(effect, a, b, share))
+                    val row = effectRow(effect, a, b, share)
+                    rows.put(row)
+                    keep()
+                    note("gfx test: ${effect.id} ms ${row.opt("offMsMean")} -> ${row.opt("onMsMean")} changed=${row.opt("changedShare")} thermal=${row.opt("thermalMax")}")
                 }
             } else {
                 for (p in presets) for (sc in scenes) {
                     val config = GfxConfig(preset = p, scene = sc, backend = ctl.configBackend())
                     val row = measure(config, "${p.id}_$sc").first.toJson()
                     rows.put(row)
-                    Log.i(TAG, "gfx test: ${p.id}/$sc fps p50=${row.opt("fpsP50")} p90=${row.opt("fpsP90")} thermal=${row.opt("thermalMax")}")
+                    keep()
+                    note("gfx test: ${p.id}/$sc fps p50=${row.opt("fpsP50")} p90=${row.opt("fpsP90")} ms p50=${row.opt("frameMsP50")} p90=${row.opt("frameMsP90")} thermal=${row.opt("thermalMax")}")
                 }
             }
-            val report = report(stamp, mode).put(if (effects) "effects" else "runs", rows)
+            val report = text(State.DONE)
             val text = report.toString(2)
             val at = withContext(Dispatchers.IO) { saveReport(text, stamp) }
-            Log.i(TAG, "gfx test: done, report $at")
+            done = true
+            note("gfx test: done, report $at")
             upload?.add(stamp, text, picks)
             Result(report, picturesDir(stamp), at)
         } finally {
             drive?.cancel()
             handle.onFrame = null; handle.onSecond = null
             handle.force(null)
+            view.keepScreenOn = false
             view.set(CarState())
+            if (!done) withContext(NonCancellable) {
+                note("gfx test: stopped, ${rows.length()} row(s) measured ($stamp)")
+                if (rows.length() > 0) {
+                    val text = text(State.STOPPED).toString(2)
+                    withContext(Dispatchers.IO) { saveReport(text, stamp) }
+                    upload?.add(stamp, text, picks)
+                }
+            }
         }
     }
+
+    /** To the app's log (it reaches the cloud), not only logcat. */
+    private fun note(line: String) { upload?.note(line) ?: Log.i(TAG, line) }
+
+    private fun writeLatest(text: String) = latest(ctx).apply { parentFile?.mkdirs() }.writeText(text)
 
     private fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
 
@@ -222,7 +254,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
 
     /** Writes the report; returns where the owner finds it. */
     private fun saveReport(text: String, stamp: String): String {
-        latest(ctx).apply { parentFile?.mkdirs() }.writeText(text)
+        writeLatest(text)
         val name = "gfx-report-$stamp.json"
         return try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -257,6 +289,22 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
 
         /** The last report, in the app's files (the settings snapshot can read it). */
         fun latest(ctx: Context): File = File(ctx.filesDir, "gfx/gfx-report.json")
+
+        /** At the app's start: a run the app died in is sent with what it had (its pictures stay on the unit). */
+        fun recover(ctx: Context, upload: GfxUpload) {
+            val f = latest(ctx)
+            val r = killed(try { if (f.exists()) f.readText() else return } catch (_: Exception) { return }) ?: return
+            val text = r.toString(2)
+            f.writeText(text)
+            upload.note("gfx test: the app ended during ${r.optString("at")}, sending what it measured")
+            upload.add(r.optString("at"), text, emptyList())
+        }
+
+        /** [text] marked [State.KILLED] when its run was still going; null: finished, stopped, sent before, or not a report. Pure. */
+        internal fun killed(text: String): JSONObject? {
+            val r = try { JSONObject(text) } catch (_: Exception) { return null }
+            return if (r.optString("state") == State.RUNNING.id) r.put("state", State.KILLED.id) else null
+        }
 
         /** The [q] quantile of [v] (nearest rank, as FrameWindow's p90); null when empty. Pure. */
         fun pct(v: List<Float>, q: Float): Float? {

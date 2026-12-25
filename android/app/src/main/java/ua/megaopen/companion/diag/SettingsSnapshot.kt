@@ -114,7 +114,7 @@ class SettingsSnapshot(
         val effects = r.optJSONArray("effects")
         val runs = effects ?: r.optJSONArray("runs")
         log.say("settings gfx test ${r.optString("at")} app=${r.optString("app")} class=${r.optString("class")} " +
-            "frames=${r.optString("frameSource")} ${if (effects == null) "runs" else "effects"}=${runs?.length() ?: 0}")
+            "frames=${r.optString("frameSource")} state=${r.optString("state")} ${if (effects == null) "runs" else "effects"}=${runs?.length() ?: 0}")
         if (runs != null) pack((0 until runs.length()).map { i ->
             val o = runs.getJSONObject(i)
             if (effects != null) "${o.optString("effect")} ms ${num(o, "offMsMean")}/${num(o, "onMsMean")} delta=${num(o, "deltaMs")}"
