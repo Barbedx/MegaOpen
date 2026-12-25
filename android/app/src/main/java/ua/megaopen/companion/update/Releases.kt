@@ -8,8 +8,8 @@ import org.json.JSONObject
  * megaopen-companion-X.Y.Z.apk next to the firmware). Pure: unit-tested.
  *
  * An rc's APK carries its final's version, so the tag an install came from
- * is remembered (Settings.installedTag); an
- * APK put on by hand falls back to the tag it was built for (BuildConfig.RELEASE_TAG).
+ * is remembered (Settings.installedTag); an APK put on by hand is known by the
+ * tag it was built for (BuildConfig.RELEASE_TAG), see [tagOf].
  */
 object Releases {
     const val ASSET_PREFIX = "megaopen-companion-"
@@ -33,15 +33,23 @@ object Releases {
         return 0
     }
 
-    /** What this install is: the tag it came from when that is this version, else the version as a final. */
+    /**
+     * This install's tag: of the remembered and the built-in one, those of this version, the newer
+     * of the two. A remembered tag of another version is from before an APK put on by hand
+     * (2.1.0-rc1 over 2.0.19 must not pass for the final). "" when neither is of this version.
+     */
+    fun tagOf(versionName: String, installedTag: String, builtTag: String): String {
+        val own = order(versionName.removeSuffix(DEV_SUFFIX)) ?: return installedTag.ifEmpty { builtTag }
+        return listOf(installedTag, builtTag).filter { order(it)?.subList(0, 3) == own.subList(0, 3) }
+            .maxByOrNull { order(it)!![3] } ?: ""
+    }
+
+    /** What this install is: its tag ([tagOf]), else the version as a final. */
     fun mine(versionName: String, installedTag: String, builtTag: String = ""): List<Int>? {
-        val tag = installedTag.ifEmpty { builtTag }
         // A debug build ("2.0.1-dev", build.gradle's versionNameSuffix) counts as its version's final
         // (decided 2026-12-15): the release of the same number is not newer and is not offered; it
         // would not update this build anyway (another package, `.dev`, another key).
-        val own = order(versionName.removeSuffix(DEV_SUFFIX)) ?: return order(tag)
-        val tagged = order(tag)
-        return if (tagged != null && tagged.subList(0, 3) == own.subList(0, 3)) tagged else own
+        return order(tagOf(versionName, installedTag, builtTag)) ?: order(versionName.removeSuffix(DEV_SUFFIX))
     }
 
     fun isNewer(r: Release, mine: List<Int>?): Boolean = mine == null || compare(order(r.tag)!!, mine) > 0

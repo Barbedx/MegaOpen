@@ -5,7 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-Companion's 3D car. Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).
+## [2.1.0] - 2026-12-25
+
+Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).
 
 ### Added
 - **Twelve effects, each with its own switch** in Settings › Graphics › Manual and its own pair of pictures in «Тест графіки» › «Ефекти»: the asphalt's grain, its relief, its uneven gloss, ambient occlusion, soft shadows, light scattered in lamp glass, the reflection in the wet road, the light of water, the light round the outline, light cones in the haze, the glow, the film tone mapping.
@@ -18,7 +20,7 @@ Companion's 3D car. Checked by unit tests and in the emulator; **not yet measure
 - **The real town in 3D**: with the street map's file and GPS the houses, streets, kerbs, lawns, lamps and trees round the car are the map's own; the car keeps to its lane between the fixes (`CityWorld.kt`).
 - **«Гра»**, a section of its own: three laps against three cars on twelve made-up tracks in the owner's car, by touch, with the scenes and graphics of Settings › Graphics; best times kept (`docs/design/game.md`).
 - **Scenes «Тунель», «Синтвейв», «Зима»**: lamps running over the car, a neon grid with a striped sun, falling snow.
-- **The street map** (`docs/design/street-map.md`): a round map over the 3D car and a big one, tilted, with houses in 3D, turned the way the car goes; dark with the lights on. Mazowieckie, without the internet: the 143 MB file comes once, by Settings › «Карта» (the release with it is not published yet; a file from a USB stick works).
+- **The street map** (`docs/design/street-map.md`): a round map over the 3D car and a big one, tilted, with houses in 3D, turned the way the car goes; dark with the lights on. Mazowieckie, without the internet: the 143 MB file comes once, by Settings › «Карта», or from a USB stick.
 
 ### Changed
 - **«Авто» raises quality by itself** where the head unit has room, remembers what it found, and gives a step to the heat. A parked car in a living scene (rain, water) draws 20 frames a second after a minute.
@@ -30,6 +32,7 @@ Companion's 3D car. Checked by unit tests and in the emulator; **not yet measure
 - **No old streets round the car** when GPS has been silent for 15 s, and none of the demo's after the demo ends.
 - **«Експозиція» in Manual went the wrong way**: more is lighter now. A value already chosen is turned over, so the picture stays as it was.
 - **«Налаштування» in the side menu is one word again.**
+- **An rc put on from a file over an older release took itself for the final** and would not have been offered it.
 - **Side lights lit the car from the wrong side** in four scenes.
 - **A stopped «Тест графіки» lost its report.**
 

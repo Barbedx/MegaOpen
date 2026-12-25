@@ -34,7 +34,7 @@ Nothing of Rockstar's is in it: no picture, no font, no name.
 Not in the APK: `no_backup/map/map.pmtiles`. Settings › «Карта» gets it once:
 
 - **Download**: the asset of our own GitHub release named in `MapFile` (name, size, SHA-256); goes on where it broke off.
-  The release `map-20261214` is **not published yet** (it needs the owner's word): until then the button says so.
+  The release is `map-20261214` (2026-12-25), not «latest»; the app's own update passes it by (`Releases.order`).
 - **From a file**: a `.pmtiles` picked on the head unit (a USB stick), checked by its header.
 
 A new file: run the two commands at the top of `tools/map_pack.py`, publish the result as a release that is not

@@ -53,6 +53,37 @@ class ReleasesTest {
         assertFalse(Releases.isNewer(Releases.parse(rel("v1.6.0"))!!, upd))
     }
 
+    /** 2.0.19 updated itself (its tag is remembered), then 2.1.0-rc1 was put on from a file. */
+    @Test fun anRcPutOnByHandOverAReleaseIsStillAnRc() {
+        val stable = fwRel("v2.0.19", false, "megaopen-companion-2.0.19.apk", "SHA256SUMS")
+        val rc1 = fwRel("v2.1.0-rc1", true, "megaopen-companion-2.1.0.apk", "SHA256SUMS")
+        val mine = Releases.mine("2.1.0", "v2.0.19", "v2.1.0-rc1")
+        assertEquals(Releases.order("v2.1.0-rc1"), mine)
+        assertEquals("v2.1.0-rc1", Releases.tagOf("2.1.0", "v2.0.19", "v2.1.0-rc1"))
+        for (pre in listOf(false, true)) {
+            // never back to 2.0.19, nothing for the board
+            assertTrue(Releases.plan(JSONArray().put(rc1).put(stable), pre, mine, "t2can", "v2.0.15")!!.nothing)
+            // the final is offered, and once it is on, nothing more: its own build or the rc's file published again
+            val out = JSONArray().put(fwRel("v2.1.0", false, "megaopen-companion-2.1.0.apk", "SHA256SUMS")).put(rc1).put(stable)
+            assertEquals("v2.1.0", Releases.plan(out, pre, mine, "t2can", "v2.0.15")!!.app!!.tag)
+            assertTrue(Releases.plan(out, pre, Releases.mine("2.1.0", "v2.1.0", "v2.1.0-rc1"), "t2can", "v2.0.15")!!.nothing)
+            assertTrue(Releases.plan(out, pre, Releases.mine("2.1.0", "v2.1.0-rc1", "v2.1.0"), "t2can", "v2.0.15")!!.nothing)
+        }
+        // 2.0.19 does not take the rc unless asked for test versions
+        assertTrue(Releases.plan(JSONArray().put(rc1).put(stable), false, Releases.mine("2.0.19", "v2.0.19"), "t2can", "v2.0.15")!!.nothing)
+    }
+
+    /** The street map's file has a release of its own in the same list: never an update. */
+    @Test fun theMapsReleaseIsNoUpdate() {
+        val map = fwRel("map-20261214", false, "megaopen-map-mazowieckie-20261214.pmtiles")
+        val list = JSONArray().put(map).put(fwRel("v2.0.19", false, "megaopen-companion-2.0.19.apk", "SHA256SUMS"))
+        for (pre in listOf(false, true)) {
+            assertEquals("v2.0.19", Releases.newest(list, pre)!!.tag)
+            assertTrue(Releases.plan(list, pre, Releases.mine("2.0.19", "v2.0.19"), "t2can", "v2.0.15")!!.nothing)
+        }
+        assertNull(Releases.plan(JSONArray().put(map), false, Releases.mine("2.0.19", "v2.0.19"), "t2can", "v2.0.15"))
+    }
+
     @Test fun aDevBuildIsItsVersionsFinalAndNotOfferedTheSameRelease() {
         // 2026-12-15: the emulator's 2.0.1-dev was offered v2.0.1
         val mine = Releases.mine("2.0.1-dev", "")

@@ -79,7 +79,7 @@ class UpdateRunner internal constructor(private val scope: CoroutineScope, priva
         override fun board() = port.current()?.second
         override fun pre() = settings.values.value.pre
         override fun appMine() = Releases.mine(BuildConfig.VERSION_NAME, settings.values.value.installedTag, BuildConfig.RELEASE_TAG)
-        override fun appTag() = settings.values.value.installedTag.ifEmpty { BuildConfig.RELEASE_TAG }
+        override fun appTag() = Releases.tagOf(BuildConfig.VERSION_NAME, settings.values.value.installedTag, BuildConfig.RELEASE_TAG)
         override suspend fun plan(pre: Boolean, appMine: List<Int>?, board: Updater.BoardIs?) = updater.plan(pre, appMine, board)
         override fun canInstall(): Boolean {
             permissions.refresh()
