@@ -7,13 +7,13 @@ import org.junit.Test
 import ua.megaopen.carview.SceneRig
 import java.io.File
 
-/** scenes.json (§2.3): the six scenes, every file they name, every field in its range. */
+/** scenes.json (§2.3): the scenes, every file they name, every field in its range. */
 class ScenesTest {
     private val assets = File("src/main/assets")
     private val scenes = Scenes.parse(assets.resolve(Scenes.FILE).readText())
 
-    @Test fun theSixScenesAndAuto() {
-        assertEquals(listOf("studio", "day", "dusk", "night", "rain", "garage"), scenes.ids)
+    @Test fun theScenesAndAuto() {
+        assertEquals(listOf("studio", "day", "dusk", "night", "rain", "quay", "garage"), scenes.ids)
         // «Як надворі» picks these two (Resolve.scene)
         val cfg = GfxConfig(scene = GfxConfig.AUTO_SCENE)
         assertEquals("night", Resolve.scene(scenes, cfg, night = true))

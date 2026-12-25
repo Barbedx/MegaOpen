@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
+import ua.megaopen.carview.gfx.Learned
 import ua.megaopen.companion.car.CarLook
 import ua.megaopen.companion.itpms.ItpmsConfig
 import ua.megaopen.companion.route.NavApp
@@ -85,6 +86,8 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val gfx: GfxConfig = GfxConfig(),
         /** The device's graphics class as measured (key `gfx_class`); null: not yet, measure it. */
         val gfxClass: DeviceClass.Stored? = null,
+        /** The level «Авто» found on this unit (key `gfx_auto`); null: nothing yet, the class's guess. */
+        val gfxAuto: Learned? = null,
         /** The tyre check's thresholds and learning km (itpms/). */
         val itpms: ItpmsConfig = ItpmsConfig(),
         /**
@@ -155,6 +158,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
             car = CarLook.read(p),
             gfx = GfxConfig.decode(p[GFX]),
             gfxClass = DeviceClass.Stored.decode(p[GFX_CLASS]),
+            gfxAuto = Learned.decode(p[GFX_AUTO]),
             itpms = ItpmsConfig(
                 watchPct = p[ITPMS_WATCH] ?: ItpmsConfig.DEFAULT_WATCH_PCT,
                 lowPct = p[ITPMS_LOW] ?: ItpmsConfig.DEFAULT_LOW_PCT,
@@ -209,6 +213,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
     suspend fun setCar(v: CarLook) = edit { CarLook.write(v, it) }
     suspend fun setGfx(v: GfxConfig) = edit { it[GFX] = v.encode() }
     suspend fun setGfxClass(v: DeviceClass.Stored) = edit(MEASURED) { it[GFX_CLASS] = v.encode() }
+    suspend fun setGfxAuto(v: Learned) = edit(MEASURED) { it[GFX_AUTO] = v.encode() }
     /** The whole tyre config at once (sane values only reach the store). */
     suspend fun setItpms(c: ItpmsConfig) = edit {
         val s = c.sane()
@@ -319,6 +324,7 @@ class Settings(ctx: Context, scope: CoroutineScope) {
         val OVERVIEW_SETS = stringPreferencesKey("overview_sets")
         val GFX = stringPreferencesKey("gfx")
         val GFX_CLASS = stringPreferencesKey("gfx_class")
+        val GFX_AUTO = stringPreferencesKey("gfx_auto")
         val ROUTE_ON = booleanPreferencesKey("routeOn")
         val ROUTE_TOPIC = stringPreferencesKey("routeTopic")
         val ROUTE_APP = stringPreferencesKey("routeApp")

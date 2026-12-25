@@ -3,6 +3,7 @@ package ua.megaopen.carview
 import android.content.res.AssetManager
 import org.json.JSONArray
 import org.json.JSONObject
+import ua.megaopen.carview.gfx.Detail
 
 /**
  * One car the view can show: its .glb, its lamps file and how its parts move.
@@ -19,6 +20,8 @@ data class CarModel(
     val id: String,
     /** Asset path of the car .glb. */
     val car: String,
+    /** The same body with fewer triangles ([Detail.MID]); null: [car] is light enough. */
+    val mid: String? = null,
     /** The glow of each lamp that is lit, and where its light on the road starts ([CarLights]). */
     val flares: List<Flare> = emptyList(),
     val doors: Map<Door, Hinge> = emptyMap(),
@@ -50,6 +53,9 @@ data class CarModel(
     /** Renderables the number plate's texture goes on (front, rear). */
     val plates: List<String> = emptyList(),
 ) {
+    /** The .glb drawn at [d]. */
+    fun file(d: Detail): String = if (d == Detail.MID) mid ?: car else car
+
     data class Slide(val node: String, val axis: Char, val amount: Float)
     /** A door's turn: the node, the axis (y = a side door, z = a tailgate), its sign and the full angle in radians. */
     data class Hinge(val node: String, val axis: Char, val sign: Float, val maxRad: Float)
@@ -162,6 +168,7 @@ data class CarModel(
             return CarModel(
                 id = id,
                 car = "carview/" + o.getString("car"),
+                mid = if (o.has("mid")) "carview/" + o.getString("mid") else null,
                 flares = rows("flares").map { Flare(it.getString(0), f(it, 1), f(it, 2), f(it, 3), f(it, 4), f(it, 5), it.getString(6)[0]) },
                 doors = d.keys().asSequence().associate { k ->
                     val r = d.getJSONArray(k)

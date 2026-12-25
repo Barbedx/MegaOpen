@@ -46,21 +46,21 @@ data class CompareCell(val scene: String, val preset: Preset)
 
 /**
  * The compare's pure parts: the params of a tile and of a picture, the grid, the pictures' keys.
- * Tiles are [Surface.TILE] at the governor's level 0 (no governor here: both tiles are judged
- * as they are); pictures also without the heat and the lamps, so a cached one stays true.
+ * Tiles are [Surface.TILE] without a governor (both are judged as they are; «Авто» at the level it
+ * found on this unit); pictures also without the heat and the lamps, so a cached one stays true.
  */
 object Compare {
     /** The grid's columns: the presets a user picks by hand (Auto is one of them, per device). */
     val PRESETS = listOf(Preset.LOW, Preset.MID, Preset.HIGH, Preset.ULTRA)
 
-    /** Every scene by every preset, scene by scene: 6 × 4 = 24 with today's scenes.json. */
+    /** Every scene by every preset, scene by scene. */
     fun cells(scenes: Scenes): List<CompareCell> = scenes.ids.flatMap { s -> PRESETS.map { CompareCell(s, it) } }
 
-    fun tileParams(t: Presets, scenes: Scenes, stored: GfxConfig, c: CompareChoice, cls: GpuClass, night: Boolean, thermal: Thermal): GfxParams =
-        Resolve.resolve(t, scenes, c.config(stored), cls, Surface.TILE, 0, night, thermal)
+    fun tileParams(t: Presets, scenes: Scenes, stored: GfxConfig, c: CompareChoice, cls: GpuClass, night: Boolean, thermal: Thermal, level: Int? = null): GfxParams =
+        Resolve.resolve(t, scenes, c.config(stored), cls, Surface.TILE, level, night, thermal)
 
     fun cellParams(t: Presets, scenes: Scenes, stored: GfxConfig, cell: CompareCell): GfxParams =
-        Resolve.resolve(t, scenes, CompareChoice.of(cell).config(stored), GpuClass.UNKNOWN, Surface.TILE, 0, false, Thermal.NONE)
+        Resolve.resolve(t, scenes, CompareChoice.of(cell).config(stored), GpuClass.UNKNOWN, Surface.TILE, null, false, Thermal.NONE)
 
     /** The picture's cache key: the user's car as it looks now and the params. */
     fun key(look: CarLook, p: GfxParams): String = ThumbCache.key(look.body, look.paint, look.finish.name, look.rims, p)

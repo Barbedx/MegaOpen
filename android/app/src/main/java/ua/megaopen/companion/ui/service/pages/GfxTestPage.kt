@@ -68,7 +68,7 @@ fun GfxTestPage(graph: AppGraph) {
     var result by remember { mutableStateOf<GfxTest.Result?>(null) }
     var error by remember { mutableStateOf("") }
     val names = Preset.entries.associateWith { stringResource(presetName(it)) }
-    val effects = Effect.READY.associateWith { effectName(it) }
+    val effects = Effect.entries.associateWith { effectName(it) }
     val off = stringResource(R.string.gfx_v_off)
     val on = stringResource(R.string.gfx_v_on)
     val up by graph.gfxUpload.state.collectAsStateWithLifecycle()

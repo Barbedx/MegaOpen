@@ -183,14 +183,92 @@ class GovernorTest {
         assertEquals(low - 2, g.level)
     }
 
-    @Test fun heatBlocksTheWayUp() {
-        val g = Governor(rules, maxLevel = 8)
+    @Test fun heatGivesANotchAMinuteAndTheyComeBack() {
+        val g = Governor(rules, maxLevel = 8, start = 2)
         val w = FrameWindow(rules.windowS)
-        var t = run(g, w, 0, 7f, frameMs = 50f)
-        t = run(g, w, t, 3f, frameMs = 10f)
+        var t = run(g, w, 0, 10f, frameMs = 10f)
+        assertEquals(2, g.level)
+        t = run(g, w, t, 5f, frameMs = 10f, thermal = Thermal.MODERATE)
+        assertEquals("the first at once", 3, g.level)
+        t = run(g, w, t, 120f, frameMs = 10f, thermal = Thermal.MODERATE)
+        assertEquals("then one a minute", 5, g.level)
+        assertEquals(3, g.heat)
+        assertEquals("the unit is no slower for it", 2, g.home)
+        t = run(g, w, t, 65f, frameMs = 10f)
+        assertEquals("cool: one back per 20 s", 0, g.heat)
+        assertEquals(2, g.level)
+        assertEquals("no swing", 0, g.swings)
+    }
+
+    @Test fun heatActsOnAPinnedLevelAndStopsAtTheBottom() {
+        val g = Governor(rules, maxLevel = 3, start = 1, triedBefore = true)
+        val w = FrameWindow(rules.windowS)
+        run(g, w, 0, 400f, frameMs = 10f, thermal = Thermal.MODERATE)
+        assertEquals(3, g.level)
+        assertEquals(2, g.heat)
+    }
+
+    @Test fun itStartsAtHomeAndLooksForBetterOnceAMinute() {
+        val g = Governor(rules, maxLevel = 8, start = 5)
+        val w = FrameWindow(rules.windowS)
+        assertFalse(g.found)
+        var t = run(g, w, 0, 50f, frameMs = 10f)
+        assertEquals("a level that holds is not left in a hurry", 5, g.level)
+        t = run(g, w, t, 15f, frameMs = 10f)
+        assertEquals(4, g.level)
+        assertTrue(g.found)
+        assertEquals("the minute before made 5 home", 5, g.home)
+        t = run(g, w, t, 62f, frameMs = 10f)
+        assertEquals(3, g.level)
+        assertEquals(4, g.home)
+        run(g, w, t, 300f, frameMs = 10f)
+        assertEquals("all the way to the top", 0, g.level)
+        assertEquals(0, g.home)
+    }
+
+    @Test fun aLoadedUnitFindsItsHomeBelowTheGuess() {
+        val g = Governor(rules, maxLevel = 8, start = 1)
+        val w = FrameWindow(rules.windowS)
+        var t = run(g, w, 0, 5f, frameMs = 50f)
         val low = g.level
-        run(g, w, t, 60f, frameMs = 10f, thermal = Thermal.MODERATE)
-        assertEquals(low, g.level)
+        assertTrue("$low", low > 1)
+        t = run(g, w, t, 63f, frameMs = 30f)           // in the band: it holds here
+        assertEquals(g.level, g.home)
+        assertTrue(g.found)
+        assertTrue(g.home >= low)
+    }
+
+    @Test fun aUnitPinnedOnceGetsOneTry() {
+        val g = Governor(rules, maxLevel = 8, start = 3, triedBefore = true)
+        val w = FrameWindow(rules.windowS)
+        var t = run(g, w, 0, 62f, frameMs = 10f)
+        assertEquals("the try", 2, g.level)
+        t = run(g, w, t, 1f, frameMs = 50f)
+        t = run(g, w, t, 3f, frameMs = 10f)
+        assertEquals("too much: back", 3, g.level)
+        run(g, w, t, 62f, frameMs = 10f)
+        assertTrue(g.pinned)
+        assertEquals(3, g.level)
+    }
+
+    @Test fun theNotchTo60FpsNeedsHalfTheTime() {
+        val g = Governor(rules, maxLevel = 8, start = 1)
+        var t = 0L
+        // 15 ms: quick for 30 fps, too slow for 60
+        while (t < 120_000) { t += 33; g.sample(t, 15f, budget30, upBudgetMs = 1000f / 60) }
+        assertEquals(1, g.level)
+        while (t < 240_000) { t += 33; g.sample(t, 9f, budget30, upBudgetMs = 1000f / 60) }
+        assertEquals(0, g.level)
+    }
+
+    @Test fun whatWasLearnedIsKept() {
+        val l = Learned("fp").with(Surface.SIDE, Learned.At(5, 17, false)).with(Surface.SMALL, Learned.At(1, 9, true))
+        assertEquals(l, Learned.decode(l.encode()))
+        assertEquals(Learned.At(5, 17, false), l.at(Surface.FULL))
+        assertEquals(Learned.At(1, 9, true), l.at(Surface.SMALL))
+        assertNull(Learned.decode(null))
+        assertNull(Learned.decode("5"))
+        assertNull(Learned.decode("""{"fp":"x","full":{"of":3}}"""))
     }
 
     @Test fun threeSwingsPinTheLevel() {
@@ -213,9 +291,6 @@ class GovernorTest {
         assertEquals(1, g.level)
         run(g, w, t, 30f, frameMs = 80f)              // pinned: slow frames change nothing either
         assertEquals(1, g.level)
-        g.reset()
-        assertEquals(0, g.level)
-        assertFalse(g.pinned)
     }
 
     @Test fun aSmallerLadderCapsTheLevel() {
@@ -226,18 +301,19 @@ class GovernorTest {
     }
 
     @Test fun theLadderOrder() {
-        val high = Presets.parse(File("src/main/assets/carview/gfx.json").readText())[Preset.HIGH]
-        val n = Ladder.of(high, rules, Surface.FULL)
-        assertEquals(Ladder.Notch.FPS30, n.first())
-        assertEquals(Ladder.Notch.SHADOWS_BLOB, n.last())
-        assertEquals(listOf(Ladder.Notch.FPS30, Ladder.Notch.PLANAR_OFF, Ladder.Notch.AO_DOWN, Ladder.Notch.AO_DOWN, Ladder.Notch.SHADOWS_DOWN), n.take(5))
-        assertTrue(n.indexOf(Ladder.Notch.LIGHTS_DOWN) > n.indexOf(Ladder.Notch.SURFACE_DOWN))
-        assertEquals(4, n.count { it == Ladder.Notch.SCALE_DOWN })
-        assertEquals(5, Ladder.of(high, rules, Surface.SMALL).count { it == Ladder.Notch.SCALE_DOWN })
-        assertEquals(listOf(Ladder.Notch.SSR_OFF), Ladder.of(GfxParams(reflect = Reflect.SSR), rules, Surface.FULL).take(1))
-        // Ultra's own come first, one at a time
-        val ultra = Presets.parse(File("src/main/assets/carview/gfx.json").readText())[Preset.ULTRA]
-        assertEquals(listOf(Ladder.Notch.SSR_OFF, Ladder.Notch.RAY_OFF, Ladder.Notch.PLANAR_OFF), Ladder.of(ultra, rules, Surface.FULL).take(3))
+        val presets = Presets.parse(File("src/main/assets/carview/gfx.json").readText())
+        val high = presets[Preset.HIGH]
+        val w = Ladder.of(high, rules, Surface.FULL)
+        assertEquals(listOf(Ladder.Notch.FPS30, Ladder.Notch.PLANAR_OFF, Ladder.Notch.AO_DOWN, Ladder.Notch.SHADOWS_DOWN, Ladder.Notch.FINE_DOWN),
+            w.notches.take(w.mid))
+        assertEquals(Ladder.Notch.SHADOWS_BLOB, w.notches.last())
+        assertTrue(w.notches.indexOf(Ladder.Notch.LIGHTS_DOWN) > w.notches.indexOf(Ladder.Notch.SURFACE_DOWN))
+        assertEquals(4, w.notches.count { it == Ladder.Notch.SCALE_DOWN })
+        assertEquals(5, Ladder.of(high, rules, Surface.SMALL).notches.count { it == Ladder.Notch.SCALE_DOWN })
+        // «Середня» is a rung of the way from «Висока», to the last key (the mesh is not the governor's)
+        assertEquals(presets[Preset.MID].copy(detail = high.detail), Ladder.apply(high, w.mid, rules, Surface.FULL))
+        assertEquals(listOf(Preset.HIGH, Preset.HIGH, Preset.MID, Preset.MID, Preset.LOW),
+            listOf(0, w.mid - 1, w.mid, w.size - 1, w.size).map(w::presetAt))
     }
 
     @Test fun thermalStatusFromPowerManager() {

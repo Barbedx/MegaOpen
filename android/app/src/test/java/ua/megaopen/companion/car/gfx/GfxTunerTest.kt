@@ -4,12 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.megaopen.carview.gfx.Ao
 import ua.megaopen.carview.gfx.GfxConfig
+import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.GpuClass
+import ua.megaopen.carview.gfx.Learned
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Presets
 import ua.megaopen.carview.gfx.Scenes
 import ua.megaopen.carview.gfx.Surface
+import ua.megaopen.carview.gfx.Thermal
 import java.io.File
 
 /** The per-view governor path the `gfxLoad` extra drives: frames in, level and params out. */
@@ -30,24 +34,64 @@ class GfxTunerTest {
         return now
     }
 
+    private val mid = GfxTuner(presets, scenes).apply { update(auto) }.level
+
     @Test fun loadStepsDownAndBackUp() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
-        assertEquals(0, t.level)
-        var now = drive(t, 0, 10, 20f, 0)
-        assertEquals("no load: stays", 0, t.level)
-        now = drive(t, now, 5, 20f, 25)
+        assertEquals(Preset.MID, t.preset)
+        var now = drive(t, 0, 10, 26f, 0)
+        assertEquals("no load: stays", mid, t.level)
+        now = drive(t, now, 5, 26f, 25)
         val down = t.level
-        assertTrue("25 ms load steps down (level $down)", down >= 2)
-        assertTrue(t.params.scale < 1f || t.params.ao != presets[Preset.MID].ao)
+        assertTrue("25 ms load steps down (level $down)", down >= mid + 2)
         // load off: the window still holds loaded frames for its 2 s (one more notch may go), then one notch up per 20 s
         now = drive(t, now, 3, 20f, 0)
         val peak = t.level
         assertTrue(peak >= down)
         now = drive(t, now, 20, 20f, 0)
         assertEquals("first notch back within 23 s of the load going (2 s window + 20 s hold)", peak - 1, t.level)
-        drive(t, now, 20 * peak, 20f, 0)
-        assertEquals("all the way back", 0, t.level)
-        assertEquals(presets[Preset.MID].scale, t.params.scale, 0f)
+        drive(t, now, 20 * (peak - mid) - 20, 20f, 0)
+        assertEquals("all the way back", mid, t.level)
+        assertEquals(presets[Preset.MID], t.params)
+    }
+
+    /** What the owner asked of Auto: a quick unit gets «Висока» by itself, and has it at once the next time. */
+    @Test fun aQuickUnitClimbsAndRemembers() {
+        var kept: Learned.At? = null
+        val t = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        drive(t, 0, 60 * (mid + 2), 6f, 0)
+        assertEquals(0, t.level)
+        assertEquals(Preset.HIGH, t.preset)
+        assertEquals(60, t.params.fps)
+        kept = t.found
+        assertEquals(0, kept!!.level)
+        val next = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        assertEquals(0, next.level)
+        assertNull("nothing new found yet", next.found)
+        // pinned keys make another way down: the number means nothing there
+        val pinned = GfxTuner(presets, scenes) { kept }.apply { update(auto.copy(config = GfxConfig(over = GfxOver(ao = Ao.OFF)))) }
+        assertTrue(pinned.level > 0)
+    }
+
+    @Test fun severeHeatIsLowAndTheLevelComesBack() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        t.update(auto.copy(thermal = Thermal.SEVERE))
+        assertEquals(Preset.LOW, t.preset)
+        assertEquals(0, t.maxLevel)
+        assertEquals("the mesh stays: no rebuild on a hot unit", presets[Preset.MID].detail, t.params.detail)
+        t.update(auto)
+        assertEquals(mid, t.level)
+    }
+
+    @Test fun theSmallWindowHasItsOwnLevel() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        drive(t, 0, 6, 20f, 30)
+        val full = t.level
+        assertTrue(full > mid)
+        t.update(auto.copy(surface = Surface.SMALL))
+        assertEquals(0, t.level)
+        t.update(auto)
+        assertEquals("the big one kept its own", full, t.level)
     }
 
     @Test fun twoFpsStepsDownAndComesBack() {
@@ -57,10 +101,10 @@ class GfxTunerTest {
         fun slow(seconds: Int) = repeat(seconds) { now += 1000; if (t.frame(now, 500f)) t.update(auto) }
         slow(4)
         assertNull("never a p90 at this rate", t.p90())
-        assertEquals("the first notch within 4 s", 1, t.level)
+        assertEquals("the first notch within 4 s", mid + 1, t.level)
         slow(6)
         val down = t.level
-        assertTrue("keeps stepping (level $down)", down >= 3)
+        assertTrue("keeps stepping (level $down)", down >= mid + 3)
         // the frame rate recovers: 20 ms frames at the cap; the p90 is quick ~0.7 s in, one notch back 20 s later
         now = drive(t, now, 19, 20f, 0)
         assertEquals("not before 20 s", down, t.level)
@@ -79,9 +123,9 @@ class GfxTunerTest {
     @Test fun aNewConfigIsANewSession() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
         drive(t, 0, 6, 20f, 30)
-        assertTrue(t.level > 0)
+        assertTrue(t.level > mid)
         t.update(auto.copy(config = GfxConfig(scene = "studio", small = ua.megaopen.carview.gfx.Small.SAME)))
-        assertEquals(0, t.level)
+        assertEquals(mid, t.level)
     }
 
     @Test fun smallSurfaceTakesTheEcoCaps() {
@@ -107,7 +151,7 @@ class GfxTunerTest {
     @Test fun theLogLineStartsAsAgreed() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
         val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0, ua.megaopen.carview.gfx.Backend.GLES)
-        assertTrue(l, Regex("^gfx level=0/\\d+ fps=29/30 p90=- scale=1\\.00 thermal=none ").containsMatchIn(l))
+        assertTrue(l, Regex("^gfx level=5/\\d+ fps=29/30 p90=- scale=1\\.00 thermal=none ").containsMatchIn(l))
         assertTrue(l, l.contains(" backend=gles frameSource=gpu"))
     }
 

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** gfx-vectors.json through [Resolve] over the real gfx.json and scenes.json (the PC viewer runs the same file). */
+/** gfx-vectors.json through [Resolve] over the real gfx.json and scenes.json. */
 class ResolveTest {
     private val dir = File("src/main/assets/carview")
     private val presets = Presets.parse(dir.resolve("gfx.json").readText())
@@ -22,7 +22,7 @@ class ResolveTest {
             val cls = idOf<GpuClass>(c.optString("cls", "unknown")) ?: error("$name: cls")
             val surface = idOf<Surface>(c.optString("surface", "full")) ?: error("$name: surface")
             val thermal = idOf<Thermal>(c.optString("thermal", "none")) ?: error("$name: thermal")
-            val level = c.optInt("level", 0)
+            val level = if (c.has("level")) c.getInt("level") else null
             val night = c.optBoolean("night", false)
             val got = Resolve.resolve(presets, scenes, config, cls, surface, level, night, thermal)
             val want = c.getJSONObject("expect")
@@ -35,7 +35,7 @@ class ResolveTest {
             // the vector names every key: nothing of GfxParams goes unchecked
             assertEquals("$name: keys", g.keySet(), want.keySet())
             if (c.has("maxLevel"))
-                assertEquals("$name: maxLevel", c.getInt("maxLevel"), Resolve.maxLevel(presets, scenes, config, cls, surface, night, thermal))
+                assertEquals("$name: maxLevel", c.getInt("maxLevel"), Resolve.way(presets, scenes, config, cls, surface, night).size)
         }
     }
 
@@ -46,19 +46,20 @@ class ResolveTest {
     }
 
     @Test fun autoNeverReachesUltra() {
-        for (cls in GpuClass.entries) for (t in Thermal.entries)
-            assertTrue(Resolve.preset(presets, GfxConfig(), cls, t) != Preset.ULTRA)
+        for (cls in GpuClass.entries) for (t in Thermal.entries) for (l in listOf(null, 0, 5, 99))
+            assertTrue(Resolve.preset(presets, scenes, GfxConfig(), cls, Surface.FULL, l, t) != Preset.ULTRA)
     }
 
     @Test fun everyLevelIsInRangeAndOnlyLowers() {
         for (cls in GpuClass.entries) for (s in Surface.entries) {
-            val max = Resolve.maxLevel(presets, scenes, GfxConfig(), cls, s)
+            val max = Resolve.way(presets, scenes, GfxConfig(), cls, s).size
             var prev = Resolve.resolve(presets, scenes, GfxConfig(), cls, s, 0)
             for (l in 1..max + 2) {
                 val p = Resolve.resolve(presets, scenes, GfxConfig(), cls, s, l)
                 assertEquals(p, p.clamped())
                 assertTrue("$cls $s $l", p.fps <= prev.fps && p.scale <= prev.scale && p.ao <= prev.ao && p.shadows <= prev.shadows &&
-                    p.reflect <= prev.reflect && p.bloom <= prev.bloom)
+                    p.reflect <= prev.reflect && p.bloom <= prev.bloom && p.noise <= prev.noise && p.sss <= prev.sss)
+                assertEquals("no notch loads another mesh", prev.detail, p.detail)
                 if (l > max) assertEquals("$cls $s past the bottom", prev, p)
                 prev = p
             }

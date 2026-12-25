@@ -24,9 +24,9 @@ import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.GpuClass
+import ua.megaopen.carview.gfx.Learned
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Presets
-import ua.megaopen.carview.gfx.Resolve
 import ua.megaopen.carview.gfx.Scenes
 import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.carview.gfx.Thermal
@@ -77,6 +77,14 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             field = n
         }
 
+    private val fingerprint = Build.FINGERPRINT.orEmpty()
+
+    /** What «Авто» found on this unit (Settings.gfxAuto, of this system build). */
+    private var auto = Learned(fingerprint)
+
+    /** The level that held on this kind of surface; null: nothing found yet. */
+    fun autoAt(s: Surface): Learned.At? = auto.at(s)
+
     private val cls: GpuClass get() = _deviceClass.value?.cls ?: GpuClass.UNKNOWN
 
     /**
@@ -85,7 +93,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
      * when the view is gone for good.
      */
     inner class View internal constructor(val name: String, surface: Surface) {
-        internal val tuner = GfxTuner(presets, scenes)
+        internal val tuner = GfxTuner(presets, scenes) { autoAt(it) }
         internal var fpsNow = 0
         internal var lastLog: Long? = null
         internal var drawnOn = surface
@@ -168,10 +176,10 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
     init {
         val s = graph.scope
         s.launch {
-            graph.settings.values.filter { it.loaded }.map { it.gfx to it.gfxClass }.distinctUntilChanged().collect { (g, c) ->
+            graph.settings.values.filter { it.loaded }.map { Triple(it.gfx, it.gfxClass, it.gfxAuto) }.distinctUntilChanged().collect { (g, c, a) ->
+                auto = a?.takeIf { it.fingerprint == fingerprint } ?: Learned(fingerprint)
                 config = g
-                val fp = Build.FINGERPRINT.orEmpty()
-                if (c != null && c.validFor(fp)) _deviceClass.value = c else probe(fp)
+                if (c != null && c.validFor(fingerprint)) _deviceClass.value = c else probe(fingerprint)
                 refreshAll()
             }
         }
@@ -234,6 +242,18 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         v.drawnOn = on
         if (v.tuner.update(GfxTuner.Inputs(v.config, cls, on, _night.value, _thermal.value))) v.onParams?.invoke(v.tuner.params)
         publish(v, live)
+        learn(v)
+    }
+
+    /** Keeps what the view's governor found, once it differs from what is stored. The test's runs teach nothing. */
+    private fun learn(v: View) {
+        val at = v.tuner.found ?: return
+        val s = v.tuner.surface
+        if (v.forced != null || at == auto.at(s)) return
+        note("gfx auto ${if (s == Surface.SMALL) "small" else "full"}: holds ${at.level}/${at.of} (${v.tuner.preset.id})${if (at.pinned) ", pinned" else ""}")
+        auto = auto.with(s, at)
+        val now = auto
+        graph.scope.launch { graph.settings.setGfxAuto(now) }
     }
 
     /**
@@ -270,7 +290,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         val f = nowBy.getValue(v.surface)
         // another live view already speaks for this surface
         if (v !in live && live.any { it.surface == v.surface }) return
-        f.value = Now(v.tuner.params, Resolve.preset(presets, v.config, cls, _thermal.value), cls, v.tuner.level,
+        f.value = Now(v.tuner.params, v.tuner.preset, cls, v.tuner.level,
             v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.lastMs, v.name, v.backend)
     }
 
@@ -287,8 +307,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
         val lines = ArrayList<String>()
         val now = now()
         for (v in views) if (now - v.tuner.lastFrameAt < LOG_MS) {
-            val preset = Resolve.preset(presets, v.config, cls, _thermal.value)
-            val line = GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, preset, loadMs, v.backend)
+            val line = GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, v.tuner.preset, loadMs, v.backend)
             Log.i(TAG, line)
             if (v.tuner.live(now) && GfxTuner.logDue(now, v.lastLog)) {
                 v.lastLog = now

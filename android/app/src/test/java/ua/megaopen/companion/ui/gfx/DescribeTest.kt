@@ -32,7 +32,7 @@ class DescribeTest {
     private val scenes = Scenes.parse(dir.resolve("scenes.json").readText())
 
     private fun params(c: GfxConfig, cls: GpuClass = GpuClass.UNKNOWN, surface: Surface = Surface.FULL, thermal: Thermal = Thermal.NONE) =
-        Resolve.resolve(presets, scenes, c, cls, surface, 0, false, thermal)
+        Resolve.resolve(presets, scenes, c, cls, surface, null, false, thermal)
 
     @Test fun highIsTheReferenceLine() {
         val d = describe(params(GfxConfig(preset = Preset.HIGH)), ModelInfo(148_000))
@@ -82,7 +82,7 @@ class DescribeTest {
         val auto = describe(params(GfxConfig(preset = Preset.AUTO), GpuClass.B), null)
         val high = describe(params(GfxConfig(preset = Preset.HIGH), GpuClass.B), null)
         assertEquals(high, auto)
-        assertEquals(Preset.HIGH, Resolve.preset(presets, GfxConfig(), GpuClass.B))
+        assertEquals(Preset.HIGH, Resolve.preset(presets, scenes, GfxConfig(), GpuClass.B))
     }
 
     @Test fun pinnedKeysShowInTheLine() {

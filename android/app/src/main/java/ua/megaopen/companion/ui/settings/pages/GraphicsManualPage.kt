@@ -12,6 +12,7 @@ import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Ao
 import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.Fog
+import ua.megaopen.carview.gfx.Detail
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.Ibl
 import ua.megaopen.carview.gfx.Lamps
@@ -29,6 +30,7 @@ import ua.megaopen.companion.ui.gfx.GfxStatusLine
 import ua.megaopen.companion.ui.gfx.aaName
 import ua.megaopen.companion.ui.gfx.aoName
 import ua.megaopen.companion.ui.gfx.descLine
+import ua.megaopen.companion.ui.gfx.detailName
 import ua.megaopen.companion.ui.gfx.describe
 import ua.megaopen.companion.ui.gfx.editGfx
 import ua.megaopen.companion.ui.gfx.effectName
@@ -55,7 +57,7 @@ import ua.megaopen.companion.ui.gfx.toneName
 fun GraphicsManualPage(graph: AppGraph) {
     val s by graph.settings.values.collectAsStateWithLifecycle()
     val now = rememberGfxNow(graph)
-    val model = rememberModelInfo(s.car.body)
+    val model = rememberModelInfo(s.car.body, now?.params?.detail ?: Detail.MID)
     val o = s.gfx.over
     val set = { f: (GfxOver) -> GfxOver -> graph.editGfx { it.copy(over = f(it.over)) } }
 
@@ -80,6 +82,7 @@ fun GraphicsManualPage(graph: AppGraph) {
             PinRow(stringResource(R.string.gfx_k_ev), listOf(-2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f), o.ev, b.ev, { evName(it) }) { v ->
                 set { it.copy(ev = v) }
             }
+            PinRow(stringResource(R.string.gfx_k_detail), Detail.entries, o.detail, b.detail, { detailName(it) }) { v -> set { it.copy(detail = v) } }
             GroupTitle(R.string.gfx_g_light)
             PinRow(stringResource(R.string.gfx_k_shadows), Shadows.entries, o.shadows, b.shadows, { shadowsName(it) }) { v ->
                 set { it.copy(shadows = v) }

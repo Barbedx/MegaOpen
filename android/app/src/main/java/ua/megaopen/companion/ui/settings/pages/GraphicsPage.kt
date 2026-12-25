@@ -17,6 +17,7 @@ import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Small
+import ua.megaopen.carview.gfx.Detail
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.ui.Dimens
@@ -55,7 +56,7 @@ fun GraphicsPage(graph: AppGraph) {
     val nav = LocalNav.current
     val now = rememberGfxNow(graph)
     val tables = rememberGfxTables()
-    val model = rememberModelInfo(s.car.body)
+    val model = rememberModelInfo(s.car.body, now?.params?.detail ?: Detail.MID)
     val c = s.gfx
 
     SettingsColumn {

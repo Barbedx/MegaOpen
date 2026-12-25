@@ -3,13 +3,13 @@
   "_doc": "docs/design/companion-graphics.md §2.2, §3. Read by Kotlin (carview/gfx/Presets.kt) and the PC viewer; gfx-vectors.json checks both. tone and ev are not a preset's: they come from the scene and the user.",
   "presets": {
     "low":   { "scale": 0.75, "fps": 30, "aa": "fxaa",     "shadows": "blob", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "off",  "bloom": 0,    "reflect": "off",   "ibl": "low",
-               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "on", "fog": "simple", "lamps": "simple" },
+               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "on", "fog": "simple", "lamps": "simple", "detail": "mid" },
     "mid":   { "scale": 1.0,  "fps": 30, "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low",  "bloom": 0.12, "reflect": "floor", "ibl": "high",
-               "noise": "low", "normal": "on", "rough": "on", "sss": "off", "caustics": "on", "rim": "on", "fog": "cones", "lamps": "full" },
+               "noise": "low", "normal": "on", "rough": "on", "sss": "off", "caustics": "on", "rim": "on", "fog": "cones", "lamps": "full", "detail": "mid" },
     "high":  { "scale": 1.0,  "fps": 60, "aa": "adaptive", "shadows": "soft", "shadowRes": 2048, "shadowSoft": 0.5, "ao": "high", "bloom": 0.12, "reflect": "planar", "ibl": "high",
-               "noise": "high", "normal": "on", "rough": "on", "sss": "on", "caustics": "on", "rim": "on", "fog": "cones", "lamps": "full" },
+               "noise": "high", "normal": "on", "rough": "on", "sss": "on", "caustics": "on", "rim": "on", "fog": "cones", "lamps": "full", "detail": "full" },
     "ultra": { "scale": 2.0,  "fps": 30, "aa": "taa",      "shadows": "soft", "shadowRes": 4096, "shadowSoft": 0.5, "ao": "high", "bloom": 0.15, "reflect": "ssr",   "ibl": "high",
-               "noise": "high", "normal": "on", "rough": "on", "sss": "on", "caustics": "on", "rim": "on", "fog": "ray", "lamps": "full" }
+               "noise": "high", "normal": "on", "rough": "on", "sss": "on", "caustics": "on", "rim": "on", "fog": "ray", "lamps": "full", "detail": "full" }
   },
   "eco": { "_doc": "Surface small with \"small\":\"eco\": caps, never raises. MSAA stays (few pixels).",
     "fps": 30, "reflect": "floor", "ao": "off", "shadows": "hard", "shadowRes": 1024, "ibl": "low",
@@ -25,11 +25,11 @@
     ]
   },
   "governor": {
-    "_doc": "Down: p90 over downOver x budget for downHoldS. Up: p90 under upUnder x budget for upHoldS, thermal below moderate, at most one step up per upEveryS. swingsToPin down-then-up reversals pin the level for the session. p90 over the last windowS of drawn frames.",
-    "windowS": 2, "downOver": 1.25, "downHoldS": 2, "upUnder": 0.7, "upHoldS": 20, "upEveryS": 20, "swingsToPin": 3,
+    "_doc": "Down: p90 over downOver x budget for downHoldS. Up: p90 under upUnder x the next notch's budget for upHoldS back to the level known to hold (home), homeHoldS past it. swingsToPin down-then-up reversals pin the level for the session. homeHoldS of drawing on one level makes it home (remembered). Hot (thermal moderate and up): one notch down at once and one every heatEveryS, given back one per upHoldS when it is cool again. p90 over the last windowS of drawn frames.",
+    "windowS": 2, "downOver": 1.25, "downHoldS": 2, "upUnder": 0.7, "upHoldS": 20, "swingsToPin": 3, "homeHoldS": 60, "heatEveryS": 60,
     "scaleStep": 0.1, "scaleFloor": 0.6, "scaleFloorSmall": 0.5
   },
-  "thermal": { "_doc": "moderate: Auto's ceiling one preset lower; severe: low and severeFps, even by hand; critical: criticalFps.",
+  "thermal": { "_doc": "moderate: Auto gives a notch a minute (governor); severe: low and severeFps, even by hand; critical: criticalFps.",
     "severeFps": 30, "criticalFps": 15 },
   "fallback": {
     "_doc": "The three.js viewer (§1.2's spare path): a value with no counterpart there becomes this.",

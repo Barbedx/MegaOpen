@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Ao
 import ua.megaopen.carview.gfx.Backend
+import ua.megaopen.carview.gfx.Detail
 import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxConfig
@@ -161,6 +162,9 @@ fun effectName(e: Effect): String = stringResource(when (e) {
 
 @Composable
 fun iblName(i: Ibl): String = stringResource(R.string.gfx_v_px, i.px.toString())
+
+@Composable
+fun detailName(d: Detail): String = stringResource(if (d == Detail.FULL) R.string.gfx_v_detail_full else R.string.gfx_v_detail_mid)
 
 @Composable
 fun pctName(f: Float): String = stringResource(R.string.gfx_v_pct, (f * 100).roundToInt().toString())

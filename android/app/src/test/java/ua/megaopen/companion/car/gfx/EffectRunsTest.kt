@@ -11,16 +11,18 @@ import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Thermal
 
 class EffectRunsTest {
-    @Test fun onePairPerReadyEffectFromTheSameBase() {
+    @Test fun onePairPerEffectFromTheSameBaseInItsScene() {
         val params = GfxParams(fps = 60, scale = 0.75f, ev = -0.5f, backend = Backend.VULKAN, shadowRes = 2048)
-        val base = params.copy(fps = 30, scale = 2f, scene = "dusk")
+        val ids = ua.megaopen.carview.gfx.Scenes.parse(java.io.File("../carview/src/main/assets/carview/scenes.json").readText()).ids
         val pairs = effectRuns(params)
-        assertEquals(Effect.READY, pairs.map { it.effect })
-        for ((effect, off, on) in pairs) {
+        assertEquals(Effect.entries, pairs.map { it.effect })
+        for ((effect, off, on, shot) in pairs) {
+            val base = params.copy(fps = 30, scale = 2f, shadowSoft = 1f, scene = shot.scene)
+            assertTrue(shot.scene, shot.scene in ids)
             assertFalse(effect.id, off == on)
             for (c in listOf(off, on)) {
                 assertEquals(Preset.MID, c.preset)
-                assertEquals("dusk", c.scene)
+                assertEquals(shot.scene, c.scene)
                 assertEquals(params.backend, c.backend)
                 val actual = c.over.on(GfxParams(scene = c.scene, backend = c.backend))
                 assertEquals(if (c == off) effect.without(base) else effect.with(base), actual)

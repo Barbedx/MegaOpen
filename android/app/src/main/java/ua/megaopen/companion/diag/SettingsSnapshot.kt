@@ -108,6 +108,7 @@ class SettingsSnapshot(
         val c = s.gfxClass
         log.say(if (c == null) "settings gfx class=unknown (not measured)"
             else "settings gfx class=${c.cls.id} gl=\"${cut(c.renderer)}\"${if (c.validFor(android.os.Build.FINGERPRINT.orEmpty())) "" else " (another build: measured again)"}")
+        log.say("settings gfx auto=${s.gfxAuto?.let { listOf(it.full, it.small).joinToString(" ") { a -> if (a == null) "-" else "${a.level}/${a.of}${if (a.pinned) "(pinned)" else ""}" } } ?: "none"}")
         val f = GfxTest.latest(ctx)
         val r = try { if (f.exists()) JSONObject(f.readText()) else null } catch (_: Exception) { null }
         if (r == null) { log.say("settings gfx test: none"); return }

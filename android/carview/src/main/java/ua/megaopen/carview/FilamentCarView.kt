@@ -52,13 +52,14 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     /**
      * The graphics of this view ([ua.megaopen.carview.gfx.Resolve]); the default is «Середня» in
-     * the studio. Live, no rebuild, except a new [GfxParams.backend]: that builds the scene again.
+     * the studio. Live, no rebuild, except a new [GfxParams.backend] or another mesh
+     * ([GfxParams.detail]): that builds the scene again.
      */
     var gfx: GfxParams = GfxParams()
         set(value) {
             val v = debugGfx(value)
             if (v == field) return
-            val rebuild = v.backend != field.backend && scene != null
+            val rebuild = scene != null && (v.backend != field.backend || model.file(v.detail) != model.file(field.detail))
             field = v
             still = Still.NONE
             if (rebuild) reload() else scene?.apply(v)
@@ -150,6 +151,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var still = Still.NONE
     /** Frames drawn since the last motion (the settle log). */
     private var settled = 0
+    /** Since when the car stands and no finger was on it, ms (elapsed time); [idleFps]. */
+    private var quietSince = android.os.SystemClock.elapsedRealtime()
     private var fence: Fence? = null
     private var fenceFromNs = 0L
 
@@ -182,6 +185,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     fun set(s: CarState) {
         if (s == state) return
         state = s
+        if (s.speedKmh > 1f) quietSince = android.os.SystemClock.elapsedRealtime()
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) wake() else post { wake() }
     }
 
@@ -284,7 +288,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 Log.w(TAG, "vulkan: engine came up on ${engine.backend}, gles"); engine.destroy()
             } else if (engine != null) {
                 try {
-                    return CarScene(context.assets, model, def, engine).also { setUp(it, Backend.VULKAN) }
+                    return CarScene(context.assets, model, model.file(gfx.detail), def, engine).also { setUp(it, Backend.VULKAN) }
                 } catch (e: Throwable) {
                     Log.w(TAG, "vulkan: scene failed (${e.message}), gles")
                     runCatching { engine.destroy() }
@@ -292,7 +296,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             }
             vulkanFailed = true
         }
-        return CarScene(context.assets, model, def, engine(Backend.GLES)).also { setUp(it, Backend.GLES) }
+        return CarScene(context.assets, model, model.file(gfx.detail), def, engine(Backend.GLES)).also { setUp(it, Backend.GLES) }
     }
 
     private fun engine(b: Backend): Engine {
@@ -348,7 +352,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     private fun tail(n: Int) = if (gfx.aa == Aa.TAA || extra?.params?.any { it.aa == Aa.TAA } == true) TAA_SETTLE_FRAMES else n
 
     /** The frame cap: [GfxParams.fps], the highest of the extra views' too. */
-    private fun fpsCap() = maxOf(gfx.fps, extra?.params?.maxOfOrNull { it.fps } ?: 0)
+    private fun fpsCap() = idleFps(maxOf(gfx.fps, extra?.params?.maxOfOrNull { it.fps } ?: 0),
+        if (state.speedKmh > 1f) 0L else android.os.SystemClock.elapsedRealtime() - quietSince)
 
     // --- the loop ---
     private val frame = object : Choreographer.FrameCallback {
@@ -463,6 +468,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        quietSince = android.os.SystemClock.elapsedRealtime()
         scale.onTouchEvent(e)
         gestures.onTouchEvent(e)
         return true

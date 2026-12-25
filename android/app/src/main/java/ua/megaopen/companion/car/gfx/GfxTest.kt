@@ -25,7 +25,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import ua.megaopen.carview.CarState
 import ua.megaopen.carview.FilamentCarView
-import ua.megaopen.carview.Lamps
 import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.Preset
@@ -40,7 +39,7 @@ import kotlin.coroutines.resume
 
 /**
  * Service › «Тест графіки» (docs/design/companion-graphics.md §7, «Тест графіки на пристрої»):
- * the demo drive through every preset × scene or each effect off and on at dusk (a wet floor, a low sun, light enough to see each).
+ * the demo drive through every preset × scene or each effect off and on, each in the scene and from the side where it shows ([shotOf]).
  *
  * - pictures: PNGs in `Pictures/MegaOpen/gfx/<stamp>/` (API 29+; older: the app's Pictures);
  * - the report: `Download/MegaOpen/gfx/gfx-report-<stamp>.json` (API 29+; older: beside the
@@ -103,7 +102,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
         val total = if (effects) pairs.size * 2 else presets.size * scenes.size
         val rows = JSONArray()
         val picks = ArrayList<Pair<String, ByteArray>>()
-        val parked = CarState(lamps = Lamps(dipped = true))
+        var parked = CarState()
         var index = 0
 
         suspend fun measure(config: GfxConfig, name: String, effect: Effect? = null): Pair<Run, Bitmap?> {
@@ -148,7 +147,9 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
         view.keepScreenOn = true
         try {
             if (effects) {
-                for ((effect, off, on) in pairs) {
+                for ((effect, off, on, shot) in pairs) {
+                    parked = CarState(lamps = shot.lamps)
+                    view.lookFrom(shot.yaw, shot.pitch, shot.dist)
                     val (a, first) = measure(off, "${effect.id}_off", effect)
                     val (b, second) = measure(on, "${effect.id}_on", effect)
                     val share = if (first != null && second != null && first.width == second.width && first.height == second.height)
@@ -181,6 +182,7 @@ class GfxTest(private val ctx: Context, private val ctl: GfxController, private 
             handle.force(null)
             view.keepScreenOn = false
             view.set(CarState())
+            view.resetView()
             if (!done) withContext(NonCancellable) {
                 note("gfx test: stopped, ${rows.length()} row(s) measured ($stamp)")
                 if (rows.length() > 0) {

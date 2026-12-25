@@ -62,6 +62,7 @@ import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GpuClass
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Resolve
+import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
 import ua.megaopen.companion.car.CarLook
@@ -106,8 +107,10 @@ private fun ColumnScope.CompareBody(graph: AppGraph, stored: GfxConfig, look: Ca
 
     var a by remember { mutableStateOf(CompareChoice.of(stored)) }
     var b by remember { mutableStateOf(CompareChoice.next(a, gfx.scenes, night)) }
-    val pa = remember(a, stored, cls, night, thermal) { Compare.tileParams(gfx.presets, gfx.scenes, stored, a, cls, night, thermal) }
-    val pb = remember(b, stored, cls, night, thermal) { Compare.tileParams(gfx.presets, gfx.scenes, stored, b, cls, night, thermal) }
+    // what «Авто» found on this unit
+    val held = gfx.autoAt(Surface.TILE)?.level
+    val pa = remember(a, stored, cls, night, thermal, held) { Compare.tileParams(gfx.presets, gfx.scenes, stored, a, cls, night, thermal, held) }
+    val pb = remember(b, stored, cls, night, thermal, held) { Compare.tileParams(gfx.presets, gfx.scenes, stored, b, cls, night, thermal, held) }
     var fps by remember { mutableIntStateOf(0) }
     var view by remember { mutableStateOf<CompareView?>(null) }
 
@@ -159,7 +162,7 @@ private fun ColumnScope.CompareBody(graph: AppGraph, stored: GfxConfig, look: Ca
     }
     val captions = @Composable { m: Modifier ->
         Row(m.padding(vertical = Dimens.Gap), horizontalArrangement = Arrangement.spacedBy(Dimens.Pad)) {
-            val drawn = { c: CompareChoice -> Resolve.preset(gfx.presets, c.config(stored), cls, thermal) }
+            val drawn = { c: CompareChoice -> Resolve.preset(gfx.presets, gfx.scenes, c.config(stored), cls, Surface.TILE, held, thermal) }
             TileCaption(stringResource(R.string.gfx_cmp_a), a, stored, drawn(a), fps, Modifier.weight(1f)) { applyChoice(a) }
             TileCaption(stringResource(R.string.gfx_cmp_b), b, stored, drawn(b), fps, Modifier.weight(1f)) { applyChoice(b) }
         }

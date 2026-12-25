@@ -164,3 +164,14 @@ class Orbit(private val homeYaw: Float = 310f, private val homePitch: Float = 7.
         )
     }
 }
+
+/** Below this a picture that moves by itself (rain, water) no longer looks smooth, above it nobody watches a parked car that closely. */
+private const val IDLE_FPS = 20
+private const val IDLE_AFTER_MS = 60_000L
+
+/**
+ * The frame cap of a car standing untouched for [quietMs]: a still scene sleeps anyway, one that
+ * moves by itself would draw at the full cap for hours. Most head units report no heat, so the
+ * governor cannot know; this holds for every preset.
+ */
+internal fun idleFps(cap: Int, quietMs: Long): Int = if (quietMs >= IDLE_AFTER_MS) minOf(cap, IDLE_FPS) else cap

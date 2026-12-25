@@ -17,6 +17,7 @@ import ua.megaopen.carview.gfx.DeviceClass
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.GpuClass
+import ua.megaopen.carview.gfx.Learned
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Small
 import ua.megaopen.carview.gfx.Tone
@@ -96,9 +97,9 @@ class SettingsFileTest {
     }
 
     @Test fun deviceKeysAreNotInTheFile() {
-        val dev = base.copy(installedTag = "v1.20.6", pendingTag = "v1.21.0-rc1", gfxClass = DeviceClass.Stored(GpuClass.C, "fp1", "Mali-G52"))
+        val dev = base.copy(installedTag = "v1.20.6", pendingTag = "v1.21.0-rc1", gfxClass = DeviceClass.Stored(GpuClass.C, "fp1", "Mali-G52"), gfxAuto = Learned("fp1", Learned.At(5, 17, false)))
         val text = SettingsFile.encode(dev)
-        for (k in SettingsFile.DEVICE_KEYS + listOf("gfxClass", "loaded")) assertFalse(k, keysOf(JSONObject(text)).contains(k))
+        for (k in SettingsFile.DEVICE_KEYS + listOf("gfxClass", "gfxAuto", "loaded")) assertFalse(k, keysOf(JSONObject(text)).contains(k))
         for (s in listOf("v1.20.6", "v1.21.0-rc1", "Mali-G52")) assertFalse(s, text.contains(s))
         assertEquals(text, SettingsFile.encode(base))                 // the device's keys change nothing in the file
         // and taking a file keeps this device's own values

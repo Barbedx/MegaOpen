@@ -27,7 +27,7 @@ class CompareTest {
 
     @Test fun gridIsEveryScenebyEveryPreset() {
         val cells = Compare.cells(scenes)
-        assertEquals(24, cells.size)   // 6 scenes × 4 presets (§4)
+        assertEquals(scenes.ids.size * 4, cells.size)   // every scene × 4 presets (§4)
         assertEquals(cells.size, cells.toSet().size)
         assertTrue(cells.none { it.preset == Preset.AUTO })
         assertEquals(scenes.ids, cells.map { it.scene }.distinct())

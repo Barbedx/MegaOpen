@@ -8,6 +8,12 @@ import org.junit.Test
 import kotlin.math.abs
 
 class MotionTest {
+    @Test fun aParkedLivingSceneSlowsDown() {
+        assertEquals(60, idleFps(60, 59_999))
+        assertEquals(20, idleFps(60, 60_000))
+        assertEquals(15, idleFps(15, 600_000))
+    }
+
     @Test fun easingFollowsElapsedTimeAndLandsExactly() {
         val one = Motion.ease(10f, -10f, 0.25f, 0.25f, 0.02f)
         assertEquals(-2.642411f, one, 1e-5f)

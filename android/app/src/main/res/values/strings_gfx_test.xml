@@ -2,7 +2,7 @@
 <!-- Service › Graphics test (car/gfx/GfxTest.kt). -->
 <resources>
     <string name="gfxtest_page">Graphics test</string>
-    <string name="gfxtest_note">The demo runs each preset and scene for 10 s or compares each effect at dusk for 4 s off and 4 s on. The Cloud gets the report and one picture per preset or both pictures per effect. Stay on this page: leaving stops the test (what it measured is kept).</string>
+    <string name="gfxtest_note">The demo runs each preset and scene for 10 s or compares each effect for 4 s off and 4 s on, in the scene where it shows best. The Cloud gets the report and one picture per preset or both pictures per effect. Stay on this page: leaving stops the test (what it measured is kept).</string>
     <string name="gfxtest_device">Class %1$s · %2$s</string>
     <string name="gfxtest_device_unknown">Class not measured yet</string>
     <string name="gfxtest_presets">Presets and scenes</string>

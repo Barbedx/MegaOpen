@@ -27,7 +27,7 @@
     <string name="gfx_class_unknown">невідомий</string>
     <string name="gfx_auto_heat">Нагрів: %1$s</string>
     <string name="gfx_heat_light">теплий</string>
-    <string name="gfx_heat_moderate">гріється, на пресет нижче</string>
+    <string name="gfx_heat_moderate">гріється, якість знижується</string>
     <string name="gfx_heat_severe">гарячий, Низька і 30 FPS</string>
     <string name="gfx_heat_critical">перегрів, 15 FPS</string>
     <string name="gfx_scene">Сцена</string>
@@ -53,6 +53,9 @@
     <string name="gfx_from_preset">Пресет: %1$s</string>
     <string name="gfx_k_scale">Роздільність</string>
     <string name="gfx_k_fps">Частота кадрів</string>
+    <string name="gfx_k_detail">Модель авто</string>
+    <string name="gfx_v_detail_full">Повна</string>
+    <string name="gfx_v_detail_mid">Полегшена</string>
     <string name="gfx_k_aa">Згладжування</string>
     <string name="gfx_k_shadows">Тіні</string>
     <string name="gfx_k_shadow_res">Карта тіней</string>

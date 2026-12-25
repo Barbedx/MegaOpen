@@ -35,6 +35,8 @@ internal class CarScene(
     private val assets: AssetManager,
     /** The model shown (a compare tile's thumbnail camera aims at its centre). */
     internal val model: CarModel,
+    /** The .glb of it that is drawn ([CarModel.file]). */
+    file: String,
     sceneDef: SceneDef,
     /** Made by FilamentCarView (the backend, the Vulkan -> GLES fallback); destroyed here. */
     val engine: Engine,
@@ -114,9 +116,9 @@ internal class CarScene(
 
     init {
         Ground.prepare()
-        val glb = bytes(model.car)
+        val glb = bytes(file)
         val two = arrayOfNulls<FilamentInstance>(2)
-        asset = loader.createInstancedAsset(glb, two) ?: throw IllegalStateException("cannot load ${model.car}")
+        asset = loader.createInstancedAsset(glb, two) ?: throw IllegalStateException("cannot load $file")
         loaded(asset)
         car = Body(asset, two[0]!!); mirror = Body(asset, two[1]!!)
         body = CarBody(engine, assets, GltfMaterial.read(glb), model.paint)

@@ -92,6 +92,7 @@ data class GfxOver(
     val rim: Switch? = null,
     val fog: Fog? = null,
     val lamps: Lamps? = null,
+    val detail: Detail? = null,
 ) {
     fun isEmpty(): Boolean = this == GfxOver()
 
@@ -102,7 +103,7 @@ data class GfxOver(
         bloom = bloom ?: p.bloom, tone = tone ?: p.tone, ev = ev ?: p.ev, reflect = reflect ?: p.reflect, ibl = ibl ?: p.ibl,
         noise = noise ?: p.noise, normal = normal ?: p.normal, rough = rough ?: p.rough, sss = sss ?: p.sss,
         caustics = caustics ?: p.caustics, rim = rim ?: p.rim, fog = fog ?: p.fog,
-        lamps = lamps ?: p.lamps,
+        lamps = lamps ?: p.lamps, detail = detail ?: p.detail,
     )
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -113,7 +114,7 @@ data class GfxOver(
         reflect?.let { put("reflect", it.id) }; ibl?.let { put("ibl", it.id) }
         noise?.let { put("noise", it.id) }; normal?.let { put("normal", it.id) }; rough?.let { put("rough", it.id) }
         sss?.let { put("sss", it.id) }; caustics?.let { put("caustics", it.id) }; rim?.let { put("rim", it.id) }; fog?.let { put("fog", it.id) }
-        lamps?.let { put("lamps", it.id) }
+        lamps?.let { put("lamps", it.id) }; detail?.let { put("detail", it.id) }
     }
 
     companion object {
@@ -138,6 +139,7 @@ data class GfxOver(
             rim = idOf<Switch>(o.str("rim")),
             fog = idOf<Fog>(o.str("fog")),
             lamps = idOf<Lamps>(o.str("lamps")),
+            detail = idOf<Detail>(o.str("detail")),
         )
 
         private fun JSONObject.num(k: String): Double? = (opt(k) as? Number)?.toDouble()?.takeIf { it.isFinite() }

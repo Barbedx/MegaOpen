@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The twelve effects (#650): each switches its own keys and nothing else, and none is claimed before it is drawn. */
+/** The twelve effects (#650): each switches its own keys and nothing else. */
 class EffectTest {
     private val presets = Presets.parse(File("src/main/assets/carview/gfx.json").readText())
     private val bases = Preset.entries.filter { it != Preset.AUTO }.map { presets[it] }
@@ -24,11 +24,7 @@ class EffectTest {
         }
     }
 
-    @Test fun anEffectNotDrawnYetIsOffInEveryPreset() {
-        for (e in Effect.entries) if (!e.ready) for (p in bases) assertEquals("${e.id}: claimed", p, e.without(p))
-    }
-
-    @Test fun everyReadyEffectIsInSomePreset() {
-        for (e in Effect.READY) assertTrue("${e.id}: in no preset", bases.any { e.without(it) != it })
+    @Test fun everyEffectIsInSomePreset() {
+        for (e in Effect.entries) assertTrue("${e.id}: in no preset", bases.any { e.without(it) != it })
     }
 }
