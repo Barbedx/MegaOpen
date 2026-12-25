@@ -23,6 +23,12 @@ import ua.megaopen.carview.gfx.Backend
 import ua.megaopen.carview.gfx.GfxParams
 import kotlin.math.pow
 
+/** Frames drawn after a new surface or size: the first few can land before the TextureView shows them. */
+private const val SETTLE_FRAMES = 30
+
+/** Frames drawn after the last motion with TAA, so its history settles (§2.2); 2 otherwise. */
+private const val TAA_SETTLE_FRAMES = 8
+
 /**
  * The 3D car, on Filament. No data source of its own: the host calls [set] with a
  * [CarState] whenever it has news, from any source. Overlays (icons, figures)
@@ -33,15 +39,9 @@ import kotlin.math.pow
  *     car.paint(Color.rgb(32, 64, 122), Finish.METALLIC)
  *     car.gfx = Resolve.resolve(presets, scenes, config, cls, Surface.FULL)   // graphics (carview/gfx)
  *
- * Renders only while something moves (speed, a door, a blink, a finger), at
- * most [GfxParams.fps] frames a second; still frames cost nothing.
+ * Draws at most [GfxParams.fps] frames a second. Once motion and AA settle and
+ * pending work finishes, the view stops requesting display callbacks until a change.
  */
-/** Frames drawn after a new surface or size: the first few can land before the TextureView shows them. */
-private const val SETTLE_FRAMES = 30
-
-/** Frames drawn after the last motion with TAA, so its history settles (§2.2); 2 otherwise. */
-private const val TAA_SETTLE_FRAMES = 8
-
 class FilamentCarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
     /** Only the car, on a transparent background (no road, sky or fog): set before the view is attached. */
@@ -112,6 +112,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         fun resize(sc: CarScene, w: Int, h: Int)
         /** Each loop step: true while the extra views need frames (a scene swapped in, an off-screen picture pending). */
         fun step(sc: CarScene): Boolean
+        /** Work still polled by [step], even when there is nothing to draw. */
+        val pending: Boolean
         /** Draws the car's own view and the extra ones (instead of rendering [CarScene.view] alone). */
         fun render(sc: CarScene)
         /** [CarScene.still] for the extra views; true when one of them now draws its still frame. */
@@ -159,7 +161,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 swap?.let { sc.engine.destroySwapChain(it) }
                 swap = sc.engine.createSwapChain(s, ui.swapChainFlags)
                 surface.display?.let { display.attach(sc.renderer, it) }
-                wakeFrames = SETTLE_FRAMES
+                wake(SETTLE_FRAMES)
             }
 
             override fun onDetachedFromSurface() {
@@ -171,7 +173,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
             override fun onResized(w: Int, h: Int) {
                 scene?.let { sc -> extra?.resize(sc, w, h) ?: sc.resize(w, h) }
-                wakeFrames = SETTLE_FRAMES
+                wake(SETTLE_FRAMES)
             }
         }
     }
@@ -180,7 +182,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
     fun set(s: CarState) {
         if (s == state) return
         state = s
-        wake()
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) wake() else post { wake() }
     }
 
     fun paint(color: Int, finish: Finish = Finish.METALLIC, rims: Int = android.graphics.Color.rgb(190, 192, 196)) {
@@ -263,6 +265,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             ui.attachTo(surface)
             startLoop()
         } catch (e: Throwable) {
+            stopLoop()
             scene = null
             onError?.invoke(e.message ?: e.toString())
         }
@@ -332,7 +335,14 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private fun lin(c: Int): Float = (c / 255f).pow(2.2f)
 
-    private fun wake() { wakeFrames = maxOf(wakeFrames, tail(3)); settled = 0 }
+    private fun wake(frames: Int = tail(3)) {
+        wakeFrames = maxOf(wakeFrames, frames)
+        settled = 0
+        if (running || scene == null || paused || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        running = true
+        lastFrameNs = 0L
+        Choreographer.getInstance().postFrameCallback(frame)
+    }
 
     /** Frames to draw after the last motion: [TAA_SETTLE_FRAMES] with TAA, else [n]. */
     private fun tail(n: Int) = if (gfx.aa == Aa.TAA || extra?.params?.any { it.aa == Aa.TAA } == true) TAA_SETTLE_FRAMES else n
@@ -358,6 +368,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             if (wakeFrames <= 0) {
                 // asleep, but adaptive AA first draws one SSAA frame of the standing car
                 if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
+                if (canSleep(moving, wakeFrames, still == Still.PENDING, fence != null,
+                        sc.rig.pending, extra?.pending == true, sc.parking)) stopLoop()
                 if (still != Still.PENDING) return
             }
             sc.clearTop = clearTop
@@ -391,7 +403,11 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 // Skipped (the GPU is behind): push the queued work, else a still
                 // scene never gets the fence it waits for and stays unpainted. Seen
                 // on the emulator's first start: skips for good unless we wait once.
-                if (++skipped >= 10) { sc.engine.flushAndWait(); skipped = 0 } else sc.engine.flush()
+                if (++skipped >= 10) {
+                    skipped = 0
+                    val f = sc.engine.createFence()
+                    try { f.wait(Fence.Mode.FLUSH, 20_000_000L) } finally { sc.engine.destroyFence(f) }
+                } else sc.engine.flush()
             }
             if (now - fpsSince >= 1_000_000_000L) {
                 onFps?.invoke(fpsCount)
@@ -423,8 +439,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private fun startLoop() {
         if (running || scene == null || paused) return
-        running = true; lastFrameNs = 0L; wake()
-        Choreographer.getInstance().postFrameCallback(frame)
+        wake()
     }
 
     private fun stopLoop() {

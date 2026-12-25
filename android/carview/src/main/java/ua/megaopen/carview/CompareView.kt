@@ -91,6 +91,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
     private val m = DoubleArray(16)
 
     override val params: List<GfxParams> get() = listOf(bParams)
+    override val pending: Boolean get() = b?.pending == true || thumbs.pending > 0
 
     fun setB(p: GfxParams) {
         bParams = p
@@ -173,6 +174,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
     private val rig: SceneRig
+    val pending: Boolean get() = rig.pending
     private val post: Post
 
     /** The ground's primitives: the car's material instance and this tile's copy of it. */

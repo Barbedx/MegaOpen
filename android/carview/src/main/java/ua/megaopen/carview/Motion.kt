@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
@@ -92,6 +93,12 @@ object Motion {
         return if (reverse || speedKmh < 0f) -v else v
     }
 
+    /** Follows a sample with time constant [tau] seconds, landing exactly within [snap]. */
+    fun ease(cur: Float, target: Float, dt: Float, tau: Float, snap: Float): Float {
+        val next = cur + (target - cur) * (1f - exp(-dt / tau))
+        return if (abs(target - next) <= snap) target else next
+    }
+
     /** Eases [cur] toward [target] at [rate] per second. */
     fun approach(cur: Float, target: Float, rate: Float, dt: Float): Float {
         val d = target - cur
@@ -117,16 +124,42 @@ object Motion {
         return m
     }
 
-    fun mul(a: FloatArray, b: FloatArray): FloatArray {
-        val r = FloatArray(16)
+    /** Steering about y, then the wheel's local spin about z: Ry * Rz. */
+    internal fun wheelInto(m: FloatArray, steer: Float, spin: Float) {
+        val c = cos(steer); val s = sin(steer)
+        val u = cos(spin); val v = sin(spin)
+        m.fill(0f)
+        m[0] = c * u; m[1] = v; m[2] = -s * u
+        m[4] = -c * v; m[5] = u; m[6] = s * v
+        m[8] = s; m[10] = c; m[15] = 1f
+    }
+
+    /** [mark] as translation * yaw * width across the road, without a Triple or temporary matrices. */
+    internal fun markInto(m: FloatArray, i: Int, z0: Float, travel: Float, k: Float, spacing: Float, width: Float) {
+        val x = dashX(i, travel, spacing)
+        val yaw = -atan(2f * k * x)
+        val c = cos(yaw); val s = sin(yaw)
+        m.fill(0f)
+        m[0] = c; m[2] = -s; m[5] = 1f
+        m[8] = s * width; m[10] = c * width
+        m[12] = x; m[14] = z0 + k * x * x; m[15] = 1f
+    }
+
+    fun mul(a: FloatArray, b: FloatArray) = FloatArray(16).also { mulInto(it, a, b) }
+
+    internal fun mulInto(r: FloatArray, a: FloatArray, b: FloatArray) {
         for (c in 0 until 4) for (row in 0 until 4) {
             var s = 0f
             for (k in 0 until 4) s += a[k * 4 + row] * b[c * 4 + k]
             r[c * 4 + row] = s
         }
-        return r
     }
 }
+
+/** The loop can stop only after the last draw and everything polled by a frame. */
+internal fun canSleep(moving: Boolean, frames: Int, stillPending: Boolean, fence: Boolean,
+                      scenePending: Boolean, extraPending: Boolean, parking: Boolean) =
+    !moving && frames <= 0 && !stillPending && !fence && !scenePending && !extraPending && !parking
 
 /** The orbit camera: drag turns, pinch zooms, double tap resets. */
 class Orbit(private val homeYaw: Float = 310f, private val homePitch: Float = 7.5f, private val homeDist: Float = 7.1f) {   // car.js: eye (4.6, 1.5, -5.4)

@@ -65,6 +65,9 @@ internal class SceneRig(
     private var wantId = ""
     private var wantPx = 0
     private var generation = 0
+    /** From queuing a decode until [poll] takes its result or [want] cancels it. */
+    internal var pending = false
+        private set
     private val ready = AtomicReference<Ready?>(null)
 
     private class Ready(val gen: Int, val def: SceneDef, val px: Int, val data: Env.Data?, val error: Throwable?, val t0: Long)
@@ -80,7 +83,8 @@ internal class SceneRig(
         val gen = ++generation
         val t0 = SystemClock.elapsedRealtime()
         if (ibl == null) { swap(Ready(gen, d, size, prepare(d, size), null, t0)); return }
-        if (d.id == def.id && size == px) { ready.set(null); return }   // back to what is drawn
+        if (d.id == def.id && size == px) { pending = false; ready.set(null); return }   // back to what is drawn
+        pending = true
         worker.execute {
             val r = try { Ready(gen, d, size, prepare(d, size), null, t0) } catch (e: Throwable) { Ready(gen, d, size, null, e, t0) }
             ready.set(r)
@@ -93,6 +97,7 @@ internal class SceneRig(
         if (ibl == null) { if (wantId.isEmpty()) want(def, 512); return ibl != null }
         val r = ready.getAndSet(null) ?: return false
         if (r.gen != generation) return false
+        pending = false
         if (r.error != null) {
             Log.w(TAG, "scene ${r.def.id}: ${r.error}; keeping ${def.id}")
             wantId = def.id; wantPx = px
