@@ -3,7 +3,7 @@
 material {
     name : street,
     shadingModel : unlit,
-    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr ],
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting ],
     // custom0: the post's x at travel 0, 1 for the head's lit side
     requires : [ custom0 ],
     variables : [ lit ],

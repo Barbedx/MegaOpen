@@ -5,6 +5,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Companion's 3D car. Checked by unit tests and in the emulator; **not yet measured on a head unit** (fps, heat, memory).
+
+### Added
+- **Twelve effects, each with its own switch** in Settings › Graphics › Manual and its own pair of pictures in «Тест графіки» › «Ефекти»: the asphalt's grain, its relief, its uneven gloss, ambient occlusion, soft shadows, light scattered in lamp glass, the reflection in the wet road, the light of water, the light round the outline, light cones in the haze, the glow, the film tone mapping.
+- **Scenes «Нічний дощ» and «Набережна»**: rain, puddles with rings, street lamps; water beside the road and its light on the car.
+- **The car's lamps and the street's light the road**: headlamps throw two beams with a cut-off, the tail and brake lamps redden the asphalt, streaks in puddles. By the car's real state, in every dark scene; simpler lamps on «Низька» and «Середня».
+- **Paint with metal flakes**, darker where it turns away, clear lacquer over it.
+- **A light model of the car** (about half the triangles) for «Низька» and «Середня»; «Модель авто» in Manual.
+
+### Changed
+- **«Авто» raises quality by itself** where the head unit has room, remembers what it found, and gives a step to the heat. A parked car in a living scene (rain, water) draws 20 frames a second after a minute.
+- **The car is loaded once**: its mirror image is the same model.
+
+### Fixed
+- **Side lights lit the car from the wrong side** in four scenes.
+- **A stopped «Тест графіки» lost its report.**
+
 ## [2.0.19] - 2026-12-24
 
 Companion only: the board stays on 2.0.15 (no board image in this release). Checked by unit tests and in the emulator; **not yet checked in the car**.

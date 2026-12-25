@@ -17,6 +17,15 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-25 — The PC viewer (`tools/ccview`) does not know the graphics waves**: no own materials (paint, road,
+  beams), no road marks, puddles, planar reflection or street lamps. A scene looks different there than in the app.
+- **2026-12-25 — Filament names a material instance's textures only in `beginFrame`** (1.74.0): a texture replaced
+  between `beginFrame` and `render` and destroyed at once is used after it is freed, and the process dies (the planar
+  reflection switched off in «Ефекти»). `Planar.kt` and `SceneRig.kt` keep the old one a frame longer; any new
+  texture that is replaced on the go needs the same.
+- **2026-12-25 — Half floats in our materials**: `mediump` really is 16 bits (the emulator, the Mali too): a value over
+  65504 turns infinite (a white spark or a black block in the bloom), a hash of fractions lines up in rows. Fixed where
+  seen (`car.mat`, `beam.mat`, `ground.mat`); a new hash or a sum of lamps is `highp` or whole numbers.
 - **2026-12-25 — FIXED (graphics wave 1): a stopped «Тест графіки» lost everything it measured.** The report was
   written only after the last run (about 4 min), so leaving the page, a crash or an update left pictures and no
   numbers; start and per-run lines went to logcat only. No `gfx/` path and no `gfx test: upload` line ever came to
@@ -28,12 +37,12 @@ where.
 - **2026-12-25 — The car screen builds its 3D scene twice at a cold start**: `CarActivity` with no board logs `engine
   OPENGL` at about 1 s and again at about 5 s of the same process and the same activity (the view blinks empty for
   half a second). On the emulator, the same before the graphics wave (d5081945's view code). Cause not looked for.
-- **2026-12-25 — «Тест графіки» › «Ефекти»: bloom and soft shadows hardly show in the test's picture** (under
+- **2026-12-25 — FIXED (graphics wave 2: each effect has its own scene, camera and lamps): «Тест графіки» › «Ефекти»: bloom and soft shadows hardly show in the test's picture** (under
   0.5 % of the pixels at dusk, emulator): the cost is measured, the look is not. For wave 2 (bloom, shadows).
-- **2026-12-25 — Car view: the model is loaded twice** (the car and its mirrored copy, `CarScene.init`
+- **2026-12-25 — FIXED (graphics wave 2): car view: the model is loaded twice** (the car and its mirrored copy, `CarScene.init`
   `load(model.car)` x2): twice the parse, the textures and the GPU memory. `AssetLoader.createInstancedAsset`
   would share them. Found while planning the graphics waves; planned for wave 2.
-- **2026-12-25 — «Авто» never goes above the class's start preset**: `Governor` only steps down from it
+- **2026-12-25 — FIXED (graphics wave 2): «Авто» never goes above the class's start preset**: `Governor` only steps down from it
   and back (`Ladder`), so a head unit with room to spare stays on «Середня». Not measured on a head unit.
 - **2026-12-25 — Suspicion: the frame time the governor judges is rounded up to the display's 16.7 ms.**
   `FilamentCarView.pollFence` reads the fence once per vsync, so 17 ms of GPU work reads as 33: at a 60 fps

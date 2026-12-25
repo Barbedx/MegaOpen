@@ -41,7 +41,7 @@ import kotlin.math.sin
  *   no live setter for a light's shadow options, so the light component is rebuilt in place (same
  *   entity, colour, intensity, direction): the rig's sun stays the rig's. A rig that builds its
  *   lights again has CarScene call [relight].
- * - `ao`: SAO; [Ao.HIGH] at high quality, bilateral upsampling and bent normals.
+ * - `ao`: SAO; [Ao.HIGH] at high quality and bilateral upsampling.
  * - `reflect`: [Reflect.SSR] adds screen-space reflections on top of the floor's picture ([Planar], the rig's).
  */
 internal class Post(
@@ -67,7 +67,7 @@ internal class Post(
         params = p
         still = false
         frame(p)
-        view.bloomOptions = view.bloomOptions.apply { enabled = p.bloom > 0f; strength = p.bloom; threshold = true }
+        view.bloomOptions = view.bloomOptions.apply { enabled = p.bloom > 0f; strength = p.bloom * BLOOM; threshold = true }
         shadows(p)
         view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
             enabled = p.ao != Ao.OFF; radius = 0.35f; intensity = 1.1f; power = 1.2f
@@ -76,7 +76,8 @@ internal class Post(
             quality = if (high) View.QualityLevel.HIGH else View.QualityLevel.LOW
             lowPassFilter = if (high) View.QualityLevel.HIGH else View.QualityLevel.MEDIUM
             upsampling = if (high) View.QualityLevel.HIGH else View.QualityLevel.LOW
-            bentNormals = high
+            // no bent normals: they took the whole reflection off the rims, black inside their arches
+            bentNormals = false
         }
         view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply { enabled = p.reflect == Reflect.SSR }
         if (p.tone != tone) {
@@ -89,8 +90,8 @@ internal class Post(
     }
 
     /**
-     * The still frame of [Aa.ADAPTIVE]: [on] draws at scale 2 (SSAA 2×2) without MSAA or FXAA
-     * (the supersampling is the anti-aliasing); off goes back to the params. Returns whether the
+     * The still frame of [Aa.ADAPTIVE]: [on] draws at scale 2 (SSAA 2×2) without FXAA
+     * (the supersampling is the anti-aliasing; [STILL_MSAA_PX]); off goes back to the params. Returns whether the
      * view is now in the still frame (always false for any other aa).
      */
     fun still(on: Boolean): Boolean {
@@ -110,7 +111,8 @@ internal class Post(
         }
         // FXAA with MSAA: MSAA smooths the geometry's edges, FXAA the thin highlights the studio
         // draws inside the paint and chrome, which MSAA does not touch.
-        val aa = if (still) Aa.OFF else p.aa
+        val v = view.viewport
+        val aa = if (still) (if (v.width * v.height <= STILL_MSAA_PX) Aa.MSAA4 else Aa.OFF) else p.aa
         val fxaa = aa == Aa.FXAA || aa == Aa.MSAA4_FXAA || aa == Aa.ADAPTIVE
         val samples = when (aa) { Aa.MSAA2 -> 2; Aa.MSAA4, Aa.MSAA4_FXAA, Aa.ADAPTIVE, Aa.TAA -> 4; else -> 0 }
         view.antiAliasing = if (fxaa) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
@@ -164,7 +166,7 @@ internal class Post(
             LightManager.Builder(type)
                 .color(color[0], color[1], color[2]).intensity(intensity).direction(dir[0], dir[1], dir[2])
                 .sunAngularRadius(sunRadius).sunHaloSize(haloSize).sunHaloFalloff(haloFalloff)
-                .castShadows(true).shadowOptions(LightManager.ShadowOptions().apply { mapSize = res })
+                .castShadows(true).shadowOptions(LightManager.ShadowOptions().apply { mapSize = res; shadowBulbRadius = BULB })
                 .build(engine, e)
             sunRes[e] = res
             Log.i(TAG, "shadow map ${res}px on light $e")
@@ -225,6 +227,12 @@ internal class Post(
         /** [GfxParams.shadowSoft] 0…1 onto PCSS's penumbra scale 0.5…3.5 (Filament's default is 1). */
         const val PENUMBRA_MIN = 0.5f
         const val PENUMBRA_SPAN = 3f
+        /** Filament shares its strength out among the mips (6): at 0.2 of it nothing but the brightest lamp showed. */
+        const val BLOOM = 5f
+        /** The size of the light PCSS counts with, m (Filament's 2 cm gives an edge as sharp as [Shadows.HARD]'s). */
+        const val BULB = 0.08f
+        /** The still frame has MSAA too in a window this small, px: thin gaps between the panels fall between 2×2 samples. */
+        const val STILL_MSAA_PX = 500_000
         /** The blob: above the floor (no z-fight), a bit past the body, drawn after the floor. */
         const val BLOB_LIFT = 0.006f
         const val BLOB_GROW = 1.12f

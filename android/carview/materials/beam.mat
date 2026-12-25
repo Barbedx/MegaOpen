@@ -8,7 +8,7 @@ material {
     depthWrite : false,
     // Beams.kt turns the box inside out with the eye in it
     culling : back,
-    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr, fog ],
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, fog ],
     parameters : [
         // the box, in the space of the mesh's node: the headlamps' is the car's, a street lamp's hangs from its head
         { type : float3, name : boxMin, precision : high },
@@ -62,6 +62,12 @@ fragment {
         return exp(-r * r * 1.6) / (0.5 + h * h * 0.16) * smoothstep(0.0, 0.2, h);
     }
 
+    // keeps the part of the line where v + d * t >= 0
+    void keep(inout vec2 r, float v, float d) {
+        float t = -v / (abs(d) < 1e-5 ? 1e-5 : d);
+        if (d > 0.0) r.x = max(r.x, t); else r.y = min(r.y, t);
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         highp vec3 at = variable_at.xyz;
@@ -72,11 +78,29 @@ fragment {
         highp vec3 b = (materialParams.boxMax - eye) * inv;
         highp vec3 n = min(a, b);
         highp vec3 f = max(a, b);
-        float from = max(max(max(n.x, n.y), n.z), 0.0);
-        float to = min(min(f.x, f.y), f.z);
-        float len = max(to - from, 0.0);
+        vec2 r = vec2(max(max(max(n.x, n.y), n.z), 0.0), min(min(f.x, f.y), f.z));
+        if (materialParams.lamp.x >= 0.0) {
+            // most of the box is dark: the few steps go where the beams are (2.4 sigma of headlamps() round them)
+            vec3 v = eye - vec3(materialParams.lamp.xy, 0.0);
+            float top = 0.08 + 0.09 * min(materialParams.level.y, 1.0);
+            float wide = 0.72 + step(0.01, materialParams.level.z);
+            float edge = materialParams.lamp.z + 0.2;
+            keep(r, 0.16 + top * v.x - v.y, top * dir.x - dir.y);
+            keep(r, 0.45 + 0.19 * v.x + v.y, 0.19 * dir.x + dir.y);
+            keep(r, edge + wide * v.x - v.z, wide * dir.x - dir.z);
+            keep(r, edge + wide * v.x + v.z, wide * dir.x + dir.z);
+        }
+        float from = r.x;
+        float len = r.y - r.x;
+        if (len <= 0.0) {
+            // past the light: walked all the same, the far end would be infinity by infinity (a black block in the bloom)
+            material.baseColor = vec4(0.0);
+            return;
+        }
         float dt = len / materialParams.steps;
-        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        // half a step to and fro: enough against the bands, too little to be seen as a mesh
+        highp float cell = fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)));
+        float jitter = 0.25 + 0.5 * fract(52.9829189 * cell);
         float sum = 0.0;
         for (int i = 0; i < 20; i++) {
             if (float(i) >= materialParams.steps) break;

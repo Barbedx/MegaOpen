@@ -162,7 +162,7 @@ internal class Beams(private val engine: Engine, assets: AssetManager, private v
     }
 
     private fun quality(mi: MaterialInstance, fog: Fog) {
-        mi.setParameter("steps", if (fog == Fog.RAY) 18f else 7f)
+        mi.setParameter("steps", if (fog == Fog.RAY) 18f else 8f)
         mi.setParameter("wisps", if (fog == Fog.RAY) 0.85f else 0f)
     }
 

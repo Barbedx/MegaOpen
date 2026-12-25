@@ -9,6 +9,8 @@ material {
     culling : none,
     doubleSided : true,
     specularAntiAliasing : true,
+    // the paint is mostly reflection: without this the ambient occlusion hardly shows on it
+    specularAmbientOcclusion : simple,
     reflections : screenspace,
     variantFilter : [ skinning, stereo ],
     parameters : [
@@ -24,10 +26,13 @@ material {
 }
 
 fragment {
-    vec3 hash3(vec3 p) {
-        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-        p += dot(p, p.yxz + 33.33);
-        return fract((p.xxy + p.yxx) * p.zyx);
+    // whole numbers in, noise out (pcg3d): a hash of fractions in half floats lined the flakes up in rows
+    vec3 hash3(highp ivec3 at) {
+        highp uvec3 v = uvec3(at) * 1664525u + 1013904223u;
+        v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+        v ^= v >> 16u;
+        v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+        return vec3(v >> 22u) / 1023.0; // no more than a half float holds
     }
 
     // the net of light under moving water, about a metre a cell; sharp lines, 0..1 and above. Its clock wraps unseen
@@ -53,10 +58,12 @@ fragment {
             highp vec3 w = getUserWorldPosition();
             float px = max(length(fwidth(w)), 1e-5);
             float size = exp2(ceil(log2(max(px * 1.2, 0.0015))));
-            vec3 k = hash3(vec3(mod(floor(w / size), 512.0)));
-            flake = getMaterialGlobal1().x * materialParams.metallicFactor * smoothstep(0.0035, 0.0012, px);
+            // turned: a panel lying along the lattice (the boot lid does) flickers between two layers of cells
+            highp vec3 q = vec3(dot(w, vec3(0.53, 0.62, 0.58)), dot(w, vec3(-0.76, 0.65, 0.0)), dot(w, vec3(-0.377, -0.441, 0.814)));
+            vec3 k = hash3(ivec3(floor(q / size)));
+            flake = getMaterialGlobal1().x * materialParams.metallicFactor * (1.0 - smoothstep(0.001, 0.0032, px));
             material.normal = normalize(vec3((k.xy - 0.5) * 0.35 * flake, 1.0));
-            c.rgb *= 1.0 + (k.z - 0.45) * 0.5 * flake;
+            c.rgb *= 1.0 + (k.z - 0.45) * 0.24 * flake;
         }
         prepareMaterial(material);
         // the normal that shades (a face seen from behind has it turned)
@@ -94,10 +101,11 @@ fragment {
     // lamp stands behind an edge seen almost along it, two such layers in one pixel overflow the picture's
     // format, and the bloom made a black block of it (seen 2026-12-25, MSAA, the scene in the rain).
     vec3 surfaceShading(const MaterialInputs m, const ShadingData s, const LightData l) {
-        vec3 n = getWorldNormalVector();
+        // without the flakes' slopes: a lamp in one of them is a spark that the smoothing over frames never settles
+        vec3 n = getWorldGeometricNormalVector();
         vec3 v = getWorldViewVector();
         highp vec3 h = normalize(v + l.l + vec3(1e-4));
-        float NoL = l.NdotL;
+        float NoL = clamp(dot(n, l.l), 0.0, 1.0);
         float NoV = clamp(dot(n, v), 0.03, 1.0);
         float LoH = clamp(dot(l.l, h), 0.0, 1.0);
         vec3 c = s.diffuseColor * (1.0 / PI);
@@ -105,7 +113,7 @@ fragment {
         if (m.clearCoat > 0.0) {
             float f = (0.04 + 0.96 * pow(1.0 - LoH, 5.0)) * m.clearCoat;
             float a = m.clearCoatRoughness * m.clearCoatRoughness;
-            c = c * (1.0 - f) + vec3(lobe(getWorldGeometricNormalVector(), h, a, NoL, NoV) * f);
+            c = c * (1.0 - f) + vec3(lobe(n, h, a, NoL, NoV) * f);
         }
         return min(c * NoL * l.colorIntensity.rgb * (l.colorIntensity.w * l.attenuation * l.visibility), vec3(200.0));
     }

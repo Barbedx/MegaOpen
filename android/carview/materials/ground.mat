@@ -58,7 +58,7 @@ material {
 }
 
 fragment {
-    float hash(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
+    float hash(highp vec2 c) { highp float s = sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453; return fract(s); }
 
     // the slope of one layer of rings: a drop in each cell, over and over, each at its own place
     vec2 rings(highp vec2 p, float t) {
@@ -178,8 +178,10 @@ fragment {
         vec2 uv = getNormalizedViewportCoord().xy;
         uv.y = 1.0 - uv.y;
         uv += slope * vec2(0.22, 0.30) / max(far, 1.0);
-        float lod = clamp(rough * 9.0 - 0.5, 0.0, 5.0);
-        vec2 px = exp2(lod) / vec2(textureSize(materialParams_reflection, 0));
+        // as wide in the view whatever the picture's size: a small window's texel is a big one
+        vec2 size = vec2(textureSize(materialParams_reflection, 0));
+        float lod = clamp(rough * 9.0 - 0.9 + log2(max(size.y, 1.0) / 400.0), 0.0, 5.0);
+        vec2 px = exp2(lod) / size;
         uv = clamp(uv, px, 1.0 - px);
         vec3 c = textureLod(materialParams_reflection, uv, lod).rgb * 0.4;
         c += textureLod(materialParams_reflection, uv + px * vec2(0.9, 0.4), lod).rgb * 0.15;

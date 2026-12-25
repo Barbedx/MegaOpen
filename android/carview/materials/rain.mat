@@ -6,7 +6,7 @@ material {
     blending : add,
     depthWrite : false,
     culling : none,
-    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr ],
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting ],
     // custom0: the drop's place in the box (0..1) and its own number; the position is the quad's corner
     requires : [ custom0 ],
     variables : [ streak ],

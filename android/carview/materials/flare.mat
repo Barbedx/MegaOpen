@@ -6,7 +6,7 @@ material {
     blending : add,
     depthWrite : false,
     culling : none,
-    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr ],
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting ],
     // the position is the quad's corner (-1..1) and, in z, the lamp's number
     variables : [ glow, tint ],
     parameters : [
@@ -46,7 +46,8 @@ fragment {
         vec4 g = variable_glow;
         float r = length(g.xy);
         float edge = max(1.0 - r, 0.0);
-        float a = exp(-r * r * 70.0) * 1.8 + exp(-r * r * 13.0) * 0.17 + edge * edge * edge * 0.07;
+        // far over white in the middle of a headlamp: what the bloom spreads
+        float a = exp(-r * r * 70.0) * (g.w > 0.5 ? 6.0 : 1.8) + exp(-r * r * 13.0) * 0.17 + edge * edge * edge * 0.07;
         // the streak a lens draws through a bright point
         a += exp(-abs(g.y) * 34.0) * edge * edge * 0.2;
         a *= g.z * smoothstep(0.0, 0.15, edge);

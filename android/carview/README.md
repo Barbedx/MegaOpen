@@ -15,7 +15,7 @@ dropped into BoardLauncher in place of its WebView page.
 
 ```kotlin
 val car = FilamentCarView(context)
-car.quality = Quality.LOW                   // weak head units
+car.gfx = GfxParams(scale = 0.6f, fps = 30)  // what to draw; the presets: gfx/Resolve.kt
 car.paint(Color.rgb(28, 56, 112), Finish.METALLIC, rims = Color.rgb(70, 72, 76))
 car.lampTint(LampTint.COLD, position = LampTint.WARM)
 car.onFps = { fps -> /* frames drawn in the last second */ }
@@ -35,7 +35,9 @@ car.resetView()                             // the camera home (a double tap doe
 Speed and steering ease between samples. Once motion and anti-aliasing settle and
 pending work finishes, the view stops requesting display callbacks until a change.
 
-Quality (`CarState.kt`): LOW 0.6 scale, no shadows, bloom or MSAA, 30 fps; MID 0.8 with them, 30 fps; HIGH full, 60 fps.
+Graphics (`gfx/`): the presets of `gfx.json` (low, mid, high, ultra and Auto) and the scenes of `scenes.json` are
+resolved into `GfxParams`, one key per effect; `Post.kt` and `SceneRig.kt` put them into Filament. Auto steps up and
+down by the frame's time and the heat (`Governor`, `Ladder`). All of it: `docs/design/companion-graphics.md`.
 `paint` and `lampTint` apply at once; the host keeps the look (Companion: `CarLook`).
 
 | `CarState` field | what it does |
@@ -63,7 +65,8 @@ the `paint` and `rim` materials. x forward, y up, z right, ground at y = 0.
 
 ## Files
 
-`src/main/assets/carview/`: `megane.glb` (see `AUTHORS.md`), `megane_sedan.glb` and
-`megane_cc_open.glb` (~66k triangles each, `tools/glb_decimate.mjs`), `megane_lamps.glb`,
-`road.glb`. Filament 1.74.0 (`filament-android`, `gltfio-android`): Java only,
+`src/main/assets/carview/`: the bodies (`models.json`: a full `.glb`, and a `mid` one for the weaker presets;
+`AUTHORS.md` says whose they are), `megane_lamps.glb`, `road.glb`, `gfx.json`, `scenes.json`, `ibl/` (the
+panoramas), `mat/` (our materials, compiled from `materials/*.mat` by `tools/carview_matc.py`; `--check`
+says when one is stale). Filament 1.74.0 (`filament-android`, `gltfio-android`): Java only,
 no Kotlin runtime pulled in.

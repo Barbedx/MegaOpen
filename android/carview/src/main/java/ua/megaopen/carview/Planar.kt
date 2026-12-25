@@ -26,6 +26,8 @@ internal class Planar(private val engine: Engine, private val renderer: Renderer
         it.setVisibleLayers(0xff, 1)
     }
     private var color: Texture? = null
+    /** The picture before a change of size: the floor's material names it until the next beginFrame. */
+    private var old: Texture? = null
     private var depth: Texture? = null
     private var target: RenderTarget? = null
     private var w = 0
@@ -38,6 +40,7 @@ internal class Planar(private val engine: Engine, private val renderer: Renderer
 
     /** Draws the picture for [main]'s camera and hands it to the [floor]. Between beginFrame and endFrame, before [main]. */
     fun draw(floor: List<MaterialInstance>) {
+        old?.let { engine.destroyTexture(it) }; old = null
         val v = main.viewport
         if (!size((v.width / 2).coerceAtLeast(16), (v.height / 2).coerceAtLeast(16))) return
         val from = main.camera ?: return
@@ -78,13 +81,16 @@ internal class Planar(private val engine: Engine, private val renderer: Renderer
     private fun free() {
         view.renderTarget = null
         target?.let { engine.destroyRenderTarget(it) }
-        color?.let { engine.destroyTexture(it) }; depth?.let { engine.destroyTexture(it) }
+        old = color
+        depth?.let { engine.destroyTexture(it) }
         target = null; color = null; depth = null
     }
 
-    /** After the floor has another picture ([Ground.plain]). */
+    /** A frame after the floor has another picture ([Ground.plain]): Filament writes a material's textures in beginFrame. */
     fun destroy() {
+        old?.let { engine.destroyTexture(it) }
         free()
+        old?.let { engine.destroyTexture(it) }
         engine.destroyView(view)
         engine.destroyCameraComponent(entity)
         EntityManager.get().destroy(entity)

@@ -49,7 +49,7 @@ internal class CarScene(
     /** The lighting scene of [view] (a compare tile sets its clear colour again before this view draws). */
     internal val rig: SceneRig
     private val post: Post
-    private val floor: Ground
+    internal val floor: Ground
 
     private val materials = UbershaderProvider(engine)
     /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
@@ -158,7 +158,7 @@ internal class CarScene(
         floor = Ground(engine, assets)
         post = Post(engine, view, camera, scene, loader, resources, asset.boundingBox)
         ground.takeIf { it != 0 && rm.hasComponent(it) }?.let { rm.setMaterialInstanceAt(rm.getInstance(it), 0, floor.instance) }
-        rig.floor(listOf(floor.instance), axles)
+        rig.floor(listOf(floor.instance), axles, floor)
         setLamps(0)
     }
 

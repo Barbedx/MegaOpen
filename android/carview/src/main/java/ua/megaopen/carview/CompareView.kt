@@ -209,7 +209,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         }
         rig = SceneRig(engine, scene, view, sc.renderer, assets, SceneRig.scenes(assets)[p.scene])
         post = Post(engine, view, camera, scene, sc.loader, sc.resources, sc.carBox)
-        rig.floor(floor.map { it.own }, sc.axles)
+        rig.floor(floor.map { it.own }, sc.axles, sc.floor)
         rig.style(sc.roadStyle)
         rig.lights(sc.lit)
         apply(p)

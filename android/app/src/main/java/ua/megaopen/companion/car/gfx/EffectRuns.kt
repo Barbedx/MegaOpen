@@ -21,15 +21,16 @@ internal class Shot(val scene: String, val yaw: Float, val pitch: Float, val dis
  * not be told apart in the pictures). No scene with rain: the drops would count as the change.
  */
 internal fun shotOf(e: Effect): Shot = when (e) {
-    Effect.NOISE, Effect.NORMAL, Effect.ROUGH -> Shot("night", 330f, 14f, 6f)
-    Effect.AO -> Shot("garage", 60f, 10f, 5.5f, Lamps())
-    Effect.SHADOWS -> Shot("day", 40f, 32f, 6.5f, Lamps())
+    Effect.NORMAL -> Shot("dusk", 195f, 10f, 6f, Lamps())
+    Effect.NOISE, Effect.ROUGH -> Shot("night", 330f, 14f, 6f)
+    Effect.AO -> Shot("garage", 35f, 5f, 4.2f, Lamps())
+    Effect.SHADOWS -> Shot("day", 100f, 28f, 5f, Lamps())
     Effect.SSS -> Shot("dusk", 195f, 6f, 4.2f, Lamps(position = true, brake = true))
-    Effect.REFLECT -> Shot("night", 60f, 7f, 6.5f)
+    Effect.REFLECT -> Shot("dusk", 60f, 8f, 5.5f)
     Effect.CAUSTICS -> Shot("quay", 60f, 8f, 6f, Lamps())
     Effect.RIM -> Shot("dusk", 60f, 8f, 5f, Lamps())
     Effect.FOG -> Shot("night", 60f, 8f, 8f, Lamps(dipped = true, main = true))
-    Effect.BLOOM -> Shot("night", 25f, 7f, 5.5f, Lamps(dipped = true, main = true))
+    Effect.BLOOM -> Shot("night", 200f, 8f, 4.8f, Lamps(position = true, brake = true))
     Effect.ACES -> Shot("day", 310f, 8f, 7f)
     Effect.LAMPS -> Shot("night", 120f, 14f, 7.5f, Lamps(dipped = true, brake = true))
 }

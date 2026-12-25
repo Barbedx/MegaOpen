@@ -71,11 +71,14 @@ internal class SceneRig(
     private val neon = ArrayList<Int>()
     private var rain: Rain? = null
     private var planar: Planar? = null
+    /** Not drawn any more, destroyed one frame later ([Planar.destroy]). */
+    private var gone: Planar? = null
     private var ibl: IndirectLight? = null
     private var envTexture: Texture? = null
     private var sky: Skybox? = null
     private var skyTexture: Texture? = null
     private var floorMis: List<MaterialInstance> = emptyList()
+    private var ground: Ground? = null
 
     private var tall = false
     private var carOnly = false
@@ -263,8 +266,10 @@ internal class SceneRig(
     fun eye(x: Float, y: Float, z: Float) = beams.eye(x, y, z)
 
     /** The floor's material instances (ground.mat): the scene's floor kind and [params] set how it looks. */
-    fun floor(mis: List<MaterialInstance>, axles: Pair<Float, Float>) {
-        floorMis = mis
+    fun floor(mis: List<MaterialInstance>, axles: Pair<Float, Float>, ground: Ground) {
+        // a duplicate names the picture of the rig it was made from
+        mis.forEach(ground::plain)
+        floorMis = mis; this.ground = ground
         for (mi in mis) Ground.under(mi, axles)
         if (ibl != null) applyFloor()
     }
@@ -300,12 +305,13 @@ internal class SceneRig(
 
     /** The floor's reflection picture ([Planar]) for the camera as it stands: right before [view] is drawn. */
     fun reflect() {
+        gone?.destroy(); gone = null
         val on = params.reflect >= Reflect.PLANAR && def.floor.mirror && !carOnly && floorMis.isNotEmpty()
         val p = planar ?: if (on) Planar(engine, renderer, scene, view).also { planar = it } else return
         if (on) { p.draw(floorMis); return }
-        for (mi in floorMis) Ground.plain(mi)
+        ground?.let { floorMis.forEach(it::plain) }
         planar = null
-        p.destroy()
+        gone = p
     }
 
     /** The keys the rig draws: the surface effects on the floor; fog off draws none whatever the scene says. */
@@ -393,7 +399,7 @@ internal class SceneRig(
         ibl?.let { engine.destroyIndirectLight(it) }
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
-        rain?.destroy(); planar?.destroy()
+        rain?.destroy(); planar?.destroy(); gone?.destroy()
         street?.destroy(); flares.destroy(); beams.destroy()
         dropNeon()
         generation++   // a decode still running is dropped

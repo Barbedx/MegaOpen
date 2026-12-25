@@ -26,6 +26,7 @@ internal fun material(engine: Engine, assets: AssetManager, name: String): Mater
 internal class Ground(private val engine: Engine, assets: AssetManager) {
     private val material = material(engine, assets, "ground")
     private val noise: Texture
+    private val s: TextureSampler
     val instance: MaterialInstance
 
     init {
@@ -36,12 +37,10 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
             .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
         noise.setImage(engine, 0, Texture.PixelBufferDescriptor(px, Texture.Format.RGBA, Texture.Type.UBYTE))
         noise.generateMipmaps(engine)
-        val s = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+        s = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
         s.anisotropy = 4f
         instance = material.createInstance("ground")
         instance.setParameter("noise", noise, s)
-        // a sampler must have a texture: any will do until there is a picture
-        instance.setParameter("reflection", noise, s)
         plain(instance)
         water(instance, FloatArray(3), 0f)
         move(instance, 0f, 0f, 0f, 0f)
@@ -49,6 +48,12 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         lights(instance, CarLights.Road(), false)
         marks(instance, CarModel.roadStyle(null))
     }
+
+    /**
+     * [mi] (the [instance] or a duplicate) without [Planar]'s picture. A sampler must have a texture, and one
+     * that lives: a destroyed picture still named here ends the process at the next frame.
+     */
+    fun plain(mi: MaterialInstance) { mi.setParameter("reflection", noise, s); mi.setParameter("planar", 0f) }
 
     /** After every renderable and every duplicate that used the material is gone. */
     fun destroy() {
@@ -79,9 +84,6 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         fun water(mi: MaterialInstance, color: FloatArray, shore: Float) {
             mi.setParameter("caustics", color[0], color[1], color[2]); mi.setParameter("shore", shore)
         }
-
-        /** Without [Planar]'s picture. */
-        fun plain(mi: MaterialInstance) = mi.setParameter("planar", 0f)
 
         /** The lamps on the road; [streaks]: and in its wet. */
         fun lights(mi: MaterialInstance, r: CarLights.Road, streaks: Boolean) {
