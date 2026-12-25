@@ -1,0 +1,106 @@
+// The floor and the road (GroundMaterial.kt). Compiled by tools/carview_matc.py into
+// src/main/assets/carview/mat/ground.filamat: change this file, run the tool, commit both.
+//
+// Everything the surface has comes from one tileable texture (gfx/NoiseTile.kt): r the grain, g b its
+// slope, a the puddles' height. It is laid in metres over the road's own coordinates (the mesh has no
+// UV), moved by `travel` and bent with the marks. Every size used divides 64 m, where travel wraps.
+material {
+    name : ground,
+    shadingModel : lit,
+    blending : transparent,
+    specularAmbientOcclusion : simple,
+    specularAntiAliasing : true,
+    reflections : screenspace,
+    variantFilter : [ skinning, stereo ],
+    parameters : [
+        { type : float3, name : color },
+        // see-through: the mirrored car under the floor is its reflection
+        { type : float, name : alpha },
+        { type : float, name : roughness },
+        // the same two between the puddles (used with puddles > 0)
+        { type : float, name : dryAlpha },
+        { type : float, name : dryRoughness },
+        // 0 no texture read, 1 one octave, 2 two (no repeat to be seen)
+        { type : float, name : detail },
+        { type : float, name : grain },
+        { type : float, name : bump },
+        { type : float, name : roughVary },
+        // the share of the floor under water, 0..1
+        { type : float, name : puddles },
+        // rings of falling drops in the puddles
+        { type : float, name : ripples },
+        { type : float, name : travel, precision : high },
+        { type : float, name : bend, precision : high },
+        { type : sampler2d, name : noise }
+    ],
+}
+
+fragment {
+    float hash(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
+
+    // the slope of one layer of rings: a drop in each cell, over and over, each at its own place
+    vec2 rings(highp vec2 p, float t) {
+        highp vec2 cell = floor(p);
+        // the cell's number stays small for the hash
+        vec2 id = vec2(mod(cell.x, 64.0), mod(cell.y, 64.0));
+        float seed = hash(id);
+        float age = fract(t + seed);
+        vec2 at = vec2(0.3 + 0.4 * hash(id + 7.0), 0.3 + 0.4 * hash(id + 19.0));
+        vec2 d = vec2(p - cell) - at;
+        float r = length(d) + 1e-4;
+        float edge = r - age * 0.3;
+        float wave = sin(edge * 60.0) * smoothstep(0.08, 0.0, abs(edge)) * (1.0 - age) * smoothstep(0.0, 0.1, age);
+        return d / r * wave;
+    }
+
+    void material(inout MaterialInputs material) {
+        highp vec3 w = getUserWorldPosition();
+        highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * w.x * w.x);
+        float shade = 1.0;
+        float water = 0.0;
+        float rough = materialParams.roughness;
+        float alpha = materialParams.alpha;
+        vec2 slope = vec2(0.0);
+        if (materialParams.detail > 0.5) {
+            vec4 fine = texture(materialParams_noise, p * 0.5);
+            float grain = fine.r - 0.5;
+            slope = fine.gb * 2.0 - 1.0;
+            float height = texture(materialParams_noise, p * 0.0625).a;
+            float broad = 0.0;
+            if (materialParams.detail > 1.5) {
+                vec4 wide = texture(materialParams_noise, p.yx * 0.125 + 0.37);
+                broad = wide.r - 0.5;
+                slope += wide.bg * 2.0 - 1.0;
+                height = mix(height, texture(materialParams_noise, p.yx * 0.03125 + 0.61).a, 0.4);
+            }
+            shade = 1.0 + materialParams.grain * (grain * 1.2 + broad * 0.8);
+            if (materialParams.puddles > 0.0) {
+                float level = materialParams.puddles;
+                water = smoothstep(1.0 - level - 0.07, 1.0 - level + 0.07, height + grain * 0.05);
+                rough = mix(materialParams.dryRoughness, rough, water);
+                alpha = mix(materialParams.dryAlpha, alpha, water);
+            }
+            // water lies flat and dark, the stones under it do not show
+            float dry = 1.0 - water;
+            shade *= mix(1.0, 0.6, water);
+            rough = clamp(rough + materialParams.roughVary * (broad + grain) * dry, 0.045, 1.0);
+            slope *= materialParams.bump * dry;
+        }
+        if (materialParams.ripples > 0.0) {
+            float near = 1.0 - smoothstep(7.0, 14.0, length(w.xz));
+            if (near * water > 0.01) {
+                float t = getUserTimeMod(64.0);
+                slope += (rings(p * 4.0, t * 1.5) + rings(p.yx * 3.0 + 0.5, t * 1.25)) * materialParams.ripples * near * water;
+            }
+        }
+        // the slope is in the world's x and z, the material wants the tangent frame
+        material.normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) * getWorldTangentFrame());
+        prepareMaterial(material);
+        // water mirrors more the flatter it is looked at
+        float graze = 1.0 - clamp(dot(vec3(0.0, 1.0, 0.0), getWorldViewVector()), 0.0, 1.0);
+        alpha *= 1.0 - 0.5 * water * graze * graze;
+        material.baseColor = vec4(materialParams.color * shade * alpha, alpha);
+        material.metallic = 0.0;
+        material.roughness = rough;
+    }
+}
