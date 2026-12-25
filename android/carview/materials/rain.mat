@@ -36,7 +36,7 @@ vertex {
         float far = length(view);
         world += normalize(cross(dir, view)) * corner.x * (0.0025 + 0.0007 * far);
         material.worldPosition.xyz = world;
-        float fade = smoothstep(1.0, 3.0, far) * step(roof, y);
+        float fade = smoothstep(2.0, 5.0, far) * step(roof, y);
         material.streak = vec4(corner, fade * (0.5 + 0.5 * seed.w), 0.0);
     }
 }

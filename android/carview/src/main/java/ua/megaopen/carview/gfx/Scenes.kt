@@ -47,9 +47,16 @@ data class SceneDef(
     val exposure: Float,
     /** Added to the preset's bloom (clamped 0…1); a bloom of 0 stays off. */
     val bloomBias: Float,
+    /** Coloured lamps beside the car, no shadows: their streaks lie on a wet floor. */
+    val neon: List<Lamp> = emptyList(),
+    /** Falling rain, 0 (none) to 1; the view keeps drawing while it falls. */
+    val rain: Float = 0f,
 ) {
     /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama or null. Rotation in degrees about Y. */
     data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
+
+    /** [at] m, in the car's space; [candela] in display units (1 lights a surface 1 m away fully); dark past [reach] m. */
+    class Lamp(val at: FloatArray, val color: FloatArray, val candela: Float, val reach: Float)
 
     data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
         override fun equals(other: Any?) = other is LightDef && dir.contentEquals(other.dir) && color.contentEquals(other.color) &&
@@ -62,9 +69,11 @@ data class SceneDef(
      * "sky" (the IBL blurred by [blur]); [tall]: the colour behind a tall slot. [horizon] is
      * optional in the JSON (`tall` when missing).
      */
-    data class Background(val mode: String, val color: FloatArray, val tall: FloatArray, val blur: Float, val horizon: FloatArray = tall) {
+    data class Background(val mode: String, val color: FloatArray, val tall: FloatArray, val blur: Float, val horizon: FloatArray = tall,
+                          /** The road's drawn skyline shows while driving; false: the panorama has its own city. */
+                          val skyline: Boolean = true) {
         override fun equals(other: Any?) = other is Background && mode == other.mode && color.contentEquals(other.color) &&
-            tall.contentEquals(other.tall) && blur == other.blur && horizon.contentEquals(other.horizon)
+            tall.contentEquals(other.tall) && blur == other.blur && skyline == other.skyline && horizon.contentEquals(other.horizon)
         override fun hashCode() = ((mode.hashCode() * 31 + color.contentHashCode()) * 31 + tall.contentHashCode()) * 31 + horizon.contentHashCode()
     }
 
@@ -92,6 +101,8 @@ data class SceneDef(
                 tone = idOf<Tone>(o.optString("tone")) ?: Tone.ACES,
                 exposure = o.optDouble("exposure", 1.0).toFloat(),
                 bloomBias = o.optDouble("bloomBias", 0.0).toFloat(),
+                neon = o.optJSONArray("neon")?.let { a -> (0 until a.length()).map { lamp(a.getJSONObject(it)) } } ?: emptyList(),
+                rain = o.optDouble("rain", 0.0).toFloat(),
             )
         }
 
@@ -99,8 +110,11 @@ data class SceneDef(
             val color = vec(bg.getJSONArray("color"))
             val tall = bg.optJSONArray("tall")?.let { vec(it) } ?: color
             return Background(bg.optString("mode", "color"), color, tall, bg.optDouble("blur", 0.0).toFloat(),
-                bg.optJSONArray("horizon")?.let { vec(it) } ?: tall)
+                bg.optJSONArray("horizon")?.let { vec(it) } ?: tall, bg.optBoolean("skyline", true))
         }
+
+        private fun lamp(o: JSONObject) = Lamp(vec(o.getJSONArray("at")), vec(o.getJSONArray("color")),
+            o.getDouble("candela").toFloat(), o.getDouble("reach").toFloat())
 
         private fun light(o: JSONObject) = LightDef(vec(o.getJSONArray("dir")), vec(o.getJSONArray("color")),
             o.getDouble("intensity").toFloat(), o.optBoolean("shadow", false))

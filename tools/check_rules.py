@@ -533,6 +533,13 @@ import check_partitions  # noqa: E402  (tools/ is this script's directory)
 if check_partitions.main():
     problems.append('tools/check_partitions.py: see above (nvs must stay at 0x9000+0x5000, the first flash off it)')
 
+# ---- the car view's own materials: every .filamat is its .mat's build, for the Filament in use
+import carview_matc  # noqa: E402
+try:
+    carview_matc.check()
+except SystemExit as e:
+    problems.append(str(e))
+
 if warnings:
     print('check_rules: %d warning(s), not errors' % len(warnings))
     for w in warnings:

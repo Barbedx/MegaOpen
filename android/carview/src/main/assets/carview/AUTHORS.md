@@ -52,7 +52,10 @@ against api.polyhaven.com) and turned into RGBM WebP by `tools/ccview/make_env.p
 | `ibl/day.webp` | Kloofendal 48d Partly Cloudy | Greg Zaal | https://polyhaven.com/a/kloofendal_48d_partly_cloudy |
 | `ibl/dusk.webp` | Venice Sunset | Greg Zaal | https://polyhaven.com/a/venice_sunset |
 | `ibl/night.webp` | Moonless Golf | Greg Zaal | https://polyhaven.com/a/moonless_golf |
+| `ibl/rain.webp` | Shanghai Bund | Greg Zaal | https://polyhaven.com/a/shanghai_bund |
 | `ibl/garage.webp` | Autoshop 01 | Oliksiy Yakovlyev | https://polyhaven.com/a/autoshop_01 |
+
+`rain.webp` was added 2026-12-25 the same way.
 
 The app filters each on the device into a 512 or 256 px reflection cube. Until 2026-12-13 the
 studio was `studio_ibl.ktx`, the same panorama prefiltered offline by cmgen (8.4 MB).

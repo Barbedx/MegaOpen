@@ -40,9 +40,10 @@
     <string name="gfx_scene_day">Street by day</string>
     <string name="gfx_scene_dusk">Dusk</string>
     <string name="gfx_scene_night">Night</string>
+    <string name="gfx_scene_rain">Night rain</string>
     <string name="gfx_scene_garage">Garage</string>
     <string name="gfx_scene_auto">As outside</string>
-    <string name="gfx_scene_auto_note">As outside: night with the dipped beams or the side lights on, else day.</string>
+    <string name="gfx_scene_auto_note">As outside: night with the dipped beams or the side lights on, else day. Night rain keeps drawing while the car stands.</string>
     <string name="gfx_small">PiP and windows</string>
     <string name="gfx_small_eco">Economical</string>
     <string name="gfx_small_same">As full screen</string>

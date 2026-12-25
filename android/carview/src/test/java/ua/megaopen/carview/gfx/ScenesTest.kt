@@ -7,13 +7,13 @@ import org.junit.Test
 import ua.megaopen.carview.SceneRig
 import java.io.File
 
-/** scenes.json (§2.3): the five scenes, every file they name, every field in its range. */
+/** scenes.json (§2.3): the six scenes, every file they name, every field in its range. */
 class ScenesTest {
     private val assets = File("src/main/assets")
     private val scenes = Scenes.parse(assets.resolve(Scenes.FILE).readText())
 
-    @Test fun theFiveScenesAndAuto() {
-        assertEquals(listOf("studio", "day", "dusk", "night", "garage"), scenes.ids)
+    @Test fun theSixScenesAndAuto() {
+        assertEquals(listOf("studio", "day", "dusk", "night", "rain", "garage"), scenes.ids)
         // «Як надворі» picks these two (Resolve.scene)
         val cfg = GfxConfig(scene = GfxConfig.AUTO_SCENE)
         assertEquals("night", Resolve.scene(scenes, cfg, night = true))
@@ -81,7 +81,7 @@ class ScenesTest {
             }
             assertTrue("$id: blur", s.background.blur in 0f..1f)
             assertTrue("$id: a sky needs a panorama", s.background.mode != "sky" || s.ibl.hdr != null)
-            assertTrue("$id: floor ${s.floor.kind}", s.floor.kind in SceneRig.FLOORS)
+            assertTrue("$id: floor ${s.floor.kind}", s.floor.kind in Floors.KINDS)
             s.floor.roughness?.let { assertTrue("$id: floor roughness", it in 0f..1f) }
             with(s.fog) {
                 assertTrue("$id: fog distance", distance in 0f..200f)
@@ -89,6 +89,13 @@ class ScenesTest {
                 assertTrue("$id: fog falloff", heightFalloff in 0f..10f)
                 assertTrue("$id: fog opacity", maxOpacity in 0f..1f)
             }
+            for (n in s.neon) {
+                assertEquals("$id: neon at", 3, n.at.size)
+                assertTrue("$id: neon above the floor", n.at[1] > 0f)
+                assertTrue("$id: neon color", n.color.size == 3 && n.color.all { it in 0f..1f })
+                assertTrue("$id: neon", n.candela in 0f..200f && n.reach in 1f..60f)
+            }
+            assertTrue("$id: rain", s.rain in 0f..1f)
             assertTrue("$id: exposure", s.exposure in 0.25f..4f)
             assertTrue("$id: bloomBias", s.bloomBias in -0.2f..0.2f)
         }
@@ -97,7 +104,7 @@ class ScenesTest {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
             assertEquals(o.getString("id"), setOf("id", "ibl", "sun", "fill", "background", "floor", "fog", "tone", "exposure", "bloomBias"),
-                o.keySet() + (if (o.has("fill")) emptySet() else setOf("fill")))
+                o.keySet() + "fill" - setOf("neon", "rain"))
             assertTrue(o.getString("id"), idOf<Tone>(o.getString("tone")) != null)
         }
     }

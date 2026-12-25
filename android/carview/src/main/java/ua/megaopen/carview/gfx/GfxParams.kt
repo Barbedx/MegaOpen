@@ -31,11 +31,11 @@ data class GfxParams(
     val reflect: Reflect = Reflect.FLOOR,
     val ibl: Ibl = Ibl.HIGH,
     /** Procedural noise on the floor (grain, puddles). */
-    val noise: Noise = Noise.OFF,
+    val noise: Noise = Noise.LOW,
     /** Normal mapping of the floor's grain. */
-    val normal: Switch = Switch.OFF,
+    val normal: Switch = Switch.ON,
     /** The floor's roughness map (the grain, the wet patches). */
-    val rough: Switch = Switch.OFF,
+    val rough: Switch = Switch.ON,
     /** Subsurface scattering (lamp plastic, snow). */
     val sss: Switch = Switch.OFF,
     val caustics: Switch = Switch.OFF,

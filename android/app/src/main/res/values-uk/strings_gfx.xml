@@ -36,9 +36,10 @@
     <string name="gfx_scene_day">Вулиця вдень</string>
     <string name="gfx_scene_dusk">Сутінки</string>
     <string name="gfx_scene_night">Ніч</string>
+    <string name="gfx_scene_rain">Нічний дощ</string>
     <string name="gfx_scene_garage">Гараж</string>
     <string name="gfx_scene_auto">Як надворі</string>
-    <string name="gfx_scene_auto_note">Як надворі: з ближнім або габаритами Ніч, інакше Вулиця вдень.</string>
+    <string name="gfx_scene_auto_note">Як надворі: з ближнім або габаритами Ніч, інакше Вулиця вдень. Нічний дощ малюється й на стоянці.</string>
     <string name="gfx_small">PiP і вікна</string>
     <string name="gfx_small_eco">Ощадно</string>
     <string name="gfx_small_same">Як повний екран</string>

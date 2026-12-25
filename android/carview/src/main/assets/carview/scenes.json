@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "_doc": "Lighting scenes (docs/design/companion-graphics.md §2.3), read by carview/gfx/Scenes.kt (SceneRig.kt puts one into Filament) and the PC viewer. Light intensities are display units (the car is lit at camera exposure 1, 1 = full white before tone mapping), not lux. Directions are where the light travels (Filament's), in the car's space (+x forward). Colours linear RGB. ibl.hdr: a 2k panorama as RGBM WebP (tools/ccview/make_env.py), filtered on the device into a 512 or 256 px cube; ibl.ktx: a cmgen cube (the old format), used when hdr is null. background.mode: color (the clear colour; tall = the colour in a tall slot), gradient (color at the top straight down to horizon at the horizon, horizon optional = tall; a tall slot lifts the top halfway to tall), sky (the panorama, blurred by blur 0..1, lit by ibl.intensity). floor.kind: road (road.glb's asphalt), gloss, asphalt, wet, concrete (SceneRig.FLOORS); roughness null = the kind's; mirror: the car's reflection shows through. The fog's colour is the horizon's (sky: from the IBL). 'auto' (Як надворі) is not a scene: Resolve picks night or day.",
+  "_doc": "Lighting scenes (docs/design/companion-graphics.md §2.3), read by carview/gfx/Scenes.kt (SceneRig.kt puts one into Filament) and the PC viewer. Light intensities are display units (the car is lit at camera exposure 1, 1 = full white before tone mapping), not lux. Directions are where the light travels (Filament's), in the car's space (+x forward). Colours linear RGB. ibl.hdr: a 2k panorama as RGBM WebP (tools/ccview/make_env.py), filtered on the device into a 512 or 256 px cube; ibl.ktx: a cmgen cube (the old format), used when hdr is null. background.mode: color (the clear colour; tall = the colour in a tall slot), gradient (color at the top straight down to horizon at the horizon, horizon optional = tall; a tall slot lifts the top halfway to tall), sky (the panorama, blurred by blur 0..1, lit by ibl.intensity). floor.kind: road (road.glb's asphalt), gloss, asphalt, wet, rain, concrete (gfx/Floors.kt); roughness null = the kind's; mirror: the car's reflection shows through. background.skyline false: no drawn skyline while driving (the panorama has a city). The fog's colour is the horizon's (sky: from the IBL). neon (optional): coloured lamps {at m, color, candela, reach m}, no shadows. rain (optional): falling drops and rings in the puddles, 0..1; the view then never sleeps. 'auto' (Як надворі) is not a scene: Resolve picks night or day.",
   "scenes": [
     {
       "id": "studio",
@@ -47,6 +47,24 @@
       "fog": { "on": true, "distance": 12, "density": 0.08, "heightFalloff": 0.5, "maxOpacity": 1 },
       "tone": "aces",
       "exposure": 1.25,
+      "bloomBias": 0.08
+    },
+    {
+      "id": "rain",
+      "ibl": { "ktx": null, "hdr": "carview/ibl/rain.webp", "intensity": 0.55, "rotation": -43 },
+      "sun": { "dir": [-3, -7, 5], "color": [0.55, 0.65, 1], "intensity": 0.5, "shadow": true },
+      "fill": { "dir": [6, -3, -5], "color": [0.9, 0.35, 0.8], "intensity": 0.25 },
+      "neon": [
+        { "at": [10, 2.6, 5], "color": [1, 0.08, 0.45], "candela": 60, "reach": 16 },
+        { "at": [-9, 2.4, -3.5], "color": [0.05, 0.75, 1], "candela": 55, "reach": 16 },
+        { "at": [-6, 4, 13], "color": [0.45, 0.2, 1], "candela": 90, "reach": 22 }
+      ],
+      "rain": 0.7,
+      "background": { "mode": "sky", "color": [0.02, 0.018, 0.035], "tall": [0.05, 0.045, 0.08], "blur": 0.3, "skyline": false },
+      "floor": { "kind": "rain", "roughness": null, "mirror": true },
+      "fog": { "on": true, "distance": 14, "density": 0.035, "heightFalloff": 0.4, "maxOpacity": 0.8 },
+      "tone": "aces",
+      "exposure": 1.15,
       "bloomBias": 0.08
     },
     {

@@ -108,6 +108,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
     override fun attach(sc: CarScene) {
         this.sc = sc
         b = Tile(sc, assets, bParams, BIT_B)
+        sc.onRoad = { t, k, v -> b?.road(t, k, v) }
         thumbs.attach(sc) { mirrors() }
         mirrors()
         if (w > 0) resize(sc, w, h)
@@ -118,6 +119,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
         b?.destroy()
         b = null
         sc.mirrorOthers = null
+        sc.onRoad = null
         this.sc = null
     }
 
@@ -213,19 +215,21 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     fun apply(p: GfxParams) {
         params = p
         rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
-        rig.fog(p.fog)
+        rig.apply(p)
         waiting = rig.def.id != p.scene || rig.px != p.ibl.px
         post.apply(p, rig.def)
     }
 
-    /** A scene asked for swapped in: true (a frame is needed). */
+    /** A scene asked for swapped in, or rain falling: true (a frame is needed). */
     fun step(): Boolean {
-        if (!rig.poll()) return false
+        if (!rig.poll()) return rig.raining
         waiting = rig.def.id != params.scene || rig.px != params.ibl.px
         post.relight()
         post.apply(params, rig.def)
         return true
     }
+
+    fun road(travel: Float, bend: Float, speed: Float) = rig.road(travel, bend, speed)
 
     /** This tile's bit when its params and scene show the floor's reflection, else 0. */
     fun mirrorBits(): Int = if (params.reflect != Reflect.OFF && rig.def.floor.mirror) bit else 0

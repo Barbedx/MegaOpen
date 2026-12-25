@@ -3,7 +3,6 @@ package ua.megaopen.carview
 import android.content.res.AssetManager
 import android.os.SystemClock
 import android.util.Log
-import com.google.android.filament.Colors
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
@@ -14,7 +13,9 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.Texture
 import com.google.android.filament.View
+import ua.megaopen.carview.gfx.Floors
 import ua.megaopen.carview.gfx.Fog
+import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Scenes
 import java.util.concurrent.Executors
@@ -32,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
  * built synchronously, so the first frame is lit.
  *
  * The car's own lights (headlamp beams) and the road are CarScene's, not the rig's; the floor is
- * the road's ground, whose material CarScene hands over ([floor]).
+ * the road's ground, whose material ([Ground]) CarScene hands over ([floor]).
  */
 internal class SceneRig(
     private val engine: Engine,
@@ -51,6 +52,9 @@ internal class SceneRig(
 
     private val key = EntityManager.get().create()
     private val fill = EntityManager.get().create()
+    /** The scene's coloured lamps ([SceneDef.neon]). */
+    private val neon = ArrayList<Int>()
+    private var rain: Rain? = null
     private var ibl: IndirectLight? = null
     private var envTexture: Texture? = null
     private var sky: Skybox? = null
@@ -59,6 +63,7 @@ internal class SceneRig(
 
     private var tall = false
     private var carOnly = false
+    private var params = GfxParams()
     private var fogScale = 1f
 
     /** What was asked last: the scene and the cube size. */
@@ -128,6 +133,7 @@ internal class SceneRig(
         scene.indirectLight = light
         lights()
         applyFloor()
+        applyRain()
         applyBackdrop()
         applyFog()
         oldIbl?.let { engine.destroyIndirectLight(it) }
@@ -139,34 +145,70 @@ internal class SceneRig(
     }
 
     private fun lights() {
-        light(key, def.sun)
-        val f = def.fill
-        if (f != null) light(fill, f) else { scene.removeEntity(fill); engine.lightManager.destroy(fill) }
-    }
-
-    private fun light(e: Int, l: SceneDef.LightDef) {
-        engine.lightManager.destroy(e)
+        val l = def.sun
+        engine.lightManager.destroy(key)
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(l.color[0], l.color[1], l.color[2]).intensity(l.intensity).direction(l.dir[0], l.dir[1], l.dir[2])
-            .castShadows(l.shadow).build(engine, e)
-        scene.addEntity(e)
+            .castShadows(l.shadow).build(engine, key)
+        scene.addEntity(key)
+        val f = def.fill
+        if (f != null) fill(f) else { scene.removeEntity(fill); engine.lightManager.destroy(fill) }
+        dropNeon()
+        for (n in def.neon) {
+            val e = EntityManager.get().create()
+            LightManager.Builder(LightManager.Type.POINT).position(n.at[0], n.at[1], n.at[2])
+                .color(n.color[0], n.color[1], n.color[2]).intensityCandela(n.candela).falloff(n.reach).castShadows(false).build(engine, e)
+            scene.addEntity(e)
+            neon += e
+        }
     }
 
-    /** The road's ground material (road.glb "ground"): the scene's floor kind sets its colour, see-through and roughness. */
+    /**
+     * The fill light. Filament lights a scene with one directional light only (a second one is ignored: until
+     * 2026-12-25 no scene had its fill), so this is a spot [FILL_FAR] m away, wide enough for the car: there
+     * it is as strong and as parallel as a directional one. It lights the car alone ([CarScene.FILL_CHANNEL]).
+     */
+    private fun fill(l: SceneDef.LightDef) {
+        val n = kotlin.math.sqrt(l.dir[0] * l.dir[0] + l.dir[1] * l.dir[1] + l.dir[2] * l.dir[2])
+        val d = FloatArray(3) { l.dir[it] / n }
+        engine.lightManager.destroy(fill)
+        LightManager.Builder(LightManager.Type.FOCUSED_SPOT)
+            .position(-d[0] * FILL_FAR, -d[1] * FILL_FAR, -d[2] * FILL_FAR).direction(d[0], d[1], d[2])
+            .color(l.color[0], l.color[1], l.color[2]).intensityCandela(l.intensity * FILL_FAR * FILL_FAR)
+            .falloff(FILL_FAR * 4).spotLightCone(0.2f, 0.4f).castShadows(false)
+            .lightChannel(0, false).lightChannel(CarScene.FILL_CHANNEL, true).build(engine, fill)
+        scene.addEntity(fill)
+    }
+
+    private fun dropNeon() {
+        for (e in neon) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        neon.clear()
+    }
+
+    /** Rain falls now: the view keeps drawing. */
+    val raining: Boolean get() = rain != null
+
+    private fun applyRain() {
+        rain?.destroy()
+        rain = if (def.rain > 0f && !carOnly) Rain(engine, assets, scene, def.rain) else null
+    }
+
+    /** What the road does this frame: the floor and the rain follow it ([Motion.mark]'s travel and k; the speed, m/s). */
+    fun road(travel: Float, bend: Float, speed: Float) {
+        for (mi in floorMis) Ground.move(mi, travel, bend)
+        rain?.lean(speed)
+    }
+
+    /** The floor's material instances (ground.mat): the scene's floor kind and [params] set how it looks. */
     fun floor(mis: List<MaterialInstance>) {
         floorMis = mis
         if (ibl != null) applyFloor()
     }
 
     private fun applyFloor() {
-        val k = FLOORS[def.floor.kind] ?: FLOORS.getValue("road")
-        // not mirrored: an opaque floor, the sky's lower half must not show through
-        val alpha = if (def.floor.mirror) k[3] else 1f
-        val rough = def.floor.roughness ?: k[4]
-        for (mi in floorMis) {
-            mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, k[0], k[1], k[2], alpha)
-            mi.setParameter("roughnessFactor", rough)
-        }
+        val color = (Floors.KINDS[def.floor.kind] ?: Floors.KINDS.getValue("road")).color
+        val look = Floors.look(def, params)
+        for (mi in floorMis) Ground.show(mi, color, look)
     }
 
     /** A tall slot gets the scene's lighter backdrop: a red car does not melt into a black one. */
@@ -179,7 +221,7 @@ internal class SceneRig(
     /** Only the car (the door popup): a transparent backdrop, no sky and no fog. */
     fun carOnly(on: Boolean) {
         carOnly = on
-        if (ibl != null) { applyBackdrop(); applyFog() }
+        if (ibl != null) { applyRain(); applyBackdrop(); applyFog() }
     }
 
     /** The road style's fog ([CarModel.RoadStyle.fog]): a share of the scene's density. */
@@ -190,12 +232,15 @@ internal class SceneRig(
 
     private var fogOn = true
 
-    /** GfxParams.fog: off draws no fog whatever the scene says. */
-    fun fog(f: Fog) {
-        val on = f != Fog.OFF
-        if (on == fogOn) return
+    /** The keys the rig draws: the surface effects on the floor; fog off draws none whatever the scene says. */
+    fun apply(p: GfxParams) {
+        params = p
+        val on = p.fog != Fog.OFF
+        val refog = on != fogOn
         fogOn = on
-        if (ibl != null) applyFog()
+        if (ibl == null) return
+        applyFloor()
+        if (refog) applyFog()
     }
 
     /** The colour at the horizon: the fog's (and the clear colour's, behind the sky). */
@@ -258,6 +303,8 @@ internal class SceneRig(
         ibl?.let { engine.destroyIndirectLight(it) }
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
+        rain?.destroy()
+        dropNeon()
         generation++   // a decode still running is dropped
         for (e in listOf(key, fill)) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
     }
@@ -266,18 +313,8 @@ internal class SceneRig(
         private const val TAG = "carview"
         private const val GRADIENT_PX = 32
 
-        /**
-         * Floor kinds of scenes.json: linear base colour, alpha (how much of the mirrored car shows
-         * through when the scene has `mirror`), roughness (the scene's `roughness` wins). "road" is
-         * road.glb's own asphalt (tools/carview_assets.js).
-         */
-        val FLOORS: Map<String, FloatArray> = mapOf(
-            "road" to floatArrayOf(0.010f, 0.011f, 0.013f, 0.90f, 0.9f),
-            "gloss" to floatArrayOf(0.016f, 0.016f, 0.018f, 0.82f, 0.35f),
-            "asphalt" to floatArrayOf(0.035f, 0.035f, 0.038f, 0.97f, 0.85f),
-            "wet" to floatArrayOf(0.010f, 0.010f, 0.012f, 0.80f, 0.25f),
-            "concrete" to floatArrayOf(0.10f, 0.095f, 0.09f, 0.95f, 0.7f),
-        )
+        /** The fill light's distance, m. */
+        private const val FILL_FAR = 40f
 
         /** Backdrop modes of scenes.json. */
         val BACKDROPS = setOf("color", "gradient", "sky")

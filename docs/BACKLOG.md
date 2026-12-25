@@ -17,6 +17,18 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-25 — Car view: the model is loaded twice** (the car and its mirrored copy, `CarScene.init`
+  `load(model.car)` x2): twice the parse, the textures and the GPU memory. `AssetLoader.createInstancedAsset`
+  would share them. Found while planning the graphics waves; planned for wave 2.
+- **2026-12-25 — «Авто» never goes above the class's start preset**: `Governor` only steps down from it
+  and back (`Ladder`), so a head unit with room to spare stays on «Середня». Not measured on a head unit.
+- **2026-12-25 — Suspicion: the frame time the governor judges is rounded up to the display's 16.7 ms.**
+  `FilamentCarView.pollFence` reads the fence once per vsync, so 17 ms of GPU work reads as 33: at a 60 fps
+  budget that may drop to 30 fps with no need. To check against `gfx level` lines from the car.
+- **2026-12-25 — `tools/avd_bench.py --build` is stale**: its `JAVA_HOME` names
+  `openjdk/jdk-21.0.8`, which this PC no longer has. `--apk` works.
+- **2026-12-25 — Compare view: tile B follows tile A's skyline** (`background.skyline`): the drawn city is one
+  entity for both tiles, so «Нічний дощ» in B shows A's while driving.
 - **2026-12-23 — The climate's sun sensor answers but reads very little.**
   `clim_sun` (0x764 `61 C1`, byte 10 x 3 W/m², DDT `Climatisation_regulee_Redesign_P0_X84_SERIE`
   and `Clim_X84_SERIE`) in every record of `mo-4580` so far: 0 after dark (one

@@ -38,7 +38,7 @@ sealed interface Desc {
     /** A surface effect that is on (noise, normal map, roughness map, scattering, caustics, rim). */
     data class Extra(val effect: Effect) : Desc
     data class Triangles(val count: Int) : Desc
-    /** The scene draws only while something moves (always true in this renderer). */
+    /** The scene draws only while something moves (every scene but one with falling rain). */
     data object Sleeps : Desc
 }
 
@@ -48,9 +48,9 @@ data class ModelInfo(val triangles: Int?)
 /**
  * The parts of [p], in the reference's order: engine, resolution, fps, anti-aliasing, shadows,
  * AO, bloom, tone, light, reflections, triangles, sleep. Off things are left out (no AO, no
- * bloom, no reflection), except shadows: «без тіней» is worth saying.
+ * bloom, no reflection), except shadows: «без тіней» is worth saying. A scene that [rains] never sleeps.
  */
-fun describe(p: GfxParams, model: ModelInfo?): List<Desc> = buildList {
+fun describe(p: GfxParams, model: ModelInfo?, rains: Boolean = false): List<Desc> = buildList {
     add(Desc.Engine(p.backend))
     val pct = (p.scale * 100).roundToInt()
     add(Desc.Scale(pct, pct < 100))
@@ -64,7 +64,7 @@ fun describe(p: GfxParams, model: ModelInfo?): List<Desc> = buildList {
     if (p.reflect != Reflect.OFF) add(Desc.Mirror(p.reflect))
     for (e in SURFACE_EFFECTS) if (e.without(p) != p) add(Desc.Extra(e))
     model?.triangles?.takeIf { it > 0 }?.let { add(Desc.Triangles(it)) }
-    add(Desc.Sleeps)
+    if (!rains) add(Desc.Sleeps)
 }
 
 /** The effects [describe] says as [Desc.Extra]; the others have parts of their own. */

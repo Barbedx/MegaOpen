@@ -47,6 +47,7 @@ internal class CarScene(
     /** The lighting scene of [view] (a compare tile sets its clear colour again before this view draws). */
     internal val rig: SceneRig
     private val post: Post
+    private val floor = Ground(engine, assets)
 
     private val materials = UbershaderProvider(engine)
     /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
@@ -153,6 +154,7 @@ internal class CarScene(
         // cabin and the inner faces through the body (on the car's Mali-G57, 2026-12-16: white
         // patches in the rear window, on the bumper and the mirrors). The car stays on channel 0.
         for (e in road.renderableEntities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), BEAM_CHANNEL, true)
+        for (a in listOf(car, mirror)) for (e in a.renderableEntities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), FILL_CHANNEL, true)
         for (e in lamps?.renderableEntities ?: IntArray(0)) shadows(e, cast = false, receive = false)
 
         for (a in listOf(car, mirror)) {
@@ -180,7 +182,8 @@ internal class CarScene(
         view.camera = camera
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
         post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
-        rig.floor(ArrayList<MaterialInstance>().also { l -> road.getFirstEntityByName("ground").takeIf { it != 0 }?.let { e -> eachMaterial(e) { l += it } } })
+        ground.takeIf { it != 0 && rm.hasComponent(it) }?.let { rm.setMaterialInstanceAt(rm.getInstance(it), 0, floor.instance) }
+        rig.floor(listOf(floor.instance))
         setLamps(0)
     }
 
@@ -241,7 +244,7 @@ internal class CarScene(
         val d = if (drive > 0.6f) 2 else if (drive > 0.02f) 1 else 0
         if (d == shownDrive) return
         shownDrive = d
-        if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0) 1 else 0)
+        if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, if (d > 0 && rig.def.background.skyline) 1 else 0)
         val mirrorOn = d < 2 && params.reflect != Reflect.OFF && rig.def.floor.mirror
         // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
         val others = mirrorOthers
@@ -266,6 +269,9 @@ internal class CarScene(
     /** Every entity of the model's assets (car, its mirror, halos, road): a compare tile's scene holds them too. */
     internal fun shared(): IntArray = listOfNotNull(car, mirror, lamps, road).flatMap { it.entities.asList() }.toIntArray()
 
+    /** The road moved (travel, bend, speed): a compare tile's rig follows it. */
+    internal var onRoad: ((Float, Float, Float) -> Unit)? = null
+
     /** The road's ground (0: none): a compare tile draws it with its own floor material. */
     internal val ground: Int get() = road.getFirstEntityByName("ground")
 
@@ -282,7 +288,7 @@ internal class CarScene(
     fun apply(p: GfxParams) {
         params = p
         rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
-        rig.fog(p.fog)
+        rig.apply(p)
         shownDrive = -1
         showDriving()
         post.apply(p, rig.def)
@@ -359,6 +365,9 @@ internal class CarScene(
 
         /** The headlamp beams' light channel: only the road's renderables take it, never the car. */
         const val BEAM_CHANNEL = 1
+
+        /** The fill light's channel: the car only. It casts no shadow, so on the floor it would shine through the car. */
+        const val FILL_CHANNEL = 2
 
         /**
          * [camera]'s projection for a [w] x [h] viewport; returns the aspect. Wide windows keep the
@@ -462,8 +471,10 @@ internal class CarScene(
                 Motion.markInto(transform, mk.i, z0, markTravel, k, mk.spacing, roadStyle.width)
                 tm.setTransform(tm.getInstance(mk.entity), transform)
             }
+            rig.road(markTravel, k, speed); onRoad?.invoke(markTravel, k, speed)
             shownTravel = markTravel; shownBend = k
         }
+        if (rig.raining) moving = true
         // the driving view
         stoppedFor = if (s.speedKmh > 3f) 0f else stoppedFor + dt
         val was = drive
@@ -622,6 +633,7 @@ internal class CarScene(
         materials.destroyMaterials(); materials.destroy()
         loader.destroy(); resources.destroy()
         rig.destroy()
+        floor.destroy()
         plateTexture?.let { engine.destroyTexture(it) }
         for (e in lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
         engine.destroyRenderer(renderer)

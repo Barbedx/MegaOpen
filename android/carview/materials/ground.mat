@@ -76,7 +76,7 @@ fragment {
             shade = 1.0 + materialParams.grain * (grain * 1.2 + broad * 0.8);
             if (materialParams.puddles > 0.0) {
                 float level = materialParams.puddles;
-                water = smoothstep(1.0 - level - 0.07, 1.0 - level + 0.07, height + grain * 0.05);
+                water = smoothstep(1.0 - level - 0.1, 1.0 - level + 0.1, height + grain * 0.05);
                 rough = mix(materialParams.dryRoughness, rough, water);
                 alpha = mix(materialParams.dryAlpha, alpha, water);
             }

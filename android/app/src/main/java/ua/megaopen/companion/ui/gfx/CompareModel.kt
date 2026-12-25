@@ -53,7 +53,7 @@ object Compare {
     /** The grid's columns: the presets a user picks by hand (Auto is one of them, per device). */
     val PRESETS = listOf(Preset.LOW, Preset.MID, Preset.HIGH, Preset.ULTRA)
 
-    /** Every scene by every preset, scene by scene: 5 × 4 = 20 with today's scenes.json. */
+    /** Every scene by every preset, scene by scene: 6 × 4 = 24 with today's scenes.json. */
     fun cells(scenes: Scenes): List<CompareCell> = scenes.ids.flatMap { s -> PRESETS.map { CompareCell(s, it) } }
 
     fun tileParams(t: Presets, scenes: Scenes, stored: GfxConfig, c: CompareChoice, cls: GpuClass, night: Boolean, thermal: Thermal): GfxParams =

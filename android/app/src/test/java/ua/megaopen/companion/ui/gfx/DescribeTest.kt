@@ -9,6 +9,7 @@ import org.junit.Test
 import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Ao
 import ua.megaopen.carview.gfx.Backend
+import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.GpuClass
@@ -46,6 +47,7 @@ class DescribeTest {
             Desc.Tonemap(Tone.ACES, 0f),
             Desc.Light("studio", 512),
             Desc.Mirror(Reflect.FLOOR),
+            Desc.Extra(Effect.NOISE), Desc.Extra(Effect.NORMAL), Desc.Extra(Effect.ROUGH),
             Desc.Triangles(148_000),
             Desc.Sleeps,
         ), d)
@@ -60,6 +62,11 @@ class DescribeTest {
         assertTrue(Desc.Light("studio", 256) in d)
         assertFalse(d.any { it is Desc.Occlusion || it is Desc.Bloom || it is Desc.Mirror || it is Desc.Triangles })
         assertEquals(Desc.Sleeps, d.last())
+    }
+
+    @Test fun rainNeverSleeps() {
+        val p = params(GfxConfig(preset = Preset.MID, scene = "rain"))
+        assertFalse(Desc.Sleeps in describe(p, null, rains = scenes["rain"].rain > 0f))
     }
 
     @Test fun ultraHasTaaAndSsr() {

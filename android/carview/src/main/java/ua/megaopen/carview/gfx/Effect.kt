@@ -14,9 +14,9 @@ enum class Effect(
     private val off: (GfxParams) -> GfxParams,
     private val on: (GfxParams) -> GfxParams,
 ) : Id {
-    NOISE("noise", false, setOf("noise"), { it.copy(noise = Noise.OFF) }, { it.copy(noise = Noise.HIGH) }),
-    NORMAL("normal", false, setOf("normal"), { it.copy(normal = Switch.OFF) }, { it.copy(normal = Switch.ON) }),
-    ROUGH("rough", false, setOf("rough"), { it.copy(rough = Switch.OFF) }, { it.copy(rough = Switch.ON) }),
+    NOISE("noise", true, setOf("noise"), { it.copy(noise = Noise.OFF) }, { it.copy(noise = Noise.HIGH) }),
+    NORMAL("normal", true, setOf("normal"), { it.copy(normal = Switch.OFF) }, { it.copy(normal = Switch.ON) }),
+    ROUGH("rough", true, setOf("rough"), { it.copy(rough = Switch.OFF) }, { it.copy(rough = Switch.ON) }),
     AO("ao", true, setOf("ao"), { it.copy(ao = Ao.OFF) }, { it.copy(ao = Ao.HIGH) }),
     /** Off is the hard shadow map, not no shadow: the pair measures the softness. */
     SHADOWS("shadows", true, setOf("shadows"), { it.copy(shadows = Shadows.HARD) }, { it.copy(shadows = Shadows.SOFT) }),
