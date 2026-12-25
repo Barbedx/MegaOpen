@@ -84,6 +84,13 @@ data class GfxOver(
     val ev: Float? = null,
     val reflect: Reflect? = null,
     val ibl: Ibl? = null,
+    val noise: Noise? = null,
+    val normal: Switch? = null,
+    val rough: Switch? = null,
+    val sss: Switch? = null,
+    val caustics: Switch? = null,
+    val rim: Switch? = null,
+    val fog: Fog? = null,
 ) {
     fun isEmpty(): Boolean = this == GfxOver()
 
@@ -92,6 +99,8 @@ data class GfxOver(
         scale = scale ?: p.scale, fps = fps ?: p.fps, aa = aa ?: p.aa, shadows = shadows ?: p.shadows,
         shadowRes = shadowRes ?: p.shadowRes, shadowSoft = shadowSoft ?: p.shadowSoft, ao = ao ?: p.ao,
         bloom = bloom ?: p.bloom, tone = tone ?: p.tone, ev = ev ?: p.ev, reflect = reflect ?: p.reflect, ibl = ibl ?: p.ibl,
+        noise = noise ?: p.noise, normal = normal ?: p.normal, rough = rough ?: p.rough, sss = sss ?: p.sss,
+        caustics = caustics ?: p.caustics, rim = rim ?: p.rim, fog = fog ?: p.fog,
     )
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -100,6 +109,8 @@ data class GfxOver(
         shadowSoft?.let { put("shadowSoft", it.toDouble()) }; ao?.let { put("ao", it.id) }
         bloom?.let { put("bloom", it.toDouble()) }; tone?.let { put("tone", it.id) }; ev?.let { put("ev", it.toDouble()) }
         reflect?.let { put("reflect", it.id) }; ibl?.let { put("ibl", it.id) }
+        noise?.let { put("noise", it.id) }; normal?.let { put("normal", it.id) }; rough?.let { put("rough", it.id) }
+        sss?.let { put("sss", it.id) }; caustics?.let { put("caustics", it.id) }; rim?.let { put("rim", it.id) }; fog?.let { put("fog", it.id) }
     }
 
     companion object {
@@ -116,6 +127,13 @@ data class GfxOver(
             ev = o.num("ev")?.toFloat(),
             reflect = idOf<Reflect>(o.str("reflect")),
             ibl = idOf<Ibl>(o.str("ibl")),
+            noise = idOf<Noise>(o.str("noise")),
+            normal = idOf<Switch>(o.str("normal")),
+            rough = idOf<Switch>(o.str("rough")),
+            sss = idOf<Switch>(o.str("sss")),
+            caustics = idOf<Switch>(o.str("caustics")),
+            rim = idOf<Switch>(o.str("rim")),
+            fog = idOf<Fog>(o.str("fog")),
         )
 
         private fun JSONObject.num(k: String): Double? = (opt(k) as? Number)?.toDouble()?.takeIf { it.isFinite() }

@@ -14,6 +14,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.Texture
 import com.google.android.filament.View
+import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Scenes
 import java.util.concurrent.Executors
@@ -182,6 +183,16 @@ internal class SceneRig(
         view.fogOptions = view.fogOptions.apply { density = def.fog.density * f }
     }
 
+    private var fogOn = true
+
+    /** GfxParams.fog: off draws no fog whatever the scene says. */
+    fun fog(f: Fog) {
+        val on = f != Fog.OFF
+        if (on == fogOn) return
+        fogOn = on
+        if (ibl != null) applyFog()
+    }
+
     /** The colour at the horizon: the fog's (and the clear colour's, behind the sky). */
     private fun horizon(): FloatArray {
         val b = def.background
@@ -191,7 +202,7 @@ internal class SceneRig(
     private fun applyFog() {
         val f = def.fog
         view.fogOptions = View.FogOptions().apply {
-            enabled = f.on && !carOnly; distance = f.distance; density = f.density * fogScale
+            enabled = f.on && fogOn && !carOnly; distance = f.distance; density = f.density * fogScale
             heightFalloff = f.heightFalloff; maximumOpacity = f.maxOpacity
             color = horizon()
             fogColorFromIbl = def.background.mode == "sky"

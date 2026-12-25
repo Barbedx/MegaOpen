@@ -4,6 +4,7 @@ import org.json.JSONObject
 import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Ao
 import ua.megaopen.carview.gfx.Backend
+import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.GfxParams
 import ua.megaopen.carview.gfx.Reflect
@@ -34,6 +35,8 @@ sealed interface Desc {
     /** The lighting [scene] (a scenes.json id) and its environment cube, px. */
     data class Light(val scene: String, val px: Int) : Desc
     data class Mirror(val reflect: Reflect) : Desc
+    /** A surface effect that is on (noise, normal map, roughness map, scattering, caustics, rim). */
+    data class Extra(val effect: Effect) : Desc
     data class Triangles(val count: Int) : Desc
     /** The scene draws only while something moves (always true in this renderer). */
     data object Sleeps : Desc
@@ -59,9 +62,13 @@ fun describe(p: GfxParams, model: ModelInfo?): List<Desc> = buildList {
     add(Desc.Tonemap(p.tone, p.ev))
     add(Desc.Light(p.scene, p.ibl.px))
     if (p.reflect != Reflect.OFF) add(Desc.Mirror(p.reflect))
+    for (e in SURFACE_EFFECTS) if (e.without(p) != p) add(Desc.Extra(e))
     model?.triangles?.takeIf { it > 0 }?.let { add(Desc.Triangles(it)) }
     add(Desc.Sleeps)
 }
+
+/** The effects [describe] says as [Desc.Extra]; the others have parts of their own. */
+private val SURFACE_EFFECTS = listOf(Effect.NOISE, Effect.NORMAL, Effect.ROUGH, Effect.SSS, Effect.CAUSTICS, Effect.RIM)
 
 /** How many keys the user pinned by hand. */
 fun pinnedCount(o: GfxOver): Int = o.toJson().length()

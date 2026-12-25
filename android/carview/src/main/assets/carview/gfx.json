@@ -2,13 +2,18 @@
   "v": 1,
   "_doc": "docs/design/companion-graphics.md §2.2, §3. Read by Kotlin (carview/gfx/Presets.kt) and the PC viewer; gfx-vectors.json checks both. tone and ev are not a preset's: they come from the scene and the user.",
   "presets": {
-    "low":   { "scale": 0.75, "fps": 30, "aa": "fxaa",     "shadows": "blob", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "off",  "bloom": 0,    "reflect": "off",   "ibl": "low" },
-    "mid":   { "scale": 1.0,  "fps": 30, "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low",  "bloom": 0.12, "reflect": "floor", "ibl": "high" },
-    "high":  { "scale": 1.0,  "fps": 60, "aa": "adaptive", "shadows": "soft", "shadowRes": 2048, "shadowSoft": 0.5, "ao": "high", "bloom": 0.12, "reflect": "floor", "ibl": "high" },
-    "ultra": { "scale": 2.0,  "fps": 30, "aa": "taa",      "shadows": "soft", "shadowRes": 4096, "shadowSoft": 0.5, "ao": "high", "bloom": 0.15, "reflect": "ssr",   "ibl": "high" }
+    "low":   { "scale": 0.75, "fps": 30, "aa": "fxaa",     "shadows": "blob", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "off",  "bloom": 0,    "reflect": "off",   "ibl": "low",
+               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "off", "fog": "simple" },
+    "mid":   { "scale": 1.0,  "fps": 30, "aa": "adaptive", "shadows": "hard", "shadowRes": 1024, "shadowSoft": 0.5, "ao": "low",  "bloom": 0.12, "reflect": "floor", "ibl": "high",
+               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "off", "fog": "simple" },
+    "high":  { "scale": 1.0,  "fps": 60, "aa": "adaptive", "shadows": "soft", "shadowRes": 2048, "shadowSoft": 0.5, "ao": "high", "bloom": 0.12, "reflect": "floor", "ibl": "high",
+               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "off", "fog": "simple" },
+    "ultra": { "scale": 2.0,  "fps": 30, "aa": "taa",      "shadows": "soft", "shadowRes": 4096, "shadowSoft": 0.5, "ao": "high", "bloom": 0.15, "reflect": "ssr",   "ibl": "high",
+               "noise": "off", "normal": "off", "rough": "off", "sss": "off", "caustics": "off", "rim": "off", "fog": "simple" }
   },
   "eco": { "_doc": "Surface small with \"small\":\"eco\": caps, never raises. MSAA stays (few pixels).",
-    "fps": 30, "reflect": "floor", "ao": "off", "shadows": "hard", "shadowRes": 1024, "ibl": "low" },
+    "fps": 30, "reflect": "floor", "ao": "off", "shadows": "hard", "shadowRes": 1024, "ibl": "low",
+               "noise": "low", "normal": "off", "sss": "off", "caustics": "off" },
   "classes": {
     "_doc": "GL_RENDERER against each class's patterns (case-insensitive regex), D first; no match: unknown. Low RAM or less than ramMinMb: D.",
     "ramMinMb": 1536,

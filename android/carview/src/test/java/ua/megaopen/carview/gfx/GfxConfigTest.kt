@@ -31,7 +31,8 @@ class GfxConfigTest {
     @Test fun roundTrip() {
         val c = GfxConfig(Preset.HIGH, "night", Backend.VULKAN,
             GfxOver(scale = 1.5f, fps = 60, aa = Aa.TAA, shadows = Shadows.SOFT, shadowRes = 4096, shadowSoft = 0.3f, ao = Ao.HIGH,
-                bloom = 0.2f, tone = Tone.AGX, ev = -0.5f, reflect = Reflect.SSR, ibl = Ibl.LOW), Small.SAME)
+                bloom = 0.2f, tone = Tone.AGX, ev = -0.5f, reflect = Reflect.SSR, ibl = Ibl.LOW, noise = Noise.HIGH, normal = Switch.ON,
+                rough = Switch.OFF, sss = Switch.ON, caustics = Switch.ON, rim = Switch.OFF, fog = Fog.OFF), Small.SAME)
         assertEquals(c, GfxConfig.decode(c.encode()))
         assertTrue(c.custom)
         val bare = GfxConfig(Preset.LOW)
@@ -80,6 +81,7 @@ class GfxConfigTest {
 
     @Test fun idsAreUniqueAndLowercase() {
         for (ids in listOf(Preset.entries, Aa.entries, Shadows.entries, Ao.entries, Tone.entries, Reflect.entries, Ibl.entries,
+            Noise.entries, Switch.entries, Fog.entries, Effect.entries,
             Backend.entries, Surface.entries, Small.entries, Thermal.entries).map { l -> l.map { (it as Id).id } }) {
             assertEquals(ids.size, ids.toSet().size)
             for (id in ids) assertEquals(id.lowercase(), id)
@@ -88,7 +90,8 @@ class GfxConfigTest {
 
     @Test fun paramsJsonRoundTrip() {
         val p = GfxParams(scale = 0.75f, fps = 60, backend = Backend.VULKAN, aa = Aa.MSAA2, shadows = Shadows.BLOB, shadowRes = 2048,
-            shadowSoft = 0.1f, ao = Ao.HIGH, bloom = 0f, tone = Tone.NEUTRAL, ev = 1.5f, reflect = Reflect.OFF, ibl = Ibl.LOW, scene = "garage")
+            shadowSoft = 0.1f, ao = Ao.HIGH, bloom = 0f, tone = Tone.NEUTRAL, ev = 1.5f, reflect = Reflect.OFF, ibl = Ibl.LOW,
+            noise = Noise.HIGH, normal = Switch.ON, rough = Switch.ON, sss = Switch.ON, caustics = Switch.ON, rim = Switch.ON, fog = Fog.OFF, scene = "garage")
         assertEquals(p, GfxParams.fromJson(p.toJson()))
     }
 }

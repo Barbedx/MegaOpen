@@ -110,4 +110,22 @@
     <!-- «Машинка»: the scene chip and the compare -->
     <string name="gfx_scene_chip">Scene: %1$s</string>
     <string name="gfx_compare">Compare</string>
+
+    <!-- The effects (carview/gfx/Effect.kt) and the manual page's groups. -->
+    <string name="gfx_g_picture">Picture</string>
+    <string name="gfx_g_light">Light and shadows</string>
+    <string name="gfx_g_surface">Surfaces</string>
+    <string name="gfx_g_water">Reflections and water</string>
+    <string name="gfx_g_glow">Fog and glow</string>
+    <string name="gfx_v_on">On</string>
+    <string name="gfx_v_fog_simple">Simple</string>
+    <string name="gfx_e_noise">Procedural noise</string>
+    <string name="gfx_e_normal">Normal mapping</string>
+    <string name="gfx_e_rough">Roughness map</string>
+    <string name="gfx_e_shadows">Soft shadows</string>
+    <string name="gfx_e_sss">Subsurface scattering</string>
+    <string name="gfx_e_caustics">Water caustics</string>
+    <string name="gfx_e_rim">Rim light</string>
+    <string name="gfx_e_fog">Fog</string>
+    <string name="gfx_e_aces">ACES</string>
 </resources>

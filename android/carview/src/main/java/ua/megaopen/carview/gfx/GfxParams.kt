@@ -30,6 +30,18 @@ data class GfxParams(
     val ev: Float = 0f,
     val reflect: Reflect = Reflect.FLOOR,
     val ibl: Ibl = Ibl.HIGH,
+    /** Procedural noise on the floor (grain, puddles). */
+    val noise: Noise = Noise.OFF,
+    /** Normal mapping of the floor's grain. */
+    val normal: Switch = Switch.OFF,
+    /** The floor's roughness map (the grain, the wet patches). */
+    val rough: Switch = Switch.OFF,
+    /** Subsurface scattering (lamp plastic, snow). */
+    val sss: Switch = Switch.OFF,
+    val caustics: Switch = Switch.OFF,
+    /** Fresnel rim light along the body's edges. */
+    val rim: Switch = Switch.OFF,
+    val fog: Fog = Fog.SIMPLE,
     /** The lighting scene drawn (scenes.json id; never "auto": [Resolve] picks day or night). */
     val scene: String = "studio",
 ) {
@@ -40,7 +52,9 @@ data class GfxParams(
         .put("scale", scale.toDouble()).put("fps", fps).put("backend", backend.id).put("aa", aa.id)
         .put("shadows", shadows.id).put("shadowRes", shadowRes).put("shadowSoft", shadowSoft.toDouble())
         .put("ao", ao.id).put("bloom", bloom.toDouble()).put("tone", tone.id).put("ev", ev.toDouble())
-        .put("reflect", reflect.id).put("ibl", ibl.id).put("scene", scene)
+        .put("reflect", reflect.id).put("ibl", ibl.id)
+        .put("noise", noise.id).put("normal", normal.id).put("rough", rough.id).put("sss", sss.id)
+        .put("caustics", caustics.id).put("rim", rim.id).put("fog", fog.id).put("scene", scene)
 
     /** Every key in range ([LIMITS]): what [Resolve] always returns. */
     fun clamped(): GfxParams = copy(
@@ -97,6 +111,14 @@ enum class Tone(override val id: String) : Id { ACES("aces"), FILMIC("filmic"), 
 
 /** [FLOOR]: the mirrored car under the see-through floor. [SSR]: screen-space reflections. */
 enum class Reflect(override val id: String) : Id { OFF("off"), FLOOR("floor"), SSR("ssr") }
+
+/** [LOW]: one layer of grain. [HIGH]: a second, finer layer. */
+enum class Noise(override val id: String) : Id { OFF("off"), LOW("low"), HIGH("high") }
+
+enum class Switch(override val id: String) : Id { OFF("off"), ON("on") }
+
+/** [SIMPLE]: Filament's distance and height fog, the scene's numbers. */
+enum class Fog(override val id: String) : Id { OFF("off"), SIMPLE("simple") }
 
 /** The environment cube: 256 px ([LOW]) or 512 px ([HIGH]). */
 enum class Ibl(override val id: String, val px: Int) : Id { LOW("low", 256), HIGH("high", 512) }

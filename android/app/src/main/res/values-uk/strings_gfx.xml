@@ -102,4 +102,22 @@
 
     <string name="gfx_scene_chip">Сцена: %1$s</string>
     <string name="gfx_compare">Порівняти</string>
+
+    <!-- The effects (carview/gfx/Effect.kt) and the manual page's groups. -->
+    <string name="gfx_g_picture">Картинка</string>
+    <string name="gfx_g_light">Світло й тіні</string>
+    <string name="gfx_g_surface">Поверхні</string>
+    <string name="gfx_g_water">Відбиття й вода</string>
+    <string name="gfx_g_glow">Туман і світіння</string>
+    <string name="gfx_v_on">Увімк.</string>
+    <string name="gfx_v_fog_simple">Простий</string>
+    <string name="gfx_e_noise">Процедурний шум</string>
+    <string name="gfx_e_normal">Рельєф (normal mapping)</string>
+    <string name="gfx_e_rough">Карта шорсткості</string>
+    <string name="gfx_e_shadows">М\'які тіні</string>
+    <string name="gfx_e_sss">Підповерхневе розсіяння</string>
+    <string name="gfx_e_caustics">Каустика води</string>
+    <string name="gfx_e_rim">Контурне світло</string>
+    <string name="gfx_e_fog">Туман</string>
+    <string name="gfx_e_aces">ACES</string>
 </resources>

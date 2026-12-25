@@ -273,6 +273,7 @@ internal class CarScene(
     fun apply(p: GfxParams) {
         params = p
         rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
+        rig.fog(p.fog)
         shownDrive = -1
         showDriving()
         post.apply(p, rig.def)

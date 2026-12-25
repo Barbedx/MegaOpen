@@ -36,7 +36,9 @@ object Ladder {
     /** One notch: what it changes. */
     enum class Notch(override val id: String) : Id {
         FPS30("fps30"), SSR_OFF("ssr_off"), AO_DOWN("ao_down"), SHADOWS_DOWN("shadows_down"),
-        SCALE_DOWN("scale_down"), BLOOM_OFF("bloom_off"), MSAA_OFF("msaa_off"), SHADOWS_BLOB("shadows_blob"),
+        SCALE_DOWN("scale_down"), BLOOM_OFF("bloom_off"),
+        /** The surface effects at once: one layer of noise, no normal map, no scattering, no caustics (roughness and the rim cost next to nothing: kept). */
+        SURFACE_DOWN("surface_down"), MSAA_OFF("msaa_off"), SHADOWS_BLOB("shadows_blob"),
     }
 
     /** The notches that change [p], in order (an empty list: nothing left to give). */
@@ -50,6 +52,7 @@ object Ladder {
         take(Notch.SHADOWS_DOWN)
         repeat(SCALE_NOTCHES_MAX) { take(Notch.SCALE_DOWN) }
         take(Notch.BLOOM_OFF)
+        take(Notch.SURFACE_DOWN)
         take(Notch.MSAA_OFF)
         take(Notch.SHADOWS_BLOB)
         return out
@@ -73,6 +76,7 @@ object Ladder {
             if (next >= floor - 1e-4f) p.copy(scale = next) else p
         }
         Notch.BLOOM_OFF -> if (p.bloom > 0f) p.copy(bloom = 0f) else p
+        Notch.SURFACE_DOWN -> p.copy(noise = minOf(p.noise, Noise.LOW), normal = Switch.OFF, sss = Switch.OFF, caustics = Switch.OFF)
         Notch.MSAA_OFF -> if (p.aa != Aa.OFF && p.aa != Aa.FXAA) p.copy(aa = Aa.FXAA) else p
         Notch.SHADOWS_BLOB -> if (p.shadows > Shadows.BLOB || p.reflect != Reflect.OFF)
             p.copy(shadows = if (p.shadows > Shadows.BLOB) Shadows.BLOB else p.shadows, reflect = Reflect.OFF) else p

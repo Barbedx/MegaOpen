@@ -211,6 +211,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     fun apply(p: GfxParams) {
         params = p
         rig.want(SceneRig.scenes(assets)[p.scene], p.ibl.px)
+        rig.fog(p.fog)
         waiting = rig.def.id != p.scene || rig.px != p.ibl.px
         post.apply(p, rig.def)
     }

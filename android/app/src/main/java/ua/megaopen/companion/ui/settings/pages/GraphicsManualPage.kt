@@ -1,5 +1,6 @@
 package ua.megaopen.companion.ui.settings.pages
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,10 +10,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.megaopen.carview.gfx.Aa
 import ua.megaopen.carview.gfx.Ao
+import ua.megaopen.carview.gfx.Effect
+import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.Ibl
+import ua.megaopen.carview.gfx.Noise
 import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.Shadows
+import ua.megaopen.carview.gfx.Switch
 import ua.megaopen.carview.gfx.Tone
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
@@ -25,13 +30,17 @@ import ua.megaopen.companion.ui.gfx.aoName
 import ua.megaopen.companion.ui.gfx.descLine
 import ua.megaopen.companion.ui.gfx.describe
 import ua.megaopen.companion.ui.gfx.editGfx
+import ua.megaopen.companion.ui.gfx.effectName
 import ua.megaopen.companion.ui.gfx.evName
+import ua.megaopen.companion.ui.gfx.fogName
 import ua.megaopen.companion.ui.gfx.iblName
+import ua.megaopen.companion.ui.gfx.noiseName
 import ua.megaopen.companion.ui.gfx.pctName
 import ua.megaopen.companion.ui.gfx.reflectName
 import ua.megaopen.companion.ui.gfx.rememberGfxNow
 import ua.megaopen.companion.ui.gfx.rememberModelInfo
 import ua.megaopen.companion.ui.gfx.shadowsName
+import ua.megaopen.companion.ui.gfx.switchName
 import ua.megaopen.companion.ui.gfx.toneName
 
 /**
@@ -57,6 +66,7 @@ fun GraphicsManualPage(graph: AppGraph) {
             Text(descLine(describe(now.params, model)), color = Palette.Muted, fontSize = Dimens.Label,
                 modifier = Modifier.padding(vertical = Dimens.Gap))
 
+            GroupTitle(R.string.gfx_g_picture)
             PinRow(stringResource(R.string.gfx_k_scale), listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f), o.scale, b.scale, { pctName(it) }) { v ->
                 set { it.copy(scale = v) }
             }
@@ -64,6 +74,11 @@ fun GraphicsManualPage(graph: AppGraph) {
                 set { it.copy(fps = v) }
             }
             PinRow(stringResource(R.string.gfx_k_aa), Aa.entries, o.aa, b.aa, { aaName(it) }) { v -> set { it.copy(aa = v) } }
+            PinRow(stringResource(R.string.gfx_k_tone), Tone.entries, o.tone, b.tone, { toneName(it) }) { v -> set { it.copy(tone = v) } }
+            PinRow(stringResource(R.string.gfx_k_ev), listOf(-2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f), o.ev, b.ev, { evName(it) }) { v ->
+                set { it.copy(ev = v) }
+            }
+            GroupTitle(R.string.gfx_g_light)
             PinRow(stringResource(R.string.gfx_k_shadows), Shadows.entries, o.shadows, b.shadows, { shadowsName(it) }) { v ->
                 set { it.copy(shadows = v) }
             }
@@ -73,19 +88,29 @@ fun GraphicsManualPage(graph: AppGraph) {
                 set { it.copy(shadowSoft = v) }
             }
             PinRow(stringResource(R.string.gfx_k_ao), Ao.entries, o.ao, b.ao, { aoName(it) }) { v -> set { it.copy(ao = v) } }
-            PinRow(stringResource(R.string.gfx_k_bloom), listOf(0f, 0.06f, 0.12f, 0.15f, 0.25f), o.bloom, b.bloom,
-                { if (it <= 0f) stringResource(R.string.gfx_v_off) else pctName(it) }) { v -> set { it.copy(bloom = v) } }
-            PinRow(stringResource(R.string.gfx_k_tone), Tone.entries, o.tone, b.tone, { toneName(it) }) { v -> set { it.copy(tone = v) } }
-            PinRow(stringResource(R.string.gfx_k_ev), listOf(-2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f), o.ev, b.ev, { evName(it) }) { v ->
-                set { it.copy(ev = v) }
-            }
+            PinRow(stringResource(R.string.gfx_k_ibl), Ibl.entries, o.ibl, b.ibl, { iblName(it) }) { v -> set { it.copy(ibl = v) } }
+            if (Effect.RIM.ready) PinRow(effectName(Effect.RIM), Switch.entries, o.rim, b.rim, { switchName(it) }) { v -> set { it.copy(rim = v) } }
+            GroupTitle(R.string.gfx_g_surface)
+            if (Effect.NOISE.ready) PinRow(effectName(Effect.NOISE), Noise.entries, o.noise, b.noise, { noiseName(it) }) { v -> set { it.copy(noise = v) } }
+            if (Effect.NORMAL.ready) PinRow(effectName(Effect.NORMAL), Switch.entries, o.normal, b.normal, { switchName(it) }) { v -> set { it.copy(normal = v) } }
+            if (Effect.ROUGH.ready) PinRow(effectName(Effect.ROUGH), Switch.entries, o.rough, b.rough, { switchName(it) }) { v -> set { it.copy(rough = v) } }
+            if (Effect.SSS.ready) PinRow(effectName(Effect.SSS), Switch.entries, o.sss, b.sss, { switchName(it) }) { v -> set { it.copy(sss = v) } }
+            GroupTitle(R.string.gfx_g_water)
             PinRow(stringResource(R.string.gfx_k_reflect), Reflect.entries, o.reflect, b.reflect, { reflectName(it) }) { v ->
                 set { it.copy(reflect = v) }
             }
-            PinRow(stringResource(R.string.gfx_k_ibl), Ibl.entries, o.ibl, b.ibl, { iblName(it) }) { v -> set { it.copy(ibl = v) } }
+            if (Effect.CAUSTICS.ready) PinRow(effectName(Effect.CAUSTICS), Switch.entries, o.caustics, b.caustics, { switchName(it) }) { v -> set { it.copy(caustics = v) } }
+            GroupTitle(R.string.gfx_g_glow)
+            if (Effect.FOG.ready) PinRow(effectName(Effect.FOG), Fog.entries, o.fog, b.fog, { fogName(it) }) { v -> set { it.copy(fog = v) } }
+            PinRow(stringResource(R.string.gfx_k_bloom), listOf(0f, 0.06f, 0.12f, 0.15f, 0.25f), o.bloom, b.bloom,
+                { if (it <= 0f) stringResource(R.string.gfx_v_off) else pctName(it) }) { v -> set { it.copy(bloom = v) } }
         }
     }
 }
+
+@Composable
+private fun GroupTitle(@StringRes title: Int) =
+    Text(stringResource(title), color = Palette.InkDim, fontSize = Dimens.Label, modifier = Modifier.padding(top = Dimens.Pad))
 
 /**
  * One key: «Пресет: [preset]» (null, not pinned) and each of [values] (pinned). The chip on is
