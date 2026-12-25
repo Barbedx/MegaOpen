@@ -1,5 +1,5 @@
 {
- "_": "Every car body the app draws (FilamentCarView) and the PC viewer (tools/ccview/view) shows: read by CarModel.load and that page. A body takes the rows of its 'base' and overrides them; a body whose .glb is not in the build takes its 'fallback'. Files are in carview/ (the paid ones come from the private repo megaopen-assets). Axes: x forward, y up, z right, metres. doors {Door: [node, axis, sign, radians]}; roof [[node, 'r' turn | 't' slide, axis, amount, from, to]] over the fold 0 up..1 stowed, eased, rows add up; glow [[node, what lights it, level, tint w/a/r]] rows add up; headGlass/tailGlass/highBrakeGlass: the glass the older models light; lampNodes: the lamps file's halo nodes by what lights them. windows {Window: [node, axis, metres down]}: each glass slides on its own (CarState.windows: true down, false up, absent = with the roof: down while it folds or is stowed), windowSeconds for the full travel. plates: the renderables the number plate texture goes on.",
+ "_": "Every car body the app draws (FilamentCarView) and the PC viewer (tools/ccview/view) shows: read by CarModel.load and that page. A body takes the rows of its 'base' and overrides them; a body whose .glb is not in the build takes its 'fallback'. Files are in carview/ (the paid ones come from the private repo megaopen-assets). Axes: x forward, y up, z right, metres. doors {Door: [node, axis, sign, radians]}; roof [[node, 'r' turn | 't' slide, axis, amount, from, to]] over the fold 0 up..1 stowed, eased, rows add up; glow [[node, what lights it, level, tint w/a/r]] rows add up; headGlass, redGlass: the lamp glass the app draws with its bulbs inside (LampGlass.kt); tailGlass, highBrakeGlass, light's levels: the PC viewer's; flares: the glow of each lit lamp [what lights it, x, y, z, radius m, level, tint w/a/r]; z above 0 is a pair; \"turn\" blinks on its side; the road's light starts there too (CarLights.kt). lamps, lampNodes, light.halo: the PC viewer's only: the lamps file's halo nodes by what lights them. windows {Window: [node, axis, metres down]}: each glass slides on its own (CarState.windows: true down, false up, absent = with the roof: down while it folds or is stowed), windowSeconds for the full travel. plates: the renderables the number plate texture goes on.",
  "light": {
   "_": "How lamps glow, both engines (CarScene.setLamps, the page): colours linear RGB; head glass = headGain x headLevel x tint; tail glass = red x (tailPosition with the side lights + tailBrake braking); the high brake lamp = red x highBrake; halo materials (the lamps file) = colour x its last number.",
   "red": [
@@ -200,6 +200,7 @@
   "tailGlass": [
    "body|red"
   ],
+  "redGlass": ["body|red", "TG|red"],
   "highBrakeGlass": "TG|red",
   "discs": "body|disc",
   "headlamps": [
@@ -261,6 +262,7 @@
   "estate": {
    "name": "Mégane II Grand Tour (estate)",
    "credit": "tonielpro520, Sketchfab, CC BY 4.0; parts by BoardLauncher's author",
+   "flares": [["dipped", 2.02, 0.73, 0.63, 0.62, 2.6, "w"],["main", 2.06, 0.735, 0.5, 0.8, 3.4, "w"],["position", 2.0, 0.73, 0.66, 0.22, 0.5, "w"],["fogFront", 2.12, 0.38, 0.6, 0.4, 1.6, "w"],["position", -1.97, 0.95, 0.72, 0.3, 0.55, "r"],["brake", -1.97, 1.0, 0.72, 0.62, 2.0, "r"],["brake", -1.9, 1.3, 0, 0.45, 1.5, "r"],["fogRear", -2.16, 0.42, -0.5, 0.5, 1.8, "r"],["reverse", -2.04, 0.78, 0.68, 0.42, 1.5, "w"],["turn", 1.83, 0.73, 0.82, 0.42, 1.8, "a"],["turn", 1.3, 0.74, 0.9, 0.2, 1.2, "a"],["turn", -2.03, 0.88, 0.7, 0.42, 1.8, "a"]],
    "car": "megane.glb",
    "lamps": "megane_lamps.glb",
    "doors": {
@@ -305,6 +307,7 @@
    "name": "Mégane II sedan",
    "credit": "azul88007, Sketchfab, CC BY 4.0; tools/blender_rig_sedan.py",
    "base": "estate",
+   "flares": [["dipped", 2.02, 0.73, 0.63, 0.62, 2.6, "w"],["main", 2.06, 0.735, 0.5, 0.8, 3.4, "w"],["position", 2.0, 0.73, 0.66, 0.22, 0.5, "w"],["fogFront", 2.12, 0.38, 0.6, 0.4, 1.6, "w"],["turn", 1.83, 0.73, 0.82, 0.42, 1.8, "a"],["turn", 1.3, 0.74, 0.9, 0.2, 1.2, "a"],["position", -2.06, 0.84, 0.6, 0.3, 0.55, "r"],["brake", -2.06, 0.84, 0.6, 0.62, 2.0, "r"],["brake", -1.68, 1.04, 0, 0.45, 1.5, "r"],["fogRear", -2.16, 0.42, -0.5, 0.5, 1.8, "r"],["reverse", -2.1, 0.77, 0.52, 0.42, 1.5, "w"],["turn", -2.06, 0.9, 0.62, 0.42, 1.8, "a"]],
    "car": "megane_sedan.glb",
    "tailGlass": ["body|red"],
    "wheelbase": 2.625,
@@ -351,6 +354,8 @@
    "name": "Mégane II CC phase 1 (bought)",
    "credit": "Swan3DStudios, paid: private repo megaopen-assets, never public",
    "fallback": "cc_open",
+   "redGlass": ["lamp_tail_L|red", "lamp_tail_R|red", "lamp_tailglass_L|red", "lamp_tailglass_R|red", "lamp_brake3_L|red", "lamp_brake3_R|red"],
+   "flares": [["dipped", 1.93, 0.722, 0.665, 0.62, 2.6, "w"],["main", 1.955, 0.694, 0.48, 0.8, 3.4, "w"],["position", 1.93, 0.722, 0.665, 0.2, 0.5, "w"],["fogFront", 2.1, 0.394, 0.463, 0.42, 1.6, "w"],["position", -2.03, 0.84, 0.62, 0.3, 0.55, "r"],["brake", -2.03, 0.84, 0.62, 0.62, 2.0, "r"],["brake", -1.65, 1.075, 0, 0.45, 1.5, "r"],["fogRear", -2.06, 0.858, -0.584, 0.5, 1.8, "r"],["reverse", -2.06, 0.85, 0.584, 0.42, 1.5, "w"],["turn", 1.85, 0.73, 0.72, 0.42, 1.8, "a"],["turn", 0.955, 0.678, 0.885, 0.2, 1.2, "a"],["turn", -2.06, 0.858, 0.584, 0.42, 1.8, "a"]],
    "car": "megane_cc.glb",
    "lamps": "",
    "headGlass": "",

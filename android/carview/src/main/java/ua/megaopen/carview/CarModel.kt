@@ -19,8 +19,8 @@ data class CarModel(
     val id: String,
     /** Asset path of the car .glb. */
     val car: String,
-    /** Asset path of its lamp glows (tools/carview_assets.js); nodes as in [lampNodes]. Empty: none, the model's own [glow] glass lights. */
-    val lamps: String = "",
+    /** The glow of each lamp that is lit, and where its light on the road starts ([CarLights]). */
+    val flares: List<Flare> = emptyList(),
     val doors: Map<Door, Hinge> = emptyMap(),
     /** Wheel nodes: front left, front right, rear left, rear right. */
     val wheels: List<String> = listOf("wFL", "wFR", "wRL", "wRR"),
@@ -31,14 +31,11 @@ data class CarModel(
     val rim: String = "rim",
     /** Where the camera looks. */
     val center: FloatArray = floatArrayOf(0.1f, 0.58f, 0f),
-    /** The car's own lamp glass that glows: headlamps (dim with the side lights), tail lamps, the high brake lamp. */
+    /** The lamp glass drawn by lamp.mat with its bulbs ([LampGlass]): the headlamps' (empty: a model with bulbs of its own), the rear's red. */
     val headGlass: String = "body|lens",
-    val tailGlass: List<String> = listOf("body|red"),
-    val highBrakeGlass: String = "TG|red",
+    val redGlass: List<String> = listOf("body|red", "TG|red"),
     /** Brake discs: darkened, they do not turn with the wheels. */
     val discs: String = "body|disc",
-    /** Headlamps: position and the beam's direction (spot lights on the road). */
-    val headlamps: List<FloatArray> = listOf(floatArrayOf(2.05f, 0.73f, -0.60f), floatArrayOf(2.05f, 0.73f, 0.60f)),
     /** The roof's fold, 0 up … 1 stowed: every step of it (empty: the roof does not move). */
     val roof: List<Step> = emptyList(),
     /** Lamp glass of its own (nodes "lamp_<what>_<L|R>|<kind>", tools/blender_rig_cc.py): what lights each and how much. */
@@ -65,10 +62,13 @@ data class CarModel(
     data class Step(val node: String, val kind: Char, val axis: Char, val amount: Float, val from: Float, val to: Float)
 
     /**
-     * A lamp's glass glowing: [node] (a renderable) lit by [what] (a [lampNodes] key, "left"/"right"
-     * blink) at [level], in [tint] ('w' white, 'a' amber, 'r' red). A node's glows add up.
+     * A lamp's glass glowing: [node] (a renderable) lit by [what] ("position", "dipped", "main", "fogFront",
+     * "fogRear", "brake", "reverse", "left"/"right" blink) at [level], in [tint] ('w' white, 'a' amber, 'r' red). A node's glows add up.
      */
     data class Glow(val node: String, val what: String, val level: Float, val tint: Char)
+
+    /** A lamp's glow at ([x], [y], [z]) m, [radius] m wide; [z] above 0: a pair. [what] as [Glow]'s, "turn" for both sides' indicators. */
+    data class Flare(val what: String, val x: Float, val y: Float, val z: Float, val radius: Float, val level: Float, val tint: Char)
 
     /** The road's look while driving (models.json "scene.roadStyles"): see there. */
     data class RoadStyle(
@@ -79,10 +79,6 @@ data class CarModel(
     /** How lamps glow, for every body (models.json "light"); colours linear RGB. */
     class Light(
         val red: FloatArray, val amber: FloatArray, val tints: Map<String, FloatArray>,
-        val headGain: Float, val headLevel: Map<String, Float>,
-        val tailPosition: Float, val tailBrake: Float, val highBrake: Float,
-        /** Halo material name -> r, g, b, gain. */
-        val halo: Map<String, FloatArray>,
     ) {
         fun tint(t: LampTint): FloatArray = tints.getValue(t.name)
     }
@@ -90,10 +86,6 @@ data class CarModel(
     companion object {
         private const val CATALOGUE = "carview/models.json"
         private var cache: JSONObject? = null
-
-        /** Node names in a lamps file, by what lights them (models.json "lampNodes"). */
-        var lampNodes: Map<String, List<String>> = emptyMap()
-            private set
 
         /** The road styles by id ("A".."D") and the default one, and the road marks' colour (models.json "scene"). */
         var roadStyles: Map<String, RoadStyle> = emptyMap()
@@ -112,8 +104,6 @@ data class CarModel(
 
         private fun catalogue(text: (String) -> String): JSONObject = cache ?: JSONObject(text(CATALOGUE)).also { c ->
             cache = c
-            val ln = c.getJSONObject("lampNodes")
-            lampNodes = ln.keys().asSequence().associateWith { k -> ln.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
             val sc = c.getJSONObject("scene")
             val rs = sc.getJSONObject("roadStyles")
             roadStyles = rs.keys().asSequence().filter { it != "_" }.associateWith { k ->
@@ -126,12 +116,8 @@ data class CarModel(
             val l = c.getJSONObject("light")
             fun arr(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
             fun map(o: JSONObject) = o.keys().asSequence().associateWith { arr(o.getJSONArray(it)) }
-            val hl = l.getJSONObject("headLevel")
             light = Light(
                 red = arr(l.getJSONArray("red")), amber = arr(l.getJSONArray("amber")), tints = map(l.getJSONObject("tints")),
-                headGain = l.getDouble("headGain").toFloat(), headLevel = hl.keys().asSequence().associateWith { hl.getDouble(it).toFloat() },
-                tailPosition = l.getDouble("tailPosition").toFloat(), tailBrake = l.getDouble("tailBrake").toFloat(),
-                highBrake = l.getDouble("highBrake").toFloat(), halo = map(l.getJSONObject("halo")),
             )
         }
 
@@ -173,11 +159,10 @@ data class CarModel(
             fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
             fun num(key: String) = o.getDouble(key).toFloat()
             val d = o.getJSONObject("doors")
-            val lamps = o.getString("lamps")
             return CarModel(
                 id = id,
                 car = "carview/" + o.getString("car"),
-                lamps = if (lamps.isEmpty()) "" else "carview/$lamps",
+                flares = rows("flares").map { Flare(it.getString(0), f(it, 1), f(it, 2), f(it, 3), f(it, 4), f(it, 5), it.getString(6)[0]) },
                 doors = d.keys().asSequence().associate { k ->
                     val r = d.getJSONArray(k)
                     Door.valueOf(k) to Hinge(r.getString(0), r.getString(1)[0], f(r, 2), f(r, 3))
@@ -189,10 +174,8 @@ data class CarModel(
                 rim = o.getString("rim"),
                 center = o.getJSONArray("center").let { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
                 headGlass = o.getString("headGlass"),
-                tailGlass = strings("tailGlass"),
-                highBrakeGlass = o.getString("highBrakeGlass"),
+                redGlass = strings("redGlass"),
                 discs = o.getString("discs"),
-                headlamps = rows("headlamps").map { floatArrayOf(f(it, 0), f(it, 1), f(it, 2)) },
                 roof = rows("roof").map { Step(it.getString(0), it.getString(1)[0], it.getString(2)[0], f(it, 3), f(it, 4), f(it, 5)) },
                 glow = rows("glow").map { Glow(it.getString(0), it.getString(1), f(it, 2), it.getString(3)[0]) },
                 roofFoldSeconds = num("roofFoldSeconds"),

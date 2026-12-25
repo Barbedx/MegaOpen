@@ -95,6 +95,12 @@ class ScenesTest {
                 assertTrue("$id: neon color", n.color.size == 3 && n.color.all { it in 0f..1f })
                 assertTrue("$id: neon", n.candela in 0f..200f && n.reach in 1f..60f)
             }
+            s.street?.let {
+                assertTrue("$id: street", it.spacing in 10f..64f && it.height in 3f..12f && it.side in 3f..15f && it.candela in 0f..200f)
+                assertTrue("$id: street color", it.color.size == 3 && it.color.all { c -> c in 0f..1f })
+            }
+            assertTrue("$id: lampGain", s.lampGain in 0f..1f)
+            assertTrue("$id: rim", s.rim.size == 3 && s.rim.all { it in 0f..1f })
             assertTrue("$id: rain", s.rain in 0f..1f)
             assertTrue("$id: exposure", s.exposure in 0.25f..4f)
             assertTrue("$id: bloomBias", s.bloomBias in -0.2f..0.2f)
@@ -104,7 +110,7 @@ class ScenesTest {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
             assertEquals(o.getString("id"), setOf("id", "ibl", "sun", "fill", "background", "floor", "fog", "tone", "exposure", "bloomBias"),
-                o.keySet() + "fill" - setOf("neon", "rain"))
+                o.keySet() + "fill" - setOf("neon", "rain", "street", "lampGain", "rim"))
             assertTrue(o.getString("id"), idOf<Tone>(o.getString("tone")) != null)
         }
     }

@@ -26,7 +26,7 @@ class CarModelTest {
             val m = load(id, paid = false)
             assertEquals(id, m.id)
             assertTrue(m.car, File(assets, m.car).exists())
-            if (m.lamps.isNotEmpty()) assertTrue(m.lamps, File(assets, m.lamps).exists())
+            assertTrue(m.flares.isNotEmpty())
             assertTrue(m.doors.isNotEmpty())
         }
     }
@@ -39,12 +39,12 @@ class CarModelTest {
         assertTrue(cc.roof.isNotEmpty() && cc.glow.isNotEmpty())
         assertEquals(19f, cc.roofFoldSeconds, 0f)    // the car's own (CAN log 3167: 18.9 / 18.1 s)
         assertEquals(21f, cc.roofRaiseSeconds, 0f)   // (20.9 / 20.7 s)
-        assertEquals("", cc.lamps)
+        assertTrue(cc.flares != load("estate").flares)
     }
 
     @Test fun basesAreInherited() {
         val sedan = load("sedan", paid = false)
-        assertEquals("carview/megane_lamps.glb", sedan.lamps)   // from the estate
+        assertEquals("body|lens", sedan.headGlass)              // from the estate
         assertEquals(2.625f, sedan.wheelbase, 0f)                // its own
         assertEquals(1.05f, sedan.doors.getValue(Door.BOOT).maxRad, 0f)
         assertEquals("estate", load("nonsense", paid = false).id)
@@ -52,9 +52,8 @@ class CarModelTest {
 
     @Test fun lightIsRead() {
         load("estate", paid = false)
-        assertEquals(2.35f, CarModel.light.headGain, 0f)
+        assertTrue(CarModel.light.red[0] > 0.9f)
         assertEquals(3, CarModel.light.tint(LampTint.COLD).size)
-        assertTrue(CarModel.lampNodes.getValue("left").isNotEmpty())
     }
 
     @Test fun roadStyles() {

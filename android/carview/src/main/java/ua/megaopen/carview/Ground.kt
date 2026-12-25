@@ -40,7 +40,10 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
         s.anisotropy = 4f
         instance = material.createInstance("ground")
         instance.setParameter("noise", noise, s)
-        move(instance, 0f, 0f)
+        move(instance, 0f, 0f, 0f, 0f)
+        under(instance, 1.4f to -1.3f)
+        lights(instance, CarLights.Road(), false)
+        marks(instance, CarModel.roadStyle(null))
     }
 
     /** After every renderable and every duplicate that used the material is gone. */
@@ -68,9 +71,36 @@ internal class Ground(private val engine: Engine, assets: AssetManager) {
             mi.setParameter("puddles", l.puddles); mi.setParameter("ripples", l.ripples)
         }
 
-        /** [travel] metres along the road (wraps with the marks, every 64 m), [bend] as [Motion.mark]'s k. */
-        fun move(mi: MaterialInstance, travel: Float, bend: Float) {
+        /** The lamps on the road; [streaks]: and in its wet. */
+        fun lights(mi: MaterialInstance, r: CarLights.Road, streaks: Boolean) {
+            mi.setParameter("lamps", r.count)
+            mi.setParameter("lampAt", MaterialInstance.FloatElement.FLOAT4, r.at, 0, CarLights.MAX)
+            mi.setParameter("lampColor", MaterialInstance.FloatElement.FLOAT4, r.color, 0, CarLights.MAX)
+            mi.setParameter("streaks", if (streaks) 1f else 0f)
+        }
+
+        /** The shade under the car: its front and rear axles' x, m. */
+        fun under(mi: MaterialInstance, axles: Pair<Float, Float>) = mi.setParameter("under", 1f, axles.first, axles.second, WHEEL_Z)
+
+        /** The painted marks as the road's style has them: our lane's dashes, the edges (or our lane's solid sides). */
+        fun marks(mi: MaterialInstance, s: CarModel.RoadStyle) {
+            val c = CarModel.lineColor
+            mi.setParameter("marks", if (s.dashes) 1f else 0f, if (s.edges) 1f else 0f, if (s.lanes) Motion.LANE_HALF else EDGE_Z, HALF_MARK * s.width)
+            mi.setParameter("markColor", c[0] * s.brightness, c[1] * s.brightness, c[2] * s.brightness)
+        }
+
+        /** The road's edges, half a mark's width, the tyres' middle: m. */
+        private const val EDGE_Z = 5.25f
+        private const val HALF_MARK = 0.07f
+        private const val WHEEL_Z = 0.73f
+
+        /**
+         * [travel] metres along the road (the noise and the marks repeat every 64 m), [bend] as [Motion.curvature];
+         * [marks] the painted marks' own travel, [rush] 0…1: too fast for the eye to hold the stones.
+         */
+        fun move(mi: MaterialInstance, travel: Float, bend: Float, marks: Float, rush: Float) {
             mi.setParameter("travel", travel); mi.setParameter("bend", bend)
+            mi.setParameter("markTravel", marks); mi.setParameter("rush", rush)
         }
     }
 }

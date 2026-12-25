@@ -121,4 +121,12 @@
     <string name="gfx_e_rim">Контурне світло</string>
     <string name="gfx_e_fog">Туман</string>
     <string name="gfx_e_aces">ACES</string>
+    <string name="gfx_v_planar">Дзеркальне</string>
+    <string name="gfx_v_planar_ssr">Дзеркальне + SSR</string>
+    <string name="gfx_v_fog_cones">З променями фар</string>
+    <string name="gfx_v_fog_ray">Об\'ємний</string>
+    <string name="gfx_v_lamps_simple">Плями на дорозі</string>
+    <string name="gfx_v_lamps_full">Плями й відблиски</string>
+    <string name="gfx_e_lamps">Фари й ліхтарі</string>
+    <string name="gfx_d_planar">дзеркальне відбиття всієї сцени</string>
 </resources>

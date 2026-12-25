@@ -1,0 +1,55 @@
+// The glow round the lamps that are lit (Flares.kt): one quad a lamp, turned to the camera, all in one draw.
+// It is there without the bloom too. Compiled by tools/carview_matc.py like ground.mat.
+material {
+    name : flare,
+    shadingModel : unlit,
+    blending : add,
+    depthWrite : false,
+    culling : none,
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr ],
+    // the position is the quad's corner (-1..1) and, in z, the lamp's number
+    variables : [ glow, tint ],
+    parameters : [
+        // where, and the glow's radius, m (0: not lit)
+        { type : float4[24], name : at },
+        // its colour, and where it shines: 1 forward, -1 back, 0 all round
+        { type : float4[24], name : color }
+    ],
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec3 p = getPosition().xyz;
+        int i = int(p.z + 0.5);
+        vec4 at = materialParams.at[i];
+        vec4 color = materialParams.color[i];
+        vec3 lamp = mulMat4x4Float3(getWorldFromModelMatrix(), at.xyz).xyz;
+        vec3 toEye = getWorldCameraPosition() - lamp;
+        float far = length(toEye);
+        toEye /= max(far, 1e-3);
+        // a lamp is brightest looked into, and still seen from its side
+        float into = color.w == 0.0 ? 0.8 : smoothstep(-0.25, 1.0, toEye.x * color.w);
+        float size = at.w * (0.45 + 0.75 * into) * (0.75 + 0.03 * far);
+        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
+        vec3 up = cross(toEye, side);
+        // ahead of the glass it sits in
+        vec3 world = lamp + toEye * 0.12 + (side * p.x + up * p.y) * size;
+        material.worldPosition.xyz = world;
+        material.glow = vec4(p.xy, into * into * smoothstep(0.3, 1.5, far), color.w);
+        material.tint = vec4(color.rgb, 1.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 g = variable_glow;
+        float r = length(g.xy);
+        float edge = max(1.0 - r, 0.0);
+        float a = exp(-r * r * 70.0) * 1.8 + exp(-r * r * 13.0) * 0.17 + edge * edge * edge * 0.07;
+        // the streak a lens draws through a bright point
+        a += exp(-abs(g.y) * 34.0) * edge * edge * 0.2;
+        a *= g.z * smoothstep(0.0, 0.15, edge);
+        material.baseColor = vec4(variable_tint.rgb * a, 0.0);
+    }
+}

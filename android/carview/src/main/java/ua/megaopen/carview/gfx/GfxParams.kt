@@ -38,10 +38,13 @@ data class GfxParams(
     val rough: Switch = Switch.ON,
     /** Subsurface scattering (lamp plastic, snow). */
     val sss: Switch = Switch.OFF,
-    val caustics: Switch = Switch.OFF,
+    /** Light bent by the water, dancing on what lies in and over it. */
+    val caustics: Switch = Switch.ON,
     /** Fresnel rim light along the body's edges. */
-    val rim: Switch = Switch.OFF,
-    val fog: Fog = Fog.SIMPLE,
+    val rim: Switch = Switch.ON,
+    val fog: Fog = Fog.CONES,
+    /** The car's own light and the street's: on the road, in the wet, round the lamps. */
+    val lamps: Lamps = Lamps.FULL,
     /** The lighting scene drawn (scenes.json id; never "auto": [Resolve] picks day or night). */
     val scene: String = "studio",
 ) {
@@ -54,7 +57,7 @@ data class GfxParams(
         .put("ao", ao.id).put("bloom", bloom.toDouble()).put("tone", tone.id).put("ev", ev.toDouble())
         .put("reflect", reflect.id).put("ibl", ibl.id)
         .put("noise", noise.id).put("normal", normal.id).put("rough", rough.id).put("sss", sss.id)
-        .put("caustics", caustics.id).put("rim", rim.id).put("fog", fog.id).put("scene", scene)
+        .put("caustics", caustics.id).put("rim", rim.id).put("fog", fog.id).put("lamps", lamps.id).put("scene", scene)
 
     /** Every key in range ([LIMITS]): what [Resolve] always returns. */
     fun clamped(): GfxParams = copy(
@@ -109,16 +112,25 @@ enum class Ao(override val id: String) : Id { OFF("off"), LOW("low"), HIGH("high
 /** Tone mappers: ACESLegacy, Filmic, AgX, PBRNeutral. */
 enum class Tone(override val id: String) : Id { ACES("aces"), FILMIC("filmic"), AGX("agx"), NEUTRAL("neutral") }
 
-/** [FLOOR]: the mirrored car under the see-through floor. [SSR]: screen-space reflections. */
-enum class Reflect(override val id: String) : Id { OFF("off"), FLOOR("floor"), SSR("ssr") }
+/**
+ * [FLOOR]: the mirrored car under the see-through floor. [PLANAR]: the whole scene drawn again from under
+ * the floor at half size. [SSR]: [PLANAR] and screen-space reflections on the car.
+ */
+enum class Reflect(override val id: String) : Id { OFF("off"), FLOOR("floor"), PLANAR("planar"), SSR("ssr") }
 
 /** [LOW]: one layer of grain. [HIGH]: a second, finer layer. */
 enum class Noise(override val id: String) : Id { OFF("off"), LOW("low"), HIGH("high") }
 
 enum class Switch(override val id: String) : Id { OFF("off"), ON("on") }
 
-/** [SIMPLE]: Filament's distance and height fog, the scene's numbers. */
-enum class Fog(override val id: String) : Id { OFF("off"), SIMPLE("simple") }
+/**
+ * [SIMPLE]: Filament's distance and height fog, the scene's numbers. [CONES]: and the lamps' light seen in
+ * the air. [RAY]: the same with more steps along the view and drifting wisps.
+ */
+enum class Fog(override val id: String) : Id { OFF("off"), SIMPLE("simple"), CONES("cones"), RAY("ray") }
+
+/** [SIMPLE]: the lamps' pools of light on the road. [FULL]: and their streaks in the wet, shadowed by the car. */
+enum class Lamps(override val id: String) : Id { SIMPLE("simple"), FULL("full") }
 
 /** The environment cube: 256 px ([LOW]) or 512 px ([HIGH]). */
 enum class Ibl(override val id: String, val px: Int) : Id { LOW("low", 256), HIGH("high", 512) }

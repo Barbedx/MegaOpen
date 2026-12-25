@@ -1,0 +1,90 @@
+// Light seen in the air (Beams.kt): the headlamps' beams and the cones under the street lamps. A box is
+// drawn round the light and the view's line through it is walked in a few steps. Compiled by
+// tools/carview_matc.py like ground.mat.
+material {
+    name : beam,
+    shadingModel : unlit,
+    blending : add,
+    depthWrite : false,
+    // Beams.kt turns the box inside out with the eye in it
+    culling : back,
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr, fog ],
+    parameters : [
+        // the box, in the space of the mesh's node: the headlamps' is the car's, a street lamp's hangs from its head
+        { type : float3, name : boxMin, precision : high },
+        { type : float3, name : boxMax, precision : high },
+        { type : float3, name : color },
+        // the headlamps: x, y, |z|; dipped, main and fog lamps' share. x < 0: a street lamp
+        { type : float3, name : lamp },
+        { type : float3, name : level },
+        { type : float, name : steps },
+        // drifting wisps: how much they take away
+        { type : float, name : wisps },
+        { type : float, name : travel, precision : high }
+    ],
+    variables : [ at ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec3 p = mix(materialParams.boxMin, materialParams.boxMax, getPosition().xyz);
+        material.worldPosition.xyz = mulMat4x4Float3(getWorldFromModelMatrix(), p).xyz;
+        material.at = vec4(p, 0.0);
+    }
+}
+
+fragment {
+    float wisp(highp vec3 p) {
+        float t = getUserTimeMod(125.66370614) ;
+        vec3 q = p * vec3(0.9, 1.7, 1.1);
+        float a = sin(q.x + 1.7 * sin(q.z * 0.7 + t * 0.35)) * sin(q.y * 1.3 - t * 0.25 + 1.3 * sin(q.x * 0.6));
+        float b = sin(q.x * 2.3 - t * 0.55 + q.y * 1.9) * sin(q.z * 2.7 + 1.1 * sin(q.x * 1.4 + t * 0.3));
+        return 0.5 + 0.3 * a + 0.2 * b;
+    }
+
+    float headlamps(vec3 p) {
+        vec3 v = vec3(p.x - materialParams.lamp.x, p.y - materialParams.lamp.y, abs(p.z) - materialParams.lamp.z);
+        float x = max(v.x, 0.02);
+        // two lamps side by side, folded into one
+        float dipped = exp(-sq(v.z / (0.07 + 0.30 * x)) - sq((v.y + 0.055 * x) / (0.06 + 0.055 * x)));
+        float main = exp(-sq(v.z / (0.06 + 0.13 * x)) - sq((v.y + 0.01 * x) / (0.06 + 0.075 * x)));
+        vec2 f = vec2(v.y + 0.32, v.z + 0.12);
+        float fog = exp(-sq(f.y / (0.05 + 0.7 * x)) - sq((f.x + 0.05 * x) / (0.04 + 0.05 * x)));
+        float near = smoothstep(0.0, 0.9, v.x);
+        float air = 1.0 / (0.7 + x * (0.5 + 0.04 * x));
+        return near * air * (materialParams.level.x * dipped * exp(-x * 0.10) + materialParams.level.y * main * exp(-x * 0.05)
+            + materialParams.level.z * fog * exp(-x * 0.55));
+    }
+
+    float street(vec3 p) {
+        float h = max(-p.y, 0.02);
+        float r = length(p.xz) / (0.12 + 0.42 * h);
+        return exp(-r * r * 1.6) / (0.5 + h * h * 0.16) * smoothstep(0.0, 0.2, h);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec3 at = variable_at.xyz;
+        highp vec3 dir = -getWorldViewVector();
+        highp vec3 eye = at - dir * length(getWorldPosition() - getWorldCameraPosition());
+        highp vec3 inv = 1.0 / (dir + vec3(1e-5));
+        highp vec3 a = (materialParams.boxMin - eye) * inv;
+        highp vec3 b = (materialParams.boxMax - eye) * inv;
+        highp vec3 n = min(a, b);
+        highp vec3 f = max(a, b);
+        float from = max(max(max(n.x, n.y), n.z), 0.0);
+        float to = min(min(f.x, f.y), f.z);
+        float len = max(to - from, 0.0);
+        float dt = len / materialParams.steps;
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float sum = 0.0;
+        for (int i = 0; i < 20; i++) {
+            if (float(i) >= materialParams.steps) break;
+            vec3 p = eye + dir * (from + (float(i) + jitter) * dt);
+            float d = materialParams.lamp.x < 0.0 ? street(p) : headlamps(p);
+            if (materialParams.wisps > 0.0) d *= 1.0 - materialParams.wisps * wisp(p + vec3(materialParams.travel, 0.0, 0.0));
+            sum += d;
+        }
+        material.baseColor = vec4(materialParams.color * (sum * dt), 0.0);
+    }
+}

@@ -10,6 +10,7 @@ import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxConfig
 import ua.megaopen.carview.gfx.GpuClass
 import ua.megaopen.carview.gfx.Ibl
+import ua.megaopen.carview.gfx.Lamps
 import ua.megaopen.carview.gfx.Noise
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Reflect
@@ -114,7 +115,8 @@ fun toneName(t: Tone): String = when (t) {
 fun reflectName(r: Reflect): String = when (r) {
     Reflect.OFF -> stringResource(R.string.gfx_v_off)
     Reflect.FLOOR -> stringResource(R.string.gfx_v_floor)
-    Reflect.SSR -> "SSR"
+    Reflect.PLANAR -> stringResource(R.string.gfx_v_planar)
+    Reflect.SSR -> stringResource(R.string.gfx_v_planar_ssr)
 }
 
 @Composable
@@ -128,7 +130,15 @@ fun noiseName(n: Noise): String = stringResource(when (n) {
 fun switchName(s: Switch): String = stringResource(if (s == Switch.ON) R.string.gfx_v_on else R.string.gfx_v_off)
 
 @Composable
-fun fogName(f: Fog): String = stringResource(if (f == Fog.OFF) R.string.gfx_v_off else R.string.gfx_v_fog_simple)
+fun fogName(f: Fog): String = stringResource(when (f) {
+    Fog.OFF -> R.string.gfx_v_off
+    Fog.SIMPLE -> R.string.gfx_v_fog_simple
+    Fog.CONES -> R.string.gfx_v_fog_cones
+    Fog.RAY -> R.string.gfx_v_fog_ray
+})
+
+@Composable
+fun lampsName(l: Lamps): String = stringResource(if (l == Lamps.FULL) R.string.gfx_v_lamps_full else R.string.gfx_v_lamps_simple)
 
 /** An effect's name: its row on the manual page, its run in «Тест графіки». */
 @Composable
@@ -145,6 +155,7 @@ fun effectName(e: Effect): String = stringResource(when (e) {
     Effect.FOG -> R.string.gfx_e_fog
     Effect.BLOOM -> R.string.gfx_k_bloom
     Effect.ACES -> R.string.gfx_e_aces
+    Effect.LAMPS -> R.string.gfx_e_lamps
 })
 
 @Composable
@@ -187,7 +198,7 @@ fun descWord(d: Desc): String = when (d) {
     is Desc.Tonemap -> if (abs(d.ev) < 0.005f) stringResource(R.string.gfx_d_tone, toneName(d.tone))
         else stringResource(R.string.gfx_d_tone_ev, toneName(d.tone), signed(d.ev))
     is Desc.Light -> stringResource(R.string.gfx_d_light, sceneName(d.scene), d.px.toString())
-    is Desc.Mirror -> stringResource(if (d.reflect == Reflect.SSR) R.string.gfx_d_ssr else R.string.gfx_d_floor)
+    is Desc.Mirror -> stringResource(when (d.reflect) { Reflect.SSR -> R.string.gfx_d_ssr; Reflect.PLANAR -> R.string.gfx_d_planar; else -> R.string.gfx_d_floor })
     is Desc.Extra -> effectName(d.effect)
     is Desc.Triangles -> stringResource(R.string.gfx_d_tris, groupThousands(d.count))
     Desc.Sleeps -> stringResource(R.string.gfx_d_sleeps)

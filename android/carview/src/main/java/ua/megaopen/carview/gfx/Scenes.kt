@@ -51,12 +51,21 @@ data class SceneDef(
     val neon: List<Lamp> = emptyList(),
     /** Falling rain, 0 (none) to 1; the view keeps drawing while it falls. */
     val rain: Float = 0f,
+    /** Street lamps along the road; null: none. */
+    val street: Street? = null,
+    /** How much the car's own lamps show, 0…1: less by day. */
+    val lampGain: Float = 1f,
+    /** The rim light's colour: the car's outline lit from behind. */
+    val rim: FloatArray = FloatArray(3),
 ) {
     /** [ktx]: a prefiltered KTX1 cube (cmgen); [hdr]: a source panorama or null. Rotation in degrees about Y. */
     data class IblDef(val ktx: String?, val hdr: String?, val intensity: Float, val rotation: Float)
 
     /** [at] m, in the car's space; [candela] in display units (1 lights a surface 1 m away fully); dark past [reach] m. */
     class Lamp(val at: FloatArray, val color: FloatArray, val candela: Float, val reach: Float)
+
+    /** A lamp every [spacing] m, the two sides by turns, its head [height] m up, [side] m from the lane's middle; [candela] as [Lamp]'s. */
+    class Street(val spacing: Float, val height: Float, val side: Float, val color: FloatArray, val candela: Float)
 
     data class LightDef(val dir: FloatArray, val color: FloatArray, val intensity: Float, val shadow: Boolean) {
         override fun equals(other: Any?) = other is LightDef && dir.contentEquals(other.dir) && color.contentEquals(other.color) &&
@@ -103,6 +112,12 @@ data class SceneDef(
                 bloomBias = o.optDouble("bloomBias", 0.0).toFloat(),
                 neon = o.optJSONArray("neon")?.let { a -> (0 until a.length()).map { lamp(a.getJSONObject(it)) } } ?: emptyList(),
                 rain = o.optDouble("rain", 0.0).toFloat(),
+                street = o.optJSONObject("street")?.let { s ->
+                    Street(s.getDouble("spacing").toFloat(), s.getDouble("height").toFloat(), s.getDouble("side").toFloat(),
+                        vec(s.getJSONArray("color")), s.getDouble("candela").toFloat())
+                },
+                lampGain = o.optDouble("lampGain", 1.0).toFloat(),
+                rim = o.optJSONArray("rim")?.let { vec(it) } ?: FloatArray(3),
             )
         }
 

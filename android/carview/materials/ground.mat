@@ -31,6 +31,22 @@ material {
         { type : float, name : ripples },
         { type : float, name : travel, precision : high },
         { type : float, name : bend, precision : high },
+        // the marks' own travel
+        { type : float, name : markTravel, precision : high },
+        // 0..1: too fast for the eye to hold the stones
+        { type : float, name : rush },
+        // the lamps that light the road: where and what: 1 dipped, 2 main, 3 fog lamps, -1 the rear's, 0 all round
+        { type : int, name : lamps },
+        { type : float4[16], name : lampAt, precision : high },
+        // the colour times its strength; w 1: the car stands in its way
+        { type : float4[16], name : lampColor },
+        // 1: the lamps' streaks in the wet are drawn too
+        { type : float, name : streaks },
+        // the shade under the car: its strength, the front and the rear axle's x, the wheels' z
+        { type : float4, name : under },
+        // the marks: the dashes' and the edges' brightness, the edges' z, half a mark's width
+        { type : float4, name : marks },
+        { type : float3, name : markColor },
         { type : sampler2d, name : noise }
     ],
 }
@@ -53,6 +69,90 @@ fragment {
         return d / r * wave;
     }
 
+    // how much of the car stands between the road at w and a lamp far away (its body as a box), 0..1
+    float carBetween(highp vec3 w, highp vec3 l, float d) {
+        highp vec3 inv = 1.0 / (l + vec3(1e-4));
+        highp vec3 a = (vec3(-2.0, 0.22, -0.8) - w) * inv;
+        highp vec3 b = (vec3(2.0, 1.2, 0.8) - w) * inv;
+        highp vec3 n = min(a, b);
+        highp vec3 f = max(a, b);
+        highp float from = max(max(max(n.x, n.y), n.z), 0.0);
+        highp float to = min(min(min(f.x, f.y), f.z), d);
+        return smoothstep(0.0, 0.6, to - from);
+    }
+
+    // the light of the lamps on the road at w: in `pool` what its stones scatter, returned the streaks
+    vec3 lampLight(highp vec3 w, vec3 n, vec3 view, float rough, out vec3 pool) {
+        pool = vec3(0.0);
+        vec3 streak = vec3(0.0);
+        vec3 r = reflect(-view, n);
+        float s2 = sq(0.012 + rough * 0.30);
+        float mirror = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 5.0);
+        for (int i = 0; i < 16; i++) {
+            if (i >= materialParams.lamps) break;
+            highp vec4 at = materialParams.lampAt[i];
+            vec4 color = materialParams.lampColor[i];
+            // half floats end at 65504 and a phone keeps to them: distances are squared in full ones
+            highp vec3 l = at.xyz - w;
+            highp float d2 = dot(l, l);
+            highp float d = sqrt(d2);
+            // ahead of the lamp and beside its axis
+            float x = (at.w < 0.0 ? 1.0 : -1.0) * l.x;
+            float z = -l.z;
+            float ahead = max(x, 0.0);
+            float e;
+            float aim = 1.0;
+            if (at.w > 2.5) {
+                e = exp(-sq(z / (0.7 + 0.9 * ahead))) * smoothstep(0.1, 1.2, x) * exp(-ahead * 0.42);
+            } else if (at.w > 1.5) {
+                e = exp(-sq(z / (0.45 + 0.17 * ahead))) * smoothstep(0.8, 5.0, x) * exp(-ahead * 0.05);
+            } else if (at.w > 0.5) {
+                // the dipped beam reaches further on its own side of the road
+                float w2 = 0.55 + (z > 0.0 ? 0.46 : 0.34) * ahead;
+                float reach = 6.5 + 5.0 * smoothstep(-0.05, 0.3, z / max(x, 0.5));
+                e = exp(-sq(z / w2)) * smoothstep(0.25, 2.4, x) * exp(-ahead / reach);
+            } else if (at.w < -0.5) {
+                e = exp(-sq(z / (0.45 + 0.75 * ahead))) * smoothstep(-0.15, 0.5, x) * exp(-ahead * 0.65);
+            } else {
+                e = l.y / (d * d2);
+            }
+            float seen = 1.0;
+            if (color.w > 0.5) seen = 1.0 - carBetween(w, l / d, d);
+            else aim = at.w == 0.0 ? 1.0 : smoothstep(-0.1, 0.75, x / d);
+            pool += color.rgb * (e * seen);
+            if (materialParams.streaks > 0.5) {
+                highp float t = dot(l, r);
+                if (t > 0.0) {
+                    highp vec3 miss = l - r * t;
+                    float lobe = exp(-min(dot(miss, miss) / (t * t * s2), 30.0)) * min(0.004 / s2, 6.0);
+                    streak += color.rgb * (lobe * mirror * aim * seen * (color.w > 0.5 ? 2.5 / (1.0 + d2) : 1.0 / (1.0 + 0.02 * d2)));
+                }
+            }
+        }
+        return streak * 5.0;
+    }
+
+    // the shade under the car: soft under its body, dark where the tyres stand
+    float under(vec2 p) {
+        vec4 u = materialParams.under;
+        vec2 q = abs(p - vec2(0.02, 0.0)) - vec2(1.75, 0.55);
+        float body = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.2;
+        float shade = 0.82 * smoothstep(0.38, -0.42, body);
+        vec2 t = vec2(min(abs(p.x - u.y), abs(p.x - u.z)), abs(p.y) - u.w);
+        float tyre = 0.95 * exp(-sq(t.x / 0.24) - sq(t.y / 0.17));
+        return u.x * (1.0 - (1.0 - shade) * (1.0 - tyre));
+    }
+
+    // the painted marks: our lane's dashes (1.6 m every 4 m) and the edges, worn by the grain
+    float marks(highp vec2 p, float grain) {
+        vec4 m = materialParams.marks;
+        vec2 px = vec2(fwidth(p.x), fwidth(p.y)) + 1e-4;
+        float along = abs(p.x - 4.0 * floor(p.x / 4.0 + 0.5)) - 0.8;
+        float dash = clamp(0.5 - along / px.x, 0.0, 1.0) * clamp(0.5 - (abs(abs(p.y) - 1.75) - m.w) / px.y, 0.0, 1.0) * min(2.0 * m.w / px.y, 1.0);
+        float edge = clamp(0.5 - (abs(abs(p.y) - m.z) - m.w) / px.y, 0.0, 1.0) * min(2.0 * m.w / px.y, 1.0);
+        return max(dash * m.x, edge * m.y) * (1.0 - 0.35 * smoothstep(0.1, 0.35, grain));
+    }
+
     void material(inout MaterialInputs material) {
         highp vec3 w = getUserWorldPosition();
         highp vec2 p = vec2(w.x + materialParams.travel, w.z - materialParams.bend * w.x * w.x);
@@ -60,20 +160,22 @@ fragment {
         float water = 0.0;
         float rough = materialParams.roughness;
         float alpha = materialParams.alpha;
+        float still = 1.0 - 0.75 * materialParams.rush;
         vec2 slope = vec2(0.0);
+        float grain = 0.0;
         if (materialParams.detail > 0.5) {
-            vec4 fine = texture(materialParams_noise, p * 0.5);
-            float grain = fine.r - 0.5;
+            vec4 fine = texture(materialParams_noise, p);
+            grain = fine.r - 0.5;
             slope = fine.gb * 2.0 - 1.0;
             float height = texture(materialParams_noise, p * 0.0625).a;
             float broad = 0.0;
             if (materialParams.detail > 1.5) {
-                vec4 wide = texture(materialParams_noise, p.yx * 0.125 + 0.37);
+                vec4 wide = texture(materialParams_noise, p.yx * 0.25 + 0.37);
                 broad = wide.r - 0.5;
                 slope += wide.bg * 2.0 - 1.0;
                 height = mix(height, texture(materialParams_noise, p.yx * 0.03125 + 0.61).a, 0.4);
             }
-            shade = 1.0 + materialParams.grain * (grain * 1.2 + broad * 0.8);
+            shade = 1.0 + materialParams.grain * still * (grain * 1.2 + broad * 0.8);
             if (materialParams.puddles > 0.0) {
                 float level = materialParams.puddles;
                 water = smoothstep(1.0 - level - 0.1, 1.0 - level + 0.1, height + grain * 0.05);
@@ -84,7 +186,7 @@ fragment {
             float dry = 1.0 - water;
             shade *= mix(1.0, 0.6, water);
             rough = clamp(rough + materialParams.roughVary * (broad + grain) * dry, 0.045, 1.0);
-            slope *= materialParams.bump * dry;
+            slope *= materialParams.bump * dry * still;
         }
         if (materialParams.ripples > 0.0) {
             float near = 1.0 - smoothstep(7.0, 14.0, length(w.xz));
@@ -94,12 +196,24 @@ fragment {
             }
         }
         // the slope is in the world's x and z, the material wants the tangent frame
-        material.normal = normalize(normalize(vec3(-slope.x, 1.0, -slope.y)) * getWorldTangentFrame());
+        vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+        material.normal = normalize(normal * getWorldTangentFrame());
         prepareMaterial(material);
         // water mirrors more the flatter it is looked at
         float graze = 1.0 - clamp(dot(vec3(0.0, 1.0, 0.0), getWorldViewVector()), 0.0, 1.0);
         alpha *= 1.0 - 0.5 * water * graze * graze;
-        material.baseColor = vec4(materialParams.color * shade * alpha, alpha);
+        float open = 1.0 - under(w.xz);
+        // between the puddles the stones break a streak up, they do not bend it into waves
+        float calm = mix(0.35, 1.0, water);
+        vec3 pool;
+        vec3 streak = lampLight(w, normalize(vec3(-slope.x * calm, 1.0, -slope.y * calm)), getWorldViewVector(), rough, pool);
+        float paint = marks(vec2(w.x + materialParams.markTravel, p.y), grain) * (1.0 - 0.6 * water);
+        // stones scatter the lamps' light, water lets it through
+        vec3 stone = (vec3(0.13) + materialParams.color * 1.5) * shade * (1.0 - 0.72 * water) * (1.0 + 2.5 * min(paint * 2.0, 1.0));
+        alpha = mix(alpha, 1.0, min(paint * 2.0, 1.0));
+        material.baseColor = vec4(materialParams.color * shade * open * alpha, alpha);
+        material.ambientOcclusion = open;
+        material.emissive = vec4((stone * pool + materialParams.markColor * paint) * open + streak, 0.0) / max(alpha, 0.2);
         material.metallic = 0.0;
         material.roughness = rough;
     }

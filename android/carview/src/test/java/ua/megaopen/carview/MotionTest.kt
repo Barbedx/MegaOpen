@@ -27,16 +27,6 @@ class MotionTest {
             Motion.wheelInto(m, a, spin)
             Motion.mulInto(out, base, m)
             assertArrayEquals(Motion.mul(base, wheel), out, 1e-6f)
-            for (spacing in listOf(2f, 4f)) {
-                val width = 1f + a
-                val k = a / 10f
-                val travel = spin * 23f
-                val (x, z, yaw) = Motion.mark(13, -1.75f, travel, k, spacing)
-                val pose = Motion.mul(Motion.translation(x, 0f, z), Motion.rotation('y', yaw))
-                val mark = Motion.mul(pose, Motion.identity().also { it[10] = width })
-                Motion.markInto(m, 13, -1.75f, travel, k, spacing, width)
-                assertArrayEquals(mark, m, 1e-6f)
-            }
         }
     }
 
@@ -54,21 +44,9 @@ class MotionTest {
         assertFalse(sleep(parking = true))
     }
 
-    @Test fun dashesWrapInsideTheSpan() {
-        val span = Motion.DASH_SPACING * Motion.DASHES
-        for (travel in listOf(0f, 1.3f, 63.9f, 64f, 1000.5f)) for (i in 0 until Motion.DASHES) {
-            val x = Motion.dashX(i, travel)
-            assertTrue("x=$x", x >= -span / 2 && x < span / 2)
-        }
-        // moving forward pulls the marks back
-        assertEquals(Motion.dashX(10, 0f) - 1f, Motion.dashX(10, 1f), 1e-4f)
-    }
-
     @Test fun leftTurnBendsTheRoadToTheLeft() {
         val k = Motion.curvature(90f, 2.7f)
-        val (_, zAhead, _) = Motion.dash(12, -1, 0f, k)   // a left dash ahead of the car
-        assertTrue(k < 0)
-        assertTrue(zAhead < -Motion.LANE_HALF)
+        assertTrue(k < 0)   // z = k x²: to the left, ahead and behind
         assertEquals(0f, Motion.curvature(0f, 2.7f), 0f)
     }
 
@@ -100,9 +78,6 @@ class MotionTest {
         assertEquals(-10f, Motion.groundSpeed(-36f, reverse = false), 1e-4f)  // a signed speed: backwards too
         assertEquals(-10f, Motion.groundSpeed(-36f, reverse = true), 1e-4f)   // not twice
         assertEquals(0f, Motion.groundSpeed(0f, reverse = true), 0f)
-        // the road moves the other way: a dash ahead comes towards the car going forwards, goes away in reverse
-        val fwd = Motion.dashX(2, 1f); val back = Motion.dashX(2, -1f)
-        assertTrue(fwd < Motion.dashX(2, 0f) && back > Motion.dashX(2, 0f))
     }
 }
 

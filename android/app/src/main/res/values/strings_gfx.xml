@@ -129,4 +129,12 @@
     <string name="gfx_e_rim">Rim light</string>
     <string name="gfx_e_fog">Fog</string>
     <string name="gfx_e_aces">ACES</string>
+    <string name="gfx_v_planar">Mirror</string>
+    <string name="gfx_v_planar_ssr">Mirror + SSR</string>
+    <string name="gfx_v_fog_cones">With light beams</string>
+    <string name="gfx_v_fog_ray">Volumetric</string>
+    <string name="gfx_v_lamps_simple">Pools on the road</string>
+    <string name="gfx_v_lamps_full">Pools and streaks</string>
+    <string name="gfx_e_lamps">Lamps</string>
+    <string name="gfx_d_planar">mirror reflection of the whole scene</string>
 </resources>

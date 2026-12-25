@@ -46,8 +46,9 @@ class DescribeTest {
             Desc.Bloom(12),
             Desc.Tonemap(Tone.ACES, 0f),
             Desc.Light("studio", 512),
-            Desc.Mirror(Reflect.FLOOR),
+            Desc.Mirror(Reflect.PLANAR),
             Desc.Extra(Effect.NOISE), Desc.Extra(Effect.NORMAL), Desc.Extra(Effect.ROUGH),
+            Desc.Extra(Effect.SSS), Desc.Extra(Effect.CAUSTICS), Desc.Extra(Effect.RIM), Desc.Extra(Effect.LAMPS),
             Desc.Triangles(148_000),
             Desc.Sleeps,
         ), d)

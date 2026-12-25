@@ -108,7 +108,8 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
     override fun attach(sc: CarScene) {
         this.sc = sc
         b = Tile(sc, assets, bParams, BIT_B)
-        sc.onRoad = { t, k, v -> b?.road(t, k, v) }
+        sc.onRoad = { t, k, m, v -> b?.road(t, k, m, v) }
+        sc.onLights = { b?.lights(it) }
         thumbs.attach(sc) { mirrors() }
         mirrors()
         if (w > 0) resize(sc, w, h)
@@ -119,7 +120,7 @@ internal class Tiles(private val assets: AssetManager) : FilamentCarView.Extra {
         b?.destroy()
         b = null
         sc.mirrorOthers = null
-        sc.onRoad = null
+        sc.onRoad = null; sc.onLights = null
         this.sc = null
     }
 
@@ -182,6 +183,7 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
     /** The ground's primitives: the car's material instance and this tile's copy of it. */
     private class Floor(val instance: Int, val primitive: Int, val shared: MaterialInstance, val own: MaterialInstance)
     private val floor = ArrayList<Floor>()
+    private val eye = FloatArray(3)
 
     var params: GfxParams = p
         private set
@@ -206,8 +208,9 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         }
         rig = SceneRig(engine, scene, view, sc.renderer, assets, SceneRig.scenes(assets)[p.scene])
         post = Post(engine, view, camera, scene, sc.loader, sc.resources, sc.carBox)
-        rig.floor(floor.map { it.own })
-        rig.fogScale(sc.fogScale)
+        rig.floor(floor.map { it.own }, sc.axles)
+        rig.style(sc.roadStyle)
+        rig.lights(sc.lit)
         apply(p)
     }
 
@@ -229,7 +232,8 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         return true
     }
 
-    fun road(travel: Float, bend: Float, speed: Float) = rig.road(travel, bend, speed)
+    fun road(travel: Float, bend: Float, marks: Float, speed: Float) = rig.road(travel, bend, marks, speed)
+    fun lights(l: List<Lit>) = rig.lights(l)
 
     /** This tile's bit when its params and scene show the floor's reflection, else 0. */
     fun mirrorBits(): Int = if (params.reflect != Reflect.OFF && rig.def.floor.mirror) bit else 0
@@ -249,6 +253,8 @@ internal class Tile(private val sc: CarScene, private val assets: AssetManager, 
         val rm = engine.renderableManager
         for (f in floor) rm.setMaterialInstanceAt(f.instance, f.primitive, f.own)
         rig.clear()
+        camera.getPosition(eye)
+        rig.eye(eye[0], eye[1], eye[2])
         sc.renderer.render(view)
         for (f in floor) rm.setMaterialInstanceAt(f.instance, f.primitive, f.shared)
     }

@@ -14,6 +14,7 @@ import ua.megaopen.carview.gfx.Effect
 import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxOver
 import ua.megaopen.carview.gfx.Ibl
+import ua.megaopen.carview.gfx.Lamps
 import ua.megaopen.carview.gfx.Noise
 import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.Shadows
@@ -34,6 +35,7 @@ import ua.megaopen.companion.ui.gfx.effectName
 import ua.megaopen.companion.ui.gfx.evName
 import ua.megaopen.companion.ui.gfx.fogName
 import ua.megaopen.companion.ui.gfx.iblName
+import ua.megaopen.companion.ui.gfx.lampsName
 import ua.megaopen.companion.ui.gfx.noiseName
 import ua.megaopen.companion.ui.gfx.pctName
 import ua.megaopen.companion.ui.gfx.reflectName
@@ -89,19 +91,20 @@ fun GraphicsManualPage(graph: AppGraph) {
             }
             PinRow(stringResource(R.string.gfx_k_ao), Ao.entries, o.ao, b.ao, { aoName(it) }) { v -> set { it.copy(ao = v) } }
             PinRow(stringResource(R.string.gfx_k_ibl), Ibl.entries, o.ibl, b.ibl, { iblName(it) }) { v -> set { it.copy(ibl = v) } }
-            if (Effect.RIM.ready) PinRow(effectName(Effect.RIM), Switch.entries, o.rim, b.rim, { switchName(it) }) { v -> set { it.copy(rim = v) } }
+            PinRow(effectName(Effect.RIM), Switch.entries, o.rim, b.rim, { switchName(it) }) { v -> set { it.copy(rim = v) } }
+            PinRow(effectName(Effect.LAMPS), Lamps.entries, o.lamps, b.lamps, { lampsName(it) }) { v -> set { it.copy(lamps = v) } }
             GroupTitle(R.string.gfx_g_surface)
-            if (Effect.NOISE.ready) PinRow(effectName(Effect.NOISE), Noise.entries, o.noise, b.noise, { noiseName(it) }) { v -> set { it.copy(noise = v) } }
-            if (Effect.NORMAL.ready) PinRow(effectName(Effect.NORMAL), Switch.entries, o.normal, b.normal, { switchName(it) }) { v -> set { it.copy(normal = v) } }
-            if (Effect.ROUGH.ready) PinRow(effectName(Effect.ROUGH), Switch.entries, o.rough, b.rough, { switchName(it) }) { v -> set { it.copy(rough = v) } }
-            if (Effect.SSS.ready) PinRow(effectName(Effect.SSS), Switch.entries, o.sss, b.sss, { switchName(it) }) { v -> set { it.copy(sss = v) } }
+            PinRow(effectName(Effect.NOISE), Noise.entries, o.noise, b.noise, { noiseName(it) }) { v -> set { it.copy(noise = v) } }
+            PinRow(effectName(Effect.NORMAL), Switch.entries, o.normal, b.normal, { switchName(it) }) { v -> set { it.copy(normal = v) } }
+            PinRow(effectName(Effect.ROUGH), Switch.entries, o.rough, b.rough, { switchName(it) }) { v -> set { it.copy(rough = v) } }
+            PinRow(effectName(Effect.SSS), Switch.entries, o.sss, b.sss, { switchName(it) }) { v -> set { it.copy(sss = v) } }
             GroupTitle(R.string.gfx_g_water)
             PinRow(stringResource(R.string.gfx_k_reflect), Reflect.entries, o.reflect, b.reflect, { reflectName(it) }) { v ->
                 set { it.copy(reflect = v) }
             }
-            if (Effect.CAUSTICS.ready) PinRow(effectName(Effect.CAUSTICS), Switch.entries, o.caustics, b.caustics, { switchName(it) }) { v -> set { it.copy(caustics = v) } }
+            PinRow(effectName(Effect.CAUSTICS), Switch.entries, o.caustics, b.caustics, { switchName(it) }) { v -> set { it.copy(caustics = v) } }
             GroupTitle(R.string.gfx_g_glow)
-            if (Effect.FOG.ready) PinRow(effectName(Effect.FOG), Fog.entries, o.fog, b.fog, { fogName(it) }) { v -> set { it.copy(fog = v) } }
+            PinRow(effectName(Effect.FOG), Fog.entries, o.fog, b.fog, { fogName(it) }) { v -> set { it.copy(fog = v) } }
             PinRow(stringResource(R.string.gfx_k_bloom), listOf(0f, 0.06f, 0.12f, 0.15f, 0.25f), o.bloom, b.bloom,
                 { if (it <= 0f) stringResource(R.string.gfx_v_off) else pctName(it) }) { v -> set { it.copy(bloom = v) } }
         }

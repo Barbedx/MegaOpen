@@ -16,8 +16,11 @@ import com.google.android.filament.View
 import ua.megaopen.carview.gfx.Floors
 import ua.megaopen.carview.gfx.Fog
 import ua.megaopen.carview.gfx.GfxParams
+import ua.megaopen.carview.gfx.Lamps
+import ua.megaopen.carview.gfx.Noise
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Scenes
+import ua.megaopen.carview.gfx.Switch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
@@ -52,6 +55,17 @@ internal class SceneRig(
 
     private val key = EntityManager.get().create()
     private val fill = EntityManager.get().create()
+    private val flares = Flares(engine, assets, scene)
+    private val beams = Beams(engine, assets, scene)
+    private var street: Street? = null
+    /** The car's lamps that are lit ([lights]) and all that light the road. */
+    private var lit: List<Lit> = emptyList()
+    private val roadLamps = CarLights.Road()
+    /** The street lamps near the car, x and z each ([CarLights.near]). */
+    private val near = FloatArray(8)
+    private var travel = 0f
+    private var bend = 0f
+    private var markTravel = 0f
     /** The scene's coloured lamps ([SceneDef.neon]). */
     private val neon = ArrayList<Int>()
     private var rain: Rain? = null
@@ -134,8 +148,10 @@ internal class SceneRig(
         lights()
         applyFloor()
         applyRain()
+        applyStreet()
         applyBackdrop()
         applyFog()
+        applyCar()
         oldIbl?.let { engine.destroyIndirectLight(it) }
         oldTex?.let { engine.destroyTexture(it) }
         oldSkyTex?.let { engine.destroyTexture(it) }
@@ -157,7 +173,9 @@ internal class SceneRig(
         for (n in def.neon) {
             val e = EntityManager.get().create()
             LightManager.Builder(LightManager.Type.POINT).position(n.at[0], n.at[1], n.at[2])
-                .color(n.color[0], n.color[1], n.color[2]).intensityCandela(n.candela).falloff(n.reach).castShadows(false).build(engine, e)
+                .color(n.color[0], n.color[1], n.color[2]).intensityCandela(n.candela).falloff(n.reach).castShadows(false)
+                // the car only: the floor counts them itself, with the car's shadow
+                .lightChannel(0, false).lightChannel(CarScene.FILL_CHANNEL, true).build(engine, e)
             scene.addEntity(e)
             neon += e
         }
@@ -193,15 +211,59 @@ internal class SceneRig(
         rain = if (def.rain > 0f && !carOnly) Rain(engine, assets, scene, def.rain) else null
     }
 
-    /** What the road does this frame: the floor and the rain follow it ([Motion.mark]'s travel and k; the speed, m/s). */
-    fun road(travel: Float, bend: Float, speed: Float) {
-        for (mi in floorMis) Ground.move(mi, travel, bend)
+    /** What the road does this frame: the floor, the street lamps and the rain follow it (metres travelled, [Motion.curvature], the marks' own travel, m/s). */
+    fun road(travel: Float, bend: Float, marks: Float, speed: Float) {
+        this.travel = travel; this.bend = bend; markTravel = marks
+        val rush = ((kotlin.math.abs(speed) - 3f) / 12f).coerceIn(0f, 1f)
+        for (mi in floorMis) Ground.move(mi, travel, bend, marks, rush)
         rain?.lean(speed)
+        val s = street ?: return beams.road(travel, null, near)
+        CarLights.near(s.def, travel, bend, near)
+        s.road(travel, bend, near)
+        beams.road(travel, s.def, near)
+        roadLights()
     }
 
+    /** The car's lamps that are lit now ([CarLights.lit]). */
+    fun lights(l: List<Lit>) {
+        lit = l
+        if (ibl != null) applyLights()
+    }
+
+    private fun applyStreet() {
+        street?.destroy()
+        street = def.street?.takeIf { !carOnly }?.let { Street(engine, assets, scene, it) }
+        applyLights()
+        road(travel, bend, markTravel, 0f)
+    }
+
+    private fun applyLights() {
+        flares.show(lit, def.lampGain)
+        beams.show(lit, street?.def, if (carOnly) Fog.OFF else params.fog, def.fog.density / 0.04f, def.lampGain)
+        beams.road(travel, street?.def, near)
+        roadLights()
+    }
+
+    /** Every lamp on the road for the floor's material: the car's, the street's, the coloured ones. */
+    private fun roadLights() {
+        roadLamps.clear()
+        roadLamps.car(lit, def.lampGain)
+        street?.def?.let { s ->
+            for (i in 0 until 4) roadLamps.add(near[i * 2], s.height, near[i * 2 + 1], CarLights.ROUND,
+                s.color[0] * s.candela, s.color[1] * s.candela, s.color[2] * s.candela, true)
+        }
+        for (n in def.neon) roadLamps.add(n.at[0], n.at[1], n.at[2], CarLights.ROUND,
+            n.color[0] * n.candela * NEON, n.color[1] * n.candela * NEON, n.color[2] * n.candela * NEON, true)
+        for (mi in floorMis) Ground.lights(mi, roadLamps, params.lamps == Lamps.FULL)
+    }
+
+    /** The eye's place before a draw (the car's space): the light in the air is drawn from within when it is there. */
+    fun eye(x: Float, y: Float, z: Float) = beams.eye(x, y, z)
+
     /** The floor's material instances (ground.mat): the scene's floor kind and [params] set how it looks. */
-    fun floor(mis: List<MaterialInstance>) {
+    fun floor(mis: List<MaterialInstance>, axles: Pair<Float, Float>) {
         floorMis = mis
+        for (mi in mis) Ground.under(mi, axles)
         if (ibl != null) applyFloor()
     }
 
@@ -209,6 +271,7 @@ internal class SceneRig(
         val color = (Floors.KINDS[def.floor.kind] ?: Floors.KINDS.getValue("road")).color
         val look = Floors.look(def, params)
         for (mi in floorMis) Ground.show(mi, color, look)
+        roadLights()
     }
 
     /** A tall slot gets the scene's lighter backdrop: a red car does not melt into a black one. */
@@ -221,13 +284,14 @@ internal class SceneRig(
     /** Only the car (the door popup): a transparent backdrop, no sky and no fog. */
     fun carOnly(on: Boolean) {
         carOnly = on
-        if (ibl != null) { applyRain(); applyBackdrop(); applyFog() }
+        if (ibl != null) { applyRain(); applyStreet(); applyBackdrop(); applyFog() }
     }
 
-    /** The road style's fog ([CarModel.RoadStyle.fog]): a share of the scene's density. */
-    fun fogScale(f: Float) {
-        fogScale = f
-        view.fogOptions = view.fogOptions.apply { density = def.fog.density * f }
+    /** The road's style: its marks, and its share of the fog's density. */
+    fun style(s: CarModel.RoadStyle) {
+        fogScale = s.fog
+        for (mi in floorMis) Ground.marks(mi, s)
+        view.fogOptions = view.fogOptions.apply { density = def.fog.density * s.fog }
     }
 
     private var fogOn = true
@@ -240,7 +304,16 @@ internal class SceneRig(
         fogOn = on
         if (ibl == null) return
         applyFloor()
+        applyLights()
+        applyCar()
         if (refog) applyFog()
+    }
+
+    /** What the car's materials take from the view (car.mat, lamp.mat): the rim light, the scattering, the paint's flakes. */
+    private fun applyCar() {
+        val r = if (params.rim == Switch.ON) def.rim else FloatArray(3)
+        view.setMaterialGlobal(0, floatArrayOf(r[0], r[1], r[2], if (params.sss == Switch.ON) 1f else 0f))
+        view.setMaterialGlobal(1, floatArrayOf(when (params.noise) { Noise.OFF -> 0f; Noise.LOW -> 0.5f; Noise.HIGH -> 1f }, 0f, 0f, 0f))
     }
 
     /** The colour at the horizon: the fog's (and the clear colour's, behind the sky). */
@@ -304,6 +377,7 @@ internal class SceneRig(
         envTexture?.let { engine.destroyTexture(it) }
         skyTexture?.let { engine.destroyTexture(it) }
         rain?.destroy()
+        street?.destroy(); flares.destroy(); beams.destroy()
         dropNeon()
         generation++   // a decode still running is dropped
         for (e in listOf(key, fill)) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
@@ -315,6 +389,8 @@ internal class SceneRig(
 
         /** The fill light's distance, m. */
         private const val FILL_FAR = 40f
+        /** A neon lamp's share on the road's stones. */
+        private const val NEON = 0.25f
 
         /** Backdrop modes of scenes.json. */
         val BACKDROPS = setOf("color", "gradient", "sky")

@@ -2,10 +2,8 @@ package ua.megaopen.carview
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -13,9 +11,8 @@ import kotlin.math.tan
 object Motion {
     /** Steering wheel to road wheel: the Mégane II's ratio is about 15:1. */
     const val STEERING_RATIO = 15f
-    /** Lane marks: spacing and how many per side (road.glb's dash_L_00..15). */
-    const val DASH_SPACING = 4f
-    const val DASHES = 16
+    /** The road repeats every so many metres: the marks (4 m), the floor's noise (64 m), the street lamps. */
+    const val ROAD = 64f
     const val LANE_HALF = 1.75f
     const val KMH = 1f / 3.6f
 
@@ -49,22 +46,6 @@ object Motion {
         val a = wheelAngle(steeringDeg).coerceIn(-0.6f, 0.6f)
         // half the real bend: the true circle looked too sharp on screen (owner)
         return -tan(a) / (4f * wheelbase)
-    }
-
-    /** x of dash [i] for a road moved by [travel] metres: wraps in -span/2 ..< span/2. */
-    fun dashX(i: Int, travel: Float, spacing: Float = DASH_SPACING): Float {
-        val span = DASH_SPACING * DASHES
-        val x = i * spacing - travel
-        return x - span * floor((x + span / 2f) / span)
-    }
-
-    /** A dash's place and heading on the bent road: (x, z, yaw radians about +y). */
-    fun dash(i: Int, side: Int, travel: Float, k: Float): Triple<Float, Float, Float> = mark(i, side * LANE_HALF, travel, k)
-
-    /** Any road mark [i] at lateral [z0] (a dash, an edge piece) on the bent road: (x, z, yaw). */
-    fun mark(i: Int, z0: Float, travel: Float, k: Float, spacing: Float = DASH_SPACING): Triple<Float, Float, Float> {
-        val x = dashX(i, travel, spacing)
-        return Triple(x, z0 + k * x * x, -atan(2f * k * x))
     }
 
     /** car.js: the driving view comes in over 1.35 s and leaves 1.4 s after the car stops. */
@@ -132,17 +113,6 @@ object Motion {
         m[0] = c * u; m[1] = v; m[2] = -s * u
         m[4] = -c * v; m[5] = u; m[6] = s * v
         m[8] = s; m[10] = c; m[15] = 1f
-    }
-
-    /** [mark] as translation * yaw * width across the road, without a Triple or temporary matrices. */
-    internal fun markInto(m: FloatArray, i: Int, z0: Float, travel: Float, k: Float, spacing: Float, width: Float) {
-        val x = dashX(i, travel, spacing)
-        val yaw = -atan(2f * k * x)
-        val c = cos(yaw); val s = sin(yaw)
-        m.fill(0f)
-        m[0] = c; m[2] = -s; m[5] = 1f
-        m[8] = s * width; m[10] = c * width
-        m[12] = x; m[14] = z0 + k * x * x; m[15] = 1f
     }
 
     fun mul(a: FloatArray, b: FloatArray) = FloatArray(16).also { mulInto(it, a, b) }

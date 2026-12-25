@@ -3,9 +3,8 @@
 //
 //   node tools/carview_assets.js
 //
-//   road.glb          the ground and the lane marks (dash_L_00.., dash_R_00..),
-//                     moved by CarScene each frame
-//   megane_lamps.glb  the lamp glows of the Mégane II Grand Tour (megane.glb),
+//   road.glb          the ground (its look and the lane marks are ground.mat's) and the city's skyline
+//   megane_lamps.glb  (the PC viewer's only) the lamp glows of the Mégane II Grand Tour (megane.glb),
 //                     in the car's own space: x forward, y up, z right; one node
 //                     per lamp, shown and hidden by CarScene (names in CarModel)
 //
@@ -130,20 +129,8 @@ function road() {
   // see-through: the mirrored car under it is the floor's reflection (car.js uses a Reflector)
   const asphalt = g.material({ name: 'asphalt', alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorFactor: [0.010, 0.011, 0.013, 0.90], metallicFactor: 0, roughnessFactor: 0.9 } });
   g.ext('KHR_materials_unlit');
-  const line = g.material({ name: 'line', pbrMetallicRoughness: { baseColorFactor: [0.55, 0.56, 0.58, 1], metallicFactor: 0, roughnessFactor: 1 },
-    extensions: { KHR_materials_unlit: {} } });
   const gr = trap(-60, 60, 60, 60);
   g.node('ground', g.mesh('ground', gr.pos, gr.nrm, gr.idx, asphalt));
-  const flat = (m, y) => { m.pos = m.pos.map((v, i) => i % 3 === 1 ? y : v); return m; };
-  const d = flat(trap(-0.8, 0.8, 0.06, 0.06), 0.004);   // a dash: 1.6 m by 0.12 m
-  const dash = g.mesh('dash', d.pos, d.nrm, d.idx, line);
-  for (const side of ['L', 'R']) for (let i = 0; i < 16; i++)
-    g.node(`dash_${side}_${String(i).padStart(2, '0')}`, dash, [i * 4 - 32, 0, side === 'L' ? -1.75 : 1.75]);
-  // the road's solid edges: 4 m pieces end to end, bent like the dashes
-  const e = flat(trap(-1.02, 1.02, 0.08, 0.08), 0.004);   // 2 m pieces: a smooth curve
-  const edge = g.mesh('edge', e.pos, e.nrm, e.idx, line);
-  for (const side of ['L', 'R']) for (let i = 0; i < 32; i++)
-    g.node(`edge_${side}_${String(i).padStart(2, '0')}`, edge, [i * 2 - 32, 0, side === 'L' ? -5.25 : 5.25]);
   // the city: an arc of skyline 140 m ahead, 160° wide, shown while driving
   const tex = g.texture(skylinePng(1024, 128));
   const city = g.material({ name: 'city', alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true,

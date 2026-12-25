@@ -1,0 +1,36 @@
+// The street lamps along the road (Street.kt): dark posts and bright heads, moved with the road by the
+// material, so a frame costs the CPU nothing. Compiled by tools/carview_matc.py like ground.mat.
+material {
+    name : street,
+    shadingModel : unlit,
+    variantFilter : [ skinning, stereo, shadowReceiver, dynamicLighting, directionalLighting, vsm, ssr ],
+    // custom0: the post's x at travel 0, 1 for the head's lit side
+    requires : [ custom0 ],
+    variables : [ lit ],
+    parameters : [
+        { type : float3, name : post },
+        { type : float3, name : light },
+        { type : float, name : spacing, precision : high },
+        { type : float, name : travel, precision : high },
+        { type : float, name : bend, precision : high }
+    ],
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec4 c = getCustom0();
+        highp vec3 p = getPosition().xyz;
+        highp float at = c.x - mod(materialParams.travel, materialParams.spacing);
+        p.x += at;
+        p.z += materialParams.bend * at * at;
+        material.worldPosition.xyz = mulMat4x4Float3(getWorldFromModelMatrix(), p).xyz;
+        material.lit = vec4(c.y, 0.0, 0.0, 0.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(mix(materialParams.post, materialParams.light, variable_lit.x), 1.0);
+    }
+}

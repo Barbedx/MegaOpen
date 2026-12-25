@@ -15,8 +15,7 @@ class SceneTest {
 
     @Test fun motionConstants() {
         assertEquals(Motion.STEERING_RATIO, f("steeringRatio"), 0f)
-        assertEquals(Motion.DASH_SPACING, f("dashSpacing"), 0f)
-        assertEquals(Motion.DASHES, s.getInt("dashes"))
+        assertEquals(Motion.ROAD, f("dashSpacing") * s.getInt("dashes"), 0f)
         assertEquals(Motion.LANE_HALF, f("laneHalf"), 0f)
         assertEquals(Motion.WIDE_ASPECT, s.getDouble("wideAspect"), 0.0)
         assertEquals(Motion.spinStep(10f), f("spinCap"), 0f)

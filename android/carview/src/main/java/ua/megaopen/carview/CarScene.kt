@@ -15,6 +15,7 @@ import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.FilamentInstance
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import ua.megaopen.carview.gfx.GfxParams
@@ -24,8 +25,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * The Filament side: the engine, the three assets (car, its lamp halos, the
- * road), the car's own lights, and what changes each frame. Owned by [FilamentCarView], on its thread.
+ * The Filament side: the engine, the assets (the car, the road), the car's own lamps, and what changes each frame. Owned by [FilamentCarView], on its thread.
  * The lighting scene is [SceneRig]'s ([sceneDef], scenes.json), the graphics params [Post]'s.
  *
  * Every light and emissive value below is in display units (1 = full white before tone
@@ -53,11 +53,11 @@ internal class CarScene(
     /** The model's loader and resources: a compare tile's [Post] loads its blob through them (CompareView). */
     internal val loader = AssetLoader(engine, materials, EntityManager.get())
     internal val resources = ResourceLoader(engine)
-    private val car: FilamentAsset
-    /** The car upside down under the see-through road: the floor's reflection (car.js: a Reflector). */
-    private val mirror: FilamentAsset
-    /** Null when the model's own glass lights ([CarModel.glow]). */
-    private val lamps: FilamentAsset?
+    /** The model, drawn twice: [car], and [mirror] upside down under the see-through road, the floor's reflection. */
+    private val asset: FilamentAsset
+    private val car: Body
+    private val mirror: Body
+    private val body: CarBody
     private val road: FilamentAsset
 
     private val tm = engine.transformManager
@@ -75,28 +75,24 @@ internal class CarScene(
     /** The model's own lamp glass: per node, its material instances (car and mirror). */
     private val glowGlass = HashMap<String, List<MaterialInstance>>()
     private val wheelParts = ArrayList<List<Part>>()
-    /** Road marks: entity, its lateral place, its index along the road. */
-    private class Mark(val entity: Int, val z0: Float, val i: Int, val spacing: Float, val edge: Boolean)
-    private var roadStyle = CarModel.roadStyle(null)
-    /** The marks' travel: the road's, times the style's [CarModel.RoadStyle.move]. */
+    internal var roadStyle = CarModel.roadStyle(null)
+        private set
+    /** The road's travel, and its marks': times the style's [CarModel.RoadStyle.move]. */
+    private var travel = 0f
     private var markTravel = 0f
-    private val marks = ArrayList<Mark>()
+    /** The front and the rear axle's x, m. */
+    internal val axles: Pair<Float, Float> get() = if (wheelParts.size < 4) 1.4f to -1.3f else wheelParts[0][0].base[12] to wheelParts[2][0].base[12]
     private var city = 0
     /** 0 parked … 1 driving (car.js modeT). */
     private var drive = 0f
     private var stoppedFor = 0f
     /** The params on the view ([apply]); the floor's reflection follows [GfxParams.reflect]. */
     private var params = GfxParams()
-    private val lampGroups = HashMap<String, List<Int>>()
-    /** Headlamp spot lights: dipped (2), main (2). */
-    private val lowBeams = ArrayList<Int>()
-    private val mainBeams = ArrayList<Int>()
-    private var beamsShown = -1
+    /** The lamps that are lit: their glow and light on the road are the rig's ([SceneRig.lights]), a compare tile's too. */
+    internal var lit: List<Lit> = emptyList()
+        private set
+    internal var onLights: ((List<Lit>) -> Unit)? = null
 
-    // the car's own glass
-    private val headGlass = ArrayList<MaterialInstance>()
-    private val tailGlass = ArrayList<MaterialInstance>()
-    private val highBrakeGlass = ArrayList<MaterialInstance>()
     private var headTint = LampTint.WARM
 
     // animated
@@ -118,10 +114,14 @@ internal class CarScene(
 
     init {
         Ground.prepare()
-        car = load(model.car)
-        mirror = load(model.car)
+        val glb = bytes(model.car)
+        val two = arrayOfNulls<FilamentInstance>(2)
+        asset = loader.createInstancedAsset(glb, two) ?: throw IllegalStateException("cannot load ${model.car}")
+        loaded(asset)
+        car = Body(asset, two[0]!!); mirror = Body(asset, two[1]!!)
+        body = CarBody(engine, assets, GltfMaterial.read(glb), model.paint)
+        body.wear(listOf(car, mirror))
         tm.setTransform(tm.getInstance(mirror.root), floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f))
-        lamps = if (model.lamps.isEmpty()) null else load(model.lamps)
         road = load("carview/road.glb")
 
         for ((door, h) in model.doors) listOfNotNull(part(car, h.node), part(mirror, h.node)).takeIf { it.isNotEmpty() }?.let { doorParts[door] = it }
@@ -129,90 +129,55 @@ internal class CarScene(
         for (n in model.roof.map { it.node }.distinct()) listOfNotNull(part(car, n), part(mirror, n)).takeIf { it.isNotEmpty() }?.let { roofParts[n] = it }
         for ((w, sl) in model.windows) listOfNotNull(part(car, sl.node), part(mirror, sl.node)).takeIf { it.isNotEmpty() }?.let { windowParts[w] = it }
         for (a in listOf(car, mirror)) for (n in model.plates) byNode(a, n) { plateGlass += it }
-        for (n in model.glow.map { it.node }.distinct()) {
+        for (n in model.glow.map { it.node }.distinct() - model.redGlass.toSet()) {
             val mis = ArrayList<MaterialInstance>()
             for (a in listOf(car, mirror)) byNode(a, n) { mis += it }
             if (mis.isNotEmpty()) glowGlass[n] = mis
         }
-        for (e in road.entities) {
-            val n = road.getName(e) ?: continue
-            val z0 = when {
-                n.startsWith("dash_") -> Motion.LANE_HALF
-                n.startsWith("edge_") -> 5.25f
-                else -> { if (n == "city") city = e; continue }
-            }
-            // dashes every 4 m (16 a side), edge pieces every 2 m (32 a side)
-            marks += Mark(e, if (n[5] == 'L') -z0 else z0, n.takeLast(2).toInt(), if (n.startsWith("edge_")) 2f else Motion.DASH_SPACING, n.startsWith("edge_"))
-        }
+        city = road.getFirstEntityByName("city")
         if (city != 0 && rm.hasComponent(city)) rm.setLayerMask(rm.getInstance(city), 0xff, 0)
-        if (lamps != null) for ((what, names) in CarModel.lampNodes)
-            lampGroups[what] = names.mapNotNull { n -> lamps.getFirstEntityByName(n).takeIf { it != 0 } }
 
-        for (e in car.renderableEntities) shadows(e, cast = true, receive = true)
-        for (e in mirror.renderableEntities) shadows(e, cast = false, receive = false)
+        for (e in car.entities) shadows(e, cast = true, receive = true)
+        for (e in mirror.entities) shadows(e, cast = false, receive = false)
         for (e in road.renderableEntities) shadows(e, cast = false, receive = true)
-        // The beams light the road only: they cast no shadow, so on the car they would light the
-        // cabin and the inner faces through the body (on the car's Mali-G57, 2026-12-16: white
-        // patches in the rear window, on the bumper and the mirrors). The car stays on channel 0.
-        for (e in road.renderableEntities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), BEAM_CHANNEL, true)
-        for (a in listOf(car, mirror)) for (e in a.renderableEntities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), FILL_CHANNEL, true)
-        for (e in lamps?.renderableEntities ?: IntArray(0)) shadows(e, cast = false, receive = false)
+        for (a in listOf(car, mirror)) for (e in a.entities) if (rm.hasComponent(e)) rm.setLightChannel(rm.getInstance(e), FILL_CHANNEL, true)
 
         for (a in listOf(car, mirror)) {
-            byNode(a, model.headGlass) { headGlass += it }
-            for (n in model.tailGlass) byNode(a, n) { tailGlass += it }
-            byNode(a, model.highBrakeGlass) { highBrakeGlass += it }
+            wear(a, model.headGlass, body.glass.head)
+            for (n in model.redGlass) wear(a, n, body.glass.tail)
         }
         // Brake discs belong to the body and stand still: dark, so the turning rims read as turning.
         for (a in listOf(car, mirror)) byNode(a, model.discs) { it.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, 0.05f, 0.05f, 0.055f, 1f) }
-        // Halos: HDR, so the bloom picks them up.
-        for (e in lamps?.renderableEntities ?: IntArray(0)) eachMaterial(e) { mi ->
-            val c = CarModel.light.halo[mi.name] ?: return@eachMaterial
-            mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * c[3], c[1] * c[3], c[2] * c[3], 1f)
-        }
-
-        // Headlamps: spot lights on the road, in the car's space (the car does not move).
-        for ((i, at) in model.headlamps.withIndex()) {
-            val side = if (at[2] < 0) -0.06f else 0.06f
-            lowBeams += spot(at, floatArrayOf(1f, -0.10f, side), 900f, 26f, 30f)
-            mainBeams += spot(at, floatArrayOf(1f, -0.035f, side * 0.5f), 2600f, 12f, 70f)
-            if (i > 1) break
-        }
 
         view.scene = scene
         view.camera = camera
         rig = SceneRig(engine, scene, view, renderer, assets, sceneDef)
         floor = Ground(engine, assets)
-        post = Post(engine, view, camera, scene, loader, resources, car.boundingBox)
+        post = Post(engine, view, camera, scene, loader, resources, asset.boundingBox)
         ground.takeIf { it != 0 && rm.hasComponent(it) }?.let { rm.setMaterialInstanceAt(rm.getInstance(it), 0, floor.instance) }
-        rig.floor(listOf(floor.instance))
+        rig.floor(listOf(floor.instance), axles)
         setLamps(0)
     }
 
-    private fun spot(at: FloatArray, dir: FloatArray, candela: Float, coneDeg: Float, falloff: Float): Int {
-        val e = EntityManager.get().create()
-        val r = Math.toRadians(coneDeg.toDouble()).toFloat()
-        LightManager.Builder(LightManager.Type.FOCUSED_SPOT)
-            .position(at[0] + 0.1f, at[1], at[2]).direction(dir[0], dir[1], dir[2])
-            .color(1f, 0.93f, 0.82f).intensityCandela(candela).falloff(falloff)
-            .spotLightCone(r * 0.55f, r).castShadows(false)
-            .lightChannel(0, false).lightChannel(BEAM_CHANNEL, true)   // the road's only (see init)
-            .build(engine, e)
-        return e
-    }
-
     private fun load(path: String): FilamentAsset {
-        val bytes = assets.open(path).use { it.readBytes() }
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
-        val a = loader.createAsset(buf) ?: throw IllegalStateException("cannot load $path")
-        resources.loadResources(a)
-        a.releaseSourceData()
-        scene.addEntities(a.entities)
+        val a = loader.createAsset(bytes(path)) ?: throw IllegalStateException("cannot load $path")
+        loaded(a)
         return a
     }
 
-    private fun part(a: FilamentAsset, name: String): Part? {
-        val e = a.getFirstEntityByName(name).takeIf { it != 0 } ?: return null
+    private fun bytes(path: String): ByteBuffer {
+        val b = assets.open(path).use { it.readBytes() }
+        return ByteBuffer.allocateDirect(b.size).order(ByteOrder.nativeOrder()).put(b).also { it.flip() }
+    }
+
+    private fun loaded(a: FilamentAsset) {
+        resources.loadResources(a)
+        a.releaseSourceData()
+        scene.addEntities(a.entities)
+    }
+
+    private fun part(a: Body, name: String): Part? {
+        val e = a.node(name).takeIf { it != 0 } ?: return null
         val i = tm.getInstance(e)
         return Part(e, tm.getTransform(i, FloatArray(16)))
     }
@@ -229,14 +194,22 @@ internal class CarScene(
         for (p in 0 until rm.getPrimitiveCount(ri)) f(rm.getMaterialInstanceAt(ri, p))
     }
 
+    /** The renderables named [node] drawn with [mi]. */
+    private fun wear(a: Body, node: String, mi: MaterialInstance) {
+        val e = a.node(node)
+        if (e == 0 || !rm.hasComponent(e)) return
+        val ri = rm.getInstance(e)
+        for (p in 0 until rm.getPrimitiveCount(ri)) rm.setMaterialInstanceAt(ri, p, mi)
+    }
+
     /** The material instances of the renderables named [node] ("body|lens"). */
-    private fun byNode(a: FilamentAsset, node: String, f: (MaterialInstance) -> Unit) {
-        for (e in a.renderableEntities) if (a.getName(e) == node) eachMaterial(e, f)
+    private fun byNode(a: Body, node: String, f: (MaterialInstance) -> Unit) {
+        a.node(node).takeIf { it != 0 }?.let { eachMaterial(it, f) }
     }
 
     /** The material instances of every renderable whose material name (after "|") is [kind]. */
-    private fun byKind(a: FilamentAsset, kind: String, f: (MaterialInstance) -> Unit) {
-        for (e in a.renderableEntities) if (a.getName(e)?.substringAfter('|', "") == kind) eachMaterial(e, f)
+    private fun byKind(a: Body, kind: String, f: (MaterialInstance) -> Unit) {
+        for ((n, e) in a.nodes()) if (n.substringAfter('|', "") == kind) eachMaterial(e, f)
     }
 
     private var shownDrive = -1
@@ -251,7 +224,7 @@ internal class CarScene(
         // alone: layer 0, as everything; compared: this view's own bit, and the other tiles' bits (CompareView)
         val others = mirrorOthers
         val mask = if (others == null) (if (mirrorOn) 1 else 0) else (if (mirrorOn) MIRROR_BIT else 0) or (if (d < 2) others else 0)
-        for (e in mirror.renderableEntities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, mask)
+        for (e in mirror.entities) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, mask)
         view.setVisibleLayers(0xff, if (others == null) 1 else 1 or MIRROR_BIT)
     }
 
@@ -268,20 +241,17 @@ internal class CarScene(
             showDriving()
         }
 
-    /** Every entity of the model's assets (car, its mirror, halos, road): a compare tile's scene holds them too. */
-    internal fun shared(): IntArray = listOfNotNull(car, mirror, lamps, road).flatMap { it.entities.asList() }.toIntArray()
+    /** Every entity of the model's assets (car, its mirror, road): a compare tile's scene holds them too. */
+    internal fun shared(): IntArray = asset.entities + road.entities
 
-    /** The road moved (travel, bend, speed): a compare tile's rig follows it. */
-    internal var onRoad: ((Float, Float, Float) -> Unit)? = null
+    /** The road moved (travel, bend, the marks' travel, speed): a compare tile's rig follows it. */
+    internal var onRoad: ((Float, Float, Float, Float) -> Unit)? = null
 
     /** The road's ground (0: none): a compare tile draws it with its own floor material. */
     internal val ground: Int get() = road.getFirstEntityByName("ground")
 
     /** The car's bounds: a compare tile's [Post] places its blob by them. */
-    internal val carBox: com.google.android.filament.Box get() = car.boundingBox
-
-    /** The road style's share of the fog ([CarModel.RoadStyle.fog]): a compare tile's rig takes it too. */
-    internal val fogScale: Float get() = roadStyle.fog
+    internal val carBox: com.google.android.filament.Box get() = asset.boundingBox
 
     /**
      * The graphics params ([Post]) and the floor's reflection. A new [GfxParams.scene] or
@@ -347,6 +317,7 @@ internal class CarScene(
         // turned away from behind, look at the car itself, not the road ahead of it
         val toCar = (kotlin.math.abs(offset[0]) / 60f).coerceIn(0f, 1f)
         val t = Motion.lerp(model.center, Motion.lerp(CHASE_TARGET, model.center, toCar), a)
+        rig.eye(e[0], e[1], e[2])
         camera.lookAt(e[0].toDouble(), e[1].toDouble(), e[2].toDouble(),
             t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), 0.0, 1.0, 0.0)
         val fit = if (clearTop <= 0f && clearBottom <= 0f && clearRight <= 0f) ClearTop.Fit.NONE else {
@@ -365,10 +336,10 @@ internal class CarScene(
         /** The mirrored car's layer bit for [view] while compared ([mirrorOthers]); a tile's bits are higher. */
         const val MIRROR_BIT = 2
 
-        /** The headlamp beams' light channel: only the road's renderables take it, never the car. */
-        const val BEAM_CHANNEL = 1
+        /** What lights a lamp, by its bit in [setLamps]' mask. */
+        private val BITS = listOf("position", "dipped", "main", "fogFront", "fogRear", "brake", "reverse", "left", "right")
 
-        /** The fill light's channel: the car only. It casts no shadow, so on the floor it would shine through the car. */
+        /** The channel of the lights without a shadow (the fill, the neon, the street's): the car only. On the floor they would shine through the car. */
         const val FILL_CHANNEL = 2
 
         /**
@@ -463,18 +434,12 @@ internal class CarScene(
             shownSpin = spin; shownWheel = wheel
         }
         val k = Motion.curvature(steering, model.wheelbase) * roadStyle.bend
-        markTravel += speed * dt * roadStyle.move
-        if (kotlin.math.abs(markTravel) > 1e4f) markTravel %= Motion.DASH_SPACING * Motion.DASHES
-        if (markTravel != shownTravel || k != shownBend) {
-            for (i in marks.indices) {
-                val mk = marks[i]
-                // the style's lanes: the solid pieces run along our lane's sides instead of the road's edges
-                val z0 = if (mk.edge && roadStyle.lanes) kotlin.math.sign(mk.z0) * Motion.LANE_HALF else mk.z0
-                Motion.markInto(transform, mk.i, z0, markTravel, k, mk.spacing, roadStyle.width)
-                tm.setTransform(tm.getInstance(mk.entity), transform)
-            }
-            rig.road(markTravel, k, speed); onRoad?.invoke(markTravel, k, speed)
-            shownTravel = markTravel; shownBend = k
+        // everything on the road repeats every [Motion.ROAD] m
+        travel = CarLights.mod(travel + speed * dt, Motion.ROAD)
+        markTravel = CarLights.mod(markTravel + speed * dt * roadStyle.move, Motion.ROAD)
+        if (travel != shownTravel || k != shownBend) {
+            rig.road(travel, k, markTravel, speed); onRoad?.invoke(travel, k, markTravel, speed)
+            shownTravel = travel; shownBend = k
         }
         if (rig.raining) moving = true
         // the driving view
@@ -524,22 +489,11 @@ internal class CarScene(
     private fun setLamps(mask: Int) {
         if (mask == shownLamps) return
         shownLamps = mask
-        val bits = listOf("position", "dipped", "main", "fogFront", "fogRear", "brake", "reverse", "left", "right")
-        bits.forEachIndexed { i, what ->
-            val on = mask and (1 shl i) != 0
-            for (e in lampGroups[what].orEmpty()) if (rm.hasComponent(e)) rm.setLayerMask(rm.getInstance(e), 0xff, if (on) 1 else 0)
-        }
+        lit = CarLights.lit(model.flares, { mask and (1 shl BITS.indexOf(it)) != 0 }, CarModel.light, CarModel.light.tint(headTint))
+        rig.lights(lit); onLights?.invoke(lit); body.glass.show(lit)
         val position = mask and 1 != 0; val dipped = mask and 2 != 0; val main = mask and 4 != 0; val brake = mask and 32 != 0
-        // The glass itself: headlamps (blended glass: its emission is scaled by its alpha), tail lamps, high brake lamp
-        // (the numbers: models.json "light", after car.js; brake lower than its 3.2: past ~2 ACES turns the red orange).
         val L = CarModel.light
         val tint = L.tint(headTint)
-        val head = L.headGain * when { main -> L.headLevel["main"]; dipped -> L.headLevel["dipped"]; position -> L.headLevel["position"]; else -> 0f }!!
-        for (mi in headGlass) mi.setParameter("emissiveFactor", tint[0] * head, tint[1] * head, tint[2] * head)
-        val tail = (if (position) L.tailPosition else 0f) + (if (brake) L.tailBrake else 0f)
-        for (mi in tailGlass) mi.setParameter("emissiveFactor", L.red[0] * tail, L.red[1] * tail, L.red[2] * tail)
-        val high = if (brake) L.highBrake else 0f
-        for (mi in highBrakeGlass) mi.setParameter("emissiveFactor", L.red[0] * high, L.red[1] * high, L.red[2] * high)
         // The model's own lamp glass (the CC): each node, the sum of what lights it.
         if (glowGlass.isNotEmpty()) {
             val on = mapOf("position" to position, "dipped" to dipped, "main" to main, "fogFront" to (mask and 8 != 0),
@@ -557,24 +511,13 @@ internal class CarScene(
                 for (mi in mis) mi.setParameter("emissiveFactor", c[0], c[1], c[2])
             }
         }
-        // The beams on the road.
-        val beams = (if (dipped || main) 1 else 0) or (if (main) 2 else 0)
-        if (beams != beamsShown) {
-            beamsShown = beams
-            for (e in lowBeams) if (beams and 1 != 0) scene.addEntity(e) else scene.removeEntity(e)
-            for (e in mainBeams) if (beams and 2 != 0) scene.addEntity(e) else scene.removeEntity(e)
-        }
     }
 
     /** The road's look while driving ([CarModel.RoadStyle], Settings). */
     fun road(style: CarModel.RoadStyle) {
         roadStyle = style
         shownTravel = Float.NaN
-        for (mk in marks) if (rm.hasComponent(mk.entity))
-            rm.setLayerMask(rm.getInstance(mk.entity), 0xff, if (if (mk.edge) style.edges else style.dashes) 1 else 0)
-        val c = CarModel.lineColor
-        for (mk in marks) eachMaterial(mk.entity) { it.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, c[0] * style.brightness, c[1] * style.brightness, c[2] * style.brightness, 1f) }
-        rig.fogScale(style.fog)
+        rig.style(style)
     }
 
     /** The number plates' picture ([Plate.render]); bodies without plates ignore it. */
@@ -608,16 +551,9 @@ internal class CarScene(
         }
     }
 
-    /** The headlamps' colour (glass, halos, beams); [position] is kept for the API, the side lights share the glass. */
+    /** The headlamps' colour (glass, glow, beams); [position] is kept for the API, the side lights share the glass. */
     fun lampTint(head: LampTint, @Suppress("UNUSED_PARAMETER") position: LampTint) {
         headTint = head
-        val lm = engine.lightManager
-        CarModel.light.tint(head).let { t -> for (e in lowBeams + mainBeams) lm.setColor(lm.getInstance(e), t[0], t[1], t[2]) }
-        for (e in lamps?.renderableEntities ?: IntArray(0)) eachMaterial(e) { mi ->
-            val h = CarModel.light.halo["halo_white"]
-            val t = CarModel.light.tint(head)
-            if (mi.name == "halo_white" && h != null) mi.setParameter("baseColorFactor", Colors.RgbaType.LINEAR, t[0] * h[3], t[1] * h[3], t[2] * h[3], 1f)
-        }
         val mask = shownLamps.coerceAtLeast(0)
         shownLamps = -1
         setLamps(mask)
@@ -631,13 +567,13 @@ internal class CarScene(
 
     fun destroy() {
         post.destroy()   // first: the blob is the loader's asset
-        for (a in listOfNotNull(car, mirror, lamps, road)) { scene.removeEntities(a.entities); loader.destroyAsset(a) }
+        for (a in listOf(asset, road)) { scene.removeEntities(a.entities); loader.destroyAsset(a) }
+        body.destroy()
         materials.destroyMaterials(); materials.destroy()
         loader.destroy(); resources.destroy()
         rig.destroy()
         floor.destroy()
         plateTexture?.let { engine.destroyTexture(it) }
-        for (e in lowBeams + mainBeams) { engine.destroyEntity(e); EntityManager.get().destroy(e) }
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
         engine.destroyScene(scene)

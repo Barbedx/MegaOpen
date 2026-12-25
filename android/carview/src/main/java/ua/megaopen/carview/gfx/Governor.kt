@@ -35,10 +35,16 @@ data class GovernorRules(
 object Ladder {
     /** One notch: what it changes. */
     enum class Notch(override val id: String) : Id {
-        FPS30("fps30"), SSR_OFF("ssr_off"), AO_DOWN("ao_down"), SHADOWS_DOWN("shadows_down"),
+        FPS30("fps30"), SSR_OFF("ssr_off"),
+        /** The fog: rays to cones. */
+        RAY_OFF("ray_off"),
+        /** The second picture of the scene: back to the mirrored car. */
+        PLANAR_OFF("planar_off"), AO_DOWN("ao_down"), SHADOWS_DOWN("shadows_down"),
         SCALE_DOWN("scale_down"), BLOOM_OFF("bloom_off"),
         /** The surface effects at once: one layer of noise, no normal map, no scattering, no caustics (roughness and the rim cost next to nothing: kept). */
-        SURFACE_DOWN("surface_down"), MSAA_OFF("msaa_off"), SHADOWS_BLOB("shadows_blob"),
+        SURFACE_DOWN("surface_down"),
+        /** The lamps: no light in the air, pools on the road only. */
+        LIGHTS_DOWN("lights_down"), MSAA_OFF("msaa_off"), SHADOWS_BLOB("shadows_blob"),
     }
 
     /** The notches that change [p], in order (an empty list: nothing left to give). */
@@ -48,11 +54,14 @@ object Ladder {
         fun take(n: Notch) { val next = step(q, n, r, surface); if (next != q) { out += n; q = next } }
         take(Notch.FPS30)
         take(Notch.SSR_OFF)
+        take(Notch.RAY_OFF)
+        take(Notch.PLANAR_OFF)
         repeat(2) { take(Notch.AO_DOWN) }
         take(Notch.SHADOWS_DOWN)
         repeat(SCALE_NOTCHES_MAX) { take(Notch.SCALE_DOWN) }
         take(Notch.BLOOM_OFF)
         take(Notch.SURFACE_DOWN)
+        take(Notch.LIGHTS_DOWN)
         take(Notch.MSAA_OFF)
         take(Notch.SHADOWS_BLOB)
         return out
@@ -65,7 +74,9 @@ object Ladder {
     /** One notch on [p]; unchanged when it does not apply. */
     fun step(p: GfxParams, n: Notch, r: GovernorRules, surface: Surface): GfxParams = when (n) {
         Notch.FPS30 -> if (p.fps > 30) p.copy(fps = 30) else p
-        Notch.SSR_OFF -> if (p.reflect == Reflect.SSR) p.copy(reflect = Reflect.FLOOR) else p
+        Notch.SSR_OFF -> if (p.reflect == Reflect.SSR) p.copy(reflect = Reflect.PLANAR) else p
+        Notch.RAY_OFF -> if (p.fog == Fog.RAY) p.copy(fog = Fog.CONES) else p
+        Notch.PLANAR_OFF -> if (p.reflect == Reflect.PLANAR) p.copy(reflect = Reflect.FLOOR) else p
         Notch.AO_DOWN -> when (p.ao) { Ao.HIGH -> p.copy(ao = Ao.LOW); Ao.LOW -> p.copy(ao = Ao.OFF); Ao.OFF -> p }
         Notch.SHADOWS_DOWN -> if (p.shadows == Shadows.SOFT)
             p.copy(shadows = Shadows.HARD, shadowRes = GfxParams.SHADOW_RES.lastOrNull { it < p.shadowRes } ?: GfxParams.SHADOW_RES.first())
@@ -77,6 +88,7 @@ object Ladder {
         }
         Notch.BLOOM_OFF -> if (p.bloom > 0f) p.copy(bloom = 0f) else p
         Notch.SURFACE_DOWN -> p.copy(noise = minOf(p.noise, Noise.LOW), normal = Switch.OFF, sss = Switch.OFF, caustics = Switch.OFF)
+        Notch.LIGHTS_DOWN -> p.copy(lamps = Lamps.SIMPLE, fog = minOf(p.fog, Fog.SIMPLE))
         Notch.MSAA_OFF -> if (p.aa != Aa.OFF && p.aa != Aa.FXAA) p.copy(aa = Aa.FXAA) else p
         Notch.SHADOWS_BLOB -> if (p.shadows > Shadows.BLOB || p.reflect != Reflect.OFF)
             p.copy(shadows = if (p.shadows > Shadows.BLOB) Shadows.BLOB else p.shadows, reflect = Reflect.OFF) else p

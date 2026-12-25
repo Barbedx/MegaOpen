@@ -230,10 +230,14 @@ class GovernorTest {
         val n = Ladder.of(high, rules, Surface.FULL)
         assertEquals(Ladder.Notch.FPS30, n.first())
         assertEquals(Ladder.Notch.SHADOWS_BLOB, n.last())
-        assertEquals(listOf(Ladder.Notch.FPS30, Ladder.Notch.AO_DOWN, Ladder.Notch.AO_DOWN, Ladder.Notch.SHADOWS_DOWN), n.take(4))
+        assertEquals(listOf(Ladder.Notch.FPS30, Ladder.Notch.PLANAR_OFF, Ladder.Notch.AO_DOWN, Ladder.Notch.AO_DOWN, Ladder.Notch.SHADOWS_DOWN), n.take(5))
+        assertTrue(n.indexOf(Ladder.Notch.LIGHTS_DOWN) > n.indexOf(Ladder.Notch.SURFACE_DOWN))
         assertEquals(4, n.count { it == Ladder.Notch.SCALE_DOWN })
         assertEquals(5, Ladder.of(high, rules, Surface.SMALL).count { it == Ladder.Notch.SCALE_DOWN })
         assertEquals(listOf(Ladder.Notch.SSR_OFF), Ladder.of(GfxParams(reflect = Reflect.SSR), rules, Surface.FULL).take(1))
+        // Ultra's own come first, one at a time
+        val ultra = Presets.parse(File("src/main/assets/carview/gfx.json").readText())[Preset.ULTRA]
+        assertEquals(listOf(Ladder.Notch.SSR_OFF, Ladder.Notch.RAY_OFF, Ladder.Notch.PLANAR_OFF), Ladder.of(ultra, rules, Surface.FULL).take(3))
     }
 
     @Test fun thermalStatusFromPowerManager() {
