@@ -20,6 +20,17 @@ class ScenesTest {
         assertEquals("day", Resolve.scene(scenes, cfg, night = false))
     }
 
+    @Test fun moreExposureIsLighter() {
+        for (s in scenes.list) {
+            val steps = listOf(-2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f).map { brightness(s, it) }
+            assertEquals(s.id, steps.sorted(), steps)
+            assertEquals(s.id, s.exposure, steps[3], 0f)
+            assertEquals(s.id, 2 * s.exposure, steps[5], 1e-5f)
+        }
+        // a day is the lightest of them
+        assertEquals("day", scenes.list.maxByOrNull { it.exposure }!!.id)
+    }
+
     @Test fun theGradientsSecondColour() {
         // studio: dark at the top, the horizon as light as its tall backdrop
         val studio = scenes["studio"].background

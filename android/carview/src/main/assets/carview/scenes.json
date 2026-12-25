@@ -13,7 +13,7 @@
       "world": { "biome": "auto", "always": false, "night": true },
       "fog": { "on": true, "distance": 12, "density": 0.06, "heightFalloff": 0.5, "maxOpacity": 1 },
       "tone": "aces",
-      "exposure": 1.25,
+      "exposure": 0.8,
       "bloomBias": 0
     },
     {
@@ -27,7 +27,7 @@
       "world": { "biome": "auto", "always": false, "night": false },
       "fog": { "on": true, "distance": 60, "density": 0.003, "heightFalloff": 0.3, "maxOpacity": 0.6 },
       "tone": "aces",
-      "exposure": 0.6,
+      "exposure": 1.6667,
       "bloomBias": -0.04
     },
     {
@@ -42,7 +42,7 @@
       "world": { "biome": "auto", "always": false, "night": true },
       "fog": { "on": true, "distance": 18, "density": 0.04, "heightFalloff": 0.4, "maxOpacity": 0.9 },
       "tone": "aces",
-      "exposure": 1.1,
+      "exposure": 0.9091,
       "bloomBias": 0.04
     },
     {
@@ -57,7 +57,7 @@
       "world": { "biome": "auto", "always": false, "night": true },
       "fog": { "on": true, "distance": 12, "density": 0.08, "heightFalloff": 0.5, "maxOpacity": 1 },
       "tone": "aces",
-      "exposure": 1.25,
+      "exposure": 0.8,
       "bloomBias": 0.08
     },
     {
@@ -78,7 +78,7 @@
       "world": { "biome": "auto", "always": false, "night": true },
       "fog": { "on": true, "distance": 14, "density": 0.035, "heightFalloff": 0.4, "maxOpacity": 0.8 },
       "tone": "aces",
-      "exposure": 1.15,
+      "exposure": 0.8696,
       "bloomBias": 0.08
     },
     {
@@ -94,7 +94,7 @@
       "world": { "biome": "auto", "always": false, "night": true },
       "fog": { "on": true, "distance": 14, "density": 0.04, "heightFalloff": 0.6, "maxOpacity": 0.85 },
       "tone": "aces",
-      "exposure": 1.1,
+      "exposure": 0.9091,
       "bloomBias": 0.02
     },
     {
@@ -109,7 +109,7 @@
       "world": { "biome": "tunnel", "always": false, "night": true },
       "fog": { "on": true, "distance": 14, "density": 0.03, "heightFalloff": 0.5, "maxOpacity": 0.8 },
       "tone": "aces",
-      "exposure": 1.2,
+      "exposure": 0.8333,
       "bloomBias": 0
     },
     {
@@ -124,7 +124,7 @@
       "world": { "biome": "tunnel", "always": true, "night": true },
       "fog": { "on": true, "distance": 20, "density": 0.02, "heightFalloff": 0.1, "maxOpacity": 1 },
       "tone": "aces",
-      "exposure": 1.2,
+      "exposure": 0.8333,
       "bloomBias": 0.04
     },
     {
@@ -138,7 +138,7 @@
       "world": { "biome": "synth", "always": true, "night": true },
       "fog": { "on": true, "distance": 40, "density": 0.012, "heightFalloff": 0.25, "maxOpacity": 0.9 },
       "tone": "aces",
-      "exposure": 1.15,
+      "exposure": 0.8696,
       "bloomBias": 0.1
     },
     {

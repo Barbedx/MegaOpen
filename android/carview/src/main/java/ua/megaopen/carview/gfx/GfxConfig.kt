@@ -6,13 +6,14 @@ import org.json.JSONObject
  * What the user chose for graphics (§2): one JSON line in the app's DataStore (key `gfx`), the
  * same line the PC viewer takes.
  *
- *     {"v":1,"preset":"auto","scene":"studio","backend":"gles","over":{"aa":"taa","ev":0.3},"small":"eco"}
+ *     {"v":2,"preset":"auto","scene":"studio","backend":"gles","over":{"aa":"taa","ev":0.3},"small":"eco"}
  *
  * [over] holds only what the user pinned by hand: empty is the bare preset; anything in it shows
  * «Свій (на основі …)» with «Скинути до пресета». There is no "custom" preset.
  *
  * Reading forgives: an unknown key, a wrong type or an unknown id is dropped (the rest is kept);
- * text that is no JSON is the default. Nothing old is migrated (owner, 2026-12-13).
+ * text that is no JSON is the default. v1 had [GfxOver.ev] the other way round (more was darker): its
+ * sign is turned as the line is read, so the picture stays as the user set it.
  */
 data class GfxConfig(
     val preset: Preset = Preset.AUTO,
@@ -35,7 +36,7 @@ data class GfxConfig(
     fun encode(): String = toJson().toString()
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val DEFAULT_SCENE = "studio"
         const val AUTO_SCENE = "auto"
         private val SCENE_ID = Regex("[a-z0-9_-]{1,32}")
@@ -46,7 +47,7 @@ data class GfxConfig(
                 preset = idOf<Preset>(o.optString("preset")) ?: d.preset,
                 scene = o.optString("scene").takeIf { SCENE_ID.matches(it) } ?: d.scene,
                 backend = idOf<Backend>(o.optString("backend")) ?: d.backend,
-                over = o.optJSONObject("over")?.let { GfxOver.fromJson(it) } ?: d.over,
+                over = o.optJSONObject("over")?.let { GfxOver.fromJson(it) }?.let { if (o.optInt("v", VERSION) < 2 && it.ev != null) it.copy(ev = 0f - it.ev) else it } ?: d.over,
                 small = idOf<Small>(o.optString("small")) ?: d.small,
             )
         }

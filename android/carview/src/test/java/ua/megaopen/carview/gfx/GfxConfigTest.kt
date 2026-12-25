@@ -41,12 +41,22 @@ class GfxConfigTest {
 
     @Test fun theStoredLineIsTheDocsShape() {
         val o = JSONObject(GfxConfig(over = GfxOver(aa = Aa.TAA, ev = 0.3f)).encode())
-        assertEquals(1, o.getInt("v"))
+        assertEquals(2, o.getInt("v"))
         assertEquals("auto", o.getString("preset"))
         assertEquals("studio", o.getString("scene"))
         assertEquals("eco", o.getString("small"))
         assertEquals(setOf("aa", "ev"), o.getJSONObject("over").keySet())
         assertEquals("taa", o.getJSONObject("over").getString("aa"))
+    }
+
+    /** v1's exposure went the wrong way: the number is turned, the picture is not. */
+    @Test fun anOldExposureKeepsItsPicture() {
+        val c = GfxConfig.decode("""{"v":1,"preset":"mid","scene":"day","over":{"aa":"taa","ev":-0.5}}""")
+        assertEquals(GfxConfig(Preset.MID, "day", over = GfxOver(aa = Aa.TAA, ev = 0.5f)), c)
+        // once only: what is written back is read as it is
+        assertEquals(c, GfxConfig.decode(c.encode()))
+        assertEquals(GfxOver(ev = 0f), GfxConfig.decode("""{"v":1,"over":{"ev":0}}""").over)
+        assertEquals(GfxOver(aa = Aa.TAA), GfxConfig.decode("""{"v":1,"over":{"aa":"taa"}}""").over)
     }
 
     @Test fun unknownKeysAndValuesAreDropped() {

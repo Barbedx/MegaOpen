@@ -182,7 +182,15 @@ class SettingsFileTest {
         assertNull(got.car.plate)
         // what was taken encodes to a stable text (no false "changed" after taking a file)
         assertEquals(got, SettingsFile.decode(SettingsFile.encode(got), base))
-        assertTrue(SettingsFile.encode(got).contains("\"v\": 1"))
+        assertEquals(SettingsFile.VERSION, JSONObject(SettingsFile.encode(got)).getInt("v"))
+    }
+
+    /** A file written before the exposure was turned the right way: the picture stays, the number changes its sign. */
+    @Test fun anOldFilesExposureKeepsItsPicture() {
+        val t = JSONObject(SettingsFile.encode(base)).put("gfx", JSONObject("""{"v":1,"preset":"mid","over":{"ev":1}}"""))
+        val got = SettingsFile.decode(t.toString(), base)!!
+        assertEquals(-1f, got.gfx.over.ev)
+        assertEquals(got, SettingsFile.decode(SettingsFile.encode(got), base))
     }
 
     private fun keysOf(o: JSONObject): Set<String> {

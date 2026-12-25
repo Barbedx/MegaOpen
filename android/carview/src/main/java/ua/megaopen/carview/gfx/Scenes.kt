@@ -2,6 +2,7 @@ package ua.megaopen.carview.gfx
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.pow
 import ua.megaopen.carview.world.Biome
 
 /**
@@ -44,7 +45,7 @@ data class SceneDef(
     val floor: Floor,
     val fog: Fog,
     val tone: Tone,
-    /** The camera's base exposure (linear); the user's ev shifts it: exposure · 2^ev. */
+    /** How bright the picture is (linear, more is lighter); the user's ev shifts it: exposure · 2^ev ([brightness]). */
     val exposure: Float,
     /** Added to the preset's bloom (clamped 0…1); a bloom of 0 stays off. */
     val bloomBias: Float,
@@ -162,3 +163,6 @@ data class SceneDef(
         private fun JSONObject.str(k: String): String? = opt(k) as? String
     }
 }
+
+/** The picture's brightness: the scene's own, twice as light for each stop of [ev]. */
+fun brightness(d: SceneDef, ev: Float): Float = d.exposure * 2f.pow(ev)

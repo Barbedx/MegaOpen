@@ -71,7 +71,7 @@ class ResolveTest {
         assertTrue(scenes.has("studio"))
         for (s in scenes.list) s.ibl.ktx?.let { assertTrue(it, File("src/main/assets/$it").isFile) }
         assertEquals(Tone.ACES, scenes["studio"].tone)
-        assertEquals(1.25f, scenes["studio"].exposure, 0f)
+        assertEquals(0.8f, scenes["studio"].exposure, 0f)
         assertEquals("studio", scenes["nope"].id)
     }
 }

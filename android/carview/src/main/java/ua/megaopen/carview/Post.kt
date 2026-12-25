@@ -19,10 +19,10 @@ import ua.megaopen.carview.gfx.Reflect
 import ua.megaopen.carview.gfx.SceneDef
 import ua.megaopen.carview.gfx.Shadows
 import ua.megaopen.carview.gfx.Tone
+import ua.megaopen.carview.gfx.brightness
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -86,7 +86,8 @@ internal class Post(
             grading?.let { engine.destroyColorGrading(it) }
             grading = g; tone = p.tone
         }
-        camera.setExposure(sceneDef.exposure * 2f.pow(p.ev))
+        // Filament's number is how much light makes white: the more, the darker
+        camera.setExposure(1f / brightness(sceneDef, p.ev))
     }
 
     /**

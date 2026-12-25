@@ -28,6 +28,7 @@ Companion's 3D car. Checked by unit tests and in the emulator; **not yet measure
 - **«Вулиця вдень» looks like a day**: a blue sky, sun on the houses, far less haze; the headlamps hardly show in it.
 - **The turned view no longer goes into trees, houses or a tunnel's wall**: the camera comes closer to the car and slowly goes back (`world/Solid.kt`).
 - **No old streets round the car** when GPS has been silent for 15 s, and none of the demo's after the demo ends.
+- **«Експозиція» in Manual went the wrong way**: more is lighter now. A value already chosen is turned over, so the picture stays as it was.
 - **«Налаштування» in the side menu is one word again.**
 - **Side lights lit the car from the wrong side** in four scenes.
 - **A stopped «Тест графіки» lost its report.**

@@ -83,7 +83,7 @@ Filament (апка)                      Filament WASM (ПК, §1.2)
 ```
 
 ```json
-{ "v": 1,
+{ "v": 2,
   "preset": "auto",              // auto | low | mid | high | ultra
   "scene": "studio",             // studio | day | dusk | night | garage | auto
   "over": { "aa": "taa", "ev": 0.3 },   // лише те, що користувач закріпив руками
@@ -112,7 +112,7 @@ Filament (апка)                      Filament WASM (ПК, §1.2)
 | `ao` | `off`, `low`, `high` | `ambientOcclusionOptions` (якість, `bentNormals` на high) | `GTAOPass` (додати у vendor) |
 | `bloom` | 0…1 (0 = вимк.) | `bloomOptions.strength` | `UnrealBloomPass.strength` |
 | `tone` | `aces`, `filmic`, `agx`, `neutral` | `ToneMapper.ACESLegacy / Filmic / AgX / PBRNeutral` | `ACESFilmic / Cineon / AgX / Neutral` |
-| `ev` | −2…+2 стопи | `camera.setExposure(base · 2^ev)` | `toneMappingExposure` |
+| `ev` | −2…+2 стопи | `camera.setExposure(1 / (base · 2^ev))`: у Filament більше число темніше | `toneMappingExposure` |
 | `reflect` | `off`, `floor`, `planar`, `ssr` | `floor`: дзеркальна копія кузова під підлогою; `planar`: уся сцена ще раз з-під підлоги в пів розміру (`Planar.kt`), з рельєфом і розмиттям; `ssr`: `planar` + `screenSpaceReflectionsOptions` на кузові | дзеркальна копія; `ssr` → `floor` |
 | `ibl` | `low`, `high` | куб 256 / 512 px | PMREM з .hdr 1k / 2k |
 | `noise` | `off`, `low`, `high` | підлога: зерно й калюжі (`materials/ground.mat`; `high` — друга октава, без видимого повтору) | — |
@@ -207,7 +207,7 @@ intensity}`, `background{mode: color|gradient|sky, color, tall, blur}`
 `fog{on, distance, density, heightFalloff, maxOpacity}`, `tone`, `exposure`,
 `bloomBias`. Сила світла — в одиницях дисплея (сцена освітлена при
 експозиції камери 1), не люкси; `exposure` — лінійна базова експозиція
-камери (Студія: 1.25; **менше число = світліше**, так рахує Filament), кадр бере `exposure · 2^ev`. Тонмапінг і базова
+камери (Студія: 0.8; більше число = світліше), кадр бере `exposure · 2^ev`. Тонмапінг і базова
 експозиція належать сцені; користувач зсуває `ev` і може закріпити свій
 `tone` в `over`. У G0 Студія — це рівно сьогоднішній вигляд (темний фон,
 туман); G2 перебудовує її й додає решту сцен.
