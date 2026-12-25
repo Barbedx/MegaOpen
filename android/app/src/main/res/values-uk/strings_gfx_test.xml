@@ -2,10 +2,12 @@
 <!-- Сервіс › Тест графіки (car/gfx/GfxTest.kt). -->
 <resources>
     <string name="gfxtest_page">Тест графіки</string>
-    <string name="gfxtest_note">Демо-їзда по всіх пресетах і сценах, по 10 с. Пише gfx-report.json і знімок кожного прогону; звіт і по знімку на пресет самі йдуть у Хмару через плату. Не вимикайте екран.</string>
+    <string name="gfxtest_note">Демо показує кожну сцену на кожному пресеті по 10 с або порівнює ефекти вночі по 4 с без ефекту й з ним. У Хмару йдуть звіт і по одному знімку на пресет або обидва знімки кожного ефекту. Не вимикайте екран.</string>
     <string name="gfxtest_device">Клас %1$s · %2$s</string>
     <string name="gfxtest_device_unknown">Клас ще не визначено</string>
-    <string name="gfxtest_run">Запустити тест</string>
+    <string name="gfxtest_presets">Пресети й сцени</string>
+    <string name="gfxtest_effects">Ефекти</string>
+    <string name="gfxtest_effect_line">%1$s: %2$s мс, видно %3$s %%</string>
     <string name="gfxtest_start">Почати</string>
     <string name="gfxtest_stop">Зупинити</string>
     <string name="gfxtest_progress">Прогін %1$d з %2$d: %3$s · %4$s</string>

@@ -97,6 +97,13 @@ class GfxTunerTest {
         assertEquals(Surface.TILE, GfxTuner.surfaceOf(Surface.TILE, othersLive = true, focused = false))
     }
 
+    @Test fun theFirstLiveSampleAndThenOnePerMinutePerView() {
+        assertTrue(GfxTuner.logDue(5_000L, null))
+        assertTrue(!GfxTuner.logDue(64_999L, 5_000L))
+        assertTrue(GfxTuner.logDue(64_999L, null))
+        assertTrue(GfxTuner.logDue(65_000L, 5_000L))
+    }
+
     @Test fun theLogLineStartsAsAgreed() {
         val t = GfxTuner(presets, scenes).apply { update(auto) }
         val l = GfxTuner.logLine("main", t, 29, Surface.FULL, ua.megaopen.carview.gfx.Thermal.NONE, Preset.MID, 0, ua.megaopen.carview.gfx.Backend.GLES)

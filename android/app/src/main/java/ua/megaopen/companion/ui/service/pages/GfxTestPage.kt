@@ -23,6 +23,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ua.megaopen.carview.CarModel
 import ua.megaopen.carview.FilamentCarView
+import ua.megaopen.carview.gfx.Effect
+import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Surface
 import ua.megaopen.companion.AppGraph
 import ua.megaopen.companion.R
@@ -33,12 +35,15 @@ import ua.megaopen.companion.cloud.Cloud
 import ua.megaopen.companion.ui.settings.pages.cloudQueueLine
 import ua.megaopen.companion.car.stage.LookApplier
 import ua.megaopen.companion.ui.ActionRow
+import ua.megaopen.companion.ui.gfx.effectName
 import ua.megaopen.companion.ui.gfx.presetName
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * Service › «Тест графіки» (docs/design/companion-graphics.md §7): one button runs [GfxTest] on
+ * Service › «Тест графіки» (docs/design/companion-graphics.md §7): runs [GfxTest] on
  * the page's own car view (the shell puts no stage here), shows the progress and each run's
- * fps, and says where the report and the pictures went. Leaving the page stops the test.
+ * result, and says where the report and the pictures went. Leaving the page stops the test.
  */
 @Composable
 fun GfxTestPage(graph: AppGraph) {
@@ -59,12 +64,13 @@ fun GfxTestPage(graph: AppGraph) {
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf("") }
-    var lines by remember { mutableStateOf(listOf<String>()) }
+    var active by remember { mutableStateOf<GfxTest.Mode?>(null) }
     var result by remember { mutableStateOf<GfxTest.Result?>(null) }
     var error by remember { mutableStateOf("") }
-    val names = ua.megaopen.carview.gfx.Preset.entries.associateWith { stringResource(presetName(it)) }
-    val progressFmt = stringResource(R.string.gfxtest_progress)
-    val lineFmt = stringResource(R.string.gfxtest_line)
+    val names = Preset.entries.associateWith { stringResource(presetName(it)) }
+    val effects = Effect.READY.associateWith { effectName(it) }
+    val off = stringResource(R.string.gfx_v_off)
+    val on = stringResource(R.string.gfx_v_on)
     val up by graph.gfxUpload.state.collectAsStateWithLifecycle()
 
     ServicePageColumn {
@@ -72,31 +78,30 @@ fun GfxTestPage(graph: AppGraph) {
             Line(stringResource(R.string.gfxtest_note))
             Line(cls?.let { stringResource(R.string.gfxtest_device, it.cls.id, it.renderer.ifEmpty { "?" }) }
                 ?: stringResource(R.string.gfxtest_device_unknown), main = true)
-            val running = job?.isActive == true
-            ActionRow(stringResource(R.string.gfxtest_run), stringResource(if (running) R.string.gfxtest_stop else R.string.gfxtest_start),
-                note = progress.ifEmpty { null }) {
-                if (running) { job?.cancel(); return@ActionRow }
-                lines = emptyList(); result = null; error = ""
-                job = scope.launch {
-                    try {
-                        val r = GfxTest(ctx.applicationContext, ctl, graph.gfxUpload).run(view, handle, ctx.activity()?.window) { done, total, p, sc ->
-                            progress = String.format(java.util.Locale.getDefault(), progressFmt, (done + 1).coerceAtMost(total), total, names[p], sc)
+            for (mode in GfxTest.Mode.entries) {
+                val running = active == mode
+                val label = if (mode == GfxTest.Mode.PRESETS) R.string.gfxtest_presets else R.string.gfxtest_effects
+                ActionRow(stringResource(label), stringResource(if (running) R.string.gfxtest_stop else R.string.gfxtest_start),
+                    note = if (running) progress else null, enabled = active == null || running) {
+                    if (running) { job?.cancel(); return@ActionRow }
+                    result = null; error = ""
+                    active = mode
+                    job = scope.launch {
+                        try {
+                            val test = GfxTest(ctx.applicationContext, ctl, graph.gfxUpload)
+                            result = test.run(view, handle, ctx.activity()?.window, mode) { n, total, config, effect ->
+                                val name = if (effect == null) names.getValue(config.preset) else effects.getValue(effect)
+                                val detail = if (effect == null) config.scene else if (n % 2 == 1) off else on
+                                progress = ctx.getString(R.string.gfxtest_progress, n, total, name, detail)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.toString()
+                        } finally {
+                            active = null
+                            progress = ""
                         }
-                        val runs = r.report.getJSONArray("runs")
-                        lines = (0 until runs.length()).map { i ->
-                            val o = runs.getJSONObject(i)
-                            val p = ua.megaopen.carview.gfx.Preset.entries.firstOrNull { it.id == o.optString("preset") }
-                            String.format(java.util.Locale.getDefault(), lineFmt, p?.let { names[it] } ?: o.optString("preset"), o.optString("scene"),
-                                o.opt("fpsP50")?.toString() ?: "-", o.opt("fpsP90")?.toString() ?: "-", o.optString("thermalMax"))
-                        }
-                        result = r
-                        progress = ""
-                    } catch (e: CancellationException) {
-                        progress = ""
-                        throw e
-                    } catch (e: Exception) {
-                        error = e.toString()
-                        progress = ""
                     }
                 }
             }
@@ -107,7 +112,26 @@ fun GfxTestPage(graph: AppGraph) {
                 Line(stringResource(R.string.gfxtest_pictures, it.pictures))
             }
             cloudLine(graph, up)?.let { Line(it) }
-            for (l in lines) Line(l)
+            result?.report?.let { report ->
+                if (report.getString("mode") == GfxTest.Mode.EFFECTS.id) {
+                    val rows = report.getJSONArray("effects")
+                    for (i in 0 until rows.length()) {
+                        val row = rows.getJSONObject(i)
+                        val effect = Effect.entries.first { it.id == row.getString("effect") }
+                        val delta = if (row.isNull("deltaMs")) "—" else String.format(Locale.getDefault(), "%+.1f", row.getDouble("deltaMs"))
+                        val share = if (row.isNull("changedShare")) "—" else (100 * row.getDouble("changedShare")).roundToInt().toString()
+                        Line(stringResource(R.string.gfxtest_effect_line, effectName(effect), delta, share))
+                    }
+                } else {
+                    val runs = report.getJSONArray("runs")
+                    for (i in 0 until runs.length()) {
+                        val o = runs.getJSONObject(i)
+                        val p = Preset.entries.first { it.id == o.getString("preset") }
+                        Line(stringResource(R.string.gfxtest_line, names.getValue(p), o.getString("scene"),
+                            o.opt("fpsP50").toString(), o.opt("fpsP90").toString(), o.getString("thermalMax")))
+                    }
+                }
+            }
         }
     }
 }

@@ -13,7 +13,7 @@ import ua.megaopen.companion.cloud.Outbox
 import java.io.ByteArrayOutputStream
 
 /**
- * «Тест графіки» to the cloud: the report and a few pictures (one per preset, JPEG, [JpegFit])
+ * «Тест графіки» to the cloud: the report and pictures (one per preset or both per effect, JPEG, [JpegFit])
  * go into the app's [Outbox] as `gfx/<stamp>/<name>` in the board's folder
  * (`<repo>/mo-XXXX/gfx/<stamp>/…`); the Outbox takes them to GitHub with the app's token when
  * «Хмара» › «Тест графіки» is on and the network is there. [state] names the last run handed over;
@@ -31,22 +31,25 @@ class GfxUpload(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
+    /** Encode as we go so a test never holds a whole run of full-size pictures. */
+    suspend fun encode(name: String, bmp: Bitmap): ByteArray? = withContext(Dispatchers.Default) {
+        val jpg = JpegFit.fit(bmp.width, bmp.height) { w, h, q -> jpeg(bmp, w, h, q) }
+        if (jpg == null) note("gfx test: upload: $name does not fit ${JpegFit.MAX_BYTES} B: not sent")
+        jpg
+    }
+
     /**
-     * A finished run: [report] (its JSON text) and [pictures] (name → bitmap, one per preset) go
+     * A finished run: [report] (its JSON text) and [pictures] (name → JPEG) go
      * to the Outbox. Returns at once; the work is in the app's scope.
      */
-    fun add(stamp: String, report: String, pictures: List<Pair<String, Bitmap>>) {
+    fun add(stamp: String, report: String, pictures: List<Pair<String, ByteArray>>) {
         scope.launch {
             val files = withContext(Dispatchers.Default) {
                 val out = ArrayList<Pair<String, ByteArray>>()
                 val json = report.toByteArray(Charsets.UTF_8)
                 if (json.size <= JpegFit.MAX_BYTES) out += Queue.path(stamp, REPORT) to json
                 else note("gfx test: upload: the report is ${json.size} B, over ${JpegFit.MAX_BYTES}: not sent")
-                for ((name, bmp) in pictures) {
-                    val jpg = JpegFit.fit(bmp.width, bmp.height) { w, h, q -> jpeg(bmp, w, h, q) }
-                    if (jpg != null) out += Queue.path(stamp, name) to jpg
-                    else note("gfx test: upload: $name does not fit ${JpegFit.MAX_BYTES} B: not sent")
-                }
+                for ((name, jpg) in pictures) out += Queue.path(stamp, name) to jpg
                 out
             }
             val device = cloud.config.device

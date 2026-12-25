@@ -2,10 +2,12 @@
 <!-- Service › Graphics test (car/gfx/GfxTest.kt). -->
 <resources>
     <string name="gfxtest_page">Graphics test</string>
-    <string name="gfxtest_note">The demo drive through every preset and scene, 10 s each. Writes gfx-report.json and a picture of each run; the report and one picture per preset go to the Cloud through the board by themselves. Keep the screen on.</string>
+    <string name="gfxtest_note">The demo runs each preset and scene for 10 s or compares each effect at night for 4 s off and 4 s on. The Cloud gets the report and one picture per preset or both pictures per effect. Keep the screen on.</string>
     <string name="gfxtest_device">Class %1$s · %2$s</string>
     <string name="gfxtest_device_unknown">Class not measured yet</string>
-    <string name="gfxtest_run">Run the test</string>
+    <string name="gfxtest_presets">Presets and scenes</string>
+    <string name="gfxtest_effects">Effects</string>
+    <string name="gfxtest_effect_line">%1$s: %2$s ms, %3$s %% of pixels changed</string>
     <string name="gfxtest_start">Start</string>
     <string name="gfxtest_stop">Stop</string>
     <string name="gfxtest_progress">Run %1$d of %2$d: %3$s · %4$s</string>

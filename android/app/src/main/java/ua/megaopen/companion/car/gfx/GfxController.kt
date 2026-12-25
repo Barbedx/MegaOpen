@@ -3,6 +3,7 @@ package ua.megaopen.companion.car.gfx
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Debug
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -86,6 +87,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
     inner class View internal constructor(val name: String, surface: Surface) {
         internal val tuner = GfxTuner(presets, scenes)
         internal var fpsNow = 0
+        internal var lastLog: Long? = null
         internal var drawnOn = surface
         /** The test page's runs: this config instead of the stored one; null: the stored one. */
         internal var forced: GfxConfig? = null
@@ -131,7 +133,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
                 val by = if (p90 != null) "p90 ${fmt(p90)}" else "fastest of few ${fmt(tuner.judged())}"
                 val budget = tuner.params.budgetMs
                 refresh(this)
-                Log.i(TAG, "gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} ($by ms, budget ${fmt(budget)} ms)")
+                note("gfx $name: level $before → ${tuner.level}/${tuner.maxLevel} ($by ms, budget ${fmt(budget)} ms)")
             }
             if (!wasLive) refreshAll()   // another view may now go to the small budget
         }
@@ -199,7 +201,7 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             val p = withContext(Dispatchers.Default) { DeviceClass.probe(app) }
             val c = DeviceClass.classify(p, presets.classes)
             val stored = DeviceClass.Stored(c, fp, p.renderer)
-            Log.i(TAG, "gfx class=${c.id} gl=\"${p.renderer}\" ram=${p.ramMb} MB lowRam=${p.lowRam}: Auto starts at ${presets.classes.start(c).id}")
+            note("gfx class=${c.id} gl=\"${p.renderer}\" ram=${p.ramMb} MB lowRam=${p.lowRam}: Auto starts at ${presets.classes.start(c).id}")
             _deviceClass.value = stored
             graph.settings.values.first { it.loaded }
             graph.settings.setGfxClass(stored)
@@ -272,12 +274,33 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             v.tuner.maxLevel, _thermal.value, v.tuner.p90(), v.lastMs, v.name, v.backend)
     }
 
-    private fun log() {
+    private fun note(line: String) {
+        Log.i(TAG, line)
+        graph.boardLog.say(line)
+    }
+
+    // PSS belongs to the process. Views that start drawing at different times share the reading.
+    private var pssAt: Long? = null
+    private var pssMb = 0L
+
+    private suspend fun log() {
+        val lines = ArrayList<String>()
         val now = now()
         for (v in views) if (now - v.tuner.lastFrameAt < LOG_MS) {
             val preset = Resolve.preset(presets, v.config, cls, _thermal.value)
-            Log.i(TAG, GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, preset, loadMs, v.backend))
+            val line = GfxTuner.logLine(v.name, v.tuner, v.fpsNow, v.drawnOn, _thermal.value, preset, loadMs, v.backend)
+            Log.i(TAG, line)
+            if (v.tuner.live(now) && GfxTuner.logDue(now, v.lastLog)) {
+                v.lastLog = now
+                lines += line
+            }
         }
+        if (lines.isEmpty()) return
+        if (GfxTuner.logDue(now, pssAt)) {
+            pssMb = withContext(Dispatchers.IO) { Debug.getPss() / 1024 }
+            pssAt = SystemClock.elapsedRealtime()
+        }
+        for (line in lines) graph.boardLog.say("$line pss=$pssMb")
     }
 
     private fun now() = SystemClock.elapsedRealtime()
