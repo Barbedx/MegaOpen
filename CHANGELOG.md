@@ -14,6 +14,8 @@ Companion's 3D car. Checked by unit tests and in the emulator; **not yet measure
 - **Paint with metal flakes**, darker where it turns away, clear lacquer over it.
 - **A light model of the car** (about half the triangles) for «Низька» and «Середня»; «Модель авто» in Manual.
 
+- **A world beside the road** while the car drives: a town, a suburb, a motorway or a wood by the speed; with the street map's file and GPS, by the road's class, its houses, bridges and tunnels. «Світ обабіч дороги» in Manual, a pair of pictures in «Ефекти».
+- **Scenes «Тунель», «Синтвейв», «Зима»**: lamps running over the car, a neon grid with a striped sun, falling snow.
 - **The street map** (`docs/design/street-map.md`): a round map over the 3D car and a big one, tilted, with houses in 3D, turned the way the car goes; dark with the lights on. Mazowieckie, without the internet: the 143 MB file comes once, by Settings › «Карта» (the release with it is not published yet; a file from a USB stick works).
 
 ### Changed
