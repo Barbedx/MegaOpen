@@ -146,6 +146,9 @@ class GfxController(private val app: Application, private val graph: AppGraph) {
             if (!wasLive) refreshAll()   // another view may now go to the small budget
         }
 
+        /** A drawn frame came in time, or [late]. With the debug load on nothing is told: the frame's time alone is judged. */
+        fun pace(late: Boolean) { if (loadMs == 0) tuner.pace(now(), late) }
+
         /** The frames drawn in the last second (for the log line and the test). */
         fun fps(n: Int) { fpsNow = n; onSecond?.invoke(n) }
 

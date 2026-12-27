@@ -8,6 +8,7 @@ import ua.megaopen.carview.gfx.GpuClass
 import ua.megaopen.carview.gfx.Governor
 import ua.megaopen.carview.gfx.Ladder
 import ua.megaopen.carview.gfx.Learned
+import ua.megaopen.carview.gfx.PaceWindow
 import ua.megaopen.carview.gfx.Preset
 import ua.megaopen.carview.gfx.Presets
 import ua.megaopen.carview.gfx.Resolve
@@ -37,6 +38,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
     )
 
     private val window = FrameWindow(t.governor.windowS)
+    private val pace = PaceWindow(t.governor.windowS)
     private var governor = Governor(t.governor, 0)
     /** By «small or not»; both are of the config now. */
     private val governors = HashMap<Boolean, Governor>()
@@ -90,12 +92,26 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
                 Governor(t.governor, way.size, at?.level ?: way.levelOf(t.classes.start(i.cls)), triedBefore = at?.pinned == true)
             }
             g.maxLevel = way.size
-            if (g !== governor) { governor = g; window.clear() }
-        } else window.clear()
+            if (g !== governor) { governor = g; window.clear(); pace.clear() }
+        } else { window.clear(); pace.clear() }
         val p = Resolve.resolve(t, scenes, i.config, i.cls, i.surface, governor.level, i.night, i.thermal)
         if (p == params) return false
         params = p
         return true
+    }
+
+    /** A frame drawn at [nowMs] came in time, or [late]. */
+    fun pace(nowMs: Long, late: Boolean) = pace.add(nowMs, late)
+
+    /**
+     * What the governor is told: [ms] when frames come late. While they come in time nothing is
+     * over, whatever [ms] says; and below «Середня» the notch above is worth a try, for a time that holds
+     * the pipeline's wait would never allow one. A try that fails is a swing: three, and the level stays.
+     */
+    private fun told(ms: Float): Float = when {
+        !pace.kept -> ms
+        governor.level > way.mid -> 0f
+        else -> minOf(ms, params.budgetMs)
     }
 
     /**
@@ -110,7 +126,7 @@ class GfxTuner(private val t: Presets, private val scenes: Scenes, private val l
         val i = inputs ?: return false
         if (!governed || nowMs - lastSample < SAMPLE_MS) return false
         lastSample = nowMs
-        val judgedMs = window.judged() ?: return false
+        val judgedMs = told(window.judged() ?: return false)
         val before = governor.level
         // the notch above may be the one to 60 fps: then half the time has to do
         val up = if (before > 0 && way.notches[before - 1] == Ladder.Notch.FPS30) 1000f / 60 else params.budgetMs

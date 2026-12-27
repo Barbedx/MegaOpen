@@ -50,6 +50,17 @@ class GovernorTest {
         assertEquals(1, w.size)
     }
 
+    @Test fun paceForgivesOneLateFrameInTen() {
+        val w = PaceWindow(2f)
+        assertFalse("nothing told", w.kept)
+        for (i in 0..19) w.add(i * 33L, late = i == 5 || i == 6)
+        assertTrue(w.kept)
+        w.add(700L, late = true)
+        assertFalse(w.kept)
+        w.add(5000L, late = false)             // everything older than 2 s is gone
+        assertTrue(w.kept)
+    }
+
     @Test fun fastFramesStayAtTheTop() {
         val g = Governor(rules, maxLevel = 8)
         run(g, FrameWindow(rules.windowS), 0, 60f, frameMs = 12f)
@@ -308,7 +319,7 @@ class GovernorTest {
             w.notches.take(w.mid))
         assertEquals(Ladder.Notch.SHADOWS_BLOB, w.notches.last())
         assertTrue(w.notches.indexOf(Ladder.Notch.LIGHTS_DOWN) > w.notches.indexOf(Ladder.Notch.SURFACE_DOWN))
-        assertEquals(4, w.notches.count { it == Ladder.Notch.SCALE_DOWN })
+        assertEquals(5, w.notches.count { it == Ladder.Notch.SCALE_DOWN })
         assertEquals(5, Ladder.of(high, rules, Surface.SMALL).notches.count { it == Ladder.Notch.SCALE_DOWN })
         // «Середня» is a rung of the way from «Висока», to the last key (the mesh is not the governor's)
         assertEquals(presets[Preset.MID].copy(detail = high.detail), Ladder.apply(high, w.mid, rules, Surface.FULL))

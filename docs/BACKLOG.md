@@ -17,6 +17,9 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
+- **2026-12-27 (#650): the graphics test takes much memory.** The app's PSS on the head unit: 450-640 MB in a drive, up to 1182 MB in
+  «Тест графіки» at «Ультра» (log `hu-851907/2026-12-27/run-20261227-133513`, `gfx level=` lines). No crash seen. Where: `GfxTest`, `scale` 2 with `taa`.
+- **2026-12-27 (#650): the effects' cost in ms misleads** (`EffectRuns.effectRow` `deltaMs`): it holds the pipeline's wait; `offFps` / `onFps` in the same row are right.
 - **2026-12-27 (#555, #468): before the next board firmware is released, check on a board** updated from 2.0.15: the owner's own
   signals and the rows of the «Car» screen are still there (`SIG_USER_0` moved down by 6 when `SIG_DDT_0..5` went; the rows are stored
   by name, `carSigN0..2`, so they should be), and the «Firmware» row in the panel menu's Service shows on the real display. Neither seen on hardware yet.

@@ -55,6 +55,55 @@ class GfxTunerTest {
         assertEquals(presets[Preset.MID], t.params)
     }
 
+    /**
+     * The owner's head unit (Mali-G57, «Тест графіки» 2026-12-27): a frame is drawn on a display frame, 30 a
+     * second at best, and its fence comes one more display frame later at the soonest. [cost]: the GPU's ms at a level.
+     */
+    private fun headUnit(t: GfxTuner, from: Long, seconds: Int, levels: MutableList<Int> = ArrayList(), cost: (Int) -> Float): Long {
+        var now = from
+        val end = from + seconds * 1000L
+        while (now < end) {
+            val gap = maxOf(2, Math.ceil(cost(t.level) / 16.67).toInt()) * 16.67f
+            now += gap.toLong()
+            t.pace(now, gap > 33.4f * 1.25f)
+            if (t.frame(now, gap + 16.67f)) t.update(auto)
+            levels += t.level
+        }
+        return now
+    }
+
+    @Test fun aSteady30WithALongPipelineGivesNothingAway() {
+        val t = GfxTuner(presets, scenes).apply { update(auto) }
+        headUnit(t, 0, 600) { 25f }              // 50 ms a frame by the fence, 30 fps
+        assertEquals(mid, t.level)
+        assertEquals(presets[Preset.MID], t.params)
+        assertEquals("remembered", mid, t.found!!.level)
+    }
+
+    @Test fun aHeavySceneStopsWhereTheFramesComeInTimeAndIsRemembered() {
+        var kept: Learned.At? = null
+        val t = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        val fits = mid + 4
+        val cost = { level: Int -> if (level >= fits) 32f else 60f }
+        var now = headUnit(t, 0, 20, cost = cost)
+        assertEquals("not a notch further", fits, t.level)
+        val later = ArrayList<Int>()
+        now = headUnit(t, now, 600, later, cost)
+        assertEquals(fits, t.level)
+        assertTrue(t.pinned)
+        assertEquals("the tries are one notch", fits - 1, later.min())
+        assertTrue("and rare: ${later.count { it < fits } }", later.count { it < fits } < later.size / 50)
+        kept = t.found
+        assertEquals(fits, kept!!.level)
+        val next = GfxTuner(presets, scenes) { kept }.apply { update(auto) }
+        assertEquals("at once the next time", fits, next.level)
+        // a light scene later: back up, never past «Середня» on the pace alone (soft shadows cost it half its frames)
+        val up = ArrayList<Int>()
+        headUnit(next, now, 900, up) { 20f }
+        assertEquals(mid, next.level)
+        assertEquals(mid, up.min())
+    }
+
     /** What the owner asked of Auto: a quick unit gets «Висока» by itself, and has it at once the next time. */
     @Test fun aQuickUnitClimbsAndRemembers() {
         var kept: Learned.At? = null

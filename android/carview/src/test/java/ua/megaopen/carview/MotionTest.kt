@@ -97,4 +97,12 @@ class TallSlotZoomTest {
         org.junit.Assert.assertTrue(narrowAt(Motion.TALL_ASPECT + 0.01) > narrowAt(Motion.TALL_ASPECT - 0.01))
     }
 
+
+    @Test fun lateIsAQuarterOverTheStep() {
+        val step = 33_333_333L
+        assertFalse("the first after a sleep", isLate(0L, 900_000_000L, step))
+        assertFalse(isLate(100_000_000L, 133_400_000L, step))
+        assertTrue("20 fps at a cap of 30", isLate(100_000_000L, 150_000_000L, step))
+        assertFalse("20 fps at the idle cap of 20", isLate(100_000_000L, 150_000_000L, 50_000_000L))
+    }
 }

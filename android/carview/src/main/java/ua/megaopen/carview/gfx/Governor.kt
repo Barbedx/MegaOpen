@@ -13,7 +13,7 @@ data class GovernorRules(
     val homeHoldS: Float = 60f,
     val heatEveryS: Float = 60f,
     val scaleStep: Float = 0.1f,
-    val scaleFloor: Float = 0.6f,
+    val scaleFloor: Float = 0.5f,
     val scaleFloorSmall: Float = 0.5f,
 ) {
     companion object {
@@ -170,6 +170,25 @@ class FrameWindow(private val windowS: Float = 2f) {
         /** The fewest frames [judged] goes by (one frame alone is never judged). */
         const val MIN_SPARSE = 2
     }
+}
+
+/**
+ * Whether the frames of the last [windowS] seconds came in time ([FilamentCarView.onPace]). A frame's own
+ * time cannot say it: seen through a fence it holds the pipeline's wait too, 50 ms at a steady 30 fps
+ * on the owner's head unit (Mali-G57, 2026-12-27), where Auto gave away every notch for nothing.
+ */
+class PaceWindow(private val windowS: Float = 2f) {
+    private val at = ArrayDeque<Pair<Long, Boolean>>()
+
+    fun add(nowMs: Long, late: Boolean) {
+        at.addLast(nowMs to late)
+        while (nowMs - at.first().first > windowS * 1000) at.removeFirst()
+    }
+
+    /** At most one frame in ten was late; false with no frames told. */
+    val kept: Boolean get() = at.isNotEmpty() && at.count { it.second } * 10 <= at.size
+
+    fun clear() = at.clear()
 }
 
 /**

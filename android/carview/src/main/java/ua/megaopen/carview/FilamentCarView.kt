@@ -84,6 +84,13 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
      */
     var onFrameMs: ((Float) -> Unit)? = null
 
+    /**
+     * Each drawn frame: did it come late, more than 1.25 of the cap's step after the one before
+     * it ([isLate])? The first after a sleep is not late. This and not [onFrameMs] says whether the unit keeps up: the
+     * latter also holds the wait in the pipeline (three display frames on a Mali-G57 at a steady 30 fps).
+     */
+    var onPace: ((late: Boolean) -> Unit)? = null
+
     /** Called with an error message when the scene cannot be built. */
     var onError: ((String) -> Unit)? = null
 
@@ -141,6 +148,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private var running = false
     private var lastFrameNs = 0L
+    /** The last frame that was drawn, not skipped; 0: none since the sleep. */
+    private var lastDrawnNs = 0L
     private var t = 0.0
     private var wakeFrames = 3
     private var fpsCount = 0
@@ -353,6 +362,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (running || scene == null || paused || !isAttachedToWindow || windowVisibility != VISIBLE) return
         running = true
         lastFrameNs = 0L
+        lastDrawnNs = 0L
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
@@ -370,7 +380,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
             Choreographer.getInstance().postFrameCallback(this)
             val sc = scene ?: return
             pollFence(sc)
-            val minNs = 1_000_000_000L / fpsCap() - 2_000_000L
+            val stepNs = 1_000_000_000L / fpsCap()
+            val minNs = stepNs - 2_000_000L
             if (lastFrameNs != 0L && now - lastFrameNs < minNs) return
             val dt = if (lastFrameNs == 0L) 0f else ((now - lastFrameNs) / 1e9f).coerceAtMost(0.1f)
             lastFrameNs = now
@@ -383,7 +394,7 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 if (still == Still.NONE && (sc.still(true) or (extra?.still(true) == true))) still = Still.PENDING
                 if (canSleep(moving, wakeFrames, still == Still.PENDING, fence != null,
                         sc.rig.pending, extra?.pending == true, sc.parking)) stopLoop()
-                if (still != Still.PENDING) return
+                if (still != Still.PENDING) { lastDrawnNs = 0L; return }
             }
             sc.clearTop = clearTop
             sc.clearBottom = clearBottom
@@ -401,6 +412,8 @@ class FilamentCarView @JvmOverloads constructor(context: Context, attrs: Attribu
                 if (x != null) x.render(sc) else { sc.rig.reflect(); sc.renderer.render(sc.view) }
                 sc.renderer.endFrame()
                 if (onFrameMs != null && fence == null) { fence = sc.engine.createFence(); fenceFromNs = beganNs }
+                onPace?.invoke(isLate(lastDrawnNs, now, stepNs))
+                lastDrawnNs = now
                 fpsCount++
                 skipped = 0
                 if (!moving) settled++

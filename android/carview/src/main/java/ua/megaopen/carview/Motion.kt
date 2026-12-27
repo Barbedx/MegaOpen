@@ -126,6 +126,11 @@ object Motion {
     }
 }
 
+/** A frame at [nowNs] after the one at [lastNs] (0: none), at a cap's step of [stepNs]: is it late? */
+internal fun isLate(lastNs: Long, nowNs: Long, stepNs: Long): Boolean = lastNs != 0L && nowNs - lastNs > stepNs * LATE
+
+private const val LATE = 1.25
+
 /** The loop can stop only after the last draw and everything polled by a frame. */
 internal fun canSleep(moving: Boolean, frames: Int, stillPending: Boolean, fence: Boolean,
                       scenePending: Boolean, extraPending: Boolean, parking: Boolean) =
