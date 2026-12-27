@@ -6,6 +6,7 @@
  */
 import { boardNever, needsArm } from './boardLink.ts';
 import { READ_SERVICES } from './link.ts';
+import type { Risk } from './risk.ts';
 
 export interface DdtHead {
   f: string;
@@ -227,3 +228,139 @@ export const requestScreen = (name: string, q: DdtRequest): DdtScreen => ({
   n: name, c: '', pre: [],
   l: [...q.r.map((i): DdtElement => ['d', i[0], name]), ...q.s.map((i): DdtElement => ['i', i[0], name]), ...(isLive(q) ? [] : [['b', isRead(q.b) ? 'Прочитати' : 'Надіслати', [[name, 0]], ''] as DdtElement])],
 });
+
+// --- writes: nothing goes that was not read from the block just now or given by the person -------------
+
+export const isWrite = (b: string): boolean => /^(3B|2E)/i.test(b);
+const headOf = (b: string): number => (/^2E/i.test(b) ? 6 : 4);
+
+/** The value of the file a list's text names: the text itself, or its beginning before a remark. */
+function named(file: DdtFile, text: string): string | null {
+  if (file.data[text]) return text;
+  const l = Object.keys(file.data).filter((k) => k.length > 3 && text.startsWith(k) && /^\s*(\(|:)/.test(text.slice(k.length)));
+  return l.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/** A write of «which one, then its value» (the UCH's «Ecriture d'un bit»): its two items; null: another one. */
+export function listOf(file: DdtFile, q: Pick<DdtRequest, 'b' | 's'>): { which: string; value: string } | null {
+  if (!isWrite(q.b) || q.s.length !== 2) return null;
+  const [a, b] = [...q.s].sort((x, y) => x[1] * 8 + x[2] - y[1] * 8 - y[2]);
+  if (file.data[a[0]].k !== 'e' || file.data[b[0]].k === 'e' || readerOf(file, a[0])) return null;
+  return Object.values(file.data[a[0]].e!).some((t) => named(file, t) !== null) ? { which: a[0], value: b[0] } : null;
+}
+
+/** One value picked by such a list. */
+export interface Picked {
+  data: string;
+  raw: bigint;
+}
+/** Which value of the file the list's key stands for; null: the file does not say. */
+export function pickedName(file: DdtFile, q: Pick<DdtRequest, 'b' | 's'>, key: bigint): string | null {
+  const l = listOf(file, q);
+  const text = l ? file.data[l.which].e![String(key)] : undefined;
+  return text === undefined ? null : named(file, text);
+}
+
+/** The write that sets the picked value; null: the list has it not, or the value does not fit. */
+export function pickedWrite(file: DdtFile, tx: string, name: string, p: Picked): string | null {
+  const q = file.req[name];
+  const l = q ? listOf(file, q) : null;
+  const key = l && Object.entries(file.data[l.which].e!).find(([, t]) => named(file, t) === p.data)?.[0];
+  if (!l || key === undefined || key === null) return null;
+  // «On» of the UCH's one-bit configurations is FF in the diagnostic base (3B A0 xx FF); pyren sends the bit, 01.
+  const raw = tx.toUpperCase() === '745' && q.b.startsWith('3BA0') && file.data[p.data].bits === 1 && p.raw === 1n ? 0xffn : p.raw;
+  if (raw >= 1n << BigInt(file.data[l.value].bits)) return null;
+  return packRequest(file, q, { [l.which]: BigInt(key), [l.value]: raw });
+}
+
+/** Why the file alone gives no way to know what a write replaces, in words; '' it does. */
+export function blindWrite(file: DdtFile, q: DdtRequest): string {
+  if (!isWrite(q.b) || q.b.length <= headOf(q.b)) return ''; // no data in it: an order, nothing is replaced
+  if (q.s.length === 0 && /^(3B81|2EF190)/i.test(q.b)) return 'Запис закрито: DDT не має тут поля для VIN, у блок пішли б нулі.';
+  if (q.s.length === 0) return recordOf(file, q.b) ? '' : 'Запис закрито: DDT не називає, що саме він змінює, і не вміє прочитати теперішні дані.';
+  if (listOf(file, q) || recordOf(file, q.b)) return '';
+  const no = q.s.filter((i) => !readerOf(file, i[0])).map((i) => `«${i[0]}»`);
+  return no.length ? `Запис закрито: DDT не вміє прочитати з блока теперішнє значення ${no.slice(0, 3).join(', ')}${no.length > 3 ? ` і ще ${no.length - 3}` : ''}.` : '';
+}
+
+/** What was read from the block for a write: the values by name (null: not given), the record it changes ('' none). */
+export interface Now {
+  values: Map<string, bigint | null>;
+  record: string;
+}
+/** The value as the block has it: by its reader, else out of the record of the same identifier and length. */
+export function valueNow(file: DdtFile, q: DdtRequest, name: string, now: Now): bigint | null {
+  const read = now.values.get(name) ?? null;
+  const it = q.s.find((i) => i[0] === name);
+  const own = read === null && it && now.record ? writeBack(q.b, now.record) : null;
+  return own && it ? rawOf(own, file.data[name], it) : read;
+}
+/** The values to read before the write `q` with `given`; a list's value is the one picked. */
+export function wanted(file: DdtFile, q: DdtRequest, given: Record<string, bigint | undefined>): string[] {
+  const l = listOf(file, q);
+  if (!l) return q.s.map((i) => i[0]);
+  const key = given[l.which];
+  if (key === undefined) throw new Error(`«${l.which}»: виберіть, що змінити`);
+  const data = pickedName(file, q, key);
+  if (data === null || !readerOf(file, data)) throw new Error('Запис не зроблено: DDT не вміє прочитати теперішнє значення цього пункту.');
+  return [data];
+}
+
+export interface FilledWrite {
+  hex: string;
+  items: { name: string; was: bigint; now: bigint }[];
+  /** The request that puts back what the block has now; null: there is none. */
+  undo: string | null;
+  pick?: Picked;
+  /** Bits of the request DDT does not name and the block's record does not give: the base's go. */
+  unnamed: number;
+}
+
+/** The write with the block's own values in it, but those `given`. Throws in words when a value was not read. */
+export function fillWrite(file: DdtFile, tx: string, name: string, given: Record<string, bigint | undefined>, now: Now): FilledWrite {
+  const q = file.req[name];
+  const names = wanted(file, q, given);
+  const no = names.filter((n) => valueNow(file, q, n, now) === null);
+  if (no.length) throw new Error(`Запис не зроблено: блок не віддав теперішнього значення ${no.map((n) => `«${n}»`).join(', ')}.`);
+  const was = (n: string) => valueNow(file, q, n, now)!;
+  const l = listOf(file, q);
+  if (l) {
+    const v = given[l.value];
+    if (v === undefined) throw new Error(`«${l.value}»: поле порожнє`);
+    const data = names[0];
+    const bit = file.data[data].bits === 1;
+    if (bit ? v > 1n && v !== 0xffn : v >= 1n << BigInt(file.data[data].bits)) throw new Error(`«${data}»: ${bit ? 'тут 0 або 255' : 'завелике значення'}`);
+    const raw = bit && v > 0n ? 1n : v;
+    const hex = pickedWrite(file, tx, name, { data, raw });
+    if (hex === null) throw new Error(`«${data}»: цього значення не записати`);
+    return { hex, items: [{ name: data, was: was(data), now: raw }], undo: pickedWrite(file, tx, name, { data, raw: was(data) }), pick: { data, raw }, unnamed: 0 };
+  }
+  if (q.s.length === 0) {
+    if (q.b.length > headOf(q.b) && !now.record) throw new Error('Запис не зроблено: блок не віддав теперішніх даних.');
+    return { hex: q.b, items: [], undo: now.record ? writeBack(q.b, now.record) : null, unnamed: 0 };
+  }
+  // The bits DDT does not name come from the block's record, when it is laid out as the write is.
+  const rec = recordOf(file, q.b);
+  const read = Object.values(file.req).filter((r) => r.b === rec);
+  const alike = q.s.every((i) => read.every((r) => r.r.every((x) => x[0] !== i[0] || (x[1] === i[1] && x[2] === i[2] && x[3] === i[3]))));
+  const own = alike && now.record ? writeBack(q.b, now.record) : null;
+  const base = { ...q, b: own ?? q.b };
+  const old = Object.fromEntries(q.s.map((i) => [i[0], was(i[0])]));
+  // Two fields may share bits: what the person gave goes in last.
+  const hex = packRequest(file, { ...base, b: packRequest(file, base, old) }, given);
+  let bits = '0'.repeat(q.b.length);
+  for (const i of q.s) bits = putRaw(bits, file.data[i[0]], i, (1n << BigInt(file.data[i[0]].bits)) - 1n);
+  const covered = [...bits.slice(headOf(q.b))].reduce((n, c) => n + parseInt(c, 16).toString(2).replace(/0/g, '').length, 0);
+  return {
+    hex, undo: packRequest(file, base, old),
+    items: q.s.map((i) => ({ name: i[0], was: was(i[0]), now: rawOf(hex, file.data[i[0]], i)! })),
+    unnamed: own ? 0 : (q.b.length - headOf(q.b)) * 4 - covered,
+  };
+}
+
+/** What the writes put at stake, for the warnings; `752` is the airbag's block. */
+export function ddtRisks(tx: string, file: DdtFile, sends: { name: string; hex: string }[]): Risk[] {
+  const w = sends.filter((s) => isWrite(s.hex));
+  const vin = w.some((s) => /^(3B81|2EF190)/i.test(s.hex) || file.req[s.name]?.s.some((i) => /\bV\.?I\.?N\b/i.test(i[0])));
+  return [...(tx.toUpperCase() === '752' ? ['airbag' as const] : []), ...(vin ? ['vin' as const] : []), ...(w.length ? ['config' as const] : [])];
+}

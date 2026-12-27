@@ -221,9 +221,10 @@ export class EcuSession {
     cache = false,
     statuses: Record<string, string> = {},
     onReply?: (req: string, rsp: string, status: string) => void,
+    as = '',
   ): Promise<{ response: string; status: string; last: string; done: boolean; running: boolean }> {
     if (service.params[0]?.type === 'DTC') param = this.curDtc;
-    const cmd = requestWith(service, param);
+    const cmd = as || requestWith(service, param);
     const delay = (next: string) => (next.length > 1 ? parseInt(next, 10) || 0 : parseInt(service.delay, 10) || 0);
     let status = '';
     const note = (req: string, rsp: string) => {
@@ -588,23 +589,24 @@ export class EcuSession {
     return plan.services.map((s) => (s.params === 1 ? requestWith(this.def.services[s.id], param) : s.request));
   }
 
-  async execCommand(plan: CommandPlan, param: string, onReply?: (req: string, rsp: string, status: string) => void): Promise<CommandResult> {
+  /** `reqs`: the requests as [preview] gave them, or with the block's own bytes in them (keepRest). */
+  async execCommand(plan: CommandPlan, param: string, onReply?: (req: string, rsp: string, status: string) => void, reqs = this.preview(plan, param)): Promise<CommandResult> {
     if (plan.scenario) throw new Error('це сценарій, він ще не підтримується');
     if (plan.services.length === 0) throw new Error('у команди немає запитів');
     const steps: CommandResult['steps'] = [];
     let ok = true;
     let running = false;
     await this.link.slow(async () => {
-      for (const ps of plan.services) {
+      for (const [i, ps] of plan.services.entries()) {
         const s = this.def.services[ps.id];
         if (ps.params > 1) {
           steps.push({ request: s.startReq, response: '', status: 'сервіси з кількома параметрами не підтримуються', ok: false });
           ok = false;
           continue;
         }
-        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply);
+        const r = await this.execService(s, ps.params === 1 ? param : '', false, plan.command.statuses, onReply, reqs[i]);
         const done = r.done || (this.link.demo && !r.response);
-        steps.push({ request: ps.params === 1 ? requestWith(s, param) : s.startReq, response: r.last, status: r.status, ok: done });
+        steps.push({ request: reqs[i], response: r.last, status: r.status, ok: done });
         if (r.running) running = true;
         if (!done) ok = false;
       }

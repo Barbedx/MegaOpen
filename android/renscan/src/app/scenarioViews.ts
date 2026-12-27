@@ -6,7 +6,8 @@ import { injectorCodes, injectorParam, obdTest, parseScenario, partsOf, repairBu
 import { negativeText } from '../diag/link';
 import type { CommandResult } from '../diag/session';
 import { act, armRow, boardArmFor, db, dialog, h, log, needDb, push, sleep, toast } from './core';
-import { Kept, refusal, risks, valuesView, type EcuCtx } from './ecuViews';
+import { keepFirst, loadKept, type First } from '../diag/kept';
+import { forget, Kept, refusal, risks, valuesView, type EcuCtx } from './ecuViews';
 
 type Cleanup = void | (() => void);
 const text = (s: Scenario, key: string): string => db.texts[s.params[key] ?? ''] ?? '';
@@ -55,12 +56,13 @@ async function shown(ctx: EcuCtx, kind: string, s: Scenario, root: HTMLElement):
 }
 
 /** The confirmation, the board's arm, the command, the log. null: not sent. */
-async function send(ctx: EcuCtx, command: Command, param: string, title: string, body: (HTMLElement | null)[]): Promise<CommandResult | null> {
+async function send(ctx: EcuCtx, command: Command, param: string, title: string, body: (HTMLElement | null)[], keep: () => void = () => {}): Promise<CommandResult | null> {
   const plan = await ctx.session.planCommand(command);
   const reqs = ctx.session.preview(plan, param);
   const ok = await dialog(title, [...risks(ctx, command), warn(command.prerequisite), ...body,
     h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n'))], [{ label: 'Скасувати' }, { label: 'Виконати', danger: true }]);
   if (ok !== 1 || !(await boardArmFor(reqs))) return null;
+  keep(); // before the write goes: the link may be lost in it
   log(`# сценарій: ${command.codeMR} ${command.label}`);
   const res = await ctx.session.execCommand(plan, param);
   for (const s of res.steps) log(`${s.request} -> ${s.response || 'немає відповіді'} ${s.status} ${negativeText(s.response)}`);
@@ -163,12 +165,14 @@ async function injectorScreen(ctx: EcuCtx, s: Scenario, c: InjectorCodes, root: 
     const param = injectorParam(c, codes);
     const old = await show();
     const before = await kept.read();
+    const asked = c.idents.flatMap((i) => i.mnemos.map((m) => ctx.def.mnemonics[m]?.request.toUpperCase() ?? ''));
+    const stop = kept.stop(c.command, before) || (asked.some((r) => r && !before.raw[r]) ? 'Запис не зроблено: блок не віддав теперішніх кодів, тож повернути їх було б нізвідки.' : '');
+    if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
     const res = await send(ctx, c.command, param, 'Записати коди форсунок?', [
       h('div', { class: 'list' }, ...codes.map((x, i) => row(`Циліндр ${i + 1}`, `${old[i] || 'не прочитано'} → ${x}`))),
-      old.some((x) => !x) ? warn('Не всі теперішні коди прочитано: повернути їх буде нізвідки.') : null,
-    ]);
+      old.some((x) => !x) ? warn('Не всі теперішні коди можна показати: у блоці замість них порожньо.') : null,
+    ], () => kept.keep(before));
     if (!res) return;
-    kept.keep(before);
     if (!res.ok) return void result.replaceChildren(h('div', { class: 'error' }, failed(res)));
     const now = await show();
     await kept.after(before);
@@ -187,7 +191,8 @@ async function injectorScreen(ctx: EcuCtx, s: Scenario, c: InjectorCodes, root: 
 
 // --- after a repair -----------------------------------------------------------------------------------
 
-interface OldRecord {
+/** `id`: the record's request. */
+interface OldRecord extends First {
   at: string;
   command: string;
   request: string;
@@ -211,16 +216,16 @@ async function repairScreen(ctx: EcuCtx, own: Command, s: Scenario, root: HTMLEl
   }
   const result = h('div', {});
   const undo = h('div', {});
-  const key = `repair.${ctx.ecu.name}.${own.name}`;
+  const key = `repair.${ctx.block}.${ctx.ecu.name}.${own.name}`;
 
   const write = async (command: Command, request: string, data: string, title: string, body: (HTMLElement | null)[], old: string | null) => {
-    const res = await send(ctx, command, data, title, body);
-    if (!res) return;
-    if (old !== null) {
-      localStorage.setItem(key, JSON.stringify({ at: new Date().toLocaleString('uk'), command: command.name, request, data: old } satisfies OldRecord));
+    const res = await send(ctx, command, data, title, body, () => {
+      if (old === null) return;
+      keepFirst<OldRecord>(localStorage, key, [{ id: request, at: new Date().toLocaleString('uk'), command: command.name, request, data: old }]);
       log(`було: ${request}:${old}`);
       showUndo();
-    }
+    });
+    if (!res) return;
     if (!res.ok) return void result.replaceChildren(h('div', { class: 'error' }, failed(res)));
     const now = await session.link.request(request, { cache: false });
     log(`стало: ${request}:${now}`);
@@ -228,9 +233,13 @@ async function repairScreen(ctx: EcuCtx, own: Command, s: Scenario, root: HTMLEl
     result.replaceChildren(h('div', { class: same ? 'ok' : 'warn' }, same ? 'Записано. Прочитано назад: збігається із записаним.' : `Блок прийняв запис, але прочитане назад інше: ${now || 'немає відповіді'}.`));
   };
   const showUndo = () => {
-    const o = JSON.parse(localStorage.getItem(key) ?? 'null') as OldRecord | null;
-    const c = o ? def.commands[o.command] : undefined;
-    undo.replaceChildren(...(o && c ? [h('div', { class: 'row' }, h('button', { onclick: act(() => write(c, o.request, o.data, 'Повернути попередні дані?', [h('p', {}, `Дані, прочитані перед записом ${o.at}.`)], null)) }, `Повернути дані від ${o.at}`))] : []));
+    const all = loadKept<OldRecord>(localStorage, key);
+    undo.replaceChildren(...all.map((o) => h('div', { class: 'row' }, h('button', { onclick: act(async () => {
+      const c = def.commands[o.command];
+      const now = await session.link.request(o.request, { cache: false });
+      if (!now.startsWith(`61${o.request.slice(2)}`) || now.length < 4 + o.data.length) throw new Error('блок не віддав теперішніх даних: повернення не зроблено');
+      await write(c, o.request, o.data, 'Повернути дані до першого запису?', [h('p', {}, `Прочитані ${o.at}.`), h('p', { class: 'muted small' }, 'Зараз у блоці:'), h('pre', {}, now.slice(4)), h('p', { class: 'muted small' }, 'Стане:'), h('pre', {}, o.data)], null);
+    }) }, `Повернути дані від ${o.at} (${o.request})`))), all.length ? h('div', { class: 'row' }, forget(key, showUndo)) : '');
   };
 
   const press = async (n: number, label: string) => {

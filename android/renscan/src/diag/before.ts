@@ -159,3 +159,65 @@ export function verify(c: Pick<Command, 'inputs'>, sent: string[], input: string
   }
   return say('unknown');
 }
+
+// --- a write never carries what was not read -----------------------------------------------------------
+
+const ownOf = (def: EcuDef, c: Command, read: string) =>
+  c.datarefs.flatMap((r) => itemOf(def, r)?.mnemos ?? []).map((m) => def.mnemonics[m]).filter((m) => m !== undefined && m.request.toUpperCase() === read);
+
+/** Does the command put data into a record (not an order without data, not a test)? */
+export const replaces = (def: EcuDef, c: Command): boolean =>
+  c.serviceIds.some((id) => {
+    const s = def.services[id];
+    const w = writeId(s?.startReq ?? '');
+    return w !== '' && (s.params.length > 0 || s.startReq.length > w.length);
+  });
+
+/**
+ * The base's write without its values: a record it can read, and zeros where they belong (10014 VP002, 10099 VP031:
+ * the VIN and the injectors' codes of zeros). A reset (`RZ`) is meant so.
+ */
+export const hollow = (def: EcuDef, c: Command): boolean =>
+  !c.codeMR.startsWith('RZ') && c.serviceIds.some((id) => {
+    const s = def.services[id];
+    const w = writeId(s?.startReq ?? '');
+    return w !== '' && s.params.length === 0 && /(00){4,}$/.test(s.startReq.slice(w.length)) && Object.values(def.mnemonics).some((m) => m.request.toUpperCase() === readOf(w));
+  });
+
+/** The reads of what the command changes that the block did not answer; [] all is read, or the base has no read. */
+export function unread(def: EcuDef, t: Touched, b: Before): string[] {
+  const own = [...new Set(requestsFor(def, t.refs.slice(0, t.own)).map((r) => r.toUpperCase()))].filter((r) => !b.raw[r]);
+  if (own.length || t.own) return own;
+  return Object.keys(b.raw).length ? [] : t.pages;
+}
+
+/**
+ * The command's requests as they go: of a write as long as the block's record only the command's own bits change, the
+ * rest is the block's. The base has its own bytes there (10037 CF001 `3B0D xx FF FF`: the two other settings of the roof).
+ */
+export function keepRest(def: EcuDef, c: Command, reqs: string[], b: Before | null): string[] {
+  return reqs.map((req) => {
+    const w = writeId(req);
+    const own = w ? ownOf(def, c, readOf(w)).filter((m) => (m.startByte - 1) * 2 >= w.length) : [];
+    const last = Math.max(0, ...own.map((m) => m.startByte - 1 + Math.ceil((m.startBit + m.bits) / 8)));
+    // The value stands past the request: a selector and its value (`3B 11 0A xx`).
+    if (!own.length || last * 2 > req.length) return req;
+    const places = own.reduce((n, m) => n + m.bits, 0);
+    if ((req.length - w.length) * 4 <= places) return req;
+    const rsp = b?.raw[readOf(w)] ?? '';
+    if (rsp.length !== req.length) {
+      const extent = Math.max(...Object.values(def.mnemonics).filter((m) => m.request.toUpperCase() === readOf(w)).map((m) => m.startByte - 1 + Math.ceil((m.startBit + m.bits) / 8)));
+      if (extent * 2 > req.length) return req; // the record is longer than the write: a selector and its value (`3B 11 01 xx`), not a record
+      throw new Error('Запис не зроблено: блок не віддав теперішніх даних такої самої довжини, решту запису взяти нізвідки.');
+    }
+    let bits = BigInt(`0x${rsp.slice(w.length)}`);
+    const all = BigInt(`0x${req.slice(w.length)}`);
+    const size = (req.length - w.length) * 4;
+    for (const m of own) {
+      const at = BigInt(size - ((m.startByte - 1) * 8 - w.length * 4 + m.startBit + m.bits));
+      const mask = ((1n << BigInt(m.bits)) - 1n) << at;
+      bits = (bits & ~mask) | (all & mask);
+    }
+    return w + bits.toString(16).toUpperCase().padStart(req.length - w.length, '0');
+  });
+}

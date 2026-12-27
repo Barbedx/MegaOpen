@@ -210,6 +210,8 @@ class Session:
                     reply = bytes([sid[0] + 0x40]) + req[1:]
             elif sid == b"\x17":
                 reply = b"\x57\x00"
+            elif sid == b"\x21" and req[1:].hex().upper() == self.args.mute.upper():
+                reply = b"\x7F\x21\x22"
             elif sid == b"\x21":
                 reply = b"\x61" + cell + bytes(cells[cell[0]]) if cell[0] in cells else b"\x7F\x21\x12"
         if reply is None:
@@ -311,6 +313,7 @@ def main():
     ap.add_argument("--moving", action="store_true", help="the car moves: /api/obd says standing false and refuses the arm")
     ap.add_argument("--alert", type=float, default=0, help="an alert EVENT every N s (0: none)")
     ap.add_argument("--write-refuse", default="", metavar="HEX", help="what the roof and the airbag answer to 3B xx, e.g. 7F3B33")
+    ap.add_argument("--mute", default="", metavar="ID", help="the record the roof and the airbag refuse to give (7F 21 22), e.g. 0D")
     ap.add_argument("--engine", default="10088", choices=["10088", "10016", "10250"], help="pyren's block at 0x7E0 (the scenarios: 10016 the OBD tests, 10250 the injectors and the repairs)")
     ap.add_argument("--test-refuse", default="", help="the engine's reply to an actuator test (30 xx), hex (7F3022: conditions not met)")
     ap.add_argument("--codes", default="5702023520030060", help="the engine's reply to 17 FF 00, hex (570125024E: 2502 stored)")

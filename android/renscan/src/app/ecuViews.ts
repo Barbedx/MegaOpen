@@ -3,7 +3,8 @@ import { ecuEntries, loadEcuDef, type Command, type DataRef, type EcuDef, type S
 import { readDataRef } from '../db/values';
 import { graft } from '../db/graft';
 import { functionOffered, hasNoStop, isActuatorTest, offerOf, offeredRefs, screenOffered } from '../diag/offer';
-import { currentInput, readBefore, touched, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
+import { currentInput, hollow, keepRest, readBefore, replaces, touched, unread, verify, writeId, type Before, type Touched, type Verdict } from '../diag/before';
+import { blockKey, keepFirst, loadKept, saidBy, type First } from '../diag/kept';
 import { RISK_TEXT, risksOf } from '../diag/risk';
 import { boardNever } from '../diag/boardLink';
 import { browserXml } from '../db/xml';
@@ -22,6 +23,8 @@ export interface EcuCtx {
   session: EcuSession;
   /** Active mask states, or null when the ECU has no masks (then nothing is hidden). */
   masks: Set<string> | null;
+  /** This block of this car (diag/kept.ts): what a write keeps is its alone. */
+  block: string;
 }
 
 const SCREEN_NAMES: Record<string, string> = {
@@ -123,7 +126,8 @@ export async function openEcu(car: Car, ecu: CarEcu): Promise<void> {
   // The same objects, new texts: every view of this ECU, whatever part of the definition it
   // holds, reads its labels from them when it is drawn.
   relang.ecu = async () => graft(def, await loadEcuDef(pack, info, await texts(), browserXml));
-  push(ecuView({ car, ecu, def, session, masks }));
+  const block = blockKey(car.id, ecu.tx, await saidBy((r) => session.link.request(r)));
+  push(ecuView({ car, ecu, def, session, masks, block }));
 }
 
 interface Section {
@@ -498,15 +502,15 @@ function faultView(ctx: EcuCtx, hit: FaultHit): View {
   return valuesView(() => faultTitle(hit), ctx, sections, { intro, dtc });
 }
 
-// --- what a command changed: kept per block and command, the last one ------------------------
+// --- what a command changed: kept per car, block and command, the first one ---------------------
 
-const beforeKey = (ecu: string, command: string) => `before.${ecu}.${command}`;
-function loadBefore(ecu: string, command: string): Before | null {
-  try {
-    return JSON.parse(localStorage.getItem(beforeKey(ecu, command)) ?? 'null') as Before | null;
-  } catch {
-    return null;
-  }
+/** Forgets what was kept before the first write: the next write keeps the block's values anew. */
+export function forget(key: string, redraw: () => void): HTMLElement {
+  return h('button', { class: 'small-btn', onclick: act(async () => {
+    if (!(await confirm('Забути ці значення?', 'Це те, що було в блоці перед першим записом. Перед наступним записом збережеться те, що в блоці тоді.', 'Забути', true))) return;
+    localStorage.removeItem(key);
+    redraw();
+  }) }, 'Забути');
 }
 const localTime = (): string => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
 const inLog = (b: Before): string =>
@@ -516,13 +520,24 @@ const inLog = (b: Before): string =>
 export class Kept {
   readonly el = h('div', {});
   private readonly ctx: EcuCtx;
-  private readonly name: string;
+  private readonly key: string;
   readonly what: Touched;
   constructor(ctx: EcuCtx, name: string) {
     this.ctx = ctx;
-    this.name = name;
+    this.key = `before.${ctx.block}.${ctx.def.info.name}.${name}`;
     this.what = touched(ctx.def, name);
-    this.show(loadBefore(ctx.ecu.name, name));
+    this.show(this.first);
+  }
+
+  /** What the block had before the first of these writes. */
+  private get first(): Before | null {
+    return loadKept<Before & First>(localStorage, this.key)[0] ?? null;
+  }
+
+  /** What stops a write: the base can read what it changes, and the block did not answer. '' nothing. */
+  stop(command: Command, b: Before | null): string {
+    const no = b && replaces(this.ctx.def, command) ? unread(this.ctx.def, this.what, b) : [];
+    return no.length ? `Запис не зроблено: блок не віддав теперішніх даних (${no.join(', ')}), тож повернути їх було б нізвідки.` : '';
   }
 
   get any(): boolean {
@@ -534,7 +549,7 @@ export class Kept {
   }
 
   keep(b: Before): void {
-    localStorage.setItem(beforeKey(this.ctx.ecu.name, this.name), JSON.stringify(b));
+    if (Object.keys(b.raw).length) keepFirst(localStorage, this.key, [{ ...b, id: 'first' }]);
     log(`було: ${inLog(b)}`);
     this.show(b);
   }
@@ -553,17 +568,23 @@ export class Kept {
 
   private show(b: Before | null, now?: Before): void {
     if (!b) return this.el.replaceChildren();
-    const row = (r: Before['rows'][number], i: number) => h('div', { class: 'item' }, h('span', { class: 'grow' }, h('span', { class: 'code' }, r.code), ' ', r.label),
-      h('span', { class: 'value' }, now ? `${r.text || '—'} → ${now.rows[i]?.text || '—'}` : r.text || '—'));
+    const row = (r: Before['rows'][number], i: number, both = now !== undefined) => h('div', { class: 'item' }, h('span', { class: 'grow' }, h('span', { class: 'code' }, r.code), ' ', r.label),
+      h('span', { class: 'value' }, both && now ? `${r.text || '—'} → ${now.rows[i]?.text || '—'}` : r.text || '—'));
     const rows = b.rows.map((r, i) => ({ el: row(r, i), top: i < b.own || (now !== undefined && now.rows[i]?.text !== r.text) }));
     const top = rows.filter((r) => r.top).map((r) => r.el);
     const rest = rows.filter((r) => !r.top).map((r) => r.el);
+    const first = this.first;
+    const older = first && first.at !== b.at ? first : null;
     this.el.replaceChildren(
+      ...(older ? [h('h3', {}, `До першого запису · ${older.at.slice(0, 16).replace('T', ' ')}`),
+        h('div', { class: 'list' }, ...older.rows.slice(0, older.own).map((r, i) => row(r, i, false))),
+        h('details', { class: 'muted small' }, h('summary', {}, 'Відповіді блока тоді'), h('pre', {}, Object.entries(older.raw).map(([q, a]) => `${q}: ${a}`).join('\n')))] : []),
       h('h3', {}, `Було · ${b.at.slice(0, 16).replace('T', ' ')}`),
       ...(top.length ? [h('div', { class: 'list' }, ...top)] : []),
       h('details', { class: 'muted small' }, h('summary', {}, `Усе, що збережено${rest.length ? `: ще ${rest.length}` : ''}`),
         h('div', { class: 'list' }, ...rest),
         h('pre', {}, Object.entries(b.raw).map(([q, a]) => `${q}: ${a}`).join('\n'))),
+      ...(first ? [h('div', { class: 'row' }, forget(this.key, () => this.show(null)))] : []),
     );
   }
 }
@@ -630,13 +651,15 @@ async function vinScenario(ctx: EcuCtx, command: Command, root: HTMLElement): Pr
       const reqs = session.preview(plan, param);
       const old = await showVin();
       const before = await kept.read();
+      const stop = kept.stop(write, before);
+      if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
       const ok = await dialog('Записати VIN?', [
         ...risks(ctx, command),
         command.prerequisite ? h('div', { class: 'warn' }, command.prerequisite) : null,
         h('div', { class: 'list' },
           h('div', { class: 'item' }, h('span', { class: 'grow' }, 'Зараз у блоці'), h('span', { class: 'value' }, old || 'не прочитано')),
           h('div', { class: 'item' }, h('span', { class: 'grow' }, 'Буде записано'), h('span', { class: 'value' }, vin))),
-        old ? null : h('div', { class: 'warn' }, 'Теперішній VIN не прочитано: повернути його буде нізвідки.'),
+        old ? null : h('div', { class: 'warn' }, 'У блоці зараз немає VIN, який можна показати: блок порожній або база не вміє його прочитати.'),
         h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, reqs.join('\n')),
       ], [{ label: 'Скасувати' }, { label: 'Записати', danger: true }]);
       if (ok !== 1 || !(await boardArmFor(reqs))) return;
@@ -693,6 +716,10 @@ function commandView(ctx: EcuCtx, command: Command): View {
         root.append(h('div', { class: 'error' }, `Плата MegaOpen не пропускає цю команду (${never.join(', ')}). Потрібна нова прошивка плати.`));
         return;
       }
+      if (hollow(ctx.def, command)) {
+        root.append(h('div', { class: 'error' }, `Запис закрито: у базі він без значень, у блок пішли б нулі (${plan.services.map((s) => s.request).join(', ')}).`));
+        return;
+      }
       const kept = new Kept(ctx, command.name);
 
       let cleanup: void | (() => void);
@@ -730,8 +757,10 @@ function commandView(ctx: EcuCtx, command: Command): View {
         } else if (plan.needsTyped) {
           param = encodeParam(typed.value, type.value as ParamType, plan.size);
         }
-        const reqs = session.preview(plan, param);
         const before = kept.any ? await kept.read() : null;
+        const stop = kept.stop(command, before);
+        if (stop) return void result.replaceChildren(h('div', { class: 'error' }, stop));
+        const reqs = keepRest(ctx.def, command, session.preview(plan, param), before);
         const own = before?.rows.slice(0, before.own) ?? [];
         const unread = own.filter((r) => !r.text).length;
         const more = before ? before.rows.length - before.own : 0;
@@ -755,7 +784,7 @@ function commandView(ctx: EcuCtx, command: Command): View {
         try {
           res = await session.execCommand(plan, param, (req, rsp, status) => {
             live.textContent = `${req}\n→ ${rsp || 'немає відповіді'}${status ? ` · ${status}` : ''}`;
-          });
+          }, reqs);
         } catch (e) {
           result.replaceChildren(h('h3', {}, 'Не виконано'), h('div', { class: 'error' }, message(e)));
           throw e;

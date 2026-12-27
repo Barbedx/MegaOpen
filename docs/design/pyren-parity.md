@@ -47,6 +47,28 @@ says so and stops. Nothing sends `27`.
 The airbag, the VIN and the configuration have a warning each (`risk.ts`), on the
 screen and in the confirmation; no command is hidden for it.
 
+## A write carries only what was read or given
+
+DDT and pyren fill a write's missing values from the base. Here (`fillWrite`, `keepRest`):
+
+- **DDT.** Every value the write replaces is read just before it. What the person did not change goes as the
+  block has it now, on the screen or not; so do the bits DDT does not name, when the record `21 xx` is
+  laid out as the write. A value not read: no write, and the reason stands beside the button.
+- 241 of the 948 writes of the 68 files have no way to read what they replace (some value has no reader and the record of the
+  same identifier is not read either, or DDT names no field at all): their buttons are off, with the reason. A VIN without a
+  field (it would be zeros) is off too.
+- The UCH's lists («Ecriture d'un bit»: which one, then its value) are read by the value picked; «on» goes as `FF`,
+  as the diagnostic base has it.
+- **The base's commands.** A write as long as the block's record changes only the command's own bits, the rest is the block's:
+  the roof's `CF001`-`CF003` have `FF FF` of the base for its two other settings. A record the block did not
+  give: no write. Writes the base holds without values are off (they would put zeros): 10014 `VP002`, `VP031`-`034`, `036`,
+  `049`, `059` of the diesels, 10291 `CF009`.
+- Left as pyren has it, with a warning: commands the base gives no read for at all; their whole value is the person's choice.
+
+**What is kept** (`kept.ts`): by the car, the address, the block's own identification (`21 80`, else `22 F1 8C`), the file or command and the
+screen. The first copy stays: a second write and «Повернути, як було» do not replace it, «Забути» does. The block's
+identification is not its serial number: two blocks of one part number in one car record are not told apart.
+
 ## The scenarios
 
 A scenario's data is an XML of codes and text numbers; the order of its steps is in
@@ -88,11 +110,7 @@ K-line files are left out.
   to fill in and not marked «by hand». On opening pyren sends a screen's
   requests; here only its reads and the sessions the board allows (`30 18 01`, `30 68 01`,
   `23 ...` are named, not sent).
-- **A write** (`3B`, `2E`): old -> new by value, the old ones kept, read back, compared, «Повернути, як було».
-  58 % of the base's writes with fields have a reader for every value; for the rest the page
-  says what it could not compare and gives no undo. A write DDT describes no fields
-  of goes as the base has it (zeros as a rule): a red warning, undo by the block's own record.
-- An input left as it was read goes back bit for bit; pyren re-encodes its text.
+- **A write** (`3B`, `2E`): see «A write carries only what was read or given».
 - **Not sent, and said on the button**: factory sessions `10 86`, `10 FA`, `10 FB`, `10 FD`,
   `10 85`, `10 89`, `10 C4`, services `3D`, `28`, `85`, `29` (the board 2.0.15), and the UCH's requests
   that carry «Code APV» (it would land in the CAN log and the cloud; the rule of `KeySecrets.kt`).

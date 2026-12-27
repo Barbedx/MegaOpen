@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadEcuDef, type EcuDef } from '../src/db/ecuDef';
 import { Pack } from '../src/db/pack';
 import type { DbIndex, VehicleModel } from '../src/db/types';
-import { currentInput, pagesOf, readBefore, touched, verify, type Before } from '../src/diag/before';
+import { currentInput, hollow, keepRest, pagesOf, readBefore, replaces, touched, unread, verify, type Before } from '../src/diag/before';
 import { BOARD_TX, boardNever, BoardLink, BoardRefused, type BoardPort } from '../src/diag/boardLink';
 import { outOfReach } from '../src/diag/reach';
 import { RISK_TEXT, risksOf } from '../src/diag/risk';
@@ -137,12 +137,58 @@ describe('a write is kept, read back and compared', () => {
     expect(pagesOf(d, code(d, 'RZ001').name)).toEqual([]);
   });
 
-  it("the key's secret stays unread: the app's refusal does not stop the command", async () => {
+  it('a write as long as the record keeps the rest of it: the base has its own bytes there (10037 CF001, CF003)', async () => {
+    const d = await load('10037');
+    const m = memory({ '0D': 'FFAA01' });
+    await m.link.openCan({ dst: '1C', tx: '74B', rx: '7FF', brp: '0' });
+    const s = new EcuSession(d, m.link);
+    const c = code(d, 'CF001');
+    const b = await readBefore(s, touched(d, c.name), 't');
+    const plan = await s.planCommand(c);
+    expect(s.preview(plan, 'AA')).toEqual(['3B0DAAFFFF']);
+    const reqs = keepRest(d, c, s.preview(plan, 'AA'), b);
+    expect(reqs).toEqual(['3B0DAAAA01']);
+    const res = await s.execCommand(plan, 'AA', undefined, reqs);
+    expect(res.steps[0].request).toBe('3B0DAAAA01');
+    expect(m.cells['0D']).toBe('AAAA01');
+    expect(() => keepRest(d, c, ['3B0DAAFFFF'], null)).toThrow('не віддав');
+    expect(() => keepRest(d, c, ['3B0DAAFFFF'], { ...b, raw: { '210D': '610DFF' } })).toThrow('довжини');
+  });
+  it('a selector and its value go as the base has them (the cluster, 3B 11 01 xx)', async () => {
+    const d = await load('10007');
+    const c = code(d, 'CF002');
+    const b: Before = { at: 't', rows: [], own: 0, raw: { '2111': `6111${'22'.repeat(21)}` } };
+    expect(keepRest(d, c, ['3B110105'], b)).toEqual(['3B110105']);
+  });
+  it('a write whose values the block does not give is named, and stays unsent', async () => {
+    const d = await load('10037');
+    const m = memory({});
+    await m.link.openCan({ dst: '1C', tx: '74B', rx: '7FF', brp: '0' });
+    const t = touched(d, code(d, 'CF001').name);
+    const b = await readBefore(new EcuSession(d, m.link), t, 't');
+    expect(replaces(d, code(d, 'CF001'))).toBe(true);
+    expect(unread(d, t, b)).toEqual(['210D']);
+    expect(replaces(def, code(def, 'AC027'))).toBe(false);
+    expect(replaces(def, code(def, 'RZ005'))).toBe(false);
+  });
+  it('writes of the base without their values are closed: zeros for the VIN and the injectors', async () => {
+    const closed: string[] = [];
+    for (const id of Object.keys(index.ecus)) {
+      const d = await loadEcuDef(pack, index.ecus[id], {}, nodeXml).catch(() => null);
+      if (d) for (const c of Object.values(d.commands)) if (hollow(d, c)) closed.push(c.codeMR);
+    }
+    expect([...new Set(closed)].sort()).toEqual(['CF009', 'VP002', 'VP031', 'VP032', 'VP033', 'VP034', 'VP036', 'VP049', 'VP059']);
+    expect(hollow(await load('10014'), code(await load('10014'), 'VP002'))).toBe(true);
+  }, 60000);
+
+  it("the key's secret stays unread: the app's refusal is told, and the write is not made", async () => {
     const d = await load('10019');
     const m = memory({}, (r) => { if (r === '2108') throw new BoardRefused('key_secret'); return undefined; });
-    const r = await run(d, 'CF004', m, '745', '01');
-    expect(r.before.raw).toEqual({});
-    expect(m.sent).toContain('3B0801');
+    await m.link.openCan({ dst: '26', tx: '745', rx: '7FF', brp: '0' });
+    const t = touched(d, code(d, 'CF004').name);
+    const b = await readBefore(new EcuSession(d, m.link), t, 't');
+    expect(b.raw).toEqual({});
+    expect(unread(d, t, b)).toContain('2108');
   });
 
   it('nothing to compare by is said so, and nothing is claimed', () => {

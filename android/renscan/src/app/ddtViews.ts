@@ -1,11 +1,12 @@
 /** DDT2000's screens of a block: the file picked by its identification, live values, inputs and buttons. */
 import { blobSource, Pack } from '../db/pack';
 import { BoardRefused, needsArm } from '../diag/boardLink';
-import { identOf2180, identOf22, isLive, isRead, packRequest, pickDdt, rawFrom, rawOf, readerOf, recordOf, requestScreen, textOf, whyNot, writeBack, type DdtFile, type DdtHead, type DdtIdent, type DdtScreen } from '../diag/ddt';
+import { blindWrite, ddtRisks, fillWrite, identOf2180, identOf22, isLive, isRead, isWrite, listOf, packRequest, pickDdt, rawFrom, rawOf, readerOf, recordOf, requestScreen, textOf, valueNow, wanted, whyNot, writeBack, type DdtFile, type DdtHead, type DdtIdent, type DdtScreen, type FilledWrite, type Now } from '../diag/ddt';
 import { isPositive, negativeText } from '../diag/link';
-import { RISK_TEXT, type Risk } from '../diag/risk';
+import { keepFirst, loadKept, type First } from '../diag/kept';
+import { RISK_TEXT } from '../diag/risk';
 import { act, armRow, boardArmFor, dialog, h, log, message, push, refresh, sleep, toast, type View } from './core';
-import { refusal, type EcuCtx } from './ecuViews';
+import { forget, refusal, type EcuCtx } from './ecuViews';
 
 let pack: Promise<Pack> | null = null;
 const base = (): Promise<Pack> =>
@@ -72,28 +73,22 @@ export function ddtMenu(ctx: EcuCtx): View {
   };
 }
 
+/** `given`: the values the person set; `hex`: the request as it is, the block's values not put in. */
 interface Send {
   name: string;
-  hex: string;
   delay: number;
+  given?: Record<string, bigint | undefined>;
+  hex?: string;
 }
-interface KeptItem {
+/** What the block had before the first write of `id` (the request's name; of a list, the value picked too). */
+interface KeptWrite extends First {
   name: string;
-  /** The item's bits as hex; null: the block did not give it. */
-  raw: string | null;
-}
-/** What a button's writes were about to change. */
-interface KeptWrite {
   at: string;
-  /** `undo`: the request that puts the old values back; null: they were not all read. */
-  sends: { name: string; items: KeptItem[]; undo: string | null }[];
-  records: { req: string; rsp: string }[];
-}
-
-function risksOf(d: Ddt, sends: Send[]): Risk[] {
-  const w = sends.filter((s) => /^(3B|2E)/.test(s.hex));
-  const vin = w.some((s) => /^(3B81|2EF190)/.test(s.hex) || d.file.req[s.name].s.some((i) => /\bV\.?I\.?N\b/i.test(i[0])));
-  return [...(d.head.tx === '752' ? ['airbag' as const] : []), ...(vin ? ['vin' as const] : []), ...(w.length ? ['config' as const] : [])];
+  /** Raw values as hex. */
+  items: { name: string; raw: string }[];
+  /** The request that puts it back; null: the block's data are not of its form. */
+  undo: string | null;
+  record: string;
 }
 
 function screenView(d: Ddt, s: DdtScreen): View {
@@ -110,23 +105,25 @@ function screenView(d: Ddt, s: DdtScreen): View {
       const inputs = new Map<string, HTMLInputElement | HTMLSelectElement>();
       // The bits an input was filled with: left as it is, it goes back bit for bit (its text may say less).
       const filled = new Map<string, { text: string; raw: bigint }>();
+      const edited = new Set<string>();  // inputs the person changed
       const fresh = new Set<string>();   // inputs still to be filled from the block
       const status = h('div', { class: 'muted small' }, '');
       const note = h('div', {});
       const result = h('div', {});
       const guarded: { el: HTMLButtonElement }[] = [];
       const kept = h('div', {});
-      const keptKey = `before.ddt.${d.head.f}.${s.n}`;
+      const keptKey = `before.ddt.${ctx.block}.${d.head.f}.${s.n}`;
 
       const setInput = (name: string, raw: bigint) => {
         const el = inputs.get(name)!;
         const data = file.data[name];
         if (el instanceof HTMLSelectElement) {
-          const key = [...el.options].find((o) => rawFrom(o.value, data) === raw)?.value;
+          const key = [...el.options].find((o) => o.value !== '' && rawFrom(o.value, data) === raw)?.value;
           if (key === undefined) el.append(h('option', { value: `0x${raw.toString(16)}` }, textOf(raw, data)));
           el.value = key ?? `0x${raw.toString(16)}`;
         } else el.value = textOf(raw, data);
         filled.set(name, { text: el.value, raw });
+        edited.delete(name);
       };
       /** A reply of the request `name` on the screen. */
       const show = (name: string, rsp: string) => {
@@ -144,90 +141,100 @@ function screenView(d: Ddt, s: DdtScreen): View {
         for (const c of cells.get(`\n${name}`) ?? []) c.textContent = rsp || '—';
       };
 
-      const values = (q: { s: [string, number, number, number][] }): Record<string, bigint | undefined> =>
-        Object.fromEntries(q.s.map(([n]) => {
-          const el = inputs.get(n);
-          if (!el || el.value === '') return [n, undefined];
-          const was = filled.get(n);
-          if (was && was.text === el.value) return [n, was.raw];
-          try {
-            return [n, rawFrom(el.value, file.data[n])];
-          } catch (e) {
-            throw new Error(`«${n}»: ${message(e)}`);
-          }
-        }));
-
-      /** What the block says now of the values a write changes. */
-      const readItems = async (name: string): Promise<KeptItem[]> => {
-        const out: KeptItem[] = [];
-        for (const [n] of file.req[name].s) {
-          const by = readerOf(file, n);
-          let raw: bigint | null = null;
-          if (by) {
-            const q = file.req[by];
-            const rsp = await link.request(q.b, { cache: false }).catch((e: unknown) => {
-              if (e instanceof BoardRefused) return '';
-              throw e;
-            });
-            if (isPositive(q.b, rsp)) raw = rawOf(rsp, file.data[n], q.r.find((i) => i[0] === n)!);
-          }
-          out.push({ name: n, raw: raw === null ? null : raw.toString(16) });
+      const typed = (n: string): bigint | undefined => {
+        const el = inputs.get(n);
+        if (!el || el.value === '') return undefined;
+        const was = filled.get(n);
+        if (was && was.text === el.value) return was.raw;
+        try {
+          return rawFrom(el.value, file.data[n]);
+        } catch (e) {
+          throw new Error(`«${n}»: ${message(e)}`);
         }
-        return out;
       };
-      const shown = (i: KeptItem): string => (i.raw === null ? 'не прочитано' : `${textOf(BigInt(`0x${i.raw}`), file.data[i.name])} ${unit(i.name)}`.trim());
+      /** What a button sends: of a write only what the person changed, of the rest every value on the screen. */
+      const toSend = (n: string, delay: number): Send => {
+        const q = file.req[n];
+        if (isWrite(q.b)) return { name: n, delay, given: Object.fromEntries(q.s.filter(([x]) => edited.has(x) || listOf(file, q)).map(([x]) => [x, typed(x)])) };
+        const v = Object.fromEntries(q.s.map(([x]) => [x, typed(x)]));
+        const empty = needsArm(q.b) ? q.s.find(([x]) => inputs.has(x) && v[x] === undefined) : undefined;
+        if (empty) throw new Error(`«${empty[0]}»: поле порожнє`);
+        return { name: n, delay, hex: packRequest(file, q, v) };
+      };
 
-      const send = async (title: string, list: Send[], message_: string): Promise<void> => {
-        // Once more with the typed values in: a list may name the programming session.
-        const why = list.map((x) => whyNot(d.head.tx, { ...file.req[x.name], b: x.hex })).find((x) => x);
-        if (why) throw new Error(why);
+      const ask = (b: string): Promise<string> => link.request(b, { cache: false }).catch((e: unknown) => {
+        if (e instanceof BoardRefused) return '';
+        throw e;
+      });
+      /** What the block says now of `names` and of the record the request changes; each read once in `got`. */
+      const readNow = async (b: string, names: string[], got: Map<string, string>): Promise<Now> => {
+        const once = async (q: string) => got.get(q) ?? got.set(q, await ask(q)).get(q)!;
+        const values: Now['values'] = new Map();
+        for (const n of names) {
+          const by = readerOf(file, n);
+          const q = by ? file.req[by] : null;
+          const rsp = q ? await once(q.b) : '';
+          values.set(n, q && isPositive(q.b, rsp) ? rawOf(rsp, file.data[n], q.r.find((i) => i[0] === n)!) : null);
+        }
+        const rec = recordOf(file, b);
+        const rsp = rec ? await once(rec) : '';
+        return { values, record: rec && isPositive(rec, rsp) ? rsp : '' };
+      };
+      const word = (n: string, raw: bigint | null | undefined): string => (raw === null || raw === undefined ? 'не прочитано' : `${textOf(raw, file.data[n])} ${unit(n)}`.trim());
+
+      const send = async (title: string, asked: Send[], message_: string): Promise<void> => {
         busy = true;
         try {
-          const changes = list.filter((x) => needsArm(x.hex));
-          const writes = list.filter((x) => /^(3B|2E)/.test(x.hex));
-          let before: KeptWrite | null = null;
-          if (changes.length) {
-            if (writes.length) {
-              before = { at: new Date().toLocaleString('uk'), sends: [], records: [] };
-              for (const w of writes) {
-                const items = await readItems(w.name);
-                const rec = recordOf(file, w.hex);
-                if (rec && !before.records.some((r) => r.req === rec)) before.records.push({ req: rec, rsp: await link.request(rec, { cache: false }).catch(() => '') });
-                const undo = items.length === 0
-                  ? writeBack(w.hex, before.records.find((r) => r.req === rec)?.rsp ?? '')
-                  : items.every((i) => i.raw !== null) ? packRequest(file, file.req[w.name], Object.fromEntries(items.map((i) => [i.name, BigInt(`0x${i.raw}`)]))) : null;
-                before.sends.push({ name: w.name, items, undo });
-              }
+          const got = new Map<string, string>();
+          const list: { name: string; delay: number; hex: string; fill?: FilledWrite; rec: string }[] = [];
+          for (const x of asked) {
+            const q = file.req[x.name];
+            if (!isWrite(q.b)) {
+              list.push({ name: x.name, delay: x.delay, hex: x.hex ?? q.b, rec: '' });
+              continue;
             }
+            const no = blindWrite(file, q);
+            if (no) throw new Error(no);
+            // A request to put back is whole: its own values are what is given.
+            const given = x.given ?? Object.fromEntries(q.s.map((i) => [i[0], rawOf(x.hex!, file.data[i[0]], i)!]));
+            const now = await readNow(q.b, wanted(file, q, given), got);
+            const fill = fillWrite(file, d.head.tx, x.name, given, now);
+            list.push({ name: x.name, delay: x.delay, hex: x.hex ?? fill.hex, fill, rec: now.record });
+          }
+          // Once more with the typed values in: a list may name the programming session.
+          const why = list.map((x) => whyNot(d.head.tx, { ...file.req[x.name], b: x.hex })).find((x) => x);
+          if (why) throw new Error(why);
+          const changes = list.filter((x) => needsArm(x.hex));
+          const writes = list.flatMap((x) => (x.fill ? [{ ...x, fill: x.fill }] : []));
+          if (changes.length) {
+            const at = new Date().toLocaleString('uk');
+            const row = (n: string, v: string) => h('div', { class: 'item' }, h('span', { class: 'grow' }, n), h('span', { class: 'value' }, v));
             const rows: HTMLElement[] = [];
-            const blind = !!before?.sends.some((w) => w.undo === null);
-            // A write DDT describes no fields of: its bytes go as the base has them, zeros as a rule.
-            const bare = writes.filter((x) => file.req[x.name].s.length === 0);
+            // A write DDT describes no fields of: its bytes go as the base has them.
+            const bare = writes.filter((x) => !x.fill.items.length && x.hex.length > (x.hex.startsWith('2E') ? 6 : 4));
+            const unnamed = writes.reduce((n, x) => n + x.fill.unnamed, 0);
             for (const x of changes) {
-              const q = file.req[x.name];
-              for (const it of q.s) {
-                const now = textOf(rawOf(x.hex, file.data[it[0]], it)!, file.data[it[0]]);
-                const old = before?.sends.find((w) => w.name === x.name)?.items.find((i) => i.name === it[0]);
-                const was = old ? shown(old) : '';
-                const to = `${now} ${unit(it[0])}`.trim();
-                rows.push(h('div', { class: 'item' }, h('span', { class: 'grow' }, it[0], inputs.has(it[0]) ? '' : ' (на екрані немає, значення бази)'),
-                  h('span', { class: 'value' }, old ? (was === to ? `${to} · без змін` : `${was} → ${to}`) : to)));
-              }
+              if (x.fill) rows.push(...x.fill.items.map((i) => row(i.name, i.was === i.now ? `${word(i.name, i.now)} · без змін` : `${word(i.name, i.was)} → ${word(i.name, i.now)}`)));
+              else for (const it of file.req[x.name].s) rows.push(row(`${it[0]}${inputs.has(it[0]) ? '' : ' (на екрані немає, значення бази)'}`, word(it[0], rawOf(x.hex, file.data[it[0]], it))));
             }
             const ok = await dialog(title, [
-              ...risksOf(d, list).map((r) => h('div', { class: 'warn' }, RISK_TEXT[r])),
+              ...ddtRisks(d.head.tx, file, list).map((r) => h('div', { class: r === 'airbag' ? 'error' : 'warn' }, RISK_TEXT[r])),
               ...(d.near ? [h('div', { class: 'warn' }, NEAR)] : []),
               message_ ? h('div', { class: 'warn' }, message_) : null,
               h('p', {}, 'DDT не каже умов. Запалювання ввімкнено, двигун зупинено, авто стоїть.'),
               rows.length ? h('div', { class: 'list' }, ...rows) : null,
-              bare.length ? h('div', { class: 'error' }, `DDT не описує полів цього запису: у блок підуть саме ці байти, ${bare.every((x) => /^0*$/.test(x.hex.slice(4))) ? 'самі нулі' : 'як у базі'}. Теперішні дані блока вони зітруть.`) : null,
-              blind ? h('div', { class: 'warn' }, 'Не всі теперішні значення прочитано: повернути їх кнопкою не вийде.') : null,
+              ...bare.map((x) => h('div', { class: 'error' }, `DDT не описує полів цього запису: у блок підуть саме ці байти. Теперішні дані блока вони замінять: ${x.rec.slice(4)}.`)),
+              unnamed ? h('div', { class: 'warn' }, `У запиті ${unnamed} біт, яких DDT не називає: вони підуть такими, як у базі.`) : null,
+              writes.some((x) => x.fill.undo === null) ? h('div', { class: 'warn' }, 'Блок віддає ці дані в іншому вигляді: повернути їх кнопкою не вийде.') : null,
               h('p', { class: 'muted small' }, 'Буде надіслано:'), h('pre', {}, list.map((x) => x.hex).join('\n')),
             ], [{ label: 'Скасувати' }, { label: 'Надіслати', danger: true }]);
             if (ok !== 1 || !(await boardArmFor(changes.map((x) => x.hex)))) return;
-            if (before) {
-              localStorage.setItem(keptKey, JSON.stringify(before));
-              for (const r of before.records) log(`було: ${r.req}:${r.rsp}`);
+            if (writes.length) {
+              keepFirst<KeptWrite>(localStorage, keptKey, writes.map((x) => ({
+                id: `${x.name}|${x.fill.pick?.data ?? ''}`, name: x.name, at, undo: x.fill.undo, record: x.rec,
+                items: x.fill.items.map((i) => ({ name: i.name, raw: i.was.toString(16) })),
+              })));
+              for (const [q, a] of got) log(`було: ${q}:${a}`);
             }
           }
           log(`# DDT ${d.head.f} › ${s.n} › ${title}`);
@@ -253,37 +260,33 @@ function screenView(d: Ddt, s: DdtScreen): View {
               break;
             }
           }
-          if (before && good) {
+          if (writes.length && good) {
             const rows: HTMLElement[] = [];
             let same = true;
             let unknown = 0;
-            for (const w of before.sends) {
-              const x = writes.find((y) => y.name === w.name)!;
-              for (const now of await readItems(w.name)) {
-                const it = file.req[w.name].s.find((i) => i[0] === now.name)!;
-                const want = rawOf(x.hex, file.data[now.name], it)!.toString(16);
-                if (now.raw === null) unknown++;
-                else if (now.raw !== want) same = false;
-                const was = w.items.find((i) => i.name === now.name)!;
-                if (was.raw !== now.raw || (now.raw !== null && now.raw !== want)) rows.push(h('div', { class: 'item' }, h('span', { class: 'grow' }, now.name), h('span', { class: 'value' }, `${shown(was)} → ${shown(now)}`)));
+            const back = new Map<string, string>();
+            const row = (n: string, v: string) => rows.push(h('div', { class: 'item' }, h('span', { class: 'grow' }, n), h('span', { class: 'value' }, v)));
+            for (const x of writes) {
+              const now = await readNow(x.hex, x.fill.items.map((i) => i.name), back);
+              for (const i of x.fill.items) {
+                const is = valueNow(file, file.req[x.name], i.name, now);
+                if (is === null) unknown++;
+                else if (is !== i.now) same = false;
+                if (is !== i.was) row(i.name, `${word(i.name, i.was)} → ${word(i.name, is)}`);
+              }
+              if (!x.fill.items.length) {
+                if (writeBack(x.hex, now.record) === null) unknown++;
+                else same &&= writeBack(x.hex, now.record) === x.hex;
+                if (now.record !== x.rec) row(x.hex.slice(0, 6), `${x.rec || 'не прочитано'} → ${now.record || 'не прочитано'}`);
               }
             }
-            for (const r of before.records) {
-              const now = await link.request(r.req, { cache: false }).catch(() => '');
-              log(`стало: ${r.req}:${now}`);
-              const x = writes.find((w) => file.req[w.name].s.length === 0 && recordOf(file, w.hex) === r.req);
-              if (x) {
-                same &&= writeBack(x.hex, now) === x.hex;
-                if (now !== r.rsp) rows.push(h('div', { class: 'item' }, h('span', { class: 'grow' }, r.req), h('span', { class: 'value' }, `${r.rsp || 'не прочитано'} → ${now || 'не прочитано'}`)));
-              }
-            }
-            unknown += writes.filter((x) => file.req[x.name].s.length === 0 && !recordOf(file, x.hex)).length;
+            for (const [q, a] of back) log(`стало: ${q}:${a}`);
             out.push(h('div', { class: same && !unknown ? 'ok' : 'warn' }, !same
               ? 'Прочитано назад: це не те, що записано.'
-              : unknown ? `Прочитане назад збігається, але ${unknown} значень звірити нема з чим: блок їх не віддає.` : 'Прочитано назад: збігається.'), rows.length ? h('div', { class: 'list' }, ...rows) : h('p', { class: 'muted small' }, 'Жодне значення не змінилося.'));
+              : unknown ? `Після запису ${unknown} значень звірити не вийшло: блок їх не віддає в тому самому вигляді.` : 'Прочитано назад: збігається.'), rows.length ? h('div', { class: 'list' }, ...rows) : h('p', { class: 'muted small' }, 'Жодне значення не змінилося.'));
           }
           result.replaceChildren(...out);
-          if (before) showKept();
+          if (writes.length) showKept();
           for (const n of inputs.keys()) if (good && changes.length) fresh.add(n);
           if (!changes.length && good) toast('прочитано');
         } finally {
@@ -292,15 +295,17 @@ function screenView(d: Ddt, s: DdtScreen): View {
       };
 
       const showKept = () => {
-        const k = JSON.parse(localStorage.getItem(keptKey) ?? 'null') as KeptWrite | null;
-        if (!k) return;
-        const all = k.sends.every((w) => w.undo !== null && file.req[w.name]);
-        kept.replaceChildren(
-          h('h3', {}, `Було · ${k.at}`),
-          h('div', { class: 'list' }, ...k.sends.flatMap((w) => w.items).map((i) => h('div', { class: 'item' }, h('span', { class: 'grow' }, i.name), h('span', { class: 'value' }, shown(i))))),
-          all
-            ? h('div', { class: 'row' }, h('button', { class: 'danger', onclick: act(() => send('Повернути, як було?', k.sends.map((w) => ({ name: w.name, delay: 0, hex: w.undo! })), '')) }, 'Повернути, як було'))
-            : h('p', { class: 'muted small' }, 'Кнопки повернення немає: блок віддав не всі ці значення.'));
+        const all = loadKept<KeptWrite>(localStorage, keptKey).filter((w) => file.req[w.name]);
+        const back = all.filter((w) => w.undo !== null);
+        kept.replaceChildren(...(all.length ? [
+          h('h3', {}, 'Було до першого запису'),
+          h('div', { class: 'list' }, ...all.flatMap((w) => (w.items.length ? w.items.map((i) => ({ n: i.name, v: word(i.name, BigInt(`0x${i.raw}`)) })) : [{ n: w.name, v: w.record || 'не прочитано' }])
+            .map((i) => h('div', { class: 'item' }, h('span', { class: 'grow' }, i.n, h('div', { class: 'help' }, w.at)), h('span', { class: 'value' }, i.v))))),
+          h('div', { class: 'row' },
+            back.length ? h('button', { class: 'danger', onclick: act(() => (busy ? undefined : send('Повернути, як було?', back.map((w) => ({ name: w.name, delay: 0, hex: w.undo! })), ''))) }, 'Повернути, як було') : null,
+            forget(keptKey, showKept)),
+          back.length < all.length ? h('p', { class: 'muted small' }, 'Не все з цього повертається кнопкою: блок віддає частину даних в іншому вигляді.') : null,
+        ].filter((x) => x !== null) : []));
       };
 
       const live = new Set<string>();
@@ -325,32 +330,45 @@ function screenView(d: Ddt, s: DdtScreen): View {
           const data = file.data[e[1]];
           if (!data || inputs.has(e[1])) continue;
           const el = data.k === 'e'
-            ? h('select', {}, ...Object.entries(data.e!).map(([k, t]) => h('option', { value: k }, t)))
+            ? h('select', {}, isWrite(file.req[e[2]].b) ? h('option', { value: '' }, '—') : null, ...Object.entries(data.e!).map(([k, t]) => h('option', { value: k }, t)))
             : h('input', { autocomplete: 'off', spellcheck: false, placeholder: data.k === 'n' ? 'число' : data.k === 'a' ? `до ${data.bits / 8} знаків` : data.k === 'B' ? '0 і 1' : 'HEX' });
           inputs.set(e[1], el);
           const q = file.req[e[2]];
           const it = q.s.find((i) => i[0] === e[1]);
           const own = it ? rawOf(q.b, data, it) : null;
-          if (own !== null) setInput(e[1], own);
+          // A write's input shows what the block has, never the base's own value
+          if (own !== null && !isWrite(q.b)) setInput(e[1], own);
           const by = readerOf(file, e[1]);
           if (by && isLive(file.req[by])) {
             live.add(by);
             fresh.add(e[1]);
-            el.addEventListener('input', () => fresh.delete(e[1]));
           }
+          el.addEventListener('input', () => {
+            fresh.delete(e[1]);
+            edited.add(e[1]);
+          });
           list.append(h('div', { class: 'item' }, h('span', { class: 'grow' }, `${e[1]}${data.u ? `, ${data.u}` : ''}`, data.c ? h('div', { class: 'help' }, data.c) : null), el));
         } else {
           const [, label, sends, msg] = e;
           const change = sends.some(([n]) => needsArm(file.req[n].b));
           const name = label || sends[0][0];
-          const btn = h('button', { class: change ? 'danger' : '', onclick: act(() => {
+          const said = h('span', { class: 'muted small' });
+          const names = sends.map(([n]) => n).join(', ');
+          const btn = h('button', { class: change ? 'danger' : '', onclick: act(async () => {
             if (busy) return;
-            return send(name, sends.map(([n, delay]) => ({ name: n, delay, hex: packRequest(file, file.req[n], values(file.req[n])) })), msg);
+            said.textContent = names;
+            try {
+              await send(name, sends.map(([n, delay]) => toSend(n, delay)), msg);
+            } catch (e) {
+              said.textContent = message(e);
+              throw e;
+            }
           }) }, name);
-          const why = sends.map(([n]) => whyNot(d.head.tx, file.req[n])).find((x) => x) ?? '';
+          const why = sends.map(([n]) => whyNot(d.head.tx, file.req[n]) || blindWrite(file, file.req[n])).find((x) => x) ?? '';
+          said.textContent = why || names;
           if (why) btn.disabled = true;
           else if (change) guarded.push({ el: btn });
-          block(h('div', { class: 'row' }, btn, h('span', { class: 'muted small' }, why || sends.map(([n]) => n).join(', '))));
+          block(h('div', { class: 'row' }, btn, said));
         }
       }
       const by = s.pre.filter((n) => !isRead(file.req[n].b));

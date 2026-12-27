@@ -4,6 +4,8 @@ import { loadEcuDef, type EcuDef } from '../src/db/ecuDef';
 import { Pack } from '../src/db/pack';
 import type { DbIndex } from '../src/db/types';
 import { injectorCodes, injectorParam, obdTest, parseScenario, partsOf, repairButtons, repairWrite, scenarioFile, scenarioKind, type Scenario } from '../src/diag/scenario';
+import { BoardLink, type BoardPort } from '../src/diag/boardLink';
+import { EcuSession } from '../src/diag/session';
 import { fileSource, nodeXml } from '../tools/node-io';
 
 let pack: Pack;
@@ -52,10 +54,41 @@ describe('the scenarios of the base', () => {
     expect(t.command.serviceIds.length).toBeGreaterThan(0);
     expect(t.done).not.toBe('');
     expect(t.messages.length).toBeGreaterThan(0);
+    // the conditions are the base's list, each with its state, the value wanted and the words when it is not met
+    const etats = a.s.root.kids.filter((n) => n.name.toLowerCase() === 'etats').flatMap((n) => n.kids);
+    expect(etats.length).toBeGreaterThan(0);
+    expect(t.conditions).toHaveLength(etats.length);
+    for (const c of t.conditions) expect([a.def.states[c.state.name] !== undefined, c.want !== '', c.text !== '']).toEqual([true, true, true]);
     const b = await load('10088', 'sondeo21');
     expect(obdTest(b.def, b.s, texts)).toBeNull();
     expect(partsOf(b.def, b.s, texts).missing.some((x) => /^AC02[23]$/.test(x))).toBe(true);
   });
+});
+
+describe('a test longer than a hundred answers', () => {
+  it('is not failed: the block still says it is at it', async () => {
+    const { def } = await load('10016', 'sondeo21');
+    const c = Object.values(def.commands).find((x) => !x.scenario && x.serviceIds.length === 1 && def.services[x.serviceIds[0]]?.repeatReq && def.services[x.serviceIds[0]].startRepeat.length && def.services[x.serviceIds[0]].repeatRepeat.length)!;
+    const sv = def.services[c.serviceIds[0]];
+    let polls = 0;
+    const port: BoardPort = {
+      async request(_tx, req) {
+        if (req.startsWith('10')) return { st: 'ok', resp: '50C0' };
+        if (req === sv.startReq.toUpperCase()) return { st: 'ok', resp: sv.startRepeat[0] };
+        polls++;
+        return { st: 'ok', resp: sv.repeatRepeat[0] };
+      },
+      status: async () => ({ link: true, armed: true, armLeftS: 1, standing: true, holder: '' }),
+      arm: async () => {},
+    };
+    const link = new BoardLink(port);
+    await link.openCan({ dst: '7A', tx: '7E0', rx: '7E8', brp: '0' });
+    const s = new EcuSession(def, link);
+    for (const x of Object.values(def.services)) Object.assign(x, { delay: '0', startNextDelay: '', repeatNextDelay: '' });
+    const res = await s.execCommand(await s.planCommand(c), '');
+    expect(polls).toBeGreaterThanOrEqual(100);
+    expect(res).toMatchObject({ running: true });
+  }, 60000);
 });
 
 describe('the injectors\' codes', () => {
