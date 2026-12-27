@@ -17,11 +17,6 @@ entry is fixed (moved to **Done** with its commit), promoted to an Open section,
 or dropped with a word why. Newest at the top. One entry: date, what, evidence,
 where.
 
-- **2026-12-27 (#468): the board's version cannot be shown in the panel menu's Service group from Companion.** The
-  board draws that menu itself (`src/ui/MenuEngine.cpp` `build()`/`item()`, `src/app/PanelMenu.cpp`); no message of the
-  MO link carries a menu row (SIG_SET takes only numbers of known signals, shown under «Live data»; a `Str` setting
-  is not `F_MENU`). It needs firmware: a read-only row in Service with `MEGAOPEN_VERSION` (`src/Version.h`) and, for the
-  protocol, `PROTO` (`src/link/LinkSession.h`), a test in `test_menu`. The board always knows its own version, so nothing stale can show.
 - **2026-12-27 (#555): code with no caller in the product, left in (a doubt each).**
   Without any caller: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postRaw/postKey/postAbort`,
   `Ui::splashNow/noteManualClock/queueNotice` (display features); `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaMap/affaKeys/affaCfg/keyLast/engineEvents`,

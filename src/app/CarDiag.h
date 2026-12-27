@@ -25,8 +25,7 @@ namespace Vehicle { class State; }
 //     tier on a pair goes whatever the adapter switch (decision 9b: its polls'
 //     opt-ins are the app's per-block switches); anything else, and every ELM
 //     session, only while the adapter is on (NVS "diag/obd", off by default);
-//     else refused obd_off. An ECU the app
-//     asked within Sched's APP_HOLD_MS is left alone by our read; normal mode is kept
+//     else refused obd_off. Normal mode is kept
 //     OBD_TX_HOLD_MS after its last request.
 //   * the engine stop-frame (NVS "diag/eng", on by default): `17 FF 00` to
 //     0x7E0 when the engine ECU raises its fault flags (src/diag/EngStop.h),

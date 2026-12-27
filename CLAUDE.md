@@ -126,7 +126,7 @@ gone from the board.
 | where | address |
 | --- | --- |
 | car / bench, main image | USB: Companion, or `python tools/usb_link.py` on a PC |
-| recovery image (its own AP `MegaOpen-XXXX`, pass `megaopen`) | `http://192.168.4.1` |
+| recovery image (its own AP `MegaOpen-XXXX`, pass `megaopen`, unless the board stores its own `apName` / `apPass`) | `http://192.168.4.1` |
 
 ## First look when something is wrong
 
@@ -149,18 +149,18 @@ gone from the board.
 | `[hb]` | uptime, heap, min heap, CAN rx, keys |
 | `[can]`, `AFFA-TWAI` | panel bus: state, tec/rec, bus errors, TX gate ("nobody ACKs"), reinstalls |
 | `[panel]`, `[disp]`, `AFFA` | registration phase, posted/delivered renders, failStreak |
-| `[key]` | key latency p50/p99, drops, source counts |
+| `[key]` | key latency p50/p99, drops (tap drops by source) |
 | `[hu]` | head-unit UART: acks, replies, desync, drops |
 | `[car]`, `[can2]` | car CAN (MCP2518FD, fixed 500k): fps, overflows, normal mode |
 | `[ui]`, `[media]` | glass policy, now-playing source |
 | `[ota]` | the recovery image only: the transfer, the upload page, refusals (the main image never writes itself) |
-| `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend; the app's frames |
+| `[usb]` | USB link: host SOFs / addressed / configured (link up), bus reset, suspend |
 | `[usbbus]` | the bus counters; `flashWaits` flash writes that waited for a quiet link, `forced` those whose limit ran out, `waitMax` (`src/utils/FlashGate.h`) |
-| `[link]` | Companion: HELLO, gone, `app via usb` or `none` |
+| `[link]` | Companion: HELLO, gone, `app via usb` or `none`; the app's frames |
 | `[rings]` | the PSRAM rings: CAN and log segments oldest..newest, lost, acked, the CAN ring's mode, the live stream on/off |
 | `[bb]` | the blackbox: each slot's state/seq, dumps, failed, events with no empty slot, sectors erased |
 | `[app]` | what the head unit is, said by Companion on each connection: model, Android, the firmware build and its date, the launcher's and the canbox decoder's versions |
-| `[rule]` | rules (docs/design/rules.md): each fire, popups shown/dropped, the gestures on the keys task |
+| `[rule]` | rules (docs/design/rules.md): each fire, rules switched off, the gestures on the keys task; popups shown / dropped are `ruleStats` in `/api/map?live=1` |
 | `[mem]`, `[win]`, `[task]`, `[stall]` | heap, stacks, task ages, loop gaps (`W [stk] low` when a stack runs short) |
 
 Raise the log level through `/api/settings` `{"logLevel":"DBG"}` or the panel
@@ -185,13 +185,13 @@ menu (Service): it is saved and survives a reboot, so set it back to `INF`. `TRC
 | blackbox: an event not kept, a slot not pulled / not erased, «Save CAN» does nothing | `[bb]` (heartbeat), `[bb] slot N:` lines (event, dumped, taken, erased, power-cut dump), BB_LIST over the link | `src/app/Blackbox.*` (the edge, the `bb` task), `src/rings/Blackbox.*` (pure: header, slot states), `LinkSession.cpp` (BB_*), CarDiag (`blackbox()`, the engine events), `MenuEngine` «Save CAN»; `docs/design/mo-protocol-2.0.md` §9, `megaopen-2.0.md` §14 6a |
 | car value wrong / missing | `/api/map?live=1`, `[car]`, `[can2]` | `src/vehicle/decode_defaults.inc` (factory rows), `CanDecode.*`, `Signals.*`, `Derived.*` (gear, consumption, range); ids in `docs/megane-can-ids.md`, `docs/signal-glossary.md`; car checklist `docs/car-test-can-signals.md` |
 | new signal not shown | the decode rows are built into the image since 2.0 (no car file): a new factory row is live after a rebuild and flash | `src/vehicle/decode_defaults.inc`, `src/cfg/CarDefaults.h` |
-| tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/map?live=1` | the check is Companion's `android/.../itpms/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |
+| tyre warning (the app's), wheel speeds missing | the app reads `wheel_*` from `/api/live?names=…` (`CarFeed.kt`) | the check is Companion's `android/.../itpms/ItpmsAuto.kt` (run by `CompanionService`); the board only decodes `0x284`/`0x285` (`decode_defaults.inc`, `SIG_WHEEL_*`) |
 | a rule does not fire / popup spam | `[rule]` | `src/vehicle/Rules.*` (engine; the built-in rules, `CarDefaults.h`), `src/app/CarRules.cpp` (popups, fire; the car task runs it, `CarTask.cpp`), `src/app/RuleActions.cpp` |
 | car CAN silent | `[can2]` `live`, `fps`, `bps=500000` | `src/bus/Mcp2518Source.*` (fixed 500k, listen-only; normal mode through `TxGate.h`), `src/app/CarTask.*` |
 | CAN silent on the bench (DUT against the benchsim emulator: no frames, `nobody ACKs`, TEC climbing) | run the wire probe first: `tools/canprobe/drive.py` (verdicts: ok / inverted signal / no edges; ids 5D1/5D2/5E1/5E2 say which port faces which) | `tools/canprobe/README.md`, `src/canprobe/*` (`env:t2can_canprobe`), the emulator's `wire` commands (`docs/design/benchsim.md`) |
 | a setting does not apply / save | `POST /api/settings` answers 400 with key + reason | `src/cfg/SettingsRegistry.cpp` (every setting, its range and apply bit), `Config.cpp` (NVS) |
 | Companion's Settings › Board wrong / empty | `GET /api/health`, `/api/settings`, `/api/settings/meta` | the app: `ui/settings/pages/BoardPage.kt`, `BoardSettingsRows.kt`, `board/BoardHealth.kt`, `BoardSettingsMeta.kt`; the board: `src/net/WebUi*.cpp` (the routes), `Catalog.cpp` (`writeSettings`). No web page since 2.0 (`web/` holds only the bench emulator's) |
-| boot loop / recovery image / update | `[boot]` (`crash guard`, `RECOVERY image ... why=`), `[ota]`; MO HELLO_ACK `image`, `why`, `crashes`; the recovery page `http://192.168.4.1/` (`/status`) | main: `src/boot/CrashGuard.*` (3 panic/WDT resets under 60 s: otadata to factory, NVS `boot/why`=crashes; power-on and brown-out neither count nor clear; «Recovery mode» in the panel menu, MO `REBOOT 1`, `/api/reboot?mode=recovery`: why=manual), `BootLogic.h` (the decisions, `test_boot`); recovery image: `src/recovery/*` (env:recovery: USB link, AP with one upload page, `OtaFlash` into ota_0), `src/boot/RecoveryProto.*`, `OtaSession.*`; table `partitions_16mb.csv`; `docs/design/mo-protocol-2.0.md` §4-§6 |
+| boot loop / recovery image / update | `[boot]` (`crash guard`, `RECOVERY image ... why=`), `[ota]`; MO HELLO_ACK `image`, `why`, `crashes`; the recovery page `http://192.168.4.1/` (`/status`) | main: `src/boot/CrashGuard.*` (3 panic/WDT resets under 60 s: otadata to factory, NVS `boot/why`=crashes; power-on and brown-out neither count nor clear; 3 power-ons in a row each under 10 s: recovery too, why=manual; «Recovery mode» in the panel menu, MO `REBOOT 1`, `/api/reboot?mode=recovery`: why=manual), `BootLogic.h` (the decisions, `test_boot`); recovery image: `src/recovery/*` (env:recovery: USB link, AP with one upload page, `OtaFlash` into ota_0), `src/boot/RecoveryProto.*`, `OtaSession.*`; table `partitions_16mb.csv`; `docs/design/mo-protocol-2.0.md` §4-§6 |
 | reboots / heap low | `[hb]`, `[mem]`, the coredump | `src/app/Housekeeping.*`, `TaskPlan.h` (priorities, stacks) |
 | Check Injection / limp mode, engine faults | `/api/diag` (`state`, `reads`, `event`, `st`, `dtc`, `reply`, `flag181`, `flag551`), HELLO `stop`; `[diag] engine` (flags, start/stop, the stop-frame and its codes) | `src/app/CarDiag.*` (`engLoop`, `stopResult`), `src/diag/EngStop.*` (`Eng::Trigger`, `decodeEngDtc`, `engDtcName`); the full read is the app's (DIAG_REQ) |
 | LATEST.md / drive map / journal on GitHub missing or wrong | the app's log `latest:` lines (drive started / ended, files sent); megaopen-logs `mo-XXXX/LATEST.md`, `trips/` | Companion `android/.../latest/` (`LatestPublisher`: when; `Trip`: drive and journal; `Render`, `Geo`: the files); `docs/design/latest-page.md` |
@@ -246,7 +246,8 @@ Since 2.0 a release goes straight to Latest (`vX.Y.Z`): built locally, updated
 on the bench board from the app over USB (the new `fw` in HELLO, a clean `[hb]`),
 published only after the owner's yes. The workflow on that tag only checks the
 release is there with its `SHA256SUMS`. A `vX.Y.Z-rcN` tag still makes CI build a
-pre-release, and `vX.Y.Z` on the same commit republishes those exact files. The tag must match `MEGAOPEN_VERSION` in `src/Version.h`.
+pre-release, and `vX.Y.Z` on the same commit republishes those exact files. The tag must match `MEGAOPEN_VERSION`
+and `MEGAOPEN_VERSION_WIRE` in `src/Version.h`.
 Full procedure and rules: `docs/RELEASING.md`.
 
 ## Docs
