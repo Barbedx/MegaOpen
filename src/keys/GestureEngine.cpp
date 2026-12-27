@@ -9,53 +9,6 @@ namespace Keys
 
     static inline uint32_t bitOf(Action a) { return 1u << (uint8_t)a; }
 
-    // Row i is the enum value i. `taps`: the trigger counts presses; `field`:
-    // the one Gesture member the effect reads ("" none).
-    const TriggerRow TRIGGERS[] = {
-        {"off",      nullptr,      false},
-        {"combo",    nullptr,     false},
-        {"sequence", nullptr,   true},
-        {"hold",     nullptr, false},
-    };
-    const EffectRow EFFECTS[] = {
-        {"none",    nullptr,       ""},
-        {"action",  nullptr,          "action"},
-        {"key",     nullptr,     "code"},
-        {"raw",     nullptr,   "raw"},
-        {"text",    nullptr,        "text"},
-        {"popup",   nullptr,        "text"},
-        {"pane",    nullptr,        "scene"},
-        {"message", nullptr, "code"},
-    };
-
-    const char* triggerName(Trigger t)
-    {
-        const uint8_t i = (uint8_t)t;
-        return TRIGGERS[i < (uint8_t)Trigger::_Count ? i : 0].id;
-    }
-
-    Trigger triggerFromName(const char* s)
-    {
-        if (!s) return Trigger::Off;
-        for (uint8_t i = 0; i < (uint8_t)Trigger::_Count; ++i)
-            if (!strcmp(s, TRIGGERS[i].id)) return (Trigger)i;
-        return Trigger::Off;
-    }
-
-    const char* effectName(Effect e)
-    {
-        const uint8_t i = (uint8_t)e;
-        return EFFECTS[i < (uint8_t)Effect::_Count ? i : 0].id;
-    }
-
-    Effect effectFromName(const char* s)
-    {
-        if (!s) return Effect::None;
-        for (uint8_t i = 0; i < (uint8_t)Effect::_Count; ++i)
-            if (!strcmp(s, EFFECTS[i].id)) return (Effect)i;
-        return Effect::None;
-    }
-
     EffectRoute effectRoute(Effect e)
     {
         switch (e) {

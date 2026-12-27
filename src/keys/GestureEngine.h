@@ -22,8 +22,6 @@ namespace Keys
         Hold,       // one action held past the debouncer's long threshold
         _Count
     };
-    const char* triggerName(Trigger t);
-    Trigger     triggerFromName(const char* s);
 
     // What firing does.
     enum class Effect : uint8_t {
@@ -37,15 +35,6 @@ namespace Keys
         Message,    // the protocol emitter's sendNow(code): one scheduled telemetry message
         _Count
     };
-    const char* effectName(Effect e);
-    Effect      effectFromName(const char* s);
-
-    // The names of triggers and effects; row i = enum value i, sized so a missing
-    // row won't compile.
-    struct TriggerRow { const char* id; const char* name; bool taps; };
-    struct EffectRow  { const char* id; const char* name; const char* field; };
-    extern const TriggerRow TRIGGERS[(size_t)Trigger::_Count];
-    extern const EffectRow  EFFECTS[(size_t)Effect::_Count];
 
     // Where an effect is carried out, which is where its executor must post
     // rather than act: the keys task does only what it owns.

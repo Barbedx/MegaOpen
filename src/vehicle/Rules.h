@@ -33,7 +33,7 @@ namespace Vehicle
 {
     constexpr uint8_t RULE_NAME = 31;
 
-    // One action: a macro's effect half, the fields Keys::EFFECTS[].field names.
+    // One action: a macro's effect half, each effect reads one of its fields (Keys::Effect).
     struct RuleAction {
         Keys::Effect effect = Keys::Effect::None;
         Keys::Action action = Keys::Action::None;             // Action

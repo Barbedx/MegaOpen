@@ -234,9 +234,6 @@ namespace Vehicle
         {"dtc_gearbox",   "",       0,     255, 0, false, GRP_ENGINE},
         {"dtc_lpg",       "",       0,     255, 0, false, GRP_ENGINE},
         {"dtc_climate",   "",       0,     255, 0, false, GRP_CLIMATE},
-        // SIG_DDT_0..5: named at run time (setDdtSignal); "" while free.
-        {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER},
-        {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER}, {"", "", 0, 0, 0, false, GRP_USER},
     };
 
     static_assert(sizeof(kMeta) / sizeof(kMeta[0]) == SIG_USER_0,
@@ -287,44 +284,8 @@ namespace Vehicle
     const char* groupId(uint8_t g)  { return g < GRP_COUNT ? kGroups[g].id : ""; }
     const char* groupTag(uint8_t g) { return g < GRP_COUNT ? kGroups[g].tag : ""; }
 
-    namespace
-    {
-        // The DDT watch's slots: written when the watch rows are
-        // applied (rare), read by anyone; a name is bounded and ends in 0.
-        struct DdtSlot { char name[24]; char unit[8]; Meta m; };
-        // In PSRAM, taken at the first name (most boots have no watch row).
-        DdtSlot* g_ddt = nullptr;
-    }
-
-    void setDdtSignal(uint8_t i, const char* name, const char* unit, uint8_t decimals)
-    {
-        if (i > SIG_DDT_LAST - SIG_DDT_0) return;
-        if (!g_ddt) {
-            if (!name || !name[0]) return;           // nothing to free
-            g_ddt = static_cast<DdtSlot*>(PsHeap::calloc(SIG_DDT_LAST - SIG_DDT_0 + 1, sizeof(DdtSlot)));
-            if (!g_ddt) return;
-        }
-        DdtSlot& d = g_ddt[i];
-        strncpy(d.name, name ? name : "", sizeof(d.name) - 1);
-        d.name[sizeof(d.name) - 1] = 0;
-        strncpy(d.unit, unit ? unit : "", sizeof(d.unit) - 1);
-        d.unit[sizeof(d.unit) - 1] = 0;
-        d.m.name = d.name;
-        d.m.unit = d.unit;
-        d.m.min = INT32_MIN + 1;
-        d.m.max = INT32_MAX;
-        d.m.decimals = decimals > 3 ? 3 : decimals;
-        d.m.boolean = false;
-        d.m.group = GRP_USER;
-    }
-
     const Meta& meta(uint8_t s)
     {
-        if (s >= SIG_DDT_0 && s <= SIG_DDT_LAST) {
-            if (!g_ddt) return kMeta[s];
-            const DdtSlot& d = g_ddt[s - SIG_DDT_0];
-            return d.m.name && d.name[0] ? d.m : kMeta[s];
-        }
         if (s < SIG_USER_0) return kMeta[s];
         if (s < SIG_COUNT) {
             UserTable* t = g_user.load(std::memory_order_acquire);

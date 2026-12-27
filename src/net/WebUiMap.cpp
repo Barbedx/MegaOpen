@@ -35,8 +35,6 @@ using Canbox::TargetView;
 
 namespace
 {
-    using Edit = Vehicle::DecodeEdit;
-
     // snprintf's count, cut to what is in the buffer.
     size_t fit(int n, size_t cap) { return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1; }
 

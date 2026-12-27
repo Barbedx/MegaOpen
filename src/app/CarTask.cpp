@@ -48,13 +48,13 @@ namespace App
             uint32_t           s_paced = 0;          // times that sleep was taken ([car] paced=)
             constexpr uint32_t BUS_SILENT_MS = 5000; // no frame from any source: the values are stale
 
-            enum class Op : uint8_t { Pin, Unpin, Test, Fire, Try, AppSet, AppClear };
+            enum class Op : uint8_t { Pin, Unpin, Test, Fire, AppSet, AppClear };
             struct Cmd {
                 Op       op = Op::Pin;
                 uint8_t  sig = 0;
                 int32_t  value = 0;
                 uint32_t ms = 0;        // Test: how long
-                uint16_t row = 0;       // Fire, Try: the rule
+                uint16_t row = 0;       // Fire: the rule
                 uint16_t gen = 0;       // Fire: the rule set the row index is of
             };
 
@@ -316,10 +316,7 @@ namespace App
                             LOGI("rule", "gesture for row %u of an older rule set: dropped", (unsigned)(c.row + 1));
                             return;
                         }
-                        if (s_rules.gestureFire(c.row, now)) performRow(c.row, false);
-                        return;
-                    case Op::Try:
-                        performRow(c.row, true);
+                        if (s_rules.gestureFire(c.row, now)) performRow(c.row);
                         return;
                     // The app's values (SIG_SET): the bus's and a pin win.
                     case Op::AppSet:
@@ -715,10 +712,8 @@ namespace App
         Staged<Vehicle::DecodeTable, true>& decodeTable() { return s_table; }
 
         Stats stats() { return s_stats.read(); }
-        Staged<Vehicle::FormulaSet>& formulaSet() { return s_formulaSet; }
         Expr::SigSet formulaTargets() { return s_targetsPub.read(); }
         void fireRule(uint16_t row, uint16_t gen) { Cmd c; c.op = Op::Fire; c.row = row; c.gen = gen; post(c); }
-        void testRule(uint16_t row) { Cmd c; c.op = Op::Try;  c.row = row; post(c); }
 
     }
 }

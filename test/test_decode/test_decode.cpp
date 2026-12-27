@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <ArduinoJson.h>
 #include <string.h>
 #include <initializer_list>
 #include "vehicle/CanDecode.h"
@@ -228,7 +229,7 @@ void test_all_ones_is_no_value_where_the_sender_means_it()
     TEST_ASSERT_TRUE(s.has(SIG_BACKLIGHT));
     TEST_ASSERT_EQUAL_INT32(255, s.get(SIG_BACKLIGHT));
 
-    // The flag travels with the row: the row's JSON and back.
+    // The flag travels with the row: the row's JSON.
     uint16_t n = 0;
     const DecodeRow* d = CanDecode::defaults(n);
     for (uint16_t i = 0; i < n; ++i) {
@@ -236,11 +237,6 @@ void test_all_ones_is_no_value_where_the_sender_means_it()
         char b[320];
         DecodeJson::canJson(b, sizeof(b), d[i]);
         TEST_ASSERT_NOT_NULL(strstr(b, "\"none\":true"));
-        JsonDocument j;
-        TEST_ASSERT_FALSE(deserializeJson(j, b));
-        DecodeRow r{};
-        TEST_ASSERT_NULL(DecodeJson::canFrom(j.as<JsonObjectConst>(), r));
-        TEST_ASSERT_TRUE((r.flags & DF_NONE) != 0);
     }
 }
 
@@ -371,15 +367,8 @@ void test_measured_means_every_row_and_not_a_hypothesis()
     TEST_ASSERT_TRUE(t.measured(SIG_FUEL_LEVEL));               // ✓ in the car (2026-10-25)
     TEST_ASSERT_FALSE(t.measured(SIG_SERVICE_KM));              // still a hypothesis
     TEST_ASSERT_FALSE(t.measured(SIG_TPMS_FL));                 // not bound
-    TEST_ASSERT_TRUE(t.bindConst(SIG_DOOR_FR, 1));
-    TEST_ASSERT_FALSE(t.measured(SIG_DOOR_FR));                 // a constant is not CAN
-    // Re-saving the same field is the same field; a changed one is not.
-    const DecodeRow& fuel = t.row[t.rowOf(SIG_FUEL_LEVEL)];
-    DecodeRow same = fuel;
-    same.flags = 0;
-    TEST_ASSERT_TRUE(DecodeTable::sameField(same, fuel));
-    same.shift = 1;
-    TEST_ASSERT_FALSE(DecodeTable::sameField(same, fuel));
+    TEST_ASSERT_FALSE(DecodeTable::factoryMeasured(SIG_ACCEL_LAT));
+    TEST_ASSERT_TRUE(DecodeTable::factoryMeasured(SIG_DOOR_FL));
 }
 
 void test_verified_is_one_bit_a_signal()
@@ -577,13 +566,6 @@ void test_pin_still_wins_over_a_decoded_value()
 
 // ---- the user's map: DecodeTable, its NVS blob, the `can` JSON ---------------
 
-static bool sameRow(const DecodeRow& a, const DecodeRow& b)
-{
-    return a.canId == b.canId && a.startByte == b.startByte && a.numBytes == b.numBytes &&
-           a.shift == b.shift && a.mask == b.mask && a.mul == b.mul && a.div == b.div &&
-           a.add == b.add && a.sig == b.sig && a.flags == b.flags && a.holdMs == b.holdMs;
-}
-
 // Writes build/decode.json: the factory map in /api/map's
 // `can` shape (the firmware's own canJson), and the signal names (a field
 // with a signal can be bound, fw or not).
@@ -630,10 +612,7 @@ void test_the_factory_table_loads_with_its_constants()
     a.factory();
     TEST_ASSERT_EQUAL_UINT8(69, a.row.size());
     writeForTheSimulator(a);
-    TEST_ASSERT_TRUE(a.bindConst(SIG_KEY_ON, 1));
-    TEST_ASSERT_TRUE(a.bindConst(SIG_OUT_TEMP, -12));
-    TEST_ASSERT_EQUAL_UINT8(2, a.k.size());
-    TEST_ASSERT_EQUAL_INT32(-12, a.k[a.constOf(SIG_OUT_TEMP)].value);
+    TEST_ASSERT_EQUAL_UINT8(0, a.k.size());
     // The indicator latch and the steering bias.
     const int li = a.rowOf(SIG_IND_LEFT);
     TEST_ASSERT_TRUE(li >= 0 && (a.row[li].flags & DF_LATCH) && a.row[li].holdMs == 500);
@@ -642,198 +621,27 @@ void test_the_factory_table_loads_with_its_constants()
     TEST_ASSERT_TRUE(dec.load(a.row.data(), a.row.size()));
 }
 
-// The owner's ✓: a hypothesis goes measured, can be taken
-// back, and factory() brings the hypothesis back.
-void test_a_confirm_flips_the_flag()
-{
-    static DecodeTable a;
-    a.factory();
-    TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LAT));
-    TEST_ASSERT_FALSE(DecodeTable::factoryMeasured(SIG_ACCEL_LAT));
-    TEST_ASSERT_TRUE(DecodeTable::factoryMeasured(SIG_DOOR_FL));
-    TEST_ASSERT_TRUE(a.setMeasured(SIG_ACCEL_LAT, true));
-    TEST_ASSERT_TRUE(a.measured(SIG_ACCEL_LAT));
-    const int ri = a.rowOf(SIG_ACCEL_LAT);
-    const uint8_t keep = a.row[ri].flags | DF_HYPOTHESIS;
-    TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LONG));              // only that signal
-    TEST_ASSERT_TRUE(a.setMeasured(SIG_ACCEL_LAT, false));
-    TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LAT));
-    TEST_ASSERT_EQUAL_HEX8(keep, a.row[a.rowOf(SIG_ACCEL_LAT)].flags);   // nothing else moved
-    TEST_ASSERT_FALSE(a.setMeasured(SIG_RANGE, true));          // no CAN row: refused
-    a.factory();
-    TEST_ASSERT_FALSE(a.measured(SIG_ACCEL_LAT));
-    // Unconfirm restores each row's factory flag, not "hypothesis" across the board: a
-    // factory-measured row stays measured, a row of the user's own goes back.
-    TEST_ASSERT_TRUE(a.setMeasured(SIG_DOOR_FL, false));
-    TEST_ASSERT_TRUE(a.measured(SIG_DOOR_FL));
-    DecodeRow own = a.row[a.rowOf(SIG_DOOR_FL)];
-    own.startByte ^= 1;
-    TEST_ASSERT_TRUE(a.bindCan(SIG_DOOR_FL, own));
-    TEST_ASSERT_TRUE(a.setMeasured(SIG_DOOR_FL, false));
-    TEST_ASSERT_FALSE(a.measured(SIG_DOOR_FL));
-}
-
-static bool sameTable(const DecodeTable& a, const DecodeTable& b)
-{
-    if (a.row.size() != b.row.size() || a.k.size() != b.k.size()) return false;
-    for (uint8_t i = 0; i < a.row.size(); ++i)
-        if (!sameRow(a.row[i], b.row[i]) || a.row[i].sig != b.row[i].sig || a.row[i].flags != b.row[i].flags) return false;
-    for (uint8_t i = 0; i < a.k.size(); ++i)
-        if (a.k[i].sig != b.k[i].sig || a.k[i].value != b.k[i].value) return false;
-    return true;
-}
-
-// POST /api/map is all or nothing: a refused part leaves the table as it was,
-// even after a reset in the same request.
-void test_a_refused_map_change_leaves_the_table_untouched()
-{
-    static DecodeTable t, before, scratch;
-    t.factory();
-    TEST_ASSERT_TRUE(t.bindConst(SIG_RANGE, 420));
-    TEST_ASSERT_TRUE(t.setMeasured(SIG_ACCEL_LAT, true));
-    before = t;
-
-    DecodeChange c;
-    c.reset = true; c.hasConf = true; c.confSig = SIG_RANGE;     // a constant: no CAN row
-    TEST_ASSERT_EQUAL_STRING(DecodeTable::WHY_NO_CAN, t.apply(c, scratch));
-    TEST_ASSERT_TRUE(sameTable(before, t));
-
-    // 129 constants: past the 128 cap, refused whole.
-    static_assert(SIG_COUNT > DecodeTable::MAX_CONSTS, "129 distinct signals to pin");
-    static DecodeEdit ed[DecodeTable::MAX_CONSTS + 1];
-    for (uint8_t i = 0; i <= DecodeTable::MAX_CONSTS; ++i) ed[i] = DecodeEdit{i, SRC_CONST, meta(i).min, DecodeRow{}};
-    DecodeChange full;
-    full.ed = ed; full.n = DecodeTable::MAX_CONSTS + 1;
-    TEST_ASSERT_EQUAL_STRING(DecodeTable::WHY_CONSTS, t.apply(full, scratch));
-    TEST_ASSERT_TRUE(sameTable(before, t));
-
-    // One that fits goes through: reset, then a ✓ on a factory row.
-    DecodeChange ok;
-    ok.reset = true; ok.hasConf = true; ok.confSig = SIG_ACCEL_LONG;
-    TEST_ASSERT_NULL(t.apply(ok, scratch));
-    TEST_ASSERT_EQUAL_INT(-1, t.constOf(SIG_RANGE));
-    TEST_ASSERT_FALSE(t.measured(SIG_ACCEL_LAT));
-    TEST_ASSERT_TRUE(t.measured(SIG_ACCEL_LONG));
-
-    // Freeing a constant and taking one in the same request fits at the cap.
-    for (uint8_t i = 0; i < 16; ++i) TEST_ASSERT_TRUE(t.bindConst((uint8_t)(SIG_AC_ON + i), 1));
-    DecodeEdit swap[2] = {{(uint8_t)SIG_AC_ON, SRC_OFF, 0, DecodeRow{}}, {(uint8_t)SIG_RANGE, SRC_CONST, 300, DecodeRow{}}};
-    DecodeChange sw;
-    sw.ed = swap; sw.n = 2;
-    TEST_ASSERT_NULL(t.apply(sw, scratch));
-    TEST_ASSERT_EQUAL_INT32(300, t.k[t.constOf(SIG_RANGE)].value);
-}
-
-// Caps, not sizes: the table grows as a car needs (PsArray), up to a sanity
-// cap.
-void test_the_caps_are_512_rows_and_128_constants()
-{
-    static DecodeTable t;
-    t.row.clear(); t.k.clear();
-    DecodeRow r{};
-    r.numBytes = 1; r.mask = 0xFF; r.mul = 1; r.div = 1; r.sig = SIG_RPM;
-    for (uint16_t i = 0; i < DecodeTable::MAX_ROWS; ++i) { r.canId = 0x200 + i; TEST_ASSERT_TRUE(t.addRow(r)); }
-    t.row[0].sig = SIG_BRAKE;
-    TEST_ASSERT_EQUAL_UINT16(512, DecodeTable::MAX_ROWS);
-    TEST_ASSERT_FALSE(t.addRow(r));                             // at the cap
-    TEST_ASSERT_FALSE(t.bindCan(SIG_SPEED, r));                 // full: nothing moves
-    TEST_ASSERT_EQUAL_UINT16(DecodeTable::MAX_ROWS, t.row.size());
-    TEST_ASSERT_TRUE(t.bindCan(SIG_BRAKE, r));                  // rebinding in place fits
-    CanDecode dec;
-    TEST_ASSERT_TRUE(dec.load(t.row.data(), t.row.size()));     // CanDecode takes all 512
-    TEST_ASSERT_EQUAL_UINT16(512, dec.rows());
-    uint16_t nk = 0;
-    for (uint8_t s = 0; s < SIG_COUNT && nk < DecodeTable::MAX_CONSTS; ++s) {
-        if (s == SIG_RPM || s == SIG_BRAKE) continue;
-        TEST_ASSERT_TRUE(t.bindConst(s, meta(s).min));
-        ++nk;
-    }
-    TEST_ASSERT_EQUAL_UINT16(128, t.k.size());
-    uint8_t other = 0;
-    while (t.constOf(other) >= 0 || other == SIG_RPM || other == SIG_BRAKE) ++other;
-    TEST_ASSERT_FALSE(t.bindConst(other, meta(other).min));    // the 129th
-    TEST_ASSERT_TRUE(t.bindConst(t.k[0].sig, meta(t.k[0].sig).min));   // replacing one fits
-}
-
-void test_binding_replaces_and_keeps_the_order()
-{
-    static DecodeTable t;
-    t.factory();
-    const uint8_t n = t.row.size();
-    DecodeRow r{};
-    r.canId = 0x100; r.numBytes = 1; r.mask = 0xFF; r.mul = 1; r.div = 1;
-    TEST_ASSERT_TRUE(t.bindCan(SIG_SPEED, r));                  // replaces 0x354
-    TEST_ASSERT_EQUAL_UINT8(n, t.row.size());
-    TEST_ASSERT_EQUAL_UINT32(0x100, t.row[t.rowOf(SIG_SPEED)].canId);
-    CanDecode dec;
-    TEST_ASSERT_TRUE(dec.load(t.row.data(), t.row.size()));                 // still sorted
-    TEST_ASSERT_TRUE(t.bindConst(SIG_SPEED, 5000));             // can -> const
-    TEST_ASSERT_EQUAL_INT(-1, t.rowOf(SIG_SPEED));
-    TEST_ASSERT_EQUAL_UINT8(n - 1, t.row.size());
-    t.unbind(SIG_SPEED);                                        // off
-    TEST_ASSERT_EQUAL_INT(-1, t.constOf(SIG_SPEED));
-}
-
-void test_the_can_object_reads_back_what_it_writes()
+void test_the_can_object_is_the_whole_row()
 {
     static DecodeTable t;
     t.factory();
     char b[320];
-    for (uint8_t i = 0; i < t.row.size(); ++i) {
-        DecodeJson::canJson(b, sizeof(b), t.row[i]);
+    for (uint16_t i = 0; i < t.row.size(); ++i) {
+        const DecodeRow& o = t.row[i];
+        DecodeJson::canJson(b, sizeof(b), o);
         JsonDocument d;
         TEST_ASSERT_FALSE(deserializeJson(d, b));
-        DecodeRow r{};
-        TEST_ASSERT_NULL(DecodeJson::canFrom(d.as<JsonObjectConst>(), r));
-        // The whole row but its signal: the car file keeps it this way. (A
-        // an edit still takes latch, key and state2 from the old row:
-        // DecodeTable::apply.)
-        const DecodeRow& o = t.row[i];
-        TEST_ASSERT_TRUE_MESSAGE(r.canId == o.canId && r.startByte == o.startByte && r.numBytes == o.numBytes &&
-                                 r.shift == o.shift && r.mask == o.mask && r.mul == o.mul && r.div == o.div &&
-                                 r.add == o.add && r.flags == o.flags && r.holdMs == o.holdMs,
+        auto hex = [&](const char* k) { return (uint32_t)strtoul(d[k].as<const char*>(), nullptr, 16); };
+        auto flag = [&](const char* k, uint16_t f) { return d[k].as<bool>() == ((o.flags & f) != 0); };
+        const int st2 = !(o.flags & DF_STATE2) ? 0 : (o.flags & DF_STATE2_INV) ? 2 : 1;
+        TEST_ASSERT_TRUE_MESSAGE(hex("id") == o.canId && d["byte"] == o.startByte && d["len"] == o.numBytes &&
+                                 d["shift"] == o.shift && hex("mask") == o.mask && d["mul"] == o.mul &&
+                                 d["div"] == o.div && d["add"] == o.add && d["holdMs"] == o.holdMs &&
+                                 d["state2"] == st2 && flag("le", DF_LE) && flag("signed", DF_SIGNED) &&
+                                 flag("hyp", DF_HYPOTHESIS) && flag("latch", DF_LATCH) && flag("key", DF_KEY) &&
+                                 flag("none", DF_NONE),
                                  meta(o.sig).name);
     }
-    const char* bad[] = {
-        "{\"id\":\"zz\",\"byte\":0,\"mask\":\"FF\"}",
-        "{\"id\":\"0x354\",\"mask\":\"FF\"}",                 // no byte
-        "{\"id\":\"0x354\",\"byte\":8,\"mask\":\"FF\"}",
-        "{\"id\":\"0x354\",\"byte\":6,\"len\":3,\"mask\":\"FF\"}",
-        "{\"id\":\"0x354\",\"byte\":0,\"mask\":\"0\"}",
-        "{\"id\":\"0x354\",\"byte\":0,\"mask\":\"FF\",\"div\":0}",
-        "{\"id\":\"0x354\",\"byte\":0,\"mask\":\"FF\",\"mul\":1.5}",
-        "{\"id\":\"0x354\",\"byte\":0,\"mask\":\"FF\",\"mul\":40000}",
-        "{\"id\":\"0x354\",\"byte\":0,\"shift\":32,\"mask\":\"FF\"}",
-    };
-    for (const char* j : bad) {
-        JsonDocument d;
-        deserializeJson(d, j);
-        DecodeRow r{};
-        TEST_ASSERT_NOT_NULL_MESSAGE(DecodeJson::canFrom(d.as<JsonObjectConst>(), r), j);
-    }
-    // A 29-bit id is extended without being told; "5FD" is 0x5FD.
-    JsonDocument d;
-    deserializeJson(d, "{\"id\":\"18DAF110\",\"byte\":0,\"mask\":\"FF\"}");
-    DecodeRow r{};
-    TEST_ASSERT_NULL(DecodeJson::canFrom(d.as<JsonObjectConst>(), r));
-    TEST_ASSERT_TRUE(r.flags & DF_EXT);
-}
-
-void test_a_bound_row_decodes_into_state()
-{
-    // Odometer's id carrying speed, by the user's say-so: 0x5FD bytes 1-2, LE.
-    static DecodeTable t;
-    t.factory();
-    JsonDocument d;
-    deserializeJson(d, "{\"id\":\"5FD\",\"byte\":1,\"len\":2,\"mask\":\"0xFFFF\",\"le\":true,\"mul\":10}");
-    DecodeRow r{};
-    TEST_ASSERT_NULL(DecodeJson::canFrom(d.as<JsonObjectConst>(), r));
-    TEST_ASSERT_TRUE(t.bindCan(SIG_SPEED, r));
-    CanDecode dec;
-    TEST_ASSERT_TRUE(dec.load(t.row.data(), t.row.size()));
-    State s;
-    dec.apply(frame(0x5FD, {0x00, 0x34, 0x12}), s, 10);
-    TEST_ASSERT_EQUAL_INT32(0x1234 * 10, s.get(SIG_SPEED));
 }
 
 // ---- derived: gear, consumption, range ---------------------------------------------
@@ -1073,12 +881,7 @@ int main(int, char**)
     RUN_TEST(test_fuel_rate_consumption_and_trip);
     RUN_TEST(test_derived_signals_name_their_inputs);
     RUN_TEST(test_the_factory_table_loads_with_its_constants);
-    RUN_TEST(test_a_confirm_flips_the_flag);
-    RUN_TEST(test_a_refused_map_change_leaves_the_table_untouched);
-    RUN_TEST(test_the_caps_are_512_rows_and_128_constants);
-    RUN_TEST(test_binding_replaces_and_keeps_the_order);
-    RUN_TEST(test_the_can_object_reads_back_what_it_writes);
-    RUN_TEST(test_a_bound_row_decodes_into_state);
+    RUN_TEST(test_the_can_object_is_the_whole_row);
     RUN_TEST(test_big_endian_word_with_a_divisor);
     RUN_TEST(test_single_bit_inside_a_24_bit_word);
     RUN_TEST(test_offset_makes_a_negative_temperature);

@@ -20,10 +20,13 @@ where.
 - **2026-12-27 (#555): code with no caller in the product, left in: the owner decides.** Astra's review says "remove"
   to all but the `save*` and the constants. (1) Display wrappers, 0 callers: `PanelOps::postTime/postMenu/postHighlight/postConfirmBox/postInfoPopup/postMessageBox/postSelectButton/postTextStyled/postKey/postAbort`,
   `Ui::splashNow/noteManualClock/queueNotice`. (2) The editors' way in, 0 callers: `KeyPath` `gestureCfg/resMapCfg/resLearnReq/affaCfg/keyLast`,
-  `Car::ruleSet/ruleLive/formulaSet/testRule`, `Hu::sendNowWait` with its request channel; `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`
-  are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only: `diag/DdtWatch` `Watch`,
-  `Migrations::Carry`, `CapFormat` v1 encode/decode, `Vehicle::setDdtSignal/setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters.
+  `Hu::sendNowWait` with its request channel; `Config::saveKeyMap/saveAffaMap/savePaneBits/saveResMap/saveHuSend`
+  are the only writers of keys Config reads (removing them needs a migration step). (3) Called by tests only:
+  `Migrations::Carry`, `CapFormat` v1 encode/decode, `Vehicle::setDiagPeriodMs`, `ResistiveMap::autoAssign`, `Rav4Emitter` setters.
   (4) Protocol constants with no use: `Mo.kt` (`OTA_IMAGE`, `NO_SLOT`, `DIAG_BAD`, `OBD_PARAM`, ...), kept as the protocol's table.
+  **Done 2026-12-27 (`chore/car-editor-leftovers`, form #629):** the old car editor's: `diag/DdtWatch`, `SIG_DDT_0..5`, `Car::ruleSet/ruleLive/formulaSet/testRule`,
+  `DecodeTable`'s edits (`apply`, `setMeasured`, `bindCan/bindConst`), `DecodeJson::canFrom`, `Keys` trigger/effect names. Left: the formulas and the rules
+  still sit in `Staged<>` (`CarTask.cpp`, `CarRules.cpp`), which nobody stages into now; `/api/map`'s `const` source has no writer.
 - **2026-12-27 (#555): code that reads an older format, left in on purpose.** Each moves stored data once; none is a shim for an older board or app.
   - `PollConfig.kt` `oldFormat` / `moveOn`: the head unit's `poll.json` of before (seconds under `interval`; the switches in the file). Without them an update puts the owner's intervals and switches back to the defaults.
   - `ItpmsConfig.kt` `OLD_DEFAULT_LEARN_KM` (`Settings.kt` `itpmsMigration`, `SettingsFile.kt`): a stored or filed 10 km was the old default, goes to 5 once (mark `itpmsCfgV`). Without it an old install stays at 10.
@@ -384,6 +387,7 @@ where.
   sig_unknown` line a session. Found reading the code for #444, not seen on a
   board. To have them as signals the board needs a way to name a slot from
   the app (a protocol step), or the push is dropped from the watch.
+  2026-12-27: `SIG_DDT_0..5` and `setDdtSignal` are removed (no caller); the refusal is the same.
 
 - **2026-12-22 — `can2` and the K-line fields are still in `car.json` and in
   the tab's scan** (`android/renscan/src/diag/scan.ts`): the board reaches
@@ -1694,6 +1698,7 @@ where.
   scheduler's `trial` gate is always false (`obd_trial` reserved);
   `tools/gen_ddt_subset.py` names the deleted `tools/gen_s3000.py`. Where:
   `src/vehicle/Signals.cpp`, `src/cfg/CarFile.cpp`, `src/diag/Scheduler.h`.
+  Removed since (#555 and `chore/car-editor-leftovers`, 2026-12-27): the car file, `DdtWatch`, `SIG_DDT_*`.
 - **2026-12-14 (F4-isotp): the stop-frame reads less than 1.x did.** Decision
   9's text: the trigger is a flag rising *with the engine running*, so a 0x181
   rise with the engine known off is not read (1.x read any 0x181 rise); the
@@ -2037,6 +2042,7 @@ where.
   integers, so a watched value is truncated: the S3000's battery `0x8E` is
   12.565 V, the watch says 12.56 while Companion's «Діагностика» shows 12.57
   (`WatchRowTest.s3000BatteryAndCoolantScale`). Off by one in the last decimal.
+  **Gone 2026-12-27:** the board's `DdtWatch` is removed; the watch is the app's.
 - **2026-12-14: `deny_sds` read as "needs 10 C0" is DDT4all's convention, not
   checked on the car.** `tools/gen_ddt_subset.py` marks a request `ses` when the
   DDT file's `deny_sds` has `nosds`; 47 of the UCH file's 49 reads carry it,

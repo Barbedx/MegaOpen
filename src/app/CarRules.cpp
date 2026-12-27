@@ -21,7 +21,7 @@ namespace App
             RuleStats                s_ruleSt;
             Snapshot<RuleStats>      s_rulePub;
             // The one pending popup (newest wins), shown when the glass is free.
-            struct Pending { bool has = false, test = false; uint16_t row = 0; int32_t value = 0; uint32_t ms = 0; char text[48] = ""; };
+            struct Pending { bool has = false; uint16_t row = 0; int32_t value = 0; uint32_t ms = 0; char text[48] = ""; };
             // An event's popup waits for the glass this long, then it is old news.
             constexpr uint32_t EVENT_POPUP_TTL_MS = 4000;
             Pending                  s_pend;
@@ -34,13 +34,11 @@ namespace App
             // One popup pending at a time, newest wins; shown when the glass is
             // free. A state's popup is dropped if its rule no longer holds by then;
             // an event's (changed, rises, falls) is owed whatever the formula
-            // says a pass later, for EVENT_POPUP_TTL_MS (a test shows
-            // regardless). The apps read the shown ones from the ring.
-            void queuePopup(uint16_t row, int32_t value, const char* text, bool test)
+            // says a pass later, for EVENT_POPUP_TTL_MS. The apps read the shown ones from the ring.
+            void queuePopup(uint16_t row, int32_t value, const char* text)
             {
                 if (s_pend.has) ++s_ruleSt.overwritten;
                 s_pend.has = true;
-                s_pend.test = test;
                 s_pend.row = row;
                 s_pend.value = value;
                 s_pend.ms = millis();
@@ -49,20 +47,20 @@ namespace App
 
             // The row's actions: the popup through the queue above, the rest
             // posted to the task that owns each (App::RuleActions::perform).
-            void performRow(uint16_t row, bool test)
+            void performRow(uint16_t row)
             {
                 const Vehicle::RuleSet& set = s_ruleSet.live();
                 if (row >= set.rows.size() || !s_s.state) return;
                 const Vehicle::RuleRow& r = set.rows[row];
-                if (!test) ++s_ruleSt.fired;
-                LOGI("rule", "%s%s", r.name, test ? " (test)" : "");
+                ++s_ruleSt.fired;
+                LOGI("rule", "%s", r.name);
                 for (uint8_t k = 0; k < r.nAct && k < Vehicle::RuleRow::MAX_ACTIONS; ++k) {
                     const Vehicle::RuleAction& a = r.act[k];
                     if (a.effect == Keys::Effect::Popup) {
                         char text[48];
                         const Expr::SigSet& in = s_rules.inputsOf(row);
                         Vehicle::Rules::popupText(text, sizeof(text), r, a.arg, in, *s_s.state);
-                        queuePopup(row, Vehicle::Rules::popupValue(r, in, *s_s.state), text, test);
+                        queuePopup(row, Vehicle::Rules::popupValue(r, in, *s_s.state), text);
                     } else if (s_s.perform) {
                         s_s.perform(a);
                     }
@@ -70,7 +68,7 @@ namespace App
                 s_rulePub.publish(s_ruleSt);
             }
 
-            void onFire(uint16_t row, void*) { performRow(row, false); }
+            void onFire(uint16_t row, void*) { performRow(row); }
 
             void applyRules()
             {
@@ -101,7 +99,7 @@ namespace App
                                                   ? (uint32_t)(now - s_pend.ms) < EVENT_POPUP_TTL_MS
                                                   : s_rules.holds(s_pend.row)));
                 s_pend.has = false;
-                if (!valid || (!holds && !s_pend.test)) {
+                if (!holds) {
                     ++s_ruleSt.dropped;
                     s_rulePub.publish(s_ruleSt);
                     return;
@@ -125,9 +123,7 @@ namespace App
 
         using namespace Own;
 
-        Staged<Vehicle::RuleSet>& ruleSet() { return s_ruleSet; }
         RuleStats ruleStats() { return s_rulePub.read(); }
-        bool ruleLive(uint16_t row, Vehicle::Rules::Live& out) { return s_rules.live(row, out); }
 
         void injectAlert(const char* rule, int32_t value, const char* text)
         {

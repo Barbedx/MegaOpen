@@ -1,7 +1,6 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-#include <ArduinoJson.h>
 #include "CanDecode.h"
 #include "../utils/UiList.h"
 #include "../utils/PsArray.h"
@@ -25,25 +24,6 @@ namespace Vehicle
         int32_t value;
     };
 
-    // One edit, already checked: what binds `sig` now.
-    struct DecodeEdit {
-        uint8_t   sig;
-        uint8_t   src;               // MapSrc
-        int32_t   k;
-        DecodeRow row;
-    };
-
-    // One change to the map: back to factory first, then the
-    // edits, then the ✓ (on the new rows).
-    struct DecodeChange {
-        bool              reset   = false;
-        const DecodeEdit* ed      = nullptr;
-        uint8_t           n       = 0;
-        bool              hasConf = false;
-        uint8_t           confSig = 0;
-        bool              confOn  = true;
-    };
-
     struct DecodeTable {
         // Sanity caps, not sizes: the arrays grow as a car needs (PsArray,
         // in PSRAM).
@@ -61,41 +41,12 @@ namespace Vehicle
         // Bound to CAN, and every row binding it is measured (no
         // DF_HYPOTHESIS): what Vehicle::verified() reports, pins aside.
         bool measured(uint8_t sig) const;
-        // The owner's ✓ after a car check (POST /api/map {confirm}): every
-        // row binding `sig` measured, or (↺) each row's factory flag back: a
-        // row with a factory twin (sameField) takes the twin's, any other
-        // row is a hypothesis. False, with nothing changed, when no CAN row
-        // binds it. factory() brings the factory's flags back.
-        bool setMeasured(uint8_t sig, bool on);
-
-        // All or nothing: `c` is built on `scratch` (a copy of this, the
-        // caller's; its rows are in PSRAM) and copied back only when
-        // every part fits. nullptr = applied; else one of the WHY_s, with
-        // this untouched.
-        static constexpr const char* WHY_ROWS   = "map_full_rows 512";     // the map is full: 512 CAN rows
-        static constexpr const char* WHY_CONSTS = "map_full_consts 128";   // the map is full: 128 constants
-        static constexpr const char* WHY_NO_CAN = "confirm: no_can_row";   // the signal has no CAN row to confirm
-        const char* apply(const DecodeChange& c, DecodeTable& scratch);
         // decode_defaults.inc binds `sig` and has measured it: a ✓ there is
         // the factory's, not one to take back.
         static bool factoryMeasured(uint8_t sig);
-        // The same bytes, bits and scale: an edit that changes nothing a
-        // measurement could have confirmed (a row saved again as it was).
-        static bool sameField(const DecodeRow& a, const DecodeRow& b);
-        // Replace whatever binds `sig`. False, with nothing changed, when the
-        // table has no room. Rows stay sorted by id (CanDecode needs it).
-        bool bindCan(uint8_t sig, const DecodeRow& r);
-        bool bindConst(uint8_t sig, int32_t value);
-        void unbind(uint8_t sig);
-        // One more row (kept sorted) / constant, beside what binds its
-        // signal already (a signal may have several rows). False: at the cap
-        // or out of memory.
-        bool addRow(const DecodeRow& r);
-        bool addConst(uint8_t sig, int32_t value);
-        void sortRows();
     };
 
-    // The `can` object of /api/map: one writer, one reader.
+    // The `can` object of /api/map: as the reply writes it.
     namespace DecodeJson
     {
         // {"id":"0x354","byte":0,"len":2,"shift":0,"mask":"FFFF","mul":1,
@@ -104,8 +55,5 @@ namespace Vehicle
         // the length written. `hyp`: not measured in the car (DF_HYPOTHESIS);
         // state2 0 none, 1 DF_STATE2, 2 with DF_STATE2_INV.
         int canJson(char* b, size_t cap, const DecodeRow& r);
-        // The same keys back into `r` (all but sig, the caller's). An absent
-        // flag is off, an absent holdMs 0. nullptr = ok, else why.
-        const char* canFrom(JsonObjectConst o, DecodeRow& r);
     }
 }

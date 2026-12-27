@@ -330,12 +330,6 @@ namespace Vehicle
         // The climate's fault-code count (the app's `blk_climate`, 2026-12-22):
         // one more id from the user slots (52 -> 51).
         SIG_DTC_CLIMATE,
-        // The DDT watch's signals (src/diag/DdtWatch.h): a range of
-        // their own (owner 2026-12-14), named at run time by the watch
-        // rows (setDdtSignal); an unnamed one does not exist. Six: the
-        // ids a byte has left beside the user slots.
-        SIG_DDT_0,
-        SIG_DDT_LAST = SIG_DDT_0 + 5,
 
         // The owner's own signals (docs/design/rules.md, slice 3): slots named
         // at run time by their formulas (setUserSignal). An unnamed slot does
@@ -386,8 +380,6 @@ namespace Vehicle
     // them). Readers on any task see the old set or the new one, never half
     // of one (two tables, the live one swapped). One writer: the car task.
     void setUserSignals(const UserDef* defs);
-    // A DDT watch slot's name (i < 6); "" frees it.
-    void setDdtSignal(uint8_t i, const char* name, const char* unit, uint8_t decimals);
 
     // Is this signal's value trustworthy: bound to CAN by rows that are all
     // measured (no DF_HYPOTHESIS), and not pinned. The car task owns the

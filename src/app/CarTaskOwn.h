@@ -38,7 +38,7 @@ namespace App
             // CarRules.cpp
             extern Staged<Vehicle::RuleSet> s_ruleSet;
             extern Vehicle::Rules           s_rules;
-            void performRow(uint16_t row, bool test);
+            void performRow(uint16_t row);
             void onFire(uint16_t row, void*);
             void applyRules();
             void popups(uint32_t now);

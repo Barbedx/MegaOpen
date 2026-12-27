@@ -111,28 +111,19 @@ namespace App
         Staged<Vehicle::DecodeTable, true>& decodeTable();
 
         // ---- the formulas (Vehicle::Formulas) -----------------------------------------
-        // A staged set (checked first: Formulas::check); the car task applies it
-        // between two passes and runs it after each pass's frames, the timed rows
+        // The factory's set (Setup::formulas); the car task runs it after each pass's frames, the timed rows
         // every FORMULA_TICK_MS.
         constexpr uint32_t FORMULA_TICK_MS = 100;
-        Staged<Vehicle::FormulaSet>& formulaSet();
         // Which signals a formula feeds now: any task (a copy).
         Expr::SigSet formulaTargets();
 
         // ---- the rules (Vehicle::Rules) -----------------------------------------------
-        // A staged set (checked first: Rules::check); the car task applies it
-        // between two passes and runs it after each pass's formulas (the same changed
+        // The factory's set (Setup::rules); the car task runs it after each pass's formulas (the same changed
         // set and tick). One popup is pending at a time, newest wins: it waits for
         // the glass and is dropped if its rule no longer holds by then.
-        Staged<Vehicle::RuleSet>& ruleSet();
         // A gesture rule GestureEngine detected on the keys task: the car task
         // checks its "only if" and pause and performs its actions. Any task.
         void fireRule(uint16_t row, uint16_t gen);
-        // A try: the row's actions now, no trigger, no pause.
-        void testRule(uint16_t row);
-        // A row's state from the engine (plain fields of a row that stays
-        // put). Any task.
-        bool ruleLive(uint16_t row, Vehicle::Rules::Live& out);
         struct RuleStats { uint32_t fired = 0, shown = 0, overwritten = 0, dropped = 0; };
         RuleStats ruleStats();
 

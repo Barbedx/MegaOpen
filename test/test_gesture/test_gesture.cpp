@@ -490,18 +490,6 @@ static void test_a_sequence_needs_at_least_two_taps()
 
 
 
-static void test_the_names_round_trip()
-{
-    TEST_ASSERT_EQUAL((int)Trigger::Sequence, (int)triggerFromName("sequence"));
-    TEST_ASSERT_EQUAL((int)Trigger::Off,      (int)triggerFromName("nonsense"));
-    TEST_ASSERT_EQUAL((int)Trigger::Off,      (int)triggerFromName(nullptr));
-    TEST_ASSERT_EQUAL_STRING("combo", triggerName(Trigger::Combo));
-
-    TEST_ASSERT_EQUAL((int)Effect::Message, (int)effectFromName("message"));
-    TEST_ASSERT_EQUAL((int)Effect::None,    (int)effectFromName("nonsense"));
-    TEST_ASSERT_EQUAL_STRING("key", effectName(Effect::KeyCode));
-}
-
 // ---- one task, a staged table ---------------------------------------
 // The engine has no lock: the keys task is its only caller, and a staged
 // GestureTable is swapped in with setTable().
@@ -602,7 +590,6 @@ int main(int, char**)
     RUN_TEST(test_an_effect_with_nothing_to_send_is_invalid);
     RUN_TEST(test_a_sequence_needs_at_least_two_taps);
 
-    RUN_TEST(test_the_names_round_trip);
     RUN_TEST(test_a_new_table_keeps_each_rows_fire_count);
     RUN_TEST(test_a_new_table_drops_mutes_from_the_old_one);
     RUN_TEST(test_held_taps_tell_the_keys_task_when_to_wake);
